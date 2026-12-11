@@ -66,7 +66,6 @@ unsafe class PlatformDefaultMemberFunctionNative
 
 public unsafe class PlatformDefaultMemberFunctionTest
 {
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/50440", TestPlatforms.Windows, runtimes: TestRuntimes.Mono)]
     [Fact]
     public static int TestEntryPoint()
     {

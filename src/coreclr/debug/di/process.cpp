@@ -843,6 +843,12 @@ HRESULT CordbProcess::OpenVirtualProcess(
             pShim->SetProcess(NULL);
         }
 
+        pProcess->FreeDac();
+        if (pProcess->m_pDacPrimitives == nullptr)
+        {
+            pProcess->m_pProcess.Clear();
+        }
+
         // In failure case, pProcess's dtor will do the final release.
     }
 

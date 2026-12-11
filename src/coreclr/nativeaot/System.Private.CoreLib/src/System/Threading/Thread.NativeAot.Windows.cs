@@ -129,6 +129,12 @@ namespace System.Threading
             }
         }
 
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern unsafe delegate* unmanaged<nint, uint> GetThreadEntryPointAddress();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern IntPtr GetDefaultStackSize();
+
         private unsafe bool CreateThread(GCHandle<Thread> thisThreadHandle)
         {
             const int AllocationGranularity = 0x10000;  // 64 KiB
@@ -136,7 +142,7 @@ namespace System.Threading
 
             if (stackSize <= 0)
             {
-                stackSize = (int)RuntimeImports.RhGetDefaultStackSize();
+                stackSize = (int)GetDefaultStackSize();
             }
 
             if ((0 < stackSize) && (stackSize < AllocationGranularity))
@@ -156,7 +162,7 @@ namespace System.Threading
             }
 
             _osHandle = Interop.Kernel32.CreateThread(IntPtr.Zero, (IntPtr)stackSize,
-                RuntimeImports.RhGetThreadEntryPointAddress(), GCHandle<Thread>.ToIntPtr(thisThreadHandle),
+                GetThreadEntryPointAddress(), GCHandle<Thread>.ToIntPtr(thisThreadHandle),
                 Interop.Kernel32.CREATE_SUSPENDED | Interop.Kernel32.STACK_SIZE_PARAM_IS_A_RESERVATION,
                 out _);
 
@@ -382,25 +388,35 @@ namespace System.Threading
 
                 unsafe
                 {
-                    Interop.Kernel32.QueueUserAPC(RuntimeImports.RhGetInterruptApcCallback(), _osHandle, 0);
+                    Interop.Kernel32.QueueUserAPC(GetInterruptApcCallback(), _osHandle, 0);
                 }
             }
         }
 
         internal static void CheckForPendingInterrupt()
         {
-            if (RuntimeImports.RhCheckAndClearPendingInterrupt())
+            if (CheckAndClearPendingInterrupt())
             {
                 CurrentThread.ClearWaitSleepJoinState();
                 throw new ThreadInterruptedException();
             }
         }
 
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern unsafe delegate* unmanaged<nuint, void> GetInterruptApcCallback();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern bool CheckAndClearPendingInterrupt();
+
         internal static unsafe int ReentrantWaitAny(bool alertable, int timeout, int count, IntPtr* handles)
         {
             Debug.Assert(ReentrantWaitsEnabled);
-            return RuntimeImports.RhCompatibleReentrantWaitAny(alertable, timeout, count, handles);
+            return CompatibleReentrantWaitAny(alertable, timeout, count, handles);
         }
+
+        // Wait for any object to be signalled, in a way that's compatible with the CLR's behavior in an STA.
+        [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "Thread_CompatibleReentrantWaitAny")]
+        private static unsafe partial int CompatibleReentrantWaitAny([MarshalAs(UnmanagedType.Bool)] bool alertable, int timeout, int count, IntPtr* handles);
 
         internal static bool ReentrantWaitsEnabled =>
             GetCurrentApartmentState() == ApartmentState.STA;

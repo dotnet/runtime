@@ -69,7 +69,7 @@ namespace Wasm.Build.Tests
                 isNativeBuild: true);
             if (readyToRun)
             {
-                Assert.Contains("Linking CoreCLR WASM", buildOutput);
+                Assert.Contains("Linking browser WASM", buildOutput);
                 Assert.Contains("** ReadyToRunPInvokeModules: native-lib;", buildOutput);
                 AssertReadyToRunWasmOpt(Path.Combine(_projectDir, "obj", config.ToString(), DefaultTargetFramework, "R2R"), buildOutput, composite: false);
             }

@@ -13,7 +13,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 {
     public class ReadyToRunInstructionSetSupportSignature : Signature
     {
-        string _instructionSetsSupport;
+        private string _instructionSetsSupport;
 
         public static string ToInstructionSetSupportString(InstructionSetSupport instructionSetSupport, bool emitExplicitlyUnsupported = true)
         {

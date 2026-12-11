@@ -20,11 +20,11 @@ namespace Internal.TypeSystem.Ecma
     {
         private class ManagedBinaryEmitterForInternalUse : TypeSystemMetadataEmitter
         {
-            Dictionary<ModuleDesc, EntityHandle> _moduleRefs = new Dictionary<ModuleDesc, EntityHandle>();
-            List<string> _moduleRefStrings = new List<string>();
-            readonly Func<ModuleDesc, int> _moduleToIndex;
+            private Dictionary<ModuleDesc, EntityHandle> _moduleRefs = new Dictionary<ModuleDesc, EntityHandle>();
+            private List<string> _moduleRefStrings = new List<string>();
+            private readonly Func<ModuleDesc, int> _moduleToIndex;
 
-            MutableModule _mutableModule;
+            private MutableModule _mutableModule;
 
             protected override EntityHandle GetNonNestedResolutionScope(MetadataType metadataType)
             {
@@ -70,7 +70,6 @@ namespace Internal.TypeSystem.Ecma
                 }
 
                 _moduleRefStrings.Add(moduleRefString);
-                result = MetadataTokens.ModuleReferenceHandle(_moduleRefStrings.Count);
                 result = Builder.AddModuleReference(Builder.GetOrAddString(moduleRefString));
                 _moduleRefs.Add(module, result);
                 return result;
@@ -89,9 +88,9 @@ namespace Internal.TypeSystem.Ecma
                 _mutableModule = mutableModule;
             }
 
-            static ConditionalWeakTable<ModuleDesc, Dictionary<MetadataType, string>> s_assemblyNameFromTypeLookups = new ConditionalWeakTable<ModuleDesc, Dictionary<MetadataType, string>>();
+            private static ConditionalWeakTable<ModuleDesc, Dictionary<MetadataType, string>> s_assemblyNameFromTypeLookups = new ConditionalWeakTable<ModuleDesc, Dictionary<MetadataType, string>>();
 
-            static Dictionary<MetadataType, string> ComputeTypeLookupTable(ModuleDesc module)
+            private static Dictionary<MetadataType, string> ComputeTypeLookupTable(ModuleDesc module)
             {
                 Dictionary<MetadataType, string> result = new Dictionary<MetadataType, string>();
                 if (!(module is EcmaModule ecmaModule))
@@ -138,7 +137,7 @@ namespace Internal.TypeSystem.Ecma
                 return lookupTable.TryGetValue(referencedType, out assemblyReferenceName);
             }
 
-            static string GetNameOfAssemblyRefWhichResolvesToType(ModuleDesc module, MetadataType type)
+            private static string GetNameOfAssemblyRefWhichResolvesToType(ModuleDesc module, MetadataType type)
             {
                 if (TryGetAssemblyReferenceNameForTypeReference(module, type, out string assemblyName))
                 {
@@ -196,22 +195,22 @@ namespace Internal.TypeSystem.Ecma
             return false;
         }
 
-        class Cache
+        private class Cache
         {
-            private List<ValueTuple<int, object>> _values = new List<ValueTuple<int, object>>();
+            private List<(int, object)> _values = new List<(int, object)>();
             private List<PerMetadataFormCache> _perMetadata = new List<PerMetadataFormCache>();
-            TypeSystemMetadataEmitter _currentBinaryEmitter;
-            MetadataReader _reader;
-            MutableModule _module;
-            List<byte[]> _readers = new List<byte[]> (); // For now, as we don't maintain knowledge of how long these live, keep them around forever
+            private TypeSystemMetadataEmitter _currentBinaryEmitter;
+            private MetadataReader _reader;
+            private MutableModule _module;
+            private List<byte[]> _readers = new List<byte[]>(); // For now, as we don't maintain knowledge of how long these live, keep them around forever
             public Dictionary<int, object> Entities = new Dictionary<int, object>();
             public Dictionary<object, int> ExistingEntities = new Dictionary<object, int>();
-            string _assemblyName;
-            AssemblyFlags _assemblyFlags;
-            byte[] _publicKeyArray;
-            Version _version;
-            AssemblyHashAlgorithm _hashAlgorithm;
-            Func<ModuleDesc, int> _moduleToIndex;
+            private string _assemblyName;
+            private AssemblyFlags _assemblyFlags;
+            private byte[] _publicKeyArray;
+            private Version _version;
+            private AssemblyHashAlgorithm _hashAlgorithm;
+            private Func<ModuleDesc, int> _moduleToIndex;
 
             public Cache(MutableModule module, string assemblyName, AssemblyFlags assemblyFlags, byte[] publicKeyArray, Version version, AssemblyHashAlgorithm hashAlgorithm, Func<ModuleDesc, int> moduleToIndex)
             {
@@ -239,7 +238,7 @@ namespace Internal.TypeSystem.Ecma
                 }
             }
 
-            class PerMetadataFormCache
+            private class PerMetadataFormCache
             {
                 public Func<TypeSystemMetadataEmitter, object, int> HandleGenerationFunction;
                 public MutableModule _mutableModule;
@@ -292,7 +291,7 @@ namespace Internal.TypeSystem.Ecma
             {
                 get
                 {
-                    lock(this)
+                    lock (this)
                     {
                         // Ensure the latest metadata blob is up to date which will have the side-effect of ensuring that the metadata blob is accessible
                         var reader = Reader;
@@ -301,7 +300,7 @@ namespace Internal.TypeSystem.Ecma
                 }
             }
 
-            class PerMetadataFormCache<T> : PerMetadataFormCache
+            private class PerMetadataFormCache<T> : PerMetadataFormCache
             {
                 public PerMetadataFormCache(MutableModule module, Func<TypeSystemMetadataEmitter, object, int> handleFunc, int cacheIndex)
                 {
@@ -361,7 +360,7 @@ namespace Internal.TypeSystem.Ecma
             TryGetAssemblyRefHandle = _cache.CreateCacheFunc<AssemblyNameInfo>(GetAssemblyRefHandle);
         }
 
-        class DisableNewTokensException : Exception { }
+        private class DisableNewTokensException : Exception { }
 
         public bool DisableNewTokens;
         public ModuleDesc ModuleThatIsCurrentlyTheSourceOfNewReferences;
@@ -408,7 +407,7 @@ namespace Internal.TypeSystem.Ecma
             return null;
         }
 
-        Cache _cache;
+        private Cache _cache;
 
         public MetadataReader MetadataReader => _cache.Reader;
         public byte[] MetadataBlob => _cache.MetadataBlob;
@@ -435,7 +434,7 @@ namespace Internal.TypeSystem.Ecma
 
         public object GetObject(EntityHandle handle, NotFoundBehavior notFoundBehavior = NotFoundBehavior.Throw)
         {
-            lock(_cache)
+            lock (_cache)
             {
                 if (_cache.Entities.TryGetValue(MetadataTokens.GetToken(handle), out var result))
                 {
@@ -455,7 +454,7 @@ namespace Internal.TypeSystem.Ecma
 
         public string GetUserString(UserStringHandle handle)
         {
-            lock(_cache)
+            lock (_cache)
             {
                 if (_cache.Entities.TryGetValue(MetadataTokens.GetToken(handle), out var result))
                 {

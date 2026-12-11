@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
@@ -86,6 +87,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         public const int GuidByteSize = 16;
 
         private const string SystemModuleName = "System.Private.CoreLib";
+        private const int WasmRuntimeFunctionGroupSize = 128;
 
         /// <summary>
         /// MetadataReader for the system module (normally System.Private.CoreLib)
@@ -491,9 +493,9 @@ namespace ILCompiler.Reflection.ReadyToRun
             }
         }
 
-        class PinningReference
+        private sealed class PinningReference
         {
-            GCHandle _pinnedObject;
+            private GCHandle _pinnedObject;
             public PinningReference(object o)
             {
                 _pinnedObject = GCHandle.Alloc(o, GCHandleType.Pinned);
@@ -538,10 +540,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                     ImagePin = new PinningReference(Image);
                 }
 
-                if (metadata == null)
-                {
-                    metadata = CompositeReader.GetStandaloneAssemblyMetadata();
-                }
+                metadata ??= CompositeReader.GetStandaloneAssemblyMetadata();
 
                 if (!CompositeReader.TryGetReadyToRunHeader(out _readyToRunHeaderRVA, out _composite))
                 {
@@ -630,7 +629,7 @@ namespace ILCompiler.Reflection.ReadyToRun
             }
         }
 
-        private Dictionary<int, ReadyToRunMethod> _runtimeFunctionToMethod = null;
+        private Dictionary<int, ReadyToRunMethod> _runtimeFunctionToMethod;
 
         private void EnsureEntrypointRuntimeFunctionToReadyToRunMethodDict()
         {
@@ -641,8 +640,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 _runtimeFunctionToMethod = new Dictionary<int, ReadyToRunMethod>();
                 foreach (var method in Methods)
                 {
-                    if (!_runtimeFunctionToMethod.ContainsKey(method.EntryPointRuntimeFunctionId))
-                        _runtimeFunctionToMethod.Add(method.EntryPointRuntimeFunctionId, method);
+                    _runtimeFunctionToMethod.TryAdd(method.EntryPointRuntimeFunctionId, method);
                 }
             }
         }
@@ -840,11 +838,81 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// </summary>
         internal int CalculateRuntimeFunctionSize()
         {
+            if (Machine == WasmMachine.Wasm32)
+            {
+                return sizeof(int);
+            }
             if (Machine == Machine.Amd64)
             {
                 return 3 * sizeof(int);
             }
             return 2 * sizeof(int);
+        }
+
+        /// <summary>
+        /// Gets the number of logical runtime-function entries represented by a WebAssembly runtime-functions section,
+        /// including padding entries.
+        /// </summary>
+        /// <param name="section">The runtime-functions section.</param>
+        /// <returns>The number of entries.</returns>
+        /// <exception cref="BadImageFormatException">The section size is not a valid number of WebAssembly runtime-function groups.</exception>
+        public static int GetWasmRuntimeFunctionCount(ReadyToRunSection section)
+        {
+            if (section.Size < 0 || section.Size % WasmRuntimeFunctionGroupSize != 0)
+            {
+                throw new BadImageFormatException($"Invalid Wasm runtime function section size: {section.Size}.");
+            }
+
+            return section.Size / sizeof(int);
+        }
+
+        /// <summary>
+        /// Reads a WebAssembly runtime-function entry.
+        /// </summary>
+        /// <param name="ordinal">The zero-based entry ordinal.</param>
+        /// <param name="beginAddress">Receives the virtual instruction pointer for a non-padding entry.</param>
+        /// <param name="unwindRva">Receives the unwind information RVA for a non-padding entry.</param>
+        /// <param name="isFunclet">Receives whether the entry represents a funclet.</param>
+        /// <returns><see langword="true"/> if the entry contains a runtime function; otherwise, <see langword="false"/> if it is padding.</returns>
+        /// <exception cref="BadImageFormatException">The ordinal or entry encoding is invalid.</exception>
+        public bool TryReadWasmRuntimeFunction(int ordinal, out int beginAddress, out int unwindRva, out bool isFunclet)
+        {
+            ReadyToRunSection section = ReadyToRunHeader.Sections[ReadyToRunSectionType.RuntimeFunctions];
+            int count = GetWasmRuntimeFunctionCount(section);
+            if (ordinal < 0 || ordinal >= count)
+            {
+                throw new BadImageFormatException($"Invalid Wasm runtime function ordinal: {ordinal}.");
+            }
+
+            int groupOffset = checked(CompositeReader.GetOffset(section.RelativeVirtualAddress) + (ordinal / 32) * WasmRuntimeFunctionGroupSize);
+            ReadOnlySpan<byte> group = Image.AsSpan(groupOffset, WasmRuntimeFunctionGroupSize);
+            int index = ordinal & 31;
+            beginAddress = 0;
+            unwindRva = 0;
+            isFunclet = (BinaryPrimitives.ReadUInt32LittleEndian(group.Slice(4)) & (1u << index)) != 0;
+            if (group[32 + index] == byte.MaxValue)
+            {
+                return false;
+            }
+
+            beginAddress = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(group) + group[32 + index] + index * 4);
+            uint high = (uint)(group[8 + index / 2] >> ((index & 1) * 4)) & 0xF;
+            uint unwindOffset = ((uint)group[64 + index] << 8) | group[96 + index];
+            if (high == 0xF)
+            {
+                if (index == 31 || group[32 + 31] != byte.MaxValue)
+                {
+                    throw new BadImageFormatException("Invalid Wasm runtime function unwind escape.");
+                }
+                unwindOffset |= ((uint)group[64 + 31] << 24) | ((uint)group[96 + 31] << 16);
+            }
+            else
+            {
+                unwindOffset |= high << 16;
+            }
+
+            unwindRva = checked(ReadyToRunHeader.Sections[ReadyToRunSectionType.WasmGCInfo].RelativeVirtualAddress + (int)unwindOffset);
+            return true;
         }
 
         private uint? _wasmMinFunctionTableIndex;
@@ -952,14 +1020,11 @@ namespace ILCompiler.Reflection.ReadyToRun
                 int offset = 0;
                 if (methodEntryPoints.TryGetAt(rid - 1, ref offset))
                 {
-                    EntityHandle methodHandle = MetadataTokens.MethodDefinitionHandle((int)rid);
-                    int runtimeFunctionId;
-                    int? fixupOffset;
-                    GetRuntimeFunctionIndexFromOffset(offset, out runtimeFunctionId, out fixupOffset);
+                    GetRuntimeFunctionIndexFromOffset(offset, out int runtimeFunctionId, out _);
                     ReadyToRunMethod r2rMethod = _runtimeFunctionToMethod[runtimeFunctionId];
                     var customMethod = provider.GetMethodFromMethodDef(metadataReader.MetadataReader, MetadataTokens.MethodDefinitionHandle((int)rid), default(TType));
 
-                    if (!Object.ReferenceEquals(customMethod, null) && !foundMethods.ContainsKey(customMethod))
+                    if (customMethod is not null && !foundMethods.ContainsKey(customMethod))
                         foundMethods.Add(customMethod, r2rMethod);
                 }
             }
@@ -986,11 +1051,9 @@ namespace ILCompiler.Reflection.ReadyToRun
 
                 TMethod customMethod = decoder.ParseMethod();
 
-                int runtimeFunctionId;
-                int? fixupOffset;
-                GetRuntimeFunctionIndexFromOffset((int)decoder.Offset, out runtimeFunctionId, out fixupOffset);
+                GetRuntimeFunctionIndexFromOffset((int)decoder.Offset, out int runtimeFunctionId, out _);
                 ReadyToRunMethod r2rMethod = _runtimeFunctionToMethod[runtimeFunctionId];
-                if (!Object.ReferenceEquals(customMethod, null) && !foundMethods.ContainsKey(customMethod))
+                if (customMethod is not null && !foundMethods.ContainsKey(customMethod))
                     foundMethods.Add(customMethod, r2rMethod);
                 curParser = allEntriesEnum.GetNext();
             }
@@ -1191,8 +1254,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 // Since we do non-assembly qualified name based matching for generic instantiations, we can have conflicts.
                 // This is rare, so the current strategy is to just ignore them. This will allow the tooling to work, although
                 // the text output for PGO will be slightly wrong.
-                if (!_pgoInfos.ContainsKey(key))
-                    _pgoInfos.Add(key, info);
+                _pgoInfos.TryAdd(key, info);
                 curParser = allEntriesEnum.GetNext();
             }
 
@@ -1234,15 +1296,18 @@ namespace ILCompiler.Reflection.ReadyToRun
         {
             EnsureImportSections();
 
-            int runtimeFunctionSize = CalculateRuntimeFunctionSize();
-            int runtimeFunctionsOffset = GetOffset(runtimeFunctionSection.RelativeVirtualAddress);
-
-            Dictionary<uint, int> stubRvaToMethodIndexMap = new Dictionary<uint, int>(nRuntimeFunctions);
-            for (int i = 0; i < nRuntimeFunctions; i++)
+            bool isWasm = Machine == WasmMachine.Wasm32;
+            Dictionary<uint, int> stubRvaToMethodIndexMap = null;
+            if (!isWasm)
             {
-                int entryOffset = runtimeFunctionsOffset + i * runtimeFunctionSize;
-                uint beginAddress = BitConverter.ToUInt32(Image, entryOffset);
-                stubRvaToMethodIndexMap[beginAddress] = i;
+                int runtimeFunctionSize = CalculateRuntimeFunctionSize();
+                int runtimeFunctionsOffset = GetOffset(runtimeFunctionSection.RelativeVirtualAddress);
+                stubRvaToMethodIndexMap = new Dictionary<uint, int>(nRuntimeFunctions);
+                for (int i = 0; i < nRuntimeFunctions; i++)
+                {
+                    int entryOffset = runtimeFunctionsOffset + i * runtimeFunctionSize;
+                    stubRvaToMethodIndexMap[BitConverter.ToUInt32(Image, entryOffset)] = i;
+                }
             }
 
             foreach (ReadyToRunMethod method in Methods.ToList())
@@ -1260,26 +1325,38 @@ namespace ILCompiler.Reflection.ReadyToRun
                     if (kind != (byte)ReadyToRunFixupKind.ResumptionStubEntryPoint)
                         continue;
 
-                    // Signature format: [0x38] [4-byte RVA of resumption stub code]
-                    uint stubRVA = BitConverter.ToUInt32(Image, sigOffset + 1);
-                    if (stubRvaToMethodIndexMap.TryGetValue(stubRVA, out int index))
+                    // Wasm fixups store a function-table index relative to the module, not a virtual IP.
+                    uint stubLocation = BitConverter.ToUInt32(Image, sigOffset + 1);
+                    int index;
+                    if (isWasm)
                     {
-                        isEntryPoint[index] = true;
-                        ReadyToRunMethod stubMethod = new ReadyToRunMethod(
-                            this,
-                            method.ComponentReader,
-                            method.MethodHandle,
-                            index,
-                            owningType: null,
-                            constrainedType: null,
-                            instanceArgs: method.InstanceArgs,
-                            signaturePrefixes: ["[RESUME]"],
-                            fixupOffset: null)
+                        if (stubLocation >= nRuntimeFunctions ||
+                            !TryReadWasmRuntimeFunction((int)stubLocation, out _, out _, out bool isFunclet) || isFunclet)
                         {
-                            RuntimeFunctionCount = 1,
-                        };
-                        _instanceMethods.Add(new InstanceMethod(0, stubMethod));
+                            throw new BadImageFormatException($"Invalid Wasm resumption stub runtime function ordinal: {stubLocation}.");
+                        }
+                        index = (int)stubLocation;
                     }
+                    else if (!stubRvaToMethodIndexMap.TryGetValue(stubLocation, out index))
+                    {
+                        continue;
+                    }
+
+                    isEntryPoint[index] = true;
+                    ReadyToRunMethod stubMethod = new ReadyToRunMethod(
+                        this,
+                        method.ComponentReader,
+                        method.MethodHandle,
+                        index,
+                        owningType: null,
+                        constrainedType: null,
+                        instanceArgs: method.InstanceArgs,
+                        signaturePrefixes: ["[RESUME]"],
+                        fixupOffset: null)
+                    {
+                        RuntimeFunctionCount = 1,
+                    };
+                    _instanceMethods.Add(new InstanceMethod(0, stubMethod));
                 }
             }
         }
@@ -1297,14 +1374,17 @@ namespace ILCompiler.Reflection.ReadyToRun
                 int i = runtimeFunctionId;
                 do
                 {
-                    count++;
+                    if (Machine != WasmMachine.Wasm32 || TryReadWasmRuntimeFunction(i, out _, out _, out _))
+                    {
+                        count++;
+                    }
                     i++;
                 } while (i < isEntryPoint.Length && !isEntryPoint[i] && i < firstColdRuntimeFunction);
 
-                if (dHotColdMap.ContainsKey(runtimeFunctionId))
+                if (dHotColdMap.TryGetValue(runtimeFunctionId, out int[] coldRuntimeFunctions))
                 {
-                    int coldSize = dHotColdMap[runtimeFunctionId].Length;
-                    method.ColdRuntimeFunctionId = dHotColdMap[runtimeFunctionId][0];
+                    int coldSize = coldRuntimeFunctions.Length;
+                    method.ColdRuntimeFunctionId = coldRuntimeFunctions[0];
                     method.RuntimeFunctionCount = count + coldSize;
                     method.ColdRuntimeFunctionCount = coldSize;
                 }
@@ -1463,7 +1543,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 uint rid = curParser.GetUnsigned();
 
                 bool isExportedType = (rid & 1) != 0;
-                rid = rid >> 1;
+                rid >>= 1;
 
                 if (isExportedType)
                 {
@@ -1668,7 +1748,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// </summary>
         private static string GetExportedTypeFullName(MetadataReader mdReader, ExportedTypeHandle handle)
         {
-            string typeNamespace = "";
+            string typeNamespace;
             string typeStr = "";
             try
             {

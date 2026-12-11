@@ -697,19 +697,6 @@ void FlushWriteBarrierInstructionCache()
     // Nothing to do - wasm has static write barriers
 }
 
-ULONG
-RtlpGetFunctionEndAddress (
-    _In_ PT_RUNTIME_FUNCTION FunctionEntry,
-    _In_ TADDR ImageBase
-    )
-{
-    PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(FunctionEntry->UnwindData + ImageBase);
-    UINT32 frameSize;
-    UINT32 logicalVirtualIPLength;
-    DecodeWasmUnwindInfo(DecodeULEB128AsU64(&pUnwindData), frameSize, logicalVirtualIPLength);
-    return logicalVirtualIPLength + RUNTIME_FUNCTION__BeginAddress(FunctionEntry);
-}
-
 EXTERN_C Thread * JIT_InitPInvokeFrame(InlinedCallFrame *pFrame)
 {
     PORTABILITY_ASSERT("JIT_InitPInvokeFrame is not implemented on wasm");
@@ -1898,7 +1885,7 @@ TADDR GetWasmVirtualIPFromStackPointer(TADDR sp)
     }
 }
 
-static void WasmUnwindStackFrameCore(TADDR* pSP, TADDR* pIP, UINT_PTR ImageBase, PRUNTIME_FUNCTION FunctionEntry, bool callerIsNative = false)
+static void WasmUnwindStackFrameCore(TADDR* pSP, TADDR* pIP, UINT_PTR GCInfoBase, PRUNTIME_FUNCTION FunctionEntry, bool callerIsNative = false)
 {
     TADDR sp = *pSP;
     TADDR fp = GetWasmFramePointerFromStackPointer_Internal(sp);
@@ -1909,7 +1896,7 @@ static void WasmUnwindStackFrameCore(TADDR* pSP, TADDR* pIP, UINT_PTR ImageBase,
     }
     else
     {
-        PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(FunctionEntry->UnwindData + ImageBase);
+        PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(GCInfoBase + RUNTIME_FUNCTION__GetUnwindDataOffset(FunctionEntry));
         UINT32 frameSize;
         UINT32 virtualIPCount;
         DecodeWasmUnwindInfo(DecodeULEB128AsU64(&pUnwindData), frameSize, virtualIPCount);
@@ -1936,7 +1923,7 @@ TADDR GetWasmFramePointerFromStackPointer(TADDR sp, PCODE controlPC)
 PEXCEPTION_ROUTINE
 RtlVirtualUnwind (
     _In_ DWORD HandlerType,
-    _In_ DWORD ImageBase,
+    _In_ DWORD GCInfoBase,
     _In_ DWORD ControlPc,
     _In_ PRUNTIME_FUNCTION FunctionEntry,
     __inout PT_CONTEXT ContextRecord,
@@ -1948,7 +1935,7 @@ RtlVirtualUnwind (
     _ASSERTE(FunctionEntry != NULL);
     _ASSERTE(HandlerType == 0);
     _ASSERTE(ExecutionManager::IsVirtualIP(ControlPc));
-    _ASSERTE(ImageBase != 0);
+    _ASSERTE(GCInfoBase != 0);
 
     // CoreCLR callers currently do not use HandlerData or EstablisherFrame on WASM,
     // so we set them to 0. If future callers require them, proper unwinding support
@@ -1972,7 +1959,7 @@ RtlVirtualUnwind (
         }
     }
 
-    WasmUnwindStackFrameCore((TADDR*)&ContextRecord->InterpreterSP, (TADDR*)&ContextRecord->InterpreterIP, ImageBase, FunctionEntry, callerIsNative);
+    WasmUnwindStackFrameCore((TADDR*)&ContextRecord->InterpreterSP, (TADDR*)&ContextRecord->InterpreterIP, GCInfoBase, FunctionEntry, callerIsNative);
 
     if (ContextRecord->InterpreterSP != 0)
     {

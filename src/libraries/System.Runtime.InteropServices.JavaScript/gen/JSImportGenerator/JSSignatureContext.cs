@@ -82,7 +82,7 @@ namespace Microsoft.Interop.JavaScript
 
         private static string GetFullyQualifiedMethodName(StubEnvironment env, IMethodSymbol method)
         {
-            // Mono style nested class name format.
+            // JS binding uses slash-separated nested type names.
             string typeName = method.ContainingType.ToDisplayString(TypeAndContainingTypesStyle).Replace(".", "/");
 
             if (!method.ContainingType.ContainingNamespace.IsGlobalNamespace)

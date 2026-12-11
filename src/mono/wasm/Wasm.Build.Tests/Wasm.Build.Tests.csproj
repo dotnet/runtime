@@ -121,11 +121,6 @@
       <RunScriptCommands Condition="'$(OS)' == 'Windows_NT'" Include="set WORKLOAD_PACKS_VER=$(PackageVersionForWorkloadManifests)" />
     </ItemGroup>
 
-    <ItemGroup Condition="'$(RuntimeFlavor)' != ''">
-      <RunScriptCommands Condition="'$(OS)' != 'Windows_NT'" Include="export RUNTIME_FLAVOR=$(RuntimeFlavor)" />
-      <RunScriptCommands Condition="'$(OS)' == 'Windows_NT'" Include="set RUNTIME_FLAVOR=$(RuntimeFlavor)" />
-    </ItemGroup>
-
     <ItemGroup Condition="'$(ContinuousIntegrationBuild)' == 'true'">
       <!-- TEST_USING_WORKLOADS - this is set per helix job, in sendtohelixhelp.proj -->
       <RunScriptCommands Condition="'$(OS)' != 'Windows_NT'" Include="export BASE_DIR=%24{HELIX_CORRELATION_PAYLOAD}" />
@@ -163,8 +158,8 @@
            Fall back to the shared wasm tool cache, gated on its '.complete' sentinel like
            eng/AcquireEmscriptenSdk.targets does; leaving it empty otherwise produces the
            "either set %24(EMSDK_PATH), or use workloads" error instead of a path that never existed. -->
-      <_LocalEmsdkPathForTests Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(EMSDK_PATH)' != ''">$(EMSDK_PATH)</_LocalEmsdkPathForTests>
-      <_LocalEmsdkPathForTests Condition="'$(RuntimeFlavor)' == 'CoreCLR' and '$(_LocalEmsdkPathForTests)' == '' and Exists('$(EmscriptenSdkStampFile)')">$(EmscriptenSdkCacheDir)</_LocalEmsdkPathForTests>
+      <_LocalEmsdkPathForTests Condition="'$(EMSDK_PATH)' != ''">$(EMSDK_PATH)</_LocalEmsdkPathForTests>
+      <_LocalEmsdkPathForTests Condition="'$(_LocalEmsdkPathForTests)' == '' and Exists('$(EmscriptenSdkStampFile)')">$(EmscriptenSdkCacheDir)</_LocalEmsdkPathForTests>
     </PropertyGroup>
     <ItemGroup Condition="'$(ContinuousIntegrationBuild)' != 'true'">
       <RunScriptCommands Condition="'$(OS)' != 'Windows_NT'" Include="export TEST_USING_WORKLOADS=$(TestUsingWorkloads)" />

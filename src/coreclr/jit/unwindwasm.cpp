@@ -74,6 +74,7 @@ void Compiler::unwindReserveFunc(FuncInfoDsc* func)
     bool isFunclet  = func->IsFunclet();
     bool isColdCode = false;
     assert(func->endVirtualIP > func->startVirtualIP);
+    assert(func->endVirtualIP - func->startVirtualIP >= 2);
     assert((func->funWasmFrameSize % STACK_ALIGN) == 0);
     ULONG encodedSize = emitter::SizeOfULEB128(
         EncodeWasmUnwindInfo(func->funWasmFrameSize / STACK_ALIGN, func->endVirtualIP - func->startVirtualIP));
@@ -126,6 +127,7 @@ void Compiler::unwindEmitFunc(FuncInfoDsc* func, void* pHotCode, void* pColdCode
     uint8_t buffer[10];
     size_t  index = 0;
     assert(func->endVirtualIP > func->startVirtualIP);
+    assert(func->endVirtualIP - func->startVirtualIP >= 2);
     assert((func->funWasmFrameSize % STACK_ALIGN) == 0);
     index += GetEmitter()->emitOutputULEB128(buffer + index,
                                              EncodeWasmUnwindInfo(func->funWasmFrameSize / STACK_ALIGN,

@@ -4279,6 +4279,9 @@ void GCInfo::gcMakeRegPtrTable(
                 }
 
 #ifdef TARGET_WASMARCH
+                // Pin value-type fields like scalar locals: Wasm filters and their parents
+                // can report the same slots, which must not be relocated twice.
+                // See dotnet/runtime#131374, dotnet/runtime#133932, and dotnet/runtime#134769.
                 flags = static_cast<GcSlotFlags>(flags | GC_SLOT_PINNED);
 #endif // TARGET_WASMARCH
 

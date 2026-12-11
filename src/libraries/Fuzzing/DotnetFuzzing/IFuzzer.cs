@@ -5,7 +5,7 @@ namespace DotnetFuzzing;
 
 internal interface IFuzzer
 {
-    /// <summary>Friendly name to identify this fuzz target in OneFuzz configuration.</summary>
+    /// <summary>Friendly name to identify this fuzz target.</summary>
     string Name => GetType().Name;
 
     /// <summary>List of additional assemblies that should be instrumented.
