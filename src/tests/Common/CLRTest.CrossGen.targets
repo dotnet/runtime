@@ -356,12 +356,16 @@ if [ ! -z ${RunCrossGen2+x} ]%3B then
       fi
     else
       crossgen2OriginalDirectory="$PWD"
-      # Some tests set native loader paths with $(pwd)/Subdirectory before this script
-      # changes the current directory.
-      if [ -d "$crossgen2OutputDirectory/Subdirectory" ]%3B then
-        export LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$crossgen2OutputDirectory/Subdirectory"
-        export DYLD_LIBRARY_PATH="${DYLD_LIBRARY_PATH:+$DYLD_LIBRARY_PATH:}$crossgen2OutputDirectory/Subdirectory"
-        export CORE_LIBRARIES="${CORE_LIBRARIES:+$CORE_LIBRARIES:}$crossgen2OutputDirectory/Subdirectory"
+      # Test environment variables are expanded before this script changes the current
+      # directory, so loader paths into the test directory must point into the copy.
+      if [ -n "${LD_LIBRARY_PATH:-}" ]%3B then
+        export LD_LIBRARY_PATH="${LD_LIBRARY_PATH//"$crossgen2OriginalDirectory/"/"$crossgen2OutputDirectory/"}"
+      fi
+      if [ -n "${DYLD_LIBRARY_PATH:-}" ]%3B then
+        export DYLD_LIBRARY_PATH="${DYLD_LIBRARY_PATH//"$crossgen2OriginalDirectory/"/"$crossgen2OutputDirectory/"}"
+      fi
+      if [ -n "${CORE_LIBRARIES:-}" ]%3B then
+        export CORE_LIBRARIES="${CORE_LIBRARIES//"$crossgen2OriginalDirectory/"/"$crossgen2OutputDirectory/"}"
       fi
       cd "$crossgen2OutputDirectory" || exit 1
     fi
@@ -645,9 +649,11 @@ if defined RunCrossGen2 (
     if "$(TargetOS)"=="browser" (
         if exist "!crossgen2OutputDirectoryName!\!ExePath!" set "ExePath=!crossgen2OutputDirectoryName!\!ExePath!"
     ) else (
-        if exist "!crossgen2OutputDirectory!\Subdirectory" (
-            if defined PATH (set "PATH=!PATH!%3B!crossgen2OutputDirectory!\Subdirectory") else set "PATH=!crossgen2OutputDirectory!\Subdirectory"
-            if defined CORE_LIBRARIES (set "CORE_LIBRARIES=!CORE_LIBRARIES!%3B!crossgen2OutputDirectory!\Subdirectory") else set "CORE_LIBRARIES=!crossgen2OutputDirectory!\Subdirectory"
+        REM Test environment variables are expanded before the current directory changes, so
+        REM loader paths into the test directory must point into the copy.
+        for %%O in ("!scriptPath!") do for %%D in ("!crossgen2OutputDirectory!\") do (
+            if defined PATH set "PATH=!PATH:%%~O=%%~D!"
+            if defined CORE_LIBRARIES set "CORE_LIBRARIES=!CORE_LIBRARIES:%%~O=%%~D!"
         )
         set crossgen2RanInCopy=1
         cd /d "!crossgen2OutputDirectory!" || exit /b 1
