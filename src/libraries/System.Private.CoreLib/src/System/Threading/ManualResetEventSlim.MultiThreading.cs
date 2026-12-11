@@ -328,8 +328,8 @@ namespace System.Threading
                             // Now finally perform the wait.
                             try
                             {
-                            // Re-check the token while holding the lock: a cancellation after the check at the top of the loop can otherwise be missed, because the callback's PulseAll finds no waiter yet. See #13899
-                            cancellationToken.ThrowIfCancellationRequested();
+                                // Re-check the token while holding the lock: a cancellation after the check at the top of the loop can otherwise be missed, because the callback's PulseAll finds no waiter yet. See #13899
+                                cancellationToken.ThrowIfCancellationRequested();
                                 // ** the actual wait **
                                 if (!m_lock.Wait(realMillisecondsTimeout))
                                     return false; // return immediately if the timeout has expired.
