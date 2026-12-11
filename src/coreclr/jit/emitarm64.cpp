@@ -17390,6 +17390,12 @@ bool emitter::LastInsWritesWRegister(regNumber reg)
             return id->idInsIs(INS_cset, INS_csetm, INS_cinc, INS_cinv, INS_cneg, INS_csel, INS_csinc, INS_csinv,
                                INS_csneg);
 
+        case IF_DI_2D:
+            return id->idInsIs(INS_ubfx, INS_ubfiz);
+
+        case IF_DR_4A:
+            return id->idInsIs(INS_madd, INS_msub);
+
         case IF_DI_2A:
         case IF_DI_2C:
         case IF_DR_3A:

@@ -33,6 +33,17 @@ void CodeGen::genArm64EmitterUnitTestsUpperBits()
     emit->emitIns_R_I(INS_cmp, EA_4BYTE, REG_R8, 0);
     assert(!emit->LastInsWritesWRegister(REG_R8));
 
+    for (instruction ins : {INS_madd, INS_msub})
+    {
+        emit->emitIns_R_R_R_R(ins, EA_4BYTE, REG_R8, REG_R9, REG_R10, REG_R11);
+        assert(emit->LastInsWritesWRegister(REG_R8));
+    }
+    for (instruction ins : {INS_ubfx, INS_ubfiz})
+    {
+        emit->emitIns_R_R_I_I(ins, EA_4BYTE, REG_R8, REG_R9, 8, 8);
+        assert(emit->LastInsWritesWRegister(REG_R8));
+    }
+
     // The load writes W8 and advances X9. The store only advances X9.
     emit->emitIns_R_R_I(INS_ldr, EA_4BYTE, REG_R8, REG_R9, 4, INS_OPTS_POST_INDEX);
     assert(emit->LastInsWritesWRegister(REG_R8));
