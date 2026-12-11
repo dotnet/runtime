@@ -912,7 +912,7 @@ private:
 
     // Merge assertions from AssertionProp's flags, for the corresponding "phiArg."
     // Requires "pRange" to contain range that is computed partially.
-    void MergeAssertion(BasicBlock* block, GenTree* phiArg, Range* pRange DEBUGARG(int indent));
+    void MergeAssertion(BasicBlock* block, GenTree* phiArg, Range* pRange, bool monIncreasing DEBUGARG(int indent));
 
     // Inspect the "assertions" and extract assertions about the given "phiArg" and
     // refine the "pRange" value.
@@ -995,6 +995,15 @@ private:
     SearchPath* GetSearchPath();
     void        ClearSearchPath();
     SearchPath* m_pSearchPath;
+
+    // Separate search path for IsMonotonicallyIncreasing walks with rejectNegativeConst set,
+    // so that cycles visited without it are re-checked for negative constants.
+    SearchPath* GetRejectNegativeSearchPath();
+    bool        HasRejectNegativeSearchPath() const
+    {
+        return m_pRejectNegativeSearchPath != nullptr;
+    }
+    SearchPath* m_pRejectNegativeSearchPath;
 
     Compiler*     m_compiler;
     CompAllocator m_alloc;

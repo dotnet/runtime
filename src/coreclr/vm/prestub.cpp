@@ -30,7 +30,7 @@
 #include "interpexec.h"
 #endif
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 #include "wasmasynccontinuation.h"
 #include "wasm/helpers.hpp"
 #endif
@@ -572,6 +572,33 @@ bool MethodDesc::TryPublishR2RCodeForUnmanagedCallersOnly()
 #endif // FEATURE_READYTORUN
 }
 #endif // FEATURE_PORTABLE_ENTRYPOINTS
+
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+// Retry R2R code lookup part of the prestub
+uint32_t* MethodDesc::TryActivateDelayedR2RCode(CallerGCMode callerGCMode)
+{
+    CONTRACTL
+    {
+        THROWS;
+        GC_TRIGGERS;
+        MODE_PREEMPTIVE;
+    }
+    CONTRACTL_END;
+    PrepareCodeConfig config(NativeCodeVersion(this), FALSE, TRUE);
+    config.SetCallerGCMode(callerGCMode);
+    PCODE code = GetPrecompiledCode(&config, false);
+    if (code != (PCODE)NULL)
+    {
+        SetCodeEntryPoint(code);
+        PoisonInterpreterCode();
+        PerfMap::LogPreCompiledMethod(this, code);
+        DACNotifyCompilationFinished(this, code);
+        return nullptr;
+    }
+
+    return config.GetAuxiliaryActivationFlag();
+}
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 
 PCODE MethodDesc::GetMulticoreJitCode(PrepareCodeConfig* pConfig, bool* pWasTier0)
 {
@@ -1595,7 +1622,7 @@ PCODE CreateUnboxingILStubForValueTypeMethods(MethodDesc* pTargetMD)
         // The context is going to be captured from the thisptr
         pCode->EmitLoadThis();
         pCode->EmitLDFLDA(tokRawData);
-        pCode->EmitLDC(Object::GetOffsetOfFirstField());
+        pCode->EmitLDC_I4(Object::GetOffsetOfFirstField());
         pCode->EmitSUB();
         pCode->EmitLDIND_I();
         pCode->EmitCALL(METHOD__RUNTIME_HELPERS__SET_NEXT_CALL_GENERIC_CONTEXT, 1, 0);
@@ -1614,7 +1641,7 @@ PCODE CreateUnboxingILStubForValueTypeMethods(MethodDesc* pTargetMD)
     }
 
     // Push the target address
-    pCode->EmitLDC((TADDR)pTargetMD->GetMultiCallableAddrOfCode(CORINFO_ACCESS_ANY));
+    pCode->EmitLDC_I((TADDR)pTargetMD->GetMultiCallableAddrOfCode(CORINFO_ACCESS_ANY));
 
     if (pTargetMD->IsAsyncMethod())
     {
@@ -1691,7 +1718,7 @@ PCODE CreateInstantiatingILStub(MethodDesc* pTargetMD, void* pHiddenArg)
     SigBuilder stubSigBuilder;
     MethodDesc::CreateDerivedTargetSig(msig, &stubSigBuilder);
 
-    pCode->EmitLDC((TADDR)pHiddenArg);
+    pCode->EmitLDC_I((TADDR)pHiddenArg);
     pCode->EmitCALL(METHOD__RUNTIME_HELPERS__SET_NEXT_CALL_GENERIC_CONTEXT, 1, 0);
 
     // Emit the method body
@@ -1707,7 +1734,7 @@ PCODE CreateInstantiatingILStub(MethodDesc* pTargetMD, void* pHiddenArg)
     }
 
     // Push the target address
-    pCode->EmitLDC((TADDR)pTargetMD->GetMultiCallableAddrOfCode(CORINFO_ACCESS_ANY));
+    pCode->EmitLDC_I((TADDR)pTargetMD->GetMultiCallableAddrOfCode(CORINFO_ACCESS_ANY));
 
     if (pTargetMD->IsAsyncMethod())
     {
@@ -2087,7 +2114,7 @@ FORCEINLINE static void* ExecuteInterpretedMethodBody(
     pArgumentRegisters->r[2] = (INT64)*frames.interpreterFrame.GetContinuationPtr();
 #elif defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
     pArgumentRegisters->a[2] = (INT64)*frames.interpreterFrame.GetContinuationPtr();
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // Wasm has no async-continuation-return register; write the value to the
     // shared `asyncContinuation` global (see wasmasynccontinuation.h) that the
     // R2R caller reads after the call. The transition-block register area is
@@ -2204,7 +2231,7 @@ void ExecuteInterpretedMethodWithArgs(TADDR targetIp, int8_t* args, size_t argSi
 
     TransitionBlock block{};
     block.m_ReturnAddress = (TADDR)callerIp;
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // m_StackPointer is in a union, and doesn't get zero-initialized by the {} initializer, so we need to explicitly set it to 0 here.
     // The WebAssembly codegen will use this field to determine where the stack base is, and if it's not set to 0 then the WebAssembly
     // codegen will think that the stack base is at some random offset from the actual stack base, which will cause stack accesses to
@@ -2272,21 +2299,21 @@ void ExecuteInterpretedMethodWithArgs_PortableEntryPoint_Complex(PCODE portableE
                 pPFrame->MarkPrestubComplete();
                 Object* continuationRet = nullptr;
                 Object** pContinuationRet = nullptr;
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
                 // Gate on IsAsyncMethod to match InvokeManagedMethod/InvokeCalliStub; don't preload
                 // the global, InvokeCalliStub publishes the callee's continuation into continuationRet.
                 if (pTargetMethod->IsAsyncMethod())
                 {
                     pContinuationRet = &continuationRet;
                 }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
                 InvokeManagedMethod(pTargetMethod, args, retBuff, (PCODE)targetIp, pContinuationRet);
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
                 if (pContinuationRet != nullptr)
                 {
                     RuntimeAsync_StoreAsyncContinuation((uint32_t)(uintptr_t)continuationRet);
                 }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
             }
 
             UNINSTALL_UNWIND_AND_CONTINUE_HANDLER;
@@ -2357,7 +2384,9 @@ void ExecuteInterpretedMethodWithArgs_PortableEntryPoint(PCODE portableEntrypoin
 }
 #endif // FEATURE_PORTABLE_ENTRYPOINTS
 
-extern "C" void ExecuteInterpretedMethodFromUnmanaged(MethodDesc* pMD, int8_t* args, size_t argSize, int8_t* ret, PCODE callerIp)
+// Returns NULL after interpreting the method. Otherwise the method now runs native code and nothing was
+// executed; the caller must call the returned entrypoint with its native signature instead.
+extern "C" void* ExecuteInterpretedMethodFromUnmanaged(MethodDesc* pMD, int8_t* args, size_t argSize, int8_t* ret, PCODE callerIp)
 {
     _ASSERTE(pMD != NULL);
 
@@ -2366,17 +2395,33 @@ extern "C" void ExecuteInterpretedMethodFromUnmanaged(MethodDesc* pMD, int8_t* a
     // protection for the arguments, but since this from an unmanaged caller, no protection is needed.
 
     InterpByteCodeStart* targetIp = pMD->GetInterpreterCode();
-    if (targetIp == NULL)
+    if (targetIp == NULL && !pMD->IsInterpreterCodePoisoned())
     {
         (void)pMD->DoPrestub(NULL /* MethodTable */, CallerGCMode::Preemptive);
         targetIp = pMD->GetInterpreterCode();
     }
-    // The g_ReverseThunks reverse thunk is only used for UnmanagedCallersOnly methods that are executed
-    // by the interpreter. Methods compiled to native (R2R) code are dispatched directly to their R2R
-    // entrypoint by GetUnmanagedCallersOnlyThunk and never reach this path, so the interpreter byte code
-    // must exist here.
-    _ASSERTE(targetIp != NULL);
+
+    if (targetIp == NULL)
+    {
+        // The g_ReverseThunks reverse thunk is handed out for UnmanagedCallersOnly methods that are executed
+        // by the interpreter. Native code may keep calling it after the method switches to native code, for
+        // example when delayed R2R code is activated and the interpreter code is poisoned.
+#ifdef TARGET_WASMARCH
+        void* nativeCode = GetR2RNativeCodeForUnmanagedCallersOnly(pMD);
+        if (nativeCode == nullptr)
+        {
+            EEPOLICY_HANDLE_FATAL_ERROR_WITH_MESSAGE(COR_E_EXECUTIONENGINE,
+                W("Unmanaged callback has neither interpreter nor native code."));
+        }
+        return nativeCode;
+#else
+        _ASSERTE(!"ExecuteInterpretedMethodFromUnmanaged: method has no interpreter code");
+        return NULL;
+#endif // TARGET_WASMARCH
+    }
+
     (void)ExecuteInterpretedMethodWithArgs((TADDR)targetIp, args, argSize, ret, callerIp);
+    return NULL;
 }
 #endif // FEATURE_INTERPRETER
 
@@ -3136,7 +3181,7 @@ EXTERN_C PCODE STDCALL ExternalMethodFixupWorker(
 #endif
 #if defined(FEATURE_CACHED_INTERFACE_DISPATCH)
             {
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
                 if (ALIGN_UP(rva, sizeof(TADDR) * 2) == rva && pImportSection->EntrySize == sizeof(TADDR) * 2)
                 {
                     // The entry is aligned and the size is correct, so we can use the cached interface dispatch mechanism
@@ -3166,7 +3211,7 @@ EXTERN_C PCODE STDCALL ExternalMethodFixupWorker(
                     }
 #endif
                 }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
                 // We lost the race or the R2R image was generated without cached interface dispatch support, simply do the resolution in pure C++
                 MethodTable* objectType;
@@ -3681,8 +3726,10 @@ PCODE DynamicHelperFixup(TransitionBlock * pTransitionBlock, TADDR * pCell, DWOR
     PTR_DWORD pSignatures = dac_cast<PTR_DWORD>(pNativeImage->GetRvaData(pImportSection->Signatures));
 
     PCCOR_SIGNATURE pBlob = (BYTE *)pNativeImage->GetRvaData(pSignatures[index]);
+    PTR_BYTE pGCRefMap = nullptr;
     if ((pImportSection->Flags & ReadyToRunImportSectionFlags::GCRefMap) != ReadyToRunImportSectionFlags::None)
     {
+        pGCRefMap = dac_cast<PTR_BYTE>(pBlob);
         pBlob = GCRefMapDecoder::Skip(pBlob);
     }
     PCCOR_SIGNATURE pBlobStart = pBlob;
@@ -3706,7 +3753,7 @@ PCODE DynamicHelperFixup(TransitionBlock * pTransitionBlock, TADDR * pCell, DWOR
 
     switch (kind)
     {
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
     case READYTORUN_FIXUP_NewObject:
         th = ZapSig::DecodeType(pModule, pInfoModule, pBlob);
         th.AsMethodTable()->EnsureInstanceActive();
@@ -3749,7 +3796,21 @@ PCODE DynamicHelperFixup(TransitionBlock * pTransitionBlock, TADDR * pCell, DWOR
     case READYTORUN_FIXUP_DelegateCtor:
         {
             pMD = ZapSig::DecodeMethod(pModule, pInfoModule, pBlob, &th);
-            pMD->PrepareForUseAsADependencyOfANativeImage();
+            if (kind == READYTORUN_FIXUP_DelegateCtor && pGCRefMap != nullptr && !pMD->RequiresInstArg())
+            {
+                // The map describes the target's own call frame, so signature layouts need not be loaded.
+                pMD->PrepareForUseAsACallTargetOfANativeImage(pGCRefMap);
+#ifdef _DEBUG
+                if (!pMD->IsWrapperStub())
+                {
+                    _ASSERTE(CheckGCRefMapEqual(pGCRefMap, pMD, false));
+                }
+#endif // _DEBUG
+            }
+            else
+            {
+                pMD->PrepareForUseAsADependencyOfANativeImage();
+            }
             if (pMD->RequiresInstArg())
             {
                 pMD = MethodDesc::FindOrCreateAssociatedMethodDesc(pMD,
@@ -3761,7 +3822,7 @@ PCODE DynamicHelperFixup(TransitionBlock * pTransitionBlock, TADDR * pCell, DWOR
             pMD->EnsureActive();
         }
         break;
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
     case READYTORUN_FIXUP_ThisObjDictionaryLookup:
     case READYTORUN_FIXUP_TypeDictionaryLookup:
     case READYTORUN_FIXUP_MethodDictionaryLookup:
@@ -3782,7 +3843,7 @@ PCODE DynamicHelperFixup(TransitionBlock * pTransitionBlock, TADDR * pCell, DWOR
         {
             switch (kind)
             {
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
             case READYTORUN_FIXUP_IsInstanceOf:
             case READYTORUN_FIXUP_ChkCast:
                 {
@@ -3872,7 +3933,7 @@ PCODE DynamicHelperFixup(TransitionBlock * pTransitionBlock, TADDR * pCell, DWOR
                     }
                 }
                 break;
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
             default:
                 UNREACHABLE();
             }
@@ -3896,7 +3957,7 @@ PCODE DynamicHelperFixup(TransitionBlock * pTransitionBlock, TADDR * pCell, DWOR
     {
         switch (kind)
         {
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
         case READYTORUN_FIXUP_NewObject:
             {
                 bool fHasSideEffectsUnused;
@@ -3970,7 +4031,7 @@ PCODE DynamicHelperFixup(TransitionBlock * pTransitionBlock, TADDR * pCell, DWOR
                 }
             }
             break;
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
         case READYTORUN_FIXUP_ThisObjDictionaryLookup:
         case READYTORUN_FIXUP_TypeDictionaryLookup:
         case READYTORUN_FIXUP_MethodDictionaryLookup:

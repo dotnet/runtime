@@ -1476,7 +1476,7 @@ void StackFrameIterator::SkipTo(StackFrameIterator *pOtherStackFrameIterator)
     pRD->SSP = pOtherRD->SSP;
 #endif
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 #define CALLEE_SAVED_REGISTER(regname) pRD->pCurrentContext->regname = (pRD->pCurrentContextPointers->regname == NULL) ? pOtherRD->pCurrentContext->regname : *pRD->pCurrentContextPointers->regname;
     ENUM_CALLEE_SAVED_REGISTERS();
 #undef CALLEE_SAVED_REGISTER
@@ -1484,11 +1484,11 @@ void StackFrameIterator::SkipTo(StackFrameIterator *pOtherStackFrameIterator)
 #define CALLEE_SAVED_REGISTER(regname) pRD->pCurrentContext->regname = pOtherRD->pCurrentContext->regname;
     ENUM_FP_CALLEE_SAVED_REGISTERS();
 #undef CALLEE_SAVED_REGISTER
-#else // TARGET_WASM
+#else // TARGET_WASMARCH
 #define CALLEE_SAVED_REGISTER(regname) pRD->pCurrentContext->regname = pOtherRD->pCurrentContext->regname;
     ENUM_CALLEE_SAVED_REGISTERS();
 #undef CALLEE_SAVED_REGISTER
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
     pRD->IsCallerContextValid = pOtherRD->IsCallerContextValid;
     if (pRD->IsCallerContextValid)
@@ -1501,7 +1501,7 @@ void StackFrameIterator::SkipTo(StackFrameIterator *pOtherStackFrameIterator)
         SetFirstArgReg(pRD->pCallerContext, GetFirstArgReg(pOtherRD->pCallerContext));
 #endif
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 #define CALLEE_SAVED_REGISTER(regname) pRD->pCallerContext->regname = (pRD->pCallerContextPointers->regname == NULL) ? pOtherRD->pCallerContext->regname : *pRD->pCallerContextPointers->regname;
         ENUM_CALLEE_SAVED_REGISTERS();
 #undef CALLEE_SAVED_REGISTER
@@ -1509,11 +1509,11 @@ void StackFrameIterator::SkipTo(StackFrameIterator *pOtherStackFrameIterator)
 #define CALLEE_SAVED_REGISTER(regname) pRD->pCallerContext->regname = pOtherRD->pCallerContext->regname;
         ENUM_FP_CALLEE_SAVED_REGISTERS();
 #undef CALLEE_SAVED_REGISTER
-#else // TARGET_WASM
+#else // TARGET_WASMARCH
 #define CALLEE_SAVED_REGISTER(regname) pRD->pCallerContext->regname = pOtherRD->pCallerContext->regname;
         ENUM_CALLEE_SAVED_REGISTERS();
 #undef CALLEE_SAVED_REGISTER
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
     }
     SyncRegDisplayToCurrentContext(pRD);
 }
@@ -2312,6 +2312,18 @@ StackWalkAction StackFrameIterator::NextRaw(void)
 #endif // FEATURE_INTERPRETER
         }
 
+#ifdef FEATURE_INTERPRETER
+        if ((m_crawl.pFrame->GetFrameIdentifier() == FrameIdentifier::FaultingExceptionFrame) &&
+            ((PTR_FaultingExceptionFrame)m_crawl.pFrame)->IsInInterpreter())
+        {
+            PTR_Frame pNextFrame = m_crawl.pFrame->PtrNextFrame();
+            _ASSERTE((pNextFrame != FRAME_TOP) && (pNextFrame->GetFrameIdentifier() == FrameIdentifier::InterpreterFrame));
+            LOG((LF_GCROOTS, LL_INFO10000, "STACKWALK: Transitioning from FaultingExceptionFrame to InterpreterFrame %p\n", pNextFrame));
+            m_crawl.GotoNextFrame();
+            goto Cleanup;
+        }
+#endif // FEATURE_INTERPRETER
+
         unsigned uFrameAttribs = m_crawl.pFrame->GetFrameAttribs();
 
         // Special resumable frames make believe they are on top of the stack.
@@ -2350,7 +2362,7 @@ StackWalkAction StackFrameIterator::NextRaw(void)
 
             _ASSERTE(!pInlinedFrame || adr);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
             if ((pInlinedFrame != NULL) && (adr == (PCODE)INLINED_PINVOKE_FROM_R2R))
             {
                 adr = GetWasmVirtualIPFromStackPointer(dac_cast<TADDR>(((InlinedCallFrame*)pInlinedFrame)->GetCallSiteSP()));
@@ -2360,7 +2372,7 @@ StackWalkAction StackFrameIterator::NextRaw(void)
                     goto Cleanup;
                 }
             }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
             if (adr)
             {

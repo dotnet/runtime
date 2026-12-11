@@ -14,7 +14,8 @@ namespace Microsoft.Diagnostics.DataContractReader.ExecutionManagerHelpers;
 /// </summary>
 internal sealed class WasmFunctionTableIndexLookup
 {
-    private const ulong WasmInitialVirtualIP = 0x8000_0001;
+    // ExecutionManager::WasmInitialVirtualIP: (1 << (sizeof(TADDR) * 8 - 1)) | 1.
+    private ulong WasmInitialVirtualIP => _target.PointerSize == sizeof(ulong) ? 0x8000_0000_0000_0001ul : 0x8000_0001ul;
 
     // Reader resource budget, not a limit imposed by native range registration.
     private const int MaxFunctionTableIndexRangeNodes = 65_536;
@@ -66,8 +67,12 @@ internal sealed class WasmFunctionTableIndexLookup
 
     // Mirrors ExecutionManager::GetWasmVirtualIPFromFunctionTableIndex.
     public bool TryGetVirtualIPBase(uint functionTableIndex, out ulong baseVirtualIP)
+        => TryGetVirtualIPBase(functionTableIndex, out baseVirtualIP, out _);
+
+    public bool TryGetVirtualIPBase(uint functionTableIndex, out ulong baseVirtualIP, out TargetPointer unwindDataAddress)
     {
         baseVirtualIP = 0;
+        unwindDataAddress = TargetPointer.Null;
         Data.FunctionTableIndexRangeSection? section = FindSection(functionTableIndex);
         if (section is null)
             return false;
@@ -91,6 +96,7 @@ internal sealed class WasmFunctionTableIndexLookup
             }
 
             baseVirtualIP = minVirtualIP.Value + _runtimeFunctions.GetBeginAddress(runtimeFunction);
+            unwindDataAddress = r2rInfo.LoadedImageBase + runtimeFunction.UnwindData;
             return true;
         }
     }
@@ -122,9 +128,10 @@ internal sealed class WasmFunctionTableIndexLookup
         return true;
     }
 
-    public bool TryGetCoreLibVirtualIPBase(uint runtimeFunctionIndex, out ulong baseVirtualIP)
+    public bool TryGetCoreLibVirtualIPBase(uint runtimeFunctionIndex, out ulong baseVirtualIP, out TargetPointer unwindDataAddress)
     {
         baseVirtualIP = 0;
+        unwindDataAddress = TargetPointer.Null;
         if (!_target.TryReadGlobalPointer(Constants.Globals.FunctionTableIndexRangeList, out TargetPointer? listHeadSlot))
             return false;
 
@@ -147,6 +154,7 @@ internal sealed class WasmFunctionTableIndexLookup
                     return false;
 
                 baseVirtualIP = minVirtualIP.Value + _runtimeFunctions.GetBeginAddress(runtimeFunction);
+                unwindDataAddress = r2rInfo.LoadedImageBase + runtimeFunction.UnwindData;
                 return true;
             }
 
