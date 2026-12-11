@@ -339,9 +339,8 @@ namespace R2RDump
                 int instrSize = _disassembler.GetWasmInstruction(info.Image, info.InstructionOffset, info.InstructionLength, rtfOffset, out string instruction);
                 if (!TryParseWasmInstruction(instruction, out string mnemonic, out string operands))
                 {
-                    // CoreDisTools 1.7.0 cannot decode relaxed SIMD (0xFD sub-opcodes >= 0x100).
-                    DumpManagedWasmDisasm(info);
-                    return;
+                    disassembly.Append(instruction);
+                    break;
                 }
 
                 ReadOnlySpan<byte> instructionBytes = code.Slice(rtfOffset, instrSize);
@@ -388,12 +387,6 @@ namespace R2RDump
             }
 
             return info.Image.AsSpan(info.InstructionOffset, info.InstructionLength);
-        }
-
-        private void DumpManagedWasmDisasm(WebcilImageReader.WasmFunctionInfo info)
-        {
-            var disassembler = new WasmDisassembler(info.Image, info.InstructionOffset, info.InstructionLength, TryGetImportName);
-            _writer.Write(disassembler.Disassemble());
         }
 
         internal static bool TryParseWasmInstruction(string instruction, out string mnemonic, out string operands)
