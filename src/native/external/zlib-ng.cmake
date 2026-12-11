@@ -11,6 +11,8 @@ set(Z_PREFIX ON)
 
 # TODO: Turn back on when Linux kernels with proper RISC-V extension detection (>= 6.5) are more commonplace
 set(WITH_RVV OFF)
+# zlib-ng 2.3.3 does not build with Zbc enabled and RVV disabled.
+set(WITH_RISCV_ZBC OFF)
 # We don't support ARMv6 and the check works incorrectly when compiling for ARMv7 w/ Thumb instruction set
 set(WITH_ARMV6 OFF)
 # The checks for NEON_AVAILABLE and NEON_HAS_LD4 work incorrectly when compiling for arm32.
