@@ -142,11 +142,13 @@ Copyright (c) .NET Foundation. All rights reserved.
       ResolveWasmOutputs;
       _AddWasmDiagnosticPortsEnvironmentVariable;
       _AddWasmPerformanceInstrumentationEnvironmentVariables;
+      _AddWasmDevToolsInstrumentationEnvironmentVariable;
     </GenerateBuildWasmBootJsonDependsOn>
     <GeneratePublishWasmBootJsonDependsOn>
       $(GeneratePublishWasmBootJsonDependsOn);
       _AddWasmDiagnosticPortsEnvironmentVariable;
       _AddWasmPerformanceInstrumentationEnvironmentVariables;
+      _AddWasmDevToolsInstrumentationEnvironmentVariable;
     </GeneratePublishWasmBootJsonDependsOn>
   </PropertyGroup>
 
@@ -700,6 +702,16 @@ Copyright (c) .NET Foundation. All rights reserved.
     </PropertyGroup>
     <ItemGroup>
       <WasmEnvironmentVariable Include="DOTNET_WasmPerformanceInstrumentation" Value="$(_WasmPerfInstFilter)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- CoreCLR: WasmDevToolsInstrumentation=true makes the JS interop record a performance.measure entry per
+       JSImport/JSExport call (browser dev tools Performance tab). It is read by the interop at startup from
+       DOTNET_WasmDevToolsInstrumentation, so it needs neither EnableDiagnostics nor a native build. -->
+  <Target Name="_AddWasmDevToolsInstrumentationEnvironmentVariable"
+          Condition="'$(UseMonoRuntime)' == 'false' and '$(WasmDevToolsInstrumentation)' == 'true'">
+    <ItemGroup>
+      <WasmEnvironmentVariable Include="DOTNET_WasmDevToolsInstrumentation" Value="1" />
     </ItemGroup>
   </Target>
 

@@ -98,7 +98,10 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
     initializeMarshalersToCs();
     initializeScheduling();
     jsInteropState.isInitialized = true;
-    jsInteropState.enablePerfMeasure = globalThis.performance && typeof globalThis.performance.measure === "function";
+    // recording a performance.measure entry per interop call is opt-in: DOTNET_WasmDevToolsInstrumentation=1 (MSBuild: WasmDevToolsInstrumentation)
+    const devToolsInstrumentation = runtimeApi.getConfig().environmentVariables?.["DOTNET_WasmDevToolsInstrumentation"];
+    jsInteropState.enablePerfMeasure = (devToolsInstrumentation === "1" || devToolsInstrumentation === "true")
+        && globalThis.performance && typeof globalThis.performance.measure === "function";
 
     function runtimeExportsToTable(map: RuntimeExports): RuntimeExportsTable {
         // keep in sync with runtimeExportsFromTable()

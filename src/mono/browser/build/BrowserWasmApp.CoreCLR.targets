@@ -80,6 +80,11 @@
     <WasmEnvironmentVariable Include="DOTNET_WasmPerformanceInstrumentation" Value="$(_WasmPerfInstFilter)" />
   </ItemGroup>
 
+  <!-- WasmDevToolsInstrumentation=true records a performance.measure entry per JS interop call (browser dev tools Performance tab). -->
+  <ItemGroup Condition="'$(WasmDevToolsInstrumentation)' == 'true'">
+    <WasmEnvironmentVariable Include="DOTNET_WasmDevToolsInstrumentation" Value="1" />
+  </ItemGroup>
+
   <!-- Tasks from WasmAppBuilder.dll -->
   <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.EmccCompile"
              AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)"
