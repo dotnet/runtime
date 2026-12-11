@@ -86,6 +86,57 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             javaScriptTestHelper.Dispose();
         }
 
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void JSObjectReacquiredBeforeFinalization(bool disposeExplicitly)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            int handlesBefore = JavaScriptTestHelper.GetProxyCounts()[0];
+
+            WeakReference<JSObject> reference = GetUnrootedProxy();
+            for (int i = 0; i < 3; i++)
+            {
+                GC.Collect();
+                ReacquireProxy(reference, disposeExplicitly && i == 2);
+            }
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            Assert.False(reference.TryGetTarget(out _));
+            Assert.True(JavaScriptTestHelper.GetProxyCounts()[0] <= handlesBefore);
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static WeakReference<JSObject> GetUnrootedProxy()
+            {
+                return new WeakReference<JSObject>(JSHost.GlobalThis, trackResurrection: true);
+            }
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static void ReacquireProxy(WeakReference<JSObject> reference, bool dispose)
+            {
+                JSObject proxy = JSHost.GlobalThis;
+                Assert.True(reference.TryGetTarget(out JSObject original));
+                Assert.Same(original, proxy);
+
+                GC.WaitForPendingFinalizers();
+
+                Assert.False(proxy.IsDisposed);
+                Assert.True(proxy.HasProperty("Array"));
+                if (dispose)
+                {
+                    proxy.Dispose();
+                    Assert.True(proxy.IsDisposed);
+                    Assert.Throws<ObjectDisposedException>(() => proxy.HasProperty("Array"));
+                    proxy.Dispose();
+                }
+                GC.KeepAlive(proxy);
+            }
+        }
+
         [Fact]
         public unsafe void DotnetInstance()
         {
@@ -500,6 +551,30 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         #region Views
 
         [Fact]
+        public void JsImportSpanByteLength()
+        {
+            Span<byte> bytes = stackalloc byte[3];
+            Span<int> integers = stackalloc int[3];
+            Span<float> singles = stackalloc float[3];
+            Span<double> doubles = stackalloc double[3];
+
+            Assert.Equal(3, JavaScriptTestHelper.GetMemoryViewByteLength(bytes));
+            Assert.Equal(12, JavaScriptTestHelper.GetMemoryViewByteLength(integers));
+            Assert.Equal(12, JavaScriptTestHelper.GetMemoryViewByteLength(singles));
+            Assert.Equal(24, JavaScriptTestHelper.GetMemoryViewByteLength(doubles));
+        }
+
+        [Theory]
+        [InlineData(0, 0)]
+        [InlineData(3, 12)]
+        public void JsImportArraySegmentOfSingleByteLength(int count, int expectedByteLength)
+        {
+            ArraySegment<float> segment = new ArraySegment<float>(new float[5], 1, count);
+
+            Assert.Equal(expectedByteLength, JavaScriptTestHelper.GetMemoryViewByteLength(segment));
+        }
+
+        [Fact]
         public unsafe void JsImportSpanOfByte()
         {
             var expectedBytes = stackalloc byte[] { 1, 2, 42, 0, 127, 255 };
@@ -621,6 +696,76 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             actual = JavaScriptTestHelper.echo1_ArraySegmentOfSingle(expected, true);
             Assert.Equal(expected[0], expected[1]);
             Assert.Equal(actual[0], actual[1]);
+        }
+
+        #endregion
+
+        #region Default ArraySegment
+
+        const string LiveEmptyViewDescription = "false:0:0:true:true";
+
+        [Theory]
+        [InlineData("Byte")]
+        [InlineData("Int32")]
+        [InlineData("Double")]
+        [InlineData("Single")]
+        public void JsImportDefaultArraySegmentIsLiveEmptyView(string elementType)
+        {
+            string actual = elementType switch
+            {
+                "Byte" => JavaScriptTestHelper.describeSegment_ArraySegmentOfByte(default),
+                "Int32" => JavaScriptTestHelper.describeSegment_ArraySegmentOfInt32(default),
+                "Double" => JavaScriptTestHelper.describeSegment_ArraySegmentOfDouble(default),
+                "Single" => JavaScriptTestHelper.describeSegment_ArraySegmentOfSingle(default),
+                _ => throw new ArgumentException(elementType),
+            };
+            Assert.Equal(LiveEmptyViewDescription, actual);
+        }
+
+        [Theory]
+        [InlineData("Byte")]
+        [InlineData("Int32")]
+        [InlineData("Double")]
+        [InlineData("Single")]
+        public void JsImportDefaultArraySegmentRoundTripsAsDefault(string elementType)
+        {
+            static (Array? Array, int Count) Unpack<T>(ArraySegment<T> segment) => (segment.Array, segment.Count);
+
+            (Array? array, int count) = elementType switch
+            {
+                "Byte" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfByte(default, false)),
+                "Int32" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfInt32(default, false)),
+                "Double" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfDouble(default, false)),
+                "Single" => Unpack(JavaScriptTestHelper.echo1_ArraySegmentOfSingle(default, false)),
+                _ => throw new ArgumentException(elementType),
+            };
+            Assert.Null(array);
+            Assert.Equal(0, count);
+        }
+
+        [Fact]
+        public void JsImportDefaultArraySegmentIgnoresUnsetSlotFields()
+        {
+            JSFunctionBinding binding = JSFunctionBinding.BindJSFunction("describeSegment", "JavaScriptTestHelper",
+                [JSMarshalerType.String, JSMarshalerType.ArraySegment(JSMarshalerType.Byte)]);
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+            MemoryMarshal.AsBytes(arguments).Fill(0xAB);
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(default(ArraySegment<byte>));
+            JSFunctionBinding.InvokeJS(binding, arguments);
+            arguments[1].ToManaged(out string? actual);
+            Assert.Equal(LiveEmptyViewDescription, actual);
+        }
+
+        [Fact]
+        public void JsImportEmptyArraySegmentOverArrayKeepsItsArray()
+        {
+            ArraySegment<byte> expected = new ArraySegment<byte>(new byte[] { 1, 2, 3 }, 1, 0);
+            ArraySegment<byte> actual = JavaScriptTestHelper.echo1_ArraySegmentOfByte(expected, false);
+            Assert.Same(expected.Array, actual.Array);
+            Assert.Equal(0, actual.Count);
+            Assert.Equal(LiveEmptyViewDescription, JavaScriptTestHelper.describeSegment_ArraySegmentOfByte(expected));
         }
 
         #endregion
@@ -1285,6 +1430,69 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal("Test", task.Result.Message);
         }
 
+        // a JSException is a JS Error which came to C# and now goes back, so JS should see the very same Error
+        [Theory]
+        [InlineData("Task", true)]
+        [InlineData("TaskOfInt", true)]
+        [InlineData("TaskAsObject", true)]
+        [InlineData("Task", false)]
+        [InlineData("TaskOfInt", false)]
+        [InlineData("TaskAsObject", false)]
+        public async Task JsImportTaskFaultedWithJSExceptionRejectsWithOriginalError(string shape, bool completed)
+        {
+            JSException jsException = JavaScriptTestHelper.CatchRemembered();
+            TaskCompletionSource<int>? tcs = null;
+            Task<int> task;
+            if (completed)
+            {
+                task = Task.FromException<int>(jsException);
+            }
+            else
+            {
+                tcs = new TaskCompletionSource<int>();
+                task = tcs.Task;
+            }
+
+            Task<string> described = shape switch
+            {
+                "Task" => JavaScriptTestHelper.describeRejection(task),
+                "TaskOfInt" => JavaScriptTestHelper.describeRejection_TaskOfInt(task),
+                "TaskAsObject" => JavaScriptTestHelper.describeRejection_Object(task),
+                _ => throw new ArgumentException(shape, nameof(shape))
+            };
+
+            // the control, this Task faults after JS got it
+            tcs?.SetException(jsException);
+
+            Assert.Equal("same", await described);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task JsImportTaskFaultedWithJSExceptionRoundTripsToJSException(bool completed)
+        {
+            JSException jsException = JavaScriptTestHelper.CatchRemembered();
+            TaskCompletionSource<object>? tcs = null;
+            Task<object> task;
+            if (completed)
+            {
+                task = Task.FromException<object>(jsException);
+            }
+            else
+            {
+                tcs = new TaskCompletionSource<object>();
+                task = tcs.Task;
+            }
+
+            // JS awaits the Task and throws what it was rejected with
+            Task<object> rethrown = JavaScriptTestHelper.await1(task);
+            tcs?.SetException(jsException);
+
+            JSException actual = await Assert.ThrowsAsync<JSException>(async () => await rethrown);
+            Assert.Equal(jsException.Message, actual.Message);
+        }
+
 
         [Fact]
         public async Task JsImportTaskAwait()
@@ -1547,6 +1755,47 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             }, 42));
             Assert.Equal(42, called);
             Assert.Same(expected, actual);
+        }
+
+        public static IEnumerable<object[]> NullDelegateToJSCases()
+        {
+            yield return new object[] { nameof(Action), (Func<string>)(() => JavaScriptTestHelper.describeDelegate_Action(null)) };
+            yield return new object[] { "Action<int>", (Func<string>)(() => JavaScriptTestHelper.describeDelegate_ActionOfInt(null)) };
+            yield return new object[] { "Action<int, int>", (Func<string>)(() => JavaScriptTestHelper.describeDelegate_ActionOfIntInt(null)) };
+            yield return new object[] { "Action<int, int, int>", (Func<string>)(() => JavaScriptTestHelper.describeDelegate_ActionOfIntIntInt(null)) };
+            yield return new object[] { "Func<int>", (Func<string>)(() => JavaScriptTestHelper.describeDelegate_FuncOfInt(null)) };
+            yield return new object[] { "Func<int, int>", (Func<string>)(() => JavaScriptTestHelper.describeDelegate_FuncOfIntInt(null)) };
+            yield return new object[] { "Func<int, int, int>", (Func<string>)(() => JavaScriptTestHelper.describeDelegate_FuncOfIntIntInt(null)) };
+            yield return new object[] { "Func<int, int, int, int>", (Func<string>)(() => JavaScriptTestHelper.describeDelegate_FuncOfIntIntIntInt(null)) };
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [MemberData(nameof(NullDelegateToJSCases))]
+        public void JsImportCallback_NullDelegate(string delegateType, Func<string> describeInJS)
+        {
+            // a null delegate must reach JS as null, not as a function that fails when it is called
+            Assert.Equal("null", describeInJS());
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        public void JsImportCallback_NullFuncIsNotCallable()
+        {
+            // JS calls what it received, so a wrapper around a null delegate would throw NullReferenceException
+            Assert.Equal("null", JavaScriptTestHelper.describeAndCallDelegate_FuncOfInt(null));
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        public void JsImportCallback_FuncIsCallable()
+        {
+            // control for the null cases above
+            Assert.Equal("function:42", JavaScriptTestHelper.describeAndCallDelegate_FuncOfInt(() => 42));
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        public void JsImportCallback_NullDelegateFromJS()
+        {
+            Assert.Null(JavaScriptTestHelper.returnNull_Action());
+            Assert.Null(JavaScriptTestHelper.returnNull_FuncOfInt());
         }
 
         [Fact]

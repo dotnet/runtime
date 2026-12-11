@@ -2767,7 +2767,7 @@ bool BBPredsChecker::CheckEhTryDsc(BasicBlock* block, BasicBlock* blockPred, EHb
         return true;
     }
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     // Catch resumptions are allowed to jump into try blocks at any point.
     // They are transients during Wasm control flow restructuring.
     // TODO: revoke after SCC
@@ -2775,7 +2775,7 @@ bool BBPredsChecker::CheckEhTryDsc(BasicBlock* block, BasicBlock* blockPred, EHb
     {
         return true;
     }
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
     JITDUMP("Jump into the middle of try region: " FMT_BB " branches to " FMT_BB "\n", blockPred->bbNum, block->bbNum);
     assert(!"Jump into middle of try region");
@@ -3356,6 +3356,16 @@ void Compiler::fgDebugCheckFlagsAndTypes(GenTree* tree, BasicBlock* block)
     }
 
     if (tree->OperRequiresAsgFlag())
+    {
+        expectedFlags |= GTF_ASG;
+    }
+
+    // Nodes that define locals require GTF_ASG.
+    auto findDef = [](const auto& def) {
+        return GenTree::VisitResult::Abort;
+    };
+
+    if (tree->VisitLogicalLocalDefsInternal(this, findDef) == GenTree::VisitResult::Abort)
     {
         expectedFlags |= GTF_ASG;
     }

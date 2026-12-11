@@ -38,30 +38,30 @@ ThreadStore *   RuntimeInstance::GetThreadStore()
     return ThreadStore::s_pThreadStore;
 }
 
-FCIMPL1(uint8_t *, RhGetCrashInfoBuffer, int32_t* pcbMaxSize)
+FCIMPL1(uint8_t *, CrashInfo_GetCrashInfoBuffer, int32_t* pcbMaxSize)
 {
     *pcbMaxSize = MAX_CRASHINFOBUFFER_SIZE;
     return g_CrashInfoBuffer;
 }
 FCIMPLEND
 
-#if TARGET_UNIX || TARGET_WASM
+#if TARGET_UNIX || TARGET_WASMARCH
 #include "PalCreateDump.h"
-FCIMPL1(void, RhCreateCrashDumpIfEnabled, PEXCEPTION_RECORD pExceptionRecord)
+FCIMPL1(void, RuntimeExceptionHelpers_CreateCrashDumpIfEnabled, PEXCEPTION_RECORD pExceptionRecord)
 {
     PalCreateCrashDumpIfEnabled(pExceptionRecord);
 }
 FCIMPLEND
 #endif
 
-FCIMPL1(uint8_t *, RhGetRuntimeVersion, int32_t* pcbLength)
+FCIMPL1(uint8_t *, CrashInfo_GetRuntimeVersion, int32_t* pcbLength)
 {
     *pcbLength = sizeof(CLR_PRODUCT_VERSION) - 1;           // don't include the terminating null
     return (uint8_t*)&CLR_PRODUCT_VERSION;
 }
 FCIMPLEND
 
-FCIMPL1(uint8_t *, RhFindMethodStartAddress, void * codeAddr)
+FCIMPL1(uint8_t *, StackFrame_FindMethodStartAddress, void * codeAddr)
 {
     uint8_t *startAddress = dac_cast<uint8_t *>(GetRuntimeInstance()->FindMethodStartAddress(dac_cast<PTR_VOID>(codeAddr)));
 #if TARGET_ARM

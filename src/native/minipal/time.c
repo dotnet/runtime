@@ -155,7 +155,7 @@ uint64_t minipal_get_system_time(void)
 
 void minipal_sleep(uint32_t milliseconds)
 {
-#if defined(TARGET_WASM) && !defined(FEATURE_MULTITHREADING)
+#if defined(TARGET_WASMARCH) && !defined(FEATURE_MULTITHREADING)
     (void)milliseconds;
 #elif HOST_WINDOWS
     Sleep(milliseconds);
@@ -203,7 +203,7 @@ bool minipal_switch_to_thread(uint32_t switchCount)
 
 #if HOST_WINDOWS
     return SwitchToThread() != 0;
-#elif defined(TARGET_WASM) && !defined(FEATURE_MULTITHREADING)
+#elif defined(TARGET_WASMARCH) && !defined(FEATURE_MULTITHREADING)
     return false;
 #else
     return sched_yield() == 0;
@@ -213,7 +213,7 @@ bool minipal_switch_to_thread(uint32_t switchCount)
 void minipal_microdelay(uint32_t usecs, uint32_t* usecsSinceYield)
 {
 #if HOST_WINDOWS
-    if (usecs > 1000)
+    if (usecs >= 1000)
     {
         Sleep(usecs / 1000);
         if (usecsSinceYield)
@@ -227,11 +227,11 @@ void minipal_microdelay(uint32_t usecs, uint32_t* usecsSinceYield)
     if (usecs > 10)
     {
         struct timespec requested;
-        requested.tv_sec = usecs / 1000;
-        requested.tv_nsec = (usecs - requested.tv_sec * 1000) * 1000;
+        requested.tv_sec = usecs / 1000000;
+        requested.tv_nsec = (usecs % 1000000) * 1000;
 
         struct timespec remaining;
-        while (nanosleep(&requested, &remaining) == EINTR)
+        while (nanosleep(&requested, &remaining) == -1 && errno == EINTR)
         {
             requested = remaining;
         }

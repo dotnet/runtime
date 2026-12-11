@@ -655,6 +655,8 @@ HRESULT CorHost2::CreateAppDomainWithManager(
     }
 #endif // FEATURE_PERFTRACING
 
+    g_fDefaultDomainInitialized.Store(TRUE);
+
     END_EXTERNAL_ENTRYPOINT;
 
     return hr;

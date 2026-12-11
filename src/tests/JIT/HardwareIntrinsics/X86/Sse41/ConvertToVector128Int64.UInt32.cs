@@ -22,7 +22,6 @@ namespace JIT.HardwareIntrinsics.X86._Sse41.handwritten
 {
     public static partial class Program
     {
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/75767", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoLLVMAOT))]
         [Fact]
         public static void ConvertToVector128Int64UInt32()
         {

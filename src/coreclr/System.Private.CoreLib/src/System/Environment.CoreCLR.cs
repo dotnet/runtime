@@ -23,10 +23,10 @@ namespace System
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Environment_Exit")]
         [DoesNotReturn]
-        private static safe partial void _Exit(int exitCode);
+        private static safe partial void ExitInternal(int exitCode);
 
         [DoesNotReturn]
-        public static void Exit(int exitCode) => _Exit(exitCode);
+        public static void Exit(int exitCode) => ExitInternal(exitCode);
 
         /// <safety>Runtime FCall get/set of the process-wide exit code (an int); it accesses no caller-supplied memory.</safety>
         public static extern safe int ExitCode

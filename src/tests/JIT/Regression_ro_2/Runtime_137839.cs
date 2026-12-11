@@ -11,8 +11,6 @@ namespace Runtime_137839;
 
 public class Runtime_137839
 {
-    // Same as Runtime_122099, but [UnscopedRef] is on the property rather than on its getter.
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/122099", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
     [Fact]
     public static int TestEntryPoint()
     {

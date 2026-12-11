@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.10)
 
-project(monodroid)
+project(dotnetandroid)
 
 enable_language(C CXX ASM)
 
@@ -23,9 +23,9 @@ add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>)
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>)
 
 add_library(
-    monodroid
+    dotnetandroid
     SHARED
-    %MONODROID_SOURCE%
+    %ANDROID_RUNTIME_SOURCE%
     %AotModulesSource%
     %ExtraSources%
 )
@@ -37,7 +37,7 @@ add_library(
 include_directories(%RuntimeInclude%)
 
 target_link_libraries(
-    monodroid
+    dotnetandroid
     PRIVATE
     libz.so
     log
