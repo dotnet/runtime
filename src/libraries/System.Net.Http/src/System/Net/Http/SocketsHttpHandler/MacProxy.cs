@@ -111,6 +111,7 @@ namespace System.Net.Http
                 }
 
                 if (!isPacResult &&
+                    proxyType is not null &&
                     (proxyType == CFProxy.kCFProxyTypeAutoConfigurationURL || proxyType == CFProxy.kCFProxyTypeAutoConfigurationJavaScript) &&
                     TryExecuteProxyAutoConfiguration(cfurl, proxy, proxyType, out Uri?[] pacProxyUris))
                 {
