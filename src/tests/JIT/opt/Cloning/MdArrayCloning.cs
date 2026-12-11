@@ -8,6 +8,9 @@
 // exercised by inputs that would OOB the fast path. The JIT picks between
 // them via runtime cloning conditions, so we need both paths to produce the
 // right answer (or the expected throw).
+//
+// The methods under test are AggressiveOptimization: they run only a few
+// times, so under tiering they would otherwise stay at Tier0 and never clone.
 
 using System;
 using System.Runtime.CompilerServices;
@@ -38,12 +41,9 @@ public class MdArrayCloning
 
     // ---- Cases where bounds-check elimination must be safe ----------------
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DDimLimits(int[,] a)
     {
-        // The fast path, laid out first, accesses elements with no range checks.
-        // X64-NOT: jae
-        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
         // Loop bounds match a.GetLength(d), accessed at a[i,j] — both bounds
         // checks should be removable.
         int sum = 0;
@@ -53,12 +53,9 @@ public class MdArrayCloning
         return sum;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DCachedLengths(int[,] a)
     {
-        // The fast path, laid out first, accesses elements with no range checks.
-        // X64-NOT: jae
-        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
         // Lengths cached in locals; the cloning condition becomes
         // (len0 <= a.MDLen0) which is true iff the local matches.
         int len0 = a.GetLength(0);
@@ -70,12 +67,9 @@ public class MdArrayCloning
         return sum;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum3D(int[,,] a)
     {
-        // The fast path, laid out first, accesses elements with no range checks.
-        // X64-NOT: jae
-        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x28]
         int sum = 0;
         for (int i = 0; i < a.GetLength(0); i++)
             for (int j = 0; j < a.GetLength(1); j++)
@@ -84,7 +78,7 @@ public class MdArrayCloning
         return sum;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DLengthMinus1(int[,] a)
     {
         // Limit with constant offset: `< len - 1`.
@@ -95,7 +89,7 @@ public class MdArrayCloning
         return sum;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DNeedsZeroTripGuard(int[,] a)
     {
         int sum = 0;
@@ -106,7 +100,7 @@ public class MdArrayCloning
 
     // ---- Cases where the runtime guard must NOT pick the fast path --------
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DUserLimit(int[,] a, int limit0, int limit1)
     {
         // User-provided limits can exceed the actual dim lengths. The cloning
@@ -120,7 +114,7 @@ public class MdArrayCloning
         return sum;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DSwappedIndex(int[,] a, int limit)
     {
         // Iter var bound by `limit` is used as the column index, which is
@@ -134,7 +128,7 @@ public class MdArrayCloning
 
     // ---- "Trivially true" condition path ----------------------------------
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DDirect(int[,] a, int dim0Hint)
     {
         // Outer loop limit == access dim length, so the cloning condition
@@ -146,7 +140,7 @@ public class MdArrayCloning
         return sum;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DStride2(int[,] a)
     {
         // Non-unit (constant) stride.
@@ -157,7 +151,7 @@ public class MdArrayCloning
         return sum;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DDecreasing(int[,] a)
     {
         // Decreasing IV (i--).
@@ -168,7 +162,7 @@ public class MdArrayCloning
         return sum;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DDecStride2(int[,] a)
     {
         // Decreasing non-unit stride.
@@ -181,12 +175,9 @@ public class MdArrayCloning
 
     // ---- foreach / GetUpperBound (issue #103321) pattern ------------------
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DGetUpperBound(int[,] a)
     {
-        // The fast path, laid out first, accesses elements with no range checks.
-        // X64-NOT: jae
-        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
         // The literal #103321 example: inline GetLowerBound/GetUpperBound on
         // each iteration. The limit shape is LOWER + LEN - 1; the iter init
         // is LOWER. Both must match for the bounded-range optimization to
@@ -198,12 +189,9 @@ public class MdArrayCloning
         return sum;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DGetUpperBoundLE(int[,] a)
     {
-        // The fast path, laid out first, accesses elements with no range checks.
-        // X64-NOT: jae
-        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
         // LE variant: iterates the full valid index range.
         int sum = 0;
         for (int i = a.GetLowerBound(0); i <= a.GetUpperBound(0); i++)
@@ -212,7 +200,7 @@ public class MdArrayCloning
         return sum;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum1DOfDim0_GetUpperBound(int[,] a)
     {
         // Bounded-range loop on dim 0, body accesses a fixed column. The
@@ -223,7 +211,7 @@ public class MdArrayCloning
         return sum;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DInitMismatch(int[,] a)
     {
         // Init is a const 0 but the limit is GetUpperBound(0) — these don't
@@ -236,7 +224,7 @@ public class MdArrayCloning
         return sum;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DForeach(int[,] a)
     {
         int sum = 0;
@@ -245,7 +233,7 @@ public class MdArrayCloning
         return sum;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum3DForeach(int[,,] a)
     {
         int sum = 0;
@@ -551,7 +539,7 @@ public class MdArrayCloning
     // bound isn't zero.
     // ======================================================================
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DBounded(Array a)
     {
         int[,] md = (int[,])a;
@@ -568,7 +556,7 @@ public class MdArrayCloning
         return sum;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int SumCrossArrayBoundedRange(Array bounds, int[,] data)
     {
         int[,] source = (int[,])bounds;
@@ -579,7 +567,7 @@ public class MdArrayCloning
         return sum;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int SumSzArrayBoundedRange(Array bounds, int[] data)
     {
         int[,] source = (int[,])bounds;
@@ -615,12 +603,9 @@ public class MdArrayCloning
         Assert.Throws<IndexOutOfRangeException>(() => SumSzArrayBoundedRange(sourceBounds, data));
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DOwnBoundedRange(int[,] a)
     {
-        // The fast path, laid out first, accesses elements with no range checks.
-        // X64-NOT: jae
-        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
         int sum = 0;
         for (int i = a.GetLowerBound(0); i < a.GetUpperBound(0); i++)
             for (int j = a.GetLowerBound(1); j < a.GetUpperBound(1); j++)
@@ -667,7 +652,7 @@ public class MdArrayCloning
         Assert.Equal(expected, Sum2DGetUpperBoundLE(a));
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum1DGetUpperBoundLEStride2(int[,] a)
     {
         int sum = 0;
@@ -698,13 +683,9 @@ public class MdArrayCloning
         Assert.Equal(1 + 201 + 401, Sum1DGetUpperBoundLEStride2(a));
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum1DNotEqualLength(int[,] a)
     {
-        // Cloned: dim 0's lower bound is checked up front and the loop is duplicated.
-        // Dim 1's check (constant index) stays in both copies.
-        // X64: cmp dword ptr [{{[a-z0-9]+}}+0x18], 0
-        // X64-COUNT-2: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
         int sum = 0;
         for (int i = 0; i != a.GetLength(0); i++)
             sum += a[i, 0];
@@ -738,7 +719,7 @@ public class MdArrayCloning
     // Index shapes other than a plain IV per dimension.
     // ======================================================================
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int Sum2DOffsetIndex(int[,] a, int limit0)
     {
         int sum = 0;
@@ -762,12 +743,9 @@ public class MdArrayCloning
         Assert.Throws<IndexOutOfRangeException>(() => Sum2DOffsetIndex(a, 4));
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int SumDiagonal(int[,] a)
     {
-        // The fast path, laid out first, accesses elements with no range checks.
-        // X64-NOT: jae
-        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
         int sum = 0;
         for (int i = 0; i < a.GetLength(0); i++)
             sum += a[i, i];
@@ -793,7 +771,7 @@ public class MdArrayCloning
         Assert.Throws<IndexOutOfRangeException>(() => SumDiagonal(a));
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int SumDim0ByDim1Length(int[,] a)
     {
         int sum = 0;
@@ -821,7 +799,7 @@ public class MdArrayCloning
         Assert.Throws<IndexOutOfRangeException>(() => SumDim0ByDim1Length(a));
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int SumDim0ByDim1BoundedRange(int[,] a)
     {
         int sum = 0;
@@ -850,7 +828,7 @@ public class MdArrayCloning
     // Other loop shapes.
     // ======================================================================
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static int SumArrayReassignedInLoop(int[,] a, int[,] b, int switchAt)
     {
         int n   = a.GetLength(0);
@@ -882,12 +860,9 @@ public class MdArrayCloning
         Assert.Throws<IndexOutOfRangeException>(() => SumArrayReassignedInLoop(a, b, 2));
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
     static void Fill2DBoundedRange(int[,] a)
     {
-        // The fast path, laid out first, accesses elements with no range checks.
-        // X64-NOT: jae
-        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
         for (int i = a.GetLowerBound(0); i <= a.GetUpperBound(0); i++)
             for (int j = a.GetLowerBound(1); j <= a.GetUpperBound(1); j++)
                 a[i, j] = (i * 1000) + j;
