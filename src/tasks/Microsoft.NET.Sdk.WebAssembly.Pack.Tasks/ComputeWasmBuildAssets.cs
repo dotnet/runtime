@@ -58,6 +58,10 @@ public class ComputeWasmBuildAssets : Task
 
     public bool FingerprintDotNetJs { get; set; }
 
+    public string NativeFlavor { get; set; }
+
+    public string RuntimePackDirectory { get; set; }
+
     [Output]
     public ITaskItem[] AssetCandidates { get; set; }
 
@@ -90,9 +94,24 @@ public class ComputeWasmBuildAssets : Task
                 Log.LogMessage(MessageImportance.Low, "Custom icu asset was passed as empty.");
             }
 
+            var prelinkedAssets = new Dictionary<string, ITaskItem>(StringComparer.Ordinal);
+            if (!string.IsNullOrEmpty(NativeFlavor) && !Candidates.Any(c =>
+                Path.GetFileName(c.ItemSpec) == "dotnet.native.wasm" && c.GetMetadata("WasmNativeBuildOutput") == "true"))
+            {
+                foreach (ITaskItem asset in AssetsComputingHelper.GetPrelinkedNativeAssets(Candidates, RuntimePackDirectory, NativeFlavor, EmitSymbolMap))
+                {
+                    prelinkedAssets.Add(Path.GetFileName(asset.ItemSpec), asset);
+                }
+            }
+
             for (int i = 0; i < Candidates.Length; i++)
             {
                 var candidate = Candidates[i];
+                if (prelinkedAssets.TryGetValue(Path.GetFileName(candidate.ItemSpec), out ITaskItem prelinked))
+                {
+                    filesToRemove.Add(candidate);
+                    candidate = prelinked;
+                }
                 if (AssetsComputingHelper.ShouldFilterCandidate(candidate, TimeZoneSupport, InvariantGlobalization, LoadFullICUData, CopySymbols, customIcuCandidateFilename, EnableThreads, EnableDiagnostics, EmitSourceMap, EmitSymbolMap, out var reason))
                 {
                     Log.LogMessage(MessageImportance.Low, "Skipping asset '{0}' because '{1}'", candidate.ItemSpec, reason);

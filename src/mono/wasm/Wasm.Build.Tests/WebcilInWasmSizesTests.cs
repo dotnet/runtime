@@ -840,6 +840,129 @@ public class WebcilInWasmSizesTests
         return items.Children.OfType<SL.Item>().Select(item => item.Text).ToArray();
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void PrelinkedNativeAssets_SelectMatchingBuildAndPublishFlavors(bool buildDiagnostics, bool publishSymbolMap)
+    {
+        using var pack = new PrecompressedTestPack(includeDiagnosticsFlavor: true);
+        string nativeDirectory = Path.GetDirectoryName(pack.NativePath)!;
+        string diagnosticsDirectory = Path.Combine(pack.Root, "data", "native-flavors", "diagnostics");
+        string[] names = ["dotnet.native.wasm", "dotnet.native.js", "dotnet.native.js.symbols"];
+        foreach (string name in names)
+        {
+            string path = Path.Combine(diagnosticsDirectory, name);
+            File.WriteAllText(path, "diagnostics:" + name);
+            File.SetLastWriteTimeUtc(path, new DateTime(2001, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        }
+        var resolve = new ResolvePrecompressedWasmRuntimeAssets
+        {
+            BuildEngine = new TestBuildEngine(),
+            RuntimePackDirectory = pack.Root,
+            OutputPath = Path.Combine(pack.Directory, "materialized"),
+            RuntimeAssets = names.Select(name => (ITaskItem)new TaskItem(Path.Combine(nativeDirectory, name))).ToArray()
+        };
+        Assert.True(resolve.Execute());
+        var production = resolve.UpdatedRuntimeAssets.ToDictionary(a => Path.GetFileName(a.ItemSpec));
+        string intermediate = Path.Combine(pack.Directory, "obj");
+        var build = new ComputeWasmBuildAssets
+        {
+            BuildEngine = new TestBuildEngine(),
+            Candidates = resolve.UpdatedRuntimeAssets,
+            ProjectAssembly = [new TaskItem(pack.AssemblyPath)],
+            ProjectDebugSymbols = [],
+            SatelliteAssemblies = [],
+            ProjectSatelliteAssemblies = [],
+            OutputPath = Path.Combine(pack.Directory, "bin"),
+            RuntimePackDirectory = pack.Root,
+            NativeFlavor = buildDiagnostics ? "diagnostics" : "production",
+            EnableDiagnostics = true,
+            EmitSymbolMap = !publishSymbolMap
+        };
+        Assert.True(build.Execute());
+        ITaskItem[] native = build.AssetCandidates.Where(a => a.GetMetadata("AssetTraitValue") == "native").ToArray();
+        Assert.Equal(publishSymbolMap ? 2 : 3, native.Length);
+        foreach (ITaskItem asset in native)
+        {
+            string name = Path.GetFileName(asset.ItemSpec);
+            Assert.Equal(ExpectedBytes(name, buildDiagnostics), File.ReadAllBytes(asset.ItemSpec));
+        }
+
+        foreach (bool diagnostics in new[] { !buildDiagnostics, buildDiagnostics })
+        {
+            var publish = new ComputeWasmPublishAssets
+            {
+                BuildEngine = new TestBuildEngine(),
+                ResolvedFilesToPublish = resolve.UpdatedRuntimeAssets,
+                WasmAotAssets = [],
+                ExistingAssets = native,
+                PublishPath = Path.Combine(pack.Directory, "publish"),
+                IntermediateOutputPath = intermediate,
+                RuntimePackDirectory = pack.Root,
+                NativeFlavor = diagnostics ? "diagnostics" : "production",
+                EnableDiagnostics = true,
+                EmitSymbolMap = publishSymbolMap
+            };
+            Assert.True(publish.Execute());
+            ITaskItem[] published = publish.NewCandidates.Concat(publish.PublishOnlyNativeAssets).ToArray();
+            Assert.Equal(publishSymbolMap ? 3 : 2, published.Length);
+            Assert.Equal(published.Length, publish.FileWrites.Length);
+            foreach (ITaskItem asset in published)
+            {
+                string name = Path.GetFileName(asset.ItemSpec);
+                Assert.Equal(ExpectedBytes(name, diagnostics), File.ReadAllBytes(asset.ItemSpec));
+                Assert.StartsWith(Path.Combine(intermediate, "wasm", "prelinked", publish.NativeFlavor), asset.ItemSpec);
+            }
+            Assert.Empty(publish.PromotedAssets);
+        }
+
+        byte[] ExpectedBytes(string name, bool diagnostics) =>
+            File.ReadAllBytes(diagnostics ? Path.Combine(diagnosticsDirectory, name) : production[name].ItemSpec);
+    }
+
+    [Theory]
+    [InlineData("diagnostics")]
+    [InlineData("production")]
+    public void PrelinkedNativeAssets_DoNotReplaceActualRelinkOutputs(string flavor)
+    {
+        using var pack = new PrecompressedTestPack(precompress: false);
+        string directory = Path.GetDirectoryName(pack.NativePath)!;
+        ITaskItem[] native = new[] { "dotnet.native.wasm", "dotnet.native.js" }.Select(name =>
+        {
+            var item = new TaskItem(Path.Combine(directory, name));
+            item.SetMetadata("WasmNativeBuildOutput", "true");
+            item.SetMetadata("OriginalItemSpec", item.ItemSpec);
+            return (ITaskItem)item;
+        }).ToArray();
+        var build = new ComputeWasmBuildAssets
+        {
+            BuildEngine = new TestBuildEngine(),
+            Candidates = native,
+            ProjectAssembly = [new TaskItem(pack.AssemblyPath)],
+            ProjectDebugSymbols = [],
+            SatelliteAssemblies = [],
+            ProjectSatelliteAssemblies = [],
+            OutputPath = Path.Combine(pack.Directory, "bin"),
+            NativeFlavor = flavor
+        };
+        Assert.True(build.Execute());
+        Assert.All(native, asset => Assert.Contains(asset, build.AssetCandidates));
+        var publish = new ComputeWasmPublishAssets
+        {
+            BuildEngine = new TestBuildEngine(),
+            ResolvedFilesToPublish = [],
+            WasmAotAssets = native,
+            ExistingAssets = native,
+            PublishPath = Path.Combine(pack.Directory, "publish"),
+            NativeFlavor = flavor
+        };
+        Assert.True(publish.Execute());
+        Assert.Equal(native.Select(a => a.ItemSpec), publish.NewCandidates.Select(a => a.ItemSpec));
+        Assert.Empty(publish.FileWrites);
+    }
+
     private static void AssertStagedReadyToRun(PrecompressedTestPack pack, bool expected)
     {
         string path = Path.Combine(pack.Directory, "staged-webcil", "System.Console.wasm");
