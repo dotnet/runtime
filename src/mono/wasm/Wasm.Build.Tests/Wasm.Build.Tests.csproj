@@ -69,7 +69,9 @@
     <None Include="data\**\*" Link="data\%(RecursiveDir)%(FileName)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(MonoProjectRoot)nuget\Microsoft.NET.Sdk.WebAssembly.Pack\build\Microsoft.NET.Sdk.WebAssembly.Browser.targets;
                    $(MonoProjectRoot)nuget\Microsoft.NET.Sdk.WebAssembly.Pack\build\Microsoft.NET.Sdk.WebAssembly.Browser.CoreCLR.targets;
-                   $(MonoProjectRoot)nuget\Microsoft.NET.Sdk.WebAssembly.Pack\build\Microsoft.NET.Sdk.WebAssembly.Browser.Precompressed.targets"
+                   $(MonoProjectRoot)nuget\Microsoft.NET.Sdk.WebAssembly.Pack\build\Microsoft.NET.Sdk.WebAssembly.Browser.Precompressed.targets;
+                   $(BrowserProjectRoot)build\BrowserWasmApp.JSExport.targets;
+                   $(BrowserProjectRoot)build\ILLink.Descriptors.JSExportProvider.xml"
           Link="data\precompressed\%(FileName)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="$(RepositoryEngineeringDir)WasmRuntimePack.targets"
           Link="data\precompressed\WasmRuntimePack.targets" CopyToOutputDirectory="PreserveNewest" />

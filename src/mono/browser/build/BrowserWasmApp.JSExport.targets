@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <_BrowserWasmAppJSExportTargetsImported>true</_BrowserWasmAppJSExportTargetsImported>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(UsingNativeAOT)' != 'true' and '$(TargetFrameworkIdentifier)' == '.NETCoreApp' and
+                        '$(TargetFrameworkVersion)' != '' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '12.0'))">
+    <TrimmerRootDescriptor Include="$(MSBuildThisFileDirectory)ILLink.Descriptors.JSExportProvider.xml" />
+  </ItemGroup>
+</Project>
