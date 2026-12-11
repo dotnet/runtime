@@ -71,10 +71,7 @@ namespace ILCompiler.DependencyAnalysis
             else
             {
                 // Flush the pending nibble into output
-                if (_largeBuffer == null)
-                {
-                    _largeBuffer = new BlobBuilder();
-                }
+                _largeBuffer ??= new BlobBuilder();
                 _largeBuffer.WriteByte((byte)(_pendingNibble | (nibble << 4)));
             }
 

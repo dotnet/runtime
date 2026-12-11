@@ -308,3 +308,90 @@ C_FUNC(\Name\()_End):
     ld.d  $ra, $sp, 8
     addi.d $sp, $sp, 16
 .endm
+
+//-----------------------------------------------------------------------------
+// The following group of macros assist in implementing prologs and epilogs for methods that set up TransitionFrame.
+//
+// PROLOG_WITH_TRANSITION_BLOCK should be called first in the method and comprises the entire prolog
+// (i.e. don't modify SP after calling this). The locals must be 8 byte aligned.
+//
+// Stack layout:
+//
+// extra locals
+// FloatArgumentRegisters (fa0 - fa7) if SaveFPRegs=1
+// struct TransitionBlock
+// {
+//     CalleeSavedRegisters (fp, ra, s0 - s8)
+//     padding
+//     ArgumentRegisters (a0 - a7)
+// }
+// Stack arguments
+//
+.macro PROLOG_WITH_TRANSITION_BLOCK extraParameters = 0, extraLocals = 0, SaveFPRegs = 1
+
+        __PWTB_SaveFPArgs = \SaveFPRegs
+
+        __PWTB_FloatArgumentRegisters = \extraLocals
+
+        .if ((__PWTB_FloatArgumentRegisters % 16) != 0)
+            __PWTB_FloatArgumentRegisters = __PWTB_FloatArgumentRegisters + 8
+        .endif
+
+        __PWTB_TransitionBlock = __PWTB_FloatArgumentRegisters
+
+        .if (__PWTB_SaveFPArgs == 1)
+            __PWTB_TransitionBlock = __PWTB_TransitionBlock + SIZEOF__FloatArgumentRegisters
+        .endif
+
+
+        __PWTB_CalleeSavedRegisters = __PWTB_TransitionBlock
+        __PWTB_ArgumentRegisters = __PWTB_TransitionBlock + 11 * 8 + 8 // CalleeSavedRegisters + padding
+        __PWTB_StackAlloc = __PWTB_ArgumentRegisters + 8 * 8
+
+        PROLOG_STACK_ALLOC __PWTB_StackAlloc
+        //                   $fp,$ra
+        PROLOG_SAVE_REG_PAIR  22, 1, __PWTB_CalleeSavedRegisters, 1
+
+        SAVE_ARGUMENT_REGISTERS        $sp, __PWTB_ArgumentRegisters
+
+        //                             $sp
+        SAVE_CALLEESAVED_REGISTERS     3, __PWTB_CalleeSavedRegisters
+
+        .if (__PWTB_SaveFPArgs == 1)
+            SAVE_FLOAT_ARGUMENT_REGISTERS $sp, __PWTB_FloatArgumentRegisters
+        .endif
+
+.endm
+
+.macro EPILOG_WITH_TRANSITION_BLOCK_RETURN
+
+        RESTORE_CALLEESAVED_REGISTERS 3, __PWTB_CalleeSavedRegisters
+
+        EPILOG_RESTORE_REG_PAIR 22, 1, __PWTB_CalleeSavedRegisters
+
+        EPILOG_STACK_FREE                 __PWTB_StackAlloc
+
+        jirl  $r0, $ra, 0
+
+.endm
+
+
+//-----------------------------------------------------------------------------
+// Provides a matching epilog to PROLOG_WITH_TRANSITION_BLOCK and ends by preparing for tail-calling.
+// Since this is a tail call argument registers are restored.
+//
+.macro EPILOG_WITH_TRANSITION_BLOCK_TAILCALL
+
+        .if (__PWTB_SaveFPArgs == 1)
+            RESTORE_FLOAT_ARGUMENT_REGISTERS  $sp, __PWTB_FloatArgumentRegisters
+        .endif
+
+        RESTORE_CALLEESAVED_REGISTERS     3, __PWTB_CalleeSavedRegisters
+
+        RESTORE_ARGUMENT_REGISTERS        $sp, __PWTB_ArgumentRegisters
+
+        EPILOG_RESTORE_REG_PAIR 22, 1, __PWTB_CalleeSavedRegisters
+
+        EPILOG_STACK_FREE                 __PWTB_StackAlloc
+
+.endm

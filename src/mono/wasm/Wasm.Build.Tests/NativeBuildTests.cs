@@ -67,13 +67,13 @@ namespace Wasm.Build.Tests
         {
             Assert.False(aot);
             // Regression test for https://github.com/dotnet/runtime/issues/120327.
-            // Native compilation runs the compiler through a temporary batch file created under the
-            // temp directory. Windows user profile names can contain parentheses (e.g. "John(US)"),
-            // which puts parentheses in %TEMP%. `cmd /c "<path>"` then stripped the quotes around
-            // that path and mis-parsed it at the first '(', failing the native build with
-            // "'C:\Users\John' is not recognized as an internal or external command".
-            // The unicode chars additionally cover the UTF-8 (chcp 65001) handling in the same
-            // RunShellCommand path, which exists so non-ASCII (e.g. GB18030) temp/user paths work.
+            // On Windows the compiler (emcc.bat) is launched via `cmd /S /c "chcp 65001 > nul && "<emcc>" ... -o "<tmpObjFile>" "<srcFile>""`,
+            // where the temporary object/source paths live under %TEMP%. Windows user profile names can contain
+            // parentheses (e.g. "John(US)"), which puts parentheses in %TEMP%. Without `/S`, `cmd /c "<path>"`
+            // strips the quotes around that path and mis-parses it at the first '(', failing the native build with
+            // "'C:\Users\John' is not recognized as an internal or external command"; `/S` keeps the inner quotes intact.
+            // The unicode chars additionally cover the UTF-8 (chcp 65001) handling, which exists so
+            // non-ASCII (e.g. GB18030) temp/user paths work.
             ProjectInfo info = CreateWasmTemplateProject(
                 Template.WasmBrowser,
                 config,

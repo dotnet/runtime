@@ -226,7 +226,6 @@ namespace System
             return invoke;
         }
 
-#if !MONO
         internal struct Wrapper(Delegate? value) : IEquatable<Wrapper>
         {
             internal Delegate? Value = value;
@@ -439,6 +438,5 @@ namespace System
             Debug.Assert(obj is Delegate);
             return EqualsCore(Unsafe.As<Delegate>(obj));
         }
-#endif
     }
 }
