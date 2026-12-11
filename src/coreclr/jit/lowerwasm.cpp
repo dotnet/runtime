@@ -601,6 +601,16 @@ void Lowering::ContainCheckIndir(GenTreeIndir* indirNode)
         return;
     }
 
+    // A null check of a constant null address always throws; codegen branches
+    // straight to the throw helper without materializing the address.
+    //
+    if (indirNode->OperIs(GT_NULLCHECK) && ((indirNode->gtFlags & GTF_IND_NONFAULTING) == 0) &&
+        indirNode->Addr()->IsIntegralConst(0))
+    {
+        MakeSrcContained(indirNode, indirNode->Addr());
+        return;
+    }
+
     GenTreeAddrMode* const foldable = GetFoldableAddrMode(indirNode);
 
     if (indirNode->OperIs(GT_IND) &&

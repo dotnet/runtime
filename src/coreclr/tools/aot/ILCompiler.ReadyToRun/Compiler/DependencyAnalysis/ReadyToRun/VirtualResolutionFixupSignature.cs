@@ -14,7 +14,7 @@ using Internal.JitInterface;
 
 namespace ILCompiler.DependencyAnalysis.ReadyToRun
 {
-    public class VirtualResolutionFixupSignature : Signature, IEquatable<VirtualResolutionFixupSignature>
+    public class VirtualResolutionFixupSignature : Signature
     {
         private readonly ReadyToRunFixupKind _fixupKind;
 
@@ -98,7 +98,5 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         {
             return $"VirtualResolutionFixupSignature {_fixupKind} {_declMethod} {_implType} {_implMethod}";
         }
-
-        public bool Equals(VirtualResolutionFixupSignature other) => object.ReferenceEquals(other, this);
     }
 }

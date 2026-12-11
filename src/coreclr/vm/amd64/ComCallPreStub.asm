@@ -12,7 +12,7 @@ extern UMEntryPrestubUnwindFrameChainHandler:proc
 
 NESTED_ENTRY ComCallPreStub, _TEXT, UMEntryPrestubUnwindFrameChainHandler
 
-ComCallPreStub_STACK_FRAME_SIZE = SIZEOF_MAX_OUTGOING_ARGUMENT_HOMES
+ComCallPreStub_STACK_FRAME_SIZE = SIZEOF_ARGUMENT_SHADOW_SPACE
 
 ; XMM save area
 ComCallPreStub_XMM_SAVE_OFFSET = ComCallPreStub_STACK_FRAME_SIZE

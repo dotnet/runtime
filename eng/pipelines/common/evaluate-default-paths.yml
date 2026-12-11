@@ -26,7 +26,6 @@ parameters:
         src/mono/nuget/Microsoft.NET.Runtime.wasm.Sample.Mono/*
         src/mono/nuget/Microsoft.NET.Sdk.WebAssembly.Pack/*
         src/mono/nuget/Microsoft.NETCore.BrowserDebugHost.Transport/*
-        src/mono/nuget/Microsoft.NET.Runtime.WorkloadTesting.Internal/**/*
         src/mono/nuget/Microsoft.NET.Workload*
         src/mono/sample/wasm/*
         src/mono/browser/*
@@ -229,7 +228,7 @@ jobs:
       - eng/wasm/*
       - eng/testing/tests.browser.targets
       - eng/testing/tests.was*.targets
-      - src/mono/nuget/Microsoft.NET.Runtime.WorkloadTesting.Internal/Sdk/WorkloadTesting.Core.targets
+      - eng/testing/workloads-testing.core.targets
       - eng/testing/workloads-browser.targets
       - eng/testing/workloads-testing.targets
       - eng/testing/workloads-wasi.targets
@@ -239,8 +238,6 @@ jobs:
       - src/libraries/System.Runtime.InteropServices/*
       - src/libraries/System.Runtime.InteropServices.JavaScript/*
       - src/mono/mono/*
-      - src/mono/nuget/Microsoft.NET.Runtime.MonoAOTCompiler.Task/*
-      - src/mono/nuget/Microsoft.NET.Runtime.MonoTargets.Sdk/*
       - src/mono/nuget/Microsoft.NET.Runtime.WebAssembly.Sdk/*
       - src/mono/nuget/Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk/*
       - src/mono/nuget/Microsoft.NET.Sdk.WebAssembly.Pack/*
@@ -266,11 +263,9 @@ jobs:
       - ${{ parameters._const_paths._always_exclude }}
       - ${{ parameters._const_paths._perf_pipeline_specific_only }}
 
-    # The checked-in CoreCLR wasm call helpers (src/coreclr/vm/wasm/{browser,wasi}/callhelpers-*.cpp)
-    # are generated from the framework's [UnmanagedCallersOnly] methods, P/Invokes and QCalls, so any
-    # change to that managed code can make them stale. Triggers the wasm CoreCLR build legs that run
-    # wasm-coreclr-callhelpers-check.yml.
-    - subset: wasm_coreclr_callhelpers
+    # Build the prebuilt CoreCLR wasm hosts when their framework interop inputs change.
+    # Their call helpers are generated from the managed framework during host relinking.
+    - subset: wasm_coreclr_framework_interop
       combined: true
       include:
       - src/libraries/*/src/*
@@ -307,7 +302,7 @@ jobs:
       # other paths that should also trigger wasm jobs
       - src/mono/*
       exclude:
-      - src/mono/nuget/Microsoft.NET.Runtime.WorkloadTesting.Internal/Sdk/WorkloadTesting.Core.targets
+      - eng/testing/workloads-testing.core.targets
       - eng/testing/workloads-browser.targets
       - eng/testing/workloads-testing.targets
       - eng/testing/workloads-wasi.targets
@@ -338,12 +333,12 @@ jobs:
       - ${{ parameters._const_paths._wasm_pipelines }}
       - ${{ parameters._const_paths._always_exclude }}
       - ${{ parameters._const_paths._perf_pipeline_specific_only }}
+      - eng/testing/Android/*
+      - eng/testing/Apple/*
       - eng/testing/tests.mobile.targets
       - src/mono/*
       - src/tasks/AndroidAppBuilder/*
-      - src/tasks/AotCompilerTask/*
       - src/tasks/AppleAppBuilder/*
-      - src/tasks/MonoTargetsTasks/*
       - src/tasks/WasmAppBuilder/*
       - src/tasks/WasmBuildTasks/*
       - src/tasks/WorkloadBuildTasks/*

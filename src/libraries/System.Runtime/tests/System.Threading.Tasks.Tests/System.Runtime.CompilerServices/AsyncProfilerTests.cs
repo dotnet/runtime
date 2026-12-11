@@ -109,15 +109,11 @@ namespace System.Threading.Tasks.Tests
         public static bool IsStateMachineAsyncAndThreadingSupported =>
             IsStateMachineAsyncSupported && PlatformDetection.IsMultithreadingSupported;
 
-        // Alias so tests that additionally require CoreCLR can list the exclusion as an extra ConditionalFact
-        // condition alongside the shared gates.
-        public static bool IsNotMonoRuntime => PlatformDetection.IsNotMonoRuntime;
-
         // Gate for the async dispatch-frame name-contract tests below: they reflect into CoreCLR-specific
-        // internal types, which is only reliable on the CoreCLR JIT (not Mono, and not NativeAOT where
-        // reflection is metadata-trimmed).
+        // internal types, which is only reliable on the CoreCLR JIT (not NativeAOT where reflection is
+        // metadata-trimmed).
         public static bool IsCoreClrJitRuntime =>
-            PlatformDetection.IsNotMonoRuntime && !PlatformDetection.IsNativeAot;
+            !PlatformDetection.IsNativeAot;
 
         // Async dispatch-frame NAME contract (shared helpers; V1-specific tests live in AsyncProfilerV1Tests.cs
         // and V2-specific tests in AsyncProfilerV2Tests.cs).
@@ -429,146 +425,10 @@ namespace System.Threading.Tasks.Tests
                     }
                 }
 
-                // Mono fallback (no managed IP->method API): resolve via the reverse method-id map.
-                return ResolveStateMachineMethodNameFromId(methodId);
-            }
-
-            return null;
-        }
-
-        // Mono has no managed IP->method API, so the reflective resolvers above return null there and a
-        // frame's method id (a native code IP) can't be mapped back to a name. As a fallback we build a
-        // reverse map from method id -> async method name by scanning every compiler-generated async state
-        // machine reachable from the test class and computing the SAME id the runtime emits for a
-        // StateMachine frame, i.e. the native code of MoveNext (see AsyncStateMachineDiagnostics<T>.
-        // ResolveMethodId). This covers frame name resolution and the console dump uniformly on Mono.
-        //
-        // The IntPtr overload of GetDiagnosticCodeStart only exists on Mono (CoreCLR's takes an
-        // IRuntimeMethodInfo), so this reflection yields null on CoreCLR/NativeAOT and the fallback is a
-        // no-op there, leaving the robust IP->name resolution untouched.
-        private static readonly MethodInfo? s_getDiagnosticCodeStartMethod =
-            typeof(RuntimeMethodHandle).GetMethod(
-                "GetDiagnosticCodeStart",
-                BindingFlags.Static | BindingFlags.NonPublic,
-                null,
-                new[] { typeof(IntPtr) },
-                null);
-
-        // Set of (resolved name, state machine MoveNext handle) for every async state machine reachable
-        // from the test class, built once. This includes not just async methods declared on the test class
-        // but also async lambdas and local functions, whose compiler-generated state machines are nested
-        // types (under the test class or its display classes) implementing IAsyncStateMachine. Any of these
-        // can appear as a continuation frame, so all must be covered.
-        private static readonly Lazy<(string Name, IntPtr MoveNextHandle)[]> s_stateMachineMoveNextMethods =
-            new(BuildStateMachineMoveNextMethods);
-
-        // Resolved map: state machine frame method id (native code IP of MoveNext) -> async method name.
-        // Filled lazily on the first resolve miss, and eagerly by tests (SnapshotStateMachineMethodIdFor) that
-        // need to capture a method's tier-0 id before re-tiering; additive and keyed by address.
-        private static readonly ConcurrentDictionary<ulong, string> s_methodIdToName = new();
-
-        private static (string Name, IntPtr MoveNextHandle)[] BuildStateMachineMoveNextMethods()
-        {
-            var result = new List<(string, IntPtr)>();
-            CollectStateMachineMoveNextMethods(typeof(AsyncProfilerTests), result);
-            return result.ToArray();
-        }
-
-        // Recursively walks nested types looking for compiler-generated async state machines (types that
-        // implement IAsyncStateMachine) and records their MoveNext, named the same way IP->name resolution
-        // does on other runtimes (ExtractStateMachineMethodName over the state machine type name) so the
-        // fallback is indistinguishable from the primary resolver.
-        private static void CollectStateMachineMoveNextMethods(Type type, List<(string, IntPtr)> result)
-        {
-            foreach (Type nested in type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
-            {
-                if (!nested.ContainsGenericParameters
-                    && typeof(System.Runtime.CompilerServices.IAsyncStateMachine).IsAssignableFrom(nested))
-                {
-                    MethodInfo? moveNext = nested.GetMethod(
-                        "MoveNext",
-                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                    if (moveNext is not null)
-                    {
-                        result.Add((ExtractStateMachineMethodName(nested.Name) ?? nested.Name, moveNext.MethodHandle.Value));
-                    }
-                }
-
-                CollectStateMachineMoveNextMethods(nested, result);
-            }
-        }
-
-        // Records the CURRENT native code start of every known state machine MoveNext into the id->name map.
-        // Used by the resolve path, which only has a raw frame address and so must consider every method.
-        // A MoveNext has no native code start until it has actually run, and a resume frame's method id is the
-        // code start of whatever version was current when the runtime first froze that id. The map is additive
-        // and keyed by address. No-op except on Mono.
-        private static void SnapshotStateMachineMethodIds()
-        {
-            if (s_getDiagnosticCodeStartMethod is null)
-            {
-                return;
-            }
-
-            foreach ((string methodName, IntPtr moveNextHandle) in s_stateMachineMoveNextMethods.Value)
-            {
-                object? nativeCode = s_getDiagnosticCodeStartMethod.Invoke(null, new object[] { moveNextHandle });
-                if (nativeCode is IntPtr ip && ip != IntPtr.Zero)
-                {
-                    s_methodIdToName.TryAdd((ulong)(nuint)ip, methodName);
-                }
-            }
-        }
-
-        // Records the CURRENT native code start of a single async method's compiler-generated state machine
-        // MoveNext (found via its [AsyncStateMachine] attribute) into the id->name map, keyed to the async
-        // method's name so it matches normal resolution. On Mono the interpreter re-tiers a method after
-        // enough calls, replacing its code start, while the resume frames keep the initial (tier-0) id frozen
-        // at first run; a test that calls a method enough to trigger re-tiering can snapshot its id up front,
-        // while the method is still at its tier-0 version, so the frozen id stays resolvable afterwards.
-        // No-op except on Mono.
-        private static void SnapshotStateMachineMethodIdFor(MethodInfo asyncMethod)
-        {
-            if (s_getDiagnosticCodeStartMethod is null)
-            {
-                return;
-            }
-
-            Type? stateMachineType = asyncMethod
-                .GetCustomAttribute<System.Runtime.CompilerServices.AsyncStateMachineAttribute>()?.StateMachineType;
-            MethodInfo? moveNext = stateMachineType?.GetMethod(
-                "MoveNext",
-                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            if (moveNext is null)
-            {
-                return;
-            }
-
-            object? nativeCode = s_getDiagnosticCodeStartMethod.Invoke(null, new object[] { moveNext.MethodHandle.Value });
-            if (nativeCode is IntPtr ip && ip != IntPtr.Zero)
-            {
-                s_methodIdToName.TryAdd((ulong)(nuint)ip, asyncMethod.Name);
-            }
-        }
-
-        // Mono fallback: resolve a StateMachine frame's method id to the async method name via the reverse
-        // map. On a miss we snapshot the current native code starts and retry, filling the map lazily as
-        // methods run (a MoveNext has no code start until it has first run). No-op except on Mono.
-        private static string? ResolveStateMachineMethodNameFromId(ulong methodId)
-        {
-            if (s_getDiagnosticCodeStartMethod is null || methodId == 0)
-            {
                 return null;
             }
 
-            if (s_methodIdToName.TryGetValue(methodId, out string? name))
-            {
-                return name;
-            }
-
-            SnapshotStateMachineMethodIds();
-
-            return s_methodIdToName.TryGetValue(methodId, out name) ? name : null;
+            return null;
         }
 
         // The compiler generates a state machine type named "<AsyncMethodName>d__N" (possibly nested

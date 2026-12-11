@@ -1625,11 +1625,11 @@ namespace Internal.JitInterface
                 }
                 else
                 {
-                    info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, decl
 #if READYTORUN
-                        , methodWithTokenDecl
+                    info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, decl, methodWithTokenDecl);
+#else
+                    info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, decl);
 #endif
-                        );
                 }
             }
             else
@@ -1638,11 +1638,11 @@ namespace Internal.JitInterface
                 methodWithTokenImpl = new MethodWithToken(nonUnboxingImpl, resolver.GetModuleTokenForMethod(nonUnboxingImpl.GetTypicalMethodDefinition(), allowDynamicallyCreatedReference: false, throwIfNotFound: true), null, unboxingStub, null, devirtualizedMethodOwner: impl.OwningType);
 #endif
 
-                info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, impl
 #if READYTORUN
-                    , methodWithTokenImpl
+                info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, impl, methodWithTokenImpl);
+#else
+                info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, impl);
 #endif
-                    );
             }
 
             if (unboxingStub)
@@ -1744,11 +1744,11 @@ namespace Internal.JitInterface
 
             return true;
 
-            static CORINFO_RESOLVED_TOKEN CreateResolvedTokenFromMethod(CorInfoImpl jitInterface, MethodDesc method
 #if READYTORUN
-                , MethodWithToken methodWithToken
+            static CORINFO_RESOLVED_TOKEN CreateResolvedTokenFromMethod(CorInfoImpl jitInterface, MethodDesc method, MethodWithToken methodWithToken)
+#else
+            static CORINFO_RESOLVED_TOKEN CreateResolvedTokenFromMethod(CorInfoImpl jitInterface, MethodDesc method)
 #endif
-                )
             {
 #if !READYTORUN
                 MethodDesc unboxedMethodDesc = method.IsUnboxingThunk() ? method.GetUnboxedMethod() : method;
@@ -2706,16 +2706,19 @@ namespace Internal.JitInterface
 
                 if (isInlineArray)
                 {
-                    if (result > 0)
+                    Debug.Assert(field.Offset.AsInt == 0);
+                    int totalLayoutSize = type.GetElementSize().AsInt / PointerSize;
+                    int elementLayoutSize = fieldType.GetElementSize().AsInt / PointerSize;
+                    for (int offset = elementLayoutSize; offset < totalLayoutSize; offset += elementLayoutSize)
                     {
-                        Debug.Assert(field.Offset.AsInt == 0);
-                        int totalLayoutSize = type.GetElementSize().AsInt / PointerSize;
-                        int elementLayoutSize = fieldType.GetElementSize().AsInt / PointerSize;
-                        int gcPointersInElement = result;
-                        for (int offset = elementLayoutSize; offset < totalLayoutSize; offset += elementLayoutSize)
+                        // Other fields may already have marked GC slots in any of the elements.
+                        if (gcType == CorInfoGCType.TYPE_GC_OTHER)
                         {
-                            Buffer.MemoryCopy(gcPtrs, gcPtrs + offset, elementLayoutSize, elementLayoutSize);
-                            result += gcPointersInElement;
+                            result += GatherClassGCLayout((MetadataType)fieldType, gcPtrs + offset);
+                        }
+                        else
+                        {
+                            result += MarkGcField(gcPtrs + offset, gcType);
                         }
                     }
 
@@ -3042,6 +3045,12 @@ namespace Internal.JitInterface
 #endif
 
             MetadataType typeToInit = (MetadataType)type;
+
+            if (typeToInit.IsModuleType)
+            {
+                // Like the runtime, consider the global class always initialized
+                return CorInfoInitClassResult.CORINFO_INITCLASS_NOT_REQUIRED;
+            }
 
             if (fd == null)
             {
@@ -5220,8 +5229,7 @@ namespace Internal.JitInterface
 
                 if (pgoResultsSchemas != null && isSynthesized && _compilation.ProfileData.EmbedPgoDataInR2RImage)
                 {
-                    if (_synthesizedPgoDependencies == null)
-                        _synthesizedPgoDependencies = new HashSet<MethodDesc>();
+                    _synthesizedPgoDependencies ??= new HashSet<MethodDesc>();
 
                     _synthesizedPgoDependencies.Add(methodDesc);
                 }
@@ -5261,8 +5269,8 @@ namespace Internal.JitInterface
         }
 
 #if READYTORUN
-        InstructionSetFlags _actualInstructionSetSupported;
-        InstructionSetFlags _actualInstructionSetUnsupported;
+        private InstructionSetFlags _actualInstructionSetSupported;
+        private InstructionSetFlags _actualInstructionSetUnsupported;
 
         private bool notifyInstructionSetUsage(InstructionSet instructionSet, bool supportEnabled, bool preserveNegativeDependency)
         {

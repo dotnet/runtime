@@ -10,7 +10,6 @@ using TestLibrary;
 
 public class Program
 {
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/36113", TestRuntimes.Mono)]
     [ConditionalFact(typeof(Utilities), nameof(Utilities.IsReflectionEmitSupported))]
     public static int TestEntryPoint()
     {

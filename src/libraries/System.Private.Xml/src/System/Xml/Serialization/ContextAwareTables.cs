@@ -5,7 +5,6 @@ using System;
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
-using System.Runtime.Loader;
 
 namespace System.Xml.Serialization
 {
@@ -32,10 +31,9 @@ namespace System.Xml.Serialization
                 return ret;
 
             // Not found. Do the slower work of creating the value in the correct collection.
-            AssemblyLoadContext? alc = AssemblyLoadContext.GetLoadContext(t.Assembly);
 
-            // Use the default table for types that are not collectible and whose load context is either null or not collectible
-            if (!t.IsCollectible && !(alc?.IsCollectible ?? false))
+            // Use the default table for types that are not collectible
+            if (!t.IsCollectible)
             {
                 lock (_defaultTable)
                 {
@@ -47,7 +45,7 @@ namespace System.Xml.Serialization
                 }
             }
 
-            // Collectible types or load contexts should use the ConditionalWeakTable so they can be unloaded
+            // Collectible types should use the ConditionalWeakTable so they can be unloaded
             else
             {
                 lock (_collectibleTable)
