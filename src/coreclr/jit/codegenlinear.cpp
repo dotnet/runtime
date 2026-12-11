@@ -444,7 +444,6 @@ void CodeGen::genCodeForBlock(BasicBlock* block)
 
     genEmitStartBlock(block);
 
-    // Clear compCurStmt.
     m_compiler->compCurStmt = nullptr;
 
 #ifdef SWIFT_SUPPORT
