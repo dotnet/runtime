@@ -1,7 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 
 namespace System.Runtime.InteropServices.JavaScript
@@ -28,21 +27,19 @@ namespace System.Runtime.InteropServices.JavaScript
         private readonly int[] _tokens = new int[Size];
         // Handles of evicted strings. An argument of the call being marshaled may still carry one and JS reads it
         // only after marshaling, so they are freed when the next call starts.
-        private readonly List<IntPtr> _toFree = new List<IntPtr>();
+        private IntPtr[] _evicted = new IntPtr[16];
+        // read by JSMarshalerArgument.Initialize() on every call, so it checks a field instead of making a call
+        internal int _evictedCount;
 
-        // Called from JSMarshalerArgument.Initialize(), at the start of every generated JSImport stub.
-        // By then JS has read every argument of the previous call, or that call never reached JS.
-        internal void BeginCall()
+        // Called from JSMarshalerArgument.Initialize(), at the start of every generated JSImport stub, when _evictedCount
+        // isn't 0. By then JS has read every argument of the previous call, or that call never reached JS.
+        internal void FreeEvicted()
         {
-            if (_toFree.Count == 0)
+            for (int i = 0; i < _evictedCount; i++)
             {
-                return;
+                GCHandle.FromIntPtr(_evicted[i]).Free();
             }
-            foreach (IntPtr handle in _toFree)
-            {
-                GCHandle.FromIntPtr(handle).Free();
-            }
-            _toFree.Clear();
+            _evictedCount = 0;
         }
 
         internal void Lookup(string value, out IntPtr handle, out int token)
@@ -52,7 +49,11 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 if (_values[id] != null)
                 {
-                    _toFree.Add(_handles[id]);
+                    if (_evictedCount == _evicted.Length)
+                    {
+                        Array.Resize(ref _evicted, _evicted.Length * 2);
+                    }
+                    _evicted[_evictedCount++] = _handles[id];
                 }
                 _values[id] = value;
                 _handles[id] = GCHandle.ToIntPtr(GCHandle.Alloc(value, GCHandleType.Normal));
@@ -64,7 +65,7 @@ namespace System.Runtime.InteropServices.JavaScript
 
         internal void FreeAll()
         {
-            BeginCall();
+            FreeEvicted();
             for (int id = 0; id < Size; id++)
             {
                 if (_values[id] != null)

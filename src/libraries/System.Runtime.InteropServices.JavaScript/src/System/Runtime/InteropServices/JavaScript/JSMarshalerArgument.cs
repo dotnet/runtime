@@ -90,7 +90,12 @@ namespace System.Runtime.InteropServices.JavaScript
             slot.ContextHandle = IntPtr.Zero;
 #else
             // a new call starts, so JS has read every argument of the previous one
-            JSProxyContext.MainThreadContext.StringCache.BeginCall();
+            // field loads only: CoreLib and this library run in the interpreter, where every call costs
+            JSStringCache stringCache = JSProxyContext.MainThreadContext.StringCache;
+            if (stringCache._evictedCount != 0)
+            {
+                stringCache.FreeEvicted();
+            }
 #endif
             slot.ReceiverShouldFree = false;
         }
