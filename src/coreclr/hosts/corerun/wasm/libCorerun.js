@@ -10,7 +10,9 @@ function libCoreRunFactory() {
         "corerun_shutdown",
         "__stack_pointer",
         "__async_continuation",
-        "$UTF8ToString"
+        "$UTF8ToString",
+        "$getValue",
+        "$setValue"
     ];
     if (LibraryManager.library.$NODEFS) {
         commonDeps.push("$NODEFS");
@@ -226,6 +228,9 @@ function libCoreRunFactory() {
             }
 
             const tableStartIndex = wasmTable.length;
+            // memory64 uses 64-bit table and memory addresses, which the WebAssembly JS API represents as BigInt.
+            const addressType = typeof tableStartIndex === "bigint" ? "i64" : "i32";
+            const toAddress = addressType === "i64" ? BigInt : Number;
 
             var payloadSize = 0;
             var tableSize = 0;
@@ -243,7 +248,7 @@ function libCoreRunFactory() {
             }
 
             try {
-                wasmTable.grow(tableSize);
+                wasmTable.grow(toAddress(tableSize));
             } catch (e) {
                 const errorMessage = e instanceof Error ? e.message : String(e);
                 console.error("Failed to grow WebAssembly table for Webcil image:", { wasmPath, errorMessage });
@@ -254,7 +259,7 @@ function libCoreRunFactory() {
             var wasmInstance;
             const sp = stackSave();
             try {
-                const ptrPtr = stackAlloc(4);
+                const ptrPtr = stackAlloc(8);
                 if (_posix_memalign(ptrPtr, 128, payloadSize)) {
                     throw new Error("posix_memalign failed for Webcil payload");
                 }
@@ -267,15 +272,15 @@ function libCoreRunFactory() {
                 if (typeof (wasmExports.__async_continuation) === "undefined") {
                     throw new Error("__async_continuation was not preserved by the linker or optimizer");
                 }
-                payloadPtr = HEAPU32[ptrPtr >>> 2 >>> 0];
+                payloadPtr = getValue(ptrPtr, "*");
                 wasmInstance = new WebAssembly.Instance(wasmModule, {
                     webcil: {
                         memory: wasmMemory,
                         __stack_pointer: wasmExports.__stack_pointer,
                         __coreclr_wasm_rtlrestorecontext_tag: wasmExports.__coreclr_wasm_rtlrestorecontext_tag,
                         __indirect_function_table: wasmTable,
-                        __table_base: new WebAssembly.Global({ value: "i32", mutable: false }, tableStartIndex),
-                        __memory_base: new WebAssembly.Global({ value: "i32", mutable: false }, payloadPtr),
+                        __table_base: new WebAssembly.Global({ value: addressType, mutable: false }, tableStartIndex),
+                        __memory_base: new WebAssembly.Global({ value: addressType, mutable: false }, toAddress(payloadPtr)),
                         // Runtime-async continuation return value, shared with the runtime module.
                         __async_continuation: wasmExports.__async_continuation
                     }
@@ -301,14 +306,17 @@ function libCoreRunFactory() {
                 if (typeof (wasmInstance.exports.patchWebcilHeader) !== "function") {
                     throw new Error(`Webcil R2R image '${wasmPath}' does not export patchWebcilHeader`);
                 }
-                wasmInstance.exports.patchWebcilHeader(payloadPtr, payloadSize);
+                wasmInstance.exports.patchWebcilHeader(toAddress(payloadPtr), payloadSize);
             }
 
-            HEAPU32[outDataStartPtr >>> 2 >>> 0] = payloadPtr;
-            HEAPU32[outSize >>> 2 >>> 0] = payloadSize;
-            HEAPU32[(outSize + 4) >>> 2 >>> 0] = 0;
+            setValue(outDataStartPtr, payloadPtr, "*");
+            // payloadSize is a uint32; store the int64_t in two halves so it also works without WASM_BIGINT.
+            setValue(outSize, payloadSize, "i32");
+            setValue(outSize + 4, 0, "i32");
             return true;
-        }
+        },
+        // Emscripten converts the 'p' arguments between BigInt and Number on wasm64.
+        BrowserHost_ExternalAssemblyProbe__sig: "ippp",
     };
     const patchNODERAWFS = {
         cwd: () => {

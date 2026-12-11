@@ -1845,11 +1845,10 @@ CPalThread::GetStackLimit()
     uintptr_t stackLimitMaybe = emscripten_stack_get_end();
     if (stackLimitMaybe == 0) // emscripten_stack_get_end can return 0.
     {
-        stackLimitMaybe += sizeof(size_t);
-
-        // CoreCLR doesn't like using 0 as a limit address.
-        // So we bump it up a bit and tell emscripten about it.
-        emscripten_stack_set_limits(GetStackBase(), (void*)stackLimitMaybe);
+        // CoreCLR doesn't like using 0 as a limit address. When the stack ends at 0, Emscripten
+        // uses [0, 4) for its null-write sentinel and [4, 12) for its stack cookies, so leave
+        // Emscripten's limits unchanged and report an aligned limit above those bytes instead.
+        stackLimitMaybe = 16;
     }
     stackLimit = (void*)stackLimitMaybe;
 #endif // TARGET_BROWSER

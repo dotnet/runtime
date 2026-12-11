@@ -17,7 +17,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public unsafe void StructSize()
         {
-            Assert.Equal(32, sizeof(JSMarshalerArgument));
+            Assert.Equal(IntPtr.Size == 8 ? 56 : 32, sizeof(JSMarshalerArgument));
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBrowserDomSupportedOrNodeJS))] // not V8 shell
@@ -975,6 +975,17 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
             var actualJsType = JavaScriptTestHelper.getType1();
             Assert.Equal("number", actualJsType);
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.Is64BitProcess))]
+        [InlineData(long.MaxValue)]
+        [InlineData(long.MinValue)]
+        [InlineData(1L << 53)]
+        [InlineData(-(1L << 53))]
+        public void JsImportIntPtrBeyondNumberPrecision(long value)
+        {
+            JSException ex = Assert.Throws<JSException>(() => JavaScriptTestHelper.store1_IntPtr((IntPtr)value));
+            Assert.Contains("cannot be represented exactly as a JavaScript number", ex.Message);
         }
 
         #endregion VoidPtr

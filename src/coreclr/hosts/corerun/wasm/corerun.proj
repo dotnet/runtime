@@ -55,6 +55,8 @@
     <!-- Node supports WASM_BIGINT, but the VS Code Node debugger's DWARF plugin
          silently fails when it encounters WebAssembly BigInt values. -->
     <_WasmEnableBigInt>$(CoreRunInBrowser)</_WasmEnableBigInt>
+    <!-- wasm64 needs BigInt to pass 64-bit pointers across the JavaScript boundary. -->
+    <_WasmEnableBigInt Condition="'$(TargetsWasm64)' == 'true'">true</_WasmEnableBigInt>
     <_WasmEnableBigInt Condition="'$(_WasmEnableBigInt)' != 'true'">false</_WasmEnableBigInt>
     <WasmInitialHeapSize>134217728</WasmInitialHeapSize>
     <EmccMaximumHeapSize>4294967296</EmccMaximumHeapSize>
@@ -102,10 +104,10 @@
       <_WasiRelinkOutput Condition="'$(TargetOS)' == 'wasi' and '$(_CoreRunHasGeneratedSources)' != 'true'">$(CoreRunOutputDir)corerun</_WasiRelinkOutput>
       <_WasiRelinkOutput Condition="'$(TargetOS)' == 'wasi' and '$(_CoreRunHasGeneratedSources)' == 'true'">$(CoreRunOutputDir)corerun.wasm</_WasiRelinkOutput>
     </PropertyGroup>
-    <Error Condition="('$(TargetOS)' != 'browser' and '$(TargetOS)' != 'wasi') or '$(TargetArchitecture)' != 'wasm' or '$(UseNativeAotCoreLib)' == 'true'"
-           Text="corerun.proj links corerun for CoreCLR on browser-wasm or wasi-wasm." />
+    <Error Condition="('$(TargetOS)' != 'browser' and '$(TargetOS)' != 'wasi') or ('$(TargetArchitecture)' != 'wasm' and ('$(TargetOS)' != 'browser' or '$(TargetArchitecture)' != 'wasm64')) or '$(UseNativeAotCoreLib)' == 'true'"
+           Text="corerun.proj links corerun for CoreCLR on browser-wasm, browser-wasm64 or wasi-wasm." />
     <Error Condition="'$(CoreRunSkipStaging)' == 'true' and !Exists('$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libcorerun.a')"
-           Text="The staged corerun link inputs were not found in '$(MicrosoftNetCoreAppRuntimePackRidNativeDir)'. Build the libs.pretest subset for $(TargetOS)-wasm first." />
+           Text="The staged corerun link inputs were not found in '$(MicrosoftNetCoreAppRuntimePackRidNativeDir)'. Build the libs.pretest subset for $(TargetOS)-$(TargetArchitecture) first." />
   </Target>
 
   <Target Name="_CoreRunResolveBrowserStagedInputs"

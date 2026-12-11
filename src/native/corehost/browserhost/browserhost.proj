@@ -21,8 +21,8 @@
 
   <Target Name="PrepareBrowserHost"
           DependsOnTargets="ResolveRuntimeFilesFromLocalBuild;ResolveLibrariesRuntimeFilesFromLocalBuild">
-    <Error Condition="'$(TargetOS)' != 'browser' or '$(TargetArchitecture)' != 'wasm'"
-           Text="The prebuilt browserhost requires browser-wasm." />
+    <Error Condition="'$(TargetOS)' != 'browser' or '$(TargetsWasmArch)' != 'true'"
+           Text="The prebuilt browserhost requires browser-wasm or browser-wasm64." />
     <ItemGroup>
       <WasmAssembliesToBundle Include="@(RuntimeFiles->WithMetadataValue('IsNative', ''));@(LibrariesRuntimeFiles->WithMetadataValue('IsNative', ''))"
                               Condition="'%(Extension)' == '.dll'" />
