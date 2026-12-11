@@ -25,6 +25,9 @@ public class ReflectionTest
         if (TestInjectedEnumMethods() == Fail)
             return Fail;
 
+        if (!TestStaticDefaultInterfaceContext.Run())
+            return Fail;
+
         return Pass;
     }
     
@@ -86,5 +89,39 @@ public class ReflectionTest
             return Fail;
 
         return Pass;
+    }
+}
+
+internal static class TestStaticDefaultInterfaceContext
+{
+    private interface IOperation { static abstract Type Owner(); }
+    private interface IUnused { }
+    private interface IDefault<T> : IOperation
+    {
+        static Type IOperation.Owner() => typeof(T);
+    }
+    private interface ITarget<A, B> : IUnused, IDefault<B> { }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type Call<T>() where T : class, IOperation => T.Owner();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type Callback<T>() where T : class, IOperation => ((Func<Type>)T.Owner)();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool Check<A, B>() where A : class where B : class =>
+        Call<ITarget<A, B>>() == typeof(B) && Callback<ITarget<A, B>>() == typeof(B);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type Hide(Type type) => type;
+
+    public static bool Run()
+    {
+        if (!Check<object, string>() || !Check<string, object>())
+            return false;
+
+        // The sealed vtable encodes the provider's interface-map index. Keep the
+        // preceding interfaces even when their methods are never called.
+        return Hide(typeof(ITarget<object, string>)).GetInterfaces().Length == 3;
     }
 }
