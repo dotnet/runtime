@@ -8576,6 +8576,13 @@ void CodeGen::genAmd64EmitterUnitTestsUpperBits()
     assert(emit->AreUpperBitsZero(REG_RDX, EA_4BYTE));
     emit->emitIns_R(INS_div, EA_8BYTE, REG_RCX);
     assert(!emit->AreUpperBitsZero(REG_RDX, EA_4BYTE));
+
+    emit->emitIns_R_R(INS_pmovmskb, EA_16BYTE, REG_RAX, REG_XMM0);
+    assert(emit->AreUpperBitsZero(REG_RAX, EA_4BYTE));
+
+    emit->emitIns_R_R(INS_crc32, EA_8BYTE, REG_RAX, REG_RCX);
+    assert(emit->AreUpperBitsZero(REG_RAX, EA_4BYTE));
+    assert(!emit->AreUpperBitsZero(REG_RAX, EA_2BYTE));
 }
 
 /*****************************************************************************

@@ -1216,6 +1216,15 @@ bool emitter::AreUpperBitsZero(regNumber reg, emitAttr size)
                 case INS_movsxd:
                     return PEEPHOLE_ABORT;
 
+                // The operand size describes the input. The mask or CRC fits in 32 bits for every input width.
+                case INS_movmskps:
+                case INS_movmskpd:
+                case INS_pmovmskb:
+                case INS_crc32:
+                case INS_crc32_apx:
+                    result = (size == EA_4BYTE);
+                    return PEEPHOLE_ABORT;
+
                 case INS_movzx:
                     if ((size == EA_1BYTE) || (size == EA_2BYTE))
                     {
