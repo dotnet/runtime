@@ -1205,7 +1205,7 @@ namespace System.IO.Compression
         /// Wraps a (possibly decrypted) stream with decompression and CRC validation.
         /// Shared by both sync and async read paths.
         /// </summary>
-        private Stream BuildDecompressionPipeline(Stream streamToDecompress)
+        private CrcAndLengthValidatingStream BuildDecompressionPipeline(Stream streamToDecompress)
         {
             // AE-2 encrypted entries store CRC as 0, so only the CRC comparison is skipped for those;
             // the declared uncompressed length is still enforced. AE-1 entries store a valid CRC.
