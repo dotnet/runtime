@@ -614,6 +614,8 @@ namespace Internal.JitInterface
                             resultflags.AddInstructionSet(InstructionSet.ARM64_Sha3);
                         if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSm4))
                             resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSm4))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sm4);
                         break;
 
                     case TargetArchitecture.RiscV64:
@@ -929,6 +931,8 @@ namespace Internal.JitInterface
                         if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha3))
                             resultflags.AddInstructionSet(InstructionSet.ARM64_SveSha3);
                         if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveSm4);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sm4))
                             resultflags.AddInstructionSet(InstructionSet.ARM64_SveSm4);
                         break;
 
