@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -48,8 +49,9 @@ namespace Wasm.Build.Tests
             PublishProject(info, config, new PublishOptions(GlobalizationMode: GlobalizationMode.Invariant, AOT: aot), isNativeBuild: true);
 
             string nativeBuildDir = Path.Combine(_projectDir, "obj", config.ToString(), DefaultTargetFramework, "wasm", "for-publish");
-            string pinvokeTable = File.ReadAllText(Path.Combine(nativeBuildDir, "callhelpers-pinvoke.cpp"));
-            Assert.DoesNotContain("GlobalizationNative_", pinvokeTable);
+            CallHelpersObject callHelpers = CallHelpersObject.Read(nativeBuildDir);
+            Assert.DoesNotContain(callHelpers.PInvokeEntries, entry => entry.EntryPoint.StartsWith("GlobalizationNative_", StringComparison.Ordinal));
+            Assert.DoesNotContain(callHelpers.ImportedFunctions, function => function.Name.StartsWith("GlobalizationNative_", StringComparison.Ordinal));
 
             string linkRsp = File.ReadAllText(Path.Combine(nativeBuildDir, "emcc-link.rsp"));
             Assert.DoesNotContain("libSystem.Globalization.Native.a", linkRsp);

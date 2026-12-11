@@ -42,10 +42,10 @@ namespace Wasm.Build.Tests
             string symbols = File.ReadAllText(Path.Combine(nativeBuildDir, "dotnet.native.js.symbols"));
             Assert.Equal(useQCall, symbols.Contains("GC_GetTotalMemory", StringComparison.Ordinal));
 
-            string table = File.ReadAllText(Path.Combine(nativeBuildDir, "callhelpers-pinvoke.cpp"));
-            Assert.Contains("const void* ResolveRuntimeHelperEntrypoint(const char* name)", table);
-            Assert.Equal(useQCall, table.Contains("{ \"GC_GetTotalMemory\",", StringComparison.Ordinal));
-            Assert.DoesNotContain("{\"QCall\",", table);
+            CallHelpersObject callHelpers = CallHelpersObject.Read(nativeBuildDir);
+            Assert.Contains(CallHelpersObject.RuntimeHelperResolverSymbol, callHelpers.DefinedSymbols);
+            Assert.Equal(useQCall, callHelpers.RuntimeHelpers.Any(entry => entry.EntryPoint == "GC_GetTotalMemory"));
+            Assert.DoesNotContain("QCall", callHelpers.PInvokeModules.Keys);
 
             RunResult result = await RunForPublishWithWebServer(new BrowserRunOptions(config, TestScenario: "DotnetRun", ExpectedExitCode: 42));
             Assert.Contains(result.TestOutput, line => line.Contains("QCall trimming sample passed", StringComparison.Ordinal));
@@ -71,15 +71,14 @@ namespace Wasm.Build.Tests
 
             string nativeBuildDir = Path.Combine(_projectDir, "obj", config.ToString(), DefaultTargetFramework, "wasm", "for-publish");
             string symbols = File.ReadAllText(Path.Combine(nativeBuildDir, "dotnet.native.js.symbols"));
-            string table = File.ReadAllText(Path.Combine(nativeBuildDir, "callhelpers-pinvoke.cpp"));
-            Assert.Contains("const void* ResolveRuntimeHelperEntrypoint(const char* name)", table);
-            Assert.DoesNotContain("{\"QCall\",", table);
+            CallHelpersObject callHelpers = CallHelpersObject.Read(nativeBuildDir);
+            Assert.Contains(CallHelpersObject.RuntimeHelperResolverSymbol, callHelpers.DefinedSymbols);
+            Assert.DoesNotContain("QCall", callHelpers.PInvokeModules.Keys);
             foreach (string entryPoint in new[] { "GC_GetTotalMemory", "Math_Asinh" })
             {
                 Assert.Equal(useEntryPoints, symbols.Split('\n').Any(line => line.TrimEnd('\r').EndsWith($":{entryPoint}", StringComparison.Ordinal)));
-                Assert.Equal(useEntryPoints, table.Contains($"{{ \"{entryPoint}\",", StringComparison.Ordinal));
+                Assert.Equal(useEntryPoints, callHelpers.RuntimeHelpers.Any(entry => entry.EntryPoint == entryPoint));
             }
-            Assert.False(File.Exists(Path.Combine(nativeBuildDir, "callhelpers-ecalls.cpp")));
 
             RunResult result = await RunForPublishWithWebServer(new BrowserRunOptions(config, TestScenario: "DotnetRun", ExpectedExitCode: 42));
             Assert.Contains(result.TestOutput, line => line.Contains("CoreLib entrypoint trimming sample passed", StringComparison.Ordinal));
@@ -97,11 +96,11 @@ namespace Wasm.Build.Tests
                 ExtraMSBuildArgs: $"{ReadyToRunTests.GetR2RBuildArgs(config)} -p:PublishTrimmed=false -p:IntermediateLinkDir={linkedDir}"), isNativeBuild: true);
 
             symbols = File.ReadAllText(Path.Combine(nativeBuildDir, "dotnet.native.js.symbols"));
-            table = File.ReadAllText(Path.Combine(nativeBuildDir, "callhelpers-pinvoke.cpp"));
+            callHelpers = CallHelpersObject.Read(nativeBuildDir);
             foreach (string entryPoint in new[] { "GC_GetTotalMemory", "Math_Asinh" })
             {
                 Assert.Contains(symbols.Split('\n'), line => line.TrimEnd('\r').EndsWith($":{entryPoint}", StringComparison.Ordinal));
-                Assert.Contains($"{{ \"{entryPoint}\",", table);
+                Assert.Contains(callHelpers.RuntimeHelpers, entry => entry.EntryPoint == entryPoint);
             }
 
             result = await RunForPublishWithWebServer(new BrowserRunOptions(config, TestScenario: "DotnetRun", ExpectedExitCode: 42));
@@ -135,11 +134,11 @@ namespace Wasm.Build.Tests
                 ExtraMSBuildArgs: ReadyToRunTests.GetR2RBuildArgs(config)), isNativeBuild: true);
 
             string nativeBuildDir = Path.Combine(_projectDir, "obj", config.ToString(), DefaultTargetFramework, "wasm", "for-publish");
-            string table = File.ReadAllText(Path.Combine(nativeBuildDir, "callhelpers-pinvoke.cpp"));
-            Assert.Contains("{ \"strlen\", (void*)&direct_pinvoke::strlen },", table);
-            Assert.Single(table.Split('\n'), line => line.Contains("__asm__(\"strlen\")", StringComparison.Ordinal));
-            Assert.Contains("{\"libc\", s_libc, 1}", table);
-            Assert.DoesNotContain("definitely_not_in_libc", table);
+            CallHelpersObject callHelpers = CallHelpersObject.Read(nativeBuildDir);
+            Assert.Equal([new CallHelperEntry("strlen", "strlen")], callHelpers.PInvokeModules["libc"]);
+            Assert.Single(callHelpers.ImportedFunctions, function => function.Name == "strlen");
+            Assert.DoesNotContain(callHelpers.PInvokeEntries, entry => entry.EntryPoint == "definitely_not_in_libc");
+            Assert.DoesNotContain(callHelpers.ImportedFunctions, function => function.Name == "definitely_not_in_libc");
 
             RunResult result = await RunForPublishWithWebServer(new BrowserRunOptions(config, TestScenario: "DotnetRun", ExpectedExitCode: 42));
             Assert.Contains(result.TestOutput, line => line.Contains("DirectPInvoke sample passed", StringComparison.Ordinal));
@@ -429,14 +428,14 @@ namespace Wasm.Build.Tests
             // FIXME: Not possible in in-process mode for some reason, even with verbosity at "diagnostic"
             // Assert.Contains("Adding pinvoke signature FD for method 'Test.", output);
 
-            string pinvokeTable = File.ReadAllText(Path.Combine(objDir, "callhelpers-pinvoke.cpp"));
+            CallHelpersObject callHelpers = CallHelpersObject.Read(objDir);
             // Verify that the invoke is in the pinvoke table. Under various circumstances we will silently skip it,
             //  for example if the module isn't found
-            string pinvokeTableEntry = "{ \"accept_double_struct_and_return_float_struct\", (void*)&direct_pinvoke::accept_double_struct_and_return_float_struct }";
-            Assert.Contains(pinvokeTableEntry, pinvokeTable);
-            // Verify the signature of the C function prototype. Wasm ABI specifies that the structs should both decompose into scalars.
-            Assert.Contains("float accept_double_struct_and_return_float_struct (double)", pinvokeTable);
-            Assert.Contains("int64_t accept_and_return_i64_struct (int64_t)", pinvokeTable);
+            Assert.Contains(new CallHelperEntry("accept_double_struct_and_return_float_struct", "accept_double_struct_and_return_float_struct"),
+                callHelpers.PInvokeEntries);
+            // Verify the signature of the imported native function. Wasm ABI specifies that the structs should both decompose into scalars.
+            Assert.Contains(("env", "accept_double_struct_and_return_float_struct", "(f64)->(f32)"), callHelpers.ImportedFunctions);
+            Assert.Contains(("env", "accept_and_return_i64_struct", "(i64)->(i64)"), callHelpers.ImportedFunctions);
 
             var runOptions = new BrowserRunOptions(config, TestScenario: "DotnetRun", ExpectedExitCode: 3);
             RunResult result = isPublish ? await RunForPublishWithWebServer(runOptions) : await RunForBuildWithDotnetRun(runOptions);
@@ -497,13 +496,9 @@ namespace Wasm.Build.Tests
             Assert.DoesNotContain("WASM0001", output);
 
             string objDir = Path.Combine(_projectDir, "obj", config.ToString(), DefaultTargetFramework, "wasm", "for-build");
-            string pinvokeTable = File.ReadAllText(Path.Combine(objDir, "callhelpers-pinvoke.cpp"));
-
-            string includedPInvokeTableEntry = "{ \"versioned_browser_add\", (void*)&direct_pinvoke::versioned_browser_add }";
-            Assert.Contains(includedPInvokeTableEntry, pinvokeTable);
-
-            string excludedPInvokeTableEntry = "\"versioned_windows_add\"";
-            Assert.DoesNotContain(excludedPInvokeTableEntry, pinvokeTable);
+            CallHelpersObject callHelpers = CallHelpersObject.Read(objDir);
+            Assert.Contains(new CallHelperEntry("versioned_browser_add", "versioned_browser_add"), callHelpers.PInvokeEntries);
+            Assert.DoesNotContain(callHelpers.PInvokeEntries, entry => entry.EntryPoint == "versioned_windows_add");
 
             RunResult result = await RunForBuildWithDotnetRun(new BrowserRunOptions(config, TestScenario: "DotnetRun", ExpectedExitCode: 42));
             Assert.Contains("sum: 42", result.TestOutput);

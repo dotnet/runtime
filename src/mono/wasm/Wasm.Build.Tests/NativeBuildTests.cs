@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.IO;
@@ -102,7 +103,8 @@ namespace Wasm.Build.Tests
             ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "ZipArchiveInteropTest", extraProperties: "<WasmBuildNative>true</WasmBuildNative>");
             BuildProject(info, config, new BuildOptions(AssertAppBundle: false));
             BuildPaths paths = GetBuildPaths(config, forPublish: false);
-            Assert.DoesNotContain("System_Security_Cryptography", File.ReadAllText(Path.Combine(paths.ObjWasmDir, "callhelpers-pinvoke.cpp")));
+            Assert.DoesNotContain(CallHelpersObject.Read(paths.ObjWasmDir).PInvokeModules.Keys,
+                module => module.Contains("System.Security.Cryptography", StringComparison.Ordinal));
             RunResult result = await RunForBuildWithDotnetRun(new BrowserRunOptions(config, TestScenario: "ZipArchiveInteropTest"));
             Assert.Collection(
                 result.TestOutput,

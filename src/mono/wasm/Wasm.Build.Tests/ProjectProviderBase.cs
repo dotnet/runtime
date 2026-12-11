@@ -357,14 +357,8 @@ public abstract class ProjectProviderBase(ITestOutputHelper _testOutput, string?
         string[] generatedFiles =
         [
             "callhelpers-generator.rsp",
-            "callhelpers-interp-to-managed.cpp",
-            "callhelpers-interp-to-managed.o",
-            "callhelpers-pinvoke.cpp",
-            "callhelpers-pinvoke.o",
-            "callhelpers-reverse.cpp",
-            "callhelpers-reverse.o",
+            CallHelpersObject.FileName,
             "dotnet.native.js.symbols",
-            "emcc-compile-generated.rsp",
             "emcc-link.rsp",
         ];
         TestUtils.AssertFilesExist(paths.ObjWasmDir, generatedFiles);
