@@ -2410,11 +2410,15 @@ void Compiler::optPerformStaticOptimizations(FlowGraphNaturalLoop*     loop,
                     (iterInfo->BoundedRangeDim != mdInfo->dim) || (iterInfo->BoundedRangeRank != mdInfo->rank);
                 GenTree*     outerComma = mdInfo->bndsChkComma;
                 FindLinkData link       = gtFindLink(mdInfo->stmt, outerComma);
+                // Only fold the expected `COMMA(STORE tmp = idx - lowerBound, COMMA(NOP, tmp))` shape.
+                GenTree* const store = outerComma->gtGetOp1();
+                GenTree* const value = innerComma->gtGetOp2();
                 if ((link.result != nullptr) && innerComma->gtGetOp1()->OperIs(GT_NOP) &&
-                    outerComma->gtGetOp1()->OperIs(GT_STORE_LCL_VAR))
+                    store->OperIs(GT_STORE_LCL_VAR) && value->OperIs(GT_LCL_VAR) &&
+                    (value->AsLclVar()->GetLclNum() == store->AsLclVar()->GetLclNum()))
                 {
-                    GenTree* effIdx = outerComma->gtGetOp1()->AsLclVar()->Data();
-                    if (lowerBoundIsZero)
+                    GenTree* effIdx = store->AsLclVar()->Data();
+                    if (lowerBoundIsZero && effIdx->OperIs(GT_SUB) && effIdx->gtGetOp2()->OperIs(GT_MDARR_LOWER_BOUND))
                     {
                         effIdx = effIdx->gtGetOp1();
                     }

@@ -41,6 +41,9 @@ public class MdArrayCloning
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int Sum2DDimLimits(int[,] a)
     {
+        // The fast path, laid out first, accesses elements with no range checks.
+        // X64-NOT: jae
+        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
         // Loop bounds match a.GetLength(d), accessed at a[i,j] — both bounds
         // checks should be removable.
         int sum = 0;
@@ -53,6 +56,9 @@ public class MdArrayCloning
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int Sum2DCachedLengths(int[,] a)
     {
+        // The fast path, laid out first, accesses elements with no range checks.
+        // X64-NOT: jae
+        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
         // Lengths cached in locals; the cloning condition becomes
         // (len0 <= a.MDLen0) which is true iff the local matches.
         int len0 = a.GetLength(0);
@@ -67,6 +73,9 @@ public class MdArrayCloning
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int Sum3D(int[,,] a)
     {
+        // The fast path, laid out first, accesses elements with no range checks.
+        // X64-NOT: jae
+        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x28]
         int sum = 0;
         for (int i = 0; i < a.GetLength(0); i++)
             for (int j = 0; j < a.GetLength(1); j++)
@@ -175,6 +184,9 @@ public class MdArrayCloning
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int Sum2DGetUpperBound(int[,] a)
     {
+        // The fast path, laid out first, accesses elements with no range checks.
+        // X64-NOT: jae
+        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
         // The literal #103321 example: inline GetLowerBound/GetUpperBound on
         // each iteration. The limit shape is LOWER + LEN - 1; the iter init
         // is LOWER. Both must match for the bounded-range optimization to
@@ -189,6 +201,9 @@ public class MdArrayCloning
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int Sum2DGetUpperBoundLE(int[,] a)
     {
+        // The fast path, laid out first, accesses elements with no range checks.
+        // X64-NOT: jae
+        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
         // LE variant: iterates the full valid index range.
         int sum = 0;
         for (int i = a.GetLowerBound(0); i <= a.GetUpperBound(0); i++)
@@ -603,6 +618,9 @@ public class MdArrayCloning
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int Sum2DOwnBoundedRange(int[,] a)
     {
+        // The fast path, laid out first, accesses elements with no range checks.
+        // X64-NOT: jae
+        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
         int sum = 0;
         for (int i = a.GetLowerBound(0); i < a.GetUpperBound(0); i++)
             for (int j = a.GetLowerBound(1); j < a.GetUpperBound(1); j++)
@@ -683,6 +701,10 @@ public class MdArrayCloning
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int Sum1DNotEqualLength(int[,] a)
     {
+        // Cloned: dim 0's lower bound is checked up front and the loop is duplicated.
+        // Dim 1's check (constant index) stays in both copies.
+        // X64: cmp dword ptr [{{[a-z0-9]+}}+0x18], 0
+        // X64-COUNT-2: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
         int sum = 0;
         for (int i = 0; i != a.GetLength(0); i++)
             sum += a[i, 0];
@@ -710,5 +732,199 @@ public class MdArrayCloning
     public static void NullArray_ZeroTrip_DoesNotThrow()
     {
         Assert.Equal(0, Sum2DUserLimit(null!, 0, 0));
+    }
+
+    // ======================================================================
+    // Index shapes other than a plain IV per dimension.
+    // ======================================================================
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int Sum2DOffsetIndex(int[,] a, int limit0)
+    {
+        int sum = 0;
+        for (int i = 0; i < limit0; i++)
+            for (int j = 0; j < a.GetLength(1); j++)
+                sum += a[i + 1, j];
+        return sum;
+    }
+
+    [Fact]
+    public static void OffsetIndex_InBounds()
+    {
+        var a = Make2D(4, 3);
+        Assert.Equal(Sum2DSlow(a, 4, 3) - Sum2DSlow(a, 1, 3), Sum2DOffsetIndex(a, 3));
+    }
+
+    [Fact]
+    public static void OffsetIndex_LastRowPlusOne_Throws()
+    {
+        var a = Make2D(4, 3);
+        Assert.Throws<IndexOutOfRangeException>(() => Sum2DOffsetIndex(a, 4));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int SumDiagonal(int[,] a)
+    {
+        // The fast path, laid out first, accesses elements with no range checks.
+        // X64-NOT: jae
+        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
+        int sum = 0;
+        for (int i = 0; i < a.GetLength(0); i++)
+            sum += a[i, i];
+        return sum;
+    }
+
+    [Theory]
+    [InlineData(3, 3)]
+    [InlineData(2, 3)]
+    public static void Diagonal_InBounds(int rows, int cols)
+    {
+        var a    = Make2D(rows, cols);
+        int want = 0;
+        for (int i = 0; i < rows; i++)
+            want += (i * cols) + i;
+        Assert.Equal(want, SumDiagonal(a));
+    }
+
+    [Fact]
+    public static void Diagonal_MoreRowsThanCols_Throws()
+    {
+        var a = Make2D(3, 2);
+        Assert.Throws<IndexOutOfRangeException>(() => SumDiagonal(a));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int SumDim0ByDim1Length(int[,] a)
+    {
+        int sum = 0;
+        for (int i = 0; i < a.GetLength(1); i++)
+            sum += a[i, 0];
+        return sum;
+    }
+
+    [Theory]
+    [InlineData(4, 3)]
+    [InlineData(3, 3)]
+    public static void Dim0ByDim1Length_InBounds(int rows, int cols)
+    {
+        var a = Make2D(rows, cols);
+        int want = 0;
+        for (int i = 0; i < cols; i++)
+            want += i * cols;
+        Assert.Equal(want, SumDim0ByDim1Length(a));
+    }
+
+    [Fact]
+    public static void Dim0ByDim1Length_MoreColsThanRows_Throws()
+    {
+        var a = Make2D(3, 4);
+        Assert.Throws<IndexOutOfRangeException>(() => SumDim0ByDim1Length(a));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int SumDim0ByDim1BoundedRange(int[,] a)
+    {
+        int sum = 0;
+        for (int i = a.GetLowerBound(1); i <= a.GetUpperBound(1); i++)
+            sum += a[i, a.GetLowerBound(1)];
+        return sum;
+    }
+
+    [Fact]
+    public static void Dim0ByDim1BoundedRange_SameLowerBounds_InBounds()
+    {
+        var a = MakeBounded2D(4, 3, 5, 5);
+        Assert.Equal(1 + 101 + 201, SumDim0ByDim1BoundedRange(a));
+    }
+
+    [Theory]
+    [InlineData(4, 3, 10, 5)]  // dim 1's range is below dim 0's lower bound
+    [InlineData(3, 4, 5, 5)]   // dim 1 is longer than dim 0
+    public static void Dim0ByDim1BoundedRange_Throws(int len0, int len1, int lb0, int lb1)
+    {
+        var a = MakeBounded2D(len0, len1, lb0, lb1);
+        Assert.Throws<IndexOutOfRangeException>(() => SumDim0ByDim1BoundedRange(a));
+    }
+
+    // ======================================================================
+    // Other loop shapes.
+    // ======================================================================
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int SumArrayReassignedInLoop(int[,] a, int[,] b, int switchAt)
+    {
+        int n   = a.GetLength(0);
+        int sum = 0;
+        for (int i = 0; i < n; i++)
+        {
+            if (i == switchAt)
+                a = b;
+            sum += a[i, 0];
+        }
+        return sum;
+    }
+
+    [Fact]
+    public static void ArrayReassignedInLoop_SameShape()
+    {
+        var a = Make2D(5, 2);
+        var b = Make2D(5, 2);
+        b[3, 0] = 1000;
+        b[4, 0] = 2000;
+        Assert.Equal(0 + 2 + 4 + 1000 + 2000, SumArrayReassignedInLoop(a, b, 3));
+    }
+
+    [Fact]
+    public static void ArrayReassignedInLoop_Smaller_Throws()
+    {
+        var a = Make2D(5, 2);
+        var b = Make2D(3, 2);
+        Assert.Throws<IndexOutOfRangeException>(() => SumArrayReassignedInLoop(a, b, 2));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void Fill2DBoundedRange(int[,] a)
+    {
+        // The fast path, laid out first, accesses elements with no range checks.
+        // X64-NOT: jae
+        // X64: dword ptr [{{[a-z0-9]+}}+4*{{[a-z0-9]+}}+0x20]
+        for (int i = a.GetLowerBound(0); i <= a.GetUpperBound(0); i++)
+            for (int j = a.GetLowerBound(1); j <= a.GetUpperBound(1); j++)
+                a[i, j] = (i * 1000) + j;
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(10, -20)]
+    public static void Store_BoundedRange_WritesEveryElement(int lb0, int lb1)
+    {
+        var a = (int[,])Array.CreateInstance(typeof(int), new int[] { 3, 4 }, new int[] { lb0, lb1 });
+        Fill2DBoundedRange(a);
+        for (int i = lb0; i < lb0 + 3; i++)
+            for (int j = lb1; j < lb1 + 4; j++)
+                Assert.Equal((i * 1000) + j, a[i, j]);
+    }
+
+    [Theory]
+    [InlineData(0, 5)]
+    [InlineData(5, 0)]
+    public static void EmptyDimension_DimLimits_ReturnsZero(int rows, int cols)
+    {
+        Assert.Equal(0, Sum2DDimLimits(new int[rows, cols]));
+    }
+
+    [Fact]
+    public static void EmptyDimension_BoundedRange_ReturnsZero()
+    {
+        Assert.Equal(0, Sum2DGetUpperBoundLE(MakeBounded2D(0, 4, 10, 20)));
+    }
+
+    [Fact]
+    public static void EmptyDimension_MinValueLowerBound_Throws()
+    {
+        // GetUpperBound wraps to int.MaxValue, so the loop runs and the first access must throw.
+        var a = MakeBounded2D(0, 4, int.MinValue, 0);
+        Assert.Equal(int.MaxValue, a.GetUpperBound(0));
+        Assert.Throws<IndexOutOfRangeException>(() => Sum2DGetUpperBoundLE(a));
     }
 }
