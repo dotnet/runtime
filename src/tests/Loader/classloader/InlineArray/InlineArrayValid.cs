@@ -398,7 +398,6 @@ public unsafe class Validate
 
     [ActiveIssue("needs triage", typeof(PlatformDetection), nameof(PlatformDetection.IsSimulator))]
     [Fact]
-    [SkipOnMono("CoreCLR and NativeAOT-specific implementation details.")]
     public static void GCDescOpt()
     {
         Console.WriteLine($"{nameof(GCDescOpt)}...");

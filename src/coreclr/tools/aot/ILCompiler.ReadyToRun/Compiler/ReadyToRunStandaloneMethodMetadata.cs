@@ -222,10 +222,10 @@ namespace ILCompiler
             }
         }
 
-        class AlternativeTypeRefProvider : IEntityHandleProvider
+        private class AlternativeTypeRefProvider : IEntityHandleProvider
         {
             public List<TypeDesc> _alternateTypeRefStream = new List<TypeDesc>();
-            Dictionary<TypeDesc, EntityHandle> _alternateTypeRefTokens = new Dictionary<TypeDesc, EntityHandle>();
+            private Dictionary<TypeDesc, EntityHandle> _alternateTypeRefTokens = new Dictionary<TypeDesc, EntityHandle>();
             public EntityHandle GetTypeDefOrRefHandleForTypeDesc(TypeDesc type)
             {
                 if (_alternateTypeRefTokens.TryGetValue(type, out EntityHandle result))

@@ -72,7 +72,7 @@ public class DllImportTests : BlazorWasmTestBase
                 new PublishOptions(UseCache: false, EnableDiagnostics: checkDevelopmentRelink ? true : null), isNativeBuild: true);
             if (checkDevelopmentRelink)
             {
-                Assert.Contains("Linking CoreCLR WASM", output);
+                Assert.Contains("Linking browser WASM", output);
                 string frameworkDir = GetBlazorBinFrameworkDir(config, forPublish: true);
                 var bootConfig = _provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir));
                 var diagnosticsModule = Assert.Single(Assert.IsType<AssetsData>(bootConfig.resources).jsModuleDiagnostics);

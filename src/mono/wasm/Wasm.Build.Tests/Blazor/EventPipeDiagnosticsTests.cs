@@ -80,7 +80,7 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
 
         if (readyToRun && config == Configuration.Release)
         {
-            Assert.DoesNotContain("Linking CoreCLR WASM", publishOutput);
+            Assert.DoesNotContain("Linking browser WASM", publishOutput);
             string frameworkDir = GetBlazorBinFrameworkDir(config, forPublish: true);
             var bootConfig = _provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir));
             var wasm = Assert.Single(Assert.IsType<AssetsData>(bootConfig.resources).wasmNative);

@@ -234,7 +234,7 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(AssertAppBundle: false, UseCache: false,
             ExtraMSBuildArgs: $"--no-build -p:WasmNativeFlavor={publishFlavor} -p:WasmEmitSymbolMap={publishWithDiagnostics}"));
         string frameworkDir = GetBuildPaths(config, forPublish: true).BinFrameworkDir;
-        Assert.DoesNotContain("Linking CoreCLR WASM", publishOutput);
+        Assert.DoesNotContain("Linking browser WASM", publishOutput);
         AssertPrelinkedNativeAssets(buildOutput, frameworkDir, publishWithDiagnostics, publishWithDiagnostics);
         Assert.Empty(Directory.GetFiles(Path.Combine(frameworkDir, "..", ".."), "dotnet.diagnostics*"));
         Assert.Empty(Directory.GetFiles(Path.Combine(frameworkDir, "..", ".."), "dotnet.native*.js.symbols"));
@@ -251,7 +251,7 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
 
     private static void AssertPrelinkedNativeAssets(string output, string frameworkDir, bool expectDiagnostics, bool expectSymbolMap)
     {
-        Assert.DoesNotContain("Linking CoreCLR WASM", output);
+        Assert.DoesNotContain("Linking browser WASM", output);
         string runtimePackDir = ProjectProviderBase.TryGetRuntimePackDirFromBuildOutput(output)
             ?? throw new InvalidOperationException($"Could not resolve runtime pack from build output:{Environment.NewLine}{output}");
         var runtimePack = new RuntimePackAssets(runtimePackDir);

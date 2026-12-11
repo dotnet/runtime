@@ -240,7 +240,6 @@ namespace System.Diagnostics.Tests
             await Task.WhenAll(waits).WaitAsync(TimeSpan.FromMilliseconds(WaitInMS));
         }
 
-        [SkipOnMono("Hangs on Mono, https://github.com/dotnet/runtime/issues/38943")]
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [InlineData(false)]
         [InlineData(true)]
