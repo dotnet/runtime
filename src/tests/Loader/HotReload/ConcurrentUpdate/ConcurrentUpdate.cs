@@ -15,7 +15,13 @@ namespace HelloWorld
             private readonly ManualResetEventSlim _in = new();
             private readonly ManualResetEventSlim _out = new();
             private readonly ManualResetEventSlim _busy = new();
+            private readonly ManualResetEventSlim _busyReady = new();
             private string _result = "";
+
+            public bool WaitForBusyReady()
+            {
+                return _busyReady.Wait(TimeSpan.FromSeconds(30));
+            }
 
             public bool WaitForBusy()
             {
@@ -44,6 +50,11 @@ namespace HelloWorld
             {
                 _busy.Set();
             }
+
+            public void SignalBusyReady()
+            {
+                _busyReady.Set();
+            }
         }
 
         [Fact]
@@ -60,6 +71,7 @@ namespace HelloWorld
 
             string res = state.ConsumerStep();
             Assert.Equal("OLD STRING", res);
+            Assert.True(state.WaitForBusyReady());
 
             ApplyUpdate(assembly);
 
@@ -93,6 +105,7 @@ namespace HelloWorld
         {
             State state = (State)o;
             string prev = TestClass.TargetMethod();
+            state.SignalBusyReady();
             while (true)
             {
                 Thread.Sleep(0);

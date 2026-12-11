@@ -2,6 +2,7 @@
   <PropertyGroup>
     <CLRTestPriority>1</CLRTestPriority>
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <NativeAotIncompatible>true</NativeAotIncompatible>
     <CLRTestTargetUnsupported Condition="'$(TargetsWasmArch)' == 'true' and '$(WasmEnableThreads)' != 'true'">true</CLRTestTargetUnsupported>
     <Optimize>false</Optimize>
     <EmitDebugInformation>true</EmitDebugInformation>
