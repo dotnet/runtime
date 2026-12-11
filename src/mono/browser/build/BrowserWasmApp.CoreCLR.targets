@@ -3,6 +3,7 @@
     <WasmPInvokeModulesPropsPath Condition="'$(WasmPInvokeModulesPropsPath)' == ''">$(MSBuildThisFileDirectory)WasmPInvokeModules.props</WasmPInvokeModulesPropsPath>
   </PropertyGroup>
   <Import Project="$(WasmPInvokeModulesPropsPath)" />
+  <Import Project="$(MSBuildThisFileDirectory)BrowserWasmApp.Timezone.targets" />
 
   <!--
     CoreCLR WASM native re-link targets.
@@ -794,8 +795,10 @@
       <_WasmRuntimeLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libicudata.a" Condition="'$(InvariantGlobalization)' != 'true'" />
       <_WasmRuntimeLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.IO.Compression.Native.a" />
       <_WasmRuntimeLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libz.a" />
+    </ItemGroup>
 
-      <!-- Timezone data (conditional on InvariantTimezone) -->
+    <!-- Only app relinks can replace the default timezone archive. -->
+    <ItemGroup Condition="'$(IsBrowserWasmProject)' != 'true' or '$(WasmCustomTimezoneDataDirectory)' == ''">
       <_WasmRuntimeLibrary Condition="'$(InvariantTimezone)' != 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.TimeZoneData.a" />
       <_WasmRuntimeLibrary Condition="'$(InvariantTimezone)' == 'true'" Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.TimeZoneData.Invariant.a" />
     </ItemGroup>

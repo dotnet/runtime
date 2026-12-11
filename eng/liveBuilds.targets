@@ -306,6 +306,23 @@
                              NativeSubDirectory="include\minipal"
                              IsNative="true" />
 
+      <!-- Sources and headers used to relink custom timezone data must match the runtime pack version. -->
+      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
+                             Include="$(RepoRoot)src\native\libs\System.Native\pal_datetime_time_zone_data.c"
+                             NativeSubDirectory="src\timezone\libs\System.Native"
+                             IsNative="true" />
+      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
+                             Include="$(RepoRoot)src\native\libs\System.Native\pal_datetime.h"
+                             NativeSubDirectory="src\timezone\libs\System.Native"
+                             IsNative="true" />
+      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
+                             Include="$(RepoRoot)src\native\libs\Common\pal_compiler.h;$(RepoRoot)src\native\libs\Common\pal_types.h"
+                             NativeSubDirectory="src\timezone\libs\Common"
+                             IsNative="true" />
+      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"
+                             Include="$(RepoRoot)src\native\minipal\types.h"
+                             NativeSubDirectory="include\minipal"
+                             IsNative="true" />
     </ItemGroup>
 
     <!-- WASI CoreCLR host archive, staged from the host subset. Excluded from the runtime-tests
