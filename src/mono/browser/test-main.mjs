@@ -27,6 +27,8 @@ export const ENVIRONMENT_IS_SHELL = !ENVIRONMENT_IS_WEB && !ENVIRONMENT_IS_NODE;
 export const browserVirtualAppBase = "/"; // keep in sync other places that define browserVirtualAppBase
 export const isFirefox = !!(ENVIRONMENT_IS_WEB && navigator.userAgent.includes("Firefox"));
 export const isChromium = !!(ENVIRONMENT_IS_WEB && navigator.userAgentData && navigator.userAgentData.brands.some(b => b.brand === "Google Chrome" || b.brand === "Microsoft Edge" || b.brand === "Chromium"));
+// Chromium user agents also contain "Safari", so exclude them explicitly
+export const isSafari = !!(ENVIRONMENT_IS_WEB && !isChromium && navigator.userAgent.includes("Safari") && !/Chrome|Chromium|CriOS|Edg|Firefox|FxiOS/.test(navigator.userAgent));
 
 if (ENVIRONMENT_IS_NODE && process.versions.node.split(".")[0] < 14) {
     throw new Error(`NodeJS at '${process.execPath}' has too low version '${process.versions.node}'`);
@@ -118,8 +120,8 @@ function initRunArgs(runArgs) {
     runArgs.enableGC = runArgs.enableGC === undefined ? true : runArgs.enableGC;
     runArgs.diagnosticTracing = runArgs.diagnosticTracing === undefined ? false : runArgs.diagnosticTracing;
     runArgs.debugging = runArgs.debugging === undefined ? false : runArgs.debugging;
-    // default'ing to true for tests, unless debugging
-    runArgs.forwardConsole = runArgs.forwardConsole === undefined ? (isFirefox && !runArgs.debugging) : runArgs.forwardConsole;
+    // Firefox and Safari WebDriver don't expose the console via devtools, so forward it over websocket, unless debugging
+    runArgs.forwardConsole = runArgs.forwardConsole === undefined ? ((isFirefox || isSafari) && !runArgs.debugging) : runArgs.forwardConsole;
     runArgs.interpreterPgo = runArgs.interpreterPgo === undefined ? false : runArgs.interpreterPgo;
 
     return runArgs;
@@ -183,6 +185,7 @@ function processArguments(incomingArguments, runArgs) {
     runArgs.environmentVariables["IsNodeJS"] = ENVIRONMENT_IS_NODE.toString().toLowerCase();
     runArgs.environmentVariables["IsFirefox"] = isFirefox.toString().toLowerCase();
     runArgs.environmentVariables["IsChromium"] = isChromium.toString().toLowerCase();
+    runArgs.environmentVariables["IsSafari"] = isSafari.toString().toLowerCase();
 
     return runArgs;
 }

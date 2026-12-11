@@ -3,6 +3,7 @@
                               ('$(Scenario)' == 'WasmTestOnV8' or
                                '$(Scenario)' == 'WasmTestOnChrome' or
                                '$(Scenario)' == 'WasmTestOnFirefox' or
+                               '$(Scenario)' == 'WasmTestOnSafari' or
                                '$(Scenario)' == 'WasmTestOnWasmtime')">
 
     <HelixExtensionTargets>$(HelixExtensionTargets);_AddMiddlewarePayload</HelixExtensionTargets>
