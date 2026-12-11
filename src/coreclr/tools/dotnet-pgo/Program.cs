@@ -177,6 +177,46 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 (methodToken & 0x00FFFFFF) != 0;
         }
 
+        internal static bool ValidateInterpretedRundownAvailability(
+            bool includeInterpretedRundown,
+            bool convertedWithAllEvents,
+            bool hasMethodLoadRanges,
+            bool hasOtherPgoData,
+            out string warning,
+            out string error)
+        {
+            warning = null;
+            error = null;
+
+            if (includeInterpretedRundown)
+            {
+                if (hasMethodLoadRanges)
+                {
+                    return true;
+                }
+
+                if (!convertedWithAllEvents)
+                {
+                    error = "No method-load/rundown ranges are available. Pass the original .nettrace with --include-interpreted-rundown; an existing .etlx may have discarded these events.";
+                    return false;
+                }
+
+                if (hasOtherPgoData)
+                {
+                    warning = "No method-load/rundown ranges were found in the trace; no interpreted methods were added.";
+                    return true;
+                }
+            }
+
+            if (!hasOtherPgoData)
+            {
+                error = "No data in trace for process\nWas the trace collected with provider at least \"Microsoft-Windows-DotNETRuntime:0x4000080018:5\"?";
+                return false;
+            }
+
+            return true;
+        }
+
         private static bool IsKind(PgoSchemaElem element, PgoInstrumentationKind kind)
             => (element.InstrumentationKind & PgoInstrumentationKind.DescriptorMask) == (kind & PgoInstrumentationKind.DescriptorMask);
 
@@ -1149,29 +1189,39 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                 }
             }
 
+            bool convertedWithAllEvents = false;
             string etlFileName = Get(_command.TraceFilePath);
             foreach (string nettraceExtension in new string[] { ".netperf", ".netperf.zip", ".nettrace" })
             {
-                if (etlFileName.EndsWith(nettraceExtension))
+                if (etlFileName.EndsWith(nettraceExtension, StringComparison.OrdinalIgnoreCase))
                 {
                     string etlxFileName = Path.ChangeExtension(etlFileName, ".etlx");
                     PrintMessage($"Creating ETLX file {etlxFileName} from {etlFileName}");
                     TraceLog.CreateFromEventPipeDataFile(etlFileName, etlxFileName,
                         new TraceLogOptions { KeepAllEvents = true });
                     etlFileName = etlxFileName;
+                    convertedWithAllEvents = true;
+                    break;
                 }
             }
 
             string lttngExtension = ".trace.zip";
-            if (etlFileName.EndsWith(lttngExtension))
+            if (!convertedWithAllEvents && etlFileName.EndsWith(lttngExtension, StringComparison.OrdinalIgnoreCase))
             {
                 string etlxFileName = Path.ChangeExtension(etlFileName, ".etlx");
                 PrintMessage($"Creating ETLX file {etlxFileName} from {etlFileName}");
                 TraceLog.CreateFromLttngTextDataFile(etlFileName, etlxFileName, new TraceLogOptions { KeepAllEvents = true });
                 etlFileName = etlxFileName;
+                convertedWithAllEvents = true;
             }
 
             UnZipIfNecessary(ref etlFileName, _command.BasicProgressMessages ? Console.Out : new StringWriter());
+            if (!convertedWithAllEvents &&
+                !etlFileName.EndsWith(".etlx", StringComparison.OrdinalIgnoreCase) &&
+                !File.Exists(Path.ChangeExtension(etlFileName, ".etlx")))
+            {
+                convertedWithAllEvents = true;
+            }
 
             // For SPGO we need to be able to map raw IPs back to IL offsets in methods.
             // Normally TraceEvent facilitates this remapping automatically and discards the IL<->IP mapping table events.
@@ -1276,23 +1326,30 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     PrintError("--include-interpreted-rundown requires a 32-bit CoreCLR Browser/Wasm trace.");
                     return -5;
                 }
-                if (includeInterpretedRundown &&
-                    !p.EventsInProcess.ByEventType<MethodLoadUnloadTraceData>().Any() &&
-                    !p.EventsInProcess.ByEventType<MethodLoadUnloadVerboseTraceData>().Any())
+                bool hasMethodLoadRanges =
+                    p.EventsInProcess.ByEventType<MethodLoadUnloadTraceData>().Any() ||
+                    p.EventsInProcess.ByEventType<MethodLoadUnloadVerboseTraceData>().Any();
+                bool hasOtherPgoData =
+                    p.EventsInProcess.ByEventType<MethodJittingStartedTraceData>().Any() ||
+                    p.EventsInProcess.ByEventType<R2RGetEntryPointTraceData>().Any() ||
+                    p.EventsInProcess.ByEventType<SampledProfileTraceData>().Any() ||
+                    p.EventsInProcess.ByEventType<JitInstrumentationDataTraceData>().Any() ||
+                    p.EventsInProcess.ByEventType<JitInstrumentationDataVerboseTraceData>().Any();
+                if (!ValidateInterpretedRundownAvailability(
+                    includeInterpretedRundown,
+                    convertedWithAllEvents,
+                    hasMethodLoadRanges,
+                    hasOtherPgoData,
+                    out string rundownWarning,
+                    out string rundownError))
                 {
-                    PrintError("No method-load/rundown ranges are available. Pass the original .nettrace with --include-interpreted-rundown; an existing .etlx may have discarded these events.");
+                    PrintError(rundownError);
                     return -5;
                 }
 
-                if (!includeInterpretedRundown &&
-                    !p.EventsInProcess.ByEventType<MethodJittingStartedTraceData>().Any() &&
-                    !p.EventsInProcess.ByEventType<R2RGetEntryPointTraceData>().Any() &&
-                    !p.EventsInProcess.ByEventType<SampledProfileTraceData>().Any() &&
-                    !p.EventsInProcess.ByEventType<JitInstrumentationDataTraceData>().Any() &&
-                    !p.EventsInProcess.ByEventType<JitInstrumentationDataVerboseTraceData>().Any())
+                if (rundownWarning is not null)
                 {
-                    PrintError($"No data in trace for process\nWas the trace collected with provider at least \"Microsoft-Windows-DotNETRuntime:0x4000080018:5\"?");
-                    return -5;
+                    PrintWarning(rundownWarning);
                 }
 
                 PgoTraceProcess pgoProcess = new PgoTraceProcess(p);
