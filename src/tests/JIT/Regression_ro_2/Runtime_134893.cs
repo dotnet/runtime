@@ -31,7 +31,6 @@ public class Runtime_134893
     }
 
     [Fact]
-    [SkipOnMono("CoreCLR JIT regression test")]
     public static void TestEntryPoint()
     {
         Assert.Equal(Vector128.Create(0, 1, 0, 0), WithElement(Vector128<int>.Zero, 1, 100));

@@ -3,6 +3,7 @@
 
 using System;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Xunit;
 
 namespace SizeParamIndex.ReversePInvoke;
@@ -33,6 +34,7 @@ public class PassingByRefTest
     [DllImport("ReversePInvokePassingByRefNative", CallingConvention = CallingConvention.Cdecl)]
     private static extern bool DoCallBack_MarshalUlongArray_AsParam_AsByRef([MarshalAs(UnmanagedType.FunctionPtr)]DelUlongArrByRefAsCdeclCaller caller);
     [DllImport("ReversePInvokePassingByRefNative", CallingConvention = CallingConvention.Cdecl)]
+    [SupportedOSPlatform("windows")]
     private static extern bool DoCallBack_MarshalStringArray_AsParam_AsByRef([MarshalAs(UnmanagedType.FunctionPtr)]DelStringArrByRefAsCdeclCaller caller);
 
     #endregion

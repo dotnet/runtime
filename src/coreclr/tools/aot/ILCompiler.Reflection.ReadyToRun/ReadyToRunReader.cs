@@ -493,9 +493,9 @@ namespace ILCompiler.Reflection.ReadyToRun
             }
         }
 
-        class PinningReference
+        private sealed class PinningReference
         {
-            GCHandle _pinnedObject;
+            private GCHandle _pinnedObject;
             public PinningReference(object o)
             {
                 _pinnedObject = GCHandle.Alloc(o, GCHandleType.Pinned);
@@ -540,10 +540,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                     ImagePin = new PinningReference(Image);
                 }
 
-                if (metadata == null)
-                {
-                    metadata = CompositeReader.GetStandaloneAssemblyMetadata();
-                }
+                metadata ??= CompositeReader.GetStandaloneAssemblyMetadata();
 
                 if (!CompositeReader.TryGetReadyToRunHeader(out _readyToRunHeaderRVA, out _composite))
                 {
@@ -632,7 +629,7 @@ namespace ILCompiler.Reflection.ReadyToRun
             }
         }
 
-        private Dictionary<int, ReadyToRunMethod> _runtimeFunctionToMethod = null;
+        private Dictionary<int, ReadyToRunMethod> _runtimeFunctionToMethod;
 
         private void EnsureEntrypointRuntimeFunctionToReadyToRunMethodDict()
         {
@@ -643,8 +640,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 _runtimeFunctionToMethod = new Dictionary<int, ReadyToRunMethod>();
                 foreach (var method in Methods)
                 {
-                    if (!_runtimeFunctionToMethod.ContainsKey(method.EntryPointRuntimeFunctionId))
-                        _runtimeFunctionToMethod.Add(method.EntryPointRuntimeFunctionId, method);
+                    _runtimeFunctionToMethod.TryAdd(method.EntryPointRuntimeFunctionId, method);
                 }
             }
         }
@@ -1018,14 +1014,11 @@ namespace ILCompiler.Reflection.ReadyToRun
                 int offset = 0;
                 if (methodEntryPoints.TryGetAt(rid - 1, ref offset))
                 {
-                    EntityHandle methodHandle = MetadataTokens.MethodDefinitionHandle((int)rid);
-                    int runtimeFunctionId;
-                    int? fixupOffset;
-                    GetRuntimeFunctionIndexFromOffset(offset, out runtimeFunctionId, out fixupOffset);
+                    GetRuntimeFunctionIndexFromOffset(offset, out int runtimeFunctionId, out _);
                     ReadyToRunMethod r2rMethod = _runtimeFunctionToMethod[runtimeFunctionId];
                     var customMethod = provider.GetMethodFromMethodDef(metadataReader.MetadataReader, MetadataTokens.MethodDefinitionHandle((int)rid), default(TType));
 
-                    if (!Object.ReferenceEquals(customMethod, null) && !foundMethods.ContainsKey(customMethod))
+                    if (customMethod is not null && !foundMethods.ContainsKey(customMethod))
                         foundMethods.Add(customMethod, r2rMethod);
                 }
             }
@@ -1052,11 +1045,9 @@ namespace ILCompiler.Reflection.ReadyToRun
 
                 TMethod customMethod = decoder.ParseMethod();
 
-                int runtimeFunctionId;
-                int? fixupOffset;
-                GetRuntimeFunctionIndexFromOffset((int)decoder.Offset, out runtimeFunctionId, out fixupOffset);
+                GetRuntimeFunctionIndexFromOffset((int)decoder.Offset, out int runtimeFunctionId, out _);
                 ReadyToRunMethod r2rMethod = _runtimeFunctionToMethod[runtimeFunctionId];
-                if (!Object.ReferenceEquals(customMethod, null) && !foundMethods.ContainsKey(customMethod))
+                if (customMethod is not null && !foundMethods.ContainsKey(customMethod))
                     foundMethods.Add(customMethod, r2rMethod);
                 curParser = allEntriesEnum.GetNext();
             }
@@ -1257,8 +1248,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 // Since we do non-assembly qualified name based matching for generic instantiations, we can have conflicts.
                 // This is rare, so the current strategy is to just ignore them. This will allow the tooling to work, although
                 // the text output for PGO will be slightly wrong.
-                if (!_pgoInfos.ContainsKey(key))
-                    _pgoInfos.Add(key, info);
+                _pgoInfos.TryAdd(key, info);
                 curParser = allEntriesEnum.GetNext();
             }
 
@@ -1382,10 +1372,10 @@ namespace ILCompiler.Reflection.ReadyToRun
                     i++;
                 } while (i < isEntryPoint.Length && !isEntryPoint[i] && i < firstColdRuntimeFunction);
 
-                if (dHotColdMap.ContainsKey(runtimeFunctionId))
+                if (dHotColdMap.TryGetValue(runtimeFunctionId, out int[] coldRuntimeFunctions))
                 {
-                    int coldSize = dHotColdMap[runtimeFunctionId].Length;
-                    method.ColdRuntimeFunctionId = dHotColdMap[runtimeFunctionId][0];
+                    int coldSize = coldRuntimeFunctions.Length;
+                    method.ColdRuntimeFunctionId = coldRuntimeFunctions[0];
                     method.RuntimeFunctionCount = count + coldSize;
                     method.ColdRuntimeFunctionCount = coldSize;
                 }
@@ -1544,7 +1534,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 uint rid = curParser.GetUnsigned();
 
                 bool isExportedType = (rid & 1) != 0;
-                rid = rid >> 1;
+                rid >>= 1;
 
                 if (isExportedType)
                 {
@@ -1749,7 +1739,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// </summary>
         private static string GetExportedTypeFullName(MetadataReader mdReader, ExportedTypeHandle handle)
         {
-            string typeNamespace = "";
+            string typeNamespace;
             string typeStr = "";
             try
             {

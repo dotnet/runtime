@@ -283,7 +283,6 @@ namespace ILCompiler.Reflection.ReadyToRun
 
     public class ReadyToRunMethod
     {
-        private const int _mdtMethodDef = 0x06000000;
 
         /// <summary>
         /// MSIL module containing the method.
@@ -493,18 +492,18 @@ namespace ILCompiler.Reflection.ReadyToRun
                 foreach (var prefix in SignaturePrefixes)
                 {
                     sb.Append(prefix);
-                    sb.Append(" ");
+                    sb.Append(' ');
                 }
             }
             sb.Append(Signature.ReturnType);
-            sb.Append(" ");
+            sb.Append(' ');
             sb.Append(DeclaringType);
-            sb.Append(".");
+            sb.Append('.');
             sb.Append(Name);
 
             if (Signature.GenericParameterCount != 0)
             {
-                sb.Append("<");
+                sb.Append('<');
                 for (int i = 0; i < Signature.GenericParameterCount; i++)
                 {
                     if (i > 0)
@@ -517,14 +516,14 @@ namespace ILCompiler.Reflection.ReadyToRun
                     }
                     else
                     {
-                        sb.Append("!");
+                        sb.Append('!');
                         sb.Append(i);
                     }
                 }
-                sb.Append(">");
+                sb.Append('>');
             }
 
-            sb.Append("(");
+            sb.Append('(');
             for (int i = 0; i < Signature.ParameterTypes.Length; i++)
             {
                 if (i > 0)
@@ -533,7 +532,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 }
                 sb.Append($"{Signature.ParameterTypes[i]}");
             }
-            sb.Append(")");
+            sb.Append(')');
 
             SignatureString = sb.ToString();
         }
@@ -553,14 +552,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                     _gcInfo = Cdac.CdacGcInfo.Decode(_readyToRunReader.ImageReader, gcInfoOffset, _readyToRunReader.Machine, gcInfoVersion);
                 }
             }
-            if (_pgoInfo == null)
-            {
-                _pgoInfo = _readyToRunReader.GetPgoInfoByKey(PgoInfoKey.FromReadyToRunMethod(this));
-                if (_pgoInfo == null)
-                {
-                    _pgoInfo = PgoInfo.EmptySingleton;
-                }
-            }
+            _pgoInfo ??= _readyToRunReader.GetPgoInfoByKey(PgoInfoKey.FromReadyToRunMethod(this)) ?? PgoInfo.EmptySingleton;
         }
 
         private void EnsureFixupCells()
@@ -604,7 +596,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 if (tableIndex == 0)
                     break;
 
-                curTableIndex = curTableIndex + tableIndex;
+                curTableIndex += tableIndex;
 
             } // Done with all entries in this table
         }
