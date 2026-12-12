@@ -1244,6 +1244,13 @@ struct CORINFO_RUNTIME_LOOKUP
     CORINFO_CONST_LOOKUP helperEntryPoint;
 };
 
+// EE-private request for a deferred lookup. The JIT passes both fields back unchanged.
+struct CORINFO_DEFERRED_LOOKUP
+{
+    int32_t kind;
+    void*   data;
+};
+
 // Result of calling embedGenericHandle
 struct CORINFO_LOOKUP
 {
@@ -1251,7 +1258,10 @@ struct CORINFO_LOOKUP
 
     union
     {
-        // If kind.needsRuntimeLookup then this indicates how to do the lookup
+        // EE-private request for a getCallInfo field whose runtime form is deferred.
+        CORINFO_DEFERRED_LOOKUP deferredLookup;
+
+        // Valid for a prepared runtime lookup.
         CORINFO_RUNTIME_LOOKUP  runtimeLookup;
 
         // If the handle is obtained at compile-time, then this handle is the "exact" handle (class, method, or field)
@@ -1559,7 +1569,7 @@ struct CORINFO_CALL_INFO
     bool                    exactContextNeedsRuntimeLookup; // Set if contextHandle is approx handle. Runtime lookup is required to get the exact handle.
 
     // If kind.CORINFO_VIRTUALCALL_STUB then stubLookup will be set.
-    // If kind.CORINFO_CALL_CODE_POINTER then entryPointLookup will be set.
+    // For CORINFO_CALL_CODE_POINTER, pass a runtime code-pointer lookup to prepareCallLookup.
     union
     {
         CORINFO_LOOKUP      stubLookup;
@@ -1567,7 +1577,10 @@ struct CORINFO_CALL_INFO
         CORINFO_LOOKUP      codePointerLookup;
     };
 
-    CORINFO_CONST_LOOKUP    instParamLookup;
+    // Lookup for the hidden instantiation argument when sig.hasTypeArg().
+    // If needsRuntimeLookup is set, this contains an EE-private deferredLookup.
+    // Pass it to prepareCallLookup before using it. Otherwise constLookup is ready to use.
+    CORINFO_LOOKUP          instParamLookup;
 };
 
 enum CORINFO_DEVIRTUALIZATION_DETAIL
@@ -3420,6 +3433,7 @@ public:
             ) CORINFO_PURE;
 
     // Returns instructions on how to make the call. See code:CORINFO_CALL_INFO for possible return values.
+    // See the lookup fields in CORINFO_CALL_INFO for which results require preparation.
     CORINFO_VIRTUAL void getCallInfo(
             // Token info (in)
             CORINFO_RESOLVED_TOKEN * pResolvedToken,
@@ -3435,6 +3449,15 @@ public:
 
             // out params
             CORINFO_CALL_INFO       *pResult
+            ) CORINFO_PURE;
+
+    // Complete a deferred lookup in place using the tokens and caller from getCallInfo.
+    // On return the lookup is ready to materialize.
+    CORINFO_VIRTUAL void prepareCallLookup(
+            CORINFO_RESOLVED_TOKEN*       pResolvedToken,
+            CORINFO_RESOLVED_TOKEN*       pConstrainedResolvedToken,
+            CORINFO_METHOD_HANDLE         callerHandle,
+            CORINFO_LOOKUP*               pLookup
             ) CORINFO_PURE;
 
     //------------------------------------------------------------------------------

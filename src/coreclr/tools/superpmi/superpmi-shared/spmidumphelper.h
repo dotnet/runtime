@@ -23,7 +23,7 @@ public:
         const Agnostic_CORINFO_CONST_LOOKUP& constLookup);
     static std::string DumpAgnostic_CORINFO_RUNTIME_LOOKUP(
         const Agnostic_CORINFO_RUNTIME_LOOKUP& lookup);
-    static std::string DumpAgnostic_CORINFO_LOOKUP(const Agnostic_CORINFO_LOOKUP& lookup);
+    static std::string DumpAgnostic_CORINFO_LOOKUP(const Agnostic_CORINFO_LOOKUP& lookup, bool runtimeLookupIsDeferred = false);
 
     template <typename key, typename value>
     static std::string DumpPSig(

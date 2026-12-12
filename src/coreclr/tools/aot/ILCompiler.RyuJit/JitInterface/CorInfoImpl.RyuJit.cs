@@ -1193,6 +1193,7 @@ namespace Internal.JitInterface
             // properly.
             NativeMemory.Fill(pResult, (nuint)sizeof(CORINFO_CALL_INFO), 0xcc);
 #endif
+            pResult->instParamLookup = default;
             MethodDesc method = HandleToObject(pResolvedToken.hMethod);
 
             // Spec says that a callvirt lookup ignores static methods. Since static methods
@@ -1401,11 +1402,17 @@ namespace Internal.JitInterface
                     lookupHelper = ReadyToRunHelperId.MethodEntry;
                 }
 
-                ComputeLookup(ref pResolvedToken,
-                    targetOfLookup,
-                    lookupHelper,
-                    HandleToObject(callerHandle),
-                    ref pResult->codePointerOrStubLookup);
+                if (_compilation.NeedsRuntimeLookup(lookupHelper, targetOfLookup))
+                {
+                    if (forceUseRuntimeLookup)
+                        DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.ConstrainedMethodEntry, null);
+                    else
+                        DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.MethodEntry, ObjectToHandle(runtimeDeterminedTarget));
+                }
+                else
+                {
+                    ComputeLookup(ref pResolvedToken, targetOfLookup, lookupHelper, HandleToObject(callerHandle), ref pResult->codePointerOrStubLookup);
+                }
 
                 targetIsFatFunctionPointer = true;
                 useFatCallTransform = true;
@@ -1423,26 +1430,7 @@ namespace Internal.JitInterface
 
                 if (pResult->exactContextNeedsRuntimeLookup)
                 {
-                    pResult->codePointerOrStubLookup.lookupKind.needsRuntimeLookup = true;
-
-                    // If this is from a different context, abort. The ReadyToRun helper needs to declare
-                    // its dependencies in terms of the dictionary it will be placed in, but the runtime
-                    // determined method we computed is expressed in terms of the inlinee's generic context.
-                    if (pResolvedToken.tokenContext != contextFromMethodBeingCompiled())
-                    {
-                        pResult->codePointerOrStubLookup.lookupKind.runtimeLookupKind = CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_NOT_SUPPORTED;
-                    }
-                    else
-                    {
-                        MethodDesc caller = HandleToObject(callerHandle);
-
-                        pResult->codePointerOrStubLookup.runtimeLookup.indirections = CORINFO.USEHELPER;
-                        pResult->codePointerOrStubLookup.runtimeLookup.helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_GENERIC_HANDLE;
-                        pResult->codePointerOrStubLookup.lookupKind.runtimeLookupKind = GetGenericRuntimeLookupKind(caller);
-                        object helperArg = GetRuntimeDeterminedObjectForToken(ref pResolvedToken);
-                        ISymbolNode helper = GetGenericLookupHelper(pResult->codePointerOrStubLookup.lookupKind.runtimeLookupKind, ReadyToRunHelperId.MethodEntry, caller, helperArg);
-                        pResult->codePointerOrStubLookup.runtimeLookup.helperEntryPoint = CreateConstLookupToSymbol(helper);
-                    }
+                    DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.MethodEntry, null);
                 }
                 else
                 {
@@ -1521,7 +1509,7 @@ namespace Internal.JitInterface
 
                     if (instParam != null)
                     {
-                        pResult->instParamLookup = CreateConstLookupToSymbol(instParam);
+                        pResult->instParamLookup.constLookup = CreateConstLookupToSymbol(instParam);
                     }
 
                     pResult->codePointerOrStubLookup.constLookup = CreateConstLookupToSymbol(
@@ -1556,11 +1544,7 @@ namespace Internal.JitInterface
                 if (!_compilation.NeedsRuntimeLookup(constrainedHelperId, constrainedCallInfo))
                     ThrowHelper.ThrowTypeLoadException(constrainedType);
 
-                ComputeLookup(ref pResolvedToken,
-                    constrainedCallInfo,
-                    constrainedHelperId,
-                    HandleToObject(callerHandle),
-                    ref pResult->codePointerOrStubLookup);
+                DeferCallLookup(ref pResult->codePointerOrStubLookup, DeferredCallLookupKind.ConstrainedMethodEntry, null);
 
                 targetIsFatFunctionPointer = true;
                 useFatCallTransform = true;
@@ -1698,6 +1682,10 @@ namespace Internal.JitInterface
             targetIsFatFunctionPointer |= (flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_CALLVIRT) != 0 && !(pResult->kind == CORINFO_CALL_KIND.CORINFO_CALL);
 
             Get_CORINFO_SIG_INFO(targetMethod, &pResult->sig, scope: null, targetIsFatFunctionPointer);
+            if ((pResult->sig.callConv & CorInfoCallConv.CORINFO_CALLCONV_PARAMTYPE) != 0 && pResult->exactContextNeedsRuntimeLookup)
+            {
+                DeferCallLookup(ref pResult->instParamLookup, DeferredCallLookupKind.InstantiationArgument, pResult->contextHandle);
+            }
             if (useFatCallTransform)
             {
                 pResult->sig.flags |= CorInfoSigInfoFlags.CORINFO_SIGFLAG_FAT_CALL;
@@ -1719,6 +1707,55 @@ namespace Internal.JitInterface
             {
                 ppIndirection = null;
                 return result;
+            }
+        }
+
+        private void PrepareCodePointerOrStubLookup(DeferredCallLookupKind kind, ref CORINFO_RESOLVED_TOKEN token,
+            CORINFO_RESOLVED_TOKEN* constrainedToken, MethodDesc caller, ref CORINFO_LOOKUP lookup)
+        {
+            void* target = lookup.deferredLookup.data;
+            lookup = default;
+
+            switch (kind)
+            {
+                case DeferredCallLookupKind.MethodEntry:
+                    {
+                        if (target != null)
+                        {
+                            ComputeLookup(ref token, HandleToObject(target), ReadyToRunHelperId.MethodEntry, caller, ref lookup);
+                            return;
+                        }
+
+                        // A fat ldftn uses a helper so the scanner need not predict a dictionary slot
+                        // for a function pointer that may only be used to construct a delegate.
+                        if (token.tokenContext != contextFromMethodBeingCompiled())
+                        {
+                            // The lookup belongs to the inlinee's dictionary.
+                            lookup.lookupKind.needsRuntimeLookup = true;
+                            lookup.lookupKind.runtimeLookupKind = CORINFO_RUNTIME_LOOKUP_KIND.CORINFO_LOOKUP_NOT_SUPPORTED;
+                            return;
+                        }
+                        lookup.lookupKind.needsRuntimeLookup = true;
+                        lookup.lookupKind.runtimeLookupKind = GetGenericRuntimeLookupKind(caller);
+                        lookup.runtimeLookup.indirections = CORINFO.USEHELPER;
+                        lookup.runtimeLookup.helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_GENERIC_HANDLE;
+                        ISymbolNode entry = GetGenericLookupHelper(lookup.lookupKind.runtimeLookupKind, ReadyToRunHelperId.MethodEntry,
+                            caller, GetRuntimeDeterminedObjectForToken(ref token));
+                        lookup.runtimeLookup.helperEntryPoint = CreateConstLookupToSymbol(entry);
+                        return;
+                    }
+
+                case DeferredCallLookupKind.ConstrainedMethodEntry:
+                    {
+                        var constrainedType = (TypeDesc)GetRuntimeDeterminedObjectForToken(ref *constrainedToken);
+                        var method = (MethodDesc)GetRuntimeDeterminedObjectForToken(ref token);
+                        ComputeLookup(ref token, new ConstrainedCallInfo(constrainedType, method),
+                            ReadyToRunHelperId.ConstrainedDirectCall, caller, ref lookup);
+                        return;
+                    }
+
+                default:
+                    throw new UnreachableException();
             }
         }
 
