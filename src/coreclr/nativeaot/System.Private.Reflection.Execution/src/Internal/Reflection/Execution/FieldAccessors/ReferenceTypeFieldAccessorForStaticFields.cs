@@ -30,8 +30,12 @@ namespace Internal.Reflection.Execution.FieldAccessors
             }
 
             Debug.Assert(FieldBase == FieldTableFlags.ThreadStatic);
+#if FEATURE_MULTITHREADING
             object threadStaticRegion = RuntimeAugments.GetThreadStaticBase(StaticsBase);
             return RuntimeAugments.LoadReferenceTypeField(threadStaticRegion, FieldOffset);
+#else
+            throw new System.Diagnostics.UnreachableException();
+#endif
         }
 
         protected sealed override unsafe void UncheckedSetFieldBypassCctor(object value)
@@ -49,8 +53,12 @@ namespace Internal.Reflection.Execution.FieldAccessors
             else
             {
                 Debug.Assert(FieldBase == FieldTableFlags.ThreadStatic);
+#if FEATURE_MULTITHREADING
                 object threadStaticsRegion = RuntimeAugments.GetThreadStaticBase(StaticsBase);
                 RuntimeAugments.StoreReferenceTypeField(threadStaticsRegion, FieldOffset, value);
+#else
+                throw new System.Diagnostics.UnreachableException();
+#endif
             }
         }
     }

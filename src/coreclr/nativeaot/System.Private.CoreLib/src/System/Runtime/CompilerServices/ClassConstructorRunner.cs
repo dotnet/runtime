@@ -42,6 +42,7 @@ namespace System.Runtime.CompilerServices
             return nonGcStaticBase;
         }
 
+#if FEATURE_MULTITHREADING
         private static unsafe object CheckStaticClassConstructionReturnThreadStaticBase(TypeManagerSlot* pModuleData, int typeTlsIndex, StaticClassConstructionContext* context)
         {
             object threadStaticBase = ThreadStatics.GetThreadStaticBaseForType(pModuleData, typeTlsIndex);
@@ -49,6 +50,7 @@ namespace System.Runtime.CompilerServices
                 EnsureClassConstructorRun(context);
             return threadStaticBase;
         }
+#endif
 
         public static unsafe void EnsureClassConstructorRun(StaticClassConstructionContext* pContext)
         {
