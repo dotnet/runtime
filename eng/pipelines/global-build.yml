@@ -89,7 +89,7 @@ extends:
           - osx_arm64
           jobParameters:
             nameSuffix: CoreLib_Libraries_AnalyzersLinker
-            buildArgs: -subset clr.corelib+libs+tools.illink -restore -build -pack -c $(_BuildConfig) /p:RunAnalyzersInBuild=true /p:RunILLinkInBuild=true
+            buildArgs: -subset clr.corelib+libs+tools.illink -restore -build -pack -c $(_BuildConfig) /p:RunAnalyzersDuringBuild=true /p:RunILLinkInBuild=true
             timeoutInMinutes: 120
             preBuildSteps:
               - template: /eng/pipelines/coreclr/templates/setup-build-caches.yml
@@ -114,7 +114,7 @@ extends:
           - linux_x64_dev_innerloop
           jobParameters:
             nameSuffix: Tools_AnalyzersLinker
-            buildArgs: -subset tools -c $(_BuildConfig) /p:RunAnalyzersInBuild=true /p:RunILLinkInBuild=true
+            buildArgs: -subset tools -c $(_BuildConfig) /p:RunAnalyzersDuringBuild=true /p:RunILLinkInBuild=true
             timeoutInMinutes: 120
             condition:
               and(or(
