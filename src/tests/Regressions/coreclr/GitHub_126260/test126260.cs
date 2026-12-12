@@ -49,7 +49,7 @@ public class ForwardActivationSignalToPreviousHandler
             return;
         }
 
-        if (TestLibrary.Utilities.IsCoreClrInterpreter)
+        if (TestLibrary.Utilities.IsInterpreter)
         {
             // Interpreted loops have GC safe points, so suspending or aborting a spinning thread doesn't need an activation.
             Console.WriteLine("Running under the interpreter; skipping.");

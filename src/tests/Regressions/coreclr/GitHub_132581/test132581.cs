@@ -42,7 +42,7 @@ public class HandleMacosSAFlagsOddityAcrossExec
         Assert.Equal(0, SendSignalFromChildProcess());
 
         // Interpreted loops have GC safe points, so suspending a spinning thread doesn't need an activation.
-        if (!TestLibrary.Utilities.IsCoreClrInterpreter)
+        if (!TestLibrary.Utilities.IsInterpreter)
         {
             SuspendSpinningThreadForGC();
         }
