@@ -63,8 +63,8 @@ namespace System.Runtime.InteropServices.Tests
         [PlatformSpecific(TestPlatforms.AnyUnix)]
         public void GetTypeFromCLSID_Unix()
         {
-            Assert.Null(Marshal.GetTypeFromCLSID(Guid.Empty));
-            Assert.Null(Type.GetTypeFromCLSID(Guid.Empty, throwOnError: false));
+            Assert.Throws<PlatformNotSupportedException>(() => Marshal.GetTypeFromCLSID(Guid.Empty));
+            Assert.Throws<PlatformNotSupportedException>(() => Type.GetTypeFromCLSID(Guid.Empty, throwOnError: false));
             Assert.Throws<PlatformNotSupportedException>(() => Type.GetTypeFromCLSID(Guid.Empty, throwOnError: true));
         }
 

@@ -25,12 +25,20 @@ public partial class Test_VariantTest
         Console.WriteLine($"Built-in COM Disabled?: {builtInComDisabled}");
         try
         {
-            TestByValue(!builtInComDisabled);
-            TestByRef(!builtInComDisabled);
-            TestOut();
-            TestFieldByValue(!builtInComDisabled);
-            TestFieldByRef(!builtInComDisabled);
-            TestBSTRWithTrailingByte();
+            if (builtInComDisabled)
+            {
+                TestBuiltInComDisabled();
+            }
+            else
+            {
+                TestByValue();
+                TestByRef();
+                TestOut();
+                TestFieldByValue();
+                TestFieldByRef();
+                TestArray();
+                TestBSTRWithTrailingByte();
+            }
         }
         catch (Exception e)
         {

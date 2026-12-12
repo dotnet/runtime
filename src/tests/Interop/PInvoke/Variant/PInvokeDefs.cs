@@ -203,4 +203,10 @@ class VariantNative
     [DllImport(nameof(VariantNative))]
     [return: MarshalAs(UnmanagedType.U1)]
     public static extern bool VerifyBSTRWithTrailingByteInVariant(object variant);
+
+    [DllImport(nameof(VariantNative))]
+    public static extern bool Marshal_Array_ByValue_Int32(
+        [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.Struct, SizeParamIndex = 1)] object[] values,
+        int count,
+        int expected);
 }

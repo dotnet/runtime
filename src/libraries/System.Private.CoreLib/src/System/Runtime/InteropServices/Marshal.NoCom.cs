@@ -3,12 +3,14 @@
 
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
-using System.Reflection;
 using System.Runtime.InteropServices.ComTypes;
 using System.Runtime.Versioning;
 
 namespace System.Runtime.InteropServices
 {
+    // Marshal COM APIs for runtimes without built-in COM support. Unsupported operations throw
+    // PlatformNotSupportedException; on Windows with ComWrappers, APIs that can be serviced by the
+    // global ComWrappers instance are supported.
     public static partial class Marshal
     {
         internal static bool IsBuiltInComSupported => false;
@@ -74,7 +76,14 @@ namespace System.Runtime.InteropServices
         [EditorBrowsable(EditorBrowsableState.Never)]
         public static IntPtr GetComInterfaceForObject(object o, Type T)
         {
+#if TARGET_WINDOWS
+            ArgumentNullException.ThrowIfNull(o);
+            ArgumentNullException.ThrowIfNull(T);
+
+            return ComWrappers.ComInterfaceForObject(o, T.GUID);
+#else
             throw new PlatformNotSupportedException(SR.PlatformNotSupported_ComInterop);
+#endif
         }
 
         [SupportedOSPlatform("windows")]
@@ -87,7 +96,11 @@ namespace System.Runtime.InteropServices
         [SupportedOSPlatform("windows")]
         public static IntPtr GetComInterfaceForObject<T, TInterface>([DisallowNull] T o)
         {
+#if TARGET_WINDOWS
+            return GetComInterfaceForObject(o!, typeof(T));
+#else
             throw new PlatformNotSupportedException(SR.PlatformNotSupported_ComInterop);
+#endif
         }
 
         [SupportedOSPlatform("windows")]
@@ -99,13 +112,23 @@ namespace System.Runtime.InteropServices
         [SupportedOSPlatform("windows")]
         public static IntPtr GetIDispatchForObject(object o)
         {
+#if TARGET_WINDOWS
+            ArgumentNullException.ThrowIfNull(o);
+
+            return ComWrappers.ComInterfaceForObject(o, new Guid(0x00020400, 0x0000, 0x0000, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46) /* IID_IDispatch */);
+#else
             throw new PlatformNotSupportedException(SR.PlatformNotSupported_ComInterop);
+#endif
         }
 
         [SupportedOSPlatform("windows")]
         public static IntPtr GetIUnknownForObject(object o)
         {
+#if TARGET_WINDOWS
+            return ComWrappers.ComInterfaceForObject(o);
+#else
             throw new PlatformNotSupportedException(SR.PlatformNotSupported_ComInterop);
+#endif
         }
 
         [SupportedOSPlatform("windows")]
@@ -131,7 +154,11 @@ namespace System.Runtime.InteropServices
         [SupportedOSPlatform("windows")]
         public static object GetObjectForIUnknown(IntPtr pUnk)
         {
+#if TARGET_WINDOWS
+            return ComWrappers.ComObjectForInterface(pUnk, CreateObjectFlags.TrackerObject | CreateObjectFlags.Unwrap);
+#else
             throw new PlatformNotSupportedException(SR.PlatformNotSupported_ComInterop);
+#endif
         }
 
         [SupportedOSPlatform("windows")]
@@ -177,10 +204,7 @@ namespace System.Runtime.InteropServices
 #pragma warning disable IDE0060
         internal static Type? GetTypeFromCLSID(Guid clsid, string? server, bool throwOnError)
         {
-            if (throwOnError)
-                throw new PlatformNotSupportedException(SR.PlatformNotSupported_ComInterop);
-
-            return null;
+            throw new PlatformNotSupportedException(SR.PlatformNotSupported_ComInterop);
         }
 #pragma warning restore IDE0060
 

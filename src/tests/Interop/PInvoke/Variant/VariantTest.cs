@@ -33,7 +33,7 @@ partial class Test_VariantTest
 
     private static readonly DateTime DateValue = new DateTime(2018, 11, 6);
 
-    private unsafe static void TestByValue(bool hasComSupport)
+    private unsafe static void TestByValue()
     {
         Assert.True(Marshal_ByValue_Byte((byte)NumericValue, NumericValue));
         Assert.True(Marshal_ByValue_SByte((sbyte)NumericValue, (sbyte)NumericValue));
@@ -56,33 +56,17 @@ partial class Test_VariantTest
         Assert.True(Marshal_ByValue_Missing(System.Reflection.Missing.Value));
         Assert.True(Marshal_ByValue_Empty(null));
 
-        if (hasComSupport)
-        {
-            Assert.True(Marshal_ByValue_Object(new object()));
-            Assert.True(Marshal_ByValue_Object_IUnknown(new UnknownWrapper(new object())));
-            Assert.True(Marshal_ByValue_Object(new GenerateIClassX()));
-            Assert.True(Marshal_ByValue_Object_IUnknown(new UnknownWrapper(new GenerateIClassX())));
-        }
-        else
-        {
-            Assert.Throws<NotSupportedException>(
-                    () =>
-                    {
-                        Marshal_ByValue_Object(new object());
-                    });
-            Assert.Throws<NotSupportedException>(
-                    () =>
-                    {
-                        Marshal_ByValue_Object_IUnknown(new UnknownWrapper(new object()));
-                    });
-        }
+        Assert.True(Marshal_ByValue_Object(new object()));
+        Assert.True(Marshal_ByValue_Object_IUnknown(new UnknownWrapper(new object())));
+        Assert.True(Marshal_ByValue_Object(new GenerateIClassX()));
+        Assert.True(Marshal_ByValue_Object_IUnknown(new UnknownWrapper(new GenerateIClassX())));
 
         Assert.Throws<ArgumentException>(() => Marshal_ByValue_Invalid(TimeSpan.Zero));
         Assert.Throws<NotSupportedException>(() => Marshal_ByValue_Invalid(new CustomStruct()));
         Assert.Throws<ArgumentException>(() => Marshal_ByValue_Invalid(new VariantWrapper(CharValue)));
     }
 
-    private unsafe static void TestByRef(bool hasComSupport)
+    private unsafe static void TestByRef()
     {
         object obj;
 
@@ -146,35 +130,17 @@ partial class Test_VariantTest
         obj = null;
         Assert.True(Marshal_ByRef_Empty(ref obj));
 
-        if (hasComSupport)
-        {
-            obj = new object();
-            Assert.True(Marshal_ByRef_Object(ref obj));
+        obj = new object();
+        Assert.True(Marshal_ByRef_Object(ref obj));
 
-            obj = new UnknownWrapper(new object());
-            Assert.True(Marshal_ByRef_Object_IUnknown(ref obj));
+        obj = new UnknownWrapper(new object());
+        Assert.True(Marshal_ByRef_Object_IUnknown(ref obj));
 
-            obj = new GenerateIClassX();
-            Assert.True(Marshal_ByRef_Object(ref obj));
+        obj = new GenerateIClassX();
+        Assert.True(Marshal_ByRef_Object(ref obj));
 
-            obj = new UnknownWrapper(new GenerateIClassX());
-            Assert.True(Marshal_ByRef_Object_IUnknown(ref obj));
-        }
-        else
-        {
-            Assert.Throws<NotSupportedException>(
-                    () =>
-                    {
-                        obj = new object();
-                        Marshal_ByRef_Object(ref obj);
-                    });
-            Assert.Throws<NotSupportedException>(
-                    () =>
-                    {
-                        obj = new UnknownWrapper(new object());
-                        Marshal_ByRef_Object_IUnknown(ref obj);
-                    });
-        }
+        obj = new UnknownWrapper(new GenerateIClassX());
+        Assert.True(Marshal_ByRef_Object_IUnknown(ref obj));
 
         obj = DecimalValue;
         Assert.True(Marshal_ChangeVariantType(ref obj, NumericValue));
@@ -189,7 +155,7 @@ partial class Test_VariantTest
         Assert.Equal(NumericValue, (int)obj);
     }
 
-    private unsafe static void TestFieldByValue(bool hasComSupport)
+    private unsafe static void TestFieldByValue()
     {
         ObjectWrapper wrapper = new ObjectWrapper();
 
@@ -253,38 +219,20 @@ partial class Test_VariantTest
         wrapper.value = null;
         Assert.True(Marshal_Struct_ByValue_Empty(wrapper));
 
-        if (hasComSupport)
-        {
-            wrapper.value = new object();
-            Assert.True(Marshal_Struct_ByValue_Object(wrapper));
+        wrapper.value = new object();
+        Assert.True(Marshal_Struct_ByValue_Object(wrapper));
 
-            wrapper.value = new UnknownWrapper(new object());
-            Assert.True(Marshal_Struct_ByValue_Object_IUnknown(wrapper));
+        wrapper.value = new UnknownWrapper(new object());
+        Assert.True(Marshal_Struct_ByValue_Object_IUnknown(wrapper));
 
-            wrapper.value = new GenerateIClassX();
-            Assert.True(Marshal_Struct_ByValue_Object(wrapper));
+        wrapper.value = new GenerateIClassX();
+        Assert.True(Marshal_Struct_ByValue_Object(wrapper));
 
-            wrapper.value = new UnknownWrapper(new GenerateIClassX());
-            Assert.True(Marshal_Struct_ByValue_Object_IUnknown(wrapper));
-        }
-        else
-        {
-            Assert.Throws<NotSupportedException>(
-                () =>
-                {
-                    wrapper.value = new object();
-                    Marshal_Struct_ByValue_Object(wrapper);
-                });
-            Assert.Throws<NotSupportedException>(
-                () =>
-                {
-                    wrapper.value = new UnknownWrapper(new object());
-                    Marshal_Struct_ByValue_Object_IUnknown(wrapper);
-                });
-        }
+        wrapper.value = new UnknownWrapper(new GenerateIClassX());
+        Assert.True(Marshal_Struct_ByValue_Object_IUnknown(wrapper));
     }
 
-    private unsafe static void TestFieldByRef(bool hasComSupport)
+    private unsafe static void TestFieldByRef()
     {
         ObjectWrapper wrapper = new ObjectWrapper();
 
@@ -348,35 +296,39 @@ partial class Test_VariantTest
         wrapper.value = null;
         Assert.True(Marshal_Struct_ByRef_Empty(ref wrapper));
 
-        if (hasComSupport)
-        {
-            wrapper.value = new object();
-            Assert.True(Marshal_Struct_ByRef_Object(ref wrapper));
+        wrapper.value = new object();
+        Assert.True(Marshal_Struct_ByRef_Object(ref wrapper));
 
-            wrapper.value = new UnknownWrapper(new object());
-            Assert.True(Marshal_Struct_ByRef_Object_IUnknown(ref wrapper));
+        wrapper.value = new UnknownWrapper(new object());
+        Assert.True(Marshal_Struct_ByRef_Object_IUnknown(ref wrapper));
 
-            wrapper.value = new GenerateIClassX();
-            Assert.True(Marshal_Struct_ByRef_Object(ref wrapper));
+        wrapper.value = new GenerateIClassX();
+        Assert.True(Marshal_Struct_ByRef_Object(ref wrapper));
 
-            wrapper.value = new UnknownWrapper(new GenerateIClassX());
-            Assert.True(Marshal_Struct_ByRef_Object_IUnknown(ref wrapper));
-        }
-        else
-        {
-            Assert.Throws<NotSupportedException>(
-                    () =>
-                    {
-                        wrapper.value = new object();
-                        Marshal_Struct_ByRef_Object(ref wrapper);
-                    });
-            Assert.Throws<NotSupportedException>(
-                    () =>
-                    {
-                        wrapper.value = new UnknownWrapper(new object());
-                        Marshal_Struct_ByRef_Object_IUnknown(ref wrapper);
-                    });
-        }
+        wrapper.value = new UnknownWrapper(new GenerateIClassX());
+        Assert.True(Marshal_Struct_ByRef_Object_IUnknown(ref wrapper));
+    }
+
+    private static void TestArray()
+    {
+        object[] values = { (int)NumericValue, (int)NumericValue };
+        Assert.True(Marshal_Array_ByValue_Int32(values, values.Length, NumericValue));
+    }
+
+    private static void TestBuiltInComDisabled()
+    {
+        object obj = (int)NumericValue;
+        ObjectWrapper wrapper = new ObjectWrapper { value = (int)NumericValue };
+        object[] values = { (int)NumericValue };
+
+        Assert.Throws<PlatformNotSupportedException>(() => Marshal_ByValue_Int32((int)NumericValue, NumericValue));
+        Assert.Throws<PlatformNotSupportedException>(() => Marshal_ByRef_Int32(ref obj, NumericValue));
+        Assert.Throws<PlatformNotSupportedException>(() => Marshal_Out(out _, NumericValue));
+        Assert.Throws<PlatformNotSupportedException>(() => Marshal_Struct_ByValue_Int32(wrapper, NumericValue));
+        Assert.Throws<PlatformNotSupportedException>(() => Marshal_Struct_ByRef_Int32(ref wrapper, NumericValue));
+        Assert.Throws<PlatformNotSupportedException>(() => Marshal_Array_ByValue_Int32(values, values.Length, NumericValue));
+        Assert.Throws<PlatformNotSupportedException>(() => Marshal_ByValue_Object(new object()));
+        Assert.Throws<PlatformNotSupportedException>(() => Marshal_ByValue_Object_IUnknown(new UnknownWrapper(new object())));
     }
 
     private unsafe static void TestBSTRWithTrailingByte()
