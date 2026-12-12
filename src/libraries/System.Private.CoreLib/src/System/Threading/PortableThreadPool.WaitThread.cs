@@ -22,6 +22,10 @@ namespace System.Threading
         /// <param name="handle">A description of the requested registration.</param>
         internal void RegisterWaitHandle(RegisteredWaitHandle handle)
         {
+            if (WaitSubsystem.IsMutex(handle.Handle))
+            {
+                throw new InvalidOperationException(SR.RegisteredWaitHandle_CannotRegisterWaitCallback);
+            }
             if (NativeRuntimeEventSource.Log.IsEnabled())
             {
                 NativeRuntimeEventSource.Log.ThreadPoolIOEnqueue(handle);

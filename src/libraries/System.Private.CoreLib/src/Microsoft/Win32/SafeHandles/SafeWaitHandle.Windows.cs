@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Threading;
 
@@ -176,6 +177,14 @@ namespace Microsoft.Win32.SafeHandles
                             0,
                             0,
                             null);
+                        if (status == Interop.StatusOptions.STATUS_INVALID_PARAMETER_3)
+                        {
+                            // If the handle parameter is invalid, it might mean that the handle was a mutex.
+                            // We can't reliably know that, so throw an InvalidOperationException for symmetry
+                            // with the managed wait subsystem.
+                            throw new InvalidOperationException(SR.RegisteredWaitHandle_CannotRegisterWaitCallback,
+                                new Win32Exception((int)Interop.NtDll.RtlNtStatusToDosError((int)status)));
+                        }
                         if (!Interop.StatusOptions.NT_SUCCESS(status))
                         {
                             Interop.NtDll.ThrowExceptionForNtStatus(status);

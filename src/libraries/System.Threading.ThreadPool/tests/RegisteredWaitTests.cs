@@ -64,6 +64,20 @@ namespace System.Threading.ThreadPools.Tests
             }
         }
 
+        [Theory]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/138779", typeof(ThreadPoolTests), nameof(ThreadPoolTests.UsePortableThreadPool))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static void RegistrationOfMutexFails(bool named)
+        {
+            using var mutex = new Mutex(false, named ? "RegisteredWaitTests_MutexFails" : null);
+            WaitOrTimerCallback callback = (_, _) => Assert.Fail("The callback must not run.");
+            Assert.Throws<InvalidOperationException>(() =>
+                ThreadPool.RegisterWaitForSingleObject(mutex, callback, null, 0, true));
+            Assert.Throws<InvalidOperationException>(() =>
+                ThreadPool.UnsafeRegisterWaitForSingleObject(mutex, callback, null, 0, true));
+        }
+
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public static void QueueRegisterPositiveAndFlowTest()
         {
