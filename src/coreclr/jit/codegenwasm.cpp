@@ -1308,6 +1308,10 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
             genRecordAsyncResume(treeNode->AsVal());
             break;
 
+        case GT_RECORD_ASYNC_RETURN_VALUE:
+            genRecordAsyncReturnValue(treeNode->AsRecordAsyncReturnValue());
+            break;
+
         default:
 #ifdef DEBUG
             NYIRAW(GenTree::OpName(treeNode->OperGet()));
