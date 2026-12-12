@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <MergedWrapperProjectReference Include="../Regressions/coreclr/GitHub_135616/test135616.csproj" Aliases="_Regressions_coreclr_GitHub_135616_test135616" />
     <MergedWrapperProjectReference Include="*/**/*.??proj" Exclude="*/**/Library.csproj;MobileSmokeTest/MobileSmokeTest.csproj" />
   </ItemGroup>
 
