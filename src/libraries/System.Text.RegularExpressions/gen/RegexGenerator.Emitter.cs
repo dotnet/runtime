@@ -4887,7 +4887,7 @@ namespace System.Text.RegularExpressions.Generator
                     if (!requiredHelpers.ContainsKey(key))
                     {
                         var lines = new string[5 + args.Length];
-                        lines[0] = $"/// <summary>Pops {args.Length} value{(args.Length == 1 ? "" : "s")} from the backtracking stack.</summary>";
+                        lines[0] = $"/// <summary>Pops {args.Length} values from the backtracking stack.</summary>";
                         lines[1] = $"[MethodImpl(MethodImplOptions.AggressiveInlining)]";
                         lines[2] = $"internal static void {MethodName}(int[] stack, ref int pos{FormatN(", out int arg{0}", args.Length)})";
                         lines[3] = $"{{";
