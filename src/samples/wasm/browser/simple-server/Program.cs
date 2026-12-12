@@ -1,13 +1,13 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Net;
-using System.Diagnostics;
-using System.Collections.Concurrent;
-using System.Runtime.InteropServices;
 using System;
+using System.Collections.Concurrent;
+using System.CommandLine;
+using System.Diagnostics;
+using System.Net;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using Mono.Options;
 
 namespace HttpServer
 {
@@ -30,55 +30,52 @@ namespace HttpServer
         private ConcurrentDictionary<string, Session> Sessions = new ConcurrentDictionary<string, Session>();
         private Dictionary<string, FileContent> cache = new(StringComparer.OrdinalIgnoreCase);
 
-        static List<string> ProcessArguments(string[] args)
+        private static RootCommand CreateCommand()
         {
-            var help = false;
-            var options = new OptionSet {
-                $"Usage: HttpServer OPTIONS*",
-                "",
-                "Simple http server for browser-bench sample",
-                "",
-                "Copyright 2022, 2023 Microsoft Corporation",
-                "",
-                "Options:",
-                { "h|help|?",
-                    "Show this message and exit",
-                    v => help = v != null },
-                { "s=",
-                    "URL {suffix}",
-                    v => URLSuffix =  v },
-                { "chromedriver",
-                    "Use chrome driver",
-                    v => UseChromeDriver = true },
-                { "chromedriver-exit-line=",
-                    "Regex to match the line against the chromedriver output to exit. This forces verbose output.",
-                    v => { ChromeDriverExitLine = v; Verbose = true; }},
-                { "v|verbose",
-                    "Output more information during the run of the server.",
-                    v => Verbose = true },
-            };
-
-            var remaining = options.Parse(args);
-
-            if (help)
+            var suffixOption = new Option<string?>("-s")
             {
-                options.WriteOptionDescriptions(Console.Out);
-
-                Environment.Exit(0);
-            }
-
-            return remaining;
+                Description = "URL suffix"
+            };
+            var chromeDriverOption = new Option<bool>("--chromedriver")
+            {
+                Description = "Use ChromeDriver"
+            };
+            var chromeDriverExitLineOption = new Option<string?>("--chromedriver-exit-line")
+            {
+                Description = "Regex to match against ChromeDriver output to exit. This forces verbose output."
+            };
+            var verboseOption = new Option<bool>("--verbose", "-v")
+            {
+                Description = "Output more information during the server run."
+            };
+            var command = new RootCommand("Simple HTTP server for the browser-bench sample.")
+            {
+                TreatUnmatchedTokensAsErrors = false
+            };
+            command.Options.Add(suffixOption);
+            command.Options.Add(chromeDriverOption);
+            command.Options.Add(chromeDriverExitLineOption);
+            command.Options.Add(verboseOption);
+            command.SetAction(result =>
+            {
+                URLSuffix = result.GetValue(suffixOption) ?? "";
+                UseChromeDriver = result.GetValue(chromeDriverOption);
+                ChromeDriverExitLine = result.GetValue(chromeDriverExitLineOption);
+                Verbose = result.GetValue(verboseOption) || ChromeDriverExitLine is not null;
+                return Run();
+            });
+            return command;
         }
 
-        public static int Main(string[] args)
+        public static int Main(string[] args) => CreateCommand().Parse(args).Invoke();
+
+        private static int Run()
         {
             if (!HttpListener.IsSupported)
             {
                 Console.WriteLine("error: HttpListener is not supported.");
                 return -1;
             }
-
-            ProcessArguments(args);
 
             // retry upto 9 times to find free port
             for (int i = 0; i < 10; i++)
