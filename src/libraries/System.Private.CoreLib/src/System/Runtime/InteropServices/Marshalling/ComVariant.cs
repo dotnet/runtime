@@ -145,7 +145,11 @@ namespace System.Runtime.InteropServices.Marshalling
             }
 #else
             // Re-implement the same clearing semantics as PropVariantClear manually for non-Windows platforms.
-            if (VarType == VarEnum.VT_BSTR)
+            if (VarType.HasFlag(VarEnum.VT_BYREF))
+            {
+                // BYREF variants don't own their data.
+            }
+            else if (VarType == VarEnum.VT_BSTR)
             {
                 Marshal.FreeBSTR(_typeUnion._unionTypes._bstr);
             }
