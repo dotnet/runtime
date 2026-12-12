@@ -479,8 +479,6 @@ bool Compiler::optBlockCopyProp(BasicBlock*          block,
     TreeLifeUpdater<false> treeLifeUpdater(this);
     bool                   madeChanges = false;
 
-    // There are no definitions at the start of the block. So clear it.
-    compCurLifeTree = nullptr;
     VarSetOps::Assign(this, compCurLife, block->bbLiveIn);
     for (Statement* const stmt : block->Statements())
     {
