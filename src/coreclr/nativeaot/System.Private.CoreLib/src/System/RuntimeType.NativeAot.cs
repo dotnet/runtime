@@ -33,7 +33,7 @@ namespace System
         internal RuntimeType(RuntimeTypeInfo runtimeTypeInfo)
         {
             // This needs to be a strong handle to prevent the type from being collected and re-created that would end up leaking the handle.
-            _runtimeTypeInfoHandle = RuntimeImports.RhHandleAlloc(runtimeTypeInfo, GCHandleType.Normal);
+            _runtimeTypeInfoHandle = GCHandle.AllocHandle(runtimeTypeInfo, GCHandleType.Normal);
         }
 
         internal void DangerousSetUnderlyingEEType(MethodTable* pEEType)
@@ -44,7 +44,7 @@ namespace System
 
         internal void Free()
         {
-            RuntimeImports.RhHandleFree(_runtimeTypeInfoHandle);
+            GCHandle.FreeHandle(_runtimeTypeInfoHandle);
         }
 
         internal MethodTable* ToMethodTableMayBeNull() => _pUnderlyingEEType;
@@ -55,7 +55,7 @@ namespace System
             IntPtr handle = _runtimeTypeInfoHandle;
             if (handle != default)
             {
-                object? runtimeTypeInfo = RuntimeImports.RhHandleGet(handle);
+                object? runtimeTypeInfo = GCHandle.GetTarget(handle);
                 if (runtimeTypeInfo != null)
                 {
                     return Unsafe.As<RuntimeTypeInfo>(runtimeTypeInfo);
@@ -75,13 +75,13 @@ namespace System
             IntPtr handle = _runtimeTypeInfoHandle;
             if (handle == default)
             {
-                IntPtr tempHandle = RuntimeImports.RhHandleAlloc(runtimeTypeInfo, GCHandleType.Weak);
+                IntPtr tempHandle = GCHandle.AllocHandle(runtimeTypeInfo, GCHandleType.Weak);
                 if (Interlocked.CompareExchange(ref _runtimeTypeInfoHandle, tempHandle, default) != default)
-                    RuntimeImports.RhHandleFree(tempHandle);
+                    GCHandle.FreeHandle(tempHandle);
             }
             else
             {
-                RuntimeImports.RhHandleSet(handle, runtimeTypeInfo);
+                GCHandle.SetTarget(handle, runtimeTypeInfo);
             }
 
             return runtimeTypeInfo;
@@ -382,6 +382,45 @@ namespace System
             }
 
             return GetRuntimeTypeInfo().GetInterfaces();
+        }
+
+        public override Type[] GetInterfacesWithSameMetadataDefinitionAs(Type interfaceType)
+        {
+            ArgumentNullException.ThrowIfNull(interfaceType);
+
+            // The interfaces of a runtime type are runtime types, so an interfaceType that isn't a RuntimeType never matches.
+            if (interfaceType is not RuntimeType runtimeInterfaceType)
+            {
+                return EmptyTypes;
+            }
+
+            MethodTable* pEEType = _pUnderlyingEEType;
+            MethodTable* pInterfaceEEType = runtimeInterfaceType._pUnderlyingEEType;
+            if (pEEType == null || pEEType->IsGenericTypeDefinition || pInterfaceEEType == null)
+            {
+                return base.GetInterfacesWithSameMetadataDefinitionAs(interfaceType);
+            }
+
+            // Any instantiation of a generic interface matches the same interfaces as its generic type definition.
+            if (pInterfaceEEType->IsGeneric)
+            {
+                pInterfaceEEType = pInterfaceEEType->GenericDefinition;
+            }
+
+            // Compare MethodTables directly and only create Type objects for the matches.
+            // Usually a single interface matches, which ListBuilder handles without allocating backing storage.
+            ListBuilder<Type> matches = default;
+            int count = pEEType->NumInterfaces;
+            for (int i = 0; i < count; i++)
+            {
+                MethodTable* pImplementedInterface = pEEType->InterfaceMap[i];
+                if ((pImplementedInterface->IsGeneric ? pImplementedInterface->GenericDefinition : pImplementedInterface) == pInterfaceEEType)
+                {
+                    matches.Add(GetTypeFromMethodTable(pImplementedInterface));
+                }
+            }
+
+            return matches.ToArray();
         }
 
         public override bool IsTypeDefinition

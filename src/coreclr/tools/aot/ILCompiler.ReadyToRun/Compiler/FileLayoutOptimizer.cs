@@ -48,7 +48,7 @@ namespace ILCompiler
         MethodOrder,
     }
 
-    class FileLayoutOptimizer
+    internal sealed class FileLayoutOptimizer
     {
         public FileLayoutOptimizer (Logger logger,
                                               MethodLayoutAlgorithm methodAlgorithm,
@@ -124,7 +124,7 @@ namespace ILCompiler
 
                     if (node is SortableDependencyNode sortableNode)
                     {
-                        if (sortableNode.CustomSort != Int32.MaxValue)
+                        if (sortableNode.CustomSort != int.MaxValue)
                             return; // Node already sorted
                         sortableNode.CustomSort += sortOrder++;
                     }
@@ -275,7 +275,7 @@ namespace ILCompiler
             return weight;
         }
 
-        private class CallerCalleeCount
+        private sealed class CallerCalleeCount
         {
             public readonly MethodDesc Caller;
             public readonly MethodDesc Callee;

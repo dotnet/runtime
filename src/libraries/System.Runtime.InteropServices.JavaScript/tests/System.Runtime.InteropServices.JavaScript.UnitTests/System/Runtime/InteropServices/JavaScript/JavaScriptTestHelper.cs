@@ -70,7 +70,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         // the methods in the region have signature for which we have optimized path in the call marshaler
         // it's the combination of number of arguments and void vs result
-        // see mono_wasm_bind_js_function and mono_wasm_bind_cs_function
+        // see JSFunctionBinding.BindJSFunction and JSFunctionBinding.BindManagedFunction
         #region Optimized
 
         public static int optimizedReached = 0;
@@ -134,6 +134,35 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("throw0fn", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Discard>]
         internal static partial void throw0();
+
+        [JSImport("throwRemembered", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Discard>]
+        internal static partial void throwRemembered();
+
+        // the JSException C# gets when JS throws, which wraps the JS Error that throwRemembered threw
+        // don't read its StackTrace, that disposes the wrapped JS object
+        internal static JSException CatchRemembered()
+        {
+            try
+            {
+                throwRemembered();
+            }
+            catch (JSException ex)
+            {
+                return ex;
+            }
+            throw new InvalidOperationException("throwRemembered did not throw");
+        }
+
+        // reports how the promise settled, "same" when it rejected with the Error that throwRemembered threw
+        [JSImport("describeRejection", "JavaScriptTestHelper")]
+        internal static partial Task<string> describeRejection([JSMarshalAs<JSType.Promise<JSType.Void>>] Task arg1);
+
+        [JSImport("describeRejection", "JavaScriptTestHelper")]
+        internal static partial Task<string> describeRejection_TaskOfInt([JSMarshalAs<JSType.Promise<JSType.Number>>] Task<int> arg1);
+
+        [JSImport("describeRejection", "JavaScriptTestHelper")]
+        internal static partial Task<string> describeRejection_Object([JSMarshalAs<JSType.Any>] object arg1);
 
         [JSImport("returnError", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Any>]
@@ -277,6 +306,26 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Views
 
+        [JSImport("getMemoryViewByteLength", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Number>]
+        internal static partial int GetMemoryViewByteLength([JSMarshalAs<JSType.MemoryView>] Span<byte> value);
+
+        [JSImport("getMemoryViewByteLength", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Number>]
+        internal static partial int GetMemoryViewByteLength([JSMarshalAs<JSType.MemoryView>] Span<int> value);
+
+        [JSImport("getMemoryViewByteLength", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Number>]
+        internal static partial int GetMemoryViewByteLength([JSMarshalAs<JSType.MemoryView>] Span<float> value);
+
+        [JSImport("getMemoryViewByteLength", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Number>]
+        internal static partial int GetMemoryViewByteLength([JSMarshalAs<JSType.MemoryView>] Span<double> value);
+
+        [JSImport("getArraySegmentByteLength", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Number>]
+        internal static partial int GetMemoryViewByteLength([JSMarshalAs<JSType.MemoryView>] ArraySegment<float> value);
+
         [JSImport("echo1view", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial Span<byte> echo1_SpanOfByte([JSMarshalAs<JSType.MemoryView>] Span<byte> value, [JSMarshalAs<JSType.Boolean>] bool edit);
@@ -308,6 +357,22 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("echo1view", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.MemoryView>]
         internal static partial ArraySegment<float> echo1_ArraySegmentOfSingle([JSMarshalAs<JSType.MemoryView>] ArraySegment<float> value, [JSMarshalAs<JSType.Boolean>] bool edit);
+
+        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeSegment_ArraySegmentOfByte([JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> value);
+
+        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeSegment_ArraySegmentOfInt32([JSMarshalAs<JSType.MemoryView>] ArraySegment<int> value);
+
+        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeSegment_ArraySegmentOfDouble([JSMarshalAs<JSType.MemoryView>] ArraySegment<double> value);
+
+        [JSImport("describeSegment", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeSegment_ArraySegmentOfSingle([JSMarshalAs<JSType.MemoryView>] ArraySegment<float> value);
 
         [JSImport("invoke1", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.MemoryView>]
@@ -590,6 +655,31 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             return Task.FromException(new ArgumentException("ReturnFaultedTask"));
         }
 
+        // a Task that is already faulted with a JSException when JS gets it
+        [JSExport]
+        internal static Task<int> ReturnCompletedTaskFaultedWithJSException()
+        {
+            return Task.FromException<int>(CatchRemembered());
+        }
+
+        // an async method which throws before its first await returns such a Task as well
+        [JSExport]
+        internal static async Task<int> ReturnAsyncTaskThrowingJSExceptionSynchronously()
+        {
+            throwRemembered();
+            await Task.Yield();
+            return 42;
+        }
+
+        // a Task which faults with a JSException later, so it arrives pending
+        [JSExport]
+        internal static async Task<int> ReturnPendingTaskFaultedWithJSException()
+        {
+            await Task.Delay(1);
+            throwRemembered();
+            return 42;
+        }
+
         // throws during the invocation itself, so JS never gets the Task it eagerly created for it
         [JSExport]
         internal static Task ThrowBeforeTask()
@@ -774,6 +864,63 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("invokeFuncWithOffset", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial long invokeFuncOfLongLong([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<long, long> fn, [JSMarshalAs<JSType.Number>] long value, [JSMarshalAs<JSType.Number>] int offset);
+
+        // null delegates: C# passes them to JS (describe*), JS hands them to C# (returnNull*), [JSExport] returns them
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_Action([JSMarshalAs<JSType.Function>] Action? callback);
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_ActionOfInt([JSMarshalAs<JSType.Function<JSType.Number>>] Action<int>? callback);
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_ActionOfIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Action<int, int>? callback);
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_ActionOfIntIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number>>] Action<int, int, int>? callback);
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_FuncOfInt([JSMarshalAs<JSType.Function<JSType.Number>>] Func<int>? callback);
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_FuncOfIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number>>] Func<int, int>? callback);
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_FuncOfIntIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number>>] Func<int, int, int>? callback);
+
+        [JSImport("describeDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeDelegate_FuncOfIntIntIntInt([JSMarshalAs<JSType.Function<JSType.Number, JSType.Number, JSType.Number, JSType.Number>>] Func<int, int, int, int>? callback);
+
+        [JSImport("describeAndCallDelegate", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeAndCallDelegate_FuncOfInt([JSMarshalAs<JSType.Function<JSType.Number>>] Func<int>? callback);
+
+        [JSImport("returnNull", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Function>]
+        internal static partial Action? returnNull_Action();
+
+        [JSImport("returnNull", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Function<JSType.Number>>]
+        internal static partial Func<int>? returnNull_FuncOfInt();
+
+        [JSExport]
+        [return: JSMarshalAs<JSType.Function<JSType.Number>>]
+        public static Func<int>? ReturnNullFuncOfInt()
+        {
+            return null;
+        }
+
+        [JSImport("describeExportResult", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.String>]
+        internal static partial string describeExportResult([JSMarshalAs<JSType.String>] string name);
 
         #endregion
 
@@ -1315,6 +1462,10 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         // mode is "await", "catch" or "drop"
         [JSImport("invokeExportAsyncNTimes", "JavaScriptTestHelper")]
         internal static partial Task InvokeExportAsyncNTimes(string exportName, int count, string mode);
+
+        // reports how the promise returned by the export settled, "same" when it rejected with the Error that throwRemembered threw
+        [JSImport("invokeExportDescribeRejection", "JavaScriptTestHelper")]
+        internal static partial Task<string> InvokeExportDescribeRejection(string exportName);
 
         [JSImport("invokeExportWithPromiseNTimes", "JavaScriptTestHelper")]
         internal static partial Task InvokeExportWithPromiseNTimes(string exportName, int count, bool settled);
