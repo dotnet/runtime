@@ -273,7 +273,9 @@ static bool InWriteBarrierHelper(uintptr_t faultingIP)
     return false;
 }
 
+#if !defined(TARGET_X86)
 EXTERN_C CODE_LOCATION RhpInterfaceDispatch;
+#endif
 #if !defined(TARGET_ARM)
 EXTERN_C CODE_LOCATION RhpDispatchResolve;
 #endif
@@ -287,7 +289,8 @@ EXTERN_C CODE_LOCATION RhpInterfaceDispatchGuarded;
 
 static bool InInterfaceDispatchHelper(uintptr_t faultingIP)
 {
-#ifndef FEATURE_PORTABLE_HELPERS
+    // x86 resolves interface calls with RhpDispatchResolve, see InInterfaceResolveHelper
+#if !defined(FEATURE_PORTABLE_HELPERS) && !defined(TARGET_X86)
     static uintptr_t interfaceDispatchAVLocations[] =
     {
 #if defined(TARGET_ARM)
@@ -312,7 +315,9 @@ static bool InInterfaceDispatchHelper(uintptr_t faultingIP)
         if (interfaceDispatchAVLocations[i] == faultingIP)
             return true;
     }
-#endif // FEATURE_PORTABLE_HELPERS
+#else
+    UNREFERENCED_PARAMETER(faultingIP);
+#endif // !FEATURE_PORTABLE_HELPERS && !TARGET_X86
 
     return false;
 }
