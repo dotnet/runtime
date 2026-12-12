@@ -999,6 +999,11 @@ private:
     // Record variable locations at start/end of block
     void processBlockStartLocations(BasicBlock* current);
 
+    void unspillLoopHeaderLiveIns();
+#ifdef DEBUG
+    void verifyUnspilledLoopHeaderLiveIns();
+#endif // DEBUG
+
     FORCEINLINE void handleDeadCandidates(SingleTypeRegSet deadCandidates, int regBase, VarToRegMap inVarToRegMap);
     void             processBlockEndLocations(BasicBlock* current);
     void             resetAllRegistersState();
@@ -2588,6 +2593,9 @@ public:
     // register from a predecessor that is not the most recently allocated BasicBlock.
     unsigned char outOfOrder : 1;
 
+    // Set on the first use of a loop-header live-in that unspillLoopHeaderLiveIns moved from the stack to a register.
+    unsigned char unspilledLiveIn : 1;
+
 #if FEATURE_PARTIAL_SIMD_CALLEE_SAVE
     // If upper vector save/restore can be avoided.
     unsigned char skipSaveRestore : 1;
@@ -2640,6 +2648,7 @@ public:
         , isLocalDefUse(false)
         , delayRegFree(false)
         , outOfOrder(false)
+        , unspilledLiveIn(false)
 #ifdef DEBUG
         , minRegCandidateCount(1)
         , rpNum(0)
