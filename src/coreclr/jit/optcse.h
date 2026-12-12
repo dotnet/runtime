@@ -24,7 +24,7 @@ protected:
     size_t                 sortSiz;
     bool                   madeChanges;
     Compiler::codeOptimize codeOptKind;
-    bool                   enableConstCSE;
+    int                    constCSEMode;
 
 #ifdef DEBUG
     jitstd::vector<unsigned>* m_sequence;
@@ -117,7 +117,7 @@ public:
 
 private:
     void ReplaceCSENode(Statement* stmt, GenTree* exp, GenTree* newNode);
-    void InsertUseIntoSsa(class IncrementalSsaBuilder& ssaBuilder, const struct UseDefLocation& useDefLoc);
+    void AdoptReachingDefVN(GenTreeLclVar* lcl);
 };
 
 #ifdef DEBUG

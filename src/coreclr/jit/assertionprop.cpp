@@ -3613,6 +3613,130 @@ GenTree* Compiler::optVNBasedFoldConstExpr(BasicBlock* block, GenTree* parent, G
 }
 
 //------------------------------------------------------------------------------
+// isCheapIntegralConstant: Estimate the cost of substituting an integer constant
+//
+// Arguments:
+//    value - the constant's value
+//
+// Returns:
+//    True if the value is cheap enough on this target to replace a register read.
+//
+static bool isCheapIntegralConstant(ssize_t value)
+{
+#if defined(TARGET_ARM64)
+    // Matches isMultiInstructionConstant: movz/movn decided by halfword tests, add immediate
+    // by the emitter, and no bitmask-immediate search. A bitmask-only-encodable value is not
+    // cheap here either, or propagation would substitute what candidacy shares.
+    const uint64_t bits = (uint64_t)value;
+    for (unsigned shift = 0; shift < 64; shift += 16)
+    {
+        const uint64_t outside = ~(0xFFFFull << shift);
+        if (((bits & outside) == 0) || ((~bits & outside) == 0))
+        {
+            return true;
+        }
+    }
+    return emitter::emitIns_valid_imm_for_add(value, EA_8BYTE);
+#elif defined(TARGET_AMD64)
+    return GenTreeIntConCommon::FitsInI32(value);
+#elif defined(TARGET_X86)
+    return true;
+#else
+    return (value >= -0x10000) && (value <= 0xFFFF);
+#endif
+}
+
+//------------------------------------------------------------------------------
+// optCseRematIsCheaper: Price a CSE local's value against rematerializing it at each use.
+//    Constant CSE consults the same verdict before promoting, so the pair cannot undo
+//    each other under OptRepeat: ties keep the shared local.
+//
+// Arguments:
+//    value   - the value the local holds
+//    numUses - number of reads of the local
+//
+// Returns:
+//    True when substituting the value at every use beats keeping the local.
+//
+bool Compiler::optCseRematIsCheaper(GenTree* value, unsigned numUses)
+{
+    if (value->IsIntegralConst() && !value->IsIconHandle() &&
+        isCheapIntegralConstant((ssize_t)value->AsIntConCommon()->IntegralValue()))
+    {
+        return true;
+    }
+
+    if (value->IsCnsFltOrDbl())
+    {
+        if (TargetArchitecture::IsWasm)
+        {
+            // f32.const/f64.const rematerialize in one instruction, no costlier than reading
+            // a local, so the store and its local are pure overhead.
+            return true;
+        }
+        return numUses < 2;
+    }
+
+    // Deleting the only store pays once, while a costly value is rematerialized at every use.
+    return numUses < 2;
+}
+
+//------------------------------------------------------------------------------
+// optCseLocalRematIsCheaper: Apply optCseRematIsCheaper to a CSE local read by assertion prop.
+//
+// Arguments:
+//    varDsc     - descriptor of the CSE local being read
+//    substValue - the value being substituted, for a local without a single tracked store
+//
+// Returns:
+//    True when rematerializing beats keeping the local.
+//
+bool Compiler::optCseLocalRematIsCheaper(LclVarDsc* varDsc, GenTree* substValue)
+{
+    assert(varDsc->lvIsCSE);
+
+    LclSsaVarDsc* singleDef = nullptr;
+    for (unsigned i = 0; i < varDsc->lvPerSsaData.GetCount(); i++)
+    {
+        LclSsaVarDsc* def = varDsc->lvPerSsaData.GetSsaDefByIndex(i);
+        if (def->GetDefNode() != nullptr)
+        {
+            if (singleDef != nullptr)
+            {
+                singleDef = nullptr;
+                break;
+            }
+            singleDef = def;
+        }
+    }
+
+    if (singleDef == nullptr)
+    {
+        // Multiple or untracked stores keep the local; only a cheap constant substitutes.
+        return (substValue != nullptr) && optCseRematIsCheaper(substValue, UINT_MAX);
+    }
+    return optCseRematIsCheaper(singleDef->GetDefNode()->Data(), singleDef->GetNumUses());
+}
+
+//------------------------------------------------------------------------------
+// isIdentityFoldOperand: Is substituting this constant free because the consuming
+//    node folds away entirely (x * 1.0, x / 1.0)?
+//
+// Arguments:
+//    parent - node consuming the substituted use
+//    use    - the use being substituted
+//    value  - the constant's value
+//
+static bool isIdentityFoldOperand(GenTree* parent, GenTree* use, double value)
+{
+    if ((parent == nullptr) || !varTypeIsFloating(parent->TypeGet()) || (value != 1.0))
+    {
+        return false;
+    }
+    return parent->OperIs(GT_MUL) || (parent->OperIs(GT_DIV) && (parent->AsOp()->gtGetOp2() == use));
+}
+
+//------------------------------------------------------------------------------
 // optIsProfitableToSubstitute: Checks if value worth substituting to dest
 //
 // Arguments:
@@ -3643,6 +3767,15 @@ bool Compiler::optIsProfitableToSubstitute(GenTree* dest, BasicBlock* destBlock,
     }
 
     const GenTreeLclVar* lcl = dest->AsLclVar();
+
+    // Keep a CSE local's register read unless rematerializing its value at every use is
+    // cheaper, or the consuming node folds the substituted constant away.
+    LclVarDsc* const lclDsc = lvaGetDesc(lcl);
+    if (lclDsc->lvIsCSE && !optCseLocalRematIsCheaper(lclDsc, value) &&
+        !(value->IsCnsFltOrDbl() && isIdentityFoldOperand(destParent, dest, value->AsDblCon()->DconValue())))
+    {
+        return false;
+    }
 
     if (value->IsCnsVec())
     {
@@ -3749,9 +3882,25 @@ GenTree* Compiler::optConstantAssertionProp(const AssertionDsc&  curAssertion,
 
     if (lclNumIsCSE(lclNum))
     {
+        LclVarDsc* const varDsc     = lvaGetDesc(lclNum);
+        const bool       cheapConst = (curAssertion.GetOp2().GetKind() == O2K_CONST_INT) &&
+                                !curAssertion.GetOp2().HasIconFlag() &&
+                                isCheapIntegralConstant((ssize_t)curAssertion.GetOp2().GetIntConstant());
+        bool foldConst = false;
+        if (varDsc->lvIsCSEReuse && (curAssertion.GetOp2().GetKind() == O2K_CONST_DOUBLE) && (stmt != nullptr))
+        {
+            // Substituting a constant the consuming node folds away beats any register read.
+            // Only a reused local's read pays the statement walk to find its consumer.
+            foldConst =
+                isIdentityFoldOperand(gtFindLink(stmt, tree).parent, tree, curAssertion.GetOp2().GetDoubleConstant());
+        }
+        const bool canPropagateFromReusedLocal =
+            varDsc->lvIsCSEReuse && (cheapConst || foldConst || optCseLocalRematIsCheaper(varDsc, nullptr));
+
         // Ignore the CSE flag in Global Assertion Prop for checked bound as those usually
         // unlock more opportunities for BCE.
-        if (optLocalAssertionProp || !vnStore->IsVNCheckedBound(optConservativeNormalVN(tree)))
+        if (!canPropagateFromReusedLocal &&
+            (optLocalAssertionProp || !vnStore->IsVNCheckedBound(optConservativeNormalVN(tree))))
         {
             return nullptr;
         }
@@ -6854,12 +7003,15 @@ Compiler::fgWalkResult Compiler::optVNBasedFoldCurStmt(BasicBlock* block,
 
         case GT_LCL_VAR:
         case GT_LCL_FLD:
-            // Let's not conflict with CSE (to save the movw/movt).
-            if (lclNumIsCSE(tree->AsLclVarCommon()->GetLclNum()))
+        {
+            // Preserve fresh CSE temps. For reused locals, optIsProfitableToSubstitute checks the replacement cost.
+            LclVarDsc* const lclDsc = lvaGetDesc(tree->AsLclVarCommon()->GetLclNum());
+            if (lclDsc->lvIsCSE && !lclDsc->lvIsCSEReuse)
             {
                 return WALK_CONTINUE;
             }
             break;
+        }
 
         case GT_CALL:
             // The checks aren't for correctness, but to avoid unnecessary work.
