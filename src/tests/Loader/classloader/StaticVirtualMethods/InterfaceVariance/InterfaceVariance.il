@@ -139,10 +139,6 @@
   .method public static int32 Main() cil managed noinlining
   {
     .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = { }
-    .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, valuetype [Microsoft.DotNet.XUnitExtensions]Xunit.TestRuntimes) = {
-        string('https://github.com/dotnet/runtime/issues/70279')
-        int32(0x2) // Mono
-    }
     .entrypoint
     .locals init (class [System.Runtime]System.Exception V_0)
 

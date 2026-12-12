@@ -20,6 +20,11 @@ CrashInfo::CrashInfo(const CreateDumpOptions& options, ProcessInfo& processInfo)
     m_appModel(options.AppModel),
     m_gatherFrames(options.CrashReport),
     m_contractDescriptorAddress(0),
+#ifdef __APPLE__
+    m_trimSharedCache(options.TrimSharedCache && options.DumpType == DumpType::Full),
+    m_sharedCacheStart(0),
+    m_sharedCacheEnd(0),
+#endif
     m_dumpRegionOperations(&m_memoryRegions, &CrashInfo::TryFindMemoryRegionOverlap, &CrashInfo::TryInsertDumpRegion),
     m_moduleInfos(&ModuleInfoCompare),
     m_mainModule(nullptr),

@@ -711,14 +711,6 @@ namespace Internal.TypeSystem
             throw new NotSupportedException();
         }
 
-        // Abstraction to allow different runtimes to have different policy about which fields are
-        // in the GC static region, and which are not
-        protected internal virtual bool ComputeHasGCStaticBase(FieldDesc field)
-        {
-            // Type system contexts that support this need to override this.
-            throw new NotSupportedException();
-        }
-
         /// <summary>
         /// TypeSystemContext controlled type flags computation. This allows computation of flags which depend
         /// on the particular TypeSystemContext in use

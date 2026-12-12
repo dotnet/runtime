@@ -217,7 +217,6 @@ namespace ComWrappersTests
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateComInterfaceCreation()
         {
@@ -253,7 +252,6 @@ namespace ComWrappersTests
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateComInterfaceCreationRoundTrip()
         {
@@ -281,7 +279,6 @@ namespace ComWrappersTests
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateComInterfaceUnwrapWrapperSpecific()
         {
@@ -350,7 +347,6 @@ namespace ComWrappersTests
             }
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateComObjectExtendsManagedLifetime()
         {
@@ -389,7 +385,6 @@ namespace ComWrappersTests
         // hits zero ref count does not mean future calls to GetOrCreateComInterfaceForObject
         // should return an unusable object.
         [MethodImpl(MethodImplOptions.NoInlining)]
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateCreatingAComInterfaceForObjectAfterTheFirstIsFree()
         {
@@ -426,7 +421,6 @@ namespace ComWrappersTests
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateManagedObjectWrapperResurrection()
         {
@@ -482,7 +476,6 @@ namespace ComWrappersTests
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateFallbackQueryInterface()
         {
@@ -517,7 +510,6 @@ namespace ComWrappersTests
             Assert.Equal(0, count);
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateCreateObjectCachingScenario()
         {
@@ -558,7 +550,6 @@ namespace ComWrappersTests
         // that does not resolve yet. Every round here is a fresh COM instance that all the threads race to
         // create the RCW for, which is the shape that hits it: handing such an entry out fails in the low
         // tens out of these several thousand attempts, and skipping it, never.
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void ValidateCreateObjectRaceResolvesImmediately()
         {
@@ -645,7 +636,6 @@ namespace ComWrappersTests
         // behind an entry is freed while other threads may still be looking that entry up. This hammers
         // all of those paths together, with collections and finalizers running underneath, to catch an
         // entry ever being read after the handle behind it was freed.
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void ValidateCreateObjectConcurrentCacheAccess()
         {
@@ -749,7 +739,6 @@ namespace ComWrappersTests
         // Registering a caller supplied object and creating one race through the same cache, and only one
         // of them can win. Whichever does, every caller has to come back with it, and the objects that
         // lost have to be left exactly as they were rather than half registered.
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void ValidateRegisterAndCreateRaceForSameComInstance()
         {
@@ -848,7 +837,6 @@ namespace ComWrappersTests
         // instance. The existing coverage rejects one for a COM instance the cache has never seen; this
         // one rejects it for a COM instance that still has an entry whose RCW has been collected, which
         // is a different path through the cache because the entry is there and has to be taken over.
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateRejectedRegistrationOverDeadEntry()
         {
@@ -935,7 +923,6 @@ namespace ComWrappersTests
         // same race with tracker objects, where one thread publishes the entry and the rest pick its
         // wrapper up, and then checks what that registration is for: the wrapper has to be walked, or
         // the managed objects the native object is holding are not kept alive through a collection.
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void ValidateCreateObjectConcurrentTrackerRegistration()
         {
@@ -1065,7 +1052,6 @@ namespace ComWrappersTests
         // implementation is free to hand each of them the same object. Only one of those threads publishes
         // it and the rest release the wrapper they built, so this checks that losing that race leaves the
         // object usable and still mapped to the COM instance it was created for.
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void ValidateCreateObjectRaceReturningSameObject()
         {
@@ -1171,7 +1157,6 @@ namespace ComWrappersTests
         // wrappers built for the others are released. Nothing may be left behind for those objects: an
         // implementation is free to keep hold of everything it returned, and the ones that lost have to
         // behave exactly like objects that were never handed to ComWrappers at all.
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void ValidateCreateObjectRaceLeavesNothingBehindForLosers()
         {
@@ -1275,7 +1260,6 @@ namespace ComWrappersTests
 
         // Verify that if a GC nulls the contents of a weak GCHandle but has not yet
         // run finializers to remove that GCHandle from the cache, the state of the system is valid.
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateCreateObjectWeakHandleCacheCleanUp()
         {
@@ -1313,7 +1297,6 @@ namespace ComWrappersTests
         // A dead cache entry is replaced in place by the next RCW created for the same COM instance, so for a
         // while the entry under that key belongs to a different wrapper than the one that is about to finalize.
         // The old wrapper must remove only the entry it published, and leave the replacement in place.
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateReplacedCacheEntrySurvivesOldWrapperCleanUp()
         {
@@ -1357,7 +1340,6 @@ namespace ComWrappersTests
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateMappingAPIs()
         {
@@ -1426,7 +1408,6 @@ namespace ComWrappersTests
 
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateNativeObjectWrapperResurrection()
         {
@@ -1478,7 +1459,6 @@ namespace ComWrappersTests
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateWrappersInstanceIsolation()
         {
@@ -1524,7 +1504,6 @@ namespace ComWrappersTests
             Marshal.Release(trackerObjRaw);
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidatePrecreatedExternalWrapper()
         {
@@ -1577,7 +1556,6 @@ namespace ComWrappersTests
                 });
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateExternalWrapperCacheCleanUp()
         {
@@ -1632,7 +1610,6 @@ namespace ComWrappersTests
         // second GC handle for those. An RCW with no finalizer gets a single handle that tracks
         // resurrection instead, so its cache entries go dead at a different point in a collection than
         // the ones covered above.
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateExternalWrapperCacheCleanUpWithoutFinalizer()
         {
@@ -1703,7 +1680,6 @@ namespace ComWrappersTests
             }
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateSuppliedInnerNotAggregation()
         {
@@ -1722,7 +1698,6 @@ namespace ComWrappersTests
                 });
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateIUnknownImpls()
             => TestComWrappers.ValidateIUnknownImpls();
@@ -1777,7 +1752,6 @@ namespace ComWrappersTests
             }
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateBadComWrapperImpl()
         {
@@ -1867,7 +1841,6 @@ namespace ComWrappersTests
             ForceGC();
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateRuntimeTrackerScenario()
         {
@@ -1881,7 +1854,6 @@ namespace ComWrappersTests
             });
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateRuntimeTrackerScenarioUserStateOverload()
         {
@@ -1895,7 +1867,6 @@ namespace ComWrappersTests
             });
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateQueryInterfaceAfterManagedObjectCollected()
         {
@@ -1980,7 +1951,6 @@ namespace ComWrappersTests
             }
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateAggregationWithComObject()
         {
@@ -1997,7 +1967,6 @@ namespace ComWrappersTests
             Assert.Equal(0, allocTracker.GetCount());
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ValidateAggregationWithReferenceTrackerObject()
         {
@@ -2019,7 +1988,6 @@ namespace ComWrappersTests
             Assert.Equal(0, allocTracker.GetCount());
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void ComWrappersNoLockAroundQueryInterface()
         {
@@ -2095,7 +2063,6 @@ namespace ComWrappersTests
             }
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         [PlatformSpecific(TestPlatforms.Windows)] // COM apartments are Windows-specific
         [Xunit.SkipOnCoreClrAttribute("Depends on marshalled calli", RuntimeTestModes.InterpreterActive)]
@@ -2189,7 +2156,6 @@ namespace ComWrappersTests
             }
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void UserStateOverloadNotCalledWhenNoUserStatePassed()
         {
@@ -2210,7 +2176,6 @@ namespace ComWrappersTests
             testObjFromNative.FinalRelease();
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Theory]
         [InlineData(null)]
         [InlineData(1)]
@@ -2235,7 +2200,6 @@ namespace ComWrappersTests
             Assert.False(ComWrappers.TryGetComInstance(testObjFromNative, out _));
         }
 
-        [ActiveIssue("Not supported on Mono", TestRuntimes.Mono)]
         [Fact]
         public void UserStateBaseImplementationThrows()
         {

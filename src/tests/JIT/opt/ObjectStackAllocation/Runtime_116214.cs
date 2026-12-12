@@ -44,7 +44,6 @@ public struct S1
 
 public class Runtime_116124
 {
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [Fact]
     public static void Test()
     {

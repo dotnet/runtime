@@ -39,11 +39,9 @@ namespace Microsoft.Extensions.Hosting.IntegrationTesting
         /// Creates an instance of <see cref="DeploymentParameters"/>.
         /// </summary>
         /// <param name="applicationPath">Source code location of the target location to be deployed.</param>
-        /// <param name="runtimeFlavor">Flavor of the clr to run against.</param>
         /// <param name="runtimeArchitecture">Architecture of the runtime to be used.</param>
         public DeploymentParameters(
             string applicationPath,
-            RuntimeFlavor runtimeFlavor,
             RuntimeArchitecture runtimeArchitecture)
         {
             if (string.IsNullOrEmpty(applicationPath))
@@ -58,7 +56,6 @@ namespace Microsoft.Extensions.Hosting.IntegrationTesting
 
             ApplicationPath = applicationPath;
             ApplicationName = new DirectoryInfo(ApplicationPath).Name;
-            RuntimeFlavor = runtimeFlavor;
 
             var configAttribute = Assembly.GetCallingAssembly().GetCustomAttribute<AssemblyConfigurationAttribute>();
             if (configAttribute != null && !string.IsNullOrEmpty(configAttribute.Configuration))
@@ -89,8 +86,6 @@ namespace Microsoft.Extensions.Hosting.IntegrationTesting
         }
 
         public ApplicationPublisher ApplicationPublisher { get; set; }
-
-        public RuntimeFlavor RuntimeFlavor { get; set;  }
 
         public RuntimeArchitecture RuntimeArchitecture { get; set; } = RuntimeArchitecture.x64;
 
@@ -148,8 +143,7 @@ namespace Microsoft.Extensions.Hosting.IntegrationTesting
         public override string ToString()
         {
             return string.Format(
-                    "[Variation] :: Runtime={0}, Arch={1}, Publish={2}",
-                    RuntimeFlavor,
+                    "[Variation] :: Arch={0}, Publish={1}",
                     RuntimeArchitecture,
                     PublishApplicationBeforeDeployment);
         }
