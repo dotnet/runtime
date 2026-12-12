@@ -239,6 +239,62 @@ namespace System.Collections.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => bitArray.Length = -1);
         }
 
+        [Theory]
+        [InlineData(800, 10, 1000)]
+        [InlineData(800, 10, 500)]
+        [InlineData(800, 0, 1000)]
+        [InlineData(800, 32, 1000)]
+        [InlineData(800, 33, 1000)]
+        [InlineData(16384, 10, 20000)]
+        public static void Length_ShrinkThenGrow(int originalSize, int shrunkSize, int newSize)
+        {
+            BitArray bitArray = new BitArray(originalSize, true);
+            bitArray.Length = shrunkSize;
+            Assert.Equal(shrunkSize, bitArray.PopCount());
+
+            bitArray.Length = newSize;
+
+            Assert.Equal(newSize, bitArray.Length);
+            for (int i = 0; i < newSize; i++)
+            {
+                Assert.Equal(i < shrunkSize, bitArray[i]);
+            }
+            Assert.Equal(shrunkSize, bitArray.PopCount());
+        }
+
+        [Theory]
+        [InlineData(1, 8)]
+        [InlineData(1, 64)]
+        [InlineData(31, 32)]
+        public static void Length_GrowAfterWritingPaddingThroughAsBytes(int originalSize, int newSize)
+        {
+            BitArray bitArray = new BitArray(originalSize, true);
+            CollectionsMarshal.AsBytes(bitArray)[^1] = 0xFF;
+
+            bitArray.Length = newSize;
+
+            Assert.Equal(newSize, bitArray.Length);
+            for (int i = 0; i < newSize; i++)
+            {
+                Assert.Equal(i < originalSize, bitArray[i]);
+            }
+        }
+
+        [Theory]
+        [InlineData(1)]
+        [InlineData(31)]
+        [InlineData(33)]
+        [InlineData(63)]
+        public static void PopCount_IgnoresPaddingWrittenThroughAsBytes(int length)
+        {
+            BitArray bitArray = new BitArray(length);
+            Span<byte> bytes = CollectionsMarshal.AsBytes(bitArray);
+            bytes.Fill(0xFF);
+
+            Assert.Equal(length, bitArray.PopCount());
+            Assert.Equal((byte)0xFF, bytes[^1]);
+        }
+
         public static IEnumerable<object[]> CopyTo_Array_TestData()
         {
             yield return new object[] { new BitArray(0), 0, 0, new bool[0], default(bool) };
