@@ -483,17 +483,20 @@ void dumpILBytes(const BYTE* const codeAddr,
 //
 // Arguments:
 //    codeAddr  - Base pointer to a stream of IL instructions.
+//    codeSize  - Size of the IL instruction stream, in bytes.
 //    offs      - Offset from codeAddr of the IL instruction to display.
 //    prefix    - Optional string to prefix the IL instruction with (if nullptr, no prefix is output).
 //
 // Return Value:
 //    Size of the displayed IL instruction in the instruction stream, in bytes. (Add this to 'offs' to
-//    get to the next instruction.)
+//    get to the next instruction.) If truncated, consumes the remaining bytes in the stream.
 //
-unsigned dumpSingleInstr(const BYTE* const codeAddr, IL_OFFSET offs, const char* prefix)
+unsigned dumpSingleInstr(const BYTE* const codeAddr, unsigned codeSize, IL_OFFSET offs, const char* prefix)
 {
+    assert(offs <= codeSize);
     const BYTE*    opcodePtr      = codeAddr + offs;
     const BYTE*    startOpcodePtr = opcodePtr;
+    const BYTE*    codeEnd        = codeAddr + codeSize;
     const unsigned ALIGN_WIDTH    = 3 * 6; // assume 3 characters * (1 byte opcode + 4 bytes data + 1 prefix byte) for
                                            // most things
 
@@ -502,6 +505,17 @@ unsigned dumpSingleInstr(const BYTE* const codeAddr, IL_OFFSET offs, const char*
         printf("%s", prefix);
     }
 
+#define CHECK_IL_SIZE(count, size)                                                                                     \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        if ((count) > static_cast<size_t>(codeEnd - opcodePtr) / (size))                                               \
+        {                                                                                                              \
+            printf("(truncated)\n");                                                                                   \
+            return codeSize - offs;                                                                                    \
+        }                                                                                                              \
+    } while (0)
+
+    CHECK_IL_SIZE(1, sizeof(int8_t));
     OPCODE opcode = (OPCODE)getU1LittleEndian(opcodePtr);
     opcodePtr += sizeof(int8_t);
 
@@ -523,6 +537,7 @@ DECODE_OPCODE:
     switch (opcode)
     {
         case CEE_PREFIX1:
+            CHECK_IL_SIZE(1, sizeof(int8_t));
             opcode = OPCODE(getU1LittleEndian(opcodePtr) + 256);
             opcodePtr += sizeof(int8_t);
             goto DECODE_OPCODE;
@@ -534,6 +549,7 @@ DECODE_OPCODE:
             int     jOp;
             DWORD   jOp2;
 
+            CHECK_IL_SIZE(sz, 1);
             switch (argKind)
             {
                 case InlineNone:
@@ -594,16 +610,20 @@ DECODE_OPCODE:
                     break;
 
                 case InlineSwitch:
+                    CHECK_IL_SIZE(1, sizeof(uint32_t));
                     jOp2 = getU4LittleEndian(opcodePtr);
                     opcodePtr += 4;
+                    CHECK_IL_SIZE(jOp2, sizeof(uint32_t));
                     opcodePtr += jOp2 * 4; // Jump over the table
                     dumpILBytes(startOpcodePtr, (unsigned)(opcodePtr - startOpcodePtr), ALIGN_WIDTH);
                     printf(" %-12s", opcodeNames[opcode]);
                     break;
 
                 case InlinePhi:
+                    CHECK_IL_SIZE(1, sizeof(uint8_t));
                     jOp2 = getU1LittleEndian(opcodePtr);
                     opcodePtr += 1;
+                    CHECK_IL_SIZE(jOp2, sizeof(uint16_t));
                     opcodePtr += jOp2 * 2; // Jump over the table
                     dumpILBytes(startOpcodePtr, (unsigned)(opcodePtr - startOpcodePtr), ALIGN_WIDTH);
                     printf(" %-12s", opcodeNames[opcode]);
@@ -617,6 +637,8 @@ DECODE_OPCODE:
             break;
         }
     }
+
+#undef CHECK_IL_SIZE
 
     printf("\n");
     return (IL_OFFSET)(opcodePtr - startOpcodePtr);
@@ -635,7 +657,7 @@ void dumpILRange(const BYTE* const codeAddr, unsigned codeSize) // in bytes
     {
         char prefix[100];
         sprintf_s(prefix, ArrLen(prefix), "IL_%04x ", offs);
-        unsigned codeBytesDumped = dumpSingleInstr(codeAddr, offs, prefix);
+        unsigned codeBytesDumped = dumpSingleInstr(codeAddr, codeSize, offs, prefix);
         offs += codeBytesDumped;
     }
 }
