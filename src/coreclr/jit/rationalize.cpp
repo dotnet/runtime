@@ -2118,6 +2118,95 @@ void Rationalizer::RewriteHWIntrinsicExtractMsb(GenTree** use, Compiler::GenTree
 }
 #endif // FEATURE_HW_INTRINSICS
 
+//------------------------------------------------------------------------
+// FoldNegatedAddend: Fold an unchecked integer negation after CSE has had a chance to share it.
+void Rationalizer::FoldNegatedAddend(GenTreeOp* node)
+{
+    if (!node->TypeIs(TYP_INT, TYP_LONG) || node->gtOverflow() || node->gtSetFlags() || node->IsPartOfAddressMode())
+    {
+        return;
+    }
+
+    GenTree* lhs = node->gtOp1;
+    GenTree* rhs = node->gtOp2;
+    if (lhs->TypeIs(node->TypeGet()) && rhs->TypeIs(node->TypeGet()))
+    {
+        const bool leftNeg = node->OperIs(GT_ADD) && lhs->OperIs(GT_NEG) && !rhs->OperIs(GT_NEG);
+        GenTree*   neg     = leftNeg ? lhs : rhs;
+        if (neg->OperIs(GT_NEG) && !neg->gtSetFlags() && neg->gtGetOp1()->TypeIs(node->TypeGet()))
+        {
+            GenTree* other = leftNeg ? rhs : lhs;
+#ifdef TARGET_XARCH
+            // ADD can encode a constant addend directly. Forming constant - value would require
+            // loading the constant into a register to use as the destination of SUB.
+            if (node->OperIs(GT_ADD) && other->IsIntegralConst())
+            {
+                return;
+            }
+#endif
+            // Removing NEG can extend the lifetime of its operand across the other subtree.
+            if ((leftNeg != node->IsReverseOp()) && !m_compiler->gtCanReorderWithoutTemp(neg, other))
+            {
+                return;
+            }
+
+            if (leftNeg)
+            {
+                node->gtOp1 = rhs;
+                node->gtFlags ^= GTF_REVERSE_OPS;
+            }
+            node->gtOp2 = neg->gtGetOp1();
+            node->ChangeOper(node->OperIs(GT_ADD) ? GT_SUB : GT_ADD);
+            BlockRange().Remove(neg);
+            return;
+        }
+    }
+
+    // Reassociation can leave (x + -y) + c. Form (x + c) - y, retaining the relative order of x and y.
+    if (!node->OperIs(GT_ADD) || !lhs->OperIs(GT_ADD) || !rhs->IsCnsIntOrI() || lhs->gtOverflow() ||
+        lhs->gtSetFlags() || !lhs->TypeIs(node->TypeGet()) || !rhs->TypeIs(node->TypeGet()) || rhs->IsIconHandle() ||
+        rhs->AsIntCon()->GetFieldSeq() != nullptr || lhs->IsPartOfAddressMode())
+    {
+        return;
+    }
+
+    GenTree* value = lhs->gtGetOp1();
+    GenTree* neg   = lhs->gtGetOp2();
+    if (value->OperIs(GT_NEG))
+    {
+        std::swap(value, neg);
+    }
+    if (!neg->OperIs(GT_NEG) || neg->gtSetFlags() || genActualType(value) != node->TypeGet() ||
+        genActualType(neg) != node->TypeGet())
+    {
+        return;
+    }
+
+    const bool negFirst = (lhs->gtGetOp1() == neg) != lhs->IsReverseOp();
+    if (negFirst && !m_compiler->gtCanReorderWithoutTemp(neg, value))
+    {
+        return;
+    }
+
+    BlockRange().Remove(neg);
+    BlockRange().Remove(rhs);
+    BlockRange().Remove(lhs);
+    BlockRange().InsertAfter(value, rhs, lhs);
+
+    lhs->AsOp()->gtOp1 = value;
+    lhs->AsOp()->gtOp2 = rhs;
+    lhs->ClearReverseOp();
+    lhs->ClearVN();
+    lhs->SetAllEffectsFlags(value, rhs);
+    node->gtOp2 = neg->gtGetOp1();
+    node->ChangeOper(GT_SUB);
+    node->ClearReverseOp();
+    if (negFirst)
+    {
+        node->SetReverseOp();
+    }
+}
+
 #ifdef TARGET_ARM64
 // RewriteSubLshDiv: Possibly rewrite a SubLshDiv node into a Mod.
 //
@@ -2437,6 +2526,11 @@ Compiler::fgWalkResult Rationalizer::RewriteNode(GenTree** useEdge, Compiler::Ge
 Compiler::fgWalkResult Rationalizer::RationalizeVisitor::PreOrderVisit(GenTree** use, GenTree* user)
 {
     GenTree* const node = *use;
+
+    if (node->OperIs(GT_ADD, GT_SUB) && m_compiler->opts.OptimizationEnabled())
+    {
+        m_rationalizer.FoldNegatedAddend(node->AsOp());
+    }
 
     if (node->OperIs(GT_INTRINSIC))
     {
