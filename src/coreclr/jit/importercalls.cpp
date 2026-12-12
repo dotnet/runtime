@@ -8268,6 +8268,26 @@ void Compiler::addFatPointerCandidate(GenTreeCall* call)
 }
 
 //------------------------------------------------------------------------
+// estimateJointLikelihood: Estimate the percentage of calls matching both the receiver and the method instantiation.
+//
+// The two histograms do not record pairs. Assume positive correlation and approximate the Gumbel copula
+// with theta = 2 by computing lo * (1 - (1 - hi)^2 / ((1 - lo) * (1.5 + hi))).
+//
+static unsigned estimateJointLikelihood(unsigned classLikelihood, unsigned methodLikelihood)
+{
+    const unsigned lo = min(classLikelihood, methodLikelihood);
+    const unsigned hi = max(classLikelihood, methodLikelihood);
+    if (hi == 100)
+    {
+        return lo;
+    }
+
+    const unsigned miss        = 100 - hi;
+    const unsigned denominator = (100 - lo) * (150 + hi);
+    return lo * (denominator - miss * miss) / denominator;
+}
+
+//------------------------------------------------------------------------
 // pickGDV: Use profile information to pick a GDV/cast type candidate for a call site.
 //
 // Arguments:
@@ -8623,21 +8643,23 @@ void Compiler::pickGDV(GenTreeCall*           call,
             return;
         }
 
-        // For method guessing we only support a single target for now
-        unsigned likelihoodThreshold = 30;
-        if (likelyMethods[0].likelihood >= likelihoodThreshold)
+        // Consider only the most likely method. For a GVM, keep the class-only guesses
+        // unless the receiver and instantiation together meet the method threshold.
+        const unsigned methodLikelihood = likelyMethods[0].likelihood;
+        const unsigned likelihood =
+            isGenericVirtual ? estimateJointLikelihood(likelihoods[0], methodLikelihood) : methodLikelihood;
+        const unsigned likelihoodThreshold = 30;
+        if (likelihood >= likelihoodThreshold)
         {
-            // Both the receiver and the instantiation must match a GVM guard.
             methodGuesses[0] = (CORINFO_METHOD_HANDLE)likelyMethods[0].handle;
-            likelihoods[0] =
-                isGenericVirtual ? min(likelihoods[0], likelyMethods[0].likelihood) : likelyMethods[0].likelihood;
+            likelihoods[0]   = likelihood;
             *candidatesCount = 1;
             return;
         }
 
         if (verboseLogging)
         {
-            JITDUMP("Not guessing for method; likelihood is below %s call threshold %u\n",
+            JITDUMP("Not guessing for method; likelihood %u%% is below %s call threshold %u%%\n", likelihood,
                     call->IsDelegateInvoke() ? "delegate" : "virtual", likelihoodThreshold);
         }
     }
