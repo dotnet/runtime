@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>FieldAlignmentVersionedBase</AssemblyName>
+    <DefineConstants>$(DefineConstants);V2</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../base.cs" />
+  </ItemGroup>
+</Project>

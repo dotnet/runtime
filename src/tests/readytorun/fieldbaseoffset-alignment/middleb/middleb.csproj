@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>FieldAlignmentMiddleB</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="middleb.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../basea/basea.csproj" />
+  </ItemGroup>
+</Project>
