@@ -194,7 +194,7 @@ export class PromiseHolder extends ManagedObject {
         dotnetAssert.check(!this.isResolved, "resolve could be called only once");
         dotnetAssert.check(!this.isDisposed, "resolve is already disposed.");
         this.isResolved = true;
-        this.completeTaskWrapper(data, null);
+        this.completeTaskWrapper(false, data);
     }
 
     reject(reason: any) {
@@ -202,13 +202,10 @@ export class PromiseHolder extends ManagedObject {
             dotnetLogger.debug("This promise rejection can't be propagated to managed code, runtime already exited.");
             return;
         }
-        if (!reason) {
-            reason = new Error() as any;
-        }
         dotnetAssert.check(!this.isResolved, "reject could be called only once");
         dotnetAssert.check(!this.isDisposed, "resolve is already disposed.");
         this.isResolved = true;
-        this.completeTaskWrapper(null, reason);
+        this.completeTaskWrapper(true, reason);
     }
 
     cancel() {
@@ -225,9 +222,9 @@ export class PromiseHolder extends ManagedObject {
             // and we need to use the postponed data/reason
             this.isResolved = true;
             if (this.reason !== undefined) {
-                this.completeTaskWrapper(null, this.reason);
+                this.completeTaskWrapper(true, this.reason);
             } else {
-                this.completeTaskWrapper(this.data, null);
+                this.completeTaskWrapper(false, this.data);
             }
         } else {
             // there is no racing resolve/reject, we can reject/cancel the promise
@@ -244,7 +241,7 @@ export class PromiseHolder extends ManagedObject {
     }
 
     // we can do this just once, because it will be dispose the GCHandle
-    completeTaskWrapper(data: any, reason: any) {
+    completeTaskWrapper(isRejected: boolean, payload: any) {
         try {
             dotnetAssert.check(!this.isPosted, "Promise is already posted to managed.");
             this.isPosted = true;
@@ -253,7 +250,7 @@ export class PromiseHolder extends ManagedObject {
             teardownManagedProxy(this, this.gc_handle, /*skipManaged: */ true);
             // order of operations with teardown_managed_proxy matters
             // so that managed user code running in the continuation could allocate the same GCHandle number and the local registry would be already ok with that
-            completeTask(this.gc_handle, reason, data, this.res_converter);
+            completeTask(this.gc_handle, isRejected, payload, this.res_converter);
         } catch (ex) {
             try {
                 dotnetLoaderExports.exit(1, ex);
