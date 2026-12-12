@@ -56,7 +56,14 @@ namespace Microsoft.Interop.JavaScript
             {
                 JSType = jsType,
                 JSTypeArguments = jsTypeArguments.ToSequenceEqualImmutableArray(),
+                NestedJSTypeArguments = jsTypeArgs.TypeArguments.OfType<INamedTypeSymbol>().Select(ParseJSTypeArgument).ToSequenceEqualImmutableArray(),
             };
+        }
+
+        private static JSTypeArgument ParseJSTypeArgument(INamedTypeSymbol jsType)
+        {
+            Enum.TryParse(jsType.Name, out JSTypeFlags type);
+            return new JSTypeArgument(type, jsType.TypeArguments.OfType<INamedTypeSymbol>().Select(ParseJSTypeArgument).ToSequenceEqualImmutableArray());
         }
 
         UseSiteAttributeData IUseSiteAttributeParser.ParseAttribute(AttributeData attributeData, IElementInfoProvider elementInfoProvider, GetMarshallingInfoCallback marshallingInfoCallback)

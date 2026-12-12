@@ -5,13 +5,13 @@ import BuildConfiguration from "consts:configuration";
 
 import { dotnetBrowserUtilsExports, dotnetLoaderExports, dotnetApi, dotnetAssert, dotnetLogger, Module } from "./cross-module";
 
-import type { BoundMarshalerToJs, JSHandle, JSMarshalerArgument, JSMarshalerArguments, JSMarshalerType, MarshalerToCs, MarshalerToJs, TypedArray } from "./types";
+import type { BoundMarshalerToJs, JSHandle, JSFunctionSignature, JSMarshalerArgument, JSMarshalerArguments, JSMarshalerType, MarshalerToCs, MarshalerToJs, TypedArray } from "./types";
 import { GCHandleNull, JavaScriptMarshalerArgSize, MarshalerKind } from "./types";
 import {
-    arrayElementSize, csToJsMarshalers, jsinteropDoc, getMarshalerToCsByKind,
+    arrayElementSize, csToJsMarshalers, jsinteropDoc,
     getArg, getArgBool, getArgDate, getArgElementKind, getArgF32, getArgF64, getArgGcHandle, getArgI16, getArgI32, getArgI52, getArgI64Big, getArgIntptr,
     getArgJsHandle, getArgLength, getArgKind, getArgU16, getArgU8,
-    getMarshalerToJsByKind, getSignatureArg1Kind, getSignatureArg2Kind, getSignatureArg3Kind, getSignatureResKind,
+    bindTypeToCs, bindTypeToJs, getMarshalerToJsByKind, getSignatureArg1Type, getSignatureArg2Type, getSignatureArg3Type, getTypeKind, getSignatureResType,
     setArgKind, setJsHandle,
     isReceiverShouldFree,
 } from "./marshal";
@@ -56,27 +56,20 @@ export function initializeMarshalersToJs(): void {
     }
 }
 
-export function bindArgMarshalToJs(sig: JSMarshalerType, marshalerKind: MarshalerKind, index: number): BoundMarshalerToJs | undefined {
+export function bindArgMarshalToJs(signature: JSFunctionSignature, type: JSMarshalerType, marshalerKind: MarshalerKind, index: number): BoundMarshalerToJs | undefined {
     if (marshalerKind === MarshalerKind.None || marshalerKind === MarshalerKind.Void || marshalerKind === MarshalerKind.Discard || marshalerKind === MarshalerKind.DiscardNoWait) {
         return undefined;
     }
 
-    let resMarshaler: MarshalerToJs | undefined = undefined;
-    let arg1Marshaler: MarshalerToCs | undefined = undefined;
-    let arg2Marshaler: MarshalerToCs | undefined = undefined;
-    let arg3Marshaler: MarshalerToCs | undefined = undefined;
-
-    arg1Marshaler = getMarshalerToCsByKind(getSignatureArg1Kind(sig));
-    arg2Marshaler = getMarshalerToCsByKind(getSignatureArg2Kind(sig));
-    arg3Marshaler = getMarshalerToCsByKind(getSignatureArg3Kind(sig));
-    const marshalerKindRes = getSignatureResKind(sig);
-    resMarshaler = getMarshalerToJsByKind(marshalerKindRes);
-    if (marshalerKind === MarshalerKind.Nullable) {
-        // nullable has nested type information, it's stored in res slot of the signature. The marshaler is the same as for non-nullable primitive type.
-        marshalerKind = marshalerKindRes;
-    }
-    const converter = getMarshalerToJsByKind(marshalerKind)!;
-    const elementKind = getSignatureArg1Kind(sig);
+    // the children are bound recursively; marshalerKind may be a position-specific choice of the caller, such as TaskPreCreated
+    const isDelegate = marshalerKind === MarshalerKind.Action || marshalerKind === MarshalerKind.Function;
+    const resMarshaler = bindTypeToJs(signature, getSignatureResType(signature, type));
+    const arg1Marshaler = isDelegate ? bindTypeToCs(signature, getSignatureArg1Type(signature, type)) : undefined;
+    const arg2Marshaler = isDelegate ? bindTypeToCs(signature, getSignatureArg2Type(signature, type)) : undefined;
+    const arg3Marshaler = isDelegate ? bindTypeToCs(signature, getSignatureArg3Type(signature, type)) : undefined;
+    // a nullable uses the converter of its underlying primitive type, which is the Result child bound above
+    const converter = marshalerKind === MarshalerKind.Nullable ? resMarshaler! : getMarshalerToJsByKind(marshalerKind)!;
+    const elementKind = getTypeKind(getSignatureArg1Type(signature, type));
 
     const argOffset = index * JavaScriptMarshalerArgSize;
     return (args: JSMarshalerArguments) => {
@@ -258,7 +251,7 @@ export function releaseEagerTaskHolder(eagerPromise: Promise<any> | null | undef
     releaseCSOwnedObject(jsHandle);
 }
 
-export function endMarshalTaskToJs(args: JSMarshalerArguments, resConverter: MarshalerToJs | undefined, eagerPromise: Promise<any> | null) {
+export function endMarshalTaskToJs(args: JSMarshalerArguments, eagerPromise: Promise<any> | null) {
     // this path is used when Task is returned from JSExport/call_entry_point
     const res = getArg(args, 1);
     const kind = getArgKind(res);
@@ -268,16 +261,27 @@ export function endMarshalTaskToJs(args: JSMarshalerArguments, resConverter: Mar
         return eagerPromise;
     }
 
-    // otherwise drop the eagerPromise's handle
-    releaseEagerTaskHolder(eagerPromise);
+    // a null Task
+    if (kind === MarshalerKind.None) {
+        releaseEagerTaskHolder(eagerPromise);
+        return null;
+    }
 
-    // get the synchronous result
-    const promise = tryMarshalSyncTaskToJs(res, kind, resConverter);
+    // C# completed the Task during the call: the result or the exception is in this slot, and its own type was moved to ElementType.
+    dotnetAssert.fastCheck(kind === MarshalerKind.TaskResolved || kind === MarshalerKind.TaskRejected, () => `Expected synchronous result, got: ${kind}`);
+    dotnetAssert.check(eagerPromise, "Expected the eagerly created promise");
+    // undo that shift, so that the slot looks like the separate result slot of a later completion
+    setArgKind(res, getArgElementKind(res));
 
-    // make sure we got the result
-    dotnetAssert.fastCheck(promise !== false, () => `Expected synchronous result, got: ${kind}`);
+    // settle the eager promise through its holder, which captured the result converter from the signature,
+    // the same way a later completion does. The holder releases its own handle.
+    const jsHandle = (eagerPromise as any)[eagerTaskHandleSymbol];
+    (eagerPromise as any)[eagerTaskHandleSymbol] = undefined;
+    const holder = getJSObjectFromJSHandle(jsHandle) as TaskHolder;
+    dotnetAssert.fastCheck(holder, () => `Cannot find Promise for JSHandle ${jsHandle}`);
+    holder.resolveOrReject(kind, jsHandle, res);
 
-    return promise;
+    return eagerPromise;
 }
 
 function tryMarshalSyncTaskToJs(arg: JSMarshalerArgument, kind: MarshalerKind, resConverter?: MarshalerToJs): Promise<any> | null | false {

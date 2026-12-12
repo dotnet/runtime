@@ -7,7 +7,7 @@ using Microsoft.CodeAnalysis;
 
 namespace Microsoft.Interop.JavaScript
 {
-    internal abstract record JSTypeInfo(KnownManagedType KnownType)
+    internal abstract record JSTypeInfo(KnownManagedType KnownType, string FullTypeName)
     {
         public static JSTypeInfo CreateJSTypeInfoForTypeSymbol(ITypeSymbol type)
         {
@@ -52,7 +52,7 @@ namespace Microsoft.Interop.JavaScript
                 case INamedTypeSymbol { ConstructedFrom.SpecialType: SpecialType.System_Nullable_T } nullable:
                     if (CreateJSTypeInfoForTypeSymbol(nullable.TypeArguments[0]) is JSSimpleTypeInfo uti)
                     {
-                        return new JSNullableTypeInfo(uti);
+                        return new JSNullableTypeInfo(uti, fullTypeName);
                     }
                     return new JSInvalidTypeInfo();
 
@@ -60,17 +60,19 @@ namespace Microsoft.Interop.JavaScript
                 case IArrayTypeSymbol { IsSZArray: true, ElementType: ITypeSymbol elementType }:
                     if (CreateJSTypeInfoForTypeSymbol(elementType) is JSSimpleTypeInfo eti)
                     {
-                        return new JSArrayTypeInfo(eti);
+                        return new JSArrayTypeInfo(eti, fullTypeName);
                     }
                     return new JSInvalidTypeInfo();
 
                 // task
                 case ITypeSymbol when fullTypeName == Constants.TaskGlobal:
-                    return new JSTaskTypeInfo(new JSSimpleTypeInfo(KnownManagedType.Void, "void"));
+                    return new JSTaskTypeInfo(new JSSimpleTypeInfo(KnownManagedType.Void, "void"), fullTypeName);
                 case INamedTypeSymbol { TypeArguments.Length: 1 } taskType when fullTypeName.StartsWith(Constants.TaskGlobal, StringComparison.Ordinal):
-                    if (CreateJSTypeInfoForTypeSymbol(taskType.TypeArguments[0]) is JSSimpleTypeInfo rti)
+                    // a Task result can also be an array or a delegate; JSGeneratorResolver decides which of those it supports
+                    JSTypeInfo rti = CreateJSTypeInfoForTypeSymbol(taskType.TypeArguments[0]);
+                    if (rti is JSSimpleTypeInfo or JSArrayTypeInfo or JSFunctionTypeInfo)
                     {
-                        return new JSTaskTypeInfo(rti);
+                        return new JSTaskTypeInfo(rti, fullTypeName);
                     }
                     return new JSInvalidTypeInfo();
 
@@ -78,7 +80,7 @@ namespace Microsoft.Interop.JavaScript
                 case INamedTypeSymbol { TypeArguments.Length: 1 } spanType when fullTypeName.StartsWith(Constants.SpanGlobal, StringComparison.Ordinal):
                     if (CreateJSTypeInfoForTypeSymbol(spanType.TypeArguments[0]) is JSSimpleTypeInfo sti)
                     {
-                        return new JSSpanTypeInfo(sti);
+                        return new JSSpanTypeInfo(sti, fullTypeName);
                     }
                     return new JSInvalidTypeInfo();
 
@@ -86,33 +88,33 @@ namespace Microsoft.Interop.JavaScript
                 case INamedTypeSymbol { TypeArguments.Length: 1 } arraySegmentType when fullTypeName.StartsWith(Constants.ArraySegmentGlobal, StringComparison.Ordinal):
                     if (CreateJSTypeInfoForTypeSymbol(arraySegmentType.TypeArguments[0]) is JSSimpleTypeInfo gti)
                     {
-                        return new JSArraySegmentTypeInfo(gti);
+                        return new JSArraySegmentTypeInfo(gti, fullTypeName);
                     }
                     return new JSInvalidTypeInfo();
 
                 // action
                 case ITypeSymbol when fullTypeName == Constants.ActionGlobal:
-                    return new JSFunctionTypeInfo(true, Array.Empty<JSSimpleTypeInfo>());
+                    return new JSFunctionTypeInfo(true, Array.Empty<JSTypeInfo>(), fullTypeName);
                 case INamedTypeSymbol actionType when fullTypeName.StartsWith(Constants.ActionGlobal, StringComparison.Ordinal):
                     var argumentTypes = actionType.TypeArguments
-                        .Select(arg => CreateJSTypeInfoForTypeSymbol(arg) as JSSimpleTypeInfo)
+                        .Select(CreateJSTypeInfoForDelegateArgument)
                         .ToArray();
                     if (argumentTypes.Any(x => x is null))
                     {
                         return new JSInvalidTypeInfo();
                     }
-                    return new JSFunctionTypeInfo(true, argumentTypes);
+                    return new JSFunctionTypeInfo(true, argumentTypes!, fullTypeName);
 
                 // function
                 case INamedTypeSymbol funcType when fullTypeName.StartsWith(Constants.FuncGlobal, StringComparison.Ordinal):
                     var signatureTypes = funcType.TypeArguments
-                        .Select(argName => CreateJSTypeInfoForTypeSymbol(argName) as JSSimpleTypeInfo)
+                        .Select(CreateJSTypeInfoForDelegateArgument)
                         .ToArray();
                     if (signatureTypes.Any(x => x is null))
                     {
                         return new JSInvalidTypeInfo();
                     }
-                    return new JSFunctionTypeInfo(false, signatureTypes);
+                    return new JSFunctionTypeInfo(false, signatureTypes!, fullTypeName);
                 default:
                     // JS Interop generator does not support the marshalling of structs
                     // In case structs were to be allowed for marshalling in the future,
@@ -120,23 +122,30 @@ namespace Microsoft.Interop.JavaScript
                     return new JSInvalidTypeInfo();
             }
         }
+
+        // a delegate argument or result can also be a Task; JSGeneratorResolver decides which of those it supports
+        private static JSTypeInfo? CreateJSTypeInfoForDelegateArgument(ITypeSymbol type)
+        {
+            JSTypeInfo typeInfo = CreateJSTypeInfoForTypeSymbol(type);
+            return typeInfo is JSSimpleTypeInfo or JSTaskTypeInfo ? typeInfo : null;
+        }
     }
 
     internal sealed record JSInvalidTypeInfo() : JSSimpleTypeInfo(KnownManagedType.None, "");
 
-    internal record JSSimpleTypeInfo(KnownManagedType KnownType, string FullTypeName) : JSTypeInfo(KnownType);
+    internal record JSSimpleTypeInfo(KnownManagedType KnownType, string FullTypeName) : JSTypeInfo(KnownType, FullTypeName);
 
-    internal sealed record JSArrayTypeInfo(JSSimpleTypeInfo ElementTypeInfo) : JSTypeInfo(KnownManagedType.Array);
+    internal sealed record JSArrayTypeInfo(JSSimpleTypeInfo ElementTypeInfo, string FullTypeName) : JSTypeInfo(KnownManagedType.Array, FullTypeName);
 
-    internal sealed record JSSpanTypeInfo(JSSimpleTypeInfo ElementTypeInfo) : JSTypeInfo(KnownManagedType.Span);
+    internal sealed record JSSpanTypeInfo(JSSimpleTypeInfo ElementTypeInfo, string FullTypeName) : JSTypeInfo(KnownManagedType.Span, FullTypeName);
 
-    internal sealed record JSArraySegmentTypeInfo(JSSimpleTypeInfo ElementTypeInfo) : JSTypeInfo(KnownManagedType.ArraySegment);
+    internal sealed record JSArraySegmentTypeInfo(JSSimpleTypeInfo ElementTypeInfo, string FullTypeName) : JSTypeInfo(KnownManagedType.ArraySegment, FullTypeName);
 
-    internal sealed record JSTaskTypeInfo(JSSimpleTypeInfo ResultTypeInfo) : JSTypeInfo(KnownManagedType.Task);
+    internal sealed record JSTaskTypeInfo(JSTypeInfo ResultTypeInfo, string FullTypeName) : JSTypeInfo(KnownManagedType.Task, FullTypeName);
 
-    internal sealed record JSNullableTypeInfo(JSSimpleTypeInfo ResultTypeInfo) : JSTypeInfo(KnownManagedType.Nullable);
+    internal sealed record JSNullableTypeInfo(JSSimpleTypeInfo ResultTypeInfo, string FullTypeName) : JSTypeInfo(KnownManagedType.Nullable, FullTypeName);
 
-    internal sealed record JSFunctionTypeInfo(bool IsAction, JSSimpleTypeInfo[] ArgsTypeInfo) : JSTypeInfo(IsAction ? KnownManagedType.Action : KnownManagedType.Function)
+    internal sealed record JSFunctionTypeInfo(bool IsAction, JSTypeInfo[] ArgsTypeInfo, string FullTypeName) : JSTypeInfo(IsAction ? KnownManagedType.Action : KnownManagedType.Function, FullTypeName)
     {
         public bool Equals(JSFunctionTypeInfo? other)
         {
@@ -150,7 +159,7 @@ namespace Microsoft.Interop.JavaScript
             unchecked
             {
                 int hash = IsAction.GetHashCode();
-                foreach (JSSimpleTypeInfo argument in ArgsTypeInfo)
+                foreach (JSTypeInfo argument in ArgsTypeInfo)
                 {
                     hash = hash * 31 + argument.GetHashCode();
                 }

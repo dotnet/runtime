@@ -46,7 +46,7 @@ function bindJsImport(signature: JSFunctionSignature): Function {
     const mark = startMeasure();
 
     const version = getSignatureVersion(signature);
-    dotnetAssert.fastCheck(version === 2, () => `Signature version ${version} mismatch.`);
+    dotnetAssert.fastCheck(version === 3, () => `Signature version ${version} mismatch.`);
 
     const jsFunctionName = getSignatureFunctionName(signature)!;
     const jsModuleName = getSignatureModuleName(signature)!;
@@ -63,7 +63,7 @@ function bindJsImport(signature: JSFunctionSignature): Function {
     for (let index = 0; index < argsCount; index++) {
         const sig = getSig(signature, index + 2);
         const marshalerKind = getTypeKind(sig);
-        const argMarshaler = bindArgMarshalToJs(sig, marshalerKind, index + 2);
+        const argMarshaler = bindArgMarshalToJs(signature, sig, marshalerKind, index + 2);
         dotnetAssert.check(argMarshaler, "ERR42: argument marshaler must be resolved");
         argMarshalers[index] = argMarshaler;
         if (marshalerKind === MarshalerKind.Span) {
@@ -77,7 +77,7 @@ function bindJsImport(signature: JSFunctionSignature): Function {
     }
     const resSig = getSig(signature, 1);
     const resMarshalerKind = getTypeKind(resSig);
-    const resConverter = bindArgMarshalToCs(resSig, resMarshalerKind, 1);
+    const resConverter = bindArgMarshalToCs(signature, resSig, resMarshalerKind, 1);
 
     const isDiscardNoWait = resMarshalerKind == MarshalerKind.DiscardNoWait;
     const isAsync = resMarshalerKind == MarshalerKind.Task || resMarshalerKind == MarshalerKind.TaskPreCreated;

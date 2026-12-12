@@ -688,3 +688,184 @@ export function isSetTimeoutHit() {
 export function isPromiseThenHit() {
     return promiseThenHit;
 }
+
+// nested types, for JSNestedTypesTest
+
+function getTestHelperExport(name) {
+    return dllExports.System.Runtime.InteropServices.JavaScript.Tests.JavaScriptTestHelper[name];
+}
+
+// resolves to a function that adds value, right away when delayMs is 0
+export function taskOfAdder(value, delayMs) {
+    const adder = x => x + value;
+    return delayMs === 0 ? Promise.resolve(adder) : delay(delayMs).then(() => adder);
+}
+
+export function taskOfNull() {
+    return Promise.resolve(null);
+}
+
+export async function awaitAndCallAction(promise, value) {
+    const action = await promise;
+    action(value);
+}
+
+export async function invokeExportedTaskOfFunc(name, value) {
+    const fn = await getTestHelperExport(name)();
+    return fn(value);
+}
+
+// awaits the Task the C# callback returns; -1 stands for a null Task
+export async function awaitFuncOfTask(callback) {
+    const promise = callback();
+    if (promise === null) {
+        return -1;
+    }
+    return await promise;
+}
+
+// hands the C# callback a promise that is resolved, resolved later or rejected, or null
+export function callActionOfTask(callback, mode, value) {
+    if (mode === "resolved") {
+        callback(Promise.resolve(value));
+    } else if (mode === "delayed") {
+        callback(delay(10).then(() => value));
+    } else if (mode === "rejected") {
+        callback(Promise.reject(new Error("nested-rejected")));
+    } else {
+        callback(null);
+    }
+}
+
+export async function invokeExportedFuncOfTask(name, value) {
+    const callback = getTestHelperExport(name)();
+    return await callback(value);
+}
+
+// calls a JSExport that hands its callback one Task and returns another, and adds both results
+export async function invokeExportWithTaskCallback(name) {
+    let fromCallback = null;
+    const result = getTestHelperExport(name)(promise => { fromCallback = promise; });
+    return (await result) + (await fromCallback);
+}
+
+// composed nested types
+
+// a promise of an async function: either resolves now or later, or rejects; or the function returns null, or the promise resolves to null
+export function getTaskOfAsyncCallback(mode, value) {
+    let callback = async () => value;
+    if (mode === "inner-later") {
+        callback = () => delay(10).then(() => value);
+    } else if (mode === "inner-rejected") {
+        callback = async () => { throw new Error("inner-rejected"); };
+    } else if (mode === "inner-null") {
+        callback = () => null;
+    }
+    if (mode === "outer-later") {
+        return delay(10).then(() => callback);
+    } else if (mode === "outer-rejected") {
+        return Promise.reject(new Error("outer-rejected"));
+    } else if (mode === "outer-null") {
+        return Promise.resolve(null);
+    }
+    return Promise.resolve(callback);
+}
+
+// awaits the promise of a C# async callback, calls it twice and adds the results
+export async function sumTaskOfAsyncCallback(promise) {
+    const callback = await promise;
+    const first = await callback();
+    const second = await callback();
+    return first + second;
+}
+
+export async function sumExportedTaskOfAsyncCallback(outerPending, innerPending) {
+    const callback = await getTestHelperExport("ExportedTaskOfAsyncCallback")(outerPending, innerPending);
+    const first = await callback();
+    const second = await callback();
+    return first + second;
+}
+
+export function sumTaskOfAsyncCallbackInExport(mode, value) {
+    return getTestHelperExport("SumTaskOfAsyncCallback")(getTaskOfAsyncCallback(mode, value));
+}
+
+export async function sumArrayFromAsyncCallback(callback) {
+    const values = await callback();
+    return values.reduce((sum, value) => sum + value, 0);
+}
+
+export async function callActionFromAsyncCallback(callback, value) {
+    const action = await callback();
+    action(value);
+}
+
+// for the hand-bound JSImports
+
+export function resolveValue(value) {
+    return Promise.resolve(value);
+}
+
+export function callWithNumbers(callback) {
+    callback([1, 2, 3]);
+}
+
+export function mapNumbers(callback, values) {
+    return callback(values);
+}
+
+export function callWithCallback(outer) {
+    let received = null;
+    outer(values => { received = values; });
+    return received;
+}
+
+// ArraySegment inside a Task or delegate
+
+// awaits the segment, runs a compacting GC in C#, doubles the bytes in place and returns the same segment
+export async function editSegmentOfTask(promise) {
+    const segment = await promise;
+    getTestHelperExport("CollectGarbage")();
+    const copy = segment.slice();
+    segment.set(copy.map(b => b * 2));
+    return segment;
+}
+
+export function getSegmentDoubler() {
+    return segment => {
+        const copy = segment.slice();
+        segment.set(copy.map(b => b * 2));
+    };
+}
+
+export function sumSegmentFromCallback(callback) {
+    const segment = callback();
+    return segment.slice().reduce((sum, b) => sum + b, 0);
+}
+
+export async function sumSegmentFromAsyncCallback(callback) {
+    const segment = await callback();
+    getTestHelperExport("CollectGarbage")();
+    return segment.slice().reduce((sum, b) => sum + b, 0);
+}
+
+// delegates with a Nullable argument or result
+
+// maps null to 0 and 0 to null, like MapNullable in C#
+export function getNullableMapper() {
+    return value => value === null ? 0 : value === 0 ? null : value + 1;
+}
+
+export function callNullableMapper(callback) {
+    return JSON.stringify([callback(null), callback(0), callback(5)]);
+}
+
+let lastNullable;
+
+export function getNullableRecorder() {
+    return value => { lastNullable = value; };
+}
+
+export function describeLastNullable() {
+    return lastNullable === null ? "null" : `${typeof lastNullable}:${lastNullable}`;
+}
