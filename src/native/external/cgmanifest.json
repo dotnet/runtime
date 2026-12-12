@@ -17,7 +17,7 @@
         "type": "git",
         "git": {
           "repositoryUrl": "https://github.com/google/brotli",
-          "commitHash": "db0631dfea829194206d269bc7b25d0908cdb97d"
+          "commitHash": "db24a98aed38a16de78cc05ca15cdd8dc2a0d92d"
         }
       },
       "developmentDependency": false
