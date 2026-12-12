@@ -136,6 +136,9 @@ namespace ILCompiler
             if (_resilient)
                 options |= RyuJitCompilationOptions.UseResilience;
 
+            if (_platformUnwindInfo)
+                options |= RyuJitCompilationOptions.PlatformUnwindInfo;
+
             MethodBodyDeduplicator methodBodyDeduplicator = _methodBodyFolding switch
             {
                 MethodBodyFoldingMode.Generic => new MethodBodyDeduplicator(genericsOnly: true),

@@ -126,6 +126,9 @@ namespace ILCompiler
             if ((_compilationOptions & RyuJitCompilationOptions.ControlFlowGuardAnnotations) != 0)
                 options |= ObjectWritingOptions.ControlFlowGuard;
 
+            if ((_compilationOptions & RyuJitCompilationOptions.PlatformUnwindInfo) != 0)
+                options |= ObjectWritingOptions.PlatformUnwindInfo;
+
             ObjectWriter.ObjectWriter.EmitObject(outputFile, nodes, NodeFactory, options, dumper, _logger, InstructionSetSupport);
         }
 
@@ -265,5 +268,6 @@ namespace ILCompiler
         ControlFlowGuardAnnotations = 0x1,
         UseDwarf5 = 0x2,
         UseResilience = 0x4,
+        PlatformUnwindInfo = 0x8,
     }
 }

@@ -42,6 +42,8 @@ namespace ILCompiler
             new("--debug", "-g") { Description = "Emit debugging information" };
         public Option<bool> UseDwarf5 { get; } =
             new("--gdwarf-5") { Description = "Generate source-level debug information with dwarf version 5" };
+        public Option<bool> PlatformUnwindInfo { get; } =
+            new("--platform-unwind-info") { Description = "Also describe managed code with the platform unwind information (.eh_frame on ELF) for native tools" };
         public Option<bool> NativeLib { get; } =
             new("--nativelib") { Description = "Compile as static or shared library" };
         public Option<bool> SplitExeInitialization { get; } =
@@ -209,6 +211,7 @@ namespace ILCompiler
             Options.Add(SatelliteFilePaths);
             Options.Add(EnableDebugInfo);
             Options.Add(UseDwarf5);
+            Options.Add(PlatformUnwindInfo);
             Options.Add(NativeLib);
             Options.Add(SplitExeInitialization);
             Options.Add(AggregateExeLibrary);
