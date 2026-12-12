@@ -192,7 +192,9 @@ namespace System.Runtime
                     MethodTable* pCurEntryType =
                         pTgtType->InterfaceMap[i->_usInterfaceIndex];
 
-                    if (pCurEntryType == pItfType)
+                    if (pCurEntryType == pItfType ||
+                        (pCurEntryType->IsGenericTypeDefinition &&
+                        MatchesArrayInterface(pTgtType, pCurEntryType, pItfType, fCheckVariance)))
                     {
                         *pImplSlotNumber = i->_usImplMethodSlot;
 
@@ -206,7 +208,7 @@ namespace System.Runtime
 
                         return true;
                     }
-                    else if (fCheckVariance && ((fArrayCovariance && pCurEntryType->IsGeneric) || pCurEntryType->HasGenericVariance))
+                    else if (fCheckVariance && pCurEntryType->IsGeneric && (fArrayCovariance || pCurEntryType->HasGenericVariance))
                     {
                         // Interface types don't match exactly but both the target interface and the current interface
                         // in the map are marked as being generic with at least one co- or contra- variant type
@@ -255,6 +257,19 @@ namespace System.Runtime
             }
 
             return false;
+        }
+
+        private static bool MatchesArrayInterface(MethodTable* pArrayType, MethodTable* pDefinition, MethodTable* pInterface, bool checkVariance)
+        {
+            Debug.Assert(pArrayType->IsSzArray);
+            if (!pInterface->IsGeneric || pInterface->GenericDefinition != pDefinition)
+                return false;
+
+            MethodTable* pElementType = pArrayType->RelatedParameterType;
+            MethodTable* pGenericArgument = pInterface->GenericArguments[0];
+            return checkVariance
+                ? TypeCast.ArrayElementTypesAreCompatible(pElementType, pGenericArgument, null)
+                : pElementType == pGenericArgument;
         }
 
         private static unsafe MethodTable* GetGenericContextSource(MethodTable* pTgtType, DispatchMap.DispatchMapEntry* pEntry)

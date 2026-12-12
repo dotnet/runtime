@@ -1409,6 +1409,17 @@ namespace ILCompiler.DependencyAnalysis
             }
         }
 
+        private ArrayInterfaceMapNode _arrayInterfaceMap;
+        public ArrayInterfaceMapNode ArrayInterfaceMap
+        {
+            get
+            {
+                if (_arrayInterfaceMap == null)
+                    System.Threading.Interlocked.CompareExchange(ref _arrayInterfaceMap, new ArrayInterfaceMapNode(this), null);
+                return _arrayInterfaceMap;
+            }
+        }
+
         private MethodDesc _instanceMethodRemovedHelper;
         public MethodDesc InstanceMethodRemovedHelper
         {

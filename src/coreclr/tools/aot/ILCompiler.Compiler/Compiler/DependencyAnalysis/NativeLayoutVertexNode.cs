@@ -856,6 +856,9 @@ namespace ILCompiler.DependencyAnalysis
             _type = GetActualTemplateTypeForType(factory, type);
         }
 
+        // The type loader computes interfaces of arrays from the interface map shared by all arrays.
+        private DefType[] TemplateInterfaces => _type.IsArray ? Array.Empty<DefType>() : _type.RuntimeInterfaces;
+
         private static TypeDesc GetActualTemplateTypeForType(NodeFactory factory, TypeDesc type)
         {
             DefType defType = type as DefType;
@@ -905,7 +908,7 @@ namespace ILCompiler.DependencyAnalysis
 
             sink.Add(context.GenericDictionaryLayout(_type.ConvertToCanonForm(CanonicalFormKind.Specific).GetClosestDefType()), "Dictionary layout");
 
-            foreach (TypeDesc iface in _type.RuntimeInterfaces)
+            foreach (TypeDesc iface in TemplateInterfaces)
             {
                 sink.Add(context.NativeLayout.TypeSignatureVertex(iface), "template interface list");
 
@@ -974,11 +977,12 @@ namespace ILCompiler.DependencyAnalysis
             ICollection<NativeLayoutVertexNode> templateLayout = associatedLayout.GetTemplateEntries(factory);
 
             // Interfaces
-            if (_type.RuntimeInterfaces.Length > 0)
+            DefType[] templateInterfaces = TemplateInterfaces;
+            if (templateInterfaces.Length > 0)
             {
                 List<NativeLayoutVertexNode> implementedInterfacesList = new List<NativeLayoutVertexNode>();
 
-                foreach (TypeDesc iface in _type.RuntimeInterfaces)
+                foreach (TypeDesc iface in templateInterfaces)
                 {
                     implementedInterfacesList.Add(factory.NativeLayout.TypeSignatureVertex(iface));
                 }

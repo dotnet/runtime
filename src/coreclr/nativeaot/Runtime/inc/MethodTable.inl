@@ -44,8 +44,9 @@ FORCEINLINE uint32_t MethodTable::GetFieldOffset(EETypeField eField)
     // First part of MethodTable consists of the fixed portion followed by the vtable.
     uint32_t cbOffset = offsetof(MethodTable, m_VTable) + (sizeof(UIntTarget) * m_usNumVtableSlots);
 
-    // Followed by interface list
-    cbOffset += sizeof(MethodTable*) * GetNumInterfaces();
+    // Followed by interface list. Arrays use an interface map shared by all arrays.
+    if (!IsArray())
+        cbOffset += sizeof(MethodTable*) * GetNumInterfaces();
 
     const uint32_t relativeOrFullPointerOffset =
 #if FEATURE_PORTABLE_HELPERS

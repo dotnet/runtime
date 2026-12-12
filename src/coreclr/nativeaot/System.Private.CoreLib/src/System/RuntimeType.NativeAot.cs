@@ -376,7 +376,7 @@ namespace System
                 Type[] result = new Type[count];
                 for (int i = 0; i < result.Length; i++)
                 {
-                    result[i] = GetTypeFromMethodTable(pEEType->InterfaceMap[i]);
+                    result[i] = MaterializeInterface(pEEType, pEEType->InterfaceMap[i]);
                 }
                 return result;
             }
@@ -396,6 +396,11 @@ namespace System
 
             MethodTable* pEEType = _pUnderlyingEEType;
             MethodTable* pInterfaceEEType = runtimeInterfaceType._pUnderlyingEEType;
+            if (pInterfaceEEType == null && runtimeInterfaceType.GetRuntimeTypeInfo() is RuntimeConstructedGenericTypeInfo constructedInterface)
+            {
+                pInterfaceEEType = ((RuntimeType)constructedInterface.GetGenericTypeDefinition())._pUnderlyingEEType;
+            }
+
             if (pEEType == null || pEEType->IsGenericTypeDefinition || pInterfaceEEType == null)
             {
                 return base.GetInterfacesWithSameMetadataDefinitionAs(interfaceType);
@@ -416,11 +421,23 @@ namespace System
                 MethodTable* pImplementedInterface = pEEType->InterfaceMap[i];
                 if ((pImplementedInterface->IsGeneric ? pImplementedInterface->GenericDefinition : pImplementedInterface) == pInterfaceEEType)
                 {
-                    matches.Add(GetTypeFromMethodTable(pImplementedInterface));
+                    matches.Add(MaterializeInterface(pEEType, pImplementedInterface));
                 }
             }
 
             return matches.ToArray();
+        }
+
+        private static RuntimeType MaterializeInterface(MethodTable* pEEType, MethodTable* pInterface)
+        {
+            RuntimeType interfaceType = GetTypeFromMethodTable(pInterface);
+            if (!pInterface->IsGenericTypeDefinition)
+                return interfaceType;
+
+            Debug.Assert(pEEType->IsSzArray);
+            RuntimeTypeInfo elementType = GetTypeFromMethodTable(pEEType->RelatedParameterType).GetRuntimeTypeInfo();
+            return RuntimeConstructedGenericTypeInfo.GetRuntimeConstructedGenericTypeInfoNoConstraintCheck(
+                interfaceType.GetRuntimeTypeInfo(), [elementType]).ToType();
         }
 
         public override bool IsTypeDefinition
@@ -679,6 +696,12 @@ namespace System
                 if (!fromRuntimeType._pUnderlyingEEType->IsGenericTypeDefinition || fromRuntimeType._pUnderlyingEEType->IsPointer)
                     return false;
             }
+            else if (_pUnderlyingEEType == null && fromRuntimeType._pUnderlyingEEType != null &&
+                !fromRuntimeType._pUnderlyingEEType->IsGenericTypeDefinition &&
+                TryGetVariantInterfaceComponents(out MethodTable* pDefinition, out MethodTable* pArgument))
+            {
+                return TypeCast.IsAssignableToVariantInterface(fromRuntimeType._pUnderlyingEEType, pDefinition, pArgument);
+            }
 
             // If we got here, the types are open, or reduced away, or otherwise lacking in type handles. Perform the IsAssignability check using metadata.
             return GetRuntimeTypeInfo().IsAssignableFrom(fromRuntimeType);
@@ -687,11 +710,32 @@ namespace System
         public override bool IsInstanceOfType([NotNullWhen(true)] object? o)
         {
             MethodTable* pEEType = _pUnderlyingEEType;
-            if (pEEType == null || pEEType->IsGenericTypeDefinition)
+            if (pEEType == null)
+            {
+                return o is not null &&
+                    TryGetVariantInterfaceComponents(out MethodTable* pDefinition, out MethodTable* pArgument) &&
+                    TypeCast.IsAssignableToVariantInterface(o.GetMethodTable(), pDefinition, pArgument);
+            }
+            if (pEEType->IsGenericTypeDefinition)
                 return false;
             if (pEEType->IsNullable)
                 pEEType = pEEType->NullableType;
             return TypeCast.IsInstanceOfAny(pEEType, o) != null;
+        }
+
+        private bool TryGetVariantInterfaceComponents(out MethodTable* pDefinition, out MethodTable* pArgument)
+        {
+            pDefinition = null;
+            pArgument = null;
+            if (GetRuntimeTypeInfo() is not RuntimeConstructedGenericTypeInfo constructed ||
+                constructed.InternalRuntimeGenericTypeArguments.Length != 1)
+            {
+                return false;
+            }
+
+            pDefinition = ((RuntimeType)constructed.GetGenericTypeDefinition())._pUnderlyingEEType;
+            pArgument = constructed.InternalRuntimeGenericTypeArguments[0].InternalTypeHandleIfAvailable.ToMethodTable();
+            return pDefinition != null && pDefinition->IsInterface && pDefinition->HasGenericVariance && pArgument != null;
         }
 
         //

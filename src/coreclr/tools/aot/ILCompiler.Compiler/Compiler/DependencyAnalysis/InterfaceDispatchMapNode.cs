@@ -153,6 +153,9 @@ namespace ILCompiler.DependencyAnalysis
             bool needsEntriesForInstanceInterfaceMethodImpls = !isInterface
                     || ((MetadataType)declType).IsDynamicInterfaceCastableImplementation();
 
+            // Arrays index into the interface map shared by all arrays.
+            ArrayInterfaceMapNode arrayInterfaceMap = _type.IsArray ? factory.ArrayInterfaceMap : null;
+
             int entryIndex = 0;
 
             // Resolve all the interfaces, but only emit non-static and non-default implementations
@@ -162,7 +165,10 @@ namespace ILCompiler.DependencyAnalysis
                 var definitionInterfaceType = declTypeDefinitionRuntimeInterfaces[interfaceIndex];
                 Debug.Assert(interfaceType.IsInterface);
 
-                if (!factory.InterfaceUse(interfaceType.GetTypeDefinition()).Marked)
+                bool isInterfacePresent = arrayInterfaceMap != null
+                    ? arrayInterfaceMap.IsInterfacePresent(factory, interfaceIndex)
+                    : factory.InterfaceUse(interfaceType.GetTypeDefinition()).Marked;
+                if (!isInterfacePresent)
                     continue;
 
                 VTableSliceNode interfaceVTable = factory.VTable(interfaceType);

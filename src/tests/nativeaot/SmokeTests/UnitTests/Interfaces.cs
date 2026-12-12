@@ -68,6 +68,7 @@ public class Interfaces
         TestRuntime109496Regression.Run();
         TestRuntime113664Regression.Run();
         TestRuntime125577Regression.Run();
+        TestVariantGenericVirtualMethodOverArray.Run();
 
         return Pass;
     }
@@ -2096,6 +2097,29 @@ public class Interfaces
                 || !Is(new Shapeshifter(false), false)
                 || !Is(new Shapeshifter(true), true)
                 || !Is(new Shapeshifter(false), false))
+                throw new Exception();
+        }
+    }
+
+    class TestVariantGenericVirtualMethodOverArray
+    {
+        interface IVariant<out T>
+        {
+            string GetName<U>();
+        }
+
+        class Implementation<T> : IVariant<T>
+        {
+            public string GetName<U>() => typeof(U).Name;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static IVariant<IEnumerable<string>> Create() => new Implementation<string[]>();
+
+        public static void Run()
+        {
+            // Resolving the call needs to check string[] is castable to IEnumerable<string>
+            if (Create().GetName<int>() != "Int32")
                 throw new Exception();
         }
     }

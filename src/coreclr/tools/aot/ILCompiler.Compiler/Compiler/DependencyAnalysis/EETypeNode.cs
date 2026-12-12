@@ -48,7 +48,7 @@ namespace ILCompiler.DependencyAnalysis
     ///                 |
     /// X * [Ptr Size]  | VTable entries (optional)
     ///                 |
-    /// Y * [Ptr Size]  | Pointers to interface map data structures (optional)
+    /// Y * [Ptr Size]  | Pointers to interface map data structures (optional, omitted for arrays which share a single interface map)
     ///                 |
     /// [Relative ptr]  | Pointer to containing TypeManager indirection cell
     ///                 |
@@ -339,8 +339,9 @@ namespace ILCompiler.DependencyAnalysis
             {
                 factory.MetadataManager.GetConditionalDependenciesDueToEETypePresence(sink, factory, _type, allocated: EmitVirtualSlots);
 
-                if (!_type.IsCanonicalSubtype(CanonicalFormKind.Any))
+                if (!_type.IsCanonicalSubtype(CanonicalFormKind.Any) && !_type.IsArray)
                 {
+                    // Array interfaces are emitted as part of the interface map shared by all arrays.
                     foreach (DefType iface in _type.RuntimeInterfaces)
                     {
                         var ifaceDefinition = (DefType)iface.GetTypeDefinition();
@@ -735,6 +736,11 @@ namespace ILCompiler.DependencyAnalysis
 
             // Update slot count
             int numberOfInterfaceSlots = interfaceSlotCounter.CountSlots(ref /* readonly */ objData);
+            if (_type.IsArray && !relocsOnly)
+            {
+                Debug.Assert(numberOfInterfaceSlots == 0);
+                numberOfInterfaceSlots = factory.ArrayInterfaceMap.GetInterfaceCount(factory, _type);
+            }
             objData.EmitShort(interfaceCountReservation, checked((short)numberOfInterfaceSlots));
 
             OutputTypeManagerIndirection(factory, ref objData);
@@ -1032,6 +1038,12 @@ namespace ILCompiler.DependencyAnalysis
 
         private void OutputInterfaceMap(NodeFactory factory, ref ObjectDataBuilder objData)
         {
+            if (_type.IsArray)
+            {
+                // Arrays use the interface map shared by all arrays
+                return;
+            }
+
             if (_type.IsCanonicalSubtype(CanonicalFormKind.Any))
             {
                 // Canonical types (type loader templates) do not generate an interface list - we build
