@@ -465,32 +465,6 @@ int Thread::GetThreadPriority()
 }
 #endif // FEATURE_MULTITHREADING
 
-#ifdef TARGET_UNIX
-void Thread::SetPThread()
-{
-    LIMITED_METHOD_CONTRACT;
-
-    m_pthread = pthread_self();
-    m_hasPThread = true;
-}
-
-void Thread::ClearPThread()
-{
-    LIMITED_METHOD_CONTRACT;
-
-    m_hasPThread = false;
-}
-
-pthread_t Thread::GetPThread()
-{
-    LIMITED_METHOD_CONTRACT;
-
-    // The thread store lock keeps the thread from detaching while the caller uses the pthread.
-    _ASSERTE(m_hasPThread);
-    return m_pthread;
-}
-#endif // TARGET_UNIX
-
 void Thread::ChooseThreadCPUGroupAffinity()
 {
     CONTRACTL
@@ -954,6 +928,9 @@ HRESULT Thread::DetachThread(BOOL inTerminationCallback)
 
     HANDLE hThread = GetThreadHandle();
     SetThreadHandle (INVALID_HANDLE_VALUE);
+#ifdef TARGET_UNIX
+    m_pthread = (pthread_t)0;
+#endif // TARGET_UNIX
     while (m_dwThreadHandleBeingUsed > 0)
     {
         // Another thread is using the handle now.
@@ -1585,7 +1562,7 @@ Thread::Thread()
     m_hasPendingActivation = false;
 
 #if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
-    m_hasPThread = false;
+    m_pthread = (pthread_t)0;
 #endif // TARGET_UNIX && !DACCESS_COMPILE
 
 #ifdef FEATURE_MULTITHREADING
@@ -1624,7 +1601,7 @@ void Thread::InitThread()
     STRESS_LOG2(LF_ALWAYS, LL_ALWAYS, "SetupThread  managed Thread %p Thread Id = %x\n", this, GetThreadId());
 
 #ifdef TARGET_UNIX
-    SetPThread();
+    m_pthread = pthread_self();
 #endif // TARGET_UNIX
 
 #ifndef TARGET_UNIX
@@ -2965,7 +2942,7 @@ void Thread::OnThreadTerminate(BOOL holdingLock)
         }
 
 #ifdef TARGET_UNIX
-        ClearPThread();
+        m_pthread = (pthread_t)0;
 #endif // TARGET_UNIX
 
         m_OSThreadId = 0;

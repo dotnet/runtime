@@ -1704,15 +1704,6 @@ public:
     );
 #endif // FEATURE_MULTITHREADING
 
-#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
-    // Records the pthread of the current OS thread, which must be the one this Thread runs on.
-    void SetPThread();
-    // Forgets the pthread once the OS thread is done with this Thread.
-    void ClearPThread();
-    // Gets the pthread recorded by SetPThread. The thread must have one.
-    pthread_t GetPThread();
-#endif // TARGET_UNIX && !DACCESS_COMPILE
-
     BOOL GetThreadContext(
         LPCONTEXT lpContext   // context structure
     )
@@ -3848,9 +3839,9 @@ private:
     bool m_hasPendingActivation;
 
 #if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
-    // The pthread of the OS thread, valid while m_hasPThread is set.
-    pthread_t m_pthread;
-    Volatile<bool> m_hasPThread;
+    // The pthread of the OS thread, or null before it starts and after it detaches. Like the thread
+    // handle, readers hold m_dwThreadHandleBeingUsed so that DetachThread waits for them.
+    Volatile<pthread_t> m_pthread;
 #endif // TARGET_UNIX && !DACCESS_COMPILE
 
     friend struct ::cdac_data<Thread>;

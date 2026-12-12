@@ -1353,11 +1353,7 @@ Thread::UserAbort(EEPolicy::ThreadAbortTypes abortType, DWORD timeout)
 #ifdef FEATURE_THREAD_ACTIVATION
         if (UseActivationInjection())
         {
-            // A thread that hasn't started has nothing to interrupt; it aborts when it starts.
-            if (!IsUnstarted())
-            {
-                InjectActivation(ActivationReason::ThreadAbort);
-            }
+            InjectActivation(ActivationReason::ThreadAbort);
         }
         else
 #endif // FEATURE_THREAD_ACTIVATION
@@ -5960,20 +5956,27 @@ bool Thread::InjectActivation(ActivationReason reason)
     static ConfigDWORD injectionEnabled;
     if (injectionEnabled.val(CLRConfig::INTERNAL_ThreadSuspendInjection) != 0)
     {
-        m_hasPendingActivation = true;
-        ActivationSignalResult result = SendActivationSignal(GetPThread());
-        if (result == ActivationSignalResult::Failed)
-        {
-            EEPOLICY_HANDLE_FATAL_ERROR(COR_E_EXECUTIONENGINE);
-        }
+        // Keeps DetachThread from finishing while the pthread is in use.
+        CounterHolder handleHolder(&m_dwThreadHandleBeingUsed);
 
-        if (result != ActivationSignalResult::Sent)
+        pthread_t thread = m_pthread;
+        if ((void*)thread != NULL)
         {
-            m_hasPendingActivation = false;
-            return false;
-        }
+            m_hasPendingActivation = true;
+            ActivationSignalResult result = SendActivationSignal(thread);
+            if (result == ActivationSignalResult::Failed)
+            {
+                EEPOLICY_HANDLE_FATAL_ERROR(COR_E_EXECUTIONENGINE);
+            }
 
-        return true;
+            if (result != ActivationSignalResult::Sent)
+            {
+                m_hasPendingActivation = false;
+                return false;
+            }
+
+            return true;
+        }
     }
 
     return false;
