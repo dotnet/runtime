@@ -145,6 +145,11 @@ void Compiler::unwindBegProlog()
 #endif // UNIX_AMD64_ABI
     {
         unwindBegPrologWindows();
+
+        if (unwindV3Enabled())
+        {
+            unwindBegPrologV3();
+        }
     }
 }
 
@@ -185,24 +190,129 @@ void Compiler::unwindEndProlog()
 
 //------------------------------------------------------------------------
 // Compiler::unwindBegEpilog: Called at the beginning of main function or funclet
-// epilog generation.
+// epilog generation, before any epilog instruction is emitted.
 //
 void Compiler::unwindBegEpilog()
 {
     assert(GetEmitter()->emitGeneratingEpilogOrFuncletEpilog());
     assert(!compGeneratingUnwindEpilog);
     compGeneratingUnwindEpilog = true;
+
+    if (unwindV3Enabled())
+    {
+        unwindBegEpilogV3();
+    }
 }
 
 //------------------------------------------------------------------------
 // Compiler::unwindEndEpilog: Called at the end of main function or funclet
-// epilog generation.
+// epilog generation, after the instruction that ends the epilog (a ret or
+// a jmp) is emitted.
 //
 void Compiler::unwindEndEpilog()
 {
     assert(GetEmitter()->emitGeneratingEpilogOrFuncletEpilog());
     assert(compGeneratingUnwindEpilog);
+
+    if (unwindV3Enabled())
+    {
+        unwindEndEpilogV3();
+    }
+
     compGeneratingUnwindEpilog = false;
+}
+
+//------------------------------------------------------------------------
+// Epilog instructions.
+//
+// V1 does not describe AMD64 epilogs, and neither does CFI, so these record only Unwind
+// Information V3. Like the prolog functions above, each is called after the instruction it
+// describes is emitted.
+//
+
+//------------------------------------------------------------------------
+// Compiler::unwindPop: Record a pop of a register.
+//
+// Arguments:
+//    reg - The register being popped.
+//
+void Compiler::unwindPop(regNumber reg)
+{
+    assert(GetEmitter()->emitGeneratingEpilogOrFuncletEpilog());
+
+    if (unwindV3Enabled())
+    {
+        unwindPopV3(reg);
+    }
+}
+
+//------------------------------------------------------------------------
+// Compiler::unwindPop2: Record a pop of 2 registers simultaneously (POP2).
+//
+// Arguments:
+//    reg1 - The first register being popped, from [rsp].
+//    reg2 - The second register being popped, from [rsp + 8].
+//
+void Compiler::unwindPop2(regNumber reg1, regNumber reg2)
+{
+    assert(GetEmitter()->emitGeneratingEpilogOrFuncletEpilog());
+
+    if (unwindV3Enabled())
+    {
+        unwindPop2V3(reg1, reg2);
+    }
+}
+
+//------------------------------------------------------------------------
+// Compiler::unwindDeallocStack: Record a stack frame deallocation (add sp, X).
+//
+// Arguments:
+//    size - The size of the deallocation (the amount added to the stack pointer).
+//
+void Compiler::unwindDeallocStack(unsigned size)
+{
+    assert(GetEmitter()->emitGeneratingEpilogOrFuncletEpilog());
+
+    if (unwindV3Enabled())
+    {
+        unwindDeallocStackV3(size);
+    }
+}
+
+//------------------------------------------------------------------------
+// Compiler::unwindSetSPFromFrameReg: Record the restore of the stack pointer from the frame
+// register, which also deallocates the local frame.
+//
+// Arguments:
+//    reg       - The frame register.
+//    offset    - The offset passed to unwindSetFrameReg in the prolog.
+//    frameSize - The local frame size passed to unwindAllocStack in the prolog, or 0.
+//
+void Compiler::unwindSetSPFromFrameReg(regNumber reg, unsigned offset, unsigned frameSize)
+{
+    assert(GetEmitter()->emitGeneratingEpilogOrFuncletEpilog());
+
+    if (unwindV3Enabled())
+    {
+        unwindSetSPFromFrameRegV3(reg, offset, frameSize);
+    }
+}
+
+//------------------------------------------------------------------------
+// Compiler::unwindRestoreReg: Record the reload of a register saved by unwindSaveReg.
+//
+// Arguments:
+//    reg    - The register being reloaded.
+//    offset - The offset passed to unwindSaveReg in the prolog.
+//
+void Compiler::unwindRestoreReg(regNumber reg, unsigned offset)
+{
+    assert(GetEmitter()->emitGeneratingEpilogOrFuncletEpilog());
+
+    if (unwindV3Enabled())
+    {
+        unwindRestoreRegV3(reg, offset);
+    }
 }
 
 //------------------------------------------------------------------------
@@ -222,6 +332,11 @@ void Compiler::unwindPush(regNumber reg)
 #endif // UNIX_AMD64_ABI
     {
         unwindPushWindows(reg);
+
+        if (unwindV3Enabled())
+        {
+            unwindPushV3(reg);
+        }
     }
 }
 
@@ -243,6 +358,11 @@ void Compiler::unwindPush2(regNumber reg1, regNumber reg2)
 #endif // UNIX_AMD64_ABI
     {
         unwindPush2Windows(reg1, reg2);
+
+        if (unwindV3Enabled())
+        {
+            unwindPush2V3(reg1, reg2);
+        }
     }
 }
 
@@ -315,6 +435,11 @@ void Compiler::unwindAllocStack(unsigned size)
 #endif // UNIX_AMD64_ABI
     {
         unwindAllocStackWindows(size);
+
+        if (unwindV3Enabled())
+        {
+            unwindAllocStackV3(size);
+        }
     }
 }
 
@@ -376,6 +501,11 @@ void Compiler::unwindSetFrameReg(regNumber reg, unsigned offset)
 #endif // UNIX_AMD64_ABI
     {
         unwindSetFrameRegWindows(reg, offset);
+
+        if (unwindV3Enabled())
+        {
+            unwindSetFrameRegV3(reg, offset);
+        }
     }
 }
 
@@ -442,6 +572,11 @@ void Compiler::unwindSaveReg(regNumber reg, unsigned offset)
 #endif // UNIX_AMD64_ABI
     {
         unwindSaveRegWindows(reg, offset);
+
+        if (unwindV3Enabled())
+        {
+            unwindSaveRegV3(reg, offset);
+        }
     }
 }
 
@@ -508,11 +643,12 @@ void Compiler::unwindSaveRegWindows(regNumber reg, unsigned offset)
 // Unwind Information V3 prolog encoding.
 //
 // These mirror the unwind*Windows functions above, encoding the same prolog operations as V3
-// winding operation descriptors (WODs, see win64unwind.h). Two differences matter to callers:
+// winding operation descriptors (WODs, see win64unwind.h). The unwind* functions above call them
+// after the V1 ones, when unwindV3Enabled returns true. Two differences from V1:
 //
 //   * A V3 IP offset is the offset of the instruction that performs the operation, where V1's
-//     CodeOffset is the offset of the instruction after it. So these must be called immediately
-//     before the instruction is emitted, where the V1 functions are called after.
+//     CodeOffset is the offset of the instruction after it. Like the V1 functions, these are
+//     called after the instruction is emitted, so unwindGetLastInsOffsetV3 finds where it starts.
 //   * V3 can describe PUSH2 and the APX registers R16-R31, which V1 cannot.
 //
 // Limits. A prolog holds at most UNWIND_INFO_V3_MAX_OPS (31) WODs. The JIT emits at most 22: 10
@@ -539,6 +675,59 @@ void Compiler::unwindSaveRegWindows(regNumber reg, unsigned offset)
 // not be needed either.
 //
 
+//------------------------------------------------------------------------
+// unwindV3Enabled: Whether to record Unwind Information V3 alongside V1.
+//
+// Return Value:
+//    True if JitUnwindV3 is set, in a DEBUG (Checked) JIT targeting Windows. Always false in a
+//    release JIT, where the knob does not exist.
+//
+// Notes:
+//    The V3 information is recorded but not yet reserved or emitted, so this changes neither the
+//    generated code nor its V1 unwind information.
+//
+//    TODO-Unwind-V3: Linux. Except for NativeAOT, which uses CFI, the JIT emits the same
+//    Windows-format unwind information on Linux, where the runtime's own unwinder reads it rather
+//    than the OS. The Linux JIT will eventually need to emit Unwind V3 too, for the same reason as
+//    on Windows (PUSH2/POP2 and R16-R31), once that unwinder understands it.
+//
+bool Compiler::unwindV3Enabled()
+{
+#ifdef DEBUG
+    return TargetOS::IsWindows && (JitConfig.JitUnwindV3() != 0);
+#else
+    return false;
+#endif
+}
+
+//------------------------------------------------------------------------
+// unwindGetLastInsOffsetV3: Get the prolog IP offset of the instruction just emitted, the
+// instruction that performs the operation being encoded.
+//
+// Arguments:
+//    func - the function or funclet whose prolog is being generated
+//
+// Return Value:
+//    The offset of the start of the last instruction from the start of the prolog.
+//
+UNATIVE_OFFSET Compiler::unwindGetLastInsOffsetV3(FuncInfoDsc* func)
+{
+    assert(GetEmitter()->emitGeneratingPrologOrFuncletProlog());
+
+    if (unwindGetCurrentOffset(func) == 0)
+    {
+        // No instruction of this prolog has been emitted yet. Only an OSR prolog records
+        // operations here, those of the Tier0 frame, which no instruction of this prolog
+        // performs; see the OSR TODO under "Unwind Information V3 epilog encoding".
+        assert(opts.IsOSR());
+        return 0;
+    }
+
+    emitLocation* loc = func->startLoc;
+    insGroup*     ig  = (loc != nullptr) ? loc->GetIG() : nullptr;
+    return GetEmitter()->emitGetLastInsCodeOffsetFrom(ig);
+}
+
 void Compiler::unwindBegPrologV3()
 {
     assert(GetEmitter()->emitGeneratingPrologOrFuncletProlog());
@@ -561,13 +750,18 @@ void Compiler::unwindBegPrologV3()
     uwi->header.PayloadWords    = 0;
     uwi->header.NumberOfOps     = 0;
     uwi->header.NumberOfEpilogs = 0;
+    uwi->epilogs                = nullptr;
+    uwi->lastEpilog             = nullptr;
+    uwi->numEpilogs             = 0;
 }
 
 //------------------------------------------------------------------------
-// unwindAllocWodV3: Allocate the next prolog WOD, and record its IP offset.
+// unwindAllocWodV3: Allocate the next prolog WOD, and record its IP offset. In an epilog, this
+// allocates the next epilog WOD instead (see unwindAllocEpilogWodV3), so the encoders below serve
+// both.
 //
 // Arguments:
-//    func - the function or funclet whose prolog is being encoded
+//    func - the function or funclet whose prolog or epilog is being encoded
 //    size - the encoded size of the WOD, in bytes
 //
 // Return Value:
@@ -575,6 +769,11 @@ void Compiler::unwindBegPrologV3()
 //
 BYTE* Compiler::unwindAllocWodV3(FuncInfoDsc* func, unsigned size)
 {
+    if (GetEmitter()->emitGeneratingEpilogOrFuncletEpilog())
+    {
+        return unwindAllocEpilogWodV3(func, size);
+    }
+
     assert(GetEmitter()->emitGeneratingPrologOrFuncletProlog());
     assert(func->unwindV3 != nullptr); // Can't call this before unwindBegPrologV3
 
@@ -595,7 +794,7 @@ BYTE* Compiler::unwindAllocWodV3(FuncInfoDsc* func, unsigned size)
     // fires first; this one only guards the buffer.
     noway_assert(uwi->wodSlot >= size);
 
-    unsigned int cbProlog = unwindGetCurrentOffset(func);
+    unsigned int cbProlog = unwindGetLastInsOffsetV3(func);
 
     // If this fires, a prolog IP offset is beyond 255 bytes, so the prolog would need
     // UNW_FLAG_LARGE (16-bit offsets and SizeOfProlog).
@@ -774,6 +973,284 @@ void Compiler::unwindSaveRegV3(regNumber reg, unsigned offset)
             }
         }
     }
+}
+
+//------------------------------------------------------------------------
+// Unwind Information V3 epilog encoding.
+//
+// V1 does not describe AMD64 epilogs at all: its unwinder recognizes an epilog by disassembling
+// it, which it cannot do for POP2. V3 describes each epilog with its own WODs, IP offsets and
+// final instruction, so these have no V1 counterpart.
+//
+// An epilog operation is described by the WOD of the prolog operation it undoes: a pop by
+// WOD_PUSH, a stack deallocation by the matching allocation, and so on. So these reuse the prolog
+// encoders above, which unwindAllocWodV3 points at the current epilog. As in the prolog, each is
+// called after the instruction it describes is emitted, and records where that instruction
+// starts. The WODs are in forward execution order, the first being the epilog instruction
+// closest to the function body.
+//
+// An epilog is generated after the prolog of its function or funclet: the main function's in
+// genFnProlog, a funclet's ahead of its epilogs in the placeholder list. So unwindBegPrologV3
+// has always run first.
+//
+// TODO-Unwind-V3: Without XMM callee-saves, an epilog's WODs repeat the prolog's in the same order
+// (both start at the operation closest to the body), and identical epilogs repeat each other. So
+// when the unwind information is emitted, an epilog's EPILOG_INFO_EX_V3.FirstOp can point at the
+// prolog's or an earlier epilog's WODs, or the descriptor can set NumberOfOps to 0 and inherit
+// those of the previous one. Without this deduplication every epilog appends its own WODs, which
+// counts against UNWIND_INFO_V3_MAX_PAYLOAD_BYTES. Each epilog keeps its own WODs here because
+// not every epilog mirrors its prolog: see the OSR TODO below, and unwindSetSPFromFrameRegV3.
+//
+// TODO-Unwind-V3: An OSR epilog does not mirror the OSR prolog. Its single "add rsp" undoes the
+// OSR frame allocation, the fake call slot, the frame chain link and part of the Tier0 frame, which
+// the prolog describes with separate allocations; and it pops the callee-saves the OSR prolog saved
+// with movs (WOD_SAVE_NONVOL), along with those the Tier0 prolog pushed. The OSR prolog also
+// records the Tier0 operations at IP offset 0, which in V3 is the offset of the instruction that
+// performs an operation rather than the end of it. Codegen calls the V3 encoders in OSR prologs and
+// epilogs as for any other, but the resulting description has not been worked out or verified.
+//
+// TODO-Unwind-V3: With hot/cold splitting the cold section has its own unwind information, so
+// the epilogs recorded here must be divided between the hot and cold sections, by the section
+// their startLoc falls in, when the unwind information is emitted.
+//
+
+//------------------------------------------------------------------------
+// unwindBegEpilogV3: Start recording an epilog. Called before any of its instructions is
+// emitted, so the current location is the start of the epilog.
+//
+void Compiler::unwindBegEpilogV3()
+{
+    assert(GetEmitter()->emitGeneratingEpilogOrFuncletEpilog());
+
+    FuncInfoDsc* func = funCurrentFunc();
+    assert(func->unwindV3 != nullptr); // Can't call this before unwindBegPrologV3
+
+    UnwindInfoV3* uwi = func->unwindV3;
+
+    // The previous epilog must have been ended.
+    assert((uwi->lastEpilog == nullptr) || (uwi->lastEpilog->lastInsLoc != nullptr));
+
+    // Can't call this after unwindReserve. The epilogs are counted in numEpilogs; as with
+    // NumberOfOps (see unwindAllocWodV3), the header field is only filled in from it when the
+    // unwind information is reserved.
+    // TODO-Unwind-V3: The V3 reserve path, which will set NumberOfEpilogs, does not exist yet.
+    assert(uwi->header.NumberOfEpilogs == 0);
+
+    // If this fires, the function or funclet has more than UNWIND_INFO_V3_MAX_EPILOGS (7) epilogs,
+    // the most that NumberOfEpilogs can hold. Returns are merged, but every fast tail call has an
+    // epilog of its own, so this can be reached, and with JitUnwindV3 enabled it is: for example by
+    // System.MemoryExtensions.Equals(ReadOnlySpan<char>, ReadOnlySpan<char>, StringComparison).
+    // TODO-Unwind-V3: Describe the excess epilogs in sub-fragments with chained unwind information.
+    noway_assert(uwi->numEpilogs < UNWIND_INFO_V3_MAX_EPILOGS);
+    uwi->numEpilogs++;
+
+    UnwindEpilogV3* epi = new (this, CMK_UnwindInfo) UnwindEpilogV3;
+    epi->next           = nullptr;
+    epi->startLoc       = new (this, CMK_UnwindInfo) emitLocation(GetEmitter());
+    epi->lastInsLoc     = nullptr;
+    epi->wodSize        = 0;
+    epi->numOps         = 0;
+
+    if (uwi->lastEpilog == nullptr)
+    {
+        uwi->epilogs = epi;
+    }
+    else
+    {
+        uwi->lastEpilog->next = epi;
+    }
+
+    uwi->lastEpilog = epi;
+}
+
+//------------------------------------------------------------------------
+// unwindAllocEpilogWodV3: Allocate the next WOD of the current epilog, and record the location
+// of its instruction.
+//
+// Arguments:
+//    func - the function or funclet whose epilog is being encoded
+//    size - the encoded size of the WOD, in bytes
+//
+// Return Value:
+//    Where to write the WOD.
+//
+BYTE* Compiler::unwindAllocEpilogWodV3(FuncInfoDsc* func, unsigned size)
+{
+    assert(GetEmitter()->emitGeneratingEpilogOrFuncletEpilog());
+    assert(func->unwindV3 != nullptr); // Can't call this before unwindBegPrologV3
+
+    UnwindEpilogV3* epi = func->unwindV3->lastEpilog;
+
+    // Can't call this before unwindBegEpilogV3, or after unwindEndEpilogV3.
+    assert((epi != nullptr) && (epi->lastInsLoc == nullptr));
+
+    // The epilog undoes the prolog's operations, so it stays within the same limits; see "Limits"
+    // above.
+    //
+    // If this fires, the epilog has more than UNWIND_INFO_V3_MAX_OPS (31) WODs, the most that
+    // EPILOG_INFO_V3.NumberOfOps can hold.
+    noway_assert(epi->numOps < UNWIND_INFO_V3_MAX_OPS);
+
+    // If this fires, the WOD buffer is full. It holds 31 of the largest WOD, so the check above
+    // fires first; this one only guards the buffer.
+    noway_assert(epi->wodSize + size <= sizeof(epi->wods));
+
+    // TODO-Unwind-V3: Epilog IP offsets are only known once the code is emitted. Without
+    // EPILOG_INFO_LARGE they must fit in 8 bits; noway_assert that where they are computed.
+    epi->ipOffsetLocs[epi->numOps++] = unwindGetLastInsLocationV3(epi);
+
+    BYTE* wod = &epi->wods[epi->wodSize];
+    epi->wodSize += size;
+    return wod;
+}
+
+void Compiler::unwindPopV3(regNumber reg)
+{
+    // A pop is described by the same WOD as the push it undoes, and the pop of a volatile register
+    // by a small stack allocation.
+    unwindPushV3(reg);
+}
+
+void Compiler::unwindPop2V3(regNumber reg1, regNumber reg2)
+{
+    assert(genIsValidIntReg(reg1) && genIsValidIntReg(reg2));
+
+    if (((RBM_CALLEE_SAVED & genRegMask(reg1)) == RBM_NONE) || ((RBM_CALLEE_SAVED & genRegMask(reg2)) == RBM_NONE))
+    {
+        // As in unwindPush2V3, describe the POP2 as its two pops, in pop order. Both WODs get
+        // this instruction's IP offset.
+        unwindPopV3(reg1);
+        unwindPopV3(reg2);
+        return;
+    }
+
+    // POP2 pops reg1 first, from [rsp], and then reg2, from [rsp + 8]. So "pop2 reg1, reg2" undoes
+    // "push2 reg2, reg1", and is described by that instruction's WOD.
+    unwindPush2V3(reg2, reg1);
+}
+
+void Compiler::unwindDeallocStackV3(unsigned size)
+{
+    // Described by the same WOD as the allocation it undoes.
+    unwindAllocStackV3(size);
+}
+
+//------------------------------------------------------------------------
+// unwindSetSPFromFrameRegV3: Encode the epilog instruction that restores the stack pointer from
+// the frame register, "lea rsp, [reg - disp]".
+//
+// The prolog allocates the local frame before it establishes the frame register, and this one
+// instruction undoes both: it leaves the stack pointer at the pushed callee-saves, where the
+// prolog's allocation started, not where the frame register was established. So it is described
+// by two WODs, both with its IP offset: the WOD_SET_FPREG it undoes, and then the allocation.
+// Unwinding WOD_SET_FPREG alone recovers the stack pointer only as it was after the allocation, so
+// an unwind from this instruction would then pop the callee-saves from inside the local frame.
+//
+// The prolog saves the XMM callee-saves between the allocation and the frame register, but the
+// epilog restores them before this instruction. So with XMM callee-saves, the WODs of such an
+// epilog are not in the same order as the prolog's.
+//
+// Arguments:
+//    reg       - the frame register
+//    offset    - the offset of the frame register from the stack pointer, as the prolog passed it
+//                to unwindSetFrameRegV3. This is the WOD_SET_FPREG offset, not the lea displacement.
+//    frameSize - the size of the local frame the prolog allocated before establishing the frame
+//                register, as it passed it to unwindAllocStackV3; 0 if it allocated none.
+//
+void Compiler::unwindSetSPFromFrameRegV3(regNumber reg, unsigned offset, unsigned frameSize)
+{
+    // Described by the same WODs as the frame register establishment and the allocation it undoes,
+    // in the order the prolog unwinds them.
+    unwindSetFrameRegV3(reg, offset);
+
+    if (frameSize != 0)
+    {
+        unwindDeallocStackV3(frameSize);
+    }
+}
+
+//------------------------------------------------------------------------
+// unwindRestoreRegV3: Encode an epilog instruction that reloads a register the prolog saved to
+// the stack. On Windows that is XMM6-XMM15; integer callee-saves are pushed and popped.
+//
+// Arguments:
+//    reg    - the register being reloaded
+//    offset - the offset of its slot, as the prolog passed it to unwindSaveRegV3
+//
+void Compiler::unwindRestoreRegV3(regNumber reg, unsigned offset)
+{
+    // Described by the same WOD as the save it undoes.
+    unwindSaveRegV3(reg, offset);
+}
+
+//------------------------------------------------------------------------
+// unwindEndEpilogV3: Record the instruction that ends the current epilog, and so its
+// IpOffsetOfLastInstruction. Called at the end of epilog generation, after that instruction,
+// the ret or the jmp of a tail call, is emitted. That is not the start of the exit sequence the
+// emitter marks with emitStartExitSeq: a jmp through a register follows the mov that loads it.
+//
+void Compiler::unwindEndEpilogV3()
+{
+    assert(GetEmitter()->emitGeneratingEpilogOrFuncletEpilog());
+
+    FuncInfoDsc* func = funCurrentFunc();
+    assert(func->unwindV3 != nullptr); // Can't call this before unwindBegPrologV3
+
+    UnwindEpilogV3* epi = func->unwindV3->lastEpilog;
+
+    // Can't call this before unwindBegEpilogV3, or twice for one epilog.
+    assert((epi != nullptr) && (epi->lastInsLoc == nullptr));
+
+    // TODO-Unwind-V3: Like the IP offsets, IpOffsetOfLastInstruction must fit in 8 bits without
+    // EPILOG_INFO_LARGE; noway_assert that where it is computed.
+    epi->lastInsLoc = unwindGetLastInsLocationV3(epi);
+}
+
+//------------------------------------------------------------------------
+// unwindGetLastInsLocationV3: Get the location of the instruction just emitted in an epilog.
+//
+// Arguments:
+//    epi - the epilog being generated
+//
+// Return Value:
+//    The location of the start of the last instruction emitted.
+//
+emitLocation* Compiler::unwindGetLastInsLocationV3(UnwindEpilogV3* epi)
+{
+    // An instruction of this epilog must have been emitted. Before that, the emitter's last
+    // instruction is in code generated earlier.
+    assert(!epi->startLoc->IsCurrentLocation(GetEmitter()));
+
+    emitLocation* loc = new (this, CMK_UnwindInfo) emitLocation();
+    GetEmitter()->emitGetLastInsLocation(loc);
+    return loc;
+}
+
+//------------------------------------------------------------------------
+// unwindGetEpilogOffsetV3: Get the offset of an epilog instruction from the start of its epilog,
+// as V3 encodes the epilog IP offsets and IpOffsetOfLastInstruction.
+//
+// Arguments:
+//    epi - the epilog
+//    loc - the location of one of its instructions: an entry of ipOffsetLocs, or lastInsLoc
+//
+// Return Value:
+//    The offset of the instruction from the start of the epilog.
+//
+// Notes:
+//    Only valid once the code has been emitted, when the emitter locations are final. Without
+//    EPILOG_INFO_LARGE the result must fit in 8 bits; the code that encodes it checks that (see
+//    the TODOs in unwindAllocEpilogWodV3 and unwindEndEpilogV3).
+//
+UNATIVE_OFFSET Compiler::unwindGetEpilogOffsetV3(UnwindEpilogV3* epi, emitLocation* loc)
+{
+    assert((epi != nullptr) && (loc != nullptr));
+
+    UNATIVE_OFFSET epilogStart = epi->startLoc->CodeOffset(GetEmitter());
+    UNATIVE_OFFSET insOffset   = loc->CodeOffset(GetEmitter());
+    assert(insOffset >= epilogStart);
+
+    return insOffset - epilogStart;
 }
 
 #ifdef UNIX_AMD64_ABI
@@ -955,6 +1432,307 @@ void DumpUnwindInfo(bool                     isHotCode,
                 break;
         }
     }
+}
+
+//------------------------------------------------------------------------
+// DumpWodV3: Dump one Unwind Information V3 winding operation descriptor (WOD), on one line:
+// its bytes, its name and opcode, and its decoded operands.
+//
+// Arguments:
+//    pWod - the WOD, which need not be aligned.
+//
+// Return Value:
+//    The size of the WOD in bytes, or 0 if its opcode is not recognized. WODs are variable
+//    length, so a caller dumping a sequence of them cannot continue past an unrecognized one.
+//
+// Notes:
+//    The opcode is decoded in the order of the specification's opcode dispatch table: the 3-bit
+//    opcodes, then the 4-bit ones, the 6-bit one and finally the 8-bit ones.
+//
+static unsigned DumpWodV3(const BYTE* pWod)
+{
+    const BYTE b0 = pWod[0];
+    unsigned   opCode;
+
+    if ((b0 & 0x07) >= WOD_OP_PUSH)
+    {
+        opCode = b0 & 0x07;
+    }
+    else if (((b0 & 0x0F) >= WOD_OP_ALLOC_SMALL) && ((b0 & 0x0F) <= WOD_OP_SAVE_XMM128))
+    {
+        opCode = b0 & 0x0F;
+    }
+    else if ((b0 & 0x3F) == WOD_OP_PUSH2)
+    {
+        opCode = WOD_OP_PUSH2;
+    }
+    else if (b0 <= WOD_OP_PUSH_CANONICAL_FRAME)
+    {
+        opCode = b0;
+    }
+    else
+    {
+        printf("%-15s Unrecognized WOD: 0x%02X\n", "", b0);
+        return 0;
+    }
+
+    const char* name;
+    unsigned    size;
+
+    switch (opCode)
+    {
+        case WOD_OP_SET_FPREG:
+            name = "WOD_SET_FPREG";
+            size = sizeof(WOD_SET_FPREG);
+            break;
+        case WOD_OP_ALLOC_HUGE:
+            name = "WOD_ALLOC_HUGE";
+            size = sizeof(WOD_ALLOC_HUGE);
+            break;
+        case WOD_OP_ALLOC_LARGE:
+            name = "WOD_ALLOC_LARGE";
+            size = sizeof(WOD_ALLOC_LARGE);
+            break;
+        case WOD_OP_PUSH_CANONICAL_FRAME:
+            name = "WOD_PUSH_CANONICAL_FRAME";
+            size = sizeof(WOD_PUSH_CANONICAL_FRAME);
+            break;
+        case WOD_OP_PUSH:
+            name = "WOD_PUSH";
+            size = sizeof(WOD_PUSH);
+            break;
+        case WOD_OP_SAVE_NONVOL_FAR:
+            name = "WOD_SAVE_NONVOL_FAR";
+            size = sizeof(WOD_SAVE_NONVOL_FAR);
+            break;
+        case WOD_OP_SAVE_NONVOL:
+            name = "WOD_SAVE_NONVOL";
+            size = sizeof(WOD_SAVE_NONVOL);
+            break;
+        case WOD_OP_PUSH_CONSECUTIVE_2:
+            name = "WOD_PUSH_CONSECUTIVE_2";
+            size = sizeof(WOD_PUSH_CONSECUTIVE_2);
+            break;
+        case WOD_OP_ALLOC_SMALL:
+            name = "WOD_ALLOC_SMALL";
+            size = sizeof(WOD_ALLOC_SMALL);
+            break;
+        case WOD_OP_SAVE_XMM128_FAR:
+            name = "WOD_SAVE_XMM128_FAR";
+            size = sizeof(WOD_SAVE_XMM128_FAR);
+            break;
+        case WOD_OP_SAVE_XMM128:
+            name = "WOD_SAVE_XMM128";
+            size = sizeof(WOD_SAVE_XMM128);
+            break;
+        case WOD_OP_PUSH2:
+            name = "WOD_PUSH2";
+            size = sizeof(WOD_PUSH2);
+            break;
+        default:
+            unreached();
+    }
+
+    // The bytes, padded to the largest WOD (5 bytes).
+    for (unsigned i = 0; i < sizeof(WOD_ALLOC_HUGE); i++)
+    {
+        if (i < size)
+        {
+            printf("%02X ", pWod[i]);
+        }
+        else
+        {
+            printf("   ");
+        }
+    }
+
+    printf("%-24s (%2u)  ", name, opCode);
+
+    switch (opCode)
+    {
+        case WOD_OP_SET_FPREG:
+        {
+            const WOD_SET_FPREG* wod = (const WOD_SET_FPREG*)pWod;
+            printf("Register: %s (%u)  Offset: %u * 16 = 0x%X\n", getRegName((unsigned)wod->Register), wod->Register,
+                   wod->Offset, wod->Offset * 16);
+            break;
+        }
+        case WOD_OP_ALLOC_HUGE:
+        {
+            const WOD_ALLOC_HUGE* wod = (const WOD_ALLOC_HUGE*)pWod;
+            printf("Size: 0x%X\n", wod->Size);
+            break;
+        }
+        case WOD_OP_ALLOC_LARGE:
+        {
+            const WOD_ALLOC_LARGE* wod = (const WOD_ALLOC_LARGE*)pWod;
+            printf("Size: %u * 8 = 0x%X\n", wod->Size, wod->Size * 8);
+            break;
+        }
+        case WOD_OP_PUSH_CANONICAL_FRAME:
+        {
+            const WOD_PUSH_CANONICAL_FRAME* wod = (const WOD_PUSH_CANONICAL_FRAME*)pWod;
+            printf("Type: %u\n", wod->Type);
+            break;
+        }
+        case WOD_OP_PUSH:
+        {
+            const WOD_PUSH* wod = (const WOD_PUSH*)pWod;
+            printf("Register: %s (%u)\n", getRegName((unsigned)wod->Register), wod->Register);
+            break;
+        }
+        case WOD_OP_SAVE_NONVOL_FAR:
+        {
+            const WOD_SAVE_NONVOL_FAR* wod = (const WOD_SAVE_NONVOL_FAR*)pWod;
+            printf("Register: %s (%u)  Displacement: 0x%X\n", getRegName((unsigned)wod->Register), wod->Register,
+                   wod->Displacement);
+            break;
+        }
+        case WOD_OP_SAVE_NONVOL:
+        {
+            const WOD_SAVE_NONVOL* wod = (const WOD_SAVE_NONVOL*)pWod;
+            printf("Register: %s (%u)  Displacement: %u * 8 = 0x%X\n", getRegName((unsigned)wod->Register),
+                   wod->Register, wod->Displacement, wod->Displacement * 8);
+            break;
+        }
+        case WOD_OP_PUSH_CONSECUTIVE_2:
+        {
+            // Pushes Register and then Register + 1, so Register 31 is invalid.
+            const WOD_PUSH_CONSECUTIVE_2* wod = (const WOD_PUSH_CONSECUTIVE_2*)pWod;
+            if (wod->Register < 31)
+            {
+                printf("Registers: %s (%u), %s (%u)\n", getRegName((unsigned)wod->Register), wod->Register,
+                       getRegName((unsigned)wod->Register + 1), wod->Register + 1);
+            }
+            else
+            {
+                printf("Registers: invalid (%u)\n", wod->Register);
+            }
+            break;
+        }
+        case WOD_OP_ALLOC_SMALL:
+        {
+            const WOD_ALLOC_SMALL* wod = (const WOD_ALLOC_SMALL*)pWod;
+            printf("Size: %u * 8 + 8 = 0x%X\n", wod->Size, wod->Size * 8 + 8);
+            break;
+        }
+        case WOD_OP_SAVE_XMM128_FAR:
+        {
+            const WOD_SAVE_XMM128_FAR* wod = (const WOD_SAVE_XMM128_FAR*)pWod;
+            printf("Register: xmm%u  Displacement: 0x%X\n", wod->Register, wod->Displacement);
+            break;
+        }
+        case WOD_OP_SAVE_XMM128:
+        {
+            const WOD_SAVE_XMM128* wod = (const WOD_SAVE_XMM128*)pWod;
+            printf("Register: xmm%u  Displacement: %u * 16 = 0x%X\n", wod->Register, wod->Displacement,
+                   wod->Displacement * 16);
+            break;
+        }
+        case WOD_OP_PUSH2:
+        {
+            // PUSH2 pushes Register1 first, so it ends up at [rsp + 8] and Register2 at [rsp].
+            const WOD_PUSH2* wod = (const WOD_PUSH2*)pWod;
+            printf("Register1: %s (%u)  Register2: %s (%u)\n", getRegName((unsigned)wod->Register1), wod->Register1,
+                   getRegName((unsigned)wod->Register2), wod->Register2);
+            break;
+        }
+        default:
+            unreached();
+    }
+
+    return size;
+}
+
+//------------------------------------------------------------------------
+// Compiler::unwindDumpV3: Dump the Unwind Information V3 recorded for a function or funclet.
+//
+// Arguments:
+//    func        - the function or funclet
+//    startOffset - the offset of the start of its code
+//    endOffset   - the offset of the end of its code
+//
+// Notes:
+//    Called after the V1 unwind information is dumped, under JitUnwindDump and JitUnwindV3.
+//
+//    TODO-Unwind-V3: The V3 information is not encoded yet, so this dumps it as recorded during
+//    codegen, with the epilog IP offsets resolved from their emitter locations. Once it is
+//    encoded, DumpUnwindInfo should dispatch on the version and decode the encoded information,
+//    as it does for V1, and this should be replaced; DumpWodV3 and unwindGetEpilogOffsetV3 carry
+//    over.
+//
+void Compiler::unwindDumpV3(FuncInfoDsc* func, UNATIVE_OFFSET startOffset, UNATIVE_OFFSET endOffset)
+{
+    UnwindInfoV3* uwi = func->unwindV3;
+    assert(uwi != nullptr); // unwindBegPrologV3 runs for every prolog when JitUnwindV3 is enabled
+
+    printf("Unwind Info V3 (recorded, not encoded):\n");
+    printf("  >> Start offset   : 0x%06x (not in unwind data)\n", dspOffset(startOffset));
+    printf("  >>   End offset   : 0x%06x (not in unwind data)\n", dspOffset(endOffset));
+
+    // The prolog WODs and IP offsets fill their arrays from the end, in reverse execution order.
+    const unsigned numPrologOps = sizeof(uwi->ipOffsets) - uwi->ipOffsetSlot;
+    const BYTE*    pWod         = &uwi->wods[uwi->wodSlot];
+
+    printf("  Prolog WODs (%u, reverse execution order):\n", numPrologOps);
+    for (unsigned i = 0; i < numPrologOps; i++)
+    {
+        printf("    IpOffset: 0x%02X  ", uwi->ipOffsets[uwi->ipOffsetSlot + i]);
+        const unsigned size = DumpWodV3(pWod);
+        if (size == 0)
+        {
+            assert(!"Unrecognized prolog WOD");
+            return;
+        }
+        pWod += size;
+    }
+    assert(pWod == &uwi->wods[sizeof(uwi->wods)]);
+
+    printf("  Epilogs (%u):\n", uwi->numEpilogs);
+
+    unsigned index = 0;
+    for (UnwindEpilogV3* epi = uwi->epilogs; epi != nullptr; epi = epi->next, index++)
+    {
+        assert(epi->lastInsLoc != nullptr); // every epilog has been ended
+
+        const UNATIVE_OFFSET epilogStart = epi->startLoc->CodeOffset(GetEmitter());
+
+        // An epilog of a split main function can be in the cold section, outside the code this
+        // unwind information covers. (A funclet is not split: a cold funclet is dumped as its own
+        // section, with all its epilogs.)
+        // TODO-Unwind-V3: Such epilogs belong to the cold section's unwind information; divide
+        // them out when the unwind information is encoded. Mark them for now.
+        const bool isInSection = (epilogStart >= startOffset) && (epilogStart < endOffset);
+
+        printf("    ---- Epilog %u%s\n", index, isInSection ? "" : " (outside this section)");
+        if (isInSection)
+        {
+            printf("    Start offset              : 0x%04x (from main function begin: 0x%06x)\n",
+                   dspOffset(epilogStart - startOffset), dspOffset(epilogStart));
+        }
+        else
+        {
+            printf("    Start offset              : N/A (from main function begin: 0x%06x)\n", dspOffset(epilogStart));
+        }
+        printf("    IpOffsetOfLastInstruction : 0x%02X\n", unwindGetEpilogOffsetV3(epi, epi->lastInsLoc));
+        printf("    WODs (%u, forward execution order):\n", epi->numOps);
+
+        const BYTE* pEpiWod = epi->wods;
+        for (unsigned i = 0; i < epi->numOps; i++)
+        {
+            printf("      IpOffset: 0x%02X  ", unwindGetEpilogOffsetV3(epi, epi->ipOffsetLocs[i]));
+            const unsigned size = DumpWodV3(pEpiWod);
+            if (size == 0)
+            {
+                assert(!"Unrecognized epilog WOD");
+                return;
+            }
+            pEpiWod += size;
+        }
+        assert(pEpiWod == &epi->wods[epi->wodSize]);
+    }
+
+    assert(index == uwi->numEpilogs);
 }
 
 #endif // DEBUG
@@ -1190,6 +1968,13 @@ void Compiler::unwindEmitFuncHelper(FuncInfoDsc* func, void* pHotCode, void* pCo
 #endif // UNIX_AMD64_ABI
         {
             DumpUnwindInfo(isHotCode, startOffset, endOffset, (const UNWIND_INFO* const)pUnwindBlock);
+
+            // Dump V3 once per function or funclet, alongside the V1 information that has a body:
+            // the cold section of a split main function has none.
+            if (unwindV3Enabled() && (pUnwindBlock != nullptr))
+            {
+                unwindDumpV3(func, startOffset, endOffset);
+            }
         }
     }
 #endif // DEBUG

@@ -62,6 +62,22 @@ void Compiler::unwindSaveReg(regNumber reg, unsigned offset)
 {
 }
 
+void Compiler::unwindPop(regNumber reg)
+{
+}
+
+void Compiler::unwindDeallocStack(unsigned size)
+{
+}
+
+void Compiler::unwindSetSPFromFrameReg(regNumber reg, unsigned offset, unsigned frameSize)
+{
+}
+
+void Compiler::unwindRestoreReg(regNumber reg, unsigned offset)
+{
+}
+
 //------------------------------------------------------------------------
 // Compiler::unwindReserve: Ask the VM to reserve space for the unwind information
 // for the function and all its funclets. Called once, just before asking the VM
