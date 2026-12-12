@@ -122,6 +122,109 @@ namespace System.Collections.Immutable.Tests
         }
 
         [Fact]
+        public void IsProperSupersetOfWithDuplicateElements()
+        {
+            ImmutableHashSet<int> set = ImmutableHashSet.Create(1, 2);
+
+            Assert.True(set.IsProperSupersetOf(new[] { 1, 1 }));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithDuplicateElementsUsingCustomComparer()
+        {
+            ImmutableHashSet<string> set = ImmutableHashSet.Create(
+                StringComparer.OrdinalIgnoreCase, "a", "b");
+
+            Assert.True(set.IsProperSupersetOf(new[] { "a", "A" }));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithImmutableHashSet()
+        {
+            ImmutableHashSet<int> set = ImmutableHashSet.Create(1, 2, 3);
+            ImmutableHashSet<int> other = ImmutableHashSet.Create(1, 2);
+
+            Assert.True(set.IsProperSupersetOf(other));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithHashSet()
+        {
+            ImmutableHashSet<int> set = ImmutableHashSet.Create(1, 2, 3);
+            HashSet<int> other = new() { 1, 2 };
+
+            Assert.True(set.IsProperSupersetOf(other));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithDifferentComparers()
+        {
+            ImmutableHashSet<string> set = ImmutableHashSet.Create(
+                StringComparer.OrdinalIgnoreCase, "a", "b");
+
+            HashSet<string> other = new(StringComparer.Ordinal)
+            {
+                "a",
+                "A"
+            };
+
+            Assert.True(set.IsProperSupersetOf(other));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithEqualCount()
+        {
+            ImmutableHashSet<int> set = ImmutableHashSet.Create(1, 2);
+            HashSet<int> other = new() { 1, 2 };
+
+            Assert.False(set.IsProperSupersetOf(other));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithDifferentComparersAndLargerInputCount()
+        {
+            ImmutableHashSet<string> set = ImmutableHashSet.Create(
+                StringComparer.OrdinalIgnoreCase,
+                "a", "b", "c");
+
+            HashSet<string> other = new(StringComparer.Ordinal)
+            {
+                "A",
+                "a",
+                "B",
+                "b"
+            };
+
+            Assert.True(set.IsProperSupersetOf(other));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithDifferentComparersAndEqualDistinctCount()
+        {
+            ImmutableHashSet<string> set = ImmutableHashSet.Create(
+                StringComparer.OrdinalIgnoreCase,
+                "a", "b");
+
+            HashSet<string> other = new(StringComparer.Ordinal)
+            {
+                "A",
+                "a",
+                "B"
+            };
+
+            Assert.False(set.IsProperSupersetOf(other));
+        }
+
+        [Fact]
+        public void IsProperSupersetOfWithCollectionContainingMoreDuplicateElements()
+        {
+            ImmutableHashSet<int> set = ImmutableHashSet.Create(1, 2, 3);
+            int[] other = { 1, 1, 1, 1, 2 };
+
+            Assert.True(set.IsProperSupersetOf(other));
+        }
+
+        [Fact]
         public void ChangeUnorderedEqualityComparer()
         {
             ImmutableHashSet<string> ordinalSet = ImmutableHashSet<string>.Empty
