@@ -614,6 +614,31 @@ namespace System.Tests
             double d2Neg = (double)value2Neg;
             Assert.Equal(-expected2, d2Neg);
         }
+
+        public static IEnumerable<object[]> ExplicitConversionToHalf_TestData()
+        {
+            yield return new object[] { Int128.Zero, Half.Zero };
+            yield return new object[] { Int128.One, Half.One };
+            yield return new object[] { Int128.NegativeOne, Half.NegativeOne };
+            yield return new object[] { (Int128)2049, (Half)2048 };
+            yield return new object[] { (Int128)(-2049), (Half)(-2048) };
+            yield return new object[] { (Int128)(-2051), (Half)(-2052) };
+            yield return new object[] { (Int128)65519, Half.MaxValue };
+            yield return new object[] { (Int128)(-65519), Half.MinValue };
+            yield return new object[] { (Int128)65520, Half.PositiveInfinity };
+            yield return new object[] { (Int128)(-65520), Half.NegativeInfinity };
+            yield return new object[] { new Int128(1, 0), Half.PositiveInfinity };
+            yield return new object[] { -new Int128(1, 0), Half.NegativeInfinity };
+            yield return new object[] { Int128.MaxValue, Half.PositiveInfinity };
+            yield return new object[] { Int128.MinValue, Half.NegativeInfinity };
+        }
+
+        [Theory]
+        [MemberData(nameof(ExplicitConversionToHalf_TestData))]
+        public static void ExplicitConversionToHalf(Int128 value, Half expected)
+        {
+            Assert.Equal(expected, (Half)value);
+        }
     }
 }
 
