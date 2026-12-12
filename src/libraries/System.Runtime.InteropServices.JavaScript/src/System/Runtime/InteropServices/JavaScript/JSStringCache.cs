@@ -12,18 +12,24 @@ namespace System.Runtime.InteropServices.JavaScript
     // straight from the managed string through the GCHandle, so JS never depends on having seen an earlier call.
     // Keep in sync with marshalStringHandleToJs in marshal-to-js.ts.
     //
-    // The table is direct-mapped and keyed by object identity, not content: strings are immutable, so the same object
-    // always has the same content, and the identity hash costs the same for any length. Two equal strings in different
-    // objects take a slot each, and two strings whose identity hashes share the low bits evict each other.
+    // The table is keyed by object identity, not content: strings are immutable, so the same object always has the same
+    // content, and the identity hash costs the same for any length. Two equal strings in different objects take a slot
+    // each. It is set-associative: the hash picks a set of Ways adjacent slots, and a lookup checks all of them, so
+    // strings only evict each other when more than Ways of them pick the same set.
     internal sealed class JSStringCache
     {
         internal const int MaxLength = 64;
         private const int IdBits = 10;
         private const int Size = 1 << IdBits;
+        private const int WayBits = 2;
+        private const int Ways = 1 << WayBits;
 
         private readonly string?[] _values = new string?[Size];
         // strings seen once, which went by value: the next time the same object comes it gets a slot
+        // direct-mapped on all IdBits of the hash, independent of the sets
         private readonly string?[] _candidates = new string?[Size];
+        // per set, the way to replace next: round-robin, so a hit writes nothing
+        private readonly byte[] _nextVictim = new byte[Size >> WayBits];
         private readonly IntPtr[] _handles = new IntPtr[Size];
         // generation starts at 1, so a token is never 0, which is what JS has for a slot it never saw
         private readonly int[] _tokens = new int[Size];
@@ -48,31 +54,43 @@ namespace System.Runtime.InteropServices.JavaScript
         // time only its reference is kept in _candidates, so strings sent once never take a handle or evict a cached one.
         internal bool TryLookup(string value, out IntPtr handle, out int token)
         {
-            int id = RuntimeHelpers.GetHashCode(value) & (Size - 1);
-            if (!ReferenceEquals(_values[id], value))
+            int hash = RuntimeHelpers.GetHashCode(value) & (Size - 1);
+            int first = hash & ~(Ways - 1); // the set is the Ways slots that start here
+            for (int id = first; id < first + Ways; id++)
             {
-                if (!ReferenceEquals(_candidates[id], value))
+                if (ReferenceEquals(_values[id], value))
                 {
-                    _candidates[id] = value;
-                    handle = default;
-                    token = default;
-                    return false;
+                    handle = _handles[id];
+                    token = _tokens[id];
+                    return true;
                 }
-                _candidates[id] = null;
-                if (_values[id] != null)
-                {
-                    if (_evictedCount == _evicted.Length)
-                    {
-                        Array.Resize(ref _evicted, _evicted.Length * 2);
-                    }
-                    _evicted[_evictedCount++] = _handles[id];
-                }
-                _values[id] = value;
-                _handles[id] = GCHandle.ToIntPtr(GCHandle.Alloc(value, GCHandleType.Normal));
-                _tokens[id] = (((_tokens[id] >> IdBits) + 1) << IdBits) | id;
             }
-            handle = _handles[id];
-            token = _tokens[id];
+
+            if (!ReferenceEquals(_candidates[hash], value))
+            {
+                _candidates[hash] = value;
+                handle = default;
+                token = default;
+                return false;
+            }
+            _candidates[hash] = null;
+
+            int set = hash >> WayBits;
+            int victim = first + _nextVictim[set];
+            _nextVictim[set] = (byte)((_nextVictim[set] + 1) & (Ways - 1));
+            if (_values[victim] != null)
+            {
+                if (_evictedCount == _evicted.Length)
+                {
+                    Array.Resize(ref _evicted, _evicted.Length * 2);
+                }
+                _evicted[_evictedCount++] = _handles[victim];
+            }
+            _values[victim] = value;
+            _handles[victim] = GCHandle.ToIntPtr(GCHandle.Alloc(value, GCHandleType.Normal));
+            _tokens[victim] = (((_tokens[victim] >> IdBits) + 1) << IdBits) | victim;
+            handle = _handles[victim];
+            token = _tokens[victim];
             return true;
         }
 

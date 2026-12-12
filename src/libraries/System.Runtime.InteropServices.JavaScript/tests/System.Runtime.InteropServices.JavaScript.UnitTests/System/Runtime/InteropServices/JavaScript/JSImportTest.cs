@@ -1130,9 +1130,10 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
                 , "string");
         }
 
-        // Short strings to JS go through JSStringCache, 1024 slots picked by the string's identity hash: JS reads a string
-        // through its GCHandle and keeps the decoded string per slot until a token with a newer generation arrives for it.
+        // Short strings to JS go through JSStringCache, 1024 slots in sets of 4 picked by the string's identity hash: JS reads
+        // a string through its GCHandle and keeps the decoded string per slot until a token with a newer generation arrives.
         private const int StringCacheSlots = 1024;
+        private const int StringCacheWays = 4;
 
         private static string[] ShortStrings(int count, string prefix)
         {
@@ -1194,30 +1195,36 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void JsImportStringCacheCollidingSlots()
         {
-            // find two strings whose identity hashes pick the same slot, so they keep evicting each other
-            var bySlot = new Dictionary<int, string>();
-            string first = string.Empty, second = string.Empty;
-            for (int i = 0; second.Length == 0; i++)
+            // find one more string than a set has ways, all picking the same set, so they keep evicting each other
+            var bySet = new Dictionary<int, List<string>>();
+            List<string>? sameSet = null;
+            for (int i = 0; sameSet == null; i++)
             {
                 string candidate = "collide" + i;
-                int slot = RuntimeHelpers.GetHashCode(candidate) & (StringCacheSlots - 1);
-                if (bySlot.TryGetValue(slot, out string earlier))
+                int set = (RuntimeHelpers.GetHashCode(candidate) & (StringCacheSlots - 1)) / StringCacheWays;
+                if (!bySet.TryGetValue(set, out List<string>? strings))
                 {
-                    first = earlier;
-                    second = candidate;
+                    strings = new List<string>();
+                    bySet[set] = strings;
                 }
-                bySlot[slot] = candidate;
+                strings.Add(candidate);
+                if (strings.Count == StringCacheWays + 1)
+                {
+                    sameSet = strings;
+                }
             }
-            for (int i = 0; i < 10; i++)
+            for (int round = 0; round < 3; round++)
             {
-                // twice in a row: the first time it's a candidate, the second time it's admitted and evicts the other one
-                Assert.Equal(first, JavaScriptTestHelper.echo1_String(first));
-                Assert.Equal(first, JavaScriptTestHelper.echo1_String(first));
-                Assert.Equal(second, JavaScriptTestHelper.echo1_String(second));
-                Assert.Equal(second, JavaScriptTestHelper.echo1_String(second));
+                foreach (string value in sameSet)
+                {
+                    // twice in a row: the first time it's a candidate, the second time it's admitted and evicts another one
+                    Assert.Equal(value, JavaScriptTestHelper.echo1_String(value));
+                    Assert.Equal(value, JavaScriptTestHelper.echo1_String(value));
+                }
             }
-            string[] both = new[] { first, second, first, second };
-            Assert.Equal(both, JavaScriptTestHelper.echo1_StringArray(both));
+            string[] all = sameSet.ToArray();
+            Assert.Equal(all, JavaScriptTestHelper.echo1_StringArray(all));
+            Assert.Equal(all, JavaScriptTestHelper.echo1_StringArray(all));
         }
 
         [Fact]
