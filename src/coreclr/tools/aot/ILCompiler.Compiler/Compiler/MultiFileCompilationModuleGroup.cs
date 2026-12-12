@@ -37,6 +37,12 @@ namespace ILCompiler
             return true;
         }
 
+        public sealed override bool CanEmbedRuntimeType(TypeDesc type)
+        {
+            // A non-generic metadata type has one defining module. Constructed types can be emitted by multiple modules.
+            return type is EcmaType ecmaType && !ecmaType.HasInstantiation && IsModuleInCompilationGroup(ecmaType.Module);
+        }
+
         public sealed override bool ContainsTypeDictionary(TypeDesc type)
         {
             return ContainsType(type);

@@ -15,6 +15,17 @@ public class MultiModuleLibrary
     [ThreadStatic]
     public static int ThreadStaticInt;
 
+    public static class TypeIdentity
+    {
+        private static readonly Type s_stringType = typeof(string);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static Type GetStringType() => typeof(string);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static Type GetCachedStringType() => s_stringType;
+    }
+
     public static bool MethodThatUsesGenerics()
     {
         // Force the existence of a generic dictionary for GenericClass<string>

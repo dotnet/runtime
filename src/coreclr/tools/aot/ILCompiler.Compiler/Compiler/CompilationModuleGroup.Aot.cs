@@ -24,6 +24,12 @@ namespace ILCompiler
         /// If true, all code is compiled into a single module
         /// </summary>
         public abstract bool IsSingleFileCompilation { get; }
+
+        /// <summary>
+        /// Whether this compilation can embed the unique RuntimeType object for the given type.
+        /// </summary>
+        public virtual bool CanEmbedRuntimeType(TypeDesc type) => IsSingleFileCompilation;
+
         /// <summary>
         /// If true, the full type should be generated. This occurs in situations where the type is
         /// shared between modules (generics, parameterized types), or the type lives in a different module

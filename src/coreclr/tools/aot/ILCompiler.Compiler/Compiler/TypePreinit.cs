@@ -1925,7 +1925,7 @@ namespace ILCompiler
                     }
                     return false;
                 case "GetTypeFromHandle" when IsSystemType(method.OwningType)
-                        && parameters[0] is RuntimeTypeHandleValue typeHandle:
+                        && parameters[0] is RuntimeTypeHandleValue typeHandle && _compilationGroup.CanEmbedRuntimeType(typeHandle.Type):
                 {
                     if (!_internedTypes.TryGetValue(typeHandle.Type, out RuntimeTypeValue runtimeType))
                     {
