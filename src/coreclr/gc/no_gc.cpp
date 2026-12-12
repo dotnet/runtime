@@ -283,6 +283,9 @@ BOOL gc_heap::find_loh_space_for_no_gc()
     {
         // If no full GC is allowed, we try to get a new seg right away.
         saved_loh_segment_no_gc = get_segment_for_uoh (loh_generation, get_uoh_seg_size (loh_allocation_no_gc)
+#ifdef USE_REGIONS
+                                                      , true
+#endif //USE_REGIONS
 #ifdef MULTIPLE_HEAPS
                                                       , this
 #endif //MULTIPLE_HEAPS
@@ -554,7 +557,7 @@ bool gc_heap::extend_soh_for_no_gc()
             region = heap_segment_next (region);
             if (region == nullptr)
             {
-                region = get_new_region (0);
+                region = get_new_region (0, true);
                 if (region == nullptr)
                 {
                     break;
@@ -750,7 +753,11 @@ void gc_heap::allocate_for_no_gc_after_gc()
                         gc_heap* hp = g_heaps[i];
                         if (hp->gc_policy == policy_expand)
                         {
-                            hp->saved_loh_segment_no_gc = get_segment_for_uoh (loh_generation, get_uoh_seg_size (loh_allocation_no_gc), hp);
+                            hp->saved_loh_segment_no_gc = get_segment_for_uoh (loh_generation, get_uoh_seg_size (loh_allocation_no_gc)
+#ifdef USE_REGIONS
+                                                                                  , true
+#endif //USE_REGIONS
+                                                                                  , hp);
                             if (!(hp->saved_loh_segment_no_gc))
                             {
                                 current_no_gc_region_info.start_status = start_no_gc_no_memory;
@@ -767,7 +774,11 @@ void gc_heap::allocate_for_no_gc_after_gc()
 
             if ((current_no_gc_region_info.start_status == start_no_gc_success) && (gc_policy == policy_expand))
             {
-                saved_loh_segment_no_gc = get_segment_for_uoh (loh_generation, get_uoh_seg_size (loh_allocation_no_gc));
+                saved_loh_segment_no_gc = get_segment_for_uoh (loh_generation, get_uoh_seg_size (loh_allocation_no_gc)
+#ifdef USE_REGIONS
+                                                               , true
+#endif //USE_REGIONS
+                                                               );
                 if (!saved_loh_segment_no_gc)
                     current_no_gc_region_info.start_status = start_no_gc_no_memory;
             }

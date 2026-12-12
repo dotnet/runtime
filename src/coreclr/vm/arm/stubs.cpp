@@ -458,7 +458,7 @@ int StompWriteBarrierResize(bool isRuntimeSuspended, bool bReqUpperBoundsCheck)
         return SWB_PASS;
     }
 
-    // The runtime is not always suspended when this is called (unlike StompWriteBarrierEphemeral) but we have
+    // The runtime is not always suspended when this is called, but we have
     // no way to update the barrier code atomically on ARM since each 32-bit value we change is loaded over
     // two instructions. So we have to suspend the EE (which forces code out of the barrier functions) before
     // proceeding. Luckily the case where the runtime is not already suspended is relatively rare (allocation
@@ -489,10 +489,20 @@ int StompWriteBarrierEphemeral(bool isRuntimeSuspended)
         return SWB_PASS;
     }
 
-    UNREFERENCED_PARAMETER(isRuntimeSuspended);
-    _ASSERTE(isRuntimeSuspended);
+    // Region allocation can invoke this while the EE is running. Updating the
+    // ARM write barrier instructions is not atomic, so suspend the EE just as
+    // StompWriteBarrierResize does when called from a running runtime.
+    GCStressPolicy::InhibitHolder iholder;
+    int stompWBCompleteActions = SWB_ICACHE_FLUSH;
+
+    if (!isRuntimeSuspended)
+    {
+        ThreadSuspend::SuspendEE(ThreadSuspend::SUSPEND_OTHER);
+        stompWBCompleteActions |= SWB_EE_RESTART;
+    }
+
     UpdateGCWriteBarriers();
-    return SWB_ICACHE_FLUSH;
+    return stompWBCompleteActions;
 }
 
 #ifdef FEATURE_USE_SOFTWARE_WRITE_WATCH_FOR_GC_HEAP

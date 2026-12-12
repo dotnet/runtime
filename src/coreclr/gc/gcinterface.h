@@ -61,9 +61,12 @@ struct WriteBarrierParameters
     // The operation that StompWriteBarrier will perform.
     WriteBarrierOp operation;
 
-    // Whether or not the runtime is currently suspended. If it is not,
-    // the EE will need to suspend it before bashing the write barrier.
-    // Used for all operations.
+    // True only when the GC caller guarantees that managed threads cannot execute
+    // write barriers for the duration of this update (for example, the caller has
+    // suspended the EE and will keep it suspended until the update completes, or
+    // runtime initialization has not started managed threads).
+    // Otherwise pass false, including for background-GC updates that can overlap
+    // with managed execution or an EE restart.
     bool is_runtime_suspended;
 
     // Whether or not the GC has moved the ephemeral generation to no longer
