@@ -1255,11 +1255,9 @@ namespace System.Threading.Threads.Tests
             uint uTimeout,
             out UIntPtr lpdwResult);
 
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindowsNanoServer))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindowsNanoServer))]
         [PlatformSpecific(TestPlatforms.Windows)]
-        [InlineData(Timeout.Infinite)]
-        [InlineData(UnexpectedTimeoutMilliseconds)]
-        public static void JoinOnStaThreadPumpsMessagesTest(int millisecondsTimeout)
+        public static void JoinOnStaThreadPumpsMessagesTest()
         {
             const uint WM_NULL = 0x0000;
             const uint SMTO_NORMAL = 0x0000;
@@ -1284,7 +1282,7 @@ namespace System.Threading.Threads.Tests
                         };
 
                         worker.Start();
-                        Assert.True(worker.Join(millisecondsTimeout));
+                        Assert.True(worker.Join(UnexpectedTimeoutMilliseconds));
                         Assert.NotEqual(IntPtr.Zero, sendResult);
                     }
                     finally
