@@ -1438,7 +1438,7 @@ void hexDump(FILE* dmpf, BYTE* addr, size_t size)
 void HelperCallProperties::init()
 {
     for (CorInfoHelpFunc helper = CORINFO_HELP_UNDEF; // initialize helper
-         (helper < CORINFO_HELP_COUNT);               // test helper for loop exit
+         (helper < JIT_HELP_COUNT);                   // test helper for loop exit
          helper = CorInfoHelpFunc(int(helper) + 1))   // update helper to next
     {
         // Generally you want initialize these to their most typical/safest result
@@ -1456,6 +1456,10 @@ void HelperCallProperties::init()
 
         switch (helper)
         {
+            case JIT_HELP_ASYNC_RESULT_AVAILABLE:
+                exceptions = ExceptionSetFlags::None;
+                break;
+
             // Arithmetic helpers that cannot throw
             case CORINFO_HELP_LLSH:
             case CORINFO_HELP_LRSH:

@@ -633,6 +633,7 @@ namespace System.Runtime.CompilerServices
         // The next four overloads 'TransparentAwait' are called by the JIT in
         // async versions of task-returning methods to await the task that
         // would normally be returned.
+        [Intrinsic]
         [BypassReadyToRun]
         [MethodImpl(MethodImplOptions.Async)]
         private static void TransparentAwait(Task task)
@@ -647,6 +648,7 @@ namespace System.Runtime.CompilerServices
             TaskAwaiter.ValidateEnd(task);
         }
 
+        [Intrinsic]
         [BypassReadyToRun]
         [MethodImpl(MethodImplOptions.Async)]
         private static void TransparentAwait(ValueTask task)
@@ -682,6 +684,7 @@ namespace System.Runtime.CompilerServices
             vts.GetResult(task._token);
         }
 
+        [Intrinsic]
         [BypassReadyToRun]
         [MethodImpl(MethodImplOptions.Async)]
         private static T TransparentAwait<T>(Task<T> task)
@@ -696,6 +699,7 @@ namespace System.Runtime.CompilerServices
             return task.ResultOnSuccess;
         }
 
+        [Intrinsic]
         [BypassReadyToRun]
         [MethodImpl(MethodImplOptions.Async)]
         private static T TransparentAwait<T>(ValueTask<T> task)

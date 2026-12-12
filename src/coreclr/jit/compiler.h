@@ -2944,6 +2944,7 @@ class Compiler
     friend class Promotion;
     friend class ReplaceVisitor;
     friend class FlowGraphNaturalLoop;
+    friend class AsyncPushAwaits;
 
 #ifdef FEATURE_HW_INTRINSICS
     friend struct GenTreeHWIntrinsic;
@@ -4254,6 +4255,7 @@ public:
 
     GenTreeLclVarCommon* gtCallGetDefinedRetBufLclAddr(GenTreeCall* call);
     GenTreeLclVarCommon* gtCallGetDefinedAsyncResumedLclAddr(GenTreeCall* call);
+    GenTreeLclVarCommon* gtCallGetDefinedAsyncReadyLclAddr(GenTreeCall* call);
 
 //-------------------------------------------------------------------------
 // Functions to display the trees
@@ -5730,6 +5732,10 @@ public:
 
     bool impMatchIsInstBooleanConversion(const BYTE* codeAddr, const BYTE* codeEndp, int* consumed);
 
+    const BYTE* impMatchAwaitCall(const BYTE*             codeAddr,
+                                  const BYTE*             codeEndp,
+                                  CORINFO_RESOLVED_TOKEN* outAwaitTok,
+                                  IL_OFFSET*              outAwaitOffset);
     const BYTE* impMatchTaskAwaitPattern(const BYTE* codeAddr, const BYTE* codeEndp, int* configVal, IL_OFFSET* awaitOffset);
     bool impMatchAsyncVersionTailCall(const BYTE* codeAddr, const BYTE* codeEndp, int*        prefixFlags, int*        numBytesMatched);
     bool impMatchStlocLdloca(const BYTE** codeAddr, const BYTE* codeEndp, unsigned* lclNum);
@@ -6460,9 +6466,26 @@ public:
     const ContinuationMember& GetContinuationMember(size_t index);
 
     PhaseStatus SaveAsyncContexts();
-    void AddContextArgsToAsyncCalls(BasicBlock* block);
+    void        AddContextArgsToAsyncCalls(BasicBlock* block);
     BasicBlock* CreateReturnBB(unsigned* mergedReturnLcl);
     PhaseStatus TransformAsync();
+    bool        impTryImportGuardedAwait(OPCODE                  opcode,
+                                         CORINFO_RESOLVED_TOKEN* pResolvedToken,
+                                         CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
+                                         unsigned                prefixFlags,
+                                         CORINFO_CALL_INFO*      callInfo,
+                                         IL_OFFSET               opcodeOffs,
+                                         const BYTE**            pCodeAddr,
+                                         const BYTE*             codeEndp,
+                                         var_types*              pCallTyp);
+    void        impWrapAwaitInResultCheck(Statement*                  beforeSlowStmt,
+                                          GenTree*                    awaitable,
+                                          ContinuationContextHandling contextHandling,
+                                          GenTreeCall*                awaitCall,
+                                          CorInfoType                 retCorType,
+                                          CORINFO_CLASS_HANDLE        retClsHnd);
+    PhaseStatus fgAsyncPushAwaits();
+    bool        compHasAsyncResultAvailable = false;
 
     // This field keep the R2R helper call that would be inserted to trigger the constructor
     // of the static class. It is set as nongc or gc static base if they are imported, so
