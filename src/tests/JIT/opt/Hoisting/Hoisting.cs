@@ -65,4 +65,37 @@ public unsafe class Hoisting
             *p = (int)checked((uint)b);
         }
     }
+
+    private static int s_sideEffect;
+
+    [Fact]
+    public static void PreciseInitStaticBaseNotHoistedPastSideEffect()
+    {
+        s_sideEffect = 0;
+        Assert.Throws<TypeInitializationException>(() => ReadPreciseInitStatic(10));
+        Assert.Equal(1, s_sideEffect);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static int ReadPreciseInitStatic(int count)
+    {
+        // The class constructor of a precise-init class must not run before the store.
+        int sum = 0;
+        for (int i = 0; i < count; i++)
+        {
+            s_sideEffect++;
+            sum += PreciseInitThrows.s_value;
+        }
+        return sum;
+    }
+
+    private static class PreciseInitThrows
+    {
+        public static int s_value;
+
+        static PreciseInitThrows()
+        {
+            throw new InvalidOperationException();
+        }
+    }
 }
