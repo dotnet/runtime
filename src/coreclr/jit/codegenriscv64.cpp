@@ -1064,7 +1064,7 @@ void CodeGen::genCodeForLclVar(GenTreeLclVar* tree)
     // If this is a register candidate that has been spilled, genConsumeReg() will
     // reload it at the point of use.  Otherwise, if it's not in a register, we load it here.
 
-    if (!isRegCandidate && !tree->IsMultiReg() && !(tree->gtFlags & GTF_SPILLED))
+    if (!isRegCandidate && !(tree->gtFlags & GTF_SPILLED))
     {
         var_types targetType = varDsc->GetRegisterType(tree);
         // targetType must be a normal scalar type and not a TYP_STRUCT
@@ -1166,7 +1166,7 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
     }
 
     LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNode);
-    if (lclNode->IsMultiReg())
+    if (lclNode->IsMultiRegStore())
     {
         // This is the case of storing to a multi-reg local, currently supported
         // only in ARM64 CodeGen. It may require HFA and SIMD features enabled.

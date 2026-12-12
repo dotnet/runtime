@@ -6918,7 +6918,7 @@ void LinearScan::updatePreviousInterval(RegRecord* reg, Interval* interval ARM_A
 //
 void LinearScan::writeLocalReg(GenTreeLclVar* lclNode, unsigned varNum, regNumber reg)
 {
-    assert((lclNode->GetLclNum() == varNum) == !lclNode->IsMultiReg());
+    assert((lclNode->GetLclNum() == varNum) == !lclNode->IsMultiRegStore());
     if (lclNode->GetLclNum() == varNum)
     {
         lclNode->SetRegNum(reg);
@@ -7026,9 +7026,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
         interval->physReg     = REG_NA;
         interval->isActive    = false;
 
-        // Set this as contained if it is not a multi-reg (we could potentially mark it s contained
-        // if all uses are from spill, but that adds complexity.
-        if ((currentRefPosition->refType == RefTypeUse) && !treeNode->IsMultiReg())
+        if (currentRefPosition->refType == RefTypeUse)
         {
             assert(treeNode != nullptr);
             treeNode->SetContained();
@@ -7090,10 +7088,6 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
         if (treeNode != nullptr)
         {
             treeNode->gtFlags |= GTF_SPILLED;
-            if (treeNode->IsMultiReg())
-            {
-                treeNode->SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition->getMultiRegIdx());
-            }
             if (spillAfter)
             {
                 if (currentRefPosition->RegOptional())
@@ -7110,16 +7104,10 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
                     writeLocalReg(treeNode->AsLclVar(), interval->varNum, REG_NA);
                     treeNode->gtFlags &= ~GTF_SPILLED;
                     treeNode->SetContained();
-                    // We don't support RegOptional for multi-reg localvars.
-                    assert(!treeNode->IsMultiReg());
                 }
                 else
                 {
                     treeNode->gtFlags |= GTF_SPILL;
-                    if (treeNode->IsMultiReg())
-                    {
-                        treeNode->SetRegSpillFlagByIdx(GTF_SPILL, currentRefPosition->getMultiRegIdx());
-                    }
                 }
             }
         }
@@ -7129,7 +7117,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
         }
     }
     else if (spillAfter && !RefTypeIsUse(currentRefPosition->refType) && (treeNode != nullptr) &&
-             (!treeNode->IsMultiReg() || treeNode->gtGetOp1()->IsMultiRegNode()))
+             (!treeNode->IsMultiRegStoreLclVar() || treeNode->gtGetOp1()->IsMultiRegNode()))
     {
         // In the case of a pure def, don't bother spilling - just assign it to the
         // stack.  However, we need to remember that it was spilled.
@@ -7206,7 +7194,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
             if (treeNode != nullptr)
             {
                 treeNode->gtFlags |= GTF_SPILL;
-                if (treeNode->IsMultiReg())
+                if (treeNode->IsMultiRegStoreLclVar())
                 {
                     treeNode->SetRegSpillFlagByIdx(GTF_SPILL, currentRefPosition->getMultiRegIdx());
                 }
@@ -7227,7 +7215,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
             if (!currentRefPosition->lastUse)
             {
                 treeNode->gtFlags |= GTF_SPILLED;
-                if (treeNode->IsMultiReg())
+                if (treeNode->IsMultiRegStoreLclVar())
                 {
                     treeNode->SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition->getMultiRegIdx());
                 }
@@ -7247,7 +7235,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, Ref
             treeNode->gtFlags |= GTF_SPILL;
             treeNode->gtFlags |= GTF_SPILLED;
 
-            if (treeNode->IsMultiReg())
+            if (treeNode->IsMultiRegStoreLclVar())
             {
                 treeNode->SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition->getMultiRegIdx());
             }
@@ -7400,7 +7388,7 @@ void LinearScan::insertCopyOrReload(BasicBlock* block, GenTree* tree, unsigned m
         if (refPosition->copyReg)
         {
             // This is a TEMPORARY copy
-            assert(isCandidateLocalRef(tree) || tree->IsMultiRegLclVar());
+            assert(isCandidateLocalRef(tree));
             newNode->SetLastUse(multiRegIdx);
         }
 

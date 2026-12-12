@@ -2300,7 +2300,7 @@ bool Compiler::fgTryMorphStructArg(CallArg* arg)
         // these as arbitrary struct operands that can be expanded into
         // FIELD_LIST. The async transformation will later store the value into
         // the continuation, so FIELD_LIST allows using decomposed stores.
-        fgTryReplaceStructLocalWithFields(&arg->NodeRef());
+        fgTryReplaceStructLocalWithFields(use);
         return true;
     }
 
@@ -7555,7 +7555,7 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
                     retVal = fgMorphRetInd(tree->AsOp());
                 }
 
-                fgTryReplaceStructLocalWithFields(&retVal);
+                fgTryReplaceStructLocalWithFields(GenTree::EffectiveUse(&retVal));
             }
 
             // normalize small integer return values
@@ -8501,9 +8501,17 @@ DONE_MORPHING_CHILDREN:
             GenTree*& retVal = tree->AsOp()->ReturnValueRef();
             if ((retVal != nullptr) && ((genReturnBB == nullptr) || (compCurBB == genReturnBB)))
             {
-                if (fgTryReplaceStructLocalWithFields(&retVal))
+                GenTree** effectiveRetVal = GenTree::EffectiveUse(&retVal);
+                if (fgTryReplaceStructLocalWithFields(effectiveRetVal))
                 {
-                    retVal = fgMorphTree(retVal);
+                    *effectiveRetVal = fgMorphTree(*effectiveRetVal);
+
+                    GenTreeFlags newEffects = (*effectiveRetVal)->gtFlags & GTF_ALL_EFFECT;
+                    for (GenTree* comma = retVal; comma->OperIs(GT_COMMA); comma = comma->AsOp()->gtOp2)
+                    {
+                        comma->gtFlags |= newEffects;
+                    }
+                    tree->gtFlags |= newEffects;
                 }
             }
             break;
