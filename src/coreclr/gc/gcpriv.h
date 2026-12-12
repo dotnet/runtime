@@ -2257,7 +2257,7 @@ private:
     enable_no_gc_region_callback_status enable_no_gc_callback(NoGCRegionCallbackFinalizerWorkItem* callback, uint64_t callback_threshold);
 
 #ifdef USE_REGIONS
-    PER_HEAP_METHOD bool extend_soh_for_no_gc();
+    PER_HEAP_METHOD bool extend_soh_for_no_gc(bool is_runtime_suspended);
 #endif //USE_REGIONS
 
     PER_HEAP_METHOD void set_loh_allocations_for_no_gc();
