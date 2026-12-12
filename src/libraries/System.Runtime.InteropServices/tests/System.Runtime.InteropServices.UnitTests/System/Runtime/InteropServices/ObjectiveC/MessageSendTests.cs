@@ -15,7 +15,6 @@ using static System.Runtime.InteropServices.ObjectiveC.ObjectiveCMarshal;
 namespace System.Runtime.InteropServices.Tests
 {
     [PlatformSpecific(TestPlatforms.OSX)]
-    [SkipOnMono("Not currently implemented on Mono")]
     public unsafe class MessageSendTests
     {
         private static int s_count = 1;

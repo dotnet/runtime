@@ -218,11 +218,6 @@ namespace System.Tests
         [InlineData(PosixSignal.SIGQUIT, true, 0)]
         public void SignalCanCancelTermination(PosixSignal signal, bool cancel, int expectedExitCode)
         {
-            // Mono doesn't restore and call SIG_DFL on SIGQUIT.
-            if (PlatformDetection.IsMonoRuntime && signal ==  PosixSignal.SIGQUIT && cancel == false)
-            {
-                expectedExitCode = 0;
-            }
 
             RemoteExecutor.Invoke((signalStr, cancelStr, expectedStr) =>
             {

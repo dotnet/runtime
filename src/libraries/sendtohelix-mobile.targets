@@ -22,7 +22,7 @@
         <Targets Condition="'$(TargetArchitecture)' == 'arm64'">arm64-v8a</Targets>
         <Targets Condition="'$(TargetArchitecture)' == 'x64'">x86_64</Targets>
         <Targets Condition="'$(TargetArchitecture)' == 'x86'">x86</Targets>
-        <AndroidInstrumentationName>net.dot.MonoRunner</AndroidInstrumentationName>
+        <AndroidInstrumentationName>net.dot.RuntimeRunner</AndroidInstrumentationName>
         <TestTimeout>$(_workItemTimeout)</TestTimeout>
     </XHarnessApkToTest>
   </ItemDefinitionGroup>
@@ -51,7 +51,7 @@
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(TargetsAppleMobile)' == 'true'">
-      <iOSLikeBuildTargetsDir>$([MSBuild]::NormalizeDirectory('$(RepoRoot)', 'src', 'mono', 'msbuild', 'apple', 'build'))</iOSLikeBuildTargetsDir>
+      <iOSLikeBuildTargetsDir>$([MSBuild]::NormalizeDirectory('$(RepositoryEngineeringDir)', 'testing', 'Apple'))</iOSLikeBuildTargetsDir>
       <WorkItemPrefix Condition="'$(Scenario)' == 'BuildiOSApps' and '$(TestUsingWorkloads)' != 'true'">$(TargetOS)-</WorkItemPrefix>
 
       <CMakeUrl>https://netcorenativeassets.blob.core.windows.net/resource-packages/external/macos/cmake/cmake-3.28.0-macos-universal.tar.gz</CMakeUrl>

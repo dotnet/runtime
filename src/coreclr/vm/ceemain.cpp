@@ -170,6 +170,10 @@
 #include "minipal/random.h"
 #include <minipal.h>
 
+#ifdef TARGET_UNIX
+#include "processdescriptor.h"
+#endif // TARGET_UNIX
+
 #ifdef FEATURE_INTERPRETER
 #include "callstubgenerator.h"
 #endif
@@ -747,6 +751,12 @@ void EEStartupHelper()
 #ifdef TARGET_APPLE
         InitThreadStateKey();
 #endif
+
+#ifdef TARGET_UNIX
+        // The diagnostic server and debugger transport create IPC files in the application group container, if any.
+        // Fail before registering the socket cleanup callback, which requires an initialized diagnostic server.
+        IfFailGo(HRESULT_FROM_WIN32(ProcessDescriptor::InitializeApplicationGroupId()));
+#endif // TARGET_UNIX
 
 #ifdef FEATURE_PERFTRACING
         // Initialize the event pipe.

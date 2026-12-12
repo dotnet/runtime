@@ -1580,7 +1580,6 @@ namespace System.ComponentModel.Tests
         // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
         // loaded in the default ALC, which causes problems for this test.
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsAssemblyLoadingSupported), nameof(PlatformDetection.IsNotMobile))]
-        [ActiveIssue("34072", TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/124031", typeof(PlatformDetection), nameof(PlatformDetection.IsReadyToRunCompiled))]
         public static void TypeDescriptor_WithDefaultProvider_UnloadsUnloadableTypes()
         {
@@ -1624,7 +1623,6 @@ namespace System.ComponentModel.Tests
         // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
         // loaded in the default ALC, which causes problems for this test.
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsAssemblyLoadingSupported), nameof(PlatformDetection.IsNotMobile))]
-        [ActiveIssue("34072", TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/124031", typeof(PlatformDetection), nameof(PlatformDetection.IsReadyToRunCompiled))]
         public static void TypeDescriptor_WithCustomProvider_UnloadsUnloadableTypes()
         {
