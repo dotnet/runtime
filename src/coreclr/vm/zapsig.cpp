@@ -550,7 +550,7 @@ ModuleBase *ZapSig::DecodeModuleFromIndex(Module *fromModule,
 
     Assembly *pAssembly = NULL;
     NativeImage *nativeImage = fromModule->GetCompositeNativeImage();
-    uint32_t assemblyRefMax = (nativeImage != NULL ? 0 : fromModule->GetAssemblyRefMax());
+    uint32_t assemblyRefMax = (nativeImage != NULL ? 0 : fromModule->GetReadyToRunInfo()->GetILAssemblyRefCount());
 
     if (index <= assemblyRefMax)
     {
@@ -611,7 +611,7 @@ ModuleBase *ZapSig::DecodeModuleFromIndexIfLoaded(Module *fromModule,
     mdAssemblyRef tkAssemblyRef;
 
     NativeImage *nativeImage = fromModule->GetCompositeNativeImage();
-    uint32_t assemblyRefMax = (nativeImage != NULL ? 0 : fromModule->GetAssemblyRefMax());
+    uint32_t assemblyRefMax = (nativeImage != NULL ? 0 : fromModule->GetReadyToRunInfo()->GetILAssemblyRefCount());
 
     if (index <= assemblyRefMax)
     {
