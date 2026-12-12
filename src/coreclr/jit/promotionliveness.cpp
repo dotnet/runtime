@@ -350,9 +350,6 @@ void PromotionLiveness::InterBlockLiveness()
 //
 bool PromotionLiveness::PerBlockLiveness(BasicBlock* block)
 {
-    // We disable promotion for GT_JMP methods.
-    assert(!block->endsWithJmpMethod(m_compiler));
-
     BasicBlockLiveness& bbInfo = m_bbInfo[block->bbNum];
     BitVecOps::ClearD(m_bvTraits, bbInfo.LiveOut);
     block->VisitRegularSuccs(m_compiler, [=, &bbInfo](BasicBlock* succ) {

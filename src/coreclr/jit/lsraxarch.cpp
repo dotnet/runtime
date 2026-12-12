@@ -286,11 +286,6 @@ int LinearScan::BuildNode(GenTree* tree)
             srcCount = BuildSelect(tree->AsOp());
             break;
 
-        case GT_JMP:
-            srcCount = 0;
-            assert(dstCount == 0);
-            break;
-
         case GT_SWITCH:
             // This should never occur since switch nodes must not be visible at this
             // point in the JIT.

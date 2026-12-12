@@ -4151,15 +4151,7 @@ void GCInfo::gcMakeRegPtrTable(
 
                 if (!varDsc->lvOnFrame)
                 {
-                    // If a CEE_JMP has been used, then we need to report all the arguments
-                    // even if they are enregistered, since we will be using this value
-                    // in a JMP call.  Note that this is subtle as we require that
-                    // argument offsets are always fixed up properly even if lvRegister
-                    // is set.
-                    if (!m_compiler->compJmpOpUsed)
-                    {
-                        continue;
-                    }
+                    continue;
                 }
                 else
                 {

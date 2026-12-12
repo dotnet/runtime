@@ -3785,22 +3785,6 @@ void Compiler::lvaComputePreciseRefCounts(bool isRecompute, bool setSlotNumbers)
             varDsc->incRefCnts(BB_UNITY_WEIGHT, this);
         }
 
-        // If we have JMP, all arguments must have a location
-        // even if we don't use them inside the method
-        if (compJmpOpUsed && varDsc->lvIsParam && (varDsc->lvRefCnt() == 0))
-        {
-            // except when we have varargs and the argument is
-            // passed on the stack.  In that case, it's important
-            // for the ref count to be zero, so that we don't attempt
-            // to track them for GC info (which is not possible since we
-            // don't know their offset in the stack).  See the assert at the
-            // end of raMarkStkVars and bug #28949 for more info.
-            if (!lvaIsArgAccessedViaVarArgsCookie(lclNum))
-            {
-                varDsc->lvImplicitlyReferenced = 1;
-            }
-        }
-
         if (varDsc->lvPinned && varDsc->lvAllDefsAreNoGc)
         {
             varDsc->lvPinned = 0;

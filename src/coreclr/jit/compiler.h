@@ -5367,7 +5367,7 @@ protected:
 
     void impResolveToken(const BYTE* addr, CORINFO_RESOLVED_TOKEN* pResolvedToken, CorInfoTokenKind kind);
 
-    void impPushOnStack(GenTree* tree, typeInfo ti);
+    void impPushOnStack(GenTree* tree, typeInfo ti, bool checkMaxStack = true);
     StackEntry impPopStack();
     void impPopStack(unsigned n);
     StackEntry& impStackTop(unsigned n = 0);
@@ -5416,7 +5416,7 @@ protected:
     void impCheckForPInvokeCall(
         GenTreeCall* call, CORINFO_METHOD_HANDLE methHnd, CORINFO_SIG_INFO* sig, unsigned mflags, BasicBlock* block);
     GenTreeCall* impImportIndirectCall(CORINFO_SIG_INFO* sig, const DebugInfo& di = DebugInfo());
-    void impPopArgsForUnmanagedCall(GenTreeCall* call, CORINFO_SIG_INFO* sig, GenTree** swiftErrorNode);
+    void impPopArgsForUnmanagedCall(GenTreeCall* call, CORINFO_SIG_INFO* sig, GenTree** swiftErrorNode, bool isJmp);
     void impPopArgsForSwiftCall(GenTreeCall* call, CORINFO_SIG_INFO* sig, GenTree** swiftErrorNode);
     void impRetypeUnmanagedCallArgs(GenTreeCall* call);
 
@@ -5784,13 +5784,13 @@ private:
 
     bool impIsThis(GenTree* obj);
 
-    void impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call);
+    void impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call, bool isJmp = false);
 
 public:
     static bool impCheckImplicitArgumentCoercion(var_types sigType, var_types nodeType);
 
 private:
-    void impPopReverseCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call, unsigned skipReverseCount);
+    void impPopReverseCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call, unsigned skipReverseCount, bool isJmp);
 
     //---------------- Spilling the importer stack ----------------------------
 
@@ -5953,6 +5953,7 @@ private:
     void impSpillCliqueSetMember(SpillCliqueDir predOrSucc, BasicBlock* blk, BYTE val);
 
     GenTreeLclVar* impCreateLocalNode(unsigned lclNum DEBUGARG(IL_OFFSET offset));
+    GenTreeLclVar* impCreateArgNode(unsigned ilArgNum DEBUGARG(IL_OFFSET offset));
     void impLoadVar(unsigned lclNum, IL_OFFSET offset);
     void impLoadArg(unsigned ilArgNum, IL_OFFSET offset);
     void impLoadLoc(unsigned ilLclNum, IL_OFFSET offset);
@@ -11322,7 +11323,6 @@ public:
     InlineResult* compInlineResult; // The result of importing the inlinee method.
 
     bool compDoAggressiveInlining     = false; // If true, mark every method as CORINFO_FLG_FORCEINLINE
-    bool compJmpOpUsed                = false; // Does the method do a JMP
     bool compLongUsed                 = false; // Does the method use TYP_LONG
     bool compFloatingPointUsed        = false; // Does the method use TYP_FLOAT or TYP_DOUBLE
     bool compTailCallUsed             = false; // Does the method do a tailcall

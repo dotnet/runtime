@@ -349,13 +349,6 @@ bool RegAllocImpl::isRegCandidate(LclVarDsc* varDsc)
     }
 #endif // LOWER_DECOMPOSE_LONGS
 
-    // If we have JMP, reg args must be put on the stack
-
-    if (compiler->compJmpOpUsed && varDsc->lvIsRegArg)
-    {
-        return false;
-    }
-
     // Don't allocate registers for dependently promoted struct fields
     if (compiler->lvaIsFieldOfDependentlyPromotedStruct(varDsc))
     {

@@ -2120,10 +2120,6 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
             genCall(treeNode->AsCall());
             break;
 
-        case GT_JMP:
-            genJmpPlaceArgs(treeNode);
-            break;
-
         case GT_LOCKADD:
             genCodeForLockAdd(treeNode->AsOp());
             break;
@@ -6214,89 +6210,6 @@ void CodeGen::genCallInstruction(GenTreeCall* call X86_ARG(target_ssize_t stackA
             genEmitCallWithCurrentGC(params);
         }
     }
-}
-
-//------------------------------------------------------------------------
-// genJmpPlaceVarArgs:
-//   Generate code to place all varargs correctly for a JMP.
-//
-void CodeGen::genJmpPlaceVarArgs()
-{
-    assert(m_compiler->info.compIsVarArgs);
-
-#if defined(TARGET_X86)
-    // Nothing to do, everything is already on the stack
-#elif defined(WINDOWS_AMD64_ABI)
-    // For win-x64 varargs all fixed floating point registers must also be
-    // loaded into the corresponding integer register. Furthermore, the
-    // remaining potential register arguments (that we spilled in the prolog)
-    // must be loaded into their corresponding integer and float registers.
-    regMaskTP potentialArgs = RBM_ARG_REGS;
-    for (unsigned varNum = 0; varNum < m_compiler->info.compArgsCount; varNum++)
-    {
-        const ABIPassingInformation& abiInfo = m_compiler->lvaGetParameterABIInfo(varNum);
-        for (const ABIPassingSegment& segment : abiInfo.Segments())
-        {
-            if (segment.IsPassedOnStack())
-            {
-                continue;
-            }
-
-            var_types segmentType = segment.GetRegisterType();
-            if (varTypeIsFloating(segmentType))
-            {
-                regNumber intArgReg = m_compiler->getCallArgIntRegister(segment.GetRegister());
-                inst_Mov(TYP_LONG, intArgReg, segment.GetRegister(), /* canSkip */ false,
-                         emitActualTypeSize(segmentType));
-                potentialArgs &= ~genRegMask(intArgReg);
-            }
-            else
-            {
-                potentialArgs &= ~segment.GetRegisterMask();
-            }
-        }
-    }
-
-    if (potentialArgs == RBM_NONE)
-    {
-        return;
-    }
-
-    // If we have more argument registers that weren't fixed args, then
-    // move them from the shadow space allocated by the caller (where we
-    // spilled them in the prolog) back to both the integer and float
-    // registers here. They may contain GC refs, so we cannot keep GC
-    // enabled while we do this.
-    GetEmitter()->emitDisableGC();
-
-    do
-    {
-        regNumber potentialArg      = genFirstRegNumFromMaskAndToggle(potentialArgs);
-        regNumber potentialArgFloat = m_compiler->getCallArgFloatRegister(potentialArg);
-
-        int  offset = 0;
-        bool result = ABIPassingInformation::GetShadowSpaceCallerOffsetForReg(potentialArg, &offset);
-        assert(result);
-
-        if (isFramePointerUsed())
-        {
-            offset -= genCallerSPtoFPdelta();
-        }
-        else
-        {
-            offset -= genCallerSPtoInitialSPdelta();
-        }
-
-        GetEmitter()->emitIns_R_AR(INS_mov, EA_8BYTE, potentialArg, genFramePointerReg(), offset);
-        inst_Mov(TYP_DOUBLE, potentialArgFloat, potentialArg, /* canSkip */ false, emitActualTypeSize(TYP_I_IMPL));
-
-    } while (potentialArgs != RBM_NONE);
-
-    GetEmitter()->emitEnableGC();
-#else
-    // For SysV we don't support varargs.
-    unreached();
-#endif
 }
 
 // produce code for a GT_LEA subnode
@@ -10488,7 +10401,7 @@ void CodeGen::genFnEpilog(BasicBlock* block)
             // Add 'm_compiler->compLclFrameSize' to ESP. Use "pop ECX" for that, except in cases
             // where ECX may contain some state.
 
-            if ((frameSize == TARGET_POINTER_SIZE) && !m_compiler->compJmpOpUsed && !m_compiler->compIsAsync())
+            if ((frameSize == TARGET_POINTER_SIZE) && !m_compiler->compIsAsync())
             {
                 inst_RV(INS_pop, REG_ECX, TYP_I_IMPL);
                 regSet.verifyRegUsed(REG_ECX);
@@ -10575,8 +10488,7 @@ void CodeGen::genFnEpilog(BasicBlock* block)
                 // do nothing before popping the callee-saved registers
             }
 #ifdef TARGET_X86
-            else if ((m_compiler->compLclFrameSize == REGSIZE_BYTES) && !m_compiler->compJmpOpUsed &&
-                     !m_compiler->compIsAsync())
+            else if ((m_compiler->compLclFrameSize == REGSIZE_BYTES) && !m_compiler->compIsAsync())
             {
                 // "pop ecx" will make ESP point to the callee-saved registers
                 inst_RV(INS_pop, REG_ECX, TYP_I_IMPL);
@@ -10659,79 +10571,19 @@ void CodeGen::genFnEpilog(BasicBlock* block)
 
     GetEmitter()->emitStartExitSeq(); // Mark the start of the "return" sequence
 
-    /* Check if this a special return block i.e.
-     * CEE_JMP instruction */
-
     if (jmpEpilog)
     {
+#if FEATURE_FASTTAILCALL
         noway_assert(block->KindIs(BBJ_RETURN));
         noway_assert(block->GetFirstLIRNode());
 
-        // figure out what jump we have
+        // A fast tail call implemented as epilog+jmp. gtNext need not be null since
+        // it could have embedded stmts.
         GenTree* jmpNode = block->lastNode();
-#if !FEATURE_FASTTAILCALL
-        // x86
-        noway_assert(jmpNode->OperIs(GT_JMP));
+        noway_assert(jmpNode->OperIs(GT_CALL) && jmpNode->AsCall()->IsFastTailCall());
+        genCallInstruction(jmpNode->AsCall());
 #else
-        // amd64
-        // If jmpNode is GT_JMP then gtNext must be null.
-        // If jmpNode is a fast tail call, gtNext need not be null since it could have embedded stmts.
-        noway_assert(!jmpNode->OperIs(GT_JMP) || (jmpNode->gtNext == nullptr));
-
-        // Could either be a "jmp method" or "fast tail call" implemented as epilog+jmp
-        noway_assert(jmpNode->OperIs(GT_JMP) || (jmpNode->OperIs(GT_CALL) && jmpNode->AsCall()->IsFastTailCall()));
-
-        // The next block is associated with this "if" stmt
-        if (jmpNode->OperIs(GT_JMP))
-#endif
-        {
-            // Simply emit a jump to the methodHnd. This is similar to a call so we can use
-            // the same descriptor with some minor adjustments.
-            CORINFO_METHOD_HANDLE methHnd = (CORINFO_METHOD_HANDLE)jmpNode->AsVal()->gtVal1;
-
-            CORINFO_CONST_LOOKUP addrInfo;
-            m_compiler->info.compCompHnd->getFunctionEntryPoint(methHnd, &addrInfo);
-            if (addrInfo.accessType != IAT_VALUE && addrInfo.accessType != IAT_PVALUE)
-            {
-                NO_WAY("Unsupported JMP indirection");
-            }
-
-            // If we have IAT_PVALUE we might need to jump via register indirect, as sometimes the
-            // indirection cell can't be reached by the jump.
-            EmitCallParams params;
-            params.methHnd = methHnd;
-
-            if (addrInfo.accessType == IAT_PVALUE)
-            {
-                if (genCodeIndirAddrCanBeEncodedAsPCRelOffset((size_t)addrInfo.addr))
-                {
-                    // 32 bit displacement will work
-                    params.callType = EC_FUNC_TOKEN_INDIR;
-                    params.addr     = addrInfo.addr;
-                }
-                else
-                {
-                    // 32 bit displacement won't work
-                    params.callType = EC_INDIR_ARD;
-                    params.ireg     = REG_RAX;
-                    instGen_Set_Reg_To_Imm(EA_HANDLE_CNS_RELOC, REG_RAX, (ssize_t)addrInfo.addr);
-                    regSet.verifyRegUsed(REG_RAX);
-                }
-            }
-            else
-            {
-                params.callType = EC_FUNC_TOKEN;
-                params.addr     = addrInfo.addr;
-            }
-
-            params.isJump = true;
-            genEmitCallWithCurrentGC(params);
-        }
-#if FEATURE_FASTTAILCALL
-        else
-        {
-            genCallInstruction(jmpNode->AsCall());
-        }
+        unreached();
 #endif // FEATURE_FASTTAILCALL
     }
     else

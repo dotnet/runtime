@@ -253,10 +253,14 @@ void Compiler::impTryOptimizeAwaitAwaiter(GenTreeCall*            call,
 //
 //
 // Notes:
-//    opcode can be CEE_CALL, CEE_CALLI, CEE_CALLVIRT, or CEE_NEWOBJ.
+//    opcode can be CEE_CALL, CEE_CALLI, CEE_CALLVIRT, CEE_NEWOBJ, or CEE_JMP.
 //
 //    For CEE_NEWOBJ, newobjThis should be the temp grabbed for the allocated
 //    uninitialized object.
+//
+//    CEE_JMP is imported like a CEE_CALL to the jmp target, except that the
+//    arguments (including 'this') are the current values of the method's
+//    parameters instead of values popped from the IL stack.
 var_types Compiler::impImportCall(OPCODE                  opcode,
                                   CORINFO_RESOLVED_TOKEN* pResolvedToken,
                                   CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
@@ -265,7 +269,11 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
                                   CORINFO_CALL_INFO*      callInfo,
                                   IL_OFFSET               rawILOffset)
 {
-    assert(opcode == CEE_CALL || opcode == CEE_CALLVIRT || opcode == CEE_NEWOBJ || opcode == CEE_CALLI);
+    assert(opcode == CEE_CALL || opcode == CEE_CALLVIRT || opcode == CEE_NEWOBJ || opcode == CEE_CALLI ||
+           opcode == CEE_JMP);
+    assert((opcode != CEE_JMP) || (stackState.esStackDepth == 0));
+
+    const bool isJmp = (opcode == CEE_JMP);
 
     // The current statement DI may not refer to the exact call, but for calls
     // we wish to be able to attach the exact IL instruction to get "return
@@ -441,7 +449,9 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
         // <NICE> Factor this into getCallInfo </NICE>
         bool isSpecialIntrinsic = false;
 
-        if (isIntrinsic || (!info.compMatchedVM && !RunningSuperPmiReplay()))
+        // Intrinsic expansion takes its operands from the IL stack, so it is not
+        // attempted for CEE_JMP.
+        if (!isJmp && (isIntrinsic || (!info.compMatchedVM && !RunningSuperPmiReplay())))
         {
             // For mismatched VM (AltJit) we want to check all methods as intrinsic to ensure
             // we get more accurate codegen. This particularly applies to HWIntrinsic usage.
@@ -920,7 +930,7 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
 
         checkForSmallType = true;
 
-        impPopArgsForUnmanagedCall(call->AsCall(), sig, &swiftErrorNode);
+        impPopArgsForUnmanagedCall(call->AsCall(), sig, &swiftErrorNode, isJmp);
 
         goto DONE;
     }
@@ -1034,7 +1044,7 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
                                        "constrained call requires transforming 'this' right before call"));
     }
 
-    impPopCallArgs(sig, call->AsCall());
+    impPopCallArgs(sig, call->AsCall(), isJmp);
 
     if (opts.OptimizationEnabled() && ((ni == NI_System_Runtime_CompilerServices_AsyncHelpers_AwaitAwaiter) ||
                                        (ni == NI_System_Runtime_CompilerServices_AsyncHelpers_UnsafeAwaitAwaiter)))
@@ -1109,6 +1119,10 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
         if (opcode == CEE_NEWOBJ)
         {
             obj = newobjThis;
+        }
+        else if (isJmp)
+        {
+            obj = impCreateArgNode(0 DEBUGARG(rawILOffset));
         }
         else
         {
@@ -1737,7 +1751,10 @@ DONE_CALL:
         }
 
         typeInfo tiRetVal = makeTypeInfo(sig->retType, retTypeClass);
-        impPushOnStack(call, tiRetVal);
+
+        // CEE_JMP has no IL stack effect, so .maxstack need not account for its
+        // result. The return imported right after the jmp consumes it.
+        impPushOnStack(call, tiRetVal, /* checkMaxStack */ !isJmp);
     }
 
 #ifdef SWIFT_SUPPORT
@@ -2226,14 +2243,23 @@ GenTreeCall* Compiler::impImportIndirectCall(CORINFO_SIG_INFO* sig, const DebugI
 //    swiftErrorNode - [out] If this is a Swift call with a SwiftError* argument,
 //                     then swiftErrorNode points to the node.
 //                     Otherwise left at its existing value.
+//    isJmp - True if the call is imported for CEE_JMP; see impPopCallArgs.
 //
-void Compiler::impPopArgsForUnmanagedCall(GenTreeCall* call, CORINFO_SIG_INFO* sig, GenTree** swiftErrorNode)
+void Compiler::impPopArgsForUnmanagedCall(GenTreeCall*      call,
+                                          CORINFO_SIG_INFO* sig,
+                                          GenTree**         swiftErrorNode,
+                                          bool              isJmp)
 {
     assert(call->gtFlags & GTF_CALL_UNMANAGED);
 
 #ifdef SWIFT_SUPPORT
     if (call->unmgdCallConv == CorInfoCallConvExtension::Swift)
     {
+        if (isJmp)
+        {
+            IMPL_LIMITATION("CEE_JMP to a Swift P/Invoke");
+        }
+
         impPopArgsForSwiftCall(call, sig, swiftErrorNode);
         return;
     }
@@ -2264,7 +2290,9 @@ void Compiler::impPopArgsForUnmanagedCall(GenTreeCall* call, CORINFO_SIG_INFO* s
     argsToReverse = 0;
 #endif
 
-    for (unsigned level = stackState.esStackDepth - argsToReverse; level < stackState.esStackDepth; level++)
+    // Arguments of a CEE_JMP are parameter reads, which have no side effects to order.
+    const unsigned firstLevel = isJmp ? stackState.esStackDepth : (stackState.esStackDepth - argsToReverse);
+    for (unsigned level = firstLevel; level < stackState.esStackDepth; level++)
     {
         if (stackState.esStack[level].val->gtFlags & GTF_ORDER_SIDEEFF)
         {
@@ -2296,7 +2324,7 @@ void Compiler::impPopArgsForUnmanagedCall(GenTreeCall* call, CORINFO_SIG_INFO* s
     /* The argument list is now "clean" - no out-of-order side effects
      * Pop the argument list in reverse order */
 
-    impPopReverseCallArgs(sig, call, sig->numArgs - argsToReverse);
+    impPopReverseCallArgs(sig, call, sig->numArgs - argsToReverse, isJmp);
 
     if (call->unmgdCallConv == CorInfoCallConvExtension::Thiscall)
     {
@@ -7405,12 +7433,20 @@ GenTree* Compiler::impPrimitiveNamedIntrinsic(NamedIntrinsic        intrinsic,
 //             also to record exact receiving argument types that may be needed for ABI
 //             purposes later.
 //   call    - The call to pop arguments into.
+//   isJmp   - True if the call is imported for CEE_JMP. The arguments are then
+//             the current values of this method's parameters instead of values
+//             popped from the IL stack.
 //
-void Compiler::impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call)
+void Compiler::impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call, bool isJmp)
 {
     assert(call->gtArgs.IsEmpty());
 
-    if (impStackHeight() < sig->numArgs)
+    // For CEE_JMP the signature has been checked to match this method's, so
+    // there is a parameter for each argument.
+    const unsigned firstJmpILArg = info.compIsStatic ? 0 : 1;
+    assert(!isJmp || ((firstJmpILArg + sig->numArgs) == info.compILargsCount));
+
+    if (!isJmp && (impStackHeight() < sig->numArgs))
     {
         BADCODE("not enough arguments for call");
     }
@@ -7456,9 +7492,7 @@ void Compiler::impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call)
     // Now create the arguments in reverse.
     for (unsigned i = sig->numArgs; i > 0; i--)
     {
-        StackEntry se      = impPopStack();
-        typeInfo   ti      = se.seTypeInfo;
-        GenTree*   argNode = se.val;
+        GenTree* argNode = isJmp ? impCreateArgNode(firstJmpILArg + i - 1 DEBUGARG(BAD_IL_OFFSET)) : impPopStack().val;
 
         var_types            jitSigType = JITtype2varType(strip(params[i - 1].CorType));
         CORINFO_CLASS_HANDLE classHnd   = params[i - 1].ClassHandle;
@@ -7539,11 +7573,11 @@ void Compiler::impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call)
  *  The first "skipReverseCount" items are not reversed.
  */
 
-void Compiler::impPopReverseCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call, unsigned skipReverseCount)
+void Compiler::impPopReverseCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call, unsigned skipReverseCount, bool isJmp)
 {
     assert(skipReverseCount <= sig->numArgs);
 
-    impPopCallArgs(sig, call);
+    impPopCallArgs(sig, call, isJmp);
 
     call->gtArgs.Reverse(skipReverseCount, sig->numArgs - skipReverseCount);
 }

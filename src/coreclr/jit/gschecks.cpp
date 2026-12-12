@@ -420,43 +420,6 @@ void Compiler::gsParamsToShadows()
 
         gsCopyIntoShadow(lclNum, shadowLclNum);
     }
-
-    // If the method has "Jmp CalleeMethod", then we need to copy shadow params back to original
-    // params before "jmp" to CalleeMethod.
-    if (compJmpOpUsed)
-    {
-        // There could be more than one basic block ending with a "Jmp" type tail call.
-        // We have to insert stores in all such blocks, just before GT_JMP stmnt.
-        for (BasicBlock* const block : Blocks())
-        {
-            if (!block->KindIs(BBJ_RETURN))
-            {
-                continue;
-            }
-
-            GenTree* lastNode = LIR::AsRange(block).LastNode();
-            if ((lastNode == nullptr) || !lastNode->OperIs(GT_JMP))
-            {
-                continue;
-            }
-
-            for (unsigned lclNum = 0; lclNum < info.compArgsCount; lclNum++)
-            {
-                const LclVarDsc* varDsc = lvaGetDesc(lclNum);
-
-                const unsigned shadowVarNum = gsShadowVarInfo[lclNum].shadowCopy;
-                if (shadowVarNum == BAD_VAR_NUM)
-                {
-                    continue;
-                }
-
-                GenTree* src   = gtNewLclVarNode(shadowVarNum);
-                GenTree* store = gtNewStoreLclVarNode(lclNum, src);
-
-                LIR::AsRange(block).InsertBefore(lastNode, LIR::SeqTree(this, store));
-            }
-        }
-    }
 }
 
 //-------------------------------------------------------------------------------

@@ -1806,7 +1806,7 @@ static bool IsBlockTerminator(const BasicBlock* block, const GenTree* node)
             return node->OperIs(GT_SWITCH, GT_SWITCH_TABLE);
 
         case BBJ_RETURN:
-            return node->OperIs(GT_RETURN, GT_SWIFT_ERROR_RET, GT_JMP, GT_CALL);
+            return node->OperIs(GT_RETURN, GT_SWIFT_ERROR_RET, GT_CALL);
 
         case BBJ_EHFINALLYRET:
         case BBJ_EHFAULTRET:

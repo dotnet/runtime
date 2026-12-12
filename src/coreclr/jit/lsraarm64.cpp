@@ -930,11 +930,6 @@ int LinearScan::BuildNode(GenTree* tree)
             BuildKills(tree, m_compiler->compHelperCallKillSet(CORINFO_HELP_PATCHPOINT_FORCED));
             break;
 
-        case GT_JMP:
-            srcCount = 0;
-            assert(dstCount == 0);
-            break;
-
         case GT_SWITCH:
             // This should never occur since switch nodes must not be visible at this
             // point in the JIT.
