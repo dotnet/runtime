@@ -60,7 +60,7 @@ namespace ILCompiler
             // Zero initialize all fields we model.
             foreach (var field in owningType.GetFields())
             {
-                if (!field.IsStatic || field.IsLiteral || field.IsThreadStatic || field.HasRva)
+                if (!field.IsStatic || field.IsLiteral || field.HasRva || field.StaticBase.IsThreadLocal())
                     continue;
 
                 _fieldValues.Add(field, NewUninitializedLocationValue(field.FieldType, field));
@@ -380,7 +380,7 @@ namespace ILCompiler
                             return Status.Fail(methodIL.OwningMethod, opcode, "Store into other static");
                         }
 
-                        if (field.IsThreadStatic || field.HasRva)
+                        if (field.HasRva || field.StaticBase.IsThreadLocal())
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode, "Unsupported static");
                         }
@@ -416,7 +416,7 @@ namespace ILCompiler
                             ThrowHelper.ThrowInvalidProgramException();
                         }
 
-                        if (field.IsThreadStatic)
+                        if (field.StaticBase.IsThreadLocal())
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode, "Unsupported static");
                         }
@@ -2498,7 +2498,7 @@ namespace ILCompiler
                     }
                     else
                     {
-                        Debug.Assert(targetField.IsStatic && !targetField.HasGCStaticBase && !targetField.IsThreadStatic && !targetField.HasRva);
+                        Debug.Assert(targetField.IsStatic && !targetField.HasRva && targetField.StaticBase == StaticBaseKind.NonGC);
                         ISymbolNode nonGcStaticBase = factory.TypeNonGCStaticsSymbol(targetField.OwningType);
                         builder.EmitPointerReloc(nonGcStaticBase, targetField.Offset.AsInt);
                     }
@@ -3799,7 +3799,7 @@ namespace ILCompiler
             {
                 Debug.Assert(IsPreinitialized);
                 Debug.Assert(field.OwningType == Type);
-                Debug.Assert(field.IsStatic && !field.HasRva && !field.IsThreadStatic && !field.IsLiteral);
+                Debug.Assert(field.IsStatic && !field.HasRva && !field.StaticBase.IsThreadLocal() && !field.IsLiteral);
                 return _fieldValues[field];
             }
         }

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.Diagnostics;
 
 using ILCompiler.DependencyAnalysisFramework;
 
@@ -68,18 +69,23 @@ namespace ILCompiler.DependencyAnalysis
                 {
                     // No reflection access right now
                 }
-                else if (_field.IsThreadStatic)
-                {
-                    sink.Add(factory.TypeThreadStaticIndex(_field.OwningType), "Threadstatic base of a reflectable field");
-                }
-                else if (_field.HasGCStaticBase)
-                {
-                    sink.Add(factory.TypeGCStaticsSymbol(_field.OwningType), "GC static base of a reflectable field");
-                }
                 else
                 {
-                    sink.Add(factory.TypeNonGCStaticsSymbol(_field.OwningType), "NonGC static base of a reflectable field");
-                    needsNonGcStaticBase = false;
+                    switch (_field.StaticBase)
+                    {
+                        case StaticBaseKind.ThreadGC:
+                            sink.Add(factory.TypeThreadStaticIndex(_field.OwningType), "Threadstatic base of a reflectable field");
+                            break;
+                        case StaticBaseKind.GC:
+                            sink.Add(factory.TypeGCStaticsSymbol(_field.OwningType), "GC static base of a reflectable field");
+                            break;
+                        case StaticBaseKind.NonGC:
+                            sink.Add(factory.TypeNonGCStaticsSymbol(_field.OwningType), "NonGC static base of a reflectable field");
+                            needsNonGcStaticBase = false;
+                            break;
+                        default:
+                            throw new UnreachableException();
+                    }
                 }
 
                 if (needsNonGcStaticBase)
