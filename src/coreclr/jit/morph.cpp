@@ -13998,20 +13998,29 @@ void Compiler::fgMorphBlock(BasicBlock* block, MorphUnreachableInfo* unreachable
             }
             else
             {
-                bool hasPredAssertions = false;
-                bool isReachable =
+                bool                  hasPredAssertions = false;
+                FlowGraphNaturalLoop* loop              = nullptr;
+                bool                  isReachable =
                     (block == fgFirstBB) || (block == genReturnBB) || (opts.IsOSR() && (block == fgEntryBB));
 
                 for (BasicBlock* const pred : block->PredBlocks())
                 {
                     assert(m_dfsTree->Contains(pred)); // We should have removed dead blocks before this.
 
-                    // A smaller pred postorder number means the pred appears later in the reverse postorder.
-                    // An equal number means pred == block (block is a self-loop).
-                    // Either way the assertion info is not available, and we must assume the worst.
+                    // A backedge has no assertions available yet. For a natural
+                    // loop, intersect just the entry edges and discard assertions
+                    // affected by definitions in the loop.
                     //
                     if (pred->bbPostorderNum <= block->bbPostorderNum)
                     {
+                        loop = m_loops->GetLoopByHeader(block);
+                        if (loop != nullptr)
+                        {
+                            assert(loop->ContainsBlock(pred));
+                            JITDUMP("Ignoring loop backedge " FMT_BB "->" FMT_BB "\n", pred->bbNum, block->bbNum);
+                            continue;
+                        }
+
                         JITDUMP(FMT_BB " pred " FMT_BB " not processed; clearing assertions in\n", block->bbNum,
                                 pred->bbNum);
                         hasPredAssertions = false;
@@ -14086,6 +14095,10 @@ void Compiler::fgMorphBlock(BasicBlock* block, MorphUnreachableInfo* unreachable
                     // Either no preds, or some preds w/o assertions.
                     //
                     canUsePredAssertions = false;
+                }
+                else if (loop != nullptr)
+                {
+                    fgKillLoopAssertions(loop);
                 }
 
                 // If there wasn't any reachable pred, this block is also not
@@ -14333,6 +14346,7 @@ PhaseStatus Compiler::fgMorphBlocks()
 
     if (optLocalAssertionProp)
     {
+        optAssertionLoopDefs            = nullptr;
         Metrics.LocalAssertionCount     = optAssertionCount;
         Metrics.LocalAssertionOverflow  = optAssertionOverflow;
         Metrics.MorphTrackedLocals      = lvaTrackedCount;

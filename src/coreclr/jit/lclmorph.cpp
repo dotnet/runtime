@@ -262,7 +262,21 @@ LoopDefinitions::LocalDefinitionsMap* LoopDefinitions::GetOrCreateMap(FlowGraphN
 
         fgWalkResult PreOrderVisit(GenTree** use, GenTree* user)
         {
-            (*use)->VisitLogicalLocalDefs(m_compiler, [this](const auto& def) {
+            GenTree* node = *use;
+            if (m_compiler->fgGlobalMorph && node->OperIsAnyLocal() && ((node->gtFlags & GTF_VAR_DEF) != 0))
+            {
+                LclVarDsc* dsc = m_compiler->lvaGetDesc(node->AsLclVarCommon());
+                if (dsc->lvPromoted && dsc->IsImplicitByRef())
+                {
+                    // fgRetypeImplicitByRefArgs created a new promoted struct local
+                    // to represent this argument and recorded it in lvFieldLclStart.
+                    // The stores will be rewritten by morph.
+                    m_map->Set(dsc->lvFieldLclStart, true, LocalDefinitionsMap::Overwrite);
+                    return Compiler::WALK_CONTINUE;
+                }
+            }
+
+            node->VisitLogicalLocalDefs(m_compiler, [this](const auto& def) {
                 m_map->Set(def.GetLclNum(), true, LocalDefinitionsMap::Overwrite);
                 return GenTree::VisitResult::Continue;
             });
@@ -343,6 +357,49 @@ void LoopDefinitions::VisitDefinedLocalNums(FlowGraphNaturalLoop* loop, TFunc fu
     };
 
     VisitLoopNestMaps(loop, visit);
+}
+
+//------------------------------------------------------------------------------
+// fgKillLoopAssertions: Keep only incoming assertions that hold on every
+// iteration of a natural loop during global morph.
+//
+// Arguments:
+//   loop - The loop whose header is about to be morphed
+//
+void Compiler::fgKillLoopAssertions(FlowGraphNaturalLoop* loop)
+{
+    // Skip these assertions even if they hold on every iteration.
+    //
+    //   - Copy propagation can keep the source local live across the loop.
+    //   - Non-null propagation can prevent hoisting invariant loads due to GTF_ORDER_SIDEEFF.
+    //   - Propagating vector constants can cause unnecessary spills or repeated loads.
+    //
+    BitVecOps::Iter iter(apTraits, apLocal);
+    unsigned        bvIndex = 0;
+    while (iter.NextElem(&bvIndex))
+    {
+        const AssertionDsc& assertion = optGetAssertion(GetAssertionIndex(bvIndex));
+        if (assertion.IsCopyAssertion() || assertion.CanPropNonNull() || assertion.GetOp2().KindIs(O2K_CONST_VEC))
+        {
+            BitVecOps::RemoveElemD(apTraits, apLocal, bvIndex);
+        }
+    }
+
+    if (BitVecOps::IsEmpty(apTraits, apLocal))
+    {
+        return;
+    }
+
+    // Promotion may introduce new definitions after local morph. Collect them
+    // on demand while all blocks in the loop are still unmorphed.
+    if (optAssertionLoopDefs == nullptr)
+    {
+        optAssertionLoopDefs = new (this, CMK_LoopOpt) LoopDefinitions(m_loops);
+    }
+
+    optAssertionLoopDefs->VisitDefinedLocalNums(loop, [=](unsigned lclNum) {
+        fgKillDependentAssertions(lclNum DEBUGARG(nullptr));
+    });
 }
 
 struct LocalEqualsLocalAddrAssertion

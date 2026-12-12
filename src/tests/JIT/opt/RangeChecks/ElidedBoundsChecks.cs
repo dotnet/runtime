@@ -98,6 +98,21 @@ public class ElidedBoundsChecks
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    static int SumWithGuardedLoopBound(int count)
+    {
+        // CHECK-NOT: CORINFO_HELP_RNGCHKFAIL
+        const string Data = "abcd";
+        if (count != Data.Length)
+            return -1;
+
+        int sum = 0;
+        for (int i = 0; i < count; i++)
+            sum += Data[Data.Length - 1 - i];
+
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     static int Sum4Increasing(int[] a) => a[0] + a[1] + a[2] + a[3];
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -280,6 +295,9 @@ public class ElidedBoundsChecks
         chars = ReadOnlySpan<char>.Empty;
         if (TryStripFirstChar(ref chars, 'h') != false)
             return 0;
+
+        Assert.Equal('a' + 'b' + 'c' + 'd', SumWithGuardedLoopBound(4));
+        Assert.Equal(-1, SumWithGuardedLoopBound(5));
 
         // Bounds-check coalescing: 4 constant indices, same length VN.
         int[] arr4 = new int[] { 10, 20, 30, 40 };

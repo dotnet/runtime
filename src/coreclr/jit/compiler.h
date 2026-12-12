@@ -7523,6 +7523,7 @@ private:
     void fgAssertionGen(GenTree* tree);
     void fgKillDependentAssertionsSingle(unsigned lclNum DEBUGARG(GenTree* tree));
     void fgKillDependentAssertions(unsigned lclNum DEBUGARG(GenTree* tree));
+    void fgKillLoopAssertions(FlowGraphNaturalLoop* loop);
     void fgMorphTreeDone(GenTree* tree);
     void fgMorphTreeDone(GenTree* tree, bool optAssertionPropDone DEBUGARG(int morphNum = 0));
 
@@ -9403,6 +9404,7 @@ protected:
 #ifdef DEBUG
     GenTree* optAssertionPropCurrentTree;
 #endif
+    class LoopDefinitions*     optAssertionLoopDefs = nullptr;
     AssertionIndex*            optComplementaryAssertionMap;
     JitExpandArray<ASSERT_TP>* optAssertionDep = nullptr; // table that holds dependent assertions (assertions
                                                           // using the value of a local var) for each local var
