@@ -276,6 +276,39 @@ bool SegmentList::CoveringSegment(Segment* result) const
 }
 
 //------------------------------------------------------------------------
+// NextOffset:
+//   Find the smallest offset >= minOffset contained in any segment of this list.
+//
+// Parameters:
+//   minOffset - The minimum offset to find.
+//   result    - Receives the offset if found.
+//
+// Returns:
+//    True if an offset was found and stored in *result; otherwise false.
+//
+bool SegmentList::NextOffset(unsigned minOffset, unsigned* result) const
+{
+    size_t index = BinarySearchEnd(minOffset);
+    if ((ssize_t)index < 0)
+    {
+        index = ~index;
+    }
+    else
+    {
+        // minOffset == m_segments[index].End, which is outside the segment.
+        index++;
+    }
+
+    if (index >= m_segments.size())
+    {
+        return false;
+    }
+
+    *result = max(minOffset, m_segments[index].Start);
+    return true;
+}
+
+//------------------------------------------------------------------------
 // Intersects:
 //   Check if a segment intersects with any segment in this segment tree.
 //
@@ -288,31 +321,49 @@ bool SegmentList::CoveringSegment(Segment* result) const
 //
 bool SegmentList::Intersects(const Segment& segment) const
 {
-    size_t index = BinarySearchEnd(segment.Start);
+    unsigned offset;
+    return NextOffset(segment.Start, &offset) && (offset < segment.End);
+}
+
+//------------------------------------------------------------------------
+// Slice:
+//   Create a new list containing the intersection of this list with range.
+//
+// Parameters:
+//   range     - The range to intersect with.
+//   allocator - The allocator for the new list.
+//
+// Returns:
+//    A new SegmentList containing the intersection.
+//
+SegmentList SegmentList::Slice(const Segment& range, CompAllocator allocator) const
+{
+    SegmentList result(allocator);
+    if (range.Start >= range.End)
+    {
+        return result;
+    }
+
+    size_t index = BinarySearchEnd(range.Start);
     if ((ssize_t)index < 0)
     {
         index = ~index;
     }
     else
     {
-        // Start == segment[index].End, which makes it non-interesting.
+        // Start == m_segments[index].End, which makes it non-interesting.
         index++;
     }
 
-    if (index >= m_segments.size())
+    for (; (index < m_segments.size()) && (m_segments[index].Start < range.End); index++)
     {
-        return false;
+        unsigned start = max(range.Start, m_segments[index].Start);
+        unsigned end   = min(range.End, m_segments[index].End);
+        assert(start < end);
+        result.m_segments.push_back(Segment(start, end));
     }
 
-    // Here we know Start < segment[index].End. Do they not intersect at all?
-    if (m_segments[index].Start >= segment.End)
-    {
-        // Does not intersect any segment.
-        return false;
-    }
-
-    assert(m_segments[index].Intersects(segment));
-    return true;
+    return result;
 }
 
 #ifdef DEBUG

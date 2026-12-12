@@ -241,7 +241,7 @@ protected:
 
 public:
 #if HAS_FIXED_REGISTER_SET
-    void genSpillVar(GenTree* tree);
+    void genSpillVar(GenTree* tree, unsigned varNum, GenTreeFlags& flags);
 #endif // HAS_FIXED_REGISTER_SET
 
     void genEmitCallWithCurrentGC(EmitCallParams& callParams);
@@ -1269,6 +1269,7 @@ protected:
 
     void genMultiRegStoreToSIMDLocal(GenTreeLclVar* lclNode);
     void genMultiRegStoreToLocal(GenTreeLclVar* lclNode);
+    void genStoreLclVars(GenTreeStoreLclVars* store);
 
     // Codegen for multi-register struct returns.
     bool isStructReturn(GenTree* treeNode);

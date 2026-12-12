@@ -445,6 +445,11 @@ void PromotionLiveness::FillInLiveness()
             {
                 for (GenTree* cur = stmt->GetTreeListEnd(); cur != nullptr; cur = cur->gtPrev)
                 {
+                    if (cur->OperIs(GT_STORE_LCL_VARS))
+                    {
+                        // GT_STORE_LCL_VARS can never define the promoted struct locals this walk is interested in.
+                        continue;
+                    }
                     FillInLiveness(life, volatileVars, stmt, cur->AsLclVarCommon());
                 }
             }
