@@ -465,6 +465,32 @@ int Thread::GetThreadPriority()
 }
 #endif // FEATURE_MULTITHREADING
 
+#ifdef TARGET_UNIX
+void Thread::SetPThread()
+{
+    LIMITED_METHOD_CONTRACT;
+
+    m_pthread = pthread_self();
+    m_hasPThread = true;
+}
+
+void Thread::ClearPThread()
+{
+    LIMITED_METHOD_CONTRACT;
+
+    m_hasPThread = false;
+}
+
+pthread_t Thread::GetPThread()
+{
+    LIMITED_METHOD_CONTRACT;
+
+    // The thread store lock keeps the thread from detaching while the caller uses the pthread.
+    _ASSERTE(m_hasPThread);
+    return m_pthread;
+}
+#endif // TARGET_UNIX
+
 void Thread::ChooseThreadCPUGroupAffinity()
 {
     CONTRACTL
@@ -1558,6 +1584,10 @@ Thread::Thread()
     m_isInForbidSuspendForDebuggerRegion = false;
     m_hasPendingActivation = false;
 
+#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
+    m_hasPThread = false;
+#endif // TARGET_UNIX && !DACCESS_COMPILE
+
 #ifdef FEATURE_MULTITHREADING
     m_ThreadLocalDataPtr = NULL;
 #endif // FEATURE_MULTITHREADING
@@ -1592,6 +1622,10 @@ void Thread::InitThread()
         // all memory allocations).  By sending a message now, we ensure that the stress
         // log will not allocate memory at these critical times an avoid deadlock.
     STRESS_LOG2(LF_ALWAYS, LL_ALWAYS, "SetupThread  managed Thread %p Thread Id = %x\n", this, GetThreadId());
+
+#ifdef TARGET_UNIX
+    SetPThread();
+#endif // TARGET_UNIX
 
 #ifndef TARGET_UNIX
     // workaround: Remove this when we flow impersonation token to host.
@@ -2929,6 +2963,10 @@ void Thread::OnThreadTerminate(BOOL holdingLock)
             }
             SetThreadHandle (INVALID_HANDLE_VALUE);
         }
+
+#ifdef TARGET_UNIX
+        ClearPThread();
+#endif // TARGET_UNIX
 
         m_OSThreadId = 0;
 
