@@ -92,11 +92,6 @@ namespace System.Text.RegularExpressions.Generator
             const string timeoutArgumentName = "timeout";
             const string matchTimeoutArgumentName = "matchTimeout";
 
-            if (arguments == null)
-            {
-                return false;
-            }
-
             for (int i = 0; i < arguments.Length; i++)
             {
                 IArgumentOperation argument = arguments[i];
