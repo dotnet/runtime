@@ -358,8 +358,9 @@ namespace System.Text.Json.Serialization.Tests
         [InlineData(1025, false)]
         public static void EnumCache_LongCompositeNames_AreBounded(int nameLength, bool expectedCached)
         {
-            var options = new JsonSerializerOptions();
+            var options = new JsonSerializerOptions { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
             options.Converters.Add(new JsonStringEnumConverter<CacheFlags>());
+            options.MakeReadOnly();
             string name = nameof(CacheFlags.First) + "," +
                 new string(' ', nameLength - nameof(CacheFlags.First).Length - nameof(CacheFlags.Second).Length - 1) +
                 nameof(CacheFlags.Second);
