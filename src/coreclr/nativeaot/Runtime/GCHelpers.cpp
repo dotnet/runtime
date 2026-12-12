@@ -402,6 +402,29 @@ FCIMPLEND
 static PLATFORM_THREAD_LOCAL
 MethodTable* tls_pLastAllocationEEType = NULL;
 
+enum class AllocationFailure
+{
+    None,
+    OutOfMemory,
+    DimensionsExceeded,
+};
+
+static PLATFORM_THREAD_LOCAL AllocationFailure tls_allocationFailure = AllocationFailure::None;
+
+FCIMPL0(int32_t, RhpGetAllocationFailure)
+{
+    AllocationFailure failure = tls_allocationFailure;
+    tls_allocationFailure = AllocationFailure::None;
+    return (int32_t)failure;
+}
+FCIMPLEND
+
+static Object* AllocationFailed(AllocationFailure failure)
+{
+    tls_allocationFailure = failure;
+    return NULL;
+}
+
 MethodTable* GetLastAllocEEType()
 {
     return tls_pLastAllocationEEType;
@@ -519,7 +542,7 @@ static Object* GcAllocInternal(MethodTable* pEEType, uint32_t uFlags, uintptr_t 
         {
             const int MaxArrayLength = 0x7FFFFFC7;
             if (numElements > MaxArrayLength)
-                return NULL;
+                return AllocationFailed(AllocationFailure::DimensionsExceeded);
         }
 
 #ifndef HOST_64BIT
@@ -534,7 +557,7 @@ static Object* GcAllocInternal(MethodTable* pEEType, uint32_t uFlags, uintptr_t 
             cbSize = (size_t)size64;
             if (cbSize != size64)
             {
-                return NULL;
+                return AllocationFailed(AllocationFailure::DimensionsExceeded);
             }
         }
         else
@@ -549,10 +572,8 @@ static Object* GcAllocInternal(MethodTable* pEEType, uint32_t uFlags, uintptr_t 
         ASSERT(numElements == 0);
     }
 
-    if ((cbSize >= RH_LARGE_OBJECT_SIZE) && (cbSize >= GCHeapUtilities::GetGCHeap()->GetLOHThreshold()))
+    if (cbSize >= RH_LARGE_OBJECT_SIZE)
     {
-        uFlags |= GC_ALLOC_LARGE_OBJECT_HEAP;
-
 #ifdef HOST_64BIT
         const size_t max_object_size = (INT64_MAX - 7 - min_obj_size);
 #else
@@ -560,7 +581,10 @@ static Object* GcAllocInternal(MethodTable* pEEType, uint32_t uFlags, uintptr_t 
 #endif
 
         if (cbSize >= max_object_size)
-            return NULL;
+            return AllocationFailed(AllocationFailure::DimensionsExceeded);
+
+        if (cbSize >= GCHeapUtilities::GetGCHeap()->GetLOHThreshold())
+            uFlags |= GC_ALLOC_LARGE_OBJECT_HEAP;
     }
 
     // Save the MethodTable for instrumentation purposes.
@@ -608,7 +632,7 @@ static Object* GcAllocInternal(MethodTable* pEEType, uint32_t uFlags, uintptr_t 
 
     Object* pObject = GCHeapUtilities::GetGCHeap()->Alloc(pAllocContext, cbSize, uFlags);
     if (pObject == NULL)
-        return NULL;
+        return AllocationFailed(AllocationFailure::OutOfMemory);
 
     pObject->SetMethodTable(pEEType);
     if (pEEType->HasComponentSize())

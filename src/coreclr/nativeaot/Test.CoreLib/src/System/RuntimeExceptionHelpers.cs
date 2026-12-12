@@ -41,6 +41,7 @@ namespace System
                 switch (id)
                 {
                     case ExceptionIDs.OutOfMemory:
+                    case ExceptionIDs.ArrayDimensionsExceeded:
                         return PreallocatedOutOfMemoryException.Instance;
 
                     case ExceptionIDs.ArrayTypeMismatch:

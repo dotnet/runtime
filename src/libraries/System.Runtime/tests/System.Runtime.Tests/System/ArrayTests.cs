@@ -5026,6 +5026,22 @@ namespace System.Tests
     [Collection(nameof(DisableParallelization))]
     public class DangerousArrayTests
     {
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
+        public static void OversizedArrays_ThrowDimensionsExceeded()
+        {
+            string expected = Assert.Throws<OutOfMemoryException>(() => new string('a', int.MaxValue)).Message;
+            Assert.NotEqual(new OutOfMemoryException().Message, expected);
+            Assert.Equal(expected, Assert.Throws<OutOfMemoryException>(() => new byte[int.MaxValue]).Message);
+            Assert.Equal(expected, Assert.Throws<OutOfMemoryException>(() => GC.AllocateArray<byte>(int.MaxValue)).Message);
+            Assert.Equal(expected, Assert.Throws<OutOfMemoryException>(() => GC.AllocateUninitializedArray<byte>(int.MaxValue)).Message);
+            Assert.Equal(expected, Assert.Throws<OutOfMemoryException>(() => new byte[65536, 65536]).Message);
+            Assert.Equal(expected, Assert.Throws<OutOfMemoryException>(() => new byte[0, int.MaxValue]).Message);
+            if (!PlatformDetection.Is64BitProcess)
+            {
+                Assert.Equal(expected, Assert.Throws<OutOfMemoryException>(() => new long[0x40000000]).Message);
+            }
+        }
+
         static readonly GCMemoryInfo memoryInfo = GC.GetGCMemoryInfo();
 
         // The flattened length (2 * Dim1Length) must exceed int.MaxValue so the

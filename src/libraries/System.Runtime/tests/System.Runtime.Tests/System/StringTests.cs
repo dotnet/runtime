@@ -18,6 +18,27 @@ namespace System.Tests
     public partial class StringTests
     {
         [Theory]
+        [InlineData(0x3FFFFFE0)]
+        [InlineData(int.MaxValue)]
+        public static void OversizedString_ThrowsOutOfMemoryException(int length)
+        {
+            OutOfMemoryException constructorException = Assert.Throws<OutOfMemoryException>(() => new string('a', length));
+            OutOfMemoryException createException = Assert.Throws<OutOfMemoryException>(() => string.Create(length, 0, static (span, state) => { }));
+
+            if (PlatformDetection.IsCoreCLR || PlatformDetection.IsNativeAot)
+            {
+                Assert.NotEqual(new OutOfMemoryException().Message, constructorException.Message);
+                Assert.Equal(constructorException.Message, createException.Message);
+
+                if (PlatformDetection.Is64BitProcess || PlatformDetection.IsNativeAot)
+                {
+                    string expectedMessage = Assert.Throws<OutOfMemoryException>(() => new byte[int.MaxValue]).Message;
+                    Assert.Equal(expectedMessage, constructorException.Message);
+                }
+            }
+        }
+
+        [Theory]
         [InlineData(0, 0)]
         [InlineData(3, 1)]
         public static void Ctor_CharSpan_EmptyString(int length, int offset)
