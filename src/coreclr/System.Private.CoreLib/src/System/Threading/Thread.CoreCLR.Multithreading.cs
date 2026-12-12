@@ -203,7 +203,8 @@ namespace System.Threading
         }
 #else
         // Serializes priority changes with the start and the exit of the thread they apply to.
-        private static readonly Lock s_priorityLock = new Lock();
+        // It's also taken outside user code when a thread starts and exits, so its waits can't be interrupted.
+        private static readonly Lock s_priorityLock = new Lock(useTrivialWaits: true);
 
         private void SetPriorityCore(ThreadPriority value)
         {
@@ -214,22 +215,40 @@ namespace System.Threading
                     throw new ThreadStateException(SR.ThreadState_Dead_Priority);
                 }
 
-                IntPtr handle = _osThreadHandle;
-                if (handle == IntPtr.Zero && this == t_currentThread)
-                {
-                    // A thread that wasn't started by Thread.Start can still change its own priority.
-                    handle = Interop.Sys.GetCurrentThreadHandle();
-                }
-
-                if (handle != IntPtr.Zero && !Interop.Sys.SetThreadPriority(handle, (int)value))
+                if (!SetPriorityLocked(value))
                 {
                     throw new ThreadStateException(SR.ThreadState_SetPriorityFailed);
                 }
-
-                _priority = (int)value;
             }
 
             _mayNeedResetForThreadPool = true;
+        }
+
+        // Sets the priority without throwing. Returns false if the OS rejected it.
+        internal bool TrySetPriority(ThreadPriority value)
+        {
+            lock (s_priorityLock)
+            {
+                return SetPriorityLocked(value);
+            }
+        }
+
+        private bool SetPriorityLocked(ThreadPriority value)
+        {
+            IntPtr handle = _osThreadHandle;
+            if (handle == IntPtr.Zero && this == t_currentThread)
+            {
+                // A thread that wasn't started by Thread.Start can still change its own priority.
+                handle = Interop.Sys.GetCurrentThreadHandle();
+            }
+
+            if (handle != IntPtr.Zero && !Interop.Sys.SetThreadPriority(handle, (int)value))
+            {
+                return false;
+            }
+
+            _priority = (int)value;
+            return true;
         }
 
         // Runs on a thread started by Thread.Start before it runs user code.
@@ -238,11 +257,10 @@ namespace System.Threading
             lock (s_priorityLock)
             {
                 _osThreadHandle = Interop.Sys.GetCurrentThreadHandle();
-                if (_priority != (int)ThreadPriority.Normal)
-                {
-                    // Errors while applying a priority set before the thread started are ignored.
-                    Interop.Sys.SetThreadPriority(_osThreadHandle, _priority);
-                }
+
+                // The thread inherits the scheduling parameters of its creator, so apply the priority even when it's Normal.
+                // Errors while applying a priority set before the thread started are ignored.
+                Interop.Sys.SetThreadPriority(_osThreadHandle, _priority);
             }
         }
 

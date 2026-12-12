@@ -39,11 +39,10 @@ namespace System.Threading
         partial void InitializeOSThreadHandle()
         {
             _osThreadHandle = Interop.Sys.GetCurrentThreadHandle();
-            if (_priority != ThreadPriority.Normal)
-            {
-                // CoreCLR ignores OS errors while setting the priority, so do we
-                Interop.Sys.SetThreadPriority(_osThreadHandle, (int)_priority);
-            }
+
+            // The thread inherits the scheduling parameters of its creator, so apply the priority even when it's Normal.
+            // CoreCLR ignores OS errors while setting the priority, so do we
+            Interop.Sys.SetThreadPriority(_osThreadHandle, (int)_priority);
         }
 
         internal WaitSubsystem.ThreadWaitInfo WaitInfo => _waitInfo;
