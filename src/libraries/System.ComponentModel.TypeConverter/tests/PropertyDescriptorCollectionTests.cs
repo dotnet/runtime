@@ -37,6 +37,25 @@ namespace System.ComponentModel.Tests
         }
 
         [Fact]
+        public void DictionaryEnumerator_ValueMatchesEntry()
+        {
+            var first = new MockPropertyDescriptor("first");
+            var second = new MockPropertyDescriptor("second");
+            IDictionary dictionary = new PropertyDescriptorCollection(new PropertyDescriptor[] { first, second });
+            IDictionaryEnumerator enumerator = dictionary.GetEnumerator();
+
+            foreach (PropertyDescriptor descriptor in new[] { first, second })
+            {
+                Assert.True(enumerator.MoveNext());
+                Assert.Equal(descriptor.Name, enumerator.Key);
+                Assert.Same(descriptor, enumerator.Entry.Value);
+                Assert.Same(descriptor, enumerator.Value);
+            }
+
+            Assert.False(enumerator.MoveNext());
+        }
+
+        [Fact]
         public void ConstructorReadOnlyTests()
         {
             var descriptors = new PropertyDescriptor[]
