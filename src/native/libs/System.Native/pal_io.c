@@ -1134,6 +1134,50 @@ intptr_t SystemNative_MksTemps(char* pathTemplate, int32_t suffixLength)
     return  result;
 }
 
+int32_t SystemNative_UsesMemfdForTemporaryFiles(void)
+{
+    return HAVE_MEMFD_CREATE;
+}
+
+intptr_t SystemNative_CreateTemporaryFile(char* pathTemplate)
+{
+#if HAVE_MEMFD_CREATE
+    (void)pathTemplate;
+    int fd;
+    while ((fd = memfd_create("dotnet", MFD_CLOEXEC)) < 0 && errno == EINTR);
+    return fd;
+#else
+    intptr_t fd;
+#if HAVE_MKOSTEMP
+    while ((fd = mkostemp(pathTemplate, O_CLOEXEC)) < 0 && errno == EINTR);
+#else
+    fd = SystemNative_MksTemps(pathTemplate, 0);
+#endif
+    if (fd < 0)
+    {
+        return -1;
+    }
+
+    int result = SystemNative_Unlink(pathTemplate);
+#if !HAVE_MKOSTEMP
+    if (result == 0)
+    {
+        while ((result = fcntl(ToFileDescriptor(fd), F_SETFD, FD_CLOEXEC)) < 0 && errno == EINTR);
+    }
+#endif
+
+    if (result < 0)
+    {
+        int error = errno;
+        close(ToFileDescriptor(fd));
+        errno = error;
+        return -1;
+    }
+
+    return fd;
+#endif
+}
+
 static int32_t ConvertMMapProtection(int32_t protection)
 {
     if (protection == PAL_PROT_NONE)

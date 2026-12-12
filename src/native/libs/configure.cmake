@@ -204,6 +204,10 @@ check_symbol_exists(
     pipe2
     unistd.h
     HAVE_PIPE2)
+check_symbol_exists(
+    memfd_create
+    sys/mman.h
+    HAVE_MEMFD_CREATE)
 cmake_pop_check_state()
 
 # close_range is available as a function on FreeBSD 12.2+ and Linux (glibc >= 2.34).
@@ -789,6 +793,22 @@ check_c_source_compiles(
     }
     "
     HAVE_MKSTEMP)
+
+cmake_push_check_state()
+list(APPEND CMAKE_REQUIRED_DEFINITIONS -D_GNU_SOURCE)
+check_c_source_compiles(
+    "
+    #include <fcntl.h>
+    #include <stdlib.h>
+
+    int main(void)
+    {
+        char path[] = \"dotnetXXXXXX\";
+        return mkostemp(path, O_CLOEXEC);
+    }
+    "
+    HAVE_MKOSTEMP)
+cmake_pop_check_state()
 
 if (NOT HAVE_MKSTEMPS AND NOT HAVE_MKSTEMP AND NOT CLR_CMAKE_TARGET_WASI)
     message(FATAL_ERROR "Cannot find mkstemps nor mkstemp on this platform.")
