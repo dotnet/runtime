@@ -200,8 +200,8 @@ namespace System.Runtime
 
 #if FEATURE_OBJCMARSHAL
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
-        [RuntimeImport(EntryPoint = "RhRegisterObjectiveCMarshalBeginEndCallback")]
-        internal static extern bool RhRegisterObjectiveCMarshalBeginEndCallback(IntPtr pCalloutMethod);
+        [RuntimeImport(EntryPoint = "RhRegisterObjectiveCMarshalReferenceTrackerCallbacks")]
+        internal static extern bool RhRegisterObjectiveCMarshalReferenceTrackerCallbacks(IntPtr beginEndCallback, IntPtr haveReferencesChangedCallback);
 #endif
 
         //
