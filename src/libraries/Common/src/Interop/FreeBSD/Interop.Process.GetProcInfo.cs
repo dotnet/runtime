@@ -139,7 +139,7 @@ internal static partial class Interop
             private long ki_kiflag;                     /* KI_* flags (below) */
             private int ki_traceflag;                   /* Kernel trace points */
             private byte ki_stat;                       /* S* process status */
-            public sbyte ki_nice;                        /* Process "nice" value */
+            public sbyte ki_nice;                       /* Process "nice" value */
             private byte ki_lock;                       /* Process lock (prevent swap) count */
             private byte ki_rqindex;                    /* Run queue index */
             private byte ki_oncpu_old;                  /* Which cpu we are on (legacy) */
