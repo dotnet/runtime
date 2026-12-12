@@ -268,6 +268,12 @@ namespace Microsoft.Interop.Analyzers
                 generatedDeclaration = generator.AddAttributes(generatedDeclaration, unmanagedCallConvAttributeMaybe);
             }
 
+            // Make implicit accessibility explicit before converting to a partial method.
+            if (generator.GetAccessibility(methodSyntax) == Accessibility.NotApplicable)
+            {
+                generatedDeclaration = generator.WithAccessibility(generatedDeclaration, methodSymbol.DeclaredAccessibility);
+            }
+
             // Replace extern keyword with partial keyword
             generatedDeclaration = generator.WithModifiers(
                 generatedDeclaration,
