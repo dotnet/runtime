@@ -2,10 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.IO;
+using System.Runtime.CompilerServices;
 using System.Text;
 #if NET
 using System.Buffers;
-using System.Collections.Generic;
+using System.Diagnostics;
 #endif
 
 namespace Microsoft.Extensions.Logging.Console
@@ -13,46 +15,79 @@ namespace Microsoft.Extensions.Logging.Console
     internal static class ConsoleControlCharacterSanitizer
     {
 #if NET
-        // Built from ShouldEscape so the vectorized scan can never drift from the scalar predicate.
-        private static readonly SearchValues<char> s_charsToEscape = CreateSearchValues();
+        // Populated from ShouldSanitize over its candidate ranges; full-BMP parity is verified by unit tests.
+        private static readonly SearchValues<char> s_charsToSanitize = CreateSearchValues();
 #endif
 
-        public static string? Sanitize(string? value)
+        public static void WriteSanitized(TextWriter writer, string? value, string newLineReplacement)
         {
-            if (string.IsNullOrEmpty(value))
+            if (value is null || value.Length == 0)
             {
-                return value;
+                return;
             }
 
             ReadOnlySpan<char> remaining = value.AsSpan();
-            int firstEscapedCharacterIndex = IndexOfFirstCharToEscape(remaining);
-            if (firstEscapedCharacterIndex < 0)
+            int firstSanitizedCharacterIndex = IndexOfFirstCharToSanitize(remaining);
+            if (firstSanitizedCharacterIndex < 0)
             {
-                return value;
+                writer.Write(value);
+                return;
             }
 
-            var sanitized = new ValueStringBuilder(stackalloc char[256]);
-            sanitized.Append(remaining.Slice(0, firstEscapedCharacterIndex));
-            remaining = remaining.Slice(firstEscapedCharacterIndex);
+            WriteSanitizedSlow(writer, remaining, firstSanitizedCharacterIndex, newLineReplacement);
+        }
 
-            while (true)
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void WriteSanitizedSlow(TextWriter writer, ReadOnlySpan<char> remaining, int firstSanitizedCharacterIndex, string newLineReplacement)
+        {
+            const int MaxStackallocChars = 256;
+            var sanitized = remaining.Length <= MaxStackallocChars
+                ? new ValueStringBuilder(stackalloc char[MaxStackallocChars])
+                : new ValueStringBuilder(remaining.Length);
+            try
             {
-                // remaining[0] is always a character that must be escaped.
-                AppendEscaped(ref sanitized, remaining[0]);
-                remaining = remaining.Slice(1);
+                sanitized.Append(remaining.Slice(0, firstSanitizedCharacterIndex));
+                remaining = remaining.Slice(firstSanitizedCharacterIndex);
 
-                int next = IndexOfFirstCharToEscape(remaining);
-                if (next < 0)
+                while (true)
                 {
-                    sanitized.Append(remaining);
-                    break;
+                    // remaining[0] is always a character that must be escaped or replaced.
+                    char c = remaining[0];
+                    if (c == '\r')
+                    {
+                        sanitized.Append(newLineReplacement);
+                        remaining = remaining.Length > 1 && remaining[1] == '\n'
+                            ? remaining.Slice(2)
+                            : remaining.Slice(1);
+                    }
+                    else if (c == '\n')
+                    {
+                        sanitized.Append(newLineReplacement);
+                        remaining = remaining.Slice(1);
+                    }
+                    else
+                    {
+                        AppendEscaped(ref sanitized, c);
+                        remaining = remaining.Slice(1);
+                    }
+
+                    int next = IndexOfFirstCharToSanitize(remaining);
+                    if (next < 0)
+                    {
+                        sanitized.Append(remaining);
+                        break;
+                    }
+
+                    sanitized.Append(remaining.Slice(0, next));
+                    remaining = remaining.Slice(next);
                 }
 
-                sanitized.Append(remaining.Slice(0, next));
-                remaining = remaining.Slice(next);
+                writer.Write(sanitized.AsSpan());
             }
-
-            return sanitized.ToString();
+            finally
+            {
+                sanitized.Dispose();
+            }
         }
 
         private static void AppendEscaped(ref ValueStringBuilder builder, char c)
@@ -72,14 +107,14 @@ namespace Microsoft.Extensions.Logging.Console
             return (char)(nibble < 10 ? '0' + nibble : 'A' + nibble - 10);
         }
 
-        private static int IndexOfFirstCharToEscape(ReadOnlySpan<char> value)
+        private static int IndexOfFirstCharToSanitize(ReadOnlySpan<char> value)
         {
 #if NET
-            return value.IndexOfAny(s_charsToEscape);
+            return value.IndexOfAny(s_charsToSanitize);
 #else
             for (int i = 0; i < value.Length; i++)
             {
-                if (ShouldEscape(value[i]))
+                if (ShouldSanitize(value[i]))
                 {
                     return i;
                 }
@@ -92,33 +127,44 @@ namespace Microsoft.Extensions.Logging.Console
 #if NET
         private static SearchValues<char> CreateSearchValues()
         {
-            // ShouldEscape only returns true for characters in the C0/DEL/C1 range (<= U+009F),
-            // so there is no need to scan the rest of the BMP when building the set.
-            var chars = new List<char>();
+            // 31 C0 controls (U+0000-U+001F excluding \t) + DEL (U+007F) + 32 C1 controls (U+0080-U+009F)
+            // + 2 Unicode line/paragraph separators (U+2028-U+2029).
+            const int SanitizedCharCount = 66;
+            Span<char> chars = stackalloc char[SanitizedCharCount];
+            int count = 0;
             for (int c = 0; c <= 0x9F; c++)
             {
-                if (ShouldEscape((char)c))
+                if (ShouldSanitize((char)c))
                 {
-                    chars.Add((char)c);
+                    chars[count++] = (char)c;
                 }
             }
 
-            return SearchValues.Create(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(chars));
+            for (int c = 0x2028; c <= 0x2029; c++)
+            {
+                if (ShouldSanitize((char)c))
+                {
+                    chars[count++] = (char)c;
+                }
+            }
+
+            Debug.Assert(count == chars.Length);
+            return SearchValues.Create(chars);
         }
 #endif
 
-        private static bool ShouldEscape(char c)
+        private static bool ShouldSanitize(char c)
         {
-            // Escape the control characters that can drive terminal escape sequences when written to a
-            // console: the C0 range (U+0000-U+001F), DEL (U+007F) and the C1 range (U+0080-U+009F). These
-            // are the same ranges sanitized by systemd and OpenSSH for terminal output. \t, \n and \r are
-            // control characters but are preserved for log formatting.
-            if (c is '\t' or '\n' or '\r')
+            // Replace standard line breaks (\r, \n, \r\n) with the caller's replacement, and escape as \uXXXX:
+            // C0 controls (U+0000-U+001F, including \v and \f, except \t and \r/\n), DEL (U+007F),
+            // C1 controls (U+0080-U+009F, including NEL U+0085), and Unicode line/paragraph separators (U+2028, U+2029).
+            // Tab (\t) is preserved for horizontal formatting.
+            if (c < '\u007F')
             {
-                return false;
+                return c <= '\u001F' && c != '\t';
             }
 
-            return c <= '\u001F' || (c >= '\u007F' && c <= '\u009F');
+            return c <= '\u009F' || c is '\u2028' or '\u2029';
         }
     }
 }
