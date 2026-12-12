@@ -52,6 +52,8 @@ public:
 #else
     static const bool IsWasm = false;
 #endif
+    // Keep this disabled for all builds today. A future change can enable this for selected targets.
+    static const bool UseTargetInteger = false;
 #ifdef TARGET_ARM
     static const bool IsX86 = false;
     static const bool IsX64 = false;

@@ -1273,17 +1273,16 @@ GenTree* Lowering::LowerSwitch(GenTree* node)
         {
             JITDUMP("Lowering switch " FMT_BB ": using jump table expansion\n", originalSwitchBB->bbNum);
 
-#ifdef TARGET_64BIT
-            if (RISCV64_ONLY(!m_compiler->compOpportunisticallyDependsOn(InstructionSet_Zba)&&) // shXadd.uw 0-extends
+            if (TargetArchitecture::Is64Bit &&
+                RISCV64_ONLY(!m_compiler->compOpportunisticallyDependsOn(InstructionSet_Zba)&&) // shXadd.uw 0-extends
                                                                                                 // index
-                tempLclType != TYP_I_IMPL)
+                    tempLclType != TYP_I_IMPL)
             {
                 // SWITCH_TABLE expects the switch value (the index into the jump table) to be TYP_I_IMPL.
                 // Note that the switch value is unsigned so the cast should be unsigned as well.
                 switchValue = m_compiler->gtNewCastNode(TYP_I_IMPL, switchValue, true, TYP_U_IMPL);
                 switchBlockRange.InsertAtEnd(switchValue);
             }
-#endif
 
             GenTree* switchTable = m_compiler->gtNewJmpTableNode();
             GenTree* switchJump  = m_compiler->gtNewOperNode(GT_SWITCH_TABLE, TYP_VOID, switchValue, switchTable);
@@ -1472,7 +1471,7 @@ bool Lowering::TryLowerSwitchToBitTest(FlowEdge*   jumpTable[],
         }
     }
 
-#if defined(TARGET_64BIT) && defined(TARGET_XARCH)
+#ifdef TARGET_XARCH
     //
     // See if we can avoid a 8 byte immediate on 64 bit targets. If all upper 32 bits are 1
     // then inverting the bit table will make them 0 so that the table now fits in 32 bits.
@@ -1481,12 +1480,12 @@ bool Lowering::TryLowerSwitchToBitTest(FlowEdge*   jumpTable[],
     // extends the immediate value to 64 bit.
     //
 
-    if (~bitTable <= UINT32_MAX)
+    if (TargetArchitecture::Is64Bit && (~bitTable <= UINT32_MAX))
     {
         bitTable = ~bitTable;
         std::swap(case0Edge, case1Edge);
     }
-#endif
+#endif // TARGET_XARCH
 
     BasicBlock* bbCase0 = case0Edge->getDestinationBlock();
     BasicBlock* bbCase1 = case1Edge->getDestinationBlock();
@@ -1822,11 +1821,11 @@ void Lowering::SplitArgumentBetweenRegistersAndStack(GenTreeCall* call, CallArg*
         }
 
         auto createAddr = [=](unsigned offs) {
-            GenTree* addr = m_compiler->gtNewLclVarNode(addrLcl);
-            offs += (unsigned)offset;
-            if (offs != 0)
+            GenTree*       addr        = m_compiler->gtNewLclVarNode(addrLcl);
+            target_ssize_t totalOffset = Int64BitsToTargetSSizeT(static_cast<uint64_t>(TargetToInt64(offset)) + offs);
+            if (totalOffset != 0)
             {
-                GenTree* addrOffs = m_compiler->gtNewIconNode((ssize_t)offs, TYP_I_IMPL);
+                GenTree* addrOffs = m_compiler->gtNewTargetIconNode(totalOffset, TYP_I_IMPL);
                 addr = m_compiler->gtNewOperNode(GT_ADD, varTypeIsGC(addr) ? TYP_BYREF : TYP_I_IMPL, addr, addrOffs);
             }
 
@@ -2384,8 +2383,10 @@ bool Lowering::LowerCallMemset(GenTreeCall* call, GenTree** next)
     }
 
     // Convert lenCns to bytes
-    ssize_t lenCns = lengthArg->AsIntCon()->IconValue();
-    if (CheckedOps::MulOverflows((target_ssize_t)lenCns, (target_ssize_t)lengthScale, CheckedOps::Signed))
+    ssize_t lenCns        = lengthArg->AsIntCon()->IconValue();
+    using TargetSignedInt = TargetIntegerSelector<false>::target_ssize_type;
+    if (CheckedOps::MulOverflows(static_cast<TargetSignedInt>(lenCns), static_cast<TargetSignedInt>(lengthScale),
+                                 CheckedOps::Signed))
     {
         // lenCns overflows
         JITDUMP("lenCns * lengthScale overflows - bail out.\n")
@@ -8204,12 +8205,10 @@ bool Lowering::TryLowerConstIntUDivOrUMod(GenTreeOp* divMod)
     GenTree* dividend = divMod->gtGetOp1();
     GenTree* divisor  = divMod->gtGetOp2();
 
-#if !defined(TARGET_64BIT)
-    if (dividend->OperIs(GT_LONG))
+    if (!TargetArchitecture::Is64Bit && dividend->OperIs(GT_LONG))
     {
         return false;
     }
-#endif
 
     if (!divisor->IsCnsIntOrI())
     {
@@ -8267,11 +8266,8 @@ bool Lowering::TryLowerConstIntUDivOrUMod(GenTreeOp* divMod)
     {
         // If the divisor is greater or equal than 2^(N - 1) then the result is 1
         // iff the dividend is greater or equal than the divisor.
-        if (((type == TYP_INT) && (divisorValue > (UINT32_MAX / 2)))
-#if defined(TARGET_64BIT)
-            || ((type == TYP_LONG) && (divisorValue > (UINT64_MAX / 2)))
-#endif
-        )
+        if (((type == TYP_INT) && (divisorValue > (UINT32_MAX / 2))) ||
+            (TargetArchitecture::Is64Bit && (type == TYP_LONG) && (divisorValue > (UINT64_MAX / 2))))
         {
             divMod->ChangeOper(GT_GE);
             divMod->SetUnsigned();
@@ -8318,34 +8314,36 @@ bool Lowering::TryLowerConstIntUDivOrUMod(GenTreeOp* divMod)
             magic = MagicDivide::GetUnsigned32Magic(static_cast<uint32_t>(divisorValue), &increment, &preShift,
                                                     &postShift, bits);
 
-#ifdef TARGET_64BIT
-            // avoid inc_saturate/multiple shifts by widening to 32x64 MULHI
-            if (increment || (preShift
+            if (TargetArchitecture::Is64Bit)
+            {
+                // avoid inc_saturate/multiple shifts by widening to 32x64 MULHI
+                if (increment || (preShift
 #ifdef TARGET_XARCH
-                              // IMUL reg,reg,imm32 can't be used if magic<0 because of sign-extension
-                              && static_cast<int32_t>(magic) < 0
+                                  // IMUL reg,reg,imm32 can't be used if magic<0 because of sign-extension
+                                  && static_cast<int32_t>(magic) < 0
 #endif
-                              ))
-            {
-                magic = MagicDivide::GetUnsigned64Magic(static_cast<uint64_t>(divisorValue), &increment, &preShift,
-                                                        &postShift, bits);
+                                  ))
+                {
+                    magic =
+                        static_cast<size_t>(MagicDivide::GetUnsigned64Magic(static_cast<uint64_t>(divisorValue),
+                                                                            &increment, &preShift, &postShift, bits));
+                }
+                // otherwise just widen to regular multiplication
+                else
+                {
+                    postShift += 32;
+                    simpleMul = true;
+                }
             }
-            // otherwise just widen to regular multiplication
-            else
-            {
-                postShift += 32;
-                simpleMul = true;
-            }
-#endif
         }
         else
         {
-#ifdef TARGET_64BIT
-            magic = MagicDivide::GetUnsigned64Magic(static_cast<uint64_t>(divisorValue), &increment, &preShift,
-                                                    &postShift, bits);
-#else
-            unreached();
-#endif
+            if (!TargetArchitecture::Is64Bit)
+            {
+                unreached();
+            }
+            magic = static_cast<size_t>(MagicDivide::GetUnsigned64Magic(static_cast<uint64_t>(divisorValue), &increment,
+                                                                        &preShift, &postShift, bits));
         }
 
         const bool     requiresDividendMultiuse = !isDiv;
@@ -8565,11 +8563,8 @@ bool Lowering::TryLowerConstIntDivOrMod(GenTree* node, GenTree** nextNode)
 
     if (isDiv)
     {
-        if ((type == TYP_INT && divisorValue == INT_MIN)
-#if defined(TARGET_64BIT)
-            || (type == TYP_LONG && divisorValue == INT64_MIN)
-#endif
-        )
+        if ((type == TYP_INT && divisorValue == INT_MIN) ||
+            (TargetArchitecture::Is64Bit && type == TYP_LONG && divisorValue == INT64_MIN))
         {
             // If the divisor is the minimum representable integer value then we can use a compare,
             // the result is 1 iff the dividend equals divisor.
@@ -8599,11 +8594,11 @@ bool Lowering::TryLowerConstIntDivOrMod(GenTree* node, GenTree** nextNode)
         }
         else
         {
-#ifdef TARGET_64BIT
-            magic = MagicDivide::GetSigned64Magic(static_cast<int64_t>(divisorValue), &shift);
-#else  // !TARGET_64BIT
-            unreached();
-#endif // !TARGET_64BIT
+            if (!TargetArchitecture::Is64Bit)
+            {
+                unreached();
+            }
+            magic = static_cast<ssize_t>(MagicDivide::GetSigned64Magic(static_cast<int64_t>(divisorValue), &shift));
         }
 
         divisor->AsIntConCommon()->SetIconValue(magic);
@@ -9290,13 +9285,13 @@ void Lowering::CheckNode(Compiler* compiler, GenTree* node)
         case GT_STORE_LCL_VAR:
         {
             const LclVarDsc* varDsc = compiler->lvaGetDesc(node->AsLclVar());
-#if defined(FEATURE_SIMD) && defined(TARGET_64BIT)
-            if (node->TypeIs(TYP_SIMD12))
+#ifdef FEATURE_SIMD
+            if (TargetArchitecture::Is64Bit && node->TypeIs(TYP_SIMD12))
             {
                 assert(compiler->lvaIsFieldOfDependentlyPromotedStruct(varDsc) ||
                        (compiler->lvaLclStackHomeSize(node->AsLclVar()->GetLclNum()) == 12));
             }
-#endif // FEATURE_SIMD && TARGET_64BIT
+#endif // FEATURE_SIMD
             if (varDsc->lvPromoted)
             {
                 assert(varDsc->lvDoNotEnregister || (node->OperIs(GT_STORE_LCL_VAR) && varDsc->lvIsMultiRegDest));
@@ -10366,13 +10361,11 @@ void Lowering::LowerInitBlockStore(GenTreeBlk* blkNode)
             src->SetContained();
 #endif
         }
-#ifdef TARGET_64BIT
-        else if (size >= REGSIZE_BYTES)
+        else if (TargetArchitecture::Is64Bit && size >= REGSIZE_BYTES)
         {
-            fill *= 0x0101010101010101LL;
+            fill *= static_cast<ssize_t>(0x0101010101010101LL);
             src->gtType = TYP_LONG;
         }
-#endif
         else
         {
             fill *= 0x01010101;
@@ -10598,13 +10591,14 @@ static bool TryGetStoreCoalescingConstantBits(GenTree* value, uint64_t* bits)
             return true;
         }
 
-#ifdef TARGET_64BIT
-        // We only need the raw 64-bit payload for targets where the resulting 8-byte coalesced store is supported.
-        assert(value->TypeIs(TYP_DOUBLE));
-        double doubleCns = value->AsDblCon()->DconValue();
-        *bits            = BitOperations::DoubleToUInt64Bits(doubleCns);
-        return true;
-#endif
+        if (TargetArchitecture::Is64Bit)
+        {
+            // We only need the raw 64-bit payload for targets where the resulting 8-byte coalesced store is supported.
+            assert(value->TypeIs(TYP_DOUBLE));
+            double doubleCns = value->AsDblCon()->DconValue();
+            *bits            = BitOperations::DoubleToUInt64Bits(doubleCns);
+            return true;
+        }
     }
 
     return false;
@@ -12994,7 +12988,7 @@ void Lowering::ContainCheckConditionalCompare(GenTreeCCMP* cmp)
 
     if (op2->IsCnsIntOrI() && !op2->AsIntCon()->ImmedValNeedsReloc(m_compiler))
     {
-        target_ssize_t immVal = (target_ssize_t)op2->AsIntCon()->IconValue();
+        ssize_t immVal = op2->AsIntCon()->IconValue();
 
         if (emitter::emitIns_valid_imm_for_ccmp(immVal))
         {
@@ -13164,13 +13158,11 @@ GenTree* Lowering::LowerHWIntrinsicCreateWithInserts(GenTreeHWIntrinsic* node,
         if ((maskBits & (1ULL << (i - 1))) != 0)
         {
             // This operand is a constant and is already part of the vector constant.
-#if !defined(TARGET_64BIT)
-            if (opN->OperIsLong())
+            if (!TargetArchitecture::Is64Bit && opN->OperIsLong())
             {
                 BlockRange().Remove(opN->gtGetOp1());
                 BlockRange().Remove(opN->gtGetOp2());
             }
-#endif // !TARGET_64BIT
             BlockRange().Remove(opN);
             continue;
         }

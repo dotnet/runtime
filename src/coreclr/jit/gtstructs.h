@@ -118,9 +118,11 @@ GTSTRUCT_N(OpCC        , GT_SELECTCC, GT_SELECT_INCCC, GT_JCMP, GT_JTEST, GT_SEL
 #else
 GTSTRUCT_3(OpCC        , GT_SELECTCC, GT_JCMP, GT_JTEST)
 #endif
-#if !defined(TARGET_64BIT)
+#ifdef TARGET_ARM64
+GTSTRUCT_N(MultiRegOp  , GT_MUL_LONG)
+#else
 GTSTRUCT_1(MultiRegOp  , GT_MUL_LONG)
-#endif
+#endif // TARGET_ARM64
 /*****************************************************************************/
 #undef  GTSTRUCT_0
 #undef  GTSTRUCT_1

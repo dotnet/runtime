@@ -1738,14 +1738,12 @@ void CodeGen::genConsumeAddrMode(GenTreeAddrMode* addr)
 
 void CodeGen::genConsumeRegs(GenTree* tree)
 {
-#if !defined(TARGET_64BIT)
-    if (tree->OperIs(GT_LONG))
+    if (!TargetArchitecture::Is64Bit && tree->OperIs(GT_LONG))
     {
         genConsumeRegs(tree->gtGetOp1());
         genConsumeRegs(tree->gtGetOp2());
         return;
     }
-#endif // !defined(TARGET_64BIT)
 
     if (tree->isUsedFromSpillTemp())
     {

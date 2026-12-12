@@ -4217,14 +4217,12 @@ void CodeGen::genZeroInitFrame(int untrLclHi, int untrLclLo, regNumber initReg, 
                     GetEmitter()->emitIns_S_R(ins_Store(TYP_I_IMPL), EA_PTRSIZE, zeroReg, varNum, i);
                 }
 
-#ifdef TARGET_64BIT
-                assert(i == lclSize || (i + sizeof(int) == lclSize));
-                if (i != lclSize)
+                assert(!TargetArchitecture::Is64Bit || i == lclSize || (i + sizeof(int) == lclSize));
+                if (TargetArchitecture::Is64Bit && (i != lclSize))
                 {
                     GetEmitter()->emitIns_S_R(ins_Store(TYP_INT), EA_4BYTE, zeroReg, varNum, i);
                     i += sizeof(int);
                 }
-#endif // TARGET_64BIT
                 assert(i == lclSize);
             }
         }
@@ -7982,10 +7980,7 @@ void CodeGen::genMultiRegStoreToLocal(GenTreeLclVar* lclNode)
 
 #ifdef DEBUG
             unsigned stackHomeSize = m_compiler->lvaLclStackHomeSize(lclNum);
-#ifdef TARGET_64BIT
-            assert(offset <= stackHomeSize);
-#else  // !TARGET_64BIT
-            if (varTypeIsStruct(varDsc))
+            if (TargetArchitecture::Is64Bit || varTypeIsStruct(varDsc))
             {
                 assert(offset <= stackHomeSize);
             }
@@ -7994,7 +7989,6 @@ void CodeGen::genMultiRegStoreToLocal(GenTreeLclVar* lclNode)
                 assert(varDsc->TypeIs(TYP_LONG));
                 assert(offset <= genTypeSize(TYP_LONG));
             }
-#endif // !TARGET_64BIT
 #endif // DEBUG
         }
     }

@@ -594,9 +594,7 @@ public:
 #ifndef TARGET_64BIT
     unsigned char lvStructDoubleAlign : 1; // Must we double align this struct?
 #endif                                     // !TARGET_64BIT
-#ifdef TARGET_64BIT
-    unsigned char lvQuirkToLong : 1; // Quirk to allocate this LclVar as a 64-bit long
-#endif
+    unsigned char lvQuirkToLong : 1;       // Quirk to allocate this LclVar as a 64-bit long on 64-bit targets
 #ifdef DEBUG
     unsigned char lvKeepType       : 1; // Don't change the type of this variable
     unsigned char lvNoLclFldStress : 1; // Can't apply local field stress on this one
@@ -3379,6 +3377,7 @@ public:
                                 GenTree*   op2  = nullptr);
 
     GenTreeIntCon* gtNewIconNode(ssize_t value, var_types type = TYP_INT);
+    GenTreeIntCon* gtNewTargetIconNode(target_ssize_t value, var_types type = TYP_INT);
     GenTreeIntCon* gtNewIconNodeWithVN(Compiler* comp, ssize_t value, var_types type = TYP_INT);
     GenTreeIntCon* gtNewIconNode(unsigned fieldOffset, FieldSeq* fieldSeq);
     GenTreeIntCon* gtNewNull();
@@ -3502,6 +3501,11 @@ public:
     static constexpr var_types HelperInitClassRetType      = TYP_VOID;
     static constexpr var_types HelperUnboxDiscardedRetType = TYP_VOID;
 #endif // TARGET_WASMARCH
+
+    static var_types HelperInitClassReturnType()
+    {
+        return HelperInitClassRetType;
+    }
 
     GenTreeCall* gtNewVirtualFunctionLookupHelperCallNode(
         unsigned helper, var_types type, GenTree* thisPtr, GenTree* methHnd, GenTree* clsHnd = nullptr);
@@ -8074,20 +8078,20 @@ protected:
 
     static bool Is_Shared_Const_CSE(size_t key)
     {
-        return ((key & TARGET_SIGN_BIT) != 0);
+        return ((key & HOST_SIGN_BIT) != 0);
     }
 
     // returns the encoded key
     static size_t Encode_Shared_Const_CSE_Value(size_t key)
     {
-        return TARGET_SIGN_BIT | (key >> CSE_CONST_SHARED_LOW_BITS);
+        return HOST_SIGN_BIT | (key >> CSE_CONST_SHARED_LOW_BITS);
     }
 
     // returns the original key
     static size_t Decode_Shared_Const_CSE_Value(size_t enckey)
     {
         assert(Is_Shared_Const_CSE(enckey));
-        return (enckey & ~TARGET_SIGN_BIT) << CSE_CONST_SHARED_LOW_BITS;
+        return (enckey & ~HOST_SIGN_BIT) << CSE_CONST_SHARED_LOW_BITS;
     }
 
     static bool optSharedConstantCSEEnabled();
@@ -9807,7 +9811,7 @@ public:
     // Returns the page size for the target machine as reported by the EE.
     target_size_t eeGetPageSize()
     {
-        return (target_size_t)eeGetEEInfo()->osPageSize;
+        return HostToTargetSizeT(eeGetEEInfo()->osPageSize);
     }
 
     //------------------------------------------------------------------------
