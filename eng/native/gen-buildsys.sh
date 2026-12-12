@@ -95,7 +95,7 @@ if [[ "$host_arch" == "wasm" || "$host_arch" == "wasm64" ]]; then
             cmake_extra_defines_wasm+=("-DCLR_CMAKE_TARGET_ARCH=wasm64")
         fi
         if [[ -z "$EMSDK_PATH" ]]; then
-            if EMSDK_PATH="$(wasm_tool_cache_dir emscripten "$reporoot"/src/mono/browser/emscripten-version.txt "$reporoot")"; then
+            if EMSDK_PATH="$(wasm_tool_cache_dir emscripten "$reporoot"/src/wasm/browser/emscripten-version.txt "$reporoot")"; then
                 export EMSDK_PATH
             else
                 echo "Error: You need to set the EMSDK_PATH environment variable pointing to the emscripten SDK root."

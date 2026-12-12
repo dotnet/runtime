@@ -92,10 +92,10 @@
           TargetDir="runtime-test/"/>
 
         <RunTimeDependencyCopyLocal
-          Include="$(MonoProjectRoot)\wasm\build\*"
+          Include="$(WasmProjectRoot)build\*"
           TargetDir="build/"/>
         <RunTimeDependencyCopyLocal
-          Include="$(MonoProjectRoot)\browser\build\*"
+          Include="$(BrowserProjectRoot)build\*"
           TargetDir="build/"/>
     </ItemGroup>
 
