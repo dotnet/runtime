@@ -1019,6 +1019,18 @@ namespace System.Text.Json
             // direct vectorized scan.
             if (!OperatingSystem.IsBrowser())
             {
+                // Fast path for a single space between tokens (", " and ": " separators), where the fixed
+                // cost of the vectorized search outweighs the work.
+                int next = _consumed + 1;
+                if ((uint)next < (uint)localBuffer.Length &&
+                    localBuffer[next] > JsonConstants.Space &&
+                    localBuffer[_consumed] == JsonConstants.Space)
+                {
+                    _consumed = next;
+                    _bytePositionInLine++;
+                    return;
+                }
+
                 ReadOnlySpan<byte> remaining = localBuffer.Slice(_consumed);
                 int idx = remaining.IndexOfFirstNonWhiteSpace();
                 if (idx > 0)
