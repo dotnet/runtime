@@ -14,7 +14,6 @@ public class InputValidation
     static bool server = false;
     static bool nonConcurrent = false;
 
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/46666", TestRuntimes.Mono)]
     [Fact]
     public static int TestEntryPoint()
     {

@@ -17,6 +17,7 @@ TreeLifeUpdater<ForCodeGen>::TreeLifeUpdater(Compiler* m_compiler)
     , oldStackPtrsLife(VarSetOps::MakeEmpty(m_compiler))
 #endif // DEBUG
 {
+    m_compiler->compCurLifeTree = nullptr;
 }
 
 //------------------------------------------------------------------------

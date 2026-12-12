@@ -113,9 +113,6 @@ namespace System.Reflection
                 strategy |= InvokerStrategy.StrategyDetermined_ObjSpanArgs;
             }
             else if ((strategy & InvokerStrategy.HasBeenInvoked_ObjSpanArgs) == 0
-#if MONO
-                && !Debugger.IsAttached
-#endif
                 )
             {
                 // Start with the slow path unless a forced strategy has already been selected.
@@ -145,9 +142,6 @@ namespace System.Reflection
                 strategy |= InvokerStrategy.StrategyDetermined_Obj4Args;
             }
             else if ((strategy & InvokerStrategy.HasBeenInvoked_Obj4Args) == 0
-#if MONO
-                && !Debugger.IsAttached
-#endif
                 )
             {
                 // Start with the slow path unless a forced strategy has already been selected.
@@ -171,9 +165,6 @@ namespace System.Reflection
             bool backwardsCompat)
         {
             if ((strategy & InvokerStrategy.HasBeenInvoked_RefArgs) == 0
-#if MONO
-                && !Debugger.IsAttached
-#endif
                 )
             {
                 // Start with the slow path unless a forced strategy has already been selected.

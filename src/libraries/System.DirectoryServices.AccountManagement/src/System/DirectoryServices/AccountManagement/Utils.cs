@@ -349,7 +349,7 @@ namespace System.DirectoryServices.AccountManagement
                                 out tokenHandle
                                 ))
                 {
-                    if ((error = Marshal.GetLastPInvokeError()) == 1008) // ERROR_NO_TOKEN
+                    if ((error = Marshal.GetLastPInvokeError()) == Interop.Errors.ERROR_NO_TOKEN)
                     {
                         Debug.Assert(tokenHandle.IsInvalid);
                         tokenHandle.Dispose();

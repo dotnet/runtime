@@ -21,16 +21,14 @@ parameters:
         src/libraries/sendtohelix-wasm.targets
         src/libraries/System.Runtime.InteropServices.JavaScript/src/*
         src/mono/mono/**/*wasm*
-        src/mono/nuget/Microsoft.NET.Runtime.WebAssembly.Sdk/*
-        src/mono/nuget/Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk/*
-        src/mono/nuget/Microsoft.NET.Runtime.wasm.Sample.Mono/*
-        src/mono/nuget/Microsoft.NET.Sdk.WebAssembly.Pack/*
-        src/mono/nuget/Microsoft.NETCore.BrowserDebugHost.Transport/*
-        src/mono/nuget/Microsoft.NET.Workload*
-        src/mono/sample/wasm/*
-        src/mono/browser/*
-        src/mono/wasi/*
-        src/mono/wasm/*
+        src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Sdk/*
+        src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk/*
+        src/wasm/packaging/Microsoft.NET.Sdk.WebAssembly.Pack/*
+        src/wasm/packaging/Microsoft.NET.Workload*
+        src/samples/wasm/*
+        src/wasm/browser/*
+        src/wasm/wasi/*
+        src/wasm/*
         src/mono/mono/mini/interp/jiterpreter*
         src/tasks/WasmAppBuilder/*
         src/tasks/WasmBuildTasks/*
@@ -83,7 +81,6 @@ parameters:
         LICENSE.TXT
         PATENTS.TXT
         THIRD-PARTY-NOTICES.TXT
-        src/mono/wasm/sln/*
     ]
 
 jobs:
@@ -215,7 +212,7 @@ jobs:
 
     #
     # ** WASM **
-    # Changes in *only* Wasm.Build.Tests, debugger, or runtime-tests are very
+    # Changes in *only* Wasm.Build.Tests or runtime-tests are very
     # self-contained, so we try to trigger only those relevant tests
     #
     - subset: wasmbuildtests
@@ -238,23 +235,19 @@ jobs:
       - src/libraries/System.Runtime.InteropServices/*
       - src/libraries/System.Runtime.InteropServices.JavaScript/*
       - src/mono/mono/*
-      - src/mono/nuget/Microsoft.NET.Runtime.WebAssembly.Sdk/*
-      - src/mono/nuget/Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk/*
-      - src/mono/nuget/Microsoft.NET.Sdk.WebAssembly.Pack/*
-      - src/mono/nuget/Microsoft.NET.Runtime.wasm.Sample.Mono/*
-      - src/mono/nuget/Microsoft.NET.Workload*
-      - src/mono/nuget/Microsoft.NETCore.BrowserDebugHost.Transport/*
-      - src/mono/browser/build/*
-      - src/mono/browser/emscripten-version.txt
-      - src/mono/browser/runtime/*
-      - src/mono/wasm/build/*
-      - src/mono/wasm/host/*
-      - src/mono/wasm/templates/*
-      - src/mono/wasm/testassets/*
-      - src/mono/wasm/Wasm.Build.Tests/*
-      - src/mono/wasi/build/*
-      - src/mono/wasi/runtime/*
-      - src/mono/wasi/testassets/*
+      - src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Sdk/*
+      - src/wasm/packaging/Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk/*
+      - src/wasm/packaging/Microsoft.NET.Sdk.WebAssembly.Pack/*
+      - src/wasm/packaging/Microsoft.NET.Workload*
+      - src/wasm/browser/build/*
+      - src/wasm/browser/emscripten-version.txt
+      - src/wasm/build/*
+      - src/wasm/host/*
+      - src/wasm/templates/*
+      - src/wasm/testassets/*
+      - src/wasm/Wasm.Build.Tests/*
+      - src/wasm/wasi/build/*
+      - src/wasm/wasi/testassets/*
       - ${{ parameters._const_paths._wasm_chrome }}
       - ${{ parameters._const_paths._wasm_src_native }}
       - src/tasks/*
@@ -263,11 +256,9 @@ jobs:
       - ${{ parameters._const_paths._always_exclude }}
       - ${{ parameters._const_paths._perf_pipeline_specific_only }}
 
-    # The checked-in CoreCLR wasm call helpers (src/coreclr/vm/wasm/{browser,wasi}/callhelpers-*.cpp)
-    # are generated from the framework's [UnmanagedCallersOnly] methods, P/Invokes and QCalls, so any
-    # change to that managed code can make them stale. Triggers the wasm CoreCLR build legs that run
-    # wasm-coreclr-callhelpers-check.yml.
-    - subset: wasm_coreclr_callhelpers
+    # Build the prebuilt CoreCLR wasm hosts when their framework interop inputs change.
+    # Their call helpers are generated from the managed framework during host relinking.
+    - subset: wasm_coreclr_framework_interop
       combined: true
       include:
       - src/libraries/*/src/*
@@ -295,8 +286,8 @@ jobs:
       - ${{ parameters._const_paths._always_exclude }}
       - ${{ parameters._const_paths._perf_pipeline_specific_only }}
 
-    # Wasm-specific paths excluding Wasm.Build.Tests, WASI (build/runtime/testassets), and the debugger
-    - subset: wasm_specific_except_wbt_dbg
+    # Wasm-specific paths excluding Wasm.Build.Tests and WASI (build/runtime/testassets)
+    - subset: wasm_specific_except_wbt
       combined: true
       include:
       - ${{ parameters._const_paths._wasm_specific_only }}
@@ -309,17 +300,14 @@ jobs:
       - eng/testing/workloads-testing.targets
       - eng/testing/workloads-wasi.targets
       - src/mono/mono/component/mini-wasm-debugger.c
-      - src/mono/browser/debugger/*
-      - src/mono/wasm/host/*
-      - src/mono/wasm/templates/*
-      - src/mono/wasm/testassets/*
-      - src/mono/wasm/Wasm.Build.Tests/*
-      - src/mono/wasi/build/*
-      - src/mono/wasi/runtime/*
-      - src/mono/wasi/testassets/*
-      - src/mono/nuget/Microsoft.NET.Runtime*
-      - src/mono/nuget/Microsoft.NET.Workload*
-      - src/mono/nuget/Microsoft.NETCore.BrowserDebugHost.Transport/*
+      - src/wasm/host/*
+      - src/wasm/templates/*
+      - src/wasm/testassets/*
+      - src/wasm/Wasm.Build.Tests/*
+      - src/wasm/wasi/build/*
+      - src/wasm/wasi/testassets/*
+      - src/wasm/packaging/Microsoft.NET.Runtime*
+      - src/wasm/packaging/Microsoft.NET.Workload*
       - ${{ parameters._const_paths._always_exclude }}
       - ${{ parameters._const_paths._perf_pipeline_specific_only }}
 
@@ -335,8 +323,12 @@ jobs:
       - ${{ parameters._const_paths._wasm_pipelines }}
       - ${{ parameters._const_paths._always_exclude }}
       - ${{ parameters._const_paths._perf_pipeline_specific_only }}
+      - eng/testing/Android/*
+      - eng/testing/Apple/*
       - eng/testing/tests.mobile.targets
       - src/mono/*
+      - src/samples/Android/*
+      - src/samples/AppleMobile/*
       - src/tasks/AndroidAppBuilder/*
       - src/tasks/AppleAppBuilder/*
       - src/tasks/WasmAppBuilder/*
