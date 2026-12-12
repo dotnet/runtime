@@ -13374,6 +13374,44 @@ void LinearScan::RegisterSelection::calculateCoversSets()
         return;
     }
 
+    if ((relatedInterval != nullptr) && !relatedInterval->isWriteThru)
+    {
+        RefPosition* lastRef       = relatedInterval->lastRefPosition;
+        weight_t     lastWeight    = linearScan->blockInfo[lastRef->bbNum].weight;
+        weight_t     currentWeight = linearScan->blockInfo[refPosition->bbNum].weight;
+        bool         coverLastUse  = lastWeight >= currentWeight;
+
+        if (!coverLastUse && (lastWeight != 0))
+        {
+            // A callee-save costs a save/restore per invocation. Keep the coverage preference if the last
+            // reference executes at least that often, or if the related range immediately enters hotter code.
+            weight_t     entryWeight = linearScan->blockInfo[linearScan->m_compiler->fgFirstBB->bbNum].weight;
+            RefPosition* rangeEnd    = relatedInterval->getNextRefPosition()->getRangeEndRef();
+            coverLastUse =
+                (lastWeight >= entryWeight) || (linearScan->blockInfo[rangeEnd->bbNum].weight > currentWeight);
+        }
+
+        if (!coverLastUse && (lastWeight == 0))
+        {
+            // Hedge a zero-weight bet only: a free callee-save that already needs saving covers it at no save cost.
+            SingleTypeRegSet savedRegs =
+                linearScan->calleeSaveRegs(currentInterval->registerType) &
+                linearScan->m_compiler->codeGen->regSet.rsGetModifiedRegsMask().GetRegSetForType(regType) &
+                linearScan->getFreeCandidates(candidates, regType);
+            while ((savedRegs != RBM_NONE) && !coverLastUse)
+            {
+                regNumber reg = genFirstRegNumFromMaskAndToggle(savedRegs, regType);
+                coverLastUse  = Min(linearScan->getNextIntervalRef(reg, regType),
+                                    linearScan->getNextFixedRef(reg, regType)) > lastRef->nodeLocation;
+            }
+        }
+
+        if (coverLastUse)
+        {
+            relatedLastLocation = lastRef->nodeLocation;
+        }
+    }
+
     preferenceSet                     = (candidates & preferences);
     SingleTypeRegSet coversCandidates = (preferenceSet == RBM_NONE) ? candidates : preferenceSet;
     for (; coversCandidates != RBM_NONE;)
@@ -13601,11 +13639,6 @@ SingleTypeRegSet LinearScan::RegisterSelection::select(Interval*                
             lastRefPosition = rangeEndInterval->lastRefPosition;
         }
     }
-    if ((relatedInterval != nullptr) && !relatedInterval->isWriteThru)
-    {
-        relatedLastLocation = relatedInterval->lastRefPosition->nodeLocation;
-    }
-
     if (preferCalleeSave)
     {
         SingleTypeRegSet calleeSaveCandidates = linearScan->calleeSaveRegs(currentInterval->registerType);
