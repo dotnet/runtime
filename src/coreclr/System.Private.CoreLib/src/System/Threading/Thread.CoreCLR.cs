@@ -167,18 +167,12 @@ namespace System.Threading
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_GetThreadState")]
         private static partial int GetThreadState(ThreadHandle t);
 
-        [ThreadStatic]
-        private static int t_waitSleepJoinDepth;
-
         internal unsafe void SetWaitSleepJoinState()
         {
             // This method is called when the thread is about to enter a wait, sleep, or join state.
             // It sets the state in the native layer to indicate that the thread is waiting.
             NativeThread* nativeThread = GetNativeThreadForCurrentThread();
-            if (t_waitSleepJoinDepth++ == 0)
-            {
-                Interlocked.Or(ref nativeThread->m_State, NativeThread.ThreadState.TS_WaitSleepJoin);
-            }
+            Interlocked.Or(ref nativeThread->m_State, NativeThread.ThreadState.TS_WaitSleepJoin);
         }
 
         internal unsafe void ClearWaitSleepJoinState()
@@ -186,17 +180,7 @@ namespace System.Threading
             // This method is called when the thread is no longer in a wait, sleep, or join state.
             // It clears the state in the native layer to indicate that the thread is no longer waiting.
             NativeThread* nativeThread = GetNativeThreadForCurrentThread();
-            Debug.Assert(t_waitSleepJoinDepth > 0);
-            if (--t_waitSleepJoinDepth == 0)
-            {
-                Interlocked.And(ref nativeThread->m_State, ~NativeThread.ThreadState.TS_WaitSleepJoin);
-            }
-            else if ((nativeThread->m_State & NativeThread.ThreadState.TS_WaitSleepJoin) == 0)
-            {
-                // Restore WaitSleepJoin for the outer wait if an inner wait was interrupted
-                // (HandleThreadInterrupt clears TS_WaitSleepJoin before throwing).
-                Interlocked.Or(ref nativeThread->m_State, NativeThread.ThreadState.TS_WaitSleepJoin);
-            }
+            Interlocked.And(ref nativeThread->m_State, ~NativeThread.ThreadState.TS_WaitSleepJoin);
         }
 
         private void OnThreadExited()

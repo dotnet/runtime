@@ -1255,32 +1255,6 @@ namespace System.Threading.Threads.Tests
             uint uTimeout,
             out UIntPtr lpdwResult);
 
-        [DllImport("user32.dll", EntryPoint = "SetWindowLongW", SetLastError = true)]
-        private static extern IntPtr SetWindowLong32(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
-
-        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
-        private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
-
-        private static IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong) =>
-            IntPtr.Size == 8 ? SetWindowLongPtr64(hWnd, nIndex, dwNewLong) : SetWindowLong32(hWnd, nIndex, dwNewLong);
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr DefWindowProcW(IntPtr hWnd, uint msg, UIntPtr wParam, IntPtr lParam);
-
-        private const uint WM_APP = 0x8000;
-
-        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
-        private static IntPtr NestedSleepWndProc(IntPtr hWnd, uint msg, UIntPtr wParam, IntPtr lParam)
-        {
-            if (msg == WM_APP)
-            {
-                Thread.Sleep(0);
-                return (IntPtr)1;
-            }
-
-            return DefWindowProcW(hWnd, msg, wParam, lParam);
-        }
-
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindowsNanoServer))]
         [PlatformSpecific(TestPlatforms.Windows)]
         public static void JoinOnStaThreadPumpsMessagesTest()
@@ -1310,76 +1284,6 @@ namespace System.Threading.Threads.Tests
                         worker.Start();
                         Assert.True(worker.Join(UnexpectedTimeoutMilliseconds));
                         Assert.NotEqual(IntPtr.Zero, sendResult);
-                    }
-                    finally
-                    {
-                        DestroyWindow(hwnd);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    staException = ex;
-                }
-            })
-            {
-                IsBackground = true
-            };
-
-            staThread.SetApartmentState(ApartmentState.STA);
-            staThread.Start();
-            Assert.True(staThread.Join(UnexpectedTimeoutMilliseconds));
-            if (staException is not null)
-            {
-                ExceptionDispatchInfo.Throw(staException);
-            }
-        }
-
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindowsNanoServer))]
-        [PlatformSpecific(TestPlatforms.Windows)]
-        public static unsafe void JoinOnStaThreadInterruptAfterNestedWaitTest()
-        {
-            const int GWLP_WNDPROC = -4;
-            const uint SMTO_NORMAL = 0x0000;
-            IntPtr hwndMessage = (IntPtr)(-3);
-
-            Exception staException = null;
-            using var joinInterrupted = new ManualResetEventSlim(false);
-            Thread staThread = null;
-            staThread = new Thread(() =>
-            {
-                try
-                {
-                    IntPtr hwnd = CreateWindowExW(0, "STATIC", null, 0, 0, 0, 0, 0, hwndMessage, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
-                    Assert.NotEqual(IntPtr.Zero, hwnd);
-                    try
-                    {
-                        delegate* unmanaged[Stdcall]<IntPtr, uint, UIntPtr, IntPtr, IntPtr> wndProc = &NestedSleepWndProc;
-                        Assert.NotEqual(IntPtr.Zero, SetWindowLongPtr(hwnd, GWLP_WNDPROC, (IntPtr)wndProc));
-
-                        IntPtr sendResult = IntPtr.Zero;
-                        var worker = new Thread(() =>
-                        {
-                            sendResult = SendMessageTimeoutW(hwnd, WM_APP, UIntPtr.Zero, IntPtr.Zero, SMTO_NORMAL, 5000, out _);
-                            staThread.Interrupt();
-                            joinInterrupted.Wait(5000);
-                        })
-                        {
-                            IsBackground = true
-                        };
-
-                        worker.Start();
-                        try
-                        {
-                            Assert.Throws<ThreadInterruptedException>(() => worker.Join());
-                        }
-                        finally
-                        {
-                            joinInterrupted.Set();
-                        }
-
-                        Assert.True(worker.Join(UnexpectedTimeoutMilliseconds));
-                        Assert.NotEqual(IntPtr.Zero, sendResult);
-                        Assert.Equal(0, (int)(Thread.CurrentThread.ThreadState & ThreadState.WaitSleepJoin));
                     }
                     finally
                     {
