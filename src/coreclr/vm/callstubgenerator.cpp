@@ -2027,11 +2027,6 @@ void CallStubGenerator::TerminateCurrentRoutineIfNotOfNewType(RoutineType type, 
         m_swiftSelfByRefSize = 0;
         m_currentRoutineType = RoutineType::None;
     }
-    else if ((m_currentRoutineType == RoutineType::SwiftError) && (type != RoutineType::SwiftError))
-    {
-        pRoutines[m_routineIndex++] = GetSwiftErrorRoutine();
-        m_currentRoutineType = RoutineType::None;
-    }
     else if ((m_currentRoutineType == RoutineType::SwiftIndirectResult) && (type != RoutineType::SwiftIndirectResult))
     {
         pRoutines[m_routineIndex++] = GetSwiftIndirectResultRoutine();
@@ -2277,7 +2272,7 @@ void CallStubGenerator::ComputeCallStubWorker(bool hasUnmanagedCallConv, CorInfo
     CQuickArray<SwiftLoweringElement> swiftLoweringInfo;
     SigBuilder swiftSigBuilder;
     int swiftIndirectResultCount = 0;
-    int swiftArgIndex = 0;
+    int swiftErrorIndex = -1;
 
     m_hasSwiftReturnLowering = false;
     m_swiftReturnLowering = {};
@@ -2286,7 +2281,7 @@ void CallStubGenerator::ComputeCallStubWorker(bool hasUnmanagedCallConv, CorInfo
 
     if (isSwiftCallConv)
     {
-        RewriteSignatureForSwiftLowering(sig, swiftSigBuilder, swiftLoweringInfo, swiftIndirectResultCount);
+        RewriteSignatureForSwiftLowering(sig, swiftSigBuilder, swiftLoweringInfo, swiftIndirectResultCount, swiftErrorIndex);
     }
 #endif // TARGET_APPLE && TARGET_ARM64
 
@@ -2350,23 +2345,20 @@ void CallStubGenerator::ComputeCallStubWorker(bool hasUnmanagedCallConv, CorInfo
         m_currentRoutineType = RoutineType::None;
         interpreterStackOffset += INTERP_STACK_SLOT_SIZE;
     }
-
-    // For reverse P/Invoke emit Store_SwiftError before processing regular args because it is excluded from rewritten signature
-    if (m_hasSwiftError && !m_interpreterToNative && !m_isSwiftILStub)
-    {
-#if LOG_COMPUTE_CALL_STUB
-        LOG2((LF2_INTERPRETER, LL_INFO10000, "Emitting Store_SwiftError routine\n"));
-#endif
-        TerminateCurrentRoutineIfNotOfNewType(RoutineType::SwiftError, pRoutines);
-        pRoutines[m_routineIndex++] = GetSwiftErrorRoutine();
-        m_currentRoutineType = RoutineType::None;
-        interpreterStackOffset += INTERP_STACK_SLOT_SIZE;
-    }
 #endif
 
     int ofs;
+#if defined(TARGET_APPLE) && defined(TARGET_ARM64)
+    int argIndex = 0;
+    for (; (ofs = argIt.GetNextOffset()) != TransitionBlock::InvalidOffset; argIndex++)
+#else
     while ((ofs = argIt.GetNextOffset()) != TransitionBlock::InvalidOffset)
+#endif // TARGET_APPLE && TARGET_ARM64
     {
+#if defined(TARGET_APPLE) && defined(TARGET_ARM64)
+        EmitSwiftErrorRoutineIfAtIndex(argIndex, swiftErrorIndex, interpreterStackOffset, pRoutines);
+#endif // TARGET_APPLE && TARGET_ARM64
+
         LOG2((LF2_INTERPRETER, LL_INFO10000, "Next argument\n"));
         ArgLocDesc argLocDesc;
         argIt.GetArgLoc(ofs, &argLocDesc);
@@ -2413,7 +2405,6 @@ void CallStubGenerator::ComputeCallStubWorker(bool hasUnmanagedCallConv, CorInfo
 
             if (ProcessSwiftSpecialArgument(pArgMT, interpStackSlotSize, interpreterStackOffset, pRoutines))
             {
-                swiftArgIndex++;
                 continue;
             }
         }
@@ -2438,10 +2429,9 @@ void CallStubGenerator::ComputeCallStubWorker(bool hasUnmanagedCallConv, CorInfo
         }
 
 #if defined(TARGET_APPLE) && defined(TARGET_ARM64)
-        if (isSwiftCallConv && !m_isSwiftILStub && swiftArgIndex < (int)swiftLoweringInfo.Size())
+        if (isSwiftCallConv && argIndex < (int)swiftLoweringInfo.Size())
         {
-            SwiftLoweringElement& elem = swiftLoweringInfo[swiftArgIndex];
-            swiftArgIndex++;
+            SwiftLoweringElement& elem = swiftLoweringInfo[argIndex];
 
             if (elem.isLowered)
             {
@@ -2560,6 +2550,15 @@ void CallStubGenerator::ComputeCallStubWorker(bool hasUnmanagedCallConv, CorInfo
         }
 #endif // TARGET_RISCV64 || TARGET_LOONGARCH64
     }
+
+#if defined(TARGET_APPLE) && defined(TARGET_ARM64)
+    // SwiftError may be the last parameter.
+    EmitSwiftErrorRoutineIfAtIndex(argIndex, swiftErrorIndex, interpreterStackOffset, pRoutines);
+    if (isSwiftCallConv && !m_isSwiftILStub)
+    {
+        _ASSERTE(argIndex == (int)swiftLoweringInfo.Size());
+    }
+#endif // TARGET_APPLE && TARGET_ARM64
 
     // All arguments were processed, but there is likely a pending ranges to store.
     // Process such a range if any.
@@ -3188,7 +3187,7 @@ CallStubGenerator::ReturnType CallStubGenerator::GetReturnType(ArgIteratorType *
 }
 
 #if defined(TARGET_APPLE) && defined(TARGET_ARM64)
-void CallStubGenerator::RewriteSignatureForSwiftLowering(MetaSig &sig, SigBuilder &swiftSigBuilder, CQuickArray<SwiftLoweringElement> &swiftLoweringInfo, int &swiftIndirectResultCount)
+void CallStubGenerator::RewriteSignatureForSwiftLowering(MetaSig &sig, SigBuilder &swiftSigBuilder, CQuickArray<SwiftLoweringElement> &swiftLoweringInfo, int &swiftIndirectResultCount, int &swiftErrorIndex)
 {
     sig.Reset();
     TypeHandle thReturnType;
@@ -3291,8 +3290,7 @@ void CallStubGenerator::RewriteSignatureForSwiftLowering(MetaSig &sig, SigBuilde
                 swiftErrorCount++;
                 m_hasSwiftError = true;
 
-                // Direct P/Invoke
-                if (m_interpreterToNative || m_isSwiftILStub)
+                if (m_isSwiftILStub)
                 {
                     newArgCount++;
                 }
@@ -3347,7 +3345,7 @@ void CallStubGenerator::RewriteSignatureForSwiftLowering(MetaSig &sig, SigBuilde
     sig.Reset();
     while ((argType = sig.NextArg()) != ELEMENT_TYPE_END)
     {
-        if (!m_interpreterToNative && !m_isSwiftILStub && (argType == ELEMENT_TYPE_PTR || argType == ELEMENT_TYPE_BYREF))
+        if (!m_isSwiftILStub && (argType == ELEMENT_TYPE_PTR || argType == ELEMENT_TYPE_BYREF))
         {
             TypeHandle thArgType = sig.GetLastTypeHandleThrowing();
             MethodTable* pArgMT = nullptr;
@@ -3364,7 +3362,8 @@ void CallStubGenerator::RewriteSignatureForSwiftLowering(MetaSig &sig, SigBuilde
 
             if (pArgMT != nullptr && pArgMT == CoreLibBinder::GetClass(CLASS__SWIFT_ERROR))
             {
-                // SwiftError* goes in x21, not in argument registers
+                // Remember where to load/store the error without consuming an argument register or stack slot.
+                swiftErrorIndex = loweringIndex;
                 continue;
             }
         }
@@ -3468,6 +3467,23 @@ void CallStubGenerator::RewriteSignatureForSwiftLowering(MetaSig &sig, SigBuilde
     sig = swiftSig;
 }
 
+// SwiftError* is removed from the rewritten signature since it is passed in x21 rather than
+// in an argument register, so the arg iterator never yields it. swiftErrorIndex is the index
+// in the rewritten signature where it would have been; once the arg iterator reaches that
+// index, emit its routine so that it consumes its slot in the interpreter argument area.
+void CallStubGenerator::EmitSwiftErrorRoutineIfAtIndex(int argIndex, int &swiftErrorIndex, int32_t &interpreterStackOffset, PCODE *pRoutines)
+{
+    if (swiftErrorIndex < 0 || argIndex != swiftErrorIndex)
+    {
+        return;
+    }
+
+    TerminateCurrentRoutineIfNotOfNewType(RoutineType::None, pRoutines);
+    pRoutines[m_routineIndex++] = GetSwiftErrorRoutine();
+    interpreterStackOffset += INTERP_STACK_SLOT_SIZE;
+    swiftErrorIndex = -1;
+}
+
 bool CallStubGenerator::ProcessSwiftSpecialArgument(MethodTable* pArgMT, int interpStackSlotSize, int32_t &interpreterStackOffset, PCODE *pRoutines)
 {
     if (pArgMT == nullptr)
@@ -3508,18 +3524,6 @@ bool CallStubGenerator::ProcessSwiftSpecialArgument(MethodTable* pArgMT, int int
 
         TerminateCurrentRoutineIfNotOfNewType(RoutineType::SwiftSelf, pRoutines);
         m_currentRoutineType = RoutineType::SwiftSelf;
-        interpreterStackOffset += interpStackSlotSize;
-        return true;
-    }
-
-    if (pArgMT == CoreLibBinder::GetClass(CLASS__SWIFT_ERROR))
-    {
-#if LOG_COMPUTE_CALL_STUB
-        LOG2((LF2_INTERPRETER, LL_INFO10000, "Swift Error argument detected\n"));
-#endif
-
-        TerminateCurrentRoutineIfNotOfNewType(RoutineType::SwiftError, pRoutines);
-        m_currentRoutineType = RoutineType::SwiftError;
         interpreterStackOffset += interpStackSlotSize;
         return true;
     }
