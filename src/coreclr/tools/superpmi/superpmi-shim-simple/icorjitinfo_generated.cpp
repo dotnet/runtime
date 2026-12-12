@@ -1061,6 +1061,15 @@ void interceptor_ICJI::getCallInfo(
     original_ICorJitInfo->getCallInfo(pResolvedToken, pConstrainedResolvedToken, callerHandle, flags, pResult);
 }
 
+void interceptor_ICJI::prepareCallLookup(
+          CORINFO_RESOLVED_TOKEN* pResolvedToken,
+          CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
+          CORINFO_METHOD_HANDLE callerHandle,
+          CORINFO_LOOKUP* pLookup)
+{
+    original_ICorJitInfo->prepareCallLookup(pResolvedToken, pConstrainedResolvedToken, callerHandle, pLookup);
+}
+
 bool interceptor_ICJI::getStaticFieldContent(
           CORINFO_FIELD_HANDLE field,
           uint8_t* buffer,

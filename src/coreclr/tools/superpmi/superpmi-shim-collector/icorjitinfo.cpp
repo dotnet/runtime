@@ -1604,6 +1604,15 @@ void interceptor_ICJI::embedGenericHandle(CORINFO_RESOLVED_TOKEN* pResolvedToken
     mc->recEmbedGenericHandle(pResolvedToken, fEmbedParent, callerHandle, pResult);
 }
 
+void interceptor_ICJI::prepareCallLookup(CORINFO_RESOLVED_TOKEN* token, CORINFO_RESOLVED_TOKEN* constrainedToken,
+                                   CORINFO_METHOD_HANDLE caller, CORINFO_LOOKUP* lookup)
+{
+    mc->cr->AddCall("prepareCallLookup");
+    CORINFO_DEFERRED_LOOKUP request = lookup->deferredLookup;
+    original_ICorJitInfo->prepareCallLookup(token, constrainedToken, caller, lookup);
+    mc->recPrepareCallLookup(token, constrainedToken, caller, request, lookup);
+}
+
 // Return information used to locate the exact enclosing type of the current method.
 // Used only to invoke .cctor method from code shared across generic instantiations
 //   !needsRuntimeLookup       statically known (enclosing type of method itself)
