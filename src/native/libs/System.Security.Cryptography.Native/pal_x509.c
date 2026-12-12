@@ -962,7 +962,7 @@ static X509VerifyStatusCode CheckOcspGetExpiry(OCSP_REQUEST* req,
             nonceCheck = 1;
         }
 
-        if (nonceCheck == 1 && OCSP_basic_verify(basicResp, untrusted, store, OCSP_TRUSTOTHER) == 1)
+        if (nonceCheck == 1 && OCSP_basic_verify(basicResp, untrusted, store, 0) == 1)
         {
             ASN1_GENERALIZEDTIME* thisupd = NULL;
             ASN1_GENERALIZEDTIME* nextupd = NULL;

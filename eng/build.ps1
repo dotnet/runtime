@@ -378,22 +378,21 @@ $env:DOTNETSDK_ALLOW_TARGETING_PACK_CACHING=0
 
 if ($bootstrap -eq $True) {
 
-  if ($actionPassedIn) {
-    # Filter out all actions
-    $bootstrapArguments = $(($arguments -split ' ') | Where-Object {
-        $_ -notmatch '^/p:(' + ($actionPassedIn -join '|') + ')=.*'
-    }) -join ' '
+  # Strip build actions other than -restore and -build from the arguments for the bootstrap build.
+  # Also strip /p:BuildAllConfigurations=true which gets added together with -pack, and
+  # /p:BuildTargetFramework=* (from -framework) as the bootstrap tools need their own target frameworks.
+  $bootstrapArguments = $(($arguments -split ' ') | Where-Object {
+      $_ -notmatch '^(--?(sign|publish|pack|test)|/p:(sign|publish|pack|test|testnobuild|BuildTargetFramework)=.*|/p:BuildAllConfigurations=true)$'
+  }) -join ' '
 
-    # Preserve Restore and Build if they're passed in
-    if ($arguments -match "/p:Restore=true") {
-      $bootstrapArguments += "/p:Restore=true"
-    }
-    if ($arguments -match "/p:Build=true") {
-      $bootstrapArguments += "/p:Build=true"
-    }
-  } else {
-    $bootstrapArguments = $arguments
-  }
+  # The bootstrap build only needs to restore and build. Explicitly disable the other actions
+  # as they can be implied by other switches, i.e. -productBuild and -sourceBuild imply -pack.
+  $bootstrapArguments += " /p:Pack=false /p:Sign=false /p:Publish=false"
+
+  # Don't trim the libraries in the bootstrap build. Its outputs are only consumed by tools that are
+  # NativeAOT compiled or published trimmed, which trim the whole program again.
+  $bootstrapArguments += " /p:ILLinkTrimAssembly=false"
+  $bootstrapArguments += " /p:ApiCompatValidateAssemblies=false"
 
   if ($configuration.Count -gt 1) {
     Write-Error "Building the bootstrap build does not support multiple configurations. Please specify a single configuration using -configuration."

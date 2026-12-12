@@ -124,11 +124,11 @@
         <InGroup>True</InGroup>
       </AllProjects>
 
-      <AllProjects Condition=" '$(_GroupStartsWith)' != '' And $([System.StringComparer]::OrdinalIgnoreCase.Compare($(_GroupStartsWith), %(Identity))) &gt; 0 ">
+      <AllProjects Condition=" '$(_GroupStartsWith)' != '' And $([System.String]::Compare($(_GroupStartsWith), %(Identity), System.StringComparison.OrdinalIgnoreCase)) &gt; 0 ">
         <InGroup>False</InGroup>
       </AllProjects>
 
-      <AllProjects Condition=" '$(_GroupEndsWithExcl)' != '' And $([System.StringComparer]::OrdinalIgnoreCase.Compare(%(Identity), $(_GroupEndsWithExcl))) &gt;= 0 ">
+      <AllProjects Condition=" '$(_GroupEndsWithExcl)' != '' And $([System.String]::Compare(%(Identity), $(_GroupEndsWithExcl), System.StringComparison.OrdinalIgnoreCase)) &gt;= 0 ">
         <InGroup>False</InGroup>
       </AllProjects>
     </ItemGroup>

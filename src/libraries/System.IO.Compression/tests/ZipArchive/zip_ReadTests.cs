@@ -48,6 +48,41 @@ namespace System.IO.Compression.Tests
 
     public class zip_ReadTests : ZipFileTestBase
     {
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static async Task StoredEntry_CompressedSizeExceedsUncompressedSize_ReadsOnlyEntryData(bool async)
+        {
+            using var archiveStream = new MemoryStream();
+            byte[] data = [1, 2, 3];
+            using (var writer = new ZipArchive(archiveStream, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                using Stream entryStream = writer.CreateEntry("entry", CompressionLevel.NoCompression).Open();
+                entryStream.Write(data);
+            }
+
+            byte[] archiveBytes = archiveStream.ToArray();
+            int centralDirectoryOffset = (int)BinaryPrimitives.ReadUInt32LittleEndian(archiveBytes.AsSpan(archiveBytes.Length - 6));
+            // The extra compressed byte points into the central directory, not the stored entry.
+            BinaryPrimitives.WriteUInt32LittleEndian(archiveBytes.AsSpan(18), (uint)data.Length + 1);
+            BinaryPrimitives.WriteUInt32LittleEndian(archiveBytes.AsSpan(centralDirectoryOffset + 20), (uint)data.Length + 1);
+
+            using var input = new MemoryStream(archiveBytes);
+            using ZipArchive archive = await CreateZipArchive(async, input, ZipArchiveMode.Read, leaveOpen: true);
+            ZipArchiveEntry entry = Assert.Single(archive.Entries);
+            byte[] buffer = new byte[data.Length + 1];
+            using (Stream reader = await OpenEntryStream(async, entry))
+            {
+                int count = async ? await reader.ReadAsync(buffer) : reader.Read(buffer);
+                Assert.Equal(data.Length, count);
+                Assert.Equal(data, buffer.AsSpan(0, count).ToArray());
+                Assert.Equal(0, async ? await reader.ReadAsync(buffer) : reader.Read(buffer));
+            }
+
+            using Stream reopened = await OpenEntryStream(async, entry);
+            Assert.Equal(data[0], reopened.ReadByte());
+        }
+
         public static IEnumerable<object[]> Get_ReadNormal_Data()
         {
             foreach (bool async in _bools)
