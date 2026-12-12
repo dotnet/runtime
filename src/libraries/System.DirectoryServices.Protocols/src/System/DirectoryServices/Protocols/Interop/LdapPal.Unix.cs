@@ -217,7 +217,7 @@ namespace System.DirectoryServices.Protocols
                 if (!string.IsNullOrEmpty(interactChallenge.defresult))
                 {
                     interactChallenge.result = Marshal.StringToHGlobalAnsi(interactChallenge.defresult);
-                    interactChallenge.len = interactChallenge != null ? (uint)interactChallenge.defresult.Length : 0;
+                    interactChallenge.len = (uint)interactChallenge.defresult.Length;
                 }
 
                 // Move to next interact challenge
