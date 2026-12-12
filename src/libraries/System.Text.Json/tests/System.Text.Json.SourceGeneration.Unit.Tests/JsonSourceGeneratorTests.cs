@@ -1955,5 +1955,46 @@ namespace System.Text.Json.SourceGeneration.UnitTests
             Compilation compilation = CompilationHelper.CreateCompilation(source);
             CompilationHelper.RunJsonSourceGenerator(compilation, logger: logger);
         }
+
+        [Theory]
+        [InlineData("[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonNamingPolicy.CamelCase)]")]
+        [InlineData("""[JsonSourceGenerationOptions(PropertyNamingPolicy = "camelCase")]""")]
+        [InlineData("[JsonSourceGenerationOptions(DictionaryKeyPolicy = JsonNamingPolicy.CamelCase)]")]
+        [InlineData("""[JsonSourceGenerationOptions(WriteIndented = "yes")]""")]
+        [InlineData("""[JsonSerializable(typeof(int), GenerationMode = "Metadata")]""")]
+        public void AttributeArgumentWithConversionError_DoesNotCrashGenerator(string attribute)
+        {
+            // Regression test for https://github.com/dotnet/runtime/issues/138769
+            string source = $$"""
+                using System.Text.Json;
+                using System.Text.Json.Serialization;
+
+                namespace TestApp
+                {
+                    public class MyPoco
+                    {
+                        public int Value { get; set; }
+                    }
+
+                    {{attribute}}
+                    [JsonSerializable(typeof(MyPoco))]
+                    internal partial class MyContext : JsonSerializerContext { }
+                }
+                """;
+
+            Compilation compilation = CompilationHelper.CreateCompilation(source);
+            JsonSourceGeneratorResult result = CompilationHelper.RunJsonSourceGenerator(compilation, disableDiagnosticValidation: true, logger: logger);
+
+            // The generator must not throw (reported as CS8785) and should still generate the context.
+            Assert.DoesNotContain(result.Diagnostics, d => d.Id == "CS8785");
+            Assert.Single(result.ContextGenerationSpecs);
+
+            // The only remaining error is the compiler's own conversion error for the argument.
+            Diagnostic[] errors = result.NewCompilation.GetDiagnostics()
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .ToArray();
+            Assert.NotEmpty(errors);
+            Assert.All(errors, d => Assert.Equal("CS0029", d.Id));
+        }
     }
 }
