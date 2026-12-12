@@ -16,7 +16,7 @@ namespace System.Linq.Expressions.Tests
         [OuterLoop("Takes over a minute to complete")]
         // Compiling a 10,000-deep expression tree takes hours on the single-threaded wasm
         // interpreter, exceeding the test timeout. Still covered on Mono and other platforms.
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/129973", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsCoreCLR))]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/129973", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm), nameof(PlatformDetection.IsCoreCLR))]
         public static void CompileDeepTree_NoStackOverflow(bool useInterpreter)
         {
             var e = (Expression)Expression.Constant(0);
@@ -146,7 +146,6 @@ namespace System.Linq.Expressions.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotLinqExpressionsBuiltWithIsInterpretingOnly))]
-        [ActiveIssue("https://github.com/mono/mono/issues/14919", TestRuntimes.Mono)]
         public static void VerifyIL_Simple()
         {
             Expression<Func<int>> f = () => Math.Abs(42);
@@ -163,7 +162,6 @@ namespace System.Linq.Expressions.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotLinqExpressionsBuiltWithIsInterpretingOnly))]
-        [ActiveIssue("https://github.com/mono/mono/issues/14919", TestRuntimes.Mono)]
         public static void VerifyIL_Exceptions()
         {
             ParameterExpression x = Expression.Parameter(typeof(int), "x");
@@ -224,7 +222,6 @@ namespace System.Linq.Expressions.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotLinqExpressionsBuiltWithIsInterpretingOnly))]
-        [ActiveIssue("https://github.com/mono/mono/issues/14919", TestRuntimes.Mono)]
         public static void VerifyIL_Closure1()
         {
             Expression<Func<Func<int>>> f = () => () => 42;
@@ -259,7 +256,6 @@ namespace System.Linq.Expressions.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotLinqExpressionsBuiltWithIsInterpretingOnly))]
-        [ActiveIssue("https://github.com/mono/mono/issues/14919", TestRuntimes.Mono)]
         public static void VerifyIL_Closure2()
         {
             Expression<Func<int, Func<int>>> f = x => () => x;
@@ -317,7 +313,6 @@ namespace System.Linq.Expressions.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotLinqExpressionsBuiltWithIsInterpretingOnly))]
-        [ActiveIssue("https://github.com/mono/mono/issues/14919", TestRuntimes.Mono)]
         public static void VerifyIL_Closure3()
         {
             // Using an unchecked addition to ensure that an add instruction is emitted (and not add.ovf)

@@ -12,8 +12,10 @@ using Internal.IL;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
 
-using CombinedDependencyList = System.Collections.Generic.List<ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>.CombinedDependencyListEntry>;
+using CombinedDependencyList = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>.CombinedDependencyList;
+using DependencySink = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>.DependencySink;
 using FlowAnnotations = ILLink.Shared.TrimAnalysis.FlowAnnotations;
+using ILCompiler.DependencyAnalysisFramework;
 
 namespace ILCompiler
 {
@@ -58,7 +60,7 @@ namespace ILCompiler
             // Zero initialize all fields we model.
             foreach (var field in owningType.GetFields())
             {
-                if (!field.IsStatic || field.IsLiteral || field.IsThreadStatic || field.HasRva)
+                if (!field.IsStatic || field.IsLiteral || field.HasRva || field.StaticBase.IsThreadLocal())
                     continue;
 
                 _fieldValues.Add(field, NewUninitializedLocationValue(field.FieldType, field));
@@ -378,7 +380,7 @@ namespace ILCompiler
                             return Status.Fail(methodIL.OwningMethod, opcode, "Store into other static");
                         }
 
-                        if (field.IsThreadStatic || field.HasRva)
+                        if (field.HasRva || field.StaticBase.IsThreadLocal())
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode, "Unsupported static");
                         }
@@ -414,7 +416,7 @@ namespace ILCompiler
                             ThrowHelper.ThrowInvalidProgramException();
                         }
 
-                        if (field.IsThreadStatic)
+                        if (field.StaticBase.IsThreadLocal())
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode, "Unsupported static");
                         }
@@ -2233,7 +2235,7 @@ namespace ILCompiler
             TypeDesc Type { get; }
             void WriteContent(ref ObjectDataBuilder builder, ISymbolNode thisNode, NodeFactory factory);
             bool HasConditionalDependencies { get; }
-            void GetConditionalDependencies(ref CombinedDependencyList dependencies, NodeFactory factory);
+            void AddConditionalDependencies(DependencySink dependencies, NodeFactory factory);
             bool IsKnownImmutable { get; }
             int ArrayLength { get; }
         }
@@ -2496,7 +2498,7 @@ namespace ILCompiler
                     }
                     else
                     {
-                        Debug.Assert(targetField.IsStatic && !targetField.HasGCStaticBase && !targetField.IsThreadStatic && !targetField.HasRva);
+                        Debug.Assert(targetField.IsStatic && !targetField.HasRva && targetField.StaticBase == StaticBaseKind.NonGC);
                         ISymbolNode nonGcStaticBase = factory.TypeNonGCStaticsSymbol(targetField.OwningType);
                         builder.EmitPointerReloc(nonGcStaticBase, targetField.Offset.AsInt);
                     }
@@ -3250,7 +3252,7 @@ namespace ILCompiler
 
             public virtual bool HasConditionalDependencies => false;
 
-            public virtual void GetConditionalDependencies(ref CombinedDependencyList dependencies, NodeFactory factory)
+            public virtual void AddConditionalDependencies(DependencySink dependencies, NodeFactory factory)
             {
             }
         }
@@ -3277,14 +3279,13 @@ namespace ILCompiler
 
             public override bool HasConditionalDependencies => true;
 
-            public override void GetConditionalDependencies(ref CombinedDependencyList dependencies, NodeFactory factory)
+            public override void AddConditionalDependencies(DependencySink dependencies, NodeFactory factory)
             {
-                dependencies ??= new CombinedDependencyList();
 
                 DelegateCreationInfo creationInfo = GetDelegateCreationInfo(factory);
 
                 MethodDesc targetMethod = creationInfo.PossiblyUnresolvedTargetMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
-                factory.MetadataManager.GetDependenciesDueToDelegateCreation(ref dependencies, factory, creationInfo.DelegateType, targetMethod);
+                factory.MetadataManager.GetConditionalDependenciesDueToDelegateCreation(dependencies, factory, creationInfo.DelegateType, targetMethod);
             }
 
             public void WriteContent(ref ObjectDataBuilder builder, ISymbolNode thisNode, NodeFactory factory)
@@ -3798,7 +3799,7 @@ namespace ILCompiler
             {
                 Debug.Assert(IsPreinitialized);
                 Debug.Assert(field.OwningType == Type);
-                Debug.Assert(field.IsStatic && !field.HasRva && !field.IsThreadStatic && !field.IsLiteral);
+                Debug.Assert(field.IsStatic && !field.HasRva && !field.StaticBase.IsThreadLocal() && !field.IsLiteral);
                 return _fieldValues[field];
             }
         }

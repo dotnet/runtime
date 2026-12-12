@@ -794,6 +794,11 @@ namespace System
                 if (char.IsAsciiDigit(_serializedText[_currentTokenStartIndex]) || _serializedText[_currentTokenStartIndex] is '-' or '+')
                 {
                     baseUtcOffsetDelta = GetNextTimeSpanValue();
+
+                    if (_state == State.EndOfLine || _currentTokenStartIndex >= _serializedText.Length)
+                    {
+                        throw new SerializationException(SR.Serialization_InvalidData);
+                    }
                 }
 
                 // Check if we have NoDaylightTransitions in the serialized string and then deserialize it

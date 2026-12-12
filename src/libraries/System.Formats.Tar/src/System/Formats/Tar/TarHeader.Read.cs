@@ -231,13 +231,13 @@ namespace System.Formats.Tar
             }
 
             // The 'uid' header field only fits 8 bytes, or the user could've stored an override in the extended attributes
-            if (TarHelpers.TryGetStringAsBaseTenInteger(values.Uid, out int uid))
+            if (TarHelpers.TryGetStringAsUidGid(values.Uid, out int uid))
             {
                 _uid = uid;
             }
 
             // The 'gid' header field only fits 8 bytes, or the user could've stored an override in the extended attributes
-            if (TarHelpers.TryGetStringAsBaseTenInteger(values.Gid, out int gid))
+            if (TarHelpers.TryGetStringAsUidGid(values.Gid, out int gid))
             {
                 _gid = gid;
             }
@@ -381,13 +381,15 @@ namespace System.Formats.Tar
                 return null;
             }
 
+            // A size field that goes past the end of the archive is malformed: reject it before it
+            // reaches the seek that skips the data section, which would throw on the size itself.
+            if (archiveStream.CanSeek && _size > archiveStream.Length - archiveStream.Position)
+            {
+                throw new InvalidDataException(SR.TarSizeFieldExceedsStreamLength);
+            }
+
             if (copyData)
             {
-                if (archiveStream.CanSeek && _size > archiveStream.Length - archiveStream.Position)
-                {
-                    throw new InvalidDataException(SR.TarSizeFieldExceedsStreamLength);
-                }
-
                 MemoryStream copiedData = new MemoryStream();
                 await TarHelpers.CopyBytesCoreAsync<TAdapter>(archiveStream, copiedData, _size, cancellationToken).ConfigureAwait(false);
                 // Reset position pointer so the user can do the first DataStream read from the beginning
@@ -453,8 +455,8 @@ namespace System.Formats.Tar
             {
                 _checksum = checksum,
                 _size = size,
-                _uid = TarHelpers.ParseNumeric<int>(buffer.Slice(FieldLocations.Uid, FieldLengths.Uid)),
-                _gid = TarHelpers.ParseNumeric<int>(buffer.Slice(FieldLocations.Gid, FieldLengths.Gid)),
+                _uid = TarHelpers.ParseUidGid(buffer.Slice(FieldLocations.Uid, FieldLengths.Uid)),
+                _gid = TarHelpers.ParseUidGid(buffer.Slice(FieldLocations.Gid, FieldLengths.Gid)),
                 _linkName = TarHelpers.ParseUtf8String(buffer.Slice(FieldLocations.LinkName, FieldLengths.LinkName))
             };
 
@@ -620,7 +622,17 @@ namespace System.Formats.Tar
 
             _cTime = ParseAsTimestamp(buffer.Slice(FieldLocations.CTime, FieldLengths.CTime));
 
-            // TODO: Read the bytes of the currently unsupported GNU fields, in case user wants to write this entry into another GNU archive, they need to be preserved. https://github.com/dotnet/runtime/issues/68230
+            // Preserve the raw bytes of the GNU fields that are not exposed publicly, so they can be written back into another GNU archive.
+            // GNU tar only sets them for multi-volume and old GNU sparse entries, while other readers (e.g. libarchive) interpret them
+            // for any entry type, so they are dropped for other entry types. Sparse entries followed by extension blocks are excluded
+            // because those blocks are not round-tripped.
+            ReadOnlySpan<byte> unusedBytes = buffer.Slice(FieldLocations.GnuUnused, FieldLengths.AllGnuUnused);
+            if ((_typeFlag is TarEntryType.MultiVolume ||
+                 (_typeFlag is TarEntryType.SparseFile && buffer[FieldLocations.IsExtended] == 0)) &&
+                unusedBytes.ContainsAnyExcept((byte)0))
+            {
+                _gnuUnusedBytes = unusedBytes.ToArray();
+            }
         }
 
         private static DateTimeOffset ParseAsTimestamp(ReadOnlySpan<byte> buffer)

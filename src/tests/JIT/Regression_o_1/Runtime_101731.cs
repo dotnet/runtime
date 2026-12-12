@@ -38,7 +38,6 @@ public static class Runtime_101731
 
     [Theory]
     [InlineData(float.MaxValue)]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/112557", TestRuntimes.Mono)]
     public static void TestConvertToInt64NativeSingle(float value)
     {
         Func<float, long> func = float.ConvertToIntegerNative<long>;
@@ -48,7 +47,6 @@ public static class Runtime_101731
 
     [Theory]
     [InlineData(double.MaxValue)]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/112557", TestRuntimes.Mono)]
     public static void TestConvertToUInt32NativeDouble(double value)
     {
         Func<double, uint> func = double.ConvertToIntegerNative<uint>;
@@ -58,7 +56,6 @@ public static class Runtime_101731
 
     [Theory]
     [InlineData(float.MaxValue)]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/112557", TestRuntimes.Mono)]
     public static void TestConvertToUInt32NativeSingle(float value)
     {
         Func<float, uint> func = float.ConvertToIntegerNative<uint>;
@@ -68,7 +65,6 @@ public static class Runtime_101731
 
     [Theory]
     [InlineData(double.MaxValue)]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/112557", TestRuntimes.Mono)]
     public static void TestConvertToUInt64NativeDouble(double value)
     {
         Func<double, ulong> func = double.ConvertToIntegerNative<ulong>;
@@ -78,7 +74,6 @@ public static class Runtime_101731
 
     [Theory]
     [InlineData(float.MaxValue)]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/112557", TestRuntimes.Mono)]
     public static void TestConvertToUInt64NativeSingle(float value)
     {
         Func<float, ulong> func = float.ConvertToIntegerNative<ulong>;
@@ -120,5 +115,16 @@ public static class Runtime_101731
         Func<float, float> func = float.ReciprocalSqrtEstimate;
         float expectedValue = float.ReciprocalSqrtEstimate(value);
         Assert.Equal(expectedValue, func(value));
+    }
+
+    [Theory]
+    [InlineData(4.0f, 0.25f, 0.5f, 2.0f)]
+    public static void TestHalfEstimates(float value, float reciprocal, float reciprocalSqrt, float sqrt)
+    {
+        Half half = (Half)value;
+
+        Assert.InRange((float)Half.ReciprocalEstimate(half), reciprocal - 0.01f, reciprocal + 0.01f);
+        Assert.InRange((float)Half.ReciprocalSqrtEstimate(half), reciprocalSqrt - 0.01f, reciprocalSqrt + 0.01f);
+        Assert.Equal((Half)sqrt, Half.Sqrt(half));
     }
 }

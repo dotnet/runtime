@@ -1537,16 +1537,6 @@ namespace System.Threading.Tasks.Tests
             const int MaxFrames = byte.MaxValue;
             const int Iterations = 128;
 
-            // Warm up the leaf and record its current code address for method-name resolution.
-            // Mono interpreter tiering can change that address, while the profiler retains its
-            // cached method ID. Snapshotting preserves the old ID-to-name mapping.
-            // The snapshot is a no-op on non-Mono runtimes.
-            var warmupGate = new TaskCompletionSource();
-            Task warmup = StateMachineAsync_RecursiveChainGated(2, warmupGate.Task);
-            warmupGate.SetResult();
-            warmup.GetAwaiter().GetResult();
-            SnapshotStateMachineMethodIdFor(typeof(AsyncProfilerTests).GetMethod(nameof(StateMachineAsync_RecursiveChainGated_Leaf), BindingFlags.NonPublic | BindingFlags.Static)!);
-
             var events = CollectEvents(ResumeStateMachineAsyncCallstackKeyword, () =>
             {
                 RunScenarioAndFlush(async () =>
@@ -1608,12 +1598,6 @@ namespace System.Threading.Tasks.Tests
             var rng = new Random(42);
             for (int i = 0; i < iterations; i++)
                 depths[i] = rng.Next(1, 60);
-
-            // Warm up the recursive method so its state machine id is frozen at its tier-0 version, then
-            // snapshot that id before tracing. (Snapshot is a no-op on non-Mono, where ids resolve
-            // reflectively; the warmup itself runs on all runtimes.)
-            StateMachineAsync_CallstackStressWithVaryingDepths_Recurse(2).GetAwaiter().GetResult();
-            SnapshotStateMachineMethodIdFor(typeof(AsyncProfilerTests).GetMethod(nameof(StateMachineAsync_CallstackStressWithVaryingDepths_Recurse), BindingFlags.NonPublic | BindingFlags.Static)!);
 
             var events = CollectEvents(ResumeStateMachineAsyncCallstackKeyword | StateMachineAsyncCoreKeywords, () =>
             {
@@ -1767,7 +1751,7 @@ namespace System.Threading.Tasks.Tests
         // compiler emits a generic state machine (<Marker>d__N`1). Instantiated with a reference type the JIT
         // reaches the async body through the shared (__Canon) generic code, whose per-instantiation MethodDesc
         // is an instantiating (wrapper) stub. The V1 methodId is the native code start of MoveNext, so
-        // RuntimeMethodHandle_GetNativeCode must peel wrapper stubs to the shared body's code for the id to map
+        // RuntimeMethodHandle_GetDiagnosticCodeStart must peel wrapper stubs to the shared body's code for the id to map
         // back to a managed method; otherwise a frame would carry a stub thunk address that resolves to null.
         [RuntimeAsyncMethodGeneration(false)]
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1793,15 +1777,12 @@ namespace System.Threading.Tasks.Tests
             return result;
         }
 
-        // CoreCLR-only: the primary IP->name resolver (StackFrame.GetMethodFromNativeIP) exists only on CoreCLR,
-        // and the Mono reverse-map fallback (CollectStateMachineMoveNextMethods) deliberately skips generic state
-        // machines (ContainsGenericParameters), so a generic frame can't be named on Mono without proper rundown
-        // or JIT-map data.
+        // CoreCLR-only: the primary IP->name resolver (StackFrame.GetMethodFromNativeIP) exists only on CoreCLR.
         //
         // A reference type (string) reaches the shared __Canon body through an instantiating (wrapper) stub that
-        // RuntimeMethodHandle_GetNativeCode must peel; a value type (int) is fully specialized into its own code
+        // RuntimeMethodHandle_GetDiagnosticCodeStart must peel; a value type (int) is fully specialized into its own code
         // (no wrapper stub) and resolves directly. Both must symbolize to their managed names.
-        [ConditionalTheory(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported), nameof(IsNotMonoRuntime))]
+        [ConditionalTheory(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported))]
         [InlineData(typeof(string))]
         [InlineData(typeof(int))]
         public void StateMachineAsync_GenericChain_FramesResolveToSharedBody(Type argType)
@@ -3187,7 +3168,6 @@ namespace System.Threading.Tasks.Tests
         }
 
         [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/134145", typeof(PlatformDetection), nameof(PlatformDetection.IsWasmReadyToRun))]
         public async Task StateMachineAsync_SingleThread_ChainEventsAndCallstack()
         {
             var events = await CollectEventsAsync(ResumeStateMachineAsyncCallstackKeyword | StateMachineAsyncCoreKeywords | StateMachineAsyncMethodKeywords, async () =>
@@ -3261,7 +3241,6 @@ namespace System.Threading.Tasks.Tests
         }
 
         [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/134145", typeof(PlatformDetection), nameof(PlatformDetection.IsWasmReadyToRun))]
         public async Task StateMachineAsync_ValueTask_SingleThread_ChainEventsAndCallstack()
         {
             var events = await CollectEventsAsync(ResumeStateMachineAsyncCallstackKeyword | StateMachineAsyncCoreKeywords | StateMachineAsyncMethodKeywords, async () =>
@@ -3338,7 +3317,6 @@ namespace System.Threading.Tasks.Tests
         }
 
         [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/134145", typeof(PlatformDetection), nameof(PlatformDetection.IsWasmReadyToRun))]
         public async Task StateMachineAsync_PoolingValueTask_SingleThread_ChainEventsAndCallstack()
         {
             var events = await CollectEventsAsync(ResumeStateMachineAsyncCallstackKeyword | StateMachineAsyncCoreKeywords | StateMachineAsyncMethodKeywords, async () =>

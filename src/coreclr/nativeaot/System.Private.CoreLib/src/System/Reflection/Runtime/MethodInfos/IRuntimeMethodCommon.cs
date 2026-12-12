@@ -6,7 +6,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Runtime.General;
-using System.Reflection.Runtime.ParameterInfos;
 using System.Reflection.Runtime.TypeInfos;
 using System.Text;
 
@@ -32,18 +31,13 @@ namespace System.Reflection.Runtime.MethodInfos
         Module Module { get; }
 
         /// <summary>
-        /// Return an array of the types of the return value and parameter types.
+        /// Return the method signature, resolved in the context of <see cref="DeclaringType"/> and the given method type arguments.
         /// </summary>
-        QSignatureTypeHandle[] QualifiedMethodSignature { get; }
+        Signature GetSignature(RuntimeTypeInfo[] methodTypeArguments);
         MetadataReader GetMetadataReader();
         CustomAttributeHandleCollection GetCustomAttributeHandles();
 
-        /// <summary>
-        /// Parse the metadata that describes parameters, and for each parameter for which there is specific metadata
-        /// construct a RuntimeParameterInfo and fill in the VirtualRuntimeParameterInfoArray. Do remember to use contextMethod
-        /// instead of using the one internal to the RuntimeMethodCommon, as the runtime may pass in a subtly different context.
-        /// </summary>
-        void FillInMetadataDescribedParameters(ref VirtualRuntimeParameterInfoArray result, QSignatureTypeHandle[] parameterTypes, MethodBase contextMethod, TypeContext typeContext);
+        ParameterHandleCollection ParameterHandles { get; }
 
         string Name { get; }
 

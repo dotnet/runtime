@@ -37,7 +37,6 @@ public class Outside<T>
 
 namespace System.Tests
 {
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/34328", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
     public partial class TypeTests
     {
         private static readonly IList<Type> NonArrayBaseTypes;
@@ -505,7 +504,6 @@ namespace System.Tests
 
         [Theory]
         [MemberData(nameof(MakeFunctionPointerType_TestData))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_Invoke_ReturnsExpected(Type returnType, Type[] parameterTypes)
         {
             Type fnPtrType = returnType.MakeFunctionPointerType(parameterTypes);
@@ -519,7 +517,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_NullParameters_ReturnsExpected()
         {
             Type fnPtrType = typeof(int).MakeFunctionPointerType(null);
@@ -529,7 +526,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_Unmanaged_ReturnsExpected()
         {
             Type[] parameterTypes = [typeof(int), typeof(double)];
@@ -542,7 +538,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_ParameterArrayIsCloned()
         {
             Type[] parameterTypes = [typeof(int), typeof(string)];
@@ -554,7 +549,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_NullParameterInArray_ThrowsArgumentNullException()
         {
             Type[] parameterTypes = [typeof(int), null!, typeof(string)];
@@ -562,7 +556,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_InvalidArgumentTypes()
         {
             Type[] voidParam = [typeof(void)];
@@ -573,7 +566,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_InvalidReturnType()
         {
             Type openGenericReturnType = typeof(List<>);
@@ -581,7 +573,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/124149", TestRuntimes.Mono)]
         public void MakeFunctionPointerType_WithSignatureTypeParameter()
         {
             Type paramType = Type.MakeGenericMethodParameter(0);
@@ -612,9 +603,7 @@ namespace System.Tests
 
         public static IEnumerable<object[]> GetTypeByName_InvalidElementType()
         {
-            Type expectedException = PlatformDetection.IsMonoRuntime
-                ? typeof(ArgumentException) // https://github.com/dotnet/runtime/issues/45033
-                : typeof(TypeLoadException);
+            Type expectedException = typeof(TypeLoadException);
 
             yield return new object[] { "System.Int32&&", expectedException, true };
             yield return new object[] { "System.Int32&*", expectedException, true };
@@ -622,15 +611,11 @@ namespace System.Tests
             yield return new object[] { "System.Int32&[*]", expectedException, true };
             yield return new object[] { "System.Int32&[,]", expectedException, true };
 
-            // https://github.com/dotnet/runtime/issues/45033
-            if (!PlatformDetection.IsMonoRuntime)
-            {
-                yield return new object[] { "..Outside`1", expectedException, false };
-                yield return new object[] { ".Outside`1+.Inside`1", expectedException, false };
+            yield return new object[] { "..Outside`1", expectedException, false };
+            yield return new object[] { ".Outside`1+.Inside`1", expectedException, false };
 
-                yield return new object[] { "System.Void[]", expectedException, true };
-                yield return new object[] { "System.TypedReference[]", expectedException, true };
-            }
+            yield return new object[] { "System.Void[]", expectedException, true };
+            yield return new object[] { "System.TypedReference[]", expectedException, true };
         }
 
         [Theory]
@@ -664,7 +649,6 @@ namespace System.Tests
 
         [Fact]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/52393", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         public void GetTypeByName_InvokeViaReflection_Success()
         {
             MethodInfo method = typeof(Type).GetMethod("GetType", new[] { typeof(string) });
@@ -1325,8 +1309,7 @@ namespace System.Tests
                 }
 
                 // Check we have the expected implementation for the level 3 interfaces (abstract explicit implementations - I1.M and I1.G methods)
-                // Fails on mono: [ActiveIssue("https://github.com/dotnet/runtime/issues/91027")]
-                if (!PlatformDetection.IsMonoRuntime && classType.Index >= 3)
+                if (classType.Index >= 3)
                 {
                     foreach ((Type Type, string MethodNamePrefix) interfaceType in new (Type, string)[]
                         {

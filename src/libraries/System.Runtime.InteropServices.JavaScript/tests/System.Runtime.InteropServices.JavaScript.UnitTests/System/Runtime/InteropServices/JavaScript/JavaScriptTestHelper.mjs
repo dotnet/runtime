@@ -39,6 +39,36 @@ export function echo1(arg1) {
     return arg1;
 }
 
+export function getMemoryViewByteLength(view) {
+    return view.byteLength;
+}
+
+export function getArraySegmentByteLength(view) {
+    try {
+        return view.byteLength;
+    } finally {
+        view.dispose();
+    }
+}
+
+export function describeSegment(view) {
+    if (view === null || view === undefined) {
+        return "null";
+    }
+    const wasDisposed = view.isDisposed;
+    const length = view.length;
+    const copyLength = view.slice().length;
+    view.dispose();
+    view.dispose();
+    let throwsAfterDispose = false;
+    try {
+        void view.length;
+    } catch (ex) {
+        throwsAfterDispose = true;
+    }
+    return `${wasDisposed}:${length}:${copyLength}:${view.isDisposed}:${throwsAfterDispose}`;
+}
+
 export function echo1view(arg1, edit) {
     if (globalThis.gc) {
         // console.log('globalThis.gc');
@@ -112,6 +142,24 @@ export function throw0fn() {
 
 export function returnError() {
     return new Error('this-is-error');
+}
+
+let rememberedError;
+
+// throws a fresh Error and remembers it, so that a test can tell whether the very same object comes back to JS
+export function throwRemembered() {
+    rememberedError = new Error('remembered-error-msg');
+    throw rememberedError;
+}
+
+// reports how the promise settled: "same" when it rejected with the Error that throwRemembered threw
+export async function describeRejection(arg1) {
+    try {
+        await arg1;
+        return "resolved";
+    } catch (reason) {
+        return reason === rememberedError ? "same" : `${reason?.constructor?.name}: ${reason?.message}`;
+    }
 }
 
 export function catch1toString(message, functionName) {
@@ -320,6 +368,11 @@ export async function invokeExportAsyncNTimes(exportName, count, mode) {
         }
     }
     await Promise.all(observed);
+}
+
+// calls a [JSExport] returning a Task and reports how its promise settled, see describeRejection
+export async function invokeExportDescribeRejection(exportName) {
+    return await describeRejection(resolveExport(exportName)());
 }
 
 // passes a JS promise into a [JSExport] whose parameter is a Task
@@ -539,6 +592,40 @@ export async function backbackAsync(arg1, arg2, arg3) {
     }
     await delay(10);
     return arg1(arg2, arg3);
+}
+
+// reports what JS received for a delegate argument: "null", or the typeof of what it got
+export function describeDelegate(callback) {
+    if (callback === null) {
+        return "null";
+    }
+    return typeof callback;
+}
+
+// like describeDelegate, but also calls what it got, so a wrapper that throws in C# shows up
+export function describeAndCallDelegate(callback) {
+    if (callback === null) {
+        return "null";
+    }
+    try {
+        return typeof callback + ":" + callback(7);
+    } catch (e) {
+        return typeof callback + ":threw:" + e;
+    }
+}
+
+export function returnNull() {
+    return null;
+}
+
+// reports what a [JSExport] method returned: "null", or the typeof of what it got
+export function describeExportResult(name) {
+    const JavaScriptTestHelper = dllExports.System.Runtime.InteropServices.JavaScript.Tests.JavaScriptTestHelper;
+    const result = JavaScriptTestHelper[name]();
+    if (result === null) {
+        return "null";
+    }
+    return typeof result;
 }
 
 export async function callJavaScriptLibrary(a, b) {

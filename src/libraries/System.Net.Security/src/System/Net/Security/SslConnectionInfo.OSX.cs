@@ -10,38 +10,38 @@ namespace System.Net.Security
 {
     internal partial struct SslConnectionInfo
     {
-        public void UpdateSslConnectionInfo(SafeDeleteContext context)
+        public void UpdateSslConnectionInfo(SafeDeleteContext context, out string? negotiatedServerName)
         {
             switch (context)
             {
                 case SafeDeleteNwContext nwContext:
-                    UpdateSslConnectionInfoNetworkFramework(nwContext);
+                    negotiatedServerName = UpdateSslConnectionInfoNetworkFramework(nwContext);
                     break;
                 case SafeDeleteSslContext sslContext:
                     UpdateSslConnectionInfoAppleCrypto(sslContext);
+                    negotiatedServerName = null;
                     break;
                 default:
                     throw new NotSupportedException("Unsupported context type.");
             }
         }
 
-        private unsafe void UpdateSslConnectionInfoNetworkFramework(SafeDeleteNwContext context)
+        private unsafe string? UpdateSslConnectionInfoNetworkFramework(SafeDeleteNwContext context)
         {
             SafeNwHandle nwContext = context.ConnectionHandle;
             SslProtocols protocol;
             TlsCipherSuite cipherSuite;
 
-            Span<byte> alpn = stackalloc byte[256]; // Ensure the stack is initialized for alpnPtr
+            Span<byte> alpn = stackalloc byte[256];
             int alpnLength = alpn.Length;
+            Span<byte> serverName = stackalloc byte[256];
+            int serverNameLength = serverName.Length;
 
             int osStatus;
-            unsafe
+            fixed (byte* alpnPtr = alpn)
+            fixed (byte* serverNamePtr = serverName)
             {
-                fixed (byte* alpnPtr = alpn)
-                {
-                    // Call the native method to get connection info
-                    osStatus = Interop.NetworkFramework.Tls.GetConnectionInfo(nwContext, context.StateHandle, out protocol, out cipherSuite, alpnPtr, ref alpnLength);
-                }
+                osStatus = Interop.NetworkFramework.Tls.GetConnectionInfo(nwContext, context.StateHandle, out protocol, out cipherSuite, alpnPtr, ref alpnLength, serverNamePtr, ref serverNameLength);
             }
 
             if (osStatus != 0)
@@ -57,6 +57,14 @@ namespace System.Net.Security
             Protocol = (int)protocol;
             TlsCipherSuite = cipherSuite;
             MapCipherSuite(cipherSuite);
+
+            // Network Framework does not expose a public API to determine whether the TLS
+            // session was resumed (sec_protocol_metadata only reports the negotiated protocol,
+            // cipher suite and ALPN; sec_protocol_metadata_get_early_data_accepted covers TLS 1.3
+            // 0-RTT only, not general resumption). Leave TlsResumed as false so that the peer
+            // certificate is always revalidated on this backend, matching the safe fallback.
+
+            return TlsFrameHelper.DecodeString(serverName.Slice(0, serverNameLength));
         }
 
         private void UpdateSslConnectionInfoAppleCrypto(SafeDeleteSslContext context)
@@ -77,6 +85,12 @@ namespace System.Net.Security
 
             Protocol = (int)protocol;
             TlsCipherSuite = cipherSuite;
+
+            // SecureTransport does not expose an API to determine whether the session was
+            // resumed that is still present in current Apple SDKs (SSLGetResumableSessionInfo has
+            // been removed), so TlsResumed is left as false here. As with the Network Framework
+            // and Android backends this means the peer certificate is always revalidated on
+            // resumption on this platform, matching the safe fallback.
             if (context.IsServer)
             {
                 if (context.SelectedApplicationProtocol.Protocol.Length > 0)

@@ -344,7 +344,6 @@ namespace System.Tests
         //
 
         [Fact]
-        [SkipOnMono("https://github.com/dotnet/runtime/issues/100368")]
         public static void ConvertToIntegerTest()
         {
             // Signed Values
@@ -395,7 +394,6 @@ namespace System.Tests
         }
 
         [Fact]
-        [SkipOnMono("https://github.com/dotnet/runtime/issues/100368")]
         public static void ConvertToIntegerNativeTest()
         {
             // ConvertToIntegerNative is allowed to return any value for out-of-range inputs,
@@ -2011,6 +2009,15 @@ namespace System.Tests
             Assert.False(NumberBaseHelper<double>.IsInfinity(1.0));
             Assert.False(NumberBaseHelper<double>.IsInfinity(double.MaxValue));
             Assert.True(NumberBaseHelper<double>.IsInfinity(double.PositiveInfinity));
+        }
+
+        [Theory]
+        [MemberData(nameof(GenericMathTestMemberData.IntegerClassificationDouble), MemberType = typeof(GenericMathTestMemberData))]
+        public static void IntegerClassificationTest(double value)
+        {
+            Assert.Equal(value % 1.0 == 0.0, NumberBaseHelper<double>.IsInteger(value));
+            Assert.Equal(value % 2.0 == 0.0, NumberBaseHelper<double>.IsEvenInteger(value));
+            Assert.Equal(double.Abs(value % 2.0) == 1.0, NumberBaseHelper<double>.IsOddInteger(value));
         }
 
         [Fact]

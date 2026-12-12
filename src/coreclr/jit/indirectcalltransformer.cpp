@@ -10,8 +10,8 @@
 // pointers, guarded devirtualization candidates, or runtime lookup with dynamic dictionary expansion.
 // These transformations introduce control flow and so can't easily be done in the importer.
 //
-// A fat function pointer is a pointer with the second least significant bit
-// (aka FAT_POINTER_MASK) set. If the bit is set, the pointer (after clearing the bit)
+// A fat function pointer is a pointer with the FAT_POINTER_MASK bit set.
+// If the bit is set, the pointer (after clearing the bit)
 // actually points to a tuple <method pointer, instantiation argument> where
 // instantiationArgument is a hidden first argument required by method pointer.
 //
@@ -203,14 +203,16 @@ private:
         //   block - the block to insert the spill statements into.
         //   useToSpill - the use of the call to spill into a temp.
         //
-        void SplitCall(BasicBlock* block, GenTree** useToSpill)
+        //   fallbackUse - the use that should only be evaluated on the fallback path.
+        //
+        void SplitCall(BasicBlock* block, GenTree** useToSpill, GenTree** fallbackUse = nullptr)
         {
             // Find last arg with a side effect. All args with any effect
             // before that will need to be spilled.
             GenTree** lastSideEffectUse = nullptr;
             for (GenTree** use : m_origCall->UseEdges())
             {
-                if (((*use)->gtFlags & GTF_SIDE_EFFECT) != 0)
+                if ((use != fallbackUse) && (((*use)->gtFlags & GTF_SIDE_EFFECT) != 0))
                 {
                     lastSideEffectUse = use;
                 }
@@ -220,6 +222,11 @@ private:
             {
                 for (GenTree** use : m_origCall->UseEdges())
                 {
+                    if (use == fallbackUse)
+                    {
+                        continue;
+                    }
+
                     GenTree* node = *use;
                     if (((node->gtFlags & GTF_ALL_EFFECT) != 0) ||
                         (!m_compiler->impIsInvariant(node) && m_compiler->gtHasLocalsWithAddrOp(node)))
@@ -547,7 +554,11 @@ private:
         }
 
     private:
+#ifdef TARGET_WASMARCH
+        const int FAT_POINTER_MASK = 0x80000000;
+#else
         const int FAT_POINTER_MASK = 0x2;
+#endif
 
         GenTree*  m_fptrAddress;
         var_types m_pointerType;
@@ -701,7 +712,9 @@ private:
             }
 
             CallArg* thisArg = m_origCall->gtArgs.GetThisArg();
-            SplitCall(m_checkBlock, &thisArg->EarlyNodeRef());
+            // Interface dispatch can throw and must not run on the guarded direct path.
+            GenTree** fallbackUse = m_origCall->IsR2RInterfaceLdvirtftn() ? &m_origCall->gtControlExpr : nullptr;
+            SplitCall(m_checkBlock, &thisArg->EarlyNodeRef(), fallbackUse);
 
             GenTree* thisTree = m_compiler->gtCloneExpr(thisArg->GetNode());
 
@@ -1033,7 +1046,7 @@ private:
                 if (m_returnTemp != BAD_VAR_NUM)
                 {
                     GenTree* const store = m_compiler->gtNewTempStore(m_returnTemp, call);
-                    m_compiler->fgNewStmtAtEnd(block, store);
+                    m_compiler->fgNewStmtAtEnd(block, store, m_stmt->GetDebugInfo());
                 }
                 else
                 {
@@ -1094,7 +1107,7 @@ private:
                         assert(m_origCall->TypeIs(TYP_VOID) || m_returnValueUnused);
                         newRetExpr = m_compiler->gtUnusedValNode(newRetExpr);
                     }
-                    m_compiler->fgNewStmtAtEnd(block, newRetExpr);
+                    m_compiler->fgNewStmtAtEnd(block, newRetExpr, m_stmt->GetDebugInfo());
                 }
             }
         }

@@ -3630,10 +3630,10 @@ int LinearScan::BuildOperandUses(GenTree* node, SingleTypeRegSet candidates)
         // ANDs may be contained in a chain.
         return BuildBinaryUses(node->AsOp(), candidates);
     }
-    if (node->OperIs(GT_NEG, GT_CAST, GT_LSH, GT_RSH, GT_RSZ, GT_ROR))
+    if (node->OperIs(GT_NEG, GT_CAST, GT_BFIZ, GT_LSH, GT_RSH, GT_RSZ, GT_ROR))
     {
         // NEG can be contained for mneg on arm64
-        // CAST and LSH for ADD with sign/zero extension
+        // CAST and BFIZ for arithmetic and compares with sign/zero extension
         // LSH, RSH, RSZ, and ROR for various "shifted register" instructions on arm64
         return BuildOperandUses(node->gtGetOp1(), candidates);
     }
@@ -3911,9 +3911,10 @@ int LinearScan::BuildCastUses(GenTreeCast* cast, SingleTypeRegSet candidates)
     RefPosition* srcUse = BuildUse(src, candidates);
 
 #ifdef TARGET_64BIT
-    // A long -> int cast is a copy - the code generator will elide
-    // it if the source and destination registers are the same.
-    if (src->TypeIs(TYP_LONG) && cast->TypeIs(TYP_INT))
+    // A long -> int cast or a non-overflowing int -> int cast is a copy - the code generator
+    // will elide it if the source and destination registers are the same.
+    if ((src->TypeIs(TYP_LONG) && cast->TypeIs(TYP_INT)) ||
+        (src->TypeIs(TYP_INT) && (cast->CastToType() == TYP_INT) && !cast->gtOverflow()))
     {
         tgtPrefUse = srcUse;
     }
@@ -3979,6 +3980,16 @@ void LinearScan::BuildStoreLocDef(GenTreeLclVarCommon* storeLoc,
 #else
     defCandidates = allRegs(type);
 #endif // TARGET_X86
+
+#ifdef TARGET_XARCH
+    // TODO-Xarch-apx: Revisit once extended EVEX is available. Currently limiting high GPR for int <-> float
+    GenTree* storeSrc = storeLoc->gtGetOp1();
+    if (storeSrc->isContained() && storeSrc->OperIs(GT_BITCAST) && varTypeUsesIntReg(type) &&
+        varTypeUsesFloatReg(storeSrc->gtGetOp1()))
+    {
+        defCandidates = lowGprRegs;
+    }
+#endif // TARGET_XARCH
 
     RefPosition* def = newRefPosition(varDefInterval, currentLoc + 1, RefTypeDef, storeLoc, defCandidates, index);
     if (varDefInterval->isWriteThru)
@@ -4127,9 +4138,17 @@ int LinearScan::BuildStoreLoc(GenTreeLclVarCommon* storeLoc)
     }
     else if (op1->isContained() && op1->OperIs(GT_BITCAST))
     {
-        GenTree*     bitCastSrc   = op1->gtGetOp1();
-        RegisterType registerType = regType(bitCastSrc->TypeGet());
-        singleUseRef              = BuildUse(bitCastSrc, allRegs(registerType));
+        GenTree*         bitCastSrc    = op1->gtGetOp1();
+        RegisterType     registerType  = regType(bitCastSrc->TypeGet());
+        SingleTypeRegSet srcCandidates = allRegs(registerType);
+#ifdef TARGET_XARCH
+        // TODO-Xarch-apx: Revisit once extended EVEX is available. Currently limiting high GPR for int <-> float
+        if (varTypeUsesIntReg(bitCastSrc) && varTypeUsesFloatReg(varDsc->GetRegisterType(storeLoc)))
+        {
+            srcCandidates = lowGprRegs;
+        }
+#endif // TARGET_XARCH
+        singleUseRef = BuildUse(bitCastSrc, srcCandidates);
 
         Interval* srcInterval = singleUseRef->getInterval();
         assert(regType(srcInterval->registerType) == registerType);
