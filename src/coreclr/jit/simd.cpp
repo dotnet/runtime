@@ -41,6 +41,7 @@
 // static
 int Compiler::getSIMDVectorLength(unsigned simdSize, var_types baseType)
 {
+    assert(simdSize != SIZE_UNKNOWN);
     return simdSize / genTypeSize(baseType);
 }
 
@@ -326,6 +327,12 @@ var_types Compiler::getBaseTypeAndSizeOfSIMDType(CORINFO_CLASS_HANDLE typeHnd, u
                                 return TYP_UNDEF;
                             }
                         }
+#if defined(TARGET_ARM64)
+                        if (size == SIZE_UNKNOWN)
+                        {
+                            SetUnknownSizeFrameUsed();
+                        }
+#endif
                         break;
                     }
 
@@ -538,6 +545,39 @@ uint64_t SimdAllBitsSetForElementType(var_types baseType)
     }
 }
 
+simd16_t simdscalable_t::GetLower128() const
+{
+    simd16_t result      = {};
+    unsigned elementSize = genTypeSize(gtSimdScalableBaseType);
+
+    for (unsigned i = 0; i < sizeof(result) / elementSize; i++)
+    {
+        uint64_t element = gtSimdScalableIndex;
+
+        switch (gtSimdScalableKind)
+        {
+            case SimdScalableRepeated:
+                break;
+
+            case SimdScalableSequence:
+                assert(varTypeIsIntegral(gtSimdScalableBaseType));
+                element += i * gtSimdScalableStep;
+                break;
+
+            case SimdScalableScalar:
+                element = (i == 0) ? element : 0;
+                break;
+
+            default:
+                unreached();
+        }
+
+        memcpy(&result.u8[i * elementSize], &element, elementSize);
+    }
+
+    return result;
+}
+
 bool simdscalable_t::IsAllBitsSet() const
 {
     if (gtSimdScalableKind != SimdScalableRepeated)
@@ -554,6 +594,45 @@ bool simdmaskscalable_t::IsAllBitsSet(var_types simdBaseType) const
     return (gtSimdMaskScalableIndex == 1) && (genTypeSize(simdBaseType) == genTypeSize(gtSimdMaskScalableBaseType));
 }
 
+// The caller must establish that the fixed vector covers the entire SVE vector.
+bool TryEvaluateSimdCvtFixedVectorToScalableMask(var_types baseType, simdmaskscalable_t* result, const simd16_t& vector)
+{
+    simdmask_t mask = {};
+    EvaluateSimdCvtVectorToMask(baseType, &mask, vector);
+
+    uint64_t allTrue = 0;
+    for (unsigned offset = 0; offset < sizeof(vector); offset += genTypeSize(baseType))
+    {
+        allTrue |= uint64_t(1) << offset;
+    }
+
+    if ((mask.u64[0] != 0) && (mask.u64[0] != allTrue))
+    {
+        return false;
+    }
+
+    result->gtSimdMaskScalableBaseType = baseType;
+    result->gtSimdMaskScalableIndex    = (mask.u64[0] != 0);
+    return true;
+}
+
+bool TryEvaluateSimdCvtScalableMaskToFixedVector(var_types baseType, simd16_t* result, const simdmaskscalable_t& mask)
+{
+    if (mask.IsZero())
+    {
+        memset(result, 0, sizeof(simd16_t));
+        return true;
+    }
+
+    if ((mask.gtSimdMaskScalableIndex == 1) && (genTypeSize(mask.gtSimdMaskScalableBaseType) <= genTypeSize(baseType)))
+    {
+        memset(result, 0xFF, sizeof(simd16_t));
+        return true;
+    }
+
+    return false;
+}
+
 bool EvaluateSimdCvtScalableVectorToMask(var_types baseType, simdmaskscalable_t* maskCon, simdscalable_t vecCon)
 {
     // All zero can always be converted to a mask, regardless of types
@@ -561,6 +640,13 @@ bool EvaluateSimdCvtScalableVectorToMask(var_types baseType, simdmaskscalable_t*
     {
         maskCon->gtSimdMaskScalableBaseType = baseType;
         maskCon->gtSimdMaskScalableIndex    = 0;
+        return true;
+    }
+
+    if (vecCon.IsAllBitsSet())
+    {
+        maskCon->gtSimdMaskScalableBaseType = baseType;
+        maskCon->gtSimdMaskScalableIndex    = 1;
         return true;
     }
 

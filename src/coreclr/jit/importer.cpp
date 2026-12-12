@@ -12454,6 +12454,11 @@ void Compiler::impPoisonImplicitByrefsBeforeReturn()
             continue;
         }
 
+        if (lvaIsUnknownSizeLocal(lclNum))
+        {
+            continue;
+        }
+
         compPoisoningAnyImplicitByrefs = true;
 
         if (!spilled)

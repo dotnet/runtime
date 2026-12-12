@@ -2813,6 +2813,12 @@ GenTree* Compiler::impHWIntrinsic(NamedIntrinsic        intrinsic,
     }
 
 #if defined(FEATURE_MASKED_HW_INTRINSICS) && defined(TARGET_ARM64)
+    if ((retNode != nullptr) && !compUsesUnknownSizeFrame && HWIntrinsicInfo::MayRequireMaskRegister(intrinsic))
+    {
+        // Predicate spills require a scalable frame even when Vector<T> is fixed-width.
+        SetUnknownSizeFrameUsed();
+    }
+
     if (HWIntrinsicInfo::IsExplicitMaskedOperation(intrinsic))
     {
         assert(numArgs > 0);

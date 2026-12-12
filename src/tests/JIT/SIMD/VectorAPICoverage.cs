@@ -257,7 +257,22 @@ public class Coverage
     public static void AsVector128Test() => Assert.Equal(42, new Vector<int>(42).AsVector128()[0]);
 
     [Fact]
-    public static void AsVector128ConstantTest() => Assert.Equal(42, new Vector<int>(42).AsVector128()[0]);
+    public static void AsVector128ConstantTest()
+    {
+        Assert.Equal(Vector128.Create(42), new Vector<int>(42).AsVector128());
+        Assert.Equal(Vector128<byte>.Zero, Vector<byte>.Zero.AsVector128());
+        Assert.Equal(Vector128<short>.AllBitsSet, Vector<short>.AllBitsSet.AsVector128());
+        Assert.Equal(Vector128.CreateScalar(42), Vector.CreateScalar(42).AsVector128());
+        Assert.Equal(Vector128.Create(-2, -1, 0, 1), Vector.CreateSequence(-2, 1).AsVector128());
+        Assert.Equal(Vector128.Create(ulong.MaxValue, 0UL), Vector.CreateSequence(ulong.MaxValue, 1UL).AsVector128());
+        Assert.Equal(Vector128.Create((byte)254, (byte)255, (byte)0, (byte)1,
+                                      (byte)2, (byte)3, (byte)4, (byte)5,
+                                      (byte)6, (byte)7, (byte)8, (byte)9,
+                                      (byte)10, (byte)11, (byte)12, (byte)13),
+                     Vector.CreateSequence((byte)254, (byte)1).AsVector128());
+        Assert.Equal(Vector128.Create(0x80000000u), new Vector<float>(-0.0f).AsVector128().AsUInt32());
+        Assert.Equal(Vector128.Create(0x8000000000000000UL), new Vector<double>(-0.0).AsVector128().AsUInt64());
+    }
 
     [Fact]
     public static void FromVector128Test() => Assert.Equal(42, Vector128.Create(42).AsVector()[0]);

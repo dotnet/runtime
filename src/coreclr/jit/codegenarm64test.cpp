@@ -8959,7 +8959,7 @@ void CodeGen::genArm64EmitterUnitTestsSve()
 
     // IF_SVE_BI_2A
     // MOVPRFX <Zd>, <Zn>
-    theEmitter->emitIns_R_R(INS_sve_movprfx, EA_SCALABLE, REG_V3, REG_V5);
+    theEmitter->emitIns_Mov(INS_sve_movprfx, EA_SCALABLE, REG_V3, REG_V5, /* canSkip */ false);
 
     // IF_SVE_BF_2A
     // ASR <Zd>.<T>, <Zn>.<T>, #<const>

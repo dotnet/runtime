@@ -225,7 +225,7 @@ public class ConstantMasks
         //ARM64-FULL-LINE: cmpne {{p[0-9]+}}.d, {{p[0-9]+}}/z, {{z[0-9]+}}.d, #0
         //ARM64-FULL-LINE: ptrue {{p[0-9]+}}.s
         //ARM64-FULL-LINE-NEXT: saddv {{d[0-9]+}}, {{p[0-9]+}}, {{z[0-9]+}}.s
-        //ARM64-FULL-LINE-NEXT: movi {{v[0-9]+}}.4s, #0
+        //ARM64-FULL-LINE-NEXT: mov {{z[0-9]+}}.d, #0
         //ARM64-FULL-LINE-NEXT: sel {{z[0-9]+}}.d, {{p[0-9]+}}, {{z[0-9]+}}.d, {{z[0-9]+}}.d
         Vector<long> result = Sve.ConditionalSelect(mask, Sve.AddAcross(op1), Sve.CreateFalseMaskInt64());
         Consume(result);
@@ -234,9 +234,9 @@ public class ConstantMasks
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void CndSelectEmbeddedReductionZ(Vector<long> mask, Vector<int> op1) {
         //ARM64-FULL-LINE: cmpne {{p[0-9]+}}.d, {{p[0-9]+}}/z, {{z[0-9]+}}.d, #0
-        //ARM64-FULL-LINE-NEXT: ptrue {{p[0-9]+}}.s
+        //ARM64-FULL-LINE: ptrue {{p[0-9]+}}.s
         //ARM64-FULL-LINE-NEXT: saddv {{d[0-9]+}}, {{p[0-9]+}}, {{z[0-9]+}}.s
-        //ARM64-FULL-LINE-NEXT: movi {{v[0-9]+}}.4s, #0
+        //ARM64-FULL-LINE-NEXT: mov {{z[0-9]+}}.b, #0
         //ARM64-FULL-LINE-NEXT: sel {{z[0-9]+}}.d, {{p[0-9]+}}, {{z[0-9]+}}.d, {{z[0-9]+}}.d
         Vector<long> result = Sve.ConditionalSelect(mask, Sve.AddAcross(op1), Vector<long>.Zero);
         Consume(result);
@@ -244,28 +244,28 @@ public class ConstantMasks
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void CndSelectEmbeddedReductionFalseMaskF(Vector<int> op1) {
-        //ARM64-FULL-LINE: movi v0.4s, #0
+        //ARM64-FULL-LINE: mov {{z[0-9]+}}.d, #0
         Vector<long> result = Sve.ConditionalSelect(Sve.CreateFalseMaskInt64(), Sve.AddAcross(op1), Sve.CreateFalseMaskInt64());
         Consume(result);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void CndSelectEmbeddedReductionFalseMaskZ(Vector<int> op1) {
-        //ARM64-FULL-LINE: movi v0.4s, #0
+        //ARM64-FULL-LINE: mov {{z[0-9]+}}.b, #0
         Vector<long> result = Sve.ConditionalSelect(Sve.CreateFalseMaskInt64(), Sve.AddAcross(op1), Vector<long>.Zero);
         Consume(result);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void CndSelectEmbeddedReductionZeroF(Vector<int> op1) {
-        //ARM64-FULL-LINE: movi v0.4s, #0
+        //ARM64-FULL-LINE: mov {{z[0-9]+}}.d, #0
         Vector<long> result = Sve.ConditionalSelect(Vector<long>.Zero, Sve.AddAcross(op1), Sve.CreateFalseMaskInt64());
         Consume(result);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void CndSelectEmbeddedReductionZeroZ(Vector<int> op1) {
-        //ARM64-FULL-LINE: movi v0.4s, #0
+        //ARM64-FULL-LINE: mov {{z[0-9]+}}.b, #0
         Vector<long> result = Sve.ConditionalSelect(Vector<long>.Zero, Sve.AddAcross(op1), Vector<long>.Zero);
         Consume(result);
     }
@@ -274,7 +274,6 @@ public class ConstantMasks
     static void CndSelectEmbeddedReductionTrueMaskF(Vector<int> op1) {
         //ARM64-FULL-LINE: ptrue {{p[0-9]+}}.s
         //ARM64-FULL-LINE-NEXT: saddv {{d[0-9]+}}, {{p[0-9]+}}, {{z[0-9]+}}.s
-        //ARM64-FULL-LINE-NEXT: movz {{.*}}
         Vector<long> result = Sve.ConditionalSelect(Sve.CreateTrueMaskInt64(), Sve.AddAcross(op1), Sve.CreateFalseMaskInt64());
         Consume(result);
     }
@@ -283,7 +282,6 @@ public class ConstantMasks
     static void CndSelectEmbeddedReductionTrueMaskZ(Vector<int> op1) {
         //ARM64-FULL-LINE: ptrue {{p[0-9]+}}.s
         //ARM64-FULL-LINE-NEXT: saddv {{d[0-9]+}}, {{p[0-9]+}}, {{z[0-9]+}}.s
-        //ARM64-FULL-LINE-NEXT: movz {{.*}}
         Vector<long> result = Sve.ConditionalSelect(Sve.CreateTrueMaskInt64(), Sve.AddAcross(op1), Vector<long>.Zero);
         Consume(result);
     }
@@ -292,7 +290,6 @@ public class ConstantMasks
     static void CndSelectEmbeddedReductionAllBitsF(Vector<int> op1) {
         //ARM64-FULL-LINE: ptrue {{p[0-9]+}}.s
         //ARM64-FULL-LINE-NEXT: saddv {{d[0-9]+}}, {{p[0-9]+}}, {{z[0-9]+}}.s
-        //ARM64-FULL-LINE-NEXT: movz {{.*}}
         Vector<long> result = Sve.ConditionalSelect(Vector<long>.AllBitsSet, Sve.AddAcross(op1), Sve.CreateFalseMaskInt64());
         Consume(result);
     }
@@ -301,7 +298,6 @@ public class ConstantMasks
     static void CndSelectEmbeddedReductionAllBitsZ(Vector<int> op1) {
         //ARM64-FULL-LINE: ptrue {{p[0-9]+}}.s
         //ARM64-FULL-LINE-NEXT: saddv {{d[0-9]+}}, {{p[0-9]+}}, {{z[0-9]+}}.s
-        //ARM64-FULL-LINE-NEXT: movz {{.*}}
         Vector<long> result = Sve.ConditionalSelect(Vector<long>.AllBitsSet, Sve.AddAcross(op1), Vector<long>.Zero);
         Consume(result);
     }

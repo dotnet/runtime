@@ -1898,8 +1898,6 @@ void EvaluateSimdCvtVectorToMask(var_types baseType, simdmask_t* result, TSimd a
 
 #if defined(TARGET_ARM64)
 
-// TODO-SVE: Once JitUseScalableVectorT is removed, the pattern evaluation functions can be removed too.
-
 enum SveMaskPattern
 {
     SveMaskPatternLargestPowerOf2    = 0,  // The largest power of 2.
@@ -1921,107 +1919,6 @@ enum SveMaskPattern
     SveMaskPatternAll                = 31, // All available (implicitly a multiple of two).
     SveMaskPatternNone               = 14  // Invalid
 };
-
-template <typename TSimd, typename TBase>
-bool EvaluateSimdPatternToMask(simdmask_t* result, SveMaskPattern pattern)
-{
-    uint32_t count    = sizeof(TSimd) / sizeof(TBase);
-    uint32_t finalOne = count + 1;
-    uint64_t mask     = 0;
-
-    switch (pattern)
-    {
-        case SveMaskPatternLargestPowerOf2:
-        case SveMaskPatternAll:
-            finalOne = count;
-            break;
-
-        case SveMaskPatternVectorCount1:
-        case SveMaskPatternVectorCount2:
-        case SveMaskPatternVectorCount3:
-        case SveMaskPatternVectorCount4:
-        case SveMaskPatternVectorCount5:
-        case SveMaskPatternVectorCount6:
-        case SveMaskPatternVectorCount7:
-        case SveMaskPatternVectorCount8:
-            finalOne = pattern - SveMaskPatternVectorCount1 + 1;
-            break;
-
-        case SveMaskPatternVectorCount16:
-        case SveMaskPatternVectorCount32:
-        case SveMaskPatternVectorCount64:
-        case SveMaskPatternVectorCount128:
-        case SveMaskPatternVectorCount256:
-            finalOne = 16 << (pattern - SveMaskPatternVectorCount16);
-            break;
-
-        case SveMaskPatternLargestMultipleOf4:
-            finalOne = (count - (count % 4));
-            break;
-
-        case SveMaskPatternLargestMultipleOf3:
-            finalOne = (count - (count % 3));
-            break;
-
-        default:
-            return false;
-    }
-
-    // For something like ptrue p0.s, vl5
-    // "If the constraint specifies more elements than are available at the current vector length then all elements of
-    // the destination predicate are set to false."
-    if (finalOne > count)
-    {
-        finalOne = 0;
-    }
-
-    // Write finalOne number of bits
-    for (uint32_t i = 0; i < finalOne; i++)
-    {
-        mask |= static_cast<uint64_t>(1) << (i * sizeof(TBase));
-    }
-
-    memcpy(&result->u8[0], &mask, sizeof(uint64_t));
-    return true;
-}
-
-template <typename TSimd>
-bool EvaluateSimdPatternToMask(var_types baseType, simdmask_t* result, SveMaskPattern pattern)
-{
-    switch (baseType)
-    {
-        case TYP_FLOAT:
-        case TYP_INT:
-        case TYP_UINT:
-        {
-            return EvaluateSimdPatternToMask<TSimd, uint32_t>(result, pattern);
-        }
-
-        case TYP_DOUBLE:
-        case TYP_LONG:
-        case TYP_ULONG:
-        {
-            return EvaluateSimdPatternToMask<TSimd, uint64_t>(result, pattern);
-        }
-
-        case TYP_BYTE:
-        case TYP_UBYTE:
-        {
-            return EvaluateSimdPatternToMask<TSimd, uint8_t>(result, pattern);
-        }
-
-        case TYP_SHORT:
-        case TYP_USHORT:
-        {
-            return EvaluateSimdPatternToMask<TSimd, uint16_t>(result, pattern);
-        }
-
-        default:
-        {
-            unreached();
-        }
-    }
-}
 
 template <typename TSimd, typename TBase>
 bool EvaluateSimdPatternToVector(simd_t* result, SveMaskPattern pattern)
@@ -2126,113 +2023,6 @@ bool EvaluateSimdPatternToVector(var_types baseType, TSimd* result, SveMaskPatte
     }
 }
 
-template <typename TSimd, typename TBase>
-SveMaskPattern EvaluateSimdMaskToPattern(simdmask_t arg0)
-{
-    uint32_t count = sizeof(TSimd) / sizeof(TBase);
-
-    uint64_t mask;
-    memcpy(&mask, &arg0.u8[0], sizeof(uint64_t));
-    uint32_t firstZero = count;
-
-    constexpr uint64_t laneMask = (1ull << sizeof(TBase)) - 1ull;
-
-    // A mask is a vector of unsigned integers, where 1 indicates the lane is set, 0 is not set,
-    // and all other values are undefined.
-    // For a valid mask pattern:
-    // * Each element of size TBase contains 0 or 1 in the lowest bit, and no other bits set.
-    // * The sequence starts with zero or more 1s and then the rest of the mask is filled with 0s.
-
-    // Find an unbroken sequence of 1s.
-    for (uint32_t i = 0; i < count; i++)
-    {
-        const uint64_t lane = (mask >> static_cast<uint32_t>(i * sizeof(TBase)));
-        TBase          elem = (TBase)(lane & laneMask);
-
-        if (elem == 0)
-        {
-            // Found the first zero
-            firstZero = i;
-            break;
-        }
-        else if (elem != 1)
-        {
-            // Other bits are set. Invalid sequence
-            return SveMaskPatternNone;
-        }
-        // else just bit 1 in elem was set
-    }
-
-    // Find an unbroken sequence of 0s.
-    for (uint32_t i = firstZero; i < count; i++)
-    {
-        const uint64_t lane = (mask >> static_cast<uint32_t>(i * sizeof(TBase)));
-        TBase          elem = (TBase)(lane & laneMask);
-
-        if (elem != 0)
-        {
-            // Either a 1 or other bits are set. Invalid sequence
-            return SveMaskPatternNone;
-        }
-    }
-
-    assert(firstZero <= count);
-
-    if (firstZero == count)
-    {
-        // No zeros in the pattern
-        return SveMaskPatternAll;
-    }
-    else if (firstZero >= SveMaskPatternVectorCount1 && firstZero <= SveMaskPatternVectorCount8)
-    {
-        return (SveMaskPattern)firstZero;
-    }
-    else
-    {
-        // TODO: Add other patterns as required. These probably won't be seen until we get
-        //       to wider vector lengths.
-        return SveMaskPatternNone;
-    }
-}
-
-template <typename TSimd>
-SveMaskPattern EvaluateSimdMaskToPattern(var_types baseType, simdmask_t arg0)
-{
-    switch (baseType)
-    {
-        case TYP_FLOAT:
-        case TYP_INT:
-        case TYP_UINT:
-        {
-            return EvaluateSimdMaskToPattern<TSimd, uint32_t>(arg0);
-        }
-
-        case TYP_DOUBLE:
-        case TYP_LONG:
-        case TYP_ULONG:
-        {
-            return EvaluateSimdMaskToPattern<TSimd, uint64_t>(arg0);
-        }
-
-        case TYP_BYTE:
-        case TYP_UBYTE:
-        {
-            return EvaluateSimdMaskToPattern<TSimd, uint8_t>(arg0);
-        }
-
-        case TYP_SHORT:
-        case TYP_USHORT:
-        {
-            return EvaluateSimdMaskToPattern<TSimd, uint16_t>(arg0);
-        }
-
-        default:
-        {
-            unreached();
-        }
-    }
-}
-
 // Functionality for handling constant vectors of unknown size
 
 enum SimdScalableKind : uint8_t
@@ -2277,6 +2067,8 @@ struct simdscalable_t
         uint64_t gtSimdScalableStep;
     };
 
+    simd16_t GetLower128() const;
+
     bool operator==(const simdscalable_t& other) const
     {
         if (IsZero() && other.IsZero())
@@ -2311,6 +2103,42 @@ struct simdscalable_t
     }
 
     bool IsAllBitsSet() const;
+
+    bool CanBeEvaluatedAs(var_types baseType) const
+    {
+        return IsZero() || IsAllBitsSet() || (gtSimdScalableBaseType == baseType);
+    }
+
+    uint64_t GetIntegralElementBits(var_types baseType, unsigned elementIndex) const
+    {
+        assert(varTypeIsIntegral(baseType));
+
+        if (IsAllBitsSet())
+        {
+            return SimdAllBitsSetForElementType(baseType);
+        }
+
+        assert(CanBeEvaluatedAs(baseType));
+
+        switch (gtSimdScalableKind)
+        {
+            case SimdScalableRepeated:
+                return gtSimdScalableIndex;
+
+            case SimdScalableSequence:
+            {
+                assert(varTypeIsIntegral(gtSimdScalableBaseType));
+                uint64_t elementMask = SimdAllBitsSetForElementType(gtSimdScalableBaseType);
+                return (gtSimdScalableIndex + (elementIndex * gtSimdScalableStep)) & elementMask;
+            }
+
+            case SimdScalableScalar:
+                return (elementIndex == 0) ? gtSimdScalableIndex : 0;
+
+            default:
+                unreached();
+        }
+    }
 
     static simdscalable_t Zero()
     {
@@ -2371,6 +2199,12 @@ struct simdmaskscalable_t
 
 static_assert(sizeof(simdmask_t) >= sizeof(simdmaskscalable_t));
 
+bool TryEvaluateSimdCvtFixedVectorToScalableMask(var_types           baseType,
+                                                 simdmaskscalable_t* result,
+                                                 const simd16_t&     vector);
+
+bool TryEvaluateSimdCvtScalableMaskToFixedVector(var_types baseType, simd16_t* result, const simdmaskscalable_t& mask);
+
 bool EvaluateSimdCvtScalableVectorToMask(var_types baseType, simdmaskscalable_t* maskCon, simdscalable_t vecCon);
 
 bool EvaluateSimdCvtScalableMaskToVector(var_types baseType, simdscalable_t* vecCon, simdmaskscalable_t maskCon);
@@ -2407,10 +2241,23 @@ template <typename TBase>
 bool TryEvaluateUnarySimdScalable(
     genTreeOps oper, bool scalar, var_types baseType, simdscalable_t* result, const simdscalable_t& arg0)
 {
-    TBase index;
-    TBase step;
-    memcpy(&index, &arg0.gtSimdScalableIndex, sizeof(TBase));
-    memcpy(&step, &arg0.gtSimdScalableStep, sizeof(TBase));
+    if (!arg0.CanBeEvaluatedAs(baseType))
+    {
+        return false;
+    }
+
+    TBase index = {};
+    TBase step  = {};
+
+    if (arg0.IsAllBitsSet())
+    {
+        memset(&index, 0xFF, sizeof(TBase));
+    }
+    else
+    {
+        memcpy(&index, &arg0.gtSimdScalableIndex, sizeof(TBase));
+        memcpy(&step, &arg0.gtSimdScalableStep, sizeof(TBase));
+    }
 
     auto setResult = [=](SimdScalableKind kind, TBase resultIndex, TBase resultStep, simdscalable_t* result) {
         result->gtSimdScalableBaseType = baseType;
@@ -2542,6 +2389,109 @@ inline bool TryEvaluateUnarySimdScalable(
             return TryEvaluateUnarySimdScalable<uint32_t>(oper, scalar, baseType, result, arg0);
         case TYP_ULONG:
             return TryEvaluateUnarySimdScalable<uint64_t>(oper, scalar, baseType, result, arg0);
+        default:
+            unreached();
+    }
+}
+
+template <typename TBase>
+bool TryEvaluateBinarySimdScalable(genTreeOps            oper,
+                                   bool                  scalar,
+                                   var_types             baseType,
+                                   simdscalable_t*       result,
+                                   const simdscalable_t& arg0,
+                                   const simdscalable_t& arg1)
+{
+    if (!arg0.CanBeEvaluatedAs(baseType) || !arg1.CanBeEvaluatedAs(baseType))
+    {
+        return false;
+    }
+
+    if (!scalar && (arg0.gtSimdScalableKind != SimdScalableRepeated) && !arg0.IsZero())
+    {
+        return false;
+    }
+
+    if (!scalar && (arg1.gtSimdScalableKind != SimdScalableRepeated) && !arg1.IsZero())
+    {
+        return false;
+    }
+
+    auto getIndex = [baseType](const simdscalable_t& arg, TBase* index) {
+        if (arg.IsZero())
+        {
+            *index = {};
+        }
+        else if (arg.IsAllBitsSet())
+        {
+            memset(index, 0xFF, sizeof(TBase));
+        }
+        else
+        {
+            assert(arg.gtSimdScalableBaseType == baseType);
+            memcpy(index, &arg.gtSimdScalableIndex, sizeof(TBase));
+        }
+    };
+
+    TBase arg0Index;
+    TBase arg1Index;
+    getIndex(arg0, &arg0Index);
+    getIndex(arg1, &arg1Index);
+
+    TBase resultIndex = EvaluateBinaryScalar<TBase>(oper, arg0Index, arg1Index);
+
+    result->gtSimdScalableBaseType = baseType;
+    result->gtSimdScalableKind     = scalar ? SimdScalableScalar : SimdScalableRepeated;
+    result->gtSimdScalableIndex    = 0;
+    result->gtSimdScalableStep     = 0;
+    memcpy(&result->gtSimdScalableIndex, &resultIndex, sizeof(TBase));
+
+    return true;
+}
+
+inline bool TryEvaluateBinarySimdScalable(genTreeOps            oper,
+                                          bool                  scalar,
+                                          var_types             baseType,
+                                          simdscalable_t*       result,
+                                          const simdscalable_t& arg0,
+                                          const simdscalable_t& arg1)
+{
+    switch (baseType)
+    {
+        case TYP_FLOAT:
+        {
+            if (IsBinaryBitwiseOperation(oper))
+            {
+                return TryEvaluateBinarySimdScalable<uint32_t>(oper, scalar, baseType, result, arg0, arg1);
+            }
+            return TryEvaluateBinarySimdScalable<float>(oper, scalar, baseType, result, arg0, arg1);
+        }
+
+        case TYP_DOUBLE:
+        {
+            if (IsBinaryBitwiseOperation(oper))
+            {
+                return TryEvaluateBinarySimdScalable<uint64_t>(oper, scalar, baseType, result, arg0, arg1);
+            }
+            return TryEvaluateBinarySimdScalable<double>(oper, scalar, baseType, result, arg0, arg1);
+        }
+
+        case TYP_BYTE:
+            return TryEvaluateBinarySimdScalable<int8_t>(oper, scalar, baseType, result, arg0, arg1);
+        case TYP_SHORT:
+            return TryEvaluateBinarySimdScalable<int16_t>(oper, scalar, baseType, result, arg0, arg1);
+        case TYP_INT:
+            return TryEvaluateBinarySimdScalable<int32_t>(oper, scalar, baseType, result, arg0, arg1);
+        case TYP_LONG:
+            return TryEvaluateBinarySimdScalable<int64_t>(oper, scalar, baseType, result, arg0, arg1);
+        case TYP_UBYTE:
+            return TryEvaluateBinarySimdScalable<uint8_t>(oper, scalar, baseType, result, arg0, arg1);
+        case TYP_USHORT:
+            return TryEvaluateBinarySimdScalable<uint16_t>(oper, scalar, baseType, result, arg0, arg1);
+        case TYP_UINT:
+            return TryEvaluateBinarySimdScalable<uint32_t>(oper, scalar, baseType, result, arg0, arg1);
+        case TYP_ULONG:
+            return TryEvaluateBinarySimdScalable<uint64_t>(oper, scalar, baseType, result, arg0, arg1);
         default:
             unreached();
     }
