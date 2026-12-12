@@ -5,7 +5,7 @@ using Mono.Linker.Tests.Cases.Expectations.Metadata;
 namespace Mono.Linker.Tests.Cases.Attributes.OnlyKeepUsed
 {
     /// <summary>
-    /// [ThreadStatic] is required by the mono runtime
+    /// [ThreadStatic] controls thread-local storage and must remain on a kept field.
     /// </summary>
     [SetupLinkerArgument("--used-attrs-only", "true")]
     public class ThreadStaticIsPreservedOnField

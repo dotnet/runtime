@@ -4,7 +4,8 @@
 /*
 using TestLibrary;
 https://github.com/dotnet/runtime/issues/103365
-When using an interface with a generic out type, an explicit implementation, and a derived class, the base classes implementation is called instead of the derived class when running on Mono; CoreCLR has the expected behavior.
+An explicit implementation on a derived class must be selected when dispatching through a
+covariant generic interface, rather than the implementation inherited from the base class.
 */
 
 using System;

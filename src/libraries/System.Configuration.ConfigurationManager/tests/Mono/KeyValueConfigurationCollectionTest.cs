@@ -168,8 +168,6 @@ namespace MonoTests.System.Configuration
         }
 
         [Fact]
-        // This test fails on Mono
-        // [Category("NotWorking")]
         public void GetElementKey_withoutAdd()
         {
             Poker p = new Poker();

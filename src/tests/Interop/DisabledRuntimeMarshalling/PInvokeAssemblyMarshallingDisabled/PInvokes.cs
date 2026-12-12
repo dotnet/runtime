@@ -64,30 +64,8 @@ public class PInvokes
     [Fact]
     public static void Varargs_NotSupported()
     {
-        AssertThrowsCorrectException(() => DisabledRuntimeMarshallingNative.CallWithVarargs(__arglist(1, 2, 3)));
-
-        static void AssertThrowsCorrectException(Action testCode)
-        {
-            try
-            {
-                testCode();
-                return;
-            }
-#pragma warning disable CS0618 // ExecutionEngineException has an ObsoleteAttribute
-            catch (Exception ex) when(ex is MarshalDirectiveException or InvalidProgramException or ExecutionEngineException)
-#pragma warning restore CS0618
-            {
-                // CoreCLR is expected to throw MarshalDirectiveException
-                // JIT-enabled Mono is expected to throw an InvalidProgramException
-                // AOT-only Mono throws an ExecutionEngineException when attempting to JIT the callback that would throw the InvalidProgramException.
-                return;
-            }
-            catch (Exception ex)
-            {
-                Assert.Fail($"Expected either a MarshalDirectiveException, InvalidProgramException, or ExecutionEngineException, but received a '{ex.GetType().FullName}' exception: '{ex.ToString()}'");
-            }
-            Assert.Fail($"Expected either a MarshalDirectiveException, InvalidProgramException, or ExecutionEngineException, but received no exception.");
-        }
+        Exception exception = Assert.ThrowsAny<Exception>(() => DisabledRuntimeMarshallingNative.CallWithVarargs(__arglist(1, 2, 3)));
+        Assert.True(exception is MarshalDirectiveException or InvalidProgramException, $"Unexpected exception type: {exception.GetType()}");
     }
 
     [Fact]

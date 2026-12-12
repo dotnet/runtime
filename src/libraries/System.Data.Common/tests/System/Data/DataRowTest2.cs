@@ -2548,10 +2548,10 @@ namespace System.Data.Tests
 
             t.RowChanged += new DataRowChangeEventHandler(RowChangedHandler);
 
-            /* neither of the calls to EndEdit below generate a RowChangedHandler on MS.  the first one does on mono */
+            // Repeated EndEdit calls should not raise RowChanged.
             t.DefaultView[0].BeginEdit();
-            t.DefaultView[0].EndEdit(); /* this generates a call to the row changed handler */
-            t.DefaultView[0].EndEdit(); /* this doesn't */
+            t.DefaultView[0].EndEdit();
+            t.DefaultView[0].EndEdit();
 
             Assert.False(_rowChanged);
         }

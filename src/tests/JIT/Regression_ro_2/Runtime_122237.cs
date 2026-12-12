@@ -11,7 +11,7 @@ using Xunit;
 // so the constructor observes the *old* value of `a` through the `in` pointers. A copy
 // elimination that forwards the constructed value directly into the address-taken `a`
 // would make the constructor read the storage it is simultaneously writing, zeroing the
-// fields. The loop runs long enough to reach the Mono interpreter's optimized tier.
+// fields. The loop runs long enough to reach optimized execution tiers.
 public readonly struct FE
 {
     public readonly uint n0, n1, n2, n3, n4, n5, n6, n7, n8, n9;

@@ -10,7 +10,6 @@ using Xunit;
 public static class Runtime_100220
 {
     [Fact]
-    // Also, Mono needs RuntimeHelpers.GetRawObjectDataSize or equivalent to get an object size
     public static void TestEntryPoint()
     {
         if (IntPtr.Size == 8)

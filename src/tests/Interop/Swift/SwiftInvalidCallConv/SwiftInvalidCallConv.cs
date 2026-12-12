@@ -92,7 +92,7 @@ public class InvalidCallingConvTests
     public static void TestFuncWithSIMDArg()
     {
         // Invalid due to a SIMD argument.
-        Vector4 vec = new Vector4(); // Using Vector4 as it is a SIMD type across all architectures for Mono
+        Vector4 vec = new Vector4();
         Assert.Throws<InvalidProgramException>(() => FuncWithSIMDArg(vec));
     }
 }
