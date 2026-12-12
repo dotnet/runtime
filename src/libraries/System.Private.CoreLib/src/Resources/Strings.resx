@@ -4447,7 +4447,8 @@
   </data>
   <data name="PlatformNotSupported_DynamicEntrypoint" xml:space="preserve">
     <value>Dynamic entrypoint allocation is not supported in the current environment.</value>
-  </data>  <data name="Arg_InvalidOperationException_CannotReleaseUnownedMutex" xml:space="preserve">
+  </data>
+  <data name="Arg_InvalidOperationException_CannotReleaseUnownedMutex" xml:space="preserve">
     <value>Cannot release a lock that is not owned by the current thread.</value>
   </data>
   <data name="Arg_FailedToInitializePThreadMutex" xml:space="preserve">
@@ -4468,25 +4469,25 @@
   <data name="Argument_MustBeFunctionPointer" xml:space="preserve">
     <value>Argument must represent a function pointer type.</value>
   </data>
-  <data name="ManagedFunctionPointer_CallingConventionsNotAllowed">
+  <data name="ManagedFunctionPointer_CallingConventionsNotAllowed" xml:space="preserve">
     <value>Unmanaged calling conventions cannot be specified for managed function pointers.</value>
   </data>
-  <data name="FunctionPointer_ParameterInvalid">
+  <data name="FunctionPointer_ParameterInvalid" xml:space="preserve">
     <value>'{0}' cannot be used as a parameter type for a function pointer.</value>
   </data>
-  <data name="FunctionPointer_ReturnTypeInvalid">
+  <data name="FunctionPointer_ReturnTypeInvalid" xml:space="preserve">
     <value>'{0}' cannot be used as the return type of a function pointer.</value>
   </data>
-  <data name="FunctionPointer_CallingConventionsUnbalanced">
+  <data name="FunctionPointer_CallingConventionsUnbalanced" xml:space="preserve">
     <value>Calling conventions present on modified return type must match explicitly specified calling conventions.</value>
   </data>
-  <data name="FunctionPointer_InvalidCallingConvention">
+  <data name="FunctionPointer_InvalidCallingConvention" xml:space="preserve">
     <value>'{0}' is not a valid calling convention type.</value>
   </data>
-  <data name="NotSupported_FunctionPointerSignature">
+  <data name="NotSupported_FunctionPointerSignature" xml:space="preserve">
     <value>Function pointer signature can only be encoded by dynamic ILGenerator.</value>
   </data>
-  <data name="Argument_FunctionPointersInvalid">
+  <data name="Argument_FunctionPointersInvalid" xml:space="preserve">
     <value>Function pointer types are not valid.</value>
   </data>
   <data name="Arg_HexBinaryStylesNotSupported" xml:space="preserve">
@@ -4494,5 +4495,8 @@
   </data>
   <data name="InvalidOperation_NoElements" xml:space="preserve">
     <value>Sequence contains no elements.</value>
+  </data>
+  <data name="RegisteredWaitHandle_CannotRegisterWaitCallback" xml:space="preserve">
+    <value>Cannot register a wait callback for this handle.</value>
   </data>
 </root>

@@ -335,6 +335,24 @@ namespace System.Threading
             }
         }
 
+        public static bool IsMutex(SafeWaitHandle handle)
+        {
+            bool refAdded = false;
+            try
+            {
+                handle.DangerousAddRef(ref refAdded);
+                IWaitableObject waitableObject = HandleManager.FromHandle(handle.DangerousGetHandle());
+                return waitableObject is not WaitableObject { IsMutex_Unlocked: false };
+            }
+            finally
+            {
+                if (refAdded)
+                {
+                    handle.DangerousRelease();
+                }
+            }
+        }
+
         public static void ReleaseMutex(IntPtr handle)
         {
             ReleaseMutex(HandleManager.FromHandle(handle));
