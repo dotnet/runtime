@@ -1258,6 +1258,29 @@ namespace Internal.TypeSystem.Interop
             return MarshallerLocalVariable;
         }
 
+        protected override void EmitMarshalReturnValueManagedToNative()
+        {
+            SetupArgumentsForReturnValueMarshalling();
+            ILCodeStream returnStream = _ilCodeStreams.ReturnValueMarshallingCodeStream;
+            StoreNativeValue(returnStream);
+
+            ILCodeLabel nullReturn = _ilCodeStreams.Emitter.NewCodeLabel();
+            LoadNativeValue(returnStream);
+            returnStream.Emit(ILOpcode.brfalse, nullReturn);
+            AllocAndTransformNativeToManaged(returnStream);
+            returnStream.EmitLabel(nullReturn);
+
+            // Custom-marshalled returns own native data just like marshalled inputs.
+            // A null return bypasses both conversion and cleanup, matching CoreCLR.
+            // Arguments must be cleaned up first when they share the return marshaller.
+            ILCodeStream cleanupStream = _ilCodeStreams.ReturnValueCleanupCodeStream;
+            ILCodeLabel noCleanup = _ilCodeStreams.Emitter.NewCodeLabel();
+            LoadNativeValue(cleanupStream);
+            cleanupStream.Emit(ILOpcode.brfalse, noCleanup);
+            EmitCleanUpNativeData(cleanupStream);
+            cleanupStream.EmitLabel(noCleanup);
+        }
+
         protected override void TransformManagedToNative(ILCodeStream codeStream)
         {
             var lMarshaller = InitializeMarshallerVariable();
@@ -1332,9 +1355,24 @@ namespace Internal.TypeSystem.Interop
                 "CleanUpNativeData"u8,
                 new MethodSignature(MethodSignatureFlags.None, 0, Context.GetWellKnownType(WellKnownType.Void), [ Context.GetWellKnownType(WellKnownType.IntPtr) ]));
 
+            ILCodeLabel done = emitter.NewCodeLabel();
+            LoadNativeValue(codeStream);
+            codeStream.Emit(ILOpcode.brfalse, done);
+
+            // Match CoreCLR: cleanup exceptions must not replace the result or original exception.
+            ILExceptionRegionBuilder tryCatch = emitter.NewCatchRegion(Context.GetWellKnownType(WellKnownType.Object));
+            codeStream.BeginTry(tryCatch);
             codeStream.EmitLdLoc(lMarshaller);
             LoadNativeValue(codeStream);
             codeStream.Emit(ILOpcode.callvirt, emitter.NewToken(cleanupNativeDataMethod));
+            codeStream.Emit(ILOpcode.leave, done);
+            codeStream.EndTry(tryCatch);
+
+            codeStream.BeginHandler(tryCatch);
+            codeStream.Emit(ILOpcode.pop);
+            codeStream.Emit(ILOpcode.leave, done);
+            codeStream.EndHandler(tryCatch);
+            codeStream.EmitLabel(done);
         }
     }
 
