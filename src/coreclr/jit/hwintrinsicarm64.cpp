@@ -1080,6 +1080,12 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
             }
 
             // Was not able to generate a pattern, instead import the intrinsic node.
+            int immLowerBound = 0;
+            int immUpperBound = 0;
+            assert(HWIntrinsicInfo::isImmOp(intrinsic, op1));
+            HWIntrinsicInfo::lookupImmBounds(intrinsic, simdSize, simdBaseType, 1, &immLowerBound, &immUpperBound);
+            op1 = addRangeCheckIfNeeded(intrinsic, op1, immLowerBound, immUpperBound);
+
             retNode = gtNewSimdHWIntrinsicNode(TYP_MASK, op1, intrinsic, simdBaseType, simdSize);
 
             break;
@@ -1139,6 +1145,13 @@ GenTree* Compiler::impSpecialIntrinsic(NamedIntrinsic        intrinsic,
             op3     = getArgForHWIntrinsic(argType, argClass);
             argType = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg2, &argClass)));
             op2     = getArgForHWIntrinsic(argType, argClass);
+
+            int immLowerBound = 0;
+            int immUpperBound = 0;
+            assert(HWIntrinsicInfo::isImmOp(intrinsic, op2));
+            HWIntrinsicInfo::lookupImmBounds(intrinsic, simdSize, simdBaseType, 1, &immLowerBound, &immUpperBound);
+            op2 = addRangeCheckIfNeeded(intrinsic, op2, immLowerBound, immUpperBound);
+
             argType = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg1, &argClass)));
             op1     = impPopStack().val;
 
