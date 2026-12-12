@@ -96,9 +96,10 @@ namespace Tracing.UserEvents.Tests.Common
                 userEventsScenarioDir = Path.GetFullPath(Path.Combine(baseDir, ".."));
             }
 
-            if (Path.GetFileName(userEventsScenarioDir.TrimEnd(Path.DirectorySeparatorChar)) != scenarioName)
+            string scenarioDirectoryName = Path.GetFileName(userEventsScenarioDir.TrimEnd(Path.DirectorySeparatorChar));
+            if (!scenarioDirectoryName.StartsWith(scenarioName, StringComparison.OrdinalIgnoreCase))
             {
-                Console.Error.WriteLine($"Could not resolve the userevents test scenario directory. Expected directory to end with '{scenarioName}', but got: {userEventsScenarioDir}");
+                Console.Error.WriteLine($"Could not resolve the userevents test scenario directory. Expected the directory name to start with '{scenarioName}', but got: {userEventsScenarioDir}");
                 return -1;
             }
 

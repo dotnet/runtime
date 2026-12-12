@@ -69,6 +69,11 @@ internal sealed partial class InvocationCache
             {
                 writer.Write(false);
             }
+            catch (IOException) when (!File.Exists(input))
+            {
+                // Paths on unavailable devices are absent; tools probing with File.Exists skip them too.
+                writer.Write(false);
+            }
         }
         writer.Flush();
         data.Position = 0;
