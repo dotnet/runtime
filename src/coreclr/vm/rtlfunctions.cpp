@@ -83,7 +83,11 @@ VOID InstallEEFunctionTable (
 
         IfFailThrow(GetClrModuleDirectory(ssTempName));
 
+#ifdef FEATURE_CDAC_DUMP_COLLECTOR
+        ssTempName.Append(W("coreclr_dumpcollector.dll"));
+#else
         ssTempName.Append(MAIN_DAC_MODULE_DLL_NAME_W);
+#endif
 
         WStringHolder wzTempName(ssTempName.GetCopyOfUnicodeString());
 

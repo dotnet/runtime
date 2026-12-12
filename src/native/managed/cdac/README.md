@@ -49,7 +49,7 @@ ISOSDacInterface* / IXCLRDataProcess (COM-style API surface)
 | `Microsoft.Diagnostics.DataContractReader.Legacy` | `SOSDacImpl` — bridges `ISOSDacInterface*` COM APIs to contracts |
 | `Microsoft.Diagnostics.DataContractReader` | Contract/data descriptor parsing and `Target` construction |
 | `mscordaccore_universal` | Entry point that wires everything together |
-| `mscordaccore_enummemory` | Dump enumerator entrypoint; produces `mscordaccore` |
+| `mscordaccore_enummemory` | Dump enumerator and function-table callbacks; produces `coreclr_dumpcollector` |
 | `tests` | Unit tests with mock memory infrastructure |
 
 ## Contract specifications
@@ -66,6 +66,19 @@ Key specs: [GC](/docs/design/datacontracts/GC.md) ·
 [Thread](/docs/design/datacontracts/Thread.md) ·
 [Loader](/docs/design/datacontracts/Loader.md) ·
 [RuntimeTypeSystem](/docs/design/datacontracts/RuntimeTypeSystem.md)
+
+## Dump collection
+
+CoreCLR builds `coreclr_dumpcollector.dll` on Windows,
+`libcoreclr_dumpcollector.so` on Linux, and `libcoreclr_dumpcollector.dylib` on
+macOS when NativeAOT component compilation is supported. The collector ships in
+the shared framework alongside the legacy DAC and DBI. Windows minidump
+collection and out-of-process function-table callbacks use the collector;
+createdump loads it on Unix. The legacy DAC and DBI remain available for
+debuggers.
+
+Pass `/p:UseCdacDumpCollectProvider=false` to use the legacy DAC for dump
+collection instead.
 
 ## Unit testing
 

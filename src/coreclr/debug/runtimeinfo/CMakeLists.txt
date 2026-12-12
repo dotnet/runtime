@@ -32,12 +32,8 @@ endfunction(generate_module_index)
 
 if(NOT DEFINED CLR_CROSS_COMPONENTS_BUILD)
     generate_module_index(coreclr ${CMAKE_CURRENT_BINARY_DIR}/runtimemoduleindex.h)
-    if(CLR_DUMP_ENUMERATOR_PATH)
-        target_compile_definitions(runtimeinfo PRIVATE OMIT_DAC_DBI_INDEX)
-    else()
-        generate_module_index(mscordaccore ${CMAKE_CURRENT_BINARY_DIR}/dacmoduleindex.h)
-        generate_module_index(mscordbi ${CMAKE_CURRENT_BINARY_DIR}/dbimoduleindex.h)
-    endif()
+    generate_module_index(mscordaccore ${CMAKE_CURRENT_BINARY_DIR}/dacmoduleindex.h)
+    generate_module_index(mscordbi ${CMAKE_CURRENT_BINARY_DIR}/dbimoduleindex.h)
 endif()
 
 # publish runtimeinfo lib

@@ -104,6 +104,10 @@ else()
 endif(CLR_CMAKE_HOST_OSX)
 target_link_libraries(createdump_static PRIVATE minipal)
 
+if(CLR_DUMP_ENUMERATOR_PATH)
+    target_compile_definitions(createdump_static PRIVATE FEATURE_CDAC_DUMP_COLLECTOR)
+endif()
+
 if(CLR_CMAKE_HOST_APPLE OR NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND)
     target_include_directories(createdump_static PRIVATE
         ${CLR_SRC_NATIVE_DIR}/external/libunwind/include

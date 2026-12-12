@@ -1,0 +1,55 @@
+<?xml version="1.0"?>
+<!-- Licensed to the .NET Foundation under one or more agreements.
+     The .NET Foundation licenses this file to you under the MIT license. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <?include "$(var.SharedWixDir)\variables.wxi" ?>
+  <Fragment>
+    <ComponentGroup Id="WerRelatedKeys">
+      <Component Directory="TARGETDIR">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows\Windows Error Reporting\RuntimeExceptionHelperModules">
+          <RegistryValue Action="write"
+                         Name="[DOTNETHOME]shared\$(var.FrameworkName)\$(var.NugetVersion)\mscordaccore.dll"
+                         Type="integer"
+                         Value="0"
+                         KeyPath="yes" />
+        </RegistryKey>
+      </Component>
+      <Component Directory="TARGETDIR">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion\KnownManagedDebuggingDlls">
+          <RegistryValue Action="write"
+                         Name="[DOTNETHOME]shared\$(var.FrameworkName)\$(var.NugetVersion)\mscordaccore.dll"
+                         Type="integer"
+                         Value="0"
+                         KeyPath="yes" />
+        </RegistryKey>
+      </Component>
+      <Component Directory="TARGETDIR">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion\KnownManagedDebuggingDlls">
+          <RegistryValue Action="write"
+                         Name="[DOTNETHOME]shared\$(var.FrameworkName)\$(var.NugetVersion)\coreclr_dumpcollector.dll"
+                         Type="integer"
+                         Value="0"
+                         KeyPath="yes" />
+        </RegistryKey>
+      </Component>
+      <Component Directory="TARGETDIR">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion\KnownFunctionTableDlls">
+          <RegistryValue Action="write"
+                         Name="[DOTNETHOME]shared\$(var.FrameworkName)\$(var.NugetVersion)\coreclr_dumpcollector.dll"
+                         Type="integer"
+                         Value="0"
+                         KeyPath="yes" />
+        </RegistryKey>
+      </Component>
+      <Component Directory="TARGETDIR">
+        <RegistryKey Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion\MiniDumpAuxiliaryDlls">
+          <RegistryValue Action="write"
+                         Name="[DOTNETHOME]shared\$(var.FrameworkName)\$(var.NugetVersion)\coreclr.dll"
+                         Type="string"
+                         Value="[DOTNETHOME]shared\$(var.FrameworkName)\$(var.NugetVersion)\coreclr_dumpcollector.dll"
+                         KeyPath="yes" />
+        </RegistryKey>
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+</Wix>
