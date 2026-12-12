@@ -315,7 +315,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe bool Contains<T>(this ReadOnlySpan<T> span, T value) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -798,7 +798,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -847,7 +847,7 @@ namespace System
         {
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
-                if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                 {
                     if (sizeof(T) == sizeof(byte))
                     {
@@ -925,7 +925,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value0, T value1) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -963,7 +963,7 @@ namespace System
         {
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
-                if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                 {
                     if (sizeof(T) == sizeof(byte))
                     {
@@ -1032,7 +1032,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value0, T value1, T value2) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -1073,7 +1073,7 @@ namespace System
         {
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
-                if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                 {
                     if (sizeof(T) == sizeof(byte))
                     {
@@ -1135,7 +1135,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static unsafe int IndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value0, T value1, T value2, T value3) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -1193,7 +1193,7 @@ namespace System
                     return IndexOfAnyExcept(span, values[0], values[1], values[2], values[3]);
 
                 default:
-                    if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                    if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                     {
                         if (sizeof(T) == sizeof(byte) && values.Length == 5)
                         {
@@ -1223,7 +1223,7 @@ namespace System
                         }
                     }
 
-                    if (RuntimeHelpers.IsBitwiseEquatable<T>() && sizeof(T) == sizeof(char))
+                    if (RuntimeHelpers.IsKnownBitwiseEquatable<T>() && sizeof(T) == sizeof(char))
                     {
                         return ProbabilisticMap.IndexOfAnyExcept(
                             ref Unsafe.As<T, char>(ref MemoryMarshal.GetReference(span)),
@@ -1376,7 +1376,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -1425,7 +1425,7 @@ namespace System
         {
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
-                if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                 {
                     if (sizeof(T) == sizeof(byte))
                     {
@@ -1503,7 +1503,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value0, T value1) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -1541,7 +1541,7 @@ namespace System
         {
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
-                if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                 {
                     if (sizeof(T) == sizeof(byte))
                     {
@@ -1610,7 +1610,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value0, T value1, T value2) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -1651,7 +1651,7 @@ namespace System
         {
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
-                if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                 {
                     if (sizeof(T) == sizeof(byte))
                     {
@@ -1714,7 +1714,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static unsafe int LastIndexOfAnyExcept<T>(this ReadOnlySpan<T> span, T value0, T value1, T value2, T value3) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -1773,7 +1773,7 @@ namespace System
                     return LastIndexOfAnyExcept(span, values[0], values[1], values[2], values[3]);
 
                 default:
-                    if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                    if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                     {
                         if (sizeof(T) == sizeof(byte) && values.Length == 5)
                         {
@@ -1803,7 +1803,7 @@ namespace System
                         }
                     }
 
-                    if (RuntimeHelpers.IsBitwiseEquatable<T>() && sizeof(T) == sizeof(char))
+                    if (RuntimeHelpers.IsKnownBitwiseEquatable<T>() && sizeof(T) == sizeof(char))
                     {
                         return ProbabilisticMap.LastIndexOfAnyExcept(
                             ref Unsafe.As<T, char>(ref MemoryMarshal.GetReference(span)),
@@ -2197,7 +2197,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOf<T>(this ReadOnlySpan<T> span, T value) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                     return SpanHelpers.IndexOfValueType(
@@ -2238,7 +2238,7 @@ namespace System
         {
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
-                if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                 {
                     if (sizeof(T) == sizeof(byte))
                         return SpanHelpers.IndexOfValueType(
@@ -2306,7 +2306,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOf<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> value) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                     return SpanHelpers.IndexOf(
@@ -2335,7 +2335,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOf<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> value, IEqualityComparer<T>? comparer = null)
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>() && (comparer is null || comparer == EqualityComparer<T>.Default))
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>() && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (sizeof(T) == sizeof(byte))
                     return SpanHelpers.IndexOf(
@@ -2392,7 +2392,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOf<T>(this ReadOnlySpan<T> span, T value) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -2438,7 +2438,7 @@ namespace System
         {
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
-                if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                 {
                     if (sizeof(T) == sizeof(byte))
                     {
@@ -2512,7 +2512,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOf<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> value) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -2544,7 +2544,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOf<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> value, IEqualityComparer<T>? comparer = null)
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>() && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -2655,7 +2655,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAny<T>(this ReadOnlySpan<T> span, T value0, T value1) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -2690,7 +2690,7 @@ namespace System
         {
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
-                if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                 {
                     if (sizeof(T) == sizeof(byte))
                     {
@@ -2755,7 +2755,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAny<T>(this ReadOnlySpan<T> span, T value0, T value1, T value2) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -2793,7 +2793,7 @@ namespace System
         {
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
-                if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                 {
                     if (sizeof(T) == sizeof(byte))
                     {
@@ -2860,7 +2860,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOfAny<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> values) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -3075,7 +3075,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAny<T>(this ReadOnlySpan<T> span, T value0, T value1) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -3110,7 +3110,7 @@ namespace System
         {
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
-                if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                 {
                     if (sizeof(T) == sizeof(byte))
                     {
@@ -3176,7 +3176,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAny<T>(this ReadOnlySpan<T> span, T value0, T value1, T value2) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -3214,7 +3214,7 @@ namespace System
         {
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
-                if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                 {
                     if (sizeof(T) == sizeof(byte))
                     {
@@ -3282,7 +3282,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int LastIndexOfAny<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> values) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -3437,7 +3437,7 @@ namespace System
             int length = span.Length;
             int otherLength = other.Length;
 
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 return length == otherLength &&
                     SpanHelpers.SequenceEqual(
@@ -3480,7 +3480,7 @@ namespace System
                 if (comparer is null || comparer == EqualityComparer<T>.Default)
                 {
                     // If no comparer was supplied and the type is bitwise equatable, take the fast path doing a bitwise comparison.
-                    if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                    if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                     {
                         return SpanHelpers.SequenceEqual(
                             ref Unsafe.As<T, byte>(ref MemoryMarshal.GetReference(span)),
@@ -3520,7 +3520,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static int SequenceCompareTo<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> other) where T : IComparable<T>?
         {
-            // Can't use IsBitwiseEquatable<T>() below because that only tells us about
+            // Can't use IsKnownBitwiseEquatable<T>() below because that only tells us about
             // equality checks, not about CompareTo checks.
 
             if (typeof(T) == typeof(byte))
@@ -3577,7 +3577,7 @@ namespace System
         public static unsafe bool StartsWith<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> value) where T : IEquatable<T>?
         {
             int valueLength = value.Length;
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 return valueLength <= span.Length &&
                 SpanHelpers.SequenceEqual(
@@ -3620,7 +3620,7 @@ namespace System
         {
             int spanLength = span.Length;
             int valueLength = value.Length;
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 return valueLength <= spanLength &&
                 SpanHelpers.SequenceEqual(
@@ -4460,7 +4460,7 @@ namespace System
         {
             uint length = (uint)span.Length;
 
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -4526,7 +4526,7 @@ namespace System
         {
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
-                if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                 {
                     if (sizeof(T) == sizeof(byte))
                     {
@@ -4639,7 +4639,7 @@ namespace System
                 ThrowHelper.ThrowArgumentException(ExceptionResource.InvalidOperation_SpanOverlappedOperation);
             }
 
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -4725,7 +4725,7 @@ namespace System
 
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
-                if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                 {
                     if (sizeof(T) == sizeof(byte))
                     {
@@ -4922,7 +4922,7 @@ namespace System
         /// <returns>The length of the common prefix shared by the two spans.  If there's no shared prefix, 0 is returned.</returns>
         public static unsafe int CommonPrefixLength<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> other)
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 nuint length = Math.Min((nuint)(uint)span.Length, (nuint)(uint)other.Length);
                 nuint size = (uint)sizeof(T);
@@ -5413,7 +5413,7 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int Count<T>(this ReadOnlySpan<T> span, T value) where T : IEquatable<T>?
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -5462,7 +5462,7 @@ namespace System
         {
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
-                if (RuntimeHelpers.IsBitwiseEquatable<T>())
+                if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
                 {
                     if (sizeof(T) == sizeof(byte))
                     {

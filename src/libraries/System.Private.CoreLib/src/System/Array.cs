@@ -1945,7 +1945,7 @@ namespace System
                 ThrowHelper.ThrowCountArgumentOutOfRange_ArgumentOutOfRange_Count();
             }
 
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -2189,7 +2189,7 @@ namespace System
                 ThrowHelper.ThrowCountArgumentOutOfRange_ArgumentOutOfRange_Count();
             }
 
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsKnownBitwiseEquatable<T>())
             {
                 if (sizeof(T) == sizeof(byte))
                 {

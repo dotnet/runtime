@@ -23,7 +23,7 @@ namespace System
         public static unsafe bool CanUsePackedIndexOf<T>(T value)
         {
             Debug.Assert(PackedIndexOfIsSupported);
-            Debug.Assert(RuntimeHelpers.IsBitwiseEquatable<T>());
+            Debug.Assert(RuntimeHelpers.IsKnownBitwiseEquatable<T>());
             Debug.Assert(sizeof(T) == sizeof(ushort));
 
             return Unsafe.BitCast<T, ushort>(value) - 1u < 254u;
