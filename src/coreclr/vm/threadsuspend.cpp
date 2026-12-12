@@ -657,7 +657,7 @@ static StackWalkAction TAStackCrawlCallBackWorker(CrawlFrame* pCf, StackCrawlCon
         // we can't use it to directly compare against the EH ranges because we
         // may be in an cloned finally which has a call as the last instruction.
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         // On Wasm, R2R code with virtual ips should not have its ip adjusted
         if (!ExecutionManager::IsVirtualIP(GetControlPC(pCf->GetRegisterSet())))
 #endif
@@ -5794,7 +5794,10 @@ void HandleSuspensionForInterruptedThread(CONTEXT *interruptedContext)
     ICodeManager *pEECM = codeInfo.GetCodeManager();
     _ASSERTE(pEECM != NULL);
 
+    BOOL unused;
+    BOOL isInEpilog = IsIPInEpilog(interruptedContext, &codeInfo, &unused);
     bool isAtSafePoint = pEECM->IsGcSafe(&codeInfo, addrOffset);
+
     if (isAtSafePoint)
     {
         // If the thread is at a GC safe point, push a RedirectedThreadFrame with
@@ -5805,15 +5808,21 @@ void HandleSuspensionForInterruptedThread(CONTEXT *interruptedContext)
 
         pThread->PulseGCMode();
 
-        INSTALL_RESUME_AFTER_CATCH_HANDLER_WITH_FRAME(&frame);
-        INSTALL_MANAGED_EXCEPTION_DISPATCHER;
-        INSTALL_UNWIND_AND_CONTINUE_HANDLER;
+        // Thread abort exception cannot be thrown when the managed method was interrupted
+        // in the epilog. Its personality routine on Windows that EH relies on would not get called.
+        if (!isInEpilog)
+        {
 
-        pThread->HandleThreadAbort();
+            INSTALL_RESUME_AFTER_CATCH_HANDLER_WITH_FRAME(&frame);
+            INSTALL_MANAGED_EXCEPTION_DISPATCHER;
+            INSTALL_UNWIND_AND_CONTINUE_HANDLER;
 
-        UNINSTALL_UNWIND_AND_CONTINUE_HANDLER;
-        UNINSTALL_MANAGED_EXCEPTION_DISPATCHER;
-        UNINSTALL_RESUME_AFTER_CATCH_HANDLER_WITH_FRAME;
+            pThread->HandleThreadAbort();
+
+            UNINSTALL_UNWIND_AND_CONTINUE_HANDLER;
+            UNINSTALL_MANAGED_EXCEPTION_DISPATCHER;
+            UNINSTALL_RESUME_AFTER_CATCH_HANDLER_WITH_FRAME;
+        }
 
         frame.Pop(pThread);
     }
@@ -5825,9 +5834,7 @@ void HandleSuspensionForInterruptedThread(CONTEXT *interruptedContext)
         REGDISPLAY regDisplay;
         pThread->InitRegDisplay(&regDisplay, interruptedContext, true /* validContext */);
 
-        BOOL unused;
-
-        if (IsIPInEpilog(interruptedContext, &codeInfo, &unused))
+        if (isInEpilog)
             return;
 
         // Use StackWalkFramesEx to find the location of the return address. This will locate the

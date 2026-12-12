@@ -1,0 +1,358 @@
+<!-- Licensed to the .NET Foundation under one or more agreements.
+     The .NET Foundation licenses this file to you under the MIT license. -->
+<Project>
+  <!-- Runtime-specific targets supply native inputs and policy; this file owns the browser module link. -->
+  <PropertyGroup>
+    <_ExeExt Condition="$([MSBuild]::IsOSPlatform('windows'))">.exe</_ExeExt>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <_WasmOptBaselineFeatureFlag Include="--enable-exception-handling;--enable-reference-types;--enable-multivalue;--enable-simd;--enable-bulk-memory;--enable-nontrapping-float-to-int" />
+  </ItemGroup>
+
+  <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.WasmRegenerateBuildId"
+             AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)"
+             TaskFactory="TaskHostFactory"
+             Condition="'$(WasmAppBuilderTasksAssemblyPath)' != ''" />
+
+  <Target Name="_WasmGenerateEmccExports">
+    <ItemGroup>
+      <EmccExportedRuntimeMethod Include="FS" />
+      <EmccExportedRuntimeMethod Include="HEAP8" />
+      <EmccExportedRuntimeMethod Include="HEAP16" />
+      <EmccExportedRuntimeMethod Include="HEAPU8" />
+      <EmccExportedRuntimeMethod Include="HEAPU16" />
+      <EmccExportedRuntimeMethod Include="HEAP32" />
+      <EmccExportedRuntimeMethod Include="HEAPU32" />
+      <EmccExportedRuntimeMethod Include="HEAPF32" />
+      <EmccExportedRuntimeMethod Include="HEAPF64" />
+      <!-- Without WASM_BIGINT the 64-bit heap views are unavailable. -->
+      <EmccExportedRuntimeMethod Include="HEAP64;HEAPU64" Condition="'$(_WasmEnableBigInt)' != 'false'" />
+      <EmccExportedRuntimeMethod Include="out" />
+      <EmccExportedRuntimeMethod Include="err" />
+      <EmccExportedRuntimeMethod Include="ccall" />
+      <EmccExportedRuntimeMethod Include="cwrap" />
+      <EmccExportedRuntimeMethod Include="setValue" />
+      <EmccExportedRuntimeMethod Include="getValue" />
+      <EmccExportedRuntimeMethod Include="UTF8ToString" />
+      <EmccExportedRuntimeMethod Include="UTF8ArrayToString" />
+      <EmccExportedRuntimeMethod Include="lengthBytesUTF8" />
+      <EmccExportedRuntimeMethod Include="stringToUTF8Array" />
+      <EmccExportedRuntimeMethod Include="safeSetTimeout" />
+      <EmccExportedRuntimeMethod Include="runtimeKeepalivePush" />
+      <EmccExportedRuntimeMethod Include="runtimeKeepalivePop" />
+      <EmccExportedRuntimeMethod Include="abort" />
+
+      <EmccExportedFunction Include="_free" />
+      <EmccExportedFunction Include="_htons" />
+      <EmccExportedFunction Include="_malloc" />
+      <EmccExportedFunction Include="_sbrk" />
+      <EmccExportedFunction Include="_memalign" />
+      <EmccExportedFunction Include="_posix_memalign" />
+      <EmccExportedFunction Include="_memset" />
+      <EmccExportedFunction Include="_ntohs" />
+      <EmccExportedFunction Include="stackAlloc" />
+      <EmccExportedFunction Include="stackRestore" />
+      <EmccExportedFunction Include="stackSave" />
+    </ItemGroup>
+
+    <!-- Emscripten's default INCOMING_MODULE_JS_API, kept explicit so a Module property we don't declare aborts a debug build early. -->
+    <ItemGroup>
+      <_EmccIncomingModuleJSAPI Include="ENVIRONMENT" />
+      <_EmccIncomingModuleJSAPI Include="arguments" />
+      <_EmccIncomingModuleJSAPI Include="canvas" />
+      <_EmccIncomingModuleJSAPI Include="dynamicLibraries" />
+      <_EmccIncomingModuleJSAPI Include="elementPointerLock" />
+      <_EmccIncomingModuleJSAPI Include="instantiateWasm" />
+      <_EmccIncomingModuleJSAPI Include="locateFile" />
+      <_EmccIncomingModuleJSAPI Include="monitorRunDependencies" />
+      <_EmccIncomingModuleJSAPI Include="noExitRuntime" />
+      <_EmccIncomingModuleJSAPI Include="noInitialRun" />
+      <_EmccIncomingModuleJSAPI Include="onAbort" />
+      <_EmccIncomingModuleJSAPI Include="onExit" />
+      <_EmccIncomingModuleJSAPI Include="onRuntimeInitialized" />
+      <_EmccIncomingModuleJSAPI Include="postRun" />
+      <_EmccIncomingModuleJSAPI Include="preInit" />
+      <_EmccIncomingModuleJSAPI Include="preRun" />
+      <_EmccIncomingModuleJSAPI Include="print" />
+      <_EmccIncomingModuleJSAPI Include="printErr" />
+      <_EmccIncomingModuleJSAPI Include="setStatus" />
+      <_EmccIncomingModuleJSAPI Include="statusMessage" />
+      <_EmccIncomingModuleJSAPI Include="stderr" />
+      <_EmccIncomingModuleJSAPI Include="stdin" />
+      <_EmccIncomingModuleJSAPI Include="stdout" />
+      <_EmccIncomingModuleJSAPI Include="thisProgram" />
+      <_EmccIncomingModuleJSAPI Include="wasm" />
+      <_EmccIncomingModuleJSAPI Include="websocket" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_WasmSetupEmscripten">
+    <PropertyGroup>
+      <_EMSDKMissingPaths Condition="'$(_EMSDKMissingPaths)' == '' and ('$(EmscriptenSdkToolsPath)' == '' or !Exists('$(EmscriptenSdkToolsPath)'))">%24(EmscriptenSdkToolsPath)=$(EmscriptenSdkToolsPath) </_EMSDKMissingPaths>
+      <_EMSDKMissingPaths Condition="'$(_EMSDKMissingPaths)' == '' and ('$(EmscriptenNodeToolsPath)' == '' or !Exists('$(EmscriptenNodeToolsPath)'))">%24(EmscriptenNodeToolsPath)=$(EmscriptenNodeToolsPath) </_EMSDKMissingPaths>
+      <_EMSDKMissingPaths Condition="'$(_EMSDKMissingPaths)' == '' and ('$(EmscriptenUpstreamBinPath)' == '' or !Exists('$(EmscriptenUpstreamBinPath)'))">%24(EmscriptenUpstreamBinPath)=$(EmscriptenUpstreamBinPath) </_EMSDKMissingPaths>
+    </PropertyGroup>
+
+    <PropertyGroup>
+      <_ToolchainMissingErrorMessage Condition="'$(EMSDK_PATH)' == '' and '$(EmscriptenSdkToolsPath)' == ''">Could not find emscripten sdk. Either set %24(EMSDK_PATH), or use workloads to get the sdk.</_ToolchainMissingErrorMessage>
+      <_ToolchainMissingErrorMessage Condition="'$(_ToolchainMissingErrorMessage)' == '' and '$(_UsingEMSDK_PATH)' != 'true' and '$(_EMSDKMissingPaths)' != ''">Emscripten from the workload is missing some paths: $(_EMSDKMissingPaths).</_ToolchainMissingErrorMessage>
+      <_ToolchainMissingErrorMessage Condition="'$(_ToolchainMissingErrorMessage)' == '' and '$(_UsingEMSDK_PATH)' == 'true' and !Exists($(EMSDK_PATH))">Could not find Emscripten sdk at %24(EMSDK_PATH)=$(EMSDK_PATH).</_ToolchainMissingErrorMessage>
+      <_ToolchainMissingErrorMessage Condition="'$(_ToolchainMissingErrorMessage)' == '' and '$(_UsingEMSDK_PATH)' == 'true' and '$(_EMSDKMissingPaths)' != ''">Specified Emscripten sdk at %24(EMSDK_PATH)=$(EMSDK_PATH) is missing some paths: $(_EMSDKMissingPaths).</_ToolchainMissingErrorMessage>
+      <_IsToolchainMissing Condition="'$(_ToolchainMissingErrorMessage)' != ''">true</_IsToolchainMissing>
+    </PropertyGroup>
+
+    <Error Condition="'$(_IsToolchainMissing)' == 'true'"
+           Text="$(_ToolchainMissingErrorMessage) Emscripten SDK is required to link browser WebAssembly modules." />
+
+    <PropertyGroup>
+      <EmscriptenSdkToolsPath    Condition="'$(EmscriptenSdkToolsPath)' != ''">$([MSBuild]::NormalizeDirectory($(EmscriptenSdkToolsPath)))</EmscriptenSdkToolsPath>
+      <EmscriptenNodeToolsPath   Condition="'$(EmscriptenNodeToolsPath)' != ''">$([MSBuild]::NormalizeDirectory($(EmscriptenNodeToolsPath)))</EmscriptenNodeToolsPath>
+      <EmscriptenUpstreamBinPath Condition="'$(EmscriptenUpstreamBinPath)' != ''">$([MSBuild]::NormalizeDirectory($(EmscriptenUpstreamBinPath)))</EmscriptenUpstreamBinPath>
+      <EmscriptenUpstreamEmscriptenPath Condition="'$(EmscriptenUpstreamEmscriptenPath)' != ''">$([MSBuild]::NormalizeDirectory($(EmscriptenUpstreamEmscriptenPath)))</EmscriptenUpstreamEmscriptenPath>
+      <WasmClang>$(EmscriptenUpstreamEmscriptenPath)emcc</WasmClang>
+    </PropertyGroup>
+
+    <!-- Environment variables for emcc -->
+    <ItemGroup Condition="'$(EmscriptenSdkToolsPath)' != ''">
+      <EmscriptenEnvVars Include="DOTNET_EMSCRIPTEN_LLVM_ROOT=$(EmscriptenSdkToolsPath)bin" />
+      <EmscriptenEnvVars Include="DOTNET_EMSCRIPTEN_BINARYEN_ROOT=$(EmscriptenSdkToolsPath)" />
+      <EmscriptenEnvVars Include="DOTNET_EMSCRIPTEN_NODE_JS=$([MSBuild]::NormalizePath($(EmscriptenNodeToolsPath), 'bin', 'node$(_ExeExt)'))" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <_EmscriptenPrependPATHTrimmed Include="$([MSBuild]::ValueOrDefault('%(EmscriptenPrependPATH.Identity)\', '').TrimEnd('\/'))" />
+      <EmscriptenPrependPATH Remove="@(EmscriptenPrependPATH)" />
+      <EmscriptenPrependPATH Include="@(_EmscriptenPrependPATHTrimmed)" />
+    </ItemGroup>
+
+    <PropertyGroup>
+      <_PathSeparator Condition="$([MSBuild]::IsOSPlatform('windows'))">;</_PathSeparator>
+      <_PathSeparator Condition="!$([MSBuild]::IsOSPlatform('windows'))">:</_PathSeparator>
+      <_EmscriptenPrependPATHProperty>@(EmscriptenPrependPATH -> '%(Identity)', '$(_PathSeparator)')</_EmscriptenPrependPATHProperty>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <EmscriptenEnvVars Include="PATH=$([MSBuild]::Escape($(_EmscriptenPrependPATHProperty)$(_PathSeparator)))$([MSBuild]::Escape($(PATH)))" />
+      <EmscriptenEnvVars Include="PYTHONUTF8=1" />
+      <EmscriptenEnvVars Include="EM_WORKAROUND_PYTHON_BUG_34780=1" />
+      <EmscriptenEnvVars Include="EMSDK_PYTHON=$(EmscriptenPythonToolsPath)python.exe" Condition="'$(OS)' == 'Windows_NT'" />
+      <EmscriptenEnvVars Include="PYTHONPATH=$(EmscriptenPythonToolsPath)" Condition="'$(OS)' == 'Windows_NT'" />
+      <EmscriptenEnvVars Include="PYTHONHOME=" Condition="'$(OS)' == 'Windows_NT'" />
+      <EmscriptenEnvVars Include="EM_CACHE=$(WasmCachePath)" Condition="'$(WasmCachePath)' != ''" />
+      <EmscriptenEnvVars Include="EM_FROZEN_CACHE=1" Condition="'$(WasmCachePath)' != '' and '$(WasmCachePath)' == '$(EmscriptenCacheSdkCacheDir)'" />
+      <EmscriptenEnvVars Include="EM_FROZEN_CACHE=0" Condition="'$(WasmCachePath)' != '' and '$(WasmCachePath)' != '$(EmscriptenCacheSdkCacheDir)'" />
+      <EmscriptenEnvVars Include="WASM_ENABLE_SIMD=1" />
+      <EmscriptenEnvVars Include="WASM_ENABLE_EH=1" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_WasmResolveWasmOpt" Condition="'$(WasmRunWasmOpt)' == 'true'">
+    <PropertyGroup>
+      <_WasmOptPath Condition="'$(EmscriptenUpstreamBinPath)' != ''">$([MSBuild]::NormalizePath('$(EmscriptenUpstreamBinPath)', 'wasm-opt$(_ExeExt)'))</_WasmOptPath>
+    </PropertyGroup>
+    <Error Condition="'$(_WasmOptPath)' == '' or !Exists('$(_WasmOptPath)')"
+           Text="WasmRunWasmOpt=true requires wasm-opt from the Emscripten SDK, but it was not found at '$(_WasmOptPath)'." />
+  </Target>
+
+  <Target Name="_WasmResolveLinkOutputs">
+    <PropertyGroup>
+      <_WasmRelinkedJsPath Condition="'$(_WasmRelinkedJsPath)' == ''">$(_WasmIntermediateOutputPath)dotnet.native.js</_WasmRelinkedJsPath>
+      <_WasmRelinkedSymbolMapPath Condition="'$(_WasmEmitSymbolMap)' != 'false'">$(_WasmRelinkedJsPath).symbols</_WasmRelinkedSymbolMapPath>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="_WasmPrepareWasmOpt"
+          Condition="'$(WasmRunWasmOpt)' == 'true'"
+          DependsOnTargets="_WasmResolveWasmOpt;_WasmResolveLinkOutputs">
+    <!-- Re-encoding without any pass grows the module, so default to -Oz unless the project's
+         WasmOptConfigurationFlags already pick an -O level. -->
+    <ItemGroup>
+      <_WasmOptUserOptimizationFlag Remove="@(_WasmOptUserOptimizationFlag)" />
+      <_WasmOptUserOptimizationFlag Include="@(WasmOptConfigurationFlags)" Condition="$([System.String]::Copy('%(WasmOptConfigurationFlags.Identity)').StartsWith('-O'))" />
+
+      <_WasmOptArgs Remove="@(_WasmOptArgs)" />
+      <_WasmOptArgs Include="@(_WasmOptFeatureFlag)" />
+      <_WasmOptArgs Include="@(_WasmOptBaselineFeatureFlag)" Condition="'@(_WasmOptFeatureFlag)' == ''" />
+      <_WasmOptArgs Include="--strip-dwarf" Condition="'$(WasmNativeStrip)' == 'true'" />
+      <!-- wasm-opt drops the name section and DWARF unless asked to keep debug info. -->
+      <_WasmOptArgs Include="-g" Condition="'$(WasmNativeDebugSymbols)' == 'true' and '$(WasmNativeStrip)' != 'true'" />
+      <_WasmOptArgs Include="-Oz" Condition="@(_WasmOptUserOptimizationFlag->Count()) == 0" />
+      <_WasmOptArgs Include="@(WasmOptConfigurationFlags)" />
+      <!-- Optimization removes and reorders functions, so regenerate the symbol map from the names
+           the link keeps via profiling-funcs. This must be the last pass. -->
+      <_WasmOptArgs Include="--symbolmap=&quot;$(_WasmRelinkedSymbolMapPath)&quot;" Condition="'$(_WasmRelinkedSymbolMapPath)' != ''" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_WasmResolveLinkJsLibraries">
+    <ItemGroup Condition="'@(_WasmHostJsLibrary)' == ''">
+      <_WasmHostJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libBrowserHost.js" Kind="js-library" />
+      <_WasmHostJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.Browser.extpost.js" Kind="extern-post-js" />
+    </ItemGroup>
+    <!-- JS library files linked via js-library and extern-post-js flags -->
+    <ItemGroup>
+      <_WasmJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.Browser.js" Kind="js-library" />
+      <_WasmJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Native.Browser.Utils.js" Kind="js-library" />
+      <_WasmJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libSystem.Runtime.InteropServices.JavaScript.Native.js" Kind="js-library" Condition="'$(_WasmLinkJavaScriptInterop)' != 'false'" />
+      <_WasmJsLibrary Include="@(_WasmHostJsLibrary)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_WasmWriteLinkRsp"
+          DependsOnTargets="_WasmGenerateEmccExports;_WasmResolveLinkJsLibraries;_WasmResolveLinkOutputs;_WasmPrepareWasmOpt">
+    <PropertyGroup>
+      <_WasmHostExportedRuntimeMethods Condition="'$(_WasmHostExportedRuntimeMethods)' == ''">BROWSER_HOST</_WasmHostExportedRuntimeMethods>
+      <_WasmEmccEnvironment Condition="'$(_WasmEmccEnvironment)' == ''">web,webview,worker,node,shell</_WasmEmccEnvironment>
+      <_EmccExportedRuntimeMethods>"[$(_WasmHostExportedRuntimeMethods),@(EmccExportedRuntimeMethod -> '%27%(Identity)%27', ',')]"</_EmccExportedRuntimeMethods>
+      <_EmccIncomingModuleJSAPIs>"[@(_EmccIncomingModuleJSAPI -> '%27%(Identity)%27', ',')]"</_EmccIncomingModuleJSAPIs>
+      <_EmccExportedFunctions>@(EmccExportedFunction -> '%(Identity)',',')</_EmccExportedFunctions>
+    </PropertyGroup>
+
+    <!-- Include user JS files marked explicitly for native link -->
+    <ItemGroup>
+      <_WasmJsLibrary Include="@(WasmExtraJSFile)" Kind="%(WasmExtraJSFile.Kind)" Condition="'%(WasmExtraJSFile.Kind)' != ''" />
+    </ItemGroup>
+
+    <!-- Build link arguments shared by browser Wasm hosts and app relinks -->
+    <ItemGroup>
+      <_EmccLinkStepArgs Include="$(EmccLinkOptimizationFlag)" />
+      <_EmccLinkStepArgs Include="@(_EmccCommonFlags)" />
+
+      <!-- ES6 module output -->
+      <_EmccLinkStepArgs Include="-s EXPORT_ES6=1" />
+
+      <!-- Memory configuration -->
+      <_EmccLinkStepArgs Include="-s INITIAL_MEMORY=$(WasmInitialHeapSize)" />
+      <_EmccLinkStepArgs Include="-s MAXIMUM_MEMORY=$(EmccMaximumHeapSize)" />
+      <_EmccLinkStepArgs Include="-s ALLOW_MEMORY_GROWTH=1" />
+      <_EmccLinkStepArgs Include="-s GROWABLE_ARRAYBUFFERS=0" />
+      <_EmccLinkStepArgs Include="-s STACK_SIZE=$(EmccStackSize)" />
+      <_EmccLinkStepArgs Include="-s WASM_BIGINT=1" Condition="'$(_WasmEnableBigInt)' != 'false'" />
+      <_EmccLinkStepArgs Include="-s WASM_BIGINT=0" Condition="'$(_WasmEnableBigInt)' == 'false'" />
+
+      <!-- Module configuration -->
+      <_EmccLinkStepArgs Include="-s MODULARIZE=1" />
+      <_EmccLinkStepArgs Include="-s EXIT_RUNTIME=1" />
+      <_EmccLinkStepArgs Include="-s ALLOW_TABLE_GROWTH=1" />
+      <_EmccLinkStepArgs Include="-s EXPORT_NAME=createDotnetRuntime" />
+      <_EmccLinkStepArgs Include="-s ENVIRONMENT=$(_WasmEmccEnvironment)" />
+
+      <!-- Symbol handling (strict undefined checks in Debug only) -->
+      <_EmccLinkStepArgs Condition="'$(Configuration)' == 'Debug'" Include="-s LLD_REPORT_UNDEFINED" />
+      <_EmccLinkStepArgs Condition="'$(Configuration)' == 'Debug'" Include="-s ERROR_ON_UNDEFINED_SYMBOLS=1" />
+      <_EmccLinkStepArgs Include="--emit-symbol-map" Condition="'$(_WasmRelinkedSymbolMapPath)' != ''" />
+      <!-- Keep function names for wasm-opt to rebuild the symbol map; it drops them from its output. -->
+      <_EmccLinkStepArgs Condition="'$(WasmRunWasmOpt)' == 'true' and '$(_WasmRelinkedSymbolMapPath)' != ''" Include="--profiling-funcs" />
+
+      <!-- Assertions for debug -->
+      <_EmccLinkStepArgs Condition="'$(Configuration)' == 'Debug'" Include="-s ASSERTIONS=1" />
+
+      <!-- Exported functions and runtime methods -->
+      <_EmccLinkStepArgs Include="-s EXPORTED_RUNTIME_METHODS=$(_EmccExportedRuntimeMethods)" />
+      <!-- INCOMING_MODULE_JS_API only matters with emscripten assertions (Debug); in Release let emscripten use its default list. -->
+      <_EmccLinkStepArgs Condition="'$(Configuration)' == 'Debug'" Include="-s INCOMING_MODULE_JS_API=$(_EmccIncomingModuleJSAPIs)" />
+      <_EmccLinkStepArgs Include="-s EXPORTED_FUNCTIONS=$(_EmccExportedFunctions)" />
+
+      <!-- JS library files -->
+      <_EmccLinkStepArgs Include="--%(_WasmJsLibrary.Kind) &quot;%(_WasmJsLibrary.Identity)&quot;" />
+
+      <!-- Native libraries: user-compiled objects + project NativeFileReference archives -->
+      <_EmccLinkStepArgs Include="&quot;%(_WasmNativeFileForLinking.Identity)&quot;" />
+
+      <!-- Runtime static libraries -->
+      <_EmccLinkStepArgs Include="&quot;%(_WasmRuntimeLibrary.Identity)&quot;" />
+
+      <!-- Output file -->
+      <_EmccLinkStepArgs Include="-o &quot;$(_WasmRelinkedJsPath)&quot;" />
+
+      <!-- Extra user flags -->
+      <_EmccLinkStepArgs Include="$(EmccExtraLDFlags)" />
+
+      <!-- -lexports.js to set MINIFY_WASM_EXPORT_NAMES=0 -->
+      <_EmccLinkStepArgs Include="-lexports.js" />
+
+      <!-- Linker error limit -->
+      <_EmccLinkStepArgs Include="-Wl,--error-limit=0" />
+      <_EmccLinkStepArgs Condition="'$(_TargetingNET120OrLater)' == 'true'" Include="-Wl,--build-id" />
+    </ItemGroup>
+
+    <!-- Emscripten strips producers by default. Assemble the source and preserve the section wasm-ld merges from it. -->
+    <ItemGroup Condition="'$(_WasmEmitProducersSection)' == 'true'">
+      <_EmccLinkStepArgs Include="-Wno-unused-command-line-argument" />
+      <_EmccLinkStepArgs Include="-sEMIT_PRODUCERS_SECTION=1" />
+      <_EmccLinkStepArgs Include="&quot;$(_WasmProducersSourcePath)&quot;" />
+      <_WasmLinkDependencies Include="$(_WasmProducersSourcePath)" />
+    </ItemGroup>
+
+    <!-- Collect all link dependencies for incremental build -->
+    <ItemGroup>
+      <_WasmLinkDependencies Include="@(_WasmNativeFileForLinking)" />
+      <_WasmLinkDependencies Include="@(_WasmRuntimeLibrary)" />
+      <_WasmLinkDependencies Include="@(_WasmJsLibrary)" />
+      <_WasmLinkDependencies Include="$(_WasmLinkRsp)" />
+      <_WasmLinkDependencies Include="$(_WasmOptArgsFile)" />
+      <_WasmLinkDependencies Include="$(WasmAppBuilderTasksAssemblyPath)"
+                             Condition="'$(WasmRunWasmOpt)' == 'true' and '$(_TargetingNET120OrLater)' == 'true'" />
+    </ItemGroup>
+
+    <WriteLinesToFile Lines="@(_EmccLinkStepArgs->Replace('\','/'))" File="$(_WasmLinkRsp)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <!-- wasm-opt rewrites dotnet.native.wasm in place, so changing its settings must rerun the link. -->
+    <WriteLinesToFile Lines="WasmRunWasmOpt=$(WasmRunWasmOpt);@(_WasmOptArgs)" File="$(_WasmOptArgsFile)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(_WasmLinkRsp)" />
+      <FileWrites Include="$(_WasmOptArgsFile)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_WasmLinkNative"
+          Inputs="@(_WasmLinkDependencies)"
+          Outputs="$(_WasmRelinkedJsPath);$(_WasmRelinkedWasmPath);$(_WasmRelinkedSymbolMapPath);@(_WasmLinkExtraOutput)"
+          Returns="@(FileWrites)">
+
+    <Message Text="Linking browser WASM with initial memory $(WasmInitialHeapSize) bytes." Importance="High" />
+    <Message Text="Linking with emcc $(EmccLinkOptimizationFlag). This may take a while ..." Importance="High" />
+
+    <Exec Command='"$(WasmClang)" $(_WasmDefaultFlags) "@$(_WasmLinkRsp)"'
+          EnvironmentVariables="@(EmscriptenEnvVars)"
+          ConsoleToMSBuild="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_EmccLinkStepConsoleOutput" />
+      <Output TaskParameter="ExitCode" PropertyName="_EmccLinkStepExitCode" />
+    </Exec>
+
+    <Message Text="Running wasm-opt with @(_WasmOptArgs, ' ')" Importance="High" Condition="'$(WasmRunWasmOpt)' == 'true'" />
+    <Exec Command="&quot;$(_WasmOptPath)&quot; @(_WasmOptArgs, ' ') &quot;$(_WasmRelinkedWasmPath)&quot; -o &quot;$(_WasmRelinkedWasmPath)&quot;"
+          IgnoreStandardErrorWarningFormat="true"
+          EnvironmentVariables="@(EmscriptenEnvVars)"
+          WorkingDirectory="$(MSBuildProjectDirectory)"
+          Condition="'$(WasmRunWasmOpt)' == 'true'" />
+    <WasmRegenerateBuildId WasmPath="$(_WasmRelinkedWasmPath)"
+                           WorkingDirectory="$(MSBuildProjectDirectory)"
+                           WasmOptArguments="@(_WasmOptArgs, ' ')"
+                           Condition="'$(WasmRunWasmOpt)' == 'true' and '$(_TargetingNET120OrLater)' == 'true'" />
+    <ItemGroup>
+      <FileWrites Include="$(_WasmRelinkedWasmPath)" />
+      <FileWrites Include="$(_WasmRelinkedJsPath)" />
+      <FileWrites Include="$(_WasmRelinkedSymbolMapPath)" />
+      <FileWrites Include="@(_WasmLinkExtraOutput)" />
+    </ItemGroup>
+    <OnError ExecuteTargets="_WasmDeleteFailedOptimization" Condition="'$(WasmRunWasmOpt)' == 'true'" />
+  </Target>
+
+  <Target Name="_WasmDeleteFailedOptimization">
+    <Delete Files="$(_WasmRelinkedWasmPath)" />
+  </Target>
+
+  <Target Name="_WasmCompleteNativeBuild">
+    <ItemGroup>
+      <!-- Remove pre-built runtime pack native assets that we are replacing with re-linked versions -->
+      <WasmNativeAsset Remove="@(WasmNativeAsset)" Condition="'%(FileName)%(Extension)' == 'dotnet.native.wasm'" />
+      <WasmNativeAsset Remove="@(WasmNativeAsset)" Condition="'%(FileName)%(Extension)' == 'dotnet.native.js'" />
+      <WasmNativeAsset Remove="@(WasmNativeAsset)" Condition="'%(FileName)%(Extension)' == 'dotnet.native.js.symbols'" />
+
+      <WasmNativeAsset Include="$(_WasmRelinkedWasmPath)" />
+      <WasmNativeAsset Include="$(_WasmRelinkedJsPath)" />
+      <WasmNativeAsset Include="$(_WasmRelinkedSymbolMapPath)" Condition="Exists('$(_WasmRelinkedSymbolMapPath)')" />
+    </ItemGroup>
+  </Target>
+</Project>

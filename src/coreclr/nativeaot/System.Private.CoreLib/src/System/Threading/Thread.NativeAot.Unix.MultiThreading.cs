@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Runtime;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
@@ -43,6 +44,12 @@ namespace System.Threading
             }
         }
 
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern unsafe delegate* unmanaged<nint, nint> GetThreadEntryPointAddress();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern IntPtr GetDefaultStackSize();
+
         private unsafe bool CreateThread(GCHandle<Thread> thisThreadHandle)
         {
             // Create the Stop event before starting the thread to make sure
@@ -54,10 +61,10 @@ namespace System.Threading
 
             if (stackSize <= 0)
             {
-                stackSize = RuntimeImports.RhGetDefaultStackSize();
+                stackSize = GetDefaultStackSize();
             }
 
-            if (!Interop.Sys.CreateThread(stackSize, RuntimeImports.RhGetThreadEntryPointAddress(), GCHandle<Thread>.ToIntPtr(thisThreadHandle)))
+            if (!Interop.Sys.CreateThread(stackSize, GetThreadEntryPointAddress(), GCHandle<Thread>.ToIntPtr(thisThreadHandle)))
             {
                 return false;
             }

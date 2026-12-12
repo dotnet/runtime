@@ -409,11 +409,6 @@
       string('This test requires JIT inlining and is sensitive to JIT optimizations.')
       int32(0x51E) // AnyJitOptimizationStress | InterpreterActive
     }
-    .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, class [mscorlib]System.Type, string[]) = {
-      string('needs triage')
-      type([TestLibrary]TestLibrary.PlatformDetection)
-      string[1] ('IsMonoInterpreter')
-    }
     .entrypoint
     // Code size       314 (0x13a)
     .maxstack  3

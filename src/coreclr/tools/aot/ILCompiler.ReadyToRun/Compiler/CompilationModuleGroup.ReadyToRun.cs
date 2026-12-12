@@ -11,7 +11,7 @@ using System.Linq;
 
 namespace ILCompiler
 {
-    partial class CompilationModuleGroup
+    public partial class CompilationModuleGroup
     {
         /// <summary>
         /// If true, the type is fully contained in the current compilation group.

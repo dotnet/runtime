@@ -1,0 +1,148 @@
+<Project>
+  <Import Project="$(WasmCommonTargetsPath)WasmApp.Common.targets" />
+
+  <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.WasiAppBuilder" AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)" />
+
+  <PropertyGroup>
+    <PrepareInputsForWasmBuildDependsOn>
+      $(PrepareInputsForWasmBuildDependsOn);
+      _WasmGetRuntimeConfigPath;
+    </PrepareInputsForWasmBuildDependsOn>
+
+    <WasmGenerateAppBundleDependsOn>
+      $(WasmGenerateAppBundleDependsOn);
+      _GetWasiGenerateAppBundleDependencies;
+      _WasiGenerateAppBundle;
+      _GenerateRunWasmtimeScript;
+    </WasmGenerateAppBundleDependsOn>
+
+    <SelfContained Condition="'$(IsWasiProject)' == 'true'">true</SelfContained>
+
+    <!-- Temporarily `false`, till sdk gets a fix for supporting the new file -->
+    <WasmEmitSymbolMap Condition="'$(WasmEmitSymbolMap)' == ''">false</WasmEmitSymbolMap>
+    <TrimMode Condition="'$(TrimMode)' == ''">full</TrimMode>
+
+    <WasmRunWasmOpt Condition="'$(WasmRunWasmOpt)' == ''">false</WasmRunWasmOpt>
+
+    <!-- HttpClientHandler defaults to the wasi:http based handler. Setting this lets the SDK pass the
+         System.Net.Http.UseNativeHttpHandler feature switch to the trimmer so that the unused handler
+         is removed. Set it to false to use SocketsHttpHandler over wasi:sockets instead. -->
+    <UseNativeHttpHandler Condition="'$(UseNativeHttpHandler)' == ''">true</UseNativeHttpHandler>
+
+    <!--<WasiBundleAssemblies Condition="'$(WasiBundleAssemblies)' == ''">true</WasiBundleAssemblies>-->
+    <!-- FIXME: rename to WasmHost?? -->
+    <!--<WasiRunner Condition="'$(WasiRunner)' == ''">wasmtime</WasiRunner>-->
+  </PropertyGroup>
+
+  <Target Name="_WasmGetRuntimeConfigPath">
+    <PropertyGroup>
+      <_MainAssemblyPath Condition="'%(WasmAssembliesToBundle.FileName)' == '$(AssemblyName)' and '%(WasmAssembliesToBundle.Extension)' == '.dll' and $(WasmGenerateAppBundle) == 'true'">%(WasmAssembliesToBundle.Identity)</_MainAssemblyPath>
+      <_WasmRuntimeConfigFilePath Condition="'$(_WasmRuntimeConfigFilePath)' == '' and $(_MainAssemblyPath) != ''">$([System.IO.Path]::ChangeExtension($(_MainAssemblyPath), '.runtimeconfig.json'))</_WasmRuntimeConfigFilePath>
+      <_WasiRuntimeConfigPropertiesSourcePath Condition="'$(_WasiRuntimeConfigPropertiesSourcePath)' == ''">$([MSBuild]::NormalizePath('$(_WasmIntermediateOutputPath)', 'corerun-relink', 'runtimeconfig.cpp'))</_WasiRuntimeConfigPropertiesSourcePath>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="_PrepareForNestedPublish" DependsOnTargets="_GetDefaultWasmAssembliesToBundle" Condition="'$(WasmBuildingForNestedPublish)' == 'true'">
+    <PropertyGroup>
+      <_WasmRuntimeConfigFilePath Condition="$([System.String]::new(%(PublishItemsOutputGroupOutputs.Identity)).EndsWith('$(AssemblyName).runtimeconfig.json'))">@(PublishItemsOutputGroupOutputs)</_WasmRuntimeConfigFilePath>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(_WasmRuntimeConfigFilePath)' == ''">
+      <_WasmRuntimeConfigFilePath Condition="$([System.String]::new(%(PublishItemsOutputGroupOutputs.Identity)).EndsWith('$(AssemblyName).runtimeconfig.json'))">@(PublishItemsOutputGroupOutputs)</_WasmRuntimeConfigFilePath>
+    </PropertyGroup>
+  </Target>
+
+  <!-- The runtime pack's RuntimeList.xml lists its link-time inputs (static libraries and WIT
+       definitions) as native assets, so the SDK would copy them into
+       the build and publish output of every self-contained app. The native link reads them from
+       the runtime pack directly, so drop them from the runtime pack assets before they reach
+       ReferenceCopyLocalPaths (build) and ResolvedFileToPublish (publish). Mirrors the browser
+       filtering in AssetsComputingHelper.ShouldFilterCandidate. For CoreCLR, the pack's stock
+       corerun is replaced in the bundle by the per-app linked host.
+       ResolveRuntimePackAssets can be requested (and skipped) before @(RuntimePack) is populated,
+       which still triggers its AfterTargets. The @(RuntimePackAsset) condition keeps this target
+       from being marked as done in that case, so it runs again after the real resolution. -->
+  <Target Name="_WasiRemoveRuntimePackLinkInputs"
+          AfterTargets="ResolveRuntimePackAssets"
+          Condition="'$(IsWasiProject)' == 'true' and '@(RuntimePackAsset)' != ''">
+    <ItemGroup>
+      <_WasiRuntimePackLinkInput Include="@(RuntimePackAsset)"
+                                 Condition="'%(RuntimePackAsset.AssetType)' == 'native' and
+                                            ('%(RuntimePackAsset.Extension)' == '.a' or
+                                             '%(RuntimePackAsset.Extension)' == '.o' or
+                                             '%(RuntimePackAsset.Extension)' == '.wit' or
+                                             ('%(RuntimePackAsset.Extension)' == '.json' and '%(RuntimePackAsset.FileName)' == 'wasm-props') or
+                                             '%(RuntimePackAsset.FileName)%(RuntimePackAsset.Extension)' == 'corerun')" />
+      <RuntimePackAsset Remove="@(_WasiRuntimePackLinkInput)" />
+      <ReferenceCopyLocalPaths Remove="@(_WasiRuntimePackLinkInput)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- FIXME: make this similar to what browser targets has -->
+  <Target Name="_WasiGenerateAppBundle"
+          Inputs="@(_WasmAssembliesInternal);@(WasmNativeAsset);$(_WasmRuntimeConfigFilePath)"
+          Outputs="$(WasmAppDir)\.stamp;$(_WasiRuntimeConfigPropertiesSourcePath)"
+          Condition="'$(WasmGenerateAppBundle)' == 'true'">
+
+    <PropertyGroup>
+      <_WasmOutputSymbolsToAppBundle Condition="'$(CopyOutputSymbolsToPublishDirectory)' == 'true' and '$(_IsPublishing)' == 'true'">true</_WasmOutputSymbolsToAppBundle>
+      <_WasmOutputSymbolsToAppBundle Condition="'$(_WasmOutputSymbolsToAppBundle)' == ''">false</_WasmOutputSymbolsToAppBundle>
+    </PropertyGroup>
+
+    <WasiAppBuilder
+      AppDir="$(WasmAppDir)"
+      Assemblies="@(_WasmAssembliesInternal)"
+      MainAssemblyName="$(WasmMainAssemblyFileName)"
+      IsSingleFileBundle="$(WasmSingleFileBundle)"
+      HostConfigs="@(HostConfig)"
+      RuntimeArgsForHost="@(WasmRuntimeArgs)"
+      DefaultHostConfig="$(DefaultWasmHostConfig)"
+      InvariantGlobalization="$(InvariantGlobalization)"
+      SatelliteAssemblies="@(_WasmSatelliteAssemblies)"
+      IcuDataFileNames="@(WasmIcuDataFileNames)"
+      FilesToIncludeInFileSystem="@(WasmFilesToIncludeInFileSystem)"
+      ExtraFilesToDeploy="@(WasmExtraFilesToDeploy)"
+      NativeAssets="@(WasmNativeAsset)"
+      OutputSymbolsToAppBundle="$(_WasmOutputSymbolsToAppBundle)"
+      RuntimeConfigJsonPath="$(_WasmRuntimeConfigFilePath)"
+      RuntimeConfigPropertiesSourcePath="$(_WasiRuntimeConfigPropertiesSourcePath)"
+      />
+  </Target>
+
+  <Target Name="_SetupWasiSdk" BeforeTargets="_SetupToolchain">
+    <PropertyGroup>
+      <WasiClang>$(WASI_SDK_PATH)bin/clang</WasiClang>
+      <WasiClang Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(WasiClang).exe</WasiClang>
+      <WasiSdkBinPath>$([MSBuild]::NormalizeDirectory($(WASI_SDK_PATH), 'bin'))</WasiSdkBinPath>
+
+      <_ToolchainMissingPaths Condition="'$(_ToolchainMissingPaths)' == '' and ('$(WasiClang)' == '' or !Exists('$(WasiClang)'))">%24(WasiClang)=$(WasiClang) </_ToolchainMissingPaths>
+    </PropertyGroup>
+
+    <ReadLinesFromFile Condition="'$(WASI_SDK_PATH)' != '' and Exists('$(WASI_SDK_PATH)/VERSION')" File="$(WASI_SDK_PATH)/VERSION">
+      <Output TaskParameter="Lines" ItemName="_WasiSdkVersionLines" />
+    </ReadLinesFromFile>
+    <PropertyGroup>
+      <!-- In-tree builds override this from eng/wasm/wasi-sdk-version.txt via WasiApp.InTree.targets. -->
+      <_ExpectedWasiSdkVersion Condition="'$(_ExpectedWasiSdkVersion)' == ''">34.0</_ExpectedWasiSdkVersion>
+      <_FoundExpectedWasiSdkVersion Condition="$([System.String]::Copy('%(_WasiSdkVersionLines.Identity)').StartsWith('$(_ExpectedWasiSdkVersion)'))">true</_FoundExpectedWasiSdkVersion>
+      <_ToolchainMissingErrorMessage Condition="'$(_FoundExpectedWasiSdkVersion)' == ''">Please use wasi-sdk version $(_ExpectedWasiSdkVersion) and set %24(WASI_SDK_PATH) . It can be obtained from https://github.com/WebAssembly/wasi-sdk/releases</_ToolchainMissingErrorMessage>
+      <_ToolchainMissingErrorMessage Condition="'$(WASI_SDK_PATH)' == '' or !Exists('$(WASI_SDK_PATH)/VERSION')">Could not find wasi-sdk. Install wasi-sdk and set %24(WASI_SDK_PATH) . It can be obtained from https://github.com/WebAssembly/wasi-sdk/releases</_ToolchainMissingErrorMessage>
+      <_ToolchainMissingErrorMessage Condition="'$(_ToolchainMissingErrorMessage)' == '' and '$(_ToolchainMissingPaths)' != ''">Using WASI_SDK_PATH=$(WASI_SDK_PATH), cannot find $(_ToolchainMissingPaths) .</_ToolchainMissingErrorMessage>
+      <_IsToolchainMissing Condition="'$(_ToolchainMissingErrorMessage)' != ''">true</_IsToolchainMissing>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <WasmToolchainEnvVars Include="PATH=$(WasiSdkBinPath)$(_PathSeparator)$([MSBuild]::Escape($(PATH)))" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_WasmLLVMPathForAOT>$(WasiSdkBinPath)</_WasmLLVMPathForAOT>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="ProvideDefaultUserRuntimeConfig" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'$(GenerateRuntimeConfigurationFiles)' == 'true'">
+    <PropertyGroup Condition="!Exists('$(UserRuntimeConfig)')">
+      <UserRuntimeConfig>$(MSBuildThisFileDirectory)wasi.runtimeconfig.template.json</UserRuntimeConfig>
+    </PropertyGroup>
+  </Target>
+
+</Project>

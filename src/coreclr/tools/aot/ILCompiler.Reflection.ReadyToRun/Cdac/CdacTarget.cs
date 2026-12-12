@@ -6,6 +6,7 @@ using System.Buffers.Binary;
 using System.Numerics;
 using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
+using Microsoft.Diagnostics.DataContractReader;
 using Microsoft.Diagnostics.DataContractReader.Contracts;
 
 // The GC info decoders under src/native/managed/cdac are compiled into this assembly as shared
@@ -103,8 +104,6 @@ namespace Microsoft.Diagnostics.DataContractReader.Contracts
 
 namespace ILCompiler.Reflection.ReadyToRun.Cdac
 {
-    using Microsoft.Diagnostics.DataContractReader;
-
     /// <summary>
     /// Exposes a ReadyToRun image to the shared GC info decoders. Addresses are image offsets.
     /// </summary>
