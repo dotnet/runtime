@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Runtime.Serialization;
 using System.Threading;
 
@@ -26,7 +27,32 @@ namespace System.Net
             if (IPAddress.TryParse(hostString, out IPAddress? hostAddress))
             {
                 EnsureNetworkChangeRegistration();
-                IPAddress[] localAddresses = s_localAddresses ??= Dns.GetHostEntry(Dns.GetHostName()).AddressList;
+                IPAddress[]? localAddresses = s_localAddresses;
+                if (localAddresses is null)
+                {
+                    string hostName = Dns.GetHostName();
+                    if (OperatingSystem.IsAndroid() &&
+                        (hostName.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
+                         hostName.Equals("localhost.", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        // The empty-name lookup distinguishes the local machine from the loopback name.
+                        try
+                        {
+                            localAddresses = Dns.GetHostEntry("").AddressList;
+                        }
+                        catch (SocketException) when (hostName.EndsWith('.'))
+                        {
+                            // A failed fully qualified lookup falls back to the relative name.
+                            localAddresses = Dns.GetHostEntry("localhost").AddressList;
+                        }
+                    }
+                    else
+                    {
+                        localAddresses = Dns.GetHostEntry(hostName).AddressList;
+                    }
+                    s_localAddresses = localAddresses;
+                }
+
                 return Array.IndexOf(localAddresses, hostAddress) >= 0;
             }
 

@@ -21,6 +21,11 @@ int32_t SystemNative_GetHostEntryForName(const uint8_t* address, int32_t address
     return Error_ENOTSUP;
 }
 
+int32_t SystemNative_GetHostEntryForLocalMachine(const uint8_t* address, int32_t addressFamily, HostEntry* entry)
+{
+    return SystemNative_GetHostEntryForName(address, addressFamily, entry);
+}
+
 void SystemNative_FreeHostEntry(HostEntry* entry)
 {
     (void)entry;

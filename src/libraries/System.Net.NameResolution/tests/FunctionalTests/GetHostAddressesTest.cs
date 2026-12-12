@@ -370,15 +370,31 @@ namespace System.Net.NameResolution.Tests
             await Assert.ThrowsAnyAsync<Exception>(() => Dns.GetHostAddressesAsync(hostName));
         }
 
-        // "localhost." is resolved by the OS first, with fallback to plain "localhost" on failure or an empty result.
-        [Fact]
-        public async Task DnsGetHostAddresses_LocalhostWithTrailingDot_ReturnsLoopback()
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsAndroid))]
+        [InlineData("localhost")]
+        [InlineData("LOCALHOST")]
+        public async Task DnsGetHostAddresses_LocalhostOnAndroid_ReturnsLoopback(string hostName)
         {
-            IPAddress[] addresses = Dns.GetHostAddresses("localhost.");
+            IPAddress[] addresses = Dns.GetHostAddresses(hostName);
+            Assert.NotEmpty(addresses);
+            Assert.All(addresses, addr => Assert.True(IPAddress.IsLoopback(addr), $"Expected loopback address but got: {addr}"));
+
+            addresses = await Dns.GetHostAddressesAsync(hostName);
+            Assert.NotEmpty(addresses);
+            Assert.All(addresses, addr => Assert.True(IPAddress.IsLoopback(addr), $"Expected loopback address but got: {addr}"));
+        }
+
+        // "localhost." is resolved by the OS first, with fallback to plain "localhost" on failure or an empty result.
+        [Theory]
+        [InlineData("localhost.")]
+        [InlineData("LOCALHOST.")]
+        public async Task DnsGetHostAddresses_LocalhostWithTrailingDot_ReturnsLoopback(string hostName)
+        {
+            IPAddress[] addresses = Dns.GetHostAddresses(hostName);
             Assert.True(addresses.Length >= 1, "Expected at least one address");
             Assert.All(addresses, addr => Assert.True(IPAddress.IsLoopback(addr), $"Expected loopback address but got: {addr}"));
 
-            addresses = await Dns.GetHostAddressesAsync("localhost.");
+            addresses = await Dns.GetHostAddressesAsync(hostName);
             Assert.True(addresses.Length >= 1, "Expected at least one address");
             Assert.All(addresses, addr => Assert.True(IPAddress.IsLoopback(addr), $"Expected loopback address but got: {addr}"));
         }
