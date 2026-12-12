@@ -16,7 +16,7 @@ internal static partial class Interop
             string filename, string[] argv, IDictionary<string, string?> env, string? cwd,
             bool setUser, uint userId, uint groupId, uint[]? groups,
             out int lpChildPid, SafeFileHandle? stdinFd, SafeFileHandle? stdoutFd, SafeFileHandle? stderrFd,
-            ProcessStartInfo startInfo, SafeHandle[]? inheritedHandles = null)
+            ProcessStartInfo startInfo, SafeHandle[]? inheritedHandles = null, bool createNewProcessGroup = false)
         {
             byte** argvPtr = null, envpPtr = null;
             int result = -1;
@@ -77,7 +77,7 @@ internal static partial class Interop
                         out lpChildPid, stdinRawFd, stdoutRawFd, stderrRawFd,
                         pInheritedFds, inheritedFdCount, startInfo.StartDetached ? 1 : 0,
 #pragma warning disable CA1416 // these getters work on all platforms
-                        startInfo.KillOnParentExit ? 1 : 0, startInfo.StartSuspended ? 1 : 0);
+                        startInfo.KillOnParentExit ? 1 : 0, startInfo.StartSuspended ? 1 : 0, createNewProcessGroup ? 1 : 0);
 #pragma warning restore CA1416
                 }
                 return result == 0 ? 0 : Marshal.GetLastPInvokeError();
@@ -107,7 +107,7 @@ internal static partial class Interop
             string filename, byte** argv, byte** envp, string? cwd,
             int setUser, uint userId, uint groupId, uint* groups, int groupsLength,
             out int lpChildPid, int stdinFd, int stdoutFd, int stderrFd,
-            int* inheritedFds, int inheritedFdCount, int startDetached, int killOnParentExit, int startSuspended);
+            int* inheritedFds, int inheritedFdCount, int startDetached, int killOnParentExit, int startSuspended, int createNewProcessGroup);
 
         /// <summary>
         /// Allocates a single native memory block containing both a null-terminated pointer array

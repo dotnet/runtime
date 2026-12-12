@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
@@ -47,9 +48,8 @@ namespace System.Diagnostics
         [SupportedOSPlatform("maccatalyst")]
         public static int StartAndForget(ProcessStartInfo startInfo)
         {
-            ArgumentNullException.ThrowIfNull(startInfo);
-
             ThrowIfUseShellExecute(startInfo, nameof(StartAndForget));
+            ThrowIfRedirected(startInfo);
 
             using SafeProcessHandle processHandle = SafeProcessHandle.Start(startInfo, fallbackToNull: true);
             return processHandle.ProcessId;
@@ -99,15 +99,21 @@ namespace System.Diagnostics
         /// <para>-or-</para>
         /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
         /// </exception>
+        /// <remarks>
+        /// Set <see cref="ProcessStartInfo.KillDescendantsOnRunCancellation"/> to <see langword="true"/> to also kill the descendants of the process.
+        /// </remarks>
         [UnsupportedOSPlatform("ios")]
         [UnsupportedOSPlatform("tvos")]
         [SupportedOSPlatform("maccatalyst")]
         public static ProcessExitStatus Run(ProcessStartInfo startInfo, TimeSpan? timeout = default)
         {
-            ArgumentNullException.ThrowIfNull(startInfo);
+            ValidateRunStartInfo(startInfo, nameof(Run), captureText: false);
+            ValidateTimeout(timeout);
 
-            ThrowIfUseShellExecute(startInfo, nameof(Run));
-            ThrowIfStartSuspended(startInfo, nameof(Run));
+            if (startInfo.KillDescendantsOnRunCancellation is true && timeout.HasValue && timeout.Value != Timeout.InfiniteTimeSpan)
+            {
+                return RunWithDescendants(startInfo, timeout.Value);
+            }
 
             using SafeProcessHandle processHandle = SafeProcessHandle.Start(startInfo);
 
@@ -167,15 +173,20 @@ namespace System.Diagnostics
         /// <para>-or-</para>
         /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
         /// </exception>
+        /// <remarks>
+        /// Set <see cref="ProcessStartInfo.KillDescendantsOnRunCancellation"/> to <see langword="true"/> to also kill the descendants of the process.
+        /// </remarks>
         [UnsupportedOSPlatform("ios")]
         [UnsupportedOSPlatform("tvos")]
         [SupportedOSPlatform("maccatalyst")]
         public static async Task<ProcessExitStatus> RunAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken = default)
         {
-            ArgumentNullException.ThrowIfNull(startInfo);
+            ValidateRunStartInfo(startInfo, nameof(RunAsync), captureText: false);
 
-            ThrowIfUseShellExecute(startInfo, nameof(RunAsync));
-            ThrowIfStartSuspended(startInfo, nameof(RunAsync));
+            if (startInfo.KillDescendantsOnRunCancellation is true && cancellationToken.CanBeCanceled)
+            {
+                return await RunWithDescendantsAsync(startInfo, cancellationToken).ConfigureAwait(false);
+            }
 
             using SafeProcessHandle processHandle = SafeProcessHandle.Start(startInfo);
 
@@ -236,21 +247,33 @@ namespace System.Diagnostics
         /// <para>-or-</para>
         /// <para><see cref="ProcessStartInfo.RedirectStandardOutput"/> or <see cref="ProcessStartInfo.RedirectStandardError"/> is not set to <see langword="true"/>.</para>
         /// </exception>
+        /// <remarks>
+        /// Set <see cref="ProcessStartInfo.KillDescendantsOnRunCancellation"/> to <see langword="true"/> to also kill the descendants of the process.
+        /// </remarks>
         [UnsupportedOSPlatform("ios")]
         [UnsupportedOSPlatform("tvos")]
         [SupportedOSPlatform("maccatalyst")]
         public static ProcessTextOutput RunAndCaptureText(ProcessStartInfo startInfo, TimeSpan? timeout = default)
         {
-            ArgumentNullException.ThrowIfNull(startInfo);
-
-            ThrowIfUseShellExecute(startInfo, nameof(RunAndCaptureText));
-            ThrowIfStartSuspended(startInfo, nameof(RunAndCaptureText));
-            ThrowIfNotRedirected(startInfo, nameof(RunAndCaptureText));
+            ValidateRunStartInfo(startInfo, nameof(RunAndCaptureText), captureText: true);
+            ValidateTimeout(timeout);
 
             long startTimestamp = Stopwatch.GetTimestamp();
+            if (startInfo.KillDescendantsOnRunCancellation is true && timeout.HasValue && timeout.Value != Timeout.InfiniteTimeSpan)
+            {
+                return RunAndCaptureTextWithDescendants(startInfo, timeout.Value, startTimestamp);
+            }
 
             using Process process = Start(startInfo)!;
 
+            return RunAndCaptureTextCore(process, timeout, startTimestamp, killOnFailure: null);
+        }
+
+        [UnsupportedOSPlatform("ios")]
+        [UnsupportedOSPlatform("tvos")]
+        [SupportedOSPlatform("maccatalyst")]
+        private static ProcessTextOutput RunAndCaptureTextCore(Process process, TimeSpan? timeout, long startTimestamp, Action? killOnFailure)
+        {
             string standardOutput, standardError;
             try
             {
@@ -258,7 +281,19 @@ namespace System.Diagnostics
             }
             catch
             {
-                try { process.Kill(); } catch { }
+                // Cleanup must not replace the original capture exception.
+                try
+                {
+                    if (killOnFailure is not null)
+                    {
+                        killOnFailure();
+                    }
+                    else
+                    {
+                        process.Kill();
+                    }
+                }
+                catch { }
                 throw;
             }
 
@@ -268,11 +303,11 @@ namespace System.Diagnostics
                 TimeSpan elapsed = Stopwatch.GetElapsedTime(startTimestamp);
                 TimeSpan remaining = timeout.Value - elapsed;
                 remaining = remaining >= TimeSpan.Zero ? remaining : TimeSpan.Zero;
-                exitStatus = process.SafeHandle.WaitForExitOrKillOnTimeout(remaining);
+                exitStatus = process.SafeHandle.WaitForExitOrKillOnTimeout(remaining, killOnFailure);
             }
             else
             {
-                exitStatus = process.SafeHandle.WaitForExit();
+                exitStatus = process.WaitForExitStatus();
             }
 
             return new ProcessTextOutput(exitStatus, standardOutput, standardError, process.Id);
@@ -319,19 +354,31 @@ namespace System.Diagnostics
         /// <para>-or-</para>
         /// <para><see cref="ProcessStartInfo.RedirectStandardOutput"/> or <see cref="ProcessStartInfo.RedirectStandardError"/> is not set to <see langword="true"/>.</para>
         /// </exception>
+        /// <remarks>
+        /// Set <see cref="ProcessStartInfo.KillDescendantsOnRunCancellation"/> to <see langword="true"/> to also kill the descendants of the process.
+        /// </remarks>
         [UnsupportedOSPlatform("ios")]
         [UnsupportedOSPlatform("tvos")]
         [SupportedOSPlatform("maccatalyst")]
         public static async Task<ProcessTextOutput> RunAndCaptureTextAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken = default)
         {
-            ArgumentNullException.ThrowIfNull(startInfo);
+            ValidateRunStartInfo(startInfo, nameof(RunAndCaptureTextAsync), captureText: true);
 
-            ThrowIfUseShellExecute(startInfo, nameof(RunAndCaptureTextAsync));
-            ThrowIfStartSuspended(startInfo, nameof(RunAndCaptureTextAsync));
-            ThrowIfNotRedirected(startInfo, nameof(RunAndCaptureTextAsync));
+            if (startInfo.KillDescendantsOnRunCancellation is true && cancellationToken.CanBeCanceled)
+            {
+                return await RunAndCaptureTextWithDescendantsAsync(startInfo, cancellationToken).ConfigureAwait(false);
+            }
 
             using Process process = Start(startInfo)!;
 
+            return await RunAndCaptureTextAsyncCore(process, cancellationToken, killOnFailure: null).ConfigureAwait(false);
+        }
+
+        [UnsupportedOSPlatform("ios")]
+        [UnsupportedOSPlatform("tvos")]
+        [SupportedOSPlatform("maccatalyst")]
+        private static async Task<ProcessTextOutput> RunAndCaptureTextAsyncCore(Process process, CancellationToken cancellationToken, Action? killOnFailure)
+        {
             string standardOutput, standardError;
             try
             {
@@ -339,11 +386,23 @@ namespace System.Diagnostics
             }
             catch
             {
-                try { process.Kill(); } catch { }
+                // Cleanup must not replace the original capture exception.
+                try
+                {
+                    if (killOnFailure is not null)
+                    {
+                        killOnFailure();
+                    }
+                    else
+                    {
+                        process.Kill();
+                    }
+                }
+                catch { }
                 throw;
             }
 
-            ProcessExitStatus exitStatus = await process.SafeHandle.WaitForExitOrKillOnCancellationAsync(cancellationToken).ConfigureAwait(false);
+            ProcessExitStatus exitStatus = await process.SafeHandle.WaitForExitOrKillOnCancellationAsync(cancellationToken, killOnFailure).ConfigureAwait(false);
 
             return new ProcessTextOutput(exitStatus, standardOutput, standardError, process.Id);
         }
@@ -386,29 +445,53 @@ namespace System.Diagnostics
             return startInfo;
         }
 
-        private static void ThrowIfUseShellExecute(ProcessStartInfo startInfo, string methodName)
+        private static void ValidateRunStartInfo(ProcessStartInfo startInfo, string methodName, bool captureText)
         {
-            if (startInfo.UseShellExecute)
-            {
-                throw new InvalidOperationException(SR.Format(SR.UseShellExecuteNotSupportedForScenario, methodName));
-            }
-        }
+            ThrowIfUseShellExecute(startInfo, methodName);
 
-        private static void ThrowIfStartSuspended(ProcessStartInfo startInfo, string methodName)
-        {
 #pragma warning disable CA1416 // StartSuspended getter works on all platforms
             if (startInfo.StartSuspended)
 #pragma warning restore CA1416
             {
                 throw new InvalidOperationException(SR.Format(SR.StartSuspendedNotSupportedForScenario, methodName));
             }
+
+            if (captureText)
+            {
+                if (!startInfo.RedirectStandardOutput || !startInfo.RedirectStandardError)
+                {
+                    throw new InvalidOperationException(SR.Format(SR.RedirectStandardOutputAndErrorRequired, methodName));
+                }
+            }
+            else
+            {
+                ThrowIfRedirected(startInfo);
+            }
         }
 
-        private static void ThrowIfNotRedirected(ProcessStartInfo startInfo, string methodName)
+        private static void ValidateTimeout(TimeSpan? timeout)
         {
-            if (!startInfo.RedirectStandardOutput || !startInfo.RedirectStandardError)
+            if (timeout.HasValue)
             {
-                throw new InvalidOperationException(SR.Format(SR.RedirectStandardOutputAndErrorRequired, methodName));
+                _ = ProcessUtils.ToTimeoutMilliseconds(timeout.Value);
+            }
+        }
+
+        private static void ThrowIfRedirected(ProcessStartInfo startInfo)
+        {
+            if (startInfo.RedirectStandardInput || startInfo.RedirectStandardOutput || startInfo.RedirectStandardError)
+            {
+                throw new InvalidOperationException(SR.CantSetRedirectForSafeProcessHandleStart);
+            }
+        }
+
+        private static void ThrowIfUseShellExecute(ProcessStartInfo startInfo, string methodName)
+        {
+            ArgumentNullException.ThrowIfNull(startInfo);
+
+            if (startInfo.UseShellExecute)
+            {
+                throw new InvalidOperationException(SR.Format(SR.UseShellExecuteNotSupportedForScenario, methodName));
             }
         }
     }

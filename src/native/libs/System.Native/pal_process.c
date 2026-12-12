@@ -384,7 +384,8 @@ static int32_t ForkAndExecProcessInternal(
     const char* filename, char* const argv[], char* const envp[], const char* cwd,
     int32_t setCredentials, uint32_t userId, uint32_t groupId, uint32_t* groups, int32_t groupsLength,
     int32_t* childPid, int32_t stdinFd, int32_t stdoutFd, int32_t stderrFd,
-    int32_t* inheritedFds, int32_t inheritedFdCount, int32_t startDetached, int32_t applyPDeathSig, int32_t startSuspended);
+    int32_t* inheritedFds, int32_t inheritedFdCount, int32_t startDetached, int32_t applyPDeathSig, int32_t startSuspended,
+    int32_t createNewProcessGroup);
 
 #if HAVE_PR_SET_PDEATHSIG
 // Dedicated thread infrastructure for PR_SET_PDEATHSIG.
@@ -415,6 +416,7 @@ typedef struct
     int32_t* inheritedFds;
     int32_t inheritedFdCount;
     int32_t startDetached;
+    int32_t createNewProcessGroup;
 
     // Output
     int32_t childPid;
@@ -451,7 +453,7 @@ static void* PDeathSigThreadFunc(void* arg)
             req->filename, req->argv, req->envp, req->cwd,
             req->setCredentials, req->userId, req->groupId, req->groups, req->groupsLength,
             &childPid, req->stdinFd, req->stdoutFd, req->stderrFd,
-            req->inheritedFds, req->inheritedFdCount, req->startDetached, 1, 0);
+            req->inheritedFds, req->inheritedFdCount, req->startDetached, 1, 0, req->createNewProcessGroup);
         req->childPid = childPid;
         req->errnoValue = errno;
 
@@ -508,7 +510,7 @@ static int32_t ForkAndExecOnPDeathSigThread(
     const char* filename, char* const argv[], char* const envp[], const char* cwd,
     int32_t setCredentials, uint32_t userId, uint32_t groupId, uint32_t* groups, int32_t groupsLength,
     int32_t* childPid, int32_t stdinFd, int32_t stdoutFd, int32_t stderrFd,
-    int32_t* inheritedFds, int32_t inheritedFdCount, int32_t startDetached)
+    int32_t* inheritedFds, int32_t inheritedFdCount, int32_t startDetached, int32_t createNewProcessGroup)
 {
     PDeathSigForkRequest req;
     req.filename = filename;
@@ -526,6 +528,7 @@ static int32_t ForkAndExecOnPDeathSigThread(
     req.inheritedFds = inheritedFds;
     req.inheritedFdCount = inheritedFdCount;
     req.startDetached = startDetached;
+    req.createNewProcessGroup = createNewProcessGroup;
     req.childPid = -1;
     req.result = -1;
     req.errnoValue = 0;
@@ -586,7 +589,8 @@ int32_t SystemNative_ForkAndExecProcess(const char* filename,
                                       int32_t inheritedFdCount,
                                       int32_t startDetached,
                                       int32_t killOnParentExit,
-                                      int32_t startSuspended)
+                                      int32_t startSuspended,
+                                      int32_t createNewProcessGroup)
 {
 #if HAVE_PR_SET_PDEATHSIG
     if (killOnParentExit)
@@ -595,7 +599,7 @@ int32_t SystemNative_ForkAndExecProcess(const char* filename,
             filename, argv, envp, cwd,
             setCredentials, userId, groupId, groups, groupsLength,
             childPid, stdinFd, stdoutFd, stderrFd,
-            inheritedFds, inheritedFdCount, startDetached);
+            inheritedFds, inheritedFdCount, startDetached, createNewProcessGroup);
     }
 #else
     (void)killOnParentExit;
@@ -605,14 +609,15 @@ int32_t SystemNative_ForkAndExecProcess(const char* filename,
         filename, argv, envp, cwd,
         setCredentials, userId, groupId, groups, groupsLength,
         childPid, stdinFd, stdoutFd, stderrFd,
-        inheritedFds, inheritedFdCount, startDetached, 0, startSuspended);
+        inheritedFds, inheritedFdCount, startDetached, 0, startSuspended, createNewProcessGroup);
 }
 
 static int32_t ForkAndExecProcessInternal(
     const char* filename, char* const argv[], char* const envp[], const char* cwd,
     int32_t setCredentials, uint32_t userId, uint32_t groupId, uint32_t* groups, int32_t groupsLength,
     int32_t* childPid, int32_t stdinFd, int32_t stdoutFd, int32_t stderrFd,
-    int32_t* inheritedFds, int32_t inheritedFdCount, int32_t startDetached, int32_t applyPDeathSig, int32_t startSuspended)
+    int32_t* inheritedFds, int32_t inheritedFdCount, int32_t startDetached, int32_t applyPDeathSig, int32_t startSuspended,
+    int32_t createNewProcessGroup)
 {
 #if HAVE_FORK || defined(TARGET_OSX) || defined(TARGET_MACCATALYST)
     assert(NULL != filename && NULL != argv && NULL != envp && NULL != childPid &&
@@ -707,6 +712,10 @@ static int32_t ForkAndExecProcessInternal(
         {
             flags |= POSIX_SPAWN_SETSID;
         }
+        else if (createNewProcessGroup)
+        {
+            flags |= POSIX_SPAWN_SETPGROUP;
+        }
 
         // When startSuspended is set, start the process in a suspended state.
         if (startSuspended)
@@ -715,6 +724,7 @@ static int32_t ForkAndExecProcessInternal(
         }
 
         if ((result = posix_spawnattr_setflags(&attr, flags)) != 0
+            || (createNewProcessGroup && !startDetached && (result = posix_spawnattr_setpgroup(&attr, 0)) != 0)
             || (result = posix_spawnattr_setsigdefault(&attr, &sigdefault_set)) != 0
             || (result = posix_spawnattr_setsigmask(&attr, &current_mask)) != 0 // Set the child's signal mask to match the parent's current mask
             || (result = posix_spawn_file_actions_init(&file_actions)) != 0)
@@ -936,6 +946,11 @@ static int32_t ForkAndExecProcessInternal(
             ExitChild(waitForChildToExecPipe[WRITE_END_OF_PIPE], errno);
         }
 
+        if (createNewProcessGroup && !startDetached && setpgid(0, 0) == -1)
+        {
+            ExitChild(waitForChildToExecPipe[WRITE_END_OF_PIPE], errno);
+        }
+
         if (setCredentials)
         {
             if (SetGroups(groups, groupsLength, getGroupsBuffer) == -1 ||
@@ -1067,6 +1082,7 @@ done:;
     (void)startDetached;
     (void)applyPDeathSig;
     (void)startSuspended;
+    (void)createNewProcessGroup;
     return -1;
 #endif
 }
