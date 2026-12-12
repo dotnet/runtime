@@ -263,11 +263,16 @@ namespace System.IO
                 }
                 finally
                 {
-                    _disposed = true;
-                    _charLen = 0;
-                    base.Dispose(disposing);
+                    DisposeResources(disposing);
                 }
             }
+        }
+
+        private void DisposeResources(bool disposing)
+        {
+            _disposed = true;
+            _charLen = 0;
+            base.Dispose(disposing);
         }
 
         public override ValueTask DisposeAsync() =>
@@ -288,7 +293,17 @@ namespace System.IO
             }
             finally
             {
-                CloseStreamFromDispose(disposing: true);
+                if (_closable && !_disposed)
+                {
+                    try
+                    {
+                        await _stream.DisposeAsync().ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        DisposeResources(disposing: true);
+                    }
+                }
             }
             GC.SuppressFinalize(this);
         }
