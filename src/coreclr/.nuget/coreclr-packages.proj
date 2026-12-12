@@ -11,10 +11,6 @@
     <ProjectReference Include="Microsoft.NETCore.TestHost\Microsoft.NETCore.TestHost.proj" />
   </ItemGroup>
 
-  <ItemGroup Condition=" '$(TargetsMobile)' != 'true' and '$(TargetsLinuxBionic)' != 'true' ">
-    <ProjectReference Include="Microsoft.NETCore.ILDAsm\Microsoft.NETCore.ILDAsm.proj" />
-  </ItemGroup>
-
   <ItemGroup Condition="'$(TargetsBrowser)' == 'true'">
     <ProjectReference Include="$(WasmPackagingRoot)Microsoft.NET.Runtime.WebAssembly.Sdk\Microsoft.NET.Runtime.WebAssembly.Sdk.pkgproj" />
   </ItemGroup>
