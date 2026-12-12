@@ -125,7 +125,7 @@ namespace System.Linq
 
                 yield return current;
 
-                while (true)
+                while (current != endInclusive)
                 {
                     T next = current + step;
 
@@ -151,7 +151,7 @@ namespace System.Linq
 
                 yield return current;
 
-                while (true)
+                while (current != endInclusive)
                 {
                     T next = current + step;
 
