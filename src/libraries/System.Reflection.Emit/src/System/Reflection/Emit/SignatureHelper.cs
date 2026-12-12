@@ -353,6 +353,66 @@ namespace System.Reflection.Emit
                     break;
             }
         }
+
+        // A SignatureHelper created without a module writes class and value types that have no element type of their own,
+        // those inside a function pointer included, as type handles of the current process (ELEMENT_TYPE_INTERNAL,
+        // docs/design/datacontracts/Signature.md), which a saved module would keep pointing into the process that saved
+        // it. The signature decoder (ECMA-335 II.23.2) throws on those among the signature's types, so a signature that
+        // doesn't decode is rejected.
+        internal static void ValidateSignature(byte[] signature)
+        {
+            try
+            {
+                // SAFETY: BlobReader takes a pointer and length; it reads only within the array, which stays pinned
+                // while the decoder uses the reader.
+                unsafe
+                {
+                    fixed (byte* pSignature = signature)
+                    {
+                        BlobReader reader = new(pSignature, signature.Length);
+                        SignatureDecoder<bool, object?> decoder = new(SignatureValidationProvider.Instance, metadataReader: null!, genericContext: null);
+
+                        switch (new SignatureHeader(signature[0]).Kind)
+                        {
+                            case SignatureKind.Field:
+                                decoder.DecodeFieldSignature(ref reader);
+                                break;
+                            case SignatureKind.LocalVariables:
+                                decoder.DecodeLocalSignature(ref reader);
+                                break;
+                            default: // methods and properties; DecodeMethodSignature rejects any other kind
+                                decoder.DecodeMethodSignature(ref reader);
+                                break;
+                        }
+                    }
+                }
+            }
+            catch (BadImageFormatException e)
+            {
+                throw new ArgumentException(SR.Argument_InvalidMetadataSignature, nameof(signature), e);
+            }
+        }
+
+        // The decoder's own checks are the validation; the decoded types aren't used.
+        private sealed class SignatureValidationProvider : ISignatureTypeProvider<bool, object?>
+        {
+            internal static readonly SignatureValidationProvider Instance = new();
+
+            public bool GetArrayType(bool elementType, ArrayShape shape) => true;
+            public bool GetByReferenceType(bool elementType) => true;
+            public bool GetFunctionPointerType(MethodSignature<bool> signature) => true;
+            public bool GetGenericInstantiation(bool genericType, ImmutableArray<bool> typeArguments) => true;
+            public bool GetGenericMethodParameter(object? genericContext, int index) => true;
+            public bool GetGenericTypeParameter(object? genericContext, int index) => true;
+            public bool GetModifiedType(bool modifier, bool unmodifiedType, bool isRequired) => true;
+            public bool GetPinnedType(bool elementType) => true;
+            public bool GetPointerType(bool elementType) => true;
+            public bool GetPrimitiveType(PrimitiveTypeCode typeCode) => true;
+            public bool GetSZArrayType(bool elementType) => true;
+            public bool GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => true;
+            public bool GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => true;
+            public bool GetTypeFromSpecification(MetadataReader reader, object? genericContext, TypeSpecificationHandle handle, byte rawTypeKind) => true;
+        }
     }
 
     // The order of the enum values should match with the ModuleBuilderImpl.s_coreTypes array elements order.

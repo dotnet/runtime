@@ -285,6 +285,9 @@
   <data name="Argument_BadSigFormat" xml:space="preserve">
     <value>Incorrect signature format.</value>
   </data>
+  <data name="Argument_InvalidMetadataSignature" xml:space="preserve">
+    <value>The signature is not a valid metadata signature, so this module can't store it. A SignatureHelper created without a module writes most class and value types as type handles of the current process, where one created with this module writes metadata tokens.</value>
+  </data>
   <data name="Argument_HasToBeArrayClass" xml:space="preserve">
     <value>Must be an array type.</value>
   </data>
