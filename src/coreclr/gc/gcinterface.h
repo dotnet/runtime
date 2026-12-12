@@ -64,7 +64,6 @@ struct WriteBarrierParameters
     // True only when the GC caller guarantees that managed threads cannot execute
     // write barriers for the duration of this update (for example, the EE is suspended
     // until the update completes, or runtime initialization has not started managed threads).
-    // Mutator-side region allocation without an EE suspension must pass false.
     bool is_runtime_suspended;
 
     // Whether or not the GC has moved the ephemeral generation to no longer
