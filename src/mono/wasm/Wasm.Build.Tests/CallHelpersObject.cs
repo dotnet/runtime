@@ -30,16 +30,80 @@ public sealed class CallHelpersObject
     private const int ModuleRecordSize = 3 * PointerSize;
     private const int WasmImportRecordSize = 3 * PointerSize;
 
-    // Relocation types from the WebAssembly tool conventions (Linking.md).
-    private const byte TableIndexI32 = 2;
-    private const byte MemoryAddrI32 = 5;
+    private const byte FuncType = 0x60;
 
-    private const int SymbolUndefined = 0x10;
-    private const int SymbolExplicitName = 0x40;
+    // https://webassembly.github.io/spec/core/binary/modules.html
+    private enum SectionId : byte
+    {
+        Custom = 0,
+        Type = 1,
+        Import = 2,
+        Data = 11,
+    }
 
-    private readonly List<(byte Kind, string? Name, int Segment, int Offset, int Size)> _symbols = [];
+    private enum ImportKind : byte
+    {
+        Function = 0,
+        Table = 1,
+        Memory = 2,
+        Global = 3,
+        Tag = 4,
+    }
+
+    private enum WasmValueType : byte
+    {
+        I32 = 0x7f,
+        I64 = 0x7e,
+        F32 = 0x7d,
+        F64 = 0x7c,
+        V128 = 0x7b,
+    }
+
+    // https://github.com/WebAssembly/tool-conventions/blob/main/Linking.md
+    private enum LinkingSubsection : byte
+    {
+        SymbolTable = 8, // WASM_SYMBOL_TABLE
+    }
+
+    private enum SymbolKind : byte
+    {
+        Function = 0, // SYMTAB_FUNCTION
+        Data = 1, // SYMTAB_DATA
+        Global = 2, // SYMTAB_GLOBAL
+        Section = 3, // SYMTAB_SECTION
+        Tag = 4, // SYMTAB_EVENT
+        Table = 5, // SYMTAB_TABLE
+    }
+
+    [Flags]
+    private enum SymbolFlags
+    {
+        Undefined = 0x10, // WASM_SYM_UNDEFINED
+        ExplicitName = 0x40, // WASM_SYM_EXPLICIT_NAME
+    }
+
+    private enum RelocationType : byte
+    {
+        TableIndexI32 = 2, // R_WASM_TABLE_INDEX_I32
+        MemoryAddrLeb = 3, // R_WASM_MEMORY_ADDR_LEB
+        MemoryAddrSleb = 4, // R_WASM_MEMORY_ADDR_SLEB
+        MemoryAddrI32 = 5, // R_WASM_MEMORY_ADDR_I32
+        FunctionOffsetI32 = 8, // R_WASM_FUNCTION_OFFSET_I32
+        SectionOffsetI32 = 9, // R_WASM_SECTION_OFFSET_I32
+        MemoryAddrRelSleb = 11, // R_WASM_MEMORY_ADDR_REL_SLEB
+        MemoryAddrLeb64 = 14, // R_WASM_MEMORY_ADDR_LEB64
+        MemoryAddrSleb64 = 15, // R_WASM_MEMORY_ADDR_SLEB64
+        MemoryAddrI64 = 16, // R_WASM_MEMORY_ADDR_I64
+        MemoryAddrRelSleb64 = 17, // R_WASM_MEMORY_ADDR_REL_SLEB64
+        MemoryAddrTlsSleb = 21, // R_WASM_MEMORY_ADDR_TLS_SLEB
+        FunctionOffsetI64 = 22, // R_WASM_FUNCTION_OFFSET_I64
+        MemoryAddrLocrelI32 = 23, // R_WASM_MEMORY_ADDR_LOCREL_I32
+        MemoryAddrTlsSleb64 = 25, // R_WASM_MEMORY_ADDR_TLS_SLEB64
+    }
+
+    private readonly List<(SymbolKind Kind, string? Name, int Segment, int Offset, int Size)> _symbols = [];
     private readonly List<(int Start, byte[] Bytes)> _segments = [];
-    private readonly Dictionary<int, (byte Type, int Symbol, int Addend)> _dataRelocations = [];
+    private readonly Dictionary<int, (RelocationType Type, int Symbol, int Addend)> _dataRelocations = [];
 
     /// <summary>The functions the object imports, with their wasm signatures, for example <c>(f64)-&gt;(f32)</c>.</summary>
     public List<(string Module, string Name, string Signature)> ImportedFunctions { get; } = [];
@@ -69,10 +133,10 @@ public sealed class CallHelpersObject
     private CallHelpersObject(byte[] bytes)
     {
         Dictionary<string, byte[]> sections = ReadSections(bytes);
-        List<string> types = ReadTypes(sections.GetValueOrDefault("1"));
-        List<string> functionNames = ReadImports(sections.GetValueOrDefault("2"), types);
+        List<string> types = ReadTypes(sections.GetValueOrDefault(nameof(SectionId.Type)));
+        List<string> functionNames = ReadImports(sections.GetValueOrDefault(nameof(SectionId.Import)), types);
         ReadSymbols(sections["linking"], functionNames);
-        if (sections.TryGetValue("11", out byte[]? data))
+        if (sections.TryGetValue(nameof(SectionId.Data), out byte[]? data))
             ReadSegments(data);
         if (sections.TryGetValue("reloc.DATA", out byte[]? relocations))
             ReadDataRelocations(relocations);
@@ -100,7 +164,7 @@ public sealed class CallHelpersObject
     // null-terminated table, or alignment padding.
     private IEnumerable<(int Segment, int Offset)> Records(string table, int recordSize)
     {
-        var symbol = _symbols.SingleOrDefault(s => s.Kind == 1 && s.Name == table && s.Segment >= 0);
+        var symbol = _symbols.SingleOrDefault(s => s.Kind == SymbolKind.Data && s.Name == table && s.Segment >= 0);
         if (symbol.Name is null)
             yield break;
 
@@ -125,16 +189,16 @@ public sealed class CallHelpersObject
 
     private (int Segment, int Offset) ReadDataPointer(int segment, int offset)
     {
-        (byte type, int symbol, int addend) = _dataRelocations[_segments[segment].Start + offset];
-        Assert.Equal(MemoryAddrI32, type);
+        (RelocationType type, int symbol, int addend) = _dataRelocations[_segments[segment].Start + offset];
+        Assert.Equal(RelocationType.MemoryAddrI32, type);
         var target = _symbols[symbol];
         return (target.Segment, target.Offset + addend);
     }
 
     private string ReadFunctionPointer(int segment, int offset)
     {
-        (byte type, int symbol, _) = _dataRelocations[_segments[segment].Start + offset];
-        Assert.Equal(TableIndexI32, type);
+        (RelocationType type, int symbol, _) = _dataRelocations[_segments[segment].Start + offset];
+        Assert.Equal(RelocationType.TableIndexI32, type);
         return _symbols[symbol].Name!;
     }
 
@@ -152,10 +216,10 @@ public sealed class CallHelpersObject
         var sections = new Dictionary<string, byte[]>();
         while (reader.BaseStream.Position < reader.BaseStream.Length)
         {
-            byte id = reader.ReadByte();
+            var id = (SectionId)reader.ReadByte();
             int size = reader.Read7BitEncodedInt();
             long end = reader.BaseStream.Position + size;
-            string name = id == 0 ? ReadName(reader) : id.ToString();
+            string name = id == SectionId.Custom ? ReadName(reader) : id.ToString();
             sections.Add(name, reader.ReadBytes(checked((int)(end - reader.BaseStream.Position))));
         }
         return sections;
@@ -170,7 +234,7 @@ public sealed class CallHelpersObject
         using var reader = new BinaryReader(new MemoryStream(section));
         for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
         {
-            Assert.Equal(0x60, reader.ReadByte()); // func
+            Assert.Equal(FuncType, reader.ReadByte());
             string parameters = ReadValueTypes(reader);
             types.Add($"({parameters})->({ReadValueTypes(reader)})");
         }
@@ -181,14 +245,14 @@ public sealed class CallHelpersObject
             var names = new List<string>();
             for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
             {
-                names.Add(reader.ReadByte() switch
+                names.Add((WasmValueType)reader.ReadByte() switch
                 {
-                    0x7f => "i32",
-                    0x7e => "i64",
-                    0x7d => "f32",
-                    0x7c => "f64",
-                    0x7b => "v128",
-                    byte other => $"0x{other:x2}",
+                    WasmValueType.I32 => "i32",
+                    WasmValueType.I64 => "i64",
+                    WasmValueType.F32 => "f32",
+                    WasmValueType.F64 => "f64",
+                    WasmValueType.V128 => "v128",
+                    WasmValueType other => $"0x{(byte)other:x2}",
                 });
             }
             return string.Join(",", names);
@@ -207,26 +271,26 @@ public sealed class CallHelpersObject
         {
             string module = ReadName(reader);
             string name = ReadName(reader);
-            switch (reader.ReadByte())
+            switch ((ImportKind)reader.ReadByte())
             {
-                case 0: // function
+                case ImportKind.Function:
                     ImportedFunctions.Add((module, name, types[reader.Read7BitEncodedInt()]));
                     functionNames.Add(name);
                     break;
-                case 1: // table
-                    reader.ReadByte();
+                case ImportKind.Table:
+                    reader.ReadByte(); // element type
                     ReadLimits(reader);
                     break;
-                case 2: // memory
+                case ImportKind.Memory:
                     ReadLimits(reader);
                     break;
-                case 3: // global
-                    reader.ReadByte();
-                    reader.ReadByte();
+                case ImportKind.Global:
+                    reader.ReadByte(); // value type
+                    reader.ReadByte(); // mutability
                     break;
-                case 4: // tag
-                    reader.ReadByte();
-                    reader.Read7BitEncodedInt();
+                case ImportKind.Tag:
+                    reader.ReadByte(); // attribute
+                    reader.Read7BitEncodedInt(); // type index
                     break;
                 default:
                     Assert.Fail("Unexpected import kind");
@@ -250,9 +314,9 @@ public sealed class CallHelpersObject
         Assert.Equal(2, reader.Read7BitEncodedInt()); // linking metadata version
         while (reader.BaseStream.Position < reader.BaseStream.Length)
         {
-            byte subsection = reader.ReadByte();
+            var subsection = (LinkingSubsection)reader.ReadByte();
             int size = reader.Read7BitEncodedInt();
-            if (subsection != 8) // WASM_SYMBOL_TABLE
+            if (subsection != LinkingSubsection.SymbolTable)
             {
                 reader.BaseStream.Seek(size, SeekOrigin.Current);
                 continue;
@@ -260,13 +324,13 @@ public sealed class CallHelpersObject
 
             for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
             {
-                byte kind = reader.ReadByte();
-                int flags = reader.Read7BitEncodedInt();
-                bool undefined = (flags & SymbolUndefined) != 0;
-                bool hasName = !undefined || (flags & SymbolExplicitName) != 0;
+                var kind = (SymbolKind)reader.ReadByte();
+                var flags = (SymbolFlags)reader.Read7BitEncodedInt();
+                bool undefined = flags.HasFlag(SymbolFlags.Undefined);
+                bool hasName = !undefined || flags.HasFlag(SymbolFlags.ExplicitName);
                 switch (kind)
                 {
-                    case 1: // data
+                    case SymbolKind.Data:
                     {
                         string name = ReadName(reader);
                         if (undefined)
@@ -282,15 +346,15 @@ public sealed class CallHelpersObject
                         DefinedSymbols.Add(name);
                         break;
                     }
-                    case 3: // section
+                    case SymbolKind.Section:
                         reader.Read7BitEncodedInt();
                         _symbols.Add((kind, null, -1, -1, 0));
                         break;
-                    default: // function, global, tag, table
+                    default:
                     {
                         int index = reader.Read7BitEncodedInt();
                         string? name = hasName ? ReadName(reader)
-                            : kind == 0 ? importedFunctionNames[index] : null;
+                            : kind == SymbolKind.Function ? importedFunctionNames[index] : null;
                         _symbols.Add((kind, name, -1, -1, 0));
                         if (!undefined && name is not null)
                             DefinedSymbols.Add(name);
@@ -323,16 +387,20 @@ public sealed class CallHelpersObject
         reader.Read7BitEncodedInt(); // target section index
         for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
         {
-            byte type = reader.ReadByte();
+            var type = (RelocationType)reader.ReadByte();
             int offset = reader.Read7BitEncodedInt();
             int symbol = reader.Read7BitEncodedInt();
-            // Memory address, function offset and section offset relocations carry an addend.
-            int addend = type is 3 or 4 or 5 or 8 or 9 or 11 or 14 or 15 or 16 or 17 or 21 or 22 or 23 or 25
-                ? ReadSignedLeb(reader)
-                : 0;
+            int addend = HasAddend(type) ? ReadSignedLeb(reader) : 0;
             _dataRelocations.Add(offset, (type, symbol, addend));
         }
     }
+
+    private static bool HasAddend(RelocationType type) => type is
+        RelocationType.MemoryAddrLeb or RelocationType.MemoryAddrSleb or RelocationType.MemoryAddrI32 or
+        RelocationType.FunctionOffsetI32 or RelocationType.SectionOffsetI32 or RelocationType.MemoryAddrRelSleb or
+        RelocationType.MemoryAddrLeb64 or RelocationType.MemoryAddrSleb64 or RelocationType.MemoryAddrI64 or
+        RelocationType.MemoryAddrRelSleb64 or RelocationType.MemoryAddrTlsSleb or RelocationType.FunctionOffsetI64 or
+        RelocationType.MemoryAddrLocrelI32 or RelocationType.MemoryAddrTlsSleb64;
 
     private static string ReadName(BinaryReader reader)
         => Encoding.UTF8.GetString(reader.ReadBytes(reader.Read7BitEncodedInt()));

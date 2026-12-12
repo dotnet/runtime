@@ -18,6 +18,7 @@ using crossgen2::ILCompiler;
 using crossgen2::ILCompiler.DependencyAnalysis;
 using crossgen2::ILCompiler.DependencyAnalysis.ReadyToRun;
 using crossgen2::ILCompiler.DependencyAnalysis.Wasm;
+using crossgen2::ILCompiler.ObjectWriter;
 using crossgen2::ILCompiler.PortableCallHelpers;
 using crossgen2::Internal.CallingConvention;
 using crossgen2::Internal.JitInterface;
@@ -1520,49 +1521,18 @@ public class WasmArgumentLayoutTests
             Assert.Single(symbols.Strings, name => name == "module-b");
 
             Dictionary<string, byte[]> sections = ReadWasmObjectSections(callHelpersObject);
-            using var types = new BinaryReader(new MemoryStream(sections["1"]));
+            using var types = new BinaryReader(new MemoryStream(sections[nameof(WasmSectionType.Type)]));
             var signatures = new List<(byte[] Parameters, byte[] Returns)>();
             int typeCount = types.Read7BitEncodedInt();
             for (int i = 0; i < typeCount; i++)
             {
-                Assert.Equal(0x60, types.ReadByte());
+                Assert.Equal(FuncType, types.ReadByte());
                 byte[] parameters = types.ReadBytes(types.Read7BitEncodedInt());
                 byte[] returns = types.ReadBytes(types.Read7BitEncodedInt());
                 signatures.Add((parameters, returns));
             }
 
-            using var imports = new BinaryReader(new MemoryStream(sections["2"]));
-            var functions = new List<(string Module, string Name, int Type)>();
-            int importCount = imports.Read7BitEncodedInt();
-            for (int i = 0; i < importCount; i++)
-            {
-                string module = ReadWasmName(imports);
-                string name = ReadWasmName(imports);
-                switch (imports.ReadByte())
-                {
-                    case 0:
-                        functions.Add((module, name, imports.Read7BitEncodedInt()));
-                        break;
-                    case 1:
-                        imports.ReadByte(); // table element type
-                        ReadLimits(imports);
-                        break;
-                    case 2:
-                        ReadLimits(imports);
-                        break;
-                    case 3:
-                        imports.ReadByte();
-                        imports.ReadByte();
-                        break;
-                    case 4:
-                        imports.ReadByte();
-                        imports.Read7BitEncodedInt();
-                        break;
-                    default:
-                        Assert.Fail("Unexpected import kind");
-                        break;
-                }
-            }
+            List<(string Module, string Name, int Type)> functions = ReadWasmFunctionImports(sections[nameof(WasmSectionType.Import)]);
 
             // Every other import is a linker symbol from the default "env" module.
             List<(string Module, string Name, int Type)> wasmImports = functions
@@ -1572,15 +1542,15 @@ public class WasmArgumentLayoutTests
             Assert.Equal(2, wasmImports.Count);
             Assert.Equal(("module-a", "shared"), (wasmImports[0].Module, wasmImports[0].Name));
             Assert.Equal(("module-b", "shared"), (wasmImports[1].Module, wasmImports[1].Name));
-            Assert.Equal(new byte[] { 0x7f }, signatures[wasmImports[0].Type].Parameters);
-            Assert.Equal(new byte[] { 0x7f }, signatures[wasmImports[0].Type].Returns);
-            Assert.Equal(new byte[] { 0x7c }, signatures[wasmImports[1].Type].Parameters);
-            Assert.Equal(new byte[] { 0x7c }, signatures[wasmImports[1].Type].Returns);
+            Assert.Equal([I32], signatures[wasmImports[0].Type].Parameters);
+            Assert.Equal([I32], signatures[wasmImports[0].Type].Returns);
+            Assert.Equal([F64], signatures[wasmImports[1].Type].Parameters);
+            Assert.Equal([F64], signatures[wasmImports[1].Type].Returns);
             Assert.DoesNotContain(functions, function => function.Module == "env" && function.Name == "shared");
 
             List<WasmLinkingSymbol> linkingSymbols = ReadWasmLinkingSymbols(sections["linking"]);
             WasmLinkingSymbol table = Assert.Single(linkingSymbols, symbol => symbol.Name == "g_WasmPInvokeImports");
-            List<(int Start, byte[] Bytes)> segments = ReadWasmDataSegments(sections["11"]);
+            List<(int Start, byte[] Bytes)> segments = ReadWasmDataSegments(sections[nameof(WasmSectionType.Data)]);
             (int segmentStart, byte[] segment) = segments[table.Segment];
             int tableStart = segmentStart + table.Offset;
 
@@ -1597,12 +1567,12 @@ public class WasmArgumentLayoutTests
             for (int i = 0; i < tableRelocations.Count; i++)
             {
                 WasmRelocation relocation = tableRelocations[i];
-                Assert.Equal(i % 3 == 2 ? 2 : 5, relocation.Type); // table index / memory address
+                Assert.Equal(i % 3 == 2 ? WasmRelocationType.TableIndexI32 : WasmRelocationType.MemoryAddrI32, relocation.Type);
                 Assert.Equal(i * 4, relocation.Offset - tableStart);
-                if (relocation.Type == 5)
+                if (relocation.Type == WasmRelocationType.MemoryAddrI32)
                 {
                     WasmLinkingSymbol target = linkingSymbols[relocation.Symbol];
-                    Assert.Equal(1, target.Kind);
+                    Assert.Equal(WasmSymbolKind.Data, target.Kind);
                     byte[] stringSegment = segments[target.Segment].Bytes;
                     int start = target.Offset + relocation.Addend;
                     strings.Add(Encoding.UTF8.GetString(stringSegment, start, Array.IndexOf(stringSegment, (byte)0, start) - start));
@@ -1631,7 +1601,7 @@ public class WasmArgumentLayoutTests
     /// An entry of a wasm object's linking symbol table. For defined data symbols, <see cref="Segment"/> and
     /// <see cref="Offset"/> locate the symbol; otherwise they are -1.
     /// </summary>
-    private sealed record WasmLinkingSymbol(byte Kind, string? Name, int Segment, int Offset);
+    private sealed record WasmLinkingSymbol(WasmSymbolKind Kind, string? Name, int Segment, int Offset);
 
     private static List<WasmLinkingSymbol> ReadWasmLinkingSymbols(byte[] linkingSection)
     {
@@ -1640,9 +1610,9 @@ public class WasmArgumentLayoutTests
         Assert.Equal(2, linking.Read7BitEncodedInt());
         while (linking.BaseStream.Position < linking.BaseStream.Length)
         {
-            byte subsection = linking.ReadByte();
+            var subsection = (WasmLinkingSubsection)linking.ReadByte();
             int size = linking.Read7BitEncodedInt();
-            if (subsection != 8) // WASM_SYMBOL_TABLE
+            if (subsection != WasmLinkingSubsection.SymbolTable)
             {
                 linking.BaseStream.Seek(size, SeekOrigin.Current);
                 continue;
@@ -1650,12 +1620,12 @@ public class WasmArgumentLayoutTests
 
             for (int count = linking.Read7BitEncodedInt(); count > 0; count--)
             {
-                byte kind = linking.ReadByte();
-                int flags = linking.Read7BitEncodedInt();
-                bool undefined = (flags & 0x10) != 0, explicitName = (flags & 0x40) != 0;
+                var kind = (WasmSymbolKind)linking.ReadByte();
+                var flags = (WasmSymbolFlags)linking.Read7BitEncodedInt();
+                bool undefined = flags.HasFlag(WasmSymbolFlags.Undefined), explicitName = flags.HasFlag(WasmSymbolFlags.ExplicitName);
                 switch (kind)
                 {
-                    case 1: // data
+                    case WasmSymbolKind.Data:
                     {
                         string name = ReadWasmName(linking);
                         if (undefined)
@@ -1670,11 +1640,11 @@ public class WasmArgumentLayoutTests
                         symbols.Add(new WasmLinkingSymbol(kind, name, segment, offset));
                         break;
                     }
-                    case 3: // section
+                    case WasmSymbolKind.Section:
                         linking.Read7BitEncodedInt();
                         symbols.Add(new WasmLinkingSymbol(kind, null, -1, -1));
                         break;
-                    default: // function, global, tag, table
+                    default:
                         linking.Read7BitEncodedInt();
                         symbols.Add(new WasmLinkingSymbol(kind, !undefined || explicitName ? ReadWasmName(linking) : null, -1, -1));
                         break;
@@ -1702,7 +1672,7 @@ public class WasmArgumentLayoutTests
         return segments;
     }
 
-    private sealed record WasmRelocation(byte Type, int Offset, int Symbol, int Addend);
+    private sealed record WasmRelocation(WasmRelocationType Type, int Offset, int Symbol, int Addend);
 
     private static List<WasmRelocation> ReadWasmRelocations(byte[] relocationSection)
     {
@@ -1711,11 +1681,10 @@ public class WasmArgumentLayoutTests
         reader.Read7BitEncodedInt(); // target section index
         for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
         {
-            byte type = reader.ReadByte();
+            var type = (WasmRelocationType)reader.ReadByte();
             int offset = reader.Read7BitEncodedInt();
             int symbol = reader.Read7BitEncodedInt();
-            // Memory address, function offset and section offset relocations carry an addend.
-            int addend = type is 3 or 4 or 5 or 8 or 9 or 11 or 14 or 15 or 16 or 17 or 21 or 25 ? ReadSignedLeb(reader) : 0;
+            int addend = type.HasAddend() ? ReadSignedLeb(reader) : 0;
             relocations.Add(new WasmRelocation(type, offset, symbol, addend));
         }
         Assert.Equal(reader.BaseStream.Length, reader.BaseStream.Position);
@@ -1745,10 +1714,10 @@ public class WasmArgumentLayoutTests
         var sections = new Dictionary<string, byte[]>();
         while (reader.BaseStream.Position < reader.BaseStream.Length)
         {
-            byte id = reader.ReadByte();
+            var id = (WasmSectionType)reader.ReadByte();
             int size = reader.Read7BitEncodedInt();
             long end = reader.BaseStream.Position + size;
-            string name = id == 0 ? ReadWasmName(reader) : id.ToString();
+            string name = id == WasmSectionType.Custom ? ReadWasmName(reader) : id.ToString();
             sections.Add(name, reader.ReadBytes(checked((int)(end - reader.BaseStream.Position))));
         }
         return sections;
@@ -1765,7 +1734,45 @@ public class WasmArgumentLayoutTests
             reader.Read7BitEncodedInt();
     }
 
-    private const byte I32 = 0x7f, I64 = 0x7e, F32 = 0x7d;
+    private const byte FuncType = 0x60;
+    private const byte I32 = (byte)WasmValueType.I32, I64 = (byte)WasmValueType.I64, F32 = (byte)WasmValueType.F32, F64 = (byte)WasmValueType.F64;
+
+    // Returns the module, name and type index of each imported function, in function index order.
+    private static List<(string Module, string Name, int Type)> ReadWasmFunctionImports(byte[] importSection)
+    {
+        var functions = new List<(string Module, string Name, int Type)>();
+        using var reader = new BinaryReader(new MemoryStream(importSection));
+        for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
+        {
+            string module = ReadWasmName(reader);
+            string name = ReadWasmName(reader);
+            switch ((WasmExternalKind)reader.ReadByte())
+            {
+                case WasmExternalKind.Function:
+                    functions.Add((module, name, reader.Read7BitEncodedInt()));
+                    break;
+                case WasmExternalKind.Table:
+                    reader.ReadByte(); // element type
+                    ReadLimits(reader);
+                    break;
+                case WasmExternalKind.Memory:
+                    ReadLimits(reader);
+                    break;
+                case WasmExternalKind.Global:
+                    reader.ReadByte(); // value type
+                    reader.ReadByte(); // mutability
+                    break;
+                case WasmExternalKind.Tag:
+                    reader.ReadByte(); // attribute
+                    reader.Read7BitEncodedInt(); // type index
+                    break;
+                default:
+                    Assert.Fail("Unexpected import kind");
+                    break;
+            }
+        }
+        return functions;
+    }
 
     private static string Signature(byte[] parameters, byte[] returns)
         => $"({Convert.ToHexString(parameters)})->({Convert.ToHexString(returns)})";
@@ -1785,12 +1792,12 @@ public class WasmArgumentLayoutTests
         Dictionary<string, byte[]> sections = ReadWasmObjectSections(bytes);
 
         var types = new List<string>();
-        if (sections.TryGetValue("1", out byte[]? typeSection))
+        if (sections.TryGetValue(nameof(WasmSectionType.Type), out byte[]? typeSection))
         {
             using var reader = new BinaryReader(new MemoryStream(typeSection));
             for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
             {
-                Assert.Equal(0x60, reader.ReadByte());
+                Assert.Equal(FuncType, reader.ReadByte());
                 byte[] parameters = reader.ReadBytes(reader.Read7BitEncodedInt());
                 types.Add(Signature(parameters, reader.ReadBytes(reader.Read7BitEncodedInt())));
             }
@@ -1798,41 +1805,13 @@ public class WasmArgumentLayoutTests
 
         // Function index space: imports first, then definitions.
         var functions = new List<(string? ImportName, string Type)>();
-        if (sections.TryGetValue("2", out byte[]? importSection))
+        if (sections.TryGetValue(nameof(WasmSectionType.Import), out byte[]? importSection))
         {
-            using var reader = new BinaryReader(new MemoryStream(importSection));
-            for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
-            {
-                ReadWasmName(reader);
-                string name = ReadWasmName(reader);
-                switch (reader.ReadByte())
-                {
-                    case 0:
-                        functions.Add((name, types[reader.Read7BitEncodedInt()]));
-                        break;
-                    case 1:
-                        reader.ReadByte();
-                        ReadLimits(reader);
-                        break;
-                    case 2:
-                        ReadLimits(reader);
-                        break;
-                    case 3:
-                        reader.ReadByte();
-                        reader.ReadByte();
-                        break;
-                    case 4:
-                        reader.ReadByte();
-                        reader.Read7BitEncodedInt();
-                        break;
-                    default:
-                        Assert.Fail("Unexpected import kind");
-                        break;
-                }
-            }
+            foreach ((_, string name, int type) in ReadWasmFunctionImports(importSection))
+                functions.Add((name, types[type]));
         }
         int importedFunctionCount = functions.Count;
-        if (sections.TryGetValue("3", out byte[]? functionSection))
+        if (sections.TryGetValue(nameof(WasmSectionType.Function), out byte[]? functionSection))
         {
             using var reader = new BinaryReader(new MemoryStream(functionSection));
             for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
@@ -1845,9 +1824,9 @@ public class WasmArgumentLayoutTests
             Assert.Equal(2, linking.Read7BitEncodedInt());
             while (linking.BaseStream.Position < linking.BaseStream.Length)
             {
-                byte subsection = linking.ReadByte();
+                var subsection = (WasmLinkingSubsection)linking.ReadByte();
                 int size = linking.Read7BitEncodedInt();
-                if (subsection != 8) // WASM_SYMBOL_TABLE
+                if (subsection != WasmLinkingSubsection.SymbolTable)
                 {
                     linking.BaseStream.Seek(size, SeekOrigin.Current);
                     continue;
@@ -1855,19 +1834,19 @@ public class WasmArgumentLayoutTests
 
                 for (int count = linking.Read7BitEncodedInt(); count > 0; count--)
                 {
-                    byte kind = linking.ReadByte();
-                    int flags = linking.Read7BitEncodedInt();
-                    bool undefined = (flags & 0x10) != 0, explicitName = (flags & 0x40) != 0;
+                    var kind = (WasmSymbolKind)linking.ReadByte();
+                    var flags = (WasmSymbolFlags)linking.Read7BitEncodedInt();
+                    bool undefined = flags.HasFlag(WasmSymbolFlags.Undefined), explicitName = flags.HasFlag(WasmSymbolFlags.ExplicitName);
                     switch (kind)
                     {
-                        case 0: // function
+                        case WasmSymbolKind.Function:
                         {
                             int index = linking.Read7BitEncodedInt();
                             string name = !undefined || explicitName ? ReadWasmName(linking) : functions[index].ImportName!;
                             (index < importedFunctionCount ? result.ImportedFunctions : result.DefinedFunctions)[name] = functions[index].Type;
                             break;
                         }
-                        case 1: // data
+                        case WasmSymbolKind.Data:
                         {
                             string name = ReadWasmName(linking);
                             if (!undefined)
@@ -1878,10 +1857,10 @@ public class WasmArgumentLayoutTests
                             }
                             break;
                         }
-                        case 3: // section
+                        case WasmSymbolKind.Section:
                             linking.Read7BitEncodedInt();
                             break;
-                        default: // global, tag, table
+                        default:
                             linking.Read7BitEncodedInt();
                             if (!undefined || explicitName)
                                 ReadWasmName(linking);
@@ -1891,7 +1870,7 @@ public class WasmArgumentLayoutTests
             }
         }
 
-        if (sections.TryGetValue("11", out byte[]? dataSection))
+        if (sections.TryGetValue(nameof(WasmSectionType.Data), out byte[]? dataSection))
         {
             using var reader = new BinaryReader(new MemoryStream(dataSection));
             for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
@@ -1914,7 +1893,7 @@ public class WasmArgumentLayoutTests
     {
         byte[] bytes = File.ReadAllBytes(Path.Combine(directory, PortableCallHelpersGenerator.CallHelpersObjectFileName));
         Dictionary<string, byte[]> sections = ReadWasmObjectSections(bytes);
-        Assert.False(sections.ContainsKey("7"), "The call helpers object should not have an export section");
+        Assert.False(sections.ContainsKey(nameof(WasmSectionType.Export)), "The call helpers object should not have an export section");
         string linking = Encoding.UTF8.GetString(sections["linking"]);
         Assert.All(
             [

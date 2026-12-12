@@ -496,12 +496,7 @@ namespace ILCompiler.PortableCallHelpers
                 graph.ComputeMarkedNodes();
                 _factory.SetMarkingComplete();
 
-                // Link these objects like compiled C++ sources, without exporting every
-                // function from the final module.
-                var writer = new WasmRelocatableObjectWriter(_factory, ObjectWritingOptions.None, _context.InstructionSetSupport)
-                {
-                    ExportDefinedFunctions = false,
-                };
+                var writer = new WasmRelocatableObjectWriter(_factory, ObjectWritingOptions.None, _context.InstructionSetSupport);
                 writer.EmitObject(output, graph.MarkedNodeList, dumper: null, logger);
             }
 
