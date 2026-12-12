@@ -143,7 +143,7 @@ namespace ILCompiler.ObjectWriter
             segmentSize = 0;
             foreach (MachSection section in _sections)
             {
-                uint alignment = 1u << (int)section.Log2Alignment;
+                uint alignment = section.Alignment;
 
                 fileOffset = (fileOffset + alignment - 1) & ~(alignment - 1);
                 virtualAddress = (virtualAddress + alignment - 1) & ~(alignment - 1);
@@ -202,7 +202,9 @@ namespace ILCompiler.ObjectWriter
 
             // We added the compact unwinding section, debug sections, and relocations,
             // so re-run the layout and this time calculate with the correct file offsets.
-            uint fileOffset = (uint)MachHeader64.HeaderSize + loadCommandsSize;
+            // Align the segment so section padding is the same on disk and in memory.
+            uint alignment = _sections.Max(section => section.Alignment);
+            uint fileOffset = (uint)(MachHeader64.HeaderSize + loadCommandsSize).AlignUp(alignment);
             LayoutSections(
                 recordFinalLayout: true,
                 ref fileOffset,
@@ -1098,6 +1100,7 @@ namespace ILCompiler.ObjectWriter
             public ulong Size => (ulong)dataStream.Length;
             public uint FileOffset { get; set; }
             public uint Log2Alignment { get; set; }
+            public uint Alignment => 1u << (int)Log2Alignment;
             public uint RelocationOffset { get; set; }
             public uint NumberOfRelocationEntries => relocationCollection is null ? 0u : (uint)relocationCollection.Count;
             public uint Flags { get; set; }
