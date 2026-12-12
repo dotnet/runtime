@@ -685,6 +685,46 @@ static unsigned getBlockIndex(BasicBlock* block)
 }
 
 //------------------------------------------------------------------------
+// genWasmFallsIntoElse: determine if a block ends the then part of an
+//   if/else whose join is the block's jump target, so the jump can be
+//   omitted (reaching `else` continues at the join).
+//
+// Arguments:
+//   block - BBJ_ALWAYS block
+//
+// Returns:
+//   true if the jump can be omitted
+//
+bool CodeGen::genWasmFallsIntoElse(BasicBlock* block)
+{
+    assert(block->KindIs(BBJ_ALWAYS));
+    unsigned const nextIndex = getBlockIndex(block) + 1;
+    int const      h         = wasmControlFlowStack->Height();
+
+    // Intervals ending at the next block are closed before the `else`.
+    //
+    for (int i = 0; i < h; i++)
+    {
+        WasmInterval* const ii = wasmControlFlowStack->Top(i);
+
+        if (ii->End() == nextIndex)
+        {
+            // Try and ExnRefWrapper ends inject code that fall-through would hit.
+            //
+            if (ii->IsTry() || ii->IsExnRefWrapper())
+            {
+                return false;
+            }
+            continue;
+        }
+
+        return ii->IsIfElse() && (ii->ElseIndex() == nextIndex) && (getBlockIndex(block->GetTarget()) == ii->End());
+    }
+
+    return false;
+}
+
+//------------------------------------------------------------------------
 // findTargetDepth: find the depth of a target block in the wasm control flow stack
 //
 // Arguments:
@@ -803,6 +843,16 @@ void CodeGen::genEmitStartBlock(BasicBlock* block)
         }
     }
 
+    assert(wasmPendingIf == nullptr);
+
+    // Switch from the then part to the else part of an if/else.
+    //
+    if (!wasmControlFlowStack->Empty() && wasmControlFlowStack->Top()->IsIfElse() &&
+        (wasmControlFlowStack->Top()->ElseIndex() == cursor))
+    {
+        GetEmitter()->emitIns(INS_else);
+    }
+
     // Push control flow for intervals that start here or earlier, and emit
     // Wasm BLOCK or LOOP instruction
     //
@@ -813,6 +863,31 @@ void CodeGen::genEmitStartBlock(BasicBlock* block)
 
         while (chain->Start() <= cursor)
         {
+            // If intervals are opened by the block's conditional branch;
+            // the inner block of an if/else is not emitted at all.
+            //
+            if (interval->IsIf() || interval->IsIfInner())
+            {
+                if (interval->IsIf())
+                {
+                    assert(wasmPendingIf == nullptr);
+                    wasmPendingIf = interval;
+                }
+
+                wasmCursor++;
+
+                if (wasmCursor >= m_compiler->fgWasmIntervals->size())
+                {
+                    break;
+                }
+
+                interval = m_compiler->fgWasmIntervals->at(wasmCursor);
+                chain    = interval->Chain();
+                continue;
+            }
+
+            assert(wasmPendingIf == nullptr);
+
             if (interval->IsLoop())
             {
                 GetEmitter()->emitIns_BlockTy(INS_loop);
@@ -1337,6 +1412,31 @@ void CodeGen::genCodeForJTrue(GenTreeOp* jtrue)
     // We don't expect degenerate BBJ_COND
     //
     assert(trueTarget != falseTarget);
+
+    // Open an `if` instead of branching. The true target is the start of the
+    // then part, and the false target is the else part or the `if` end.
+    //
+    if (wasmPendingIf != nullptr)
+    {
+        WasmInterval* const ifInterval = wasmPendingIf;
+        wasmPendingIf                  = nullptr;
+
+        assert(ifInterval->Chain()->Start() == getBlockIndex(block));
+        assert(trueTarget == block->Next());
+        assert(getBlockIndex(falseTarget) == (ifInterval->IsIfElse() ? ifInterval->ElseIndex() : ifInterval->End()));
+        assert(wasmExtraControlFlowDepth == 0);
+
+        GetEmitter()->emitIns_BlockTy(INS_if);
+        wasmControlFlowStack->Push(ifInterval);
+
+        BasicBlock* const endBlock = m_compiler->fgIndexToBlockMap[ifInterval->End()];
+        if (!endBlock->HasFlag(BBF_HAS_LABEL))
+        {
+            endBlock->SetFlags(BBF_HAS_LABEL);
+            genDefineTempLabel(endBlock);
+        }
+        return;
+    }
 
     // We don't expect the true target to be the next block.
     //

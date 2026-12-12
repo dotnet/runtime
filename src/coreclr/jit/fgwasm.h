@@ -125,6 +125,21 @@ public:
         Try
     };
 
+    // Structured form a Block-kind interval is emitted as.
+    //
+    // If:       `if ... end`, opened by the conditional branch in the start block.
+    // IfElse:   `if ... else ... end`, opened by the conditional branch in the
+    //           chain start block; `else` is emitted at ElseIndex().
+    // IfInner:  the Block interval subsumed by an IfElse; not emitted.
+    //
+    enum class IfForm
+    {
+        None,
+        If,
+        IfElse,
+        IfInner
+    };
+
 private:
 
     // m_chain refers to the conflict set member with the lowest m_start.
@@ -146,6 +161,12 @@ private:
     // True if this is an ExnRef-result wrapper paired with a TRY (Block-kind).
     bool m_isExnRefWrapper;
 
+    // If/else form, if any
+    IfForm m_ifForm;
+
+    // For IfElse, index of the first block of the else part
+    unsigned m_elseIndex;
+
 public:
 
     WasmInterval(unsigned start, unsigned end, Kind kind)
@@ -155,6 +176,8 @@ public:
         , m_chainEnd(end)
         , m_kind(kind)
         , m_isExnRefWrapper(false)
+        , m_ifForm(IfForm::None)
+        , m_elseIndex(0)
     {
         m_chain = this;
     }
@@ -216,6 +239,48 @@ public:
         return m_isExnRefWrapper;
     }
 
+    // True if this interval is emitted as an `if` opened by a conditional branch.
+    //
+    bool IsIf() const
+    {
+        return (m_ifForm == IfForm::If) || (m_ifForm == IfForm::IfElse);
+    }
+
+    bool IsIfElse() const
+    {
+        return m_ifForm == IfForm::IfElse;
+    }
+
+    bool IsIfInner() const
+    {
+        return m_ifForm == IfForm::IfInner;
+    }
+
+    unsigned ElseIndex() const
+    {
+        assert(IsIfElse());
+        return m_elseIndex;
+    }
+
+    void SetIf()
+    {
+        assert(IsBlock() && !IsExnRefWrapper() && (m_ifForm == IfForm::None));
+        m_ifForm = IfForm::If;
+    }
+
+    void SetIfElse(unsigned elseIndex)
+    {
+        assert(IsBlock() && !IsExnRefWrapper() && (m_ifForm == IfForm::None));
+        m_ifForm    = IfForm::IfElse;
+        m_elseIndex = elseIndex;
+    }
+
+    void SetIfInner()
+    {
+        assert(IsBlock() && !IsExnRefWrapper() && (m_ifForm == IfForm::None));
+        m_ifForm = IfForm::IfInner;
+    }
+
     void SetChain(WasmInterval* c)
     {
         m_chain       = c;
@@ -271,6 +336,18 @@ public:
             {
                 printf("X");
             }
+            else if (m_ifForm == IfForm::If)
+            {
+                printf("I");
+            }
+            else if (m_ifForm == IfForm::IfElse)
+            {
+                printf("IE(else %03u)", m_elseIndex);
+            }
+            else if (m_ifForm == IfForm::IfInner)
+            {
+                printf("II");
+            }
         }
 
         if (m_chain != this)
@@ -289,7 +366,21 @@ public:
         switch (m_kind)
         {
             case Kind::Block:
-                return m_isExnRefWrapper ? "ExnRefWrapper" : "Block";
+                if (m_isExnRefWrapper)
+                {
+                    return "ExnRefWrapper";
+                }
+                switch (m_ifForm)
+                {
+                    case IfForm::If:
+                        return "If";
+                    case IfForm::IfElse:
+                        return "IfElse";
+                    case IfForm::IfInner:
+                        return "IfInner";
+                    default:
+                        return "Block";
+                }
             case Kind::Loop:
                 return "Loop";
             case Kind::Try:
