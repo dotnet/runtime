@@ -25,6 +25,9 @@ public class ReflectionTest
         if (TestInjectedEnumMethods() == Fail)
             return Fail;
 
+        if (!MultiModuleLibrary.TestStaticDefaultInterfaceContext<object, string>())
+            return Fail;
+
         return Pass;
     }
     

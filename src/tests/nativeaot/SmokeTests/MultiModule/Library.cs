@@ -63,4 +63,36 @@ public class MultiModuleLibrary
     {
         One, Two
     }
+
+    private interface IOperation { static abstract Type Owner(); }
+    private interface IUnused { }
+    private interface IDefault<T> : IOperation
+    {
+        static Type IOperation.Owner() => typeof(T);
+    }
+    private interface ITarget<A, B> : IUnused, IDefault<B> { }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type Call<T>() where T : class, IOperation => T.Owner();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type Callback<T>() where T : class, IOperation => ((Func<Type>)T.Owner)();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool Check<A, B>() where A : class where B : class =>
+        Call<ITarget<A, B>>() == typeof(B) && Callback<ITarget<A, B>>() == typeof(B);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Type Hide(Type type) => type;
+
+    // Instantiate the test from the consuming module so it exercises interface-map trimming there.
+    public static bool TestStaticDefaultInterfaceContext<A, B>() where A : class where B : class
+    {
+        if (!Check<A, B>() || !Check<B, A>())
+            return false;
+
+        // The sealed vtable encodes the provider's interface-map index. Keep the
+        // preceding interfaces even when their methods are never called.
+        return Hide(typeof(ITarget<A, B>)).GetInterfaces().Length == 3;
+    }
 }

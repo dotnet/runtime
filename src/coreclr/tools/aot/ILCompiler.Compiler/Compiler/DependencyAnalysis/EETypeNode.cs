@@ -103,29 +103,28 @@ namespace ILCompiler.DependencyAnalysis
         {
             var result = VirtualMethodAnalysisFlags.None;
 
-            // Interface EETypes not relevant to virtual method analysis at this time.
-            if (type.IsInterface)
-                return result;
-
             DefType defType = type.GetClosestDefType();
 
-            foreach (MethodDesc method in defType.GetAllVirtualMethods())
+            if (!type.IsInterface)
             {
-                // First, check if this type has any GVM that overrides a GVM on a parent type. If that's the case, this makes
-                // the current type interesting for GVM analysis (i.e. instantiate its overriding GVMs for existing GVMDependenciesNodes
-                // of the instantiated GVM on the parent types).
-                if (method.HasInstantiation)
+                foreach (MethodDesc method in defType.GetAllVirtualMethods())
                 {
-                    result |= VirtualMethodAnalysisFlags.NeedsGvmEntries;
+                    // First, check if this type has any GVM that overrides a GVM on a parent type. If that's the case, this makes
+                    // the current type interesting for GVM analysis (i.e. instantiate its overriding GVMs for existing GVMDependenciesNodes
+                    // of the instantiated GVM on the parent types).
+                    if (method.HasInstantiation)
+                    {
+                        result |= VirtualMethodAnalysisFlags.NeedsGvmEntries;
 
-                    MethodDesc slotDecl = MetadataVirtualMethodAlgorithm.FindSlotDefiningMethodForVirtualMethod(method);
-                    if (slotDecl != method)
-                        result |= VirtualMethodAnalysisFlags.InterestingForDynamicDependencies;
+                        MethodDesc slotDecl = MetadataVirtualMethodAlgorithm.FindSlotDefiningMethodForVirtualMethod(method);
+                        if (slotDecl != method)
+                            result |= VirtualMethodAnalysisFlags.InterestingForDynamicDependencies;
+                    }
+
+                    // Early out if we set all the flags we could have set
+                    if ((result & VirtualMethodAnalysisFlags.AllFlags) == VirtualMethodAnalysisFlags.AllFlags)
+                        return result;
                 }
-
-                // Early out if we set all the flags we could have set
-                if ((result & VirtualMethodAnalysisFlags.AllFlags) == VirtualMethodAnalysisFlags.AllFlags)
-                    return result;
             }
 
             // A GVM can also override a GVM on a parent type through a MethodImpl while being newslot itself
@@ -162,7 +161,7 @@ namespace ILCompiler.DependencyAnalysis
             {
                 foreach (MethodDesc method in interfaceImpl.EnumAllVirtualSlots())
                 {
-                    if (!method.HasInstantiation)
+                    if (!method.HasInstantiation || (type.IsInterface && !method.Signature.IsStatic))
                         continue;
 
                     // We found a GVM on one of the implemented interfaces. Find if the type implements this method.
@@ -191,7 +190,7 @@ namespace ILCompiler.DependencyAnalysis
                     {
                         // The method could be implemented by a default interface method
                         var resolution = defType.ResolveInterfaceMethodToDefaultImplementationOnType(method, out _);
-                        if (resolution == DefaultInterfaceMethodResolution.DefaultImplementation)
+                        if (resolution != DefaultInterfaceMethodResolution.None)
                         {
                             result |= VirtualMethodAnalysisFlags.InterestingForDynamicDependencies
                                 | VirtualMethodAnalysisFlags.NeedsGvmEntries;
@@ -549,12 +548,13 @@ namespace ILCompiler.DependencyAnalysis
                                 implMethod = implMethod.InstantiateSignature(defType.Instantiation, Instantiation.Empty);
 
                                 MethodDesc defaultIntfMethod = implMethod.GetCanonMethodTarget(CanonicalFormKind.Specific);
-                                if (!isStaticInterfaceMethod && defaultIntfMethod.IsCanonicalMethod(CanonicalFormKind.Any))
+                                if (defaultIntfMethod.IsCanonicalMethod(CanonicalFormKind.Any))
                                 {
-                                    // Canonical instance default methods need to go through a thunk that adds the right generic context
-                                    defaultIntfMethod = factory.TypeSystemContext.GetDefaultInterfaceMethodImplementationThunk(defaultIntfMethod, defType.ConvertToCanonForm(CanonicalFormKind.Specific), providingInterfaceDefinitionType, out int providingInterfaceIndex);
+                                    // Instance default methods use a thunk to supply the generic context.
+                                    defaultIntfMethod = factory.TypeSystemContext.GetDefaultInterfaceMethodImplementationTarget(defaultIntfMethod, defType.ConvertToCanonForm(CanonicalFormKind.Specific), providingInterfaceDefinitionType, out int providingInterfaceIndex);
 
-                                    // The above thunk will index into interface list to find the right context. Make sure to keep all interfaces prior to this one
+                                    // Both the thunk and static dispatch index into the interface list.
+                                    // Keep the provider and preceding interfaces so the index remains valid.
                                     for (int i = 0; i <= providingInterfaceIndex; i++)
                                     {
                                         sink.Add(new CombinedDependencyListEntry(
