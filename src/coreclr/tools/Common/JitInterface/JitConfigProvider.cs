@@ -32,14 +32,14 @@ namespace Internal.JitInterface
         [FixedAddressValueType]
         private static readonly JitConfigProviderInstance s_JitConfigProvider;
 
-        unsafe static JitConfigProvider()
+        static unsafe JitConfigProvider()
         {
             s_JitConfigProviderVtbl.GetIntConfigValue = &getIntConfigValue;
             s_JitConfigProviderVtbl.GetStringConfigValue = &getStringConfigValue;
             s_JitConfigProvider.Vtbl = (JitConfigProviderVtbl*)Unsafe.AsPointer(ref s_JitConfigProviderVtbl);
         }
 
-        public unsafe static IntPtr UnmanagedInstance => (IntPtr)Unsafe.AsPointer(ref Unsafe.AsRef(in s_JitConfigProvider));
+        public static unsafe IntPtr UnmanagedInstance => (IntPtr)Unsafe.AsPointer(ref Unsafe.AsRef(in s_JitConfigProvider));
 
         private CorJitFlag[] _jitFlags;
         private Dictionary<string, string> _config = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

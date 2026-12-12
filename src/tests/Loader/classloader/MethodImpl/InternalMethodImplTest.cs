@@ -7,7 +7,7 @@ using Xunit;
 
 public class InternalMethodImplTest
 {
-    [Fact, SkipOnMono("the error message is specific to coreclr")]
+    [Fact]
     public static int TypeLoadExceptionMessageContainsMethodNameWhenInternalCallOnlyMethodIsCalled()
     {
         if (TestLibrary.Utilities.IsNativeAot)

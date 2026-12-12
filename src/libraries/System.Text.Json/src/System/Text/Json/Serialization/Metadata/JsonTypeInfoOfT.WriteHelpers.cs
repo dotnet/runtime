@@ -156,6 +156,7 @@ namespace System.Text.Json.Serialization.Metadata
             else
             {
                 bool isFinalBlock;
+                bool disposePendingDisposablesOnException = true;
                 FlushResult result = default;
                 WriteStack state = default;
                 state.Initialize(this,
@@ -205,7 +206,7 @@ namespace System.Text.Json.Serialization.Metadata
                                     }
 
                                     // Pipe is completed, no one is reading so no point in continuing serialization
-                                    return result;
+                                    break;
                                 }
                             }
                         }
@@ -230,6 +231,18 @@ namespace System.Text.Json.Serialization.Metadata
 
                     } while (!isFinalBlock);
 
+                    if (result.IsCompleted)
+                    {
+                        if (state.PendingTask is not null)
+                        {
+                            await state.PendingTask.ConfigureAwait(false);
+                        }
+
+                        disposePendingDisposablesOnException = false;
+                        await state.DisposePendingDisposablesAsync().ConfigureAwait(false);
+                        return result;
+                    }
+
                     if (CanUseSerializeHandler)
                     {
                         // On successful serialization, record the serialization size
@@ -250,8 +263,11 @@ namespace System.Text.Json.Serialization.Metadata
                         writer.Dispose();
                     }
 
-                    // On exception, walk the WriteStack for any orphaned disposables and try to dispose them.
-                    await state.DisposePendingDisposablesOnExceptionAsync().ConfigureAwait(false);
+                    if (disposePendingDisposablesOnException)
+                    {
+                        // On exception, walk the WriteStack for any orphaned disposables and try to dispose them.
+                        await state.DisposePendingDisposablesAsync().ConfigureAwait(false);
+                    }
                     throw;
                 }
                 finally

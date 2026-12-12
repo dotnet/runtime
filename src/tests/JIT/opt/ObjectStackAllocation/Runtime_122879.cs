@@ -32,7 +32,6 @@ public class Runtime_122879
         return output;
     }
 
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [Fact]
     public static void Test()
     {

@@ -19,14 +19,14 @@ extern "C"
     FCDECL0(int, Marshal_GetLastPInvokeError);
     FCDECL1(void, Marshal_SetLastPInvokeError, int error);
 
-    FCDECL2(LPVOID, GCHandle__InternalAlloc, Object *obj, int type);
-    FCDECL1(FC_BOOL_RET, GCHandle__InternalFree, OBJECTHANDLE handle);
-    FCDECL1(LPVOID, GCHandle_InternalGetWithDebugValidation, OBJECTHANDLE handle);
+    FCDECL2(LPVOID, GCHandle_TryAlloc, Object *obj, int type);
+    FCDECL1(FC_BOOL_RET, GCHandle_TryFree, OBJECTHANDLE handle);
+    FCDECL1(LPVOID, GCHandle_GetTargetWithDebugValidation, OBJECTHANDLE handle);
 #ifdef FEATURE_JAVAMARSHAL
-    FCDECL2(FC_BOOL_RET, GCHandle_InternalTryGetBridgeWait, OBJECTHANDLE handle, Object** pObjResult);
+    FCDECL2(FC_BOOL_RET, GCHandle_TryGetTargetWithBridgeWait, OBJECTHANDLE handle, Object** pObjResult);
 #endif
-    FCDECL2(VOID, GCHandle_InternalSet, OBJECTHANDLE handle, Object *obj);
-    FCDECL3(Object*, GCHandle_InternalCompareExchange, OBJECTHANDLE handle, Object *obj, Object* oldObj);
+    FCDECL2(VOID, GCHandle_SetTarget, OBJECTHANDLE handle, Object *obj);
+    FCDECL3(Object*, GCHandle_CompareExchangeTarget, OBJECTHANDLE handle, Object *obj, Object* oldObj);
 
 #ifdef FEATURE_COMINTEROP
     //====================================================================
@@ -44,8 +44,8 @@ extern "C" BOOL QCALLTYPE MarshalNative_IsBuiltInComSupported(QCallExceptionStat
 extern "C" BOOL QCALLTYPE MarshalNative_HasLayout(QCall::TypeHandle t, BOOL* pIsBlittable, DWORD* pNativeSize, QCallExceptionStatus* qcallError);
 extern "C" INT32 QCALLTYPE MarshalNative_SizeOfHelper(QCall::TypeHandle t, BOOL throwIfNotMarshalable, QCallExceptionStatus* qcallError);
 
-extern "C" void QCALLTYPE MarshalNative_GetDelegateForFunctionPointerInternal(PVOID FPtr, QCall::TypeHandle t, QCall::ObjectHandleOnStack retDelegate, QCallExceptionStatus* qcallError);
-extern "C" PVOID QCALLTYPE MarshalNative_GetFunctionPointerForDelegateInternal(QCall::ObjectHandleOnStack delegate, QCallExceptionStatus* qcallError);
+extern "C" void QCALLTYPE MarshalNative_GetDelegateForFunctionPointer(PVOID FPtr, QCall::TypeHandle t, QCall::ObjectHandleOnStack retDelegate, QCallExceptionStatus* qcallError);
+extern "C" PVOID QCALLTYPE MarshalNative_GetFunctionPointerForDelegate(QCall::ObjectHandleOnStack delegate, QCallExceptionStatus* qcallError);
 
 //====================================================================
 // These methods convert between an HR and and a managed exception.
@@ -55,10 +55,10 @@ extern "C" void QCALLTYPE MarshalNative_GetExceptionForHR(INT32 errorCode, LPVOI
 extern "C" int32_t QCALLTYPE MarshalNative_GetHRForException(QCall::ObjectHandleOnStack obj, QCallExceptionStatus* qcallError);
 #endif // FEATURE_COMINTEROP
 
-extern "C" OBJECTHANDLE QCALLTYPE GCHandle_InternalAllocWithGCTransition(QCall::ObjectHandleOnStack obj, int type, QCallExceptionStatus* qcallError);
-extern "C" void QCALLTYPE GCHandle_InternalFreeWithGCTransition(OBJECTHANDLE handle, QCallExceptionStatus* qcallError);
+extern "C" OBJECTHANDLE QCALLTYPE GCHandle_AllocWithGCTransition(QCall::ObjectHandleOnStack obj, int type, QCallExceptionStatus* qcallError);
+extern "C" void QCALLTYPE GCHandle_FreeWithGCTransition(OBJECTHANDLE handle, QCallExceptionStatus* qcallError);
 #ifdef FEATURE_JAVAMARSHAL
-extern "C" void QCALLTYPE GCHandle_InternalGetBridgeWait(OBJECTHANDLE handle, QCall::ObjectHandleOnStack result, QCallExceptionStatus* qcallError);
+extern "C" void QCALLTYPE GCHandle_GetTargetWithBridgeWait(OBJECTHANDLE handle, QCall::ObjectHandleOnStack result, QCallExceptionStatus* qcallError);
 #endif
 
 using IsInCooperativeGCMode_fn = BOOL(STDMETHODCALLTYPE*)(void);
@@ -129,7 +129,7 @@ extern "C" void QCALLTYPE MarshalNative_FinalReleaseComObject(QCall::ObjectHandl
 // This method takes the given COM object and wraps it in an object
 // of the specified type. The type must be derived from __ComObject.
 //====================================================================
-extern "C" void QCALLTYPE MarshalNative_InternalCreateWrapperOfType(QCall::ObjectHandleOnStack o, QCall::TypeHandle t, QCall::ObjectHandleOnStack retObject, QCallExceptionStatus* qcallError);
+extern "C" void QCALLTYPE MarshalNative_CreateWrapperOfType(QCall::ObjectHandleOnStack o, QCall::TypeHandle t, QCall::ObjectHandleOnStack retObject, QCallExceptionStatus* qcallError);
 
 //====================================================================
 // check if the type is visible from COM.

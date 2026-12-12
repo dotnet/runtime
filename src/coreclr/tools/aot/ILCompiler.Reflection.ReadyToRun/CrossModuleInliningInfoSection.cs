@@ -356,6 +356,6 @@ namespace ILCompiler.Reflection.ReadyToRun
             }
         }
 
-        static int RidToMethodDef(int rid) => MetadataTokens.GetToken(MetadataTokens.MethodDefinitionHandle(rid));
+        private static int RidToMethodDef(int rid) => MetadataTokens.GetToken(MetadataTokens.MethodDefinitionHandle(rid));
     }
 }

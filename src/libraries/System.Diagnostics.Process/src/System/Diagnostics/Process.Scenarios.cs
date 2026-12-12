@@ -95,7 +95,9 @@ namespace System.Diagnostics
         /// <returns>The exit status of the process.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="startInfo"/> is <see langword="null"/>.</exception>
         /// <exception cref="InvalidOperationException">
-        /// <see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.
+        /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
         /// </exception>
         [UnsupportedOSPlatform("ios")]
         [UnsupportedOSPlatform("tvos")]
@@ -105,6 +107,7 @@ namespace System.Diagnostics
             ArgumentNullException.ThrowIfNull(startInfo);
 
             ThrowIfUseShellExecute(startInfo, nameof(Run));
+            ThrowIfStartSuspended(startInfo, nameof(Run));
 
             using SafeProcessHandle processHandle = SafeProcessHandle.Start(startInfo);
 
@@ -160,7 +163,9 @@ namespace System.Diagnostics
         /// <returns>A task that represents the asynchronous operation. The value of the task contains the exit status of the process.</returns>
         /// <exception cref="ArgumentNullException"><paramref name="startInfo"/> is <see langword="null"/>.</exception>
         /// <exception cref="InvalidOperationException">
-        /// <see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.
+        /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
         /// </exception>
         [UnsupportedOSPlatform("ios")]
         [UnsupportedOSPlatform("tvos")]
@@ -170,6 +175,7 @@ namespace System.Diagnostics
             ArgumentNullException.ThrowIfNull(startInfo);
 
             ThrowIfUseShellExecute(startInfo, nameof(RunAsync));
+            ThrowIfStartSuspended(startInfo, nameof(RunAsync));
 
             using SafeProcessHandle processHandle = SafeProcessHandle.Start(startInfo);
 
@@ -226,6 +232,8 @@ namespace System.Diagnostics
         /// <exception cref="InvalidOperationException">
         /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
         /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
         /// <para><see cref="ProcessStartInfo.RedirectStandardOutput"/> or <see cref="ProcessStartInfo.RedirectStandardError"/> is not set to <see langword="true"/>.</para>
         /// </exception>
         [UnsupportedOSPlatform("ios")]
@@ -236,6 +244,7 @@ namespace System.Diagnostics
             ArgumentNullException.ThrowIfNull(startInfo);
 
             ThrowIfUseShellExecute(startInfo, nameof(RunAndCaptureText));
+            ThrowIfStartSuspended(startInfo, nameof(RunAndCaptureText));
             ThrowIfNotRedirected(startInfo, nameof(RunAndCaptureText));
 
             long startTimestamp = Stopwatch.GetTimestamp();
@@ -254,7 +263,7 @@ namespace System.Diagnostics
             }
 
             ProcessExitStatus exitStatus;
-            if (timeout.HasValue)
+            if (timeout.HasValue && timeout.Value != Timeout.InfiniteTimeSpan)
             {
                 TimeSpan elapsed = Stopwatch.GetElapsedTime(startTimestamp);
                 TimeSpan remaining = timeout.Value - elapsed;
@@ -306,6 +315,8 @@ namespace System.Diagnostics
         /// <exception cref="InvalidOperationException">
         /// <para><see cref="ProcessStartInfo.UseShellExecute"/> is set to <see langword="true"/>.</para>
         /// <para>-or-</para>
+        /// <para><see cref="ProcessStartInfo.StartSuspended"/> is set to <see langword="true"/>.</para>
+        /// <para>-or-</para>
         /// <para><see cref="ProcessStartInfo.RedirectStandardOutput"/> or <see cref="ProcessStartInfo.RedirectStandardError"/> is not set to <see langword="true"/>.</para>
         /// </exception>
         [UnsupportedOSPlatform("ios")]
@@ -316,6 +327,7 @@ namespace System.Diagnostics
             ArgumentNullException.ThrowIfNull(startInfo);
 
             ThrowIfUseShellExecute(startInfo, nameof(RunAndCaptureTextAsync));
+            ThrowIfStartSuspended(startInfo, nameof(RunAndCaptureTextAsync));
             ThrowIfNotRedirected(startInfo, nameof(RunAndCaptureTextAsync));
 
             using Process process = Start(startInfo)!;
@@ -379,6 +391,16 @@ namespace System.Diagnostics
             if (startInfo.UseShellExecute)
             {
                 throw new InvalidOperationException(SR.Format(SR.UseShellExecuteNotSupportedForScenario, methodName));
+            }
+        }
+
+        private static void ThrowIfStartSuspended(ProcessStartInfo startInfo, string methodName)
+        {
+#pragma warning disable CA1416 // StartSuspended getter works on all platforms
+            if (startInfo.StartSuspended)
+#pragma warning restore CA1416
+            {
+                throw new InvalidOperationException(SR.Format(SR.StartSuspendedNotSupportedForScenario, methodName));
             }
         }
 

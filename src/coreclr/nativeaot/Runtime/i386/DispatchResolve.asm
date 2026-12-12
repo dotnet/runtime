@@ -9,8 +9,6 @@
 include AsmMacros.inc
 
 EXTERN RhpCidResolve : PROC
-EXTERN RhpCidResolve_Worker : PROC
-EXTERN _RhpUniversalTransitionTailCall@0 : PROC
 
 EXTERN _g_pDispatchCache : DWORD
 
@@ -130,14 +128,12 @@ ALTERNATE_ENTRY _RhpInterfaceDispatch
         pop     esi
         pop     ebx
 
-        ;; Setup call to Universal Transition thunk
+        ;; Setup call to RhpInterfaceDispatchSlow
         push    ebp
         mov     ebp, esp
-        push    eax
-        lea     eax, [RhpCidResolve]
-        push    eax
+        push    eax                     ;; interface dispatch cell
 
-        jmp     _RhpUniversalTransitionTailCall@0
+        jmp     _RhpInterfaceDispatchSlow@0
 
 FASTCALL_ENDFUNC
 
@@ -249,8 +245,35 @@ ALTERNATE_ENTRY _RhpDispatchResolve
         pop     edi
         pop     esi
         pop     ebx
-        jmp     RhpCidResolve_Worker
+        jmp     RhpCidResolve
 
 RhpDispatchResolve ENDP
+
+;; [esp]: interface dispatch cell, [esp+4]: caller's ebp, followed by the return address. Arguments are passed in
+;; ecx, edx and stack space as normal. This must be jumped to, the fake entrypoint makes the stack walker see a
+;; normal framed function.
+;;
+;; NOTE: StackFrameIterator::UnwindInterfaceDispatchSlowThunk hard-codes the frame layout
+FASTCALL_FUNC RhpInterfaceDispatchSlow_FAKE_ENTRY, 0
+        push        ebp
+        mov         ebp, esp
+        push eax
+ALTERNATE_ENTRY _RhpInterfaceDispatchSlow@0
+        push ecx
+        push edx
+
+        ;; ecx still contains 'this'
+        mov  edx, [ebp-4]    ; Get the interface dispatch cell
+        call RhpCidResolve
+
+ALTERNATE_ENTRY _ReturnFromInterfaceDispatchSlow
+
+        pop edx
+        pop ecx
+        add esp, 4
+        pop ebp
+        jmp eax
+
+FASTCALL_ENDFUNC
 
 end
