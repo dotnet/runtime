@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.DotnetRuntime.Extensions;
 using Microsoft.CodeAnalysis.Text;
@@ -52,11 +53,11 @@ namespace Microsoft.Extensions.Logging.Generators
                         INamedTypeSymbol? stringSymbol = compilation.GetSpecialType(SpecialType.System_String);
 
                         // Check if String.Create exists
-                        bool hasStringCreate = stringSymbol?.GetMembers("Create").OfType<IMethodSymbol>()
+                        bool hasStringCreate = (stringSymbol?.GetMembers("Create").OfType<IMethodSymbol>()
                             .Any(m => m.IsStatic &&
                                       m.Parameters.Length == 2 &&
                                       m.Parameters[0].Type.Name == "IFormatProvider" &&
-                                      m.Parameters[1].RefKind == RefKind.Ref) ?? false;
+                                      m.Parameters[1].RefKind == RefKind.Ref) ?? false) && ((CSharpCompilation)compilation).LanguageVersion > LanguageVersion.CSharp9;
 
                         if (loggerMessageAttribute == null || loggerSymbol == null || logLevelSymbol == null)
                         {
