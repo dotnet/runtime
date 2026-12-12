@@ -12,6 +12,107 @@ namespace System.IO.Compression.Tests
 {
     public partial class zip_UpdateTests : ZipFileTestBase
     {
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static void DeleteDuplicateEntry_LookupReturnsFirstRemainingEntry(bool deleteFirst)
+        {
+            using MemoryStream stream = new();
+            using ZipArchive archive = new(stream, ZipArchiveMode.Update);
+            ZipArchiveEntry first = archive.CreateEntry("entry");
+            ZipArchiveEntry second = archive.CreateEntry("entry");
+            ZipArchiveEntry third = archive.CreateEntry("entry");
+            ZipArchiveEntry different = archive.CreateEntry("Entry");
+
+            Assert.Same(first, archive.GetEntry("entry"));
+            (deleteFirst ? first : second).Delete();
+            ZipArchiveEntry remaining = deleteFirst ? second : first;
+            Assert.Same(remaining, archive.GetEntry("entry"));
+            remaining.Delete();
+            Assert.Same(third, archive.GetEntry("entry"));
+            third.Delete();
+            Assert.Null(archive.GetEntry("entry"));
+            Assert.Same(different, archive.GetEntry("Entry"));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static void DeleteDuplicateEntry_LoadedArchive_PreservesLookupAndPayloads(bool reverseCentralDirectory)
+        {
+            using MemoryStream stream = new();
+            using (ZipArchive archive = new(stream, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                foreach (string value in new[] { "first", "second", "third" })
+                {
+                    using StreamWriter writer = new(archive.CreateEntry("entry").Open());
+                    writer.Write(value);
+                }
+            }
+
+            if (reverseCentralDirectory)
+            {
+                byte[] bytes = stream.ToArray();
+                int directoryOffset = (int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(bytes.Length - 6));
+                List<byte[]> records = new();
+                int position = directoryOffset;
+                for (int i = 0; i < 3; i++)
+                {
+                    Assert.Equal(0x02014b50u, BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(position)));
+                    int length = 46 + BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(position + 28)) +
+                        BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(position + 30)) +
+                        BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(position + 32));
+                    records.Add(bytes.AsSpan(position, length).ToArray());
+                    position += length;
+                }
+
+                stream.Position = directoryOffset;
+                records.Reverse();
+                foreach (byte[] record in records)
+                {
+                    stream.Write(record);
+                }
+            }
+
+            stream.Position = 0;
+            string[] remainingPayloads;
+            using (ZipArchive archive = new(stream, ZipArchiveMode.Update, leaveOpen: true))
+            {
+                ZipArchiveEntry indexed = archive.GetEntry("entry");
+                using (StreamReader reader = new(indexed.Open()))
+                {
+                    Assert.Equal(reverseCentralDirectory ? "third" : "first", reader.ReadToEnd());
+                }
+
+                indexed.Delete();
+                ZipArchiveEntry survivor = archive.Entries.First();
+                Assert.Same(survivor, archive.GetEntry("entry"));
+                using (StreamWriter writer = new(archive.CreateEntry("entry").Open()))
+                {
+                    writer.Write("added");
+                }
+
+                Assert.Same(survivor, archive.GetEntry("entry"));
+                remainingPayloads = archive.Entries.Select(entry =>
+                {
+                    using StreamReader reader = new(entry.Open());
+                    return reader.ReadToEnd();
+                }).ToArray();
+                Assert.Equal(reverseCentralDirectory ? new[] { "first", "second", "added" } : new[] { "second", "third", "added" }, remainingPayloads);
+            }
+
+            stream.Position = 0;
+            using (ZipArchive archive = new(stream, ZipArchiveMode.Read))
+            {
+                Assert.Equal(remainingPayloads, archive.Entries.Select(entry =>
+                {
+                    using StreamReader reader = new(entry.Open());
+                    return reader.ReadToEnd();
+                }));
+                Assert.Same(archive.Entries.First(), archive.GetEntry("entry"));
+            }
+        }
+
         public static IEnumerable<object[]> Get_UpdateReadNormal_Data()
         {
             foreach (bool async in _bools)
