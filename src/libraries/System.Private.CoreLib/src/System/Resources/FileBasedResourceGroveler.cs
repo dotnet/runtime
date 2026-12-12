@@ -52,13 +52,19 @@ namespace System.Resources
             return rs;
         }
 
+        // Looking up resource files in the current working directory is disabled by default,
+        // as the current directory may not be trusted.
+        private static bool AllowCurrentDirectoryLookup { get; } = AppContextConfigHelper.GetBooleanConfig(
+            "System.Resources.ResourceManager.AllowCurrentDirectoryLookup",
+            "DOTNET_SYSTEM_RESOURCES_ALLOWCURRENTDIRECTORYLOOKUP");
+
         // Given a CultureInfo, it generates the path &; file name for
         // the .resources file for that CultureInfo.  This method will grovel
         // the disk looking for the correct file name & path.  Uses CultureInfo's
         // Name property.  If the module directory was set in the ResourceManager
         // constructor, we'll look there first.  If it couldn't be found in the module
         // diretory or the module dir wasn't provided, look in the current
-        // directory.
+        // directory, but only when explicitly allowed via AllowCurrentDirectoryLookup.
         private string? FindResourceFile(CultureInfo culture, string fileName)
         {
             Debug.Assert(culture != null, "culture shouldn't be null; check caller");
@@ -76,7 +82,7 @@ namespace System.Resources
             }
 
             // look in .
-            if (File.Exists(fileName))
+            if (AllowCurrentDirectoryLookup && File.Exists(fileName))
                 return fileName;
 
             return null;  // give up.
