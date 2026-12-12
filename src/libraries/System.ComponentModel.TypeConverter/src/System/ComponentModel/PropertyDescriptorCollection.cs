@@ -205,6 +205,11 @@ namespace System.ComponentModel
                 //
                 for (int i = 0; i < Count; i++)
                 {
+                    if (_properties[i] is null)
+                    {
+                        continue;
+                    }
+
                     if (ignoreCase)
                     {
                         if (string.Equals(_properties[i].Name, name, StringComparison.OrdinalIgnoreCase))
@@ -245,6 +250,7 @@ namespace System.ComponentModel
             }
             _properties[index] = value;
             Count++;
+            _cachedFoundProperties = null;
         }
 
         public void Remove(PropertyDescriptor? value)
@@ -275,6 +281,7 @@ namespace System.ComponentModel
             }
             _properties[Count - 1] = null!;
             Count--;
+            _cachedFoundProperties = null;
         }
 
         /// <summary>
@@ -495,10 +502,7 @@ namespace System.ComponentModel
                 {
                     EnsurePropsOwned();
                     _properties[index] = (PropertyDescriptor)value!;
-                    if (_cachedFoundProperties != null && key is string)
-                    {
-                        _cachedFoundProperties[key] = value;
-                    }
+                    _cachedFoundProperties = null;
                 }
             }
         }
@@ -583,6 +587,7 @@ namespace System.ComponentModel
 
                 EnsurePropsOwned();
                 _properties[index] = (PropertyDescriptor)value!;
+                _cachedFoundProperties = null;
             }
         }
 
