@@ -284,7 +284,7 @@ BOOL gc_heap::find_loh_space_for_no_gc()
         // If no full GC is allowed, we try to get a new seg right away.
         saved_loh_segment_no_gc = get_segment_for_uoh (loh_generation, get_uoh_seg_size (loh_allocation_no_gc)
 #ifdef USE_REGIONS
-                                                      , true
+                                                      , false
 #endif //USE_REGIONS
 #ifdef MULTIPLE_HEAPS
                                                       , this
@@ -365,7 +365,7 @@ BOOL gc_heap::should_proceed_for_no_gc()
         {
             hp = pGenGCHeap;
 #endif //MULTIPLE_HEAPS
-            if (!hp->extend_soh_for_no_gc())
+            if (!hp->extend_soh_for_no_gc(false))
             {
                 soh_full_gc_requested = TRUE;
 #ifdef MULTIPLE_HEAPS
@@ -533,7 +533,7 @@ void gc_heap::schedule_no_gc_callback (bool abandoned)
 }
 
 #ifdef USE_REGIONS
-bool gc_heap::extend_soh_for_no_gc()
+bool gc_heap::extend_soh_for_no_gc(bool is_runtime_suspended)
 {
     size_t required = soh_allocation_no_gc;
     heap_segment* region = ephemeral_heap_segment;
@@ -557,7 +557,7 @@ bool gc_heap::extend_soh_for_no_gc()
             region = heap_segment_next (region);
             if (region == nullptr)
             {
-                region = get_new_region (0, true);
+                region = get_new_region (0, is_runtime_suspended);
                 if (region == nullptr)
                 {
                     break;
@@ -689,7 +689,7 @@ void gc_heap::allocate_for_no_gc_after_gc()
         if (current_no_gc_region_info.soh_allocation_size != 0)
         {
 #ifdef USE_REGIONS
-            no_gc_oom_p = !extend_soh_for_no_gc();
+            no_gc_oom_p = !extend_soh_for_no_gc(true);
 #else
             if (((size_t)(heap_segment_reserved (ephemeral_heap_segment) - heap_segment_allocated (ephemeral_heap_segment)) < soh_allocation_no_gc) ||
                 (!grow_heap_segment (ephemeral_heap_segment, (heap_segment_allocated (ephemeral_heap_segment) + soh_allocation_no_gc))))
