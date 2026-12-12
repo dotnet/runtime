@@ -91,8 +91,11 @@ namespace ILCompiler.ObjectWriter
                 {
                     SectionType.ReadOnly =>
                         SectionCharacteristics.MemRead | SectionCharacteristics.ContainsInitializedData,
+                    // Even an empty .pdata section can introduce padding between RUNTIME_FUNCTION
+                    // entries from other sections if the linker uses its default alignment.
                     SectionType.UnwindData =>
-                        SectionCharacteristics.MemRead | SectionCharacteristics.ContainsInitializedData,
+                        SectionCharacteristics.MemRead | SectionCharacteristics.ContainsInitializedData |
+                        SectionCharacteristics.Align4Bytes,
                     SectionType.Writeable =>
                         SectionCharacteristics.MemRead | SectionCharacteristics.MemWrite |
                         SectionCharacteristics.ContainsInitializedData,
