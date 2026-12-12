@@ -38,7 +38,7 @@ sealed class Box : IBox
 
 class Program
 {
-    // The order file moves the method. Its EH table still uses the original catch offset.
+    // The order file moves the method. Both funclets must keep their offsets from it.
     [MethodImpl(MethodImplOptions.NoInlining)]
     static void CheckHandler(int divisor)
     {
@@ -50,6 +50,10 @@ class Program
         {
             // Unwinding through the funclet also needs the link to its parent's exception data.
             throw new InvalidOperationException("FrozenMarker");
+        }
+        finally
+        {
+            First.Number++;
         }
     }
 
@@ -72,6 +76,8 @@ class Program
         if (Lazy.Value != Environment.CurrentManagedThreadId)
             return 2;
 
+        // First's descriptor aliases the start of the thread-static table. Order Second
+        // before First and check that both descriptors retain their original indices.
         First.Number = 42;
         Second.Current = new Box { Value = args };
         GC.Collect();
@@ -85,8 +91,11 @@ class Program
         }
         catch (InvalidOperationException e)
         {
+            if (First.Number != 43)
+                return 5;
+
             // Read the frozen string through the exception.
-            return e.Message.Length == 12 && e.Message[0] == 'F' ? 100 : 5;
+            return e.Message.Length == 12 && e.Message[0] == 'F' ? 100 : 6;
         }
     }
 }

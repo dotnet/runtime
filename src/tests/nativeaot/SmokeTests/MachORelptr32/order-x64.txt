@@ -1,5 +1,6 @@
 _MachORelptr32X64_Program__CheckHandler
 ___THREADSTATICSMachORelptr32X64_Second
+___THREADSTATICSMachORelptr32X64_First
 ___NONGCSTATICSMachORelptr32X64_Lazy
 ___Str_FrozenMarker
 __ZTV20MachORelptr32X64_Box

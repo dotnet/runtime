@@ -1111,7 +1111,8 @@ namespace ILCompiler.ObjectWriter
 
             public void RecordAnchor(long offset, Utf8String name)
             {
-                // Definitions normally arrive in layout order. For aliases use the last UTF-8 name.
+                // Definitions normally arrive in layout order. Aliases share the same interior
+                // label flag by offset, so the name comparison just makes the choice deterministic.
                 if (RelocAnchors.Count == 0 || RelocAnchors[^1].Offset < offset)
                 {
                     RelocAnchors.Add(new RelocAnchor(offset, name));
