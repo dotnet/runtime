@@ -20,11 +20,11 @@ using Microsoft.DotNet.XHarness.TestRunners.Xunit;
 public partial class SimpleTestRunner : iOSApplicationEntryPoint, IDevice
 {
     // to be wired once https://github.com/dotnet/xharness/pull/46 is merged
-    [LibraryImport("__Internal", EntryPoint = "mono_ios_append_output", StringMarshalling = StringMarshalling.Utf8)]
-    private static safe partial void mono_ios_append_output (string value);
+    [LibraryImport("__Internal", EntryPoint = "append_output", StringMarshalling = StringMarshalling.Utf8)]
+    private static safe partial void append_output (string value);
 
-    [LibraryImport("__Internal", EntryPoint = "mono_ios_set_summary", StringMarshalling = StringMarshalling.Utf8)]
-    private static safe partial void mono_ios_set_summary (string value);
+    [LibraryImport("__Internal", EntryPoint = "set_summary", StringMarshalling = StringMarshalling.Utf8)]
+    private static safe partial void set_summary (string value);
 
     private static List<string> s_testLibs = new List<string>();
     private static List<Assembly>? s_testAssemblies;
@@ -94,11 +94,11 @@ public partial class SimpleTestRunner : iOSApplicationEntryPoint, IDevice
             ? s_testAssemblies[0].GetName().Name
             : Path.GetFileNameWithoutExtension(s_testLibs[0]);
 
-        mono_ios_set_summary($"Starting tests...");
+        set_summary($"Starting tests...");
         var simpleTestRunner = new SimpleTestRunner(verbose);
         simpleTestRunner.TestStarted += (target, e) =>
         {
-            mono_ios_append_output($"[STARTING] {e}\n");
+            append_output($"[STARTING] {e}\n");
         };
 
         int failed = 0, passed = 0, skipped = 0;
@@ -116,11 +116,11 @@ public partial class SimpleTestRunner : iOSApplicationEntryPoint, IDevice
             {
                 skipped++;
             }
-            mono_ios_set_summary($"{s_MainTestName}\nPassed:{passed}, Failed: {failed}, Skipped:{skipped}");
+            set_summary($"{s_MainTestName}\nPassed:{passed}, Failed: {failed}, Skipped:{skipped}");
         };
 
         await simpleTestRunner.RunAsync();
-        mono_ios_append_output($"\nDone.\n");
+        append_output($"\nDone.\n");
         Console.WriteLine("----- Done -----");
         return 0;
     }

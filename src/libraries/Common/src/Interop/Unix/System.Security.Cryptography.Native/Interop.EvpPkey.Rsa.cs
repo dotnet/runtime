@@ -139,7 +139,7 @@ internal static partial class Interop
         {
             ArgumentNullException.ThrowIfNull(digestAlgorithm.Name, nameof(digestAlgorithm));
 
-            IntPtr digestAlgorithmPtr = Interop.Crypto.HashAlgorithmToEvp(digestAlgorithm.Name);
+            (IntPtr digestAlgorithmPtr, _) = Interop.Crypto.HashAlgorithmToEvp(digestAlgorithm.Name);
 
             int written = CryptoNative_RsaSignHash(
                 pkey,
@@ -180,7 +180,7 @@ internal static partial class Interop
         {
             ArgumentNullException.ThrowIfNull(digestAlgorithm.Name, nameof(digestAlgorithm));
 
-            IntPtr digestAlgorithmPtr = Interop.Crypto.HashAlgorithmToEvp(digestAlgorithm.Name);
+            (IntPtr digestAlgorithmPtr, _) = Interop.Crypto.HashAlgorithmToEvp(digestAlgorithm.Name);
 
             int ret = CryptoNative_RsaVerifyHash(
                 pkey,

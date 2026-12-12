@@ -175,13 +175,13 @@ namespace Mono.Linker.Tests.TestCasesRunner
 
         public static void ComputeDefaultOptions(out TargetOS os, out TargetArchitecture arch)
         {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            if (OperatingSystem.IsWindows())
                 os = TargetOS.Windows;
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            else if (OperatingSystem.IsLinux())
                 os = TargetOS.Linux;
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            else if (OperatingSystem.IsMacOS())
                 os = TargetOS.OSX;
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.FreeBSD))
+            else if (OperatingSystem.IsFreeBSD())
                 os = TargetOS.FreeBSD;
             else
                 throw new NotImplementedException();

@@ -1,0 +1,105 @@
+{
+  "version": "${WorkloadVersion}",
+  "depends-on": {
+    "Microsoft.NET.Workload.Emscripten.Current": "${EmscriptenVersion}"
+  },
+  "workloads": {
+    "wasm-tools": {
+      "description": ".NET WebAssembly build tools for ${NetVersion}.0",
+      "packs": [
+        "Microsoft.NET.Runtime.WebAssembly.Sdk.${NetVersion}",
+        "Microsoft.NET.Sdk.WebAssembly.Pack.${NetVersion}"
+      ],
+      "extends": [ "microsoft-net-sdk-emscripten" ],
+      "platforms": [ "win-x64", "win-arm64", "linux-x64", "linux-arm64", "linux-musl-x64", "linux-musl-arm64", "osx-x64", "osx-arm64" ]
+    },
+    "wasm-experimental": {
+      "description": ".NET WebAssembly experimental tooling for ${NetVersion}.0",
+      "packs": [
+        "Microsoft.NET.Runtime.WebAssembly.Templates.${NetVersion}"
+      ],
+      "extends": [ "wasm-tools" ],
+      "platforms": [ "win-x64", "win-arm64", "linux-x64", "linux-arm64", "linux-musl-x64", "linux-musl-arm64", "osx-x64", "osx-arm64" ]
+    },
+    "wasi-experimental": {
+      "description": ".NET WASI experimental tooling for ${NetVersion}.0",
+      "packs": [
+        "Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk.${NetVersion}",
+        "Microsoft.NETCore.App.Runtime.${NetVersion}.wasi-wasm",
+        "Microsoft.NET.Runtime.WebAssembly.Templates.${NetVersion}"
+      ],
+      "platforms": [ "win-x64", "win-arm64", "linux-x64", "linux-arm64", "linux-musl-x64", "linux-musl-arm64", "osx-x64", "osx-arm64" ]
+    },
+    "microsoft-net-runtime-android": {
+      "abstract": true,
+      "description": "No-op compatibility workload ID retained only for preinstalled Android manifests",
+      "platforms": [ "win-x64", "win-arm64", "linux-x64", "linux-arm64", "osx-x64", "osx-arm64" ]
+    },
+    "microsoft-net-runtime-android-aot": {
+      "abstract": true,
+      "description": "No-op compatibility workload ID retained only for preinstalled Android manifests",
+      "extends": [ "microsoft-net-runtime-android" ],
+      "platforms": [ "win-x64", "win-arm64", "linux-x64", "linux-arm64", "osx-x64", "osx-arm64" ]
+    },
+    "microsoft-net-runtime-ios": {
+      "abstract": true,
+      "description": "No-op compatibility workload ID retained only for preinstalled iOS manifests",
+      "platforms": [ "win-x64", "win-arm64", "osx-x64", "osx-arm64" ]
+    },
+    "microsoft-net-runtime-maccatalyst": {
+      "abstract": true,
+      "description": "No-op compatibility workload ID retained only for preinstalled Mac Catalyst manifests",
+      "platforms": [ "win-x64", "win-arm64", "osx-x64", "osx-arm64" ]
+    },
+    "microsoft-net-runtime-mono-tooling": {
+      "abstract": true,
+      "description": "No-op compatibility workload ID retained only for preinstalled mobile manifests"
+    },
+    "microsoft-net-runtime-tvos": {
+      "abstract": true,
+      "description": "No-op compatibility workload ID retained only for preinstalled tvOS manifests",
+      "platforms": [ "win-x64", "win-arm64", "osx-x64", "osx-arm64" ]
+    }
+  },
+  "packs": {
+    "Microsoft.NET.Runtime.WebAssembly.Sdk.${NetVersion}": {
+      "kind": "Sdk",
+      "version": "${PackageVersion}",
+      "alias-to": {
+        "any": "Microsoft.NET.Runtime.WebAssembly.Sdk"
+      }
+    },
+    "Microsoft.NET.Sdk.WebAssembly.Pack.${NetVersion}": {
+      "kind": "library",
+      "version": "${PackageVersion}",
+      "alias-to": {
+        "any": "Microsoft.NET.Sdk.WebAssembly.Pack"
+      }
+    },
+    "Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk.${NetVersion}": {
+      "kind": "Sdk",
+      "version": "${PackageVersion}",
+      "alias-to": {
+        "any": "Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk"
+      }
+    },
+    "Microsoft.NET.Runtime.WebAssembly.Templates.${NetVersion}": {
+      "kind": "template",
+      "version": "${PackageVersion}"
+    },
+    "Microsoft.NETCore.App.Runtime.${NetVersion}.browser-wasm" : {
+      "kind": "framework",
+      "version": "${PackageVersion}",
+      "alias-to": {
+        "any": "Microsoft.NETCore.App.Runtime.browser-wasm"
+      }
+    },
+    "Microsoft.NETCore.App.Runtime.${NetVersion}.wasi-wasm" : {
+      "kind": "framework",
+      "version": "${PackageVersion}",
+      "alias-to": {
+        "any": "Microsoft.NETCore.App.Runtime.wasi-wasm"
+      }
+    }
+  }
+}

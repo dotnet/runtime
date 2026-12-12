@@ -76,7 +76,7 @@ namespace Internal.TypeSystem
             foreach (FieldDesc field in type.GetFields())
             {
                 if (!field.IsStatic || field.HasRva || field.IsLiteral
-                    || field.IsThreadStatic || !field.HasGCStaticBase)
+                    || field.StaticBase != StaticBaseKind.GC)
                     continue;
 
                 TypeDesc fieldType = field.FieldType;
@@ -105,7 +105,7 @@ namespace Internal.TypeSystem
         {
             foreach (FieldDesc field in type.GetFields())
             {
-                if (!field.IsStatic || field.HasRva || field.IsLiteral || !field.IsThreadStatic || !field.HasGCStaticBase)
+                if (!field.IsStatic || field.HasRva || field.IsLiteral || field.StaticBase != StaticBaseKind.ThreadGC)
                     continue;
 
                 TypeDesc fieldType = field.FieldType;

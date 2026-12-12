@@ -183,7 +183,6 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             if (token.TokenType == CorTokenType.mdtMethodDef)
             {
                 MethodDefinition methodDef = token.MetadataReader.GetMethodDefinition((MethodDefinitionHandle)token.Handle);
-                TokenResolverProvider rentedProvider = TokenResolverProvider.Rent(this, token.Module);
                 DecodeMethodSignatureToDiscoverUsedTypeTokens(methodDef.Signature, token);
             }
         }
@@ -225,10 +224,10 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 throw new BadImageFormatException();
             }
 
-            int genericParameterCount = 0;
             if (header.IsGeneric)
             {
-                genericParameterCount = signature.ReadCompressedInteger();
+                // Skip the generic parameter count
+                _ = signature.ReadCompressedInteger();
             }
 
             int parameterCount = signature.ReadCompressedInteger();
@@ -282,7 +281,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         // Add TypeSystemEntity -> ModuleToken mapping to a ConcurrentDictionary. Using CompareTo sort the token used, so it will
         // be consistent in all runs of the compiler
-        void SetModuleTokenForTypeSystemEntity<T>(ConcurrentDictionary<T, ModuleToken> dictionary, T tse, ModuleToken token)
+        private void SetModuleTokenForTypeSystemEntity<T>(ConcurrentDictionary<T, ModuleToken> dictionary, T tse, ModuleToken token)
         {
             // We can only use tokens from the manifest mutable module or from one of the modules that versions
             // with the current compilation. Any other module tokens may change while the code executes
@@ -363,16 +362,18 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         /// a dummy class to clearly indicate what aspects of the resolver need
         /// changing if the propagation becomes necessary.
         /// </summary>
-        private class DummyTypeInfo
+        private sealed class DummyTypeInfo
         {
-            public static DummyTypeInfo Instance = new DummyTypeInfo();
+            public static readonly DummyTypeInfo Instance = new DummyTypeInfo();
+
+            private DummyTypeInfo() { }
         }
 
         private class TokenResolverProvider : ISignatureTypeProvider<DummyTypeInfo, ModuleTokenResolver>
         {
-            ModuleTokenResolver _resolver;
+            private ModuleTokenResolver _resolver;
 
-            IEcmaModule _contextModule;
+            private IEcmaModule _contextModule;
 
             [ThreadStatic]
             private static TokenResolverProvider _rentalObject;

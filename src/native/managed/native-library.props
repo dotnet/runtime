@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
-      <!-- if IsRuntimeComponent is true, we will put the native library into the specified locations under `artifacts/bin/$(RuntimeFlavor)/os.arch.config/` -->
+      <!-- if IsRuntimeComponent is true, we will put the native library into the specified locations under `artifacts/bin/coreclr/os.arch.config/` -->
       <IsRuntimeComponent Condition="'$(IsRuntimeComponent)' == ''">true</IsRuntimeComponent>
   </PropertyGroup>
 
