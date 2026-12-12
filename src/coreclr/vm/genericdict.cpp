@@ -30,6 +30,7 @@
 #include "virtualcallstub.h"
 #include "sigbuilder.h"
 #include "dllimport.h"
+#include "comdelegate.h"
 
 #ifndef DACCESS_COMPILE
 
@@ -796,6 +797,11 @@ Dictionary::PopulateEntry(
         TypeHandle constraintType;
         TypeHandle declaringType;
 
+        // For DelegateCtorSlot, the slot is computed as for MethodEntrySlot (or ConstrainedMethodEntrySlot
+        // if there is a constraint), and then wrapped in a DelegateConstructionCell for the exact target.
+        BOOL fDelegateCtor = (kind == DelegateCtorSlot);
+        MethodDesc* pDelegateTargetMD = NULL;
+
         switch (kind)
         {
         case DeclaringTypeHandleSlot:
@@ -841,17 +847,30 @@ Dictionary::PopulateEntry(
             break;
         }
 
+        case DelegateCtorSlot:
+        {
+            _ASSERTE(!isReadyToRunModule);
+            uint32_t hasConstraint;
+            IfFailThrow(ptr.GetData(&hasConstraint));
+            kind = (hasConstraint != 0) ? ConstrainedMethodEntrySlot : MethodEntrySlot;
+
+            FALLTHROUGH;
+        }
+
         case ConstrainedMethodEntrySlot:
         {
-            constraintType = ptr.GetTypeHandleThrowing(
-                pLookupModule,
-                &typeContext,
-                ClassLoader::LoadTypes,
-                CLASS_LOADED,
-                FALSE,
-                NULL,
-                pZapSigContext);
-            IfFailThrow(ptr.SkipExactlyOne());
+            if (kind == ConstrainedMethodEntrySlot)
+            {
+                constraintType = ptr.GetTypeHandleThrowing(
+                    pLookupModule,
+                    &typeContext,
+                    ClassLoader::LoadTypes,
+                    CLASS_LOADED,
+                    FALSE,
+                    NULL,
+                    pZapSigContext);
+                IfFailThrow(ptr.SkipExactlyOne());
+            }
 
             FALLTHROUGH;
         }
@@ -1213,6 +1232,7 @@ Dictionary::PopulateEntry(
                 if (isReadyToRunModule)
                     pResolvedMD->PrepareForUseAsACallTargetOfANativeImage();
 
+                pDelegateTargetMD = pResolvedMD;
                 result = (CORINFO_GENERIC_HANDLE)pResolvedMD->GetMultiCallableAddrOfCode();
             }
             else
@@ -1221,6 +1241,7 @@ Dictionary::PopulateEntry(
                 if (isReadyToRunModule)
                     pMethod->PrepareForUseAsACallTargetOfANativeImage();
 
+                pDelegateTargetMD = pMethod;
                 result = (CORINFO_GENERIC_HANDLE)pMethod->GetMultiCallableAddrOfCode();
             }
             else
@@ -1281,6 +1302,15 @@ Dictionary::PopulateEntry(
         default:
             _ASSERTE(!"Invalid DictionaryEntryKind");
             break;
+        }
+
+        if (fDelegateCtor)
+        {
+            // If the target couldn't be resolved exactly (an ambiguous or missing static virtual
+            // implementation), the delegate keeps the caller's exact instantiation alive instead.
+            LoaderAllocator* pDictLoaderAllocator = (pMT != NULL) ? pMT->GetLoaderAllocator() : pMD->GetLoaderAllocator();
+            result = (CORINFO_GENERIC_HANDLE)COMDelegate::GetDelegateConstructionCell(
+                (PCODE)result, pDelegateTargetMD, pDictLoaderAllocator, pDictLoaderAllocator);
         }
 
         uint32_t slotIndex;
