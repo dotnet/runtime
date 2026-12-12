@@ -195,6 +195,9 @@
   <data name="Argument_InvalidLabel" xml:space="preserve">
     <value>Invalid Label.</value>
   </data>
+  <data name="Argument_InvalidOpCode" xml:space="preserve">
+    <value>The opcode is invalid.</value>
+  </data>
   <data name="Argument_MustBeSwitchOpCode" xml:space="preserve">
     <value>Only 'OpCode.Switch' can be used.</value>
   </data>
