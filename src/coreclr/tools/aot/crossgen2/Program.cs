@@ -87,6 +87,15 @@ namespace ILCompiler
             {
                 throw new CommandLineException(SR.GeneratePortableCallHelpersRequiresWasmTarget);
             }
+
+            if (Get(_command.AuxiliaryModules))
+            {
+                if (targetArchitecture != TargetArchitecture.Wasm32 || targetOS != TargetOS.Browser)
+                    throw new CommandLineException(SR.AuxiliaryModulesRequiresBrowserWasmTarget);
+
+                if (Get(_command.MethodLayout) != MethodLayoutAlgorithm.DefaultSort)
+                    throw new CommandLineException(SR.AuxiliaryModulesRequiresDefaultMethodLayout);
+            }
             bool targetAllowsRuntimeCodeGeneration = Get(_command.TargetAllowsRuntimeCodeGeneration)
                 ?? GetTargetAllowsRuntimeCodeGeneration(targetOS, targetArchitecture);
             bool targetIsSingleThreaded = Get(_command.TargetSingleThreaded)

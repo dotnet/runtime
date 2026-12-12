@@ -12,6 +12,7 @@ using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using ILCompiler.DependencyAnalysis;
+using ILCompiler.DependencyAnalysis.ReadyToRun;
 using ILCompiler.DependencyAnalysis.Wasm;
 using ILCompiler.DependencyAnalysisFramework;
 using ILCompiler.ObjectWriter.WasmInstructions;
@@ -26,7 +27,7 @@ namespace ILCompiler.ObjectWriter
     /// <summary>
     /// WebCIL object file format writer.
     /// </summary>
-    internal sealed class WebCilObjectWriter : WasmObjectWriter
+    internal sealed partial class WebCilObjectWriter : WasmObjectWriter
     {
         public const int WebcilSectionAlignment = 16;
 
@@ -89,7 +90,6 @@ namespace ILCompiler.ObjectWriter
             section.UpdateAlignment(alignment);
         }
 
-#if READYTORUN
         private WasmInstructionGroup GetImageFunctionPointerBaseOffset(int offset)
         {
             return new WasmInstructionGroup([
@@ -231,8 +231,6 @@ namespace ILCompiler.ObjectWriter
 
             return header;
         }
-#endif
-
         private protected override ObjectNodeSection GetEmitSection(ObjectNodeSection section)
         {
             if (section == ObjectNodeSection.TextSection || section == ObjectNodeSection.ManagedCodeUnixContentSection)
@@ -257,9 +255,32 @@ namespace ILCompiler.ObjectWriter
         private static WasmInstructionGroup TableBaseOffsetExpr =>
             new WasmInstructionGroup([Global.Get(TableBaseGlobalIndex)]);
 
+        private protected override void RecordMethodDefinition(INodeWithTypeSignature node)
+        {
+            // Type nodes have already been emitted. Insert the exports before any compiled body.
+            if (_nodeFactory.AuxiliaryModuleMetadata is not null && _wasmStubNames.Count == 0)
+                InsertWebcilStubs();
+
+            // Thunks and stubs must precede every compiled method so that compiled methods occupy a
+            // contiguous table-slot range. Thunk nodes enforce this through CustomSort.
+            if (node is MethodWithGCInfo)
+                _seenCompiledMethod = true;
+            else
+                Debug.Assert(!_seenCompiledMethod, $"Stub {node} was emitted after a compiled method");
+
+            base.RecordMethodDefinition(node);
+        }
+
+        private bool _seenCompiledMethod;
+
+        private void InsertWebcilStubs()
+        {
+            InsertWasmStub(new Utf8String("getWebcilSize"), GetWebcilSize, needsTableSlot: false);
+            InsertWasmStub(new Utf8String("patchWebcilHeader"), PatchWebcilHeader, needsTableSlot: false);
+        }
+
         private protected override void EmitSectionsAndLayout()
         {
-#if READYTORUN
             int firstTableSlot = -1;
             foreach (ILCompiler.DependencyAnalysis.ReadyToRun.MethodWithGCInfo method in _nodeFactory.EnumerateCompiledMethods())
             {
@@ -275,18 +296,8 @@ namespace ILCompiler.ObjectWriter
                 Debug.Assert(tableSlot == expectedTableSlot,
                     $"R2R method {method.Method} has wasm table slot {tableSlot}, expected {expectedTableSlot}");
             }
-#endif
-
-            // Every image - composite, single-assembly, or component forwarding stub - installs its payload
-            // and function table via active segments, so the only stub the host calls beyond
-            // getWebcilSize is patchWebcilHeader: the header's tableBase field is read from linear memory
-            // and cannot come from a segment.
-            const int stubCount = 2;
-            int totalMethodCount = MethodCount + stubCount;
-            InsertWasmStub(new Utf8String("getWebcilSize"), GetWebcilSize);
-            InsertWasmStub(new Utf8String("patchWebcilHeader"), PatchWebcilHeader);
-
-            Debug.Assert(MethodCount == totalMethodCount);
+            if (_wasmStubNames.Count == 0)
+                InsertWebcilStubs();
 
             WriteDataCountSection();
         }
@@ -376,7 +387,7 @@ namespace ILCompiler.ObjectWriter
                         $"Unexpected relocation type {relocation.Type} in the Wasm async resume info fixup section.");
                 }
 
-                CopyBytes(sourceStream, destinationStream, sourcePosition, relocation.Offset - sourcePosition);
+                CopyStream(sourceStream, destinationStream, sourcePosition, relocation.Offset - sourcePosition);
 
                 SymbolDefinition definedSymbol = _definedSymbols[relocation.SymbolName];
                 if (_sections[definedSymbol.SectionIndex] is not WebcilSection targetSection)
@@ -409,26 +420,13 @@ namespace ILCompiler.ObjectWriter
                 previousFixupEndRva = checked(fixupRva + (count - 1) * stride + sizeof(uint));
             }
 
-            CopyBytes(sourceStream, destinationStream, sourcePosition, sourceStream.Length - sourcePosition);
+            CopyStream(sourceStream, destinationStream, sourcePosition, sourceStream.Length - sourcePosition);
             while (destinationStream.Length < sourceStream.Length)
             {
                 destinationStream.WriteByte(0);
             }
 
             destinationStream.Position = sourceStream.Length;
-
-            static void CopyBytes(Stream source, Stream destination, long sourceOffset, long count)
-            {
-                source.Position = sourceOffset;
-                Span<byte> buffer = stackalloc byte[256];
-                while (count > 0)
-                {
-                    int bytesToRead = (int)Math.Min(count, buffer.Length);
-                    source.ReadExactly(buffer.Slice(0, bytesToRead));
-                    destination.Write(buffer.Slice(0, bytesToRead));
-                    count -= bytesToRead;
-                }
-            }
 
             static uint ReadULEB128(Stream stream)
             {
@@ -451,6 +449,20 @@ namespace ILCompiler.ObjectWriter
                 return value;
             }
 
+        }
+
+        private static void CopyStream(Stream source, Stream destination, long sourceOffset, long count)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(count);
+            source.Position = sourceOffset;
+            Span<byte> buffer = stackalloc byte[256];
+            while (count > 0)
+            {
+                int bytesToCopy = (int)Math.Min(count, buffer.Length);
+                source.ReadExactly(buffer.Slice(0, bytesToCopy));
+                destination.Write(buffer.Slice(0, bytesToCopy));
+                count -= bytesToCopy;
+            }
         }
 
         private protected override void EmitObjectFile(Stream outputFileStream)
@@ -490,6 +502,10 @@ namespace ILCompiler.ObjectWriter
             WriteMemoryImport((ulong)webcilPayloadSegment.ContentSize);
             FinalizeSectionEntryCounts();
 
+            using AuxiliaryPartition partition = _firstAuxiliaryFunctionIndex >= 0
+                ? PreparePartitionedSections(webcilSections)
+                : null;
+
            /*********************************************************************
            * Write Wasm Sections, Excluding Data
            *********************************************************************/
@@ -498,11 +514,19 @@ namespace ILCompiler.ObjectWriter
             int codeSectionIndex = _sections.Contains(ObjectNodeSection.WasmCodeSection.Name)
                 ? _sections.GetSectionIndex(ObjectNodeSection.WasmCodeSection.Name)
                 : -1;
-            long codeContentFileOffset = 0;
+            ulong codeContentFileOffset = 0;
             foreach (int index in SectionEmitOrder)
             {
                 SectionDataEmitter section = _sections[index];
-                if (_resolvableRelocations.TryGetValue(index, out List<SymbolicRelocation> relocations) &&
+                if (partition is not null && index == partition.PrimaryFunctionSection.SectionIndex)
+                {
+                    section = partition.PrimaryFunctionSection;
+                }
+                else if (partition is not null && index == codeSectionIndex)
+                {
+                    section = partition.PrimaryCodeSection;
+                }
+                else if (_resolvableRelocations.TryGetValue(index, out List<SymbolicRelocation> relocations) &&
                     section is WasmSection)
                 {
                     using (Stream originalStream = section.ContentReadStream)
@@ -517,41 +541,28 @@ namespace ILCompiler.ObjectWriter
 
                 if (index == codeSectionIndex)
                 {
-                    // Function bodies begin after the section header and the (externally counted) entry-count prefix.
-                    codeContentFileOffset = outputFileStream.Position + (section.EncodeSize() - section.ContentReadStream.Length);
+                    codeContentFileOffset = GetSectionContentFileOffset(outputFileStream, section);
                 }
 
                 section.EmitToStream(outputFileStream);
             }
 
-#if READYTORUN
-            /*****************************************************************
-             * Emit Webcil segment at end of file to support ReadyToRun
-             ****************************************************************/
-
-            // Passive data segment for the payload size; this is metadata for the host loader, which
-            // reads it straight out of the module bytes before instantiation in order to size its
-            // allocation, so it must stay passive in both image shapes.
-            byte[] lengthBuffer = new byte[sizeof(uint) * 2];
-            BinaryPrimitives.WriteUInt32LittleEndian(lengthBuffer, (uint)webcilPayloadSegment.ContentSize);
-            BinaryPrimitives.WriteUInt32LittleEndian(lengthBuffer.AsSpan().Slice(4), (uint)MethodCount);
-            WasmByteArrayDataSegment webcilSizeSegment = new WasmByteArrayDataSegment(lengthBuffer, new Utf8String("webcilCount"), fileAlignment: 1);
-
-            // Create combined data section and emit
-            WasmDataSection dataSection = new WasmDataSection([webcilSizeSegment, webcilPayloadSegment], new Utf8String("data"));
-            PaddingWasmSection paddingSection = new PaddingWasmSection(dataSection.FileAlignment, outputFileStream.Position);
-            paddingSection.EmitToStream(outputFileStream);
-            dataSection.EmitToStream(outputFileStream);
-#endif
+            EmitWebcilDataSection(outputFileStream, webcilPayloadSegment);
 
             if (_emitNameSection)
             {
                 // The name section goes last, after the data section, as tooling expects. It is the only
                 // in-image record of function names now that they are no longer carried by the export table,
                 // and wasm-merge -g synthesizes the merged module's names from it.
-                WasmNameSection nameSection = new WasmNameSection(_wasmSymbolManager.GetDefinitions(WasmIndexSpace.Function));
+                WasmNameSection nameSection = new WasmNameSection(partition is not null
+                    ? GetPartitionedFunctionNames(auxiliary: false)
+                    : _wasmSymbolManager.GetDefinitions(WasmIndexSpace.Function));
                 nameSection.EmitToStream(outputFileStream);
             }
+
+            ulong auxiliaryCodeContentFileOffset = 0;
+            if (partition is not null)
+                auxiliaryCodeContentFileOffset = EmitAuxiliaryModule(outputFileStream, partition);
 
             Span<byte> webcilBuildId = stackalloc byte[SHA256.HashSizeInBytes];
             ComputeModuleHash(outputFileStream, webcilBuildId);
@@ -565,16 +576,52 @@ namespace ILCompiler.ObjectWriter
                 // code section (which holds the method bodies) needs a real file offset for the perfmap.
                 for (int i = 0; i < _sections.Count; i++)
                 {
-                    SectionDataEmitter emittedSection = _sections[i];
-                    ulong fileOffset = (i == codeSectionIndex) ? (ulong)codeContentFileOffset : 0;
+                    SectionDataEmitter emittedSection = partition is not null && i == codeSectionIndex
+                        ? partition.PrimaryCodeSection
+                        : _sections[i];
+                    ulong fileOffset = (i == codeSectionIndex) ? codeContentFileOffset : 0;
                     _outputSectionLayout.Add(new OutputSection(
                         emittedSection.SectionName.ToString(), fileOffset, fileOffset, (ulong)emittedSection.ContentReadStream.Length));
                 }
 
                 if (codeSectionIndex >= 0)
                 {
-                    _outputInfoBuilder.RemapMethodNodeOffsets(codeSectionIndex, _codeOffsetMap);
+                    _outputInfoBuilder.RemapMethodNodeOffsets(codeSectionIndex, _codeOffsetMap, partition?.CodeBoundary, auxiliaryCodeContentFileOffset);
                 }
+            }
+        }
+
+        private static ulong GetSectionContentFileOffset(Stream stream, SectionDataEmitter section) =>
+            checked((ulong)(stream.Position + (section.EncodeSize() - section.ContentReadStream.Length)));
+
+        /// <summary>
+        /// Emits the Webcil payload at the end of the file to support ReadyToRun.
+        /// </summary>
+        private void EmitWebcilDataSection(Stream outputFileStream, WebcilPayloadDataSegment webcilPayloadSegment)
+        {
+            // Passive data segment for the payload size; this is metadata for the host loader, which
+            // reads it straight out of the module bytes before instantiation in order to size its
+            // allocation, so it must stay passive in both image shapes.
+            byte[] lengthBuffer = new byte[sizeof(uint) * 2];
+            BinaryPrimitives.WriteUInt32LittleEndian(lengthBuffer, (uint)webcilPayloadSegment.ContentSize);
+            // The SDK and browser host use a positive table size to identify ReadyToRun.
+            // Reserve one uninitialized slot for images with no table entries, such as composite forwarders.
+            BinaryPrimitives.WriteUInt32LittleEndian(lengthBuffer.AsSpan().Slice(4), (uint)Math.Max(MethodCount, 1));
+            WasmByteArrayDataSegment webcilSizeSegment = new WasmByteArrayDataSegment(lengthBuffer, new Utf8String("webcilCount"), fileAlignment: 1);
+
+            // Create combined data section and emit
+            WasmDataSection dataSection = new WasmDataSection([webcilSizeSegment, webcilPayloadSegment], new Utf8String("data"));
+            PaddingWasmSection paddingSection = new PaddingWasmSection(dataSection.FileAlignment, outputFileStream.Position);
+            paddingSection.EmitToStream(outputFileStream);
+            dataSection.EmitToStream(outputFileStream);
+        }
+
+        public void EmitSymbolMap(string primaryModulePath)
+        {
+            WriteSymbolMap(Path.ChangeExtension(primaryModulePath, ".symbols"), GetPartitionedFunctionNames(auxiliary: false));
+            if (_firstAuxiliaryFunctionIndex >= 0)
+            {
+                WriteSymbolMap(GetAuxiliarySymbolMapPath(primaryModulePath), GetPartitionedFunctionNames(auxiliary: true, includeSharedImports: true));
             }
         }
 
@@ -596,11 +643,11 @@ namespace ILCompiler.ObjectWriter
             section.EmitToStream(outputFileStream);
         }
 
-        public void EmitSymbolMap(string path)
+        private static void WriteSymbolMap(string path, IEnumerable<WasmSymbol> symbols)
         {
             Console.WriteLine($"Emitting WebAssembly symbol map: {path}");
             using var writer = new StreamWriter(path, append: false, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-            foreach (WasmSymbol symbol in _wasmSymbolManager.GetDefinitions(WasmIndexSpace.Function))
+            foreach (WasmSymbol symbol in symbols)
             {
                 writer.Write(symbol.Index.ToString(CultureInfo.InvariantCulture));
                 writer.Write(':');
@@ -609,8 +656,8 @@ namespace ILCompiler.ObjectWriter
         }
 
         // Maps each code-section entry boundary's pre-shrink content offset to its final (post-shrink)
-        // offset, populated during ResolveCodeRelocations so method node offsets and lengths can be
-        // corrected for the R2R perfmap.
+        // offset, populated during relocation resolution or partitioning so the R2R perfmap can
+        // report the correct method offsets and lengths.
         private readonly Dictionary<ulong, ulong> _codeOffsetMap = new();
 
         private Dictionary<int, List<SymbolicRelocation>> _resolvableRelocations = new();
@@ -691,7 +738,22 @@ namespace ILCompiler.ObjectWriter
             src.GetBuffer().AsSpan((int)srcPos, (int)count).CopyTo(dest.GetBuffer().AsSpan((int)destPos, (int)count));
         }
 
-        private readonly record struct CodeBlob(long Size, long Start, long End);
+        /// <summary>
+        /// An entry within the Wasm Code section.
+        /// </summary>
+        /// <param name="CodeStart">The starting offset of the code within section stream.</param>
+        /// <param name="Size">The size of the code blob.</param>
+        private readonly record struct CodeBlob(uint CodeStart, uint Size)
+        {
+            /// <summary>
+            /// The ending offset of the code blob within the section stream.
+            /// </summary>
+            public uint End => CodeStart + Size;
+            /// <summary>
+            /// The offset of the size prefix within the section stream.
+            /// </summary>
+            public uint EntryStart => CodeStart - DwarfHelper.SizeOfULEB128((ulong)Size);
+        }
 
         private List<CodeBlob> ParseCodeBlobs(Stream sectionStream)
         {
@@ -702,7 +764,7 @@ namespace ILCompiler.ObjectWriter
                 if (decoded is null) break; // end of stream
 
                 Debug.Assert(sectionStream.Position + (long)decoded <= sectionStream.Length);
-                blobs.Add(new CodeBlob((long)decoded, sectionStream.Position, sectionStream.Position + (long)decoded));
+                blobs.Add(new CodeBlob((uint)sectionStream.Position, (uint)decoded));
                 sectionStream.Position += (long)decoded;
             }
 
@@ -723,14 +785,14 @@ namespace ILCompiler.ObjectWriter
                 throw new InvalidDataException();
             }
 
-            long maxBlobSize = blobs.Max(blob => blob.End - blob.Start);
+            long maxBlobSize = blobs.Max(blob => blob.End - blob.CodeStart);
             MemoryStream tempStream = new MemoryStream((int)maxBlobSize);
             byte[] relocScratchBuffer = new byte[Relocation.MaxSize];
             int[] blobShrink = new int[blobs.Count];
             // Post-shrink content offset of each blob's entry (size prefix), used to correct perfmap offsets.
             long[] postEntryStart = new long[blobs.Count];
 
-            blobs.Sort((a, b) => a.Start.CompareTo(b.Start));
+            blobs.Sort((a, b) => a.CodeStart.CompareTo(b.CodeStart));
             relocs.Sort((a, b) => a.Offset.CompareTo(b.Offset));
 
             long writeCursor = 0;
@@ -744,20 +806,20 @@ namespace ILCompiler.ObjectWriter
                 CodeBlob blob = blobs[b];
                 // writeCursor is the post-shrink offset where this entry's (new) size prefix will be written.
                 postEntryStart[b] = writeCursor;
-                Debug.Assert(writeCursor <= blobs[b].Start, $"Write cursor {writeCursor} is beyond the start of blob {blobs[b].Start}");
+                Debug.Assert(writeCursor <= blobs[b].CodeStart, $"Write cursor {writeCursor} is beyond the start of blob {blobs[b].CodeStart}");
 
-                bool hasRelocs = relocCursor < relocs.Count && relocs[relocCursor].Offset >= blob.Start && relocs[relocCursor].Offset < blob.End;
+                bool hasRelocs = relocCursor < relocs.Count && relocs[relocCursor].Offset >= blob.CodeStart && relocs[relocCursor].Offset < blob.End;
                 if (hasRelocs)
                 {
                     tempStream.Position = 0;
                     tempStream.SetLength(blob.Size);
-                    sectionStream.Position = blob.Start; // sectionStream.Position is now our read cursor
+                    sectionStream.Position = blob.CodeStart; // sectionStream.Position is now our read cursor
                     SymbolicRelocation firstReloc = relocs[relocCursor];
 
                     if (firstReloc.Offset > 0)
                     {
                         // Copy the initial data in the blob before the first relocation
-                        int initialSize = (int)firstReloc.Offset - (int)blob.Start;
+                        int initialSize = (int)firstReloc.Offset - (int)blob.CodeStart;
                         CopyOnly(sectionStream, sectionStream.Position, tempStream, tempStream.Position, initialSize);
                         sectionStream.Position += initialSize;
                         tempStream.Position += initialSize;
@@ -811,7 +873,7 @@ namespace ILCompiler.ObjectWriter
                     sectionStream.Write(countBuffer, 0, (int)DwarfHelper.SizeOfULEB128((ulong)blob.Size));
                     writeCursor = sectionStream.Position;
 
-                    CopyOnly(src: sectionStream, srcPos: blob.Start, dest: sectionStream, destPos: writeCursor, count: blob.Size);
+                    CopyOnly(src: sectionStream, srcPos: blob.CodeStart, dest: sectionStream, destPos: writeCursor, count: blob.Size);
                     writeCursor += blob.Size;
                 }
             }
@@ -916,13 +978,16 @@ namespace ILCompiler.ObjectWriter
                             throw new InvalidOperationException($"Symbol '{reloc.SymbolName}' was not registered. Relocation type {reloc.Type}.");
                         }
 
+                        long index = reloc.Type == RelocType.WASM_FUNCTION_INDEX_LEB
+                            ? GetPartitionedFunctionIndex(symbol.Index)
+                            : symbol.Index;
                         if (shrink && Relocation.IsVariableLength(reloc.Type))
                         {
-                            actualLength = Relocation.WriteVariableLengthValue(reloc.Type, pData, symbol.Index + addend);
+                            actualLength = Relocation.WriteVariableLengthValue(reloc.Type, pData, index + addend);
                         }
                         else
                         {
-                            Relocation.WriteValue(reloc.Type, pData, symbol.Index + addend);
+                            Relocation.WriteValue(reloc.Type, pData, index + addend);
                         }
                         break;
                     }
@@ -1170,7 +1235,14 @@ namespace ILCompiler.ObjectWriter
         {
             // Table slots preserve R2R runtime-function order even when multiple slots refer to one function body.
             // The table slice is installed by an active segment at the host-supplied table base.
-            WriteElementSegment(GetTableSlotFunctionIndices(), TableBaseOffsetExpr);
+            int[] functions = GetTableSlotFunctionIndices();
+            if (!PrepareAuxiliaryPartition(functions))
+            {
+                WriteElementSegment(functions, TableBaseOffsetExpr);
+                return;
+            }
+
+            WriteElementSegment(functions.AsMemory(0, _auxiliarySlotStart), GetImageFunctionPointerBaseOffset(0));
         }
     }
 }
