@@ -58,6 +58,8 @@ class KnownBitsAnalysis
     KnownBits ComputeForPhi(ValueNum vn, unsigned width);
     KnownBits ComputeForFunc(const VNFuncApp& funcApp, unsigned width, ASSERT_VALARG_TP assertions, Bounds* pBounds);
     void MergeAssertions(ValueNum vn, unsigned width, ASSERT_VALARG_TP assertions, KnownBits* pKnown, Bounds* pBounds);
+    void MergeMaskAssertion(
+        ValueNum vn, unsigned width, const Compiler::AssertionDsc& assertion, KnownBits* pKnown, Bounds* pBounds);
     bool ComputeBounds(GenTree* tree, ASSERT_VALARG_TP assertions, Bounds* pBounds);
 
 public:
