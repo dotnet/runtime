@@ -1,2 +1,4 @@
+_MachORelptr32_Program__CheckHandler
 ___GCSTATICSMachORelptr32_Second
 ___GCSTATICSMachORelptr32_First
+___THREADSTATICSMachORelptr32_Second
