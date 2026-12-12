@@ -157,34 +157,6 @@ check_type_size(off_t SIZEOF_OFF_T)
 
 check_cxx_symbol_exists(INFTIM poll.h HAVE_INFTIM)
 
-set(CMAKE_REQUIRED_LIBRARIES pthread)
-check_cxx_source_runs("
-#include <stdio.h>
-#include <stdlib.h>
-#include <pthread.h>
-#include <sched.h>
-
-int main(void)
-{
-  int policy;
-  struct sched_param schedParam;
-  int max_priority;
-  int min_priority;
-
-  if (0 != pthread_getschedparam(pthread_self(), &policy, &schedParam))
-  {
-    exit(1);
-  }
-
-  max_priority = sched_get_priority_max(policy);
-  min_priority = sched_get_priority_min(policy);
-
-  exit(-1 == max_priority || -1 == min_priority);
-}" HAVE_SCHED_GET_PRIORITY)
-set(CMAKE_REQUIRED_LIBRARIES)
-
-
-
 if (PTHREAD_LIBRARY)
   check_library_exists(${PTHREAD_LIBRARY} pthread_condattr_setclock "" HAVE_PTHREAD_CONDATTR_SETCLOCK)
 endif()
@@ -291,7 +263,6 @@ int main(int argc, char **argv)
 
 if(CLR_CMAKE_TARGET_APPLE)
   set(PAL_PTRACE "ptrace((cmd), (pid), (caddr_t)(addr), (data))")
-  set(HAVE_SCHED_OTHER_ASSIGNABLE 1)
 
 elseif(CLR_CMAKE_TARGET_FREEBSD OR CLR_CMAKE_TARGET_OPENBSD)
   set(PAL_PTRACE "ptrace((cmd), (pid), (caddr_t)(addr), (data))")
@@ -304,22 +275,16 @@ elseif(CLR_CMAKE_TARGET_FREEBSD OR CLR_CMAKE_TARGET_OPENBSD)
   else()
     message(FATAL_ERROR "Unknown architecture")
   endif()
-  set(HAVE_SCHED_OTHER_ASSIGNABLE 1)
 elseif(CLR_CMAKE_TARGET_NETBSD)
   set(PAL_PTRACE "ptrace((cmd), (pid), (void*)(addr), (data))")
   set(BSD_REGS_STYLE "((reg).regs[_REG_##RR])")
-  set(HAVE_SCHED_OTHER_ASSIGNABLE 0)
 
 elseif(CLR_CMAKE_TARGET_SUNOS)
   set(PAL_PTRACE "ptrace((cmd), (pid), (caddr_t)(addr), (data))")
-  set(SET_SCHEDPARAM_NEEDS_PRIVS 1)
 elseif(CLR_CMAKE_TARGET_HAIKU)
   # Haiku does not have ptrace.
-  set(HAVE_SCHED_OTHER_ASSIGNABLE 1)
-elseif(CLR_CMAKE_TARGET_BROWSER)
-  set(HAVE_SCHED_OTHER_ASSIGNABLE 0)
-elseif(CLR_CMAKE_TARGET_WASI)
-  set(HAVE_SCHED_OTHER_ASSIGNABLE 0)
+elseif(CLR_CMAKE_TARGET_BROWSER OR CLR_CMAKE_TARGET_WASI)
+  # No ptrace on WebAssembly.
 else() # Anything else is Linux
   # LTTNG is not available on Android, so don't error out
   if(FEATURE_EVENTSOURCE_XPLAT AND NOT HAVE_LTTNG_TRACEPOINT_H)
@@ -327,7 +292,6 @@ else() # Anything else is Linux
     message(FATAL_ERROR "Cannot find liblttng-ust-dev. Try installing liblttng-ust-dev  (or the appropriate packages for your platform)")
   endif()
   set(PAL_PTRACE "ptrace((cmd), (pid), (void*)(addr), (data))")
-  set(HAVE_SCHED_OTHER_ASSIGNABLE 1)
 endif(CLR_CMAKE_TARGET_APPLE)
 
 check_struct_has_member(

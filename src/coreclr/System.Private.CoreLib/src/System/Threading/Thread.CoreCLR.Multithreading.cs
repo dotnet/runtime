@@ -147,6 +147,10 @@ namespace System.Threading
             Debug.Assert(startHelper != null);
             pThread->_startHelper = null;
 
+#if !TARGET_WINDOWS
+            pThread->InitializeOSThreadHandle();
+#endif
+
             startHelper.Run();
 
             // When this thread is about to exit, inform any subsystems that need to know.
@@ -190,12 +194,66 @@ namespace System.Threading
             }
         }
 
+#if TARGET_WINDOWS
         private void SetPriorityCore(ThreadPriority value)
         {
             Thread _this = this;
             SetPriority(ObjectHandleOnStack.Create(ref _this), (int)value);
             _mayNeedResetForThreadPool = true;
         }
+#else
+        // Serializes priority changes with the start and the exit of the thread they apply to.
+        private static readonly Lock s_priorityLock = new Lock();
+
+        private void SetPriorityCore(ThreadPriority value)
+        {
+            using (s_priorityLock.EnterScope())
+            {
+                if (_isDead)
+                {
+                    throw new ThreadStateException(SR.ThreadState_Dead_Priority);
+                }
+
+                IntPtr handle = _osThreadHandle;
+                if (handle == IntPtr.Zero && this == t_currentThread)
+                {
+                    // A thread that wasn't started by Thread.Start can still change its own priority.
+                    handle = Interop.Sys.GetCurrentThreadHandle();
+                }
+
+                if (handle != IntPtr.Zero && !Interop.Sys.SetThreadPriority(handle, (int)value))
+                {
+                    throw new ThreadStateException(SR.ThreadState_SetPriorityFailed);
+                }
+
+                _priority = (int)value;
+            }
+
+            _mayNeedResetForThreadPool = true;
+        }
+
+        // Runs on a thread started by Thread.Start before it runs user code.
+        private void InitializeOSThreadHandle()
+        {
+            using (s_priorityLock.EnterScope())
+            {
+                _osThreadHandle = Interop.Sys.GetCurrentThreadHandle();
+                if (_priority != (int)ThreadPriority.Normal)
+                {
+                    // Errors while applying a priority set before the thread started are ignored.
+                    Interop.Sys.SetThreadPriority(_osThreadHandle, _priority);
+                }
+            }
+        }
+
+        private void ClearOSThreadHandle()
+        {
+            using (s_priorityLock.EnterScope())
+            {
+                _osThreadHandle = IntPtr.Zero;
+            }
+        }
+#endif
 
         /// <summary>Returns true if the thread is a threadpool thread.</summary>
         public bool IsThreadPoolThread
@@ -259,10 +317,12 @@ namespace System.Threading
             }
         }
 
+#if TARGET_WINDOWS
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_SetPriority")]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static partial void SetPriority(ObjectHandleOnStack thread, int priority);
+#endif
 
         private ThreadState GetThreadStateCore()
         {

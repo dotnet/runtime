@@ -17,6 +17,35 @@ namespace System.Threading
 
         private WaitSubsystem.ThreadWaitInfo _waitInfo;
 
+        // The pthread of this thread while it runs managed code, or zero. It changes under _lock,
+        // except when the thread starts, while the creator thread holds _lock.
+        private IntPtr _osThreadHandle;
+
+        private ThreadPriority GetPriorityLive() => _priority;
+
+        // Called under _lock.
+        private bool SetPriorityLive(ThreadPriority priority)
+        {
+            IntPtr handle = _osThreadHandle;
+            if (handle == IntPtr.Zero && this == t_currentThread)
+            {
+                // A thread that wasn't started by Thread.Start can still change its own priority.
+                handle = Interop.Sys.GetCurrentThreadHandle();
+            }
+
+            return handle == IntPtr.Zero || Interop.Sys.SetThreadPriority(handle, (int)priority);
+        }
+
+        partial void InitializeOSThreadHandle()
+        {
+            _osThreadHandle = Interop.Sys.GetCurrentThreadHandle();
+            if (_priority != ThreadPriority.Normal)
+            {
+                // CoreCLR ignores OS errors while setting the priority, so do we
+                Interop.Sys.SetThreadPriority(_osThreadHandle, (int)_priority);
+            }
+        }
+
         internal WaitSubsystem.ThreadWaitInfo WaitInfo => _waitInfo;
 
         private void PlatformSpecificInitialize()
@@ -36,6 +65,11 @@ namespace System.Threading
             Thread? currentThread = t_currentThread;
             if (currentThread != null)
             {
+                using (currentThread._lock.EnterScope())
+                {
+                    currentThread._osThreadHandle = IntPtr.Zero;
+                }
+
                 // Inform the wait subsystem that the thread is exiting. For instance, this would abandon any mutexes locked by
                 // the thread.
                 currentThread._waitInfo.OnThreadExiting();
@@ -68,9 +102,6 @@ namespace System.Threading
             {
                 return false;
             }
-
-            // CoreCLR ignores OS errors while setting the priority, so do we
-            SetPriorityLive(_priority);
 
             return true;
         }

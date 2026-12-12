@@ -49,20 +49,6 @@ namespace CorUnix
         );
 
     PAL_ERROR
-    InternalGetThreadPriority(
-        CPalThread *pThread,
-        HANDLE hTargetThread,
-        int *piNewPriority
-        );
-
-    PAL_ERROR
-    InternalSetThreadPriority(
-        CPalThread *pThread,
-        HANDLE hTargetThread,
-        int iNewPriority
-        );
-
-    PAL_ERROR
     InternalGetThreadDataFromHandle(
         CPalThread *pThread,
         HANDLE hThread,
@@ -147,14 +133,6 @@ namespace CorUnix
 
         friend
             PAL_ERROR
-            InternalSetThreadPriority(
-                CPalThread *,
-                HANDLE,
-                int
-                );
-
-        friend
-            PAL_ERROR
             CreateThreadData(
                 CPalThread **ppThread
                 );
@@ -222,8 +200,6 @@ namespace CorUnix
         LPVOID m_lpStartParameter;
         BOOL m_bCreateSuspended;
 
-        int m_iThreadPriority;
-
         //
         // pthread mutex / condition variable for gating thread startup.
         // InternalCreateThread waits on the condition variable to determine
@@ -290,7 +266,6 @@ namespace CorUnix
             m_lpStartAddress(NULL),
             m_lpStartParameter(NULL),
             m_bCreateSuspended(FALSE),
-            m_iThreadPriority(THREAD_PRIORITY_NORMAL),
             m_fStartItemsInitialized(FALSE),
             m_fStartStatus(FALSE),
             m_fStartStatusSet(FALSE),
@@ -462,14 +437,6 @@ namespace CorUnix
             )
         {
             return m_bCreateSuspended;
-        };
-
-        int
-        GetThreadPriority(
-            void
-            )
-        {
-            return m_iThreadPriority;
         };
 
         IPalObject *

@@ -102,20 +102,15 @@ add_executable_clr(paltests
   threading/CreateThread/test1/test1.cpp
   threading/CreateThread/test2/test2.cpp
   threading/CreateThread/test3/test3.cpp
-  threading/DuplicateHandle/test7/test7.cpp
-  threading/DuplicateHandle/test8/test8.cpp
 #  threading/DuplicateHandle/test9/test9.cpp
   threading/ExitProcess/test1/ExitProcess.cpp
   threading/ExitProcess/test2/test2.cpp
   threading/ExitProcess/test3/test3.cpp
   threading/ExitThread/test1/test1.cpp
   threading/GetCurrentProcess/test1/process.cpp
-  threading/GetCurrentThread/test1/thread.cpp
-  threading/GetCurrentThread/test2/test2.cpp
   threading/ResumeThread/test1/test1.cpp
   threading/RuntimeEvent/test1/test1.cpp
   threading/TerminateProcess/test1/TerminateProcess.cpp
-  threading/ThreadPriority/test1/ThreadPriority.cpp
   threading/YieldProcessor/test1/test1.cpp
 )
 

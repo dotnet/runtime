@@ -1730,19 +1730,6 @@ SetThreadContext(
 #define THREAD_PRIORITY_IDLE          THREAD_BASE_PRIORITY_IDLE
 
 PALIMPORT
-int
-PALAPI
-GetThreadPriority(
-          IN HANDLE hThread);
-
-PALIMPORT
-BOOL
-PALAPI
-SetThreadPriority(
-          IN HANDLE hThread,
-          IN int nPriority);
-
-PALIMPORT
 HRESULT
 PALAPI
 SetThreadDescription(

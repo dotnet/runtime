@@ -873,7 +873,6 @@ namespace System.Threading.Threads.Tests
             }).Dispose();
         }
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/72246", typeof(PlatformDetection), nameof(PlatformDetection.IsNativeAot))]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
         public static void PriorityTest()
         {

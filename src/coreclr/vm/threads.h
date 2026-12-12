@@ -1694,12 +1694,12 @@ public:
 
 #endif  // DISABLE_THREADSUSPEND
 
-#ifdef FEATURE_MULTITHREADING
+#if defined(FEATURE_MULTITHREADING) && !defined(TARGET_UNIX)
     int GetThreadPriority();
     BOOL SetThreadPriority(
         int nPriority   // thread priority level
     );
-#endif // FEATURE_MULTITHREADING
+#endif // FEATURE_MULTITHREADING && !TARGET_UNIX
 
     BOOL GetThreadContext(
         LPCONTEXT lpContext   // context structure
