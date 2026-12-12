@@ -2600,24 +2600,26 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
         }
         else // store into register (i.e move into register)
         {
+            assert(!varDsc->lvNormalizeUpper32 || (varDsc->lvRegister && targetType == TYP_INT));
+            const bool canSkipMove = !varDsc->lvNormalizeUpper32 || IsNormalizedIntLocal(data);
             // Assign into targetReg when dataReg (from op1) is not the same register
             // Only zero/sign extend if we are using general registers.
             if (varTypeIsIntegral(targetType) && emit->isGeneralRegister(targetReg) && emit->isGeneralRegister(dataReg))
             {
                 // We use 'emitActualTypeSize' as the instructions require 8BYTE or 4BYTE.
-                inst_Mov_Extend(targetType, /* srcInReg */ true, targetReg, dataReg, /* canSkip */ true,
+                inst_Mov_Extend(targetType, /* srcInReg */ true, targetReg, dataReg, canSkipMove,
                                 emitActualTypeSize(targetType));
             }
             else if (TargetOS::IsUnix && data->IsIconHandle(GTF_ICON_TLS_HDL))
             {
                 assert(data->AsIntCon()->IconValue() == 0);
-                emitAttr attr = emitActualTypeSize(targetType);
+                assert(targetType == TYP_I_IMPL);
                 // On non-windows, need to load the address from system register.
-                emit->emitIns_R(INS_mrs_tpid0, attr, targetReg);
+                emit->emitIns_R(INS_mrs_tpid0, EA_PTRSIZE, targetReg);
             }
             else
             {
-                inst_Mov(targetType, targetReg, dataReg, /* canSkip */ true);
+                inst_Mov(targetType, targetReg, dataReg, canSkipMove);
             }
         }
         genUpdateLifeStore(lclNode, targetReg, varDsc);

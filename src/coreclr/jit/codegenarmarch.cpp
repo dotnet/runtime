@@ -3718,6 +3718,7 @@ void CodeGen::genIntToIntCast(GenTreeCast* cast)
 
     if ((desc.ExtendKind() != GenIntCastDesc::COPY) || (srcReg != dstReg))
     {
+        bool        canSkip = false;
         instruction ins;
         unsigned    insSize;
 
@@ -3735,6 +3736,7 @@ void CodeGen::genIntToIntCast(GenTreeCast* cast)
             case GenIntCastDesc::ZERO_EXTEND_INT:
                 ins     = INS_mov;
                 insSize = 4;
+                canSkip = (srcReg == dstReg) && IsNormalizedIntLocal(src);
                 break;
             case GenIntCastDesc::SIGN_EXTEND_INT:
                 ins     = INS_sxtw;
@@ -3774,7 +3776,7 @@ void CodeGen::genIntToIntCast(GenTreeCast* cast)
 
         if (srcReg != REG_NA)
         {
-            emit->emitIns_Mov(ins, EA_ATTR(insSize), dstReg, srcReg, /* canSkip */ false);
+            emit->emitIns_Mov(ins, EA_ATTR(insSize), dstReg, srcReg, canSkip);
         }
         else
         {

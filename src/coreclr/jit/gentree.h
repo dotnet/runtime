@@ -4168,6 +4168,11 @@ struct GenTreeCast : public GenTreeOp
     }
 #endif
 
+    bool IsUnsignedIntToLong()
+    {
+        return CastOp()->TypeIs(TYP_INT) && varTypeIsLong(CastToType()) && IsUnsigned() && !gtOverflow();
+    }
+
     bool IsZeroExtending()
     {
         assert(varTypeIsIntegral(CastOp()) && varTypeIsIntegral(CastToType()));

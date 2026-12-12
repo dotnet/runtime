@@ -17356,6 +17356,61 @@ bool emitter::IsMovInstruction(instruction ins)
     }
 }
 
+//------------------------------------------------------------------------
+// LastInsWritesWRegister: Does the last instruction write the low 32 bits of reg and clear its upper bits?
+//
+bool emitter::LastInsWritesWRegister(regNumber reg)
+{
+    assert(emitHasLastIns() && isGeneralRegisterOrSP(reg));
+    instrDesc* id = emitLastIns;
+    if ((id->idReg1() != reg) || (id->idOpSize() != EA_4BYTE) || id->idIsReloc())
+    {
+        return false;
+    }
+
+    if (id->idInsIs(INS_ldr, INS_ldrh, INS_ldrb))
+    {
+        // reg1 is the load destination, including for loads with base register writeback.
+        return true;
+    }
+
+    // In these scalar encodings reg1 is Rd, and sf selects Wd or Xd. Some opcodes
+    // (e.g. UMULL) have sf set in their base encoding regardless of the operand size.
+    switch (id->idInsFmt())
+    {
+        case IF_DI_1B:
+        case IF_DI_1D:
+        case IF_DR_2E:
+        case IF_DR_2F:
+            return id->idInsIs(INS_mov, INS_movk, INS_movn, INS_movz, INS_neg, INS_negs, INS_mvn);
+
+        case IF_DR_1D:
+        case IF_DR_2D:
+        case IF_DR_3D:
+            return id->idInsIs(INS_cset, INS_csetm, INS_cinc, INS_cinv, INS_cneg, INS_csel, INS_csinc, INS_csinv,
+                               INS_csneg);
+
+        case IF_DI_2D:
+            return id->idInsIs(INS_ubfx, INS_ubfiz);
+
+        case IF_DR_4A:
+            return id->idInsIs(INS_madd, INS_msub);
+
+        case IF_DI_2A:
+        case IF_DI_2C:
+        case IF_DR_3A:
+        case IF_DR_3B:
+        case IF_DR_3C:
+            return id->idInsIs(INS_add, INS_adds, INS_adc, INS_adcs, INS_sub, INS_subs, INS_sbc, INS_sbcs) ||
+                   id->idInsIs(INS_and, INS_ands, INS_bic, INS_bics, INS_eor, INS_eon, INS_orr, INS_orn) ||
+                   id->idInsIs(INS_lsl, INS_lslv, INS_lsr, INS_lsrv, INS_asr, INS_asrv, INS_ror, INS_rorv) ||
+                   id->idInsIs(INS_mul, INS_mneg, INS_sdiv, INS_udiv) ||
+                   id->idInsIs(INS_crc32b, INS_crc32h, INS_crc32w, INS_crc32cb, INS_crc32ch, INS_crc32cw);
+        default:
+            return false;
+    }
+}
+
 //----------------------------------------------------------------------------------------
 // IsRedundantMov:
 //    Check if the current `mov` instruction is redundant and can be omitted.
@@ -17432,11 +17487,9 @@ bool emitter::IsRedundantMov(instruction ins, emitAttr size, regNumber dst, regN
         }
         else if (isGeneralRegisterOrSP(dst) && (size == EA_4BYTE))
         {
-            // See if the previous instruction already cleared upper 4 bytes for us unintentionally
-            if (canOptimize && (emitLastIns->idReg1() == dst) && (emitLastIns->idOpSize() == size) &&
-                emitLastIns->idInsIs(INS_ldr, INS_ldrh, INS_ldrb))
+            if (canOptimize && LastInsWritesWRegister(dst))
             {
-                JITDUMP("\n -- suppressing mov because ldr already cleared upper 4 bytes\n");
+                JITDUMP("\n -- suppressing mov because the previous instruction already cleared the upper 4 bytes\n");
                 return true;
             }
         }

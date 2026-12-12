@@ -431,16 +431,13 @@ int LinearScan::BuildNode(GenTree* tree)
                 RefPosition* internalDef = buildInternalFloatRegisterDefForNode(tree, internalFloatRegCandidates());
                 srcCount                 = BuildOperandUses(tree->gtGetOp1());
                 buildInternalRegisterUses();
+                BuildDef(tree);
+                break;
             }
-            else
-            {
-                srcCount = BuildOperandUses(tree->gtGetOp1());
-            }
-            BuildDef(tree);
-            break;
-
+            FALLTHROUGH;
         case GT_NOT:
-            srcCount = BuildOperandUses(tree->gtGetOp1());
+            tgtPrefUse = BuildUse(tree->gtGetOp1());
+            srcCount   = 1;
             BuildDef(tree);
             break;
 

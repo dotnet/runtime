@@ -1817,6 +1817,15 @@ void LinearScan::identifyCandidates()
                 newInt->isWriteThru = varDsc->lvSingleDefRegCandidate;
                 setIntervalAsSpilled(newInt);
             }
+            else if ((TargetArchitecture::IsX64 || TargetArchitecture::IsArm64) && varDsc->TypeIs(TYP_INT) &&
+                     !newInt->isStructField)
+            {
+                // Parameters (including mapped argument registers) and OSR locals have incoming values
+                // supplied by the caller or Tier0. Other locals must be defined before use on entry.
+                const bool incoming = varDsc->lvIsParam || varDsc->lvIsParamRegTarget || varDsc->lvIsOSRLocal;
+                newInt->canNormalizeUpper32 =
+                    !incoming && !VarSetOps::IsMember(m_compiler, m_compiler->fgFirstBB->bbLiveIn, varDsc->lvVarIndex);
+            }
 
             INTRACK_STATS(regCandidateVarCount++);
 
@@ -7813,6 +7822,30 @@ void LinearScan::updateMaxSpill(RefPosition* refPosition)
     }
 }
 
+//------------------------------------------------------------------------
+// HasOnlyIntLocalStores: Can codegen establish the upper bits at every definition?
+// Synthetic definitions and multi-register stores use different codegen paths.
+//
+static bool HasOnlyIntLocalStores(const Interval* interval, unsigned lclNum)
+{
+    bool hasDef = false;
+    for (RefPosition* ref = interval->firstRefPosition; ref != nullptr; ref = ref->nextRefPosition)
+    {
+        if (RefTypeIsDef(ref->refType))
+        {
+            GenTree* def = ref->treeNode;
+            if (ref->refType != RefTypeDef || def == nullptr || !def->OperIs(GT_STORE_LCL_VAR) ||
+                !def->TypeIs(TYP_INT) || def->AsLclVar()->GetLclNum() != lclNum ||
+                def->AsLclVar()->Data()->gtSkipReloadOrCopy()->IsMultiRegNode())
+            {
+                return false;
+            }
+            hasDef = true;
+        }
+    }
+    return hasDef;
+}
+
 // This is the final phase of register allocation.  It writes the register assignments to
 // the tree, and performs resolution across joins and back edges.
 //
@@ -8226,6 +8259,21 @@ void LinearScan::resolveRegisters()
                     }
                 }
 
+#if defined(TARGET_AMD64) || defined(TARGET_ARM64)
+                if (localVarsEnregistered && currentRefPosition->refType == RefTypeDef && treeNode != nullptr &&
+                    treeNode->OperIs(GT_CAST) && treeNode->AsCast()->IsUnsignedIntToLong())
+                {
+                    GenTree* src = treeNode->AsCast()->CastOp();
+                    if (isCandidateLocalRef(src) && src->isUsedFromReg() && treeNode->GetRegNum() != REG_NA &&
+                        treeNode->GetRegNum() == src->GetRegNum())
+                    {
+                        getIntervalForLocalVarNode(src->AsLclVarCommon())->hasInPlaceWidening = true;
+                        JITDUMP("V%02u hasInPlaceWidening at [%06u]\n", src->AsLclVarCommon()->GetLclNum(),
+                                treeNode->gtTreeID);
+                    }
+                }
+#endif // TARGET_AMD64 || TARGET_ARM64
+
 #ifdef TARGET_XARCH
                 // A local store only dirties upper state when it copies to a different register.
                 // Its final destination is not known until local reference resolution above.
@@ -8398,6 +8446,11 @@ void LinearScan::resolveRegisters()
                     {
                         varDsc->lvRegister = true;
                         varDsc->lvOnFrame  = false;
+                        // Only promise zero upper bits for a single register home with all definitions accounted for.
+                        if (interval->canNormalizeUpper32 && interval->hasInPlaceWidening && !varDsc->lvHasLdAddrOp)
+                        {
+                            varDsc->lvNormalizeUpper32 = HasOnlyIntLocalStores(interval, lclNum);
+                        }
                     }
 #ifdef DEBUG
                     SingleTypeRegSet registerAssignment = genSingleTypeRegMask(varDsc->GetRegNum());
@@ -10522,6 +10575,15 @@ void Interval::dump(Compiler* compiler)
     if (isWriteThru)
     {
         printf(" (writeThru)");
+    }
+
+    if (canNormalizeUpper32)
+    {
+        printf(" (canNormalizeUpper32)");
+    }
+    if (hasInPlaceWidening)
+    {
+        printf(" (hasInPlaceWidening)");
     }
 
     printf(" RefPositions {");

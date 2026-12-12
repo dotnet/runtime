@@ -8381,6 +8381,15 @@ void CodeGen::genPoisonFrame(regMaskTP regLiveIn)
     }
 }
 
+//------------------------------------------------------------------------
+// IsNormalizedIntLocal: Does this read carry the register representation guaranteed by LSRA?
+//
+bool CodeGen::IsNormalizedIntLocal(GenTree* src) const
+{
+    return src->OperIs(GT_LCL_VAR) && src->TypeIs(TYP_INT) &&
+           m_compiler->lvaGetDesc(src->AsLclVar())->lvNormalizeUpper32;
+}
+
 //----------------------------------------------------------------------
 // genBitCast - Generate the instruction to move a value between register files
 //
@@ -8389,8 +8398,9 @@ void CodeGen::genPoisonFrame(regMaskTP regLiveIn)
 //    targetReg  - the destination register
 //    srcType    - the source type
 //    srcReg     - the source register
+//    canSkip    - whether a same-register move may omit its extension side effect
 //
-void CodeGen::genBitCast(var_types targetType, regNumber targetReg, var_types srcType, regNumber srcReg)
+void CodeGen::genBitCast(var_types targetType, regNumber targetReg, var_types srcType, regNumber srcReg, bool canSkip)
 {
     const bool srcFltReg = varTypeUsesFloatReg(srcType);
     assert(srcFltReg == genIsValidFloatReg(srcReg));
@@ -8398,7 +8408,7 @@ void CodeGen::genBitCast(var_types targetType, regNumber targetReg, var_types sr
     const bool dstFltReg = varTypeUsesFloatReg(targetType);
     assert(dstFltReg == genIsValidFloatReg(targetReg));
 
-    inst_Mov(targetType, targetReg, srcReg, /* canSkip */ true);
+    inst_Mov(targetType, targetReg, srcReg, canSkip);
 }
 
 //----------------------------------------------------------------------
@@ -8424,7 +8434,7 @@ void CodeGen::genCodeForBitCast(GenTreeOp* treeNode)
     }
     else
     {
-        genBitCast(targetType, targetReg, op1->TypeGet(), op1->GetRegNum());
+        genBitCast(targetType, targetReg, op1->TypeGet(), op1->GetRegNum(), /* canSkip */ true);
     }
     genProduceReg(treeNode);
 }

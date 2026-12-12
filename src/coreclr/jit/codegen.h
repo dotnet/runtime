@@ -600,6 +600,7 @@ protected:
 
 #if defined(TARGET_ARM64)
     void genArm64EmitterUnitTestsGeneral();
+    void genArm64EmitterUnitTestsUpperBits();
     void genArm64EmitterUnitTestsAdvSimd();
     void genArm64EmitterUnitTestsFp16();
     void genArm64EmitterUnitTestsSve();
@@ -609,6 +610,7 @@ protected:
 #if defined(TARGET_AMD64)
     void genAmd64EmitterUnitTestsSse2();
     void genAmd64EmitterUnitTestsLea();
+    void genAmd64EmitterUnitTestsUpperBits();
     void genAmd64EmitterUnitTestsApx();
     void genAmd64EmitterUnitTestsAvx10v2();
     void genAmd64EmitterUnitTestsCCMP();
@@ -815,7 +817,7 @@ protected:
     void genCodeForBitCast(GenTreeOp* treeNode);
 
     // Generate the instruction to move a value between register files
-    void genBitCast(var_types targetType, regNumber targetReg, var_types srcType, regNumber srcReg);
+    void genBitCast(var_types targetType, regNumber targetReg, var_types srcType, regNumber srcReg, bool canSkip);
 
 public:
     struct GenIntCastDesc
@@ -897,6 +899,7 @@ public:
 
 protected:
     void genIntCastOverflowCheck(GenTreeCast* cast, const GenIntCastDesc& desc, regNumber reg);
+    bool IsNormalizedIntLocal(GenTree* src) const;
     void genIntToIntCast(GenTreeCast* cast);
     void genFloatToFloatCast(GenTree* treeNode);
     void genFloatToIntCast(GenTree* treeNode);

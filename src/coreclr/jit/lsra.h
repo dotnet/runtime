@@ -2226,6 +2226,8 @@ public:
 #endif
         , isWriteThru(false)
         , isSingleDef(false)
+        , canNormalizeUpper32(false)
+        , hasInPlaceWidening(false)
 #ifdef DEBUG
         , intervalIndex(0)
 #endif
@@ -2324,6 +2326,10 @@ public:
 
     // True if this interval has a single definition.
     bool isSingleDef : 1;
+    // Ordinary int local with no incoming register value from outside the method.
+    bool canNormalizeUpper32 : 1;
+    // Resolution found an unsigned int-to-long cast allocated to the local's own register.
+    bool hasInPlaceWidening : 1;
 
 #ifdef DEBUG
     unsigned int intervalIndex;

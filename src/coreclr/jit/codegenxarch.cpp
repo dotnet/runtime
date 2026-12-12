@@ -5034,7 +5034,7 @@ void CodeGen::genCodeForStoreLclFld(GenTreeLclFld* tree)
         }
         else
         {
-            genBitCast(targetType, targetReg, srcType, bitCastSrc->GetRegNum());
+            genBitCast(targetType, targetReg, srcType, bitCastSrc->GetRegNum(), /* canSkip */ true);
         }
     }
     else
@@ -5102,6 +5102,9 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
         }
 #endif // FEATURE_SIMD
 
+        assert(!varDsc->lvNormalizeUpper32 || (varDsc->lvRegister && targetType == TYP_INT));
+        // A coalesced 32-bit store must still establish the normalized representation.
+        const bool canSkipMove = !varDsc->lvNormalizeUpper32 || IsNormalizedIntLocal(op1);
         genConsumeRegs(op1);
 
         if (op1->OperIs(GT_BITCAST) && op1->isContained())
@@ -5116,7 +5119,7 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
             }
             else
             {
-                genBitCast(targetType, targetReg, srcType, bitCastSrc->GetRegNum());
+                genBitCast(targetType, targetReg, srcType, bitCastSrc->GetRegNum(), canSkipMove);
             }
         }
         else if (targetReg == REG_NA)
@@ -5156,7 +5159,7 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
             {
                 assert(targetReg == lclNode->GetRegNum());
                 assert(op1->GetRegNum() != REG_NA);
-                inst_Mov_Extend(targetType, /* srcInReg */ true, targetReg, op1->GetRegNum(), /* canSkip */ true,
+                inst_Mov_Extend(targetType, /* srcInReg */ true, targetReg, op1->GetRegNum(), canSkipMove,
                                 emitTypeSize(targetType));
             }
         }
@@ -6803,6 +6806,7 @@ void CodeGen::genIntToIntCast(GenTreeCast* cast)
         case GenIntCastDesc::LOAD_ZERO_EXTEND_INT:
             ins     = INS_mov;
             insSize = 4;
+            canSkip = (dstReg == srcReg) && IsNormalizedIntLocal(src);
             break;
         case GenIntCastDesc::SIGN_EXTEND_INT:
         case GenIntCastDesc::LOAD_SIGN_EXTEND_INT:
@@ -8550,6 +8554,36 @@ void CodeGen::genCodeForCCMP(GenTreeCCMP* ccmp)
 #endif // TARGET_AMD64
 
 #if defined(DEBUG) && defined(TARGET_AMD64)
+
+// Verify which instructions establish zero upper bits for a later 32-bit self-move.
+void CodeGen::genAmd64EmitterUnitTestsUpperBits()
+{
+    emitter* emit = GetEmitter();
+    genDefineTempLabel(genCreateTempLabel());
+
+    emit->emitIns_R_I(INS_mov, EA_4BYTE, REG_RSI, -1);
+    assert(emit->AreUpperBitsZero(REG_RSI, EA_4BYTE));
+
+    // The string instruction advances the full address registers. It must also
+    // stop the search from reaching the earlier write to ESI.
+    emit->emitIns(INS_r_movsb);
+    assert(!emit->AreUpperBitsZero(REG_RSI, EA_4BYTE));
+    assert(!emit->AreUpperBitsZero(REG_RDI, EA_4BYTE));
+    emit->emitIns_Mov(INS_mov, EA_4BYTE, REG_RSI, REG_RSI, /* canSkip */ false);
+
+    // EDX:EAX is an implicit result whose width is selected by the operand size.
+    emit->emitIns_R(INS_div, EA_4BYTE, REG_RCX);
+    assert(emit->AreUpperBitsZero(REG_RDX, EA_4BYTE));
+    emit->emitIns_R(INS_div, EA_8BYTE, REG_RCX);
+    assert(!emit->AreUpperBitsZero(REG_RDX, EA_4BYTE));
+
+    emit->emitIns_R_R(INS_pmovmskb, EA_16BYTE, REG_RAX, REG_XMM0);
+    assert(emit->AreUpperBitsZero(REG_RAX, EA_4BYTE));
+
+    emit->emitIns_R_R(INS_crc32, EA_8BYTE, REG_RAX, REG_RCX);
+    assert(emit->AreUpperBitsZero(REG_RAX, EA_4BYTE));
+    assert(!emit->AreUpperBitsZero(REG_RAX, EA_2BYTE));
+}
 
 /*****************************************************************************
  * Unit tests for the SSE2 instructions.
