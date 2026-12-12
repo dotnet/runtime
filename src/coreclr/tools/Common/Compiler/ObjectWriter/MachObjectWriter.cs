@@ -113,8 +113,8 @@ namespace ILCompiler.ObjectWriter
             uint fileOffset = 0;
             LayoutSections(recordFinalLayout: false, ref fileOffset, out _, out _, out _);
 
-            // Generate section base symbols. The section symbols are used for PC relative relocations
-            // to subtract the base of the section, and in DWARF to emit section relative relocations.
+            // DWARF uses section symbols for section-relative relocations. For RELPTR32, the section
+            // symbol is the fallback subtraction base when there is no anchor at or before the field.
             byte sectionIndex = 0;
             foreach (MachSection section in _sections)
             {
@@ -397,11 +397,8 @@ namespace ILCompiler.ObjectWriter
 
         private protected override void EmitSymbolRangeDefinition(Utf8String rangeNodeName, Utf8String startSymbolName, Utf8String endSymbolName, SymbolDefinition endSymbol)
         {
-            // Mach has a few characteristics that make range symbols more difficult to emit:
-            // - Emitting two symbols in the same location is not well supported by the Apple linker.
-            // - Mach-O makes it more difficult to preserve symbol layout in the way we like.
-            // However, it also has one thing that makes it easier:
-            // - Mach-O natively supports a relocation type that can represents the distance between two symbols.
+            // The start symbol already gives us the address of the range. Record both endpoints so
+            // the linker can compute its size from their final addresses and the size of the last symbol.
             _rangeSymbols.Add(rangeNodeName, (startSymbolName, endSymbolName, endSymbol.Size));
         }
 
@@ -483,8 +480,8 @@ namespace ILCompiler.ObjectWriter
                 case IMAGE_REL_BASED_RELPTR32:
                     if (_cpuType == CPU_TYPE_ARM64 || IsEhFrameSection(sectionIndex))
                     {
-                        // Additional symbols split functions into multiple atoms in ld-classic,
-                        // which corrupts function-start and unwind information.
+                        // A synthetic anchor at an arbitrary offset in a function can cause ld-classic
+                        // to infer a spurious function start and corrupt the unwind information.
                         Debug.Assert(!section.IsExecutable, "Executable sections cannot contain RELPTR32 relocations on Mach-O.");
 
                         // Zerofill sections have no file-backed relocation field in which to
@@ -588,7 +585,8 @@ namespace ILCompiler.ObjectWriter
                         Name = relocAnchorNameBuilder.Append("lreloc_anchor"u8).Append(anchorOrdinal++).ToUtf8String(),
                         Section = section,
                         Value = section.VirtualAddress + (ulong)anchor.Offset,
-                        // An anchor inserted solely to limit the addend can be in the middle of a table.
+                        // An anchor added to limit the addend can fall inside a table. Mark it as an
+                        // alternate entry so the linker keeps it at the same offset within the table.
                         Descriptor = (ushort)(N_NO_DEAD_STRIP | (section.InteriorLabels.Contains(anchor.Offset) ? N_ALT_ENTRY : 0)),
                         Type = N_SECT,
                     });
