@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime;
 using System.Threading;
+using Microsoft.DotNet.RemoteExecutor;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -222,6 +223,59 @@ namespace System.Diagnostics.Metrics.Tests
                 Assert.Equal(expectedCount, foundExpectedExceptions);
                 Assert.Equal(0, foundUnexpectedExceptions);
             }
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public void ExceptionsCount_ListenerThrows_SubsequentExceptionsStillRecorded()
+        {
+            RemoteExecutor.Invoke(static () =>
+            {
+                int recorded = 0;
+                bool listenerThrew = false;
+
+                using MeterListener listener = new();
+                listener.InstrumentPublished = (instrument, l) =>
+                {
+                    if (instrument.Meter.Name == "System.Runtime" && instrument.Name == "dotnet.exceptions")
+                    {
+                        l.EnableMeasurementEvents(instrument);
+                    }
+                };
+                listener.SetMeasurementEventCallback<long>((instrument, measurement, tags, state) =>
+                {
+                    foreach (KeyValuePair<string, object?> tag in tags)
+                    {
+                        if (tag.Key == "error.type" && tag.Value is nameof(RuntimeMeterException))
+                        {
+                            recorded++;
+
+                            if (!listenerThrew)
+                            {
+                                listenerThrew = true;
+                                throw new InstrumentRecorderException();
+                            }
+                        }
+                    }
+                });
+                listener.Start();
+
+                ThrowAndCatch();
+                ThrowAndCatch();
+
+                Assert.True(listenerThrew);
+                Assert.Equal(2, recorded);
+
+                static void ThrowAndCatch()
+                {
+                    try
+                    {
+                        throw new RuntimeMeterException();
+                    }
+                    catch (RuntimeMeterException)
+                    {
+                    }
+                }
+            }).Dispose();
         }
 
         public static IEnumerable<object[]> Measurements => new List<object[]>
