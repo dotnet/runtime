@@ -144,14 +144,16 @@ namespace System.Text.Json.Serialization.Metadata
         internal override void DetermineReflectionPropertyAccessors(MemberInfo memberInfo, bool useNonPublicAccessors)
             => DefaultJsonTypeInfoResolver.DeterminePropertyAccessors<T>(this, memberInfo, useNonPublicAccessors);
 
-        private protected override void DetermineEffectiveConverter(JsonTypeInfo jsonTypeInfo)
+        private protected override JsonTypeInfo CreateJsonTypeInfoForCustomConverter(JsonConverter converter)
+            => new JsonTypeInfo<T>(converter, Options);
+
+        private protected override void DetermineEffectiveConverter(JsonTypeInfo jsonTypeInfo, JsonConverter? customConverter)
         {
             Debug.Assert(jsonTypeInfo is JsonTypeInfo<T>);
 
             JsonConverter<T> converter =
-                Options.ExpandConverterFactory(CustomConverter, PropertyType) // Expand any property-level custom converters.
-                ?.CreateCastingConverter<T>()                                 // Cast to JsonConverter<T>, potentially with wrapping.
-                ?? ((JsonTypeInfo<T>)jsonTypeInfo).EffectiveConverter;        // Fall back to the effective converter for the type.
+                customConverter?.CreateCastingConverter<T>()           // Cast to JsonConverter<T>, potentially with wrapping.
+                ?? ((JsonTypeInfo<T>)jsonTypeInfo).EffectiveConverter;  // Fall back to the effective converter for the type.
 
             _effectiveConverter = converter;
             _typedEffectiveConverter = converter;
