@@ -155,7 +155,7 @@ LOCAL_LABEL(StringSizeOverflow):
         // an OOM exception that the caller of this allocator understands.
 
         // a0 holds MethodTable pointer already
-        ori  $a1, $zero, 1                  // Indicate that we should throw OverflowException
+        ori  $a1, $zero, 0                  // Indicate that we should throw OOM.
         b  C_FUNC(RhExceptionHandling_FailedAllocation)
 
     LEAF_END    RhNewString, _Text

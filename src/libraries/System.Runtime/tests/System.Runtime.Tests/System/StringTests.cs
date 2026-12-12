@@ -18,6 +18,15 @@ namespace System.Tests
     public partial class StringTests
     {
         [Theory]
+        [InlineData(0x3FFFFFE0)]
+        [InlineData(int.MaxValue)]
+        public static void OversizedString_ThrowsOutOfMemoryException(int length)
+        {
+            Assert.Throws<OutOfMemoryException>(() => new string('a', length));
+            Assert.Throws<OutOfMemoryException>(() => string.Create(length, 0, static (span, state) => { }));
+        }
+
+        [Theory]
         [InlineData(0, 0)]
         [InlineData(3, 1)]
         public static void Ctor_CharSpan_EmptyString(int length, int offset)
