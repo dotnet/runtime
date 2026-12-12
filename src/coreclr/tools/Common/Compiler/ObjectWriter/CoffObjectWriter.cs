@@ -93,6 +93,8 @@ namespace ILCompiler.ObjectWriter
                         SectionCharacteristics.MemRead | SectionCharacteristics.ContainsInitializedData,
                     // Even an empty .pdata section can introduce padding between RUNTIME_FUNCTION
                     // entries from other sections if the linker uses its default alignment.
+                    // ARM64 also requires the low two bits of each .xdata RVA to be zero,
+                    // since a nonzero value indicates packed unwind data.
                     SectionType.UnwindData =>
                         SectionCharacteristics.MemRead | SectionCharacteristics.ContainsInitializedData |
                         SectionCharacteristics.Align4Bytes,
