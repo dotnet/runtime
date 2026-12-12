@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Xunit;
 
 namespace System.Collections.Tests
@@ -386,6 +387,150 @@ namespace System.Collections.Tests
         public static void PopCount(BitArray array, int expected)
         {
             Assert.Equal(expected, array.PopCount());
+        }
+
+        public static IEnumerable<object[]> PopCount_AfterShorteningLength_TestData()
+        {
+            // Every one of these starts from a buffer whose bytes are all set, so any bit the shortened BitArray can still see *outside* its
+            // Length is a bit that is set -- which makes PopCount an exact test of whether the count stopped at Length. The interesting cases are
+            // the shrinks that do not reallocate: Length's 1024-byte slack threshold keeps the old backing array in place, and the bytes above
+            // the new length still hold what was there before.
+            foreach ((int from, int to) in new[]
+            {
+                (64, 33),          // both inside one int32: the high extra bits must be masked
+                (136, 33),         // 17 bytes: the constructor defines Length as bytes * 8, so start on a byte boundary
+                (4096, 1024),      // 512 bytes of buffer, below the reallocation threshold
+                (8192, 8),         // 1 KB of buffer, still below the threshold
+                (65536, 64),
+                (65536, 61440),    // shrinks, but by less than the threshold, so the array is kept
+                (1024, 0),         // shortened to nothing at all
+            })
+            {
+                yield return new object[] { from, to, to };
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(PopCount_AfterShorteningLength_TestData))]
+        public static void PopCount_AfterShorteningLength_CountsOnlyBitsInsideTheLength(int originalLength, int shortenedTo, int expected)
+        {
+            byte[] source = new byte[(originalLength + BitsPerByte - 1) / BitsPerByte];
+            for (int i = 0; i < source.Length; i++)
+            {
+                source[i] = 0xFF;
+            }
+
+            BitArray array = new BitArray(source);
+            Assert.Equal(originalLength, array.Length);
+            Assert.Equal(originalLength, array.PopCount());
+
+            array.Length = shortenedTo;
+
+            Assert.Equal(shortenedTo, array.Length);
+            Assert.Equal(expected, array.PopCount());
+
+            // The same invariant the other scanning APIs owe: a shortened array reports only its own bits. HasAllSet is the documented
+            // exception (an empty BitArray is "all set"), so it is only asserted once there is something to be all-set about.
+            Assert.Equal(shortenedTo > 0, array.HasAnySet());
+            if (shortenedTo > 0)
+            {
+                Assert.True(array.HasAllSet());
+            }
+
+            // Every other way of reading the array has to agree with the bits, not with whatever the backing array still holds above Length.
+            Assert.All(Enumerable.Range(0, shortenedTo), i => Assert.True(array.Get(i)));
+
+            int[] words = new int[(shortenedTo + BitsPerInt32 - 1) / BitsPerInt32 + 1];
+            array.CopyTo(words, 0);
+            for (int i = shortenedTo; i < words.Length * BitsPerInt32; i++)
+            {
+                Assert.False(GetBit(words, i), $"bit {i} is outside the shortened length but CopyTo reported it set");
+            }
+
+            byte[] bytes = new byte[shortenedTo / BitsPerByte + 1];
+            array.CopyTo(bytes, 0);
+            for (int i = shortenedTo; i < bytes.Length * BitsPerByte; i++)
+            {
+                Assert.False(GetBit(bytes, i), $"bit {i} is outside the shortened length but CopyTo reported it set");
+            }
+
+            bool[] flags = new bool[shortenedTo + 1];
+            array.CopyTo(flags, 0);
+            // Past the end is unspecified, so only the part inside Length is asserted.
+            Assert.All(flags.Take(shortenedTo), f => Assert.True(f));
+
+            // A clone must carry the same observable state, not the backing array's.
+            BitArray clone = (BitArray)array.Clone();
+            Assert.Equal(shortenedTo, clone.Length);
+            Assert.Equal(array.PopCount(), clone.PopCount());
+            Assert.Equal(array.HasAnySet(), clone.HasAnySet());
+        }
+
+        private static bool GetBit(int[] words, int bit) => (words[bit / BitsPerInt32] & (1 << (bit % BitsPerInt32))) != 0;
+        private static bool GetBit(byte[] bytes, int bit) => (bytes[bit / BitsPerByte] & (1 << (bit % BitsPerByte))) != 0;
+
+        [Theory]
+        [InlineData(4096, 1024)]
+        [InlineData(65536, 64)]
+        [InlineData(130, 33)]
+        public static void PopCount_AfterShorteningLength_ReflectsSubsequentWrites(int originalLength, int shortenedTo)
+        {
+            byte[] source = new byte[(originalLength + BitsPerByte - 1) / BitsPerByte];
+            for (int i = 0; i < source.Length; i++)
+            {
+                source[i] = 0xFF;
+            }
+
+            BitArray array = new BitArray(source);
+            array.Length = shortenedTo;
+
+            array.SetAll(true);
+            Assert.Equal(shortenedTo, array.PopCount());
+
+            array.SetAll(false);
+            Assert.Equal(0, array.PopCount());
+
+            array.Set(0, true);
+            Assert.Equal(1, array.PopCount());
+
+            // Growing back must not resurrect bits that were cleared, and must not count anything that was never set.
+            array.Length = originalLength;
+            Assert.Equal(1, array.PopCount());
+        }
+
+        [Theory]
+        [InlineData(33)]
+        [InlineData(1)]
+        [InlineData(31)]
+        [InlineData(63)]
+        [InlineData(95)]
+        public static void PopCount_IgnoresPaddingBitsWritableThroughAsBytes(int length)
+        {
+            // CollectionsMarshal.AsBytes hands out ceil(length / 8) bytes, so when length is not a multiple of 8 the caller can write bits
+            // above Length - 1. AsBytes_ExtraBitsDontAffectReadOperations in BitArray_GetSetTests establishes that those bits must not affect
+            // reads, and HasAnySet/HasAllSet mask them with the same extraBits -- PopCount has to as well.
+            // Length must come from the bit count, not the byte count: the byte[] constructor defines Length as bytes * 8, which for a
+            // multiple of 8 leaves no padding at all and the test would prove nothing.
+            BitArray array = new BitArray(length);
+            for (int i = 0; i < length; i++)
+            {
+                array[i] = true;
+            }
+
+            Span<byte> bytes = CollectionsMarshal.AsBytes(array);
+            Assert.Equal((length + BitsPerByte - 1) / BitsPerByte, bytes.Length);
+            bytes.Fill(0xFF);
+
+            // The padding really is dirty, so this is not passing by accident.
+            Assert.True(bytes[bytes.Length - 1] != 0);
+            Assert.Equal(length, array.PopCount());
+
+            // The sibling read operations agree, which is the invariant this is defending.
+            Assert.True(array.HasAllSet());
+            Assert.True(array.HasAnySet());
+
+            // And the mask must not have been written back: the backing array still holds the caller's bytes.
+            Assert.Equal((byte)0xFF, bytes[bytes.Length - 1]);
         }
 
         public static IEnumerable<object[]> Shift_PopCount_TestData()

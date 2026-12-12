@@ -980,10 +980,31 @@ namespace System.Collections
         /// <returns>The number of set bits in the <see cref="BitArray"/>.</returns>
         public int PopCount()
         {
+            // Only the words that can hold bits below Length are counted. The backing array may be longer than the BitArray -- shrinking by less than the
+            // Length setter's slack threshold keeps it -- and its spare bytes still hold whatever was set before the shrink.
+            Span<int> words = MemoryMarshal.Cast<byte, int>(_array).Slice(0, GetInt32ArrayLengthFromBitLength(_bitLength));
+
+            // The last word is usually partial as well, and the bits above Length-1 in it are writable: CollectionsMarshal.AsBytes hands out
+            // ceil(Length / 8) bytes, which is more than the valid bits fill when Length is not a multiple of 8. HasAnySet and HasAllSet mask that
+            // tail with the same extraBits, so this has to as well -- in a local, since the backing array must not change underneath the caller.
+            uint extraBits = (uint)_bitLength % BitsPerInt32;
+
             int count = 0;
-            foreach (int i in MemoryMarshal.Cast<byte, int>(_array))
+            if (extraBits == 0)
             {
-                count += int.PopCount(i);
+                foreach (int word in words)
+                {
+                    count += int.PopCount(word);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < words.Length - 1; i++)
+                {
+                    count += int.PopCount(words[i]);
+                }
+
+                count += int.PopCount(words[words.Length - 1] & (int)((1u << (int)extraBits) - 1));
             }
 
             return count;
