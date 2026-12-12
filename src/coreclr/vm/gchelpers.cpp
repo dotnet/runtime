@@ -173,6 +173,19 @@ EXTERN_C Object* RhpGcAllocMaybeFrozen(MethodTable* pMT, intptr_t numElements, T
     return OBJECTREFToObject(newobj);
 }
 
+static void ThrowOutOfMemoryStringLengthExceeded()
+{
+    CONTRACTL
+    {
+        THROWS;
+        GC_TRIGGERS;
+        MODE_COOPERATIVE;
+    }
+    CONTRACTL_END;
+
+    EX_THROW(EEMessageException, (kOutOfMemoryException, IDS_EE_ARRAY_DIMENSIONS_EXCEEDED));
+}
+
 EXTERN_C void RhExceptionHandling_FailedAllocation_Helper(MethodTable* pMT, bool isOverflow, TransitionBlock* pTransitionBlock)
 {
     MAKE_CURRENT_THREAD_AVAILABLE();
@@ -189,6 +202,11 @@ EXTERN_C void RhExceptionHandling_FailedAllocation_Helper(MethodTable* pMT, bool
     if (isOverflow)
     {
         COMPlusThrow(kOverflowException);
+    }
+    if (pMT == g_pStringClass)
+    {
+        // RhpGcAlloc throws on allocation failure, so this is the string length limit.
+        ThrowOutOfMemoryStringLengthExceeded();
     }
     COMPlusThrow(kOutOfMemoryException);
 
@@ -983,7 +1001,7 @@ STRINGREF AllocateString( DWORD cchStringLength )
     // Limit the maximum string size to <2GB to mitigate risk of security issues caused by 32-bit integer
     // overflows in buffer size calculations.
     if (cchStringLength > CORINFO_String_MaxLength)
-        ThrowOutOfMemory();
+        ThrowOutOfMemoryStringLengthExceeded();
 
     SIZE_T totalSize = PtrAlign(StringObject::GetSize(cchStringLength));
     _ASSERTE(totalSize > cchStringLength);
@@ -1021,7 +1039,7 @@ STRINGREF AllocateString(DWORD cchStringLength, bool preferFrozenHeap, bool* pIs
     // Limit the maximum string size to <2GB to mitigate risk of security issues caused by 32-bit integer
     // overflows in buffer size calculations.
     if (cchStringLength > CORINFO_String_MaxLength)
-        ThrowOutOfMemory();
+        ThrowOutOfMemoryStringLengthExceeded();
 
     const SIZE_T totalSize = PtrAlign(StringObject::GetSize(cchStringLength));
     _ASSERTE(totalSize > cchStringLength);

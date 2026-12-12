@@ -22,8 +22,20 @@ namespace System.Tests
         [InlineData(int.MaxValue)]
         public static void OversizedString_ThrowsOutOfMemoryException(int length)
         {
-            Assert.Throws<OutOfMemoryException>(() => new string('a', length));
-            Assert.Throws<OutOfMemoryException>(() => string.Create(length, 0, static (span, state) => { }));
+            OutOfMemoryException constructorException = Assert.Throws<OutOfMemoryException>(() => new string('a', length));
+            OutOfMemoryException createException = Assert.Throws<OutOfMemoryException>(() => string.Create(length, 0, static (span, state) => { }));
+
+            if (PlatformDetection.IsCoreCLR)
+            {
+                Assert.NotEqual(new OutOfMemoryException().Message, constructorException.Message);
+                Assert.Equal(constructorException.Message, createException.Message);
+
+                if (PlatformDetection.Is64BitProcess)
+                {
+                    string expectedMessage = Assert.Throws<OutOfMemoryException>(() => new byte[int.MaxValue]).Message;
+                    Assert.Equal(expectedMessage, constructorException.Message);
+                }
+            }
         }
 
         [Theory]
