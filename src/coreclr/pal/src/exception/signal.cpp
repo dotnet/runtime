@@ -923,7 +923,6 @@ static void inject_activation_handler(int code, siginfo_t *siginfo, void *contex
     // e.g. when it aborts the thread.
     if (!IsSigDfl(&g_previous_activation) && !IsSigIgn(&g_previous_activation))
     {
-        int savedErrNo = errno; // Make sure that errno is not modified
         if (IsSaSigInfo(&g_previous_activation))
         {
             _ASSERTE(g_previous_activation.sa_sigaction != NULL);
@@ -934,7 +933,6 @@ static void inject_activation_handler(int code, siginfo_t *siginfo, void *contex
             _ASSERTE(g_previous_activation.sa_handler != NULL);
             g_previous_activation.sa_handler(code);
         }
-        errno = savedErrNo;
     }
 
     // Only accept activations from the current process

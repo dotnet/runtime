@@ -32,7 +32,6 @@ public class ForwardActivationSignalToPreviousHandler
     /// interrupts a spinning thread both for GC suspension and for an abort.
     /// </summary>
     [Fact]
-    [SkipOnMono("Mono does not use the activation signal for thread suspension.")]
     public static void PreviousActivationHandlerIsInvoked()
     {
         if (Environment.GetEnvironmentVariable(ChildEnvironmentVariable) is null)
