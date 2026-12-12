@@ -574,6 +574,53 @@ namespace System.Runtime.CompilerServices
             Assert.Equal(0x123, r3);
         }
 
+        // https://github.com/dotnet/runtime/issues/138452
+        // A negative int offset computed in the same method must be sign-extended.
+        // ByteOffset keeps a wrong result from dereferencing an invalid address.
+        [Fact]
+        public static unsafe void AddSubtractComputedNegativeInt32Offset()
+        {
+            uint[] u = new uint[8];
+            byte[] b = new byte[8];
+
+            Assert.Equal(-12, AddDiff(u, 2, 5));
+            Assert.Equal(-3, AddDiffByte(b, 2, 5));
+            Assert.Equal(-12, AddNegate(u, 3));
+            Assert.Equal(12, SubtractDiff(u, 2, 5));
+            Assert.Equal(-12, VoidPointerAddDiff(u, 2, 5));
+            Assert.Equal(12, VoidPointerSubtractDiff(u, 2, 5));
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static nint AddDiff(uint[] a, int x, int y) => Unsafe.ByteOffset(ref a[4], ref Unsafe.Add(ref a[4], x - y));
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static nint AddDiffByte(byte[] a, int x, int y) => Unsafe.ByteOffset(ref a[4], ref Unsafe.Add(ref a[4], x - y));
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static nint AddNegate(uint[] a, int x) => Unsafe.ByteOffset(ref a[4], ref Unsafe.Add(ref a[4], -x));
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static nint SubtractDiff(uint[] a, int x, int y) => Unsafe.ByteOffset(ref a[4], ref Unsafe.Subtract(ref a[4], x - y));
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static nint VoidPointerAddDiff(uint[] a, int x, int y)
+            {
+                fixed (uint* p = &a[4])
+                {
+                    return (nint)((byte*)Unsafe.Add<uint>(p, x - y) - (byte*)p);
+                }
+            }
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static nint VoidPointerSubtractDiff(uint[] a, int x, int y)
+            {
+                fixed (uint* p = &a[4])
+                {
+                    return (nint)((byte*)Unsafe.Subtract<uint>(p, x - y) - (byte*)p);
+                }
+            }
+        }
+
         [Fact]
         public static unsafe void VoidPointerAdd()
         {
