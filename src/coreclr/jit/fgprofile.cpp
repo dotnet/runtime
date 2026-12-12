@@ -2145,16 +2145,14 @@ public:
 
                 // Spill the exact instantiated MethodDesc so the profile probe and dispatch lookup
                 // consume the same value without evaluating the method handle expression twice.
-                unsigned const methodTmpNum =
-                    compiler->lvaGrabTemp(true DEBUGARG("generic virtual method profile tmp"));
+                unsigned const methodTmpNum = compiler->lvaGrabTemp(true DEBUGARG("method instantiation profile tmp"));
                 compiler->lvaTable[methodTmpNum].lvType = TYP_I_IMPL;
 
                 GenTree* const storeNode =
                     compiler->gtNewStoreLclVarNode(methodTmpNum, methodHandleArg->GetEarlyNode());
                 GenTree* const methodHandleNode = compiler->gtNewLclvNode(methodTmpNum, TYP_I_IMPL);
                 GenTree* const profileCallNode =
-                    compiler->gtNewHelperCallNode(is32 ? CORINFO_HELP_GENERICVIRTUALPROFILE32
-                                                       : CORINFO_HELP_GENERICVIRTUALPROFILE64,
+                    compiler->gtNewHelperCallNode(is32 ? CORINFO_HELP_METHODPROFILE32 : CORINFO_HELP_METHODPROFILE64,
                                                   TYP_VOID, methodHandleNode, methodProfileNode);
                 GenTree* const methodTmpNode = compiler->gtNewLclvNode(methodTmpNum, TYP_I_IMPL);
                 GenTree* const profileCommaNode =

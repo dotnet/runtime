@@ -1963,8 +1963,8 @@ FCIMPL3(void, JIT_VTableProfile64, Object* obj, MethodDesc* pBaseMD, ICorJitInfo
 }
 FCIMPLEND
 
-FCDECL2(void, JIT_GenericVirtualProfile32, MethodDesc* pExactMD, ICorJitInfo::HandleHistogram32* methodProfile);
-FCIMPL2(void, JIT_GenericVirtualProfile32, MethodDesc* pExactMD, ICorJitInfo::HandleHistogram32* methodProfile)
+FCDECL2(void, JIT_MethodProfile32, MethodDesc* pExactMD, ICorJitInfo::HandleHistogram32* methodProfile);
+FCIMPL2(void, JIT_MethodProfile32, MethodDesc* pExactMD, ICorJitInfo::HandleHistogram32* methodProfile)
 {
     FCALL_CONTRACT;
 
@@ -1974,7 +1974,6 @@ FCIMPL2(void, JIT_GenericVirtualProfile32, MethodDesc* pExactMD, ICorJitInfo::Ha
         return;
     }
 
-    _ASSERTE(pExactMD->IsVirtual());
     _ASSERTE(pExactMD->HasMethodInstantiation());
 
     MethodDesc* pRecordedMD = (MethodDesc*)DEFAULT_UNKNOWN_HANDLE;
@@ -1992,8 +1991,8 @@ FCIMPL2(void, JIT_GenericVirtualProfile32, MethodDesc* pExactMD, ICorJitInfo::Ha
 }
 FCIMPLEND
 
-FCDECL2(void, JIT_GenericVirtualProfile64, MethodDesc* pExactMD, ICorJitInfo::HandleHistogram64* methodProfile);
-FCIMPL2(void, JIT_GenericVirtualProfile64, MethodDesc* pExactMD, ICorJitInfo::HandleHistogram64* methodProfile)
+FCDECL2(void, JIT_MethodProfile64, MethodDesc* pExactMD, ICorJitInfo::HandleHistogram64* methodProfile);
+FCIMPL2(void, JIT_MethodProfile64, MethodDesc* pExactMD, ICorJitInfo::HandleHistogram64* methodProfile)
 {
     FCALL_CONTRACT;
 
@@ -2003,7 +2002,6 @@ FCIMPL2(void, JIT_GenericVirtualProfile64, MethodDesc* pExactMD, ICorJitInfo::Ha
         return;
     }
 
-    _ASSERTE(pExactMD->IsVirtual());
     _ASSERTE(pExactMD->HasMethodInstantiation());
 
     MethodDesc* pRecordedMD = (MethodDesc*)DEFAULT_UNKNOWN_HANDLE;
