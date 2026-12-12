@@ -5,8 +5,9 @@ namespace System.Threading;
 
 internal sealed partial class LowLevelLifoSemaphore
 {
-    private static bool WaitSlow(int timeoutMs)
+    private static bool WaitSlow(int timeoutMs, out int claimCapStep)
     {
+        claimCapStep = 0;
         TimeoutHelper.WaitForTimeout(timeoutMs, default);
         return false;
     }

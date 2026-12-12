@@ -122,6 +122,12 @@ namespace System.Threading
             /// <safety>This int occupies its own offset in the explicit layout and overlaps no other field, so accessing it cannot forge a managed reference or read out of bounds.</safety>
             [FieldOffset(Internal.PaddingHelpers.CACHE_LINE_SIZE * 4 + sizeof(int))]
             public safe int gateThreadRunningState;
+
+            // Stopwatch timestamp of a recent work item queued from outside the thread pool's workers,
+            // including items whose worker request was coalesced. See NotifyExternalWorkItemQueued.
+            /// <safety>This long occupies its own cache-line offset and overlaps no other field, so accessing it cannot forge a managed reference or read out of bounds.</safety>
+            [FieldOffset(Internal.PaddingHelpers.CACHE_LINE_SIZE * 5)]
+            public safe long lastExternalWorkItemTimestamp;
         }
 
         private long _currentSampleStartTime;
@@ -482,6 +488,26 @@ namespace System.Threading
             // Skip hill climbing when there is a pending blocking adjustment. Hill climbing may otherwise bypass the
             // blocking adjustment heuristics and increase the thread count too quickly.
             return _pendingBlockingAdjustment == PendingBlockingAdjustment.None;
+        }
+
+        internal void NotifyExternalWorkItemQueued()
+        {
+            long granularity = WorkerThread.ExternalWorkItemTimestampGranularity;
+            if (granularity < 0)
+            {
+                // The recency check is disabled.
+                return;
+            }
+
+            // Record external producers even when another request is already outstanding.
+            // Publish at most once per granularity interval to limit writes to the shared cache line.
+            long currentTimestamp = Stopwatch.GetTimestamp();
+            // This is only an advisory duplicate-write check; no acquire ordering is needed.
+            // Volatile.Read keeps the 64-bit read atomic on 32-bit platforms.
+            if (currentTimestamp - Volatile.Read(ref _separated.lastExternalWorkItemTimestamp) >= granularity)
+            {
+                Volatile.Write(ref _separated.lastExternalWorkItemTimestamp, currentTimestamp);
+            }
         }
 
         internal void EnsureWorkerRequested()
