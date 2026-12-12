@@ -426,19 +426,11 @@ void GCToEEInterface::StompWriteBarrier(WriteBarrierParameters* args)
     case WriteBarrierOp::StompEphemeral:
         // StompEphemeral can be triggered by region allocation on a mutator thread.
         is_runtime_suspended = VolatileLoad(&s_isRuntimeSuspended);
-        args->is_runtime_suspended = is_runtime_suspended;
 
         // StompEphemeral requires a new ephemeral low and a new ephemeral high
         assert(args->ephemeral_low != nullptr);
         assert(args->ephemeral_high != nullptr);
 
-#if defined(HOST_ARM64) || defined(HOST_ARM) || defined(HOST_LOONGARCH64) || defined(HOST_RISCV64)
-        if (!is_runtime_suspended)
-        {
-            // Publish the GC's region metadata before exposing expanded bounds to mutators.
-            minipal_memory_barrier_process_wide();
-        }
-#endif
         g_ephemeral_low = args->ephemeral_low;
         g_ephemeral_high = args->ephemeral_high;
 
