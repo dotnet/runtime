@@ -22,6 +22,8 @@ namespace System.Runtime.InteropServices.JavaScript
         private const int Size = 1 << IdBits;
 
         private readonly string?[] _values = new string?[Size];
+        // strings seen once, which went by value: the next time the same object comes it gets a slot
+        private readonly string?[] _candidates = new string?[Size];
         private readonly IntPtr[] _handles = new IntPtr[Size];
         // generation starts at 1, so a token is never 0, which is what JS has for a slot it never saw
         private readonly int[] _tokens = new int[Size];
@@ -42,11 +44,21 @@ namespace System.Runtime.InteropServices.JavaScript
             _evictedCount = 0;
         }
 
-        internal void Lookup(string value, out IntPtr handle, out int token)
+        // Returns false when the string goes by value this time. A string is cached the second time it's seen: the first
+        // time only its reference is kept in _candidates, so strings sent once never take a handle or evict a cached one.
+        internal bool TryLookup(string value, out IntPtr handle, out int token)
         {
             int id = RuntimeHelpers.GetHashCode(value) & (Size - 1);
             if (!ReferenceEquals(_values[id], value))
             {
+                if (!ReferenceEquals(_candidates[id], value))
+                {
+                    _candidates[id] = value;
+                    handle = default;
+                    token = default;
+                    return false;
+                }
+                _candidates[id] = null;
                 if (_values[id] != null)
                 {
                     if (_evictedCount == _evicted.Length)
@@ -61,11 +73,13 @@ namespace System.Runtime.InteropServices.JavaScript
             }
             handle = _handles[id];
             token = _tokens[id];
+            return true;
         }
 
         internal void FreeAll()
         {
             FreeEvicted();
+            Array.Clear(_candidates);
             for (int id = 0; id < Size; id++)
             {
                 if (_values[id] != null)

@@ -51,15 +51,18 @@ namespace System.Runtime.InteropServices.JavaScript
             {
 #if ENABLE_JS_INTEROP_BY_VALUE
 #if !FEATURE_WASM_MANAGED_THREADS
-                if (value.Length <= JSStringCache.MaxLength)
+                if (value.Length <= JSStringCache.MaxLength
+                    && ToJSContext.StringCache.TryLookup(value, out slot.IntPtrValue, out slot.CacheToken))
                 {
                     // JS reads the characters through the GCHandle, or reuses the string it decoded for this token
-                    ToJSContext.StringCache.Lookup(value, out slot.IntPtrValue, out slot.CacheToken);
                     slot.Kind = MarshalerKind.StringHandle;
                     return;
                 }
 #endif
-                ToJSByValue(value);
+                // same as ToJSByValue, written out here to save an interpreted call
+                slot.Kind = MarshalerKind.String;
+                slot.IntPtrValue = Marshal.StringToHGlobalUni(value); // alloc, JS side will free
+                slot.Length = value.Length;
 #else
                 slot.Kind = MarshalerKind.String;
                 // here we treat JSMarshalerArgument.IntPtrValue as root, because it's allocated on stack

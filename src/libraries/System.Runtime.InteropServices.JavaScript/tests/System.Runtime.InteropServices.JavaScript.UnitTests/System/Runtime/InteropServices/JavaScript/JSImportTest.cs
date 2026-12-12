@@ -1147,7 +1147,8 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public void JsImportStringCacheEvictsWithinOneCall()
         {
-            // one call carries more distinct short strings than the cache has slots, so it reuses slots of its own arguments
+            // one call carries more distinct short strings than the cache has slots; the first call only makes them candidates,
+            // the second admits them and so reuses slots of its own arguments
             string[] expected = ShortStrings(3 * StringCacheSlots, "within");
             Assert.Equal(expected, JavaScriptTestHelper.echo1_StringArray(expected));
             Assert.Equal(expected, JavaScriptTestHelper.echo1_StringArray(expected));
@@ -1209,7 +1210,10 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             }
             for (int i = 0; i < 10; i++)
             {
+                // twice in a row: the first time it's a candidate, the second time it's admitted and evicts the other one
                 Assert.Equal(first, JavaScriptTestHelper.echo1_String(first));
+                Assert.Equal(first, JavaScriptTestHelper.echo1_String(first));
+                Assert.Equal(second, JavaScriptTestHelper.echo1_String(second));
                 Assert.Equal(second, JavaScriptTestHelper.echo1_String(second));
             }
             string[] both = new[] { first, second, first, second };
@@ -1239,9 +1243,12 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             string value = "task" + Random.Shared.Next();
             var tcs = new TaskCompletionSource<object>();
             Task<object> echo = JavaScriptTestHelper.echopromise_Object(tcs.Task);
-            // twice as many strings as slots before the task resolves, so the value most likely lands in a recycled slot
+            // fill the slots: the first call makes the strings candidates, the second admits them
             string[] filler = ShortStrings(2 * StringCacheSlots, "filler");
             Assert.Equal(filler, JavaScriptTestHelper.echo1_StringArray(filler));
+            Assert.Equal(filler, JavaScriptTestHelper.echo1_StringArray(filler));
+            // seen once here, so resolving the task is its second sighting: it takes a slot, most likely evicting a filler
+            Assert.Equal(value, JavaScriptTestHelper.echo1_String(value));
             tcs.SetResult(value);
             Assert.Equal(value, await echo);
             Assert.Equal(value, await JavaScriptTestHelper.echopromise_Object(Task.FromResult<object>(value)));
