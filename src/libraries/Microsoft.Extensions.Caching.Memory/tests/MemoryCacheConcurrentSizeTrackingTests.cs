@@ -117,5 +117,47 @@ namespace Microsoft.Extensions.Caching.Memory
 
             Assert.Equal(Probe, retained);
         }
+
+        // The admission check used to give up after a fixed number of CompareExchange attempts and
+        // report "over capacity" when it did. With the working set well under the limit, no entry can
+        // be legitimately rejected, so every insert must be admitted and the tracked size must match
+        // the sum of the entry sizes exactly.
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [OuterLoop]
+        public void ConcurrentSet_WithRoomUnderLimit_AdmitsEveryEntryAndTracksSizeExactly()
+        {
+            const int EntriesPerThread = 20_000;
+            const int EntrySize = 8;
+            int threadCount = Math.Min(Math.Max(4, Environment.ProcessorCount), 16);
+            long expectedSize = (long)threadCount * EntriesPerThread * EntrySize;
+
+            using MemoryCache cache = new(new MemoryCacheOptions
+            {
+                SizeLimit = expectedSize * 2, // twice the working set, so nothing can be rejected
+                TrackStatistics = true
+            });
+
+            Task[] workers = new Task[threadCount];
+            for (int t = 0; t < threadCount; t++)
+            {
+                int threadId = t;
+                workers[t] = Task.Factory.StartNew(
+                    () =>
+                    {
+                        for (int i = 0; i < EntriesPerThread; i++)
+                        {
+                            using ICacheEntry entry = cache.CreateEntry((threadId * EntriesPerThread) + i);
+                            entry.Size = EntrySize;
+                            entry.Value = i;
+                        }
+                    },
+                    TaskCreationOptions.LongRunning);
+            }
+
+            Task.WaitAll(workers);
+
+            Assert.Equal(threadCount * EntriesPerThread, cache.Count);
+            Assert.Equal(expectedSize, cache.GetCurrentStatistics()!.CurrentEstimatedSize);
+        }
     }
 }

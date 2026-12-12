@@ -555,7 +555,10 @@ namespace Microsoft.Extensions.Caching.Memory
 
             long priorSize = priorEntry?.Size ?? 0;
             long sizeRead = coherentState.Size;
-            for (int i = 0; i < 100; i++)
+            // Retry until this thread's update is the one that commits. A failed CompareExchange means
+            // another thread committed in the meantime, so the loop always makes progress and the
+            // admission decision never depends on how many threads are racing for the counter.
+            while (true)
             {
                 // The capacity decision still accounts for the prior entry being replaced (its size is
                 // freed by the replace), so a same-or-smaller replacement at the size limit is admitted.
@@ -580,8 +583,6 @@ namespace Microsoft.Extensions.Caching.Memory
                 }
                 sizeRead = original;
             }
-
-            return true;
         }
 
         private int lockFlag;
