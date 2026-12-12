@@ -1905,6 +1905,25 @@ public static partial class DataContractJsonSerializerTests
     }
 
     [Fact]
+    public static void DCJS_ReadOnlyCollection_RequiresOptIn()
+    {
+        Assert.Throws<InvalidDataContractException>(() =>
+            new DataContractJsonSerializer(typeof(ReadOnlyJsonCollection)).WriteObject(new MemoryStream(), new ReadOnlyJsonCollection()));
+
+        using var stream = new MemoryStream();
+        new DataContractJsonSerializer(typeof(ReadOnlyJsonCollection), new DataContractJsonSerializerSettings { SerializeReadOnlyTypes = true })
+            .WriteObject(stream, new ReadOnlyJsonCollection());
+        Assert.Equal("[7]", Encoding.UTF8.GetString(stream.ToArray()));
+    }
+
+    // No Add method, so the collection contract is read-only.
+    public class ReadOnlyJsonCollection : IEnumerable<int>
+    {
+        public IEnumerator<int> GetEnumerator() { yield return 7; }
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Fact]
     public static void DCJS_XmlElementAsRoot()
     {
         XmlDocument xDoc = new XmlDocument();
