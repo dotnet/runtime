@@ -395,8 +395,7 @@ namespace System.Runtime.CompilerServices
             // 16KB events pack cleanly into a 64KB ETW/EventPipe/UserEvents buffer.
             public static uint EventBufferSize { get; private set; } = 16 * 1024 - 256;
 
-            // Taken while holding an AsyncThreadContext, use trivial waits so Thread.Interrupt can't leave the context InUse.
-            private static readonly Lock s_metadataRevisionLock = new(useTrivialWaits: true);
+            private static readonly Lock s_metadataRevisionLock = new();
 
             private static uint s_metadataRevision;
 
