@@ -245,9 +245,11 @@ namespace System.Data.Common
             {
                 throw ADP.TablesAddNullAttempt(nameof(value));
             }
+            ArgumentOutOfRangeException.ThrowIfNegative(index);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(index, Count);
             Validate(-1, value);
-            value.Parent = this;
             ArrayList().Insert(index, value);
+            value.Parent = this;
         }
 
         private void RangeCheck(int index)

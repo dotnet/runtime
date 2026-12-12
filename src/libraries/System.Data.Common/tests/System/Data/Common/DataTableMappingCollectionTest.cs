@@ -246,6 +246,23 @@ namespace System.Data.Tests.Common
             Assert.Equal(-1, ind);
         }
 
+        [Theory]
+        [InlineData(-1)]
+        [InlineData(1)]
+        public void Insert_InvalidIndex_LeavesMappingAvailable(int index)
+        {
+            var collection = new DataTableMappingCollection();
+            var mapping = new DataTableMapping();
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => collection.Insert(index, mapping));
+            Assert.Equal(string.Empty, mapping.SourceTable);
+            Assert.Empty(collection);
+
+            var other = new DataTableMappingCollection();
+            other.Insert(0, mapping);
+            Assert.Same(mapping, other[0]);
+        }
+
         [Fact]
         public void Insert()
         {
