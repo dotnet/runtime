@@ -51,8 +51,7 @@ namespace System.Text.Json.SourceGeneration
             private readonly KnownTypeSymbols _knownSymbols;
             private readonly bool _compilationContainsCoreJsonTypes;
 
-            // Keeps track of generated context type names
-            private readonly HashSet<(string ContextName, string TypeName)> _generatedContextAndTypeNames = new();
+            private readonly HashSet<string> _generatedTypeInfoPropertyNames = new(StringComparer.Ordinal);
 
             private readonly HashSet<ITypeSymbol> _builtInSupportTypes;
             private readonly Queue<TypeToGenerate> _typesToGenerate = new();
@@ -102,6 +101,7 @@ namespace System.Text.Json.SourceGeneration
                 // Ensure context-scoped metadata caches are empty.
                 Debug.Assert(_typesToGenerate.Count == 0);
                 Debug.Assert(_generatedTypes.Count == 0);
+                Debug.Assert(_generatedTypeInfoPropertyNames.Count == 0);
                 Debug.Assert(_genericTypeDefinitions.Count == 0);
                 Debug.Assert(_contextClassLocation is null);
 
@@ -189,6 +189,7 @@ namespace System.Text.Json.SourceGeneration
 
                 // Clear the caches of generated metadata between the processing of context classes.
                 _generatedTypes.Clear();
+                _generatedTypeInfoPropertyNames.Clear();
                 _genericTypeDefinitions.Clear();
                 _typesToGenerate.Clear();
                 _contextClassLocation = null;
@@ -872,10 +873,8 @@ namespace System.Text.Json.SourceGeneration
                     ReportDiagnostic(DiagnosticDescriptors.TypeNotSupported, typeToGenerate.AttributeLocation ?? typeToGenerate.Location, type.ToDisplayString());
                 }
 
-                if (!_generatedContextAndTypeNames.Add((contextType.Name, typeInfoPropertyName)))
+                if (!_generatedTypeInfoPropertyNames.Add(typeInfoPropertyName))
                 {
-                    // The context name/property name combination will result in a conflict in generated types.
-                    // Workaround for https://github.com/dotnet/roslyn/issues/54185 by keeping track of the file names we've used.
                     ReportDiagnostic(DiagnosticDescriptors.DuplicateTypeName, typeToGenerate.AttributeLocation ?? _contextClassLocation, typeInfoPropertyName);
                     classType = ClassType.TypeUnsupportedBySourceGen;
                 }

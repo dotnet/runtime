@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -87,10 +88,11 @@ namespace System.Text.Json.SourceGeneration
 
                 // Stage 3. Emit source code from the spec models.
                 OnSourceEmitting?.Invoke(contextGenerationSpecs.ToImmutableArray());
+                var hintNames = GetContextHintNames(contextGenerationSpecs.Select(spec => spec.ContextType));
                 Emitter emitter = new(executionContext);
                 foreach (ContextGenerationSpec contextGenerationSpec in contextGenerationSpecs)
                 {
-                    emitter.Emit(contextGenerationSpec);
+                    emitter.Emit(contextGenerationSpec, hintNames[contextGenerationSpec.ContextType]);
                 }
             }
             finally
