@@ -3918,6 +3918,15 @@ int LinearScan::BuildCastUses(GenTreeCast* cast, SingleTypeRegSet candidates)
     {
         tgtPrefUse = srcUse;
     }
+#if defined(TARGET_AMD64) || defined(TARGET_ARM64)
+    // A uint -> long cast is a 32-bit mov, elided when dst == src and upper 32 bits are already zero.
+    // Skip locals: preferencing from a last-use cast rarely elides the mov and perturbs local allocation.
+    else if (varTypeIsIntegral(src) && varTypeIsLong(cast->CastToType()) && cast->IsZeroExtending() &&
+             !cast->gtOverflow() && !src->OperIs(GT_LCL_VAR))
+    {
+        tgtPrefUse = srcUse;
+    }
+#endif // TARGET_AMD64 || TARGET_ARM64
 #endif // TARGET_64BIT
 
     return 1;

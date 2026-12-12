@@ -17376,10 +17376,10 @@ bool emitter::IsMovInstruction(instruction ins)
 //         mov Rx, Ry  # <-- last instruction
 //         mov Ry, Rx  # <-- current instruction can be omitted.
 //
-//    4. Move that does zero extension while previous instruction already did it
+//    4. Move that does zero extension while previous 32-bit instruction already cleared upper 4 bytes
 //
-//         ldr Wx, [Ry] # <-- ldr will clear upper 4 byte of Wx
-//         mov Wx, Wx   # <-- clears upper 4 byte in Wx
+//         add Wx, Wy, Wz # <-- 32-bit write clears upper 4 bytes of Xx
+//         mov Wx, Wx     # <-- redundant zero-extension
 //
 // Arguments:
 //    ins  - The current instruction
@@ -17434,9 +17434,15 @@ bool emitter::IsRedundantMov(instruction ins, emitAttr size, regNumber dst, regN
         {
             // See if the previous instruction already cleared upper 4 bytes for us unintentionally
             if (canOptimize && (emitLastIns->idReg1() == dst) && (emitLastIns->idOpSize() == size) &&
-                emitLastIns->idInsIs(INS_ldr, INS_ldrh, INS_ldrb))
+                emitLastIns->idInsIs(INS_ldr, INS_ldrh, INS_ldrb, INS_ldur, INS_ldurh, INS_ldurb, INS_ldar, INS_ldarh,
+                                     INS_ldarb, INS_add, INS_adds, INS_sub, INS_subs, INS_and, INS_ands, INS_orr,
+                                     INS_orn, INS_eor, INS_eon, INS_bic, INS_bics, INS_lsl, INS_lsr, INS_asr, INS_ror,
+                                     INS_extr, INS_mul, INS_mneg, INS_madd, INS_msub, INS_sdiv, INS_udiv, INS_neg,
+                                     INS_mvn, INS_clz, INS_rbit, INS_rev, INS_csel, INS_csinc, INS_csinv, INS_csneg,
+                                     INS_cinc, INS_cinv, INS_cneg, INS_cset, INS_csetm, INS_ubfx, INS_ubfiz, INS_uxtb,
+                                     INS_uxth, INS_sxtb, INS_sxth))
             {
-                JITDUMP("\n -- suppressing mov because ldr already cleared upper 4 bytes\n");
+                JITDUMP("\n -- suppressing mov because previous instruction already cleared upper 4 bytes\n");
                 return true;
             }
         }
