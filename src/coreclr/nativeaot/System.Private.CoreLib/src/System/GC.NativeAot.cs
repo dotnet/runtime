@@ -794,7 +794,8 @@ namespace System
                 T[]? array = null;
                 RuntimeImports.RhAllocateNewArray(MethodTable.Of<T[]>(), (uint)length, (uint)flags, &array);
                 if (array == null)
-                    throw new OutOfMemoryException();
+                    throw RuntimeExceptionHelpers.GetRuntimeException(InternalCalls.RhpGetAllocationFailure() == AllocationFailure.DimensionsExceeded
+                        ? ExceptionIDs.ArrayDimensionsExceeded : ExceptionIDs.OutOfMemory) ?? PreallocatedOutOfMemoryException.Instance;
 
                 return array;
             }
@@ -821,7 +822,8 @@ namespace System
             T[]? array = null;
             RuntimeImports.RhAllocateNewArray(MethodTable.Of<T[]>(), (uint)length, (uint)flags, &array);
             if (array == null)
-                throw new OutOfMemoryException();
+                throw RuntimeExceptionHelpers.GetRuntimeException(InternalCalls.RhpGetAllocationFailure() == AllocationFailure.DimensionsExceeded
+                    ? ExceptionIDs.ArrayDimensionsExceeded : ExceptionIDs.OutOfMemory) ?? PreallocatedOutOfMemoryException.Instance;
 
             return array;
         }

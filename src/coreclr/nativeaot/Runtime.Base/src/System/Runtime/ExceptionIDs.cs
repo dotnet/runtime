@@ -6,6 +6,7 @@ namespace System.Runtime
     internal enum ExceptionIDs
     {
         OutOfMemory = 1,
+        ArrayDimensionsExceeded = 2,
         ArrayTypeMismatch = 3,
         DivideByZero = 4,
         IndexOutOfRange = 5,

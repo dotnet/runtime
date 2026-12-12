@@ -56,6 +56,7 @@ namespace System
                 switch (id)
                 {
                     case ExceptionIDs.OutOfMemory:
+                    case ExceptionIDs.ArrayDimensionsExceeded:
                         Exception outOfMemoryException = PreallocatedOutOfMemoryException.Instance;
 
                         // If possible, try to allocate proper out-of-memory exception with error message and stack trace
@@ -64,7 +65,9 @@ namespace System
                             t_allocatingOutOfMemoryException = true;
                             try
                             {
-                                outOfMemoryException = new OutOfMemoryException();
+                                outOfMemoryException = id == ExceptionIDs.ArrayDimensionsExceeded
+                                    ? new OutOfMemoryException(SR.OutOfMemory_ArrayDimensionsExceeded)
+                                    : new OutOfMemoryException();
                             }
                             catch
                             {

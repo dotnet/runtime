@@ -392,6 +392,15 @@ namespace System.Runtime
         public static void FailedAllocation(MethodTable* pEEType, bool fIsOverflow)
         {
             ExceptionIDs exID = fIsOverflow ? ExceptionIDs.Overflow : ExceptionIDs.OutOfMemory;
+            if (!fIsOverflow)
+            {
+                AllocationFailure failure = InternalCalls.RhpGetAllocationFailure();
+                // A direct fast-helper failure (without a GC allocation) is a size limit.
+                if (failure != AllocationFailure.OutOfMemory)
+                {
+                    exID = ExceptionIDs.ArrayDimensionsExceeded;
+                }
+            }
 
             // Throw the out of memory exception defined by the classlib, using the input MethodTable*
             // to find the correct classlib.
@@ -412,6 +421,7 @@ namespace System.Runtime
             switch (id)
             {
                 case ExceptionIDs.OutOfMemory:
+                case ExceptionIDs.ArrayDimensionsExceeded:
                     // Throw a preallocated exception to avoid infinite recursion.
                     return s_theOOMException;
 
