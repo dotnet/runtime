@@ -61,9 +61,10 @@ struct WriteBarrierParameters
     // The operation that StompWriteBarrier will perform.
     WriteBarrierOp operation;
 
-    // True only when the GC caller guarantees that the EE remains suspended for
-    // the entire write-barrier update. Mutator-side region allocation must pass false.
-    // The EE must not infer this from global suspension state because a background
+    // True only when the GC caller guarantees that no managed thread can execute
+    // a write barrier during this update (e.g. the EE is suspended, or runtime
+    // initialization has not started managed threads). Mutator-side region allocation
+    // must pass false. Do not infer this from global suspension state: a background
     // GC can be resumed while a write-barrier update is in progress.
     bool is_runtime_suspended;
 
