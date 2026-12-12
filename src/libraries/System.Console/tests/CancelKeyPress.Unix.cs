@@ -28,7 +28,6 @@ public partial class CancelKeyPressTests
 
     [ActiveIssue("https://github.com/dotnet/runtime/issues/38998", TestPlatforms.OSX)]
     [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-    [SkipOnMono("Mono doesn't call CancelKeyPress for SIGQUIT.")]
     [InlineData(false)]
     [InlineData(true)]
     public void HandlerInvokedForSigQuit(bool redirectStandardInput)

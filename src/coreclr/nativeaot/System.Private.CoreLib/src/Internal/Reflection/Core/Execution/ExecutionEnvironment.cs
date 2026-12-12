@@ -76,7 +76,7 @@ namespace Internal.Reflection.Core.Execution
         //==============================================================================================
         // Other
         //==============================================================================================
-        public abstract FieldAccessor CreateLiteralFieldAccessor(object value, RuntimeTypeHandle fieldTypeHandle);
+        public abstract FieldAccessor CreateLiteralFieldAccessor(object value);
         public abstract IntPtr GetDynamicInvokeThunk(MethodBaseInvoker invoker);
         public abstract MethodInfo GetDelegateMethod(Delegate del);
         public abstract MethodBase GetMethodBaseFromStartAddressIfAvailable(IntPtr methodStartAddress);

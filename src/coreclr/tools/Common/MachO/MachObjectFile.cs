@@ -15,7 +15,7 @@ namespace ILCompiler.Reflection.ReadyToRun.MachO;
 /// The object is created from a memory mapped file, and a signature can be calculated from the memory mapped file.
 /// However, since a memory mapped file cannot be extended, the signature is written to a file stream.
 /// </summary>
-internal unsafe partial class MachObjectFile
+internal sealed unsafe partial class MachObjectFile
 {
     public static bool IsMachOImage(string filePath)
     {

@@ -21,7 +21,6 @@ namespace Wasm.Build.Tests
     // in that situation must fail the build rather than silently produce an app whose configuration
     // does not match the prebuilt dotnet.native.wasm.
     [TestCategory("workload")]
-    [TestCategory("coreclr")]
     public class CoreCLRWasmNativeDefaultsTests : WasmTemplateTestsBase
     {
         private static readonly Regex s_regex = new("\\*\\* WasmBuildNative:.*");
@@ -47,6 +46,7 @@ namespace Wasm.Build.Tests
             // property differing from the runtime pack -> relink
             { "<InvariantGlobalization>true</InvariantGlobalization>", true },
             { "<InvariantTimezone>true</InvariantTimezone>", true },
+            { "<WasmCustomTimezoneDataDirectory>timezone-data</WasmCustomTimezoneDataDirectory>", true },
             { "<EnableDiagnostics>true</EnableDiagnostics>", true },
             { "<WasmInitialHeapSize>67108864</WasmInitialHeapSize>", true },
             // EmccInitialHeapSize is the documented browser property and EmccTotalMemory its legacy
@@ -77,6 +77,7 @@ namespace Wasm.Build.Tests
         [Theory]
         [InlineData("<InvariantGlobalization>true</InvariantGlobalization>")]
         [InlineData("<InvariantTimezone>true</InvariantTimezone>")]
+        [InlineData("<WasmCustomTimezoneDataDirectory>timezone-data</WasmCustomTimezoneDataDirectory>")]
         public void ExplicitWasmBuildNativeFalseWithMismatchErrors(string extraProperties)
         {
             (string output, string? _) = BuildAndGetOutput(
@@ -101,7 +102,7 @@ namespace Wasm.Build.Tests
         }
 
         [Fact, TestCategory("no-workload")]
-        public void WebcilVersionDoesNotRequireRuntimeFlavor()
+        public void CoreClrUsesWebcilVersionOne()
         {
             ProjectInfo info = CopyTestAsset(
                 Configuration.Debug,
@@ -112,7 +113,6 @@ namespace Wasm.Build.Tests
                 insertAtEnd: """
                     <Target Name="CheckCoreClrWebcilVersion" DependsOnTargets="_ResolveWasmConfiguration">
                         <Error Condition="'$(UseMonoRuntime)' != 'false'" Text="The test must select CoreCLR." />
-                        <Error Condition="'$(RuntimeFlavor)' != ''" Text="The test must not set RuntimeFlavor." />
                         <Error Condition="'$(_WasmWebcilVersion)' != '1'" Text="CoreCLR requires WebCIL version 1." />
                         <Error Text="Stopping after validating CoreCLR WebCIL version" />
                     </Target>
@@ -123,9 +123,76 @@ namespace Wasm.Build.Tests
                 Configuration.Debug,
                 new BuildOptions(
                     ExpectSuccess: false,
-                    ExtraMSBuildArgs: "-t:CheckCoreClrWebcilVersion -p:RuntimeFlavor="));
+                    ExtraMSBuildArgs: "-t:CheckCoreClrWebcilVersion"));
 
             Assert.Contains("Stopping after validating CoreCLR WebCIL version", output);
+        }
+
+        [Theory, TestCategory("no-workload")]
+        [InlineData("build", false)]
+        [InlineData("build", true)]
+        [InlineData("publish", false)]
+        [InlineData("publish", true)]
+        public void CustomTimezoneDataRequiresWorkload(string command, bool fromDirectoryBuildTargets)
+        {
+            const string property = "<WasmCustomTimezoneDataDirectory>timezone-data</WasmCustomTimezoneDataDirectory>";
+            CopyTestAsset(Configuration.Debug, aot: false, TestAsset.WasmBasicTestApp,
+                $"coreclr_custom_timezone_noworkload_{command}_{fromDirectoryBuildTargets}",
+                extraProperties: fromDirectoryBuildTargets ? "" : property);
+            if (fromDirectoryBuildTargets)
+            {
+                string targetsPath = Path.Combine(_projectDir, "..", "Directory.Build.targets");
+                File.WriteAllText(targetsPath, File.ReadAllText(targetsPath).Replace("</Project>", $"<PropertyGroup>{property}</PropertyGroup></Project>"));
+            }
+
+            AssertWasmToolsRequired(command, fromDirectoryBuildTargets);
+        }
+
+        [Theory, TestCategory("no-workload")]
+        [InlineData("DirectPInvoke", false)]
+        [InlineData("DirectPInvoke", true)]
+        [InlineData("NativeFileReference", false)]
+        [InlineData("NativeLibrary", true)]
+        public void NativeItemsRequireWorkload(string itemType, bool fromDirectoryBuildTargets)
+        {
+            string item = $"<{itemType} Include=\"{(itemType == "DirectPInvoke" ? "libc!strlen" : "native-lib.o")}\" />";
+            CopyTestAsset(
+                Configuration.Debug,
+                aot: false,
+                TestAsset.WasmBasicTestApp,
+                $"coreclr_{itemType}_noworkload_{fromDirectoryBuildTargets}",
+                extraItems: fromDirectoryBuildTargets ? "" : item);
+            if (fromDirectoryBuildTargets)
+            {
+                // Imported after the workload manifest, like items from NuGet package targets.
+                string targetsPath = Path.Combine(_projectDir, "..", "Directory.Build.targets");
+                File.WriteAllText(targetsPath, File.ReadAllText(targetsPath).Replace("</Project>", $"<ItemGroup>{item}</ItemGroup></Project>"));
+            }
+
+            AssertWasmToolsRequired("build", fromDirectoryBuildTargets);
+        }
+
+        private void AssertWasmToolsRequired(string command, bool fromDirectoryBuildTargets)
+        {
+            using DotNetCommand build = new DotNetCommand(s_buildEnv, _testOutput);
+            CommandResult buildResult = build.WithWorkingDirectory(_projectDir)
+                .WithEnvironmentVariable("NUGET_PACKAGES", _nugetPackagesDir)
+                .ExecuteWithCapturedOutput(command);
+            Assert.NotEqual(0, buildResult.ExitCode);
+            Assert.Contains("following workloads must be installed: wasm-tools", buildResult.Output);
+
+            // Visual Studio offers to install the workloads this target returns. Until the SDK checks for
+            // missing packs after its BeforeTargets run (dotnet/sdk#57257), it only sees items added before
+            // the workload manifest is imported.
+            if (fromDirectoryBuildTargets)
+                return;
+
+            using DotNetCommand suggest = new DotNetCommand(s_buildEnv, _testOutput);
+            CommandResult suggestResult = suggest.WithWorkingDirectory(_projectDir)
+                .WithEnvironmentVariable("NUGET_PACKAGES", _nugetPackagesDir)
+                .ExecuteWithCapturedOutput("msbuild", "-t:GetSuggestedWorkloads", "-p:DesignTimeBuild=true", "-getItem:SuggestedWorkload");
+            suggestResult.EnsureSuccessful();
+            Assert.Contains("\"Identity\": \"wasm-tools\"", suggestResult.Output);
         }
 
         // Mirrors the Mono path's WithNativeReference test: a project that references a native

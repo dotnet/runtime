@@ -1598,6 +1598,7 @@ public:
     bool isEvexCompatibleHWIntrinsic(Compiler* comp) const;
     bool isEmbeddedBroadcastCompatibleHWIntrinsic(Compiler* comp) const;
     bool isEmbeddedMaskingCompatible(Compiler*  comp,
+                                     unsigned   tgtSimdSize,
                                      unsigned   tgtMaskSize,
                                      var_types& tgtSimdBaseType,
                                      size_t*    broadcastOpIndex = nullptr);
@@ -1796,7 +1797,7 @@ public:
     bool OperIsConvertMaskToVector() const;
     bool OperIsConvertVectorToMask() const;
 #if defined(TARGET_ARM64) && defined(FEATURE_MASKED_HW_INTRINSICS)
-    bool IsSveMaskOperand() const;
+    bool CanBeSveMask() const;
 #endif // TARGET_ARM64 && FEATURE_MASKED_HW_INTRINSICS
     bool OperIsVectorFusedMultiplyOp() const;
 
@@ -2140,6 +2141,8 @@ public:
 
     template <typename TVisitor>
     VisitResult VisitLogicalLocalDefs(Compiler* comp, TVisitor visitor);
+    template <typename TVisitor>
+    VisitResult VisitLogicalLocalDefsInternal(Compiler* comp, TVisitor visitor);
 
     bool HasAnyLocalDefs(Compiler* comp);
 
@@ -3036,7 +3039,7 @@ class GenTreeUseEdgeIterator final
     void AdvanceFieldList();
     void AdvancePhi();
     void AdvanceConditional();
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     void AdvanceWasmSelect();
 #endif
 
@@ -4416,6 +4419,7 @@ enum GenTreeCallFlags : unsigned int
     GTF_CALL_M_CAST_CAN_BE_EXPANDED    = 0x02000000, // this cast (helper call) can be expanded if it's profitable. To be removed.
     GTF_CALL_M_CAST_OBJ_NONNULL        = 0x04000000, // if we expand this specific cast we don't need to check the input object for null
                                                      // NOTE: if needed, this flag can be removed, and we can introduce new _NONNUL cast helpers
+    GTF_CALL_M_R2R_INTERFACE_LDVIRTFTN  = 0x08000000, // call via ldvirtftn to a non-generic R2R interface method
 };
 
 inline constexpr GenTreeCallFlags operator ~(GenTreeCallFlags a)
@@ -5007,6 +5011,10 @@ public:
     void ArgsComplete(Compiler* comp, GenTreeCall* call);
     void EvalArgsToTemps(Compiler* comp, GenTreeCall* call);
     void SetNeedsTemp(CallArg* arg);
+    bool IsArgEvaluatedBefore(CallArg& prevArg, CallArg& arg);
+#if defined(TARGET_WASM)
+    bool CanEvaluateWasmCallArgInPlace(CallArg* arg);
+#endif
     bool IsNonStandard(Compiler* comp, GenTreeCall* call, CallArg* arg);
 
     // clang-format off
@@ -5138,7 +5146,7 @@ struct GenTreeCall final : public GenTree
 {
     CallArgs gtArgs;
 
-#if defined(DEBUG) || defined(TARGET_WASM)
+#if defined(DEBUG) || defined(TARGET_WASMARCH)
     // Used to register callsites with the EE
     CORINFO_SIG_INFO* callSig;
 #endif
@@ -5401,6 +5409,10 @@ struct GenTreeCall final : public GenTree
     bool IsVirtualVtable() const
     {
         return (gtFlags & GTF_CALL_VIRT_KIND_MASK) == GTF_CALL_VIRT_VTABLE;
+    }
+    bool IsR2RInterfaceLdvirtftn() const
+    {
+        return (gtCallMoreFlags & GTF_CALL_M_R2R_INTERFACE_LDVIRTFTN) != 0;
     }
     bool IsGenericVirtual(Compiler* compiler) const
     {
@@ -6766,9 +6778,9 @@ struct GenTreeHWIntrinsic : public GenTreeJitIntrinsic
 
     NamedIntrinsic GetHWIntrinsicId() const;
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     GenTree* GetImmOp() const;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     //---------------------------------------------------------------------------------------
     // ChangeHWIntrinsicId: Change the intrinsic id for this node.
@@ -8230,7 +8242,7 @@ public:
         BlkOpKindLoop,
         BlkOpKindUnroll,
         BlkOpKindUnrollMemmove,
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         BlkOpKindNativeOpcode,
 #endif
     } gtBlkOpKind;

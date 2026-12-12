@@ -314,11 +314,7 @@ namespace System
         [Intrinsic]
         public static float ReciprocalEstimate(float x)
         {
-#if MONO
-            return 1.0f / x;
-#else
             return ReciprocalEstimate(x);
-#endif
         }
 
         /// <summary>Returns an estimate of the reciprocal square root of a specified number.</summary>
@@ -332,7 +328,7 @@ namespace System
         [Intrinsic]
         public static float ReciprocalSqrtEstimate(float x)
         {
-#if MONO || TARGET_LOONGARCH64
+#if TARGET_LOONGARCH64
             return 1.0f / Sqrt(x);
 #else
             return ReciprocalSqrtEstimate(x);

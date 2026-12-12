@@ -68,6 +68,7 @@ namespace ILCompiler.DependencyAnalysis
         public bool PrintReproArgs;
         public bool EnableCachedInterfaceDispatchSupport;
         public bool GenerateUnboxingStubs;
+        public bool AuxiliaryModules;
         public bool IsComponentModule;
         public bool StripInliningInfo;
         public bool StripDebugInfo;
@@ -115,7 +116,7 @@ namespace ILCompiler.DependencyAnalysis
 
         public ulong ImageBase;
 
-        List<ILBodyFixupSignature> _markedILBodyFixupSignatures = new List<ILBodyFixupSignature>();
+        private List<ILBodyFixupSignature> _markedILBodyFixupSignatures = new List<ILBodyFixupSignature>();
 
         public bool MarkingComplete => _markingComplete;
 
@@ -285,14 +286,14 @@ namespace ILCompiler.DependencyAnalysis
 
         private NodeCache<ReadyToRunGenericHelperKey, ISymbolNode> _genericReadyToRunHelpersFromDict;
 
-        public ISymbolNode ReadyToRunHelperFromDictionaryLookup(ReadyToRunHelperId id, Object target, TypeSystemEntity dictionaryOwner)
+        public ISymbolNode ReadyToRunHelperFromDictionaryLookup(ReadyToRunHelperId id, object target, TypeSystemEntity dictionaryOwner)
         {
             return _genericReadyToRunHelpersFromDict.GetOrAdd(new ReadyToRunGenericHelperKey(id, target, dictionaryOwner));
         }
 
         private NodeCache<ReadyToRunGenericHelperKey, ISymbolNode> _genericReadyToRunHelpersFromType;
 
-        public ISymbolNode ReadyToRunHelperFromTypeLookup(ReadyToRunHelperId id, Object target, TypeSystemEntity dictionaryOwner)
+        public ISymbolNode ReadyToRunHelperFromTypeLookup(ReadyToRunHelperId id, object target, TypeSystemEntity dictionaryOwner)
         {
             return _genericReadyToRunHelpersFromType.GetOrAdd(new ReadyToRunGenericHelperKey(id, target, dictionaryOwner));
         }
@@ -1109,6 +1110,14 @@ namespace ILCompiler.DependencyAnalysis
             RuntimeFunctionsTable = new RuntimeFunctionsTableNode(this);
             Header.Add(Internal.Runtime.ReadyToRunSectionType.RuntimeFunctions, RuntimeFunctionsTable);
 
+            if (OptimizationFlags.AuxiliaryModules &&
+                Target.Architecture == TargetArchitecture.Wasm32 &&
+                Target.OperatingSystem == TargetOS.Browser)
+            {
+                AuxiliaryModuleMetadataNode auxiliaryModuleMetadata = new AuxiliaryModuleMetadataNode();
+                Header.Add(Internal.Runtime.ReadyToRunSectionType.AuxiliaryModuleMetadata, auxiliaryModuleMetadata);
+            }
+
             if (Target.IsWasm)
             {
                 WasmAsyncResumeInfoFixups = new WasmAsyncResumeInfoFixupsNode();
@@ -1117,6 +1126,11 @@ namespace ILCompiler.DependencyAnalysis
 
             RuntimeFunctionsGCInfo = new RuntimeFunctionsGCInfoNode();
             graph.AddRoot(RuntimeFunctionsGCInfo, "GC info is always generated");
+
+            if (Target.IsWasm)
+            {
+                Header.Add(Internal.Runtime.ReadyToRunSectionType.WasmGCInfo, RuntimeFunctionsGCInfo);
+            }
 
             if (!Target.IsWasm)
             {
@@ -1426,7 +1440,7 @@ namespace ILCompiler.DependencyAnalysis
             return r2rHelper;
         }
 
-        struct DynamicHelperCellKey : IEquatable<DynamicHelperCellKey>
+        private struct DynamicHelperCellKey : IEquatable<DynamicHelperCellKey>
         {
             public readonly MethodWithToken Method;
             public readonly bool IsUnboxingStub;

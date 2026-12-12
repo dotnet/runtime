@@ -5,6 +5,7 @@ using System;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Runtime.Versioning;
 using Xunit;
 
 public unsafe class DisabledRuntimeMarshallingNative
@@ -263,9 +264,13 @@ public unsafe class DisabledRuntimeMarshallingNative
     public static extern void CallWithVarargs(__arglist);
 
     [DllImport(nameof(DisabledRuntimeMarshallingNative), EntryPoint = "Invalid")]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern void CallWithInt128(Int128 i);
 
     [DllImport(nameof(DisabledRuntimeMarshallingNative), EntryPoint = "Invalid")]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern void CallWithUInt128(UInt128 i);
 
     [DllImport(nameof(DisabledRuntimeMarshallingNative), EntryPoint = "Invalid")]
@@ -281,12 +286,18 @@ public unsafe class DisabledRuntimeMarshallingNative
     public static extern void CallWith(Vector64<int> v);
 
     [DllImport(nameof(DisabledRuntimeMarshallingNative), EntryPoint = "Invalid")]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern void CallWith(Vector128<int> v);
 
     [DllImport(nameof(DisabledRuntimeMarshallingNative), EntryPoint = "Invalid")]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern void CallWith(Vector256<int> v);
 
     [DllImport(nameof(DisabledRuntimeMarshallingNative), EntryPoint = "Invalid")]
+    [UnsupportedOSPlatform("browser")] // Workaround for https://github.com/dotnet/runtime/issues/131811
+    [UnsupportedOSPlatform("wasi")] // Workaround for https://github.com/dotnet/runtime/issues/131811
     public static extern void CallWith(Vector<int> v);
 #endif
 }

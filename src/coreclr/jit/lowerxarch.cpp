@@ -1698,7 +1698,8 @@ GenTree* Lowering::LowerHWIntrinsic(GenTreeHWIntrinsic* node)
             {
                 GenTreeHWIntrinsic* opIntrin = op1->AsHWIntrinsic();
 
-                if (opIntrin->GetHWIntrinsicId() == NI_AVX512_TernaryLogic)
+                // An elided vector conversion can leave a differently sized operand.
+                if ((opIntrin->GetHWIntrinsicId() == NI_AVX512_TernaryLogic) && opIntrin->TypeIs(simdType))
                 {
                     GenTree* opControl = opIntrin->Op(4);
 
@@ -2755,7 +2756,13 @@ GenTree* Lowering::LowerHWIntrinsic(GenTreeHWIntrinsic* node)
                         break;
                 }
 
-                if (gatherIndex != node)
+                // Preserve mask-to-vector truncation so narrower consumers don't see upper mask bits.
+                bool isNarrowMaskConversion = node->Op(1)->OperIsConvertMaskToVector() &&
+                                              (node->GetHWIntrinsicId() == NI_Vector_GetLower ||
+                                               node->GetHWIntrinsicId() == NI_Vector_GetLower128) &&
+                                              (user->GetSimdSize() < node->Op(1)->AsHWIntrinsic()->GetSimdSize());
+
+                if ((gatherIndex != node) && !isNarrowMaskConversion)
                 {
                     GenTree* op1  = node->Op(1);
                     GenTree* next = node->gtNext;
@@ -5329,6 +5336,13 @@ GenTree* Lowering::LowerHWIntrinsicWithElement(GenTreeHWIntrinsic* node)
     GenTree*            tmp2   = nullptr;
     GenTreeHWIntrinsic* result = node;
 
+    unsigned op1TempNum = BAD_VAR_NUM;
+    // Preserve the source vector across value-operand side effects.
+    if ((simdSize > 16) && op1->OperIs(GT_LCL_VAR) && !IsInvariantInRange(op1, op3))
+    {
+        op1TempNum = m_compiler->lvaGrabTemp(true DEBUGARG("WithElement source vector"));
+    }
+
     if (simdType == TYP_SIMD64)
     {
         // If we have a simd64 WithElement, we will spill the original
@@ -5351,7 +5365,7 @@ GenTree* Lowering::LowerHWIntrinsicWithElement(GenTreeHWIntrinsic* node)
 
         // TODO-CQ: move the tmp64 node closer to the final InsertVector128.
         LIR::Use op1Use(BlockRange(), &node->Op(1), node);
-        ReplaceWithLclVar(op1Use);
+        ReplaceWithLclVar(op1Use, op1TempNum);
         GenTree* tmp64 = node->Op(1);
 
         op1 = m_compiler->gtClone(tmp64);
@@ -5435,7 +5449,7 @@ GenTree* Lowering::LowerHWIntrinsicWithElement(GenTreeHWIntrinsic* node)
 
         // TODO-CQ: move the tmp32 node closer to the final InsertVector128.
         LIR::Use op1Use(BlockRange(), &node->Op(1), node);
-        ReplaceWithLclVar(op1Use);
+        ReplaceWithLclVar(op1Use, op1TempNum);
         GenTree* tmp32 = node->Op(1);
 
         op1 = m_compiler->gtClone(tmp32);
@@ -8123,12 +8137,14 @@ void Lowering::ContainCheckDivOrMod(GenTreeOp* node)
     }
 #endif
 
-    // divisor can be an r/m, but the memory indirection must be of the same size as the divide
+    // divisor can be an r/m, but the memory operand must be of the same size as the divide,
+    // whether it is contained or reg-optional (a reg-optional local may be used from its stack home).
     if (IsContainableMemoryOp(divisor) && (divisor->TypeGet() == node->TypeGet()) && IsInvariantInRange(divisor, node))
     {
         MakeSrcContained(node, divisor);
     }
-    else if (divisorCanBeRegOptional && IsSafeToMarkRegOptional(node, divisor))
+    else if (divisorCanBeRegOptional && IsContainableMemoryOpSize(node, divisor) &&
+             IsSafeToMarkRegOptional(node, divisor))
     {
         // If there are no containable operands, we can make an operand reg optional.
         // Div instruction allows only divisor to be a memory op.
@@ -8308,6 +8324,9 @@ void Lowering::ContainCheckCompare(GenTreeOp* cmp)
     var_types op1Type = op1->TypeGet();
     var_types op2Type = op2->TypeGet();
 
+    // Pointer-sized operands (e.g. TYP_REF vs. a frozen object retyped to TYP_I_IMPL) compare at the same width.
+    const bool sameWidthTypes = (op1Type == op2Type) || (varTypeIsI(op1Type) && varTypeIsI(op2Type));
+
     // If either of op1 or op2 is floating point values, then we need to use
     // ucomiss or ucomisd to compare, both of which support the following form:
     //     ucomis[s|d] xmm, xmm/mem
@@ -8363,7 +8382,7 @@ void Lowering::ContainCheckCompare(GenTreeOp* cmp)
     // or in other backend.
 
     auto canCompareAtMemoryWidth = [this, cmp](GenTree* memoryOp, GenTree* otherOp) {
-        if (memoryOp->TypeGet() == otherOp->TypeGet())
+        if ((memoryOp->TypeGet() == otherOp->TypeGet()) || (varTypeIsI(memoryOp) && varTypeIsI(otherOp)))
         {
             return true;
         }
@@ -8387,7 +8406,7 @@ void Lowering::ContainCheckCompare(GenTreeOp* cmp)
     {
         // If the types are the same, or if the constant is of the correct size,
         // we can treat the MemoryOp as contained.
-        if (op1Type == op2Type)
+        if (sameWidthTypes)
         {
             TryMakeSrcContainedOrRegOptional(cmp, op1);
         }
@@ -8423,7 +8442,7 @@ void Lowering::ContainCheckCompare(GenTreeOp* cmp)
             }
         }
 
-        if ((op1Type == op2Type) && !op1->isContained() && !op2->isContained())
+        if (sameWidthTypes && !op1->isContained() && !op2->isContained())
         {
             // One of op1 or op2 could be marked as reg optional
             // to indicate that codegen can still generate code
@@ -10577,8 +10596,8 @@ void Lowering::ContainCheckHWIntrinsic(GenTreeHWIntrinsic* node)
                                     var_types tgtSimdBaseType  = TYP_UNDEF;
                                     size_t    broadcastOpIndex = 0;
 
-                                    if (op2->isEmbeddedMaskingCompatible(m_compiler, tgtMaskSize, tgtSimdBaseType,
-                                                                         &broadcastOpIndex))
+                                    if (op2->isEmbeddedMaskingCompatible(m_compiler, simdSize, tgtMaskSize,
+                                                                         tgtSimdBaseType, &broadcastOpIndex))
                                     {
                                         if (tgtSimdBaseType != TYP_UNDEF)
                                         {
