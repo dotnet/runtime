@@ -12,13 +12,13 @@ namespace System.Net.Http
     internal struct MultiProxy
     {
         private readonly FailedProxyCache? _failedProxyCache;
-        private readonly Uri[]? _uris;
+        private readonly Uri?[]? _uris;
         private readonly string? _proxyConfig;
         private readonly bool _secure;
         private int _currentIndex;
         private Uri? _currentUri;
 
-        private MultiProxy(FailedProxyCache? failedProxyCache, Uri[] uris)
+        private MultiProxy(FailedProxyCache? failedProxyCache, Uri?[] uris)
         {
             _failedProxyCache = failedProxyCache;
             _uris = uris;
@@ -38,7 +38,10 @@ namespace System.Net.Http
             _currentUri = null;
         }
 
-        public static MultiProxy Empty => new MultiProxy(null, Array.Empty<Uri>());
+        public static MultiProxy Empty => new MultiProxy(null, Array.Empty<Uri?>());
+
+        public static MultiProxy CreateFromProxies(FailedProxyCache failedProxyCache, Uri?[] uris) =>
+            new MultiProxy(failedProxyCache, uris);
 
         /// <summary>
         /// Parses a WinHTTP proxy config into a MultiProxy instance.
@@ -87,10 +90,10 @@ namespace System.Net.Http
         /// <summary>
         /// Reads the next proxy URI from the MultiProxy.
         /// </summary>
-        /// <param name="uri">The next proxy to use for the request.</param>
-        /// <param name="isFinalProxy">If true, indicates there are no further proxies to read from the config.</param>
-        /// <returns>If there is a proxy available, true. Otherwise, false.</returns>
-        public bool ReadNext([NotNullWhen(true)] out Uri? uri, out bool isFinalProxy)
+        /// <param name="uri">The next proxy to use for the request, or null for a direct connection.</param>
+        /// <param name="isFinalProxy">If true, indicates there are no further entries to read from the config.</param>
+        /// <returns>If there is a proxy candidate available, true. Otherwise, false.</returns>
+        public bool ReadNext(out Uri? uri, out bool isFinalProxy)
         {
             // Enumerating indicates the previous proxy has failed; mark it as such.
             if (_currentUri != null)
@@ -112,6 +115,12 @@ namespace System.Net.Http
 
             do
             {
+                if (uri is null)
+                {
+                    _currentUri = null;
+                    return true;
+                }
+
                 Debug.Assert(_failedProxyCache != null);
                 long renewTicks = _failedProxyCache.GetProxyRenewTicks(uri);
 
@@ -150,7 +159,7 @@ namespace System.Net.Http
         /// <summary>
         /// Reads the next proxy URI from the MultiProxy, either via parsing a config string or from an array.
         /// </summary>
-        private bool ReadNextHelper([NotNullWhen(true)] out Uri? uri, out bool isFinalProxy)
+        private bool ReadNextHelper(out Uri? uri, out bool isFinalProxy)
         {
             Debug.Assert(_uris != null || _proxyConfig != null, $"{nameof(ReadNext)} must not be called on a default-initialized {nameof(MultiProxy)}.");
 

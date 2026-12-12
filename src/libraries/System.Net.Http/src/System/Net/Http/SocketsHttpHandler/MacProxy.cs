@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.Net;
-using System.Net.Http;
 using Microsoft.Win32.SafeHandles;
 using static Interop.CoreFoundation;
 using static Interop.RunLoop;
@@ -13,8 +12,10 @@ using CFRunLoopSourceRef = System.IntPtr;
 
 namespace System.Net.Http
 {
-    internal sealed class MacProxy : IWebProxy
+    internal sealed class MacProxy : IMultiWebProxy
     {
+        private readonly FailedProxyCache _failedProxyCache = new FailedProxyCache();
+
         public ICredentials? Credentials { get; set; }
 
         private static Uri GetProxyUri(string scheme, CFProxy proxy)
@@ -29,9 +30,9 @@ namespace System.Net.Http
             return uriBuilder.Uri;
         }
 
-        private static Uri? ExecuteProxyAutoConfiguration(SafeCreateHandle cfurl, CFProxy proxy)
+        private static bool TryExecuteProxyAutoConfiguration(SafeCreateHandle cfurl, CFProxy proxy, string proxyType, out Uri?[] proxyUris)
         {
-            Uri? result = null;
+            Uri?[] result = Array.Empty<Uri?>();
             CFRunLoopRef runLoop = CFRunLoopGetCurrent();
 
             // Callback that will be called after executing the configuration script
@@ -39,30 +40,15 @@ namespace System.Net.Http
             {
                 if (proxyListHandle != IntPtr.Zero)
                 {
-                    using (var proxyList = new SafeCFArrayHandle(proxyListHandle, false))
-                    {
-                        long proxyCount = CFArrayGetCount(proxyList);
-                        for (int i = 0; i < proxyCount; i++)
-                        {
-                            IntPtr proxyValue = CFArrayGetValueAtIndex(proxyList, i);
-                            using (SafeCFDictionaryHandle proxyDict = new SafeCFDictionaryHandle(proxyValue, false))
-                            {
-                                CFProxy proxy = new CFProxy(proxyDict);
-                                if (proxy.ProxyType == CFProxy.kCFProxyTypeHTTP || proxy.ProxyType == CFProxy.kCFProxyTypeHTTPS)
-                                {
-                                    result = GetProxyUri("http", proxy);
-                                    break;
-                                }
-                            }
-                        }
-                    }
+                    using var proxyList = new SafeCFArrayHandle(proxyListHandle, ownsHandle: false);
+                    result = GetProxyList(proxyList, cfurl, isPacResult: true);
                 }
                 CFRunLoopStop(runLoop);
             };
 
             CFStreamClientContext clientContext = default;
             CFRunLoopSourceRef loopSource =
-                proxy.ProxyType == CFProxy.kCFProxyTypeAutoConfigurationURL ?
+                proxyType == CFProxy.kCFProxyTypeAutoConfigurationURL ?
                 CFNetworkExecuteProxyAutoConfigurationURL(proxy.AutoConfigurationURL, cfurl, cb, ref clientContext) :
                 CFNetworkExecuteProxyAutoConfigurationScript(proxy.AutoConfigurationJavaScript, cfurl, cb, ref clientContext);
 
@@ -76,46 +62,83 @@ namespace System.Net.Http
 
             GC.KeepAlive(cb);
 
-            return result;
+            proxyUris = result;
+            return result.Length > 0;
+        }
+
+        private static Uri?[] GetProxyList(Uri targetUri)
+        {
+            using SafeCFDictionaryHandle systemProxySettings = CFNetworkCopySystemProxySettings();
+            using SafeCreateHandle cfurl = CFURLCreateWithString(targetUri.AbsoluteUri);
+            using SafeCFArrayHandle proxies = CFNetworkCopyProxiesForURL(cfurl, systemProxySettings);
+            return GetProxyList(proxies, cfurl, isPacResult: false);
+        }
+
+        internal static Uri?[] GetProxyList(SafeCFArrayHandle proxies, SafeCreateHandle cfurl, bool isPacResult)
+        {
+            var proxyUris = new List<Uri?>();
+            long proxyCount = CFArrayGetCount(proxies);
+            for (int i = 0; i < proxyCount; i++)
+            {
+                IntPtr proxyValue = CFArrayGetValueAtIndex(proxies, i);
+                using var proxyDict = new SafeCFDictionaryHandle(proxyValue, ownsHandle: false);
+                var proxy = new CFProxy(proxyDict);
+                string? proxyType = proxy.ProxyType;
+
+                // kCFProxyTypeHTTPS describes an HTTP CONNECT proxy for HTTPS destinations, not TLS to the proxy.
+                if (proxyType == CFProxy.kCFProxyTypeHTTP || proxyType == CFProxy.kCFProxyTypeHTTPS)
+                {
+                    proxyUris.Add(GetProxyUri(Uri.UriSchemeHttp, proxy));
+                    continue;
+                }
+
+                if (proxyType == CFProxy.kCFProxyTypeSOCKS)
+                {
+                    proxyUris.Add(GetProxyUri("socks5", proxy));
+                    continue;
+                }
+
+                if (proxyType == CFProxy.kCFProxyTypeNone)
+                {
+                    proxyUris.Add(null);
+                    continue;
+                }
+
+                if (!isPacResult &&
+                    proxyType is not null &&
+                    (proxyType == CFProxy.kCFProxyTypeAutoConfigurationURL || proxyType == CFProxy.kCFProxyTypeAutoConfigurationJavaScript) &&
+                    TryExecuteProxyAutoConfiguration(cfurl, proxy, proxyType, out Uri?[] pacProxyUris))
+                {
+                    proxyUris.AddRange(pacProxyUris);
+                }
+            }
+
+            return proxyUris.ToArray();
         }
 
         public Uri? GetProxy(Uri targetUri)
         {
-            using (SafeCFDictionaryHandle systemProxySettings = CFNetworkCopySystemProxySettings())
-            using (SafeCreateHandle cfurl = CFURLCreateWithString(targetUri.AbsoluteUri))
-            using (SafeCFArrayHandle proxies = CFNetworkCopyProxiesForURL(cfurl, systemProxySettings))
-            {
-                long proxyCount = CFArrayGetCount(proxies);
-                for (int i = 0; i < proxyCount; i++)
-                {
-                    IntPtr proxyValue = CFArrayGetValueAtIndex(proxies, i);
-                    using (SafeCFDictionaryHandle proxyDict = new SafeCFDictionaryHandle(proxyValue, false))
-                    {
-                        CFProxy proxy = new CFProxy(proxyDict);
-
-                        if (proxy.ProxyType == CFProxy.kCFProxyTypeAutoConfigurationURL || proxy.ProxyType == CFProxy.kCFProxyTypeAutoConfigurationJavaScript)
-                        {
-                            Uri? result = ExecuteProxyAutoConfiguration(cfurl, proxy);
-                            if (result != null)
-                                return result;
-                        }
-                        else if (proxy.ProxyType == CFProxy.kCFProxyTypeHTTP || proxy.ProxyType == CFProxy.kCFProxyTypeHTTPS)
-                        {
-                            return GetProxyUri("http", proxy);
-                        }
-                    }
-                }
-            }
-
-            return null;
+            Uri?[] proxyUris = GetProxyList(targetUri);
+            return proxyUris.Length > 0 ? proxyUris[0] : null;
         }
+
+        public MultiProxy GetMultiProxy(Uri targetUri) =>
+            MultiProxy.CreateFromProxies(_failedProxyCache, GetProxyList(targetUri));
 
         public bool IsBypassed(Uri targetUri)
         {
             ArgumentNullException.ThrowIfNull(targetUri);
 
-            Uri? proxyUri = GetProxy(targetUri);
-            return Equals(proxyUri, targetUri) || proxyUri == null;
+            Uri?[] proxyUris = GetProxyList(targetUri);
+            foreach (Uri? proxyUri in proxyUris)
+            {
+                if (proxyUri is not null && !Equals(proxyUri, targetUri))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
 }
