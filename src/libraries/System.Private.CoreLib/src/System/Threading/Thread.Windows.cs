@@ -28,48 +28,50 @@ namespace System.Threading
             CheckForPendingInterrupt();
 
             Thread currentThread = CurrentThread;
-            if (millisecondsTimeout == Timeout.Infinite)
+            currentThread.SetWaitSleepJoinState();
+            try
             {
-                // Infinite wait - use alertable wait
-                currentThread.SetWaitSleepJoinState();
-                uint result;
-                while (true)
+                if (millisecondsTimeout == Timeout.Infinite)
                 {
-                    result = Interop.Kernel32.SleepEx(Timeout.UnsignedInfinite, true);
-                    if (result != Interop.Kernel32.WAIT_IO_COMPLETION)
+                    // Infinite wait - use alertable wait
+                    uint result;
+                    while (true)
                     {
-                        break;
+                        result = Interop.Kernel32.SleepEx(Timeout.UnsignedInfinite, true);
+                        if (result != Interop.Kernel32.WAIT_IO_COMPLETION)
+                        {
+                            break;
+                        }
+                        CheckForPendingInterrupt();
                     }
-                    CheckForPendingInterrupt();
                 }
-
-                currentThread.ClearWaitSleepJoinState();
+                else
+                {
+                    // Timed wait - use alertable wait
+                    long startTime = Environment.TickCount64;
+                    while (true)
+                    {
+                        uint result = Interop.Kernel32.SleepEx((uint)millisecondsTimeout, true);
+                        if (result != Interop.Kernel32.WAIT_IO_COMPLETION)
+                        {
+                            break;
+                        }
+                        // Check if this was our interrupt APC
+                        CheckForPendingInterrupt();
+                        // Handle APC completion by adjusting timeout and retrying
+                        long currentTime = Environment.TickCount64;
+                        long elapsed = currentTime - startTime;
+                        if (elapsed >= millisecondsTimeout)
+                        {
+                            break;
+                        }
+                        millisecondsTimeout -= (int)elapsed;
+                        startTime = currentTime;
+                    }
+                }
             }
-            else
+            finally
             {
-                // Timed wait - use alertable wait
-                currentThread.SetWaitSleepJoinState();
-                long startTime = Environment.TickCount64;
-                while (true)
-                {
-                    uint result = Interop.Kernel32.SleepEx((uint)millisecondsTimeout, true);
-                    if (result != Interop.Kernel32.WAIT_IO_COMPLETION)
-                    {
-                        break;
-                    }
-                    // Check if this was our interrupt APC
-                    CheckForPendingInterrupt();
-                    // Handle APC completion by adjusting timeout and retrying
-                    long currentTime = Environment.TickCount64;
-                    long elapsed = currentTime - startTime;
-                    if (elapsed >= millisecondsTimeout)
-                    {
-                        break;
-                    }
-                    millisecondsTimeout -= (int)elapsed;
-                    startTime = currentTime;
-                }
-
                 currentThread.ClearWaitSleepJoinState();
             }
         }

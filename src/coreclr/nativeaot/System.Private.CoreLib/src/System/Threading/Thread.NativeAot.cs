@@ -274,20 +274,30 @@ namespace System.Threading
             return Interlocked.And(ref _threadState, ~(int)bit);
         }
 
+        [ThreadStatic]
+        private static int t_waitSleepJoinDepth;
+
         internal void SetWaitSleepJoinState()
         {
             Debug.Assert(this == CurrentThread);
-            Debug.Assert(!GetThreadStateBit(ThreadState.WaitSleepJoin));
 
-            SetThreadStateBit(ThreadState.WaitSleepJoin);
+            if (t_waitSleepJoinDepth++ == 0)
+            {
+                Debug.Assert(!GetThreadStateBit(ThreadState.WaitSleepJoin));
+                SetThreadStateBit(ThreadState.WaitSleepJoin);
+            }
         }
 
         internal void ClearWaitSleepJoinState()
         {
             Debug.Assert(this == CurrentThread);
-            Debug.Assert(GetThreadStateBit(ThreadState.WaitSleepJoin));
+            Debug.Assert(t_waitSleepJoinDepth > 0);
 
-            ClearThreadStateBit(ThreadState.WaitSleepJoin);
+            if (--t_waitSleepJoinDepth == 0)
+            {
+                Debug.Assert(GetThreadStateBit(ThreadState.WaitSleepJoin));
+                ClearThreadStateBit(ThreadState.WaitSleepJoin);
+            }
         }
 
         private static int VerifyTimeoutMilliseconds(int millisecondsTimeout)
