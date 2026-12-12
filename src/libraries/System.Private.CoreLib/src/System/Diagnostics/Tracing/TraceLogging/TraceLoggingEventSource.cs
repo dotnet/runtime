@@ -593,6 +593,18 @@ namespace System.Diagnostics.Tracing
                         return;
                     }
 
+                    // UpdateDescriptor looked up `nameInfo` by `eventName`, so `eventName` must be either
+                    // null or equal to `nameInfo.name`. If it is null, use the non-nullable `nameInfo.name`
+                    // (`[EventData(Name)]` or the type name), the name ETW and EventPipe receive.
+                    if (eventName is null)
+                    {
+                        eventName = nameInfo.name;
+                    }
+                    else
+                    {
+                        Debug.Assert(eventName == nameInfo.name);
+                    }
+
 #if FEATURE_PERFTRACING
                     IntPtr eventHandle = nameInfo.GetOrCreateEventHandle(m_eventPipeProvider, m_eventHandleTable, descriptor, eventTypes);
                     Debug.Assert(eventHandle != IntPtr.Zero);
