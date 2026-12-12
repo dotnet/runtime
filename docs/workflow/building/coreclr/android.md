@@ -115,7 +115,7 @@ To build CoreCLR runtime, libraries and tools, run the following command from `<
 
 ## Building and running a sample app
 
-To demonstrate building and running an Android application with CoreCLR, we will use the [HelloAndroid sample app](../../../../src/mono/sample/Android/AndroidSampleApp.csproj).
+To demonstrate building and running an Android application with CoreCLR, we will use the [HelloAndroid sample app](../../../../src/samples/Android/AndroidSampleApp.csproj).
 
 A prerequisite for building and running samples locally is to have CoreCLR successfully built for desired Android platform.
 
@@ -124,7 +124,7 @@ A prerequisite for building and running samples locally is to have CoreCLR succe
 To build `HelloAndroid`, run the following command from `<repo_root>`:
 
 ```
-make BUILD_CONFIG=<Debug|Release> TARGET_ARCH=<x64|arm64> DEPLOY_AND_RUN=false run -C src/mono/sample/Android
+make BUILD_CONFIG=<Debug|Release> TARGET_ARCH=<x64|arm64> DEPLOY_AND_RUN=false run -C src/samples/Android
 ```
 
 On successful execution, the command will output the `HelloAndroid.apk` at:
@@ -140,7 +140,7 @@ Creating an emulator (ADV - Android Virtual Device) can be achieved through [And
 
 After its creation, the emulator needs to be booted up and running, so that we can run the `HelloAndroid` sample on it via:
 ```
-make BUILD_CONFIG=<Debug|Release> TARGET_ARCH=<x64|arm64> DEPLOY_AND_RUN=true run -C src/mono/sample/Android
+make BUILD_CONFIG=<Debug|Release> TARGET_ARCH=<x64|arm64> DEPLOY_AND_RUN=true run -C src/samples/Android
 ```
 
 
@@ -196,7 +196,7 @@ dotnet tool install -g dotnet-counters
 The runtime reads `DOTNET_DiagnosticPorts` at startup. `AndroidAppBuilder` embeds its `DiagnosticPorts` property into the app as that environment variable; the `HelloAndroid` sample passes the Makefile's `DIAGNOSTIC_PORTS` variable through to it:
 
 ```
-make BUILD_CONFIG=Debug TARGET_ARCH=<x64|arm64> DIAGNOSTIC_PORTS=10.0.2.2:9000,suspend run -C src/mono/sample/Android
+make BUILD_CONFIG=Debug TARGET_ARCH=<x64|arm64> DIAGNOSTIC_PORTS=10.0.2.2:9000,suspend run -C src/samples/Android
 ```
 
 - `suspend` makes the runtime wait at startup until a tool connects, which is needed to trace startup. Use `nosuspend` to start normally.

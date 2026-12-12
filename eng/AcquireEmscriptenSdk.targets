@@ -48,7 +48,7 @@
     <!-- $(EmsdkVersion) drives the package ids while emscripten-version.txt drives the native
          build and the cache key, so they must agree. -->
     <Error Condition="'$(ShouldProvisionEmscripten)' == 'true' and '$(EmsdkVersion)' != '$(EmscriptenVersion)'"
-           Text="%24(EmsdkVersion) is '$(EmsdkVersion)' in eng/Versions.props but src/mono/browser/emscripten-version.txt says '$(EmscriptenVersion)'. Both must be updated together." />
+           Text="%24(EmsdkVersion) is '$(EmsdkVersion)' in eng/Versions.props but src/wasm/browser/emscripten-version.txt says '$(EmscriptenVersion)'. Both must be updated together." />
     <PropertyGroup>
       <_UseRuntimeLocalEmscriptenSdk Condition="'$(ShouldProvisionEmscripten)' == 'true'">true</_UseRuntimeLocalEmscriptenSdk>
     </PropertyGroup>

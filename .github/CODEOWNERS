@@ -69,24 +69,21 @@
 /src/libraries/sendtohelix-browser.targets @akoeplinger
 /src/libraries/sendtohelix-wasm.targets @akoeplinger
 /src/libraries/sendtohelix-wasi.targets @akoeplinger
-/src/mono/browser @lewing @pavelsavara
-/src/mono/wasi @lewing @pavelsavara
-/src/mono/wasm @lewing @pavelsavara
-/src/mono/browser/debugger @thaystg @ilonatommy
-/src/mono/wasm/build @maraf @akoeplinger
-/src/mono/wasi/build @maraf @akoeplinger
-/src/mono/browser/build @maraf @akoeplinger
-/src/mono/sample/wasm @lewing @pavelsavara
-/src/mono/sample/wasi @lewing @pavelsavara
+/src/wasm @lewing @pavelsavara
+/src/wasm/build @maraf @akoeplinger
+/src/wasm/wasi/build @maraf @akoeplinger
+/src/wasm/browser/build @maraf @akoeplinger
+/src/samples/Android @steveisok @vitek-karas
+/src/samples/AppleMobile @steveisok @vitek-karas
+/src/samples/wasm @lewing @pavelsavara
 /src/libraries/System.Runtime.InteropServices.JavaScript @lewing @pavelsavara
 
-/src/mono/nuget/*WebAssembly*/ @lewing @akoeplinger
-/src/mono/nuget/*BrowserDebugHost*/ @lewing @akoeplinger
-/src/mono/nuget/*Workload.Mono.Toolchain*/ @lewing @akoeplinger
+/src/wasm/packaging/*WebAssembly*/ @lewing @akoeplinger
+/src/wasm/packaging/*Workload.Mono.Toolchain*/ @lewing @akoeplinger
 
-/src/mono/wasm/Wasm* @maraf @ilonatommy
-/src/mono/wasm/testassets @maraf @ilonatommy
-/src/mono/wasi/testassets @maraf @ilonatommy
+/src/wasm/Wasm* @maraf @ilonatommy
+/src/wasm/testassets @maraf @ilonatommy
+/src/wasm/wasi/testassets @maraf @ilonatommy
 /src/tasks/WasmAppBuilder/ @maraf @akoeplinger
 /src/tasks/WorkloadBuildTasks/ @akoeplinger
 /src/tasks/WasmBuildTasks/ @maraf @akoeplinger
