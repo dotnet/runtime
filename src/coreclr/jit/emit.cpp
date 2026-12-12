@@ -5734,8 +5734,9 @@ void emitter::emitCheckAlignFitInCurIG(unsigned nAlignInstr)
 {
     size_t instrDescSize = nAlignInstr * (m_debugInfoSize + sizeof(instrDescAlign));
 
-    // Ensure that all align instructions fall in same IG.
-    if (emitCurIGfreeNext + instrDescSize >= emitCurIGfreeEndp)
+    // Ensure that all align instructions fit in the same IG.
+    if ((emitCurIGfreeNext + instrDescSize >= emitCurIGfreeEndp) ||
+        (emitCurIGinsCnt + nAlignInstr >= EMIT_MAX_IG_INS_COUNT))
     {
         emitForceNewIG = true;
     }
