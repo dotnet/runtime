@@ -669,7 +669,7 @@ namespace System.Reflection.Emit
 
             foreach (ConstructorBuilderImpl con in _constructorDefinitions)
             {
-                if (MatchesTheFilter(con._methodBuilder, GetBindingFlags(con._methodBuilder), bindingAttr, callConvention, types))
+                if (MatchesTheFilter(con._methodBuilder, GetBindingFlags(con._methodBuilder), bindingAttr, types))
                 {
                     return con;
                 }
@@ -687,24 +687,11 @@ namespace System.Reflection.Emit
             return bindingFlags;
         }
 
-        private static bool MatchesTheFilter(MethodBuilderImpl method, BindingFlags methodFlags, BindingFlags bindingFlags, CallingConventions callConv, Type[]? argumentTypes)
+        private static bool MatchesTheFilter(MethodBuilderImpl method, BindingFlags methodFlags, BindingFlags bindingFlags, Type[]? argumentTypes)
         {
             if ((bindingFlags & methodFlags) != methodFlags)
             {
                 return false;
-            }
-
-            if ((callConv & CallingConventions.Any) == 0)
-            {
-                if ((callConv & CallingConventions.VarArgs) != 0 && (method.CallingConvention & CallingConventions.VarArgs) == 0)
-                {
-                    return false;
-                }
-
-                if ((callConv & CallingConventions.Standard) != 0 && (method.CallingConvention & CallingConventions.Standard) == 0)
-                {
-                    return false;
-                }
             }
 
             if (argumentTypes == null)
@@ -756,7 +743,7 @@ namespace System.Reflection.Emit
             List<ConstructorInfo> ctors = new();
             foreach (ConstructorBuilderImpl con in _constructorDefinitions)
             {
-                if (MatchesTheFilter(con._methodBuilder, GetBindingFlags(con._methodBuilder), bindingAttr, CallingConventions.Any, con._methodBuilder.ParameterTypes))
+                if (MatchesTheFilter(con._methodBuilder, GetBindingFlags(con._methodBuilder), bindingAttr, con._methodBuilder.ParameterTypes))
                 {
                     ctors.Add(con);
                 }
@@ -798,7 +785,7 @@ namespace System.Reflection.Emit
             List<MethodInfo> methods = new List<MethodInfo>();
             foreach (MethodBuilderImpl method in _methodDefinitions)
             {
-                if (!method.IsConstructor && MatchesTheFilter(method, GetBindingFlags(method), bindingAttr, CallingConventions.Any, method.ParameterTypes))
+                if (!method.IsConstructor && MatchesTheFilter(method, GetBindingFlags(method), bindingAttr, method.ParameterTypes))
                 {
                     methods.Add(method);
                 }
@@ -821,7 +808,7 @@ namespace System.Reflection.Emit
             MethodInfo? found = null;
             foreach (MethodBuilderImpl method in _methodDefinitions)
             {
-                if (name.Equals(method.Name) && MatchesTheFilter(method, GetBindingFlags(method), bindingAttr, callConvention, types))
+                if (name.Equals(method.Name) && MatchesTheFilter(method, GetBindingFlags(method), bindingAttr, types))
                 {
                     if (found != null)
                     {

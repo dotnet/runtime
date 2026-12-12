@@ -21,24 +21,13 @@ namespace System.Reflection.Runtime.BindingFlagSupport
         //
         // Candidates must pass this screen before we involve the binder.
         //
-        public static bool QualifiesBasedOnParameterCount(this MethodBase methodBase, BindingFlags bindingFlags, CallingConventions callConv, Type?[] argumentTypes)
+        public static bool QualifiesBasedOnParameterCount(this MethodBase methodBase, BindingFlags bindingFlags, Type?[] argumentTypes)
         {
             Debug.Assert(methodBase is not null);
             Debug.Assert(argumentTypes is not null);
 #if DEBUG
             bindingFlags &= ~(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly | BindingFlags.FlattenHierarchy | BindingFlags.IgnoreCase);
 #endif
-
-            #region Check CallingConvention
-            if ((callConv & CallingConventions.Any) == 0)
-            {
-                if ((callConv & CallingConventions.VarArgs) != 0 && (methodBase.CallingConvention & CallingConventions.VarArgs) == 0)
-                    return false;
-
-                if ((callConv & CallingConventions.Standard) != 0 && (methodBase.CallingConvention & CallingConventions.Standard) == 0)
-                    return false;
-            }
-            #endregion
 
             #region ArgumentTypes
             ReadOnlySpan<ParameterInfo> parameterInfos = methodBase.GetParametersAsSpan();
@@ -61,12 +50,6 @@ namespace System.Reflection.Runtime.BindingFlagSupport
                     if ((methodBase.CallingConvention & CallingConventions.VarArgs) == 0)
                     {
                         testForParamArray = true;
-                    }
-                    else
-                    {
-                        // If Binding flags did not include varargs we would have filtered this vararg method.
-                        // This Invariant established during callConv check.
-                        Debug.Assert((callConv & CallingConventions.VarArgs) != 0);
                     }
                     #endregion
                 }

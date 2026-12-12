@@ -2181,23 +2181,23 @@ namespace System
         }
 
         private static bool FilterApplyMethodInfo(
-            RuntimeMethodInfo method, BindingFlags bindingFlags, CallingConventions callConv, Type[]? argumentTypes)
+            RuntimeMethodInfo method, BindingFlags bindingFlags, Type[]? argumentTypes)
         {
             // Optimization: Pre-Calculate the method binding flags to avoid casting.
-            return FilterApplyMethodBase(method, method.BindingFlags, bindingFlags, callConv, argumentTypes);
+            return FilterApplyMethodBase(method, method.BindingFlags, bindingFlags, argumentTypes);
         }
 
         private static bool FilterApplyConstructorInfo(
-            RuntimeConstructorInfo constructor, BindingFlags bindingFlags, CallingConventions callConv, Type[]? argumentTypes)
+            RuntimeConstructorInfo constructor, BindingFlags bindingFlags, Type[]? argumentTypes)
         {
             // Optimization: Pre-Calculate the method binding flags to avoid casting.
-            return FilterApplyMethodBase(constructor, constructor.BindingFlags, bindingFlags, callConv, argumentTypes);
+            return FilterApplyMethodBase(constructor, constructor.BindingFlags, bindingFlags, argumentTypes);
         }
 
         // Used by GetMethodCandidates/GetConstructorCandidates, InvokeMember, and CreateInstanceImpl to perform the necessary filtering.
         // Should only be called by FilterApplyMethodInfo and FilterApplyConstructorInfo.
         private static bool FilterApplyMethodBase(
-            MethodBase methodBase, BindingFlags methodFlags, BindingFlags bindingFlags, CallingConventions callConv, Type[]? argumentTypes)
+            MethodBase methodBase, BindingFlags methodFlags, BindingFlags bindingFlags, Type[]? argumentTypes)
         {
             Debug.Assert(methodBase != null);
 
@@ -2206,18 +2206,6 @@ namespace System
             // Apply Base Filter
             if ((bindingFlags & methodFlags) != methodFlags)
                 return false;
-
-            // Check CallingConvention
-            if ((callConv & CallingConventions.Any) == 0)
-            {
-                if ((callConv & CallingConventions.VarArgs) != 0 &&
-                    (methodBase.CallingConvention & CallingConventions.VarArgs) == 0)
-                    return false;
-
-                if ((callConv & CallingConventions.Standard) != 0 &&
-                    (methodBase.CallingConvention & CallingConventions.Standard) == 0)
-                    return false;
-            }
 
             // Check if argumentTypes supplied
             if (argumentTypes != null)
@@ -2242,12 +2230,6 @@ namespace System
                         if ((methodBase.CallingConvention & CallingConventions.VarArgs) == 0)
                         {
                             testForParamArray = true;
-                        }
-                        else
-                        {
-                            // If Binding flags did not include varargs we would have filtered this vararg method.
-                            // This Invariant established during callConv check.
-                            Debug.Assert((callConv & CallingConventions.VarArgs) != 0);
                         }
                     }
                     else
@@ -2453,7 +2435,7 @@ namespace System
         private const int GenericParameterCountAny = -1;
 
         private ListBuilder<MethodInfo> GetMethodCandidates(
-            string? name, int genericParameterCount, BindingFlags bindingAttr, CallingConventions callConv,
+            string? name, int genericParameterCount, BindingFlags bindingAttr,
             Type[]? types, bool allowPrefixLookup)
         {
             FilterHelper(bindingAttr, ref name, allowPrefixLookup, out bool prefixLookup, out bool ignoreCase, out MemberListType listType);
@@ -2467,7 +2449,7 @@ namespace System
                 if (genericParameterCount != GenericParameterCountAny && genericParameterCount != methodInfo.GenericParameterCount)
                     continue;
 
-                if (FilterApplyMethodInfo(methodInfo, bindingAttr, callConv, types) &&
+                if (FilterApplyMethodInfo(methodInfo, bindingAttr, types) &&
                     (!prefixLookup || FilterApplyPrefixLookup(methodInfo, name!, ignoreCase)))
                 {
                     candidates.Add(methodInfo);
@@ -2478,7 +2460,7 @@ namespace System
         }
 
         private ListBuilder<ConstructorInfo> GetConstructorCandidates(
-            string? name, BindingFlags bindingAttr, CallingConventions callConv,
+            string? name, BindingFlags bindingAttr,
             Type[]? types, bool allowPrefixLookup)
         {
             FilterHelper(bindingAttr, ref name, allowPrefixLookup, out bool prefixLookup, out bool ignoreCase, out MemberListType listType);
@@ -2489,7 +2471,7 @@ namespace System
             for (int i = 0; i < cache.Length; i++)
             {
                 RuntimeConstructorInfo constructorInfo = cache[i];
-                if (FilterApplyConstructorInfo(constructorInfo, bindingAttr, callConv, types) &&
+                if (FilterApplyConstructorInfo(constructorInfo, bindingAttr, types) &&
                     (!prefixLookup || FilterApplyPrefixLookup(constructorInfo, name!, ignoreCase)))
                 {
                     candidates.Add(constructorInfo);
@@ -2593,13 +2575,13 @@ namespace System
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.NonPublicMethods)]
         public override MethodInfo[] GetMethods(BindingFlags bindingAttr)
         {
-            return GetMethodCandidates(null, GenericParameterCountAny, bindingAttr, CallingConventions.Any, null, false).ToArray();
+            return GetMethodCandidates(null, GenericParameterCountAny, bindingAttr, null, false).ToArray();
         }
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
         public override ConstructorInfo[] GetConstructors(BindingFlags bindingAttr)
         {
-            return GetConstructorCandidates(null, bindingAttr, CallingConventions.Any, null, false).ToArray();
+            return GetConstructorCandidates(null, bindingAttr, null, false).ToArray();
         }
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.NonPublicProperties)]
@@ -2671,8 +2653,8 @@ namespace System
         [DynamicallyAccessedMembers(GetAllMembers)]
         public override MemberInfo[] GetMembers(BindingFlags bindingAttr)
         {
-            ListBuilder<MethodInfo> methods = GetMethodCandidates(null, GenericParameterCountAny, bindingAttr, CallingConventions.Any, null, false);
-            ListBuilder<ConstructorInfo> constructors = GetConstructorCandidates(null, bindingAttr, CallingConventions.Any, null, false);
+            ListBuilder<MethodInfo> methods = GetMethodCandidates(null, GenericParameterCountAny, bindingAttr, null, false);
+            ListBuilder<ConstructorInfo> constructors = GetConstructorCandidates(null, bindingAttr, null, false);
             ListBuilder<PropertyInfo> properties = GetPropertyCandidates(null, bindingAttr, null, false);
             ListBuilder<EventInfo> events = GetEventCandidates(null, bindingAttr, false);
             ListBuilder<FieldInfo> fields = GetFieldCandidates(null, bindingAttr, false);
@@ -2787,7 +2769,7 @@ namespace System
             string name, BindingFlags bindingAttr, Binder? binder, CallingConventions callConv,
             Type[]? types, ParameterModifier[]? modifiers)
         {
-            return GetMethodImplCommon(name, GenericParameterCountAny, bindingAttr, binder, callConv, types, modifiers);
+            return GetMethodImplCommon(name, GenericParameterCountAny, bindingAttr, binder, types, modifiers);
         }
 
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods | DynamicallyAccessedMemberTypes.NonPublicMethods)]
@@ -2795,14 +2777,14 @@ namespace System
             string name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder, CallingConventions callConv,
             Type[]? types, ParameterModifier[]? modifiers)
         {
-            return GetMethodImplCommon(name, genericParameterCount, bindingAttr, binder, callConv, types, modifiers);
+            return GetMethodImplCommon(name, genericParameterCount, bindingAttr, binder, types, modifiers);
         }
 
         private MethodInfo? GetMethodImplCommon(
-            string? name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder, CallingConventions callConv,
+            string? name, int genericParameterCount, BindingFlags bindingAttr, Binder? binder,
             Type[]? types, ParameterModifier[]? modifiers)
         {
-            ListBuilder<MethodInfo> candidates = GetMethodCandidates(name, genericParameterCount, bindingAttr, callConv, types, false);
+            ListBuilder<MethodInfo> candidates = GetMethodCandidates(name, genericParameterCount, bindingAttr, types, false);
 
             if (candidates.Count == 0)
                 return null;
@@ -2838,7 +2820,7 @@ namespace System
             BindingFlags bindingAttr, Binder? binder, CallingConventions callConvention,
             Type[] types, ParameterModifier[]? modifiers)
         {
-            ListBuilder<ConstructorInfo> candidates = GetConstructorCandidates(null, bindingAttr, CallingConventions.Any, types, false);
+            ListBuilder<ConstructorInfo> candidates = GetConstructorCandidates(null, bindingAttr, types, false);
 
             if (candidates.Count == 0)
                 return null;
@@ -3049,7 +3031,7 @@ namespace System
             // Methods
             if ((type & MemberTypes.Method) != 0)
             {
-                methods = GetMethodCandidates(name, GenericParameterCountAny, bindingAttr, CallingConventions.Any, null, true);
+                methods = GetMethodCandidates(name, GenericParameterCountAny, bindingAttr, null, true);
                 if (type == MemberTypes.Method)
                     return methods.ToArray();
                 totalCount += methods.Count;
@@ -3058,7 +3040,7 @@ namespace System
             // Constructors
             if ((type & MemberTypes.Constructor) != 0)
             {
-                constructors = GetConstructorCandidates(name, bindingAttr, CallingConventions.Any, null, true);
+                constructors = GetConstructorCandidates(name, bindingAttr, null, true);
                 if (type == MemberTypes.Constructor)
                     return constructors.ToArray();
                 totalCount += constructors.Count;
@@ -3901,7 +3883,7 @@ namespace System
             }
             else
             {
-                ListBuilder<ConstructorInfo> candidates = GetConstructorCandidates(null, bindingAttr, CallingConventions.Any, null, false);
+                ListBuilder<ConstructorInfo> candidates = GetConstructorCandidates(null, bindingAttr, null, false);
                 MethodBase[] cons = new MethodBase[candidates.Count];
                 int consCount = 0;
 
@@ -3917,7 +3899,7 @@ namespace System
 
                 for (int i = 0; i < candidates.Count; i++)
                 {
-                    if (FilterApplyConstructorInfo((RuntimeConstructorInfo)candidates[i], bindingAttr, CallingConventions.Any, argsType))
+                    if (FilterApplyConstructorInfo((RuntimeConstructorInfo)candidates[i], bindingAttr, argsType))
                     {
                         cons[consCount++] = candidates[i];
                     }

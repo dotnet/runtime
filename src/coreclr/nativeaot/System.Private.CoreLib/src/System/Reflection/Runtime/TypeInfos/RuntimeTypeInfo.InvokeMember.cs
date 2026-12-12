@@ -273,7 +273,7 @@ namespace System.Reflection.Runtime.TypeInfos
                     MethodInfo semiFinalist = semiFinalists[i];
                     Debug.Assert(semiFinalist != null);
 
-                    if (!semiFinalist.QualifiesBasedOnParameterCount(bindingFlags, CallingConventions.Any, new Type[argCnt]))
+                    if (!semiFinalist.QualifiesBasedOnParameterCount(bindingFlags, new Type[argCnt]))
                         continue;
 
                     if (finalist == null)
@@ -328,7 +328,7 @@ namespace System.Reflection.Runtime.TypeInfos
                     if ((bindingFlags & expectedBindingFlags) != expectedBindingFlags)
                         continue;
 
-                    if (!semiFinalist.QualifiesBasedOnParameterCount(bindingFlags, CallingConventions.Any, new Type[argCnt]))
+                    if (!semiFinalist.QualifiesBasedOnParameterCount(bindingFlags, new Type[argCnt]))
                         continue;
 
                     if (finalist == null)

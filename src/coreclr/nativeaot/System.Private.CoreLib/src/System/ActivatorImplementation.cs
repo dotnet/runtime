@@ -85,7 +85,7 @@ namespace System
             ListBuilder<MethodBase> matches = new ListBuilder<MethodBase>(candidates.Length);
             for (int i = 0; i < candidates.Length; i++)
             {
-                if (candidates[i].QualifiesBasedOnParameterCount(bindingAttr, CallingConventions.Any, argTypes))
+                if (candidates[i].QualifiesBasedOnParameterCount(bindingAttr, argTypes))
                     matches.Add(candidates[i]);
             }
             if (matches.Count == 0)
