@@ -22,9 +22,6 @@
 class StgIO;
 
 #include "mdcommon.h"
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-#include "pdbheap.h"
-#endif
 
 class TiggerStorage;
 
@@ -97,9 +94,6 @@ public:
         m_pImage = NULL;
         m_dwImageSize = 0;
         m_dwPEKind = (DWORD)(-1);
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-        m_pPdbHeap = NULL;
-#endif
     }
     ~CLiteWeightStgdbRW();
 
@@ -222,9 +216,6 @@ private:
     FILETYPE m_eFileType;
     WCHAR *  m_wszFileName;     // Database file name (NULL or non-empty string)
     StgIO *  m_pStgIO;          // For file i/o.
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    PdbHeap *m_pPdbHeap;
-#endif
 };  // class CLiteWeightStgdbRW
 
 template<>

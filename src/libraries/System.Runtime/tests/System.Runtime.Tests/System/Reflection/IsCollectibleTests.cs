@@ -51,7 +51,6 @@ namespace System.Reflection.Tests
        }
     }
 
-    [ActiveIssue("https://github.com/mono/mono/issues/15142", TestRuntimes.Mono)]
     public class IsCollectibleTests
     {
         public static string asmNameString = "TestCollectibleAssembly";

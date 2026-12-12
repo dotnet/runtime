@@ -344,7 +344,6 @@ namespace IDynamicInterfaceCastableTests
             => throw new UnreachableException("ValueType implementations are ignored");
     }
 
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/55742", TestRuntimes.Mono)]
     public class Program
     {
         class DynamicInterfaceCastable_ValidateBasicInterface : DynamicInterfaceCastable

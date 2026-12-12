@@ -49,11 +49,11 @@
 
   <ItemGroup Condition="'$(TargetOS)' == 'browser'">
     <!-- Samples which are too complex for CI -->
-    <ProjectExclusions Include="$(MonoProjectRoot)sample\wasm\console-node-ts\Wasm.Console.Node.TS.Sample.csproj" />
-    <ProjectExclusions Include="$(MonoProjectRoot)sample\wasm\browser-webpack\Wasm.Browser.WebPack.Sample.csproj" />
-    <ProjectExclusions Include="$(MonoProjectRoot)sample\wasm\node-webpack\Wasm.Node.WebPack.Sample.csproj" />
-    <ProjectExclusions Include="$(MonoProjectRoot)sample\wasm\browser-nextjs\Wasm.Browser.NextJs.Sample.csproj" />
-    <ProjectExclusions Include="$(MonoProjectRoot)sample\wasm\browser-shutdown\Wasm.Browser.Shutdown.Sample.csproj" />
+    <ProjectExclusions Include="$(WasmSamplesProjectRoot)browser\console-node-ts\Wasm.Console.Node.TS.Sample.csproj" />
+    <ProjectExclusions Include="$(WasmSamplesProjectRoot)browser\browser-webpack\Wasm.Browser.WebPack.Sample.csproj" />
+    <ProjectExclusions Include="$(WasmSamplesProjectRoot)browser\node-webpack\Wasm.Node.WebPack.Sample.csproj" />
+    <ProjectExclusions Include="$(WasmSamplesProjectRoot)browser\browser-nextjs\Wasm.Browser.NextJs.Sample.csproj" />
+    <ProjectExclusions Include="$(WasmSamplesProjectRoot)browser\browser-shutdown\Wasm.Browser.Shutdown.Sample.csproj" />
 
     <!-- These tests are completely disabled on wasm -->
     <ProjectExclusions Include="$(MSBuildThisFileDirectory)System.Text.RegularExpressions/tests/System.Text.RegularExpressions.Generators.Tests/System.Text.RegularExpressions.Generators.Tests.csproj" />
@@ -64,17 +64,17 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetOS)' == 'browser'">
-    <ProjectExclusions Include="$(MonoProjectRoot)sample/wasm/**/*.csproj" />
+    <ProjectExclusions Include="$(WasmSamplesProjectRoot)browser\**\*.csproj" />
   </ItemGroup>
 
   <!-- Samples that require a multi-threaded runtime -->
   <ItemGroup Condition="'$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' != 'true'" >
-    <ProjectExclusions Include="$(MonoProjectRoot)sample\wasm\browser-threads\Wasm.Browser.Threads.Sample.csproj" />
+    <ProjectExclusions Include="$(WasmSamplesProjectRoot)browser\browser-threads\Wasm.Browser.Threads.Sample.csproj" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetOS)' == 'browser'" >
     <!-- https://github.com/dotnet/runtime/issues/103524 -->
-    <ProjectExclusions Include="$(MonoProjectRoot)sample\wasm\browser-eventpipe\Wasm.Browser.EventPipe.Sample.csproj" />
+    <ProjectExclusions Include="$(WasmSamplesProjectRoot)browser\browser-eventpipe\Wasm.Browser.EventPipe.Sample.csproj" />
   </ItemGroup>
 
   <!-- wasm EAT/AOT -->
@@ -309,17 +309,6 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetOS)' == 'browser' and '$(RunDisabledWasmTests)' != 'true'">
-
-    <!-- This test is disabled via an assembly-level attribute in source. We exclude it here to avoid queuing/running a work item entirely.
-         https://github.com/dotnet/runtime/issues/35970 -->
-    <ProjectExclusions Include="$(MSBuildThisFileDirectory)Microsoft.Extensions.Caching.Memory\tests\Microsoft.Extensions.Caching.Memory.Tests.csproj" />
-
-    <!-- This test is disabled via an assembly-level attribute in source. We exclude it here to avoid queuing/running a work item entirely.
-         https://github.com/mono/mono/issues/16417 -->
-    <ProjectExclusions Include="$(MSBuildThisFileDirectory)System.ComponentModel.Composition\tests\System.ComponentModel.Composition.Tests.csproj" />
-
-    <!-- Mono-Browser ignores runtimeconfig.template.json (e.g. for this it has "System.Globalization.EnforceJapaneseEraYearRanges": true) -->
-    <ProjectExclusions Include="$(MSBuildThisFileDirectory)System.Runtime\tests\System.Globalization.Calendars.Tests\CalendarTestWithConfigSwitch\System.Globalization.CalendarsWithConfigSwitch.Tests.csproj" />
 
     <!-- This OuterLoop test requires browser UI, but the Helix agents are headless -->
     <ProjectExclusions Include="$(MSBuildThisFileDirectory)System.Net.WebSockets.Client\tests\wasm\System.Net.WebSockets.Client.Wasm.Tests.csproj" />
@@ -557,7 +546,7 @@
   <ItemGroup Condition="'$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' == 'true'">
     <!-- Don't want the default smoke tests - just verify that threading works -->
     <SmokeTestProject Remove="@(SmokeTestProject)" />
-    <SmokeTestProject Include="$(MonoProjectRoot)sample\wasm\browser-threads\Wasm.Browser.Threads.Sample.csproj" />
+    <SmokeTestProject Include="$(WasmSamplesProjectRoot)browser\browser-threads\Wasm.Browser.Threads.Sample.csproj" />
     <SmokeTestProject Include="$(MSBuildThisFileDirectory)Common/tests/Common.Tests.csproj" />
     <SmokeTestProject Include="$(MSBuildThisFileDirectory)System.Threading.Thread\tests\System.Threading.Thread.Tests.csproj" />
     <SmokeTestProject Include="$(MSBuildThisFileDirectory)System.Runtime.InteropServices.JavaScript\tests\System.Runtime.InteropServices.JavaScript.UnitTests\System.Runtime.InteropServices.JavaScript.Tests.csproj" />
@@ -649,7 +638,7 @@
     <ProjectReference Include="$(RepoRoot)\src\tests\FunctionalTests\Android\Device_Emulator\InProcCrashReport\**\*.Test.csproj"
                       Exclude="@(ProjectExclusions)"
                       Condition="'$(TestAssemblies)' == 'true' and '$(ArchiveTests)' == 'true' and
-                                 '$(TargetOS)' == 'android' and '$(RuntimeFlavor)' == 'CoreCLR' and
+                                 '$(TargetOS)' == 'android' and
                                  '$(TestNativeAOT)' != 'true' and '$(UseNativeAOTRuntime)' != 'true'"
                       BuildInParallel="false" />
 
@@ -657,7 +646,7 @@
                       Exclude="@(ProjectExclusions)"
                       Condition="'$(TestAssemblies)' == 'true' and '$(ArchiveTests)' == 'true' and
                                  '$(TargetsAppleMobile)' == 'true' and
-                                 '$(TargetArchitecture)' == 'arm64' and '$(RuntimeFlavor)' == 'CoreCLR' and
+                                 '$(TargetArchitecture)' == 'arm64' and
                                  '$(TestNativeAOT)' != 'true' and '$(UseNativeAOTRuntime)' != 'true'"
                       BuildInParallel="false" />
 
@@ -665,7 +654,6 @@
                       Exclude="@(ProjectExclusions)"
                       Condition="'$(TestAssemblies)' == 'true' and '$(ArchiveTests)' == 'true' and
                                  '$(TargetsAppleMobile)' == 'true' and
-                                 '$(RuntimeFlavor)' == 'CoreCLR' and
                                  '$(TestNativeAOT)' != 'true' and '$(UseNativeAOTRuntime)' != 'true'"
                       BuildInParallel="false" />
 
@@ -717,7 +705,7 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(ArchiveTests)' == 'true' and '$(RunWasmSamples)' == 'true' and '$(TargetOS)' == 'browser'">
-    <ProjectReference Include="$(MonoProjectRoot)sample\wasm\**\*.Sample.csproj"
+    <ProjectReference Include="$(WasmSamplesProjectRoot)browser\**\*.Sample.csproj"
                       Exclude="@(ProjectExclusions)"
                       BuildInParallel="$(Samples_BuildInParallel)" />
     <ProjectReference Include="$(RepoRoot)\src\tests\FunctionalTests\WebAssembly\**\*.Test.csproj"
@@ -726,7 +714,7 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(ArchiveTests)' == 'true' and '$(RunWasmSamples)' == 'true' and '$(TargetOS)' == 'wasi'">
-    <ProjectReference Include="$(MonoProjectRoot)sample\wasi\**\*.Sample.csproj"
+    <ProjectReference Include="$(WasiSamplesProjectRoot)**\*.Sample.csproj"
                       Exclude="@(ProjectExclusions)"
                       BuildInParallel="$(Samples_BuildInParallel)" />
   </ItemGroup>

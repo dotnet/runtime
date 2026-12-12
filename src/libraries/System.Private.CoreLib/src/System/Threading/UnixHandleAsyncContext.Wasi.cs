@@ -240,7 +240,11 @@ namespace System.Threading
 
                 nint entryPtr = default;
                 int socketType = 0;
-                IntPtr socketHandle = Handle.DangerousGetHandle();
+                // Registration happens when an operation is started on the handle,
+                // so the caller holds a strong reference to it and it can't be collected.
+                SafeHandle handle = Handle!;
+                Debug.Assert(handle != null);
+                IntPtr socketHandle = handle.DangerousGetHandle();
                 unsafe { error = Interop.Sys.GetWasiSocketDescriptor(socketHandle, &entryPtr, &socketType); }
                 if (error != Interop.Error.SUCCESS)
                 {
@@ -306,7 +310,8 @@ namespace System.Threading
         private static unsafe IList<int> BeforePollHook(object? state)
         {
             var asyncContext = (UnixHandleAsyncContext)state!;
-            if (asyncContext.Handle.IsClosed)
+            // The handle may have been collected (weakly referenced context, no pending operations).
+            if (asyncContext.Handle is not SafeHandle handle || handle.IsClosed)
             {
                 return [];
             }
@@ -314,7 +319,7 @@ namespace System.Threading
             List<int> pollableHandles = new();
             nint entryPtr = default;
             int socketType = 0;
-            IntPtr socketHandle = asyncContext.Handle.DangerousGetHandle();
+            IntPtr socketHandle = handle.DangerousGetHandle();
             var error = Interop.Sys.GetWasiSocketDescriptor(socketHandle, &entryPtr, &socketType);
             if (error != Interop.Error.SUCCESS)
             {

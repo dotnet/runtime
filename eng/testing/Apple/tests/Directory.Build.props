@@ -1,0 +1,10 @@
+<Project TreatAsLocalProperty="TargetOS;TargetArchitecture">
+  <PropertyGroup>
+    <!-- Reset TargetOS/TargetArchitecture so they default to the host: these tests only drive MSBuild
+         and run on the host, they are never built for a mobile target. -->
+    <TargetOS />
+    <TargetArchitecture />
+  </PropertyGroup>
+
+  <Import Project="..\..\..\..\Directory.Build.props" />
+</Project>
