@@ -1612,7 +1612,8 @@ private:
 // different cases are distinguished only when an error is detected.
 //
 // Arguments:
-//    compiler - A compiler context.
+//    compiler          - A compiler context.
+//    checkUnusedValues - Whether to check unused value annotations.
 //
 // Return Value:
 //    'true' if the LIR for the specified range is legal.
@@ -1783,11 +1784,45 @@ LIR::Range LIR::SeqTree(Compiler* compiler, GenTree* tree)
 }
 
 //------------------------------------------------------------------------
+// IsBlockTerminator: Checks whether a node is the explicit LIR terminator
+//                    for a basic block.
+//
+// Finally and fault blocks may use an implicit funclet epilog instead of an
+// explicit GT_RETFILT node.
+//
+static bool IsBlockTerminator(const BasicBlock* block, const GenTree* node)
+{
+    if (node == nullptr)
+    {
+        return false;
+    }
+
+    switch (block->GetKind())
+    {
+        case BBJ_COND:
+            return node->OperIsConditionalJump();
+
+        case BBJ_SWITCH:
+            return node->OperIs(GT_SWITCH, GT_SWITCH_TABLE);
+
+        case BBJ_RETURN:
+            return node->OperIs(GT_RETURN, GT_SWIFT_ERROR_RET, GT_JMP, GT_CALL);
+
+        case BBJ_EHFINALLYRET:
+        case BBJ_EHFAULTRET:
+        case BBJ_EHFILTERRET:
+            return node->OperIs(GT_RETFILT);
+
+        default:
+            return false;
+    }
+}
+
+//------------------------------------------------------------------------
 // LIR::InsertBeforeTerminator:
 //    Insert an LIR range before the terminating instruction in the given
-//    basic block. If the basic block has no terminating instruction (i.e.
-//    it has a jump kind that is not `BBJ_RETURN`, `BBJ_COND`, or
-//    `BBJ_SWITCH`), the range is inserted at the end of the block.
+//    basic block. If the basic block has no terminating instruction, the
+//    range is inserted at the end of the block.
 //
 // Arguments:
 //    block - The block in which to insert the range.
@@ -1795,35 +1830,14 @@ LIR::Range LIR::SeqTree(Compiler* compiler, GenTree* tree)
 //
 void LIR::InsertBeforeTerminator(BasicBlock* block, LIR::Range&& range)
 {
-    LIR::Range& blockRange = LIR::AsRange(block);
+    LIR::Range& blockRange            = LIR::AsRange(block);
+    GenTree*    lastNode              = blockRange.LastNode();
+    bool        hasExplicitTerminator = block->HasTerminator() && IsBlockTerminator(block, lastNode);
 
-    GenTree* insertionPoint = nullptr;
-    if (block->KindIs(BBJ_COND, BBJ_SWITCH, BBJ_RETURN))
-    {
-        insertionPoint = blockRange.LastNode();
-        assert(insertionPoint != nullptr);
+    // Finally and fault blocks can end with an implicit funclet epilog instead of explicit terminator.
+    assert(!block->KindIs(BBJ_COND, BBJ_SWITCH, BBJ_RETURN, BBJ_EHFILTERRET) || hasExplicitTerminator);
 
-#if DEBUG
-        switch (block->GetKind())
-        {
-            case BBJ_COND:
-                assert(insertionPoint->OperIsConditionalJump());
-                break;
-
-            case BBJ_SWITCH:
-                assert(insertionPoint->OperIs(GT_SWITCH, GT_SWITCH_TABLE));
-                break;
-
-            case BBJ_RETURN:
-                assert(insertionPoint->OperIs(GT_RETURN, GT_SWIFT_ERROR_RET, GT_JMP, GT_CALL));
-                break;
-
-            default:
-                unreached();
-        }
-#endif
-    }
-
+    GenTree* insertionPoint = hasExplicitTerminator ? lastNode : nullptr;
     blockRange.InsertBefore(insertionPoint, std::move(range));
 }
 

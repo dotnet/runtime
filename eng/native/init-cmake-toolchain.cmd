@@ -23,7 +23,7 @@ exit /b 1
 :ConfigureEmscripten
 if not "%EMSDK_PATH%" == "" goto :InitializeEmscripten
 
-call "%__CMakeToolchainRepoRoot%\eng\wasm\wasm-tool-cache.cmd" emscripten "%__CMakeToolchainRepoRoot%\src\mono\browser\emscripten-version.txt" "%__CMakeToolchainRepoRoot%"
+call "%__CMakeToolchainRepoRoot%\eng\wasm\wasm-tool-cache.cmd" emscripten "%__CMakeToolchainRepoRoot%\src\wasm\browser\emscripten-version.txt" "%__CMakeToolchainRepoRoot%"
 if "%WASM_TOOL_CACHE_RESULT%" == "" (
     echo Error: You need to set the EMSDK_PATH environment variable pointing to the emscripten SDK root.
     exit /b 1

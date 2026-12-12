@@ -191,7 +191,7 @@ namespace System.Security.Cryptography
             if (padding.Mode == RSAEncryptionPaddingMode.Oaep)
             {
                 Debug.Assert(padding.OaepHashAlgorithm.Name != null);
-                hashAlgorithm = Interop.Crypto.HashAlgorithmToEvp(padding.OaepHashAlgorithm.Name);
+                (hashAlgorithm, _) = Interop.Crypto.HashAlgorithmToEvp(padding.OaepHashAlgorithm.Name);
             }
 
             return Interop.Crypto.RsaDecrypt(
@@ -258,7 +258,7 @@ namespace System.Security.Cryptography
             if (padding.Mode == RSAEncryptionPaddingMode.Oaep)
             {
                 Debug.Assert(padding.OaepHashAlgorithm.Name != null);
-                hashAlgorithm = Interop.Crypto.HashAlgorithmToEvp(padding.OaepHashAlgorithm.Name);
+                (hashAlgorithm, _) = Interop.Crypto.HashAlgorithmToEvp(padding.OaepHashAlgorithm.Name);
             }
 
             int written = Interop.Crypto.RsaEncrypt(

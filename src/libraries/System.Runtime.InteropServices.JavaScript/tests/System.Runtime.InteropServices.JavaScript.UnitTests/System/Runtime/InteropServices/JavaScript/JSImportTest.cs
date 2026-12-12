@@ -1757,6 +1757,47 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Same(expected, actual);
         }
 
+        public static IEnumerable<object[]> NullDelegateToJSCases()
+        {
+            yield return new object[] { nameof(Action), (Func<string>)(() => JavaScriptTestHelper.describeDelegate_Action(null)) };
+            yield return new object[] { "Action<int>", (Func<string>)(() => JavaScriptTestHelper.describeDelegate_ActionOfInt(null)) };
+            yield return new object[] { "Action<int, int>", (Func<string>)(() => JavaScriptTestHelper.describeDelegate_ActionOfIntInt(null)) };
+            yield return new object[] { "Action<int, int, int>", (Func<string>)(() => JavaScriptTestHelper.describeDelegate_ActionOfIntIntInt(null)) };
+            yield return new object[] { "Func<int>", (Func<string>)(() => JavaScriptTestHelper.describeDelegate_FuncOfInt(null)) };
+            yield return new object[] { "Func<int, int>", (Func<string>)(() => JavaScriptTestHelper.describeDelegate_FuncOfIntInt(null)) };
+            yield return new object[] { "Func<int, int, int>", (Func<string>)(() => JavaScriptTestHelper.describeDelegate_FuncOfIntIntInt(null)) };
+            yield return new object[] { "Func<int, int, int, int>", (Func<string>)(() => JavaScriptTestHelper.describeDelegate_FuncOfIntIntIntInt(null)) };
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        [MemberData(nameof(NullDelegateToJSCases))]
+        public void JsImportCallback_NullDelegate(string delegateType, Func<string> describeInJS)
+        {
+            // a null delegate must reach JS as null, not as a function that fails when it is called
+            Assert.Equal("null", describeInJS());
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        public void JsImportCallback_NullFuncIsNotCallable()
+        {
+            // JS calls what it received, so a wrapper around a null delegate would throw NullReferenceException
+            Assert.Equal("null", JavaScriptTestHelper.describeAndCallDelegate_FuncOfInt(null));
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        public void JsImportCallback_FuncIsCallable()
+        {
+            // control for the null cases above
+            Assert.Equal("function:42", JavaScriptTestHelper.describeAndCallDelegate_FuncOfInt(() => 42));
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        public void JsImportCallback_NullDelegateFromJS()
+        {
+            Assert.Null(JavaScriptTestHelper.returnNull_Action());
+            Assert.Null(JavaScriptTestHelper.returnNull_FuncOfInt());
+        }
+
         [Fact]
         public void JsImportMath()
         {

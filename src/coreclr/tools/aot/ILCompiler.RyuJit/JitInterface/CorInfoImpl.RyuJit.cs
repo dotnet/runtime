@@ -2094,7 +2094,7 @@ namespace Internal.JitInterface
             CORINFO_FIELD_FLAGS fieldFlags = (CORINFO_FIELD_FLAGS)0;
             uint fieldOffset = (field.IsStatic && field.HasRva ? 0xBAADF00D : (uint)field.Offset.AsInt);
 
-            if (field.IsThreadStatic && field.OwningType is MetadataType mt)
+            if (field.IsStatic && field.StaticBase.IsThreadLocal() && field.OwningType is MetadataType mt)
             {
                 fieldOffset += _compilation.NodeFactory.ThreadStaticBaseOffset(mt);
             }
@@ -2130,21 +2130,14 @@ namespace Internal.JitInterface
 
                     FieldDesc runtimeDeterminedField = (FieldDesc)GetRuntimeDeterminedObjectForToken(ref pResolvedToken);
 
-                    ReadyToRunHelperId helperId;
-
                     // Find out what kind of base do we need to look up.
-                    if (field.IsThreadStatic)
+                    ReadyToRunHelperId helperId = field.StaticBase switch
                     {
-                        helperId = ReadyToRunHelperId.GetThreadStaticBase;
-                    }
-                    else if (field.HasGCStaticBase)
-                    {
-                        helperId = ReadyToRunHelperId.GetGCStaticBase;
-                    }
-                    else
-                    {
-                        helperId = ReadyToRunHelperId.GetNonGCStaticBase;
-                    }
+                        StaticBaseKind.ThreadGC => ReadyToRunHelperId.GetThreadStaticBase,
+                        StaticBaseKind.GC => ReadyToRunHelperId.GetGCStaticBase,
+                        StaticBaseKind.NonGC => ReadyToRunHelperId.GetNonGCStaticBase,
+                        _ => throw new UnreachableException(),
+                    };
 
                     // What generic context do we look up the base from.
                     ISymbolNode helper;
@@ -2175,7 +2168,7 @@ namespace Internal.JitInterface
                     {
                         fieldAccessor = intrinsicAccessor;
                     }
-                    else if (field.IsThreadStatic)
+                    else if (field.StaticBase == StaticBaseKind.ThreadGC)
                     {
                         var target = MethodBeingCompiled.Context.Target;
                         if ((target.IsWindows && target.Architecture is TargetArchitecture.X64 or TargetArchitecture.ARM64) ||
@@ -2203,7 +2196,7 @@ namespace Internal.JitInterface
                     {
                         fieldAccessor = CORINFO_FIELD_ACCESSOR.CORINFO_FIELD_STATIC_RELOCATABLE;
                         ISymbolNode baseAddr;
-                        if (field.HasGCStaticBase)
+                        if (field.StaticBase == StaticBaseKind.GC)
                         {
                             pResult->fieldLookup.accessType = InfoAccessType.IAT_PVALUE;
                             baseAddr = _compilation.NodeFactory.TypeGCStaticsSymbol(field.OwningType);
@@ -2321,7 +2314,7 @@ namespace Internal.JitInterface
             Debug.Assert(field.IsStatic);
 
 
-            if (!field.IsThreadStatic && _compilation.IsInitOnly(field) && field.OwningType is MetadataType owningType)
+            if (!field.StaticBase.IsThreadLocal() && _compilation.IsInitOnly(field) && field.OwningType is MetadataType owningType)
             {
                 if (field.HasRva)
                 {
