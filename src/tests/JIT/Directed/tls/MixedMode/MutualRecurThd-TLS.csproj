@@ -19,8 +19,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="MutualRecurThd-TLS.cs" />
-    <CMakeProjectReference Include="CMakeLists.txt" />
-    <CMakeProjectReference Include="..\..\..\..\Interop\IJW\ijwhostmock\CMakeLists.txt" />
+    <NativeProjectReference Include="cppcli-mutual\CMakeLists.txt" />
+    <NativeProjectReference Include="..\..\..\..\Interop\IJW\ijwhostmock\CMakeLists.txt" />
     <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
 </Project>

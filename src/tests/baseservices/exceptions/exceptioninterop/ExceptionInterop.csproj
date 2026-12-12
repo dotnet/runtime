@@ -4,7 +4,7 @@
       <NativeAotIncompatible>true</NativeAotIncompatible>
     </PropertyGroup>
     <ItemGroup>
-      <CMakeProjectReference Include="CMakeLists.txt" />
+      <NativeProjectReference Include="CMakeLists.txt" />
       <Compile Include="ExceptionInterop.cs" />
     </ItemGroup>
     <ItemGroup>

@@ -11,8 +11,8 @@
 
     <ItemGroup>
       <!-- Native static libraries produced by the test's own CMake project(s), already staged into
-           $(OutDir) by CopyNativeProjectBinaries. A merged wrapper also finds the archives of the
-           tests merged into it here, staged by CopyAllNativeProjectReferenceBinaries. -->
+           $(OutDir) by CopyAllNativeProjectReferenceBinaries. A merged wrapper also finds the archives of
+           the tests merged into it here. -->
       <_WasmNativeTestLib Include="$(OutDir)*$(StaticLibSuffix)" />
 
       <!-- Every test archive with the module name [DllImport] uses for it: the archive name without
