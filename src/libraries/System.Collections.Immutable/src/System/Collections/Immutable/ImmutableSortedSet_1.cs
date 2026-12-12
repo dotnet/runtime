@@ -491,17 +491,69 @@ namespace System.Collections.Immutable
                 return false;
             }
 
-            int count = 0;
-            foreach (T item in other.GetEnumerableDisposable<T, Enumerator>())
+            switch (other)
             {
-                count++;
+                case ImmutableSortedSet<T> otherImmutableSortedSet:
+                    if (EqualityComparer<IComparer<T>>.Default.Equals(
+                        this.KeyComparer, otherImmutableSortedSet.KeyComparer))
+                    {
+                        if (this.Count <= otherImmutableSortedSet.Count)
+                        {
+                            return false;
+                        }
+
+                        foreach (T item in otherImmutableSortedSet)
+                        {
+                            if (!this.Contains(item))
+                            {
+                                return false;
+                            }
+                        }
+
+                        return true;
+                    }
+
+                    break;
+
+                case SortedSet<T> otherSortedSet:
+                    if (EqualityComparer<IComparer<T>>.Default.Equals(
+                        this.KeyComparer, otherSortedSet.Comparer))
+                    {
+                        if (this.Count <= otherSortedSet.Count)
+                        {
+                            return false;
+                        }
+
+                        foreach (T item in otherSortedSet)
+                        {
+                            if (!this.Contains(item))
+                            {
+                                return false;
+                            }
+                        }
+
+                        return true;
+                    }
+
+                    break;
+            }
+
+            var otherSet = new SortedSet<T>(other, this.KeyComparer);
+
+            if (this.Count <= otherSet.Count)
+            {
+                return false;
+            }
+
+            foreach (T item in otherSet)
+            {
                 if (!this.Contains(item))
                 {
                     return false;
                 }
             }
 
-            return this.Count > count;
+            return true;
         }
 
         /// <summary>
