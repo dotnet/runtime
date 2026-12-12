@@ -284,7 +284,7 @@ BOOL gc_heap::find_loh_space_for_no_gc()
         // If no full GC is allowed, we try to get a new seg right away.
         saved_loh_segment_no_gc = get_segment_for_uoh (loh_generation, get_uoh_seg_size (loh_allocation_no_gc)
 #ifdef USE_REGIONS
-                                                      , false
+                                                      , true
 #endif //USE_REGIONS
 #ifdef MULTIPLE_HEAPS
                                                       , this
