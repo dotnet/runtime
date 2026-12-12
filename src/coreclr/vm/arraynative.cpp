@@ -78,36 +78,7 @@ void memmoveGCRefs(void *dest, const void *src, size_t len)
     }
 }
 
-
-// Check we're allowed to create an array with the given element type.
-static void CheckElementType(TypeHandle elementType)
-{
-    // Check for simple types first.
-    if (!elementType.IsTypeDesc())
-    {
-        MethodTable *pMT = elementType.AsMethodTable();
-
-        // Check for byref-like types.
-        if (pMT->IsByRefLike())
-            COMPlusThrow(kNotSupportedException, W("NotSupported_ByRefLikeArray"));
-
-        // Check for open generic types.
-        if (pMT->ContainsGenericVariables())
-            COMPlusThrow(kNotSupportedException, W("NotSupported_OpenType"));
-
-        // Check for Void.
-        if (elementType.GetSignatureCorElementType() == ELEMENT_TYPE_VOID)
-            COMPlusThrow(kNotSupportedException, W("NotSupported_VoidArray"));
-    }
-    else
-    {
-        // ByRefs and generic type variables are never allowed.
-        if (elementType.IsByRef() || elementType.IsGenericVariable())
-            COMPlusThrow(kNotSupportedException, W("NotSupported_Type"));
-    }
-}
-
-extern "C" void QCALLTYPE Array_CreateInstance(QCall::TypeHandle pTypeHnd, INT32 rank, INT32* pLengths, INT32* pLowerBounds, BOOL createFromArrayType, QCall::ObjectHandleOnStack retArray, QCallExceptionStatus* qcallError)
+extern "C" void QCALLTYPE Array_CreateInstance(QCall::TypeHandle pTypeHnd, INT32 rank, INT32* pLengths, INT32* pLowerBounds, QCall::ObjectHandleOnStack retArray, QCallExceptionStatus* qcallError)
 {
     CONTRACTL {
         QCALL_CHECK;
@@ -120,83 +91,24 @@ extern "C" void QCALLTYPE Array_CreateInstance(QCall::TypeHandle pTypeHnd, INT32
 
     TypeHandle typeHnd = pTypeHnd.AsTypeHandle();
 
-    if (createFromArrayType)
+    _ASSERTE(typeHnd.IsArray());
+    _ASSERTE((INT32)typeHnd.GetRank() == rank);
+
+    if (typeHnd.GetArrayElementTypeHandle().ContainsGenericVariables())
+        COMPlusThrow(kNotSupportedException, W("NotSupported_OpenType"));
+
+    if (!typeHnd.AsMethodTable()->IsMultiDimArray())
     {
-        _ASSERTE((INT32)typeHnd.GetRank() == rank);
-        _ASSERTE(typeHnd.IsArray());
+        _ASSERTE(pLowerBounds == NULL || pLowerBounds[0] == 0);
 
-        if (typeHnd.GetArrayElementTypeHandle().ContainsGenericVariables())
-            COMPlusThrow(kNotSupportedException, W("NotSupported_OpenType"));
-
-        if (!typeHnd.AsMethodTable()->IsMultiDimArray())
-        {
-            _ASSERTE(pLowerBounds == NULL || pLowerBounds[0] == 0);
-
-            GCX_COOP();
-            retArray.Set(AllocateSzArray(typeHnd, pLengths[0]));
-            goto Done;
-        }
-    }
-    else
-    {
-        CheckElementType(typeHnd);
-
-        // Is it ELEMENT_TYPE_SZARRAY array?
-        if (rank == 1 && (pLowerBounds == NULL || pLowerBounds[0] == 0))
-        {
-            CorElementType corType = typeHnd.GetSignatureCorElementType();
-
-            // Shortcut for common cases
-            if (CorTypeInfo::IsPrimitiveType(corType))
-            {
-                GCX_COOP();
-                retArray.Set(AllocatePrimitiveArray(corType, pLengths[0]));
-                goto Done;
-            }
-
-            typeHnd = ClassLoader::LoadArrayTypeThrowing(typeHnd);
-
-            {
-                GCX_COOP();
-                retArray.Set(AllocateSzArray(typeHnd, pLengths[0]));
-                goto Done;
-            }
-        }
-
-        // Find the Array class...
-        typeHnd = ClassLoader::LoadArrayTypeThrowing(typeHnd, ELEMENT_TYPE_ARRAY, rank);
+        GCX_COOP();
+        retArray.Set(AllocateSzArray(typeHnd, pLengths[0]));
+        goto Done;
     }
 
     {
-        _ASSERTE(rank <= MAX_RANK); // Ensures that the stack buffer size allocations below won't overflow
-
-        DWORD boundsSize = 0;
-        INT32* bounds;
-        if (pLowerBounds != NULL)
-        {
-            boundsSize = 2 * rank;
-            bounds = (INT32*) _alloca(boundsSize * sizeof(INT32));
-
-            for (int i=0;i<rank;i++) {
-                bounds[2*i] = pLowerBounds[i];
-                bounds[2*i+1] = pLengths[i];
-            }
-        }
-        else
-        {
-            boundsSize = rank;
-            bounds = (INT32*) _alloca(boundsSize * sizeof(INT32));
-
-            // We need to create a private copy of pLengths to avoid holes caused
-            // by caller mutating the array
-            for (int i=0; i < rank; i++)
-                bounds[i] = pLengths[i];
-        }
-
-        {
-            GCX_COOP();
-            retArray.Set(AllocateArrayEx(typeHnd, bounds, boundsSize));
-        }
+        GCX_COOP();
+        retArray.Set(AllocateArrayEx(typeHnd, pLengths, pLowerBounds, rank));
     }
 
 Done: ;
@@ -214,7 +126,7 @@ extern "C" void QCALLTYPE Array_Ctor(MethodTable* pArrayMT, UINT32 dwNumArgs, IN
     _ASSERTE(pArrayMT->IsFullyLoaded());
     _ASSERTE(pArrayMT->IsArray());
 
-    retArray.Set(AllocateArrayEx(pArrayMT, pArgList, dwNumArgs));
+    retArray.Set(AllocateArrayCtorArgs(pArrayMT, pArgList, dwNumArgs));
 
     END_QCALL;
 }
