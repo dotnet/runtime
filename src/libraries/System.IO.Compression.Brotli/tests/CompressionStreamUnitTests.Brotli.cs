@@ -3,14 +3,30 @@
 
 using System.Buffers;
 using System.Collections.Generic;
+using System.Diagnostics.Tracing;
+using System.Globalization;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.DotNet.RemoteExecutor;
 using Xunit;
 
 namespace System.IO.Compression
 {
-    public class BrotliStreamUnitTests : CompressionStreamUnitTestBase
+    public partial class BrotliStreamUnitTests : CompressionStreamUnitTestBase
     {
+        private const string ParallelCompressionSwitch = "System.IO.Compression.Brotli.EnableParallelCompression";
+        private const int ParallelCompressionInputLength = 16 * 1024 * 1024;
+        private const int ParallelStreamMinimum = 8 * 1024 * 1024;
+        private const int ParallelStreamBatchLength = 32 * 1024 * 1024;
+        private static byte[]? s_pinnedCompressionTestSource;
+
+        // These child processes use DOTNET_PROCESSOR_COUNT to force an exact topology.
+        public static bool IsParallelCompressionTestSupported => RemoteExecutor.IsSupported &&
+            PlatformDetection.IsCoreCLR && PlatformDetection.Is64BitProcess &&
+            PlatformDetection.IsMultithreadingSupported && !PlatformDetection.IsWasm;
+
         public override Stream CreateStream(Stream stream, CompressionMode mode) => new BrotliStream(stream, mode);
         public override Stream CreateStream(Stream stream, CompressionMode mode, bool leaveOpen) => new BrotliStream(stream, mode, leaveOpen);
         public override Stream CreateStream(Stream stream, CompressionLevel level) => new BrotliStream(stream, level);
@@ -107,6 +123,631 @@ namespace System.IO.Compression
 
             Assert.True(BrotliEncoder.TryCompress(source, resultBuffer, out int bytesWritten, quality: 5, window: 10));
             Assert.True(maxLength >= bytesWritten);
+        }
+
+        [ConditionalFact(nameof(IsParallelCompressionTestSupported))]
+        [OuterLoop("Runs quality-11 compression in several child processes")]
+        public void ParallelCompression_DefaultOffAndDeterministicAcrossProcessorCounts()
+        {
+            // Use an uneven partition that takes more than one job per worker on two CPUs.
+            const int SourceLength = ParallelCompressionInputLength + 123;
+            byte[] serial = CompressRemotely(SourceLength, 2, enabled: false);
+            Assert.Equal<byte>(serial, CompressRemotely(SourceLength, 2, enabled: null));
+            Assert.Equal<byte>(serial, CompressRemotely(SourceLength, 1, enabled: true));
+
+            bool supportsStreamOffset = NativeBrotliSupportsStreamOffset();
+            byte[] compressed = CompressRemotely(SourceLength, 2, enabled: true);
+            AssertParallelOrSerialOutput(supportsStreamOffset, serial, compressed);
+            Assert.Equal<byte>(compressed, CompressRemotely(SourceLength, 12, enabled: true));
+
+            Assert.Equal<byte>(
+                CompressRemotely(SourceLength, 2, enabled: false, quality: 4),
+                CompressRemotely(SourceLength, 2, enabled: true, quality: 4));
+        }
+
+        [ConditionalTheory(nameof(IsParallelCompressionTestSupported))]
+        [OuterLoop("Checks chunk boundaries by compressing large inputs at quality 11")]
+        [InlineData(ParallelCompressionInputLength - 1, 0)]
+        [InlineData(ParallelCompressionInputLength, 4)]
+        [InlineData(ParallelCompressionInputLength + 123, 4)]
+        [InlineData(32 * 1024 * 1024, 4)]
+        [InlineData((32 * 1024 * 1024) + 1, 9)]
+        public void ParallelCompression_UsesExpectedLayout(int sourceLength, int expectedChunkCount)
+        {
+            byte[] compressed = CompressRemotely(sourceLength, 4, enabled: true);
+            byte[] source = CreateParallelCompressionInput(sourceLength);
+            if (expectedChunkCount > 0 && NativeBrotliSupportsStreamOffset())
+            {
+                AssertStartsWithFlushedChunk(source.AsSpan(0, sourceLength / expectedChunkCount), compressed);
+            }
+            else
+            {
+                Assert.Equal<byte>(CompressRemotely(sourceLength, 4, enabled: false), compressed);
+            }
+
+            AssertRoundTrips(source, compressed);
+        }
+
+        [ConditionalTheory(nameof(IsParallelCompressionTestSupported))]
+        [OuterLoop("Runs quality-11 compression in child processes")]
+        [InlineData(0, true, 4, 0)]
+        [InlineData(ParallelStreamMinimum - 1, true, 4, 0)]
+        [InlineData(ParallelStreamMinimum, true, 4, 2)]
+        [InlineData(ParallelStreamMinimum + 123, true, 2, 2)]
+        [InlineData(ParallelStreamMinimum, true, 1, 0)]
+        [InlineData(ParallelStreamMinimum, null, 4, 0)]
+        public void ParallelCompression_StreamUsesExpectedLayout(int sourceLength, bool? enabled, int processorCount, int expectedChunkCount)
+        {
+            RemoteExecutor.Invoke(static async (length, setting, chunks) =>
+            {
+                if (setting != "default")
+                {
+                    AppContext.SetSwitch(ParallelCompressionSwitch, bool.Parse(setting));
+                }
+
+                int chunkCount = int.Parse(chunks, CultureInfo.InvariantCulture);
+                int size = int.Parse(length, CultureInfo.InvariantCulture);
+                byte[] source = size == 0 ? [] : CreateParallelCompressionInput(size);
+                bool parallel = chunkCount > 0 && NativeBrotliSupportsStreamOffset();
+                using var output = new MemoryStream();
+                using (var stream = new BrotliStream(output, CompressionLevel.SmallestSize, leaveOpen: true))
+                {
+                    stream.Write(source);
+                    if (parallel)
+                    {
+                        AssertStartsWithFlushedChunk(source.AsSpan(0, size / chunkCount),
+                            output.GetBuffer().AsSpan(0, (int)output.Length));
+                    }
+                }
+
+                byte[] compressed = output.ToArray();
+                AssertRoundTrips(source, compressed);
+                if (!parallel)
+                {
+                    using var serial = new MemoryStream();
+                    await using (var stream = new BrotliStream(serial, CompressionLevel.SmallestSize, leaveOpen: true))
+                    {
+                        await stream.WriteAsync(source);
+                    }
+
+                    Assert.Equal<byte>(serial.ToArray(), compressed);
+                }
+            }, sourceLength.ToString(CultureInfo.InvariantCulture), enabled?.ToString() ?? "default",
+                expectedChunkCount.ToString(CultureInfo.InvariantCulture), ParallelCompressionOptions(processorCount)).Dispose();
+        }
+
+        [ConditionalTheory(nameof(IsParallelCompressionTestSupported))]
+        [OuterLoop("Encodes multiple 32 MiB batches at quality 11")]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ParallelCompression_StreamFinishesMultipleBatches(bool asyncTail)
+        {
+            RemoteExecutor.Invoke(static async (tail) =>
+            {
+                AppContext.SetSwitch(ParallelCompressionSwitch, true);
+                bool hasTail = bool.Parse(tail);
+                const int PrefixLength = 2 * ParallelStreamBatchLength;
+                byte[] source = CreateParallelCompressionInput(PrefixLength + (hasTail ? 123 : 0));
+                for (int i = 0; i < source.Length; i += 8 * 1024 * 1024)
+                {
+                    source[i] ^= (byte)(1 + i / (8 * 1024 * 1024));
+                }
+
+                using var output = new MemoryStream();
+                await using (var stream = new BrotliStream(output, new BrotliCompressionOptions { Quality = 11, WindowLog2 = 22 }, leaveOpen: true))
+                {
+                    if (hasTail)
+                    {
+                        stream.Write(source.AsSpan(0, ParallelStreamBatchLength));
+                        stream.Flush();
+                        // Pre-cancellation must not consume input or switch the continuation to serial.
+                        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                            stream.WriteAsync(source.AsMemory(ParallelStreamBatchLength), new CancellationToken(canceled: true)).AsTask());
+                        stream.Write(source.AsSpan(ParallelStreamBatchLength, ParallelStreamBatchLength));
+                        await stream.FlushAsync();
+                    }
+                    else
+                    {
+                        // A single large write is split into bounded batches too.
+                        stream.Write(source);
+                    }
+
+                    if (NativeBrotliSupportsStreamOffset())
+                    {
+                        AssertRoundTrips(source.AsSpan(0, PrefixLength), output.GetBuffer().AsSpan(0, (int)output.Length),
+                            expectedStatus: OperationStatus.NeedMoreData);
+                    }
+
+                    if (hasTail)
+                    {
+                        await stream.WriteAsync(source.AsMemory(PrefixLength));
+                    }
+                }
+
+                AssertRoundTrips(source, output.ToArray());
+            }, asyncTail.ToString(), ParallelCompressionOptions(4)).Dispose();
+        }
+
+        [ConditionalFact(nameof(IsParallelCompressionTestSupported))]
+        [OuterLoop("Runs quality-11 compression before injecting a destination failure")]
+        public void ParallelCompression_StreamDestinationFailureDoesNotFinishPartialBatch()
+        {
+            RemoteExecutor.Invoke(static () =>
+            {
+                if (!NativeBrotliSupportsStreamOffset())
+                {
+                    return;
+                }
+
+                AppContext.SetSwitch(ParallelCompressionSwitch, true);
+                using var output = new ThrowsAfterNWritesStream(writesAllowedBeforeThrow: 1);
+                byte[] source = CreateParallelCompressionInput(ParallelStreamMinimum);
+                int partialLength;
+                using (var stream = new BrotliStream(output, CompressionLevel.SmallestSize, leaveOpen: true))
+                {
+                    Assert.Throws<IOException>(() => stream.Write(source));
+                    Assert.True(output.DidThrow);
+                    partialLength = (int)output.Length;
+                    AssertStartsWithFlushedChunk(source.AsSpan(0, source.Length / 2), output.GetBuffer().AsSpan(0, partialLength));
+                    output.StopThrowing();
+                    Assert.Throws<InvalidOperationException>(() => stream.WriteByte(0));
+                }
+
+                Assert.Equal(partialLength, output.Length);
+            }, ParallelCompressionOptions(4)).Dispose();
+        }
+
+        [ConditionalFact(nameof(IsParallelCompressionTestSupported))]
+        public void ParallelCompression_LegacyAndTightDestinations()
+        {
+            using TempFile serialFile = TempFile.Create(CompressRemotely(ParallelCompressionInputLength, 2, enabled: false));
+            RemoteExecutor.Invoke(static serialPath =>
+            {
+                AppContext.SetSwitch(ParallelCompressionSwitch, true);
+                byte[] source = CreateParallelCompressionInput(ParallelCompressionInputLength);
+                byte[] serial = File.ReadAllBytes(serialPath);
+                byte[] oversizedDestination = new byte[BrotliEncoder.GetMaxCompressedLength(source.Length) + (64 * 1024)];
+                Assert.Throws<ArgumentOutOfRangeException>("quality", () =>
+                    BrotliEncoder.TryCompress(source, oversizedDestination, out _, quality: 12, window: 25));
+                Assert.Throws<ArgumentOutOfRangeException>("window", () =>
+                    BrotliEncoder.TryCompress(source, oversizedDestination, out _, quality: 11, window: 25));
+
+                bool supportsStreamOffset = NativeBrotliSupportsStreamOffset();
+                byte[] compressed = CompressAtLegacyCapacity(source);
+                AssertParallelOrSerialOutput(supportsStreamOffset, serial, compressed);
+                AssertRoundTrips(source, compressed);
+                AssertCompressionFitsExactly(source, compressed);
+
+                const byte Sentinel = 0xCC;
+                oversizedDestination.AsSpan().Fill(Sentinel);
+                Assert.True(BrotliEncoder.TryCompress(source, oversizedDestination, out int bytesWritten, quality: 11, window: 22));
+                Assert.Equal(compressed.Length, bytesWritten);
+                Assert.True(oversizedDestination.AsSpan(0, bytesWritten).SequenceEqual(compressed));
+                Assert.Equal(-1, oversizedDestination.AsSpan(bytesWritten).IndexOfAnyExcept(Sentinel));
+
+                // When parallel compression is supported this capacity only fits the serial retry.
+                AssertCompressionFitsExactly(source, serial);
+                Assert.False(BrotliEncoder.TryCompress(source, new byte[serial.Length - 1], out bytesWritten, quality: 11, window: 22));
+                Assert.Equal(0, bytesWritten);
+                Assert.False(BrotliEncoder.TryCompress(source, Span<byte>.Empty, out bytesWritten, quality: 11, window: 22));
+                Assert.Equal(0, bytesWritten);
+            }, serialFile.Path, ParallelCompressionOptions(2)).Dispose();
+        }
+
+        [ConditionalFact(nameof(IsParallelCompressionTestSupported))]
+        [OuterLoop("Compresses 16 MiB of incompressible data at quality 11")]
+        public void ParallelCompression_IncompressibleInputFitsLegacyBound()
+        {
+            RemoteExecutor.Invoke(static () =>
+            {
+                AppContext.SetSwitch(ParallelCompressionSwitch, true);
+                byte[] source = new byte[ParallelCompressionInputLength];
+                new Random(42).NextBytes(source);
+
+                byte[] compressed = CompressAtLegacyCapacity(source);
+                Assert.True(compressed.Length >= source.Length - (64 * 1024));
+                AssertRoundTrips(source, compressed);
+            }, ParallelCompressionOptions(4)).Dispose();
+        }
+
+        [ConditionalFact(nameof(IsParallelCompressionTestSupported))]
+        public void ParallelCompression_OverlappingBuffersStaySerial()
+        {
+            using TempFile serialFile = TempFile.Create(CompressRemotely(ParallelCompressionInputLength, 2, enabled: false));
+            RemoteExecutor.Invoke(static serialPath =>
+            {
+                AppContext.SetSwitch(ParallelCompressionSwitch, true);
+                byte[] expected = File.ReadAllBytes(serialPath);
+                byte[] buffer = new byte[ParallelCompressionInputLength + 1];
+                Span<byte> source = buffer.AsSpan(1);
+                FillParallelCompressionInput(source);
+
+                // The original one-shot encoder can write this short output behind the input it has read.
+                Assert.True(BrotliEncoder.TryCompress(
+                    source, buffer.AsSpan(0, ParallelCompressionInputLength), out int bytesWritten, quality: 11, window: 22));
+                Assert.Equal<byte>(expected, buffer.AsSpan(0, bytesWritten).ToArray());
+            }, serialFile.Path, ParallelCompressionOptions(2)).Dispose();
+        }
+
+        [ConditionalTheory(nameof(IsParallelCompressionTestSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ParallelCompression_ConcurrentCalls(bool throwOnWait)
+        {
+            using TempFile serialFile = TempFile.Create(CompressRemotely(ParallelCompressionInputLength + 123, 2, enabled: false));
+            RemoteExecutor.Invoke(static (serialPath, throwOnWaitString) =>
+            {
+                AppContext.SetSwitch(ParallelCompressionSwitch, true);
+                Assert.Equal(2, Environment.ProcessorCount);
+                bool failWait = bool.Parse(throwOnWaitString);
+                byte[] serial = File.ReadAllBytes(serialPath);
+
+                if (!NativeBrotliSupportsStreamOffset())
+                {
+                    byte[] serialSource = CreateParallelCompressionInput(ParallelCompressionInputLength + 123);
+                    byte[] compressed = CompressAtLegacyCapacity(serialSource);
+                    Assert.Equal<byte>(serial, compressed);
+                    AssertRoundTrips(serialSource, compressed);
+                    return;
+                }
+
+                // Keep the source independently pinned and rooted for the child process, even
+                // if a regressing encoder returns before its worker has finished reading it.
+                s_pinnedCompressionTestSource = GC.AllocateArray<byte>(ParallelCompressionInputLength + 123, pinned: true);
+                byte[] source = s_pinnedCompressionTestSource;
+                FillParallelCompressionInput(source);
+
+                TimeSpan timeout = TimeSpan.FromMinutes(3);
+                using var workerParked = new ManualResetEventSlim();
+                using var releaseWorker = new ManualResetEventSlim();
+                var context = new ThrowOnCompressionWaitContext(workerParked);
+                byte[]? parallel = null;
+                Exception? failure = null;
+                var caller = new Thread(() =>
+                {
+                    if (failWait)
+                    {
+                        SynchronizationContext.SetSynchronizationContext(context);
+                    }
+
+                    try
+                    {
+                        parallel = CompressAtLegacyCapacity(source);
+                    }
+                    catch (Exception exception)
+                    {
+                        failure = exception;
+                    }
+                    finally
+                    {
+                        SynchronizationContext.SetSynchronizationContext(null);
+                    }
+                }) { IsBackground = true };
+
+                int workerId = 0;
+                int sawAdditionalWorker = 0;
+                int workerTimedOut = 0;
+                using var listener = new CompressionBufferRentListener(() =>
+                {
+                    if (Thread.CurrentThread == caller)
+                    {
+                        // Wait without routing through the test's SynchronizationContext.
+                        SpinWait.SpinUntil(() => workerParked.IsSet, timeout);
+                    }
+                    else if (Thread.CurrentThread.IsThreadPoolThread)
+                    {
+                        int id = Environment.CurrentManagedThreadId;
+                        int existingWorker = Interlocked.CompareExchange(ref workerId, id, 0);
+                        if (existingWorker == 0)
+                        {
+                            workerParked.Set();
+                            if (!releaseWorker.Wait(timeout))
+                            {
+                                Volatile.Write(ref workerTimedOut, 1);
+                            }
+                        }
+                        else if (existingWorker != id && !releaseWorker.IsSet)
+                        {
+                            Volatile.Write(ref sawAdditionalWorker, 1);
+                        }
+                    }
+                });
+
+                caller.Start();
+                try
+                {
+                    Assert.True(workerParked.Wait(timeout), "The compression worker did not reach the barrier.");
+                    if (failWait)
+                    {
+                        Assert.True(SpinWait.SpinUntil(
+                            () => !caller.IsAlive || (context.WaitCount > 0 && (caller.ThreadState & ThreadState.WaitSleepJoin) != 0),
+                            timeout), "The caller did not drain its worker after the wait threw.");
+                    }
+
+                    Assert.True(caller.IsAlive, "The caller returned while its worker was still parked.");
+                    byte[] competing = CompressAtLegacyCapacity(source);
+                    Assert.Equal<byte>(serial, competing);
+                    AssertRoundTrips(source, competing);
+                    Assert.Equal(0, Volatile.Read(ref sawAdditionalWorker));
+                    Assert.True(caller.IsAlive, "The parallel lease was released before the worker left.");
+                }
+                finally
+                {
+                    releaseWorker.Set();
+                    Assert.True(caller.Join(timeout), "The caller did not return after its worker was released.");
+                }
+
+                Assert.Equal(0, Volatile.Read(ref workerTimedOut));
+                if (failWait)
+                {
+                    Assert.Same(context.Failure, failure);
+                    Assert.Equal(1, context.WaitCount);
+                    // The lease must also be reusable after an exceptional exit.
+                    parallel = CompressAtLegacyCapacity(source);
+                }
+                else
+                {
+                    Assert.Null(failure);
+                }
+
+                byte[] completed = Assert.IsType<byte[]>(parallel);
+                Assert.True(completed.Length > serial.Length);
+                AssertRoundTrips(source, completed);
+            }, serialFile.Path, throwOnWait.ToString(), ParallelCompressionOptions(2)).Dispose();
+        }
+
+        [ConditionalTheory(nameof(IsParallelCompressionTestSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ParallelCompression_MakesProgressFromOnlyThreadPoolWorker(bool tightDestination)
+        {
+            using TempFile serialFile = TempFile.Create(CompressRemotely(ParallelCompressionInputLength, 2, enabled: false));
+            RemoteInvokeOptions options = ParallelCompressionOptions(2);
+            options.StartInfo.EnvironmentVariables["DOTNET_ThreadPool_UseWindowsThreadPool"] = "0";
+
+            RemoteExecutor.Invoke(static (serialPath, tightDestinationString) =>
+            {
+                AppContext.SetSwitch(ParallelCompressionSwitch, true);
+                Assert.Equal(2, Environment.ProcessorCount);
+                bool supportsStreamOffset = NativeBrotliSupportsStreamOffset();
+                ThreadPool.GetMinThreads(out int minWorkers, out int minCompletionPorts);
+                ThreadPool.GetMaxThreads(out int maxWorkers, out int maxCompletionPorts);
+                Assert.True(ThreadPool.SetMinThreads(1, minCompletionPorts));
+                Assert.True(ThreadPool.SetMaxThreads(1, maxCompletionPorts));
+
+                try
+                {
+                    Task compressionTask = Task.Run(() =>
+                    {
+                        byte[] source = CreateParallelCompressionInput(ParallelCompressionInputLength);
+                        byte[] serial = File.ReadAllBytes(serialPath);
+                        if (bool.Parse(tightDestinationString))
+                        {
+                            AssertCompressionFitsExactly(source, serial);
+                        }
+                        else
+                        {
+                            byte[] compressed = CompressAtLegacyCapacity(source);
+                            AssertParallelOrSerialOutput(supportsStreamOffset, serial, compressed);
+                            AssertRoundTrips(source, compressed);
+                        }
+                    });
+
+                    Assert.True(compressionTask.Wait(TimeSpan.FromMinutes(3)), "Compression did not complete on the sole ThreadPool worker.");
+                }
+                finally
+                {
+                    Assert.True(ThreadPool.SetMaxThreads(maxWorkers, maxCompletionPorts));
+                    Assert.True(ThreadPool.SetMinThreads(minWorkers, minCompletionPorts));
+                }
+            }, serialFile.Path, tightDestination.ToString(), options).Dispose();
+        }
+
+        private static byte[] CompressRemotely(int sourceLength, int processorCount, bool? enabled, int quality = 11)
+        {
+            using TempFile result = TempFile.Create();
+            RemoteExecutor.Invoke(static (outputPath, lengthString, qualityString, switchSetting) =>
+            {
+                if (switchSetting != "default")
+                {
+                    AppContext.SetSwitch(ParallelCompressionSwitch, bool.Parse(switchSetting));
+                }
+
+                Assert.Equal(Environment.GetEnvironmentVariable("DOTNET_PROCESSOR_COUNT"), Environment.ProcessorCount.ToString(CultureInfo.InvariantCulture));
+                byte[] source = CreateParallelCompressionInput(int.Parse(lengthString, CultureInfo.InvariantCulture));
+                File.WriteAllBytes(outputPath, CompressAtLegacyCapacity(source, int.Parse(qualityString, CultureInfo.InvariantCulture)));
+            }, result.Path, sourceLength.ToString(CultureInfo.InvariantCulture), quality.ToString(CultureInfo.InvariantCulture),
+                enabled?.ToString() ?? "default", ParallelCompressionOptions(processorCount)).Dispose();
+            return File.ReadAllBytes(result.Path);
+        }
+
+        private static RemoteInvokeOptions ParallelCompressionOptions(int processorCount)
+        {
+            var options = new RemoteInvokeOptions { TimeOut = 240_000 };
+            options.StartInfo.EnvironmentVariables["DOTNET_PROCESSOR_COUNT"] = processorCount.ToString(CultureInfo.InvariantCulture);
+            return options;
+        }
+
+        private static byte[] CompressAtLegacyCapacity(byte[] source, int quality = 11)
+        {
+            int capacity = BrotliEncoder.GetMaxCompressedLength(source.Length);
+            byte[] destination = new byte[capacity + 2];
+            const byte Sentinel = 0xCC;
+            destination[0] = destination[^1] = Sentinel;
+
+            Assert.True(BrotliEncoder.TryCompress(source, destination.AsSpan(1, capacity), out int bytesWritten, quality, window: 22));
+            Assert.InRange(bytesWritten, 1, capacity);
+            Assert.Equal(Sentinel, destination[0]);
+            Assert.Equal(Sentinel, destination[^1]);
+            return destination.AsSpan(1, bytesWritten).ToArray();
+        }
+
+        private static void AssertParallelOrSerialOutput(bool supportsStreamOffset, byte[] serial, byte[] compressed)
+        {
+            if (supportsStreamOffset)
+            {
+                Assert.True(compressed.Length > serial.Length, "Independent chunks must each encode the repeated input pattern.");
+            }
+            else
+            {
+                Assert.Equal<byte>(serial, compressed);
+            }
+        }
+
+        private static bool NativeBrotliSupportsStreamOffset()
+        {
+            // Query the native encoder directly; output equality must not hide a managed dispatch regression.
+            const int StreamOffset = 9; // BROTLI_PARAM_STREAM_OFFSET
+            using SafeNativeEncoderHandle state = NativeMethods.BrotliEncoderCreateInstance(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            Assert.False(state.IsInvalid, "Could not create a native Brotli encoder to probe stream offsets.");
+            return NativeMethods.BrotliEncoderSetParameter(state, StreamOffset, 1) != 0;
+        }
+
+        private static unsafe void AssertStartsWithFlushedChunk(ReadOnlySpan<byte> source, ReadOnlySpan<byte> compressed)
+        {
+            // A standalone FLUSH of the first range includes the header and ends at the
+            // first continuation boundary, regardless of which worker encodes the range.
+            const int Quality = 1;
+            const int Window = 2;
+            const int Flush = 1;
+            using SafeNativeEncoderHandle state = NativeMethods.BrotliEncoderCreateInstance(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            Assert.False(state.IsInvalid);
+            Assert.NotEqual(0, NativeMethods.BrotliEncoderSetParameter(state, Quality, 11));
+            Assert.NotEqual(0, NativeMethods.BrotliEncoderSetParameter(state, Window, 22));
+
+            byte[] expected = new byte[BrotliEncoder.GetMaxCompressedLength(source.Length) + 32];
+            nuint availableInput = (nuint)source.Length, availableOutput = (nuint)expected.Length;
+            fixed (byte* input = source, output = expected)
+            {
+                byte* nextInput = input, nextOutput = output;
+                Assert.NotEqual(0, NativeMethods.BrotliEncoderCompressStream(state, Flush, ref availableInput,
+                    &nextInput, ref availableOutput, &nextOutput, out nuint totalOutput));
+                Assert.Equal((nuint)0, availableInput);
+                Assert.InRange((int)totalOutput, 1, expected.Length - 1);
+                Assert.Equal(totalOutput, (nuint)expected.Length - availableOutput);
+                Assert.True(compressed.StartsWith(expected.AsSpan(0, (int)totalOutput)),
+                    "The stream does not start with the expected flushed chunk.");
+            }
+        }
+
+        private static void AssertCompressionFitsExactly(byte[] source, byte[] expected)
+        {
+            byte[] destination = new byte[expected.Length];
+            Assert.True(BrotliEncoder.TryCompress(source, destination, out int bytesWritten, quality: 11, window: 22));
+            Assert.Equal(expected.Length, bytesWritten);
+            Assert.Equal<byte>(expected, destination);
+        }
+
+        private static byte[] CreateParallelCompressionInput(int length)
+        {
+            byte[] source = new byte[length];
+            FillParallelCompressionInput(source);
+            return source;
+        }
+
+        private static void FillParallelCompressionInput(Span<byte> source)
+        {
+            // Repetition makes one-shot output smaller. Each independent chunk still needs
+            // to encode a full copy of the pattern, exercising pooled output growth.
+            ReadOnlySpan<byte> pattern = source.Slice(0, 96 * 1024);
+            new Random(42).NextBytes(source.Slice(0, pattern.Length));
+            for (int i = pattern.Length; i < source.Length; i += pattern.Length)
+            {
+                pattern.Slice(0, Math.Min(pattern.Length, source.Length - i)).CopyTo(source.Slice(i));
+            }
+        }
+
+        private static void AssertRoundTrips(ReadOnlySpan<byte> source, ReadOnlySpan<byte> compressed,
+            OperationStatus expectedStatus = OperationStatus.Done)
+        {
+            using BrotliDecoder decoder = default;
+            byte[] decoded = new byte[source.Length + 1];
+            Assert.Equal(expectedStatus, decoder.Decompress(compressed, decoded, out int consumed, out int written));
+            Assert.Equal(compressed.Length, consumed);
+            Assert.Equal(source.Length, written);
+            Assert.True(source.SequenceEqual(decoded.AsSpan(0, written)));
+        }
+
+        private static partial class NativeMethods
+        {
+            private const string CompressionNative = "System.IO.Compression.Native";
+
+            [LibraryImport(CompressionNative)]
+            internal static partial SafeNativeEncoderHandle BrotliEncoderCreateInstance(IntPtr allocFunc, IntPtr freeFunc, IntPtr opaque);
+
+            [LibraryImport(CompressionNative)]
+            internal static partial int BrotliEncoderSetParameter(SafeNativeEncoderHandle state, int parameter, uint value);
+
+            [LibraryImport(CompressionNative)]
+            internal static unsafe partial int BrotliEncoderCompressStream(SafeNativeEncoderHandle state, int operation,
+                ref nuint availableIn, byte** nextIn, ref nuint availableOut, byte** nextOut, out nuint totalOut);
+
+            [LibraryImport(CompressionNative)]
+            internal static partial void BrotliEncoderDestroyInstance(IntPtr state);
+        }
+
+        private sealed class SafeNativeEncoderHandle : SafeHandle
+        {
+            public SafeNativeEncoderHandle() : base(IntPtr.Zero, ownsHandle: true) { }
+
+            public override bool IsInvalid => handle == IntPtr.Zero;
+
+            protected override bool ReleaseHandle()
+            {
+                NativeMethods.BrotliEncoderDestroyInstance(handle);
+                return true;
+            }
+        }
+
+        private sealed class CompressionBufferRentListener : EventListener
+        {
+            private readonly Action _onRent;
+            private readonly int _poolId;
+
+            internal CompressionBufferRentListener(Action onRent)
+            {
+                _onRent = onRent;
+                _poolId = ArrayPool<byte>.Shared.GetHashCode();
+                // Initialize the event source before looking it up; do not add a product test hook.
+                ArrayPool<byte>.Shared.Return(ArrayPool<byte>.Shared.Rent(1));
+                EventSource poolSource = EventSource.GetSources().Single(source => source.Name == "System.Buffers.ArrayPoolEventSource");
+                EnableEvents(poolSource, EventLevel.Verbose);
+            }
+
+            protected override void OnEventWritten(EventWrittenEventArgs eventData)
+            {
+                const int InitialChunkBufferSize = 64 * 1024;
+                if (eventData.EventName == "BufferRented" && eventData.Payload is [_, InitialChunkBufferSize, int poolId, _] && poolId == _poolId)
+                {
+                    _onRent();
+                }
+            }
+        }
+
+        private sealed class ThrowOnCompressionWaitContext : SynchronizationContext
+        {
+            private readonly ManualResetEventSlim _workerParked;
+            private int _waitCount;
+
+            internal ThrowOnCompressionWaitContext(ManualResetEventSlim workerParked)
+            {
+                _workerParked = workerParked;
+                SetWaitNotificationRequired();
+            }
+
+            internal Exception Failure { get; } = new InvalidOperationException("Compression scheduling wait failed.");
+
+            internal int WaitCount => Volatile.Read(ref _waitCount);
+
+            public override int Wait(IntPtr[] waitHandles, bool waitAll, int millisecondsTimeout)
+            {
+                if (!_workerParked.IsSet)
+                {
+                    return base.Wait(waitHandles, waitAll, millisecondsTimeout);
+                }
+
+                throw Interlocked.Increment(ref _waitCount) == 1 ? Failure : new InvalidOperationException("Compression cleanup pumped a wait.");
+            }
         }
 
         [Fact]

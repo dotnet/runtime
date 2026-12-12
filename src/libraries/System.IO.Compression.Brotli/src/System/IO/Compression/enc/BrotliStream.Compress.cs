@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Buffers;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -11,7 +10,16 @@ namespace System.IO.Compression
     /// <summary>Provides methods and properties used to compress and decompress streams by using the Brotli data format specification.</summary>
     public sealed partial class BrotliStream : Stream
     {
+        private enum ParallelWriteState : byte
+        {
+            Serial,
+            Ready,
+            Continuation,
+            Failed
+        }
+
         private BrotliEncoder _encoder;
+        private ParallelWriteState _parallelWriteState;
 
         /// <summary>Initializes a new instance of the <see cref="System.IO.Compression.BrotliStream" /> class by using the specified stream and compression level.</summary>
         /// <param name="stream">The stream to which compressed data is written.</param>
@@ -26,7 +34,9 @@ namespace System.IO.Compression
         /// <exception cref="ArgumentNullException"><paramref name="stream"/> is <see langword="null" />.</exception>
         public BrotliStream(Stream stream, CompressionLevel compressionLevel, bool leaveOpen) : this(stream, CompressionMode.Compress, leaveOpen)
         {
-            _encoder.SetQuality(BrotliUtils.GetQualityFromCompressionLevel(compressionLevel));
+            int quality = BrotliUtils.GetQualityFromCompressionLevel(compressionLevel);
+            _encoder.SetQuality(quality);
+            EnableParallelStream(quality, BrotliUtils.WindowBits_Default);
         }
 
         /// <summary>
@@ -40,8 +50,72 @@ namespace System.IO.Compression
         {
             ArgumentNullException.ThrowIfNull(compressionOptions);
 
-            _encoder.SetQuality(compressionOptions.Quality);
-            _encoder.SetWindow(compressionOptions.WindowLog2);
+            int quality = compressionOptions.Quality;
+            int window = compressionOptions.WindowLog2;
+            _encoder.SetQuality(quality);
+            _encoder.SetWindow(window);
+            EnableParallelStream(quality, window);
+        }
+
+        private void EnableParallelStream(int quality, int window)
+        {
+            if (BrotliEncoder.CanUseParallelCompression(quality, window))
+            {
+                _parallelWriteState = ParallelWriteState.Ready;
+            }
+        }
+
+        private bool PrepareSerialWrite(bool isEmpty, bool isFinalBlock)
+        {
+            if (_parallelWriteState == ParallelWriteState.Failed)
+            {
+                // Do not finish a partially written batch.
+                if (isFinalBlock)
+                {
+                    return false;
+                }
+
+                throw new InvalidOperationException(SR.BrotliStream_Compress_InvalidData);
+            }
+
+            if (isEmpty && !isFinalBlock)
+            {
+                return false;
+            }
+
+            if (_parallelWriteState == ParallelWriteState.Continuation)
+            {
+                _parallelWriteState = ParallelWriteState.Failed;
+                _encoder.StartContinuation();
+            }
+
+            _parallelWriteState = ParallelWriteState.Serial;
+            return true;
+        }
+
+        private OperationStatus FlushEncoder(Span<byte> output, out int bytesWritten)
+        {
+            if (_parallelWriteState == ParallelWriteState.Failed)
+            {
+                throw new InvalidDataException(SR.BrotliStream_Compress_InvalidData);
+            }
+
+            if (_parallelWriteState == ParallelWriteState.Continuation)
+            {
+                // Every committed parallel batch has already been flushed.
+                bytesWritten = 0;
+                return OperationStatus.Done;
+            }
+
+            // A flush before the first write can start the serial encoder.
+            _parallelWriteState = ParallelWriteState.Serial;
+            OperationStatus status = _encoder.Flush(output, out bytesWritten);
+            if (status == OperationStatus.InvalidData)
+            {
+                throw new InvalidDataException(SR.BrotliStream_Compress_InvalidData);
+            }
+
+            return status;
         }
 
         /// <summary>Writes compressed bytes to the underlying stream from the specified byte array.</summary>
@@ -81,6 +155,29 @@ namespace System.IO.Compression
             if (_mode != CompressionMode.Compress)
                 throw new InvalidOperationException(SR.BrotliStream_Decompress_UnsupportedOperation);
             EnsureNotDisposed();
+
+            if (!isFinalBlock && (_parallelWriteState is ParallelWriteState.Ready or ParallelWriteState.Continuation))
+            {
+                while (buffer.Length >= BrotliEncoder.MinimumParallelBatchLength)
+                {
+                    ReadOnlySpan<byte> batch = buffer.Slice(0, Math.Min(buffer.Length, BrotliEncoder.MaximumParallelBatchLength));
+                    ParallelWriteState previous = _parallelWriteState;
+                    _parallelWriteState = ParallelWriteState.Failed;
+                    if (!BrotliEncoder.TryWriteParallelBatch(batch, _stream, hasPredecessor: previous == ParallelWriteState.Continuation))
+                    {
+                        _parallelWriteState = previous;
+                        break;
+                    }
+
+                    _parallelWriteState = ParallelWriteState.Continuation;
+                    buffer = buffer.Slice(batch.Length);
+                }
+            }
+
+            if (_parallelWriteState != ParallelWriteState.Serial && !PrepareSerialWrite(buffer.IsEmpty, isFinalBlock))
+            {
+                return;
+            }
 
             OperationStatus lastResult = OperationStatus.DestinationTooSmall;
             Span<byte> output = new Span<byte>(_buffer);
@@ -158,6 +255,11 @@ namespace System.IO.Compression
             AsyncOperationStarting();
             try
             {
+                if (_parallelWriteState != ParallelWriteState.Serial && !PrepareSerialWrite(buffer.IsEmpty, isFinalBlock))
+                {
+                    return;
+                }
+
                 OperationStatus lastResult = OperationStatus.DestinationTooSmall;
                 while (lastResult == OperationStatus.DestinationTooSmall)
                 {
@@ -187,22 +289,20 @@ namespace System.IO.Compression
             EnsureNotDisposed();
             if (_mode == CompressionMode.Compress)
             {
-                if (_encoder._state == null || _encoder._state.IsClosed)
+                if (_encoder._state is null || _encoder._state.IsClosed)
                     return;
 
-                OperationStatus lastResult = OperationStatus.DestinationTooSmall;
+                OperationStatus lastResult;
                 Span<byte> output = new Span<byte>(_buffer);
-                while (lastResult == OperationStatus.DestinationTooSmall)
+                do
                 {
-                    int bytesWritten;
-                    lastResult = _encoder.Flush(output, out bytesWritten);
-                    if (lastResult == OperationStatus.InvalidData)
-                        throw new InvalidDataException(SR.BrotliStream_Compress_InvalidData);
+                    lastResult = FlushEncoder(output, out int bytesWritten);
                     if (bytesWritten > 0)
                     {
                         _stream.Write(output.Slice(0, bytesWritten));
                     }
                 }
+                while (lastResult == OperationStatus.DestinationTooSmall);
 
                 _stream.Flush();
             }
@@ -228,20 +328,18 @@ namespace System.IO.Compression
             AsyncOperationStarting();
             try
             {
-                if (_encoder._state == null || _encoder._state.IsClosed)
+                if (_encoder._state is null || _encoder._state.IsClosed)
                     return;
 
-                OperationStatus lastResult = OperationStatus.DestinationTooSmall;
-                while (lastResult == OperationStatus.DestinationTooSmall)
+                OperationStatus lastResult;
+                do
                 {
                     Memory<byte> output = new Memory<byte>(_buffer);
-                    int bytesWritten = 0;
-                    lastResult = _encoder.Flush(output, out bytesWritten);
-                    if (lastResult == OperationStatus.InvalidData)
-                        throw new InvalidDataException(SR.BrotliStream_Compress_InvalidData);
+                    lastResult = FlushEncoder(output.Span, out int bytesWritten);
                     if (bytesWritten > 0)
                         await _stream.WriteAsync(output.Slice(0, bytesWritten), cancellationToken).ConfigureAwait(false);
                 }
+                while (lastResult == OperationStatus.DestinationTooSmall);
 
                 await _stream.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
