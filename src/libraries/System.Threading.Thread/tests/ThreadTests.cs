@@ -1226,6 +1226,90 @@ namespace System.Threading.Threads.Tests
             Assert.True(t.Join(TimeSpan.Zero));
         }
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr CreateWindowExW(
+            int dwExStyle,
+            string lpClassName,
+            string lpWindowName,
+            int dwStyle,
+            int x,
+            int y,
+            int nWidth,
+            int nHeight,
+            IntPtr hWndParent,
+            IntPtr hMenu,
+            IntPtr hInstance,
+            IntPtr lpParam);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DestroyWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr SendMessageTimeoutW(
+            IntPtr hWnd,
+            uint Msg,
+            UIntPtr wParam,
+            IntPtr lParam,
+            uint fuFlags,
+            uint uTimeout,
+            out UIntPtr lpdwResult);
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindowsNanoServer))]
+        [PlatformSpecific(TestPlatforms.Windows)]
+        [InlineData(Timeout.Infinite)]
+        [InlineData(UnexpectedTimeoutMilliseconds)]
+        public static void JoinOnStaThreadPumpsMessagesTest(int millisecondsTimeout)
+        {
+            const uint WM_NULL = 0x0000;
+            const uint SMTO_NORMAL = 0x0000;
+            IntPtr hwndMessage = (IntPtr)(-3);
+
+            Exception staException = null;
+            var staThread = new Thread(() =>
+            {
+                try
+                {
+                    IntPtr hwnd = CreateWindowExW(0, "STATIC", null, 0, 0, 0, 0, 0, hwndMessage, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                    Assert.NotEqual(IntPtr.Zero, hwnd);
+                    try
+                    {
+                        IntPtr sendResult = IntPtr.Zero;
+                        var worker = new Thread(() =>
+                        {
+                            sendResult = SendMessageTimeoutW(hwnd, WM_NULL, UIntPtr.Zero, IntPtr.Zero, SMTO_NORMAL, 5000, out _);
+                        })
+                        {
+                            IsBackground = true
+                        };
+
+                        worker.Start();
+                        Assert.True(worker.Join(millisecondsTimeout));
+                        Assert.NotEqual(IntPtr.Zero, sendResult);
+                    }
+                    finally
+                    {
+                        DestroyWindow(hwnd);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    staException = ex;
+                }
+            })
+            {
+                IsBackground = true
+            };
+
+            staThread.SetApartmentState(ApartmentState.STA);
+            staThread.Start();
+            Assert.True(staThread.Join(UnexpectedTimeoutMilliseconds));
+            if (staException is not null)
+            {
+                ExceptionDispatchInfo.Throw(staException);
+            }
+        }
+
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsNotMultithreadingSupported))]
         [InlineData(0, false)]
         [InlineData(0, true)]
