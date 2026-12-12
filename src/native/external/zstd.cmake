@@ -39,15 +39,17 @@ set(BUILD_SHARED_LIBS OFF)
 # from a clean build fails because the install step tries to install
 # zstd_static.lib which was not built as part of the runtime target.
 # This can be replaced by using EXCLUDE_FROM_ALL in FetchContent_Declare on CMAKE 3.28+
-add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/zstd/build/cmake" "${CMAKE_BINARY_DIR}/_deps/zstd-build" EXCLUDE_FROM_ALL)
+block()
+    # zstd resets its policies to 3.10; keep option() honoring the settings above.
+    set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
+    add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/zstd/build/cmake" "${CMAKE_BINARY_DIR}/_deps/zstd-build" EXCLUDE_FROM_ALL)
+endblock()
 
 set(BUILD_SHARED_LIBS ${__CURRENT_BUILD_SHARED_LIBS})
 
 if (ANDROID OR CLR_CMAKE_TARGET_OPENHARMONY)
-    # qsort_r is not available during android/openharmony build and zstd's autodetection does not seem
-    # to handle this case correctly
-    # This should no longer be needed once we update to zstd 1.5.8 in the future
-    set_property(TARGET libzstd_static APPEND PROPERTY COMPILE_DEFINITIONS "ZSTD_USE_C90_QSORT=1")
+    # qsort_r is not available on these targets. Force the C90 qsort implementation.
+    set_property(TARGET libzstd_static APPEND PROPERTY COMPILE_DEFINITIONS "ZDICT_QSORT=0")
 endif()
 
 # disable warnings that occur in the zstd library
