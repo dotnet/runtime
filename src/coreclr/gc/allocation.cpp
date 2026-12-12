@@ -975,6 +975,9 @@ gc_heap::get_uoh_segment (int gen_number, size_t size, BOOL* did_full_compact_gc
     }
 
     heap_segment* res = get_segment_for_uoh (gen_number, size
+#ifdef USE_REGIONS
+                                            , false
+#endif //USE_REGIONS
 #ifdef MULTIPLE_HEAPS
                                             , this
 #endif //MULTIPLE_HEAPS

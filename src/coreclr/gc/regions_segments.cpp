@@ -630,6 +630,9 @@ BOOL gc_heap::set_ro_segment_in_range (heap_segment* seg)
 #endif //!USE_REGIONS
 
 heap_segment* gc_heap::get_segment_for_uoh (int gen_number, size_t size
+#ifdef USE_REGIONS
+                                           , bool is_runtime_suspended
+#endif //USE_REGIONS
 #ifdef MULTIPLE_HEAPS
                                            , gc_heap* hp
 #endif //MULTIPLE_HEAPS
@@ -640,7 +643,7 @@ heap_segment* gc_heap::get_segment_for_uoh (int gen_number, size_t size
 #endif //MULTIPLE_HEAPS
 
 #ifdef USE_REGIONS
-    heap_segment* res = hp->get_new_region (gen_number, false, size);
+    heap_segment* res = hp->get_new_region (gen_number, is_runtime_suspended, size);
 #else //USE_REGIONS
     gc_oh_num oh = gen_to_oh (gen_number);
     heap_segment* res = hp->get_segment (size, oh);
