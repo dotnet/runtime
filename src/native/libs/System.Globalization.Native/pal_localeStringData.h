@@ -17,6 +17,7 @@ typedef enum
     LocaleString_LocalizedLanguageName = 0x0000006f,
     LocaleString_EnglishLanguageName = 0x00001001,
     LocaleString_NativeLanguageName = 0x04,
+    LocaleString_LocalizedCountryName = 0x06,
     LocaleString_EnglishCountryName = 0x00001002,
     LocaleString_NativeCountryName = 0x08,
     LocaleString_DecimalSeparator = 0x0E,

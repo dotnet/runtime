@@ -102,12 +102,23 @@ namespace System.Globalization.Tests
             }, regionName).Dispose();
         }
 
-        [Theory]
-        [InlineData("en-US", "United States")]
-        [OuterLoop("May fail on machines with multiple language packs installed")] // see https://github.com/dotnet/runtime/issues/30132
-        public void DisplayName(string name, string expected)
+        public static IEnumerable<object[]> DisplayName_TestData()
         {
-            using (new ThreadCultureChange(null, new CultureInfo(name)))
+            yield return new object[] { "en-US", "en-US", "United States" };
+            // NLS globalization does not support localized display names
+            if (PlatformDetection.IsIcuGlobalization || PlatformDetection.IsHybridGlobalization)
+            {
+                yield return new object[] { "en-US", "fr-FR", "\u00C9tats-Unis" };
+                yield return new object[] { "en-US", "de-DE", "Vereinigte Staaten" };
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(DisplayName_TestData))]
+        [OuterLoop("May fail on machines with multiple language packs installed")] // see https://github.com/dotnet/runtime/issues/30132
+        public void DisplayName(string name, string uiCultureName, string expected)
+        {
+            using (new ThreadCultureChange(null, CultureInfo.GetCultureInfo(uiCultureName)))
             {
                 Assert.Equal(expected, new RegionInfo(name).DisplayName);
             }

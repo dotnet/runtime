@@ -274,6 +274,17 @@ int32_t GlobalizationNative_GetLocaleInfoString(const UChar* localeName,
                 uloc_getDisplayLanguage(locale, ULOC_ENGLISH, value, valueLength, &status);
             }
             break;
+        case LocaleString_LocalizedCountryName:
+            assert(uiLocaleName != NULL);
+            GetLocale(uiLocaleName, uiLocale, ULOC_FULLNAME_CAPACITY, false, &status);
+            uloc_getDisplayCountry(locale, uiLocale, value, valueLength, &status);
+            if (status == U_USING_DEFAULT_WARNING)
+            {
+                // No data was found from the locale resources and a case canonicalized language code is placed into language as fallback. Fallback to English instead.
+                uloc_getDisplayCountry(locale, ULOC_ENGLISH, value, valueLength, &status);
+            }
+
+            break;
         case LocaleString_EnglishCountryName:
             uloc_getDisplayCountry(locale, ULOC_ENGLISH, value, valueLength, &status);
             break;
