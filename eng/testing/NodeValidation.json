@@ -1,0 +1,37 @@
+{
+  "node": "24.24.0",
+  "embeddedUndici": "7.30.4",
+  "npm": "11.21.3",
+  "npmUndici": "6.29.1",
+  "npmUndiciFetchSha256": "3e0b6aa3b09d5265f5cdebe5196376a809178776aed52eeba73788341df57a48",
+  "nodeCommit": "6d0f035279d9c306920ba05e50bb283a63b209cc",
+  "nodePackageVersion": "11.0.0-alpha.1.26609.2",
+  "binaries": {
+    "linux-arm64": "cb61f320c7e27682c2368742369d5567f411f130d34f2da794100a48faa86e70",
+    "linux-musl-arm64": "9416de9847ce4d4b56ae5ecda8b6d2c057fd3e7528054d8e9f25f6083c094b08",
+    "linux-musl-x64": "b8438c683f2a485a167136693acba1323ccd0198893220adba1e0f86bd8267f9",
+    "linux-x64": "d7188fb10d59377b2f9709b0ab12b3df8b2fb6fb6fa19f9342bf3c622106f3b8",
+    "osx-arm64": "2d7b364626d0ee473fa7f04dbbb4412d89950e7a673091414b0e8038bccfd7cf",
+    "osx-x64": "8c5f3f22fb30b1376f27f706e803a486abf1affc64b4e0e82716cabe698f1821",
+    "win-arm64": "b188e7060ddbcb363130587ced6a8c9885f82d0bdb647041a13684eef52c25e0",
+    "win-x64": "85d629797a5ed65c2e46f2017f6039003b18ad6f9a2ad82d6878841e587db59a"
+  },
+  "workload": {
+    "vmrCommit": "e8eca7e14612b4c2fe71a96dc2d105e676505c4a",
+    "vmrBuild": 3157641,
+    "nodePackages": {
+      "linux-arm64": "Microsoft.NET.Runtime.Emscripten.6.0.2.Node.linux-arm64",
+      "linux-musl-arm64": "Microsoft.NET.Runtime.Emscripten.6.0.2.Node.linux-musl-arm64",
+      "linux-musl-x64": "Microsoft.NET.Runtime.Emscripten.6.0.2.Node.linux-musl-x64",
+      "linux-x64": "Microsoft.NET.Runtime.Emscripten.6.0.2.Node.linux-x64",
+      "osx-arm64": "Microsoft.NET.Runtime.Emscripten.6.0.2.Node.osx-arm64",
+      "osx-x64": "Microsoft.NET.Runtime.Emscripten.6.0.2.Node.osx-x64",
+      "win-arm64": "Microsoft.NET.Runtime.Emscripten.6.0.2.Node.win-arm64",
+      "win-x64": "Microsoft.NET.Runtime.Emscripten.6.0.2.Node.win-x64"
+    },
+    "nodePackVersion": "11.0.2",
+    "manifestPackage": "Microsoft.NET.Workload.Emscripten.Current.Manifest-11.0.100",
+    "manifestVersion": "11.0.102",
+    "manifestJsonSha256": "9b6ade1c7c971dc468749059ca38669640ef65cad3492fa8375f7410e8c8f56d"
+  }
+}
