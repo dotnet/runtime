@@ -137,8 +137,11 @@ internal sealed class CrossgenCompilation(string name, List<CrossgenAssembly> as
 /// </summary>
 /// <param name="AssemblyName">Simple name of the assembly that defines the method's owning type.</param>
 /// <param name="TypeName">Namespace-qualified name of the owning type.</param>
-/// <param name="MethodName">Name of a non-overloaded, non-generic method.</param>
-internal sealed record MibcMethod(string AssemblyName, string TypeName, string MethodName);
+/// <param name="MethodName">Name of a non-overloaded method.</param>
+internal sealed record MibcMethod(string AssemblyName, string TypeName, string MethodName)
+{
+    public string[]? GenericArguments { get; init; }
+}
 
 /// <summary>
 /// Describes a test case: assemblies compiled with Roslyn, then crossgen2'd in one or more
@@ -377,6 +380,7 @@ internal sealed class R2RTestRunner
             {
                 type = $"{method.TypeName}, {method.AssemblyName}",
                 name = method.MethodName,
+                genericArguments = method.GenericArguments,
             }),
         };
         File.WriteAllText(methodListPath, JsonSerializer.Serialize(methodList));

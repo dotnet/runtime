@@ -21,11 +21,17 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
     public class InstanceEntryPointTableNode : HeaderTableNode, ISignatureEmitter
     {
         private readonly NodeFactory _factory;
+        private readonly bool _auxiliary;
         private bool _materializedSignature;
 
-        public InstanceEntryPointTableNode(NodeFactory factory)
+        public InstanceEntryPointTableNode(NodeFactory factory) : this(factory, auxiliary: false)
+        {
+        }
+
+        private protected InstanceEntryPointTableNode(NodeFactory factory, bool auxiliary)
         {
             _factory = factory;
+            _auxiliary = auxiliary;
             _factory.ManifestMetadataTable.RegisterEmitter(this);
         }
 
@@ -51,7 +57,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         public override void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
         {
             sb.Append(nameMangler.CompilationUnitPrefix);
-            sb.Append("__ReadyToRunInstanceEntryPointTable"u8);
+            sb.Append(_auxiliary ? "__AuxiliaryReadyToRunInstanceEntryPointTable"u8 : "__ReadyToRunInstanceEntryPointTable"u8);
         }
 
         public static byte[] BuildSignatureForMethodDefinedInModule(MethodDesc method, NodeFactory factory)
@@ -112,6 +118,8 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 // Resumption stubs are discovered via READYTORUN_FIXUP_ResumptionStubEntryPoint fixups
                 // on their parent async variant methods, so they do not need entries in the InstanceEntryPointTable.
                 if (method.Method is AsyncResumptionStub)
+                    continue;
+                if ((factory.UsesAuxiliaryModules && method.IsAuxiliary) != _auxiliary)
                     continue;
 
                 CompilerTypeSystemContext context = (CompilerTypeSystemContext)method.Method.Context;

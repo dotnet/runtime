@@ -150,6 +150,14 @@ public:
     {
         return AuxiliaryModuleCount;
     }
+
+    // The auxiliary entry point tables are ordinary ReadyToRun sections whose bytes are
+    // supplied by the first auxiliary module's ActivateModule; they are readable only after
+    // that module publishes its activation status.
+    uint32_t* GetAuxiliaryEntryPointsActivationFlag()
+    {
+        return &EntryPointsModuleActivationStatus;
+    }
 };
 #endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 
@@ -175,6 +183,22 @@ public:
 
 using ExternalTypeNameHash = SHash<VersionResilientStringHash>;
 
+#ifdef TARGET_WASMARCH
+// The RuntimeFunctions rows of one module: the primary module or one auxiliary module.
+struct ReadyToRunRuntimeFunctionRange
+{
+    DWORD FirstFunctionIndex;
+    DWORD FunctionCount;
+    uint32_t* ActivationFlag;
+
+    bool IsActive() const
+    {
+        LIMITED_METHOD_CONTRACT;
+        return ActivationFlag == nullptr || VolatileLoad(ActivationFlag) != 0;
+    }
+};
+#endif // TARGET_WASMARCH
+
 class ReadyToRunInfo
 {
     friend class ReadyToRunJitManager;
@@ -199,6 +223,43 @@ class ReadyToRunInfo
     TADDR                           m_gcInfoBase;
     DWORD                           m_minFunctionTableIndex;
     TADDR                           m_minVirtualIP = 0;
+
+    DWORD GetRuntimeFunctionRangeCount() const
+    {
+        LIMITED_METHOD_CONTRACT;
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+        if (m_pAuxiliaryModuleMetadata != nullptr)
+            return 1 + m_pAuxiliaryModuleMetadata->AuxiliaryModuleCount;
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+        return 1;
+    }
+
+    // Module ranges are contiguous and in RuntimeFunctions order, so the caller supplies the
+    // running sum of the preceding ranges' FunctionCounts as firstFunctionIndex.
+    ReadyToRunRuntimeFunctionRange GetRuntimeFunctionRange(DWORD rangeIndex, DWORD firstFunctionIndex) const
+    {
+        LIMITED_METHOD_CONTRACT;
+        ReadyToRunRuntimeFunctionRange range = { firstFunctionIndex, m_nRuntimeFunctions, nullptr };
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+        if (m_pAuxiliaryModuleMetadata != nullptr)
+        {
+            if (rangeIndex == 0)
+            {
+                range.FunctionCount = m_pAuxiliaryModuleMetadata->PrimaryModuleMethodCount;
+            }
+            else
+            {
+                ReadyToRun_AuxiliaryModuleMetadataEntry& entry =
+                    m_pAuxiliaryModuleMetadata->GetAuxiliaryModuleMetadataEntries()[rangeIndex - 1];
+                range.FunctionCount = entry.MethodCount;
+                range.ActivationFlag = entry.GetActivationFlag();
+            }
+        }
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+        _ASSERTE(firstFunctionIndex <= m_nRuntimeFunctions &&
+                 range.FunctionCount <= m_nRuntimeFunctions - firstFunctionIndex);
+        return range;
+    }
 #endif // TARGET_WASMARCH
 
 #ifdef FEATURE_COLD_R2R_CODE
@@ -243,7 +304,18 @@ class ReadyToRunInfo
 
 #ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
     ReadyToRun_AuxiliaryModuleMetadata* m_pAuxiliaryModuleMetadata = nullptr;
+    NativeFormat::NativeReader      m_auxiliaryMethodDefReader;
+    NativeFormat::NativeReader      m_auxiliaryInstanceReader;
+    bool                            m_hasAuxiliaryMethodDefs = false;
+    bool                            m_hasAuxiliaryInstances = false;
+
+    void InitializeAuxiliaryEntryPoints();
+    bool AuxiliaryEntryPointsActive();
+    void ValidateAuxiliaryEntryPointFixups(NativeFormat::NativeReader* reader, uint offset);
 #endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+
+    uint DecodeEntryPoint(NativeFormat::NativeReader* reader, uint* offset, bool* hasFixups);
+    bool IsRuntimeFunctionActive(uint id, MethodDesc* method = nullptr, PrepareCodeConfig* config = nullptr);
 
 public:
     ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocator, READYTORUN_HEADER * pHeader, NativeImage * pNativeImage, ReadyToRunLoadedImage * pLayout, AllocMemTracker *pamTracker);
@@ -285,6 +357,42 @@ public:
         return m_gcInfoBase;
     }
     DWORD GetMinFunctionTableIndex() const { return m_minFunctionTableIndex; }
+    bool IsRuntimeFunctionIndexActive(DWORD functionIndex) const
+    {
+        LIMITED_METHOD_CONTRACT;
+        DWORD firstFunctionIndex = 0;
+        DWORD rangeCount = GetRuntimeFunctionRangeCount();
+        for (DWORD rangeIndex = 0; rangeIndex < rangeCount; rangeIndex++)
+        {
+            ReadyToRunRuntimeFunctionRange range = GetRuntimeFunctionRange(rangeIndex, firstFunctionIndex);
+            if (functionIndex - firstFunctionIndex < range.FunctionCount)
+                return range.IsActive();
+            firstFunctionIndex += range.FunctionCount;
+        }
+        return false;
+    }
+    // Finds the module range containing relativeVirtualIP without checking whether it is active.
+    bool FindRuntimeFunctionRange(DWORD relativeVirtualIP, ReadyToRunRuntimeFunctionRange* pRange) const
+    {
+        LIMITED_METHOD_CONTRACT;
+        bool found = false;
+        DWORD firstFunctionIndex = 0;
+        DWORD rangeCount = GetRuntimeFunctionRangeCount();
+        for (DWORD rangeIndex = 0; rangeIndex < rangeCount; rangeIndex++)
+        {
+            ReadyToRunRuntimeFunctionRange range = GetRuntimeFunctionRange(rangeIndex, firstFunctionIndex);
+            if (range.FunctionCount != 0)
+            {
+                // Each module's first row stays in the primary image even while its interior rows are deferred.
+                if (relativeVirtualIP < RUNTIME_FUNCTION__BeginAddress(m_pRuntimeFunctions + firstFunctionIndex))
+                    break;
+                *pRange = range;
+                found = true;
+            }
+            firstFunctionIndex += range.FunctionCount;
+        }
+        return found;
+    }
     TADDR GetMinVirtualIP() const
     {
         _ASSERTE(m_minVirtualIP != 0);
@@ -294,6 +402,7 @@ public:
     {
         LIMITED_METHOD_CONTRACT;
         _ASSERTE(r2rFunctionIndex < m_nRuntimeFunctions);
+        _ASSERTE(IsRuntimeFunctionIndexActive(r2rFunctionIndex));
         return (PCODE)(GetMinVirtualIP() + RUNTIME_FUNCTION__BeginAddress(&m_pRuntimeFunctions[r2rFunctionIndex]));
     }
     void RegisterVirtualIPRange(Module* pModule);
@@ -416,6 +525,12 @@ public:
         uint m_genericCurrentOffset;
         RID m_genericCurrentRid;
         PCCOR_SIGNATURE m_genericCurrentSig;
+        NativeFormat::NativeReader* m_currentReader;
+        uint m_currentOffset;
+        uint m_tableIndex;
+        NativeFormat::NativeArray m_currentMethodDefs;
+        NativeFormat::NativeHashtable m_currentInstances;
+        bool m_tableInitialized;
 
         void ParseGenericMethodSignatureAndRid(uint *offset, RID *rid);
 
@@ -427,15 +542,12 @@ public:
             m_genericParser(),
             m_genericCurrentOffset(-1),
             m_genericCurrentRid(-1),
-            m_genericCurrentSig(NULL)
+            m_genericCurrentSig(NULL),
+            m_currentReader(&pInfo->m_nativeReader),
+            m_currentOffset(0),
+            m_tableIndex(0),
+            m_tableInitialized(false)
         {
-            NativeFormat::PTR_NativeHashtable pHash = NULL;
-            if (!pInfo->m_instMethodEntryPoints.IsNull())
-            {
-                pHash = NativeFormat::PTR_NativeHashtable(&pInfo->m_instMethodEntryPoints);
-            }
-
-            m_genericEnum = NativeFormat::NativeHashtable::AllEntriesEnumerator(pHash);
         }
 
         BOOL Next();

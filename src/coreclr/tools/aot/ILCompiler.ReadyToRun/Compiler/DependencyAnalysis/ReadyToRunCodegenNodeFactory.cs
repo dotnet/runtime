@@ -1226,6 +1226,11 @@ namespace ILCompiler.DependencyAnalysis
 
                 MethodEntryPointTableNode methodEntryPointTable = new MethodEntryPointTableNode(inputModule);
                 tableHeader.Add(Internal.Runtime.ReadyToRunSectionType.MethodDefEntryPoints, methodEntryPointTable);
+                if (UsesAuxiliaryModules)
+                {
+                    tableHeader.Add(Internal.Runtime.ReadyToRunSectionType.AuxiliaryMethodDefEntryPoints,
+                                    new AuxiliaryMethodEntryPointTableNode(inputModule));
+                }
 
                 TypesTableNode typesTable = new TypesTableNode(inputModule);
                 tableHeader.Add(Internal.Runtime.ReadyToRunSectionType.AvailableTypes, typesTable);
@@ -1282,6 +1287,11 @@ namespace ILCompiler.DependencyAnalysis
 
             InstanceEntryPointTable = new InstanceEntryPointTableNode(this);
             Header.Add(Internal.Runtime.ReadyToRunSectionType.InstanceMethodEntryPoints, InstanceEntryPointTable);
+            if (UsesAuxiliaryModules)
+            {
+                Header.Add(Internal.Runtime.ReadyToRunSectionType.AuxiliaryInstanceMethodEntryPoints,
+                           new AuxiliaryInstanceEntryPointTableNode(this));
+            }
 
             ImportSectionsTable = new ImportSectionsTableNode(this);
             Header.Add(Internal.Runtime.ReadyToRunSectionType.ImportSections, ImportSectionsTable);
