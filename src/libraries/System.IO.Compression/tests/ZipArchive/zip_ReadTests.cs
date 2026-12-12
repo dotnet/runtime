@@ -48,6 +48,8 @@ namespace System.IO.Compression.Tests
 
     public class zip_ReadTests : ZipFileTestBase
     {
+        private const int Ae2TamperContentLength = 1024;
+
         public static IEnumerable<object[]> Get_ReadNormal_Data()
         {
             foreach (bool async in _bools)
@@ -1193,6 +1195,100 @@ namespace System.IO.Compression.Tests
             {
                 Assert.Equal("Goodbye", goodbyeReader.ReadToEnd().TrimEnd());
             }
+
+            await DisposeZipArchive(async, archive);
+        }
+
+        public static IEnumerable<object[]> Ae2_TamperedMetadata_Data()
+        {
+            foreach (bool async in _bools)
+            foreach (bool readExactLength in _bools)
+            {
+                foreach (CompressionLevel level in new[] { CompressionLevel.NoCompression, CompressionLevel.Optimal })
+                {
+                    foreach (uint declaredSize in new uint[] { 0, Ae2TamperContentLength - 1, Ae2TamperContentLength + 1 })
+                    {
+                        // A caller reading exactly 0 bytes never touches the stream, so there is nothing to validate.
+                        if (!(readExactLength && declaredSize == 0))
+                        {
+                            yield return new object[] { async, readExactLength, level, declaredSize, null };
+                        }
+                    }
+                }
+
+                yield return new object[] { async, readExactLength, CompressionLevel.Optimal, null, (ushort)ZipCompressionMethod.Stored };
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(Ae2_TamperedMetadata_Data))]
+        [SkipOnPlatform(TestPlatforms.Browser, "WinZip AES encryption is not supported on browser.")]
+        public async Task DecryptEntry_Ae2_TamperedMetadata_Throws(bool async, bool readExactLength, CompressionLevel level, uint? declaredSize, ushort? innerCompressionMethod)
+        {
+            const string Password = "PLACEHOLDER";
+            byte[] content = new byte[Ae2TamperContentLength];
+            for (int i = 0; i < content.Length; i++)
+            {
+                content[i] = (byte)('a' + i % 26);
+            }
+
+            using MemoryStream ms = new();
+            using (ZipArchive createArchive = new(ms, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                ZipArchiveEntry newEntry = createArchive.CreateEntry("test.txt", level, Password, ZipEncryptionMethod.Aes256);
+                using Stream entryStream = newEntry.Open();
+                entryStream.Write(content);
+            }
+
+            byte[] bytes = ms.ToArray();
+            (int headerOffset, int aesOffset) = GetFirstAesCentralDirectoryOffsets(bytes);
+            const int VendorVersionOffset = 4;
+            Assert.Equal(2, BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(aesOffset + VendorVersionOffset)));
+
+            if (declaredSize is uint size)
+            {
+                const int LocalHeaderUncompressedSizeOffset = 22;
+                const int CentralHeaderUncompressedSizeOffset = 24;
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(LocalHeaderUncompressedSizeOffset), size);
+                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(headerOffset + CentralHeaderUncompressedSizeOffset), size);
+            }
+
+            if (innerCompressionMethod is ushort method)
+            {
+                const int AesCompressionMethodOffset = 9;
+                BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(aesOffset + AesCompressionMethodOffset), method);
+            }
+
+            using MemoryStream archiveStream = new(bytes);
+            ZipArchive archive = await CreateZipArchive(async, archiveStream, ZipArchiveMode.Read);
+            ZipArchiveEntry entry = archive.Entries[0];
+            Assert.Equal(declaredSize ?? (uint)content.Length, entry.Length);
+
+            using Stream readStream = await OpenEntryStream(async, entry, Password);
+            using MemoryStream destination = new();
+            await Assert.ThrowsAsync<InvalidDataException>(async () =>
+            {
+                if (readExactLength)
+                {
+                    byte[] buffer = new byte[entry.Length];
+                    if (async)
+                    {
+                        await readStream.ReadExactlyAsync(buffer);
+                    }
+                    else
+                    {
+                        readStream.ReadExactly(buffer);
+                    }
+                }
+                else if (async)
+                {
+                    await readStream.CopyToAsync(destination);
+                }
+                else
+                {
+                    readStream.CopyTo(destination);
+                }
+            });
 
             await DisposeZipArchive(async, archive);
         }
