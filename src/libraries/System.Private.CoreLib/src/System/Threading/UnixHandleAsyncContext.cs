@@ -19,34 +19,6 @@ namespace System.Threading
             Aborted = 2
         }
 
-#if DEBUG
-        // In debug builds, this struct guards against:
-        // (1) Unexpected lock reentrancy, which should never happen
-        // (2) Deadlock, by setting a reasonably large timeout
-        private readonly ref struct LockToken
-        {
-            private readonly Lock _lock;
-
-            public LockToken(Lock lockObj)
-            {
-                Debug.Assert(lockObj != null);
-
-                _lock = lockObj;
-
-                Debug.Assert(!_lock.IsHeldByCurrentThread);
-
-                bool success = _lock.TryEnter(10000);
-                Debug.Assert(success, "Timed out waiting for queue lock");
-            }
-
-            public void Dispose()
-            {
-                Debug.Assert(_lock.IsHeldByCurrentThread);
-                _lock.Exit();
-            }
-        }
-#endif
-
         private struct OperationQueue
         {
             // Quick overview:
@@ -91,14 +63,19 @@ namespace System.Threading
             // e.g. OS call or user code invocation.
             private Lock _queueLock;
 
-#if DEBUG
-            internal LockToken Lock()
-                => new LockToken(_queueLock);
-#else
+            // In debug builds, guard against unexpected reentrancy and deadlock (via a large timeout).
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             internal Lock.Scope Lock()
-                => _queueLock.EnterScope();
+            {
+#if DEBUG
+                Debug.Assert(!_queueLock.IsHeldByCurrentThread);
+                bool success = _queueLock.TryEnter(10000);
+                Debug.Assert(success, "Timed out waiting for queue lock");
+                return new System.Threading.Lock.Scope(_queueLock, _queueLock.OwningManagedThreadId);
+#else
+                return _queueLock.EnterScope();
 #endif
+            }
 
             public bool NextMayBeInline
                 => _nextMayBeInline;
