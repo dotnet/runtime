@@ -11,6 +11,9 @@ EXTERN_C Object* RhpGcAllocMaybeFrozen(MethodTable* pMT, uintptr_t numElements, 
 EXTERN_C void RhExceptionHandling_FailedAllocation_Helper(MethodTable* pMT, bool isOverflow, TransitionBlock* pTransitionBlock);
 
 EXTERN_C FCDECL1(Object*, RhpNew, MethodTable* pMT);
+#ifdef TARGET_WASMARCH
+__attribute__((export_name("RhpNew")))
+#endif // TARGET_WASMARCH
 FCIMPL1(Object*, RhpNew, MethodTable* pMT)
 {
     PREPARE_TRANSITION_ARG();
@@ -27,6 +30,9 @@ FCIMPL1(Object*, RhpNewMaybeFrozen, MethodTable* pMT)
 FCIMPLEND
 
 EXTERN_C FCDECL2(Object*, RhpNewArrayMaybeFrozen, MethodTable* pMT, INT_PTR size);
+#ifdef TARGET_WASMARCH
+__attribute__((export_name("RhpNewArrayMaybeFrozen")))
+#endif // TARGET_WASMARCH
 FCIMPL2(Object*, RhpNewArrayMaybeFrozen, MethodTable* pMT, INT_PTR size)
 {
     PREPARE_TRANSITION_ARG();

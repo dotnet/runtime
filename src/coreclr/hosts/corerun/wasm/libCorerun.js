@@ -270,6 +270,16 @@ function libCoreRunFactory() {
                 payloadPtr = HEAPU32[ptrPtr >>> 2 >>> 0];
                 wasmInstance = new WebAssembly.Instance(wasmModule, {
                     webcil: {
+                        RhpNew: wasmExports.RhpNew,
+                        RhpNewVariableSizeObject: wasmExports.RhpNewVariableSizeObject,
+                        RhpNewArrayMaybeFrozen: wasmExports.RhpNewArrayMaybeFrozen,
+                        IL_Throw: wasmExports.IL_Throw,
+                        IL_ThrowExact: wasmExports.IL_ThrowExact,
+                        IL_Rethrow: wasmExports.IL_Rethrow,
+                        JIT_PInvokeBegin: wasmExports.JIT_PInvokeBegin,
+                        JIT_PInvokeEnd: wasmExports.JIT_PInvokeEnd,
+                        RhpAssignRef: wasmExports.RhpAssignRef,
+                        RhpCheckedAssignRef: wasmExports.RhpCheckedAssignRef,
                         memory: wasmMemory,
                         __stack_pointer: wasmExports.__stack_pointer,
                         __coreclr_wasm_rtlrestorecontext_tag: wasmExports.__coreclr_wasm_rtlrestorecontext_tag,
