@@ -368,12 +368,18 @@ void LoopDefinitions::VisitDefinedLocalNums(FlowGraphNaturalLoop* loop, TFunc fu
 //
 void Compiler::fgKillLoopAssertions(FlowGraphNaturalLoop* loop)
 {
-    // Avoid extending the lifetimes of copy sources across the loop.
+    // Skip these assertions even if they hold on every iteration.
+    //
+    //   - Copy propagation can keep the source local live across the loop.
+    //   - Non-null propagation can prevent hoisting invariant loads due to GTF_ORDER_SIDEEFF.
+    //   - Propagating vector constants can cause unnecessary spills or repeated loads.
+    //
     BitVecOps::Iter iter(apTraits, apLocal);
     unsigned        bvIndex = 0;
     while (iter.NextElem(&bvIndex))
     {
-        if (optGetAssertion(GetAssertionIndex(bvIndex)).IsCopyAssertion())
+        const AssertionDsc& assertion = optGetAssertion(GetAssertionIndex(bvIndex));
+        if (assertion.IsCopyAssertion() || assertion.CanPropNonNull() || assertion.GetOp2().KindIs(O2K_CONST_VEC))
         {
             BitVecOps::RemoveElemD(apTraits, apLocal, bvIndex);
         }
