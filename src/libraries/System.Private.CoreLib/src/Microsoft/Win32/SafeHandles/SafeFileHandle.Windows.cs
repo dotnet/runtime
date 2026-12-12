@@ -22,6 +22,8 @@ namespace Microsoft.Win32.SafeHandles
         {
         }
 
+        internal void DisposeAndCheckForError() => Dispose();
+
         public static partial void CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle, bool asyncRead, bool asyncWrite)
         {
             Interop.Kernel32.SECURITY_ATTRIBUTES securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create();

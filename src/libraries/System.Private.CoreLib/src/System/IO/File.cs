@@ -789,6 +789,7 @@ namespace System.IO
 
             using SafeFileHandle sfh = OpenHandle(path, FileMode.Create, FileAccess.Write, FileShare.Read);
             RandomAccess.WriteAtOffset(sfh, bytes, 0);
+            sfh.DisposeAndCheckForError();
         }
 
         /// <summary>
@@ -840,6 +841,7 @@ namespace System.IO
             using SafeFileHandle fileHandle = OpenHandle(path, FileMode.Append, FileAccess.Write, FileShare.Read);
             long fileOffset = RandomAccess.GetLength(fileHandle);
             RandomAccess.WriteAtOffset(fileHandle, bytes, fileOffset);
+            fileHandle.DisposeAndCheckForError();
         }
 
         /// <summary>
@@ -885,6 +887,7 @@ namespace System.IO
                 using SafeFileHandle fileHandle = OpenHandle(path, FileMode.Append, FileAccess.Write, FileShare.Read, FileOptions.Asynchronous);
                 long fileOffset = RandomAccess.GetLength(fileHandle);
                 await RandomAccess.WriteAtOffsetAsync(fileHandle, bytes, fileOffset, cancellationToken).ConfigureAwait(false);
+                fileHandle.DisposeAndCheckForError();
             }
         }
 
@@ -1315,6 +1318,7 @@ namespace System.IO
             {
                 using SafeFileHandle sfh = OpenHandle(path, FileMode.Create, FileAccess.Write, FileShare.Read, FileOptions.Asynchronous);
                 await RandomAccess.WriteAtOffsetAsync(sfh, bytes, 0, cancellationToken).ConfigureAwait(false);
+                sfh.DisposeAndCheckForError();
             }
         }
 
@@ -1569,6 +1573,7 @@ namespace System.IO
                 {
                     RandomAccess.WriteAtOffset(fileHandle, preamble, fileOffset);
                 }
+                fileHandle.DisposeAndCheckForError();
                 return;
             }
 
@@ -1608,6 +1613,7 @@ namespace System.IO
                     ArrayPool<byte>.Shared.Return(rentedBytes);
                 }
             }
+            fileHandle.DisposeAndCheckForError();
         }
 
         private static async Task WriteToFileAsync(string path, FileMode mode, ReadOnlyMemory<char> contents, Encoding encoding, CancellationToken cancellationToken)
@@ -1625,6 +1631,7 @@ namespace System.IO
                 {
                     await RandomAccess.WriteAtOffsetAsync(fileHandle, preamble, fileOffset, cancellationToken).ConfigureAwait(false);
                 }
+                fileHandle.DisposeAndCheckForError();
                 return;
             }
 
@@ -1659,6 +1666,7 @@ namespace System.IO
             {
                 ArrayPool<byte>.Shared.Return(bytes);
             }
+            fileHandle.DisposeAndCheckForError();
         }
 
         private static long GetPreallocationSize(FileMode mode, ReadOnlySpan<char> contents, Encoding encoding, int preambleSize)
