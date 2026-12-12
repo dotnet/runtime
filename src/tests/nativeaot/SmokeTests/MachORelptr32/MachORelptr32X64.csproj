@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <OrderFile>$(MSBuildProjectDirectory)/order-x64.txt</OrderFile>
     <!-- Exercise prefixed objects outside the contiguous hydration destination. -->
     <IlcDehydrate>false</IlcDehydrate>
     <CLRTestPriority>0</CLRTestPriority>
@@ -10,11 +11,14 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Program.cs" />
-    <LinkerArg Include="-Wl,-order_file,$(MSBuildProjectDirectory)/order-x64.txt" />
+    <LinkerArg Include="-Wl,-order_file,$(OrderFile)" />
   </ItemGroup>
 
-  <!-- The linker also accepts branch relocations here, so check the encoding in the object file. -->
   <Target Name="CheckMachObject" AfterTargets="IlcCompile">
+    <!-- The linker silently ignores unknown names in an order file. -->
+    <Exec Command="xcrun nm -jU &quot;$(NativeObject)&quot; | LC_ALL=C grep -Fxf - &quot;$(OrderFile)&quot; | diff -u &quot;$(OrderFile)&quot; -" />
+
+    <!-- The linker also accepts branch relocations here, so check the encoding in the object file. -->
     <Exec Command="xcrun objdump -r --section=__data &quot;$(NativeObject)&quot; &gt; &quot;$(NativeObject).relocs&quot;" />
     <Exec Command="grep -Eq 'X86_64_RELOC_SIGNED[[:space:]]+___GCStaticEEType_' &quot;$(NativeObject).relocs&quot; &amp;&amp; ! grep -Eq 'X86_64_RELOC_BRANCH[[:space:]]+___GCStaticEEType_' &quot;$(NativeObject).relocs&quot;" />
 
