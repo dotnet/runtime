@@ -458,7 +458,7 @@ int StompWriteBarrierResize(bool isRuntimeSuspended, bool bReqUpperBoundsCheck)
         return SWB_PASS;
     }
 
-    // The runtime is not always suspended when this is called (unlike StompWriteBarrierEphemeral) but we have
+    // The runtime is not always suspended when this is called, but we have
     // no way to update the barrier code atomically on ARM since each 32-bit value we change is loaded over
     // two instructions. So we have to suspend the EE (which forces code out of the barrier functions) before
     // proceeding. Luckily the case where the runtime is not already suspended is relatively rare (allocation
