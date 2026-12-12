@@ -1037,6 +1037,8 @@ PhaseStatus Compiler::fgRemoveEmptyTryCatchOrTryFault()
 //
 //    Converts the "normal exit" callfinally to a jump to a cloned copy
 //    of the finally, which in turn jumps to the finally continuation.
+//    If the try exits to several continuations, a few more clones are
+//    made, one per continuation.
 //
 //    If all callfinallys for a given finally are converted to jump to
 //    the clone, the try-finally is modified into a try-fault,
@@ -1215,6 +1217,13 @@ PhaseStatus Compiler::fgCloneFinally()
         JITDUMP("EH#%u is a candidate for finally cloning: %u blocks, %u statements\n", XTnum, regionBBCount,
                 regionStmtCount);
 
+        // If the try exits to several continuations, we clone once per continuation (up to a limit).
+        const unsigned maxClonesPerFinally = 3;
+        unsigned       cloneIter           = 0;
+
+    CLONE_AGAIN:
+        nextBlock = lastBlock->Next();
+
         // Walk the try region backwards looking for blocks
         // that transfer control to a callfinally.
         //
@@ -1255,6 +1264,12 @@ PhaseStatus Compiler::fgCloneFinally()
             // The jumpDest must be a callfinally that in turn invokes the
             // finally of interest.
             if (!jumpDest->isBBCallFinallyPair() || !jumpDest->TargetIs(firstBlock))
+            {
+                continue;
+            }
+
+            // Extra clones are not worth it for cold exits.
+            if ((cloneIter > 0) && jumpDest->isRunRarely())
             {
                 continue;
             }
@@ -1628,6 +1643,12 @@ PhaseStatus Compiler::fgCloneFinally()
         // Done!
         JITDUMP("\nDone with EH#%u\n\n", XTnum);
         cloneCount++;
+
+        // Some callfinallys return elsewhere; clone again for them.
+        if (!retargetedAllCalls && (++cloneIter < maxClonesPerFinally))
+        {
+            goto CLONE_AGAIN;
+        }
     }
 
     if (cloneCount > 0)
