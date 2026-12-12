@@ -90,17 +90,11 @@ namespace System.Net.Security
             return validationResult is not null;
         }
 
-        internal sealed class JavaProxy : IDisposable
+        internal sealed class JavaProxy
         {
             private static bool s_initialized;
 
             private readonly SslStream _sslStream;
-            private GCHandle? _handle;
-
-            public IntPtr Handle
-                => _handle is GCHandle handle
-                    ? GCHandle.ToIntPtr(handle)
-                    : throw new ObjectDisposedException(nameof(JavaProxy));
 
             public Exception? ValidationException { get; private set; }
             public RemoteCertificateValidationResult? ValidationResult { get; private set; }
@@ -111,13 +105,6 @@ namespace System.Net.Security
                 RegisterRemoteCertificateValidationCallback();
 
                 _sslStream = sslStream;
-                _handle = GCHandle.Alloc(this);
-            }
-
-            public void Dispose()
-            {
-                _handle?.Free();
-                _handle = null;
             }
 
             private static unsafe void RegisterRemoteCertificateValidationCallback()
@@ -132,8 +119,11 @@ namespace System.Net.Security
             [UnmanagedCallersOnly]
             private static bool VerifyRemoteCertificate(IntPtr sslStreamProxyHandle, IntPtr platformValidationError, IntPtr platformTrustAnchor)
             {
-                var proxy = (JavaProxy?)GCHandle.FromIntPtr(sslStreamProxyHandle).Target;
-                Debug.Assert(proxy is not null);
+                if (!WeakGCHandle<JavaProxy>.FromIntPtr(sslStreamProxyHandle).TryGetTarget(out JavaProxy? proxy))
+                {
+                    return false;
+                }
+
                 Debug.Assert(proxy.ValidationResult is null);
 
                 try
