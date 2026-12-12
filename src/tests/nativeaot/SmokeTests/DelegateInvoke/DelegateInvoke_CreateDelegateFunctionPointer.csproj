@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <CLRTestPriority>0</CLRTestPriority>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <ReferenceXUnitWrapperGenerator>false</ReferenceXUnitWrapperGenerator>
+    <DefineConstants>$(DefineConstants);CREATEDELEGATE_FUNCTION_POINTER</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="DelegateInvoke.cs" />
+  </ItemGroup>
+</Project>

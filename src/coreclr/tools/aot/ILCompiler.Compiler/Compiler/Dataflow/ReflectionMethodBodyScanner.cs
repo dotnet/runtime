@@ -38,6 +38,9 @@ namespace ILCompiler.Dataflow
         public static bool RequiresReflectionMethodBodyScannerForCallSite(FlowAnnotations flowAnnotations, MethodDesc method)
         {
             return Intrinsics.GetIntrinsicIdForMethod(method) > IntrinsicId.RequiresReflectionBodyScanner_Sentinel ||
+#if !ILTRIM
+                IsCreateDelegate(method) ||
+#endif
                 flowAnnotations.RequiresDataflowAnalysisDueToSignature(method) ||
                 GenericArgumentDataFlow.RequiresGenericArgumentDataFlow(flowAnnotations, method) ||
                 method.DoesMethodRequire(DiagnosticUtilities.RequiresUnreferencedCodeAttribute, out _) ||
@@ -45,6 +48,27 @@ namespace ILCompiler.Dataflow
                 method.DoesMethodRequire(DiagnosticUtilities.RequiresDynamicCodeAttribute, out _) ||
                 IsPInvokeDangerous(method, out _, out _);
         }
+
+#if !ILTRIM
+        // MethodInfo.CreateDelegate(Type, ...), MethodInfo.CreateDelegate<T>(...) and Delegate.CreateDelegate(Type, ...)
+        // look up the Invoke method of the delegate type by name.
+        internal static bool IsCreateDelegate(MethodDesc method)
+        {
+            if (method.Name != "CreateDelegate"u8
+                || method.OwningType is not MetadataType owningType
+                || owningType.Module != method.Context.SystemModule)
+                return false;
+
+            MethodSignature signature = method.Signature;
+            if (owningType.Namespace == "System.Reflection"u8 && owningType.Name == "MethodInfo"u8)
+                return !signature.IsStatic && (method.HasInstantiation || (signature.Length > 0 && signature[0].IsTypeOf("System", "Type")));
+
+            if (owningType.Namespace == "System"u8 && owningType.Name == "Delegate"u8)
+                return signature.IsStatic && signature.Length > 0 && signature[0].IsTypeOf("System", "Type");
+
+            return false;
+        }
+#endif
 
         public static bool RequiresReflectionMethodBodyScannerForMethodBody(FlowAnnotations flowAnnotations, MethodDesc methodDefinition)
         {

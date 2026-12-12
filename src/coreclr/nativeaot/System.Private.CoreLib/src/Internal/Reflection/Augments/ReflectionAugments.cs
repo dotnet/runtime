@@ -345,7 +345,7 @@ namespace Internal.Reflection.Augments
             {
                 bindingFlags |= BindingFlags.IgnoreCase;
             }
-            RuntimeMethodInfo invokeMethod = runtimeDelegateType.GetInvokeMethod();
+            RuntimeMethodInfo invokeMethod = runtimeDelegateType.GetInvokeMethodForCreateDelegate();
             ReadOnlySpan<ParameterInfo> parameters = invokeMethod.GetParametersAsSpan();
             int numParameters = parameters.Length;
             Type[] parameterTypes = new Type[numParameters];
@@ -483,6 +483,11 @@ namespace Internal.Reflection.Augments
                     _ => ((ulong)x!).CompareTo((ulong)y!),
                 };
             }
+        }
+
+        public static MethodInfo GetDelegateInvokeMethodForCreateDelegate(Type type)
+        {
+            return type.ToRuntimeTypeInfo().GetInvokeMethodForCreateDelegate();
         }
 
         public static DynamicInvokeInfo GetDelegateDynamicInvokeInfo(Type type)

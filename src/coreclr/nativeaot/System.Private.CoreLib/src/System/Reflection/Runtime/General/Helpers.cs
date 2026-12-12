@@ -113,8 +113,26 @@ namespace System.Reflection.Runtime.General
         private static readonly char[] s_charsToEscape = new char[] { '\\', '[', ']', '+', '*', '&', ',' };
 
         [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2075:UnrecognizedReflectionPattern",
-            Justification = "Delegates always generate metadata for the Invoke method")]
+            Justification = "The compiler generates metadata for the Invoke method of all delegate types when it detects this lookup")]
         public static RuntimeMethodInfo GetInvokeMethod(this RuntimeTypeInfo delegateType)
+        {
+            Debug.Assert(delegateType.IsDelegate);
+
+            MethodInfo? invokeMethod = delegateType.ToType().GetMethod("Invoke", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+            if (invokeMethod == null)
+            {
+                // No Invoke method found. Since delegate types are compiler constructed, the most likely cause is missing metadata rather than
+                // a missing Invoke method.
+                throw ReflectionCoreExecution.ExecutionEnvironment.CreateMissingMetadataException(delegateType.ToType());
+            }
+            return (RuntimeMethodInfo)invokeMethod;
+        }
+
+        // Same as GetInvokeMethod, for the delegate type passed to CreateDelegate. The compiler recognizes the calls to CreateDelegate and
+        // makes the Invoke method of the delegate type reflectable when it knows the type, so this lookup is not detected as an unknown one.
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2075:UnrecognizedReflectionPattern",
+            Justification = "The compiler generates metadata for the Invoke method of the delegate type when it sees the call to CreateDelegate")]
+        public static RuntimeMethodInfo GetInvokeMethodForCreateDelegate(this RuntimeTypeInfo delegateType)
         {
             Debug.Assert(delegateType.IsDelegate);
 

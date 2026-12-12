@@ -4,6 +4,7 @@
 using System;
 
 using Internal.IL;
+using Internal.TypeSystem.Interop;
 using Internal.TypeSystem;
 
 using DependencyList = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>.DependencyList;
@@ -31,10 +32,19 @@ namespace ILCompiler.DependencyAnalysis
                 {
                     dependencies.Add(factory.AnalysisCharacteristic("MulticastDelegatesPresent"), "Multicast delegate creation");
                 }
-                else if (method.Name == "CreateObjectArrayDelegate"u8)
+                else if (method.Name == "CreateObjectArrayDelegateCore"u8)
                 {
                     dependencies.Add(factory.AnalysisCharacteristic("ObjectArrayDelegatesPresent"), "Object array delegate creation");
                 }
+                else if (method.Name == "CreateObjectArrayDelegate"u8)
+                {
+                    dependencies.Add(factory.AnalysisCharacteristic("ExpressionObjectArrayDelegatesPresent"), "Object array delegate creation for expressions");
+                }
+            }
+
+            if (method.IsConstructor && method.OwningType == InteropTypes.GetNativeFunctionPointerWrapper(factory.TypeSystemContext))
+            {
+                dependencies.Add(factory.AnalysisCharacteristic("NativeFunctionPointerWrappersPresent"), "Native function pointer wrapper creation");
             }
 
             if (method.IsIntrinsic)
