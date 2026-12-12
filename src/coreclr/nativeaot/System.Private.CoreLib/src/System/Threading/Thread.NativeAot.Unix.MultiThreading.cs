@@ -65,7 +65,7 @@ namespace System.Threading
             Thread? currentThread = t_currentThread;
             if (currentThread != null)
             {
-                using (currentThread._lock.EnterScope())
+                lock (currentThread._lock)
                 {
                     currentThread._osThreadHandle = IntPtr.Zero;
                 }

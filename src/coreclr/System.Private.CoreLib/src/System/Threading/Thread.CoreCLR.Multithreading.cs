@@ -207,7 +207,7 @@ namespace System.Threading
 
         private void SetPriorityCore(ThreadPriority value)
         {
-            using (s_priorityLock.EnterScope())
+            lock (s_priorityLock)
             {
                 if (_isDead)
                 {
@@ -235,7 +235,7 @@ namespace System.Threading
         // Runs on a thread started by Thread.Start before it runs user code.
         private void InitializeOSThreadHandle()
         {
-            using (s_priorityLock.EnterScope())
+            lock (s_priorityLock)
             {
                 _osThreadHandle = Interop.Sys.GetCurrentThreadHandle();
                 if (_priority != (int)ThreadPriority.Normal)
@@ -248,7 +248,7 @@ namespace System.Threading
 
         private void ClearOSThreadHandle()
         {
-            using (s_priorityLock.EnterScope())
+            lock (s_priorityLock)
             {
                 _osThreadHandle = IntPtr.Zero;
             }
