@@ -902,4 +902,151 @@ public class MdArrayCloning
         Assert.Equal(int.MaxValue, a.GetUpperBound(0));
         Assert.Throws<IndexOutOfRangeException>(() => Sum2DGetUpperBoundLE(a));
     }
+
+    [Fact]
+    public static void EmptyDimension_MinValueLowerBound_LT_Throws()
+    {
+        var a = MakeBounded2D(0, 1, int.MinValue, 0);
+        Assert.Throws<IndexOutOfRangeException>(() => Sum1DOfDim0_GetUpperBound(a));
+    }
+
+    // ======================================================================
+    // The array local is reassigned outside the loop, after the init or the
+    // zero-trip test that the cloning proof relies on.
+    // ======================================================================
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    static int SumReassignedAfterLowerBound(int[,] a, int[,] b)
+    {
+        int i = a.GetLowerBound(0);
+        a = b;
+        int sum = 0;
+        for (; i <= a.GetUpperBound(0); i++)
+            sum += a[i, 0];
+        return sum;
+    }
+
+    [Fact]
+    public static void ReassignedAfterLowerBound_Throws()
+    {
+        var a = MakeBounded2D(2, 1, 0, 0);
+        var b = MakeBounded2D(2, 1, 10, 0);
+        Assert.Throws<IndexOutOfRangeException>(() => SumReassignedAfterLowerBound(a, b));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    static int SumReassignedAfterZeroTripTest(int[,] a, int[,] b, int i)
+    {
+        int sum = 0;
+        if (i < a.GetLength(0))
+        {
+            a = b;
+            do
+            {
+                sum += a[i, 0];
+                i++;
+            } while (i < a.GetLength(0));
+        }
+        return sum;
+    }
+
+    [Fact]
+    public static void ReassignedAfterZeroTripTest_Throws()
+    {
+        Assert.Throws<IndexOutOfRangeException>(() => SumReassignedAfterZeroTripTest(new int[10, 1], new int[2, 1], 5));
+    }
+
+    // ======================================================================
+    // Unsigned loop tests and negative limit offsets.
+    // ======================================================================
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    static int SumUnsignedBoundedRange(int[,] a)
+    {
+        int sum = 0;
+        for (int i = a.GetLowerBound(0); (uint)i <= (uint)a.GetUpperBound(0); i++)
+            sum += a[i, 0];
+        return sum;
+    }
+
+    [Fact]
+    public static void UnsignedBoundedRange_NegativeBounds_Throws()
+    {
+        Assert.Throws<IndexOutOfRangeException>(() => SumUnsignedBoundedRange(MakeBounded2D(3, 1, -3, 0)));
+    }
+
+    [Fact]
+    public static void UnsignedBoundedRange_Empty_Throws()
+    {
+        Assert.Throws<IndexOutOfRangeException>(() => SumUnsignedBoundedRange(new int[0, 4]));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    static int SumUnsignedLengthMinus1(int[,] a)
+    {
+        int sum = 0;
+        for (uint i = 0; i < (uint)(a.GetLength(0) - 1); i++)
+            sum += a[(int)i, 0];
+        return sum;
+    }
+
+    [Fact]
+    public static void UnsignedLengthMinus1_Empty_Throws()
+    {
+        Assert.Throws<IndexOutOfRangeException>(() => SumUnsignedLengthMinus1(new int[0, 4]));
+    }
+
+    [Fact]
+    public static void UnsignedLengthMinus1_InBounds()
+    {
+        var a = Make2D(4, 2);
+        Assert.Equal(0 + 2 + 4, SumUnsignedLengthMinus1(a));
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    static int SumDecreasingToLengthMinus5(int[,] a)
+    {
+        int sum = 0;
+        for (int i = a.GetLength(0) - 1; i > a.GetLength(0) - 5; i--)
+            sum += a[i, 0];
+        return sum;
+    }
+
+    [Fact]
+    public static void DecreasingToNegativeLimit_Throws()
+    {
+        Assert.Throws<IndexOutOfRangeException>(() => SumDecreasingToLengthMinus5(Make2D(2, 1)));
+    }
+
+    [Fact]
+    public static void DecreasingToLengthMinus5_InBounds()
+    {
+        var a = Make2D(6, 1);
+        Assert.Equal(5 + 4 + 3 + 2, SumDecreasingToLengthMinus5(a));
+    }
+
+    // ======================================================================
+    // A null limit array must throw after the first iteration's side effects.
+    // ======================================================================
+
+    static int s_seen;
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    static void DoWhileNullLimit(int[,] data, int[,] bounds)
+    {
+        int i = 0;
+        do
+        {
+            s_seen += data[i, 0];
+            i++;
+        } while (i < bounds.GetLength(0));
+    }
+
+    [Fact]
+    public static void DoWhileNullLimit_ThrowsAfterFirstIteration()
+    {
+        s_seen = 0;
+        Assert.Throws<NullReferenceException>(() => DoWhileNullLimit(new int[,] { { 1 } }, null!));
+        Assert.Equal(1, s_seen);
+    }
 }

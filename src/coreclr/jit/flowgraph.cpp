@@ -6006,8 +6006,9 @@ bool FlowGraphNaturalLoop::MatchLimit(unsigned iterVar, GenTree* test, NaturalLo
         }
 
         info->HasMDArrayLengthLimit = true;
+        info->LimitVar              = array->AsLclVarCommon()->GetLclNum();
     }
-    else if (TryMatchMDArrayUpperBoundLimit(limitOp, info))
+    else if (!relop->IsUnsigned() && TryMatchMDArrayUpperBoundLimit(limitOp, info))
     {
         // Recognized the GetUpperBound(d) shape (LOWER + LENGTH - 1).
         // TryMatchMDArrayUpperBoundLimit has already verified the array
@@ -6015,8 +6016,10 @@ bool FlowGraphNaturalLoop::MatchLimit(unsigned iterVar, GenTree* test, NaturalLo
         // HasMDArrayBoundedRangeLoop will be confirmed once we also verify
         // the iter var's init is MDARR_LOWER_BOUND(arr, d, r); that check
         // happens below in AnalyzeIteration after FindConstInit.
+        // The range reasoning assumes signed ordering, so unsigned tests are not recognized.
         info->HasMDArrayBoundedRangeLoop = true;
         info->LimitOffset                = 0;
+        info->LimitVar                   = info->BoundedRangeArrLcl;
     }
     else
     {
@@ -6055,7 +6058,7 @@ bool FlowGraphNaturalLoop::TryMatchMDArrayUpperBoundLimit(GenTree* limitOp, Natu
     //   ADD(LOWER, LEN)  with LimitOffset == -1  (peeled '-1' constant)
     // Recognize both. The ADD operands are commutative.
     GenTree* addNode = nullptr;
-    if (limitOp->OperIs(GT_SUB))
+    if (limitOp->OperIs(GT_SUB) && (info->LimitOffset == 0))
     {
         GenTree* const subRhs = limitOp->gtGetOp2();
         if (!subRhs->IsIntegralConst(1))
@@ -6190,6 +6193,12 @@ bool FlowGraphNaturalLoop::MDArrayBoundedRangeInitMatches(unsigned             i
                 }
 
                 if (m_dfsTree->GetCompiler()->gtTreeHasLocalStore(tree, iterVar))
+                {
+                    return false;
+                }
+
+                // The init must read the same array the loop uses.
+                if (m_dfsTree->GetCompiler()->gtTreeHasLocalStore(tree, info->BoundedRangeArrLcl))
                 {
                     return false;
                 }
