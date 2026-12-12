@@ -1118,8 +1118,7 @@ class DebuggerController
     // pIP is the ip right after the prolog of the method we've entered.
     // fp is the frame pointer for that method.
     static void DispatchMethodEnter(void * pIP, FramePointer fp);
-    static void DispatchMulticastDelegate(DELEGATEREF pbDel, INT32 countDel);
-    static void DispatchExternalMethodFixup(PCODE addr);
+    static void DispatchTracepoint(DebuggerTracepointArgs *args);
 
 
     // Delete any patches that exist for a specific module and optionally a specific AppDomain.
@@ -1340,11 +1339,19 @@ public:
     void EnableMethodEnter();
     void DisableMethodEnter();
 
-    void EnableMultiCastDelegate();
-    void DisableMultiCastDelegate();
-
-    void EnableExternalMethodFixup();
-    void DisableExternalMethodFixup();
+    bool ActivateTracepoint(DebuggerTracepointType type, FramePointer fp, UINT_PTR key);
+    void DeactivateTracepoint(DebuggerTracepointType type);
+    bool MatchTracepointFrame(DebuggerTracepointType type, Thread *thread);
+    bool IsTracepointEnabled(DebuggerTracepointType type)
+    {
+        LIMITED_METHOD_CONTRACT;
+        return !m_deleted && m_tracepoints[type];
+    }
+    bool MatchTracepointKey(DebuggerTracepointArgs *args)
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_tracepointKeys[args->type] == 0 || m_tracepointKeys[args->type] == args->key;
+    }
 
     void DisableAll();
 
@@ -1442,9 +1449,7 @@ public:
                                     const BYTE * ip,
                                     FramePointer fp);
 
-    virtual void TriggerMulticastDelegate(DELEGATEREF pDel, INT32 delegateCount);
-
-    virtual void TriggerExternalMethodFixup(PCODE target);
+    virtual void TriggerTracepoint(DebuggerTracepointArgs *args);
 
     // Send the managed debug event.
     // This is called after TriggerPatch/TriggerSingleStep actually trigger.
@@ -1484,8 +1489,9 @@ private:
     int                 m_eventQueuedCount;
     bool                m_deleted;
     bool                m_fEnableMethodEnter;
-    bool                m_multicastDelegateHelper;
-    bool                m_externalMethodFixup;
+    bool                m_tracepoints[DEBUGGER_TRACEPOINT_MAX];
+    FramePointer        m_tracepointFPs[DEBUGGER_TRACEPOINT_MAX];
+    UINT_PTR            m_tracepointKeys[DEBUGGER_TRACEPOINT_MAX];
 
 #endif // !DACCESS_COMPILE
 };
@@ -1661,6 +1667,10 @@ protected:
     bool TrapStepInto(ControllerStackInfo *info,
                       const BYTE *ip,
                       TraceDestination *pTD);
+#ifdef FEATURE_CACHED_INTERFACE_DISPATCH
+    bool TriggerStepInStub(Thread *thread, const BYTE *ip);
+#endif
+    bool TrapManagerPushReturn(PTR_BYTE retAddr);
 
     bool TrapStep(ControllerStackInfo *info, bool in);
 #ifdef FEATURE_INTERPRETER
@@ -1729,8 +1739,7 @@ protected:
 
 
     virtual void TriggerMethodEnter(Thread * thread, DebuggerJitInfo * dji, const BYTE * ip, FramePointer fp);
-    void TriggerMulticastDelegate(DELEGATEREF pDel, INT32 delegateCount);
-    void TriggerExternalMethodFixup(PCODE target);
+    virtual void TriggerTracepoint(DebuggerTracepointArgs *args);
 
     void ResetRange();
 
@@ -1756,6 +1765,7 @@ protected:
                                 // a step into.  If fp is less than th is
                                 // when we stop,
                                 // then we're actually in a STEP_CALL
+    PCODE                   m_stepInStubAddr; // stub entry we single-step into instead of patching
 
     CorDebugIntercept       m_rgfInterceptStop; // If we hit a
     // frame that's an interceptor (internal or otherwise), should we stop?
@@ -1814,12 +1824,20 @@ protected:
     };
 
 
-    void EnableJMCBackStop(MethodDesc * pStartMethod);
+    enum class MethodEnterReason
+    {
+        StubManagerBackstop,
+        InterpreterStepIn,
+        TracepointFallback
+    };
+
+    void EnableJMCBackStop(MethodDesc * pStartMethod, MethodEnterReason reason = MethodEnterReason::StubManagerBackstop);
 
 #ifdef _DEBUG
     // MethodDesc that the Stepin started in.
     // This is used for the JMC-backstop.
     MethodDesc * m_StepInStartMethod;
+    MethodEnterReason m_methodEnterReason;
 
     // This flag is to ensure that PrepareForSendEvent is called before SendEvent.
     bool                    m_fReadyToSend;
@@ -1893,6 +1911,7 @@ public:
     {
         SSR_Success,            // Breakpoints placed, step can proceed
         SSR_NeedStepIn,         // Caller should handle step-in (call target available)
+        SSR_NeedStepInInterop,  // Use MethodEnter without tracing marshalling helpers
         SSR_NeedStepOut,        // Caller should invoke TrapStepOut (return/throw)
         SSR_Failed              // Could not set up step
     };
@@ -1942,6 +1961,7 @@ private:
                       Thread *thread,
                       TRIGGER_WHY tyWhy);
     void TriggerTraceCall(Thread *thread, const BYTE *ip);
+    virtual void TriggerTracepoint(DebuggerTracepointArgs *args);
     bool SendEvent(Thread *thread, bool fInterruptedBySetIp);
 };
 

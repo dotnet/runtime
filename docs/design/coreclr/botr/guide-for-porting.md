@@ -348,10 +348,7 @@ Here is an annotated list of the stubs implemented for Unix on Arm64.
         stack so that the runtime can find or jit the right target method.
         (Needed for any jitted method to execute Used by all managed methods)
 
-    4.  `ThePreStubPatch` – Exists to provide a reliable spot for the managed
-        debugger to put a breakpoint.
-
-    5.  GC Write Barriers – These are used to provide the GC with information
+    4.  GC Write Barriers – These are used to provide the GC with information
         about what memory is being updated. The existing implementations of
         these are all complex, and there are a number of controls where the
         runtime can adjust to tweak the behavior of the barrier in various ways.
@@ -364,39 +361,39 @@ Here is an annotated list of the stubs implemented for Unix on Arm64.
         FEATURE_USE_SOFTWARE_WRITE_WATCH_FOR_GC_HEAP can be implemented as
         performance needs require.
 
-    6.  `ComCallPreStub` - not necessary for non-Windows platforms at this time
+    5.  `ComCallPreStub` - not necessary for non-Windows platforms at this time
 
-    7.  `TheUMEntryPrestub`/ `UMThunkStub` - used to enter the runtime from
+    6.  `TheUMEntryPrestub`/ `UMThunkStub` - used to enter the runtime from
         non-managed code through entrypoints generated from the
         Marshal.GetFunctionPointerForDelegate api.
 
-    8. `OnHijackTripThread` - needed for thread suspension to support GC + other
+    7. `OnHijackTripThread` - needed for thread suspension to support GC + other
         suspension requiring events. This is typically not needed for very early
         stage bringup of the product, but will be needed for any decent size
         application
 
-    9. `CallEHFunclet` – Used to call catch, finally and fault funclets. Behavior
+    8. `CallEHFunclet` – Used to call catch, finally and fault funclets. Behavior
         is specific to exactly how funclets are implemented.
 
-    10. `CallEHFilterFunclet` – Used to call filter funclets. Behavior is specific
+    9. `CallEHFilterFunclet` – Used to call filter funclets. Behavior is specific
         to exactly how funclets are implemented.
 
-    11. `ResolveWorkerChainLookupAsmStub`/ `ResolveWorkerAsmStub` Used for virtual
+    10. `ResolveWorkerChainLookupAsmStub`/ `ResolveWorkerAsmStub` Used for virtual
         stub dispatch (virtual call support for interface, and some virtual
         methods). These work in tandem with the logic in virtualcallstubcpu.h to
         implement the logic described in [Virtual Stub Dispatch](virtual-stub-dispatch.md)
 
-    12. `ProfileEnter`/ `ProfileLeave`/ `ProfileTailcall` – Used to call function
+    11. `ProfileEnter`/ `ProfileLeave`/ `ProfileTailcall` – Used to call function
         entry/exit profile functions acquired through the ICorProfiler
         interface. Used in VERY rare circumstances. It is reasonable to wait to
         implement these until the final stages of productization. Most profilers
         do not use this functionality.
 
-    13. `JIT_PInvokeBegin`/`JIT_PInvokeEnd` – Leave/enter the managed runtime state. Necessary
+    12. `JIT_PInvokeBegin`/`JIT_PInvokeEnd` – Leave/enter the managed runtime state. Necessary
         for ReadyToRun pre-compiled pinvoke calls, so that they do not cause GC
         starvation
 
-    14. `VarargPInvokeStub` – Used to support vararg pinvokes, which are commonly
+    13. `VarargPInvokeStub` – Used to support vararg pinvokes, which are commonly
         used by C++/CLI. Not necessary for non-Windows platforms at this time.
 
 #### cgencpu.h

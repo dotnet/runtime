@@ -52,8 +52,6 @@
 
 #ifndef DACCESS_COMPILE
 
-EXTERN_C void STDCALL ThePreStubPatch();
-
 #ifndef FEATURE_PORTABLE_ENTRYPOINTS
 const TADDR g_cdacThePreStub = GetEEFuncEntryPoint(ThePreStub);
 #endif
@@ -1931,12 +1929,14 @@ static PCODE PreStubWorker_Preemptive(
     UNINSTALL_UNWIND_AND_CONTINUE_HANDLER;
     UNINSTALL_MANAGED_EXCEPTION_DISPATCHER;
 
+    // Give debugger opportunity to stop here
+#ifdef DEBUGGING_SUPPORTED
+    if (DebuggerTracepointHelpers::IsEnabled(DEBUGGER_TRACEPOINT_PRE_STUB))
     {
-        HardwareExceptionHolder;
-
-        // Give debugger opportunity to stop here
-        ThePreStubPatch();
+        DebuggerTracepointArgsT1<PCODE> args(DEBUGGER_TRACEPOINT_PRE_STUB, pbRetVal);
+        g_pDebugInterface->DispatchTracepoint(&args);
     }
+#endif // DEBUGGING_SUPPORTED
 
     return pbRetVal;
 }
@@ -2052,12 +2052,14 @@ extern "C" PCODE STDCALL PreStubWorker(TransitionBlock* pTransitionBlock, Method
         }
         EX_END_CATCH
 
+        // Give debugger opportunity to stop here
+#ifdef DEBUGGING_SUPPORTED
+        if (DebuggerTracepointHelpers::IsEnabled(DEBUGGER_TRACEPOINT_PRE_STUB))
         {
-            HardwareExceptionHolder;
-
-            // Give debugger opportunity to stop here
-            ThePreStubPatch();
+            DebuggerTracepointArgsT1<PCODE> args(DEBUGGER_TRACEPOINT_PRE_STUB, pbRetVal);
+            g_pDebugInterface->DispatchTracepoint(&args);
         }
+#endif // DEBUGGING_SUPPORTED
 
         pPFrame->Pop(CURRENT_THREAD);
     }
@@ -3347,10 +3349,13 @@ EXTERN_C PCODE STDCALL ExternalMethodFixupWorker(
 
     // Force a GC on every jit if the stress level is high enough
     GCStress<cfg_any>::MaybeTrigger();
-    if (g_externalMethodFixupTraceActiveCount > 0)
+#ifdef DEBUGGING_SUPPORTED
+    if (DebuggerTracepointHelpers::IsEnabled(DEBUGGER_TRACEPOINT_EXTERNAL_METHOD_FIXUP))
     {
-        g_pDebugger->ExternalMethodFixupNextStep(pCode);
+        DebuggerTracepointArgsT1<PCODE> args(DEBUGGER_TRACEPOINT_EXTERNAL_METHOD_FIXUP, pCode);
+        g_pDebugInterface->DispatchTracepoint(&args);
     }
+#endif // DEBUGGING_SUPPORTED
     // Ready to return
 
     UNINSTALL_UNWIND_AND_CONTINUE_HANDLER;

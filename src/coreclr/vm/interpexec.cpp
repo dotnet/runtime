@@ -10,6 +10,7 @@
 #include "gcenv.h"
 #include "interpexec.h"
 #include "frames.h"
+#include "dbginterface.h"
 #include "virtualcallstub.h"
 #include "comdelegate.h"
 #include "gchelpers.inl"
@@ -349,6 +350,17 @@ void InvokeUnmanagedCalliWithTransition(PCODE ftn, InterpreterCalliCookie cookie
     inlinedCallFrame.Pop();
 }
 
+// Compiled targets do not execute the interpreter's MethodEnter probe.
+static inline void NotifyDebuggerOfCompiledCall(PCODE target)
+{
+#ifdef DEBUGGING_SUPPORTED
+    if (CORDebuggerTraceCall() && target != (PCODE)NULL && GetThread()->PreemptiveGCDisabled())
+    {
+        g_pDebugInterface->TraceCall(reinterpret_cast<const BYTE*>(target));
+    }
+#endif // DEBUGGING_SUPPORTED
+}
+
 #ifndef TARGET_WASMARCH
 #include "callstubgenerator.h"
 
@@ -484,6 +496,8 @@ void InvokeManagedMethod(MethodDesc *pMD, int8_t *pArgs, int8_t *pRet, PCODE tar
         pContinuationRet = &continuationUnused;
     }
 
+    NotifyDebuggerOfCompiledCall(pHeader->GetTarget());
+
     pHeader->Invoke(pHeader->Routines, pArgs, pRet, pHeader->TotalStackSize, pContinuationRet);
 }
 
@@ -541,6 +555,8 @@ void InvokeDelegateInvokeMethod(MethodDesc *pMDDelegateInvoke, int8_t *pArgs, in
         pContinuationRet = &continuationUnused;
     }
 
+    NotifyDebuggerOfCompiledCall(target);
+
     pHeader->Invoke(pHeader->Routines, pArgs, pRet, pHeader->TotalStackSize, pContinuationRet);
 }
 
@@ -593,6 +609,8 @@ void InvokeCalliStub(PCODE ftn, InterpreterCalliCookie cookie, int8_t *pArgs, in
     {
         pContinuationRet = &continuationUnused;
     }
+
+    NotifyDebuggerOfCompiledCall(ftn);
 
     pHeader->Invoke(pHeader->Routines, pArgs, pRet, pHeader->TotalStackSize, pContinuationRet);
 }
@@ -3601,6 +3619,8 @@ SWITCH_OPCODE:
                     }
                     else
                     {
+                        // Notify before the transition; the notification is skipped once preemptive.
+                        NotifyDebuggerOfCompiledCall(callTarget);
                         InvokeUnmanagedMethodWithTransition(targetMethod, stack, pFrame, callArgsAddress, returnValueAddress, callTarget);
                     }
 

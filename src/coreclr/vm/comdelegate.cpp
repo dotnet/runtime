@@ -2034,11 +2034,11 @@ extern "C" PCODE QCALLTYPE Delegate_GetMulticastInvokeSlow(MethodTable* pDelegat
 #ifdef DEBUGGING_SUPPORTED
         ILCodeLabel *invokeTraceHelper = pCode->NewCodeLabel();
         ILCodeLabel *debuggerCheckEnd = pCode->NewCodeLabel();
+        DWORD_PTR traceCounterAddress = (DWORD_PTR)DebuggerTracepointHelpers::GetCounterAddress(DEBUGGER_TRACEPOINT_MULTICAST_DELEGATE);
 
         // Call MulticastDebuggerTraceHelper only if we have a controller subscribing to the event
-        pCode->EmitLDC_I((DWORD_PTR)&g_multicastDelegateTraceActiveCount);
+        pCode->EmitLDC_I(traceCounterAddress);
         pCode->EmitLDIND_I4();
-        // g_multicastDelegateTraceActiveCount != 0
         pCode->EmitLDC_I4(0);
         pCode->EmitCEQ();
         pCode->EmitBRFALSE(invokeTraceHelper);

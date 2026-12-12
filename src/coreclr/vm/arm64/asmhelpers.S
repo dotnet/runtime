@@ -71,15 +71,6 @@ NESTED_ENTRY ThePreStub, _TEXT, NoHandler
 
 NESTED_END ThePreStub, _TEXT
 
-// ------------------------------------------------------------------
-// ThePreStubPatch()
-
-LEAF_ENTRY ThePreStubPatch, _TEXT
-    nop
-PATCH_LABEL ThePreStubPatchLabel
-    ret lr
-LEAF_END ThePreStubPatch, _TEXT
-
 //
 // x12 = UMEntryThunkData*
 //
