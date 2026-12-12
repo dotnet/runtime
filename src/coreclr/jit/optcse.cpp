@@ -1655,7 +1655,7 @@ ValueNum Compiler::optValnumCSE_ImpliedExcSet(GenTree* tree)
 //     they are not in the def's exception set (see optValnumCSE_ImpliedExcSet). This
 //     handles case 3.
 //
-void Compiler::optValnumCSE_Availability()
+void Compiler::optValnumCSE_Availability(unsigned char* storeCounts)
 {
 #ifdef DEBUG
     if (verbose)
@@ -1683,6 +1683,8 @@ void Compiler::optValnumCSE_Availability()
 
             for (GenTree* const tree : stmt->TreeList())
             {
+                optCSEheuristic->RecordCandidateCopyUses(block, stmt, tree, storeCounts);
+
                 bool isUse = false;
                 bool isDef = false;
 
@@ -1968,12 +1970,12 @@ void Compiler::optValnumCSE_Availability()
 CSE_HeuristicCommon::CSE_HeuristicCommon(Compiler* pCompiler)
     : m_compiler(pCompiler)
 {
-    m_addCSEcount  = 0; /* Count of the number of LclVars for CSEs that we added */
-    sortTab        = nullptr;
-    sortSiz        = 0;
-    madeChanges    = false;
-    codeOptKind    = m_compiler->compCodeOpt();
-    enableConstCSE = Compiler::optConstantCSEEnabled();
+    m_addCSEcount = 0; /* Count of the number of LclVars for CSEs that we added */
+    sortTab       = nullptr;
+    sortSiz       = 0;
+    madeChanges   = false;
+    codeOptKind   = m_compiler->compCodeOpt();
+    constCSEMode  = JitConfig.JitConstCSE();
 #if defined(TARGET_AMD64)
     cntCalleeTrashInt = pCompiler->get_CNT_CALLEE_TRASH_INT();
     cntCalleeTrashFlt = pCompiler->get_CNT_CALLEE_TRASH_FLOAT();
@@ -1987,7 +1989,7 @@ CSE_HeuristicCommon::CSE_HeuristicCommon(Compiler* pCompiler)
     m_sequence              = new (allocator) jitstd::vector<unsigned>(allocator);
 #endif
 
-    JITDUMP("CONST CSE is %s\n", enableConstCSE ? "enabled" : "disabled");
+    JITDUMP("CONST CSE mode is %d\n", constCSEMode);
 }
 
 //------------------------------------------------------------------------
@@ -2004,16 +2006,61 @@ CSE_HeuristicCommon::CSE_HeuristicCommon(Compiler* pCompiler)
 //   This currently does both legality and profitability checks.
 //   Eventually it should just do legality checks.
 //
+//------------------------------------------------------------------------------
+// isMultiInstructionConstant: Does materializing an integral constant take more
+//    than one instruction on this target? Only then can sharing it through a
+//    local beat rematerializing it at each use.
+//
+// Arguments:
+//    value - the constant's value
+//
+static bool isMultiInstructionConstant(ssize_t value)
+{
+    if (TargetArchitecture::IsWasm)
+    {
+        return false; // i32.const/i64.const encode any value in one instruction
+    }
+#if defined(TARGET_ARM64)
+    // A single movz/movn (one halfword of the value differs from all-zero/all-one) or an
+    // add immediate is one instruction, decided without the emitter's bitmask-immediate
+    // search; a bitmask-only-encodable pattern counts as shareable, as every constant
+    // did before candidacy was derived from materialization cost.
+    const uint64_t bits = (uint64_t)value;
+    for (unsigned shift = 0; shift < 64; shift += 16)
+    {
+        const uint64_t outside = ~(0xFFFFull << shift);
+        if (((bits & outside) == 0) || ((~bits & outside) == 0))
+        {
+            return false;
+        }
+    }
+    return !emitter::emitIns_valid_imm_for_add(value, EA_8BYTE);
+#elif defined(TARGET_XARCH)
+    return false; // mov reg, imm is a single instruction for any value
+#else
+    return (value < -0x10000) || (value > 0xFFFF);
+#endif
+}
+
 bool CSE_HeuristicCommon::CanConsiderTree(GenTree* tree, bool isReturn)
 {
-    // Don't allow CSE of constants if it is disabled
+    // Share an integral constant only when materializing it takes more than one instruction,
+    // or it is a handle kind that repeats often; JitConstCSE's explicit modes override.
     //
     if (tree->IsIntegralConst())
     {
-        if (!enableConstCSE &&
-            // Unconditionally allow these constant handles to be CSE'd
-            !tree->IsIconHandle(GTF_ICON_STATIC_HDL) && !tree->IsIconHandle(GTF_ICON_CLASS_HDL) &&
-            !tree->IsIconHandle(GTF_ICON_STR_HDL) && !tree->IsIconHandle(GTF_ICON_OBJ_HDL))
+        const int  configValue  = constCSEMode;
+        const bool commonHandle = tree->IsIconHandle(GTF_ICON_STATIC_HDL) || tree->IsIconHandle(GTF_ICON_CLASS_HDL) ||
+                                  tree->IsIconHandle(GTF_ICON_STR_HDL) || tree->IsIconHandle(GTF_ICON_OBJ_HDL);
+        if (configValue == CONST_CSE_DISABLE_ALL)
+        {
+            if (!commonHandle)
+            {
+                return false;
+            }
+        }
+        else if ((configValue != CONST_CSE_ENABLE_ALL) && (configValue != CONST_CSE_ENABLE_ALL_NO_SHARING) &&
+                 !commonHandle && !isMultiInstructionConstant((ssize_t)tree->AsIntConCommon()->IntegralValue()))
         {
             return false;
         }
@@ -5041,15 +5088,100 @@ bool CSE_HeuristicCommon::IsCompatibleType(var_types cseLclVarTyp, var_types exp
 }
 
 //------------------------------------------------------------------------
-// PerformCSE: takes a successful candidate and performs the appropriate replacements
+// CseStoreReachesAllUses: Can each CSE use read the value written by store?
+//
+static bool CseStoreReachesAllUses(Compiler* comp, CSEdsc* dsc, GenTreeLclVar* store)
+{
+    LclVarDsc* varDsc  = comp->lvaGetDesc(store);
+    bool       onlyDef = true;
+    for (unsigned i = 0; i < varDsc->lvPerSsaData.GetCount(); i++)
+    {
+        GenTreeLclVarCommon* def = varDsc->lvPerSsaData.GetSsaDefByIndex(i)->GetDefNode();
+        if ((def != nullptr) && (def != store))
+        {
+            onlyDef = false;
+            break;
+        }
+    }
+    // The single CSE definition already dominates the uses.
+    if (onlyDef)
+    {
+        return true;
+    }
+    if (comp->compHndBBtabCount > 0)
+    {
+        return false;
+    }
+
+    // Pruned SSA can omit a phi where we are about to add a use. Check each incoming
+    // path back to its first store, including paths around backedges.
+    BitVecTraits            traits(comp->compBasicBlockID, comp);
+    BitVec                  visited = BitVecOps::MakeEmpty(&traits);
+    ArrayStack<BasicBlock*> pending(comp->getAllocator(CMK_CSE));
+    const int               useIndex    = static_cast<int>(dsc->csdIndex);
+    auto                    checkPrefix = [&](BasicBlock* block, Statement* stmt, GenTree* tree) {
+        while (stmt != nullptr)
+        {
+            for (; tree != nullptr; tree = tree->gtPrev)
+            {
+                if (tree->OperIsLocalStore() && (tree->AsLclVarCommon()->GetLclNum() == store->GetLclNum()))
+                {
+                    return tree == store;
+                }
+                if (tree->gtCSEnum == useIndex)
+                {
+                    // The earlier use has the same reaching value and is checked separately.
+                    return true;
+                }
+            }
+            if (stmt == block->firstStmt())
+            {
+                break;
+            }
+            stmt = stmt->GetPrevStmt();
+            tree = stmt->GetRootNode();
+        }
+
+        if (block == comp->fgFirstBB)
+        {
+            return false;
+        }
+        for (FlowEdge* edge : block->PredEdges())
+        {
+            BasicBlock* pred = edge->getSourceBlock();
+            if (BitVecOps::TryAddElemD(&traits, visited, pred->bbID))
+            {
+                pending.Push(pred);
+            }
+        }
+        return true;
+    };
+
+    for (treeStmtLst* use = &dsc->csdTreeList; use != nullptr; use = use->tslNext)
+    {
+        if ((use->tslTree->gtCSEnum == useIndex) && !checkPrefix(use->tslBlock, use->tslStmt, use->tslTree->gtPrev))
+        {
+            return false;
+        }
+    }
+    while (!pending.Empty())
+    {
+        BasicBlock* block = pending.Pop();
+        Statement*  stmt  = block->lastStmt();
+        if (!checkPrefix(block, stmt, (stmt == nullptr) ? nullptr : stmt->GetRootNode()))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+//------------------------------------------------------------------------
+// PerformCSE: Store definitions in a CSE temp or reusable destination local,
+//   replace uses with local reads, and update SSA where possible.
 //
 // Arguments:
-//    successfulCandidate - cse candidate to perform
-//
-// It will replace all of the CSE defs with writes to a new "cse0" LclVar
-// and will replace all of the CSE uses with reads of the "cse0" LclVar
-//
-// It will also put cse0 into SSA if there is just one def.
+//   successfulCandidate - the candidate to transform
 //
 void CSE_HeuristicCommon::PerformCSE(CSE_Candidate* successfulCandidate)
 {
@@ -5090,20 +5222,64 @@ void CSE_HeuristicCommon::PerformCSE(CSE_Candidate* successfulCandidate)
 
 #endif // DEBUG
 
-    //  Allocate a CSE temp
-    //
-    unsigned  cseLclVarNum = m_compiler->lvaGrabTemp(false DEBUGARG(grabTempMessage));
-    var_types cseLclVarTyp = genActualType(successfulCandidate->Expr()->TypeGet());
-
-    LclVarDsc* const lclDsc = m_compiler->lvaGetDesc(cseLclVarNum);
-    if (cseLclVarTyp == TYP_STRUCT)
+    // Reuse the destination of a single CSE definition to avoid a temp and copy.
+    UseDefLocation reuseDef;
+    if ((dsc->csdDefCount == 1) && !successfulCandidate->IsSharedConst())
     {
-        m_compiler->lvaSetStruct(cseLclVarNum, successfulCandidate->Expr()->GetLayout(m_compiler), false);
-    }
-    lclDsc->lvType  = cseLclVarTyp;
-    lclDsc->lvIsCSE = true;
+        for (treeStmtLst* defLst = &dsc->csdTreeList; defLst != nullptr; defLst = defLst->tslNext)
+        {
+            GenTree* const defExp = defLst->tslTree;
+            if (!IS_CSE_DEF(defExp->gtCSEnum))
+            {
+                continue;
+            }
 
-    // Record that we created a new LclVar for use as a CSE temp
+            // Follow the value through enclosing commas to find its destination store.
+            GenTree* value  = defExp;
+            GenTree* parent = value->gtNext;
+            while ((parent != nullptr) && parent->OperIs(GT_COMMA) && (parent->gtGetOp2() == value))
+            {
+                value  = parent;
+                parent = value->gtNext;
+            }
+            if ((parent != nullptr) && parent->OperIs(GT_STORE_LCL_VAR) && (parent->AsLclVar()->Data() == value))
+            {
+                GenTreeLclVar* store  = parent->AsLclVar();
+                LclVarDsc*     varDsc = m_compiler->lvaGetDesc(store);
+                if (store->HasSsaName() && !varDsc->IsAddressExposed() && !varDsc->lvDoNotEnregister &&
+                    !(varDsc->lvTracked && varDsc->IsLiveInOutOfHandler()) && !varDsc->lvIsCSE &&
+                    !varTypeIsStruct(varDsc) && (varDsc->TypeGet() == genActualType(defExp->TypeGet())) &&
+                    CseStoreReachesAllUses(m_compiler, dsc, store))
+                {
+                    reuseDef = UseDefLocation(defLst->tslBlock, defLst->tslStmt, store);
+                }
+            }
+            break;
+        }
+    }
+
+    unsigned         cseLclVarNum = (reuseDef.Tree != nullptr) ? reuseDef.Tree->GetLclNum()
+                                                               : m_compiler->lvaGrabTemp(false DEBUGARG(grabTempMessage));
+    var_types        cseLclVarTyp = genActualType(successfulCandidate->Expr()->TypeGet());
+    LclVarDsc* const lclDsc       = m_compiler->lvaGetDesc(cseLclVarNum);
+
+    if (reuseDef.Tree != nullptr)
+    {
+        JITDUMP("Using V%02u, which the definition is stored to, as the temp for " FMT_CSE "\n", cseLclVarNum,
+                dsc->csdIndex);
+    }
+    else
+    {
+        if (cseLclVarTyp == TYP_STRUCT)
+        {
+            m_compiler->lvaSetStruct(cseLclVarNum, successfulCandidate->Expr()->GetLayout(m_compiler), false);
+        }
+        lclDsc->lvType = cseLclVarTyp;
+    }
+    lclDsc->lvIsCSE      = true;
+    lclDsc->lvIsCSEReuse = reuseDef.Tree != nullptr;
+
+    // Record the CSE temp
     //
     m_addCSEcount++;
     m_compiler->optCSEcount++;
@@ -5263,6 +5439,14 @@ void CSE_HeuristicCommon::PerformCSE(CSE_Candidate* successfulCandidate)
         }
 #endif // DEBUG
 
+        if (reuseDef.Tree != nullptr)
+        {
+            // The store that consumes the value is the definition.
+            reuseDef.Tree->gtCSEnum = exp->gtCSEnum;
+            exp->gtCSEnum           = NO_CSE;
+            continue;
+        }
+
         GenTree* val = exp;
         if (isSharedConst)
         {
@@ -5339,7 +5523,7 @@ void CSE_HeuristicCommon::PerformCSE(CSE_Candidate* successfulCandidate)
         defUses.Emplace(blk, stmt, cseLclVar);
     }
 
-    bool insertIntoSsa = ssaBuilder.FinalizeDefs();
+    bool insertIntoSsa = (reuseDef.Tree == nullptr) && ssaBuilder.FinalizeDefs();
 
     // Start out by inserting all the uses we created as part of defs into SSA.
     if (insertIntoSsa)
@@ -5347,7 +5531,7 @@ void CSE_HeuristicCommon::PerformCSE(CSE_Candidate* successfulCandidate)
         JITDUMP("Inserting each use created for defs into SSA\n");
         for (UseDefLocation& defUse : defUses.BottomUpOrder())
         {
-            InsertUseIntoSsa(ssaBuilder, defUse);
+            AdoptReachingDefVN(defUse.Tree, ssaBuilder.InsertUse(defUse));
         }
     }
 
@@ -5440,20 +5624,268 @@ void CSE_HeuristicCommon::PerformCSE(CSE_Candidate* successfulCandidate)
 
         ReplaceCSENode(stmt, exp, cse);
 
-        if (insertIntoSsa)
+        if (insertIntoSsa || (reuseDef.Tree != nullptr))
         {
-            ValueNumPair oldLclVNP = cseLclVar->gtVNPair;
-            InsertUseIntoSsa(ssaBuilder, UseDefLocation(blk, stmt, cseLclVar));
+            UseDefLocation useLoc(blk, stmt, cseLclVar);
+            LclSsaVarDsc*  def       = (reuseDef.Tree != nullptr)
+                                           ? ssaBuilder.InsertUse(useLoc, reuseDef.Tree->GetSsaNum(), reuseDef.Block)
+                                           : ssaBuilder.InsertUse(useLoc);
+            bool           vnChanged = AdoptReachingDefVN(cseLclVar, def);
 
             // Update conservative VN of comma node in case we changed
             // conservative VNs due to a new reaching def
-            if ((sideEffList != nullptr) && (cseLclVar->gtVNPair != oldLclVNP))
+            if ((sideEffList != nullptr) && vnChanged)
             {
                 // For shared const CSE we should never change VN when finding a new reaching def.
                 assert(!isSharedConst && (cse->gtEffectiveVal() == cseLclVar));
                 ValueNumPair sideEffExcSet = m_compiler->vnStore->VNPExceptionSet(sideEffList->gtVNPair);
                 cse->gtVNPair              = m_compiler->vnStore->VNPWithExc(cseLclVar->gtVNPair, sideEffExcSet);
             }
+        }
+    }
+
+    if (insertIntoSsa || (reuseDef.Tree != nullptr))
+    {
+        dsc->copySource = cseLclVarNum;
+    }
+}
+
+// Record the statement, not the read: promotion consumes the candidate marks and
+// may replace the trees. PropagateCandidateCopies re-matches only promoted candidates.
+void CSE_HeuristicCommon::RecordCandidateCopyUses(BasicBlock*    block,
+                                                  Statement*     stmt,
+                                                  GenTree*       tree,
+                                                  unsigned char* storeCounts)
+{
+    if (tree->OperIsSsaDef())
+    {
+        tree->VisitLogicalLocalDefs(m_compiler, [&](const auto& def) {
+            unsigned char& count = storeCounts[def.GetLclNum()];
+            if (count < 2)
+            {
+                count++;
+            }
+            return GenTree::VisitResult::Continue;
+        });
+    }
+
+    if ((tree->gtFlags & GTF_VAR_DEF) != 0)
+    {
+        return;
+    }
+
+    // Match y = E, or y = x where x = E could be reused as the CSE destination.
+    for (unsigned depth = 0; depth < 2; depth++)
+    {
+        if (!tree->OperIs(GT_LCL_VAR) || !tree->AsLclVar()->HasSsaName())
+        {
+            return;
+        }
+
+        GenTreeLclVar*       read  = tree->AsLclVar();
+        GenTreeLclVarCommon* store = m_compiler->lvaGetDesc(read)->GetPerSsaData(read->GetSsaNum())->GetDefNode();
+        if ((store == nullptr) || !store->OperIs(GT_STORE_LCL_VAR) || (store->GetLclNum() != read->GetLclNum()))
+        {
+            return;
+        }
+
+        tree = store->Data();
+        if (!IS_CSE_INDEX(tree->gtCSEnum))
+        {
+            tree = tree->gtEffectiveVal();
+        }
+        if (IS_CSE_INDEX(tree->gtCSEnum))
+        {
+            CSEdsc*              candidate = m_compiler->optCSEfindDsc(GET_CSE_INDEX(tree->gtCSEnum));
+            CSEdsc::CopyUseStmt* head      = candidate->copyUseStmts;
+            if ((head == nullptr) || (head->stmt != stmt))
+            {
+                candidate->copyUseStmts = new (m_compiler, CMK_CSE) CSEdsc::CopyUseStmt{block, stmt, head};
+            }
+            return;
+        }
+    }
+}
+
+// Both locals must be ordinary enregisterable locals, independent of promoted
+// fields, handler entry state, and async resumption state.
+static bool optIsPropagatableCopyLocal(LclVarDsc* varDsc)
+{
+    return !varDsc->lvDoNotEnregister && !varDsc->IsAddressExposed() && !varDsc->lvIsStructField &&
+           !varDsc->lvPromoted && !varDsc->lvOnlyUsedOnSynchronousPath &&
+           !(varDsc->lvTracked && varDsc->IsLiveInOutOfHandler());
+}
+
+// The SSA copy definition dominates the read. If the source has multiple stores,
+// require the copy itself to reach the read with no intervening write to the source.
+// Inspect actual IR stores, including unnumbered definitions. The shared budget
+// only bounds JIT time; exhausting it always abandons propagation.
+static bool optCopyValueReachesRead(
+    Compiler* compiler, unsigned srcLclNum, LclSsaVarDsc* copyDef, const UseDefLocation& use, bool avoidCallCrossing)
+{
+    GenTree* copy = copyDef->GetDefNode();
+    if ((copyDef->GetBlock() != use.Block) || ((copy->gtFlags & GTF_COLON_COND) != 0))
+    {
+        return false;
+    }
+
+    auto writesSource = [=](GenTree* node) {
+        return node->VisitLogicalLocalDefs(compiler, [=](const auto& def) {
+            return (def.GetLclNum() == srcLclNum) ? GenTree::VisitResult::Abort : GenTree::VisitResult::Continue;
+        }) == GenTree::VisitResult::Abort;
+    };
+
+    int        budget = 128;
+    Statement* stmt   = use.Stmt;
+    GenTree*   node   = use.Tree;
+    while (node != copy)
+    {
+        if ((--budget <= 0) || writesSource(node) || (avoidCallCrossing && node->IsCall()))
+        {
+            return false;
+        }
+        node = node->gtPrev;
+        if (node == nullptr)
+        {
+            if (stmt == use.Block->firstStmt())
+            {
+                return false;
+            }
+            stmt = stmt->GetPrevStmt();
+            node = stmt->GetRootNode();
+        }
+    }
+
+    // A contained or spilled read can be consumed later in its statement. The
+    // root store is safe: it writes only after consuming its operand.
+    for (node = use.Tree->gtNext; node != nullptr; node = node->gtNext)
+    {
+        if ((node == use.Stmt->GetRootNode()) && node->OperIs(GT_STORE_LCL_VAR))
+        {
+            break;
+        }
+        if ((--budget <= 0) || writesSource(node))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+// For a promoted candidate x, propagate x into ordinary reads of y after an exact copy y = x.
+void CSE_HeuristicCommon::PropagateCandidateCopies(CSEdsc* candidate, const unsigned char* storeCounts)
+{
+    const unsigned srcLclNum = candidate->copySource;
+    if ((srcLclNum == BAD_VAR_NUM) || (candidate->copyUseStmts == nullptr))
+    {
+        return;
+    }
+
+    LclVarDsc* srcDsc = m_compiler->lvaGetDesc(srcLclNum);
+    if (!optIsPropagatableCopyLocal(srcDsc) || srcDsc->lvIsParam || varTypeIsStruct(srcDsc) || varTypeIsSmall(srcDsc))
+    {
+        return;
+    }
+
+    // A floating-point constant copy still feeds priced substitutions and identity folds.
+    // Shared integral constants are ones propagation already declines, so their reads redirect freely.
+    if (candidate->csdTreeList.tslTree->IsCnsFltOrDbl())
+    {
+        return;
+    }
+
+    // Reuse keeps the existing destination store. A fresh temp gets one store per candidate definition.
+    const bool singleStore =
+        (srcLclNum < m_compiler->optCSEstart) ? (storeCounts[srcLclNum] == 1) : (candidate->csdDefCount == 1);
+    IncrementalLiveInBuilder liveInBuilder(m_compiler);
+    for (CSEdsc::CopyUseStmt* use = candidate->copyUseStmts; use != nullptr; use = use->next)
+    {
+        for (GenTree* tree : use->stmt->TreeList())
+        {
+            if (!tree->OperIs(GT_LCL_VAR) || !tree->AsLclVar()->HasSsaName() || !tree->CanCSE() ||
+                ((tree->gtFlags & GTF_VAR_DEF) != 0))
+            {
+                continue;
+            }
+
+            GenTreeLclVar* read   = tree->AsLclVar();
+            LclVarDsc*     dstDsc = m_compiler->lvaGetDesc(read);
+            if ((read->GetLclNum() == srcLclNum) || !optIsPropagatableCopyLocal(dstDsc) ||
+                (dstDsc->TypeGet() != srcDsc->TypeGet()))
+            {
+                continue;
+            }
+
+            LclSsaVarDsc*        dstDef = dstDsc->GetPerSsaData(read->GetSsaNum());
+            GenTreeLclVarCommon* copy   = dstDef->GetDefNode();
+            // The phi still needs the destination. Propagating other reads can keep both locals live.
+            if ((copy == nullptr) || !copy->OperIs(GT_STORE_LCL_VAR) || (copy->GetLclNum() != read->GetLclNum()) ||
+                dstDef->HasPhiUse())
+            {
+                continue;
+            }
+#if HAS_FIXED_REGISTER_SET
+            if (dstDef->HasGlobalUse() && (dstDef->GetNumUses() > 1))
+            {
+                continue;
+            }
+#endif
+
+            GenTree* value = copy->Data()->gtEffectiveVal();
+            if (!value->OperIs(GT_LCL_VAR) || (value->AsLclVar()->GetLclNum() != srcLclNum) ||
+                !value->AsLclVar()->HasSsaName() || (read->TypeGet() != value->TypeGet()) ||
+                (copy->TypeGet() != value->TypeGet()))
+            {
+                continue;
+            }
+            GenTreeLclVar* source = value->AsLclVar();
+            LclSsaVarDsc*  srcDef = srcDsc->GetPerSsaData(source->GetSsaNum());
+            if ((srcDef->GetDefNode() == nullptr) || !srcDef->m_vnPair.BothDefined() ||
+                ((m_compiler->compHndBBtabCount != 0) && !BasicBlock::sameEHRegion(srcDef->GetBlock(), use->block)))
+            {
+                continue;
+            }
+
+            UseDefLocation location(use->block, use->stmt, read);
+            // A sole source store dominates the copy, which dominates this read. Even on a backedge,
+            // a path from that store to the read bypassing the copy would violate that dominance.
+            if (!singleStore)
+            {
+                bool avoidCallCrossing = false;
+#if HAS_FIXED_REGISTER_SET
+                if (!srcDsc->lvIsCSEReuse)
+                {
+                    // Preserve the copy if it is this definition's only use, or propagation
+                    // would cross a call that was not accounted for when promoting the CSE.
+                    if (srcDef->GetNumUses() <= 1)
+                    {
+                        continue;
+                    }
+                    avoidCallCrossing = !candidate->csdLiveAcrossCall;
+                }
+#endif
+                if (!optCopyValueReachesRead(m_compiler, srcLclNum, dstDef, location, avoidCallCrossing))
+                {
+                    continue;
+                }
+            }
+
+            JITDUMP("Propagating copy use [%06u] in " FMT_BB " from V%02u/%u to V%02u/%u\n", Compiler::dspTreeID(read),
+                    use->block->bbNum, read->GetLclNum(), read->GetSsaNum(), srcLclNum, source->GetSsaNum());
+            m_compiler->optPropagateSsaLocal(use->block, use->stmt, read, srcLclNum, source->GetSsaNum());
+            if (AdoptReachingDefVN(read, srcDef))
+            {
+                ValueNumStore* vnStore = m_compiler->vnStore;
+                for (GenTree* parent = read->gtGetParent(nullptr); (parent != nullptr) && parent->OperIs(GT_COMMA);
+                     parent          = parent->gtGetParent(nullptr))
+                {
+                    parent->SetVNs(vnStore->VNPWithExc(parent->gtGetOp2()->gtVNPair,
+                                                       vnStore->VNPExceptionSet(parent->gtGetOp1()->gtVNPair)));
+                }
+            }
+            // The copy already reads this value. Extend source liveness from its block to the new use.
+            liveInBuilder.MarkLiveInBackwards(srcLclNum, location,
+                                              UseDefLocation(dstDef->GetBlock(), nullptr, nullptr));
         }
     }
 }
@@ -5507,37 +5939,23 @@ void CSE_HeuristicCommon::ReplaceCSENode(Statement* stmt, GenTree* exp, GenTree*
     m_compiler->gtUpdateStmtSideEffects(stmt);
 }
 
-//------------------------------------------------------------------------
-// InsertUseIntoSsa:
-//   Insert a use into SSA form, updating its conservative VN to match its
-//   reaching definition in the process.
-//
-// Parameters:
-//   ssaBuilder - Incremental SSA builder that has already had definitions inserted
-//   useDefLoc  - Location of the new use
-//
-void CSE_HeuristicCommon::InsertUseIntoSsa(IncrementalSsaBuilder& ssaBuilder, const UseDefLocation& useDefLoc)
+// Adopt the reaching definition's VN, preserving any checked-bound annotation on the old VN.
+bool CSE_HeuristicCommon::AdoptReachingDefVN(GenTreeLclVar* read, LclSsaVarDsc* def)
 {
-    ssaBuilder.InsertUse(useDefLoc);
-
-    GenTreeLclVar* lcl = useDefLoc.Tree;
-    assert(lcl->HasSsaName());
-
-    LclVarDsc* lclDsc = m_compiler->lvaGetDesc(lcl);
-    // Fix up the conservative VN using information about the reaching def.
-    LclSsaVarDsc* ssaDsc = lclDsc->GetPerSsaData(lcl->GetSsaNum());
-
-    ValueNum oldConservativeVN = lcl->gtVNPair.GetConservative();
-    lcl->gtVNPair              = ssaDsc->m_vnPair;
-
-    // If the old VN was flagged as a checked bound then propagate that to the
-    // new VN to make sure assertion prop will pay attention to this VN.
-    if ((oldConservativeVN != ssaDsc->m_vnPair.GetConservative()) &&
-        m_compiler->vnStore->IsVNCheckedBound(oldConservativeVN) &&
-        !m_compiler->vnStore->IsVNConstant(ssaDsc->m_vnPair.GetConservative()))
+    assert(read->HasSsaName());
+    if (read->gtVNPair == def->m_vnPair)
     {
-        m_compiler->vnStore->SetVNIsCheckedBound(ssaDsc->m_vnPair.GetConservative());
+        return false;
     }
+
+    ValueNum oldVN = read->gtVNPair.GetConservative();
+    ValueNum newVN = def->m_vnPair.GetConservative();
+    read->SetVNs(def->m_vnPair);
+    if ((oldVN != newVN) && m_compiler->vnStore->IsVNCheckedBound(oldVN) && !m_compiler->vnStore->IsVNConstant(newVN))
+    {
+        m_compiler->vnStore->SetVNIsCheckedBound(newVN);
+    }
+    return true;
 }
 
 void CSE_Heuristic::AdjustHeuristic(CSE_Candidate* successfulCandidate)
@@ -5916,8 +6334,17 @@ PhaseStatus Compiler::optOptimizeValnumCSEs()
     {
         optValnumCSE_InitDataFlow();
         optValnumCSE_DataFlow();
-        optValnumCSE_Availability();
+        // Count original stores before promotion creates new locals (including on repeated CSE passes).
+        unsigned char* storeCounts = (lvaCount == 0) ? nullptr : new (this, CMK_CSE) unsigned char[lvaCount]();
+        optValnumCSE_Availability(storeCounts);
         optValnumCSE_Heuristic(heuristic);
+        if (heuristic->MadeChanges())
+        {
+            for (unsigned index = 1; index <= optCSECandidateCount; index++)
+            {
+                heuristic->PropagateCandidateCopies(optCSEfindDsc(index), storeCounts);
+            }
+        }
     }
 
     optValnumCSE_phase = false;
