@@ -21,6 +21,10 @@
 #include "exinfo.h"
 #include "gccover.h"
 
+#if defined(TARGET_UNIX) && defined(FEATURE_THREAD_ACTIVATION)
+#include <unix/ActivationSignal.h>
+#endif // TARGET_UNIX && FEATURE_THREAD_ACTIVATION
+
 #define HIJACK_NONINTERRUPTIBLE_THREADS
 
 #if defined(TARGET_ARM64)
@@ -1349,7 +1353,11 @@ Thread::UserAbort(EEPolicy::ThreadAbortTypes abortType, DWORD timeout)
 #ifdef FEATURE_THREAD_ACTIVATION
         if (UseActivationInjection())
         {
-            InjectActivation(ActivationReason::ThreadAbort);
+            // A thread that hasn't started has nothing to interrupt; it aborts when it starts.
+            if (!IsUnstarted())
+            {
+                InjectActivation(ActivationReason::ThreadAbort);
+            }
         }
         else
 #endif // FEATURE_THREAD_ACTIVATION
@@ -5952,18 +5960,20 @@ bool Thread::InjectActivation(ActivationReason reason)
     static ConfigDWORD injectionEnabled;
     if (injectionEnabled.val(CLRConfig::INTERNAL_ThreadSuspendInjection) != 0)
     {
-        HANDLE hThread = GetThreadHandle();
-        if (hThread != INVALID_HANDLE_VALUE)
+        m_hasPendingActivation = true;
+        ActivationSignalResult result = SendActivationSignal(GetPThread());
+        if (result == ActivationSignalResult::Failed)
         {
-            m_hasPendingActivation = true;
-            BOOL success = ::PAL_InjectActivation(hThread);
-            if (!success)
-            {
-                m_hasPendingActivation = false;
-            }
-
-            return success;
+            EEPOLICY_HANDLE_FATAL_ERROR(COR_E_EXECUTIONENGINE);
         }
+
+        if (result != ActivationSignalResult::Sent)
+        {
+            m_hasPendingActivation = false;
+            return false;
+        }
+
+        return true;
     }
 
     return false;
