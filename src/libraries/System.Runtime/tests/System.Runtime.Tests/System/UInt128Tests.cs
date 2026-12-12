@@ -538,5 +538,36 @@ namespace System.Tests
             double expected2 = 20282409603651670423947251286016.0;
             Assert.Equal(expected2, d2);
         }
+
+        public static IEnumerable<object[]> ExplicitConversionToSingle_TestData()
+        {
+            UInt128 one = UInt128.One;
+
+            yield return new object[] { UInt128.Zero, 0.0f };
+            yield return new object[] { (UInt128)ulong.MaxValue, float.ScaleB(1.0f, 64) };
+
+            // Sligthly above halfway: rounds up
+            yield return new object[] { (one << 63) + (one << 39) + 1u, float.ScaleB(0x80_0001, 40) };
+            yield return new object[] { (one << 80) + (one << 56) + 1u, float.ScaleB(0x80_0001, 57) };
+            yield return new object[] { (one << 90) + (one << 66) + 1u, float.ScaleB(0x80_0001, 67) };
+            yield return new object[] { (one << 100) + (one << 76) + 1u, float.ScaleB(0x80_0001, 77) };
+            yield return new object[] { (one << 103) + (one << 79) + 1u, float.ScaleB(0x80_0001, 80) };
+            yield return new object[] { (one << 127) + (one << 103) + 1u, float.ScaleB(0x80_0001, 104) };
+
+            // Exactly halfway: rounds to even
+            yield return new object[] { (one << 127) + (one << 103), float.ScaleB(1.0f, 127) };
+            yield return new object[] { (one << 127) + (one << 104) + (one << 103), float.ScaleB(0x40_0001, 105) };
+
+            yield return new object[] { UInt128.MaxValue - (one << 103), float.MaxValue };
+            yield return new object[] { UInt128.MaxValue - (one << 103) + 1u, float.PositiveInfinity };
+            yield return new object[] { UInt128.MaxValue, float.PositiveInfinity };
+        }
+
+        [Theory]
+        [MemberData(nameof(ExplicitConversionToSingle_TestData))]
+        public static void ExplicitConversionToSingle(UInt128 value, float expected)
+        {
+            Assert.Equal(expected, (float)value);
+        }
     }
 }
