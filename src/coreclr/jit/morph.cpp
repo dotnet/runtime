@@ -11322,7 +11322,10 @@ GenTree* Compiler::fgMorphRetInd(GenTreeOp* ret)
 
 #if defined(TARGET_64BIT)
         bool canFold = (indSize == lclVarSize);
-#else // !TARGET_64BIT
+#elif defined(TARGET_WASMARCH)
+        // TODO-WASM: Wasm codegen does not support bitcasts between SIMD and scalar values.
+        bool canFold = (indSize == lclVarSize) && !varTypeIsSIMD(varDsc);
+#else // !TARGET_64BIT && !TARGET_WASMARCH
       // TODO: improve 32 bit targets handling for LONG returns if necessary, nowadays we do not support `BITCAST
       // long<->double` there.
         bool canFold = (indSize == lclVarSize) && (lclVarSize <= REGSIZE_BYTES);

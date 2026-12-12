@@ -2396,6 +2396,17 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
                         {
                             GenTreeIndir* const store = addrUse.User()->AsIndir();
 
+                            // Nodes between this address and the store have already been visited.
+                            bool dataVisited = false;
+                            for (GenTree* cur = node->gtNext; cur != store; cur = cur->gtNext)
+                            {
+                                if (cur == store->Data())
+                                {
+                                    dataVisited = true;
+                                    break;
+                                }
+                            }
+
                             if (TryRemoveDeadStoreLIR(store, node->AsLclVarCommon(), block))
                             {
 
@@ -2405,6 +2416,13 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
 
                                 GenTree* data = store->AsIndir()->Data();
                                 data->SetUnusedValue();
+
+                                // If we already visited the data, it was treated as used: it may have kept a local
+                                // alive, or not been removed as an unused value. Rerun liveness to clean this up.
+                                if (dataVisited)
+                                {
+                                    m_livenessChanged = true;
+                                }
 
                                 if (data->isIndir())
                                 {
@@ -2425,6 +2443,7 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
                                         next = data->gtPrev;
                                     }
                                     assert(end != data);
+
                                     blockRange.Delete(m_compiler, block, data);
                                     // fgStmtRemoved was already set by TryRemoveDeadStoreLIR
                                 }
