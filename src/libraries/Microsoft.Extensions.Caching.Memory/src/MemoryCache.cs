@@ -38,6 +38,14 @@ namespace Microsoft.Extensions.Caching.Memory
         private DateTime _lastExpirationScan;
 
         /// <summary>
+        /// How many times a thread retries the size admission CompareExchange before it queues on
+        /// <see cref="_sizeLock" /> instead of spinning.
+        /// </summary>
+        private const int MaxSizeRetries = 8;
+
+        private readonly object _sizeLock = new object();
+
+        /// <summary>
         /// Creates a new <see cref="MemoryCache"/> instance.
         /// </summary>
         /// <param name="optionsAccessor">The options of the cache.</param>
@@ -555,34 +563,64 @@ namespace Microsoft.Extensions.Caching.Memory
 
             long priorSize = priorEntry?.Size ?? 0;
             long sizeRead = coherentState.Size;
-            // Retry until this thread's update is the one that commits. A failed CompareExchange means
-            // another thread committed in the meantime, so the loop always makes progress and the
-            // admission decision never depends on how many threads are racing for the counter.
-            while (true)
+
+            // A failed CompareExchange means another thread committed in the meantime, so the loop
+            // always makes progress and the admission decision never depends on how many threads
+            // are racing for the counter. Those retries are also what a storm of concurrent Set
+            // calls burns CPU on, so a thread that keeps losing gives up spinning and queues on
+            // _sizeLock, which lets one contender at a time make the attempt.
+            for (int attempt = 0; attempt < MaxSizeRetries; attempt++)
             {
-                // The capacity decision still accounts for the prior entry being replaced (its size is
-                // freed by the replace), so a same-or-smaller replacement at the size limit is admitted.
-                // However, only the new entry's size is committed to CacheSize here. The prior entry's
-                // size is decremented by the caller, atomically with the dictionary swap that actually
-                // removes it. Decrementing the prior size here (before the swap) races with a concurrent
-                // RemoveEntry of the same prior entry and double-counts the decrement, drifting
-                // CacheSize negative and permanently blocking all future inserts.
-                long sizeAfterReplace = sizeRead + entry.Size - priorSize;
-
-                if ((ulong)sizeAfterReplace > (ulong)sizeLimit)
+                bool? admitted = TryUpdateCacheSize(entry, priorSize, sizeLimit, coherentState, ref sizeRead);
+                if (admitted.HasValue)
                 {
-                    // Exceeds the limit (or overflow); return true without updating the cache size.
-                    return true;
+                    return admitted.GetValueOrDefault();
                 }
-
-                long committedSize = sizeRead + entry.Size;
-                long original = Interlocked.CompareExchange(ref coherentState.CacheSize, committedSize, sizeRead);
-                if (sizeRead == original)
-                {
-                    return false;
-                }
-                sizeRead = original;
             }
+
+            lock (_sizeLock)
+            {
+                while (true)
+                {
+                    bool? admitted = TryUpdateCacheSize(entry, priorSize, sizeLimit, coherentState, ref sizeRead);
+                    if (admitted.HasValue)
+                    {
+                        return admitted.GetValueOrDefault();
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Makes one attempt at admitting <paramref name="entry"/>. Returns
+        /// <see langword="null" /> when another thread committed first and the caller has to retry.
+        /// </summary>
+        private static bool? TryUpdateCacheSize(CacheEntry entry, long priorSize, long sizeLimit, CoherentState coherentState, ref long sizeRead)
+        {
+            // The capacity decision still accounts for the prior entry being replaced (its size is
+            // freed by the replace), so a same-or-smaller replacement at the size limit is admitted.
+            // However, only the new entry's size is committed to CacheSize here. The prior entry's
+            // size is decremented by the caller, atomically with the dictionary swap that actually
+            // removes it. Decrementing the prior size here (before the swap) races with a concurrent
+            // RemoveEntry of the same prior entry and double-counts the decrement, drifting
+            // CacheSize negative and permanently blocking all future inserts.
+            long sizeAfterReplace = sizeRead + entry.Size - priorSize;
+
+            if ((ulong)sizeAfterReplace > (ulong)sizeLimit)
+            {
+                // Exceeds the limit (or overflow); return true without updating the cache size.
+                return true;
+            }
+
+            long committedSize = sizeRead + entry.Size;
+            long original = Interlocked.CompareExchange(ref coherentState.CacheSize, committedSize, sizeRead);
+            if (sizeRead == original)
+            {
+                return false;
+            }
+
+            sizeRead = original;
+            return null;
         }
 
         private int lockFlag;
