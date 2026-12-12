@@ -248,6 +248,8 @@ These scripts have a couple more hidden functionalities, which can be activated 
 * Run with Crossgen2: `RunCrossGen2=1`
 * Build and run as composite: `CompositeBuildMode=1`. Note that this one depends on `RunCrossGen2` being set.
 
+With `RunCrossGen2` set, the script caches the Crossgen2 compilation in an `IL-CG2` folder (`IL-CG2-WholeProgram` for `WholeProgramCompositeBuildMode`) next to the test. The script recompiles the test when the cache is older than Crossgen2 in Core_Root, the test assemblies, or any `.mibc` profile, so you don't need to delete the folder after rebuilding Crossgen2 or the test.
+
 Let's run one of the Intrinsics tests as an example:
 
 On Windows Command Prompt:
