@@ -65,6 +65,11 @@ namespace System.Text.Json.Serialization.Metadata
 
             if (!containsDerivedTypes)
             {
+                if (polymorphismOptions.RequiresConverterMetadataSupport && !converterCanHaveMetadata)
+                {
+                    ThrowHelper.ThrowNotSupportedException_BaseConverterDoesNotSupportMetadata(BaseType);
+                }
+
                 ThrowHelper.ThrowInvalidOperationException_PolymorphicTypeConfigurationDoesNotSpecifyDerivedTypes(BaseType);
             }
 

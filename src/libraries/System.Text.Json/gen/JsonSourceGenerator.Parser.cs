@@ -1156,14 +1156,39 @@ namespace System.Text.Json.SourceGeneration
 
                 if ((shouldInferClosedTypePolymorphism || needsRuntimeInferenceGuard) && closedBaseType is not null)
                 {
-                    List<ITypeSymbol>? closedDerivedTypes = closedBaseType.GetClosedDerivedTypes();
-                    // A non-null empty list represents a hierarchy with closed descendants but no terminal types.
-                    hasClosedDerivedTypes = closedDerivedTypes is not null;
+                    // Converters that do not support metadata (such as custom [JsonConverter]s, union converters,
+                    // and IAsyncEnumerable<T>) cannot read or write inferred type discriminators. Skip context-wide
+                    // closed-type inference and the runtime-only inference guard for such types so we do not enqueue
+                    // unused derived types or emit spurious inference diagnostics; an explicit declaration-level
+                    // opt-in still runs so its diagnostics surface.
+                    bool converterCanHaveMetadata =
+                        !foundJsonConverterAttribute &&
+                        !(isUnionType && !_knownSymbols.IEnumerableType.IsAssignableFrom(closedBaseType)) &&
+                        !IsBuiltInSupportType(closedBaseType) &&
+                        !IsUnsupportedType(closedBaseType) &&
+                        closedBaseType.GetCompatibleGenericBaseType(_knownSymbols.IAsyncEnumerableOfTType) is null;
 
-                    if (shouldInferClosedTypePolymorphism && closedDerivedTypes is not null)
+                    if (!converterCanHaveMetadata)
                     {
-                        hasInferredClosedTypePolymorphism = true;
-                        InferClosedTypeDerivedTypes(typeToGenerate, closedDerivedTypes, ref typeDiscriminators, ref experimentalIds, ref derivedTypes);
+                        if (inferClosedTypePolymorphismOverride is not true)
+                        {
+                            shouldInferClosedTypePolymorphism = false;
+                        }
+
+                        needsRuntimeInferenceGuard = false;
+                    }
+
+                    if (shouldInferClosedTypePolymorphism || needsRuntimeInferenceGuard)
+                    {
+                        List<ITypeSymbol>? closedDerivedTypes = closedBaseType.GetClosedDerivedTypes();
+                        // A non-null empty list represents a hierarchy with closed descendants but no terminal types.
+                        hasClosedDerivedTypes = closedDerivedTypes is not null;
+
+                        if (shouldInferClosedTypePolymorphism && closedDerivedTypes is not null)
+                        {
+                            hasInferredClosedTypePolymorphism = true;
+                            InferClosedTypeDerivedTypes(typeToGenerate, closedDerivedTypes, ref typeDiscriminators, ref experimentalIds, ref derivedTypes);
+                        }
                     }
                 }
 

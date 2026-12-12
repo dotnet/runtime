@@ -15,11 +15,17 @@ namespace System.Text.Json.SourceGeneration.Tests
         protected override JsonSerializerOptions ClosedTypeInferenceOptions =>
             ClosedInferenceContext_Metadata.Default.Options;
 
+        [JsonSerializable(typeof(ClosedAsyncSequence))]
+        [JsonSerializable(typeof(ClosedAttributeConvertedBase))]
         [JsonSerializable(typeof(ClosedAttributeExplicitBase))]
         [JsonSerializable(typeof(ClosedAttributeOptInBase))]
         [JsonSerializable(typeof(ClosedAttributeOptOutBase))]
+        [JsonSerializable(typeof(ClosedConvertedCollisionBase))]
+        [JsonSerializable(typeof(ClosedConvertedInaccessibleBase))]
+        [JsonSerializable(typeof(ClosedConvertedUnresolvableGenericBase<int, string>))]
         [JsonSerializable(typeof(ClosedEmptyAttributeOptInBase))]
         [JsonSerializable(typeof(ClosedEmptyBase))]
+        [JsonSerializable(typeof(ClosedEmptyOptInConvertedBase))]
         [JsonSerializable(typeof(ClosedEmptyOptOutWithCustomDiscriminatorBase))]
         [JsonSerializable(typeof(ClosedEmptyOptOutWithIgnoreUnrecognizedDiscriminatorsBase))]
         [JsonSerializable(typeof(ClosedEmptyOptOutWithTypeClassifierBase))]
@@ -27,7 +33,10 @@ namespace System.Text.Json.SourceGeneration.Tests
         [JsonSerializable(typeof(ClosedEmptyPolymorphicBase))]
         [JsonSerializable(typeof(ClosedExplicitBase))]
         [JsonSerializable(typeof(ClosedExplicitOptOutBase))]
+        [JsonSerializable(typeof(ClosedGenericFactoryConvertedBase<int>))]
         [JsonSerializable(typeof(ClosedNumberList))]
+        [JsonSerializable(typeof(ClosedOptInConvertedBase))]
+        [JsonSerializable(typeof(ClosedOptOutConvertedBase))]
         [JsonSerializable(typeof(ClosedShape))]
         [JsonSerializable(typeof(NonClosedAttributeBase))]
         internal sealed partial class PolymorphicTestsContext_Metadata;
@@ -48,6 +57,50 @@ namespace System.Text.Json.SourceGeneration.Tests
 
             Assert.Same(options, context.Options);
             Assert.Null(options.GetTypeInfo(typeof(ClosedEmptyBase)).PolymorphismOptions);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void RuntimeInferClosedTypePolymorphism_CustomConverterAndNonMetadataConverters_Succeed(bool defaultMode)
+        {
+            var options = new JsonSerializerOptions
+            {
+                InferClosedTypePolymorphism = true,
+                Converters = { new ClosedShapeCustomConverter() },
+            };
+
+            JsonSerializerContext context = defaultMode
+                ? new PolymorphicTests_Default.PolymorphicTestsContext_Default(options)
+                : new PolymorphicTestsContext_Metadata(options);
+
+            Assert.Same(options, context.Options);
+
+            // [JsonConverter] attribute on closed base skips the runtime inference guard.
+            JsonTypeInfo attrTypeInfo = options.GetTypeInfo(typeof(ClosedAttributeConvertedBase));
+            Assert.Null(attrTypeInfo.PolymorphismOptions);
+            Assert.Equal("\"hello\"", JsonSerializer.Serialize<ClosedAttributeConvertedBase>(
+                new ClosedAttributeConvertedLeaf { Value = "hello" },
+                (JsonTypeInfo<ClosedAttributeConvertedBase>)attrTypeInfo));
+
+            // Runtime options.Converters on closed base skips the runtime inference guard.
+            JsonTypeInfo runtimeTypeInfo = options.GetTypeInfo(typeof(ClosedShape));
+            Assert.Null(runtimeTypeInfo.PolymorphismOptions);
+            Assert.Equal("\"circle\"", JsonSerializer.Serialize<ClosedShape>(
+                new ClosedCircle { Name = "circle", Radius = 3 },
+                (JsonTypeInfo<ClosedShape>)runtimeTypeInfo));
+
+            // Built-in converter without metadata support (IAsyncEnumerable<T>) skips the runtime inference guard.
+            Assert.Null(options.GetTypeInfo(typeof(ClosedAsyncSequence)).PolymorphismOptions);
+        }
+
+        private sealed class ClosedShapeCustomConverter : JsonConverter<ClosedShape>
+        {
+            public override ClosedShape? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+                new ClosedCircle { Name = reader.GetString() };
+
+            public override void Write(Utf8JsonWriter writer, ClosedShape value, JsonSerializerOptions options) =>
+                writer.WriteStringValue(value.Name);
         }
 
         [Theory]
@@ -189,11 +242,17 @@ namespace System.Text.Json.SourceGeneration.Tests
         protected override JsonSerializerOptions ClosedTypeInferenceOptions =>
             ClosedInferenceContext_Default.Default.Options;
 
+        [JsonSerializable(typeof(ClosedAsyncSequence))]
+        [JsonSerializable(typeof(ClosedAttributeConvertedBase))]
         [JsonSerializable(typeof(ClosedAttributeExplicitBase))]
         [JsonSerializable(typeof(ClosedAttributeOptInBase))]
         [JsonSerializable(typeof(ClosedAttributeOptOutBase))]
+        [JsonSerializable(typeof(ClosedConvertedCollisionBase))]
+        [JsonSerializable(typeof(ClosedConvertedInaccessibleBase))]
+        [JsonSerializable(typeof(ClosedConvertedUnresolvableGenericBase<int, string>))]
         [JsonSerializable(typeof(ClosedEmptyAttributeOptInBase))]
         [JsonSerializable(typeof(ClosedEmptyBase))]
+        [JsonSerializable(typeof(ClosedEmptyOptInConvertedBase))]
         [JsonSerializable(typeof(ClosedEmptyOptOutWithCustomDiscriminatorBase))]
         [JsonSerializable(typeof(ClosedEmptyOptOutWithIgnoreUnrecognizedDiscriminatorsBase))]
         [JsonSerializable(typeof(ClosedEmptyOptOutWithTypeClassifierBase))]
@@ -201,7 +260,10 @@ namespace System.Text.Json.SourceGeneration.Tests
         [JsonSerializable(typeof(ClosedEmptyPolymorphicBase))]
         [JsonSerializable(typeof(ClosedExplicitBase))]
         [JsonSerializable(typeof(ClosedExplicitOptOutBase))]
+        [JsonSerializable(typeof(ClosedGenericFactoryConvertedBase<int>))]
         [JsonSerializable(typeof(ClosedNumberList))]
+        [JsonSerializable(typeof(ClosedOptInConvertedBase))]
+        [JsonSerializable(typeof(ClosedOptOutConvertedBase))]
         [JsonSerializable(typeof(ClosedShape))]
         [JsonSerializable(typeof(NonClosedAttributeBase))]
         internal sealed partial class PolymorphicTestsContext_Default;
@@ -226,6 +288,8 @@ namespace System.Text.Json.SourceGeneration.Tests
     [JsonSourceGenerationOptions(GenerationMode = JsonSourceGenerationMode.Metadata, InferClosedTypePolymorphism = true)]
     [JsonSerializable(typeof(ClosedAccessBase))]
     [JsonSerializable(typeof(ClosedArrayBase<int[]>))]
+    [JsonSerializable(typeof(ClosedAsyncSequence))]
+    [JsonSerializable(typeof(ClosedAttributeConvertedBase))]
     [JsonSerializable(typeof(ClosedAttributeOptInBase))]
     [JsonSerializable(typeof(ClosedCollisionBase))]
     // Both inferred types are named Node, so give their generated metadata properties unique names.
@@ -237,6 +301,9 @@ namespace System.Text.Json.SourceGeneration.Tests
     [JsonSerializable(typeof(ClosedContainer<int>))]
     [JsonSerializable(typeof(ClosedContainer<List<int>>))]
     [JsonSerializable(typeof(ClosedContainer<string>))]
+    [JsonSerializable(typeof(ClosedConvertedCollisionBase))]
+    [JsonSerializable(typeof(ClosedConvertedInaccessibleBase))]
+    [JsonSerializable(typeof(ClosedConvertedUnresolvableGenericBase<int, string>))]
     [JsonSerializable(typeof(ClosedCustomDiscriminatorBase))]
     [JsonSerializable(typeof(ClosedDeepJaggedBase<List<int[][][]>>))]
     [JsonSerializable(typeof(ClosedDeepJaggedMismatchBase<List<int[][]>>))]
@@ -248,6 +315,7 @@ namespace System.Text.Json.SourceGeneration.Tests
     [JsonSerializable(typeof(ClosedDuplicateArityDerived<int, string>), TypeInfoPropertyName = "ClosedDuplicateArityDerivedTwoIntString")]
     [JsonSerializable(typeof(ClosedEmptyAttributeOptInBase))]
     [JsonSerializable(typeof(ClosedEmptyBase))]
+    [JsonSerializable(typeof(ClosedEmptyOptInConvertedBase))]
     [JsonSerializable(typeof(ClosedEmptyOptOutWithCustomDiscriminatorBase))]
     [JsonSerializable(typeof(ClosedEmptyOptOutWithIgnoreUnrecognizedDiscriminatorsBase))]
     [JsonSerializable(typeof(ClosedEmptyOptOutWithTypeClassifierBase))]
@@ -255,6 +323,7 @@ namespace System.Text.Json.SourceGeneration.Tests
     [JsonSerializable(typeof(ClosedEmptyPolymorphicBase))]
     [JsonSerializable(typeof(ClosedExplicitBase))]
     [JsonSerializable(typeof(ClosedExplicitOptOutBase))]
+    [JsonSerializable(typeof(ClosedGenericFactoryConvertedBase<int>))]
     [JsonSerializable(typeof(ClosedGroundMismatchBase<int, string>))]
     [JsonSerializable(typeof(ClosedKvpBase<KeyValuePair<string, int>>))]
     [JsonSerializable(typeof(ClosedMixedBase<int>))]
@@ -270,6 +339,8 @@ namespace System.Text.Json.SourceGeneration.Tests
     [JsonSerializable(typeof(ClosedNestedGenericRoot<List<int[]>>))]
     [JsonSerializable(typeof(ClosedNestedMismatchBase<ClosedNestedOuter<string>.NestedBox<int>>))]
     [JsonSerializable(typeof(ClosedOpenRoot))]
+    [JsonSerializable(typeof(ClosedOptOutConvertedBase))]
+    [JsonSerializable(typeof(ClosedOptionsConvertedBase))]
     [JsonSerializable(typeof(ClosedPair<string, int>))]
     [JsonSerializable(typeof(ClosedPartialBase<string, int>))]
     [JsonSerializable(typeof(ClosedPayload))]
@@ -293,6 +364,8 @@ namespace System.Text.Json.SourceGeneration.Tests
     [JsonSourceGenerationOptions(InferClosedTypePolymorphism = true)]
     [JsonSerializable(typeof(ClosedAccessBase))]
     [JsonSerializable(typeof(ClosedArrayBase<int[]>))]
+    [JsonSerializable(typeof(ClosedAsyncSequence))]
+    [JsonSerializable(typeof(ClosedAttributeConvertedBase))]
     [JsonSerializable(typeof(ClosedAttributeOptInBase))]
     [JsonSerializable(typeof(ClosedCollisionBase))]
     [JsonSerializable(typeof(ClosedCollisionHolderA.Node), TypeInfoPropertyName = "ClosedCollisionNodeA")]
@@ -303,6 +376,9 @@ namespace System.Text.Json.SourceGeneration.Tests
     [JsonSerializable(typeof(ClosedContainer<int>))]
     [JsonSerializable(typeof(ClosedContainer<List<int>>))]
     [JsonSerializable(typeof(ClosedContainer<string>))]
+    [JsonSerializable(typeof(ClosedConvertedCollisionBase))]
+    [JsonSerializable(typeof(ClosedConvertedInaccessibleBase))]
+    [JsonSerializable(typeof(ClosedConvertedUnresolvableGenericBase<int, string>))]
     [JsonSerializable(typeof(ClosedCustomDiscriminatorBase))]
     [JsonSerializable(typeof(ClosedDeepJaggedBase<List<int[][][]>>))]
     [JsonSerializable(typeof(ClosedDeepJaggedMismatchBase<List<int[][]>>))]
@@ -314,6 +390,7 @@ namespace System.Text.Json.SourceGeneration.Tests
     [JsonSerializable(typeof(ClosedDuplicateArityDerived<int, string>), TypeInfoPropertyName = "ClosedDuplicateArityDerivedTwoIntString")]
     [JsonSerializable(typeof(ClosedEmptyAttributeOptInBase))]
     [JsonSerializable(typeof(ClosedEmptyBase))]
+    [JsonSerializable(typeof(ClosedEmptyOptInConvertedBase))]
     [JsonSerializable(typeof(ClosedEmptyOptOutWithCustomDiscriminatorBase))]
     [JsonSerializable(typeof(ClosedEmptyOptOutWithIgnoreUnrecognizedDiscriminatorsBase))]
     [JsonSerializable(typeof(ClosedEmptyOptOutWithTypeClassifierBase))]
@@ -321,6 +398,7 @@ namespace System.Text.Json.SourceGeneration.Tests
     [JsonSerializable(typeof(ClosedEmptyPolymorphicBase))]
     [JsonSerializable(typeof(ClosedExplicitBase))]
     [JsonSerializable(typeof(ClosedExplicitOptOutBase))]
+    [JsonSerializable(typeof(ClosedGenericFactoryConvertedBase<int>))]
     [JsonSerializable(typeof(ClosedGroundMismatchBase<int, string>))]
     [JsonSerializable(typeof(ClosedKvpBase<KeyValuePair<string, int>>))]
     [JsonSerializable(typeof(ClosedMixedBase<int>))]
@@ -336,6 +414,8 @@ namespace System.Text.Json.SourceGeneration.Tests
     [JsonSerializable(typeof(ClosedNestedGenericRoot<List<int[]>>))]
     [JsonSerializable(typeof(ClosedNestedMismatchBase<ClosedNestedOuter<string>.NestedBox<int>>))]
     [JsonSerializable(typeof(ClosedOpenRoot))]
+    [JsonSerializable(typeof(ClosedOptOutConvertedBase))]
+    [JsonSerializable(typeof(ClosedOptionsConvertedBase))]
     [JsonSerializable(typeof(ClosedPair<string, int>))]
     [JsonSerializable(typeof(ClosedPartialBase<string, int>))]
     [JsonSerializable(typeof(ClosedPayload))]

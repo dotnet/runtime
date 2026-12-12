@@ -2,8 +2,10 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.Json.Serialization.Metadata;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -848,6 +850,227 @@ namespace System.Text.Json.Serialization.Tests
             Assert.Equal("base", result.BaseValue);
             Assert.Equal(42, result.DerivedValue);
         }
+
+        public static IEnumerable<object[]> CustomConverterAttributeClosedHierarchyData()
+        {
+            yield return new object[]
+            {
+                typeof(ClosedAttributeConvertedBase),
+                new ClosedAttributeConvertedLeaf { Value = "hello" },
+                "\"hello\"",
+                typeof(ClosedAttributeConvertedLeaf),
+            };
+            yield return new object[]
+            {
+                typeof(ClosedGenericFactoryConvertedBase<int>),
+                new ClosedGenericFactoryConvertedLeaf<int> { Value = 42 },
+                "\"factory:42\"",
+                typeof(ClosedGenericFactoryConvertedLeaf<int>),
+            };
+            yield return new object[]
+            {
+                typeof(ClosedConvertedInaccessibleBase),
+                new ClosedConvertedInaccessiblePublicDerived { Value = "inaccessible" },
+                "\"inaccessible\"",
+                typeof(ClosedConvertedInaccessiblePublicDerived),
+            };
+            yield return new object[]
+            {
+                typeof(ClosedConvertedCollisionBase),
+                new ClosedConvertedCollisionHolderA.Node { Value = "collision" },
+                "\"collision\"",
+                typeof(ClosedConvertedCollisionHolderA.Node),
+            };
+            yield return new object[]
+            {
+                typeof(ClosedConvertedUnresolvableGenericBase<int, string>),
+                new ClosedConvertedUnresolvableGenericFallback { Value = "unresolvable" },
+                "\"unresolvable\"",
+                typeof(ClosedConvertedUnresolvableGenericFallback),
+            };
+            yield return new object[]
+            {
+                typeof(ClosedOptOutConvertedBase),
+                new ClosedOptOutConvertedLeaf { Value = "opt-out" },
+                "\"opt-out\"",
+                typeof(ClosedOptOutConvertedLeaf),
+            };
+        }
+
+        [Theory]
+        [MemberData(nameof(CustomConverterAttributeClosedHierarchyData))]
+        public async Task ClosedTypeInference_CustomConverterAttribute_UsesCustomConverter(
+            Type baseType,
+            object value,
+            string expectedJson,
+            Type expectedDerivedType)
+        {
+            JsonSerializerOptions[] optionsToTest = [Serializer.DefaultOptions, ClosedTypeInferenceOptions];
+
+            foreach (JsonSerializerOptions options in optionsToTest)
+            {
+                Assert.Null(options.GetTypeInfo(baseType).PolymorphismOptions);
+
+                string json = await Serializer.SerializeWrapper(value, baseType, options);
+                JsonTestHelper.AssertJsonEqual(expectedJson, json);
+
+                object roundtripped = await Serializer.DeserializeWrapper(json, baseType, options);
+                Assert.IsType(expectedDerivedType, roundtripped);
+
+                string roundtrippedJson = await Serializer.SerializeWrapper(roundtripped, baseType, options);
+                JsonTestHelper.AssertJsonEqual(expectedJson, roundtrippedJson);
+            }
+        }
+
+        public static IEnumerable<object[]> OptionsCustomConverterClosedHierarchyData()
+        {
+            yield return new object[]
+            {
+                typeof(ClosedOptionsConvertedBase),
+                new ClosedOptionsConvertedLeaf { Value = "world" },
+                new ClosedOptionsConvertedBaseConverter(),
+                "\"world\"",
+                typeof(ClosedOptionsConvertedLeaf),
+            };
+            yield return new object[]
+            {
+                typeof(ClosedContainer<int>),
+                new ClosedBox<int> { BaseValue = 7, Value = 42 },
+                new ClosedContainerConverterFactory(),
+                "\"container:7\"",
+                typeof(ClosedBox<int>),
+            };
+            yield return new object[]
+            {
+                typeof(ClosedAccessBase),
+                new ClosedAccessiblePublicDerived(),
+                new ClosedAccessBaseConverter(),
+                "\"access\"",
+                typeof(ClosedAccessiblePublicDerived),
+            };
+            yield return new object[]
+            {
+                typeof(ClosedCollisionBase),
+                new ClosedCollisionHolderA.Node(),
+                new ClosedCollisionBaseConverter(),
+                "\"collision\"",
+                typeof(ClosedCollisionHolderA.Node),
+            };
+            yield return new object[]
+            {
+                typeof(ClosedGroundMismatchBase<int, string>),
+                new ClosedGroundMismatchFallback { Marker = "mismatch" },
+                new ClosedGroundMismatchBaseConverter(),
+                "\"mismatch\"",
+                typeof(ClosedGroundMismatchFallback),
+            };
+            yield return new object[]
+            {
+                typeof(ClosedExplicitOptOutBase),
+                new ClosedExplicitOptOutDerived { BaseValue = "opt-out", DerivedValue = 42 },
+                new ClosedExplicitOptOutBaseConverter(),
+                "\"opt-out\"",
+                typeof(ClosedExplicitOptOutDerived),
+            };
+        }
+
+        [Theory]
+        [MemberData(nameof(OptionsCustomConverterClosedHierarchyData))]
+        public async Task ClosedTypeInference_OptionsCustomConverter_UsesCustomConverter(
+            Type baseType,
+            object value,
+            JsonConverter converter,
+            string expectedJson,
+            Type expectedDerivedType)
+        {
+            JsonSerializerOptions options = new(ClosedTypeInferenceOptions);
+            options.Converters.Add(converter);
+
+            Assert.Null(options.GetTypeInfo(baseType).PolymorphismOptions);
+
+            string json = await Serializer.SerializeWrapper(value, baseType, options);
+            JsonTestHelper.AssertJsonEqual(expectedJson, json);
+
+            object roundtripped = await Serializer.DeserializeWrapper(json, baseType, options);
+            Assert.IsType(expectedDerivedType, roundtripped);
+
+            string roundtrippedJson = await Serializer.SerializeWrapper(roundtripped, baseType, options);
+            JsonTestHelper.AssertJsonEqual(expectedJson, roundtrippedJson);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ClosedTypeInference_JsonPolymorphicAttribute_WithCustomConverter_ThrowsNotSupportedException(bool useOptionsConverter)
+        {
+            JsonSerializerOptions options;
+            Type baseType;
+            object value;
+
+            if (useOptionsConverter)
+            {
+                options = new(Serializer.DefaultOptions);
+                options.Converters.Add(new ClosedAttributeOptInBaseConverter());
+                baseType = typeof(ClosedAttributeOptInBase);
+                value = new ClosedAttributeOptInDerived { BaseValue = "base", DerivedValue = 42 };
+            }
+            else
+            {
+                options = Serializer.DefaultOptions;
+                baseType = typeof(ClosedOptInConvertedBase);
+                value = new ClosedOptInConvertedLeaf { Value = "hello" };
+            }
+
+            await Assert.ThrowsAsync<NotSupportedException>(
+                () => Serializer.SerializeWrapper(value, baseType, options));
+            await Assert.ThrowsAsync<NotSupportedException>(
+                () => Serializer.DeserializeWrapper("\"hello\"", baseType, options));
+
+            // Clearing PolymorphismOptions in a modifier still allows the custom converter to run.
+            JsonSerializerOptions modifiedOptions = new(options)
+            {
+                TypeInfoResolver = options.TypeInfoResolver!.WithAddedModifier(static typeInfo =>
+                {
+                    if (typeInfo.Kind is JsonTypeInfoKind.None)
+                    {
+                        typeInfo.PolymorphismOptions = null;
+                    }
+                }),
+            };
+
+            string expectedJson = useOptionsConverter ? "\"base\"" : "\"hello\"";
+            string json = await Serializer.SerializeWrapper(value, baseType, modifiedOptions);
+            JsonTestHelper.AssertJsonEqual(expectedJson, json);
+        }
+
+        [Fact]
+        public void ClosedTypeInference_JsonPolymorphicAttribute_EmptyClosedWithCustomConverter_ThrowsMissingDerivedTypes()
+        {
+            JsonSerializerOptions[] optionsToTest = [Serializer.DefaultOptions, ClosedTypeInferenceOptions];
+
+            foreach (JsonSerializerOptions options in optionsToTest)
+            {
+                InvalidOperationException exception = Assert.Throws<InvalidOperationException>(
+                    () => JsonSerializer.Serialize(value: null, options.GetTypeInfo(typeof(ClosedEmptyOptInConvertedBase))));
+
+                Assert.Contains(typeof(ClosedEmptyOptInConvertedBase).ToString(), exception.Message);
+            }
+        }
+
+        [Fact]
+        public async Task ClosedTypeInference_IAsyncEnumerableClosedBase_SkipsInference()
+        {
+            JsonSerializerOptions options = ClosedTypeInferenceOptions;
+            JsonTypeInfo typeInfo = options.GetTypeInfo(typeof(ClosedAsyncSequence));
+            Assert.Null(typeInfo.PolymorphismOptions);
+
+            ClosedAsyncSequence value = new ClosedAsyncSequenceDerived([1, 2, 3]);
+            using var stream = new MemoryStream();
+            await JsonSerializer.SerializeAsync(stream, value, (JsonTypeInfo<ClosedAsyncSequence>)typeInfo);
+
+            string json = Encoding.UTF8.GetString(stream.ToArray());
+            JsonTestHelper.AssertJsonEqual("[1,2,3]", json);
+        }
     }
 
     public closed class ClosedShape
@@ -1333,4 +1556,265 @@ namespace System.Text.Json.Serialization.Tests
         public string? Name { get; set; }
         public ClosedShape? Shape { get; set; }
     }
+
+    [JsonConverter(typeof(ClosedAttributeConvertedBaseConverter))]
+    public closed class ClosedAttributeConvertedBase
+    {
+        public string? Value { get; set; }
+    }
+    public sealed class ClosedAttributeConvertedLeaf : ClosedAttributeConvertedBase;
+
+    public sealed class ClosedAttributeConvertedBaseConverter : JsonConverter<ClosedAttributeConvertedBase>
+    {
+        public override ClosedAttributeConvertedBase? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new ClosedAttributeConvertedLeaf { Value = reader.GetString() };
+
+        public override void Write(Utf8JsonWriter writer, ClosedAttributeConvertedBase value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.Value);
+    }
+
+    [JsonConverter(typeof(ClosedGenericFactoryConvertedBaseConverterFactory))]
+    public closed class ClosedGenericFactoryConvertedBase<T>
+    {
+        public T? Value { get; set; }
+    }
+    public sealed class ClosedGenericFactoryConvertedLeaf<T> : ClosedGenericFactoryConvertedBase<T>;
+
+    public sealed class ClosedGenericFactoryConvertedBaseConverterFactory : JsonConverterFactory
+    {
+        public override bool CanConvert(Type typeToConvert) =>
+            typeToConvert.IsGenericType &&
+            typeToConvert.GetGenericTypeDefinition() == typeof(ClosedGenericFactoryConvertedBase<>);
+
+        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
+            new IntConverter();
+
+        private sealed class IntConverter : JsonConverter<ClosedGenericFactoryConvertedBase<int>>
+        {
+            public override ClosedGenericFactoryConvertedBase<int>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            {
+                string raw = reader.GetString()!;
+                int parsed = int.Parse(raw.Substring("factory:".Length));
+                return new ClosedGenericFactoryConvertedLeaf<int> { Value = parsed };
+            }
+
+            public override void Write(Utf8JsonWriter writer, ClosedGenericFactoryConvertedBase<int> value, JsonSerializerOptions options) =>
+                writer.WriteStringValue($"factory:{value.Value}");
+        }
+    }
+
+    [JsonConverter(typeof(ClosedConvertedInaccessibleBaseConverter))]
+    public closed class ClosedConvertedInaccessibleBase
+    {
+        public string? Value { get; set; }
+    }
+    public sealed class ClosedConvertedInaccessiblePublicDerived : ClosedConvertedInaccessibleBase;
+    internal sealed class ClosedConvertedInaccessibleInternalDerived : ClosedConvertedInaccessibleBase;
+
+    public sealed class ClosedConvertedInaccessibleBaseConverter : JsonConverter<ClosedConvertedInaccessibleBase>
+    {
+        public override ClosedConvertedInaccessibleBase? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new ClosedConvertedInaccessiblePublicDerived { Value = reader.GetString() };
+
+        public override void Write(Utf8JsonWriter writer, ClosedConvertedInaccessibleBase value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.Value);
+    }
+
+    [JsonConverter(typeof(ClosedConvertedCollisionBaseConverter))]
+    public closed class ClosedConvertedCollisionBase
+    {
+        public string? Value { get; set; }
+    }
+    public static class ClosedConvertedCollisionHolderA
+    {
+        public sealed class Node : ClosedConvertedCollisionBase;
+    }
+    public static class ClosedConvertedCollisionHolderB
+    {
+        public sealed class Node : ClosedConvertedCollisionBase;
+    }
+
+    public sealed class ClosedConvertedCollisionBaseConverter : JsonConverter<ClosedConvertedCollisionBase>
+    {
+        public override ClosedConvertedCollisionBase? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new ClosedConvertedCollisionHolderA.Node { Value = reader.GetString() };
+
+        public override void Write(Utf8JsonWriter writer, ClosedConvertedCollisionBase value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.Value);
+    }
+
+    [JsonConverter(typeof(ClosedConvertedUnresolvableGenericBaseConverterFactory))]
+    public closed class ClosedConvertedUnresolvableGenericBase<T1, T2>
+    {
+        public string? Value { get; set; }
+    }
+    public sealed class ClosedConvertedUnresolvableGenericDerived<T> : ClosedConvertedUnresolvableGenericBase<T, int>;
+    public sealed class ClosedConvertedUnresolvableGenericFallback : ClosedConvertedUnresolvableGenericBase<int, string>;
+
+    public sealed class ClosedConvertedUnresolvableGenericBaseConverterFactory : JsonConverterFactory
+    {
+        public override bool CanConvert(Type typeToConvert) =>
+            typeToConvert == typeof(ClosedConvertedUnresolvableGenericBase<int, string>);
+
+        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
+            new Converter();
+
+        private sealed class Converter : JsonConverter<ClosedConvertedUnresolvableGenericBase<int, string>>
+        {
+            public override ClosedConvertedUnresolvableGenericBase<int, string>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+                new ClosedConvertedUnresolvableGenericFallback { Value = reader.GetString() };
+
+            public override void Write(Utf8JsonWriter writer, ClosedConvertedUnresolvableGenericBase<int, string> value, JsonSerializerOptions options) =>
+                writer.WriteStringValue(value.Value);
+        }
+    }
+
+    [JsonPolymorphic(InferClosedTypePolymorphism = false)]
+    [JsonConverter(typeof(ClosedOptOutConvertedBaseConverter))]
+    public closed class ClosedOptOutConvertedBase
+    {
+        public string? Value { get; set; }
+    }
+    public sealed class ClosedOptOutConvertedLeaf : ClosedOptOutConvertedBase;
+
+    public sealed class ClosedOptOutConvertedBaseConverter : JsonConverter<ClosedOptOutConvertedBase>
+    {
+        public override ClosedOptOutConvertedBase? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new ClosedOptOutConvertedLeaf { Value = reader.GetString() };
+
+        public override void Write(Utf8JsonWriter writer, ClosedOptOutConvertedBase value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.Value);
+    }
+
+    public closed class ClosedOptionsConvertedBase
+    {
+        public string? Value { get; set; }
+    }
+    public sealed class ClosedOptionsConvertedLeaf : ClosedOptionsConvertedBase;
+
+    public sealed class ClosedOptionsConvertedBaseConverter : JsonConverter<ClosedOptionsConvertedBase>
+    {
+        public override ClosedOptionsConvertedBase? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new ClosedOptionsConvertedLeaf { Value = reader.GetString() };
+
+        public override void Write(Utf8JsonWriter writer, ClosedOptionsConvertedBase value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.Value);
+    }
+
+    public sealed class ClosedContainerConverterFactory : JsonConverterFactory
+    {
+        public override bool CanConvert(Type typeToConvert) =>
+            typeToConvert == typeof(ClosedContainer<int>);
+
+        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
+            new Converter();
+
+        private sealed class Converter : JsonConverter<ClosedContainer<int>>
+        {
+            public override ClosedContainer<int>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+            {
+                string raw = reader.GetString()!;
+                int parsed = int.Parse(raw.Substring("container:".Length));
+                return new ClosedBox<int> { BaseValue = parsed, Value = 42 };
+            }
+
+            public override void Write(Utf8JsonWriter writer, ClosedContainer<int> value, JsonSerializerOptions options) =>
+                writer.WriteStringValue($"container:{value.BaseValue}");
+        }
+    }
+
+    public sealed class ClosedAccessBaseConverter : JsonConverter<ClosedAccessBase>
+    {
+        public override ClosedAccessBase? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            _ = reader.GetString();
+            return new ClosedAccessiblePublicDerived();
+        }
+
+        public override void Write(Utf8JsonWriter writer, ClosedAccessBase value, JsonSerializerOptions options) =>
+            writer.WriteStringValue("access");
+    }
+
+    public sealed class ClosedCollisionBaseConverter : JsonConverter<ClosedCollisionBase>
+    {
+        public override ClosedCollisionBase? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            _ = reader.GetString();
+            return new ClosedCollisionHolderA.Node();
+        }
+
+        public override void Write(Utf8JsonWriter writer, ClosedCollisionBase value, JsonSerializerOptions options) =>
+            writer.WriteStringValue("collision");
+    }
+
+    public sealed class ClosedGroundMismatchBaseConverter : JsonConverter<ClosedGroundMismatchBase<int, string>>
+    {
+        public override ClosedGroundMismatchBase<int, string>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new ClosedGroundMismatchFallback { Marker = reader.GetString() };
+
+        public override void Write(Utf8JsonWriter writer, ClosedGroundMismatchBase<int, string> value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(((ClosedGroundMismatchFallback)value).Marker);
+    }
+
+    public sealed class ClosedExplicitOptOutBaseConverter : JsonConverter<ClosedExplicitOptOutBase>
+    {
+        public override ClosedExplicitOptOutBase? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new ClosedExplicitOptOutDerived { BaseValue = reader.GetString(), DerivedValue = 42 };
+
+        public override void Write(Utf8JsonWriter writer, ClosedExplicitOptOutBase value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.BaseValue);
+    }
+
+    public sealed class ClosedAttributeOptInBaseConverter : JsonConverter<ClosedAttributeOptInBase>
+    {
+        public override ClosedAttributeOptInBase? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new ClosedAttributeOptInDerived { BaseValue = reader.GetString() };
+
+        public override void Write(Utf8JsonWriter writer, ClosedAttributeOptInBase value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.BaseValue);
+    }
+
+    [JsonPolymorphic(InferClosedTypePolymorphism = true)]
+    [JsonConverter(typeof(ClosedOptInConvertedBaseConverter))]
+    public closed class ClosedOptInConvertedBase
+    {
+        public string? Value { get; set; }
+    }
+    public sealed class ClosedOptInConvertedLeaf : ClosedOptInConvertedBase;
+
+    public sealed class ClosedOptInConvertedBaseConverter : JsonConverter<ClosedOptInConvertedBase>
+    {
+        public override ClosedOptInConvertedBase? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            new ClosedOptInConvertedLeaf { Value = reader.GetString() };
+
+        public override void Write(Utf8JsonWriter writer, ClosedOptInConvertedBase value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(value.Value);
+    }
+
+    [JsonPolymorphic(InferClosedTypePolymorphism = true)]
+    [JsonConverter(typeof(ClosedEmptyOptInConvertedBaseConverter))]
+    public closed class ClosedEmptyOptInConvertedBase;
+
+    public sealed class ClosedEmptyOptInConvertedBaseConverter : JsonConverter<ClosedEmptyOptInConvertedBase>
+    {
+        public override ClosedEmptyOptInConvertedBase? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            null;
+
+        public override void Write(Utf8JsonWriter writer, ClosedEmptyOptInConvertedBase value, JsonSerializerOptions options) =>
+            writer.WriteNullValue();
+    }
+
+    public closed class ClosedAsyncSequence(int[] items) : IAsyncEnumerable<int>
+    {
+        public async IAsyncEnumerator<int> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+        {
+            foreach (int item in items)
+            {
+                await Task.Yield();
+                yield return item;
+            }
+        }
+    }
+
+    public sealed class ClosedAsyncSequenceDerived(int[] items) : ClosedAsyncSequence(items);
 }

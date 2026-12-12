@@ -96,9 +96,16 @@ namespace System.Text.Json.Serialization.Metadata
             //
             // Consistent with other type-scoped settings such as JsonNumberHandlingAttribute, a value specified on the
             // declaration overrides the global JsonSerializerOptions setting; the global value applies when unset.
+            //
+            // Global closed-type inference only applies when the resolved converter supports metadata: inferred
+            // derived types always carry string discriminators, so types handled by custom converters (or built-in
+            // converters without metadata support such as IAsyncEnumerable<T> and union converters) should not fail
+            // under a context-wide opt-in. An explicit declaration-level opt-in still runs so conflicting metadata
+            // surfaces as NotSupportedException, matching explicit JsonDerivedTypeAttribute with discriminators.
             bool? inferClosedTypePolymorphismOverride = polymorphicAttribute?.InferClosedTypePolymorphismOrNull;
 
-            bool inferClosedTypePolymorphism = inferClosedTypePolymorphismOverride ?? typeInfo.Options.InferClosedTypePolymorphism;
+            bool inferClosedTypePolymorphism = inferClosedTypePolymorphismOverride ??
+                (typeInfo.Options.InferClosedTypePolymorphism && typeInfo.Converter.CanHaveMetadata);
 
             // A single attribute walk answers both questions. It is skipped entirely unless inference could
             // apply, so ordinary type resolution does not pay for it: an explicit opt-in always needs the
@@ -143,21 +150,6 @@ namespace System.Text.Json.Serialization.Metadata
                     options.DerivedTypes.Add(new JsonDerivedType(derivedType, GetInferredTypeDiscriminator(derivedType)));
                 }
             }
-            else if (inferClosedTypePolymorphismOverride is false &&
-                options is { DerivedTypes.Count: 0 } &&
-                polymorphicAttribute is not null &&
-                !HasNonDefaultPolymorphismSettings(polymorphicAttribute))
-            {
-                // The declaration explicitly opted out of inference without specifying any other polymorphism
-                // metadata, so JsonPolymorphicAttribute is being used to exclude the type from a global opt-in
-                // rather than to declare a hierarchy. Leave the type non-polymorphic instead of failing
-                // configuration on an empty registration list.
-                //
-                // Any other empty registration list -- including a closed type that declares no derived types
-                // -- falls through to the pre-existing 'should specify at least one derived type' failure that
-                // JsonPolymorphicAttribute has always produced when no derived types are registered.
-                options = null;
-            }
 
             if (options is not null)
             {
@@ -190,12 +182,6 @@ namespace System.Text.Json.Serialization.Metadata
                 int genericAritySeparatorIndex = name.IndexOf('`');
                 return genericAritySeparatorIndex < 0 ? name : name.Substring(0, genericAritySeparatorIndex);
             }
-
-            static bool HasNonDefaultPolymorphismSettings(JsonPolymorphicAttribute attribute) =>
-                attribute.IgnoreUnrecognizedTypeDiscriminators ||
-                attribute.TypeClassifier is not null ||
-                attribute.TypeDiscriminatorPropertyName is not null ||
-                attribute.UnknownDerivedTypeHandling != default;
         }
 
         [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
@@ -274,6 +260,37 @@ namespace System.Text.Json.Serialization.Metadata
             }
 
             return false;
+        }
+
+        internal static bool HasInferredClosedDerivedTypes(Type type)
+        {
+            return IsClosedType(type, out Type[]? declaredDerivedTypes) &&
+                declaredDerivedTypes is { Length: > 0 } &&
+                HasTerminalClosedDerivedTypes(declaredDerivedTypes);
+
+            static bool HasTerminalClosedDerivedTypes(Type[] declaredDerivedTypes)
+            {
+                foreach (Type derivedType in declaredDerivedTypes)
+                {
+                    Type derivedTypeDefinition = derivedType.IsGenericType
+                        ? derivedType.GetGenericTypeDefinition()
+                        : derivedType;
+
+                    if (IsClosedType(derivedTypeDefinition, out Type[]? nestedDerivedTypes))
+                    {
+                        if (nestedDerivedTypes is not null && HasTerminalClosedDerivedTypes(nestedDerivedTypes))
+                        {
+                            return true;
+                        }
+                    }
+                    else
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
         }
 
         private static void GetClosedDerivedTypes(Type[] declaredDerivedTypes, List<Type> derivedTypes)
