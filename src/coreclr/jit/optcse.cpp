@@ -868,6 +868,8 @@ bool Compiler::optValnumCSE_Locate(CSE_HeuristicCommon* heuristic)
     {
         /* Make the block publicly available */
         compCurBB = block;
+        // With JitOptRepeat, an earlier CSE pass may have replaced the block's only helper call with a temp.
+        block->RemoveFlags(BBF_HAS_CALL);
 
         /* Walk the statement trees in this basic block */
         for (Statement* const stmt : block->NonPhiStatements())
@@ -878,6 +880,11 @@ bool Compiler::optValnumCSE_Locate(CSE_HeuristicCommon* heuristic)
             bool stmtHasArrLenCandidate = false;
             for (GenTree* const tree : stmt->TreeList())
             {
+                if (tree->IsCall())
+                {
+                    block->SetFlags(BBF_HAS_CALL);
+                }
+
                 if (!heuristic->ConsiderTree(tree, isReturn))
                 {
                     continue;
@@ -4572,6 +4579,106 @@ void CSE_Heuristic::SortCandidates()
 }
 
 //------------------------------------------------------------------------
+// CanReplaceInput: Can the CSE result occupy the register of a local used by
+// every occurrence of the expression?
+//
+static bool CanReplaceInput(Compiler* compiler, CSEdsc* dsc)
+{
+    GenTree* first = dsc->csdTreeList.tslTree;
+    if ((dsc->csdDefCount != 1) || !first->OperIsSimple() || !varTypeUsesIntReg(first) || first->TypeIs(TYP_STRUCT) ||
+        (genTypeSize(first->TypeGet()) > TARGET_POINTER_SIZE))
+    {
+        return false;
+    }
+
+    for (GenTree* operand : first->Operands())
+    {
+        if (!operand->OperIs(GT_LCL_VAR) || !varTypeUsesIntReg(operand) || !varTypeIsSingleReg(operand) ||
+            operand->TypeIs(TYP_STRUCT) || !operand->AsLclVar()->HasSsaName())
+        {
+            continue;
+        }
+
+        GenTreeLclVar* local  = operand->AsLclVar();
+        LclVarDsc*     varDsc = compiler->lvaGetDesc(local);
+        if (!varDsc->lvTracked || varDsc->lvIsStructField || varDsc->lvImplicitlyReferenced || varDsc->lvPinned ||
+            !varDsc->IsEnregisterableLcl())
+        {
+            continue;
+        }
+
+        // Each occurrence must account for a use of this SSA definition. A saturated count cannot establish that.
+        LclSsaVarDsc* ssa = varDsc->GetPerSsaData(local->GetSsaNum());
+        if ((ssa->GetDefNode() == nullptr) || (ssa->GetNumUses() == USHRT_MAX) ||
+            (ssa->GetNumUses() != 1u + dsc->csdUseCount))
+        {
+            continue;
+        }
+
+        bool allUseLocal = true;
+        for (treeStmtLst* occurrence = &dsc->csdTreeList; occurrence != nullptr; occurrence = occurrence->tslNext)
+        {
+            GenTree* tree  = occurrence->tslTree;
+            unsigned index = GET_CSE_INDEX(tree->gtCSEnum);
+            if (index != dsc->csdIndex)
+            {
+                continue;
+            }
+
+            // Re-entering the CSE definition's block must also redefine the input.
+            if (!tree->OperIsSimple() || (IS_CSE_DEF(tree->gtCSEnum) && (occurrence->tslBlock != ssa->GetBlock())))
+            {
+                allUseLocal = false;
+                break;
+            }
+
+            bool usesLocal = false;
+            for (GenTree* child : tree->Operands())
+            {
+                if (child->OperIs(GT_LCL_VAR) && (child->AsLclVar()->GetLclNum() == local->GetLclNum()) &&
+                    (child->AsLclVar()->GetSsaNum() == local->GetSsaNum()))
+                {
+                    usesLocal = true;
+                    break;
+                }
+            }
+            if (!usesLocal)
+            {
+                allUseLocal = false;
+                break;
+            }
+        }
+        if (allUseLocal)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+//------------------------------------------------------------------------
+// StoreNeedsRegisterValue: Does this store consume a materialized integer result?
+//
+static bool StoreNeedsRegisterValue(GenTree* store, GenTree* value)
+{
+    if (!store->OperIsStore() || (store->Data()->gtEffectiveVal() != value) || !varTypeIsIntegral(value) ||
+        !varTypeIsSingleReg(value) || !store->TypeIs(value->TypeGet()))
+    {
+        return false;
+    }
+
+    if (value->OperIs(GT_CALL, GT_IND) || GenTree::OperIsArrMetaData(value->OperGet()))
+    {
+        return true;
+    }
+
+    // Arithmetic on locals or constants cannot fold into an indirect memory update.
+    return value->OperIsBinary() && !value->OperIs(GT_COMMA, GT_INTRINSIC) && !value->OperIsCompare() &&
+           value->gtGetOp1()->OperIs(GT_LCL_VAR, GT_CNS_INT) && (value->gtGetOp2IfPresent() != nullptr) &&
+           value->gtGetOp2()->OperIs(GT_LCL_VAR, GT_CNS_INT);
+}
+
+//------------------------------------------------------------------------
 // PromotionCheck: decide whether to perform this CSE
 //
 // Arguments:
@@ -4958,23 +5065,109 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         }
     }
 
-    // estimate the cost from lost codesize reduction if we do not perform the CSE
-    if (candidate->Size() > cse_use_cost)
+#ifdef TARGET_WASMARCH
+    // Tracked non-GC Wasm locals survive calls. Keep the stack estimate when EH may require a stack home.
+    if ((CodeOptKind() != Compiler::SMALL_CODE) && candidate->LiveAcrossCall() && canEnregister &&
+        !varTypeIsGC(candidate->Expr()) && m_compiler->compEnregLocals() && (m_compiler->compHndBBtabCount == 0) &&
+        (m_compiler->lvaTrackedCount < (unsigned)JitConfig.JitMaxLocalsToTrack()))
     {
-        CSEdsc* dsc = candidate->CseDsc(); // We need to retrieve the actual use count, not the
-        // weighted count
-        extra_no_cost = candidate->Size() - cse_use_cost;
-        extra_no_cost = extra_no_cost * dsc->csdUseCount * 2;
+        cse_use_cost   = 1;
+        extra_yes_cost = 0;
     }
+#endif
 
-    /* no_cse_cost  is the cost estimate when we decide not to make a CSE */
-    /* yes_cse_cost is the cost estimate when we decide to make a CSE     */
+    // Equal VNs need not have equally expensive trees. Price the expressions
+    // actually removed at uses, not the candidate's first occurrence (often a def).
+    // Earlier CSEs may also have reduced these trees' costs.
+    CSEdsc*    dsc         = candidate->CseDsc();
+    unsigned   useCount    = 0;
+    const bool canDiscount = canEnregister && !candidate->LiveAcrossCall() && (CodeOptKind() != Compiler::SMALL_CODE);
+    const bool canDiscountUse = canDiscount && (cse_use_cost > 1);
+    const bool canDiscountDef = canDiscount && (cse_def_cost > 1);
+    const bool replacesInput  = canDiscountUse && candidate->IsConservative() && CanReplaceInput(m_compiler, dsc);
+    weight_t   useDiscount    = 0;
+    weight_t   defDiscount    = 0;
 
-    no_cse_cost  = candidate->UseCount() * candidate->Cost();
+    for (treeStmtLst* occurrence = &dsc->csdTreeList; occurrence != nullptr; occurrence = occurrence->tslNext)
+    {
+        GenTree* tree  = occurrence->tslTree;
+        unsigned index = GET_CSE_INDEX(tree->gtCSEnum);
+        if (index != candidate->CseIndex())
+        {
+            continue;
+        }
+        if (IS_CSE_DEF(tree->gtCSEnum))
+        {
+#ifdef TARGET_ARM64
+            if (canDiscount && candidate->IsAggressive() && (dsc->csdDefCount == 1) && tree->OperIs(GT_IND) &&
+                varTypeIsIntegral(tree))
+            {
+                // The load already produces a register value. Credit the capture only as often as it can be reused.
+                defDiscount += min(candidate->DefCount(), candidate->UseCount());
+            }
+            if ((CodeOptKind() != Compiler::SMALL_CODE) && candidate->IsSharedConst() && (cse_def_cost > 1) &&
+                tree->IsIntegralConst() && (tree->GetCostEx() > 1) && ((tree->gtFlags & GTF_MAKE_CSE) == 0))
+            {
+                // The constant already needs a register for its instruction sequence.
+                defDiscount += occurrence->tslBlock->getBBWeight(m_compiler);
+            }
+#endif
+            if (canDiscountDef && StoreNeedsRegisterValue(occurrence->tslStmt->GetRootNode(), tree))
+            {
+                // The store already needs the result. Retain the remaining cost of keeping the temp live.
+                defDiscount += occurrence->tslBlock->getBBWeight(m_compiler);
+            }
+            continue;
+        }
+        useCount++;
+        if (CodeOptKind() == Compiler::SMALL_CODE)
+        {
+            no_cse_cost += tree->GetCostSz();
+        }
+        else
+        {
+            weight_t weight = occurrence->tslBlock->getBBWeight(m_compiler);
+            no_cse_cost += weight * tree->GetCostEx();
+
+            if (canDiscountUse && varTypeIsSingleReg(tree) && !tree->TypeIs(TYP_STRUCT))
+            {
+                // At the sole use, a copy into a local can share the destination's register.
+                GenTree* root = occurrence->tslStmt->GetRootNode();
+                if (replacesInput ||
+                    ((dsc->csdUseCount == 1) && root->OperIs(GT_STORE_LCL_VAR) && (root->AsLclVar()->Data() == tree) &&
+                     m_compiler->lvaGetDesc(root->AsLclVar())->IsEnregisterableLcl()))
+                {
+                    useDiscount += weight * (cse_use_cost - 1);
+                }
+            }
+        }
+        if (tree->GetCostSz() > cse_use_cost)
+        {
+            extra_no_cost += (tree->GetCostSz() - cse_use_cost) * 2;
+        }
+    }
+    assert(useCount == dsc->csdUseCount);
+
     yes_cse_cost = (candidate->DefCount() * cse_def_cost) + (candidate->UseCount() * cse_use_cost);
 
     no_cse_cost += extra_no_cost;
     yes_cse_cost += extra_yes_cost;
+
+    yes_cse_cost -= useDiscount;
+#ifdef TARGET_ARM64
+    if (candidate->IsSharedConst())
+    {
+        // Reserve the first weighted use per definition for the cost of keeping the base live.
+        weight_t repeatUses = max(0.0, candidate->UseCount() - candidate->DefCount());
+        defDiscount         = min(defDiscount, repeatUses);
+    }
+#endif
+    yes_cse_cost -= defDiscount;
+
+    // Accept ties even when floating-point profile weights leave a rounding-sized difference.
+    const bool profitable = (yes_cse_cost <= no_cse_cost) ||
+                            (std::isfinite(yes_cse_cost) &&
+                             ((yes_cse_cost - no_cse_cost) <= std::numeric_limits<weight_t>::epsilon() * yes_cse_cost));
 
 #ifdef DEBUG
     if (m_compiler->verbose)
@@ -4985,15 +5178,22 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         printf("def_cost=%d, use_cost=%d, extra_no_cost=%d, extra_yes_cost=%d\n", cse_def_cost, cse_use_cost,
                extra_no_cost, extra_yes_cost);
 
-        printf("CSE cost savings check (%f >= %f) %s\n", no_cse_cost, yes_cse_cost,
-               (no_cse_cost >= yes_cse_cost) ? "passes" : "fails");
+        if (defDiscount != 0)
+        {
+            printf("Register reuse discounts weighted CSE definition cost by %f\n", defDiscount);
+        }
+        if (useDiscount != 0)
+        {
+            printf("Register reuse discounts weighted CSE use cost by %f\n", useDiscount);
+        }
+        printf("CSE cost savings check (%f >= %f) %s\n", no_cse_cost, yes_cse_cost, profitable ? "passes" : "fails");
     }
 #endif // DEBUG
 
     // Should we make this candidate into a CSE?
     // Is the yes cost less than the no cost
     //
-    if (yes_cse_cost <= no_cse_cost)
+    if (profitable)
     {
         result = true; // Yes make this a CSE
     }
