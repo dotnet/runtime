@@ -596,11 +596,11 @@ list(APPEND VM_SOURCES_WKS
 if(CLR_CMAKE_TARGET_WIN32)
 
     set(VM_SOURCES_DAC_AND_WKS_WIN32
-        amsi.cpp
+        windowsloadchecks.cpp
     )
 
     set(VM_HEADERS_DAC_AND_WKS_WIN32
-        amsi.h
+        windowsloadchecks.h
     )
 
     list(APPEND VM_SOURCES_WKS

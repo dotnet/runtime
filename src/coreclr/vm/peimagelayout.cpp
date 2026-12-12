@@ -8,10 +8,6 @@
 #include "peimagelayout.h"
 #include "peimagelayout.inl"
 
-#if defined(TARGET_WINDOWS)
-#include "amsi.h"
-#endif
-
 #if defined(CORECLR_EMBEDDED)
 extern "C"
 {
@@ -91,7 +87,7 @@ PEImageLayout* PEImageLayout::CreateFromHMODULE(HMODULE hModule, PEImage* pOwner
 }
 #endif
 
-PEImageLayout* PEImageLayout::LoadConverted(PEImage* pOwner, bool disableMapping)
+static PEImageLayout* LoadConverted(PEImage* pOwner, bool disableMapping)
 {
     STANDARD_VM_CONTRACT;
 
@@ -142,7 +138,7 @@ PEImageLayout* PEImageLayout::Load(PEImage* pOwner, HRESULT* loadFailure)
 #endif // TARGET_WINDOWS
 
     bool disableMapping = CLRConfig::GetConfigValue(CLRConfig::INTERNAL_PELoader_DisableMapping);
-    return PEImageLayout::LoadConverted(pOwner, disableMapping);
+    return LoadConverted(pOwner, disableMapping);
 }
 
 PEImageLayout* PEImageLayout::LoadFlat(PEImage* pOwner)
@@ -722,6 +718,8 @@ FlatImageLayout::FlatImageLayout(PEImage* pOwner)
         PRECONDITION(CheckPointer(pOwner));
     }
     CONTRACTL_END;
+
+    _ASSERTE(pOwner->IsFile() || pOwner->IsExternalData());
     m_pOwner = pOwner;
 
 #ifdef LOGGING
@@ -867,6 +865,8 @@ FlatImageLayout::FlatImageLayout(PEImage* pOwner, const BYTE* array, COUNT_T siz
         MODE_ANY;
     }
     CONTRACTL_END;
+
+    _ASSERTE(pOwner != nullptr && !pOwner->IsFile() && !pOwner->IsExternalData());
     m_pOwner = pOwner;
 
     if (size == 0)
@@ -875,14 +875,6 @@ FlatImageLayout::FlatImageLayout(PEImage* pOwner, const BYTE* array, COUNT_T siz
     }
     else
     {
-#ifdef TARGET_WINDOWS
-        if (Amsi::IsBlockedByAmsiScan((void*)array, size))
-        {
-            SString virusHrString;
-            GetHRMsg(HRESULT_FROM_WIN32(ERROR_VIRUS_INFECTED), virusHrString);
-            ThrowHR(COR_E_BADIMAGEFORMAT, virusHrString);
-        }
-#endif // TARGET_WINDOWS
 #ifdef TARGET_WASMARCH
         m_wasmData = new BYTE[size];
         memcpy(m_wasmData, array, size);

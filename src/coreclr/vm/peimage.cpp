@@ -16,6 +16,10 @@
 #include "eventtrace.h"
 #include "peimagelayout.inl"
 
+#if defined(TARGET_WINDOWS)
+#include "windowsloadchecks.h"
+#endif
+
 #ifndef DACCESS_COMPILE
 
 CrstStatic  PEImage::s_hashLock;
@@ -720,6 +724,11 @@ PTR_PEImage PEImage::CreateFromByteArray(const BYTE* array, COUNT_T size)
         STANDARD_VM_CHECK;
     }
     CONTRACTL_END;
+
+#if defined(TARGET_WINDOWS)
+    // Byte-array loads bypass file-based checks, so enforce policy before creating the image.
+    WindowsLoadChecks::EnsureLoadAllowed(array, size);
+#endif // defined(TARGET_WINDOWS)
 
     PEImageHolder pImage(new PEImage(NULL /*path*/));
     PTR_PEImageLayout pLayout = PEImageLayout::CreateFromByteArray(pImage, array, size);

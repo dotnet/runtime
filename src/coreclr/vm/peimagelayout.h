@@ -66,9 +66,9 @@ public:
 #endif
     static PEImageLayout* Load(PEImage* pOwner, HRESULT* loadFailure);
     static PEImageLayout* LoadFlat(PEImage* pOwner);
-    static PEImageLayout* LoadConverted(PEImage* pOwner, bool disableMapping);
     static PEImageLayout* LoadNative(LPCWSTR fullPath);
-#endif
+#endif // !DACCESS_COMPILE
+
     PEImageLayout();
     virtual ~PEImageLayout();
 
