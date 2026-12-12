@@ -15048,8 +15048,8 @@ void emitter::emitInsLoadStoreOp(instruction ins, emitAttr attr, regNumber dataR
     {
         assert(addr->OperIs(GT_LCL_ADDR, GT_LEA) || (addr->IsIconHandle(GTF_ICON_TLS_HDL)));
 
-        int   offset = 0;
-        DWORD lsl    = 0;
+        int      offset = 0;
+        uint32_t lsl    = 0;
 
         if (addr->OperIs(GT_LEA))
         {
@@ -15057,7 +15057,7 @@ void emitter::emitInsLoadStoreOp(instruction ins, emitAttr attr, regNumber dataR
             if (addr->AsAddrMode()->gtScale > 0)
             {
                 assert(isPow2(addr->AsAddrMode()->gtScale));
-                BitScanForward(&lsl, addr->AsAddrMode()->gtScale);
+                minipal_bit_scan_forward(&lsl, addr->AsAddrMode()->gtScale);
             }
         }
 

@@ -1,10 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#if defined(HOST_ARM64)
-#include <arm64intr.h>
-#endif
-
 // Implementation of NativeAOT PAL inline functions
 
 EXTERN_C long __cdecl _InterlockedIncrement(long volatile *);
@@ -140,45 +136,5 @@ FORCEINLINE void PalSetLastError(int error)
 {
     SetLastError((unsigned long)error);
 }
-
-#if defined(HOST_X86)
-
-EXTERN_C void _mm_pause();
-#pragma intrinsic(_mm_pause)
-#define PalYieldProcessor() _mm_pause()
-
-FORCEINLINE void PalMemoryBarrier()
-{
-    long Barrier;
-    _InterlockedOr(&Barrier, 0);
-}
-
-#elif defined(HOST_AMD64)
-
-EXTERN_C void _mm_pause();
-#pragma intrinsic(_mm_pause)
-#define PalYieldProcessor() _mm_pause()
-
-EXTERN_C void __faststorefence();
-#pragma intrinsic(__faststorefence)
-#define PalMemoryBarrier() __faststorefence()
-
-#elif defined(HOST_ARM64)
-
-EXTERN_C void __yield(void);
-#pragma intrinsic(__yield)
-EXTERN_C void __dmb(unsigned int _Type);
-#pragma intrinsic(__dmb)
-FORCEINLINE void PalYieldProcessor()
-{
-    __dmb(_ARM64_BARRIER_ISHST);
-    __yield();
-}
-
-#define PalMemoryBarrier() __dmb(_ARM64_BARRIER_ISH)
-
-#else
-#error Unsupported architecture
-#endif
 
 #define PalDebugBreak() __debugbreak()

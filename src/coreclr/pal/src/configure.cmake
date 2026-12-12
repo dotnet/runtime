@@ -41,7 +41,6 @@ check_include_files(sys/lwp.h HAVE_SYS_LWP_H)
 check_include_files(lwp.h HAVE_LWP_H)
 check_include_files(runetype.h HAVE_RUNETYPE_H)
 check_include_files(semaphore.h HAVE_SEMAPHORE_H)
-check_include_files(sys/prctl.h HAVE_PRCTL_H)
 check_include_files("sys/auxv.h;asm/hwcap.h" HAVE_AUXV_HWCAP_H)
 check_include_files("sys/ptrace.h" HAVE_SYS_PTRACE_H)
 check_include_files("sys/ucontext.h" HAVE_SYS_UCONTEXT_H)
@@ -75,7 +74,6 @@ int main(int argc, char **argv) {
 
 set(CMAKE_REQUIRED_LIBRARIES)
 
-check_include_files(gnu/lib-names.h HAVE_GNU_LIBNAMES_H)
 
 if(CLR_CMAKE_TARGET_HAIKU)
   # kqueue is broken on Haiku and does not provide the required information in the data field.
@@ -94,8 +92,6 @@ elseif (HAVE_PTHREAD_IN_LIBC)
 endif()
 
 if (PTHREAD_LIBRARY)
-  check_library_exists(${PTHREAD_LIBRARY} pthread_attr_get_np "" HAVE_PTHREAD_ATTR_GET_NP)
-  check_library_exists(${PTHREAD_LIBRARY} pthread_getattr_np "" HAVE_PTHREAD_GETATTR_NP)
 endif()
 
 check_function_exists(fsync HAVE_FSYNC)
@@ -279,15 +275,6 @@ int main(int argc, char **argv)
 if(HAVE_PUBLIC_XSTATE_STRUCT)
     check_struct_has_member ("struct _fpx_sw_bytes" xstate_bv "signal.h" HAVE__FPX_SW_BYTES_WITH_XSTATE_BV)
 endif()
-
-check_cxx_source_compiles("
-#include <sys/prctl.h>
-
-int main(int argc, char **argv)
-{
-    int flag = (int)PR_SET_PTRACER;
-    return 0;
-}" HAVE_PR_SET_PTRACER)
 
 if(CLR_CMAKE_TARGET_APPLE)
   set(PAL_PTRACE "ptrace((cmd), (pid), (caddr_t)(addr), (data))")

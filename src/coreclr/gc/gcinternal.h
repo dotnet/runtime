@@ -393,7 +393,7 @@ respin:
                     {
                         break;
                     }
-                    YieldProcessor();           // indicate to the processor that we are spinning
+                    minipal_yield_processor();           // indicate to the processor that we are spinning
                 }
 
                 // we've spun, and if color still hasn't changed, fall into hard wait
@@ -476,7 +476,7 @@ respin:
                 {
                     break;
                 }
-                YieldProcessor();           // indicate to the processor that we are spinning
+                minipal_yield_processor();           // indicate to the processor that we are spinning
             }
 
             // we've spun, and if color still hasn't changed, fall into hard wait
@@ -642,7 +642,7 @@ void c_write (uint32_t& place, uint32_t value)
         { \
             break;\
         } \
-        YieldProcessor(); \
+        minipal_yield_processor(); \
     } \
     if (!(expr)) \
     { \
@@ -660,7 +660,7 @@ void c_write (uint32_t& place, uint32_t value)
             { \
                 break; \
             } \
-                YieldProcessor (); \
+                minipal_yield_processor (); \
         } \
         if (!(expr)) \
         { \
@@ -2473,7 +2473,7 @@ void WaitLonger (int i
 #endif //SYNCHRONIZATION_STATS
         if  (g_num_processors > 1)
         {
-            YieldProcessor();
+            minipal_yield_processor();
             if  (i & 0x01f)
                 GCToOSInterface::YieldThread (0);
             else
@@ -2520,7 +2520,7 @@ retry:
                     {
                         if  (spin_lock->lock == lock_free || gc_heap::gc_started)
                             break;
-                        YieldProcessor();
+                        minipal_yield_processor();
                     }
                     if  (spin_lock->lock != lock_free && !gc_heap::gc_started)
                     {
@@ -2599,12 +2599,12 @@ size_t round_up_power2 (size_t size)
     // Get the 0-based index of the most-significant bit in size-1.
     // If the call failed (because size-1 is zero), size must be 1,
     // so return 1 (because 1 rounds up to itself).
-    DWORD highest_set_bit_index;
+    uint32_t highest_set_bit_index;
     if (0 ==
 #ifdef HOST_64BIT
-        BitScanReverse64(
+        minipal_bit_scan_reverse64(
 #else
-        BitScanReverse(
+        minipal_bit_scan_reverse(
 #endif
             &highest_set_bit_index, size - 1)) { return 1; }
 
@@ -2618,12 +2618,12 @@ size_t round_up_power2 (size_t size)
 inline
 size_t round_down_power2 (size_t size)
 {
-    DWORD highest_set_bit_index;
+    uint32_t highest_set_bit_index;
     if (0 ==
 #ifdef HOST_64BIT
-        BitScanReverse64(
+        minipal_bit_scan_reverse64(
 #else
-        BitScanReverse(
+        minipal_bit_scan_reverse(
 #endif
             &highest_set_bit_index, size)) { return 0; }
 
@@ -3000,12 +3000,12 @@ int index_of_highest_set_bit (size_t value)
 {
     // Get the 0-based index of the most-significant bit in the value.
     // If the call failed (because value is zero), return -1.
-    DWORD highest_set_bit_index;
+    uint32_t highest_set_bit_index;
     return (0 ==
 #ifdef HOST_64BIT
-        BitScanReverse64(
+        minipal_bit_scan_reverse64(
 #else
-        BitScanReverse(
+        minipal_bit_scan_reverse(
 #endif
             &highest_set_bit_index, value)) ? -1 : static_cast<int>(highest_set_bit_index);
 }
@@ -3676,7 +3676,7 @@ retry:
                     {
                         if  (VolatileLoad(lock) == lock_free || IsGCInProgress())
                             break;
-                        YieldProcessor();           // indicate to the processor that we are spinning
+                        minipal_yield_processor();           // indicate to the processor that we are spinning
                     }
                     if  (VolatileLoad(lock) != lock_free && !IsGCInProgress())
                     {
@@ -4496,7 +4496,7 @@ void gc_heap::set_region_gen_num (heap_segment* region, int gen_num)
 
                 while (write_barrier_spin_lock.lock >= 0)
                 {
-                    YieldProcessor();           // indicate to the processor that we are spinning
+                    minipal_yield_processor();           // indicate to the processor that we are spinning
                 }
             }
 #ifdef _DEBUG

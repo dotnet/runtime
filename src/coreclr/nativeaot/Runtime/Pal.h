@@ -296,6 +296,7 @@ typedef void (*ThreadExitCallback)();
 
 extern ThreadExitCallback g_threadExitCallback;
 
+#include <minipal/intrinsics.h>
 #include "PalInline.h"
 
 #endif // !PAL_INCLUDED

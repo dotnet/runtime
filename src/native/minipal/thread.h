@@ -6,6 +6,7 @@
 
 #ifndef HOST_WINDOWS
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <pthread.h>
 #include <minipal/utils.h>
@@ -53,6 +54,15 @@ inline size_t minipal_get_current_thread_id(void)
  * @return 0 on success, or an error code if the operation fails.
  */
 int minipal_set_thread_name(pthread_t thread, const char* name);
+
+/**
+ * Get the full range of memory reserved for the current thread's stack.
+ *
+ * @param low Receives the lowest address of the stack, which is its limit.
+ * @param high Receives the highest address of the stack, which is its base.
+ * @return true on success, false if the bounds can't be determined.
+ */
+bool minipal_get_current_thread_stack_bounds(void** low, void** high);
 
 #ifdef __cplusplus
 }

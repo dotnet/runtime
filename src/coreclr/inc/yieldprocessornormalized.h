@@ -3,11 +3,16 @@
 
 #pragma once
 
-#ifdef FEATURE_NATIVEAOT
-FORCEINLINE void System_YieldProcessor() { PalYieldProcessor(); }
-#else
-FORCEINLINE void System_YieldProcessor() { YieldProcessor(); }
+#include <minipal/intrinsics.h>
+
+FORCEINLINE void System_YieldProcessor()
+{
+#if defined(HOST_ARM64) && defined(HOST_WINDOWS)
+    // Matches the Windows SDK's YieldProcessor, which issues a store barrier before the yield hint.
+    __dmb(_ARM64_BARRIER_ISHST);
 #endif
+    minipal_yield_processor();
+}
 
 #define DISABLE_COPY(T) \
     T(const T &) = delete; \

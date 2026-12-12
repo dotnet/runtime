@@ -210,6 +210,7 @@ else()
     ${RUNTIME_DIR}/unix/CLREventBase.cpp
     unix/PalUnix.cpp
     unix/PalCreateDump.cpp
+    ${RUNTIME_DIR}/unix/CreateDumpLauncher.cpp
     ${GC_DIR}/unix/events.cpp
   )
 

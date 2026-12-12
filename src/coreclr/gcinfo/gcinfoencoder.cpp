@@ -28,6 +28,7 @@ extern "C" void assertAbort(const char* why, const char* file, unsigned line);
 
 
 #include <stdint.h>
+#include <minipal/intrinsics.h>
 
 #include "gcinfohelpers.h"
 #include "gcinfoencoder.h"
@@ -44,7 +45,6 @@ using namespace GcInfoEncoderExt;
 
 #ifndef STANDALONE_BUILD
 #include "simplerhash.h"
-#include "bitposition.h"
 #endif
 #include "../jit/jitstd/algorithm.h"
 
@@ -204,7 +204,7 @@ public:
         const int* src = (const int*)m_pData;
         int result = *src++;
         while (src < (const int*)m_pEndData)
-            result = _rotr(result, 5) ^ *src++;
+            result = minipal_rotate_right32(result, 5) ^ *src++;
         return result;
     }
 
@@ -288,7 +288,8 @@ public:
     unsigned operator*()
     {
         assert(!end() && (m_curBit != 0));
-        unsigned bitPosition = BitPosition(m_curBit);
+        uint32_t bitPosition;
+        minipal_bit_scan_forward(&bitPosition, m_curBit);
         return bitPosition + m_curBase;
     }
     bool end()

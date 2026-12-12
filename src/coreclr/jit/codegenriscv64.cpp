@@ -4901,8 +4901,8 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
     //
     if (isPow2(node->GetElemSize()))
     {
-        DWORD scale;
-        BitScanForward(&scale, node->GetElemSize());
+        uint32_t scale;
+        minipal_bit_scan_forward(&scale, node->GetElemSize());
 
         // dest = base + (index << scale)
         if (node->GetElemSize() <= 64)

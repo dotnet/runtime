@@ -27,6 +27,7 @@ uint32_t minipal_get_current_process_id(void)
 #define _DARWIN_C_SOURCE
 #endif
 
+#include "minipalconfig.h"
 #include "thread.h"
 
 #include <stdint.h>
@@ -46,6 +47,14 @@ uint32_t minipal_get_current_process_id(void)
 #include <lwp.h>
 #elif defined(__HAIKU__)
 #include <kernel/OS.h>
+#endif
+
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/stack.h>
+#elif defined(__wasi__)
+// Linker-defined bounds of the stack.
+extern char __stack_low;
+extern char __stack_high;
 #endif
 
 #ifdef PTHREAD_MAX_NAMELEN_NP
@@ -109,6 +118,77 @@ size_t minipal_get_current_thread_id_no_cache(void)
 }
 
 extern size_t minipal_get_current_thread_id(void);
+
+bool minipal_get_current_thread_stack_bounds(void** low, void** high)
+{
+#if defined(__APPLE__)
+    pthread_t thread = pthread_self();
+    *high = pthread_get_stackaddr_np(thread);
+    *low = (uint8_t*)*high - pthread_get_stacksize_np(thread);
+    return true;
+#elif defined(__OpenBSD__)
+    // ss_sp is the highest address of the stack.
+    stack_t stack;
+    if (pthread_stackseg_np(pthread_self(), &stack) != 0)
+    {
+        return false;
+    }
+
+    *high = stack.ss_sp;
+    *low = (uint8_t*)stack.ss_sp - stack.ss_size;
+    return true;
+#elif defined(__EMSCRIPTEN__)
+    uintptr_t end = emscripten_stack_get_end();
+    *high = (void*)emscripten_stack_get_base();
+    if (end == 0)
+    {
+        // The runtime doesn't accept a zero stack limit, so move it up and tell emscripten.
+        end = sizeof(size_t);
+        emscripten_stack_set_limits(*high, (void*)end);
+    }
+
+    *low = (void*)end;
+    return true;
+#elif defined(__wasi__)
+    *high = &__stack_high;
+    // The stack can start at address zero, which the runtime doesn't accept as a limit.
+    // Read the address through a volatile so the compiler can't assume it's non-null.
+    char* volatile stackLow = &__stack_low;
+    *low = (stackLow != NULL) ? (void*)stackLow : (void*)sizeof(size_t);
+    return true;
+#else
+    pthread_attr_t attr;
+    size_t size;
+    void* addr;
+
+    if (pthread_attr_init(&attr) != 0)
+    {
+        return false;
+    }
+
+#if HAVE_PTHREAD_ATTR_GET_NP
+    int status = pthread_attr_get_np(pthread_self(), &attr);
+#elif HAVE_PTHREAD_GETATTR_NP
+    int status = pthread_getattr_np(pthread_self(), &attr);
+#else
+#error "Don't know how to get thread attributes on this platform"
+#endif
+    if (status == 0)
+    {
+        status = pthread_attr_getstack(&attr, &addr, &size);
+    }
+
+    pthread_attr_destroy(&attr);
+    if (status != 0)
+    {
+        return false;
+    }
+
+    *low = addr;
+    *high = (uint8_t*)addr + size;
+    return true;
+#endif
+}
 
 int minipal_set_thread_name(pthread_t thread, const char* name)
 {

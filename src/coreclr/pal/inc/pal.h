@@ -1752,16 +1752,6 @@ SetThreadDescription(
 
 #define TLS_OUT_OF_INDEXES ((DWORD)0xFFFFFFFF)
 
-PALIMPORT
-PVOID
-PALAPI
-PAL_GetStackBase();
-
-PALIMPORT
-PVOID
-PALAPI
-PAL_GetStackLimit();
-
 PALIMPORT BOOL PALAPI PAL_VirtualUnwind(CONTEXT *context);
 
 #define PAGE_NOACCESS                   0x01
@@ -1797,12 +1787,6 @@ LoadLibraryExW(
         IN LPCWSTR lpLibFileName,
         IN /*Reserved*/ HANDLE hFile = NULL,
         IN DWORD dwFlags = 0);
-
-PALIMPORT
-NATIVE_LIBRARY_HANDLE
-PALAPI
-PAL_LoadLibraryDirect(
-        IN LPCWSTR lpLibFileName);
 
 PALIMPORT
 HMODULE
@@ -1935,98 +1919,6 @@ RaiseFailFastException(
 
 typedef EXCEPTION_DISPOSITION (PALAPI_NOEXPORT *PVECTORED_EXCEPTION_HANDLER)(
                            struct _EXCEPTION_POINTERS *ExceptionPointers);
-
-// Define BitScanForward64 and BitScanForward
-// Per MSDN, BitScanForward64 will search the mask data from LSB to MSB for a set bit.
-// If one is found, its bit position is stored in the out PDWORD argument and 1 is returned;
-// otherwise, an undefined value is stored in the out PDWORD argument and 0 is returned.
-//
-// On GCC, the equivalent function is __builtin_ffsll. It returns 1+index of the least
-// significant set bit, or 0 if if mask is zero.
-//
-// The same is true for BitScanForward, except that the GCC function is __builtin_ffs.
-EXTERN_C
-PALIMPORT
-inline
-unsigned char
-PALAPI
-BitScanForward(
-    IN OUT PDWORD Index,
-    IN UINT qwMask)
-{
-    int iIndex = __builtin_ffs(qwMask);
-    // Set the Index after deducting unity
-    *Index = (DWORD)(iIndex - 1);
-    // Both GCC and Clang generate better, smaller code if we check whether the
-    // mask was/is zero rather than the equivalent check that iIndex is zero.
-    return qwMask != 0 ? TRUE : FALSE;
-}
-
-EXTERN_C
-PALIMPORT
-inline
-unsigned char
-PALAPI
-BitScanForward64(
-    IN OUT PDWORD Index,
-    IN UINT64 qwMask)
-{
-    int iIndex = __builtin_ffsll(qwMask);
-    // Set the Index after deducting unity
-    *Index = (DWORD)(iIndex - 1);
-    // Both GCC and Clang generate better, smaller code if we check whether the
-    // mask was/is zero rather than the equivalent check that iIndex is zero.
-    return qwMask != 0 ? TRUE : FALSE;
-}
-
-// Define BitScanReverse64 and BitScanReverse
-// Per MSDN, BitScanReverse64 will search the mask data from MSB to LSB for a set bit.
-// If one is found, its bit position is stored in the out PDWORD argument and 1 is returned.
-// Otherwise, an undefined value is stored in the out PDWORD argument and 0 is returned.
-//
-// GCC/clang don't have a directly equivalent intrinsic; they do provide the __builtin_clzll
-// intrinsic, which returns the number of leading 0-bits in x starting at the most significant
-// bit position (the result is undefined when x = 0).
-//
-// The same is true for BitScanReverse, except that the GCC function is __builtin_clz.
-
-EXTERN_C
-PALIMPORT
-inline
-unsigned char
-PALAPI
-BitScanReverse(
-    IN OUT PDWORD Index,
-    IN UINT qwMask)
-{
-    // The result of __builtin_clz is undefined when qwMask is zero,
-    // but it's still OK to call the intrinsic in that case (just don't use the output).
-    // Unconditionally calling the intrinsic in this way allows the compiler to
-    // emit branchless code for this function when possible (depending on how the
-    // intrinsic is implemented for the target platform).
-    int lzcount = __builtin_clz(qwMask);
-    *Index = (DWORD)(31 - lzcount);
-    return qwMask != 0;
-}
-
-EXTERN_C
-PALIMPORT
-inline
-unsigned char
-PALAPI
-BitScanReverse64(
-    IN OUT PDWORD Index,
-    IN UINT64 qwMask)
-{
-    // The result of __builtin_clzll is undefined when qwMask is zero,
-    // but it's still OK to call the intrinsic in that case (just don't use the output).
-    // Unconditionally calling the intrinsic in this way allows the compiler to
-    // emit branchless code for this function when possible (depending on how the
-    // intrinsic is implemented for the target platform).
-    int lzcount = __builtin_clzll(qwMask);
-    *Index = (DWORD)(63 - lzcount);
-    return qwMask != 0;
-}
 
 FORCEINLINE void PAL_InterlockedOperationBarrier()
 {
@@ -2357,46 +2249,6 @@ FORCEINLINE uint8_t _InterlockedCompareExchange128(int64_t volatile *pDst, int64
 }
 #endif
 
-/*++
-Function:
-MemoryBarrier
-
-The MemoryBarrier function creates a full memory barrier.
-
---*/
-EXTERN_C
-PALIMPORT
-inline
-VOID
-PALAPI
-MemoryBarrier()
-{
-    __sync_synchronize();
-}
-
-EXTERN_C
-PALIMPORT
-inline
-VOID
-PALAPI
-YieldProcessor()
-{
-#if defined(HOST_AMD64)
-    __asm__ __volatile__(
-        "rep\n"
-        "nop");
-#elif defined(HOST_ARM) || defined(HOST_ARM64)
-    __asm__ __volatile__( "yield");
-#elif defined(HOST_LOONGARCH64)
-    __asm__ volatile( "dbar 0;  \n");
-#elif defined(HOST_RISCV64)
-    // TODO-RISCV64-CQ: When Zihintpause is supported, replace with `pause` instruction.
-    __asm__ __volatile__(".word 0x0100000f");
-#else
-    return;
-#endif
-}
-
 #define FORMAT_MESSAGE_FROM_STRING     0x00000400
 #define FORMAT_MESSAGE_FROM_SYSTEM     0x00001000
 #define FORMAT_MESSAGE_MAX_WIDTH_MASK  0x000000FF
@@ -2507,48 +2359,6 @@ inline char* _strdup(const char* a)
 // Define the MSVC implementation of the alloca concept.
 // As this allocates on the current stack frame, use a macro instead of an inline function.
 #define _alloca(x) alloca(x)
-
-#if !__has_builtin(_rotl) && !defined(_rotl)
-/*++
-Function:
-_rotl
-
-See MSDN doc.
---*/
-EXTERN_C
-PALIMPORT
-inline
-unsigned int __cdecl _rotl(unsigned int value, int shift)
-{
-    unsigned int retval = 0;
-
-    shift &= 0x1f;
-    retval = (value << shift) | (value >> (sizeof(int) * CHAR_BIT - shift));
-    return retval;
-}
-#endif // !__has_builtin(_rotl)
-
-#if !__has_builtin(_rotr) && !defined(_rotr)
-
-/*++
-Function:
-_rotr
-
-See MSDN doc.
---*/
-EXTERN_C
-PALIMPORT
-inline
-unsigned int __cdecl _rotr(unsigned int value, int shift)
-{
-    unsigned int retval;
-
-    shift &= 0x1f;
-    retval = (value >> shift) | (value << (sizeof(int) * CHAR_BIT - shift));
-    return retval;
-}
-
-#endif // !__has_builtin(_rotr)
 
 #ifndef ERANGE
 #define ERANGE          34

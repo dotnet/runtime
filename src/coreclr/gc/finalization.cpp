@@ -137,7 +137,7 @@ retry:
                     if (lock < 0)
                         break;
                     // give the HT neighbor a chance to run
-                    YieldProcessor ();
+                    minipal_yield_processor ();
                 }
             }
             if (lock < 0)

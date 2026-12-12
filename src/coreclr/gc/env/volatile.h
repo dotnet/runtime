@@ -57,6 +57,8 @@
 #ifndef _VOLATILE_H_
 #define _VOLATILE_H_
 
+#include <minipal/intrinsics.h>
+
 //
 // This code is extremely compiler- and CPU-specific, and will need to be altered to
 // support new compilers and/or CPUs.  Here we enforce that we can only compile using
@@ -97,7 +99,7 @@
 // memory barrier to preserve the volatile semantics. Technically this is only necessary on MP systems but we
 // currently don't have a cheap way to determine the number of CPUs from this header file. Revisit this if it
 // turns out to be a performance issue for the uni-proc case.
-#define VOLATILE_MEMORY_BARRIER() MemoryBarrier()
+#define VOLATILE_MEMORY_BARRIER() minipal_memory_barrier()
 #else
 //
 // On VC++, reorderings at the compiler and machine level are prevented by the use of the

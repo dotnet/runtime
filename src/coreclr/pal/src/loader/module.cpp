@@ -44,10 +44,6 @@ SET_DEFAULT_DEBUG_CHANNEL(LOADER); // some headers have code with asserts, so do
 #include <sys/types.h>
 #include <sys/mman.h>
 
-#if HAVE_GNU_LIBNAMES_H
-#include <gnu/lib-names.h>
-#endif
-
 using namespace CorUnix;
 
 // In safemath.h, Template SafeInt uses macro _ASSERTE, which need to use variable
@@ -72,8 +68,6 @@ public:
 };
 #define TRACE_NAME(name) TraceName(name).Get()
 #endif // _ENABLE_DEBUG_MESSAGES_
-
-#define LIBC_NAME_WITHOUT_EXTENSION "libc"
 
 // Upper bound on ACP bytes produced per WCHAR by WideCharToMultiByte.
 static const int MaxWCharToAcpLengthFactor = 3;
@@ -419,91 +413,6 @@ done:
     LOGEXIT("GetModuleFileNameW returns DWORD %u\n", retval);
     PERF_EXIT(GetModuleFileNameW);
     return retval;
-}
-
-LPCSTR FixLibCName(LPCSTR shortAsciiName)
-{
-    // Check whether we have been requested to load 'libc'. If that's the case, then:
-    // * For Linux, use the full name of the library that is defined in <gnu/lib-names.h> by the
-    //   LIBC_SO constant. The problem is that calling dlopen("libc.so") will fail for libc even
-    //   though it works for other libraries. The reason is that libc.so is just linker script
-    //   (i.e. a test file).
-    //   As a result, we have to use the full name (i.e. lib.so.6) that is defined by LIBC_SO.
-    // * For macOS, use constant value absolute path "/usr/lib/libc.dylib".
-    // * For FreeBSD, use constant value "libc.so.7".
-    // * For Haiku, use constant value "libroot.so".
-    // * For rest of Unices, use constant value "libc.so".
-    if (strcmp(shortAsciiName, LIBC_NAME_WITHOUT_EXTENSION) == 0)
-    {
-#if defined(__APPLE__)
-        return "/usr/lib/libc.dylib";
-#elif defined(__FreeBSD__)
-        return "libc.so.7";
-#elif defined(__HAIKU__)
-        return "libroot.so";
-#elif defined(LIBC_SO)
-        return LIBC_SO;
-#else
-        return "libc.so";
-#endif
-    }
-
-    return shortAsciiName;
-}
-
-/*
-Function:
-  PAL_LoadLibraryDirect
-
-  Loads a library using a system call, without registering the library with the module list.
-
-  Returns the system handle to the loaded library, or nullptr upon failure (error is set via SetLastError()).
-*/
-NATIVE_LIBRARY_HANDLE
-PALAPI
-PAL_LoadLibraryDirect(
-    IN LPCWSTR lpLibFileName)
-{
-    PathCharString pathstr;
-    CHAR * lpstr = nullptr;
-    LPCSTR lpcstr = nullptr;
-    INT name_length;
-    NATIVE_LIBRARY_HANDLE dl_handle = nullptr;
-
-    PERF_ENTRY(LoadLibraryDirect);
-    ENTRY("LoadLibraryDirect (lpLibFileName=%p (%s)) \n", lpLibFileName, TRACE_NAME(lpLibFileName));
-
-    // Getting nullptr as name indicates redirection to current library
-    if (lpLibFileName == nullptr)
-    {
-        dl_handle = dlopen(NULL, RTLD_LAZY);
-        goto done;
-    }
-
-    if (!LOADVerifyLibraryPath(lpLibFileName))
-    {
-        goto done;
-    }
-
-    lpstr = pathstr.OpenStringBuffer((minipal_u16_strlen((const CHAR16_T*)lpLibFileName)+1) * MaxWCharToAcpLengthFactor);
-    if (nullptr == lpstr)
-    {
-        goto done;
-    }
-    if (!LOADConvertLibraryPathWideStringToMultibyteString(lpLibFileName, lpstr, &name_length))
-    {
-        goto done;
-    }
-
-    pathstr.CloseBuffer(name_length);
-    lpcstr = FixLibCName(lpstr);
-
-    dl_handle = LOADLoadLibraryDirect(lpcstr);
-
-done:
-    LOGEXIT("LoadLibraryDirect returns NATIVE_LIBRARY_HANDLE %p\n", dl_handle);
-    PERF_EXIT(LoadLibraryDirect);
-    return dl_handle;
 }
 
 /*++
@@ -1330,9 +1239,6 @@ static HMODULE LOADLoadLibrary(LPCSTR shortAsciiName, BOOL fDynamic)
 {
     HMODULE module = nullptr;
     NATIVE_LIBRARY_HANDLE dl_handle = nullptr;
-
-    if (shortAsciiName != nullptr)
-        shortAsciiName = FixLibCName(shortAsciiName);
 
     LockModuleList();
 

@@ -1686,7 +1686,7 @@ SWITCH_OPCODE:
                     ip += 3;
                     INTOP_NEXT;
                 INTOP_CASE(INTOP_MEMBAR)
-                    MemoryBarrier();
+                    minipal_memory_barrier();
                     ip++;
                     INTOP_NEXT;
 #ifndef FEATURE_PORTABLE_ENTRYPOINTS

@@ -184,7 +184,7 @@ void region_allocator::enter_spin_lock()
 
         while (region_allocator_lock.lock >= 0)
         {
-            YieldProcessor();           // indicate to the processor that we are spinning
+            minipal_yield_processor();           // indicate to the processor that we are spinning
         }
     }
 #ifdef _DEBUG

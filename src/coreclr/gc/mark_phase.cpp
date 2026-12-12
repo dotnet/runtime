@@ -2155,7 +2155,7 @@ gc_heap::mark_steal()
                     break;
                 }
                 hpn = (hpn+1)%n_heaps;
-                YieldProcessor();
+                minipal_yield_processor();
             }
             if (free_count == n_heaps)
             {

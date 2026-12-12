@@ -22,6 +22,7 @@
 #include "corpriv.h"
 
 #include "ex.h"
+#include <minipal/intrinsics.h>
 
 namespace
 {
@@ -237,7 +238,7 @@ namespace BINDER_SPACE
         }
 
         dwHash ^= static_cast<DWORD>(GetSimpleName().HashCaseInsensitive());
-        dwHash = _rotl(dwHash, 4);
+        dwHash = minipal_rotate_left32(dwHash, 4);
 
         if (AssemblyIdentity::Have(dwUseIdentityFlags,
                                    AssemblyIdentity::IDENTITY_FLAG_PUBLIC_KEY) ||
@@ -250,7 +251,7 @@ namespace BINDER_SPACE
             _ASSERTE(pbPublicKeyOrToken != NULL);
 
             dwHash ^= HashBytes(pbPublicKeyOrToken, dwcbPublicKeyOrToken);
-            dwHash = _rotl(dwHash, 4);
+            dwHash = minipal_rotate_left32(dwHash, 4);
         }
 
         if (AssemblyIdentity::Have(dwUseIdentityFlags, AssemblyIdentity::IDENTITY_FLAG_VERSION))
@@ -258,33 +259,33 @@ namespace BINDER_SPACE
             AssemblyVersion *pAssemblyVersion = GetVersion();
 
             dwHash ^= pAssemblyVersion->GetMajor();
-            dwHash = _rotl(dwHash, 8);
+            dwHash = minipal_rotate_left32(dwHash, 8);
             dwHash ^= pAssemblyVersion->GetMinor();
-            dwHash = _rotl(dwHash, 8);
+            dwHash = minipal_rotate_left32(dwHash, 8);
             dwHash ^= pAssemblyVersion->GetBuild();
-            dwHash = _rotl(dwHash, 8);
+            dwHash = minipal_rotate_left32(dwHash, 8);
             dwHash ^= pAssemblyVersion->GetRevision();
-            dwHash = _rotl(dwHash, 8);
+            dwHash = minipal_rotate_left32(dwHash, 8);
         }
 
         if (AssemblyIdentity::Have(dwUseIdentityFlags, AssemblyIdentity::IDENTITY_FLAG_CULTURE))
         {
             dwHash ^= static_cast<DWORD>(GetNormalizedCulture().HashCaseInsensitive());
-            dwHash = _rotl(dwHash, 4);
+            dwHash = minipal_rotate_left32(dwHash, 4);
         }
 
         if (AssemblyIdentity::Have(dwUseIdentityFlags,
                                    AssemblyIdentity::IDENTITY_FLAG_RETARGETABLE))
         {
             dwHash ^= 1;
-            dwHash = _rotl(dwHash, 4);
+            dwHash = minipal_rotate_left32(dwHash, 4);
         }
 
         if (AssemblyIdentity::Have(dwUseIdentityFlags,
                                    AssemblyIdentity::IDENTITY_FLAG_PROCESSOR_ARCHITECTURE))
         {
             dwHash ^= static_cast<DWORD>(GetArchitecture());
-            dwHash = _rotl(dwHash, 4);
+            dwHash = minipal_rotate_left32(dwHash, 4);
         }
 
         return static_cast<ULONG>(dwHash);

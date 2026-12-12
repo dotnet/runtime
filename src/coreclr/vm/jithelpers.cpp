@@ -1981,8 +1981,8 @@ FCIMPL1(void, JIT_CountProfile32, volatile LONG* pCounter)
 
     if (count >= (LONG)(1 << threshold))
     {
-        DWORD logCount;
-        BitScanReverse(&logCount, count);
+        uint32_t logCount;
+        minipal_bit_scan_reverse(&logCount, count);
 
         delta = 1 << (logCount - (threshold - 1));
         const unsigned rand = HandleHistogramProfileRand();
@@ -2008,8 +2008,8 @@ FCIMPL1(void, JIT_CountProfile64, volatile LONG64* pCounter)
 
     if (count >= (LONG64)(1LL << threshold))
     {
-        DWORD logCount;
-        BitScanReverse64(&logCount, count);
+        uint32_t logCount;
+        minipal_bit_scan_reverse64(&logCount, count);
 
         delta = 1LL << (logCount - (threshold - 1));
         const unsigned rand = HandleHistogramProfileRand();

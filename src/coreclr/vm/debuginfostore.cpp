@@ -569,7 +569,7 @@ void CompressDebugInfo::CompressBoundaries(
         }
         else
         {
-            BitScanReverse((DWORD*)&ilOffsetBits, maxILOffset);
+            minipal_bit_scan_reverse(&ilOffsetBits, maxILOffset);
             ilOffsetBits++; // BitScanReverse finds the index of the highest set bit, which is one less than the number of bits needed.
         }
         uint32_t nativeOffsetBits = 0;
@@ -579,7 +579,7 @@ void CompressDebugInfo::CompressBoundaries(
         }
         else
         {
-            BitScanReverse((DWORD*)&nativeOffsetBits, maxNativeOffsetDelta);
+            minipal_bit_scan_reverse(&nativeOffsetBits, maxNativeOffsetDelta);
             nativeOffsetBits++; // BitScanReverse finds the index of the highest set bit, which is one less than the number of bits needed.
         }
 

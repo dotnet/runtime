@@ -58,6 +58,7 @@
 #define _VOLATILE_H_
 
 #include "staticcontract.h"
+#include <minipal/intrinsics.h>
 
 //
 // This code is extremely compiler- and CPU-specific, and will need to be altered to
@@ -109,7 +110,7 @@
 // currently don't have a cheap way to determine the number of CPUs from this header file. Revisit this if it
 // turns out to be a performance issue for the uni-proc case.
 
-#define VOLATILE_MEMORY_BARRIER() MemoryBarrier()
+#define VOLATILE_MEMORY_BARRIER() minipal_memory_barrier()
 #define SFENCE_MEMORY_BARRIER()
 #else
 
