@@ -20,8 +20,8 @@ DbgTransportTarget g_DbgTransportTarget{};
 // Polling interval for the per-process exit poller thread.
 static const useconds_t s_processExitPollIntervalUsec = 250 * 1000;
 
-// Polls the target PID for exit. waitpid is identity-stable for child processes; kill is a
-// best-effort fallback for non-children and can race PID reuse.
+// Polls the target PID for exit without consuming the exit status of a child process.
+// The kill-based fallback for non-children can race PID reuse.
 /* static */
 void *DbgTransportTarget::ProcessExitPollerThread(void *arg)
 {
@@ -31,26 +31,23 @@ void *DbgTransportTarget::ProcessExitPollerThread(void *arg)
     {
         bool exited = false;
 
-        int status;
-        pid_t r;
+#ifdef WNOWAIT
+        siginfo_t info = {};
+        int r;
         do
         {
-            r = waitpid(entry->m_dwPID, &status, WNOHANG);
+            r = waitid(P_PID, entry->m_dwPID, &info, WEXITED | WNOHANG | WNOWAIT);
         } while (r == -1 && errno == EINTR);
 
-        if (r == (pid_t)entry->m_dwPID)
+        if (r == 0)
         {
-            exited = WIFEXITED(status) || WIFSIGNALED(status);
+            exited = info.si_pid == (pid_t)entry->m_dwPID &&
+                (info.si_code == CLD_EXITED || info.si_code == CLD_KILLED || info.si_code == CLD_DUMPED);
         }
-        else if (r == -1 && errno == ECHILD)
+        else
+#endif // WNOWAIT
         {
-            int killResult;
-            do
-            {
-                killResult = kill(entry->m_dwPID, 0);
-            } while (killResult == -1 && errno == EINTR);
-
-            exited = killResult == -1 && errno == ESRCH;
+            exited = HasTransportTargetExited(entry->m_dwPID);
         }
 
         if (exited)
@@ -243,8 +240,17 @@ void DbgTransportTarget::ReleaseTransport(DbgTransportSession *pTransport)
             // If no more holders remove the entry from the list and free resources
             if (entry->m_cProcessRef == 0)
             {
+#ifdef HOST_UNIX
+                DbgTransportSession *cleanupTransport = entry->m_transport;
+                cleanupTransport->AddRef();
+#endif // HOST_UNIX
                 *prevPtr = entry->m_pNext;
                 delete entry;
+#ifdef HOST_UNIX
+                lock.Release();
+                cleanupTransport->CleanupTargetProcess(true, 10);
+                cleanupTransport->Release();
+#endif // HOST_UNIX
             }
             return;
         }

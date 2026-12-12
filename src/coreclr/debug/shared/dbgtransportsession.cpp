@@ -4,6 +4,9 @@
 
 #include "dbgtransportsession.h"
 #include "CLREventBase.h"
+#ifdef HOST_UNIX
+#include <unistd.h>
+#endif // HOST_UNIX
 
 #ifdef RIGHT_SIDE_COMPILE
 #include <minipal/time.h>
@@ -32,7 +35,17 @@ HRESULT CreateChannel(
 
 HRESULT ConnectToChannel(
     /* [in] */ const ProcessDescriptor& procDesc,
+    /* [out] */ IDebugChannel** ppChannel
+#if defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+    , bool (*shouldAbort)(void*), void* abortContext
+#endif
+    );
+
+#if defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+HRESULT CreateTargetCleanupChannel(
+    /* [in] */ const ProcessDescriptor& procDesc,
     /* [out] */ IDebugChannel** ppChannel);
+#endif // RIGHT_SIDE_COMPILE && HOST_UNIX
 
 //
 // Provides a robust and secure transport session between a debugger and a debuggee that are potentially on
@@ -70,6 +83,11 @@ DbgTransportSession::~DbgTransportSession()
 
     if (m_hProcessExited)
         delete m_hProcessExited;
+
+#ifdef HOST_UNIX
+    if (m_cleanupChannel != NULL)
+        (void)m_cleanupChannel->Release();
+#endif // HOST_UNIX
 #endif // RIGHT_SIDE_COMPILE
 
     if (m_fInitStateLock)
@@ -120,6 +138,12 @@ HRESULT DbgTransportSession::Init(DebuggerIPCControlBlock *pDCB)
         m_hProcessExited = nullptr;
         return E_FAIL;
     }
+
+#ifdef HOST_UNIX
+    HRESULT cleanupHr = CreateTargetCleanupChannel(pd, &m_cleanupChannel);
+    if (FAILED(cleanupHr))
+        return cleanupHr;
+#endif // HOST_UNIX
 
     m_fDebuggerAttached = false;
 #else // RIGHT_SIDE_COMPILE
@@ -214,6 +238,16 @@ void DbgTransportSession::Shutdown()
         } // Leave m_sStateLock
     }
 
+#if !defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+    // Connection resets keep the pipe names published for the next debugger. No debugger will be accepted
+    // from now on, so remove them.
+    void (*pfnAbortTransport)(void) = VolatileLoad(&g_pfnAbortTransportCallback);
+    if (pfnAbortTransport != NULL)
+    {
+        pfnAbortTransport();
+    }
+#endif // !RIGHT_SIDE_COMPILE && HOST_UNIX
+
     // The transport instance is no longer valid
     Release();
 }
@@ -235,14 +269,40 @@ void DbgTransportSession::Neuter()
 
 // Used by debugger side (RS) to cleanup the target (LS) named pipes
 // and semaphores when the debugger detects the debuggee process  exited.
+#ifdef HOST_UNIX
+void DbgTransportSession::CleanupTargetProcess(bool onlyIfSynchronized, unsigned retries)
+#else
 void DbgTransportSession::CleanupTargetProcess()
+#endif // HOST_UNIX
 {
-    if (m_channel == NULL)
+    // The transport thread owns m_channel and may replace it at any time. On Unix, use the separate
+    // name-only channel captured while the target was alive; m_channel may be null after a failed connect.
+    IDebugChannel* channel;
+    {
+        TransportLockHolder sLockHolder(m_sStateLock);
+#ifdef HOST_UNIX
+        channel = m_cleanupChannel;
+#else
+        channel = m_channel;
+#endif // HOST_UNIX
+        if (channel != NULL)
+            (void)channel->AddRef();
+    }
+
+    if (channel == NULL)
         return;
 
-    (void)m_channel->CloseConnection();
-    (void)m_channel->Release();
-    m_channel = NULL;
+#ifdef HOST_UNIX
+    do
+    {
+        if (channel->CleanupTarget(onlyIfSynchronized) != S_FALSE || retries == 0)
+            break;
+        minipal_sleep(10);
+    } while (retries-- > 0);
+#else
+    (void)channel->CleanupTarget();
+#endif // HOST_UNIX
+    (void)channel->Release();
 }
 
 // On the RS it may be useful to wait and see if the session can reach the SS_Open state. If the target
@@ -1339,6 +1399,12 @@ void DbgTransportSession::TransportWorker()
 
     HRESULT hr;
 
+#ifndef RIGHT_SIDE_COMPILE
+    // Init() created the server channel before the runtime announced itself to the debugger. Use it for the
+    // first connection.
+    bool fUseInitialChannel = (m_channel != NULL);
+#endif // !RIGHT_SIDE_COMPILE
+
     // Loop until shutdown. Each loop iteration involves forming a connection (or waiting for one to form)
     // followed by processing incoming messages on that connection until there's a failure (either here of
     // from a send on another thread) or the session shuts down. The connection is then closed and discarded
@@ -1347,16 +1413,43 @@ void DbgTransportSession::TransportWorker()
   ResetConnection:
     while (m_eState != SS_Closed)
     {
+#ifdef RIGHT_SIDE_COMPILE
+        int32_t processWaitResult = WaitHandle::Wait(*m_hProcessExited, 0);
+        if (processWaitResult == 0)
+        {
+            SetSessionState(SS_Closed);
+            break;
+        }
+        if (processWaitResult != WaitHandle::Timeout)
+        {
+            DbgTransportLog(LC_Proxy, "Waiting for target process state failed with %d", processWaitResult);
+            SetSessionState(SS_Closed);
+            break;
+        }
+#endif // RIGHT_SIDE_COMPILE
+
         _ASSERTE(m_eState == SS_Opening_NC || m_eState == SS_Resync_NC || m_eState == SS_Closed);
 
         DbgTransportLog(LC_Proxy, "Forming new connection");
 
         // Clear out any existing connection.
-        if (m_channel != NULL)
+        if (m_channel != NULL
+#ifndef RIGHT_SIDE_COMPILE
+            && !fUseInitialChannel
+#endif // !RIGHT_SIDE_COMPILE
+            )
         {
-            (void)m_channel->CloseConnection();
-            (void)m_channel->Release();
-            m_channel = NULL;
+            // Detach the channel under the state lock so that threads that access it under the lock (e.g.
+            // Shutdown() and CleanupTargetProcess()) never see a released channel.
+            IDebugChannel* channel;
+            {
+                TransportLockHolder sLockHolder(m_sStateLock);
+                channel = m_channel;
+                m_channel = NULL;
+            }
+
+            (void)channel->CloseConnection();
+            (void)channel->Release();
         }
 
 #ifdef RIGHT_SIDE_COMPILE
@@ -1371,9 +1464,25 @@ void DbgTransportSession::TransportWorker()
         }
         else
         {
-            hr = ConnectToChannel(m_pd, &m_channel);
+            IDebugChannel* channel = NULL;
+#ifdef HOST_UNIX
+            auto shouldAbort = [](void* context) {
+                DbgTransportSession* session = static_cast<DbgTransportSession*>(context);
+                {
+                    TransportLockHolder lock(session->m_sStateLock);
+                    if (session->m_eState == SS_Closed)
+                        return true;
+                }
+                return WaitHandle::Wait(*session->m_hProcessExited, 0) != WaitHandle::Timeout;
+            };
+            hr = ConnectToChannel(m_pd, &channel, shouldAbort, this);
+#else
+            hr = ConnectToChannel(m_pd, &channel);
+#endif // HOST_UNIX
             if (SUCCEEDED(hr))
             {
+                TransportLockHolder sLockHolder(m_sStateLock);
+                m_channel = channel;
                 eStatus = SCS_Success;
             }
             else
@@ -1388,7 +1497,23 @@ void DbgTransportSession::TransportWorker()
         {
             DbgTransportLog(LC_Proxy, "AllocateConnection() failed with %u\n", eStatus);
             DBG_TRANSPORT_INC_STAT(MiscErrors);
-            minipal_sleep(1000);
+#ifdef HOST_UNIX
+            constexpr int32_t retryDelayMilliseconds = 100;
+#else
+            constexpr int32_t retryDelayMilliseconds = 1000;
+#endif
+            int32_t waitResult = WaitHandle::Wait(*m_hProcessExited, retryDelayMilliseconds);
+            if (waitResult == 0)
+            {
+                SetSessionState(SS_Closed);
+                break;
+            }
+            if (waitResult != WaitHandle::Timeout)
+            {
+                DbgTransportLog(LC_Proxy, "Waiting for target process state failed with %d", waitResult);
+                SetSessionState(SS_Closed);
+                break;
+            }
             continue;
         }
 #else // RIGHT_SIDE_COMPILE
@@ -1400,7 +1525,16 @@ void DbgTransportSession::TransportWorker()
         else
         {
             BOOL isConnected = FALSE;
-            hr = CreateChannel(ProcessDescriptor::FromCurrentProcess(), &m_channel);
+            if (fUseInitialChannel)
+            {
+                fUseInitialChannel = false;
+                hr = S_OK;
+            }
+            else
+            {
+                hr = CreateChannel(ProcessDescriptor::FromCurrentProcess(), &m_channel);
+            }
+
             if (SUCCEEDED(hr))
             {
                 (void)m_channel->WaitForConnection(/* timeoutMilliseconds */ -1, &isConnected);
@@ -2138,6 +2272,23 @@ void DbgTransportSession::TransportWorker()
     if (m_channel != NULL)
         m_channel->CloseConnection();
 
+#if defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+    if (WaitHandle::Wait(*m_hProcessExited, 0) == 0)
+        CleanupTargetProcess(true, 10);
+#endif // RIGHT_SIDE_COMPILE && HOST_UNIX
+
+#if !defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+    // Shutdown() may have removed the pipe names while this thread was publishing new ones for the next
+    // debugger. This thread no longer publishes any, so remove them now.
+    {
+        void (*pfnAbortTransport)(void) = VolatileLoad(&g_pfnAbortTransportCallback);
+        if (pfnAbortTransport != NULL)
+        {
+            pfnAbortTransport();
+        }
+    }
+#endif // !RIGHT_SIDE_COMPILE && HOST_UNIX
+
     // Drain any remaining entries in the send queue (aborting them when they need completions).
     {
         TransportLockHolder sLockHolder(m_sStateLock);
@@ -2706,11 +2857,6 @@ public:
         , m_pipe{}
     { }
 
-    ~DbgTransportPipeChannel()
-    {
-        m_pipe.CleanupTargetProcess();
-    }
-
     TwoWayPipe& Pipe() { return m_pipe; }
 
 public: // IDebugChannel
@@ -2728,6 +2874,19 @@ public: // IDebugChannel
         m_pipe.Disconnect();
         return S_OK;
     }
+
+#ifdef HOST_UNIX
+    HRESULT STDMETHODCALLTYPE CleanupTarget(bool onlyIfSynchronized) override
+    {
+        return m_pipe.CleanupTargetProcess(onlyIfSynchronized) ? S_OK : S_FALSE;
+    }
+#else
+    HRESULT STDMETHODCALLTYPE CleanupTarget() override
+    {
+        m_pipe.CleanupTargetProcess();
+        return S_OK;
+    }
+#endif // HOST_UNIX
 
     HRESULT STDMETHODCALLTYPE Read(
         /* [out] */ BYTE* buffer,
@@ -2806,13 +2965,23 @@ HRESULT CreateChannel(
 
 HRESULT ConnectToChannel(
     /* [in] */ const ProcessDescriptor& procDesc,
-    /* [out] */ IDebugChannel** ppChannel)
+    /* [out] */ IDebugChannel** ppChannel
+#if defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+    , bool (*shouldAbort)(void*), void* abortContext
+#endif
+    )
 {
     DbgTransportPipeChannel* channel = new (nothrow) DbgTransportPipeChannel();
     if (channel == NULL)
         return E_OUTOFMEMORY;
 
+#if defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+    if (!channel->Pipe().Connect(procDesc, shouldAbort, abortContext))
+#elif defined(HOST_UNIX)
+    if (!channel->Pipe().Connect(procDesc, nullptr, nullptr))
+#else
     if (!channel->Pipe().Connect(procDesc))
+#endif
     {
         (void)channel->Release();
         return E_OUTOFMEMORY;
@@ -2822,6 +2991,27 @@ HRESULT ConnectToChannel(
     (void)channel->Release();
     return hr;
 }
+
+#if defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+HRESULT CreateTargetCleanupChannel(
+    /* [in] */ const ProcessDescriptor& procDesc,
+    /* [out] */ IDebugChannel** ppChannel)
+{
+    DbgTransportPipeChannel* channel = new (nothrow) DbgTransportPipeChannel();
+    if (channel == NULL)
+        return E_OUTOFMEMORY;
+
+    if (!channel->Pipe().SetTargetProcess(procDesc))
+    {
+        (void)channel->Release();
+        return E_FAIL;
+    }
+
+    HRESULT hr = channel->QueryInterface(IID_IDebugChannel, (void**)ppChannel);
+    (void)channel->Release();
+    return hr;
+}
+#endif // RIGHT_SIDE_COMPILE && HOST_UNIX
 
 // Lock abstraction code (hides difference in lock implementation between left and right side).
 #ifdef RIGHT_SIDE_COMPILE
