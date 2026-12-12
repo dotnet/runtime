@@ -4482,6 +4482,8 @@ void gc_heap::set_region_gen_num (heap_segment* region, int gen_num, bool is_run
         assert (gen_num <= max_generation);
         map_region_to_generation[region_index] = entry;
     }
+
+    bool write_barrier_updated = false;
     if (gen_num <= soh_gen1)
     {
         if ((region_start < ephemeral_low) || (ephemeral_high < region_end))
@@ -4492,7 +4494,17 @@ void gc_heap::set_region_gen_num (heap_segment* region, int gen_num, bool is_run
                     break;
 
                 if ((ephemeral_low <= region_start) && (region_end <= ephemeral_high))
+                {
+#if defined(HOST_ARM64) || defined(HOST_ARM) || defined(HOST_LOONGARCH64) || defined(HOST_RISCV64)
+                    if (!is_runtime_suspended)
+                    {
+                        // Another thread published the expanded bounds before we acquired the lock.
+                        // It could not have published this call's map writes, which happened earlier.
+                        minipal_memory_barrier_process_wide();
+                    }
+#endif
                     return;
+                }
 
                 while (write_barrier_spin_lock.lock >= 0)
                 {
@@ -4513,6 +4525,7 @@ void gc_heap::set_region_gen_num (heap_segment* region, int gen_num, bool is_run
                 stomp_write_barrier_ephemeral (new_ephemeral_low, new_ephemeral_high,
                                                map_region_to_generation_skewed, (uint8_t)min_segment_size_shr,
                                                is_runtime_suspended);
+                write_barrier_updated = true;
 
                 // we should only *decrease* ephemeral_low and only *increase* ephemeral_high
                 if (ephemeral_low < new_ephemeral_low)
@@ -4540,6 +4553,16 @@ void gc_heap::set_region_gen_num (heap_segment* region, int gen_num, bool is_run
             dprintf (REGIONS_LOG, ("no need to update ephemeral range [%p,%p[ for region [%p,%p]", (uint8_t*)ephemeral_low, (uint8_t*)ephemeral_high, region_start, region_end));
         }
     }
+
+#if defined(HOST_ARM64) || defined(HOST_ARM) || defined(HOST_LOONGARCH64) || defined(HOST_RISCV64)
+    if (!is_runtime_suspended && !write_barrier_updated)
+    {
+        // The region already falls within the ephemeral bounds, or is a UOH region,
+        // so StompEphemeral does not run. Publish the updated region-generation map
+        // before allocations from this region can become visible to other mutators.
+        minipal_memory_barrier_process_wide();
+    }
+#endif
 }
 
 #endif //USE_REGIONS
