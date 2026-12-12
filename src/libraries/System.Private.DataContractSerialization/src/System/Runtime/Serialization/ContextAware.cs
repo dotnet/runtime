@@ -11,39 +11,41 @@ using System.Runtime.Serialization.DataContracts;
 
 namespace System.Runtime.Serialization
 {
-    internal sealed class ContextAwareDataContractIndex
+    internal sealed class ContextAwareDataContractIndex<TContract>
+        where TContract : class
     {
-        private (DataContract? strong, WeakReference<DataContract>? weak)[] _contracts;
-        private ConditionalWeakTable<Type, List<DataContract>> _keepAlive;
+        private (TContract? strong, WeakReference<TContract>? weak)[] _contracts;
+        private ConditionalWeakTable<Type, List<TContract>> _keepAlive;
 
         public int Length => _contracts.Length;
 
         public ContextAwareDataContractIndex(int size)
         {
-            _contracts = new (DataContract?, WeakReference<DataContract>?)[size];
-            _keepAlive = new ConditionalWeakTable<Type, List<DataContract>>();
+            _contracts = new (TContract?, WeakReference<TContract>?)[size];
+            _keepAlive = new ConditionalWeakTable<Type, List<TContract>>();
         }
 
-        public DataContract? GetItem(int index) => _contracts[index].strong ?? (_contracts[index].weak?.TryGetTarget(out DataContract? ret) == true ? ret : null);
+        public TContract? GetItem(int index) => _contracts[index].strong ?? (_contracts[index].weak?.TryGetTarget(out TContract? ret) == true ? ret : null);
 
-        public void SetItem(int index, DataContract dataContract)
+        // Callers must hold the lock that also guards Resize, or a write to a replaced array leaves an orphaned keep-alive entry
+        public void SetItem(int index, Type underlyingType, TContract dataContract)
         {
             // Check for unloadability to decide how to store the value
-            if (!dataContract.UnderlyingType.IsCollectible)
+            if (!underlyingType.IsCollectible)
             {
                 _contracts[index].strong = dataContract;
             }
             else
             {
-                _contracts[index].weak = new WeakReference<DataContract>(dataContract);
+                _contracts[index].weak = new WeakReference<TContract>(dataContract);
                 // Several ids can share an underlying type, e.g. T and Nullable<T>
-                _keepAlive.GetOrCreateValue(dataContract.UnderlyingType).Add(dataContract);
+                _keepAlive.GetOrCreateValue(underlyingType).Add(dataContract);
             }
         }
 
         public void Resize(int newSize)
         {
-            Array.Resize<(DataContract?, WeakReference<DataContract>?)>(ref _contracts, newSize);
+            Array.Resize<(TContract?, WeakReference<TContract>?)>(ref _contracts, newSize);
         }
     }
 
