@@ -554,7 +554,7 @@ bool gc_heap::extend_soh_for_no_gc()
             region = heap_segment_next (region);
             if (region == nullptr)
             {
-                region = get_new_region (0);
+                region = get_new_region (0, false);
                 if (region == nullptr)
                 {
                     break;

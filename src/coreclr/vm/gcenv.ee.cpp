@@ -987,7 +987,6 @@ void GCToEEInterface::StompWriteBarrier(WriteBarrierParameters* args)
     assert(args != nullptr);
     int stompWBCompleteActions = SWB_PASS;
     bool is_runtime_suspended = args->is_runtime_suspended;
-    bool is_runtime_suspended_at_start = is_runtime_suspended;
 
     switch (args->operation)
     {
@@ -1106,10 +1105,7 @@ void GCToEEInterface::StompWriteBarrier(WriteBarrierParameters* args)
         return; // unlike other branches we have already done cleanup so bailing out here
 
     case WriteBarrierOp::StompEphemeral:
-        // StompEphemeral can be triggered by region allocation on a mutator thread,
-        // so determine the suspension state here rather than assuming the EE is suspended.
-        is_runtime_suspended = ThreadSuspend::SysIsSuspended();
-        is_runtime_suspended_at_start = is_runtime_suspended;
+        // The GC caller supplies the suspension state; region allocation can run on a mutator thread.
 
         // StompEphemeral requires a new ephemeral low and a new ephemeral high
         assert(args->ephemeral_low != nullptr);
@@ -1215,7 +1211,7 @@ void GCToEEInterface::StompWriteBarrier(WriteBarrierParameters* args)
     }
     if (stompWBCompleteActions & SWB_EE_RESTART)
     {
-        assert(!is_runtime_suspended_at_start &&
+        assert(!args->is_runtime_suspended &&
             "if runtime was suspended in patching routines then it was in running state at beginning");
         ThreadSuspend::RestartEE(true /* SuspendSucceeded */);
     }

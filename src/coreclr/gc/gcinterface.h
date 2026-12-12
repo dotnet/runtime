@@ -61,9 +61,8 @@ struct WriteBarrierParameters
     // The operation that StompWriteBarrier will perform.
     WriteBarrierOp operation;
 
-    // Whether or not the runtime is currently suspended. Used by operations
-    // whose caller knows the suspension state. StompEphemeral determines the
-    // state in the EE because it can be invoked from a mutator thread.
+    // Whether the EE is suspended by the GC caller. The GC must set this based
+    // on the call context; the EE must not infer it from global suspension state.
     bool is_runtime_suspended;
 
     // Whether or not the GC has moved the ephemeral generation to no longer

@@ -640,7 +640,7 @@ heap_segment* gc_heap::get_segment_for_uoh (int gen_number, size_t size
 #endif //MULTIPLE_HEAPS
 
 #ifdef USE_REGIONS
-    heap_segment* res = hp->get_new_region (gen_number, size);
+    heap_segment* res = hp->get_new_region (gen_number, false, size);
 #else //USE_REGIONS
     gc_oh_num oh = gen_to_oh (gen_number);
     heap_segment* res = hp->get_segment (size, oh);
@@ -839,7 +839,7 @@ bool gc_heap::initial_make_soh_regions (gc_heap* hp)
 
         size_t region_size = region_end - region_start;
 
-        heap_segment* current_region = make_heap_segment (region_start, region_size, hp, i);
+        heap_segment* current_region = make_heap_segment (region_start, region_size, hp, i, true);
         if (current_region == nullptr)
         {
             return false;
@@ -878,7 +878,7 @@ bool gc_heap::initial_make_uoh_regions (int gen, gc_heap* hp)
     get_initial_region(gen, hn, &region_start, &region_end);
 
     size_t region_size = region_end - region_start;
-    heap_segment* uoh_region = make_heap_segment (region_start, region_size, hp, gen);
+    heap_segment* uoh_region = make_heap_segment (region_start, region_size, hp, gen, true);
     if (uoh_region == nullptr)
     {
         return false;
@@ -956,7 +956,7 @@ void gc_heap::return_free_region (heap_segment* region)
 // USE_REGIONS TODO: SOH should be able to get a large region and split it up into basic regions
 // if needed.
 // USE_REGIONS TODO: In Server GC we should allow to get a free region from another heap.
-heap_segment* gc_heap::get_free_region (int gen_number, size_t size)
+heap_segment* gc_heap::get_free_region (int gen_number, bool is_runtime_suspended, size_t size)
 {
     heap_segment* region = 0;
 
@@ -1004,7 +1004,7 @@ heap_segment* gc_heap::get_free_region (int gen_number, size_t size)
         uint8_t* region_end = heap_segment_reserved (region);
         init_heap_segment (region, __this, region_start,
                            (region_end - region_start),
-                           gen_number, true);
+                           gen_number, is_runtime_suspended, true);
 
         gc_oh_num oh = gen_to_oh (gen_number);
         dprintf(3, ("commit-accounting:  from free to %d [%p, %p) for heap %d", oh, get_region_start (region), heap_segment_committed (region), heap_number));
@@ -1033,7 +1033,7 @@ heap_segment* gc_heap::get_free_region (int gen_number, size_t size)
     }
     else
     {
-        region = allocate_new_region (__this, gen_number, (gen_number > max_generation), size);
+        region = allocate_new_region (__this, gen_number, (gen_number > max_generation), is_runtime_suspended, size);
     }
 
     if (region)
@@ -1195,7 +1195,11 @@ size_t gc_heap::get_soh_start_obj_len (uint8_t* start_obj)
 #endif //USE_REGIONS
 }
 
-heap_segment* gc_heap::make_heap_segment (uint8_t* new_pages, size_t size, gc_heap* hp, int gen_num)
+heap_segment* gc_heap::make_heap_segment (uint8_t* new_pages, size_t size, gc_heap* hp, int gen_num
+#ifdef USE_REGIONS
+                                             , bool is_runtime_suspended
+#endif //USE_REGIONS
+                                             )
 {
     gc_oh_num oh = gen_to_oh (gen_num);
     size_t initial_commit = never_decommit_p ? size : SEGMENT_INITIAL_COMMIT;
@@ -1228,7 +1232,7 @@ heap_segment* gc_heap::make_heap_segment (uint8_t* new_pages, size_t size, gc_he
 
     init_heap_segment (new_segment, hp
 #ifdef USE_REGIONS
-                       , new_pages, size, gen_num
+                       , new_pages, size, gen_num, is_runtime_suspended
 #endif //USE_REGIONS
                        );
     dprintf (2, ("Creating heap segment %zx", (size_t)new_segment));
@@ -1238,7 +1242,7 @@ heap_segment* gc_heap::make_heap_segment (uint8_t* new_pages, size_t size, gc_he
 
 void gc_heap::init_heap_segment (heap_segment* seg, gc_heap* hp
 #ifdef USE_REGIONS
-                                 , uint8_t* start, size_t size, int gen_num, bool existing_region_p
+                                 , uint8_t* start, size_t size, int gen_num, bool is_runtime_suspended, bool existing_region_p
 #endif //USE_REGIONS
     )
 {
@@ -1268,7 +1272,7 @@ void gc_heap::init_heap_segment (heap_segment* seg, gc_heap* hp
 
 #ifdef USE_REGIONS
     int gen_num_for_region = min (gen_num, (int)max_generation);
-    set_region_gen_num (seg, gen_num_for_region);
+    set_region_gen_num (seg, gen_num_for_region, is_runtime_suspended);
     heap_segment_plan_gen_num (seg) = gen_num_for_region;
     heap_segment_swept_in_plan (seg) = false;
     int num_basic_regions = (int)(size >> min_segment_size_shr);
@@ -2206,7 +2210,7 @@ void gc_heap::thread_rw_region_front (int gen_idx, heap_segment* region)
 
 #endif //MULTIPLE_HEAPS
 
-heap_segment* gc_heap::allocate_new_region (gc_heap* hp, int gen_num, bool uoh_p, size_t size)
+heap_segment* gc_heap::allocate_new_region (gc_heap* hp, int gen_num, bool uoh_p, bool is_runtime_suspended, size_t size)
 {
     uint8_t* start = 0;
     uint8_t* end = 0;
@@ -2224,7 +2228,7 @@ heap_segment* gc_heap::allocate_new_region (gc_heap* hp, int gen_num, bool uoh_p
         return 0;
     }
 
-    heap_segment* res = make_heap_segment (start, (end - start), hp, gen_num);
+    heap_segment* res = make_heap_segment (start, (end - start), hp, gen_num, is_runtime_suspended);
 
     dprintf (REGIONS_LOG, ("got a new region %zx %p->%p", (size_t)res, start, end));
 

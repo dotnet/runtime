@@ -588,7 +588,7 @@ void stomp_write_barrier_ephemeral (uint8_t* ephemeral_low, uint8_t* ephemeral_h
                                    , gc_heap::region_info* map_region_to_generation_skewed
                                    , uint8_t region_shr
 #endif //USE_REGIONS
-                                   )
+                                   , bool is_runtime_suspended)
 {
 #ifndef USE_REGIONS
     initGCShadow();
@@ -596,7 +596,7 @@ void stomp_write_barrier_ephemeral (uint8_t* ephemeral_low, uint8_t* ephemeral_h
 
     WriteBarrierParameters args = {};
     args.operation = WriteBarrierOp::StompEphemeral;
-    // The EE determines its suspension state because region expansion can run on a mutator thread.
+    args.is_runtime_suspended = is_runtime_suspended;
     args.ephemeral_low = ephemeral_low;
     args.ephemeral_high = ephemeral_high;
 #ifdef USE_REGIONS
@@ -1934,7 +1934,11 @@ heap_segment* make_initial_segment (int gen, int h_number, gc_heap* hp)
 {
     void* mem = memory_details.get_initial_memory (gen, h_number);
     size_t size = memory_details.get_initial_size (gen);
-    heap_segment* res = gc_heap::make_heap_segment ((uint8_t*)mem, size, hp, gen);
+    heap_segment* res = gc_heap::make_heap_segment ((uint8_t*)mem, size, hp, gen
+#ifdef USE_REGIONS
+                                                     , true
+#endif //USE_REGIONS
+                                                     );
 
     return res;
 }

@@ -2935,7 +2935,7 @@ BOOL gc_heap::soh_try_fit (int gen_number,
                 if (!next_seg)
                 {
                     assert (ephemeral_heap_segment == generation_tail_region (generation_of (gen_number)));
-                    next_seg = get_new_region (gen_number);
+                    next_seg = get_new_region (gen_number, false);
                     new_seg = true;
                 }
 

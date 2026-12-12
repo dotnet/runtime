@@ -1957,7 +1957,7 @@ void stomp_write_barrier_ephemeral (uint8_t* ephemeral_low, uint8_t* ephemeral_h
                                      , gc_heap::region_info* map_region_to_generation_skewed
                                     , uint8_t region_shr
 #endif //USE_REGIONS
-                                    );
+                                    , bool is_runtime_suspended);
 
 void process_sync_log_stats();
 void* virtual_alloc (size_t size);
@@ -4465,7 +4465,7 @@ extern initial_memory_details memory_details;
 extern GCSpinLock write_barrier_spin_lock;
 
 inline
-void gc_heap::set_region_gen_num (heap_segment* region, int gen_num)
+void gc_heap::set_region_gen_num (heap_segment* region, int gen_num, bool is_runtime_suspended)
 {
     assert (gen_num < (1 << (sizeof (uint8_t) * 8)));
     assert (gen_num >= 0);
@@ -4511,7 +4511,8 @@ void gc_heap::set_region_gen_num (heap_segment* region, int gen_num)
                 dprintf (REGIONS_LOG, ("about to set ephemeral_low = %p ephemeral_high = %p", new_ephemeral_low, new_ephemeral_high));
 
                 stomp_write_barrier_ephemeral (new_ephemeral_low, new_ephemeral_high,
-                                               map_region_to_generation_skewed, (uint8_t)min_segment_size_shr);
+                                               map_region_to_generation_skewed, (uint8_t)min_segment_size_shr,
+                                               is_runtime_suspended);
 
                 // we should only *decrease* ephemeral_low and only *increase* ephemeral_high
                 if (ephemeral_low < new_ephemeral_low)

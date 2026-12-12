@@ -967,7 +967,7 @@ bool gc_heap::prepare_to_change_heap_count (int new_n_heaps)
                     if (hp->free_regions[kind].get_num_free_regions() > 0)
                     {
                         // this heap has free regions - move one back into the generation
-                        heap_segment* region = hp->get_new_region (gen_idx, size);
+                        heap_segment* region = hp->get_new_region (gen_idx, true, size);
                         assert (region != nullptr);
                         region_count_in_gen[gen_idx]++;
                         found_free_regions = true;
@@ -982,7 +982,7 @@ bool gc_heap::prepare_to_change_heap_count (int new_n_heaps)
             }
             while (region_count_in_gen[gen_idx] < new_n_heaps)
             {
-                if (g_heaps[0]->get_new_region (gen_idx, size) == nullptr)
+                if (g_heaps[0]->get_new_region (gen_idx, true, size) == nullptr)
                 {
                     success = false;
                     break;

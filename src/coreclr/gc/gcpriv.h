@@ -1685,14 +1685,14 @@ private:
     PER_HEAP_METHOD bool initial_make_soh_regions (gc_heap* hp);
     PER_HEAP_METHOD bool initial_make_uoh_regions (int gen, gc_heap* hp);
     PER_HEAP_METHOD void return_free_region (heap_segment* region);
-    PER_HEAP_METHOD heap_segment* get_free_region (int gen_number, size_t size = 0);
+    PER_HEAP_METHOD heap_segment* get_free_region (int gen_number, bool is_runtime_suspended, size_t size = 0);
     PER_HEAP_METHOD void clear_region_info (heap_segment* region);
     PER_HEAP_ISOLATED_METHOD heap_segment* region_of (uint8_t* obj);
     PER_HEAP_ISOLATED_METHOD heap_segment* get_region_at_index (size_t index);
     PER_HEAP_ISOLATED_METHOD int get_region_gen_num (heap_segment* region);
     PER_HEAP_METHOD void check_seg_gen_num (heap_segment* seg);
     PER_HEAP_ISOLATED_METHOD int get_region_gen_num (uint8_t* obj);
-    PER_HEAP_ISOLATED_METHOD void set_region_gen_num (heap_segment* region, int gen_num);
+    PER_HEAP_ISOLATED_METHOD void set_region_gen_num (heap_segment* region, int gen_num, bool is_runtime_suspended);
     PER_HEAP_ISOLATED_METHOD int get_region_plan_gen_num (uint8_t* obj);
     PER_HEAP_ISOLATED_METHOD bool is_region_demoted (uint8_t* obj);
     PER_HEAP_METHOD void set_region_plan_gen_num (heap_segment* region, int plan_gen_num, bool replace_p = false);
@@ -1727,9 +1727,9 @@ private:
     PER_HEAP_METHOD heap_segment* find_first_valid_region (heap_segment* region, bool compact_p, int* num_returned_regions);
     PER_HEAP_METHOD void thread_final_regions (bool compact_p);
     PER_HEAP_METHOD void thread_start_region (generation* gen, heap_segment* region);
-    PER_HEAP_METHOD heap_segment* get_new_region (int gen_number, size_t size = 0);
+    PER_HEAP_METHOD heap_segment* get_new_region (int gen_number, bool is_runtime_suspended, size_t size = 0);
     // This allocates one from region allocator and commit the mark array if needed.
-    PER_HEAP_ISOLATED_METHOD heap_segment* allocate_new_region (gc_heap* hp, int gen_num, bool uoh_p, size_t size = 0);
+    PER_HEAP_ISOLATED_METHOD heap_segment* allocate_new_region (gc_heap* hp, int gen_num, bool uoh_p, bool is_runtime_suspended, size_t size = 0);
     // When we delete a region we need to update start and tail region
     // if needed.
     PER_HEAP_METHOD void update_start_tail_regions (generation* gen,
@@ -2437,7 +2437,7 @@ private:
     PER_HEAP_METHOD int object_gennum_plan (uint8_t* o);
     PER_HEAP_ISOLATED_METHOD void init_heap_segment (heap_segment* seg, gc_heap* hp
 #ifdef USE_REGIONS
-                            , uint8_t* start, size_t size, int gen_num, bool existing_region_p=false
+                            , uint8_t* start, size_t size, int gen_num, bool is_runtime_suspended, bool existing_region_p=false
 #endif //USE_REGIONS
                            );
     PER_HEAP_METHOD void delete_heap_segment (heap_segment* seg, BOOL consider_hoarding=FALSE);
@@ -5658,7 +5658,11 @@ public:
     PER_HEAP_ISOLATED_METHOD heap_segment* make_heap_segment(uint8_t* new_pages,
         size_t size,
         gc_heap* hp,
-        int gen_num);
+        int gen_num
+#ifdef USE_REGIONS
+        , bool is_runtime_suspended
+#endif //USE_REGIONS
+        );
 
     // Returns TRUE if the current thread used to be in cooperative mode
     // before calling this function.
