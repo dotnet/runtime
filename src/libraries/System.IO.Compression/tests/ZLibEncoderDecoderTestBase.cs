@@ -86,5 +86,90 @@ namespace System.IO.Compression
 
             Assert.Equal(OperationStatus.InvalidData, status);
         }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(840)]
+        public void TryCompress_WithExactDestinationSize_ReturnsTrue(int inputLength)
+        {
+            byte[] input = CreateTestData(inputLength);
+            byte[] oversizedDestination = new byte[GetMaxCompressedLength(input.Length)];
+
+            Assert.True(TryCompress(input, oversizedDestination, out int expectedBytesWritten));
+
+            byte[] exactDestination = new byte[expectedBytesWritten];
+            Assert.True(TryCompress(input, exactDestination, out int bytesWritten));
+            Assert.Equal(expectedBytesWritten, bytesWritten);
+            Assert.Equal(oversizedDestination.AsSpan(0, expectedBytesWritten).ToArray(), exactDestination);
+        }
+
+        [Theory]
+        [InlineData(0, 0)]
+        [InlineData(0, 1)]
+        [InlineData(840, 0)]
+        [InlineData(840, 1)]
+        public void Compress_FinalBlockWithExactOrOneByteShortDestination_ProducesCompleteOutput(int inputLength, int bytesShort)
+        {
+            byte[] input = CreateTestData(inputLength);
+            byte[] expected = new byte[GetMaxCompressedLength(input.Length)];
+            Assert.True(TryCompress(input, expected, out int expectedLength));
+
+            byte[] destination = new byte[expectedLength];
+            using var encoder = CreateEncoder();
+
+            OperationStatus status = encoder.Compress(input, destination.AsSpan(0, expectedLength - bytesShort), out int consumed, out int written, isFinalBlock: true);
+
+            Assert.Equal(input.Length, consumed);
+            Assert.Equal(expectedLength - bytesShort, written);
+
+            if (bytesShort == 0)
+            {
+                Assert.Equal(OperationStatus.Done, status);
+            }
+            else
+            {
+                Assert.Equal(OperationStatus.DestinationTooSmall, status);
+
+                status = encoder.Compress(ReadOnlySpan<byte>.Empty, destination.AsSpan(written), out consumed, out int finalWritten, isFinalBlock: true);
+
+                Assert.Equal(OperationStatus.Done, status);
+                Assert.Equal(0, consumed);
+                Assert.Equal(bytesShort, finalWritten);
+            }
+
+            Assert.Equal(expected.AsSpan(0, expectedLength).ToArray(), destination);
+
+            status = encoder.Compress(ReadOnlySpan<byte>.Empty, Span<byte>.Empty, out _, out written, isFinalBlock: true);
+            Assert.Equal(OperationStatus.Done, status);
+            Assert.Equal(0, written);
+        }
+
+        [Fact]
+        public void Compress_FinalBlockWithOneByteDestinations_ProducesCompleteOutput()
+        {
+            byte[] input = CreateTestData(840);
+            byte[] expected = new byte[GetMaxCompressedLength(input.Length)];
+            Assert.True(TryCompress(input, expected, out int expectedLength));
+
+            byte[] destination = new byte[expectedLength];
+            using var encoder = CreateEncoder();
+            int totalConsumed = 0;
+            int totalWritten = 0;
+            OperationStatus status;
+
+            do
+            {
+                Assert.True(totalWritten < expectedLength);
+                status = encoder.Compress(input.AsSpan(totalConsumed), destination.AsSpan(totalWritten, 1), out int consumed, out int written, isFinalBlock: true);
+                totalConsumed += consumed;
+                totalWritten += written;
+            }
+            while (status == OperationStatus.DestinationTooSmall);
+
+            Assert.Equal(OperationStatus.Done, status);
+            Assert.Equal(input.Length, totalConsumed);
+            Assert.Equal(expectedLength, totalWritten);
+            Assert.Equal(expected.AsSpan(0, expectedLength).ToArray(), destination);
+        }
     }
 }

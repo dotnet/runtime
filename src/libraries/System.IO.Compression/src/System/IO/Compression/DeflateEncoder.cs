@@ -15,6 +15,8 @@ namespace System.IO.Compression
         private ZLibNative.ZLibStreamHandle? _state;
         private bool _disposed;
         private bool _finished;
+        private bool _hasStashedByte;
+        private byte _stashedByte;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="DeflateEncoder"/> class using the default quality.
@@ -180,6 +182,16 @@ namespace System.IO.Compression
             bytesConsumed = 0;
             bytesWritten = 0;
 
+            if (_hasStashedByte)
+            {
+                if (destination.IsEmpty)
+                {
+                    return OperationStatus.DestinationTooSmall;
+                }
+
+                WriteStashedByte(ref destination, ref bytesWritten);
+            }
+
             if (_finished)
             {
                 return OperationStatus.Done;
@@ -190,8 +202,15 @@ namespace System.IO.Compression
                 return OperationStatus.Done;
             }
 
-            if (destination.IsEmpty && (source.Length > 0 || isFinalBlock))
+            if (destination.IsEmpty)
             {
+                // The stashed byte may have been the last byte of the stream; probe to find out.
+                if (bytesWritten > 0 && source.IsEmpty)
+                {
+                    Debug.Assert(isFinalBlock);
+                    return GetCompressStatus(FinishWithFullOutput(), isFinalBlock, inputRemaining: false, outputFull: true);
+                }
+
                 return OperationStatus.DestinationTooSmall;
             }
 
@@ -211,30 +230,92 @@ namespace System.IO.Compression
                     ZLibNative.ErrorCode errorCode = _state.Deflate(flushCode);
 
                     bytesConsumed = source.Length - (int)_state.AvailIn;
-                    bytesWritten = destination.Length - (int)_state.AvailOut;
+                    bytesWritten += destination.Length - (int)_state.AvailOut;
 
-                    OperationStatus status = errorCode switch
-                    {
-                        ZLibNative.ErrorCode.Ok when isFinalBlock => OperationStatus.DestinationTooSmall,
-                        ZLibNative.ErrorCode.Ok => _state.AvailIn == 0
-                            ? OperationStatus.Done
-                            : OperationStatus.DestinationTooSmall,
-                        ZLibNative.ErrorCode.StreamEnd => OperationStatus.Done,
-                        ZLibNative.ErrorCode.BufError => _state.AvailOut == 0
-                            ? OperationStatus.DestinationTooSmall
-                            : OperationStatus.Done,
-                        _ => throw new ZLibException(SR.ZLibErrorUnexpected, "deflate", (int)errorCode, _state.GetErrorMessage())
-                    };
+                    bool inputRemaining = _state.AvailIn != 0;
+                    bool outputFull = _state.AvailOut == 0;
 
-                    // Track if compression is finished
-                    if (isFinalBlock && errorCode == ZLibNative.ErrorCode.StreamEnd)
+                    if (errorCode == ZLibNative.ErrorCode.Ok && isFinalBlock && !inputRemaining && outputFull)
                     {
-                        _finished = true;
+                        errorCode = FinishWithFullOutput();
                     }
 
-                    return status;
+                    return GetCompressStatus(errorCode, isFinalBlock, inputRemaining, outputFull);
                 }
             }
+        }
+
+        private OperationStatus GetCompressStatus(ZLibNative.ErrorCode errorCode, bool isFinalBlock, bool inputRemaining, bool outputFull)
+        {
+            Debug.Assert(_state is not null);
+
+            OperationStatus status = errorCode switch
+            {
+                ZLibNative.ErrorCode.Ok when isFinalBlock => OperationStatus.DestinationTooSmall,
+                ZLibNative.ErrorCode.Ok => inputRemaining
+                    ? OperationStatus.DestinationTooSmall
+                    : OperationStatus.Done,
+                ZLibNative.ErrorCode.StreamEnd => _hasStashedByte
+                    ? OperationStatus.DestinationTooSmall
+                    : OperationStatus.Done,
+                ZLibNative.ErrorCode.BufError => outputFull
+                    ? OperationStatus.DestinationTooSmall
+                    : OperationStatus.Done,
+                _ => throw new ZLibException(SR.ZLibErrorUnexpected, "deflate", (int)errorCode, _state.GetErrorMessage())
+            };
+
+            // Track if compression is finished
+            if (isFinalBlock && errorCode == ZLibNative.ErrorCode.StreamEnd)
+            {
+                _finished = true;
+            }
+
+            return status;
+        }
+
+        // Workaround for a zlib-ng bug: when the final deflate block exactly fills the output buffer,
+        // deflate(Z_FINISH) returns Z_OK instead of Z_STREAM_END even if no output is pending, and it
+        // rejects a subsequent call with an empty output buffer. Probe with an internal one-byte buffer
+        // so that an exactly-sized destination is reported as Done; a byte produced by the probe is
+        // stashed and returned at the start of the next call.
+        private ZLibNative.ErrorCode FinishWithFullOutput()
+        {
+            Debug.Assert(_state is not null);
+            Debug.Assert(!_hasStashedByte);
+
+            byte probe = 0;
+            ZLibNative.ErrorCode errorCode;
+
+            // SAFETY: The pointer to the local probe byte is only used by the Deflate call below and is cleared before returning.
+            unsafe
+            {
+                _state.NextIn = IntPtr.Zero;
+                _state.AvailIn = 0;
+                _state.NextOut = (IntPtr)(&probe);
+                _state.AvailOut = 1;
+
+                errorCode = _state.Deflate(ZLibNative.FlushCode.Finish);
+
+                _state.NextOut = IntPtr.Zero;
+            }
+
+            if (_state.AvailOut == 0)
+            {
+                _stashedByte = probe;
+                _hasStashedByte = true;
+            }
+
+            return errorCode;
+        }
+
+        private void WriteStashedByte(ref Span<byte> destination, ref int bytesWritten)
+        {
+            Debug.Assert(_hasStashedByte && !destination.IsEmpty);
+
+            destination[0] = _stashedByte;
+            destination = destination.Slice(1);
+            bytesWritten++;
+            _hasStashedByte = false;
         }
 
         /// <summary>
@@ -249,6 +330,16 @@ namespace System.IO.Compression
             Debug.Assert(_state is not null);
 
             bytesWritten = 0;
+
+            if (_hasStashedByte)
+            {
+                if (destination.IsEmpty)
+                {
+                    return OperationStatus.DestinationTooSmall;
+                }
+
+                WriteStashedByte(ref destination, ref bytesWritten);
+            }
 
             if (_finished)
             {
@@ -267,7 +358,7 @@ namespace System.IO.Compression
 
                     ZLibNative.ErrorCode errorCode = _state.Deflate(ZLibNative.FlushCode.SyncFlush);
 
-                    bytesWritten = destination.Length - (int)_state.AvailOut;
+                    bytesWritten += destination.Length - (int)_state.AvailOut;
 
                     return errorCode switch
                     {
@@ -298,6 +389,7 @@ namespace System.IO.Compression
 
             _state.DeflateReset();
             _finished = false;
+            _hasStashedByte = false;
         }
 
         /// <summary>
