@@ -3,6 +3,7 @@
 
 using System;
 using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
 
 using Pointer = System.Reflection.Pointer;
 
@@ -117,9 +118,21 @@ public class Delegates
                 return false;
         }
 
+        try
+        {
+            _ = BindVirtual(null);
+            return false;
+        }
+        catch (NullReferenceException)
+        {
+        }
+
         Console.WriteLine("OK");
         return true;
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Func<string> BindVirtual(Base receiver) => receiver.Do;
 
     public static bool TestInterfaceDelegates()
     {
