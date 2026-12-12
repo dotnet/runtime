@@ -11,6 +11,7 @@
 #define DEBUGGER_H_
 
 #include <windows.h>
+#include <minipal/thread.h>
 
 #include <utilcode.h>
 
@@ -349,7 +350,7 @@ inline DWORD UnsafeGetConfigDWORD(const CLRConfig::ConfigDWORDInfo & info)
 
 bool ThisIsHelperThreadWorker(void);
 bool ThisIsTempHelperThread();
-bool ThisIsTempHelperThread(DWORD tid);
+bool ThisIsTempHelperThread(size_t tid);
 
 #ifdef _DEBUG
 
@@ -1681,132 +1682,6 @@ public:
     CHECK Invariant() const;
 };
 
-#if !defined(DACCESS_COMPILE)
-// @dbgtodo Microsoft inspection: get rid of this class when IPC events are eliminated. It's been copied to
-// dacdbistructures
-/*
- * class MapSortIL:  A template class that will sort an array of DebuggerILToNativeMap.
- * This class is intended to be instantiated on the stack / in temporary storage, and used to reorder the sequence map.
- */
-class MapSortIL : public CQuickSort<DebuggerILToNativeMap>
-{
-  public:
-    //Constructor
-    MapSortIL(DebuggerILToNativeMap *map,
-              int count)
-      : CQuickSort<DebuggerILToNativeMap>(map, count) {}
-
-    inline int CompareInternal(DebuggerILToNativeMap *first,
-                               DebuggerILToNativeMap *second)
-    {
-        LIMITED_METHOD_CONTRACT;
-
-        if (first->nativeStartOffset == second->nativeStartOffset)
-            return 0;
-        else if (first->nativeStartOffset < second->nativeStartOffset)
-            return -1;
-        else
-            return 1;
-    }
-
-    //Comparison operator
-    int Compare(DebuggerILToNativeMap *first,
-                DebuggerILToNativeMap *second)
-    {
-        LIMITED_METHOD_CONTRACT;
-
-        const DWORD call_inst = (DWORD)ICorDebugInfo::CALL_INSTRUCTION;
-
-        //PROLOGs go first
-        if (first->ilOffset == (ULONG) ICorDebugInfo::PROLOG
-            && second->ilOffset == (ULONG) ICorDebugInfo::PROLOG)
-        {
-            return CompareInternal(first, second);
-        } else if (first->ilOffset == (ULONG) ICorDebugInfo::PROLOG)
-        {
-            return -1;
-        } else if (second->ilOffset == (ULONG) ICorDebugInfo::PROLOG)
-        {
-            return 1;
-        }
-        // call_instruction goes at the very very end of the table.
-        else if ((first->source & call_inst) == call_inst
-            && (second->source & call_inst) == call_inst)
-        {
-            return CompareInternal(first, second);
-        } else if ((first->source & call_inst) == call_inst)
-        {
-            return 1;
-        } else if ((second->source & call_inst) == call_inst)
-        {
-            return -1;
-        }
-        //NO_MAPPING go last
-        else if (first->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING
-            && second->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING)
-        {
-            return CompareInternal(first, second);
-        } else if (first->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING)
-        {
-            return 1;
-        } else if (second->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING)
-        {
-            return -1;
-        }
-        //EPILOGs go next-to-last
-        else if (first->ilOffset == (ULONG) ICorDebugInfo::EPILOG
-            && second->ilOffset == (ULONG) ICorDebugInfo::EPILOG)
-        {
-            return CompareInternal(first, second);
-        } else if (first->ilOffset == (ULONG) ICorDebugInfo::EPILOG)
-        {
-            return 1;
-        } else if (second->ilOffset == (ULONG) ICorDebugInfo::EPILOG)
-        {
-            return -1;
-        }
-        //normal offsets compared otherwise
-        else if (first->ilOffset < second->ilOffset)
-            return -1;
-        else if (first->ilOffset == second->ilOffset)
-            return CompareInternal(first, second);
-        else
-            return 1;
-    }
-};
-
-/*
- * class MapSortNative:  A template class that will sort an array of DebuggerILToNativeMap by the nativeStartOffset field.
- * This class is intended to be instantiated on the stack / in temporary storage, and used to reorder the sequence map.
- */
-class MapSortNative : public CQuickSort<DebuggerILToNativeMap>
-{
-  public:
-    //Constructor
-    MapSortNative(DebuggerILToNativeMap *map,
-                  int count)
-      : CQuickSort<DebuggerILToNativeMap>(map, count)
-    {
-        WRAPPER_NO_CONTRACT;
-    }
-
-
-    //Returns -1,0,or 1 if first's nativeStartOffset is less than, equal to, or greater than second's
-    int Compare(DebuggerILToNativeMap *first,
-                DebuggerILToNativeMap *second)
-    {
-        LIMITED_METHOD_CONTRACT;
-
-        if (first->nativeStartOffset < second->nativeStartOffset)
-            return -1;
-        else if (first->nativeStartOffset == second->nativeStartOffset)
-            return 0;
-        else
-            return 1;
-    }
-};
-#endif //!DACCESS_COMPILE
-
 /* ------------------------------------------------------------------------ *
  * Import flares from assembly file
  * We rely on flares having unique addresses, and so we need to keeps them
@@ -2409,7 +2284,7 @@ public:
         }
         else
         {
-            return (GetCurrentThreadId() == m_mutexOwner);
+            return (minipal_get_current_thread_id() == m_mutexOwner);
         }
     }
 #endif // _DEBUG_IMPL
@@ -2672,7 +2547,7 @@ public:
     void SetModuleDefaultJMCStatus(Module * pRuntimeModule, bool fStatus);
 
 #ifndef DACCESS_COMPILE
-    static DWORD GetThreadIdHelper(Thread *pThread);
+    static SIZE_T GetThreadIdHelper(Thread *pThread);
 #endif // DACCESS_COMPILE
 
 private:
@@ -2866,10 +2741,10 @@ private:
 
 #ifdef _DEBUG
     // Ownership tracking for debugging.
-    DWORD                 m_mutexOwner;
+    size_t                m_mutexOwner;
 
     // Tid that last called LockForEventSending.
-    DWORD                 m_tidLockedForEventSending;
+    size_t                m_tidLockedForEventSending;
 #endif
     LONG                  m_threadsAtUnsafePlaces;
     Volatile<BOOL>        m_jitAttachInProgress;
@@ -3747,7 +3622,7 @@ HANDLE OpenWin32EventOrThrow(
 //   SuspendComplete
 //
 // @todo- we could also assert that:
-// - m_tidLockedForEventSending = GetCurrentThreadId();
+// - m_tidLockedForEventSending = minipal_get_current_thread_id();
 #define SENDEVENT_CONTRACT_ITEMS \
     GC_NOTRIGGER; \
     MODE_PREEMPTIVE; \

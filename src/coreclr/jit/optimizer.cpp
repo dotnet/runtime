@@ -1280,14 +1280,16 @@ bool Compiler::optTryUnrollLoop(FlowGraphNaturalLoop* loop, bool* changedIR)
     // FlowGraphNaturalLoop::AnalyzeIteration ensures it is an exit but we must
     // make sure it is a backedge so that we can legally redirect it to the
     // next iteration. If it isn't a backedge then redirecting it would skip
-    // all code between the loop test and the backedge.
-    assert(loop->ContainsBlock(iterInfo.TestBlock->GetTrueTarget()) !=
-           loop->ContainsBlock(iterInfo.TestBlock->GetFalseTarget()));
+    // all code between the loop test and the backedge. Note that both of its
+    // successors may be outside the loop (e.g. when the only path back to the
+    // header is through a handler).
     if (!iterInfo.TestBlock->TrueTargetIs(loop->GetHeader()) && !iterInfo.TestBlock->FalseTargetIs(loop->GetHeader()))
     {
         JITDUMP("Failed to unroll loop " FMT_LP ": test block is not a backedge\n", loop->GetIndex());
         return false;
     }
+    assert(loop->ContainsBlock(iterInfo.TestBlock->GetTrueTarget()) !=
+           loop->ContainsBlock(iterInfo.TestBlock->GetFalseTarget()));
 
     // Get the loop data:
     //  - initial constant
@@ -4958,6 +4960,36 @@ bool Compiler::optHoistCandidate(
     return true;
 }
 
+//------------------------------------------------------------------------
+// optVNLoopMayContainBlock: Conservatively check whether a loop computed for value
+//    numbering contains a block.
+//
+// Arguments:
+//   loop  - a loop from the value numbering loop structure
+//   block - the block to check
+//
+// Return Value:
+//   false only if the block is known not to be in the loop.
+//
+// Remarks:
+//   Uses the block to loop map built during value numbering, which is keyed by bbID and
+//   so remains valid if a later DFS (e.g. for incremental SSA during CSE) renumbers the
+//   blocks. Blocks created after value numbering are assumed to be in the loop.
+//
+bool Compiler::optVNLoopMayContainBlock(FlowGraphNaturalLoop* loop, BasicBlock* block)
+{
+    assert(m_blockToLoop != nullptr);
+    assert(m_blockToLoop->GetLoops() == vnStore->GetLoops());
+
+    if (!m_blockToLoop->IsKnownBlock(block))
+    {
+        assert(!"Block was created after value numbering");
+        return true;
+    }
+
+    return m_blockToLoop->IsInLoop(loop, block);
+}
+
 bool Compiler::optVNIsLoopInvariant(ValueNum vn, FlowGraphNaturalLoop* loop, VNSet* loopVnInvariantCache)
 {
     // If it is not a VN, is not loop-invariant.
@@ -4983,6 +5015,14 @@ bool Compiler::optVNIsLoopInvariant(ValueNum vn, FlowGraphNaturalLoop* loop, VNS
     VNFuncApp      funcApp;
     VNPhiDef       phiDef;
     VNMemoryPhiDef memoryPhiDef;
+
+    // Loop indices in memory and opaque VNs refer to the loops computed for value numbering.
+    // Use those rather than m_loops, which is cleared once RBO runs. Anything that can't be
+    // located in that loop structure is conservatively treated as loop variant.
+    FlowGraphNaturalLoops* const vnLoops = vnStore->GetLoops();
+    assert(vnLoops != nullptr);
+    assert(loop->GetDfsTree() == vnLoops->GetDfsTree());
+
     if (vnStore->GetVNFunc(vn, &funcApp))
     {
         if (funcApp.FuncIs(VNF_MemOpaque))
@@ -5000,11 +5040,16 @@ bool Compiler::optVNIsLoopInvariant(ValueNum vn, FlowGraphNaturalLoop* loop, VNS
             {
                 res = true;
             }
+            else if (loopIndex >= vnLoops->NumLoops())
+            {
+                assert(!"MemOpaque loop index does not refer to a value numbering loop");
+                res = false;
+            }
             else
             {
-                FlowGraphNaturalLoop* otherLoop = m_loops->GetLoopByIndex(loopIndex);
+                FlowGraphNaturalLoop* otherLoop = vnLoops->GetLoopByIndex(loopIndex);
                 assert(otherLoop != nullptr);
-                res = !loop->ContainsLoop(otherLoop);
+                res = !optVNLoopMayContainBlock(loop, otherLoop->GetHeader());
             }
         }
         else if (funcApp.FuncIs(VNF_ByrefExposedStore))
@@ -5025,15 +5070,19 @@ bool Compiler::optVNIsLoopInvariant(ValueNum vn, FlowGraphNaturalLoop* loop, VNS
                     if (i == 3)
                     {
                         const unsigned loopIndex = funcApp.GetArg(3);
-                        assert((loopIndex == ValueNumStore::NoLoop) || (loopIndex < m_loops->NumLoops()));
+                        assert((loopIndex == ValueNumStore::NoLoop) || (loopIndex < vnLoops->NumLoops()));
                         if (loopIndex == ValueNumStore::NoLoop)
                         {
                             res = true;
                         }
+                        else if (loopIndex >= vnLoops->NumLoops())
+                        {
+                            res = false;
+                        }
                         else
                         {
-                            FlowGraphNaturalLoop* otherLoop = m_loops->GetLoopByIndex(loopIndex);
-                            res                             = !loop->ContainsLoop(otherLoop);
+                            FlowGraphNaturalLoop* otherLoop = vnLoops->GetLoopByIndex(loopIndex);
+                            res                             = !optVNLoopMayContainBlock(loop, otherLoop->GetHeader());
                         }
                         break;
                     }
@@ -5053,12 +5102,12 @@ bool Compiler::optVNIsLoopInvariant(ValueNum vn, FlowGraphNaturalLoop* loop, VNS
     else if (vnStore->GetPhiDef(vn, &phiDef))
     {
         // Is the definition within the loop?  If so, is not loop-invariant.
-        LclSsaVarDsc* ssaDef = lvaTable[phiDef.LclNum].GetPerSsaData(phiDef.SsaDef);
-        res                  = !loop->ContainsBlock(ssaDef->GetBlock());
+        BasicBlock* const defBlock = lvaTable[phiDef.LclNum].GetPerSsaData(phiDef.SsaDef)->GetBlock();
+        res                        = !optVNLoopMayContainBlock(loop, defBlock);
     }
     else if (vnStore->GetMemoryPhiDef(vn, &memoryPhiDef))
     {
-        res = !loop->ContainsBlock(memoryPhiDef.Block);
+        res = !optVNLoopMayContainBlock(loop, memoryPhiDef.Block);
     }
 
     loopVnInvariantCache->Set(vn, res);
@@ -5741,9 +5790,16 @@ void Compiler::optRemoveRedundantZeroInits()
 
                 switch (tree->gtOper)
                 {
+                    case GT_LCL_ADDR:
+                        if ((tree->gtFlags & GTF_VAR_DEF) != 0)
+                        {
+                            // Counted as a definition of the node that defines the local.
+                            break;
+                        }
+                        FALLTHROUGH;
+
                     case GT_LCL_VAR:
                     case GT_LCL_FLD:
-                    case GT_LCL_ADDR:
                     case GT_STORE_LCL_VAR:
                     case GT_STORE_LCL_FLD:
                     {
@@ -5808,8 +5864,7 @@ void Compiler::optRemoveRedundantZeroInits()
                         }
 
                         // TODO-Cleanup: there is potential for cleaning this algorithm up by deleting
-                        // double lookups of various reference counts. This is complicated somewhat by
-                        // the present of LCL_ADDR (GTF_CALL_M_RETBUFFARG_LCLOPT) definitions.
+                        // double lookups of various reference counts.
                         pRefCount = refCounts.LookupPointer(lclNum);
                         if (*pRefCount != 1)
                         {
@@ -5907,6 +5962,35 @@ void Compiler::optRemoveRedundantZeroInits()
                         break;
                     }
                     default:
+                        // Count definitions made by other nodes so that later stores to the same locals are
+                        // not treated as their first reference.
+                        tree->VisitLogicalLocalDefs(this, [&](const auto& def) {
+                            unsigned  lclNum    = def.GetLclNum();
+                            unsigned* pRefCount = refCounts.LookupPointer(lclNum);
+                            if (pRefCount != nullptr)
+                            {
+                                *pRefCount = (*pRefCount) + 1;
+                            }
+                            else
+                            {
+                                refCounts.Set(lclNum, 1);
+                            }
+
+                            if (lvaGetDesc(lclNum)->lvTracked)
+                            {
+                                unsigned* pDefsCount = defsInBlock.LookupPointer(lclNum);
+                                if (pDefsCount != nullptr)
+                                {
+                                    *pDefsCount = (*pDefsCount) + 1;
+                                }
+                                else
+                                {
+                                    defsInBlock.Set(lclNum, 1);
+                                }
+                            }
+
+                            return GenTree::VisitResult::Continue;
+                        });
                         break;
                 }
             }

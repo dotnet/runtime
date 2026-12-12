@@ -16,7 +16,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #endif
 
 #include "jitstd/algorithm.h"
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 #include "fgwasm.h" // for WasmInterval, used in CanRemoveJumpToNext
 #endif
 
@@ -428,7 +428,7 @@ bool BasicBlock::CanRemoveJumpToTarget(BasicBlock* target, Compiler* compiler) c
     {
         return false;
     }
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // Fall-through across a Try/ExnRefWrapper end injects an `unreachable`
     // or an exnref `local.set` that would trap or fail validation.
     //
@@ -530,7 +530,7 @@ void BasicBlock::dspFlags() const
         {BBF_BACKWARD_JUMP_SOURCE, "bwd-src"},
         {BBF_OSR_PATCHPOINT, "osr-ppoint"},
         {BBF_PARTIAL_COMPILATION_PATCHPOINT, "pc-ppoint"},
-        {BBF_HAS_HISTOGRAM_PROFILE, "hist"},
+        {BBF_MAY_HAVE_HISTOGRAM_PROFILE, "hist"},
         {BBF_TAILCALL_SUCCESSOR, "tail-succ"},
         {BBF_RECURSIVE_TAILCALL, "r-tail"},
         {BBF_NO_CSE_IN, "no-cse"},
@@ -544,7 +544,7 @@ void BasicBlock::dspFlags() const
         {BBF_HAS_ALIGN, "has-align"},
         {BBF_HAS_MDARRAYREF, "mdarr"},
         {BBF_NEEDS_GCPOLL, "gcpoll"},
-        {BBF_HAS_VALUE_PROFILE, "val-prof"},
+        {BBF_MAY_HAVE_VALUE_PROFILE, "val-prof"},
         {BBF_MAY_HAVE_BOUNDS_CHECKS, "bnds-chk"},
         {BBF_ASYNC_RESUMPTION, "a-resume"},
         {BBF_CATCH_RESUMPTION, "c-resume"},
@@ -1048,20 +1048,29 @@ bool BasicBlock::isEmpty() const
 }
 
 //------------------------------------------------------------------------
-// hasSideEffects: check if block has side effects
+// isSafeToSpeculate: check if the block can be executed on paths where
+//   it previously was not.
 //
 // Returns:
-//   True if any non-phi statement or node in the block has side effects.
+//   True if no non-phi statement or node in the block has side effects or
+//   ordering side effects.
 //
-bool BasicBlock::hasSideEffects() const
+// Notes:
+//   Ordering side effects mark nodes that rely on a dominating check, for
+//   example an indirection made non-faulting by a dominating null check.
+//   Such nodes are unsafe to execute if that check is removed or bypassed.
+//
+bool BasicBlock::isSafeToSpeculate() const
 {
+    const GenTreeFlags unsafeFlags = GTF_SIDE_EFFECT | GTF_ORDER_SIDEEFF;
+
     if (!IsLIR())
     {
         for (Statement* const stmt : NonPhiStatements())
         {
-            if ((stmt->GetRootNode()->gtFlags & GTF_SIDE_EFFECT) != 0)
+            if ((stmt->GetRootNode()->gtFlags & unsafeFlags) != 0)
             {
-                return true;
+                return false;
             }
         }
     }
@@ -1069,14 +1078,14 @@ bool BasicBlock::hasSideEffects() const
     {
         for (GenTree* node : LIR::AsRange(this))
         {
-            if ((node->gtFlags & GTF_SIDE_EFFECT) != 0)
+            if ((node->gtFlags & unsafeFlags) != 0)
             {
-                return true;
+                return false;
             }
         }
     }
 
-    return false;
+    return true;
 }
 
 //------------------------------------------------------------------------

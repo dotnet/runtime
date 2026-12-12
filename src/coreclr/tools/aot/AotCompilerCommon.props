@@ -20,8 +20,6 @@
     <_TargetOSForJitLibraryName Condition="'$(_TargetOSForJitLibraryName)' == '' and '$(TargetOS)' == 'windows'">win</_TargetOSForJitLibraryName>
     <_TargetOSForJitLibraryName Condition="'$(_TargetOSForJitLibraryName)' == ''">unix</_TargetOSForJitLibraryName>
     <SingleJitLibraryName>$(_LibPrefix)clrjit_$(_TargetOSForJitLibraryName)_$(_TargetArchitectureForJitLibraryName)_$(TargetArchitectureForSharedLibraries)$(_LibSuffix)</SingleJitLibraryName>
-    <SingleJitLibrarySourceName>$(_LibPrefix)clrjit$(_LibSuffix)</SingleJitLibrarySourceName>
-    <SingleJitLibrarySourceName Condition="'$(_TargetOSForJitLibraryName)' == 'universal' and '$(TargetOS)' != 'windows'">$(SingleJitLibraryName)</SingleJitLibrarySourceName>
     <CopyAllJitLibrariesToAotCompilerOutput Condition="'$(CopyAllJitLibrariesToAotCompilerOutput)' == '' and '$(CrossHostArch)' == ''">true</CopyAllJitLibrariesToAotCompilerOutput>
   </PropertyGroup>
 
@@ -31,23 +29,51 @@
       CopyToPublishDirectory="PreserveNewest"
       ExcludeFromSingleFile="$(PublishSingleFile)"
       Link="%(FileName)%(Extension)"
-      Condition="'$(TargetsWasm)' != 'true' or '$(CrossHostArch)' != ''"
+      Condition="'$(TargetsWasmArch)' != 'true' or '$(CrossHostArch)' != ''"
       />
 
-    <Content Include="$(CoreCLRArtifactsPath)/$(CrossHostArch)/$(_LibPrefix)clrjit_*_$(TargetArchitectureForSharedLibraries)$(_LibSuffix)"
+    <Content Include="$(CoreCLRArtifactsPath)/$(CrossHostArch)/$(SingleJitLibraryName)"
       CopyToOutputDirectory="PreserveNewest"
       CopyToPublishDirectory="PreserveNewest"
       ExcludeFromSingleFile="$(PublishSingleFile)"
       Link="%(FileName)%(Extension)"
-      Condition="'$(CopyAllJitLibrariesToAotCompilerOutput)' == 'true'"
-      />
-
-    <Content Include="$(CoreCLRArtifactsPath)/$(CrossHostArch)/$(SingleJitLibrarySourceName)"
-      CopyToOutputDirectory="PreserveNewest"
-      CopyToPublishDirectory="PreserveNewest"
-      ExcludeFromSingleFile="$(PublishSingleFile)"
-      Link="$(SingleJitLibraryName)"
       Condition="'$(CrossHostArch)' != '' and '$(CopyAllJitLibrariesToAotCompilerOutput)' != 'true'"
       />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(CoreClrProjectRoot)runtime.proj"
+                      Condition="'$(CrossHostArch)' == '' and '$(ClrRuntimeBuildSubsets)' != ''"
+                      ReferenceOutputAssembly="false"
+                      Private="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      Targets="Build"
+                      AdditionalProperties="$(ClrRuntimeBuildSubsets);$(TargetCxxLibraryProperties);Configuration=$(CoreCLRConfiguration)" />
+    <ProjectReference Include="@(ProjectToBuild->WithMetadataValue('CoreClrNativeBuild', 'CrossComponents'))"
+                      Condition="'$(CrossHostArch)' != ''"
+                      ReferenceOutputAssembly="false"
+                      Private="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      Targets="Build" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(IsGraphBuild)' == 'true'">
+    <ProjectReferenceTargets Include="GetTargetPath" Targets="Build" />
+    <ProjectReferenceTargets Include="PublishItemsOutputGroup" Targets="GetCopyToOutputDirectoryItems" />
+  </ItemGroup>
+
+  <!-- Expand the wildcard after the native producer runs, not during graph construction. -->
+  <Target Name="IncludeAotCompilerJitLibraries"
+          BeforeTargets="AssignTargetPaths"
+          DependsOnTargets="ResolveProjectReferences"
+          Condition="'$(CopyAllJitLibrariesToAotCompilerOutput)' == 'true'">
+    <ItemGroup>
+      <_AotCompilerJitLibrary Include="$(CoreCLRArtifactsPath)/$(CrossHostArch)/$(_LibPrefix)clrjit_*_$(TargetArchitectureForSharedLibraries)$(_LibSuffix)" />
+      <Content Include="@(_AotCompilerJitLibrary)"
+               CopyToOutputDirectory="PreserveNewest"
+               CopyToPublishDirectory="PreserveNewest"
+               ExcludeFromSingleFile="$(PublishSingleFile)"
+               Link="%(_AotCompilerJitLibrary.FileName)%(_AotCompilerJitLibrary.Extension)" />
+    </ItemGroup>
+  </Target>
 </Project>

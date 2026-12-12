@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 
 namespace R2RTest
 {
@@ -122,7 +121,7 @@ namespace R2RTest
             List<string> mainExecutables = new List<string>();
             List<string> executionScripts = new List<string>();
 
-            string scriptExtension = (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? ".cmd" : ".sh");
+            string scriptExtension = (OperatingSystem.IsWindows() ? ".cmd" : ".sh");
 
             // Copy unmanaged files (runtime, native dependencies, resources, etc)
             foreach (string file in Directory.EnumerateFiles(inputDirectory, options.InputFileSearchString ?? "*"))
@@ -162,12 +161,12 @@ namespace R2RTest
                 {
                     passThroughFiles.Add(Path.Combine(options.CoreRootDirectory.FullName, exe.AppendOSExeSuffix()));
                 }
-                string libraryPrefix = (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? "" : "lib");
+                string libraryPrefix = (OperatingSystem.IsWindows() ? "" : "lib");
                 foreach (string lib in s_runtimeLibraries)
                 {
                     passThroughFiles.Add(Path.Combine(options.CoreRootDirectory.FullName, (libraryPrefix + lib).AppendOSDllSuffix()));
                 }
-                if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                if (!OperatingSystem.IsWindows())
                 {
                     // Several native lib*.so / dylib are needed by the runtime
                     foreach (string nativeLib in Directory.EnumerateFiles(options.CoreRootDirectory.FullName, "lib*".AppendOSDllSuffix()))

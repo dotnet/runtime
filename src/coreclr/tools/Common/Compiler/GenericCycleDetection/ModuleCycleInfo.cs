@@ -57,15 +57,7 @@ namespace ILCompiler
 
                 foreach (EcmaGenericParameter formal in formalsNeedingLazyGenerics)
                 {
-                    var formalDefinition = key.MetadataReader.GetGenericParameter(formal.Handle);
-                    if (formal.Kind == GenericParameterKind.Type)
-                    {
-                        entitiesNeedingLazyGenerics.Add(key.GetType(formalDefinition.Parent));
-                    }
-                    else
-                    {
-                        entitiesNeedingLazyGenerics.Add(key.GetMethod(formalDefinition.Parent));
-                    }
+                    entitiesNeedingLazyGenerics.Add(formal.AssociatedTypeOrMethod);
                 }
 
                 return new ModuleCycleInfo(key, entitiesNeedingLazyGenerics);

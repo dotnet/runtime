@@ -66,7 +66,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 Node = node;
 
                 Data = node.GetData(factory, relocsOnly: false).Data;
-                var hashCode = new HashCode();
+                var hashCode = default(HashCode);
                 hashCode.AddBytes(Data);
                 HashCode = hashCode.ToHashCode();
             }

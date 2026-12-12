@@ -236,11 +236,6 @@ UInt32_BOOL PalSwitchToThread();
 UInt32_BOOL PalAreShadowStacksEnabled();
 HANDLE PalGetModuleHandleFromPointer(_In_ void* pointer, bool pinModule = false);
 
-#ifdef TARGET_UNIX
-typedef int32_t (*PHARDWARE_EXCEPTION_HANDLER)(uintptr_t faultCode, uintptr_t faultAddress, PAL_LIMITED_CONTEXT* palContext, uintptr_t* arg0Reg, uintptr_t* arg1Reg);
-void PalSetHardwareExceptionHandler(PHARDWARE_EXCEPTION_HANDLER handler);
-#endif
-
 typedef uint32_t (*BackgroundCallback)(_In_opt_ void* pCallbackContext);
 bool PalSetCurrentThreadName(const char* name);
 #ifdef HOST_WINDOWS
@@ -275,8 +270,6 @@ HANDLE PalCreateLowMemoryResourceNotification();
 
 void PalAttachThread(void* thread);
 
-uint64_t PalGetCurrentOSThreadId();
-
 void PalPrintFatalError(const char* message);
 
 char* PalCopyTCharAsChar(const TCHAR* toCopy);
@@ -290,7 +283,6 @@ int32_t _stricmp(const char *string1, const char *string2);
 #endif // TARGET_UNIX
 
 uint16_t PalCaptureStackBackTrace(uint32_t arg1, uint32_t arg2, void* arg3, uint32_t* arg4);
-uint32_t PalGetCurrentProcessId();
 
 #ifdef UNICODE
 uint32_t PalGetEnvironmentVariable(_In_opt_ LPCWSTR lpName, _Out_writes_to_opt_(nSize, return + 1) LPWSTR lpBuffer, _In_ uint32_t nSize);

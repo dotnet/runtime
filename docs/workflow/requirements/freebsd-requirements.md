@@ -1,106 +1,53 @@
-# Requirements to build dotnet/runtime on FreeBSD
+# Requirements to build dotnet/runtime for FreeBSD
 
-* [Docker](#docker)
-* [Linux Environment](#linux-environment)
-* [FreeBSD Environment](#freebsd-environment)
-* [Old Documentation](#old-documentation)
-  * [Toolchain Setup](#toolchain-setup)
-  * [Running on FreeBSD](#running-on-freebsd)
-
-This guide will walk you through the requirements needed to build and run _dotnet/runtime_ on FreeBSD. We'll start by showing how to set up your environment from scratch.
-
-Since there is no official build and FreeBSD package, native build on FreeBSD is not trivial. There are generally three options, sorted by ease of use:
-
-* Cross-compile using prebuilt Docker Images
-* Cross-compile on Linux using your environment
-* Build directly on FreeBSD
+This guide lists the prerequisites for cross-building and native FreeBSD development.
 
 ## Docker
 
-Install Docker. For further instructions on installation, see [here](https://docs.docker.com/install/).
-
-All the required build tools are included in the Docker images used to do the build, so no additional setup is required.
+The repository's FreeBSD cross-build images contain all required build tools. See the
+[Docker workflow documentation](/docs/workflow/using-docker.md).
 
 ## Linux Environment
 
-To cross-build FreeBSD on your Linux environment, first make sure you have all the [normal Linux prerequisites](/docs/workflow/requirements/linux-requirements.md) fulfilled. Then, the _crossrootfs_ for FreeBSD has to be constructed, and this requires a few more packages to be installed:
+Install the normal [Linux prerequisites](/docs/workflow/requirements/linux-requirements.md), plus:
 
-* libbz2-dev
-* liblzma-dev
-* libarchive-dev
-* libbsd-dev
+* `libarchive-dev`
+* `libbsd-dev`
+* `libbz2-dev`
+* `liblzma-dev`
+
+These packages are used to construct the FreeBSD cross root filesystem.
 
 ## FreeBSD Environment
 
-These instructions assume you use FreeBSD's default binary package tool `pkg` (analog to `apt`, `apt-get`, or `yum` on Linux) to install the environment. Compiling the dependencies from source using the ports tree might work too, but is untested.
-
-FreeBSD Prerequisites Coming Soon!
-
-Meanwhile here are the old instructions.
-
-## Old Documentation
-
-These instructions were written quite a while ago, and they may or may not work today. Updated instructions coming soon.
-
-### Toolchain Setup
-
-Building the _dotnet/runtime_ repo requires several tools to be installed.
-
-Install the following packages:
-
-* Bash
-* CMake
-* icu
-* libunwind
-* krb5
-* openssl (optional)
-* python39
-* libinotify
-* ninja
+Install the build tools and native dependencies with FreeBSD's `pkg`:
 
 ```sh
-sudo pkg install --yes libunwind icu libinotify lttng-ust krb5 cmake openssl ninja
+sudo pkg install --yes \
+  bash \
+  brotli \
+  cmake \
+  dotnet \
+  git \
+  ggrep \
+  icu \
+  krb5 \
+  libinotify \
+  libunwind-devel \
+  llvm \
+  ninja \
+  pkgconf \
+  python \
+  terminfo-db
 ```
 
-### Running on FreeBSD
+The `dotnet` package comes from the community-maintained
+[`lang/dotnet`](https://cgit.freebsd.org/ports/tree/lang/dotnet) port. Package availability and
+versions vary by FreeBSD release and package repository branch. Use `pkg search dotnet` to inspect
+the configured repository.
 
-Install the following packages:
+The installed SDK must satisfy the repository's [`global.json`](/global.json). If the package is
+older than the SDK required by the current development branch, use the Docker or Linux cross-build
+workflow instead of a native build.
 
-* icu
-* libunwind
-* lttng-ust (optional, debug support)
-* krb5
-* openssl (optional, SSL support)
-* libinotify
-* terminfo-db (optional, terminal colors)
-
-```sh
-sudo pkg install --yes libunwind icu libinotify lttng-ust krb5 openssl terminfo-db
-```
-
-Extract the SDK:
-The canonical location for the SDK is `/usr/share/dotnet`
-
-"VERSION" is the SDK version being unpacked.
-
-```sh
-sudo mkdir /usr/share/dotnet
-tar xf /tmp/dotnet-sdk-VERSION-freebsd-x64.tar.gz -C /usr/share/dotnet/
-```
-
-NuGet Packages:
-The canonical location for the NuGet packages is `/var/cache/nuget`
-
-"VERSION" is the same version as the SDK from above.
-
-* Microsoft.NETCore.App.Host.freebsd-x64.VERSION.nupkg
-* Microsoft.NETCore.App.Runtime.freebsd-x64.VERSION.nupkg
-* Microsoft.AspNetCore.App.Runtime.freebsd-x64.VERSION.nupkg
-
-Add the following line to any `NuGet.config` you are using under the `<packageSources>` section:
-
-```xml
-<add key="local" value="/var/cache/nuget" />
-```
-
-Finally, either add `/usr/share/dotnet` to your PATH or create a symbolic for `/usr/share/dotnet/dotnet`
+The FreeBSD base system provides OpenSSL.

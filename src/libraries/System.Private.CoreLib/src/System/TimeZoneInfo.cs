@@ -1375,20 +1375,13 @@ namespace System
         internal static bool UtcOffsetOutOfRange(TimeSpan offset) =>
             offset < MinOffset || offset > MaxOffset;
 
-        private static TimeSpan GetUtcOffset(TimeSpan baseUtcOffset, AdjustmentRule adjustmentRule)
-        {
-            return baseUtcOffset
-                + adjustmentRule.BaseUtcOffsetDelta
-                + (adjustmentRule.HasDaylightSaving ? adjustmentRule.DaylightDelta : TimeSpan.Zero);
-        }
-
         /// <summary>
         /// Helper function that performs adjustment rule validation
         /// </summary>
         private static bool IsValidAdjustmentRuleOffset(TimeSpan baseUtcOffset, AdjustmentRule adjustmentRule)
         {
-            TimeSpan utcOffset = GetUtcOffset(baseUtcOffset, adjustmentRule);
-            return !UtcOffsetOutOfRange(utcOffset);
+            TimeSpan utcOffset = baseUtcOffset + adjustmentRule.BaseUtcOffsetDelta;
+            return !UtcOffsetOutOfRange(utcOffset) && !(adjustmentRule.HasDaylightSaving && UtcOffsetOutOfRange(utcOffset + adjustmentRule.DaylightDelta));
         }
 
         // Helper function to create the static UTC time zone instance
