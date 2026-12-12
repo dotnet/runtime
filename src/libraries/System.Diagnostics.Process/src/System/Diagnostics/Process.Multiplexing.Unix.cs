@@ -304,5 +304,60 @@ namespace System.Diagnostics
                 }
             }
         }
+
+        /// <summary>
+        /// Reads a single pipe until EOF using poll(2).
+        /// Throws <see cref="TimeoutException"/> when the timeout elapses before EOF.
+        /// </summary>
+        private static unsafe void ReadPipe(SafeFileHandle handle, int timeoutMs, ref byte[] buffer, ref int bytesRead)
+        {
+            Interop.PollEvent pollFd = new()
+            {
+                FileDescriptor = handle.DangerousGetHandle().ToInt32(),
+                Events = Interop.PollEvents.POLLIN,
+            };
+
+            long deadline = timeoutMs >= 0
+                ? Environment.TickCount64 + timeoutMs
+                : long.MaxValue;
+
+            while (true)
+            {
+                if (!TryGetRemainingTimeout(deadline, timeoutMs, out int pollTimeout))
+                {
+                    throw new TimeoutException();
+                }
+
+                uint triggered = 0;
+                Interop.Error pollError = Interop.Sys.Poll(&pollFd, 1, pollTimeout, &triggered);
+                if (pollError != Interop.Error.SUCCESS)
+                {
+                    if (pollError == Interop.Error.EINTR)
+                    {
+                        continue;
+                    }
+
+                    throw new Win32Exception(Interop.Sys.ConvertErrorPalToPlatform(pollError));
+                }
+
+                if (triggered == 0)
+                {
+                    throw new TimeoutException();
+                }
+
+                int read = RandomAccess.Read(handle, buffer.AsSpan(bytesRead), fileOffset: 0);
+                if (read == 0)
+                {
+                    return; // EOF: pipe write end was closed.
+                }
+
+                bytesRead += read;
+
+                if (bytesRead == buffer.Length)
+                {
+                    RentLargerBuffer(ref buffer, bytesRead);
+                }
+            }
+        }
     }
 }
