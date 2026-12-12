@@ -106,12 +106,13 @@ namespace System.Formats.Tar.Tests
 
         // Builds a raw archive byte array where the sparse map text is injected directly,
         // bypassing TarWriter validation. Used to construct malformed archives.
-        private static MemoryStream BuildRawSparseArchive(string sparseMapContent, string realName, long realSize)
+        private static MemoryStream BuildRawSparseArchive(string sparseMapContent, string realName, long realSize, int packedDataLength = 0)
         {
             byte[] mapBytes = Encoding.ASCII.GetBytes(sparseMapContent);
             int padding = (512 - (mapBytes.Length % 512)) % 512;
-            byte[] rawData = new byte[mapBytes.Length + padding];
+            byte[] rawData = new byte[mapBytes.Length + padding + packedDataLength];
             mapBytes.CopyTo(rawData, 0);
+            rawData.AsSpan(mapBytes.Length + padding).Fill(1);
 
             var archive = new MemoryStream();
             using (var writer = new TarWriter(archive, TarEntryFormat.Pax, leaveOpen: true))
@@ -386,6 +387,46 @@ namespace System.Formats.Tar.Tests
         }
 
         // --- Corrupted format tests ---
+
+        public static IEnumerable<object[]> TruncatedSparseDataTestCases()
+        {
+            foreach (int packedDataLength in new[] { 0, 128 })
+            {
+                foreach (object[] booleans in GetDataAndBooleanData(GetTwoBooleansData()))
+                {
+                    yield return new object[]
+                    {
+                        packedDataLength, (bool)booleans[0], (bool)booleans[1], (bool)booleans[2],
+                    };
+                }
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(TruncatedSparseDataTestCases))]
+        public async Task TruncatedSparseData_CopyTo_ThrowsEndOfStreamException(
+            int packedDataLength, bool copyData, bool seekableSource, bool useAsync)
+        {
+            using MemoryStream archive = BuildRawSparseArchive("1\n256\n256\n", "file.bin", 1024, packedDataLength);
+            using Stream readerStream = seekableSource ? archive : new NonSeekableStream(archive);
+            using var reader = new TarReader(readerStream);
+
+            TarEntry? entry = useAsync
+                ? await reader.GetNextEntryAsync(copyData)
+                : reader.GetNextEntry(copyData);
+            Assert.NotNull(entry);
+            Assert.NotNull(entry.DataStream);
+
+            using var destination = new MemoryStream();
+            if (useAsync)
+            {
+                await Assert.ThrowsAsync<EndOfStreamException>(() => entry.DataStream.CopyToAsync(destination));
+            }
+            else
+            {
+                Assert.Throws<EndOfStreamException>(() => entry.DataStream.CopyTo(destination));
+            }
+        }
 
         public static IEnumerable<object[]> CorruptedSparseMapTestCases()
         {
