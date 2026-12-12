@@ -91,20 +91,11 @@ namespace System.IO.Compression
         // corrupted if an exception occurs during extraction (e.g., password-protected archive, corrupted data).
         private static void ExtractToFileCore(ZipArchiveEntry source, string destinationFileName, bool overwrite, FileStreamOptions fileStreamOptions, ReadOnlySpan<char> password, bool usePassword)
         {
-            string extractPath = destinationFileName;
-            string? tempPath = null;
-
-            if (overwrite && File.Exists(destinationFileName))
-            {
-                // Use GetTempFileName for a unique temp file in the system temp directory.
-                // This avoids conflicts; we attempt to delete the temp file if extraction fails.
-                tempPath = Path.GetTempFileName();
-                extractPath = tempPath;
-            }
+            FileStream fs = ExtractToFileCreateFileStream(destinationFileName, overwrite, fileStreamOptions, out string? tempPath);
 
             try
             {
-                using (FileStream fs = new FileStream(extractPath, fileStreamOptions))
+                using (fs)
                 {
                     using (Stream es = usePassword ? source.Open(password) : source.Open(FileAccess.Read))
                         es.CopyTo(fs);
@@ -128,6 +119,54 @@ namespace System.IO.Compression
                 }
                 throw;
             }
+        }
+
+        private static FileStream ExtractToFileCreateFileStream(string destinationFileName, bool overwrite, FileStreamOptions fileStreamOptions, out string? tempPath)
+        {
+            tempPath = null;
+            if (overwrite && File.Exists(destinationFileName))
+            {
+                // Stage beside the destination to preserve directory access restrictions and avoid cross-filesystem copies.
+                string initialPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(destinationFileName))!, Path.GetRandomFileName());
+                fileStreamOptions.Mode = FileMode.CreateNew;
+                return ExtractToFileCreateTemporaryFile(initialPath, fileStreamOptions, out tempPath);
+            }
+
+            return new FileStream(destinationFileName, fileStreamOptions);
+        }
+
+        private static FileStream ExtractToFileCreateTemporaryFile(string initialPath, FileStreamOptions fileStreamOptions, out string tempPath)
+        {
+            const int MaxCollisionRetries = 100;
+            tempPath = initialPath;
+
+            for (int attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    return new FileStream(tempPath, fileStreamOptions);
+                }
+                catch (IOException e) when (attempt < MaxCollisionRetries && IsFileNameCollision(e))
+                {
+                }
+                // An existing directory can be reported as access denied.
+                catch (UnauthorizedAccessException) when (attempt < MaxCollisionRetries && Directory.Exists(tempPath))
+                {
+                }
+
+                tempPath = Path.Combine(Path.GetDirectoryName(tempPath)!, Path.GetRandomFileName());
+            }
+        }
+
+        private static bool IsFileNameCollision(IOException e)
+        {
+#if WINDOWS
+            const int FileExistsHResult = unchecked((int)0x80070050); // HRESULT_FROM_WIN32(ERROR_FILE_EXISTS)
+            const int AlreadyExistsHResult = unchecked((int)0x800700B7); // HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)
+            return e.HResult is FileExistsHResult or AlreadyExistsHResult;
+#else
+            return new Interop.ErrorInfo(e.HResult).Error is Interop.Error.EEXIST;
+#endif
         }
 
         private static void ExtractToFileInitialize(ZipArchiveEntry source, string destinationFileName, bool overwrite, bool useAsync, out FileStreamOptions fileStreamOptions)
