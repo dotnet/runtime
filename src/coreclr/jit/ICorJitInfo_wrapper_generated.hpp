@@ -1469,6 +1469,17 @@ void WrapICorJitInfo::getCallInfo(
     API_LEAVE(getCallInfo);
 }
 
+void WrapICorJitInfo::prepareCallLookup(
+          CORINFO_RESOLVED_TOKEN* pResolvedToken,
+          CORINFO_RESOLVED_TOKEN* pConstrainedResolvedToken,
+          CORINFO_METHOD_HANDLE callerHandle,
+          CORINFO_LOOKUP* pLookup)
+{
+    API_ENTER(prepareCallLookup);
+    wrapHnd->prepareCallLookup(pResolvedToken, pConstrainedResolvedToken, callerHandle, pLookup);
+    API_LEAVE(prepareCallLookup);
+}
+
 bool WrapICorJitInfo::getStaticFieldContent(
           CORINFO_FIELD_HANDLE field,
           uint8_t* buffer,
