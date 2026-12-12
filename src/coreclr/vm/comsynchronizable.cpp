@@ -56,6 +56,7 @@ static inline BOOL ThreadIsDead(Thread *t)
 
 
 #ifdef FEATURE_MULTITHREADING
+#ifndef TARGET_UNIX
 // Map our exposed notion of thread priorities into the enumeration that NT uses.
 static INT32 MapToNTPriority(INT32 ours)
 {
@@ -124,6 +125,7 @@ INT32 MapFromNTPriority(INT32 NTPriority)
     }
     return ours;
 }
+#endif // !TARGET_UNIX
 
 static void KickOffThread_Worker(LPVOID ptr)
 {
@@ -249,9 +251,11 @@ extern "C" BOOL QCALLTYPE ThreadNative_Start(QCall::ThreadHandle thread, int thr
     // After we have established the thread handle, we can check m_Priority.
     // This ordering is required to eliminate the race condition on setting the
     // priority of a thread just as it starts up.
+#ifndef TARGET_UNIX
     INT32 NTPriority = MapToNTPriority(priority);
 
     pNewThread->SetThreadPriority(NTPriority);
+#endif // !TARGET_UNIX
     pNewThread->ChooseThreadCPUGroupAffinity();
 
     if (isThreadPool)
@@ -290,6 +294,7 @@ extern "C" BOOL QCALLTYPE ThreadNative_Start(QCall::ThreadHandle thread, int thr
     return result;
 }
 
+#ifndef TARGET_UNIX
 extern "C" void QCALLTYPE ThreadNative_SetPriority(QCall::ObjectHandleOnStack thread, INT32 iPriority, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
@@ -330,6 +335,7 @@ extern "C" void QCALLTYPE ThreadNative_SetPriority(QCall::ObjectHandleOnStack th
     GCPROTECT_END();
     END_QCALL;
 }
+#endif // !TARGET_UNIX
 
 extern "C" void QCALLTYPE ThreadNative_GetCurrentThread(QCall::ObjectHandleOnStack thread, QCallExceptionStatus* qcallError)
 {
@@ -529,7 +535,7 @@ void ThreadBaseObject::InitExisting()
     }
     CONTRACTL_END;
 
-#ifdef FEATURE_MULTITHREADING
+#if defined(FEATURE_MULTITHREADING) && !defined(TARGET_UNIX)
     Thread *pThread = GetInternal();
     _ASSERTE (pThread);
     switch (pThread->GetThreadPriority())
@@ -566,8 +572,9 @@ void ThreadBaseObject::InitExisting()
         break;
     }
 #else
+    // On Unix, the managed Thread tracks the priority.
     m_Priority = ThreadNative::PRIORITY_NORMAL;
-#endif // FEATURE_MULTITHREADING
+#endif // FEATURE_MULTITHREADING && !TARGET_UNIX
 }
 
 #ifdef FEATURE_MULTITHREADING

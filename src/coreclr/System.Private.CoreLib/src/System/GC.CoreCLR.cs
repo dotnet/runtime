@@ -327,6 +327,14 @@ namespace System
         {
             Thread currentThread = Thread.CurrentThread;
 
+#if FEATURE_MULTITHREADING && !TARGET_WINDOWS
+            // On Windows, the runtime raises the finalizer thread's priority.
+            if (currentThread.Priority != ThreadPriority.Highest)
+            {
+                currentThread.Priority = ThreadPriority.Highest;
+            }
+#endif
+
             uint count = 0;
             while (true)
             {

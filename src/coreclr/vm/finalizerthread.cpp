@@ -624,11 +624,14 @@ VOID FinalizerThread::FinalizerThreadWorkerIteration(void *args)
     }
 #endif // FEATURE_GCGENANALYSIS
 
+#ifndef TARGET_UNIX
+    // On Unix, the managed finalizer loop raises the priority.
     if (!s_PriorityBoosted)
     {
         if (GetFinalizerThread()->SetThreadPriority(THREAD_PRIORITY_HIGHEST))
             s_PriorityBoosted = true;
     }
+#endif // !TARGET_UNIX
 
     // The Finalizer thread is started very early in EE startup. We deferred
     // some initialization until a point we are sure the EE is up and running. At

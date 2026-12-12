@@ -771,7 +771,9 @@ static const Entry s_RuntimeHelpers[] =
 #endif // FEATURE_COMINTEROP_APARTMENT_SUPPORT
 #ifdef FEATURE_MULTITHREADING
     DllImportEntry(ThreadNative_SetIsBackground)
+#ifndef TARGET_UNIX
     DllImportEntry(ThreadNative_SetPriority)
+#endif // !TARGET_UNIX
     DllImportEntry(ThreadNative_Start)
     DllImportEntry(Thread_CatchAtSafePoint)
     DllImportEntry(Thread_CurrentThreadIsFinalizerThread)

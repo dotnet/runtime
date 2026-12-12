@@ -409,7 +409,7 @@ void SetThread(Thread* t)
     }
 }
 
-#ifdef FEATURE_MULTITHREADING
+#if defined(FEATURE_MULTITHREADING) && !defined(TARGET_UNIX)
 extern INT32 MapFromNTPriority(INT32 NTPriority);
 
 BOOL Thread::SetThreadPriority(
@@ -463,7 +463,7 @@ int Thread::GetThreadPriority()
 
     return nRetVal;
 }
-#endif // FEATURE_MULTITHREADING
+#endif // FEATURE_MULTITHREADING && !TARGET_UNIX
 
 void Thread::ChooseThreadCPUGroupAffinity()
 {
