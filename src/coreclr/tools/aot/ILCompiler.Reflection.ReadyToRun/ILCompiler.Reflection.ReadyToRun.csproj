@@ -9,12 +9,11 @@
     <IsDotNetFrameworkProductAssembly>true</IsDotNetFrameworkProductAssembly>
     <TargetFramework>$(NetCoreAppMinimum)</TargetFramework>
     <CLSCompliant>false</CLSCompliant>
-    <NoWarn>$(NoWarn);8002;NU1701</NoWarn>
+    <NoWarn>$(NoWarn);8002;NU1701;CA1859;IDE0060;CA1822</NoWarn>
     <RuntimeIdentifiers>win-x64;win-x86</RuntimeIdentifiers>
     <OutputPath>$(RuntimeBinDir)</OutputPath>
     <Platforms>AnyCPU;x64</Platforms>
     <PlatformTarget>AnyCPU</PlatformTarget>
-    <RunAnalyzers>false</RunAnalyzers>
     <IsPackable>true</IsPackable>
     <IsShipping>false</IsShipping>
     <PackageDescription>This package provides a low-level ReadyToRun file format decoder. This package is experimental.</PackageDescription>

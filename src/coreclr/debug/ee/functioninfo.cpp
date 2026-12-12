@@ -1155,9 +1155,7 @@ void DebuggerJitInfo::SetBoundaries(ULONG32 cMap, ICorDebugInfo::OffsetMapping *
                 (DWORD)ICorDebugInfo::NATIVE_END_OFFSET_UNKNOWN);
 
     // Now resort by IL.
-    MapSortIL isort(m_sequenceMap, m_sequenceMapCount);
-
-    isort.Sort();
+    std::sort(m_sequenceMap, m_sequenceMap + m_sequenceMapCount, DebuggerILToNativeMapLess);
 
     m_sequenceMapSorted = true;
 

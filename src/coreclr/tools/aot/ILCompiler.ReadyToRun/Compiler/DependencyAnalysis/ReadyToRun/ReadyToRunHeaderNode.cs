@@ -1,16 +1,16 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-
+using System.Threading.Tasks;
+using ILCompiler.DependencyAnalysisFramework;
+using Internal.ReadyToRunConstants;
 using Internal.Runtime;
 using Internal.Text;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
-using Internal.ReadyToRunConstants;
-using ILCompiler.DependencyAnalysisFramework;
-using System.Threading.Tasks;
 
 namespace ILCompiler.DependencyAnalysis.ReadyToRun
 {
@@ -81,7 +81,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
     public abstract class ReadyToRunHeaderNode : ObjectNode, ISymbolDefinitionNode
     {
-        struct HeaderItem
+        private struct HeaderItem
         {
             public HeaderItem(ReadyToRunSectionType id, DependencyNodeCore<NodeFactory> node, ISymbolNode startSymbol)
             {
@@ -110,7 +110,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
             else
             {
-                _shouldAddSkipTypeValidationFlag = Task.FromResult((false, new string[0]));
+                _shouldAddSkipTypeValidationFlag = Task.FromResult((false, Array.Empty<string>()));
             }
             _flags = flags;
         }
