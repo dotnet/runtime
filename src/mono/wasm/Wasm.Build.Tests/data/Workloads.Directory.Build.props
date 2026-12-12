@@ -1,5 +1,0 @@
-<Project>
-  <PropertyGroup Condition="'$(RUNTIME_FLAVOR_FOR_TESTS)' == 'CoreCLR'">
-    <UseMonoRuntime>false</UseMonoRuntime>
-  </PropertyGroup>
-</Project>

@@ -104,13 +104,6 @@ CLiteWeightStgdbRW::~CLiteWeightStgdbRW()
     {
         delete [] m_wszFileName;
     }
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    if (m_pPdbHeap != NULL)
-    {
-        delete m_pPdbHeap;
-        m_pPdbHeap = NULL;
-    }
-#endif // FEATURE_METADATA_EMIT_PORTABLE_PDB
 }
 
 //*****************************************************************************
@@ -120,7 +113,8 @@ __checkReturn
 HRESULT CLiteWeightStgdbRW::InitOnMem(
     ULONG       cbData,                 // count of bytes in pData
     LPCVOID     pData,                  // points to meta data section in memory
-    int         bReadOnly)              // If true, read-only.
+    int         bReadOnly,              // If true, read-only.
+    bool        fIsDelta)               // Is this metadata being loaded to apply an EnC delta?
 {
     StgIO       *pStgIO = NULL;         // For file i/o.
     HRESULT     hr = NOERROR;
@@ -138,7 +132,7 @@ HRESULT CLiteWeightStgdbRW::InitOnMem(
         NULL)   // LPSecurityAttributes
          );
 
-    IfFailGo( InitFileForRead(pStgIO, bReadOnly) );
+    IfFailGo( InitFileForRead(pStgIO, bReadOnly, fIsDelta) );
 
 ErrExit:
     if (SUCCEEDED(hr))
@@ -162,7 +156,8 @@ __checkReturn
 HRESULT
 CLiteWeightStgdbRW::InitFileForRead(
     StgIO * pStgIO,     // For file i/o.
-    int     bReadOnly)  // If read-only open.
+    int     bReadOnly,  // If read-only open.
+    bool    fIsDelta)   // Is this metadata being loaded to apply an EnC delta?
 {
     TiggerStorage * pStorage = NULL;
     void          * pvData;
@@ -264,7 +259,7 @@ CLiteWeightStgdbRW::InitFileForRead(
     {
         IfFailGo(pStorage->OpenStream(ENC_MODEL_STREAM, &cbData, &pvData));
     }
-    IfFailGo(m_MiniMd.InitOnMem(pvData, cbData, bReadOnly));
+    IfFailGo(m_MiniMd.InitOnMem(pvData, cbData, bReadOnly, fIsDelta));
     IfFailGo(m_MiniMd.PostInit(0));
 
 ErrExit:
@@ -426,9 +421,6 @@ HRESULT CLiteWeightStgdbRW::InitNew()
 {
     InitializeLogging();
     LOG((LF_METADATA, LL_INFO10, "Metadata logging enabled\n"));
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    m_pPdbHeap = new PdbHeap();
-#endif
     //<TODO>@FUTURE: should probably init the pools here instead of in the MiniMd.</TODO>
     return m_MiniMd.InitNew();
 }
@@ -475,23 +467,6 @@ HRESULT CLiteWeightStgdbRW::GetSaveSize(// S_OK or error.
         }
     }
 
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    // [IMPORTANT]:
-    // Apparently, string pool must exist in the portable PDB metadata in order to be recognized
-    // by the VS debugger. For this purpose, we are adding a dummy " " value in cases when
-    // the string pool is empty.
-    // Interestingly enough, similar is done for user string pool (check above #549).
-    // TODO: do this in a more clever way, and check if/why/when this is necessary
-    if (m_MiniMd.m_StringHeap.GetUnalignedSize() <= 1)
-    {
-        if (!IsENCDelta(m_MiniMd.m_OptionValue.m_UpdateMode) &&
-            !m_MiniMd.IsMinimalDelta())
-        {
-            UINT32 nIndex_Ignore;
-            IfFailGo(m_MiniMd.m_StringHeap.AddString(" ", &nIndex_Ignore));
-        }
-    }
-#endif // FEATURE_METADATA_EMIT_PORTABLE_PDB
 
     // If we're saving a delta metadata, figure out how much space it will take to
     // save the minimal metadata stream (used only to identify that we have a delta
@@ -527,10 +502,6 @@ HRESULT CLiteWeightStgdbRW::GetSaveSize(// S_OK or error.
     cbTotal += cbSize;
     IfFailGo(GetPoolSaveSize(BLOB_POOL_STREAM, MDPoolBlobs, &cbSize));
     cbTotal += cbSize;
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    IfFailGo(GetPoolSaveSize(PDB_STREAM, 0, &cbSize));
-    cbTotal += cbSize;
-#endif
 
     // Finally, ask the storage system to add fixed overhead it needs for the
     // file format.  The overhead of each stream has already be calculated as
@@ -576,24 +547,6 @@ CLiteWeightStgdbRW::GetPoolSaveSize(
 
     *pcbSaveSize = 0;
 
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    // Treat PDB stream differently since we are not using StgPools
-    if (u16_strcmp(PDB_STREAM, szHeap) == 0)
-    {
-        if (m_pPdbHeap && !m_pPdbHeap->IsEmpty())
-        {
-            cbSize = m_pPdbHeap->GetSize();
-            IfFailGo(AddStreamToList(cbSize, szHeap));
-            IfFailGo(TiggerStorage::GetStreamSaveSize(szHeap, cbSize, &cbSize));
-            *pcbSaveSize = cbSize;
-        }
-        else
-        {
-            goto ErrExit;
-        }
-    }
-    else
-#endif // FEATURE_METADATA_EMIT_PORTABLE_PDB
     {
         // If there is no data, then don't bother.
         if (m_MiniMd.IsPoolEmpty(iPool))
@@ -775,9 +728,6 @@ HRESULT CLiteWeightStgdbRW::SaveToStorage(
     IfFailGo(SavePool(US_BLOB_POOL_STREAM, pStorage, MDPoolUSBlobs));
     IfFailGo(SavePool(GUID_POOL_STREAM, pStorage, MDPoolGuids));
     IfFailGo(SavePool(BLOB_POOL_STREAM, pStorage, MDPoolBlobs));
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    IfFailGo(SavePool(PDB_STREAM, pStorage, 0));
-#endif
 
     // Write the header to disk.
     OptionValue ov;
@@ -813,24 +763,6 @@ HRESULT CLiteWeightStgdbRW::SavePool(   // Return code.
     IStream     *pIStream=0;            // For writing.
     HRESULT     hr = S_OK;
 
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    // Treat PDB stream differently since we are not using StgPools
-    if (u16_strcmp(PDB_STREAM, szName) == 0)
-    {
-        if (m_pPdbHeap && !m_pPdbHeap->IsEmpty())
-        {
-            IfFailGo(pStorage->CreateStream(szName,
-                STGM_DIRECT | STGM_READWRITE | STGM_SHARE_EXCLUSIVE,
-                0, 0, &pIStream));
-            IfFailGo(m_pPdbHeap->SaveToStream(pIStream));
-        }
-        else
-        {
-            goto ErrExit;
-        }
-    }
-    else
-#endif // FEATURE_METADATA_EMIT_PORTABLE_PDB
     {
         // If there is no data, then don't bother.
         if (m_MiniMd.IsPoolEmpty(iPool))

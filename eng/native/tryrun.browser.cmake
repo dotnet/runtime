@@ -28,12 +28,12 @@
 # VERSION TRACKING:
 #   The TRYRUN_BROWSER_EMSCRIPTEN_VERSION variable at the top of this file tracks
 #   which Emscripten version this cache was generated for. The build system
-#   validates this against src/mono/browser/emscripten-version.txt and warns
+#   validates this against src/wasm/browser/emscripten-version.txt and warns
 #   if there's a mismatch.
 #
 # WHEN TO REGENERATE:
 #   This file should be regenerated when:
-#   - Emscripten version changes (see src/mono/browser/emscripten-version.txt)
+#   - Emscripten version changes (see src/wasm/browser/emscripten-version.txt)
 #   - New CMake feature checks are added to the CoreCLR build system
 #   - WebAssembly platform capabilities change significantly
 #
@@ -128,9 +128,6 @@ set(HAVE_CFSETSPEED 1 CACHE INTERNAL "")
 set(HAVE_CHMOD 1 CACHE INTERNAL "")
 set(HAVE_CLOCK_GETTIME_NSEC_NP "" CACHE INTERNAL "")
 set(HAVE_CLOCK_MONOTONIC_COARSE 1 CACHE INTERNAL "")
-set(HAVE_CLOCK_THREAD_CPUTIME_COMPILED TRUE CACHE INTERNAL "")
-set_cache_value(HAVE_CLOCK_THREAD_CPUTIME_EXITCODE 255)
-set(HAVE_CLOCK_THREAD_CPUTIME "" CACHE INTERNAL "")
 set(HAVE_CONNECTX "" CACHE INTERNAL "")
 set(HAVE_CPUSET_T "" CACHE INTERNAL "")
 set(HAVE_CRT_EXTERNS_H "" CACHE INTERNAL "")
@@ -203,11 +200,8 @@ set(HAVE_LUTIMES "" CACHE INTERNAL "")
 set(HAVE_LWP_H "" CACHE INTERNAL "")
 set(HAVE_MACH_EXCEPTIONS "" CACHE INTERNAL "")
 set(HAVE_MACH_THREADS "" CACHE INTERNAL "")
-set(HAVE_MACH_VM_PARAM_H "" CACHE INTERNAL "")
-set(HAVE_MACH_VM_TYPES_H "" CACHE INTERNAL "")
 set(HAVE_MACHINE_NPX_H "" CACHE INTERNAL "")
 set(HAVE_MACHINE_REG_H "" CACHE INTERNAL "")
-set(HAVE_MACHINE_VMPARAM_H "" CACHE INTERNAL "")
 set(HAVE_MAKEDEV_FILEH "" CACHE INTERNAL "")
 set(HAVE_MAKEDEV_SYSMACROSH 1 CACHE INTERNAL "")
 set(HAVE_MALLOC_SIZE "" CACHE INTERNAL "")
@@ -252,7 +246,6 @@ set(HAVE_PT_REGS FALSE CACHE INTERNAL "")
 set(HAVE_PTHREAD_ATTR_GET_NP "" CACHE INTERNAL "")
 set(HAVE_PTHREAD_CONDATTR_SETCLOCK 1 CACHE INTERNAL "")
 set(HAVE_PTHREAD_GETATTR_NP 1 CACHE INTERNAL "")
-set(HAVE_PTHREAD_GETCPUCLOCKID 1 CACHE INTERNAL "")
 set(HAVE_PTHREAD_GETTHREADID_NP "" CACHE INTERNAL "")
 set(HAVE_PTHREAD_H 1 CACHE INTERNAL "")
 set(HAVE_PTHREAD_IN_LIBC 1 CACHE INTERNAL "")
@@ -319,7 +312,6 @@ set(HAVE_SYS_TIME_H 1 CACHE INTERNAL "")
 set(HAVE_SYS_TYPES_H 1 CACHE INTERNAL "")
 set(HAVE_SYS_UCONTEXT_H 1 CACHE INTERNAL "")
 set(HAVE_SYS_UIO_H 1 CACHE INTERNAL "")
-set(HAVE_SYS_VMPARAM_H "" CACHE INTERNAL "")
 set(HAVE_SYSCONF 1 CACHE INTERNAL "")
 set(HAVE_SYSCTL "" CACHE INTERNAL "")
 set(HAVE_SYSCTLBYNAME "" CACHE INTERNAL "")

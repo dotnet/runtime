@@ -441,10 +441,10 @@ typedef uint32_t(__stdcall *BackgroundCallback)(_In_opt_ void* pCallbackContext)
 
 bool PalStartBackgroundWork(_In_ BackgroundCallback callback, _In_opt_ void* pCallbackContext, UInt32_BOOL highPriority)
 {
-#ifdef HOST_WASM
+#ifdef HOST_WASMARCH
     // No threads, so we can't start one
     ASSERT(false);
-#endif // HOST_WASM
+#endif // HOST_WASMARCH
     pthread_attr_t attrs;
 
     int st = pthread_attr_init(&attrs);
@@ -489,7 +489,7 @@ bool PalSetCurrentThreadName(const char* name)
 {
     // Ignore requests to set the main thread name because
     // it causes the value returned by Process.ProcessName to change.
-    if ((pid_t)PalGetCurrentOSThreadId() != getpid())
+    if (minipal_get_current_thread_id() != minipal_get_current_process_id())
     {
         int setNameResult = minipal_set_thread_name(pthread_self(), name);
         (void)setNameResult; // used
@@ -519,7 +519,7 @@ HANDLE PalGetModuleHandleFromPointer(_In_ void* pointer, bool pinModule)
 
     // Emscripten's implementation of dladdr corrupts memory,
     // but always returns 0 for the module handle, so just skip the call
-#if !defined(HOST_WASM)
+#if !defined(HOST_WASMARCH)
     Dl_info info;
     int st = dladdr(pointer, &info);
     if (st != 0)
@@ -536,7 +536,7 @@ HANDLE PalGetModuleHandleFromPointer(_In_ void* pointer, bool pinModule)
 
         moduleHandle = info.dli_fbase;
     }
-#endif //!defined(HOST_WASM)
+#endif //!defined(HOST_WASMARCH)
 
     return moduleHandle;
 }
@@ -662,14 +662,9 @@ void PalFlushInstructionCache(_In_ void* pAddress, size_t size)
     }
 #elif (defined(HOST_MACCATALYST) || defined(HOST_IOS) || defined(HOST_TVOS)) && defined(HOST_ARM64)
     sys_icache_invalidate (pAddress, size);
-#elif !defined(HOST_WASM)
+#elif !defined(HOST_WASMARCH)
     __builtin___clear_cache((char *)pAddress, (char *)pAddress + size);
 #endif
-}
-
-uint32_t PalGetCurrentProcessId()
-{
-    return getpid();
 }
 
 uint32_t PalGetEnvironmentVariable(const char * name, char * buffer, uint32_t size)
@@ -748,24 +743,7 @@ static void ActivationHandler(int code, siginfo_t* siginfo, void* context)
 bool InitializeSignalHandling()
 {
 #ifdef __APPLE__
-    void *libSystem = dlopen("/usr/lib/libSystem.dylib", RTLD_LAZY);
-    if (libSystem != NULL)
-    {
-        int (*dispatch_allow_send_signals_ptr)(int) = (int (*)(int))dlsym(libSystem, "dispatch_allow_send_signals");
-        if (dispatch_allow_send_signals_ptr != NULL)
-        {
-            int status = dispatch_allow_send_signals_ptr(INJECT_ACTIVATION_SIGNAL);
-            _ASSERTE(status == 0);
-        }
-    }
-
-    // TODO: Once our CI tools can get upgraded to xcode >= 15.3, replace the code above by this:
-    // if (__builtin_available(macOS 14.4, iOS 17.4, tvOS 17.4, *))
-    // {
-    //    // Allow sending the activation signal to dispatch queue threads
-    //    int status = dispatch_allow_send_signals(INJECT_ACTIVATION_SIGNAL);
-    //    _ASSERTE(status == 0);
-    // }
+    AllowActivationSignalOnDispatchQueueThreads();
 #endif // __APPLE__
 
     return AddSignalHandler(INJECT_ACTIVATION_SIGNAL, ActivationHandler, &g_previousActivationHandler);
@@ -914,12 +892,12 @@ bool PalGetMaximumStackBounds(_Out_ void** ppStackLowOut, _Out_ void** ppStackHi
 //
 int32_t PalGetModuleFileName(_Out_ const TCHAR** pModuleNameOut, HANDLE moduleBase)
 {
-#if defined(HOST_WASM)
+#if defined(HOST_WASMARCH)
     // Emscripten's implementation of dladdr corrupts memory and doesn't have the real name, so make up a name instead
     const TCHAR* wasmModuleName = "WebAssemblyModule";
     *pModuleNameOut = wasmModuleName;
     return strlen(wasmModuleName);
-#else // HOST_WASM
+#else // HOST_WASMARCH
     Dl_info dl;
     if (dladdr(moduleBase, &dl) == 0)
     {
@@ -929,10 +907,5 @@ int32_t PalGetModuleFileName(_Out_ const TCHAR** pModuleNameOut, HANDLE moduleBa
 
     *pModuleNameOut = dl.dli_fname;
     return strlen(dl.dli_fname);
-#endif // defined(HOST_WASM)
-}
-
-uint64_t PalGetCurrentOSThreadId()
-{
-    return (uint64_t)minipal_get_current_thread_id();
+#endif // defined(HOST_WASMARCH)
 }

@@ -11,6 +11,7 @@
 #define DEBUGGER_H_
 
 #include <windows.h>
+#include <minipal/thread.h>
 
 #include <utilcode.h>
 
@@ -349,7 +350,7 @@ inline DWORD UnsafeGetConfigDWORD(const CLRConfig::ConfigDWORDInfo & info)
 
 bool ThisIsHelperThreadWorker(void);
 bool ThisIsTempHelperThread();
-bool ThisIsTempHelperThread(DWORD tid);
+bool ThisIsTempHelperThread(size_t tid);
 
 #ifdef _DEBUG
 
@@ -1681,132 +1682,6 @@ public:
     CHECK Invariant() const;
 };
 
-#if !defined(DACCESS_COMPILE)
-// @dbgtodo Microsoft inspection: get rid of this class when IPC events are eliminated. It's been copied to
-// dacdbistructures
-/*
- * class MapSortIL:  A template class that will sort an array of DebuggerILToNativeMap.
- * This class is intended to be instantiated on the stack / in temporary storage, and used to reorder the sequence map.
- */
-class MapSortIL : public CQuickSort<DebuggerILToNativeMap>
-{
-  public:
-    //Constructor
-    MapSortIL(DebuggerILToNativeMap *map,
-              int count)
-      : CQuickSort<DebuggerILToNativeMap>(map, count) {}
-
-    inline int CompareInternal(DebuggerILToNativeMap *first,
-                               DebuggerILToNativeMap *second)
-    {
-        LIMITED_METHOD_CONTRACT;
-
-        if (first->nativeStartOffset == second->nativeStartOffset)
-            return 0;
-        else if (first->nativeStartOffset < second->nativeStartOffset)
-            return -1;
-        else
-            return 1;
-    }
-
-    //Comparison operator
-    int Compare(DebuggerILToNativeMap *first,
-                DebuggerILToNativeMap *second)
-    {
-        LIMITED_METHOD_CONTRACT;
-
-        const DWORD call_inst = (DWORD)ICorDebugInfo::CALL_INSTRUCTION;
-
-        //PROLOGs go first
-        if (first->ilOffset == (ULONG) ICorDebugInfo::PROLOG
-            && second->ilOffset == (ULONG) ICorDebugInfo::PROLOG)
-        {
-            return CompareInternal(first, second);
-        } else if (first->ilOffset == (ULONG) ICorDebugInfo::PROLOG)
-        {
-            return -1;
-        } else if (second->ilOffset == (ULONG) ICorDebugInfo::PROLOG)
-        {
-            return 1;
-        }
-        // call_instruction goes at the very very end of the table.
-        else if ((first->source & call_inst) == call_inst
-            && (second->source & call_inst) == call_inst)
-        {
-            return CompareInternal(first, second);
-        } else if ((first->source & call_inst) == call_inst)
-        {
-            return 1;
-        } else if ((second->source & call_inst) == call_inst)
-        {
-            return -1;
-        }
-        //NO_MAPPING go last
-        else if (first->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING
-            && second->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING)
-        {
-            return CompareInternal(first, second);
-        } else if (first->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING)
-        {
-            return 1;
-        } else if (second->ilOffset == (ULONG) ICorDebugInfo::NO_MAPPING)
-        {
-            return -1;
-        }
-        //EPILOGs go next-to-last
-        else if (first->ilOffset == (ULONG) ICorDebugInfo::EPILOG
-            && second->ilOffset == (ULONG) ICorDebugInfo::EPILOG)
-        {
-            return CompareInternal(first, second);
-        } else if (first->ilOffset == (ULONG) ICorDebugInfo::EPILOG)
-        {
-            return 1;
-        } else if (second->ilOffset == (ULONG) ICorDebugInfo::EPILOG)
-        {
-            return -1;
-        }
-        //normal offsets compared otherwise
-        else if (first->ilOffset < second->ilOffset)
-            return -1;
-        else if (first->ilOffset == second->ilOffset)
-            return CompareInternal(first, second);
-        else
-            return 1;
-    }
-};
-
-/*
- * class MapSortNative:  A template class that will sort an array of DebuggerILToNativeMap by the nativeStartOffset field.
- * This class is intended to be instantiated on the stack / in temporary storage, and used to reorder the sequence map.
- */
-class MapSortNative : public CQuickSort<DebuggerILToNativeMap>
-{
-  public:
-    //Constructor
-    MapSortNative(DebuggerILToNativeMap *map,
-                  int count)
-      : CQuickSort<DebuggerILToNativeMap>(map, count)
-    {
-        WRAPPER_NO_CONTRACT;
-    }
-
-
-    //Returns -1,0,or 1 if first's nativeStartOffset is less than, equal to, or greater than second's
-    int Compare(DebuggerILToNativeMap *first,
-                DebuggerILToNativeMap *second)
-    {
-        LIMITED_METHOD_CONTRACT;
-
-        if (first->nativeStartOffset < second->nativeStartOffset)
-            return -1;
-        else if (first->nativeStartOffset == second->nativeStartOffset)
-            return 0;
-        else
-            return 1;
-    }
-};
-#endif //!DACCESS_COMPILE
-
 /* ------------------------------------------------------------------------ *
  * Import flares from assembly file
  * We rely on flares having unique addresses, and so we need to keeps them
@@ -2136,30 +2011,6 @@ public:
                                       TypeHandle th,
                                       DebuggerIPCE_ExpandedTypeData *res);
 
-    class TypeDataWalk
-    {
-        DebuggerIPCE_TypeArgData *m_curdata;
-        unsigned int m_remaining;
-
-    public:
-        TypeDataWalk(DebuggerIPCE_TypeArgData *pData, unsigned int nData)
-        {
-            m_curdata = pData;
-            m_remaining = nData;
-        }
-
-
-        // These are for type arguments in the funceval case.
-        // They throw COMPLUS exceptions if they fail, so can only be used during funceval.
-        void ReadTypeHandles(unsigned int nTypeArgs, TypeHandle *pRes);
-        TypeHandle ReadInstantiation(Module *pModule, mdTypeDef tok, unsigned int nTypeArgs);
-        TypeHandle ReadTypeHandle();
-
-        BOOL Finished() { LIMITED_METHOD_CONTRACT; return m_remaining == 0; }
-        DebuggerIPCE_TypeArgData *ReadOne() { LIMITED_METHOD_CONTRACT; if (m_remaining) { m_remaining--; return m_curdata++; } else return NULL; }
-
-    };
-
     void GetAndSendTransitionStubInfo(CORDB_ADDRESS_TYPE *stubAddress);
 
     void SendBreakpoint(Thread *thread, T_CONTEXT *context,
@@ -2337,14 +2188,57 @@ private:
 #endif // DACCESS_COMPILE
 
 
-public:
-    // define type for DebuggerLockHolder
+    struct DebuggerLockHolderTraits final
+    {
+        using Type = Debugger*;
+        static constexpr Type Default() { return NULL; }
+        static void Free(Type debugger) noexcept
+        {
+            STATIC_CONTRACT_WRAPPER;
 #ifndef DACCESS_COMPILE
-    typedef Holder<Debugger *, Debugger::AcquireDebuggerLock, Debugger::ReleaseDebuggerLock> DebuggerLockHolder;
-#else // DACCESS_COMPILE
-    // DAC acquisition may validate target state, but cleanup must not touch the target.
-    typedef Holder<Debugger *, Debugger::AcquireDebuggerLock, DoNothing<Debugger *>> DebuggerLockHolder;
+            if (debugger != NULL)
+                ReleaseDebuggerLock(debugger);
 #endif // !DACCESS_COMPILE
+        }
+    };
+
+public:
+    class DebuggerLockHolder final
+    {
+        Debugger* const m_debugger;
+        LifetimeHolder<DebuggerLockHolderTraits> m_lock;
+
+    public:
+        DebuggerLockHolder(Debugger* debugger, BOOL acquire = TRUE)
+            : m_debugger(debugger)
+        {
+            WRAPPER_NO_CONTRACT;
+            SUPPORTS_DAC;
+            if (acquire)
+                Acquire();
+        }
+
+        void Acquire()
+        {
+            WRAPPER_NO_CONTRACT;
+            SUPPORTS_DAC;
+            _ASSERTE(static_cast<Debugger*>(m_lock) == NULL);
+            if (m_debugger != NULL)
+            {
+                AcquireDebuggerLock(m_debugger);
+                m_lock = m_debugger;
+            }
+        }
+
+        void Release()
+        {
+            WRAPPER_NO_CONTRACT;
+            m_lock.Free();
+        }
+
+        DebuggerLockHolder(const DebuggerLockHolder&) = delete;
+        DebuggerLockHolder& operator=(const DebuggerLockHolder&) = delete;
+    };
 
     void LockForEventSending(DebuggerLockHolder *dbgLockHolder);
     void UnlockFromEventSending(DebuggerLockHolder *dbgLockHolder);
@@ -2390,7 +2284,7 @@ public:
         }
         else
         {
-            return (GetCurrentThreadId() == m_mutexOwner);
+            return (minipal_get_current_thread_id() == m_mutexOwner);
         }
     }
 #endif // _DEBUG_IMPL
@@ -2541,11 +2435,8 @@ public:
     HRESULT FuncEvalCleanup(DebuggerEval *debuggerEvalKey);
 
 #ifndef DACCESS_COMPILE
-    virtual bool ReadFuncEvalTypeHandles(
-        DebuggerEval* pDE, TypeHandle* pTypes, uint32_t count);
     virtual void* AllocateFuncEvalExternalResult(DebuggerEval* pDE, TypeHandle resultType);
     virtual void ProtectFuncEvalByRefResult(DebuggerEval* pDE, TypeHandle resultType);
-    virtual TypeHandle GetFuncEvalArgumentType(DebuggerEval* pDE, UINT32 index);
     virtual BOOL ReadFuncEvalPrimitiveRegister(
         DebuggerEval* pDE, UINT32 index, UINT64* pValue);
     virtual void WriteFuncEvalRegister(
@@ -2591,13 +2482,32 @@ public:
 
 #endif // DACCESS_COMPILE
 
-    // define type for DebuggerDataLockHolder
+private:
+    struct DebuggerDataLockHolderTraits final
+    {
+        using Type = Debugger*;
+        static constexpr Type Default() { return NULL; }
+        static void Free(Type debugger) noexcept
+        {
+            STATIC_CONTRACT_WRAPPER;
 #ifndef DACCESS_COMPILE
-    typedef Holder<Debugger *, Debugger::AcquireDebuggerDataLock, Debugger::ReleaseDebuggerDataLock> DebuggerDataLockHolder;
-#else // DACCESS_COMPILE
-    // DAC acquisition may validate target state, but cleanup must not touch the target.
-    typedef Holder<Debugger *, Debugger::AcquireDebuggerDataLock, DoNothing<Debugger *>> DebuggerDataLockHolder;
+            if (debugger != NULL)
+                ReleaseDebuggerDataLock(debugger);
 #endif // !DACCESS_COMPILE
+        }
+    };
+
+public:
+    using DebuggerDataLockHolder = LifetimeHolder<DebuggerDataLockHolderTraits>;
+
+    static DebuggerDataLockHolder TakeDebuggerDataLock(Debugger* debugger)
+    {
+        WRAPPER_NO_CONTRACT;
+        SUPPORTS_DAC;
+        if (debugger != NULL)
+            AcquireDebuggerDataLock(debugger);
+        return DebuggerDataLockHolder(debugger);
+    }
 
 #ifdef _DEBUG
     // Use for asserts
@@ -2637,7 +2547,7 @@ public:
     void SetModuleDefaultJMCStatus(Module * pRuntimeModule, bool fStatus);
 
 #ifndef DACCESS_COMPILE
-    static DWORD GetThreadIdHelper(Thread *pThread);
+    static SIZE_T GetThreadIdHelper(Thread *pThread);
 #endif // DACCESS_COMPILE
 
 private:
@@ -2831,10 +2741,10 @@ private:
 
 #ifdef _DEBUG
     // Ownership tracking for debugging.
-    DWORD                 m_mutexOwner;
+    size_t                m_mutexOwner;
 
     // Tid that last called LockForEventSending.
-    DWORD                 m_tidLockedForEventSending;
+    size_t                m_tidLockedForEventSending;
 #endif
     LONG                  m_threadsAtUnsafePlaces;
     Volatile<BOOL>        m_jitAttachInProgress;
@@ -3405,13 +3315,6 @@ public:
         return (DebuggerIPCE_FuncEvalArgData*) (m_argData + m_genericArgsNodeCount * sizeof(DebuggerIPCE_TypeArgData));
     }
 
-    WCHAR *GetNewStringArgData()
-    {
-        LIMITED_METHOD_CONTRACT;
-        _ASSERTE(m_evalType == DB_IPCE_FET_NEW_STRING);
-        return (WCHAR*)m_argData;
-    }
-
     ~DebuggerEval()
     {
         WRAPPER_NO_CONTRACT;
@@ -3719,7 +3622,7 @@ HANDLE OpenWin32EventOrThrow(
 //   SuspendComplete
 //
 // @todo- we could also assert that:
-// - m_tidLockedForEventSending = GetCurrentThreadId();
+// - m_tidLockedForEventSending = minipal_get_current_thread_id();
 #define SENDEVENT_CONTRACT_ITEMS \
     GC_NOTRIGGER; \
     MODE_PREEMPTIVE; \

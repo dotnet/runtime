@@ -74,6 +74,20 @@ namespace System.Reflection.Metadata.Tests
         [InlineData("EscapeNonSpecialChar\\a")]
         [InlineData("EscapeNonSpecialChar\\0")]
         [InlineData("DoubleNestingChar++Bla")]
+        [InlineData("\0")]
+        [InlineData("\0System.Int32")]
+        [InlineData("System.In\0t32")]
+        [InlineData("System.Int32\0")]
+        [InlineData("System.Int32\0junk")]
+        [InlineData("System.Environment\0x+SpecialFolder")]
+        [InlineData("System.Environment+SpecialFolder\0x")]
+        [InlineData("System.Collections.Generic.List`1[System.Int32\0zz]")]
+        [InlineData("System.Collections.Generic.List`1[[System.Int32\0zz]]")]
+        [InlineData("System.Collections.Generic.List`1[[System.Int32\0zz, System.Private.CoreLib]]")]
+        [InlineData("System.Diagnostics.Process\0x, System.Diagnostics.Process")]
+        [InlineData("System.Int32, System.Private.CoreLib\0x")]
+        [InlineData("Escaped\\+Name\0junk")]
+        [InlineData("Escaped\\\0Name")]
         public void InvalidTypeNamesAreNotAllowed(string input)
         {
             Assert.Throws<ArgumentException>(() => TypeName.Parse(input.AsSpan()));
@@ -88,12 +102,9 @@ namespace System.Reflection.Metadata.Tests
         {
             Assert.True(TypeName.TryParse(input.AsSpan(), out _));
 
-            if (PlatformDetection.IsNotMonoRuntime) // https://github.com/dotnet/runtime/issues/45033
-            {
 #if NET
-                Assert.Throws<TypeLoadException>(() => Type.GetType(input));
+            Assert.Throws<TypeLoadException>(() => Type.GetType(input));
 #endif
-            }
         }
 
         [Theory]
@@ -863,6 +874,30 @@ namespace System.Reflection.Metadata.Tests
         }
 
         [Theory]
+        [InlineData("\0", "\0")]
+        [InlineData("\0Name", "\0Name")]
+        [InlineData("Na\0me", "Na\0me")]
+        [InlineData("Name\0", "Name\0")]
+        [InlineData("Name+\0", "Name\\+\0")]
+        [InlineData("Name\\\0", "Name\\\\\0")]
+        [InlineData("\0+Name", "\0\\+Name")]
+        public void CreateSimpleTypeName_PreservesNullCharacter(string metadataName, string expectedFullName)
+        {
+            TypeName declaringType = TypeName.CreateSimpleTypeName("Declaring");
+            foreach (string prefix in new[] { "", new string('a', 128) })
+            {
+                string name = prefix + metadataName;
+                TypeName created = TypeName.CreateSimpleTypeName(name);
+                Assert.Equal(prefix + expectedFullName, created.FullName);
+                Assert.Equal(name, TypeName.Unescape(created.FullName));
+
+                TypeName nested = TypeName.CreateSimpleTypeName(name, declaringType);
+                Assert.Equal("Declaring+" + prefix + expectedFullName, nested.FullName);
+                Assert.Same(declaringType, nested.DeclaringType);
+            }
+        }
+
+        [Theory]
         [InlineData(typeof(NestedNonGeneric_0.NestedGeneric_1<int>))]
         [InlineData(typeof(NestedGeneric_0<int>))]
         [InlineData(typeof(NestedGeneric_0<int>.NestedNonGeneric_1))]
@@ -942,8 +977,7 @@ namespace System.Reflection.Metadata.Tests
 
         public static IEnumerable<object[]> GetTypesThatRequireEscaping()
         {
-            if (PlatformDetection.IsReflectionEmitSupported
-                && !PlatformDetection.IsMonoRuntime) // Mono does not escape Type.Name
+            if (PlatformDetection.IsReflectionEmitSupported)
             {
                 AssemblyBuilder assembly = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("TypesThatRequireEscaping"), AssemblyBuilderAccess.Run);
                 ModuleBuilder module = assembly.DefineDynamicModule("TypesThatRequireEscapingModule");

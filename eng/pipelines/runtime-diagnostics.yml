@@ -90,7 +90,7 @@ resources:
   repositories:
     - repository: diagnostics
       type: github
-      endpoint: public
+      endpoint: 'GitHub - dotnet + NuGet'
       name: dotnet/diagnostics
       ref:  ${{ parameters.diagnosticsBranch }}
 

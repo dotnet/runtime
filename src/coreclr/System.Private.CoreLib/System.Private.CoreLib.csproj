@@ -52,29 +52,6 @@
     <DocumentationFile>$(OutputPath)$(MSBuildProjectName).xml</DocumentationFile>
   </PropertyGroup>
 
-  <!-- Platform specific properties -->
-  <PropertyGroup Condition="'$(Platform)' == 'x64'">
-    <DefineConstants>$(DefineConstants);TARGET_AMD64</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Platform)' == 'x86'">
-    <DefineConstants>$(DefineConstants);TARGET_X86</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Platform)' == 'arm'">
-    <DefineConstants>$(DefineConstants);TARGET_ARM</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Platform)' == 'arm64'">
-    <DefineConstants>$(DefineConstants);TARGET_ARM64</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Platform)' == 'loongarch64'">
-    <DefineConstants>$(DefineConstants);TARGET_LOONGARCH64</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Platform)' == 'riscv64'">
-    <DefineConstants>$(DefineConstants);TARGET_RISCV64</DefineConstants>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Platform)' == 'wasm'">
-    <DefineConstants>$(DefineConstants);TARGET_WASM</DefineConstants>
-  </PropertyGroup>
-
   <!-- Configuration specific properties -->
   <PropertyGroup Condition="'$(Configuration)' == 'Debug' or '$(Configuration)' == 'Checked'">
     <Optimize Condition="'$(Optimize)' == '' and '$(Configuration)' == 'Debug'">false</Optimize>
@@ -105,7 +82,8 @@
   </PropertyGroup>
 
   <!-- Compilation options -->
-  <Import Project="../clr.featuredefines.props" />
+  <Import Project="$(CoreClrProjectRoot)targetdefines.props" />
+  <Import Project="$(CoreClrProjectRoot)clr.featuredefines.props" />
 
   <!-- Sources -->
   <ItemGroup>
@@ -133,6 +111,7 @@
     <Compile Include="$(BclSourcesRoot)\System\Delegate.CoreCLR.cs" />
     <Compile Include="$(BclSourcesRoot)\System\Diagnostics\Debugger.cs" />
     <Compile Include="$(BclSourcesRoot)\System\Diagnostics\Debugger.FunctionEvaluation.cs" />
+    <Compile Include="$(BclSourcesRoot)\System\Diagnostics\Debugger.FunctionEvaluation.TypeDataWalk.cs" />
     <Compile Include="$(BclSourcesRoot)\System\Diagnostics\EditAndContinueHelper.cs" />
     <Compile Include="$(BclSourcesRoot)\System\Diagnostics\ICustomDebuggerNotification.cs" />
     <Compile Include="$(BclSourcesRoot)\System\Diagnostics\StackFrame.CoreCLR.cs" />

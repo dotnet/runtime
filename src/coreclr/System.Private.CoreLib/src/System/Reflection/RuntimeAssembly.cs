@@ -36,6 +36,18 @@ namespace System.Reflection
 
         internal IntPtr GetUnderlyingNativeHandle() =>  m_assembly;
 
+        internal static RuntimeAssembly GetAssemblyFromHandle(nint nativeAssembly)
+        {
+            RuntimeAssembly? assembly = null;
+            GetAssemblyFromHandle(nativeAssembly, ObjectHandleOnStack.Create(ref assembly));
+            Debug.Assert(assembly is not null);
+            return assembly;
+        }
+
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetAssemblyFromHandle")]
+        private static partial void GetAssemblyFromHandle(nint nativeAssembly, ObjectHandleOnStack assembly);
+
         private sealed class ManifestResourceStream : UnmanagedMemoryStream
         {
             // ensures the RuntimeAssembly is kept alive for as long as the stream lives
@@ -390,20 +402,20 @@ namespace System.Reflection
 
                 nameParts.SetVersion(assemblyName.Version, defaultValue: ushort.MaxValue);
 
-                InternalLoad(&nameParts,
-                             ObjectHandleOnStack.Create(ref requestingAssembly),
-                             new StackCrawlMarkHandle(ref stackMark),
-                             throwOnFileNotFound,
-                             ObjectHandleOnStack.Create(ref assemblyLoadContext),
-                             ObjectHandleOnStack.Create(ref retAssembly));
+                Load(&nameParts,
+                     ObjectHandleOnStack.Create(ref requestingAssembly),
+                     new StackCrawlMarkHandle(ref stackMark),
+                     throwOnFileNotFound,
+                     ObjectHandleOnStack.Create(ref assemblyLoadContext),
+                     ObjectHandleOnStack.Create(ref retAssembly));
             }
 
             return retAssembly!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_InternalLoad")]
-        private static unsafe partial void InternalLoad(NativeAssemblyNameParts* pAssemblyNameParts,
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_Load")]
+        private static unsafe partial void Load(NativeAssemblyNameParts* pAssemblyNameParts,
                                                 ObjectHandleOnStack requestingAssembly,
                                                 StackCrawlMarkHandle stackMark,
                                                 [MarshalAs(UnmanagedType.Bool)] bool throwOnFileNotFound,
