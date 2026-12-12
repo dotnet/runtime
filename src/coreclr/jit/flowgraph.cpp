@@ -1296,9 +1296,8 @@ GenTree* Compiler::fgOptimizeDelegateConstructor(GenTreeCall*            call,
                                               nullptr DEBUGARG("delegate construction cell"));
 
                     CallArg* targetArg = call->gtArgs.GetArgByIndex(2);
-                    GenTree* methodPtr =
-                        gtNewIndir(TYP_I_IMPL, cellCopy, GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
-                    methodPtr = gtWrapWithSideEffects(methodPtr, targetArg->GetNode(), GTF_SIDE_EFFECT);
+                    GenTree* methodPtr = gtNewIndir(TYP_I_IMPL, cellCopy, GTF_IND_NONFAULTING | GTF_IND_INVARIANT);
+                    methodPtr          = gtWrapWithSideEffects(methodPtr, targetArg->GetNode(), GTF_SIDE_EFFECT);
                     targetArg->SetEarlyNode(methodPtr);
                     call->gtFlags |= methodPtr->gtFlags & GTF_ALL_EFFECT;
                 }
