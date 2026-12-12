@@ -5902,7 +5902,7 @@ struct GenTreeCall final : public GenTree
 
     CorInfoHelpFunc GetHelperNum() const;
 
-    ExceptionSetFlags CallExceptions(Compiler* comp) const;
+    ExceptionSetFlags CallExceptions() const;
 
     bool AreArgsComplete() const;
 
