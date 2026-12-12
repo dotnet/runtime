@@ -209,7 +209,7 @@ public class GCArgTable
 
             uint argCnt = 0;
             TargetPointer argOffset = offset;
-            uint argTabSize;
+            uint argTabSize = 0;
 
             uint val, nxt;
 
@@ -306,7 +306,7 @@ public class GCArgTable
                     argTabSize = _target.Read<uint>(offset);
                     offset += 4;
                     argOffset = offset;
-                    offset += argTabSize;
+                    offset = checked(argOffset.Value + argTabSize);
                     break;
                 case 0xFF:
                     return;
@@ -326,9 +326,15 @@ public class GCArgTable
 
             if (argCnt != 0)
             {
+                TargetPointer argTabEnd = offset;
                 do
                 {
+                    if (argOffset >= argTabEnd)
+                        throw new BadImageFormatException($"X86 argument table entries exceed argTabSize ({argTabSize} bytes).");
+
                     val = _target.GCDecodeUnsigned(ref argOffset);
+                    if (argOffset > argTabEnd)
+                        throw new BadImageFormatException($"X86 argument table entry exceeds argTabSize ({argTabSize} bytes).");
 
                     uint stkOffs = val & ~byref_OFFSET_FLAG;
                     uint lowBit = val & byref_OFFSET_FLAG;
@@ -348,7 +354,7 @@ public class GCArgTable
     /// <summary>
     /// based on <a href="https://github.com/dotnet/runtime/blob/main/src/coreclr/gcdump/i386/gcdumpx86.cpp">GCDump::DumpGCTable</a>
     /// </summary>
-    private void SaveCallTransition(ref TargetPointer offset, uint curOffs, uint callRegMask, bool callPndTab, uint callPndTabCnt, uint callPndMask, ref uint imask)
+    private void SaveCallTransition(ref TargetPointer offset, uint curOffs, uint callRegMask, bool callPndTab, uint callPndTabCnt, uint callPndTabSize, uint callPndMask, ref uint imask)
     {
         uint iregMask, iargMask;
         iregMask = imask & 0xF;
@@ -359,9 +365,16 @@ public class GCArgTable
 
         if (callPndTab)
         {
-            for (int i = 0; i < callPndTabCnt; i++)
+            TargetPointer tabEnd = checked(offset.Value + callPndTabSize);
+            for (uint i = 0; i < callPndTabCnt; i++)
             {
+                if (offset >= tabEnd)
+                    throw new BadImageFormatException($"X86 pending argument table entries exceed callPndTabSize ({callPndTabSize} bytes).");
+
                 uint pndOffs = _target.GCDecodeUnsigned(ref offset);
+                if (offset > tabEnd)
+                    throw new BadImageFormatException($"X86 pending argument table entry exceeds callPndTabSize ({callPndTabSize} bytes).");
+
                 // The low two bits are flags, not part of the offset; only bit 0 (interior) is valid.
                 uint lowBits = pndOffs & 3u;
                 if (lowBits > 1)
@@ -441,6 +454,7 @@ public class GCArgTable
                 bool callPndTab = false;
                 uint callPndMask = 0;
                 uint callPndTabCnt = 0;
+                uint callPndTabSize = 0;
 
                 switch ((val & 0x70) >> 4)
                 {
@@ -450,7 +464,7 @@ public class GCArgTable
                         //
                         CallPattern.DecodeCallPattern((val & 0x7f), out callArgCnt, out callRegMask, out callPndMask, out lastSkip);
                         curOffs += lastSkip;
-                        SaveCallTransition(ref offset, curOffs, callRegMask, callPndTab, callPndTabCnt, callPndMask, ref imask);
+                        SaveCallTransition(ref offset, curOffs, callRegMask, callPndTab, callPndTabCnt, callPndTabSize, callPndMask, ref imask);
                         AddNewTransition(new StackDepthTransition((int)curOffs, -(int)callArgCnt));
                         break;
 
@@ -465,7 +479,7 @@ public class GCArgTable
                         callArgCnt = (val >> 3) & 0x7;
                         lastSkip = CallPattern.CallCommonDelta[(int)(val >> 6)];
                         curOffs += lastSkip;
-                        SaveCallTransition(ref offset, curOffs, callRegMask, callPndTab, callPndTabCnt, callPndMask, ref imask);
+                        SaveCallTransition(ref offset, curOffs, callRegMask, callPndTab, callPndTabCnt, callPndTabSize, callPndMask, ref imask);
                         AddNewTransition(new StackDepthTransition((int)curOffs, -(int)callArgCnt));
                         break;
                     case 6:
@@ -476,7 +490,7 @@ public class GCArgTable
                         callRegMask = val & 0xf;    // EBP,EBX,ESI,EDI
                         callArgCnt = _target.GCDecodeUnsigned(ref offset);
                         callPndMask = _target.GCDecodeUnsigned(ref offset);
-                        SaveCallTransition(ref offset, curOffs, callRegMask, callPndTab, callPndTabCnt, callPndMask, ref imask);
+                        SaveCallTransition(ref offset, curOffs, callRegMask, callPndTab, callPndTabCnt, callPndTabSize, callPndMask, ref imask);
                         AddNewTransition(new StackDepthTransition((int)curOffs, -(int)callArgCnt));
                         break;
                     case 7:
@@ -503,10 +517,10 @@ public class GCArgTable
                                 offset += 4;
                                 callPndTabCnt = _target.Read<uint>(offset);
                                 offset += 4;
-                                // Skip callPndTabSize - present in encoding but unused by the decoder.
+                                callPndTabSize = _target.Read<uint>(offset);
                                 offset += 4;
                                 callPndTab = true;
-                                SaveCallTransition(ref offset, curOffs, callRegMask, callPndTab, callPndTabCnt, callPndMask, ref imask);
+                                SaveCallTransition(ref offset, curOffs, callRegMask, callPndTab, callPndTabCnt, callPndTabSize, callPndMask, ref imask);
                                 AddNewTransition(new StackDepthTransition((int)curOffs, -(int)callArgCnt));
                                 break;
                             case 0x0C:
