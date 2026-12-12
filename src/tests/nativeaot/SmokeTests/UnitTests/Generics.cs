@@ -4237,6 +4237,17 @@ class Generics
             public static Type Method() => typeof(T);
         }
 
+        sealed unsafe class Callback
+        {
+            public readonly delegate*<Type> Target;
+
+            public Callback(object receiver, delegate*<Type> target) => Target = target;
+        }
+
+        // This ldftn/newobj pair constructs an ordinary object. Its argument still needs the method entry.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static unsafe Type ViaOrdinaryCtor<U>(object receiver) => new Callback(receiver, &Gen<U>.Method).Target();
+
         // Inlineable generic method taking the address of a method that needs a generic context.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static unsafe nint GetPtr<U>() => (nint)(delegate*<Type>)&Gen<U>.Method;
@@ -4249,6 +4260,8 @@ class Generics
 
         public static unsafe void Run()
         {
+            if (ViaOrdinaryCtor<object>(null) != typeof(object) || ViaOrdinaryCtor<string>(null) != typeof(string))
+                throw new Exception();
             if (((delegate*<Type>)Caller<object>.Run())() != typeof(object))
                 throw new Exception();
             if (((delegate*<Type>)Caller<string>.Run())() != typeof(string))
