@@ -183,6 +183,7 @@ namespace System.Text.Json.SourceGeneration.Tests
     [JsonSerializable(typeof(ClassWithWritableProperty_SimpleClassWithLargeParametrizedCtor))]
     [JsonSerializable(typeof(ClassWithProperty_BaseClassWithPolymorphism))]
     [JsonSerializable(typeof(ClassWithProperty_BaseClassWithPolymorphismOnSerializationOnly))]
+    [JsonSerializable(typeof(ClassWithAmbientPolymorphicProperties))]
     [JsonSerializable(typeof(BaseClassRecursive))]
     [JsonSerializable(typeof(ClassWithClassProperty))]
 
