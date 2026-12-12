@@ -1865,9 +1865,6 @@ namespace Internal.JitInterface
             return CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_DIRECT;
         }
 
-        private static bool IsThreadStaticForTarget(FieldDesc field)
-            => ((ReadyToRunCompilerContext)field.Context).IsThreadStaticForTarget(field);
-
         private bool IsClassPreInited(TypeDesc type)
         {
             if (type.IsGenericDefinition)
@@ -1916,7 +1913,7 @@ namespace Internal.JitInterface
                         return true; // Dynamic statics
 
                     if (!field.HasRva &&
-                        !IsThreadStaticForTarget(field) &&
+                        !field.StaticBase.IsThreadLocal() &&
                         field.FieldType.IsValueType &&
                         !field.FieldType.UnderlyingType.IsPrimitive)
                     {
@@ -1981,7 +1978,7 @@ namespace Internal.JitInterface
                 fieldFlags |= CORINFO_FIELD_FLAGS.CORINFO_FLG_FIELD_STATIC;
                 CORINFO_FIELD_ACCESSOR intrinsicAccessor;
 
-                if (field.FieldType.IsValueType && field.HasGCStaticBase && !field.HasRva)
+                if (field.FieldType.IsValueType && field.StaticBase.HasGCBase() && !field.HasRva)
                 {
                     // statics of struct types are stored as implicitly boxed in CoreCLR i.e.
                     // we need to modify field access flags appropriately
@@ -2014,18 +2011,13 @@ namespace Internal.JitInterface
                 {
                     // The JIT wants to know how to access a static field on a generic type. We need a runtime lookup.
                     fieldAccessor = CORINFO_FIELD_ACCESSOR.CORINFO_FIELD_STATIC_GENERICS_STATIC_HELPER;
-                    if (IsThreadStaticForTarget(field))
+                    pResult->helper = field.StaticBase switch
                     {
-                        pResult->helper = (field.HasGCStaticBase ?
-                            CorInfoHelpFunc.CORINFO_HELP_GET_GCTHREADSTATIC_BASE :
-                            CorInfoHelpFunc.CORINFO_HELP_GET_NONGCTHREADSTATIC_BASE);
-                    }
-                    else
-                    {
-                        pResult->helper = (field.HasGCStaticBase ?
-                            CorInfoHelpFunc.CORINFO_HELP_GET_GCSTATIC_BASE :
-                            CorInfoHelpFunc.CORINFO_HELP_GET_NONGCSTATIC_BASE);
-                    }
+                        StaticBaseKind.ThreadGC => CorInfoHelpFunc.CORINFO_HELP_GET_GCTHREADSTATIC_BASE,
+                        StaticBaseKind.ThreadNonGC => CorInfoHelpFunc.CORINFO_HELP_GET_NONGCTHREADSTATIC_BASE,
+                        StaticBaseKind.GC => CorInfoHelpFunc.CORINFO_HELP_GET_GCSTATIC_BASE,
+                        _ => CorInfoHelpFunc.CORINFO_HELP_GET_NONGCSTATIC_BASE,
+                    };
 
                     if (_compilation.SymbolNodeFactory.VerifyTypeAndFieldLayout && (fieldOffset <= FieldFixupSignature.MaxCheckableOffset))
                     {
@@ -2038,32 +2030,25 @@ namespace Internal.JitInterface
                     fieldAccessor = CORINFO_FIELD_ACCESSOR.CORINFO_FIELD_STATIC_SHARED_STATIC_HELPER;
                     pResult->helper = CorInfoHelpFunc.CORINFO_HELP_UNDEF;
 
-                    ReadyToRunHelperId helperId = ReadyToRunHelperId.Invalid;
-                    if (IsThreadStaticForTarget(field))
+                    ReadyToRunHelperId helperId;
+                    switch (field.StaticBase)
                     {
-                        if (field.HasGCStaticBase)
-                        {
+                        case StaticBaseKind.ThreadGC:
                             pResult->helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_THREADSTATIC_BASE;
                             helperId = ReadyToRunHelperId.GetThreadStaticBase;
-                        }
-                        else
-                        {
+                            break;
+                        case StaticBaseKind.ThreadNonGC:
                             pResult->helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_NONGCTHREADSTATIC_BASE;
                             helperId = ReadyToRunHelperId.GetThreadNonGcStaticBase;
-                        }
-                    }
-                    else
-                    {
-                        if (field.HasGCStaticBase)
-                        {
+                            break;
+                        case StaticBaseKind.GC:
                             pResult->helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_GCSTATIC_BASE;
                             helperId = ReadyToRunHelperId.GetGCStaticBase;
-                        }
-                        else
-                        {
+                            break;
+                        default:
                             pResult->helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_NONGCSTATIC_BASE;
                             helperId = ReadyToRunHelperId.GetNonGCStaticBase;
-                        }
+                            break;
                     }
 
                     if (!_compilation.NodeFactory.CompilationModuleGroup.VersionsWithType(field.OwningType) &&

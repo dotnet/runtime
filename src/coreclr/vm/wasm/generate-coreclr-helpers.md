@@ -5,12 +5,12 @@ No generated call-helper sources are checked in, and no separate regeneration st
 when managed interop declarations or the generator change.
 
 The in-tree [`corerun.proj`](../../hosts/corerun/wasm/corerun.proj) and
-[`browserhost.proj`](../../../../native/corehost/browserhost/browserhost.proj) projects run
+[`browserhost.proj`](../../../native/corehost/browserhost/browserhost.proj) projects run
 crossgen2 in `--generate-portable-callhelpers` mode over the managed framework assemblies,
 including System.Private.CoreLib, from the matching runtime and libraries build.
 They use the same generator and compilation targets as application relinks:
-[`BrowserWasmApp.CoreCLR.targets`](../../../../mono/browser/build/BrowserWasmApp.CoreCLR.targets)
-and [`WasiApp.CoreCLR.targets`](../../../../mono/wasi/build/WasiApp.CoreCLR.targets).
+[`BrowserWasmApp.CoreCLR.targets`](../../../wasm/browser/build/BrowserWasmApp.CoreCLR.targets)
+and [`WasiApp.CoreCLR.targets`](../../../wasm/wasi/build/WasiApp.CoreCLR.targets).
 Runtime tests that link a private corerun supply helpers generated over the framework and
 test assemblies instead. The shipping WASI host is always relinked per application.
 

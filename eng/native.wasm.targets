@@ -1,5 +1,5 @@
 <Project>
-  <Import Project="$(MSBuildThisFileDirectory)..\src\mono\browser\build\BrowserWasmApp.CoreCLR.Native.targets" />
+  <Import Project="$(MSBuildThisFileDirectory)..\src\wasm\browser\build\BrowserWasmApp.CoreCLR.Native.targets" />
 
   <!-- AcquireEmscriptenSdk.targets/AcquireWasiSdk.targets only exist in-tree (they live next to this
        file under eng/, not in the packaged workload). When this file is imported from the packaged

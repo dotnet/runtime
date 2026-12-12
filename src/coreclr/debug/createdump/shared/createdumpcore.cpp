@@ -29,6 +29,9 @@ const char* g_help = "createdump [options]\n"
 "--singlefile - single-file app model.\n"
 "--nativeaot - native AOT app model.\n"
 #endif
+#ifdef __APPLE__
+"--trim-shared-cache - leave the read-only dyld shared cache memory out of full dumps (for dumps analyzed on the same machine).\n"
+#endif
 ;
 
 FILE *g_logfile = nullptr;
@@ -64,6 +67,7 @@ int ParseCreateDumpOptions(int argc, char* argv[], CreateDumpOptions* options)
     options->AppModel = AppModelType::Normal;
     options->CrashReport = false;
     options->CreateDump = true;
+    options->TrimSharedCache = false;
     options->Signal = 0;
     options->CrashThread = 0;
 #ifdef HOST_UNIX
@@ -142,6 +146,12 @@ int ParseCreateDumpOptions(int argc, char* argv[], CreateDumpOptions* options)
         else if (strcmp(*argv, "--exception-record") == 0)
         {
             options->ExceptionRecord = atoll(*++argv);
+        }
+#endif
+#ifdef __APPLE__
+        else if (strcmp(*argv, "--trim-shared-cache") == 0)
+        {
+            options->TrimSharedCache = true;
         }
 #endif
         else if ((strcmp(*argv, "-d") == 0) || (strcmp(*argv, "--diag") == 0))

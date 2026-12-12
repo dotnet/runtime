@@ -13,7 +13,7 @@ steps:
       /p:ContinuousIntegrationBuild=true
       /t:InstallWorkloadUsingArtifacts
       /bl:$(Build.SourcesDirectory)/artifacts/log/${{ parameters.configForBuild }}/InstallWorkloadUsingArtifacts.binlog
-      $(Build.SourcesDirectory)/src/mono/wasm/Wasm.Build.Tests/Wasm.Build.Tests.csproj
+      $(Build.SourcesDirectory)/src/wasm/Wasm.Build.Tests/Wasm.Build.Tests.csproj
     displayName: "Install workload using artifacts"
 
   # Stage artifacts: create staging/, copy SDK and runtime pack.

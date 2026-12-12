@@ -2144,11 +2144,6 @@ HRESULT Debugger::Startup(void)
 
     _ASSERTE(g_pEEInterface != NULL);
 
-#ifdef TARGET_UNIX
-    DWORD error = ProcessDescriptor::InitializeApplicationGroupId();
-    IfFailThrow(HRESULT_FROM_WIN32(error));
-#endif // TARGET_UNIX
-
     DebuggerStartUp startup{this};
 
     // This may block while an attach occurs.
