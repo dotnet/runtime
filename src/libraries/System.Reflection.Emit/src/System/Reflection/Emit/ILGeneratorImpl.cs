@@ -279,17 +279,8 @@ namespace System.Reflection.Emit
             _targetDepth = _currentStackDepth;
         }
 
-        private static void ThrowIfInvalidOpCode(OpCode opcode)
-        {
-            if (opcode.Name is null)
-            {
-                throw new ArgumentException(SR.Argument_InvalidOpCode, nameof(opcode));
-            }
-        }
-
         public void EmitOpcode(OpCode opcode)
         {
-            ThrowIfInvalidOpCode(opcode);
             if (opcode == OpCodes.Localloc)
             {
                 _hasDynamicStackAllocation = true;
@@ -516,7 +507,6 @@ namespace System.Reflection.Emit
 
         public override void Emit(OpCode opcode, Label label)
         {
-            ThrowIfInvalidOpCode(opcode);
             if (_labelTable.TryGetValue(label, out LabelInfo? labelInfo))
             {
                 _il.Branch((ILOpCode)opcode.Value, labelInfo._metaLabel);
@@ -559,20 +549,27 @@ namespace System.Reflection.Emit
             }
 
             int tempVal = local.LocalIndex;
-            ThrowIfInvalidOpCode(opcode);
-            string name = opcode.Name!;
 
-            if (name.StartsWith("ldloca"))
+            if (opcode.Equals(OpCodes.Ldloca) || opcode.Equals(OpCodes.Ldloca_S))
             {
                 _il.LoadLocalAddress(tempVal);
             }
-            else if (name.StartsWith("ldloc"))
+            else if (opcode.Equals(OpCodes.Ldloc) || opcode.Equals(OpCodes.Ldloc_S) ||
+                opcode.Equals(OpCodes.Ldloc_0) || opcode.Equals(OpCodes.Ldloc_1) ||
+                opcode.Equals(OpCodes.Ldloc_2) || opcode.Equals(OpCodes.Ldloc_3))
             {
                 _il.LoadLocal(tempVal);
             }
-            else if (name.StartsWith("stloc"))
+            else if (opcode.Equals(OpCodes.Stloc) || opcode.Equals(OpCodes.Stloc_S) ||
+                opcode.Equals(OpCodes.Stloc_0) || opcode.Equals(OpCodes.Stloc_1) ||
+                opcode.Equals(OpCodes.Stloc_2) || opcode.Equals(OpCodes.Stloc_3))
             {
                 _il.StoreLocal(tempVal);
+            }
+            else if (opcode.Equals(OpCodes.Nop))
+            {
+                // A default OpCode has the same value as nop.
+                _il.OpCode(ILOpCode.Nop);
             }
 
             UpdateStackSize(opcode);
