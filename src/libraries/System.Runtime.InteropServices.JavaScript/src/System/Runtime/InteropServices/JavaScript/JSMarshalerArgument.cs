@@ -55,9 +55,9 @@ namespace System.Runtime.InteropServices.JavaScript
             /// Discriminators
             /// </summary>
             [FieldOffset(12)]
-            internal MarshalerType Type;
+            internal MarshalerKind Kind;
             [FieldOffset(13)]
-            internal MarshalerType ElementType;
+            internal MarshalerKind ElementKind;
 
             [FieldOffset(16)]
             internal IntPtr ContextHandle;
@@ -80,7 +80,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void Initialize()
         {
-            slot.Type = MarshalerType.None;
+            slot.Kind = MarshalerKind.None;
 #if FEATURE_WASM_MANAGED_THREADS
             // we know that this is at the start of some JSImport call, but we don't know yet what would be the target thread
             // also this is called multiple times
@@ -96,7 +96,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         internal unsafe void InitializeWithContext(JSProxyContext knownProxyContext)
         {
-            slot.Type = MarshalerType.None;
+            slot.Kind = MarshalerKind.None;
             slot.ContextHandle = knownProxyContext.ContextHandle;
             slot.ReceiverShouldFree = false;
         }

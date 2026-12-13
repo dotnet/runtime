@@ -29,7 +29,7 @@ namespace Internal.IL
     {
         private CompilationModuleGroup _compilationModuleGroup;
         private MutableModule _manifestMutableModule;
-        private int _version = 0;
+        private int _version;
 
         public ReadyToRunILProvider(CompilationModuleGroup compilationModuleGroup)
         {
@@ -41,7 +41,7 @@ namespace Internal.IL
             _manifestMutableModule = module;
         }
 
-        void IncrementVersion()
+        private void IncrementVersion()
         {
             _version++;
         }
@@ -259,7 +259,7 @@ namespace Internal.IL
                 if (asyncTargetMethodIL == null)
                     return null;
 
-                return new AsyncMethodIL(amv, asyncTargetMethodIL);
+                return AsyncMethodIL.Create(amv, asyncTargetMethodIL);
             }
             else if (method is MethodForInstantiatedType || method is InstantiatedMethod)
             {
@@ -294,16 +294,16 @@ namespace Internal.IL
         /// A MethodIL Provider which provides tokens relative to a MutableModule. Used to implement cross
         /// module inlining of code in ReadyToRun files.
         /// </summary>
-        class ManifestModuleWrappedMethodIL : MethodIL, IEcmaMethodIL, IMethodTokensAreUseableInCompilation
+        private class ManifestModuleWrappedMethodIL : MethodIL, IEcmaMethodIL, IMethodTokensAreUseableInCompilation
         {
-            int _maxStack;
-            bool _isInitLocals;
-            MethodDesc _owningMethod;
-            ILExceptionRegion[] _exceptionRegions;
-            byte[] _ilBytes;
-            LocalVariableDefinition[] _locals;
+            private int _maxStack;
+            private bool _isInitLocals;
+            private MethodDesc _owningMethod;
+            private ILExceptionRegion[] _exceptionRegions;
+            private byte[] _ilBytes;
+            private LocalVariableDefinition[] _locals;
 
-            MutableModule _mutableModule;
+            private MutableModule _mutableModule;
 
             public ManifestModuleWrappedMethodIL() {}
 
@@ -394,29 +394,6 @@ namespace Internal.IL
 
                 return _mutableModule.GetObject(System.Reflection.Metadata.Ecma335.MetadataTokens.EntityHandle(token), notFoundBehavior);
             }
-        }
-
-        public sealed class AsyncMethodIL : MethodIL, IEcmaMethodIL
-        {
-            private readonly AsyncMethodVariant _variant;
-            private readonly MethodIL _methodIL;
-
-            public AsyncMethodIL(AsyncMethodVariant variant, MethodIL methodIL)
-                => (_variant, _methodIL) = (variant, methodIL);
-
-            // This is the reason we need this class - the method that owns the IL is the variant.
-            public override MethodDesc OwningMethod => _variant;
-
-            // Everything else dispatches to the wrapped IL
-            public override MethodDebugInformation GetDebugInfo() => _methodIL.GetDebugInfo();
-            public override ILExceptionRegion[] GetExceptionRegions() => _methodIL.GetExceptionRegions();
-            public override byte[] GetILBytes() => _methodIL.GetILBytes();
-            public override LocalVariableDefinition[] GetLocals() => _methodIL.GetLocals();
-            public override object GetObject(int token, NotFoundBehavior notFoundBehavior = NotFoundBehavior.Throw) => _methodIL.GetObject(token, notFoundBehavior);
-            public override bool IsInitLocals => _methodIL.IsInitLocals;
-            public override int MaxStack => _methodIL.MaxStack;
-
-            public IEcmaModule Module => ((EcmaType)(_variant.OwningType)).Module;
         }
     }
 }

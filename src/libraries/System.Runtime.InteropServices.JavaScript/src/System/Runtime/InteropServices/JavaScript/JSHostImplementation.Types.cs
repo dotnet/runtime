@@ -50,19 +50,6 @@ namespace System.Runtime.InteropServices.JavaScript
             public volatile int IsResolving;
         }
 
-        [StructLayout(LayoutKind.Explicit)]
-        public struct IntPtrAndHandle
-        {
-            [FieldOffset(0)]
-            internal IntPtr ptr;
-
-            [FieldOffset(0)]
-            internal RuntimeMethodHandle methodHandle;
-
-            [FieldOffset(0)]
-            internal RuntimeTypeHandle typeHandle;
-        }
-
         // keep in sync with types\internal.ts
         public enum JSThreadBlockingMode : int
         {

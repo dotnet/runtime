@@ -8,6 +8,7 @@
 //*****************************************************************************
 
 #include "stdafx.h"
+#include <minipal/ospagesize.h>
 
 #include "dacdbiinterface.h"
 
@@ -4726,8 +4727,7 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetThreadObject(VMPTR_Thread vmTh
 
         if ( (threadState & Thread::TS_Stopped) ||
              (threadState & Thread::TS_Unstarted) ||
-             (threadState & Thread::TS_Detached) ||
-             g_fProcessDetach )
+             (threadState & Thread::TS_Detached))
         {
             ThrowHR(CORDBG_E_BAD_THREAD_STATE);
         }
@@ -6343,8 +6343,9 @@ static bool DTContextSizeForFlagsSufficient(ULONG32 size, ULONG32 contextFlags)
 
 static bool DTContextBufferSufficient(ContextBuffer context)
 {
-    return DTContextSizeForFlagsSufficient(context.contextSize,
-        reinterpret_cast<const DT_CONTEXT *>(context.pContextBytes)->ContextFlags);
+    return context.contextSize >= (offsetof(DT_CONTEXT, ContextFlags) + sizeof(ULONG32)) &&
+        DTContextSizeForFlagsSufficient(context.contextSize,
+            reinterpret_cast<const DT_CONTEXT *>(context.pContextBytes)->ContextFlags);
 }
 
 HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::CopyContext(
@@ -7180,10 +7181,7 @@ HeapData::~HeapData()
 LinearReadCache::LinearReadCache()
     : mCurrPageStart(0), mPageSize(0), mCurrPageSize(0), mPage(0)
 {
-    SYSTEM_INFO si;
-	GetSystemInfo(&si);
-
-    mPageSize = si.dwPageSize;
+    mPageSize = minipal_getpagesize();
     mPage = new (nothrow) BYTE[mPageSize];
 }
 
@@ -8580,7 +8578,7 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetTargetInfo(OUT TargetInfo * pT
     pTargetInfo->arch = kArchLoongArch64;
 #elif defined(TARGET_RISCV64)
     pTargetInfo->arch = kArchRiscV64;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     pTargetInfo->arch = kArchWasm;
 #else
     pTargetInfo->arch = kArchUnknown;
