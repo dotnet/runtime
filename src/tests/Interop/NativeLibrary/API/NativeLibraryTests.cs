@@ -80,6 +80,13 @@ public class NativeLibraryTests : IDisposable
     }
 
     [Fact]
+    public void LoadLibraryEmptyName_WithAssembly()
+    {
+        EXPECT(LoadLibrary_WithAssembly(string.Empty, assembly, null), TestResult.DllNotFound);
+        EXPECT(TryLoadLibrary_WithAssembly(string.Empty, assembly, null), TestResult.ReturnFailure);
+    }
+
+    [Fact]
     public void LoadLibraryOnInvalidFile_WithAssembly()
     {
         string libName = Path.Combine(testBinDir, "NativeLibrary.cpp");

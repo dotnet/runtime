@@ -67,6 +67,13 @@ namespace System.Runtime.InteropServices
 
         internal static IntPtr LoadBySearch(Assembly callingAssembly, bool userSpecifiedSearchFlags, bool searchAssemblyDirectory, int dllImportSearchPathFlags, ref LoadLibErrorTracker errorTracker, string libraryName)
         {
+            // An empty name would probe only the prefix and suffix (e.g. "lib.so"), and glibc's dlopen
+            // returns the main program for "".
+            if (libraryName.Length == 0)
+            {
+                return IntPtr.Zero;
+            }
+
             IntPtr ret;
 
             int loadWithAlteredPathFlags = LoadWithAlteredSearchPathFlag;

@@ -214,13 +214,6 @@ namespace
         hmod = CLRLoadLibraryEx(name, NULL, flags & 0xFF);
 
 #else // !TARGET_UNIX
-        if (name[0] == W('\0'))
-        {
-            // glibc's dlopen returns the main program for an empty name. Fail like other platforms instead,
-            // without a dlerror() message, since dlopen wasn't called.
-            return NULL;
-        }
-
         StackSString nameString(name);
         hmod = dlopen(FixLibCName(nameString.GetUTF8()), RTLD_LAZY);
 #endif // !TARGET_UNIX
@@ -583,6 +576,13 @@ namespace
         STANDARD_VM_CONTRACT;
 
         NATIVE_LIBRARY_HANDLE hmod = NULL;
+
+        // An empty name would probe only the prefix and suffix (e.g. "lib.so"), and glibc's dlopen
+        // returns the main program for "".
+        if (wszLibName[0] == W('\0'))
+        {
+            return hmod;
+        }
 
 #if !defined(TARGET_UNIX)
         // Try to go straight to System32 for Windows API sets. This is replicating quick check from
