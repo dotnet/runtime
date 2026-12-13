@@ -226,7 +226,7 @@ internal sealed class MethodValidation
                 }
             }
         }
-        catch (System.Exception)
+        catch (System.Exception ex) when (ex is not VirtualReadException)
         {
             // TODO(cdac): maybe don't swallow all exceptions? We could consider a richer contract that
             // helps to track down what sort of memory corruption caused the validation to fail.
