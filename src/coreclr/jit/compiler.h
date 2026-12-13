@@ -10801,9 +10801,9 @@ public:
     // Widest integer type usable for unrolled loads and stores. Some targets (e.g. Wasm)
     // have native 64-bit integers even though pointers are 32 bits.
 #if !LOWER_DECOMPOSE_LONGS
-    static const unsigned MAX_GPR_SIZE_BYTES = 8;
+    static constexpr unsigned MAX_GPR_SIZE_BYTES = 8;
 #else
-    static const unsigned MAX_GPR_SIZE_BYTES = 4;
+    static constexpr unsigned MAX_GPR_SIZE_BYTES = 4;
 #endif
 
     // Similar to roundUpSIMDSize, but for General Purpose Registers (GPR)
