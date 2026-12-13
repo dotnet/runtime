@@ -12,10 +12,9 @@ namespace System.Threading
     //
     // Implementation of ThreadPoolBoundHandle that sits on top of the Win32 ThreadPool
     //
-    public sealed partial class ThreadPoolBoundHandle : IDisposable, IDeferredDisposable
+    public sealed partial class ThreadPoolBoundHandle : IDisposable
     {
         private readonly SafeThreadPoolIOHandle? _threadPoolHandle;
-        private DeferredDisposableLifetime<ThreadPoolBoundHandle> _lifetime;
 
         private ThreadPoolBoundHandle(SafeHandle handle, SafeThreadPoolIOHandle threadPoolHandle)
         {
@@ -50,37 +49,43 @@ namespace System.Threading
 
         private unsafe NativeOverlapped* AllocateNativeOverlappedWindowsThreadPool(IOCompletionCallback callback, object? state, object? pinData, bool flowExecutionContext)
         {
+            Debug.Assert(_threadPoolHandle is not null);
             ArgumentNullException.ThrowIfNull(callback);
 
-            AddRef();
+            bool addedRef = false;
             try
             {
+                _threadPoolHandle.DangerousAddRef(ref addedRef);
                 ThreadPoolBoundHandleOverlapped overlapped = new ThreadPoolBoundHandleOverlapped(callback, state, pinData, preAllocated: null, flowExecutionContext);
                 overlapped._boundHandle = this;
 
                 if (NativeRuntimeEventSource.Log.IsEnabled())
                     NativeRuntimeEventSource.Log.ThreadPoolIOEnqueue(overlapped._nativeOverlapped);
 
-                Interop.Kernel32.StartThreadpoolIo(_threadPoolHandle!);
+                Interop.Kernel32.StartThreadpoolIo(_threadPoolHandle);
 
                 return overlapped._nativeOverlapped;
             }
             catch
             {
-                Release();
+                if (addedRef)
+                {
+                    _threadPoolHandle.DangerousRelease();
+                }
                 throw;
             }
         }
 
         private unsafe NativeOverlapped* AllocateNativeOverlappedWindowsThreadPool(PreAllocatedOverlapped preAllocated)
         {
+            Debug.Assert(_threadPoolHandle is not null);
             ArgumentNullException.ThrowIfNull(preAllocated);
 
-            bool addedRefToThis = false;
+            bool addedRefToHandle = false;
             bool addedRefToPreAllocated = false;
             try
             {
-                addedRefToThis = AddRef();
+                _threadPoolHandle.DangerousAddRef(ref addedRefToHandle);
                 addedRefToPreAllocated = preAllocated.AddRef();
 
                 ThreadPoolBoundHandleOverlapped overlapped = preAllocated._overlapped;
@@ -92,7 +97,7 @@ namespace System.Threading
                 if (NativeRuntimeEventSource.Log.IsEnabled())
                     NativeRuntimeEventSource.Log.ThreadPoolIOEnqueue(overlapped._nativeOverlapped);
 
-                Interop.Kernel32.StartThreadpoolIo(_threadPoolHandle!);
+                Interop.Kernel32.StartThreadpoolIo(_threadPoolHandle);
 
                 return overlapped._nativeOverlapped;
             }
@@ -100,14 +105,15 @@ namespace System.Threading
             {
                 if (addedRefToPreAllocated)
                     preAllocated.Release();
-                if (addedRefToThis)
-                    Release();
+                if (addedRefToHandle)
+                    _threadPoolHandle.DangerousRelease();
                 throw;
             }
         }
 
         private unsafe void FreeNativeOverlappedWindowsThreadPool(NativeOverlapped* overlapped)
         {
+            Debug.Assert(_threadPoolHandle is not null);
             ArgumentNullException.ThrowIfNull(overlapped);
 
             ThreadPoolBoundHandleOverlapped data = GetOverlappedWrapper(overlapped);
@@ -117,8 +123,8 @@ namespace System.Threading
 
             if (!data._completed)
             {
-                Interop.Kernel32.CancelThreadpoolIo(_threadPoolHandle!);
-                Release();
+                Interop.Kernel32.CancelThreadpoolIo(_threadPoolHandle);
+                _threadPoolHandle.DangerousRelease();
             }
 
             if (data._preAllocated != null)
@@ -133,7 +139,8 @@ namespace System.Threading
             var wrapper = ThreadPoolCallbackWrapper.Enter();
 
             ThreadPoolBoundHandle boundHandle = GetOverlappedWrapper(overlapped)._boundHandle ?? throw new InvalidOperationException(SR.Argument_NativeOverlappedAlreadyFree);
-            boundHandle.Release();
+            Debug.Assert(boundHandle._threadPoolHandle is not null);
+            boundHandle._threadPoolHandle.DangerousRelease();
 
             if (NativeRuntimeEventSource.Log.IsEnabled())
                 NativeRuntimeEventSource.Log.ThreadPoolIODequeue(overlapped);
@@ -144,26 +151,10 @@ namespace System.Threading
             wrapper.Exit();
         }
 
-        private bool AddRef()
-        {
-            return _lifetime.AddRef();
-        }
-
-        private void Release()
-        {
-            _lifetime.Release(this);
-        }
-
         private void DisposeWindowsThreadPool()
         {
-            _lifetime.Dispose(this);
-            GC.SuppressFinalize(this);
-        }
-
-        private void IDeferredDisposableOnFinalReleaseWindowsThreadPool(bool disposed)
-        {
-            if (disposed)
-                _threadPoolHandle!.Dispose();
+            Debug.Assert(_threadPoolHandle is not null);
+            _threadPoolHandle.Dispose();
         }
     }
 }
