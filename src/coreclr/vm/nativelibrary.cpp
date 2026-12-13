@@ -185,25 +185,6 @@ namespace
 #endif
     }
 
-    // Loads the library with dlopen; on failure, dlerror() describes the error.
-    // A null name returns the handle of the main program.
-    NATIVE_LIBRARY_HANDLE LoadLibraryDirect(LPCWSTR name)
-    {
-        STANDARD_VM_CONTRACT;
-
-        if (name == NULL)
-        {
-            return dlopen(NULL, RTLD_LAZY);
-        }
-
-        if (name[0] == W('\0'))
-        {
-            return NULL;
-        }
-
-        StackSString nameString(name);
-        return dlopen(FixLibCName(nameString.GetUTF8()), RTLD_LAZY);
-    }
 #endif // TARGET_UNIX
 
     // Load the library directly and return the raw system handle
@@ -233,7 +214,15 @@ namespace
         hmod = CLRLoadLibraryEx(name, NULL, flags & 0xFF);
 
 #else // !TARGET_UNIX
-        hmod = LoadLibraryDirect(name);
+        if (name[0] == W('\0'))
+        {
+            // glibc's dlopen returns the main program for an empty name. Fail like other platforms instead,
+            // without a dlerror() message, since dlopen wasn't called.
+            return NULL;
+        }
+
+        StackSString nameString(name);
+        hmod = dlopen(FixLibCName(nameString.GetUTF8()), RTLD_LAZY);
 #endif // !TARGET_UNIX
 
         if (hmod == NULL)
@@ -618,7 +607,7 @@ namespace
 #else
             if (u16_strcmp(wszLibName, W("libhostpolicy")) == 0)
             {
-                return LoadLibraryDirect(NULL);
+                return dlopen(NULL, RTLD_LAZY);
             }
 #endif
         }

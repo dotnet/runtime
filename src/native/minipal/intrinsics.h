@@ -170,9 +170,6 @@ inline void minipal_memory_barrier(void)
 
 /**
  * Hint to the processor that the caller is in a spin-wait loop.
- *
- * On Arm64 this is intentionally different from winnt.h's YieldProcessor, which issues `dmb ishst` before `yield`.
- * That barrier appears to be a workaround for bugs in old 32-bit ARM chips, which Arm64 inherited.
  */
 inline void minipal_yield_processor(void)
 {
@@ -180,6 +177,9 @@ inline void minipal_yield_processor(void)
 #if defined(HOST_AMD64) || defined(HOST_X86)
     _mm_pause();
 #elif defined(HOST_ARM64)
+    // This is intentionally different from winnt.h's YieldProcessor, which issues `dmb ishst` before `yield`.
+    // That barrier appears to be a workaround for bugs in old 32-bit Arm chips (erratum 754327), which
+    // Arm64 inherited.
     __yield();
 #else
 #error Unsupported architecture
@@ -195,6 +195,10 @@ inline void minipal_yield_processor(void)
 #elif defined(HOST_RISCV64)
     // Encoding of `pause` (Zihintpause). It is a FENCE hint, so it executes as a no-op on cores without the extension.
     __asm__ __volatile__(".word 0x0100000f");
+#elif defined(HOST_S390X) || defined(HOST_POWERPC64) || defined(HOST_MIPS64) || defined(HOST_WASM)
+    // No spin-wait hint is used on these architectures.
+#else
+#error Unsupported architecture
 #endif
 #endif
 }
