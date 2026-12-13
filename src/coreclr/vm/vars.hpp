@@ -499,11 +499,8 @@ EXTERN PRTLDLLSHUTDOWNINPROGRESS g_pfnRtlDllShutdownInProgress;
 inline bool IsAtProcessExit() noexcept
 {
     SUPPORTS_DAC;
-#if defined(TARGET_UNIX)
-    // Nothing calls the runtime's DllMain with DLL_PROCESS_DETACH on Unix.
+#if defined(DACCESS_COMPILE) || !defined(HOST_WINDOWS)
     return false;
-#elif defined(DACCESS_COMPILE) || !defined(HOST_WINDOWS)
-    return g_fProcessDetach;
 #else
     // RtlDllShutdownInProgress provides more accurate information about whether the process is shutting down.
     // Use it if it is available to avoid shutdown deadlocks.
