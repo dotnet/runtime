@@ -40,7 +40,7 @@ namespace System.Threading
 
             try
             {
-                return WaitSubsystem.Wait(waitHandle.DangerousGetHandle(), millisecondsTimeout, interruptible: false) == WaitHandle.WaitSuccess;
+                return WaitSubsystem.Wait(waitHandle.DangerousGetHandle(), millisecondsTimeout, interruptible: true) == WaitHandle.WaitSuccess;
             }
             finally
             {

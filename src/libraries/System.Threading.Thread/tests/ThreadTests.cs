@@ -1309,7 +1309,6 @@ namespace System.Threading.Threads.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        [PlatformSpecific(TestPlatforms.Windows)]
         public static void JoinInterruptedTest()
         {
             using var workerRelease = new ManualResetEventSlim(false);
