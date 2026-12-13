@@ -102,6 +102,7 @@ DEFINE_METHOD(APPCONTEXT,   ON_PROCESS_EXIT,    OnProcessExit,  SM_PtrException_
 DEFINE_METHOD(APPCONTEXT,   ON_UNHANDLED_EXCEPTION,     OnUnhandledException,  SM_PtrObj_PtrException_RetVoid)
 DEFINE_METHOD(APPCONTEXT,   ON_FIRST_CHANCE_EXCEPTION,  OnFirstChanceException, SM_PtrException_PtrException_RetVoid)
 
+#ifdef FEATURE_VARARGS
 DEFINE_CLASS(ARG_ITERATOR,          System,                 ArgIterator)
 DEFINE_CLASS_U(System,              ArgIterator,            VARARGS)
 DEFINE_FIELD_U(_args,               VARARGS,                Args)
@@ -117,6 +118,7 @@ DEFINE_CLASS_U(System,              VarArgs,                VarArgs)
 DEFINE_FIELD_U(_ptr,                VarArgs,                ptr)
 DEFINE_FIELD_U(_length,             VarArgs,                length)
 DEFINE_FIELD(VARARGS,               PTR,                    _ptr)
+#endif // FEATURE_VARARGS
 
 DEFINE_CLASS(ARRAY,                 System,                 Array)
 DEFINE_METHOD(ARRAY,                CTOR,                   Ctor,                       NoSig)

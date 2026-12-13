@@ -123,7 +123,7 @@ if (CLR_CMAKE_TARGET_WIN32 AND (CLR_CMAKE_TARGET_ARCH_AMD64 OR CLR_CMAKE_TARGET_
     add_definitions(-DFEATURE_INTEROP_DEBUGGING)
 endif (CLR_CMAKE_TARGET_WIN32 AND (CLR_CMAKE_TARGET_ARCH_AMD64 OR CLR_CMAKE_TARGET_ARCH_I386 OR CLR_CMAKE_TARGET_ARCH_ARM64))
 if (CLR_CMAKE_TARGET_WIN32)
-    # Managed varargs is supported on all CoreCLR targets; FEATURE_VARARGS gates only native vararg P/Invokes and IJW va_list marshaling, currently Windows-only.
+    # The managed vararg calling convention is only supported on Windows.
     set(FEATURE_VARARGS 1)
     add_definitions(-DFEATURE_VARARGS)
 endif (CLR_CMAKE_TARGET_WIN32)

@@ -2094,6 +2094,7 @@ void ArgIteratorTemplate<ARGITERATOR_BASE>::ForceSigWalk()
         m_dwFlags |= paramTypeFlags;
     }
 
+#ifdef FEATURE_VARARGS
     if (this->IsVarArg())
     {
 #if !defined(DACCESS_COMPILE)
@@ -2109,17 +2110,21 @@ void ArgIteratorTemplate<ARGITERATOR_BASE>::ForceSigWalk()
         int structSize = MetaSig::GetElemSize(ELEMENT_TYPE_VALUETYPE, TypeHandle(pVarArgsMT));
         nSizeOfArgStack += StackElemSize(structSize);
     }
+#endif // FEATURE_VARARGS
 
 #else // TARGET_X86
 
     int maxOffset = TransitionBlock::GetOffsetOfArgs();
 
+#ifdef FEATURE_VARARGS
     bool walkedVarArgs = !this->IsVarArg();
+#endif // FEATURE_VARARGS
     for (;;)
     {
         int ofs = GetNextOffset();
         if (ofs == TransitionBlock::InvalidOffset)
         {
+#ifdef FEATURE_VARARGS
             if (walkedVarArgs)
             {
                 break;
@@ -2136,6 +2141,9 @@ void ArgIteratorTemplate<ARGITERATOR_BASE>::ForceSigWalk()
             PTR_MethodTable pVarArgsMT = CoreLibBinder::GetExistingClass(CLASS__VARARGS);
 #endif
             ofs = GetNextOffsetForArg(ELEMENT_TYPE_VALUETYPE, TypeHandle(pVarArgsMT));
+#else // !FEATURE_VARARGS
+            break;
+#endif // FEATURE_VARARGS
         }
 
         int stackElemSize;

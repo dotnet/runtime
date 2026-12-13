@@ -69,7 +69,6 @@ namespace System
                 return GetNextArg();
             }
 
-#if FEATURE_VARARGS
             if (_vaListPtr == IntPtr.Zero)
             {
                 throw new ArgumentNullException(null);
@@ -83,17 +82,11 @@ namespace System
             TypedReference result = default;
             GetNextArg(ThisPtr, new QCallTypeHandle(ref rth), &result);
             return result;
-#else
-            ThrowHelper.ThrowNotSupportedException();
-            return default;
-#endif
         }
 
-#if FEATURE_VARARGS
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ArgIterator_GetNextArg2")]
         private static partial void GetNextArg(ArgIterator* thisPtr, QCallTypeHandle rth, TypedReference* pResult);
-#endif
 
         public void End()
         {

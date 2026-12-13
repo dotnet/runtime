@@ -479,9 +479,10 @@ static void ConvToJitSig(
         IfFailThrow(sig.GetCallingConvInfo(&data));
 
 #ifndef FEATURE_VARARGS
-        // Managed varargs use a hidden VarArgs descriptor and do not require native varargs support.
-        if (isCallConv(data, IMAGE_CEE_CS_CALLCONV_NATIVEVARARG))
+        if ((isCallConv(data, IMAGE_CEE_CS_CALLCONV_VARARG)) ||
+            (isCallConv(data, IMAGE_CEE_CS_CALLCONV_NATIVEVARARG)))
         {
+            // This signature corresponds to a method that uses varargs, which are not supported.
             COMPlusThrow(kInvalidProgramException, IDS_EE_VARARG_NOT_SUPPORTED);
         }
 #endif // !FEATURE_VARARGS
@@ -4033,7 +4034,11 @@ CORINFO_CLASS_HANDLE CEEInfo::getBuiltinClass(CorInfoClassId classId)
         result = CORINFO_CLASS_HANDLE(CoreLibBinder::GetClass(CLASS__METHOD_HANDLE));
         break;
     case CLASSID_ARGUMENT_HANDLE:
+#ifdef FEATURE_VARARGS
         result = CORINFO_CLASS_HANDLE(CoreLibBinder::GetClass(CLASS__ARGUMENT_HANDLE));
+#else // !FEATURE_VARARGS
+        _ASSERTE(!"CLASSID_ARGUMENT_HANDLE is unsupported when varargs is unsupported.");
+#endif // FEATURE_VARARGS
         break;
     case CLASSID_STRING:
         result = CORINFO_CLASS_HANDLE(g_pStringClass);
@@ -4045,7 +4050,11 @@ CORINFO_CLASS_HANDLE CEEInfo::getBuiltinClass(CorInfoClassId classId)
         result = CORINFO_CLASS_HANDLE(CoreLibBinder::GetClass(CLASS__VECTORT));
         break;
     case CLASSID_VARARGS:
+#ifdef FEATURE_VARARGS
         result = CORINFO_CLASS_HANDLE(CoreLibBinder::GetClass(CLASS__VARARGS));
+#else // !FEATURE_VARARGS
+        _ASSERTE(!"CLASSID_VARARGS is unsupported when varargs is unsupported.");
+#endif // FEATURE_VARARGS
         break;
     default:
         _ASSERTE(!"NYI: unknown classId");
