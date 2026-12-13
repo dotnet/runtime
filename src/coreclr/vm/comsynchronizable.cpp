@@ -613,6 +613,34 @@ FCIMPL0(FC_BOOL_RET, Thread_CatchAtSafePoint)
 FCIMPLEND
 #endif // FEATURE_MULTITHREADING
 
+#if defined(FEATURE_MULTITHREADING) && defined(TARGET_UNIX)
+// Gets the pthread of a thread and keeps it valid until ThreadNative_ReleasePThread is called.
+// Returns null, with nothing to release, if the thread hasn't started or has detached.
+extern "C" INT_PTR QCALLTYPE ThreadNative_AcquirePThread(QCall::ThreadHandle thread)
+{
+    CONTRACTL
+    {
+        QCALL_CHECK_NO_GC_TRANSITION;
+        PRECONDITION(thread != NULL);
+    }
+    CONTRACTL_END;
+
+    return (INT_PTR)thread->AcquirePThread();
+}
+
+extern "C" void QCALLTYPE ThreadNative_ReleasePThread(QCall::ThreadHandle thread)
+{
+    CONTRACTL
+    {
+        QCALL_CHECK_NO_GC_TRANSITION;
+        PRECONDITION(thread != NULL);
+    }
+    CONTRACTL_END;
+
+    thread->ReleasePThread();
+}
+#endif // FEATURE_MULTITHREADING && TARGET_UNIX
+
 #ifdef FEATURE_MULTITHREADING
 // Get whether or not this is a background thread.
 extern "C" BOOL QCALLTYPE ThreadNative_GetIsBackground(QCall::ThreadHandle thread)

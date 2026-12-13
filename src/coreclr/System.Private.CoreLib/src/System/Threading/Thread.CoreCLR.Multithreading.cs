@@ -242,14 +242,42 @@ namespace System.Threading
                 handle = Interop.Sys.GetCurrentThreadHandle();
             }
 
-            if (handle != IntPtr.Zero && !Interop.Sys.SetThreadPriority(handle, (int)value))
+            if (handle != IntPtr.Zero)
             {
-                return false;
+                if (!Interop.Sys.SetThreadPriority(handle, (int)value))
+                {
+                    return false;
+                }
+            }
+            else
+            {
+                // For a thread that wasn't started by Thread.Start, such as the main thread, only the runtime
+                // can keep its pthread valid while the priority is applied. An unstarted thread has none yet.
+                ThreadHandle thread = GetNativeHandle();
+                handle = AcquirePThread(thread);
+                if (handle != IntPtr.Zero)
+                {
+                    bool success = Interop.Sys.SetThreadPriority(handle, (int)value);
+                    ReleasePThread(thread);
+                    if (!success)
+                    {
+                        return false;
+                    }
+                }
+                GC.KeepAlive(this);
             }
 
             _priority = (int)value;
             return true;
         }
+
+        [SuppressGCTransition]
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_AcquirePThread")]
+        private static partial IntPtr AcquirePThread(ThreadHandle t);
+
+        [SuppressGCTransition]
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_ReleasePThread")]
+        private static partial void ReleasePThread(ThreadHandle t);
 
         // Runs on a thread started by Thread.Start before it runs user code.
         private void InitializeOSThreadHandle()

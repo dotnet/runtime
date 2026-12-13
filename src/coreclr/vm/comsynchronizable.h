@@ -55,6 +55,10 @@ extern "C" BOOL QCALLTYPE ThreadNative_Start(QCall::ThreadHandle thread, int thr
 #ifndef TARGET_UNIX
 extern "C" void QCALLTYPE ThreadNative_SetPriority(QCall::ObjectHandleOnStack thread, INT32 iPriority, QCallExceptionStatus* qcallError);
 #endif // !TARGET_UNIX
+#ifdef TARGET_UNIX
+extern "C" INT_PTR QCALLTYPE ThreadNative_AcquirePThread(QCall::ThreadHandle thread);
+extern "C" void QCALLTYPE ThreadNative_ReleasePThread(QCall::ThreadHandle thread);
+#endif // TARGET_UNIX
 extern "C" void QCALLTYPE ThreadNative_GetCurrentThread(QCall::ObjectHandleOnStack thread, QCallExceptionStatus* qcallError);
 extern "C" BOOL QCALLTYPE ThreadNative_GetIsBackground(QCall::ThreadHandle thread);
 extern "C" void QCALLTYPE ThreadNative_SetIsBackground(QCall::ThreadHandle thread, BOOL value, QCallExceptionStatus* qcallError);

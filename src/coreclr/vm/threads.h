@@ -1704,6 +1704,13 @@ public:
     );
 #endif // FEATURE_MULTITHREADING && !TARGET_UNIX
 
+#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
+    // Gets the pthread of the OS thread and keeps it valid until ReleasePThread is called.
+    // Returns null, with nothing to release, if the thread hasn't started or has detached.
+    pthread_t AcquirePThread();
+    void ReleasePThread();
+#endif // TARGET_UNIX && !DACCESS_COMPILE
+
     BOOL GetThreadContext(
         LPCONTEXT lpContext   // context structure
     )

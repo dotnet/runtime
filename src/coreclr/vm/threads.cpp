@@ -465,6 +465,30 @@ int Thread::GetThreadPriority()
 }
 #endif // FEATURE_MULTITHREADING && !TARGET_UNIX
 
+#ifdef TARGET_UNIX
+pthread_t Thread::AcquirePThread()
+{
+    LIMITED_METHOD_CONTRACT;
+
+    // DetachThread clears m_pthread and then waits for this count to drop to zero.
+    InterlockedIncrement(&m_dwThreadHandleBeingUsed);
+    pthread_t thread = m_pthread;
+    if ((void*)thread == NULL)
+    {
+        InterlockedDecrement(&m_dwThreadHandleBeingUsed);
+    }
+
+    return thread;
+}
+
+void Thread::ReleasePThread()
+{
+    LIMITED_METHOD_CONTRACT;
+
+    InterlockedDecrement(&m_dwThreadHandleBeingUsed);
+}
+#endif // TARGET_UNIX
+
 void Thread::ChooseThreadCPUGroupAffinity()
 {
     CONTRACTL
@@ -930,6 +954,8 @@ HRESULT Thread::DetachThread(BOOL inTerminationCallback)
     SetThreadHandle (INVALID_HANDLE_VALUE);
 #ifdef TARGET_UNIX
     m_pthread = (pthread_t)0;
+    // Make the cleared pthread visible before checking for users that AcquirePThread let in.
+    MemoryBarrier();
 #endif // TARGET_UNIX
     while (m_dwThreadHandleBeingUsed > 0)
     {
