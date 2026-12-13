@@ -332,23 +332,6 @@ typedef DPTR(class MemberRef) PTR_MemberRef;
 #define IS_FIELD_MEMBER_REF ((TADDR)0x00000002) // [cDAC] [Loader]: Contract depends on this value.
 
 
-#ifdef FEATURE_VARARGS
-typedef DPTR(struct VASigCookie) PTR_VASigCookie;
-typedef DPTR(PTR_VASigCookie) PTR_PTR_VASigCookie;
-struct VASigCookie
-{
-    unsigned  sizeOfArgs;
-    Signature signature;
-};
-
-template<>
-struct cdac_data<VASigCookie>
-{
-    static constexpr size_t Signature = offsetof(VASigCookie, signature);
-};
-#endif // FEATURE_VARARGS
-
-
 // Hashtable of absolute addresses of IL blobs for dynamics, keyed by token
 
  struct  DynamicILBlobEntry

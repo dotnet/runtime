@@ -292,7 +292,6 @@ public:
 
 // forward declarations needed for the friends declared in Signature
 struct FrameInfo;
-struct VASigCookie;
 struct AsyncMethodData;
 #if defined(DACCESS_COMPILE)
 class  DacDbiInterfaceImpl;
@@ -350,7 +349,6 @@ public:
     DWORD           GetRawSigLen() const;
 
 private:
-    friend struct ::cdac_data<VASigCookie>;
     friend struct ::cdac_data<AsyncMethodData>;
     friend struct ::cdac_data<Signature>;
 

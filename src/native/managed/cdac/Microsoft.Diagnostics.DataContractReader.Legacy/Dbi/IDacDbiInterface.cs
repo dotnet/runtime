@@ -885,9 +885,6 @@ public unsafe partial interface IDacDbiInterface
     int IsDiagnosticsHiddenOrLCGMethod(ulong vmMethodDesc, int* pRetVal);
 
     [PreserveSig]
-    int GetVarArgSig(ulong VASigCookieAddr, ulong* pArgBase, DacDbiTargetBuffer* pRetVal);
-
-    [PreserveSig]
     int RequiresAlign8(ulong thExact, Interop.BOOL* pResult);
 
     [PreserveSig]

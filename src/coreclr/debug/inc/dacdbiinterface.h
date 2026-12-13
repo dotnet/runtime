@@ -1271,36 +1271,6 @@ public:
     virtual HRESULT STDMETHODCALLTYPE IsDiagnosticsHiddenOrLCGMethod(VMPTR_MethodDesc vmMethodDesc, OUT DynamicMethodType * pRetVal) = 0;
 
     //
-    // Get a TargetBuffer for the raw vararg signature.
-    // Also get the address of the first argument in the vararg signature.
-    //
-    // Arguments:
-    //    VASigCookieAddr - the target address of the VASigCookie pointer (double indirection)
-    //    pArgBase        - out parameter; return the target address of the first word of the arguments
-    //    pRetVal - [out] A TargetBuffer for the raw vararg signature.
-    //
-    // Return Value:
-    //    S_OK on success; otherwise, an appropriate failure HRESULT.
-    //
-    // Notes:
-    //    We can't take a VMPTR here because VASigCookieAddr does not come from the DDI.  Instead,
-    //    we use the native variable information to figure out which stack slot contains the
-    //    VASigCookie pointer.  So a remote address is all we have got.
-    //
-    //    Ideally we should be able to return just a SigParser, but doing so has a not-so-trivial problem.
-    //    The memory used for the signature pointed to by the SigParser cannot be allocated in the DAC cache,
-    //    since it'll be used by mscordbi.  We don't have a clean way to allocate memory in mscordbi without
-    //    breaking the Signature abstraction.
-    //
-    //    The other option would be to create a new sub-type like "SignatureCopy" which allocates and frees
-    //    its own backing memory.  Currently we don't want to share heaps between mscordacwks.dll and
-    //    mscordbi.dll, and so we would have to jump through some hoops to allocate with an allocator
-    //    in mscordbi.dll.
-    //
-
-    virtual HRESULT STDMETHODCALLTYPE GetVarArgSig(CORDB_ADDRESS VASigCookieAddr, OUT CORDB_ADDRESS * pArgBase, OUT TargetBuffer * pRetVal) = 0;
-
-    //
     // Indicates if the specified type requires 8-byte alignment.
     //
     // Arguments:
