@@ -481,9 +481,6 @@ GVAL_DECL(Volatile<DWORD>, g_fEEShutDown);
 #endif
 EXTERN DWORD g_fFastExitProcess;
 EXTERN BOOL g_fFatalErrorOccurredOnGCThread;
-#ifndef TARGET_UNIX
-GVAL_DECL(bool, g_fProcessDetach);
-#endif // !TARGET_UNIX
 #ifdef FEATURE_METADATA_UPDATER
 GVAL_DECL(bool, g_metadataUpdatesApplied);
 #endif
