@@ -192,7 +192,9 @@ bool g_fEEInit = false;
 
 // See comments at code:EEShutDown for details on how and why this gets set.  Use
 // code:IsAtProcessExit to read this.
+#ifndef TARGET_UNIX
 GVAL_IMPL(bool, g_fProcessDetach);
+#endif // !TARGET_UNIX
 
 #ifdef FEATURE_METADATA_UPDATER
 GVAL_IMPL_INIT(bool, g_metadataUpdatesApplied, false);

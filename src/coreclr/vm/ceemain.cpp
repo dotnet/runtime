@@ -1689,7 +1689,9 @@ BOOL STDMETHODCALLTYPE EEDllMain( // TRUE on success, FALSE on error.
                 // Since nobody should ever be calling FreeLibrary on mscorwks.dll, lpReserved
                 // should always be non NULL.
                 _ASSERTE(pParam->lpReserved || !g_fEEStarted);
+#ifndef TARGET_UNIX
                 g_fProcessDetach = TRUE;
+#endif // !TARGET_UNIX
 
                 if (g_fEEStarted)
                 {

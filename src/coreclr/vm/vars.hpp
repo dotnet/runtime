@@ -481,7 +481,9 @@ GVAL_DECL(Volatile<DWORD>, g_fEEShutDown);
 #endif
 EXTERN DWORD g_fFastExitProcess;
 EXTERN BOOL g_fFatalErrorOccurredOnGCThread;
+#ifndef TARGET_UNIX
 GVAL_DECL(bool, g_fProcessDetach);
+#endif // !TARGET_UNIX
 #ifdef FEATURE_METADATA_UPDATER
 GVAL_DECL(bool, g_metadataUpdatesApplied);
 #endif
@@ -497,7 +499,10 @@ EXTERN PRTLDLLSHUTDOWNINPROGRESS g_pfnRtlDllShutdownInProgress;
 inline bool IsAtProcessExit() noexcept
 {
     SUPPORTS_DAC;
-#if defined(DACCESS_COMPILE) || !defined(HOST_WINDOWS)
+#if defined(TARGET_UNIX)
+    // Nothing calls the runtime's DllMain with DLL_PROCESS_DETACH on Unix.
+    return false;
+#elif defined(DACCESS_COMPILE) || !defined(HOST_WINDOWS)
     return g_fProcessDetach;
 #else
     // RtlDllShutdownInProgress provides more accurate information about whether the process is shutting down.

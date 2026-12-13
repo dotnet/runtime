@@ -3839,8 +3839,7 @@ private:
     bool m_hasPendingActivation;
 
 #if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
-    // The pthread of the OS thread, or null before it starts and after it detaches. Like the thread
-    // handle, readers hold m_dwThreadHandleBeingUsed so that DetachThread waits for them.
+    // The pthread of the OS thread, or null before it starts and after it detaches.
     Volatile<pthread_t> m_pthread;
 #endif // TARGET_UNIX && !DACCESS_COMPILE
 

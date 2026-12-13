@@ -5956,9 +5956,8 @@ bool Thread::InjectActivation(ActivationReason reason)
     static ConfigDWORD injectionEnabled;
     if (injectionEnabled.val(CLRConfig::INTERNAL_ThreadSuspendInjection) != 0)
     {
-        // Keeps DetachThread from finishing while the pthread is in use.
-        CounterHolder handleHolder(&m_dwThreadHandleBeingUsed);
-
+        // The target cannot exit between reading m_pthread and sending the signal:
+        // suspension holds it in cooperative mode, and abort callers keep it alive.
         pthread_t thread = m_pthread;
         if ((void*)thread != NULL)
         {
