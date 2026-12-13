@@ -241,6 +241,7 @@ namespace System.ComponentModel
     {
         public ComponentResourceManager() { }
         public ComponentResourceManager(System.Type t) { }
+        public ComponentResourceManager(string baseName, System.Reflection.Assembly assembly) { }
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("The Type of value cannot be statically discovered.")]
         public void ApplyResources(object value, string objectName) { }
         [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute("The Type of value cannot be statically discovered.")]
