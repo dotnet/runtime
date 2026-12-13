@@ -28,6 +28,10 @@ namespace System.ComponentModel
         {
         }
 
+        public ComponentResourceManager(string baseName, Assembly assembly) : base(baseName, assembly)
+        {
+        }
+
         /// <summary>
         /// The culture of the main assembly's neutral resources. If someone is asking for this culture's resources,
         /// we don't need to walk up the parent chain.
