@@ -7,7 +7,7 @@ namespace System.Threading
     /// Represents pre-allocated state for native overlapped I/O operations.
     /// </summary>
     /// <seealso cref="ThreadPoolBoundHandle.AllocateNativeOverlapped(PreAllocatedOverlapped)"/>
-    public sealed partial class PreAllocatedOverlapped : IDisposable, IDeferredDisposable
+    public sealed class PreAllocatedOverlapped : IDisposable, IDeferredDisposable
     {
         private DeferredDisposableLifetime<PreAllocatedOverlapped> _lifetime;
 
