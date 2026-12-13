@@ -23,6 +23,7 @@ public class ForwardActivationSignalToPreviousHandler
 
     private static volatile bool s_spinning;
     private static volatile bool s_stopSpinning;
+    private static volatile bool s_inSpinForever;
 
     /// <summary>
     /// Multiple runtimes in one process (for example CoreCLR and NativeAOT libraries) share the signal used to
@@ -60,9 +61,13 @@ public class ForwardActivationSignalToPreviousHandler
         Assert.True(GetHandlerCallCount() > 0, "The previously registered activation signal handler was never invoked.");
 
         // An activation that aborts the thread doesn't return from the activation handler, so it must still be forwarded.
-        int callsBeforeAbort = GetHandlerCallCount();
-        AbortSpinningThread();
-        Assert.True(GetHandlerCallCount() > callsBeforeAbort, "The activation that aborted the thread was not forwarded to the previously registered handler.");
+        // ControlledExecution.Run is not supported on NativeAOT.
+        if (!TestLibrary.Utilities.IsNativeAot)
+        {
+            int callsBeforeAbort = GetHandlerCallCount();
+            AbortSpinningThread();
+            Assert.True(GetHandlerCallCount() > callsBeforeAbort, "The activation that aborted the thread was not forwarded to the previously registered handler.");
+        }
     }
 
     private static void SuspendSpinningThreadForGC()
@@ -88,13 +93,24 @@ public class ForwardActivationSignalToPreviousHandler
     private static void AbortSpinningThread()
     {
         using var cts = new CancellationTokenSource();
-#pragma warning disable SYSLIB0046 // ControlledExecution.Run is obsolete
-        Assert.Throws<OperationCanceledException>(() => ControlledExecution.Run(() =>
+
+        // Cancel only once the thread is in the loop, which has no safe points, so the abort can only reach it through
+        // an activation. Cancelling earlier (e.g. while SpinForever is being JIT compiled) could bypass the activation.
+        var canceler = new Thread(() =>
         {
-            cts.CancelAfter(100);
-            SpinForever();
-        }, cts.Token));
+            while (!s_inSpinForever)
+            {
+                Thread.Sleep(1);
+            }
+
+            cts.Cancel();
+        });
+        canceler.Start();
+
+#pragma warning disable SYSLIB0046 // ControlledExecution.Run is obsolete
+        Assert.Throws<OperationCanceledException>(() => ControlledExecution.Run(SpinForever, cts.Token));
 #pragma warning restore SYSLIB0046
+        canceler.Join();
     }
 
     private static void RunChildProcess()
@@ -138,6 +154,7 @@ public class ForwardActivationSignalToPreviousHandler
     [MethodImpl(MethodImplOptions.AggressiveOptimization | MethodImplOptions.NoInlining)]
     private static void SpinForever()
     {
+        s_inSpinForever = true;
         while (true)
         {
         }
