@@ -638,16 +638,22 @@ public:
     void dmpGetLocationOfThisType(DWORDLONG key, const Agnostic_CORINFO_LOOKUP_KIND& value);
     void repGetLocationOfThisType(CORINFO_METHOD_HANDLE context, CORINFO_LOOKUP_KIND* pLookupKind);
 
-    void recGetDelegateCtor(CORINFO_METHOD_HANDLE methHnd,
-                            CORINFO_CLASS_HANDLE  clsHnd,
-                            CORINFO_METHOD_HANDLE targetMethodHnd,
+    void recGetDelegateCtor(CORINFO_METHOD_HANDLE   methHnd,
+                            CORINFO_CLASS_HANDLE    clsHnd,
+                            CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
+                            CORINFO_RESOLVED_TOKEN* pConstrainedToken,
+                            CORINFO_METHOD_HANDLE   targetMethodHnd,
                             DelegateCtorArgs*     pCtorData,
+                            CORINFO_LOOKUP*         pTargetLookup,
                             CORINFO_METHOD_HANDLE result);
     void dmpGetDelegateCtor(const Agnostic_GetDelegateCtorIn& key, const Agnostic_GetDelegateCtorOut& value);
-    CORINFO_METHOD_HANDLE repGetDelegateCtor(CORINFO_METHOD_HANDLE methHnd,
-                                             CORINFO_CLASS_HANDLE  clsHnd,
-                                             CORINFO_METHOD_HANDLE targetMethodHnd,
-                                             DelegateCtorArgs*     pCtorData);
+    CORINFO_METHOD_HANDLE repGetDelegateCtor(CORINFO_METHOD_HANDLE   methHnd,
+                                             CORINFO_CLASS_HANDLE    clsHnd,
+                                             CORINFO_RESOLVED_TOKEN* pTargetMethodToken,
+                                             CORINFO_RESOLVED_TOKEN* pConstrainedToken,
+                                             CORINFO_METHOD_HANDLE   targetMethodHnd,
+                                             DelegateCtorArgs*     pCtorData,
+                                             CORINFO_LOOKUP*         pTargetLookup);
 
     void recGetFunctionFixedEntryPoint(CORINFO_METHOD_HANDLE ftn, CORINFO_CONST_LOOKUP* pResult);
     void dmpGetFunctionFixedEntryPoint(DWORDLONG key, const Agnostic_CORINFO_CONST_LOOKUP& value);
