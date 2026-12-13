@@ -21,7 +21,7 @@ extern "C" {
  * @param mask Value to search.
  * @return 1 if a set bit was found, 0 if mask is zero.
  */
-static inline uint8_t minipal_bit_scan_forward(uint32_t* index, uint32_t mask)
+inline uint8_t minipal_bit_scan_forward(uint32_t* index, uint32_t mask)
 {
 #ifdef _MSC_VER
     return _BitScanForward((unsigned long*)index, mask);
@@ -40,11 +40,12 @@ static inline uint8_t minipal_bit_scan_forward(uint32_t* index, uint32_t mask)
  * @param mask Value to search.
  * @return 1 if a set bit was found, 0 if mask is zero.
  */
-static inline uint8_t minipal_bit_scan_forward64(uint32_t* index, uint64_t mask)
+inline uint8_t minipal_bit_scan_forward64(uint32_t* index, uint64_t mask)
 {
-#if defined(_MSC_VER) && defined(HOST_64BIT)
+#ifdef _MSC_VER
+#ifdef HOST_64BIT
     return _BitScanForward64((unsigned long*)index, mask);
-#elif defined(_MSC_VER)
+#else
     // 32-bit MSVC targets don't have _BitScanForward64.
     if (_BitScanForward((unsigned long*)index, (uint32_t)mask))
     {
@@ -58,6 +59,7 @@ static inline uint8_t minipal_bit_scan_forward64(uint32_t* index, uint64_t mask)
     }
 
     return 0;
+#endif
 #else
     *index = (uint32_t)(__builtin_ffsll((long long)mask) - 1);
     return mask != 0;
@@ -71,7 +73,7 @@ static inline uint8_t minipal_bit_scan_forward64(uint32_t* index, uint64_t mask)
  * @param mask Value to search.
  * @return 1 if a set bit was found, 0 if mask is zero.
  */
-static inline uint8_t minipal_bit_scan_reverse(uint32_t* index, uint32_t mask)
+inline uint8_t minipal_bit_scan_reverse(uint32_t* index, uint32_t mask)
 {
 #ifdef _MSC_VER
     return _BitScanReverse((unsigned long*)index, mask);
@@ -90,11 +92,12 @@ static inline uint8_t minipal_bit_scan_reverse(uint32_t* index, uint32_t mask)
  * @param mask Value to search.
  * @return 1 if a set bit was found, 0 if mask is zero.
  */
-static inline uint8_t minipal_bit_scan_reverse64(uint32_t* index, uint64_t mask)
+inline uint8_t minipal_bit_scan_reverse64(uint32_t* index, uint64_t mask)
 {
-#if defined(_MSC_VER) && defined(HOST_64BIT)
+#ifdef _MSC_VER
+#ifdef HOST_64BIT
     return _BitScanReverse64((unsigned long*)index, mask);
-#elif defined(_MSC_VER)
+#else
     // 32-bit MSVC targets don't have _BitScanReverse64.
     if (_BitScanReverse((unsigned long*)index, (uint32_t)(mask >> 32)))
     {
@@ -103,6 +106,7 @@ static inline uint8_t minipal_bit_scan_reverse64(uint32_t* index, uint64_t mask)
     }
 
     return _BitScanReverse((unsigned long*)index, (uint32_t)mask);
+#endif
 #else
     *index = (uint32_t)(63 - __builtin_clzll(mask));
     return mask != 0;
@@ -116,7 +120,7 @@ static inline uint8_t minipal_bit_scan_reverse64(uint32_t* index, uint64_t mask)
  * @param shift Number of bits to rotate by. Only the low 5 bits are used.
  * @return The rotated value.
  */
-static inline uint32_t minipal_rotate_left32(uint32_t value, int shift)
+inline uint32_t minipal_rotate_left32(uint32_t value, int shift)
 {
 #ifdef _MSC_VER
     return _rotl(value, shift);
@@ -133,7 +137,7 @@ static inline uint32_t minipal_rotate_left32(uint32_t value, int shift)
  * @param shift Number of bits to rotate by. Only the low 5 bits are used.
  * @return The rotated value.
  */
-static inline uint32_t minipal_rotate_right32(uint32_t value, int shift)
+inline uint32_t minipal_rotate_right32(uint32_t value, int shift)
 {
 #ifdef _MSC_VER
     return _rotr(value, shift);
@@ -146,19 +150,19 @@ static inline uint32_t minipal_rotate_right32(uint32_t value, int shift)
 /**
  * Issue a full memory barrier. Memory accesses before the barrier can't be reordered with accesses after it.
  */
-static inline void minipal_memory_barrier(void)
+inline void minipal_memory_barrier(void)
 {
-#if defined(_MSC_VER) && defined(HOST_AMD64)
+#ifdef _MSC_VER
+#if defined(HOST_AMD64)
     __faststorefence();
-#elif defined(_MSC_VER) && defined(HOST_X86)
+#elif defined(HOST_X86)
     long barrier = 0;
     _InterlockedOr(&barrier, 0);
-#elif defined(_MSC_VER) && defined(HOST_ARM64)
+#elif defined(HOST_ARM64)
     __dmb(_ARM64_BARRIER_ISH);
-#elif defined(_MSC_VER) && defined(HOST_ARM)
-    __dmb(_ARM_BARRIER_ISH);
-#elif defined(_MSC_VER)
+#else
 #error Unsupported architecture
+#endif
 #else
     __sync_synchronize();
 #endif
@@ -167,15 +171,18 @@ static inline void minipal_memory_barrier(void)
 /**
  * Hint to the processor that the caller is in a spin-wait loop.
  */
-static inline void minipal_yield_processor(void)
+inline void minipal_yield_processor(void)
 {
-#if defined(_MSC_VER) && (defined(HOST_AMD64) || defined(HOST_X86))
+#ifdef _MSC_VER
+#if defined(HOST_AMD64) || defined(HOST_X86)
     _mm_pause();
-#elif defined(_MSC_VER) && (defined(HOST_ARM64) || defined(HOST_ARM))
+#elif defined(HOST_ARM64)
     __yield();
-#elif defined(_MSC_VER)
+#else
 #error Unsupported architecture
-#elif defined(HOST_AMD64) || defined(HOST_X86)
+#endif
+#else
+#if defined(HOST_AMD64) || defined(HOST_X86)
     __asm__ __volatile__("rep\n"
                          "nop");
 #elif defined(HOST_ARM64) || defined(HOST_ARM)
@@ -185,6 +192,7 @@ static inline void minipal_yield_processor(void)
 #elif defined(HOST_RISCV64)
     // Encoding of `pause` (Zihintpause). It is a FENCE hint, so it executes as a no-op on cores without the extension.
     __asm__ __volatile__(".word 0x0100000f");
+#endif
 #endif
 }
 
