@@ -604,17 +604,42 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        public void Emit_DefaultOpCode_ThrowsArgumentException()
+        public void Emit_DefaultOpCode_TreatedAsNop()
         {
-            AssemblySaveTools.PopulateAssemblyBuilderAndTypeBuilder(out TypeBuilder type);
-            ILGenerator il = type.DefineMethod("Method1", MethodAttributes.Public).GetILGenerator();
-            LocalBuilder local = il.DeclareLocal(typeof(int));
-            Label label = il.DefineLabel();
-            
-            Assert.Throws<ArgumentException>("opcode", () => il.Emit(default(OpCode), local));
-            Assert.Throws<ArgumentException>("opcode", () => il.Emit(default(OpCode)));
-            Assert.Throws<ArgumentException>("opcode", () => il.Emit(default(OpCode), (byte)0));
-            Assert.Throws<ArgumentException>("opcode", () => il.Emit(default(OpCode), label));
+            using (TempFile file = TempFile.Create())
+            {
+                PersistedAssemblyBuilder ab = AssemblySaveTools.PopulateAssemblyBuilderAndTypeBuilder(out TypeBuilder type);
+                MethodBuilder method = type.DefineMethod("Method1", MethodAttributes.Public | MethodAttributes.Static, typeof(int), Type.EmptyTypes);
+                ILGenerator il = method.GetILGenerator();
+                LocalBuilder local = il.DeclareLocal(typeof(int));
+
+                // A default OpCode has the same value as nop, so it should not throw.
+                il.Emit(default(OpCode), local);
+                il.Emit(default(OpCode));
+                il.Emit(OpCodes.Ldc_I4_1);
+                il.Emit(OpCodes.Stloc, local);
+                il.Emit(OpCodes.Ldloc, local);
+                il.Emit(OpCodes.Ret);
+
+                type.CreateType();
+                ab.Save(file.Path);
+
+                using (MetadataLoadContext mlc = new MetadataLoadContext(new CoreMetadataAssemblyResolver()))
+                {
+                    Assembly assemblyFromDisk = mlc.LoadFromAssemblyPath(file.Path);
+                    Type typeFromDisk = assemblyFromDisk.Modules.First().GetType("MyType");
+                    byte[]? bodyBytes = typeFromDisk.GetMethod("Method1").GetMethodBody().GetILAsByteArray();
+                    Assert.Equal(
+                        [
+                            (byte)OpCodes.Nop.Value,
+                            (byte)OpCodes.Nop.Value,
+                            (byte)OpCodes.Ldc_I4_1.Value,
+                            (byte)OpCodes.Stloc_0.Value,
+                            (byte)OpCodes.Ldloc_0.Value,
+                            (byte)OpCodes.Ret.Value
+                        ], bodyBytes);
+                }
+            }
         }
         
         [Fact]
