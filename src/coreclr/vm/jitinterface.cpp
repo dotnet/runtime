@@ -1798,6 +1798,12 @@ CEEInfo::findSig(
         CONV_TO_JITSIG_FLAGS_NONE,
         sigRet);
 
+    if (IsDynamicScope(scopeHnd) &&
+        (m_pMethodBeingCompiled->IsILStub() || m_pMethodBeingCompiled->IsPInvoke()))
+    {
+        sigRet->flags |= CORINFO_SIGFLAG_IL_STUB;
+    }
+
     EE_TO_JIT_TRANSITION();
 } // CEEInfo::findSig
 

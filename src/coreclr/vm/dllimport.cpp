@@ -5087,7 +5087,7 @@ static void BuildVarArgUnpackSignature(PInvokeMethodDesc* pMD, SigBuilder* pSigB
     TypeHandle thArgHandle(CoreLibBinder::GetClass(CLASS__ARGUMENT_HANDLE));
     pSigBuilder->AppendElementType(ELEMENT_TYPE_INTERNAL);
     pSigBuilder->AppendPointer(thArgHandle.AsPtr());
-    pSigBuilder->AppendElementType(ELEMENT_TYPE_I);
+    AppendSecretStubArgument(pSigBuilder);
 
     *pNumFixedArgs = static_cast<int>(numFixedArgs);
 }
@@ -6554,7 +6554,7 @@ extern "C" PCODE QCALLTYPE StubHelpers_CreateVarArgPInvokeStub(
     {
         AppendTypeHandleToSignature(&marshalSigBuilder, pArgs[i].type);
     }
-    marshalSigBuilder.AppendElementType(ELEMENT_TYPE_I);
+    AppendSecretStubArgument(&marshalSigBuilder);
 
     DWORD cbMarshalSig = 0;
     PCCOR_SIGNATURE pMarshalSig = static_cast<PCCOR_SIGNATURE>(marshalSigBuilder.GetSignature(&cbMarshalSig));
