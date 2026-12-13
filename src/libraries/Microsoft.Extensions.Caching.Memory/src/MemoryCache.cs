@@ -39,9 +39,10 @@ namespace Microsoft.Extensions.Caching.Memory
 
         /// <summary>
         /// How many times a thread retries the size admission CompareExchange before it queues on
-        /// <see cref="_sizeLock" /> instead of spinning.
+        /// <see cref="_sizeLock" /> instead of spinning. A thread that has lost the race this many
+        /// times is contending with other writers, and further attempts mostly add to that.
         /// </summary>
-        private const int MaxSizeRetries = 8;
+        private const int MaxSizeRetries = 4;
 
         private readonly object _sizeLock = new object();
 
