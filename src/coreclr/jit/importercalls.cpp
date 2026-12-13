@@ -7452,7 +7452,7 @@ void Compiler::impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call, GenTree*
 
         if (numVarArgs > 0)
         {
-            impSpillSideEffects(false, CHECK_SPILL_ALL DEBUGARG("varargs call setup"));
+            impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("varargs call setup"));
         }
 
         GenTree*  inlineOptArgs[16];
@@ -7477,17 +7477,30 @@ void Compiler::impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call, GenTree*
         {
             ClassLayout* typedRefLayout = typGetObjLayout(impGetRefAnyClass());
             unsigned     typedRefSize   = typedRefLayout->GetSize();
+            unsigned     bufSize        = numVarArgs * typedRefSize;
 
-            // The raw buffer pointer is not a GC root; each entry must report its embedded byref.
-            ClassLayoutBuilder bufLayoutBuilder(this, numVarArgs * typedRefSize);
-            for (unsigned j = 0; j < numVarArgs; j++)
+            if ((lvaVarArgsBuf == BAD_VAR_NUM) || (bufSize > lvaGetDesc(lvaVarArgsBuf)->lvExactSize()))
             {
-                bufLayoutBuilder.CopyGCInfoFrom(j * typedRefSize, typedRefLayout);
-            }
-            ClassLayout* bufLayout = typGetCustomLayout(bufLayoutBuilder);
+                // The raw buffer pointer is not a GC root; each entry must report its embedded byref.
+                ClassLayoutBuilder bufLayoutBuilder(this, bufSize);
+                for (unsigned j = 0; j < numVarArgs; j++)
+                {
+                    bufLayoutBuilder.CopyGCInfoFrom(j * typedRefSize, typedRefLayout);
+                }
+                ClassLayout* bufLayout = typGetCustomLayout(bufLayoutBuilder);
 
-            unsigned varArgsBufLcl = lvaGrabTemp(false DEBUGARG("varargs buffer"));
-            lvaSetStruct(varArgsBufLcl, bufLayout, false);
+                if (lvaVarArgsBuf == BAD_VAR_NUM)
+                {
+                    lvaVarArgsBuf = lvaGrabTemp(false DEBUGARG("varargs buffer"));
+                    lvaSetStruct(lvaVarArgsBuf, bufLayout, false);
+                }
+                else
+                {
+                    lvaGetDesc(lvaVarArgsBuf)->SetLayout(bufLayout);
+                }
+            }
+
+            unsigned varArgsBufLcl = lvaVarArgsBuf;
 
             for (unsigned j = 0; j < numVarArgs; j++)
             {

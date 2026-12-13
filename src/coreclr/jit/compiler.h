@@ -4575,6 +4575,7 @@ public:
 #endif // JIT32_GCENCODER
 
     unsigned lvaNewObjArrayArgs = BAD_VAR_NUM; // variable with arguments for new MD array helper
+    unsigned lvaVarArgsBuf      = BAD_VAR_NUM; // shared TypedReference[] buffer for managed vararg call sites
 
     // TODO-Review: Prior to reg predict we reserve 24 bytes for Spill temps.
     //              after the reg predict we will use a computed maxTmpSize
