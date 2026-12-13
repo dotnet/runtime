@@ -17,6 +17,10 @@
     <!-- https://github.com/dotnet/runtime/issues/126862 -->
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
     <EnableAotAnalyzer>false</EnableAotAnalyzer>
+    <!-- Publish the 'es' satellite of ReferencedClassLibNeutralIsSatellite; the SDK applies this filter to
+         ProjectReference satellites on publish (WASI and mobile test payloads) and xunit.props defaults it to 'en'.
+         https://github.com/dotnet/sdk/issues/57541 -->
+    <SatelliteResourceLanguages>$(SatelliteResourceLanguages);es</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(TargetOS)' == 'wasi'">

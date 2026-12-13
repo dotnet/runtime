@@ -21,6 +21,10 @@
 #include "exinfo.h"
 #include "gccover.h"
 
+#if defined(TARGET_UNIX) && defined(FEATURE_THREAD_ACTIVATION)
+#include <unix/ActivationSignal.h>
+#endif // TARGET_UNIX && FEATURE_THREAD_ACTIVATION
+
 #define HIJACK_NONINTERRUPTIBLE_THREADS
 
 #if defined(TARGET_ARM64)
@@ -5952,17 +5956,25 @@ bool Thread::InjectActivation(ActivationReason reason)
     static ConfigDWORD injectionEnabled;
     if (injectionEnabled.val(CLRConfig::INTERNAL_ThreadSuspendInjection) != 0)
     {
-        HANDLE hThread = GetThreadHandle();
-        if (hThread != INVALID_HANDLE_VALUE)
+        // The target cannot exit between reading m_pthread and sending the signal:
+        // suspension holds it in cooperative mode, and abort callers keep it alive.
+        pthread_t thread = m_pthread;
+        if ((void*)thread != NULL)
         {
             m_hasPendingActivation = true;
-            BOOL success = ::PAL_InjectActivation(hThread);
-            if (!success)
+            ActivationSignalResult result = SendActivationSignal(thread);
+            if (result == ActivationSignalResult::Failed)
             {
-                m_hasPendingActivation = false;
+                EEPOLICY_HANDLE_FATAL_ERROR(COR_E_EXECUTIONENGINE);
             }
 
-            return success;
+            if (result != ActivationSignalResult::Sent)
+            {
+                m_hasPendingActivation = false;
+                return false;
+            }
+
+            return true;
         }
     }
 

@@ -103,6 +103,9 @@
 #ifndef __threads_h__
 #define __threads_h__
 
+#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
+#include <pthread.h>
+#endif // TARGET_UNIX && !DACCESS_COMPILE
 #include <exception>
 #include "vars.hpp"
 #include "util.hpp"
@@ -3834,6 +3837,11 @@ private:
 
 private:
     bool m_hasPendingActivation;
+
+#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
+    // The pthread of the OS thread, or null before it starts and after it detaches.
+    Volatile<pthread_t> m_pthread;
+#endif // TARGET_UNIX && !DACCESS_COMPILE
 
     friend struct ::cdac_data<Thread>;
 };
