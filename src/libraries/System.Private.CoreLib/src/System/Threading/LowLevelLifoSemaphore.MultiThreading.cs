@@ -16,55 +16,94 @@ internal sealed partial class LowLevelLifoSemaphore
         int spinLimitScaled = Environment.IsSingleProcessor ? 0 : SpinLimitScaled();
         if (spinLimitScaled > 0)
         {
-            // Count the thread as a spinner so signals it can claim do not wake a parked waiter. If registration exceeds the
-            // spinner cap, skip spinning and record the refusal timestamp so the subsequent park serves as a cap trial.
-            Counts registeredCounts = _separated._counts.InterlockedIncrementSpinnerCount();
-            bool refusedByCap = IsBeyondSpinnerCap(registeredCounts);
-            long waitStartTick = Stopwatch.GetTimestamp();
-
-            if (!refusedByCap)
+            // Atomically claim an available signal, register as a spinner if below the spinner cap (so signals it can claim do
+            // not wake a parked waiter), or register directly as a waiter when the cap is full (recording the start timestamp so
+            // the subsequent wake serves as a cap trial).
+            uint collisionCount = 0;
+            while (true)
             {
-                long spinLimitTicks = ScaledUsecToTicks(spinLimitScaled);
+                Counts counts = _separated._counts.ReadAtomic();
+                Counts newCounts = counts;
+                bool registerAsSpinner = false;
 
-                // Spin-wait without reading the clock or yielding for InitialSpinIterations, then yield and check the deadline
-                // on each subsequent iteration.
-                uint iteration = 0;
-                while (true)
+                if (counts.SignalCount != 0)
                 {
-                    Backoff.Exponential(iteration++);
+                    newCounts.DecrementSignalCount();
+                }
+                else if (counts.SpinnerCount < (Volatile.Read(ref _spinnerCap) >> SpinnerCapShift))
+                {
+                    newCounts.IncrementSpinnerCount();
+                    registerAsSpinner = true;
+                }
+                else if (timeoutMs != 0)
+                {
+                    newCounts.IncrementWaiterCount();
+                }
+                else
+                {
+                    return false;
+                }
 
-                    Counts counts = _separated._counts;
+                Counts countsBeforeUpdate = _separated._counts.InterlockedCompareExchange(newCounts, counts);
+                if (countsBeforeUpdate == counts)
+                {
                     if (counts.SignalCount != 0)
                     {
-                        Counts newCounts = counts;
-                        newCounts.DecrementSignalCount();
-                        newCounts.DecrementSpinnerCount();
-                        Counts countsBeforeUpdate = _separated._counts.InterlockedCompareExchange(newCounts, counts);
-                        if (countsBeforeUpdate == counts)
-                        {
-                            claimCapStep = RecordSpinClaim(waitStartTick, spinLimitScaled);
-                            return true;
-                        }
+                        return true;
                     }
 
-                    if (iteration > InitialSpinIterations)
+                    if (!registerAsSpinner)
                     {
-                        if (Stopwatch.GetTimestamp() - waitStartTick >= spinLimitTicks)
-                        {
-                            break;
-                        }
-
-                        Thread.UninterruptibleSleep0();
+                        return WaitAsWaiter(timeoutMs, Stopwatch.GetTimestamp(), refusedByCap: true, out claimCapStep);
                     }
+
+                    break;
+                }
+
+                Backoff.Exponential(collisionCount++);
+            }
+
+            long waitStartTick = Stopwatch.GetTimestamp();
+            long spinLimitTicks = ScaledUsecToTicks(spinLimitScaled);
+
+            // Spin-wait without reading the clock or yielding for InitialSpinIterations, then yield and check the deadline
+            // on each subsequent iteration.
+            uint iteration = 0;
+            while (true)
+            {
+                Backoff.Exponential(iteration++);
+
+                Counts counts = _separated._counts;
+                if (counts.SignalCount != 0)
+                {
+                    Counts newCounts = counts;
+                    newCounts.DecrementSignalCount();
+                    newCounts.DecrementSpinnerCount();
+                    Counts countsBeforeUpdate = _separated._counts.InterlockedCompareExchange(newCounts, counts);
+                    if (countsBeforeUpdate == counts)
+                    {
+                        claimCapStep = RecordSpinClaim(waitStartTick, spinLimitScaled);
+                        return true;
+                    }
+                }
+
+                if (iteration > InitialSpinIterations)
+                {
+                    if (Stopwatch.GetTimestamp() - waitStartTick >= spinLimitTicks)
+                    {
+                        break;
+                    }
+
+                    Thread.UninterruptibleSleep0();
                 }
             }
 
             // Atomically unregister as a spinner and either claim a signal that arrived since the last check or register as a
             // waiter, ensuring no signal counted against this spinner is left without a wake.
-            uint collisionCount = 0;
+            collisionCount = 0;
             while (true)
             {
-                Counts counts = _separated._counts;
+                Counts counts = _separated._counts.ReadAtomic();
                 Counts newCounts = counts;
                 newCounts.DecrementSpinnerCount();
                 if (counts.SignalCount != 0)
@@ -81,25 +120,18 @@ internal sealed partial class LowLevelLifoSemaphore
                 {
                     if (counts.SignalCount != 0)
                     {
-                        if (!refusedByCap)
-                        {
-                            claimCapStep = RecordSpinClaim(waitStartTick, spinLimitScaled);
-                        }
-
+                        claimCapStep = RecordSpinClaim(waitStartTick, spinLimitScaled);
                         return true;
                     }
 
-                    if (!refusedByCap)
-                    {
-                        RecordSpinRunOut(spinLimitScaled);
-                    }
+                    RecordSpinRunOut(spinLimitScaled);
 
                     if (timeoutMs == 0)
                     {
                         return false;
                     }
 
-                    return WaitAsWaiter(timeoutMs, waitStartTick, refusedByCap, out claimCapStep);
+                    return WaitAsWaiter(timeoutMs, waitStartTick, refusedByCap: false, out claimCapStep);
                 }
 
                 Backoff.Exponential(collisionCount++);

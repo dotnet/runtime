@@ -32,11 +32,12 @@ namespace System.Threading
         //    InitialSpinIterations iterations do not read the clock or yield; subsequent iterations yield and check the deadline.
         //
         // 3. Concurrent spinner cap (_spinnerCap):
-        //    Limits how many threads spin simultaneously; threads registering beyond the cap immediately transition to parking
-        //    without spinning. A refused thread acts as a trial for raising the cap: if an uncapped wake arrives before the
-        //    current spin limit and its first dispatch finds work, the cap steps up by one spinner less the spin cost that catch
-        //    would have incurred (see TrialCapStep). Conversely, a spin that times out or claims a signal whose dispatch finds
-        //    no work steps the cap down by the wasted spin shared across the cap (see WastedSpinCapStep and RecordClaimOutcome).
+        //    Limits how many threads spin simultaneously; threads arriving when SpinnerCount has reached the cap register
+        //    directly as waiters without spinning. A refused thread acts as a trial for raising the cap: if an uncapped wake
+        //    arrives before the current spin limit and its first dispatch finds work, the cap steps up by one spinner less the
+        //    spin cost that catch would have incurred (see TrialCapStep). Conversely, a spin that times out or claims a signal
+        //    whose dispatch finds no work steps the cap down by the wasted spin shared across the cap (see WastedSpinCapStep
+        //    and RecordClaimOutcome).
         //
         // Times are represented in scaled microseconds (microseconds << UsecScaleShift) to preserve fractional steps.
         private const int UsecScaleShift = 3;
@@ -647,9 +648,6 @@ namespace System.Threading
 
         // --- Concurrent spinner cap control ---
 
-        private bool IsBeyondSpinnerCap(Counts registeredCounts) =>
-            registeredCounts.SpinnerCount > (_spinnerCap >> SpinnerCapShift);
-
         // Applies the deferred spinner-cap adjustment once the worker's first dispatch after claiming a signal completes:
         // a cap-refused trial that found work steps the cap up (capStep > 0); a spin claim that found no work steps it down (capStep < 0).
         internal void RecordClaimOutcome(int capStep, bool empty)
@@ -785,11 +783,10 @@ namespace System.Threading
                 _data -= (ulong)1 << SpinnerCountShift;
             }
 
-            public Counts InterlockedIncrementSpinnerCount()
+            public void IncrementSpinnerCount()
             {
-                var countsAfterUpdate = new Counts(Interlocked.Add(ref _data, 1ul << SpinnerCountShift));
-                Debug.Assert(countsAfterUpdate.SpinnerCount != 0); // overflow check
-                return countsAfterUpdate;
+                _data += (ulong)1 << SpinnerCountShift;
+                Debug.Assert(SpinnerCount != 0);
             }
 
             // A plain read of the 64-bit field can tear on 32-bit platforms.
