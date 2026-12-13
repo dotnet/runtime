@@ -1732,7 +1732,6 @@ ThreadCleanupRoutine(
 
 }
 
-PAL_ERROR InjectActivationInternal(CorUnix::CPalThread* pThread);
 
 /*++
 Function:
@@ -1757,62 +1756,6 @@ PAL_SetActivationFunction(
 {
     g_activationFunction = pActivationFunction;
     g_safeActivationCheckFunction = pSafeActivationCheckFunction;
-}
-
-/*++
-Function:
-PAL_InjectActivation
-
-Interrupt the specified thread and have it call an activation function registered
-using the PAL_SetActivationFunction
-
-Parameters:
-hThread            - handle of the target thread
-
-Return:
-TRUE if it succeeded, FALSE otherwise.
---*/
-BOOL
-PALAPI
-PAL_InjectActivation(
-    IN HANDLE hThread)
-{
-    PERF_ENTRY(PAL_InjectActivation);
-    ENTRY("PAL_InjectActivation(hThread=%p)\n", hThread);
-
-    CPalThread *pCurrentThread;
-    CPalThread *pTargetThread;
-    IPalObject *pobjThread = NULL;
-
-    pCurrentThread = InternalGetCurrentThread();
-
-    PAL_ERROR palError = InternalGetThreadDataFromHandle(
-        pCurrentThread,
-        hThread,
-        &pTargetThread,
-        &pobjThread
-        );
-
-    if (palError == NO_ERROR)
-    {
-        palError = InjectActivationInternal(pTargetThread);
-    }
-
-    if (palError != NO_ERROR)
-    {
-        pCurrentThread->SetLastError(palError);
-    }
-
-    if (pobjThread != NULL)
-    {
-        pobjThread->ReleaseReference(pCurrentThread);
-    }
-
-    BOOL success = (palError == NO_ERROR);
-    LOGEXIT("PAL_InjectActivation returns:d\n", success);
-    PERF_EXIT(PAL_InjectActivation);
-
-    return success;
 }
 
 #if HAVE_MACH_EXCEPTIONS

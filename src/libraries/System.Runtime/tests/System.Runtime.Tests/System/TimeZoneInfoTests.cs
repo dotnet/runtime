@@ -2362,6 +2362,18 @@ namespace System.Tests
             Assert.NotNull(TimeZoneInfo.FromSerializedString(baseSerialized));
         }
 
+        [Theory]
+        [InlineData("X;-480;X;X;X;[01:01:0001;12:31:2006;60;[0;02:00:00;4;1;0;];[0;02:00:00;10;5;0;];00;")]
+        [InlineData("X;-480;X;X;X;[01:01:0001;12:31:2006;60;[0;02:00:00;4;1;0;];[0;02:00:00;10;5;0;];")]
+        [InlineData("X;-480;X;X;X;[01:01:0001;12:31:2006;60;[0;02:00:00;4;1;0;];[0;02:00:00;10;5;0;];00;1;")]
+        [InlineData("X;-480;X;X;X;[01:01:0001;12:31:2006;60;[0;02:00:00;4;1;0;];[0;02:00:00;10;5;0;];00;]")]
+        [InlineData("X;-480;X;X;X;Y;")]
+        [InlineData("X;-480;X;X;X;[01:01:0001;12:31:2006;60;[0;02:00:00;13;1;0;];[0;02:00:00;10;5;0;];];")]
+        public static void FromSerializedString_MalformedAdjustmentRule_Throws(string serialized)
+        {
+            Assert.Throws<SerializationException>(() => TimeZoneInfo.FromSerializedString(serialized));
+        }
+
         [Fact]
         public static void FromSerializedString_UnknownFullFidelityVersion_IsIgnored()
         {
@@ -2922,6 +2934,31 @@ namespace System.Tests
             }
         }
 
+        [ConditionalFact(typeof(TimeZoneInfoTests), nameof(CanRunNJulianRuleTest))]
+        [PlatformSpecific(TestPlatforms.AnyUnix)]
+        public static void TZif_StandardOffsetBeyondMax_IsClamped()
+        {
+            // Standard offset -14:30 with daylight offset -13:30: the standard offset is out of range even though the daylight one is not.
+            string zoneFilePath = Path.GetTempPath() + Path.GetRandomFileName();
+            File.WriteAllBytes(zoneFilePath, [.. s_timeZoneFileContents, .. "\n<-1430>14:30<-1330>13:30,M3.2.0,M11.1.0\n"u8]);
+
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo() { UseShellExecute = false };
+                psi.Environment.Add("TZ", zoneFilePath);
+
+                RemoteExecutor.Invoke(() =>
+                {
+                    Assert.Equal(TimeSpan.FromHours(-14), TimeZoneInfo.Local.GetUtcOffset(new DateTime(2020, 1, 15, 0, 0, 0, DateTimeKind.Utc)));
+                    Assert.Equal(TimeSpan.FromHours(-13), TimeZoneInfo.Local.GetUtcOffset(new DateTime(2020, 7, 15, 0, 0, 0, DateTimeKind.Utc)));
+                }, new RemoteInvokeOptions { StartInfo = psi }).Dispose();
+            }
+            finally
+            {
+                try { File.Delete(zoneFilePath); } catch { } // don't fail the test if we couldn't delete the file.
+            }
+        }
+
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [PlatformSpecific(TestPlatforms.AnyUnix)]
         public static void ArbitraryTZ_UsedAsLocal()
@@ -3324,6 +3361,76 @@ namespace System.Tests
             {
                 TimeZoneInfo.ClearCachedData();
                 Environment.SetEnvironmentVariable("TZ", originalTZ);
+            }
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWasmThreadingSupported))]
+        [PlatformSpecific(TestPlatforms.Browser)]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static void TimeZoneDirectoryEnvironmentVariableIsIgnored(bool trailingSeparator)
+        {
+            string originalTZ = Environment.GetEnvironmentVariable("TZ");
+            string originalTZDIR = Environment.GetEnvironmentVariable("TZDIR");
+            string directory = Path.Combine("/usr/share/zoneinfo", Path.GetRandomFileName());
+
+            // Initialize TimeZoneInfo before changing TZDIR.
+            _ = TimeZoneInfo.Utc;
+
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(directory, "Asia"));
+                File.WriteAllBytes(Path.Combine(directory, "Asia", "Tokyo"), s_timeZoneFileContents);
+                File.WriteAllBytes(Path.Combine(directory, "CustomZone"), s_timeZoneFileContents);
+                File.WriteAllText(Path.Combine(directory, "zone.tab"), "ZZ\t+0000+00000\tCustomZone\n");
+
+                Environment.SetEnvironmentVariable("TZDIR", trailingSeparator ? directory + "/" : directory);
+                Environment.SetEnvironmentVariable("TZ", "Asia/Tokyo");
+                TimeZoneInfo.ClearCachedData();
+
+                Assert.Equal("Asia/Tokyo", TimeZoneInfo.Local.Id);
+                Assert.Equal(TimeSpan.FromHours(9), TimeZoneInfo.Local.BaseUtcOffset);
+                Assert.Equal(TimeSpan.FromHours(9), TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo").BaseUtcOffset);
+                Assert.False(TimeZoneInfo.TryFindSystemTimeZoneById("CustomZone", out _));
+                Assert.Contains(TimeZoneInfo.GetSystemTimeZones(), zone => zone.Id == "Asia/Tokyo");
+                Assert.DoesNotContain(TimeZoneInfo.GetSystemTimeZones(), zone => zone.Id == "CustomZone");
+
+                Environment.SetEnvironmentVariable("TZ", Path.Combine(directory, "CustomZone"));
+                TimeZoneInfo.ClearCachedData();
+                Assert.Equal(TimeZoneInfo.Utc, TimeZoneInfo.Local);
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("TZ", originalTZ);
+                Environment.SetEnvironmentVariable("TZDIR", originalTZDIR);
+                TimeZoneInfo.ClearCachedData();
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+        }
+
+        [Fact]
+        [PlatformSpecific(TestPlatforms.Wasi)]
+        public static void EmbeddedTimeZoneDatabaseIgnoresTimeZoneDirectoryChanges()
+        {
+            string originalTZDIR = Environment.GetEnvironmentVariable("TZDIR");
+            Assert.True(string.IsNullOrEmpty(originalTZDIR));
+            Assert.Equal(TimeSpan.FromHours(9), TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo").BaseUtcOffset);
+
+            try
+            {
+                Environment.SetEnvironmentVariable("TZDIR", "tz");
+                TimeZoneInfo.ClearCachedData();
+
+                Assert.Equal(TimeSpan.FromHours(9), TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo").BaseUtcOffset);
+                Assert.Contains(TimeZoneInfo.GetSystemTimeZones(), zone => zone.Id == "Asia/Tokyo");
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("TZDIR", originalTZDIR);
+                TimeZoneInfo.ClearCachedData();
             }
         }
 
