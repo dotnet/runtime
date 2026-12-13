@@ -382,7 +382,6 @@
       <_WasiRelinkCompileFlags Include="-DFEATURE_REMOTE_PROC_MEM" />
       <_WasiRelinkCompileFlags Include="-DFEATURE_STATICALLY_LINKED" />
       <_WasiRelinkCompileFlags Include="-DFEATURE_SYMDIFF" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_USE_ASM_GC_WRITE_BARRIERS" />
       <_WasiRelinkCompileFlags Include="-DFEATURE_WEBCIL" />
       <_WasiRelinkCompileFlags Include="-DHOST_32BIT=1" />
       <_WasiRelinkCompileFlags Include="-DHOST_UNIX" />

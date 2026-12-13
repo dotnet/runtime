@@ -31,10 +31,6 @@ int  CallJitEHFilter (CrawlFrame* pCf, BYTE* startPC, EE_ILEXCEPTION_CLAUSE *EHC
 void CallJitEHFinally(CrawlFrame* pCf, BYTE* startPC, EE_ILEXCEPTION_CLAUSE *EHClausePtr, DWORD nestingLevel);
 #endif // TARGET_X86
 
-#ifdef FEATURE_COMINTEROP
-extern "C" void GenericComCallStub(void);
-#endif // FEATURE_COMINTEROP
-
 // The GC mode for the thread that initially called ThePreStub().
 enum class CallerGCMode
 {

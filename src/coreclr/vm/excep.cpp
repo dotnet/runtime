@@ -5131,11 +5131,6 @@ EXTERN_C void JIT_WriteBarrier_End();
 EXTERN_C void JIT_CheckedWriteBarrier_End();
 #endif // TARGET_X86
 
-#if defined(TARGET_AMD64) && defined(_DEBUG)
-EXTERN_C void JIT_WriteBarrier_Debug();
-EXTERN_C void JIT_WriteBarrier_Debug_End();
-#endif
-
 //Return TRUE if pContext->Pc is in VirtualStub
 BOOL IsIPinVirtualStub(PCODE f_IP)
 {
@@ -5250,10 +5245,6 @@ bool IsIPInMarkedJitHelper(PCODE uControlPc)
     CHECK_RANGE(JIT_WriteBarrierGroup)
     CHECK_RANGE(JIT_PatchedWriteBarrierGroup)
 #endif // TARGET_X86
-
-#if defined(TARGET_AMD64) && defined(_DEBUG)
-    CHECK_RANGE(JIT_WriteBarrier_Debug)
-#endif
 #endif // !FEATURE_PORTABLE_HELPERS
 
     return false;

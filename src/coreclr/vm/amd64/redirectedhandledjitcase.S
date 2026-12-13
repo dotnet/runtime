@@ -41,7 +41,6 @@ LOCAL_LABEL(\stub\()_RspAligned):
         lea             rdi, [rsp + OFFSET_OF_FRAME]
 
         mov             dword ptr [rdi], 0                                                          // Initialize vtbl (it is not strictly necessary)
-        mov             dword ptr [rdi + OFFSETOF__FaultingExceptionFrame__m_fFilterExecuted], 0    // Initialize BOOL for personality routine
 
         call C_FUNC(\target)
 

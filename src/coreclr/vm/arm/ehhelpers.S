@@ -51,7 +51,6 @@ OFFSET_OF_FRAME=0
         // Prepare to initialize to NULL
         mov r1,#0
         str r1, [r4]                                                        // Initialize vtbl (it is not strictly necessary)
-        str r1, [r4, #FaultingExceptionFrame__m_fFilterExecuted]            // Initialize BOOL for personality routine
 
         mov r0, r4                      // move the ptr to FEF in R0
 

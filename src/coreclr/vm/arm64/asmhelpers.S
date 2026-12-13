@@ -208,7 +208,6 @@ GenerateRedirectedHandledJITCaseStub GCStress
         // Prepare to initialize to NULL
         mov x1,#0
         str x1, [x19]// Initialize vtbl (it is not strictly necessary)
-        str x1, [x19, #FaultingExceptionFrame__m_fFilterExecuted]// Initialize BOOL for personality routine
 
         mov x0, x19   // move the ptr to FEF in X0
 

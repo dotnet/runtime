@@ -79,19 +79,6 @@
     EPILOG_RESTORE_REG_PAIR_INDEXED   fp, lr, 32
 .endm
 
-.macro GETTHREAD_ETLS_3
-    PROLOG_SAVE_REG_PAIR_NO_FP_INDEXED fp, lr, -48       // ;; Push down stack pointer and store FP and LR
-    stp         x0, x1, [sp, #0x10]
-    str         x2,  [sp, #0x20]
-
-    bl C_FUNC(RhpGetThread)
-    mov x3, x0
-
-    ldp         x0, x1, [sp, #0x10]
-    ldr         x2,  [sp, #0x20]
-    EPILOG_RESTORE_REG_PAIR_INDEXED   fp, lr, 48
-.endm
-
 .macro INLINE_THREAD_UNHIJACK threadReg, trashReg1, trashReg2
     //
     // Thread::Unhijack()
