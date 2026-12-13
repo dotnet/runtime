@@ -426,10 +426,7 @@ public:
     {
         WRAPPER_NO_CONTRACT;
 
-        if (this->IsVarArg())
-            return 0;
-        else
-            return SizeOfArgStack();
+        return SizeOfArgStack();
     }
 #endif
 
@@ -594,24 +591,6 @@ public:
     }
 #endif // TARGET_AMD64
 
-    // This overload should be used for varargs only.
-    static BOOL IsVarArgPassedByRef(size_t size)
-    {
-        LIMITED_METHOD_CONTRACT;
-
-#ifdef TARGET_AMD64
-#ifdef UNIX_AMD64_ABI
-        PORTABILITY_ASSERT("ArgIteratorTemplate::IsVarArgPassedByRef");
-        return FALSE;
-#else // UNIX_AMD64_ABI
-        return IsArgPassedByRef(size);
-#endif // UNIX_AMD64_ABI
-
-#else
-        return (size > ENREGISTERED_PARAMTYPE_MAXSIZE);
-#endif
-    }
-
     BOOL IsArgPassedByRef()
     {
         LIMITED_METHOD_CONTRACT;
@@ -629,7 +608,7 @@ public:
                 return TRUE;
             }
 
-            return (((m_argSize > ENREGISTERED_PARAMTYPE_MAXSIZE) && (!m_argTypeHandle.IsHFA() || this->IsVarArg())));
+            return (m_argSize > ENREGISTERED_PARAMTYPE_MAXSIZE) && !m_argTypeHandle.IsHFA();
         }
         return FALSE;
 #elif defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
@@ -654,7 +633,6 @@ public:
     static int GetThisOffset();
 
     int GetRetBuffArgOffset();
-    int GetVASigCookieOffset();
     int GetParamTypeArgOffset();
     int GetAsyncContinuationArgOffset();
 
@@ -666,6 +644,7 @@ public:
     // of the list.
     //------------------------------------------------------------
     int GetNextOffset();
+    int GetNextOffsetForArg(CorElementType argType, TypeHandle thValueType);
 
     CorElementType GetArgType(TypeHandle *pTypeHandle = NULL) const
     {
@@ -692,7 +671,6 @@ public:
     void GetThisLoc(ArgLocDesc * pLoc) { WRAPPER_NO_CONTRACT; GetSimpleLoc(GetThisOffset(), pLoc); }
     void GetParamTypeLoc(ArgLocDesc * pLoc) { WRAPPER_NO_CONTRACT; GetSimpleLoc(GetParamTypeArgOffset(), pLoc); }
     void GetAsyncContinuationLoc(ArgLocDesc * pLoc) { WRAPPER_NO_CONTRACT; GetSimpleLoc(GetAsyncContinuationArgOffset(), pLoc); }
-    void GetVASigCookieLoc(ArgLocDesc * pLoc) { WRAPPER_NO_CONTRACT; GetSimpleLoc(GetVASigCookieOffset(), pLoc); }
 
 #ifndef HAS_RETBUFF_ARGUMENT_REGISTER
     void GetRetBuffArgLoc(ArgLocDesc * pLoc) { WRAPPER_NO_CONTRACT; GetSimpleLoc(GetRetBuffArgOffset(), pLoc); }
@@ -1113,34 +1091,6 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetRetBuffArgOffset()
     return ret;
 }
 
-template<class ARGITERATOR_BASE>
-int ArgIteratorTemplate<ARGITERATOR_BASE>::GetVASigCookieOffset()
-{
-    WRAPPER_NO_CONTRACT;
-
-    _ASSERTE(this->IsVarArg());
-
-#if defined(TARGET_X86)
-    // x86 is special as always
-    return sizeof(TransitionBlock);
-#else
-    // VaSig cookie is after this and retbuf arguments by default.
-    int ret = TransitionBlock::GetOffsetOfArgumentRegisters();
-
-    if (this->HasThis())
-    {
-        ret += TARGET_REGISTER_SIZE;
-    }
-
-    if (this->HasRetBuffArg() && this->IsRetBuffPassedAsFirstArg())
-    {
-        ret += TARGET_REGISTER_SIZE;
-    }
-
-    return ret;
-#endif
-}
-
 //-----------------------------------------------------------
 // Get the extra param offset for shared generic code
 //-----------------------------------------------------------
@@ -1279,10 +1229,8 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffset()
         if (this->HasRetBuffArg() && this->IsRetBuffPassedAsFirstArg())
             numRegistersUsed++;
 
-        _ASSERTE(!this->IsVarArg() || !this->HasParamType());
-
 #ifndef TARGET_X86
-        if (this->IsVarArg() || this->HasParamType())
+        if (this->HasParamType())
         {
             numRegistersUsed++;
         }
@@ -1294,11 +1242,6 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffset()
 #endif
 
 #ifdef TARGET_X86
-        if (this->IsVarArg())
-        {
-            numRegistersUsed = NUM_ARGUMENT_REGISTERS; // Nothing else gets passed in registers for varargs
-        }
-
         m_numRegistersUsed = numRegistersUsed;
         m_ofsStack = TransitionBlock::GetOffsetOfArgs() + SizeOfArgStack();
 
@@ -1343,6 +1286,15 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffset()
 
     TypeHandle thValueType;
     CorElementType argType = this->GetNextArgumentType(m_argNum++, &thValueType);
+
+    return GetNextOffsetForArg(argType, thValueType);
+}
+
+template<class ARGITERATOR_BASE>
+int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffsetForArg(CorElementType argType, TypeHandle thValueType)
+{
+    WRAPPER_NO_CONTRACT;
+    SUPPORTS_DAC;
 
     // TypedReference behaves like a valuetype
     if (argType == ELEMENT_TYPE_TYPEDBYREF)
@@ -1538,10 +1490,8 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffset()
     int cbArg = StackElemSize(argSize);
     _ASSERTE((cbArg % TARGET_POINTER_SIZE) == 0);
 
-    // Ignore floating point argument placement in registers if we're dealing with a vararg function (the ABI
-    // specifies this so that vararg processing on the callee side is simplified).
 #ifndef ARM_SOFTFP
-    if (fFloatingPoint && !this->IsVarArg())
+    if (fFloatingPoint)
     {
         // Handle floating point (primitive) arguments.
 
@@ -1668,7 +1618,7 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffset()
     {
         // Handle HFAs: packed structures of 1-4 floats, doubles, or short vectors
         // that are passed in FP argument registers if possible.
-        if (thValueType.IsHFA() && !this->IsVarArg())
+        if (thValueType.IsHFA())
         {
             CorInfoHFAElemType type = thValueType.GetHFAType();
 
@@ -1702,7 +1652,7 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffset()
     const bool isValueType = (argType == ELEMENT_TYPE_VALUETYPE);
     const bool isFloatHfa = thValueType.IsFloatHfa();
     const int cbArg = StackElemSize(argSize, isValueType, isFloatHfa);
-    if (cFPRegs>0 && !this->IsVarArg())
+    if (cFPRegs>0)
     {
         if (cFPRegs + m_idxFPReg <= 8)
         {
@@ -1733,29 +1683,8 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffset()
         }
         else
         {
-#ifdef _WIN32
-            if (this->IsVarArg() && m_idxGenReg < 8)
-            {
-                // Address the Windows ARM64 varargs case where an arg is split between regs and stack.
-                // This can happen in the varargs case because the first 64 bytes of the stack are loaded
-                // into x0-x7, and any remaining stack arguments are placed normally.
-                int argOfs = TransitionBlock::GetOffsetOfArgumentRegisters() + m_idxGenReg * 8;
-
-                // Increase m_ofsStack to account for the space used for the remainder of the arg after
-                // registers are filled.
-                m_ofsStack += cbArg + (m_idxGenReg - 8) * TARGET_POINTER_SIZE;
-
-                // We used up the remaining reg slots.
-                m_idxGenReg = 8;
-
-                return argOfs;
-            }
-            else
-#endif
-            {
-                // Don't use reg slots for this. It will be passed purely on the stack arg space.
-                m_idxGenReg = 8;
-            }
+            // Don't use reg slots for this. It will be passed purely on the stack arg space.
+            m_idxGenReg = 8;
         }
     }
 
@@ -1781,7 +1710,6 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffset()
     m_ofsStack += cbArg;
     return argOfs;
 #elif defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
-    assert(!this->IsVarArg()); // Varargs on RISC-V and LoongArch not supported yet
     int cFPRegs = 0;
     FpStructInRegistersInfo info = {};
 
@@ -1823,7 +1751,7 @@ int ArgIteratorTemplate<ARGITERATOR_BASE>::GetNextOffset()
     const bool isFloatHfa = thValueType.IsFloatHfa();
     const int cbArg = StackElemSize(argSize, isValueType, isFloatHfa);
 
-    if (cFPRegs > 0 && !this->IsVarArg())
+    if (cFPRegs > 0)
     {
         // If there's enough free registers, pass according to hardware floating-point calling convention
 
@@ -2017,7 +1945,7 @@ void ArgIteratorTemplate<ARGITERATOR_BASE>::ComputeReturnFlags()
 #else // UNIX_AMD64_ABI
 
 #ifdef FEATURE_HFA
-            if (thValueType.IsHFA() && !this->IsVarArg())
+            if (thValueType.IsHFA())
             {
                 CorInfoHFAElemType hfaType = thValueType.GetHFAType();
 
@@ -2105,12 +2033,6 @@ void ArgIteratorTemplate<ARGITERATOR_BASE>::ForceSigWalk()
     if (this->HasRetBuffArg() && this->IsRetBuffPassedAsFirstArg())
         numRegistersUsed++;
 
-    if (this->IsVarArg())
-    {
-        nSizeOfArgStack += sizeof(void *);
-        numRegistersUsed = NUM_ARGUMENT_REGISTERS; // Nothing else gets passed in registers for varargs
-    }
-
     DWORD nArgs = this->NumFixedArgs();
     for (DWORD i = 0; i < nArgs; i++)
     {
@@ -2172,13 +2094,50 @@ void ArgIteratorTemplate<ARGITERATOR_BASE>::ForceSigWalk()
         m_dwFlags |= paramTypeFlags;
     }
 
+    if (this->IsVarArg())
+    {
+#if !defined(DACCESS_COMPILE)
+        PTR_MethodTable pVarArgsMT = CoreLibBinder::GetClassIfExist(CLASS__VARARGS);
+        if (pVarArgsMT == NULL)
+        {
+            _ASSERTE(!FORBIDGC_LOADER_USE_ENABLED());
+            pVarArgsMT = CoreLibBinder::GetClass(CLASS__VARARGS);
+        }
+#else
+        PTR_MethodTable pVarArgsMT = CoreLibBinder::GetExistingClass(CLASS__VARARGS);
+#endif
+        int structSize = MetaSig::GetElemSize(ELEMENT_TYPE_VALUETYPE, TypeHandle(pVarArgsMT));
+        nSizeOfArgStack += StackElemSize(structSize);
+    }
+
 #else // TARGET_X86
 
     int maxOffset = TransitionBlock::GetOffsetOfArgs();
 
-    int ofs;
-    while (TransitionBlock::InvalidOffset != (ofs = GetNextOffset()))
+    bool walkedVarArgs = !this->IsVarArg();
+    for (;;)
     {
+        int ofs = GetNextOffset();
+        if (ofs == TransitionBlock::InvalidOffset)
+        {
+            if (walkedVarArgs)
+            {
+                break;
+            }
+            walkedVarArgs = true;
+#if !defined(DACCESS_COMPILE)
+            PTR_MethodTable pVarArgsMT = CoreLibBinder::GetClassIfExist(CLASS__VARARGS);
+            if (pVarArgsMT == NULL)
+            {
+                _ASSERTE(!FORBIDGC_LOADER_USE_ENABLED());
+                pVarArgsMT = CoreLibBinder::GetClass(CLASS__VARARGS);
+            }
+#else
+            PTR_MethodTable pVarArgsMT = CoreLibBinder::GetExistingClass(CLASS__VARARGS);
+#endif
+            ofs = GetNextOffsetForArg(ELEMENT_TYPE_VALUETYPE, TypeHandle(pVarArgsMT));
+        }
+
         int stackElemSize;
 
 #ifdef TARGET_AMD64
@@ -2225,6 +2184,7 @@ void ArgIteratorTemplate<ARGITERATOR_BASE>::ForceSigWalk()
             maxOffset = endOfs;
         }
     }
+
     // Clear the iterator started flag
     m_dwFlags &= ~ITERATION_STARTED;
 
@@ -2325,7 +2285,7 @@ public:
     BOOL IsVarArg()
     {
         LIMITED_METHOD_CONTRACT;
-        return m_pSig->IsVarArg() || m_pSig->IsTreatAsVarArg();
+        return m_pSig->IsVarArg();
     }
 
     DWORD NumFixedArgs()

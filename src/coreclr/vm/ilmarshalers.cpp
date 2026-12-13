@@ -2645,11 +2645,11 @@ MarshalerOverrideStatus ILHandleRefMarshaler::ArgumentOverride(PInvokeStubLinker
         // HandleRefs are valuetypes, so pinning is not needed.
         // The argument address is on the stack and will not move.
         mdFieldDef handleField = pcsDispatch->GetToken(CoreLibBinder::GetField(FIELD__HANDLE_REF__HANDLE));
-        pcsDispatch->EmitLDARG(argidx);
+        psl->EmitLoadManagedArg(pcsDispatch, argidx);
         pcsDispatch->EmitLDFLD(handleField);
 
         mdFieldDef wrapperField = pcsUnmarshal->GetToken(CoreLibBinder::GetField(FIELD__HANDLE_REF__WRAPPER));
-        pcsUnmarshal->EmitLDARG(argidx);
+        psl->EmitLoadManagedArg(pcsUnmarshal, argidx);
         pcsUnmarshal->EmitLDFLD(wrapperField);
         pcsUnmarshal->EmitCALL(METHOD__GC__KEEP_ALIVE, 1, 0);
 
@@ -2890,7 +2890,7 @@ MarshalerOverrideStatus ILSafeHandleMarshaler::ArgumentOverride(PInvokeStubLinke
             pslSetup->EmitLDC_I4(0);
             pslSetup->EmitSTLOC(dwAddRefd);
 
-            pslIL->EmitLDARG(argidx);
+            psl->EmitLoadManagedArg(pslIL, argidx);
             pslIL->EmitLDLOCA(dwAddRefd);
             pslIL->EmitCALL(METHOD__STUBHELPERS__SAFE_HANDLE_ADD_REF, 2, 1);
             pslIL->EmitSTLOC(dwNativeHandle);
@@ -2900,7 +2900,7 @@ MarshalerOverrideStatus ILSafeHandleMarshaler::ArgumentOverride(PInvokeStubLinke
             pslILCleanup->EmitLDLOC(dwAddRefd);
             ILCodeLabel* pAfterReleaseLabel = pslILCleanup->NewCodeLabel();
             pslILCleanup->EmitBRFALSE(pAfterReleaseLabel);
-            pslILCleanup->EmitLDARG(argidx);
+            psl->EmitLoadManagedArg(pslILCleanup, argidx);
             pslILCleanup->EmitCALL(METHOD__STUBHELPERS__SAFE_HANDLE_RELEASE, 1, 0);
             pslILCleanup->EmitLabel(pAfterReleaseLabel);
         }
@@ -3230,11 +3230,11 @@ MarshalerOverrideStatus ILCriticalHandleMarshaler::ArgumentOverride(PInvokeStubL
         }
         else
         {
-            pslILDispatch->EmitLDARG(argidx);
+            psl->EmitLoadManagedArg(pslILDispatch, argidx);
             pslILDispatch->EmitLDFLD(tkNativeHandleField);
 
             // prevent the CriticalHandle from being finalized during the call-out to native
-            pslPostIL->EmitLDARG(argidx);
+            psl->EmitLoadManagedArg(pslPostIL, argidx);
             pslPostIL->EmitCALL(METHOD__GC__KEEP_ALIVE, 1, 0);
         }
 
@@ -3447,13 +3447,13 @@ MarshalerOverrideStatus ILBlittableValueClassWithCopyCtorMarshaler::ArgumentOver
         locDesc.AddModifier(true, pargs->mm.m_pSigMod);
         pslIL->SetStubTargetArgType(&locDesc);
 
-        pslILDispatch->EmitLDARGA(argidx);
+        psl->EmitLoadManagedArgAddr(pslILDispatch, argidx);
 #else
         LocalDesc   locDesc(pargs->mm.m_pMT);
         locDesc.MakePointer();
 
         pslIL->SetStubTargetArgType(&locDesc);
-        pslILDispatch->EmitLDARG(argidx);
+        psl->EmitLoadManagedArg(pslILDispatch, argidx);
 #endif
 
         return OVERRIDDEN;

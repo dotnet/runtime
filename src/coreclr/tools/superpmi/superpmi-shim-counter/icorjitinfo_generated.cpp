@@ -1239,15 +1239,6 @@ CORINFO_CLASS_HANDLE interceptor_ICJI::getStaticFieldCurrentClass(
     return original_ICorJitInfo->getStaticFieldCurrentClass(field, pIsSpeculative);
 }
 
-CORINFO_VARARGS_HANDLE interceptor_ICJI::getVarArgsHandle(
-          CORINFO_SIG_INFO* pSig,
-          CORINFO_METHOD_HANDLE methHnd,
-          void** ppIndirection)
-{
-    mcs->AddCall("getVarArgsHandle");
-    return original_ICorJitInfo->getVarArgsHandle(pSig, methHnd, ppIndirection);
-}
-
 InfoAccessType interceptor_ICJI::constructStringLiteral(
           CORINFO_MODULE_HANDLE module,
           mdToken metaTok,

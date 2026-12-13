@@ -15,15 +15,28 @@ DWORD VARARGS::CalcVaListSize(VARARGS *data)
 {
     LIMITED_METHOD_CONTRACT;
 
-    // Calculate how much space we need for the marshaled stack.
-    // This assumes that the vararg managed and unmanaged calling conventions are similar-enough,
-    // so we can simply use the size stored in the VASigCookie. This actually overestimates
-    // the value since it counts the fixed args as well as the varargs. But that's harmless.
+    if (!data->IsManaged || data->RemainingArgs <= 0)
+    {
+        return 0;
+    }
 
-    DWORD dwVaListSize = data->ArgCookie->sizeOfArgs;
-#ifndef TARGET_X86
-    dwVaListSize += ARGUMENTREGISTERS_SIZE;
+    DWORD dwVaListSize = 0;
+    for (int i = 0; i < data->RemainingArgs; i++)
+    {
+        CorElementType elemType = data->Args[i].type.GetInternalCorElementType();
+        if (CorTypeInfo::IsPrimitiveType(elemType) || elemType == ELEMENT_TYPE_PTR)
+        {
+            const bool isValueType = false;
+            const bool isFloatHfa = false;
+            DWORD cbSize = StackElemSize(CorTypeInfo::Size(elemType), isValueType, isFloatHfa);
+#ifdef ENREGISTERED_PARAMTYPE_MAXSIZE
+            if (cbSize > ENREGISTERED_PARAMTYPE_MAXSIZE)
+                cbSize = sizeof(void*);
 #endif
+            dwVaListSize += cbSize;
+        }
+    }
+
     return dwVaListSize;
 }
 
@@ -33,9 +46,10 @@ void VARARGS::MarshalToManagedVaList(va_list va, VARARGS *dataout)
 
 #ifndef TARGET_UNIX
     _ASSERTE(dataout != NULL);
-    dataout->SigPtr = SigPointer(NULL, 0);
-    dataout->ArgCookie = NULL;
-    dataout->ArgPtr = (BYTE*)va;
+    dataout->Args = nullptr;
+    dataout->VaListPtr = (BYTE*)va;
+    dataout->RemainingArgs = 0;
+    dataout->IsManaged = false;
 #else
     PORTABILITY_ASSERT("Implement for Unix");
 #endif
@@ -49,23 +63,26 @@ VARARGS::MarshalToUnmanagedVaList(
     va_list va, DWORD cbVaListSize, const VARARGS * data)
 {
 #ifndef TARGET_UNIX
-    BYTE * pdstbuffer = (BYTE *)va;
+    if (!data->IsManaged)
+    {
+        COMPlusThrow(kNotSupportedException);
+    }
 
-    int    remainingArgs = data->RemainingArgs;
-    BYTE * psrc = (BYTE *)(data->ArgPtr);
+    BYTE * pdstbuffer = (BYTE *)va;
     BYTE * pdst = pdstbuffer;
 
-    SigPointer sp = data->SigPtr;
-    SigTypeContext typeContext; // This is an empty type context.  This is OK because the vararg methods may not be generic
-    while (remainingArgs--)
+    for (int i = 0; i < data->RemainingArgs; i++)
     {
-        CorElementType elemType = sp.PeekElemTypeClosed(data->ArgCookie->pModule, &typeContext);
+        const TypedByRef& arg = data->Args[i];
+        CorElementType elemType = arg.type.GetInternalCorElementType();
         switch (elemType)
         {
+            case ELEMENT_TYPE_BOOLEAN:
             case ELEMENT_TYPE_I1:
             case ELEMENT_TYPE_U1:
             case ELEMENT_TYPE_I2:
             case ELEMENT_TYPE_U2:
+            case ELEMENT_TYPE_CHAR:
             case ELEMENT_TYPE_I4:
             case ELEMENT_TYPE_U4:
             case ELEMENT_TYPE_I8:
@@ -78,37 +95,21 @@ VARARGS::MarshalToUnmanagedVaList(
                 {
                     const bool isValueType = false;
                     const bool isFloatHfa = false;
-                    DWORD cbSize = StackElemSize(CorTypeInfo::Size(elemType), isValueType, isFloatHfa);
+                    DWORD cbRaw = CorTypeInfo::Size(elemType);
+                    DWORD cbSize = StackElemSize(cbRaw, isValueType, isFloatHfa);
 
-                    #ifdef ENREGISTERED_PARAMTYPE_MAXSIZE
+#ifdef ENREGISTERED_PARAMTYPE_MAXSIZE
                     if (cbSize > ENREGISTERED_PARAMTYPE_MAXSIZE)
                         cbSize = sizeof(void*);
-                    #endif
-
-#ifdef TARGET_ARM
-                    if (cbSize == 8)
-                    {
-                        // 64-bit primitives come from and must be copied to 64-bit aligned locations.
-                        psrc = (BYTE*)ALIGN_UP(psrc, 8);
-                        pdst = (BYTE*)ALIGN_UP(pdst, 8);
-                    }
-#endif // TARGET_ARM
-
-                    #ifdef STACK_GROWS_DOWN_ON_ARGS_WALK
-                    psrc -= cbSize;
-                    #endif // STACK_GROWS_DOWN_ON_ARGS_WALK
+#endif
 
                     if (pdst + cbSize > pdstbuffer + cbVaListSize)
                         COMPlusThrow(kArgumentException);
 
-                    CopyMemory(pdst, psrc, cbSize);
-
-                    #ifdef STACK_GROWS_UP_ON_ARGS_WALK
-                    psrc += cbSize;
-                    #endif // STACK_GROWS_UP_ON_ARGS_WALK
+                    ZeroMemory(pdst, cbSize);
+                    CopyMemory(pdst, arg.data, cbRaw);
 
                     pdst += cbSize;
-                    IfFailThrow(sp.SkipExactlyOne());
                 }
                 break;
 

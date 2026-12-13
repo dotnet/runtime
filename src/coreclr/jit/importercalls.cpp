@@ -307,13 +307,6 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
         canTailCall             = false;
         szCanTailCallFailReason = "Caller is Reverse P/Invoke";
     }
-#if !FEATURE_FIXED_OUT_ARGS
-    else if (info.compIsVarArgs)
-    {
-        canTailCall             = false;
-        szCanTailCallFailReason = "Caller is varargs";
-    }
-#endif // FEATURE_FIXED_OUT_ARGS
 
     // We only need to cast the return value of pinvoke inlined calls that return small types
 
@@ -323,7 +316,7 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
     NamedIntrinsic ni = NI_Illegal;
 
     CORINFO_SIG_INFO calliSig;
-    GenTree*         varArgsCookie            = nullptr;
+    GenTree*         varArgsArg               = nullptr;
     GenTree*         instParam                = nullptr;
     GenTree*         asyncContinuation        = nullptr;
     bool             asyncCallUsesOwnContexts = false;
@@ -853,25 +846,17 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
     }
 
     /* Check for varargs */
-    if (!compFeatureVarArg() && ((sig->callConv & CORINFO_CALLCONV_MASK) == CORINFO_CALLCONV_VARARG ||
-                                 (sig->callConv & CORINFO_CALLCONV_MASK) == CORINFO_CALLCONV_NATIVEVARARG))
+    if (!compFeatureVarArg() && ((sig->callConv & CORINFO_CALLCONV_MASK) == CORINFO_CALLCONV_NATIVEVARARG))
     {
-        BADCODE("Varargs not supported.");
+        BADCODE("Native varargs not supported.");
     }
 
-    if ((sig->callConv & CORINFO_CALLCONV_MASK) == CORINFO_CALLCONV_VARARG ||
-        (sig->callConv & CORINFO_CALLCONV_MASK) == CORINFO_CALLCONV_NATIVEVARARG)
+    if ((sig->callConv & CORINFO_CALLCONV_MASK) == CORINFO_CALLCONV_NATIVEVARARG)
     {
         /* Set the right flags */
 
         call->gtFlags |= GTF_CALL_POP_ARGS;
         call->AsCall()->gtArgs.SetIsVarArgs();
-
-        /* Can't allow tailcall for varargs as it is caller-pop. The caller
-           will be expecting to pop a certain number of arguments, but if we
-           tailcall to a function with a different number of arguments, we
-           are hosed. There are ways around this (caller remembers esp value,
-           varargs is not caller-pop, etc), but not worth it. */
 
 #ifdef TARGET_X86
         if (canTailCall)
@@ -880,9 +865,6 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
             szCanTailCallFailReason = "Callee is varargs";
         }
 #endif
-
-        /* Get the total number of arguments - this is already correct
-         * for CALLI - for methods we have to get it from the call site */
 
         if (opcode != CEE_CALLI)
         {
@@ -893,10 +875,25 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
 
             assert(numArgsDef <= sig->numArgs);
         }
+    }
+    else if ((sig->callConv & CORINFO_CALLCONV_MASK) == CORINFO_CALLCONV_VARARG)
+    {
+        // The callee's optional arguments refer to storage in this caller's frame.
+        if (canTailCall)
+        {
+            canTailCall             = false;
+            szCanTailCallFailReason = "Callee is varargs";
+        }
 
-        /* We will have "cookie" as the last argument but we cannot push
-         * it on the operand stack because we may overflow, so we append it
-         * to the arg list next after we pop them */
+        if (opcode != CEE_CALLI)
+        {
+#ifdef DEBUG
+            unsigned numArgsDef = sig->numArgs;
+#endif
+            eeGetCallSiteSig(pResolvedToken->token, pResolvedToken->tokenScope, pResolvedToken->tokenContext, sig);
+
+            assert(numArgsDef <= sig->numArgs);
+        }
     }
 
     //--------------------------- Inline PInvoke ------------------------------
@@ -946,17 +943,6 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
     }
 
     // Now create the argument list.
-
-    //-------------------------------------------------------------------------
-    // Special case - for varargs we have an extra argument
-
-    if ((sig->callConv & CORINFO_CALLCONV_MASK) == CORINFO_CALLCONV_VARARG)
-    {
-        void *varCookie, *pVarCookie;
-        varCookie = info.compCompHnd->getVarArgsHandle(sig, methHnd, &pVarCookie);
-        assert((!varCookie) != (!pVarCookie));
-        varArgsCookie = gtNewIconEmbHndNode(varCookie, pVarCookie, GTF_ICON_VARG_HDL, sig);
-    }
 
     //-------------------------------------------------------------------------
     // Extra arg for shared generic code and array methods
@@ -1034,7 +1020,7 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
                                        "constrained call requires transforming 'this' right before call"));
     }
 
-    impPopCallArgs(sig, call->AsCall());
+    impPopCallArgs(sig, call->AsCall(), &varArgsArg);
 
     if (opts.OptimizationEnabled() && ((ni == NI_System_Runtime_CompilerServices_AsyncHelpers_AwaitAwaiter) ||
                                        (ni == NI_System_Runtime_CompilerServices_AsyncHelpers_UnsafeAwaitAwaiter)))
@@ -1044,17 +1030,10 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
     }
 
     // Extra args
-    if ((instParam != nullptr) || (asyncContinuation != nullptr) || (varArgsCookie != nullptr))
+    if ((instParam != nullptr) || (asyncContinuation != nullptr))
     {
         if (Target::g_tgtArgOrder == Target::ARG_ORDER_R2L)
         {
-            if (varArgsCookie != nullptr)
-            {
-                call->AsCall()->gtArgs.PushFront(this, NewCallArg::Primitive(varArgsCookie)
-                                                           .WellKnown(WellKnownArg::VarArgsCookie));
-                call->gtFlags |= varArgsCookie->gtFlags & GTF_ALL_EFFECT;
-            }
-
             if (asyncContinuation != nullptr)
             {
                 call->AsCall()->gtArgs.PushFront(this, NewCallArg::Primitive(asyncContinuation)
@@ -1084,14 +1063,14 @@ var_types Compiler::impImportCall(OPCODE                  opcode,
                                                 NewCallArg::Primitive(instParam).WellKnown(WellKnownArg::InstParam));
                 call->gtFlags |= instParam->gtFlags & GTF_ALL_EFFECT;
             }
-
-            if (varArgsCookie != nullptr)
-            {
-                call->AsCall()->gtArgs.PushBack(this, NewCallArg::Primitive(varArgsCookie)
-                                                          .WellKnown(WellKnownArg::VarArgsCookie));
-                call->gtFlags |= varArgsCookie->gtFlags & GTF_ALL_EFFECT;
-            }
         }
+    }
+
+    if (varArgsArg != nullptr)
+    {
+        ClassLayout* varArgsLayout = typGetObjLayout(impGetVarArgsClass());
+        call->AsCall()->gtArgs.PushBack(this, NewCallArg::Struct(varArgsArg, TYP_STRUCT, varArgsLayout));
+        call->gtFlags |= varArgsArg->gtFlags & GTF_ALL_EFFECT;
     }
 
     if ((asyncContinuation != nullptr) && !asyncCallUsesOwnContexts)
@@ -3986,8 +3965,9 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                     array = arrayClone;
                 }
 
-                GenTree*          index     = gtNewIconNode(0, TYP_I_IMPL);
-                GenTreeIndexAddr* indexAddr = gtNewArrayIndexAddr(array, index, JITtype2varType(jitType), elemHnd);
+                GenTree*             index     = gtNewIconNode(0, TYP_I_IMPL);
+                CORINFO_CLASS_HANDLE structHnd = (jitType == CORINFO_TYPE_VALUECLASS) ? elemHnd : NO_CLASS_HANDLE;
+                GenTreeIndexAddr*    indexAddr = gtNewArrayIndexAddr(array, index, JITtype2varType(jitType), structHnd);
                 indexAddr->gtFlags &= ~GTF_INX_RNGCHK;
                 indexAddr->gtFlags |= GTF_INX_ADDR_NONNULL;
                 retNode = indexAddr;
@@ -7407,7 +7387,7 @@ GenTree* Compiler::impPrimitiveNamedIntrinsic(NamedIntrinsic        intrinsic,
 //             purposes later.
 //   call    - The call to pop arguments into.
 //
-void Compiler::impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call)
+void Compiler::impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call, GenTree** pVarArgsArg)
 {
     assert(call->gtArgs.IsEmpty());
 
@@ -7416,10 +7396,14 @@ void Compiler::impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call)
         BADCODE("not enough arguments for call");
     }
 
+    const bool isManagedVarArgs = ((sig->callConv & CORINFO_CALLCONV_MASK) == CORINFO_CALLCONV_VARARG);
+    assert(!isManagedVarArgs || (pVarArgsArg != nullptr));
+
     struct SigParamInfo
     {
-        CorInfoTypeWithMod   CorType;
-        CORINFO_CLASS_HANDLE ClassHandle;
+        CorInfoTypeWithMod      CorType;
+        CORINFO_CLASS_HANDLE    ClassHandle;
+        CORINFO_ARG_LIST_HANDLE ArgHandle;
     };
 
     SigParamInfo  inlineParams[16];
@@ -7431,10 +7415,18 @@ void Compiler::impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call)
     // will collect the needed information here.
     CORINFO_ARG_LIST_HANDLE sigArg                = sig->args;
     bool                    hasSecretStubArgument = false;
+    unsigned                numFixedArgs          = sig->numArgs;
     for (unsigned i = 0; i < sig->numArgs; i++)
     {
+        params[i].ArgHandle = sigArg;
         params[i].CorType   = info.compCompHnd->getArgType(sig, sigArg, &params[i].ClassHandle);
         CorInfoType corType = strip(params[i].CorType);
+
+        if (isManagedVarArgs && ((params[i].CorType & CORINFO_TYPE_MOD_VARARG_SENTINEL) != 0) &&
+            (numFixedArgs == sig->numArgs))
+        {
+            numFixedArgs = i;
+        }
 
         if ((params[i].CorType & CORINFO_TYPE_MOD_SECRET_STUB_ARGUMENT) != 0)
         {
@@ -7454,8 +7446,162 @@ void Compiler::impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call)
         sigArg = info.compCompHnd->getArgNext(sigArg);
     }
 
+    if (isManagedVarArgs)
+    {
+        unsigned numVarArgs = sig->numArgs - numFixedArgs;
+
+        if (numVarArgs > 0)
+        {
+            impSpillSideEffects(false, CHECK_SPILL_ALL DEBUGARG("varargs call setup"));
+        }
+
+        GenTree*  inlineOptArgs[16];
+        GenTree** optArgs = numVarArgs <= 16 ? inlineOptArgs : new (this, CMK_CallArgs) GenTree*[numVarArgs];
+
+        for (unsigned j = numVarArgs; j > 0; j--)
+        {
+            optArgs[j - 1] = impPopStack().val;
+        }
+
+        unsigned varArgsLcl = lvaGrabTemp(false DEBUGARG("varargs struct"));
+        lvaSetStruct(varArgsLcl, impGetVarArgsClass(), false);
+
+        if (numVarArgs == 0)
+        {
+            impAppendTree(gtNewStoreLclFldNode(varArgsLcl, TYP_I_IMPL, 0, gtNewIconNode(0, TYP_I_IMPL)),
+                          CHECK_SPILL_NONE, impCurStmtDI);
+            impAppendTree(gtNewStoreLclFldNode(varArgsLcl, TYP_INT, TARGET_POINTER_SIZE, gtNewIconNode(0, TYP_INT)),
+                          CHECK_SPILL_NONE, impCurStmtDI);
+        }
+        else
+        {
+            ClassLayout* typedRefLayout = typGetObjLayout(impGetRefAnyClass());
+            unsigned     typedRefSize   = typedRefLayout->GetSize();
+
+            // The raw buffer pointer is not a GC root; each entry must report its embedded byref.
+            ClassLayoutBuilder bufLayoutBuilder(this, numVarArgs * typedRefSize);
+            for (unsigned j = 0; j < numVarArgs; j++)
+            {
+                bufLayoutBuilder.CopyGCInfoFrom(j * typedRefSize, typedRefLayout);
+            }
+            ClassLayout* bufLayout = typGetCustomLayout(bufLayoutBuilder);
+
+            unsigned varArgsBufLcl = lvaGrabTemp(false DEBUGARG("varargs buffer"));
+            lvaSetStruct(varArgsBufLcl, bufLayout, false);
+
+            for (unsigned j = 0; j < numVarArgs; j++)
+            {
+                unsigned                paramIdx    = numFixedArgs + j;
+                CorInfoType             corType     = strip(params[paramIdx].CorType);
+                CORINFO_CLASS_HANDLE    classHnd    = params[paramIdx].ClassHandle;
+                CORINFO_ARG_LIST_HANDLE argHnd      = params[paramIdx].ArgHandle;
+                GenTree*                argNode     = optArgs[j];
+                unsigned                entryOffset = j * typedRefSize;
+
+                if ((corType == CORINFO_TYPE_VALUECLASS) && (classHnd == impGetRefAnyClass()))
+                {
+                    // Preserve the existing referent rather than taking the TypedReference's address.
+                    argNode        = impNormStructVal(argNode, CHECK_SPILL_ALL);
+                    unsigned trTmp = lvaGrabTemp(false DEBUGARG("vararg typedref temp"));
+                    lvaSetStruct(trTmp, impGetRefAnyClass(), false);
+                    GenTree* storeTr = impStoreStruct(gtNewStoreLclVarNode(trTmp, argNode), CHECK_SPILL_NONE);
+                    impAppendTree(storeTr, CHECK_SPILL_NONE, impCurStmtDI);
+
+                    GenTree* dataVal = gtNewLclFldNode(trTmp, TYP_BYREF, OFFSETOF__CORINFO_TypedReference__dataPtr);
+                    GenTree* typeVal = gtNewLclFldNode(trTmp, TYP_I_IMPL, OFFSETOF__CORINFO_TypedReference__type);
+                    impAppendTree(gtNewStoreLclFldNode(varArgsBufLcl, TYP_BYREF,
+                                                       entryOffset + OFFSETOF__CORINFO_TypedReference__dataPtr,
+                                                       dataVal),
+                                  CHECK_SPILL_NONE, impCurStmtDI);
+                    impAppendTree(gtNewStoreLclFldNode(varArgsBufLcl, TYP_I_IMPL,
+                                                       entryOffset + OFFSETOF__CORINFO_TypedReference__type, typeVal),
+                                  CHECK_SPILL_NONE, impCurStmtDI);
+                }
+                else if (corType == CORINFO_TYPE_BYREF)
+                {
+                    // Describe the referent, not a temporary containing the byref itself.
+                    CORINFO_CLASS_HANDLE byrefCls = info.compCompHnd->getArgClass(sig, argHnd);
+                    CORINFO_CLASS_HANDLE childCls = NO_CLASS_HANDLE;
+                    info.compCompHnd->getChildType(byrefCls, &childCls);
+                    assert(childCls != NO_CLASS_HANDLE);
+
+                    GenTree* typeNode = gtNewIconEmbClsHndNode(childCls);
+                    impAppendTree(gtNewStoreLclFldNode(varArgsBufLcl, argNode->TypeGet(),
+                                                       entryOffset + OFFSETOF__CORINFO_TypedReference__dataPtr,
+                                                       argNode),
+                                  CHECK_SPILL_NONE, impCurStmtDI);
+                    impAppendTree(gtNewStoreLclFldNode(varArgsBufLcl, TYP_I_IMPL,
+                                                       entryOffset + OFFSETOF__CORINFO_TypedReference__type, typeNode),
+                                  CHECK_SPILL_NONE, impCurStmtDI);
+                }
+                else
+                {
+                    var_types jitSigType = JITtype2varType(corType);
+                    if (!impCheckImplicitArgumentCoercion(jitSigType, argNode->TypeGet()))
+                    {
+                        BADCODE(
+                            "the call argument has a type that can't be implicitly converted to the signature type");
+                    }
+
+                    if (varTypeIsStruct(argNode))
+                    {
+                        argNode    = impNormStructVal(argNode, CHECK_SPILL_ALL);
+                        jitSigType = argNode->TypeGet();
+                    }
+                    else
+                    {
+                        argNode = impImplicitR4orR8Cast(argNode, jitSigType);
+                        argNode = impImplicitIorI4Cast(argNode, jitSigType);
+                    }
+
+                    unsigned argTmp = lvaGrabTemp(false DEBUGARG("vararg value temp"));
+                    if (corType == CORINFO_TYPE_VALUECLASS)
+                    {
+                        lvaSetStruct(argTmp, classHnd, false);
+                    }
+                    else
+                    {
+                        lvaGetDesc(argTmp)->lvType = jitSigType;
+                    }
+
+                    GenTree* storeVal = gtNewStoreLclVarNode(argTmp, argNode);
+                    if (varTypeIsStruct(argNode))
+                    {
+                        storeVal = impStoreStruct(storeVal, CHECK_SPILL_NONE);
+                    }
+                    impAppendTree(storeVal, CHECK_SPILL_NONE, impCurStmtDI);
+
+                    CORINFO_CLASS_HANDLE elemTypeHnd = info.compCompHnd->getArgClass(sig, argHnd);
+                    assert(elemTypeHnd != NO_CLASS_HANDLE);
+                    if ((corType == CORINFO_TYPE_CLASS) && eeIsValueClass(elemTypeHnd))
+                    {
+                        elemTypeHnd = impGetObjectClass();
+                    }
+
+                    GenTree* dataPtr  = gtNewLclVarAddrNode(argTmp, TYP_BYREF);
+                    GenTree* typeNode = gtNewIconEmbClsHndNode(elemTypeHnd);
+                    impAppendTree(gtNewStoreLclFldNode(varArgsBufLcl, TYP_BYREF,
+                                                       entryOffset + OFFSETOF__CORINFO_TypedReference__dataPtr,
+                                                       dataPtr),
+                                  CHECK_SPILL_NONE, impCurStmtDI);
+                    impAppendTree(gtNewStoreLclFldNode(varArgsBufLcl, TYP_I_IMPL,
+                                                       entryOffset + OFFSETOF__CORINFO_TypedReference__type, typeNode),
+                                  CHECK_SPILL_NONE, impCurStmtDI);
+                }
+            }
+
+            GenTree* bufAddr = gtNewLclVarAddrNode(varArgsBufLcl, TYP_I_IMPL);
+            impAppendTree(gtNewStoreLclFldNode(varArgsLcl, TYP_I_IMPL, 0, bufAddr), CHECK_SPILL_NONE, impCurStmtDI);
+            impAppendTree(gtNewStoreLclFldNode(varArgsLcl, TYP_INT, TARGET_POINTER_SIZE,
+                                               gtNewIconNode(static_cast<int32_t>(numVarArgs), TYP_INT)),
+                          CHECK_SPILL_NONE, impCurStmtDI);
+        }
+
+        *pVarArgsArg = gtNewLclVarNode(varArgsLcl, TYP_STRUCT);
+    }
+
     // Now create the arguments in reverse.
-    for (unsigned i = sig->numArgs; i > 0; i--)
+    for (unsigned i = numFixedArgs; i > 0; i--)
     {
         StackEntry se      = impPopStack();
         typeInfo   ti      = se.seTypeInfo;
@@ -11073,10 +11219,10 @@ bool Compiler::impTailCallRetTypeCompatible(bool                     allowWideni
     // trust code can make those tail calls.
     unsigned callerRetTypeSize = 0;
     unsigned calleeRetTypeSize = 0;
-    bool isCallerRetTypMBEnreg = VarTypeIsMultiByteAndCanEnreg(callerRetType, callerRetTypeClass, &callerRetTypeSize,
-                                                               info.compIsVarArgs, callerCallConv);
-    bool isCalleeRetTypMBEnreg = VarTypeIsMultiByteAndCanEnreg(calleeRetType, calleeRetTypeClass, &calleeRetTypeSize,
-                                                               info.compIsVarArgs, calleeCallConv);
+    bool     isCallerRetTypMBEnreg =
+        VarTypeIsMultiByteAndCanEnreg(callerRetType, callerRetTypeClass, &callerRetTypeSize, callerCallConv);
+    bool isCalleeRetTypMBEnreg =
+        VarTypeIsMultiByteAndCanEnreg(calleeRetType, calleeRetTypeClass, &calleeRetTypeSize, calleeCallConv);
 
     if (varTypeIsIntegral(callerRetType) || isCallerRetTypMBEnreg)
     {

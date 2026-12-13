@@ -1187,15 +1187,11 @@ inline bool isRegParamType(var_types type)
 //    type      - the basic jit var_type for the item being queried
 //    typeClass - the handle for the struct when 'type' is TYP_STRUCT
 //    typeSize  - Out param (if non-null) is updated with the size of 'type'.
-//    isVarArg  - whether or not this is a vararg fixed arg or variable argument
-//              - if so on arm64 windows getArgTypeForStruct will ignore HFA
-//              - types
 //    callConv  - the calling convention of the call
 //
 inline bool Compiler::VarTypeIsMultiByteAndCanEnreg(var_types                type,
                                                     CORINFO_CLASS_HANDLE     typeClass,
                                                     unsigned*                typeSize,
-                                                    bool                     isVarArg,
                                                     CorInfoCallConvExtension callConv)
 {
     bool     result = false;
@@ -3028,42 +3024,6 @@ inline unsigned Compiler::compMapILargNum(unsigned ILargNum)
 
     assert(ILargNum < info.compArgsCount);
     return (ILargNum);
-}
-
-//------------------------------------------------------------------------
-// Compiler::mangleVarArgsType: Retype float types to their corresponding
-//                            : int/long types.
-//
-// Notes:
-//
-// The mangling of types will only occur for incoming vararg fixed arguments
-// on windows arm|64 or on armel (softFP).
-//
-// NO-OP for all other cases.
-//
-inline var_types Compiler::mangleVarArgsType(var_types type)
-{
-#if defined(TARGET_ARMARCH)
-    if (opts.compUseSoftFP || (TargetOS::IsWindows && info.compIsVarArgs))
-    {
-        switch (type)
-        {
-            case TYP_FLOAT:
-                return TYP_INT;
-            case TYP_DOUBLE:
-                return TYP_LONG;
-            default:
-                break;
-        }
-
-        if (varTypeIsSIMD(type))
-        {
-            // Vectors should be considered like passing a struct
-            return TYP_STRUCT;
-        }
-    }
-#endif // defined(TARGET_ARMARCH)
-    return type;
 }
 
 // For CORECLR there is no vararg on System V systems.

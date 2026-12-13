@@ -494,7 +494,6 @@ void Compiler::fgSwitchToOptimized(const char* reason)
 //
 // Assumptions:
 //    - compInitOptions() has been called
-//    - info.compIsVarArgs has been initialized
 //    - An explicit tail call has been seen
 //    - compSetOptimizationLevel() has not been called
 
@@ -513,14 +512,6 @@ bool Compiler::fgMayExplicitTailCall()
         // Reverse P/Invoke
         return false;
     }
-
-#if !FEATURE_FIXED_OUT_ARGS
-    if (info.compIsVarArgs)
-    {
-        // Caller is varargs
-        return false;
-    }
-#endif // FEATURE_FIXED_OUT_ARGS
 
     return true;
 }
@@ -2624,10 +2615,8 @@ PhaseStatus Compiler::fgAddInternal()
 
         LclVarDsc* varDsc = lvaGetDesc(lvaInlinedPInvokeFrameVar);
         // Make room for the inlined frame.
-        const CORINFO_EE_INFO* eeInfo          = eeGetEEInfo();
-        const bool             hasMDContextArg = info.compIsVarArgs && opts.jitFlags->IsSet(JitFlags::JIT_FLAG_IL_STUB);
-        unsigned               frameSize =
-            hasMDContextArg ? eeInfo->inlinedCallFrameInfo.sizeWithSecretStubArg : eeInfo->inlinedCallFrameInfo.size;
+        const CORINFO_EE_INFO* eeInfo    = eeGetEEInfo();
+        unsigned               frameSize = eeInfo->inlinedCallFrameInfo.size;
         lvaSetStruct(lvaInlinedPInvokeFrameVar, typGetBlkLayout(frameSize), false);
     }
 

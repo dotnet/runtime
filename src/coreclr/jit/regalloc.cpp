@@ -293,26 +293,6 @@ void Compiler::raMarkStkVars()
 
         // We can't have both lvRegister and lvOnFrame
         noway_assert(!varDsc->lvRegister || !varDsc->lvOnFrame);
-
-#ifdef DEBUG
-
-        // For varargs functions, there should be no direct references to
-        // parameter variables except for 'this' (because these were morphed
-        // in the importer) and the 'arglist' parameter (which is not a GC
-        // pointer). and the return buffer argument (if we are returning a
-        // struct).
-        // This is important because we don't want to try to report them
-        // to the GC, as the frame offsets in these local variables would
-        // not be correct.
-
-        if (varDsc->lvIsParam && lvaIsArgAccessedViaVarArgsCookie(lclNum))
-        {
-            if (!varDsc->lvPromoted && !varDsc->lvIsStructField)
-            {
-                noway_assert(varDsc->lvRefCnt() == 0 && !varDsc->lvRegister && !varDsc->lvOnFrame);
-            }
-        }
-#endif
     }
 }
 

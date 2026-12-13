@@ -36,9 +36,6 @@ VPTR_CLASS(PInvokeStubManager)
 #ifdef FEATURE_COMINTEROP
 VPTR_CLASS(CLRToCOMStubManager)
 #endif // FEATURE_COMINTEROP
-#ifdef FEATURE_VARARGS
-VPTR_CLASS(InteropDispatchStubManager)
-#endif
 #ifdef TARGET_X86
 VPTR_CLASS(TailCallStubManager)
 #endif

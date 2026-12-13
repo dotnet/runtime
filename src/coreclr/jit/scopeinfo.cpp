@@ -2179,45 +2179,6 @@ void CodeGen::genSetScopeInfo(unsigned       which,
     unsigned ilVarNum = m_compiler->compMap2ILvarNum(varNum);
     noway_assert((int)ilVarNum != ICorDebugInfo::UNKNOWN_ILNUM);
 
-#ifdef TARGET_X86
-    // Non-x86 platforms are allowed to access all arguments directly
-    // so we don't need this code.
-
-    // Is this a varargs function?
-    if (m_compiler->info.compIsVarArgs && varNum != m_compiler->lvaVarargsHandleArg &&
-        varNum < m_compiler->info.compArgsCount && !m_compiler->lvaGetDesc(varNum)->lvIsRegArg)
-    {
-        noway_assert(varLoc->vlType == VLT_STK || varLoc->vlType == VLT_STK2);
-
-        // All stack arguments (except the varargs handle) have to be
-        // accessed via the varargs cookie. Discard generated info,
-        // and just find its position relative to the varargs handle
-
-        assert(m_compiler->lvaVarargsHandleArg < m_compiler->info.compArgsCount);
-        if (!m_compiler->lvaGetDesc(m_compiler->lvaVarargsHandleArg)->lvOnFrame)
-        {
-            noway_assert(!m_compiler->opts.compDbgCode);
-            return;
-        }
-
-        // Can't check m_compiler->lvaTable[varNum].lvOnFrame as we don't set it for
-        // arguments of vararg functions to avoid reporting them to GC.
-        noway_assert(!m_compiler->lvaGetDesc(varNum)->lvRegister);
-        unsigned cookieOffset = m_compiler->lvaGetDesc(m_compiler->lvaVarargsHandleArg)->GetStackOffset();
-        unsigned varOffset    = m_compiler->lvaGetDesc(varNum)->GetStackOffset();
-
-        noway_assert(cookieOffset < varOffset);
-        unsigned offset     = varOffset - cookieOffset;
-        unsigned stkArgSize = m_compiler->lvaParameterStackSize;
-        noway_assert(offset < stkArgSize);
-        offset = stkArgSize - offset;
-
-        varLoc->vlType                   = VLT_FIXED_VA;
-        varLoc->vlFixedVarArg.vlfvOffset = offset;
-    }
-
-#endif // TARGET_X86
-
     VarName name = nullptr;
 
 #ifdef DEBUG

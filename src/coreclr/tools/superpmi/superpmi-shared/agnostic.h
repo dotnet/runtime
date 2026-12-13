@@ -730,15 +730,6 @@ struct GetTokenTypeAsHandleValue
     DWORDLONG hField;
 };
 
-struct GetVarArgsHandleValue
-{
-    DWORD     cbSig;
-    DWORD     pSig_Index;
-    DWORDLONG scope;
-    DWORD     token;
-    DWORDLONG methHnd;
-};
-
 struct GetCookieForInterpreterCalliSigValue
 {
     DWORD     cbSig;

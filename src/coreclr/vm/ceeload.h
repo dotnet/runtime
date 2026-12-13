@@ -333,52 +333,18 @@ typedef DPTR(class MemberRef) PTR_MemberRef;
 
 
 #ifdef FEATURE_VARARGS
-//
-// VASigCookies are allocated to encapsulate a varargs call signature.
-// A reference to the cookie is embedded in the code stream.  Cookies
-// are shared amongst call sites with identical signatures in the same
-// module
-//
-
 typedef DPTR(struct VASigCookie) PTR_VASigCookie;
 typedef DPTR(PTR_VASigCookie) PTR_PTR_VASigCookie;
 struct VASigCookie
 {
-    // The JIT wants knows that the size of the arguments comes first
-    // so please keep this field first
-    unsigned        sizeOfArgs;             // size of argument list
-    Volatile<PCODE> pPInvokeILStub;         // will be use if target is PInvoke (tag == 0)
-    PTR_Module      pModule;
-    PTR_Module      pLoaderModule;
-    Signature       signature;
-    Instantiation   classInst;
-    Instantiation   methodInst;
+    unsigned  sizeOfArgs;
+    Signature signature;
 };
 
 template<>
 struct cdac_data<VASigCookie>
 {
     static constexpr size_t Signature = offsetof(VASigCookie, signature);
-};
-
-//
-// VASigCookies are allocated in VASigCookieBlocks to amortize
-// allocation cost and allow proper bookkeeping.
-//
-
-struct VASigCookieBlock final
-{
-    enum {
-#ifdef _DEBUG
-        kVASigCookieBlockSize = 2
-#else // !_DEBUG
-        kVASigCookieBlockSize = 20
-#endif // !_DEBUG
-    };
-
-    VASigCookieBlock    *m_Next;
-    UINT                 m_numCookies;
-    VASigCookie          m_cookies[kVASigCookieBlockSize];
 };
 #endif // FEATURE_VARARGS
 
@@ -707,11 +673,6 @@ private:
 
     Volatile<DWORD>          m_dwTransientFlags;
     Volatile<DWORD>          m_dwPersistedFlags;
-
-#ifdef FEATURE_VARARGS
-    // Linked list of VASig cookie blocks: protected by m_pStubListCrst
-    VASigCookieBlock        *m_pVASigCookieBlock;
-#endif // FEATURE_VARARGS
 
     PTR_Assembly            m_pAssembly;
 
@@ -1443,14 +1404,6 @@ public:
     // Computes the module that owns runtime artifacts created for a standalone signature.
     // Clears *pTypeContext if the signature does not actually use the generic context.
     Module* GetLoaderModuleForSignature(Signature signature, SigTypeContext* pTypeContext);
-
-#ifdef FEATURE_VARARGS
-    // Enregisters a VASig.
-    VASigCookie *GetVASigCookie(Signature vaSignature, const SigTypeContext* typeContext);
-
-private:
-    static VASigCookie *GetVASigCookieWorker(Module* pDefiningModule, Module* pLoaderModule, Signature vaSignature, const SigTypeContext* typeContext);
-#endif // FEATURE_VARARGS
 
 public:
 #ifndef DACCESS_COMPILE

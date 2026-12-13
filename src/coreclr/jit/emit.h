@@ -2889,7 +2889,6 @@ private:
     insFormat emitMapFmtForIns(insFormat fmt, instruction ins);
     insFormat emitMapFmtAtoM(insFormat fmt);
     void      emitHandleMemOp(GenTreeIndir* indir, instrDesc* id, insFormat fmt, instruction ins);
-    void      spillIntArgRegsToShadowSlots();
     void      emitIns_ShortJ(instruction ins, BasicBlock* dst);
 
 #ifdef TARGET_XARCH

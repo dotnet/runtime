@@ -27,7 +27,6 @@
 class MethodDesc;
 class FramedMethodFrame;
 class Module;
-struct VASigCookie;
 class ComCallMethodDesc;
 
 #define STACK_ALIGN_SIZE                        16

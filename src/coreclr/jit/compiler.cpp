@@ -6855,14 +6855,9 @@ int Compiler::compCompileHelper(CORINFO_MODULE_HANDLE classPtr,
         info.compArgOrder = Target::g_tgtArgOrder;
     }
 
-    switch (methodInfo->args.getCallConv())
+    if (methodInfo->args.getCallConv() == CORINFO_CALLCONV_VARARG)
     {
-        case CORINFO_CALLCONV_NATIVEVARARG:
-        case CORINFO_CALLCONV_VARARG:
-            info.compIsVarArgs = true;
-            break;
-        default:
-            break;
+        info.compIsVarArgs = true;
     }
 
     info.compRetType = JITtype2varType(methodInfo->args.retType);

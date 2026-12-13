@@ -407,9 +407,6 @@ void Compiler::lvaInitArgs(bool hasRetBuffArg)
     lvaInitGenericsCtxt(&varNum);
 
     lvaInitAsyncContinuation(&varNum);
-
-    /* If the method is varargs, process the varargs cookie */
-    lvaInitVarArgsHandle(&varNum);
 #endif
 
     //-------------------------------------------------------------------------
@@ -422,10 +419,9 @@ void Compiler::lvaInitArgs(bool hasRetBuffArg)
     //@GENERICS: final instantiation-info argument for shared generic methods
     // and shared generic struct instance methods
     lvaInitGenericsCtxt(&varNum);
-
-    /* If the method is varargs, process the varargs cookie */
-    lvaInitVarArgsHandle(&varNum);
 #endif
+
+    lvaInitVarArgsHandle(&varNum);
 
 #if defined(TARGET_WASMARCH)
     if (!opts.IsReversePInvoke())
@@ -677,7 +673,7 @@ void Compiler::lvaInitUserArgs(unsigned* curVarNum, unsigned skipArgs, unsigned 
         }
 #endif
 
-        if (info.compIsVarArgs || (opts.compUseSoftFP && varTypeIsFloating(varDsc)))
+        if (opts.compUseSoftFP && varTypeIsFloating(varDsc))
         {
 #ifndef TARGET_X86
             // TODO-CQ: We shouldn't have to go as far as to declare these
@@ -848,22 +844,9 @@ void Compiler::lvaInitVarArgsHandle(unsigned* curVarNum)
     lvaVarargsHandleArg = *curVarNum;
 
     LclVarDsc* varDsc = lvaGetDesc(*curVarNum);
-    varDsc->lvType    = TYP_I_IMPL;
+    lvaSetStruct(lvaVarargsHandleArg, impGetVarArgsClass(), false);
     varDsc->lvIsParam = 1;
-    varDsc->lvOnFrame = true; // The final home for this incoming register might be our local stack frame
-#if defined(TARGET_X86)
-    // Codegen will need it for x86 scope info.
-    varDsc->lvImplicitlyReferenced = 1;
-#endif // TARGET_X86
-    varDsc->lvHasLdAddrOp = 1;
-
-    lvaSetVarDoNotEnregister(lvaVarargsHandleArg DEBUGARG(DoNotEnregisterReason::VMNeedsStackAddr));
-
-#if defined(TARGET_X86)
-    // Allocate a temp to point at the beginning of the args
-    lvaVarargsBaseOfStkArgs                  = lvaGrabTemp(false DEBUGARG("Varargs BaseOfStkArgs"));
-    lvaTable[lvaVarargsBaseOfStkArgs].lvType = TYP_I_IMPL;
-#endif // TARGET_X86
+    varDsc->lvOnFrame = true;
 
     (*curVarNum)++;
 }
@@ -1093,7 +1076,7 @@ void Compiler::lvaClassifyParameterABI()
 {
     ClassifierInfo cInfo;
     cInfo.CallConv   = info.compCallConv;
-    cInfo.IsVarArgs  = info.compIsVarArgs;
+    cInfo.IsVarArgs  = false;
     cInfo.HasThis    = info.compThisArg != BAD_VAR_NUM;
     cInfo.HasRetBuff = info.compRetBuffArg != BAD_VAR_NUM;
 
@@ -2458,43 +2441,6 @@ void Compiler::lvaSetVarDoNotEnregister(unsigned varNum DEBUGARG(DoNotEnregister
 }
 
 //------------------------------------------------------------------------
-// lvaIsArgAccessedViaVarArgsCookie: Check if a parameter has to be accessed
-// indirectly via the varargs cookie.
-//
-// Arguments:
-//    lclNum - The local in question
-//
-// Return Value:
-//    True if it does.
-//
-// Remarks:
-//    Parameters passed on the stack in x86 varargs methods require special
-//    treatment for accesses and GC as their offsets are not known at compile
-//    time.
-//
-bool Compiler::lvaIsArgAccessedViaVarArgsCookie(unsigned lclNum)
-{
-#ifdef TARGET_X86
-    if (!info.compIsVarArgs)
-    {
-        return false;
-    }
-
-    LclVarDsc* varDsc = lvaGetDesc(lclNum);
-    if (!varDsc->lvIsParam || (lclNum == lvaVarargsHandleArg))
-    {
-        return false;
-    }
-
-    const ABIPassingInformation& abiInfo = lvaGetParameterABIInfo(lclNum);
-    assert(abiInfo.HasExactlyOneStackSegment() || abiInfo.HasExactlyOneRegisterSegment());
-    return abiInfo.HasExactlyOneStackSegment();
-#else
-    return false;
-#endif
-}
-
-//------------------------------------------------------------------------
 // lvaIsImplicitByRefLocal: Is the local an "implicit byref" parameter?
 //
 // We term structs passed via pointers to shadow copies "implicit byrefs".
@@ -3590,18 +3536,8 @@ void Compiler::lvaComputeRefCounts(bool isRecompute, bool setSlotNumbers)
             // and not tracked.
             for (unsigned lclNum = 0; lclNum < lvaCount; lclNum++)
             {
-                LclVarDsc* varDsc                = lvaGetDesc(lclNum);
-                const bool isSpecialVarargsParam = varDsc->lvIsParam && lvaIsArgAccessedViaVarArgsCookie(lclNum);
-
-                if (isSpecialVarargsParam)
-                {
-                    assert(varDsc->lvRefCnt() == 0);
-                }
-                else
-                {
-                    assert(varDsc->lvImplicitlyReferenced);
-                }
-
+                LclVarDsc* varDsc = lvaGetDesc(lclNum);
+                assert(varDsc->lvImplicitlyReferenced);
                 assert(!varDsc->lvTracked);
             }
 #endif // defined (DEBUG)
@@ -3621,17 +3557,8 @@ void Compiler::lvaComputeRefCounts(bool isRecompute, bool setSlotNumbers)
             // unreferenced later, we'll have to explicitly clear this bit.
             varDsc->setLvRefCnt(0);
             varDsc->setLvRefCntWtd(BB_ZERO_WEIGHT);
-
-            // Special case for some varargs params ... these must
-            // remain unreferenced.
-            const bool isSpecialVarargsParam = varDsc->lvIsParam && lvaIsArgAccessedViaVarArgsCookie(lclNum);
-
-            if (!isSpecialVarargsParam)
-            {
-                varDsc->lvImplicitlyReferenced = 1;
-            }
-
-            varDsc->lvTracked = 0;
+            varDsc->lvImplicitlyReferenced = 1;
+            varDsc->lvTracked              = 0;
 
             if (setSlotNumbers)
             {
@@ -3789,16 +3716,7 @@ void Compiler::lvaComputePreciseRefCounts(bool isRecompute, bool setSlotNumbers)
         // even if we don't use them inside the method
         if (compJmpOpUsed && varDsc->lvIsParam && (varDsc->lvRefCnt() == 0))
         {
-            // except when we have varargs and the argument is
-            // passed on the stack.  In that case, it's important
-            // for the ref count to be zero, so that we don't attempt
-            // to track them for GC info (which is not possible since we
-            // don't know their offset in the stack).  See the assert at the
-            // end of raMarkStkVars and bug #28949 for more info.
-            if (!lvaIsArgAccessedViaVarArgsCookie(lclNum))
-            {
-                varDsc->lvImplicitlyReferenced = 1;
-            }
+            varDsc->lvImplicitlyReferenced = 1;
         }
 
         if (varDsc->lvPinned && varDsc->lvAllDefsAreNoGc)
@@ -4135,7 +4053,7 @@ unsigned Compiler::lvaGetMaxSpillTempSize()
  *      |       incoming        |
  *      |       arguments       |
  *      +=======================+ <---- Caller's SP
- *      |         homed         | // this is only needed if reg argument need to be homed, e.g., for varargs
+ *      |         homed         | // this is only needed if reg arguments need to be homed
  *      |   register arguments  |
  *      |-----------------------| <---- Virtual '0'
  *      |Callee saved registers |
@@ -4178,7 +4096,7 @@ unsigned Compiler::lvaGetMaxSpillTempSize()
  *      |       incoming        |
  *      |       arguments       |
  *      +=======================+ <---- Caller's SP
- *      |     optional homed    | // this is only needed if reg argument need to be homed, e.g., for varargs
+ *      |     optional homed    | // this is only needed if reg arguments need to be homed
  *      |   register arguments  |
  *      |-----------------------| <---- Virtual '0'
  *      |Callee saved registers |
@@ -4223,7 +4141,7 @@ unsigned Compiler::lvaGetMaxSpillTempSize()
  *      |       incoming        |
  *      |       arguments       |
  *      +=======================+ <---- Caller's SP
- *      |     optional homed    | // this is only needed if reg argument need to be homed, e.g., for varargs
+ *      |     optional homed    | // this is only needed if reg arguments need to be homed
  *      |   register arguments  |
  *      |-----------------------| <---- Virtual '0'
  *      |      Saved LR         |
@@ -4520,8 +4438,6 @@ void Compiler::lvaFixVirtualFrameOffsets()
             // We set FP to be after LR, FP
             frameLocalsDelta = 2 * REGSIZE_BYTES;
             frameBoundary    = opts.IsOSR() ? -info.compPatchpointInfo->TotalFrameSize() : 0;
-            if (info.compIsVarArgs)
-                frameBoundary -= MAX_REG_ARG * REGSIZE_BYTES;
         }
         JITDUMP("--- delta bump %d for FP frame, %d inside frame for FP/LR relocation\n", delta, frameLocalsDelta);
     }
@@ -4979,13 +4895,6 @@ void Compiler::lvaAssignVirtualFrameOffsetsToLocals()
     // bytes for SIMD.
 
     int initialStkOffs = 0;
-    if (info.compIsVarArgs)
-    {
-        // For varargs we always save all of the integer register arguments
-        // so that they are contiguous with the incoming stack arguments.
-        initialStkOffs = MAX_REG_ARG * REGSIZE_BYTES;
-        stkOffs -= initialStkOffs;
-    }
 
     stkOffs -= compCalleeRegsPushed * REGSIZE_BYTES;
 
@@ -5428,37 +5337,6 @@ void Compiler::lvaAssignVirtualFrameOffsetsToLocals()
 
             if (varDsc->lvIsParam)
             {
-#ifdef TARGET_ARM64
-                if (info.compIsVarArgs && varDsc->lvIsRegArg && (lclNum != info.compRetBuffArg) &&
-                    (lclNum != lvaSecretStubArg))
-                {
-                    const ABIPassingInformation& abiInfo =
-                        lvaGetParameterABIInfo(varDsc->lvIsStructField ? varDsc->lvParentLcl : lclNum);
-                    bool found = false;
-                    for (const ABIPassingSegment& segment : abiInfo.Segments())
-                    {
-                        if (!segment.IsPassedInRegister())
-                        {
-                            continue;
-                        }
-
-                        if (varDsc->lvIsStructField && (segment.Offset != varDsc->lvFldOffset))
-                        {
-                            continue;
-                        }
-
-                        found = true;
-                        // Stack offset to varargs (parameters) should point to home area which will be preallocated.
-                        const unsigned regArgNum = genMapIntRegNumToRegArgNum(segment.GetRegister(), info.compCallConv);
-                        varDsc->SetStackOffset(-initialStkOffs + regArgNum * REGSIZE_BYTES);
-                        break;
-                    }
-
-                    assert(found);
-                    continue;
-                }
-#endif
-
                 if (!lvaParamHasLocalStackSpace(lclNum))
                 {
                     continue;
@@ -5676,13 +5554,6 @@ void Compiler::lvaAssignVirtualFrameOffsetsToLocals()
     int pushedCount = compCalleeRegsPushed;
 #else
     int pushedCount = 0;
-#endif
-
-#ifdef TARGET_ARM64
-    if (info.compIsVarArgs)
-    {
-        pushedCount += MAX_REG_ARG;
-    }
 #endif
 
 #ifdef TARGET_XARCH

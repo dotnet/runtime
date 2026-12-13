@@ -8418,8 +8418,7 @@ Loop:
                     sizeof(DWORD) +
 
                     // Skip past arguments to current function that were pushed by caller.
-                    // (Caller will pop varargs, so don't count those.)
-                    (header.varargs ? 0 : (header.argCount * sizeof(DWORD)));
+                    (header.argCount * sizeof(DWORD));
 
                 // EBP for frame below us (stack grows up) has been saved onto our own
                 // frame. Dereference it now.

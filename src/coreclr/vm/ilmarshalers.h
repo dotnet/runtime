@@ -760,7 +760,17 @@ protected:
         DWORD     dwNativeHomeLocalNum = m_pcsMarshal->NewLocal(nativeArgType);
         m_pcsMarshal->SetStubTargetArgType(&nativeArgType);
 
-        m_managedHome.InitHome(ILStubMarshalHome::HomeType_ILArgument, m_argidx);
+#ifdef FEATURE_VARARGS
+        DWORD dwVarArgLocal;
+        if (m_pslPInvoke->TryGetVarArgManagedLocal(m_argidx, &dwVarArgLocal))
+        {
+            m_managedHome.InitHome(ILStubMarshalHome::HomeType_ILLocal, dwVarArgLocal);
+        }
+        else
+#endif // FEATURE_VARARGS
+        {
+            m_managedHome.InitHome(ILStubMarshalHome::HomeType_ILArgument, m_argidx);
+        }
         m_nativeHome.InitHome(ILStubMarshalHome::HomeType_ILLocal, dwNativeHomeLocalNum);
     }
 

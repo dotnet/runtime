@@ -177,7 +177,7 @@ static bool StubNeedsSecretArgument(DWORD dwStubFlags)
 
     if (SF_IsForwardStub(dwStubFlags))
     {
-        return SF_IsVarArgStub(dwStubFlags);
+        return false;
     }
 
     // All native-to-managed stubs currently need the secret argument.
@@ -258,6 +258,11 @@ static void AppendSecretStubArgumentToMethodDescSignature(MethodDesc* pStubMD)
     pStubMD->AsDynamicMethodDesc()->SetStoredMethodSig(pStoredStubSig, cbStubSig);
 }
 
+#ifdef FEATURE_VARARGS
+static void BuildVarArgUnpackSignature(PInvokeMethodDesc* pMD, SigBuilder* pSigBuilder, int* pNumFixedArgs, bool* pIsVoidReturn);
+static LocalDesc GetLocalDescForVarArgLoad(TypeHandle th);
+#endif // FEATURE_VARARGS
+
 class ILStubState
 {
 public:
@@ -331,6 +336,55 @@ public:
         WRAPPER_NO_CONTRACT;
         m_slIL.SetCalliTargetArgIndex(uArgIdx);
     }
+
+#ifdef FEATURE_VARARGS
+    void EmitUnpackVarArgs(MetaSig& fullSig, int numFixedArgs, int numVarArgs)
+    {
+        STANDARD_VM_CONTRACT;
+
+        if (numVarArgs <= 0)
+        {
+            return;
+        }
+
+        m_slIL.InitVarArgManagedLocals(static_cast<UINT>(numFixedArgs), static_cast<UINT>(numVarArgs));
+
+        ILCodeStream* pcsSetup = m_slIL.GetSetupCodeStream();
+        DWORD dwArgsPtrLocal = pcsSetup->NewLocal(ELEMENT_TYPE_I);
+
+        pcsSetup->EmitLDARGA(numFixedArgs);
+        pcsSetup->EmitLDFLD(pcsSetup->GetToken(CoreLibBinder::GetField(FIELD__ARGUMENT_HANDLE__PTR)));
+        pcsSetup->EmitLDFLD(pcsSetup->GetToken(CoreLibBinder::GetField(FIELD__VARARGS__PTR)));
+        pcsSetup->EmitSTLOC(dwArgsPtrLocal);
+
+        MetaSig optSig(fullSig);
+        for (int i = 0; i < numFixedArgs; i++)
+        {
+            optSig.NextArg();
+        }
+
+        for (int j = 0; j < numVarArgs; j++)
+        {
+            optSig.NextArg();
+            TypeHandle optTH = optSig.GetLastTypeHandleThrowing();
+            LocalDesc optLocDesc = GetLocalDescForVarArgLoad(optTH);
+            DWORD dwOptLocal = pcsSetup->NewLocal(optLocDesc);
+
+            pcsSetup->EmitLDLOC(dwArgsPtrLocal);
+            if (j > 0)
+            {
+                pcsSetup->EmitLDC_I4(static_cast<INT32>(j * sizeof(TypedByRef)));
+                pcsSetup->EmitCONV_I();
+                pcsSetup->EmitADD();
+            }
+            pcsSetup->EmitLDIND_I();
+            pcsSetup->EmitLDIND_T(&optLocDesc);
+            pcsSetup->EmitSTLOC(dwOptLocal);
+
+            m_slIL.SetVarArgManagedLocal(static_cast<UINT>(numFixedArgs + j), dwOptLocal);
+        }
+    }
+#endif // FEATURE_VARARGS
 
     virtual void MarshalReturn(MarshalInfo* pInfo, int argOffset)
     {
@@ -536,9 +590,25 @@ public:
         }
         else if (pStubMD->IsDynamicMethod())
         {
-            // If we're not in a Reverse stub, the signatures are correct,
-            // but we need to convert the signature into a module-independent form
-            // if our signature is not backed by metadata.
+            // Forward stub signatures must be module-independent when not backed by metadata.
+#ifdef FEATURE_VARARGS
+            if (SF_IsVarArgStub(m_dwStubFlags))
+            {
+                // Marshaling uses expanded optional arguments, but the managed entry point takes
+                // (fixed args, RuntimeArgumentHandle, native target).
+                SigBuilder sigBuilder;
+                int numFixed = 0;
+                bool isVoidRet = false;
+                BuildVarArgUnpackSignature(static_cast<PInvokeMethodDesc*>(m_slIL.GetTargetMD()), &sigBuilder, &numFixed, &isVoidRet);
+
+                DWORD cbNewSig = 0;
+                PVOID pNewSigBuffer = sigBuilder.GetSignature(&cbNewSig);
+                PCCOR_SIGNATURE pNewSig = (PCCOR_SIGNATURE)(void*)pStubMD->GetLoaderAllocator()->GetHighFrequencyHeap()->AllocMem(S_SIZE_T(cbNewSig));
+                memcpyNoGCRefs((void*)pNewSig, pNewSigBuffer, cbNewSig);
+                pStubMD->AsDynamicMethodDesc()->SetStoredMethodSig(pNewSig, cbNewSig);
+            }
+            else
+#endif // FEATURE_VARARGS
             if (StubNeedsSecretArgument(m_dwStubFlags))
             {
                 AppendSecretStubArgumentToMethodDescSignature(pStubMD);
@@ -1952,6 +2022,10 @@ PInvokeStubLinker::PInvokeStubLinker(
     m_fCleanupWorkListIsSetup(FALSE),
     m_targetHasThis((dwStubFlags & PINVOKESTUB_FL_TARGET_HAS_THIS) != 0),
     m_dwCleanupWorkListLocalNum(-1),
+#ifdef FEATURE_VARARGS
+    m_uVarArgsStartArgIdx(UINT_MAX),
+    m_uVarArgsCount(0),
+#endif // FEATURE_VARARGS
     m_dwRetValLocalNum(-1),
     m_ErrorResID(-1),
     m_ErrorParamIdx(-1),
@@ -2021,6 +2095,62 @@ void PInvokeStubLinker::SetCalliTargetArgIndex(UINT uArgIdx)
     LIMITED_METHOD_CONTRACT;
     _ASSERTE(SF_IsCALLIStub(m_dwStubFlags));
     m_uCalliTargetArgIdx = uArgIdx;
+}
+
+#ifdef FEATURE_VARARGS
+void PInvokeStubLinker::InitVarArgManagedLocals(UINT startArgIdx, UINT count)
+{
+    STANDARD_VM_CONTRACT;
+    m_uVarArgsStartArgIdx = startArgIdx;
+    m_uVarArgsCount = count;
+    m_pVarArgManagedLocals = new DWORD[count];
+}
+
+void PInvokeStubLinker::SetVarArgManagedLocal(UINT argIdx, DWORD dwLocalNum)
+{
+    LIMITED_METHOD_CONTRACT;
+    _ASSERTE(argIdx >= m_uVarArgsStartArgIdx && (argIdx - m_uVarArgsStartArgIdx) < m_uVarArgsCount);
+    m_pVarArgManagedLocals[argIdx - m_uVarArgsStartArgIdx] = dwLocalNum;
+}
+
+bool PInvokeStubLinker::TryGetVarArgManagedLocal(UINT argIdx, DWORD* pdwLocalNum) const
+{
+    LIMITED_METHOD_CONTRACT;
+    if (m_uVarArgsCount > 0 && argIdx >= m_uVarArgsStartArgIdx && (argIdx - m_uVarArgsStartArgIdx) < m_uVarArgsCount)
+    {
+        *pdwLocalNum = m_pVarArgManagedLocals[argIdx - m_uVarArgsStartArgIdx];
+        return true;
+    }
+    return false;
+}
+#endif // FEATURE_VARARGS
+
+void PInvokeStubLinker::EmitLoadManagedArg(ILCodeStream* pcsEmit, UINT argIdx) const
+{
+    WRAPPER_NO_CONTRACT;
+#ifdef FEATURE_VARARGS
+    DWORD dwLocal;
+    if (TryGetVarArgManagedLocal(argIdx, &dwLocal))
+    {
+        pcsEmit->EmitLDLOC(dwLocal);
+        return;
+    }
+#endif // FEATURE_VARARGS
+    pcsEmit->EmitLDARG(argIdx);
+}
+
+void PInvokeStubLinker::EmitLoadManagedArgAddr(ILCodeStream* pcsEmit, UINT argIdx) const
+{
+    WRAPPER_NO_CONTRACT;
+#ifdef FEATURE_VARARGS
+    DWORD dwLocal;
+    if (TryGetVarArgManagedLocal(argIdx, &dwLocal))
+    {
+        pcsEmit->EmitLDLOCA(dwLocal);
+        return;
+    }
+#endif // FEATURE_VARARGS
+    pcsEmit->EmitLDARGA(argIdx);
 }
 
 void PInvokeStubLinker::EmitSetArgMarshalIndex(ILCodeStream* pcsEmit, UINT uArgIdx)
@@ -2504,13 +2634,6 @@ void PInvokeStubLinker::DoPInvoke(ILCodeStream *pcsEmit, DWORD dwStubFlags, Meth
             // For managed-to-unmanaged CALLI that requires marshaling, the JIT passes the native
             // target as the last argument of the stub (see code:CEEInfo::convertPInvokeCalliToCall).
             pcsEmit->EmitLDARG(m_uCalliTargetArgIdx);
-        }
-        else if (SF_IsVarArgStub(dwStubFlags)) // vararg P/Invoke
-        {
-            pcsEmit->EmitLoadSecretStubArgument();
-            pcsEmit->EmitLDC_I4(offsetof(PInvokeMethodDesc, m_pPInvokeTarget));
-            pcsEmit->EmitADD();
-            pcsEmit->EmitLDIND_I();
         }
         else  // forward P/Invoke
         {
@@ -3918,7 +4041,6 @@ static COR_ILMETHOD_DECODER* CreatePInvokeStubWorker(
         {
             COMPlusThrow(kMarshalDirectiveException, IDS_EE_NDIRECT_DISABLEDMARSHAL_VARARGS);
         }
-        msig.SetTreatAsVarArg();
     }
 
     bool fThisCall = (unmgdCallConv == CorInfoCallConvExtension::Thiscall);
@@ -3964,7 +4086,20 @@ static COR_ILMETHOD_DECODER* CreatePInvokeStubWorker(
         // part of the native signature, so exclude it from marshaling.
         _ASSERTE(numArgs > 0);
         numArgs--;
-        pss->SetCalliTargetArgIndex((UINT)numArgs);
+#ifdef FEATURE_VARARGS
+        if (SF_IsVarArgStub(dwStubFlags))
+        {
+            _ASSERTE(pSigDesc->m_pMD != nullptr);
+            MetaSig fixedSig(pSigDesc->m_pMD);
+            int numFixedArgs = fixedSig.NumFixedArgs();
+            pss->SetCalliTargetArgIndex(static_cast<UINT>(numFixedArgs + 1));
+            pss->EmitUnpackVarArgs(msig, numFixedArgs, numArgs - numFixedArgs);
+        }
+        else
+#endif // FEATURE_VARARGS
+        {
+            pss->SetCalliTargetArgIndex((UINT)numArgs);
+        }
     }
 
     // thiscall must have at least one parameter (the "this")
@@ -4714,9 +4849,6 @@ static void CreatePInvokeStubAccessMetadata(
                  pSigDesc->m_pModule,
                  &pSigDesc->m_typeContext);
 
-    if (SF_IsVarArgStub(*pdwStubFlags))
-        msig.SetTreatAsVarArg();
-
     (*pNumArgs) = msig.NumFixedArgs();
 
     IMDInternalImport* pInternalImport = pSigDesc->m_pMetadataModule->GetMDImport();
@@ -4887,11 +5019,163 @@ void PInvoke::InitializeSigInfoAndPopulatePInvokeMethodDesc(_Inout_ PInvokeMetho
 }
 
 
+#ifdef FEATURE_VARARGS
+static void AppendTypeHandleToSignature(SigBuilder* pSigBuilder, TypeHandle th)
+{
+    STANDARD_VM_CONTRACT;
+
+    if (!th.IsTypeDesc())
+    {
+        MethodTable* pMT = th.AsMethodTable();
+        CorElementType elemType = pMT->GetInternalCorElementType();
+        if (CorTypeInfo::IsPrimitiveType(elemType) && !pMT->IsEnum())
+        {
+            pSigBuilder->AppendElementType(elemType);
+            return;
+        }
+        if (pMT == g_pStringClass)
+        {
+            pSigBuilder->AppendElementType(ELEMENT_TYPE_STRING);
+            return;
+        }
+        if (pMT == g_pObjectClass)
+        {
+            pSigBuilder->AppendElementType(ELEMENT_TYPE_OBJECT);
+            return;
+        }
+    }
+
+    pSigBuilder->AppendElementType(ELEMENT_TYPE_INTERNAL);
+    pSigBuilder->AppendPointer(th.AsPtr());
+}
+
+static void BuildVarArgUnpackSignature(PInvokeMethodDesc* pMD, SigBuilder* pSigBuilder, int* pNumFixedArgs, bool* pIsVoidReturn)
+{
+    STANDARD_VM_CONTRACT;
+
+    SigTypeContext typeContext;
+    SigBuilder internalSigBuilder;
+    SigPointer origSigPtr = pMD->GetSigPointer();
+    origSigPtr.ConvertToInternalSignature(pMD->GetModule(), &typeContext, &internalSigBuilder, /* bSkipCustomModifier */ FALSE);
+
+    DWORD cbInternalSig;
+    PCCOR_SIGNATURE pInternalSig = static_cast<PCCOR_SIGNATURE>(internalSigBuilder.GetSignature(&cbInternalSig));
+    SigParser sigParser(pInternalSig, cbInternalSig);
+
+    uint32_t callConv;
+    IfFailThrow(sigParser.GetCallingConvInfo(&callConv));
+
+    uint32_t numFixedArgs;
+    IfFailThrow(sigParser.GetData(&numFixedArgs));
+
+    PCCOR_SIGNATURE pReturnStart = sigParser.GetPtr();
+    CorElementType retElemType;
+    IfFailThrow(sigParser.PeekElemType(&retElemType));
+    *pIsVoidReturn = (retElemType == ELEMENT_TYPE_VOID);
+
+    IfFailThrow(sigParser.SkipExactlyOne());
+    for (uint32_t i = 0; i < numFixedArgs; i++)
+    {
+        IfFailThrow(sigParser.SkipExactlyOne());
+    }
+    PCCOR_SIGNATURE pFixedArgsEnd = sigParser.GetPtr();
+
+    pSigBuilder->AppendByte(IMAGE_CEE_CS_CALLCONV_DEFAULT);
+    pSigBuilder->AppendData(numFixedArgs + 2);
+    pSigBuilder->AppendBlob((PVOID)pReturnStart, static_cast<DWORD>(pFixedArgsEnd - pReturnStart));
+
+    TypeHandle thArgHandle(CoreLibBinder::GetClass(CLASS__ARGUMENT_HANDLE));
+    pSigBuilder->AppendElementType(ELEMENT_TYPE_INTERNAL);
+    pSigBuilder->AppendPointer(thArgHandle.AsPtr());
+    pSigBuilder->AppendElementType(ELEMENT_TYPE_I);
+
+    *pNumFixedArgs = static_cast<int>(numFixedArgs);
+}
+
+static COR_ILMETHOD_DECODER* CreateVarArgPInvokeDispatchIL(PInvokeMethodDesc* pMD, DynamicResolver** ppResolver)
+{
+    STANDARD_VM_CONTRACT;
+
+    PInvokeStaticSigInfo sigInfo;
+    PInvoke::InitializeSigInfoAndPopulatePInvokeMethodDesc(pMD, &sigInfo);
+
+    if (!pMD->GetModule()->IsRuntimeMarshallingEnabled())
+    {
+        COMPlusThrow(kMarshalDirectiveException, IDS_EE_NDIRECT_DISABLEDMARSHAL_VARARGS);
+    }
+
+    if (pMD->HasUnmanagedCallersOnlyAttribute())
+    {
+        SString namespaceOrClassName;
+        SString methodName;
+        pMD->GetMethodInfoNoSig(namespaceOrClassName, methodName);
+        COMPlusThrow(kNotSupportedException, IDS_EE_NDIRECT_UNSUPPORTED_UNMANAGEDCALLERSONLY,
+            namespaceOrClassName.GetUnicode(), methodName.GetUnicode());
+    }
+
+    PInvoke::ResolvePInvokeTarget(pMD);
+
+    SigBuilder calliSigBuilder;
+    int numFixedArgs = 0;
+    bool isVoidReturn = false;
+    BuildVarArgUnpackSignature(pMD, &calliSigBuilder, &numFixedArgs, &isVoidReturn);
+
+    DWORD cbCalliSig = 0;
+    PCCOR_SIGNATURE pCalliSig = static_cast<PCCOR_SIGNATURE>(calliSigBuilder.GetSignature(&cbCalliSig));
+
+    SigTypeContext typeContext;
+    ILStubLinker sl(pMD->GetModule(), pMD->GetSignature(), &typeContext, pMD, ILSTUB_LINKER_FLAG_NONE);
+    ILCodeStream* pcs = sl.NewCodeStream(ILStubLinker::kDispatch);
+
+    for (int i = 0; i < numFixedArgs; i++)
+    {
+        pcs->EmitLDARG(i);
+    }
+
+    pcs->EmitARGLIST();
+
+    void* pInvokeTarget = nullptr;
+    if (PInvokeMethodDesc::TryGetResolvedPInvokeTarget(pMD, &pInvokeTarget))
+    {
+        pcs->EmitLDC_I((DWORD_PTR)pInvokeTarget);
+    }
+    else
+    {
+        pcs->EmitLDC_I((DWORD_PTR)&pMD->m_pPInvokeTarget);
+        pcs->EmitLDIND_I();
+    }
+
+    pcs->EmitLDC_I((DWORD_PTR)pMD);
+    pcs->EmitARGLIST();
+    pcs->EmitCALL(METHOD__STUBHELPERS__GET_VARARG_PINVOKE_STUB, 2, 1);
+    pcs->EmitCALLI(pcs->GetSigToken(pCalliSig, cbCalliSig), numFixedArgs + 2, isVoidReturn ? 0 : 1);
+    pcs->EmitRET();
+
+    NewHolder<ILStubResolver> pResolver{ new ILStubResolver() };
+    pResolver->SetStubMethodDesc(pMD);
+
+    CORJIT_FLAGS jitFlags(CORJIT_FLAGS::CORJIT_FLAG_IL_STUB);
+    COR_ILMETHOD_DECODER* pIL = pResolver->FinalizeILStub(&sl, jitFlags);
+
+    *ppResolver = pResolver.Detach();
+    return pIL;
+}
+#endif // FEATURE_VARARGS
+
 COR_ILMETHOD_DECODER* PInvoke::CreatePInvokeMethodIL(PInvokeMethodDesc* pMD, DynamicResolver** ppResolver)
 {
     STANDARD_VM_CONTRACT;
 
     _ASSERTE(pMD != nullptr);
+
+    if (pMD->IsVarArg())
+    {
+#ifndef FEATURE_VARARGS
+        COMPlusThrow(kInvalidProgramException, IDS_EE_VARARG_NOT_SUPPORTED);
+#else // FEATURE_VARARGS
+        return CreateVarArgPInvokeDispatchIL(pMD, ppResolver);
+#endif // FEATURE_VARARGS
+    }
 
     PInvokeStaticSigInfo sigInfo;
     PInvoke::InitializeSigInfoAndPopulatePInvokeMethodDesc(pMD, &sigInfo);
@@ -6000,29 +6284,6 @@ PCODE PInvoke::GetStubForILStub(MethodDesc* pManagedMD, MethodDesc** ppStubMD, D
     return JitILStub(*ppStubMD);
 }
 
-PCODE PInvoke::GetStubForILStub(PInvokeMethodDesc* pNMD, MethodDesc** ppStubMD, DWORD dwStubFlags)
-{
-    STANDARD_VM_CONTRACT;
-
-    CONSISTENCY_CHECK(pNMD->IsVarArg());
-
-#ifndef FEATURE_VARARGS
-    COMPlusThrow(kInvalidProgramException, IDS_EE_VARARG_NOT_SUPPORTED);
-#else // FEATURE_VARARGS
-    // Vararg P/Invoke use shared stubs, they need a precode to push the hidden argument.
-    (void)pNMD->GetOrCreatePrecode();
-
-    // Resolve the target of the P/Invoke method now.
-    // This way we don't need to try to do this every time that this P/Invoke is called with this signature.
-    ResolvePInvokeTarget(pNMD);
-
-    //
-    // varargs goes through vararg PInvoke stub
-    //
-    return TheVarargPInvokeStub(pNMD->HasRetBuffArg());
-#endif // FEATURE_VARARGS
-}
-
 void PInvoke::ResolvePInvokeTarget(PInvokeMethodDesc* pNMD)
 {
     CONTRACTL
@@ -6122,13 +6383,6 @@ PCODE GetStubForInteropMethod(MethodDesc* pMD, DWORD dwStubFlags)
     PCODE                   pStub = (PCODE)NULL;
     MethodDesc*             pStubMD = NULL;
 
-    if (pMD->IsPInvoke())
-    {
-        PInvokeMethodDesc* pNMD = (PInvokeMethodDesc*)pMD;
-        CONSISTENCY_CHECK(pNMD->IsVarArg());
-        pStub = PInvoke::GetStubForILStub(pNMD, &pStubMD, dwStubFlags);
-    }
-    else
     if (pMD->IsEEImpl())
     {
         CONSISTENCY_CHECK(pMD->GetMethodTable()->IsDelegate());
@@ -6205,67 +6459,123 @@ EXTERN_C void* PInvokeImportWorker(PInvokeMethodDesc* pMD)
 }
 
 #ifdef FEATURE_VARARGS
-//===========================================================================
-//  Support for vararg Pinvoke
-//
-//===========================================================================
-static void GetILStubForVarargPInvoke(VASigCookie* pVASigCookie, MethodDesc* pMD)
+static LocalDesc GetLocalDescForVarArgLoad(TypeHandle th)
 {
-    CONTRACTL
+    STANDARD_VM_CONTRACT;
+
+    if (th.IsTypeDesc())
     {
-        THROWS;
-        GC_TRIGGERS;
-        ENTRY_POINT;
-        MODE_ANY;
-        PRECONDITION(CheckPointer(pVASigCookie));
-        PRECONDITION(CheckPointer(pMD));
-        PRECONDITION(pMD->IsPInvoke());
+        return LocalDesc(ELEMENT_TYPE_I);
     }
-    CONTRACTL_END;
 
-    PCODE pTempILStub = (PCODE)NULL;
+    MethodTable* pMT = th.AsMethodTable();
+    CorElementType elemType = pMT->GetInternalCorElementType();
+    if (CorTypeInfo::IsPrimitiveType(elemType) && !pMT->IsEnum())
+    {
+        return LocalDesc(elemType);
+    }
 
-    INSTALL_RESUME_AFTER_CATCH_HANDLER_WITH_FRAME(GetThread()->GetFrame());
-    INSTALL_MANAGED_EXCEPTION_DISPATCHER;
-    // this function is called by CLR to native assembly stubs which are called by
-    // managed code as a result, we need an unwind and continue handler to translate
-    // any of our internal exceptions into managed exceptions.
-    INSTALL_UNWIND_AND_CONTINUE_HANDLER;
+    return LocalDesc(th);
+}
 
-    // Force a GC if the stress level is high enough
-    GCStress<cfg_any>::MaybeTrigger();
+extern "C" PCODE QCALLTYPE StubHelpers_CreateVarArgPInvokeStub(
+    MethodDesc* pMD,
+    TypedByRef* pArgs,
+    INT32 numArgs,
+    INT32* pCanCache,
+    QCallExceptionStatus* qcallError)
+{
+    QCALL_CONTRACT;
 
-    GCX_PREEMP();
+    PCODE result = (PCODE)NULL;
 
+    BEGIN_QCALL;
+
+    _ASSERTE(pMD != nullptr && pMD->IsPInvoke() && pMD->IsVarArg());
     _ASSERTE(!pMD->IsAsyncMethod());
 
-    DWORD dwStubFlags = PINVOKESTUB_FL_BESTFIT | PINVOKESTUB_FL_CONVSIGASVARARG;
+    PInvokeMethodDesc* pNMD = static_cast<PInvokeMethodDesc*>(pMD);
 
-    // vararg P/Invoke must be cdecl
+    // The managed cache holds raw code and type handles, so it must not retain
+    // entries that depend on collectible methods or argument types.
+    Module* pLoaderModule = pMD->GetLoaderModule();
+    bool isCollectible = pLoaderModule->GetLoaderAllocator()->IsCollectible();
+    for (INT32 i = 0; i < numArgs; i++)
+    {
+        Module* pArgLoaderModule = pArgs[i].type.GetLoaderModule();
+        if (pArgLoaderModule->GetLoaderAllocator()->IsCollectible())
+        {
+            isCollectible = true;
+            pLoaderModule = pArgLoaderModule;
+        }
+    }
+
+    if (isCollectible)
+    {
+        LoaderAllocator* pStubLoaderAllocator = pLoaderModule->GetLoaderAllocator();
+        pStubLoaderAllocator->EnsureReference(pMD->GetLoaderModule()->GetLoaderAllocator());
+        for (INT32 i = 0; i < numArgs; i++)
+        {
+            pStubLoaderAllocator->EnsureReference(pArgs[i].type.GetLoaderModule()->GetLoaderAllocator());
+        }
+    }
+
+    *pCanCache = isCollectible ? 0 : 1;
+
+    // Expand optional arguments so the marshaler can classify each argument by its actual type.
+    SigTypeContext typeContext;
+    SigBuilder internalFixedSigBuilder;
+    SigPointer origSigPtr = pMD->GetSigPointer();
+    origSigPtr.ConvertToInternalSignature(pMD->GetModule(), &typeContext, &internalFixedSigBuilder, /* bSkipCustomModifier */ FALSE);
+
+    DWORD cbInternalFixedSig;
+    PCCOR_SIGNATURE pInternalFixedSig = static_cast<PCCOR_SIGNATURE>(internalFixedSigBuilder.GetSignature(&cbInternalFixedSig));
+    SigParser sigParser(pInternalFixedSig, cbInternalFixedSig);
+
+    uint32_t callConv;
+    IfFailThrow(sigParser.GetCallingConvInfo(&callConv));
+
+    uint32_t numFixedArgs;
+    IfFailThrow(sigParser.GetData(&numFixedArgs));
+
+    PCCOR_SIGNATURE pReturnStart = sigParser.GetPtr();
+    IfFailThrow(sigParser.SkipExactlyOne());
+    for (uint32_t i = 0; i < numFixedArgs; i++)
+    {
+        IfFailThrow(sigParser.SkipExactlyOne());
+    }
+    PCCOR_SIGNATURE pFixedArgsEnd = sigParser.GetPtr();
+
+    SigBuilder marshalSigBuilder;
+    marshalSigBuilder.AppendByte(IMAGE_CEE_CS_CALLCONV_DEFAULT);
+    marshalSigBuilder.AppendData(numFixedArgs + static_cast<uint32_t>(numArgs) + 1);
+    marshalSigBuilder.AppendBlob((PVOID)pReturnStart, static_cast<DWORD>(pFixedArgsEnd - pReturnStart));
+    for (INT32 i = 0; i < numArgs; i++)
+    {
+        AppendTypeHandleToSignature(&marshalSigBuilder, pArgs[i].type);
+    }
+    marshalSigBuilder.AppendElementType(ELEMENT_TYPE_I);
+
+    DWORD cbMarshalSig = 0;
+    PCCOR_SIGNATURE pMarshalSig = static_cast<PCCOR_SIGNATURE>(marshalSigBuilder.GetSignature(&cbMarshalSig));
+
+    PInvokeStaticSigInfo sigInfo(pNMD);
+    DWORD dwStubFlags = PINVOKESTUB_FL_BESTFIT | PINVOKESTUB_FL_UNMANAGED_CALLI | PINVOKESTUB_FL_CONVSIGASVARARG;
     CorInfoCallConvExtension unmgdCallConv = CorInfoCallConvExtension::C;
 
-    PInvokeStaticSigInfo sigInfo(pMD);
-    CorNativeLinkFlags nlFlags = sigInfo.GetLinkFlags();
-    CorNativeLinkType nlType = sigInfo.GetCharSet();
+    StubSigDesc sigDesc(pNMD, Signature(pMarshalSig, cbMarshalSig), pMD->GetModule(), pLoaderModule);
+    MethodDesc* pMarshalStubMD = PInvoke::CreateCLRToNativeILStub(
+        &sigDesc,
+        sigInfo.GetCharSet(),
+        sigInfo.GetLinkFlags(),
+        unmgdCallConv,
+        dwStubFlags);
 
-    StubSigDesc sigDesc(pMD, pVASigCookie->signature, pVASigCookie->pModule, pVASigCookie->pLoaderModule);
-    sigDesc.InitTypeContext(pVASigCookie->classInst, pVASigCookie->methodInst);
+    result = JitILStub(pMarshalStubMD);
 
-    MethodDesc* pStubMD = PInvoke::CreateCLRToNativeILStub(&sigDesc,
-                                    nlType,
-                                    nlFlags,
-                                    unmgdCallConv,
-                                    dwStubFlags);
+    END_QCALL;
 
-    pTempILStub = JitILStub(pStubMD);
-
-    InterlockedCompareExchangeT<PCODE>(&pVASigCookie->pPInvokeILStub,
-                                                    pTempILStub,
-                                                    (PCODE)NULL);
-
-    UNINSTALL_UNWIND_AND_CONTINUE_HANDLER;
-    UNINSTALL_MANAGED_EXCEPTION_DISPATCHER;
-    UNINSTALL_RESUME_AFTER_CATCH_HANDLER_WITH_FRAME;
+    return result;
 }
 #endif // FEATURE_VARARGS
 
@@ -6533,36 +6843,6 @@ MethodDesc* PInvoke::CreateCalliILStub(
 
     return pStubMD;
 }
-
-#ifdef FEATURE_VARARGS
-EXTERN_C void STDCALL VarargPInvokeStubWorker(TransitionBlock* pTransitionBlock, VASigCookie *pVASigCookie, MethodDesc *pMD)
-{
-    PreserveLastErrorHolder preserveLastError;
-
-    STATIC_CONTRACT_THROWS;
-    STATIC_CONTRACT_GC_TRIGGERS;
-    STATIC_CONTRACT_MODE_COOPERATIVE;
-    STATIC_CONTRACT_ENTRY_POINT;
-
-    MAKE_CURRENT_THREAD_AVAILABLE();
-
-#ifdef _DEBUG
-    Thread::ObjectRefFlush(CURRENT_THREAD);
-#endif
-
-    PrestubMethodFrame frame(pTransitionBlock, pMD);
-    PrestubMethodFrame * pFrame = &frame;
-
-    pFrame->Push(CURRENT_THREAD);
-
-    _ASSERTE(pVASigCookie == pFrame->GetVASigCookie());
-    _ASSERTE(pMD == pFrame->GetFunction());
-
-    GetILStubForVarargPInvoke(pVASigCookie, pMD);
-
-    pFrame->Pop(CURRENT_THREAD);
-}
-#endif // FEATURE_VARARGS
 
 EXTERN_C void LookupUnmanagedCallersOnlyMethodByName(const char* fullQualifiedTypeName, const char* methodName, MethodDesc** ppMD)
 {

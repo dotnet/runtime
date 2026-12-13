@@ -417,14 +417,6 @@ unsigned Compiler::eeGetArgSize(CorInfoType corInfoType, CORINFO_CLASS_HANDLE ty
             // Is the struct larger than 16 bytes
             if (structSize > (2 * TARGET_POINTER_SIZE))
             {
-
-                if (TargetOS::IsWindows && info.compIsVarArgs)
-                {
-                    // Arm64 Varargs ABI requires passing in general purpose
-                    // registers. Force the decision of whether this is an HFA
-                    // to false to correctly pass as if it was not an HFA.
-                    isHfa = false;
-                }
                 if (!isHfa)
                 {
                     // This struct is passed by reference using a single 'slot'

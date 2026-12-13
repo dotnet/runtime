@@ -31,10 +31,6 @@
 #pragma optimize("tg", on)
 #endif
 
-#ifdef FEATURE_VARARGS
-void promoteVarArgs(PTR_BYTE argsStart, PTR_VASigCookie varArgSig, GCCONTEXT* ctx);
-#endif // FEATURE_VARARGS
-
 #include "gc_unwind_x86.inl"
 
 #endif // TARGET_X86
@@ -999,54 +995,6 @@ void EECodeManager::UnwindStackFrame(T_CONTEXT  *pContext)
     Thread::VirtualUnwindCallFrame(pContext, NULL, &codeInfo);
 }
 
-#ifdef FEATURE_VARARGS
-/* report args in 'msig' to the GC.
-   'argsStart' is start of the stack-based arguments
-   'varArgSig' describes the arguments
-   'ctx' has the GC reporting info
-*/
-void promoteVarArgs(PTR_BYTE argsStart, PTR_VASigCookie varArgSig, GCCONTEXT* ctx)
-{
-    WRAPPER_NO_CONTRACT;
-
-    SigTypeContext typeContext(varArgSig->classInst, varArgSig->methodInst);
-    MetaSig msig(varArgSig->signature,
-                 varArgSig->pModule,
-                 &typeContext);
-
-    PTR_BYTE pFrameBase = argsStart - TransitionBlock::GetOffsetOfArgs();
-
-    ArgIterator argit(&msig);
-
-#ifdef TARGET_X86
-    // For the X86 target the JIT does not report any of the fixed args for a varargs method
-    // So we report the fixed args via the promoteArgs call below
-    bool skipFixedArgs = false;
-#else
-    // For other platforms the JITs do report the fixed args of a varargs method
-    // So we must tell promoteArgs to skip to the end of the fixed args
-    bool skipFixedArgs = true;
-#endif
-
-    bool inVarArgs = false;
-
-    int argOffset;
-    while ((argOffset = argit.GetNextOffset()) != TransitionBlock::InvalidOffset)
-    {
-        if (msig.GetArgProps().AtSentinel())
-            inVarArgs = true;
-
-        // if skipFixedArgs is false we report all arguments
-        //  otherwise we just report the varargs.
-        if (!skipFixedArgs || inVarArgs)
-        {
-            ArgDestination argDest(pFrameBase, argOffset, argit.GetArgLocDescForStructInRegs());
-            msig.GcScanRoots(&argDest, ctx->f, ctx->sc);
-        }
-    }
-}
-#endif // FEATURE_VARARGS
-
 #ifndef DACCESS_COMPILE
 FCIMPL1(void, GCFrameRegistration_RegisterForGCReporting, GCFrame* frame)
 {
@@ -1252,7 +1200,7 @@ bool EECodeManager::EnumGcRefs( PREGDISPLAY     pRD,
 
     GcInfoDecoder gcInfoDecoder(
                         gcInfoToken,
-                        GcInfoDecoderFlags (DECODE_GC_LIFETIMES | DECODE_SECURITY_OBJECT | DECODE_VARARG | DECODE_GENERICS_INST_CONTEXT),
+                        GcInfoDecoderFlags (DECODE_GC_LIFETIMES | DECODE_SECURITY_OBJECT | DECODE_GENERICS_INST_CONTEXT),
                         curOffs
                         );
 
@@ -1282,79 +1230,6 @@ bool EECodeManager::EnumGcRefs( PREGDISPLAY     pRD,
     {
         return false;
     }
-
-    //
-    // If we're in a funclet, we do not want to report the incoming varargs.  This is
-    // taken care of by the parent method and the funclet should access those arguments
-    // by way of the parent method's stack frame.
-    //
-    if(pCodeInfo->IsFunclet())
-    {
-        return true;
-    }
-
-#ifdef FEATURE_VARARGS
-    if (gcInfoDecoder.GetIsVarArg())
-    {
-        MethodDesc* pMD = pCodeInfo->GetMethodDesc();
-        _ASSERTE(pMD != NULL);
-
-        // This does not apply to x86 because of how it handles varargs (it never
-        // reports the arguments from the explicit method signature).
-        //
-#ifndef TARGET_X86
-        //
-        // SPECIAL CASE:
-        //      IL marshaling stubs have signatures that are marked as vararg,
-        //      but they are callsite sigs that actually contain complete sig
-        //      info.  There are two reasons for this:
-        //          1) the stub callsites expect the method to be vararg
-        //          2) the marshaling stub must have full sig info so that
-        //             it can do a ldarg.N on the arguments it needs to marshal.
-        //      The result of this is that the code below will report the
-        //      variable arguments twice--once from the va sig cookie and once
-        //      from the explicit method signature (in the method's gc info).
-        //
-        //      This fix to this is to early out of the va sig cookie reporting
-        //      in this special case.
-        //
-        if (pMD->IsILStub())
-        {
-            return true;
-        }
-#endif // !TARGET_X86
-
-        LOG((LF_GCINFO, LL_INFO100, "Reporting incoming vararg GC refs\n"));
-
-        // Find the offset of the VASigCookie.  It's offsets are relative to
-        // the base of a FramedMethodFrame.
-        int VASigCookieOffset;
-
-        {
-            MetaSig msigFindVASig(pMD);
-            ArgIterator argit(&msigFindVASig);
-            VASigCookieOffset = argit.GetVASigCookieOffset() - TransitionBlock::GetOffsetOfArgs();
-        }
-
-        PTR_BYTE prevSP = dac_cast<PTR_BYTE>(GetCallerSp(pRD, pCodeInfo, flags));
-
-        _ASSERTE(prevSP + VASigCookieOffset >= dac_cast<PTR_BYTE>(GetSP(pRD->pCurrentContext)));
-
-#if defined(_DEBUG) && !defined(DACCESS_COMPILE)
-        // Note that I really want to say hCallBack is a GCCONTEXT, but this is pretty close
-        extern void GcEnumObject(LPVOID pData, OBJECTREF *pObj, uint32_t flags);
-        _ASSERTE((void*) GcEnumObject == pCallBack);
-#endif // _DEBUG && !DACCESS_COMPILE
-        GCCONTEXT   *pCtx = (GCCONTEXT *) hCallBack;
-
-        // For varargs, look up the signature using the varArgSig token passed on the stack
-        PTR_VASigCookie varArgSig = *PTR_PTR_VASigCookie(prevSP + VASigCookieOffset);
-
-        promoteVarArgs(prevSP, varArgSig, pCtx);
-    }
-#else // !FEATURE_VARARGS
-    _ASSERTE(!gcInfoDecoder.GetIsVarArg());
-#endif // FEATURE_VARARGS
 
     return true;
 
@@ -2352,7 +2227,7 @@ bool InterpreterCodeManager::EnumGcRefs(PREGDISPLAY     pContext,
 
     InterpreterGcInfoDecoder gcInfoDecoder(
                                            gcInfoToken,
-                                           GcInfoDecoderFlags (DECODE_GC_LIFETIMES | DECODE_SECURITY_OBJECT | DECODE_VARARG | DECODE_GENERICS_INST_CONTEXT),
+                                           GcInfoDecoderFlags (DECODE_GC_LIFETIMES | DECODE_SECURITY_OBJECT | DECODE_GENERICS_INST_CONTEXT),
                                            curOffs
                                            );
 
@@ -2378,23 +2253,6 @@ bool InterpreterCodeManager::EnumGcRefs(PREGDISPLAY     pContext,
                                           hCallBack
                                           ))
     {
-        return false;
-    }
-
-    //
-    // If we're in a funclet, we do not want to report the incoming varargs.  This is
-    // taken care of by the parent method and the funclet should access those arguments
-    // by way of the parent method's stack frame.
-    //
-    if(pCodeInfo->IsFunclet())
-    {
-        return true;
-    }
-
-    if (gcInfoDecoder.GetIsVarArg())
-    {
-        // Interpreter-TODO: Implement this
-        _ASSERTE(false);
         return false;
     }
 

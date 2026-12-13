@@ -65,6 +65,7 @@ extern "C" void QCALLTYPE StubHelpers_ThrowInteropException(INT exceptionKind, I
 #ifdef FEATURE_VARARGS
 extern "C" void QCALLTYPE StubHelpers_MarshalToManagedVaList(va_list va, VARARGS* pArgIterator, QCallExceptionStatus* qcallError);
 extern "C" void QCALLTYPE StubHelpers_MarshalToUnmanagedVaList(va_list va, DWORD cbVaListSize, const VARARGS* pArgIterator, QCallExceptionStatus* qcallError);
+extern "C" PCODE QCALLTYPE StubHelpers_CreateVarArgPInvokeStub(MethodDesc* pMD, TypedByRef* pArgs, INT32 numArgs, INT32* pCanCache, QCallExceptionStatus* qcallError);
 #endif // FEATURE_VARARGS
 
 extern "C" void QCALLTYPE StubHelpers_ValidateObject(QCall::ObjectHandleOnStack pObj, MethodDesc *pMD, QCallExceptionStatus* qcallError);

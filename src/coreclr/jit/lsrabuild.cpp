@@ -2409,11 +2409,6 @@ void LinearScan::buildIntervals()
         // stack args in the scratch BB that we have ensured exists. The
         // handling clobbers REG_SCRATCH, so kill it here.
         bool prologUsesScratchReg = m_compiler->lvaHasAnySwiftStackParamToReassemble();
-#ifdef TARGET_X86
-        // On x86, CodeGen::genFnProlog does a varargs preprocessing that uses
-        // the scratch register.
-        prologUsesScratchReg |= m_compiler->info.compIsVarArgs;
-#endif
         if ((block == m_compiler->fgFirstBB) && prologUsesScratchReg)
         {
             addKillForRegs(genRegMask(REG_SCRATCH), currentLoc + 1);

@@ -172,7 +172,6 @@ namespace Internal.JitInterface
                 s_callbacks.getStaticFieldContent = &_getStaticFieldContent;
                 s_callbacks.getObjectContent = &_getObjectContent;
                 s_callbacks.getStaticFieldCurrentClass = &_getStaticFieldCurrentClass;
-                s_callbacks.getVarArgsHandle = &_getVarArgsHandle;
                 s_callbacks.constructStringLiteral = &_constructStringLiteral;
                 s_callbacks.emptyStringLiteral = &_emptyStringLiteral;
                 s_callbacks.getFieldThreadLocalStoreID = &_getFieldThreadLocalStoreID;
@@ -358,7 +357,6 @@ namespace Internal.JitInterface
             public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, byte*, int, int, byte, byte> getStaticFieldContent;
             public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_OBJECT_STRUCT_*, byte*, int, int, byte> getObjectContent;
             public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, byte*, CORINFO_CLASS_STRUCT_*> getStaticFieldCurrentClass;
-            public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_SIG_INFO*, CORINFO_METHOD_STRUCT_*, void**, IntPtr> getVarArgsHandle;
             public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_MODULE_STRUCT_*, mdToken, void**, InfoAccessType> constructStringLiteral;
             public delegate* unmanaged<IntPtr, IntPtr*, void**, InfoAccessType> emptyStringLiteral;
             public delegate* unmanaged<IntPtr, IntPtr*, CORINFO_FIELD_STRUCT_*, void**, uint> getFieldThreadLocalStoreID;
@@ -2630,21 +2628,6 @@ namespace Internal.JitInterface
             try
             {
                 return _this.getStaticFieldCurrentClass(field, pIsSpeculative);
-            }
-            catch (Exception ex)
-            {
-                *ppException = _this.AllocException(ex);
-                return default;
-            }
-        }
-
-        [UnmanagedCallersOnly]
-        private static IntPtr _getVarArgsHandle(IntPtr thisHandle, IntPtr* ppException, CORINFO_SIG_INFO* pSig, CORINFO_METHOD_STRUCT_* methHnd, void** ppIndirection)
-        {
-            var _this = GetThis(thisHandle);
-            try
-            {
-                return _this.getVarArgsHandle(pSig, methHnd, ref *ppIndirection);
             }
             catch (Exception ex)
             {

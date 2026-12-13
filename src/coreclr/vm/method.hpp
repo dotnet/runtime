@@ -3246,12 +3246,6 @@ public:
         _ASSERTE(IsILStub());
         return GetILStubType() == StubPInvokeCalli;
     }
-    bool IsPInvokeVarArgStub() const
-    {
-        LIMITED_METHOD_DAC_CONTRACT;
-        _ASSERTE(IsILStub());
-        return GetILStubType() == StubPInvokeVarArg;
-    }
 
     bool IsMulticastStub() const
     {

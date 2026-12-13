@@ -2642,7 +2642,7 @@ PCODE MethodDesc::DoPrestub(MethodTable *pDispatchingMT, CallerGCMode callerGCMo
         pStub = MakeInstantiatingStubWorker(this);
     }
 #endif // defined(FEATURE_SHARE_GENERIC_CODE)
-    else if (IsIL() || IsNoMetadata() || (IsPInvoke() && !IsVarArg()) || IsCLRToCOMCall())
+    else if (IsIL() || IsNoMetadata() || IsPInvoke() || IsCLRToCOMCall())
     {
 #ifndef FEATURE_PORTABLE_ENTRYPOINTS
         if (!IsNativeCodeStableAfterInit())
@@ -2651,12 +2651,7 @@ PCODE MethodDesc::DoPrestub(MethodTable *pDispatchingMT, CallerGCMode callerGCMo
         }
 #endif // !FEATURE_PORTABLE_ENTRYPOINTS
         pCode = PrepareInitialCode(callerGCMode);
-    } // end else if (IsIL() || IsNoMetadata() || (IsPInvoke() && !IsVarArg()) || IsCLRToCOMCall())
-    else if (IsPInvoke())
-    {
-        _ASSERTE(IsVarArg());
-        pCode = GetStubForInteropMethod(this);
-    }
+    } // end else if (IsIL() || IsNoMetadata() || IsPInvoke() || IsCLRToCOMCall())
     else if (IsFCall())
     {
         // Get the fcall implementation
@@ -2834,24 +2829,6 @@ PCODE TheUMThunkPreStub()
     return GetEEFuncEntryPoint(TheUMEntryPrestub);
 #endif // FEATURE_PORTABLE_ENTRYPOINTS
 }
-
-#ifdef FEATURE_VARARGS
-PCODE TheVarargPInvokeStub(BOOL hasRetBuffArg)
-{
-    LIMITED_METHOD_CONTRACT;
-
-#if !defined(TARGET_X86) && !defined(TARGET_ARM64)
-    if (hasRetBuffArg)
-    {
-        return GetEEFuncEntryPoint(VarargPInvokeStub_RetBuffArg);
-    }
-    else
-#endif
-    {
-        return GetEEFuncEntryPoint(VarargPInvokeStub);
-    }
-}
-#endif // FEATURE_VARARGS
 
 static PCODE PatchNonVirtualExternalMethod(MethodDesc * pMD, PCODE pCode, TADDR pIndirection)
 {

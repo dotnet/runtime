@@ -2403,7 +2403,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)System\Threading\WindowsThreadPool.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)System\TimeZoneInfo.Windows.cs" />
   </ItemGroup>
-  <ItemGroup Condition="'$(FeatureVarargs)' != 'true'">
+  <ItemGroup Condition="'$(FeatureCoreCLR)' != 'true' and '$(FeatureVarargs)' != 'true'">
     <Compile Include="$(MSBuildThisFileDirectory)System\ArgIterator.PlatformNotSupported.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(FeatureComWrappers)' != 'true'">

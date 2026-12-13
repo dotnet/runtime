@@ -8,89 +8,9 @@
 #include "asmmacros.h"
 
 
-#ifdef FEATURE_VARARGS
-    IMPORT VarargPInvokeStubWorker
-#endif // FEATURE_VARARGS
     IMPORT JIT_PInvokeEndRarePath
 
     IMPORT g_TrapReturningThreads
-
-#ifdef FEATURE_VARARGS
-; ------------------------------------------------------------------
-; Macro to generate PInvoke Stubs.
-; $__PInvokeStubFuncName : function which calls the actual stub obtained from VASigCookie
-; $__PInvokeGenStubFuncName : function which generates the IL stubs for PInvoke
-;
-; Params :-
-; $FuncPrefix : prefix of the function name for the stub
-;                     Eg. VarargPinvoke
-; $VASigCookieReg : register which contains the VASigCookie
-; $SaveFPArgs : "Yes" or "No" . For varidic functions FP Args are not present in FP regs
-;                        So need not save FP Args registers for vararg Pinvoke
-        MACRO
-
-        PINVOKE_STUB $FuncPrefix,$VASigCookieReg,$HiddenArg,$SaveFPArgs
-
-        GBLS __PInvokeStubFuncName
-        GBLS __PInvokeGenStubFuncName
-        GBLS __PInvokeStubWorkerName
-
-__PInvokeStubFuncName SETS "$FuncPrefix":CC:"Stub"
-__PInvokeGenStubFuncName SETS "$FuncPrefix":CC:"GenILStub"
-__PInvokeStubWorkerName SETS "$FuncPrefix":CC:"StubWorker"
-
-        NESTED_ENTRY $__PInvokeStubFuncName
-
-        ; get the stub
-        ldr                 x9, [$VASigCookieReg, #VASigCookie__pPInvokeILStub]
-
-        ; if null goto stub generation
-        cbz                 x9, %0
-
-        EPILOG_BRANCH_REG   x9
-
-0
-        EPILOG_BRANCH       $__PInvokeGenStubFuncName
-
-        NESTED_END
-
-
-        NESTED_ENTRY $__PInvokeGenStubFuncName
-
-        PROLOG_WITH_TRANSITION_BLOCK 0, $SaveFPArgs
-
-        ; x2 = Umanaged Target\MethodDesc
-        mov                 x2, $HiddenArg
-
-        ; x1 = VaSigCookie
-        mov                 x1, $VASigCookieReg
-
-        ; x0 = pTransitionBlock
-        add                 x0, sp, #__PWTB_TransitionBlock
-
-        ; save hidden arg
-        mov                 x19, $HiddenArg
-
-        ; save VASigCookieReg
-        mov                 x20, $VASigCookieReg
-
-        bl                  $__PInvokeStubWorkerName
-
-        ; restore VASigCookieReg
-        mov                 $VASigCookieReg, x20
-
-        ; restore hidden arg (method desc or unmanaged target)
-        mov                 $HiddenArg, x19
-
-
-        EPILOG_WITH_TRANSITION_BLOCK_TAILCALL
-
-        EPILOG_BRANCH       $__PInvokeStubFuncName
-
-        NESTED_END
-
-        MEND
-#endif // FEATURE_VARARGS
 
 
     TEXTAREA
@@ -164,17 +84,6 @@ RarePath
             b       JIT_PInvokeEndRarePath
 
         LEAF_END
-
-#ifdef FEATURE_VARARGS
-; ------------------------------------------------------------------
-; VarargPInvokeStub & VarargPInvokeGenILStub
-;
-; in:
-; x0 = VASigCookie*
-; x12 = MethodDesc *
-;
-        PINVOKE_STUB VarargPInvoke, x0, x12, {false}
-#endif // FEATURE_VARARGS
 
 
 ; Must be at very end of file

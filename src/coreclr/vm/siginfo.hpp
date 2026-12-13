@@ -885,17 +885,6 @@ class MetaSig
         CorElementType GetReturnTypeNormalized(TypeHandle * pthValueType = NULL) const;
 
         //------------------------------------------------------------------
-        // used to treat some sigs as special case vararg
-        // used by calli to unmanaged target
-        //------------------------------------------------------------------
-        BOOL IsTreatAsVarArg()
-        {
-            LIMITED_METHOD_DAC_CONTRACT;
-
-            return (m_flags & TREAT_AS_VARARG);
-        }
-
-        //------------------------------------------------------------------
         // Determines if the current argument is System/String.
         // Caller must determine first that the argument type is
         // ELEMENT_TYPE_CLASS or ELEMENT_TYPE_STRING.  This may be used during
@@ -1106,12 +1095,6 @@ public:
             m_CallConv |= CORINFO_CALLCONV_ASYNCCALL;
         }
 
-        void SetTreatAsVarArg()
-        {
-            LIMITED_METHOD_CONTRACT;
-            m_flags |= TREAT_AS_VARARG;
-        }
-
         void ClearHasThis()
         {
             LIMITED_METHOD_CONTRACT;
@@ -1124,8 +1107,6 @@ public:
         enum MetaSigFlags
         {
             SIG_RET_TYPE_INITTED    = 0x01,
-            TREAT_AS_VARARG         = 0x02,     // used to treat some sigs as special case vararg
-                                                // used by calli to unmanaged target
         };
 
         Module*      m_pModule;

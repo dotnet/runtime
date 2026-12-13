@@ -3170,6 +3170,10 @@ namespace Internal.JitInterface
                 case CorInfoClassId.CLASSID_NUMERICS_VECTORT:
                     return ObjectToHandle(_compilation.TypeSystemContext.SystemModule.GetKnownType("System.Numerics"u8, "Vector`1"u8));
 
+                case CorInfoClassId.CLASSID_VARARGS:
+                    ThrowHelper.ThrowTypeLoadException("System", "VarArgs", _compilation.TypeSystemContext.SystemModule);
+                    return null;
+
                 default:
                     throw new NotImplementedException();
             }
@@ -3423,7 +3427,8 @@ namespace Internal.JitInterface
             if (td.IsArray || td.IsByRef || td.IsPointer)
             {
                 TypeDesc returnType = ((ParameterizedType)td).ParameterType;
-                result = asCorInfoType(returnType, clsRet);
+                result = asCorInfoType(returnType);
+                *clsRet = ObjectToHandle(returnType);
             }
             else
             {
@@ -4358,9 +4363,6 @@ namespace Internal.JitInterface
 
             return null;
         }
-
-        private IntPtr getVarArgsHandle(CORINFO_SIG_INFO* pSig, CORINFO_METHOD_STRUCT_* methHnd, ref void* ppIndirection)
-        { throw new NotImplementedException("getVarArgsHandle"); }
 
         private InfoAccessType emptyStringLiteral(ref void* ppValue)
         {

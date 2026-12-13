@@ -163,7 +163,6 @@ public:
                              DWORD dwStubFlags,
                              MethodDesc* pMD);
 
-    static PCODE            GetStubForILStub(PInvokeMethodDesc* pNMD, MethodDesc** ppStubMD, DWORD dwStubFlags);
     static PCODE            GetStubForILStub(MethodDesc* pMD, MethodDesc** ppStubMD, DWORD dwStubFlags);
 
     static void ResolvePInvokeTarget(PInvokeMethodDesc* pNMD);
@@ -479,6 +478,13 @@ public:
 
     // For unmanaged CALLI stubs, the native target is passed in as the last argument of the stub.
     void    SetCalliTargetArgIndex(UINT uArgIdx);
+#ifdef FEATURE_VARARGS
+    void    InitVarArgManagedLocals(UINT startArgIdx, UINT count);
+    void    SetVarArgManagedLocal(UINT argIdx, DWORD dwLocalNum);
+    bool    TryGetVarArgManagedLocal(UINT argIdx, DWORD* pdwLocalNum) const;
+#endif // FEATURE_VARARGS
+    void    EmitLoadManagedArg(ILCodeStream* pcsEmit, UINT argIdx) const;
+    void    EmitLoadManagedArgAddr(ILCodeStream* pcsEmit, UINT argIdx) const;
 
     void    Begin(DWORD dwStubFlags);
     void    End(DWORD dwStubFlags);
@@ -584,6 +590,11 @@ protected:
     BOOL                m_targetHasThis;
     DWORD               m_dwArgMarshalIndexLocalNum;
     DWORD               m_dwCleanupWorkListLocalNum;
+#ifdef FEATURE_VARARGS
+    UINT                m_uVarArgsStartArgIdx;
+    UINT                m_uVarArgsCount;
+    NewArrayHolder<DWORD> m_pVarArgManagedLocals;
+#endif // FEATURE_VARARGS
     DWORD               m_dwRetValLocalNum;
 
 

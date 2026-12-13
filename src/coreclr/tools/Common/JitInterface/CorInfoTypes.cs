@@ -552,6 +552,7 @@ namespace Internal.JitInterface
         CLASSID_ARGUMENT_HANDLE,
         CLASSID_RUNTIME_TYPE,
         CLASSID_NUMERICS_VECTORT,
+        CLASSID_VARARGS,
     }
     public enum CorInfoInline
     {
@@ -858,6 +859,7 @@ namespace Internal.JitInterface
         CORINFO_TYPE_MOD_PINNED = 0x40,        // can be applied to CLASS, or BYREF to indicate pinned
         CORINFO_TYPE_MOD_COPY_WITH_HELPER = 0x80, // can be applied to VALUECLASS to indicate 'needs helper to copy'
         CORINFO_TYPE_MOD_SECRET_STUB_ARGUMENT = 0x100, // can be applied to NATIVEINT to indicate the secret stub argument
+        CORINFO_TYPE_MOD_VARARG_SENTINEL = 0x200, // marks the first optional argument after ELEMENT_TYPE_SENTINEL
     };
 
     public struct CORINFO_HELPER_ARG

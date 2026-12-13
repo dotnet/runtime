@@ -18,7 +18,6 @@
 
 //             name,                        shortName,        isILArg, addedByMorph
 WELL_KNOWN_ARG(ThisPointer,                 "this",           true,    false)
-WELL_KNOWN_ARG(VarArgsCookie,               "va cookie",      false,   false)
 WELL_KNOWN_ARG(InstParam,                   "gctx",           false,   false)
 WELL_KNOWN_ARG(AsyncContinuation,           "async",          false,   false)
 WELL_KNOWN_ARG(RetBuffer,                   "retbuf",         false,   false)

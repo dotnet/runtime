@@ -743,24 +743,6 @@ TADDR TransitionFrame::GetAddrOfThis()
     return GetTransitionBlock() + ArgIterator::GetThisOffset();
 }
 
-#ifdef FEATURE_VARARGS
-VASigCookie * TransitionFrame::GetVASigCookie()
-{
-#if defined(TARGET_X86)
-    LIMITED_METHOD_CONTRACT;
-    return dac_cast<PTR_VASigCookie>(
-        *dac_cast<PTR_TADDR>(GetTransitionBlock() +
-        sizeof(TransitionBlock)));
-#else
-    WRAPPER_NO_CONTRACT;
-    MetaSig msig(GetFunction());
-    ArgIterator argit(&msig);
-    return PTR_VASigCookie(
-        *dac_cast<PTR_TADDR>(GetTransitionBlock() + argit.GetVASigCookieOffset()));
-#endif
-}
-#endif // FEATURE_VARARGS
-
 #ifndef DACCESS_COMPILE
 PrestubMethodFrame::PrestubMethodFrame(TransitionBlock * pTransitionBlock, MethodDesc * pMD)
     : FramedMethodFrame(FrameIdentifier::PrestubMethodFrame, pTransitionBlock, pMD)
@@ -1538,21 +1520,6 @@ void TransitionFrame::PromoteCallerStack(promote_func* fn, ScanContext* sc)
         return;
     }
 
-#ifndef FEATURE_VARARGS
-    _ASSERTE(!MetaSig::IsVarArg(callSignature));
-#else // FEATURE_VARARGS
-    if (MetaSig::IsVarArg(callSignature))
-    {
-        VASigCookie *varArgSig = GetVASigCookie();
-
-        SigTypeContext typeContext(varArgSig->classInst, varArgSig->methodInst);
-        MetaSig msig(varArgSig->signature,
-                     varArgSig->pModule,
-                     &typeContext);
-        PromoteCallerStackHelper (fn, sc, pFunction, &msig);
-    }
-    else // not "vararg" calling convention, assume "default" calling convention
-#endif // FEATURE_VARARGS
     {
         SigTypeContext typeContext(pFunction);
         PCCOR_SIGNATURE pSig;
@@ -1718,19 +1685,7 @@ void TransitionFrame::PromoteCallerStackUsingGCRefMap(promote_func* fn, ScanCont
             }
             break;
         case GCREFMAP_VASIG_COOKIE:
-            {
-#ifdef FEATURE_VARARGS
-                VASigCookie *varArgSig = dac_cast<PTR_VASigCookie>(*ppObj);
-
-                SigTypeContext typeContext(varArgSig->classInst, varArgSig->methodInst);
-                MetaSig msig(varArgSig->signature,
-                                varArgSig->pModule,
-                                &typeContext);
-                PromoteCallerStackHelper (fn, sc, NULL, &msig);
-#else // !FEATURE_VARARGS
-                _ASSERTE(!"Unexpected GCREFMAP_VASIG_COOKIE without FEATURE_VARARGS");
-#endif // FEATURE_VARARGS
-            }
+            _ASSERTE(!"Unexpected GCREFMAP_VASIG_COOKIE");
             break;
         default:
             _ASSERTE(!"Unknown GCREFMAP token");
@@ -1939,14 +1894,6 @@ void FakeGcScanRoots(MetaSig& msig, ArgIterator& argit, MethodDesc * pMD, BYTE *
         BOOL interior = pMD->GetMethodTable()->IsValueType() && !pMD->IsUnboxingStub();
 
         FakePromote((Object **)(pFrame + argit.GetThisOffset()), &sc, interior ? GC_CALL_INTERIOR : 0);
-    }
-
-    if (argit.IsVarArg())
-    {
-        *(CORCOMPILE_GCREFMAP_TOKENS *)(pFrame + argit.GetVASigCookieOffset()) = GCREFMAP_VASIG_COOKIE;
-
-        // We are done for varargs - the remaining arguments are reported via vasig cookie
-        return;
     }
 
     //

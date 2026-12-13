@@ -404,7 +404,6 @@ public:
     void SetGSCookieStackSlot( INT32 spOffsetGSCookie, UINT32 validRangeStart, UINT32 validRangeEnd );
     void SetGenericsInstContextStackSlot( INT32 spOffsetGenericsContext, GENERIC_CONTEXTPARAM_TYPE type);
     void SetReversePInvokeFrameSlot(INT32 spOffset);
-    void SetIsVarArg();
     void SetCodeLength( UINT32 length );
 
     // Optional in the general case. Required if the method uses GC_FRAMEREG_REL stack slots
@@ -473,7 +472,6 @@ private:
     GcInfoArrayList<InterruptibleRange, 8> m_InterruptibleRanges;
     GcInfoArrayList<GcInfoEncoderExt::LifetimeTransition, 64> m_LifetimeTransitions;
 
-    bool   m_IsVarArg;
 #if defined(TARGET_AMD64)
     bool   m_WantsReportOnlyLeaf;
 #elif defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)

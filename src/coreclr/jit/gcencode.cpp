@@ -1561,7 +1561,7 @@ size_t GCInfo::gcInfoBlockHdrSave(
     header->handlers = m_compiler->ehHasCallableHandlers();
     header->localloc = m_compiler->compLocallocUsed;
 
-    header->varargs         = m_compiler->info.compIsVarArgs;
+    header->varargs         = 0;
     header->profCallbacks   = m_compiler->info.compProfilerCallback;
     header->editNcontinue   = m_compiler->opts.compDbgEnC;
     header->genericsContext = m_compiler->lvaReportParamTypeArg();
@@ -3814,15 +3814,6 @@ public:
         }
     }
 
-    void SetIsVarArg()
-    {
-        m_gcInfoEncoder->SetIsVarArg();
-        if (m_doLogging)
-        {
-            printf("SetIsVarArg.\n");
-        }
-    }
-
 #ifdef TARGET_AMD64
     void SetWantsReportOnlyLeaf()
     {
@@ -3883,10 +3874,6 @@ void GCInfo::gcInfoBlockHdrSave(GcInfoEncoder* gcInfoEncoder, unsigned methodSiz
         gcInfoEncoderWithLog->SetStackBaseRegister(REG_FPBASE);
     }
 
-    if (m_compiler->info.compIsVarArgs)
-    {
-        gcInfoEncoderWithLog->SetIsVarArg();
-    }
     // No equivalents.
     // header->profCallbacks = m_compiler->info.compProfilerCallback;
     // header->editNcontinue = m_compiler->opts.compDbgEnC;

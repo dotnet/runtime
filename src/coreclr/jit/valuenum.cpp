@@ -12033,11 +12033,6 @@ PhaseStatus Compiler::fgValueNumber()
             {
                 initVal = vnStore->VNForFunc(typ, VNF_InitVal, vnStore->VNForIntCon(lclNum));
             }
-#ifdef TARGET_X86
-            bool isVarargParam = (lclNum == lvaVarargsBaseOfStkArgs || lclNum == lvaVarargsHandleArg);
-            if (isVarargParam)
-                initVal = vnStore->VNForExpr(fgFirstBB); // a new, unique VN.
-#endif
             assert(initVal != ValueNumStore::NoVN);
 
             LclSsaVarDsc* ssaDef = varDsc->GetPerSsaData(SsaConfig::FIRST_SSA_NUM);

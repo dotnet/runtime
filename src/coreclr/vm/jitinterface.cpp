@@ -479,11 +479,10 @@ static void ConvToJitSig(
         IfFailThrow(sig.GetCallingConvInfo(&data));
 
 #ifndef FEATURE_VARARGS
-        if ((isCallConv(data, IMAGE_CEE_CS_CALLCONV_VARARG)) ||
-            (isCallConv(data, IMAGE_CEE_CS_CALLCONV_NATIVEVARARG)))
+        // Managed varargs use a hidden VarArgs descriptor and do not require native varargs support.
+        if (isCallConv(data, IMAGE_CEE_CS_CALLCONV_NATIVEVARARG))
         {
-            // This signature corresponds to a method that uses varargs, which are not supported.
-             COMPlusThrow(kInvalidProgramException, IDS_EE_VARARG_NOT_SUPPORTED);
+            COMPlusThrow(kInvalidProgramException, IDS_EE_VARARG_NOT_SUPPORTED);
         }
 #endif // !FEATURE_VARARGS
 
@@ -4028,11 +4027,7 @@ CORINFO_CLASS_HANDLE CEEInfo::getBuiltinClass(CorInfoClassId classId)
         result = CORINFO_CLASS_HANDLE(CoreLibBinder::GetClass(CLASS__METHOD_HANDLE));
         break;
     case CLASSID_ARGUMENT_HANDLE:
-#ifdef FEATURE_VARARGS
         result = CORINFO_CLASS_HANDLE(CoreLibBinder::GetClass(CLASS__ARGUMENT_HANDLE));
-#else // !FEATURE_VARARGS
-        _ASSERTE(!"CLASSID_ARGUMENT_HANDLE is unsupported when varargs is unsupported.");
-#endif // FEATURE_VARARGS
         break;
     case CLASSID_STRING:
         result = CORINFO_CLASS_HANDLE(g_pStringClass);
@@ -4042,6 +4037,9 @@ CORINFO_CLASS_HANDLE CEEInfo::getBuiltinClass(CorInfoClassId classId)
         break;
     case CLASSID_NUMERICS_VECTORT:
         result = CORINFO_CLASS_HANDLE(CoreLibBinder::GetClass(CLASS__VECTORT));
+        break;
+    case CLASSID_VARARGS:
+        result = CORINFO_CLASS_HANDLE(CoreLibBinder::GetClass(CLASS__VARARGS));
         break;
     default:
         _ASSERTE(!"NYI: unknown classId");
@@ -4601,10 +4599,9 @@ CORINFO_CLASS_HANDLE CEEInfo::getParentType(
 
 
 /*********************************************************************/
-// Returns the CorInfoType of the "child type". If the child type is
-// not a primitive type, *clsRet will be set.
-// Given an Array of Type Foo, returns Foo.
-// Given BYREF Foo, returns Foo
+// Returns the CorInfoType of the child type for arrays, byrefs, and pointers.
+// Sets *clsRet to the child's CORINFO_CLASS_HANDLE, including for primitive
+// types and enums, or null if there is no child type.
 CorInfoType CEEInfo::getChildType (
         CORINFO_CLASS_HANDLE       clsHnd,
         CORINFO_CLASS_HANDLE       *clsRet
@@ -4630,7 +4627,8 @@ CorInfoType CEEInfo::getChildType (
 
     if (!retType.IsNull()) {
         CorElementType type = retType.GetInternalCorElementType();
-        ret = CEEInfo::asCorInfoType(type,retType, clsRet);
+        ret = CEEInfo::asCorInfoType(type, retType);
+        *clsRet = CORINFO_CLASS_HANDLE(retType.AsPtr());
 
         // <REVISIT_TODO>What if this one is a value array ?</REVISIT_TODO>
     }
@@ -6084,38 +6082,6 @@ CorInfoHelpFunc CEEInfo::getBoxHelper(CORINFO_CLASS_HANDLE clsHnd)
 }
 
 /***********************************************************************/
-// registers a vararg sig & returns a class-specific cookie for it.
-
-CORINFO_VARARGS_HANDLE CEEInfo::getVarArgsHandle(CORINFO_SIG_INFO *sig,
-                                                 CORINFO_METHOD_HANDLE methHnd,
-                                                 void **ppIndirection)
-{
-    STANDARD_VM_CONTRACT;
-
-    CORINFO_VARARGS_HANDLE result = NULL;
-
-    if (ppIndirection != NULL)
-        *ppIndirection = NULL;
-
-    JIT_TO_EE_TRANSITION();
-
-#ifdef FEATURE_VARARGS
-    Module* module = GetModule(sig->scope);
-
-    Instantiation classInst = Instantiation((TypeHandle*) sig->sigInst.classInst, sig->sigInst.classInstCount);
-    Instantiation methodInst = Instantiation((TypeHandle*) sig->sigInst.methInst, sig->sigInst.methInstCount);
-    SigTypeContext typeContext = SigTypeContext(classInst, methodInst);
-
-    result = CORINFO_VARARGS_HANDLE(module->GetVASigCookie(Signature(sig->pSig, sig->cbSig), &typeContext));
-#else // !FEATURE_VARARGS
-    _ASSERTE(!"getVarArgsHandle is unreachable without FEATURE_VARARGS");
-#endif // FEATURE_VARARGS
-
-    EE_TO_JIT_TRANSITION();
-
-    return result;
-}
-
 /***********************************************************************/
 unsigned CEEInfo::getMethodHash (CORINFO_METHOD_HANDLE ftnHnd)
 {
@@ -9490,10 +9456,16 @@ CorInfoTypeWithMod CEEInfo::getArgType (
 
     SigPointer ptr((uint8_t*) args);
     CorElementType eType;
+    if (ptr.AtSentinel())
+    {
+        // Preserve the fixed/optional boundary while reporting the argument's actual type.
+        result = CORINFO_TYPE_MOD_VARARG_SENTINEL;
+        IfFailThrow(ptr.SkipAnyVASentinel());
+    }
     IfFailThrow(ptr.PeekElemType(&eType));
     while (eType == ELEMENT_TYPE_PINNED)
     {
-        result = CORINFO_TYPE_MOD_PINNED;
+        result = CorInfoTypeWithMod(result | CORINFO_TYPE_MOD_PINNED);
         IfFailThrow(ptr.GetElemType(NULL));
         IfFailThrow(ptr.PeekElemType(&eType));
     }
@@ -9713,6 +9685,11 @@ CORINFO_CLASS_HANDLE CEEInfo::getArgClass (
 
     SigPointer ptr((uint8_t*) args);
 
+    if (ptr.AtSentinel())
+    {
+        IfFailThrow(ptr.SkipAnyVASentinel());
+    }
+
     CorElementType eType;
     IfFailThrow(ptr.PeekElemType(&eType));
 
@@ -9721,15 +9698,11 @@ CORINFO_CLASS_HANDLE CEEInfo::getArgClass (
         IfFailThrow(ptr.GetElemType(NULL));
         IfFailThrow(ptr.PeekElemType(&eType));
     }
-    // Now read off the "real" element type after taking any instantiations into consideration
     SigTypeContext typeContext;
     GetTypeContext(&sig->sigInst, &typeContext);
-    CorElementType type = ptr.PeekElemTypeClosed(pModule, &typeContext);
 
-    if (!CorTypeInfo::IsPrimitiveType(type)) {
-        TypeHandle th = ptr.GetTypeHandleThrowing(pModule, &typeContext);
-        result = CORINFO_CLASS_HANDLE(th.AsPtr());
-    }
+    TypeHandle th = ptr.GetTypeHandleThrowing(pModule, &typeContext);
+    result = CORINFO_CLASS_HANDLE(th.AsPtr());
 
     EE_TO_JIT_TRANSITION();
 
