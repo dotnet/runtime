@@ -7496,7 +7496,7 @@ void Compiler::impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call, GenTree*
                 }
                 else
                 {
-                    lvaGetDesc(lvaVarArgsBuf)->SetLayout(bufLayout);
+                    lvaGetDesc(lvaVarArgsBuf)->ChangeLayout(bufLayout);
                 }
             }
 
