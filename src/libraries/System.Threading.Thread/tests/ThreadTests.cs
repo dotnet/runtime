@@ -1309,6 +1309,7 @@ namespace System.Threading.Threads.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [PlatformSpecific(TestPlatforms.Windows)]
         public static void JoinInterruptedTest()
         {
             using var workerRelease = new ManualResetEventSlim(false);
@@ -1321,9 +1322,15 @@ namespace System.Threading.Threads.Tests
             try
             {
                 // Pending interrupt before entering Join
-                Thread.CurrentThread.Interrupt();
-                Assert.Throws<ThreadInterruptedException>(() => worker.Join(UnexpectedTimeoutMilliseconds));
-                Assert.Equal(0, (int)(Thread.CurrentThread.ThreadState & ThreadState.WaitSleepJoin));
+                Thread pendingJoiner = ThreadTestHelpers.CreateGuardedThread(out Action waitForPendingJoiner, () =>
+                {
+                    Thread.CurrentThread.Interrupt();
+                    Assert.Throws<ThreadInterruptedException>(() => worker.Join(UnexpectedTimeoutMilliseconds));
+                    Assert.Equal(0, (int)(Thread.CurrentThread.ThreadState & ThreadState.WaitSleepJoin));
+                });
+                pendingJoiner.IsBackground = true;
+                pendingJoiner.Start();
+                waitForPendingJoiner();
 
                 // Interrupt while blocked in Join
                 Thread joiner = ThreadTestHelpers.CreateGuardedThread(out Action waitForJoiner, () =>
