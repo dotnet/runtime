@@ -170,6 +170,9 @@ inline void minipal_memory_barrier(void)
 
 /**
  * Hint to the processor that the caller is in a spin-wait loop.
+ *
+ * On Arm64 this is intentionally different from winnt.h's YieldProcessor, which issues `dmb ishst` before `yield`.
+ * That barrier appears to be a workaround for bugs in old 32-bit ARM chips, which Arm64 inherited.
  */
 inline void minipal_yield_processor(void)
 {
