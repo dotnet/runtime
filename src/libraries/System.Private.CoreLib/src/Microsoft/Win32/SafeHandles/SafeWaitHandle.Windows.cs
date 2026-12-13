@@ -48,7 +48,7 @@ namespace Microsoft.Win32.SafeHandles
 
             private readonly SafeWaitCompletionPacketHandle _completionPacketHandle;
 
-            private readonly LowLevelLock _lock = new LowLevelLock();
+            private readonly Lock _lock = new Lock();
 
             private readonly PreallocatedWaitCompletionPacketOverlapped _overlapped;
 
@@ -121,7 +121,7 @@ namespace Microsoft.Win32.SafeHandles
             internal void StartWait(RegisteredWaitHandle registeredWaitHandle)
             {
                 bool returnToHandle = false;
-                _lock.Acquire();
+                Lock.Scope lockScope = _lock.EnterScope();
                 try
                 {
                     _registeredWaitHandle = registeredWaitHandle;
@@ -135,7 +135,7 @@ namespace Microsoft.Win32.SafeHandles
                 }
                 finally
                 {
-                    _lock.Release();
+                    lockScope.Dispose();
                     if (returnToHandle)
                     {
                         TryToReuse();
@@ -145,7 +145,7 @@ namespace Microsoft.Win32.SafeHandles
 
             private void RestartTimer()
             {
-                _lock.VerifyIsLocked();
+                Debug.Assert(_lock.IsHeldByCurrentThread);
                 StopTimer();
                 if (_timeout != Timeout.UnsignedInfinite)
                 {
@@ -157,7 +157,7 @@ namespace Microsoft.Win32.SafeHandles
 
             private void StopTimer()
             {
-                _lock.VerifyIsLocked();
+                Debug.Assert(_lock.IsHeldByCurrentThread);
                 _timerState = null;
                 _timer?.Dispose();
                 _timer = null;
@@ -165,7 +165,7 @@ namespace Microsoft.Win32.SafeHandles
 
             private void RestartWait(ref bool returnToHandle)
             {
-                _lock.VerifyIsLocked();
+                Debug.Assert(_lock.IsHeldByCurrentThread);
                 try
                 {
                     StopTimer();
@@ -214,7 +214,7 @@ namespace Microsoft.Win32.SafeHandles
             {
                 bool runCallback = false, returnToHandle = false;
                 RegisteredWaitHandle registeredWaitHandle;
-                _lock.Acquire();
+                Lock.Scope lockScope = _lock.EnterScope();
                 try
                 {
                     registeredWaitHandle = _registeredWaitHandle!;
@@ -237,7 +237,7 @@ namespace Microsoft.Win32.SafeHandles
                 }
                 finally
                 {
-                    _lock.Release();
+                    lockScope.Dispose();
                     if (returnToHandle)
                     {
                         TryToReuse();
@@ -260,7 +260,7 @@ namespace Microsoft.Win32.SafeHandles
             {
                 bool returnToHandle = false;
                 RegisteredWaitHandle registeredWaitHandle;
-                _lock.Acquire();
+                Lock.Scope lockScope = _lock.EnterScope();
                 try
                 {
                     if (_timerState != timerState)
@@ -300,7 +300,7 @@ namespace Microsoft.Win32.SafeHandles
                 }
                 finally
                 {
-                    _lock.Release();
+                    lockScope.Dispose();
                     if (returnToHandle)
                     {
                         TryToReuse();
@@ -316,8 +316,7 @@ namespace Microsoft.Win32.SafeHandles
             internal void CancelWait(RegisteredWaitHandle registeredWaitHandle)
             {
                 bool returnToHandle = false;
-                _lock.Acquire();
-                try
+                lock (_lock)
                 {
                     if (_registeredWaitHandle != registeredWaitHandle || !_waitPending)
                     {
@@ -331,10 +330,6 @@ namespace Microsoft.Win32.SafeHandles
                         returnToHandle = true;
                     }
                 }
-                finally
-                {
-                    _lock.Release();
-                }
 
                 if (returnToHandle)
                 {
@@ -344,7 +339,7 @@ namespace Microsoft.Win32.SafeHandles
 
             private bool AbortWait()
             {
-                _lock.VerifyIsLocked();
+                Debug.Assert(_lock.IsHeldByCurrentThread);
                 _canceled = true;
                 StopTimer();
                 if (CancelCore())
@@ -357,7 +352,7 @@ namespace Microsoft.Win32.SafeHandles
 
             private bool CancelCore()
             {
-                _lock.VerifyIsLocked();
+                Debug.Assert(_lock.IsHeldByCurrentThread);
                 if (!_waitPending)
                 {
                     return true;
@@ -380,7 +375,7 @@ namespace Microsoft.Win32.SafeHandles
 
             private void FinishWait()
             {
-                _lock.VerifyIsLocked();
+                Debug.Assert(_lock.IsHeldByCurrentThread);
                 Debug.Assert(!_waitPending);
                 StopTimer();
                 _registeredWaitHandle?.OnWaitPacketReleasedPortable();
@@ -416,7 +411,7 @@ namespace Microsoft.Win32.SafeHandles
 
             private void TryToReuse()
             {
-                _lock.VerifyIsNotLocked();
+                Debug.Assert(!_lock.IsHeldByCurrentThread);
                 Debug.Assert(_handle is not null);
                 _handle.TryToReuse(this);
             }
