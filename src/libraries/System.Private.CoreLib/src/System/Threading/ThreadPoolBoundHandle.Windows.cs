@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
@@ -10,13 +10,14 @@ namespace System.Threading
     ///     Represents an I/O handle that is bound to the system thread pool and enables low-level
     ///     components to receive notifications for asynchronous I/O operations.
     /// </summary>
-    public sealed partial class ThreadPoolBoundHandle : IDisposable
+    public sealed partial class ThreadPoolBoundHandle : IDisposable, IDeferredDisposable
     {
         private ThreadPoolBoundHandle(SafeHandle handle)
         {
             Debug.Assert(!ThreadPool.UseWindowsThreadPool);
 
             Handle = handle;
+            GC.SuppressFinalize(this);
         }
 
         /// <summary>
@@ -318,6 +319,20 @@ namespace System.Threading
             else
             {
                 DisposePortableCore();
+            }
+        }
+
+        ~ThreadPoolBoundHandle()
+        {
+            Debug.Assert(ThreadPool.UseWindowsThreadPool);
+            Dispose();
+        }
+
+        void IDeferredDisposable.OnFinalRelease(bool disposed)
+        {
+            if (ThreadPool.UseWindowsThreadPool)
+            {
+                IDeferredDisposableOnFinalReleaseWindowsThreadPool(disposed);
             }
         }
     }
