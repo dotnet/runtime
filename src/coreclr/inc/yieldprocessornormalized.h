@@ -5,15 +5,6 @@
 
 #include <minipal/intrinsics.h>
 
-FORCEINLINE void System_YieldProcessor()
-{
-#if defined(HOST_ARM64) && defined(HOST_WINDOWS)
-    // Matches the Windows SDK's YieldProcessor, which issues a store barrier before the yield hint.
-    __dmb(_ARM64_BARRIER_ISHST);
-#endif
-    minipal_yield_processor();
-}
-
 #define DISABLE_COPY(T) \
     T(const T &) = delete; \
     T &operator =(const T &) = delete
@@ -106,7 +97,7 @@ FORCEINLINE void YieldProcessorNormalized(const YieldProcessorNormalizationInfo 
     _ASSERTE(n != 0);
     do
     {
-        System_YieldProcessor();
+        minipal_yield_processor();
     } while (--n != 0);
 }
 
@@ -126,7 +117,7 @@ FORCEINLINE void YieldProcessorNormalized(const YieldProcessorNormalizationInfo 
 //     issue above on later iterations.
 //   - This function and variants are intended to provide a decent balance between the above issues, as ideal solutions to each
 //     issue have trade-offs between them. If latency of the operation is far more important in the scenario, consider using
-//     System_YieldProcessor() instead, which would issue a delay that is typically <= the delay issued by this method.
+//     minipal_yield_processor() instead, which would issue a delay that is typically <= the delay issued by this method.
 FORCEINLINE void YieldProcessorNormalized()
 {
     YieldProcessorNormalized(YieldProcessorNormalizationInfo());
@@ -159,7 +150,7 @@ FORCEINLINE void YieldProcessorNormalized(const YieldProcessorNormalizationInfo 
     _ASSERTE(n != 0);
     do
     {
-        System_YieldProcessor();
+        minipal_yield_processor();
     } while (--n != 0);
 }
 
@@ -208,7 +199,7 @@ FORCEINLINE void YieldProcessorNormalizedForPreSkylakeCount(
     }
     do
     {
-        System_YieldProcessor();
+        minipal_yield_processor();
     } while (--n != 0);
 }
 
@@ -249,7 +240,7 @@ FORCEINLINE void YieldProcessorNormalizedForPreSkylakeCount(unsigned int preSkyl
     }
     do
     {
-        System_YieldProcessor();
+        minipal_yield_processor();
     } while (--n != 0);
 }
 
