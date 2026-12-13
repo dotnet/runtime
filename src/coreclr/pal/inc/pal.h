@@ -2423,13 +2423,6 @@ VOID
 PALAPI
 PAL_UnmaskActivationSignal(VOID);
 
-PALIMPORT
-BOOL
-PALAPI
-PAL_InjectActivation(
-    IN HANDLE hThread
-);
-
 typedef struct _SYSTEM_INFO {
     DWORD dwNumberOfProcessors;
     DWORD dwAllocationGranularity;

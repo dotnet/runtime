@@ -9,13 +9,12 @@ parameters:
   useHelixMonitor: false
   excludeLibTests: false
   excludeNonLibTests: false
-  debuggerTestsOnly: false
   runFullR2RLibraryTests: false
 
 jobs:
 
 # Manual library entry point; retain the existing full R2R suites.
-- ${{ if and(ne(parameters.isExtraPlatformsBuild, true), ne(parameters.excludeLibTests, true), ne(parameters.debuggerTestsOnly, true)) }}:
+- ${{ if and(ne(parameters.isExtraPlatformsBuild, true), ne(parameters.excludeLibTests, true)) }}:
   # Full trimmed CoreCLR ReadyToRun library tests, available through runtime-wasm-libtests.
   - ${{ if eq(parameters.runFullR2RLibraryTests, true) }}:
     - template: /eng/pipelines/common/templates/wasm-coreclr-library-tests.yml
@@ -45,7 +44,7 @@ jobs:
         alwaysRun: true
         useHelixMonitor: ${{ parameters.useHelixMonitor }}
 
-- ${{ if and(ne(parameters.isExtraPlatformsBuild, true), ne(parameters.excludeNonLibTests, true), ne(parameters.debuggerTestsOnly, true)) }}:
+- ${{ if and(ne(parameters.isExtraPlatformsBuild, true), ne(parameters.excludeNonLibTests, true)) }}:
   # CoreCLR runtime/crossgen2 packs, shared workload tooling, and the WBT archive.
   - template: /eng/pipelines/common/platform-matrix.yml
     parameters:

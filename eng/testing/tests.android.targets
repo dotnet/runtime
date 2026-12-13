@@ -8,8 +8,8 @@
     <UseNativeAOTRuntime Condition="'$(UseNativeAOTRuntime)' == ''">true</UseNativeAOTRuntime>
   </PropertyGroup>
 
-  <Import Project="$(MonoProjectRoot)\msbuild\android\build\AndroidBuild.props" />
-  <Import Project="$(MonoProjectRoot)\msbuild\android\build\AndroidBuild.InTree.targets" />
+  <Import Project="$(MSBuildThisFileDirectory)Android\AndroidBuild.props" />
+  <Import Project="$(MSBuildThisFileDirectory)Android\AndroidBuild.InTree.targets" />
 
   <PropertyGroup>
     <AndroidBuildDependsOn>PrepareForAndroidBuild;$(AndroidBuildDependsOn);_CopyTestArchive</AndroidBuildDependsOn>
