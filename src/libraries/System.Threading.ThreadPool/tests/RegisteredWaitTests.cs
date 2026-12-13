@@ -64,18 +64,35 @@ namespace System.Threading.ThreadPools.Tests
             }
         }
 
-        [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/138779", typeof(ThreadPoolTests), nameof(ThreadPoolTests.UsePortableThreadPool))]
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/138779", typeof(ThreadPoolTests), nameof(ThreadPoolTests.UseWindowsThreadPool))]
         [InlineData(false)]
         [InlineData(true)]
         public static void RegistrationOfMutexFails(bool named)
         {
-            using var mutex = new Mutex(false, named ? "RegisteredWaitTests_MutexFails" : null);
+            using var mutex = new Mutex(false, named ? $"RegisteredWaitTests_MutexFails-{Guid.NewGuid()}" : null);
             WaitOrTimerCallback callback = (_, _) => Assert.Fail("The callback must not run.");
             Assert.Throws<InvalidOperationException>(() =>
                 ThreadPool.RegisterWaitForSingleObject(mutex, callback, null, 0, true));
             Assert.Throws<InvalidOperationException>(() =>
                 ThreadPool.UnsafeRegisterWaitForSingleObject(mutex, callback, null, 0, true));
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static void ZeroTimeoutWait(bool initialState)
+        {
+            using var waitHandle = new AutoResetEvent(initialState);
+            using var callbackInvoked = new AutoResetEvent(false);
+            bool timedOut = false;
+            ThreadPool.RegisterWaitForSingleObject(waitHandle, (_, timedOut2) =>
+            {
+                timedOut = timedOut2;
+                callbackInvoked.Set();
+            }, null, 0, true);
+            callbackInvoked.CheckedWait();
+            Assert.Equal(!initialState, timedOut);
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]

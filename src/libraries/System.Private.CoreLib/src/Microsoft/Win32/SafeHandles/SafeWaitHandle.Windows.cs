@@ -4,6 +4,7 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Diagnostics.Tracing;
 using System.Threading;
 
 namespace Microsoft.Win32.SafeHandles
@@ -127,6 +128,10 @@ namespace Microsoft.Win32.SafeHandles
                     _timeout = (uint)registeredWaitHandle.TimeoutDurationMs;
                     _repeating = registeredWaitHandle.Repeating;
                     RestartWait(ref returnToHandle);
+                    if (NativeRuntimeEventSource.Log.IsEnabled())
+                    {
+                        NativeRuntimeEventSource.Log.ThreadPoolIOEnqueue(registeredWaitHandle);
+                    }
                 }
                 finally
                 {
@@ -278,9 +283,14 @@ namespace Microsoft.Win32.SafeHandles
                     }
                     else
                     {
-                        _canceled = true;
                         StopTimer();
                         returnToHandle = CancelCore();
+                        // If the wait callback is right around the corner, have that run instead.
+                        if (!returnToHandle)
+                        {
+                            return;
+                        }
+                        _canceled = true;
                     }
                     registeredWaitHandle.RequestCallback();
                     if (returnToHandle)
