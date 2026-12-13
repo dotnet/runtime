@@ -1320,12 +1320,22 @@ namespace System.Threading.Threads.Tests
 
             try
             {
-                // Pending interrupt before entering Join
+                // Pending interrupt before Start(), Join(0), and blocking Join
                 Thread pendingJoiner = ThreadTestHelpers.CreateGuardedThread(out Action waitForPendingJoiner, () =>
                 {
+                    using var started = new ManualResetEventSlim(false);
+                    var child = new Thread(() => started.Set())
+                    {
+                        IsBackground = true
+                    };
+
                     Thread.CurrentThread.Interrupt();
+                    child.Start();
+                    Assert.False(worker.Join(0));
                     Assert.Throws<ThreadInterruptedException>(() => worker.Join(UnexpectedTimeoutMilliseconds));
                     Assert.Equal(0, (int)(Thread.CurrentThread.ThreadState & ThreadState.WaitSleepJoin));
+                    Assert.True(started.Wait(UnexpectedTimeoutMilliseconds));
+                    Assert.True(child.Join(UnexpectedTimeoutMilliseconds));
                 });
                 pendingJoiner.IsBackground = true;
                 pendingJoiner.Start();
