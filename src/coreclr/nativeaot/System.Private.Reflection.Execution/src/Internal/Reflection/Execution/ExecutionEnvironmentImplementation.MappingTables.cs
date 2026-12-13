@@ -744,12 +744,10 @@ namespace Internal.Reflection.Execution
                                 staticsBase = fieldBase switch
                                 {
                                     FieldTableFlags.GCStatic => TypeLoaderEnvironment.Instance.TryGetGcStaticFieldData(declaringTypeHandle),
-                                    FieldTableFlags.NonGCStatic => TypeLoaderEnvironment.Instance.TryGetNonGcStaticFieldData(declaringTypeHandle),
 #if FEATURE_MULTITHREADING
-                                    _ => TypeLoaderEnvironment.Instance.TryGetThreadStaticFieldData(declaringTypeHandle),
-#else
-                                    _ => throw new System.Diagnostics.UnreachableException(),
+                                    FieldTableFlags.ThreadStatic => TypeLoaderEnvironment.Instance.TryGetThreadStaticFieldData(declaringTypeHandle),
 #endif
+                                    _ => TypeLoaderEnvironment.Instance.TryGetNonGcStaticFieldData(declaringTypeHandle),
                                 };
                             }
                         }

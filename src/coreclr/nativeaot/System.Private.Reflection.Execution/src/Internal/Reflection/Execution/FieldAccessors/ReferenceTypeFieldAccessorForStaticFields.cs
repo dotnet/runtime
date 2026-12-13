@@ -24,18 +24,16 @@ namespace Internal.Reflection.Execution.FieldAccessors
                 object gcStaticsRegion = RuntimeAugments.LoadReferenceTypeField(StaticsBase);
                 return RuntimeAugments.LoadReferenceTypeField(gcStaticsRegion, FieldOffset);
             }
-            else if (FieldBase == FieldTableFlags.NonGCStatic)
-            {
-                return RuntimeAugments.LoadReferenceTypeField(StaticsBase + FieldOffset);
-            }
-
-            Debug.Assert(FieldBase == FieldTableFlags.ThreadStatic);
 #if FEATURE_MULTITHREADING
-            object threadStaticRegion = RuntimeAugments.GetThreadStaticBase(StaticsBase);
-            return RuntimeAugments.LoadReferenceTypeField(threadStaticRegion, FieldOffset);
-#else
-            throw new System.Diagnostics.UnreachableException();
+            else if (FieldBase == FieldTableFlags.ThreadStatic)
+            {
+                object threadStaticRegion = RuntimeAugments.GetThreadStaticBase(StaticsBase);
+                return RuntimeAugments.LoadReferenceTypeField(threadStaticRegion, FieldOffset);
+            }
 #endif
+
+            Debug.Assert(FieldBase == FieldTableFlags.NonGCStatic);
+            return RuntimeAugments.LoadReferenceTypeField(StaticsBase + FieldOffset);
         }
 
         protected sealed override unsafe void UncheckedSetFieldBypassCctor(object value)
@@ -46,19 +44,17 @@ namespace Internal.Reflection.Execution.FieldAccessors
                 RuntimeAugments.StoreReferenceTypeField(gcStaticsRegion, FieldOffset, value);
                 return;
             }
-            else if (FieldBase == FieldTableFlags.NonGCStatic)
-            {
-                RuntimeAugments.StoreReferenceTypeField(StaticsBase + FieldOffset, value);
-            }
-            else
-            {
-                Debug.Assert(FieldBase == FieldTableFlags.ThreadStatic);
 #if FEATURE_MULTITHREADING
+            else if (FieldBase == FieldTableFlags.ThreadStatic)
+            {
                 object threadStaticsRegion = RuntimeAugments.GetThreadStaticBase(StaticsBase);
                 RuntimeAugments.StoreReferenceTypeField(threadStaticsRegion, FieldOffset, value);
-#else
-                throw new System.Diagnostics.UnreachableException();
+            }
 #endif
+            else
+            {
+                Debug.Assert(FieldBase == FieldTableFlags.NonGCStatic);
+                RuntimeAugments.StoreReferenceTypeField(StaticsBase + FieldOffset, value);
             }
         }
     }

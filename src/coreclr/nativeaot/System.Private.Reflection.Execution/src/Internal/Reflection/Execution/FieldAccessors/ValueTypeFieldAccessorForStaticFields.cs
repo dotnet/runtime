@@ -24,18 +24,16 @@ namespace Internal.Reflection.Execution.FieldAccessors
                 object gcStaticsRegion = RuntimeAugments.LoadReferenceTypeField(StaticsBase);
                 return RuntimeAugments.LoadValueTypeField(gcStaticsRegion, FieldOffset, FieldTypeHandle);
             }
-            else if (FieldBase == FieldTableFlags.NonGCStatic)
-            {
-                return RuntimeAugments.LoadValueTypeField(StaticsBase + FieldOffset, FieldTypeHandle);
-            }
-
-            Debug.Assert(FieldBase == FieldTableFlags.ThreadStatic);
 #if FEATURE_MULTITHREADING
-            object threadStaticRegion = RuntimeAugments.GetThreadStaticBase(StaticsBase);
-            return RuntimeAugments.LoadValueTypeField(threadStaticRegion, FieldOffset, FieldTypeHandle);
-#else
-            throw new System.Diagnostics.UnreachableException();
+            else if (FieldBase == FieldTableFlags.ThreadStatic)
+            {
+                object threadStaticRegion = RuntimeAugments.GetThreadStaticBase(StaticsBase);
+                return RuntimeAugments.LoadValueTypeField(threadStaticRegion, FieldOffset, FieldTypeHandle);
+            }
 #endif
+
+            Debug.Assert(FieldBase == FieldTableFlags.NonGCStatic);
+            return RuntimeAugments.LoadValueTypeField(StaticsBase + FieldOffset, FieldTypeHandle);
         }
 
         protected sealed override unsafe void UncheckedSetFieldBypassCctor(object value)
@@ -45,19 +43,17 @@ namespace Internal.Reflection.Execution.FieldAccessors
                 object gcStaticsRegion = RuntimeAugments.LoadReferenceTypeField(StaticsBase);
                 RuntimeAugments.StoreValueTypeField(gcStaticsRegion, FieldOffset, value, FieldTypeHandle);
             }
-            else if (FieldBase == FieldTableFlags.NonGCStatic)
-            {
-                RuntimeAugments.StoreValueTypeField(StaticsBase + FieldOffset, value, FieldTypeHandle);
-            }
-            else
-            {
-                Debug.Assert(FieldBase == FieldTableFlags.ThreadStatic);
 #if FEATURE_MULTITHREADING
+            else if (FieldBase == FieldTableFlags.ThreadStatic)
+            {
                 object threadStaticsRegion = RuntimeAugments.GetThreadStaticBase(StaticsBase);
                 RuntimeAugments.StoreValueTypeField(threadStaticsRegion, FieldOffset, value, FieldTypeHandle);
-#else
-                throw new System.Diagnostics.UnreachableException();
+            }
 #endif
+            else
+            {
+                Debug.Assert(FieldBase == FieldTableFlags.NonGCStatic);
+                RuntimeAugments.StoreValueTypeField(StaticsBase + FieldOffset, value, FieldTypeHandle);
             }
         }
     }
