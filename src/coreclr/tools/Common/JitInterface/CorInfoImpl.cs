@@ -5356,7 +5356,7 @@ namespace Internal.JitInterface
             Debug.Assert(field.IsStatic);
             Debug.Assert(field.HasRva);
 
-            if (!field.IsThreadStatic && field.IsInitOnly && field is EcmaField ecmaField)
+            if (field.IsInitOnly && field is EcmaField ecmaField)
             {
                 ReadOnlySpan<byte> rvaData = ecmaField.GetFieldRvaData();
                 if (rvaData.Length >= bufferSize && valueOffset <= rvaData.Length - bufferSize)
