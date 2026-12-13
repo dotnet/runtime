@@ -2442,6 +2442,8 @@ void Compiler::optPerformStaticOptimizations(FlowGraphNaturalLoop*     loop,
                     *link.result = effIdx;
                 }
 
+                context->mdArrayStmts.push_back(mdInfo->stmt);
+
                 // Cloning checked that the array is non-null, so element accesses based on it cannot fault.
                 // Keep them ordered after the cloning checks.
                 struct MarkNonFaultingVisitor : GenTreeVisitor<MarkNonFaultingVisitor>
@@ -4035,6 +4037,98 @@ bool Compiler::optCloningHeuristic(FlowGraphNaturalLoop* loop, LoopCloneContext*
 }
 
 //------------------------------------------------------------------------
+// optUnshareMdEffectiveIndices: Make MD array bounds checks that survived cloning
+//   hoistable.
+//
+// Arguments:
+//   context - loop cloning context
+//
+// Notes:
+//   MD accesses keep COMMA(STORE tmp = idx - lowerBound, COMMA(BOUNDS_CHECK(tmp, len), tmp))
+//   for dimensions whose check no loop could remove (e.g. ones indexed by an outer loop's IV
+//   that was not cloned). The in-loop store makes tmp, and so the check and address, look
+//   loop-variant. Use the value directly instead so the invariant parts can be hoisted.
+//
+//   This runs once all loops have been cloned: an outer loop is optimized before the loops it
+//   contains, and rewriting a COMMA here would detach the node that a nested loop's LcMdArray
+//   candidate refers to.
+//
+void Compiler::optUnshareMdEffectiveIndices(LoopCloneContext* context)
+{
+    struct UnshareMdEffIdxVisitor : GenTreeVisitor<UnshareMdEffIdxVisitor>
+    {
+        enum
+        {
+            DoPostOrder = true,
+        };
+
+        UnshareMdEffIdxVisitor(Compiler* comp)
+            : GenTreeVisitor(comp)
+        {
+        }
+
+        fgWalkResult PostOrderVisit(GenTree** use, GenTree* user)
+        {
+            GenTree* const node = *use;
+            if (!node->OperIs(GT_COMMA) || !node->gtGetOp1()->OperIs(GT_STORE_LCL_VAR) ||
+                !node->gtGetOp2()->OperIs(GT_COMMA))
+            {
+                return WALK_CONTINUE;
+            }
+
+            GenTreeLclVar* const store  = node->gtGetOp1()->AsLclVar();
+            GenTree* const       inner  = node->gtGetOp2();
+            GenTree* const       check  = inner->gtGetOp1();
+            GenTree* const       value  = inner->gtGetOp2();
+            const unsigned       tmpLcl = store->GetLclNum();
+            if (!check->OperIs(GT_BOUNDS_CHECK) || !value->OperIs(GT_LCL_VAR) ||
+                (value->AsLclVar()->GetLclNum() != tmpLcl))
+            {
+                return WALK_CONTINUE;
+            }
+
+            GenTree* const checkIndex = check->AsBoundsChk()->GetIndex();
+            if (!checkIndex->OperIs(GT_LCL_VAR) || (checkIndex->AsLclVar()->GetLclNum() != tmpLcl))
+            {
+                return WALK_CONTINUE;
+            }
+
+            // Only `idx - MDARR_LOWER_BOUND` with a simple idx: evaluating it twice is cheap and
+            // nothing between the two evaluations can change idx.
+            GenTree* const data = store->Data();
+            if (!data->OperIs(GT_SUB) || !data->gtGetOp2()->OperIs(GT_MDARR_LOWER_BOUND))
+            {
+                return WALK_CONTINUE;
+            }
+
+            GenTree* const idx = data->gtGetOp1();
+            if (!idx->IsCnsIntOrI() && (!idx->OperIs(GT_LCL_VAR) || (idx->AsLclVar()->GetLclNum() == tmpLcl) ||
+                                        m_compiler->lvaGetDesc(idx->AsLclVar())->IsAddressExposed()))
+            {
+                return WALK_CONTINUE;
+            }
+
+            GenTree* const dataCopy = m_compiler->gtCloneExpr(data);
+            if (dataCopy == nullptr)
+            {
+                return WALK_CONTINUE;
+            }
+
+            check->AsBoundsChk()->gtOp1 = data;
+            inner->AsOp()->gtOp2        = dataCopy;
+            *use                        = inner;
+            return WALK_CONTINUE;
+        }
+    };
+
+    for (Statement* const stmt : context->mdArrayStmts)
+    {
+        UnshareMdEffIdxVisitor visitor(this);
+        visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
+        gtUpdateStmtSideEffects(stmt);
+    }
+}
+//------------------------------------------------------------------------
 // optCloneLoops: Implements loop cloning optimization.
 //
 // Identify loop cloning opportunities, derive loop cloning conditions,
@@ -4140,6 +4234,11 @@ PhaseStatus Compiler::optCloneLoops()
             context.OptimizeBlockConditions(loop->GetIndex() DEBUGARG(verbose));
             optCloneLoop(loop, &context);
         }
+    }
+
+    if (!context.mdArrayStmts.empty())
+    {
+        optUnshareMdEffectiveIndices(&context);
     }
 
     if (Metrics.LoopsCloned > 0)

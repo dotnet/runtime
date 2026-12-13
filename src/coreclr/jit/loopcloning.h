@@ -1031,6 +1031,10 @@ struct LoopCloneContext
 
     jitstd::vector<NaturalLoopIterInfo*> iterInfo;
 
+    // Statements with MD-array accesses whose checks were removed in some loop. Once all loops
+    // are done, optUnshareMdEffectiveIndices revisits them.
+    jitstd::vector<Statement*> mdArrayStmts;
+
     LoopCloneContext(unsigned loopCount, CompAllocator alloc)
         : alloc(alloc)
         , optInfo(alloc)
@@ -1039,6 +1043,7 @@ struct LoopCloneContext
         , objDerefs(alloc)
         , blockConditions(alloc)
         , iterInfo(alloc)
+        , mdArrayStmts(alloc)
     {
         optInfo.resize(loopCount, nullptr);
         conditions.resize(loopCount, nullptr);

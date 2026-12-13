@@ -9631,6 +9631,7 @@ public:
     void optDebugLogLoopCloning(BasicBlock* block, Statement* insertBefore);
 #endif
     void optPerformStaticOptimizations(FlowGraphNaturalLoop* loop, LoopCloneContext* context DEBUGARG(bool fastPath));
+    void optUnshareMdEffectiveIndices(LoopCloneContext* context);
     bool optComputeDerefConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     bool optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCloneContext* context);
     BasicBlock* optInsertLoopChoiceConditions(LoopCloneContext*     context,
