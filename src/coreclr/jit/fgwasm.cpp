@@ -2661,6 +2661,12 @@ PhaseStatus Compiler::fgWasmSpillRefs()
 
                         // A read of a single-def local can instead give the local itself an up-to-date
                         // pinned shadow-stack home (write-thru), which costs one store at its def.
+                        //
+                        // m_wasmGCRefCandidates holds the GC locals that may live only in Wasm locals,
+                        // where the GC cannot see them. The register allocator makes every other
+                        // enregistered GC local write-thru (see lvWasmGCWriteThru), so removing this
+                        // local from the set is what gives it a stack home the GC can see, and no
+                        // spill is needed here.
                         if (def->OperIs(GT_LCL_VAR))
                         {
                             LclVarDsc* const dsc = lvaGetDesc(def->AsLclVar());
