@@ -171,28 +171,21 @@ public class AssetsComputingHelper
         return candidateIsValid;
     }
 
-    internal static ITaskItem[] GetPrelinkedNativeAssets(
-        IEnumerable<ITaskItem> candidates, string runtimePackDirectory, string nativeFlavor, bool emitSymbolMap)
+    internal static ITaskItem GetPrelinkedNativeAsset(
+        string name, ITaskItem original, string runtimePackDirectory, string nativeFlavor)
     {
-        string nativeDirectory = Path.Combine(runtimePackDirectory, "runtimes", "browser-wasm", "native");
-        string diagnosticsDirectory = Path.Combine(runtimePackDirectory, "data", "native-flavors", "diagnostics");
-        string[] names = emitSymbolMap
-            ? ["dotnet.native.wasm", "dotnet.native.js", "dotnet.native.js.symbols"]
-            : ["dotnet.native.wasm", "dotnet.native.js"];
+        if (name is not ("dotnet.native.wasm" or "dotnet.native.js" or "dotnet.native.js.symbols"))
+            return null;
 
-        return names.Select(name =>
-        {
-            // Production Wasm and JS may already have been materialized from gzip-only pack entries.
-            ITaskItem original = candidates.FirstOrDefault(c => Path.GetFileName(c.ItemSpec) == name);
-            string path = nativeFlavor == "diagnostics" ? Path.Combine(diagnosticsDirectory, name)
-                : original?.ItemSpec ?? Path.Combine(nativeDirectory, name);
-            if (!File.Exists(path))
-                throw new FileNotFoundException($"The CoreCLR browser native flavor is missing '{path}'. Install wasm-tools and set WasmBuildNative=true, or use a runtime pack that contains this flavor.", path);
+        // Production Wasm and JS may already have been materialized from gzip-only pack entries.
+        string path = nativeFlavor == "diagnostics" ? Path.Combine(runtimePackDirectory, "data", "native-flavors", "diagnostics", name)
+            : original?.ItemSpec ?? Path.Combine(runtimePackDirectory, "runtimes", "browser-wasm", "native", name);
+        if (!File.Exists(path))
+            throw new FileNotFoundException($"The CoreCLR browser native flavor is missing '{path}'. Install wasm-tools and set WasmBuildNative=true, or use a runtime pack that contains this flavor.", path);
 
-            var asset = nativeFlavor == "diagnostics" || original is null ? new TaskItem(path) : new TaskItem(original);
-            asset.SetMetadata("AssetType", "native");
-            asset.SetMetadata("OriginalItemSpec", path);
-            return (ITaskItem)asset;
-        }).ToArray();
+        var asset = nativeFlavor == "diagnostics" || original is null ? new TaskItem(path) : new TaskItem(original);
+        asset.SetMetadata("AssetType", "native");
+        asset.SetMetadata("OriginalItemSpec", path);
+        return asset;
     }
 }

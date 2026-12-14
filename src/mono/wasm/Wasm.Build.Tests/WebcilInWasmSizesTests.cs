@@ -963,6 +963,39 @@ public class WebcilInWasmSizesTests
         Assert.Empty(publish.FileWrites);
     }
 
+    [Theory]
+    [InlineData("dotnet.js", "dotnet.fingerprint.js")]
+    [InlineData("dotnet.runtime.js", "dotnet.runtime.fingerprint.js")]
+    [InlineData("dotnet.native.js", "dotnet.native.fingerprint.js")]
+    [InlineData("dotnet.native.worker.mjs", "dotnet.native.worker.fingerprint.mjs")]
+    [InlineData("dotnet.native.wasm", "dotnet.native.fingerprint.wasm")]
+    [InlineData("dotnet.wasm", "dotnet.wasm")]
+    public void NativePublishAssets_ResolveOriginalBuildAssetNames(string name, string buildName)
+    {
+        using var pack = new PrecompressedTestPack(precompress: false);
+        var replacement = new TaskItem(Path.Combine(pack.Directory, name));
+        replacement.SetMetadata("AssetType", "native");
+        var existing = new TaskItem(Path.Combine(pack.Directory, buildName));
+        existing.SetMetadata("OriginalItemSpec", replacement.ItemSpec);
+        existing.SetMetadata("RelativePath", "_framework/" + buildName);
+        existing.SetMetadata("AssetTraitName", "WasmResource");
+        existing.SetMetadata("AssetTraitValue", "native");
+        var publish = new ComputeWasmPublishAssets
+        {
+            BuildEngine = new TestBuildEngine(),
+            ResolvedFilesToPublish = [replacement],
+            WasmAotAssets = [replacement],
+            ExistingAssets = [existing],
+            PublishPath = Path.Combine(pack.Directory, "publish"),
+            EnableThreads = true,
+            FingerprintAssets = true
+        };
+        Assert.True(publish.Execute());
+        Assert.Equal(replacement.ItemSpec, Assert.Single(publish.NewCandidates).ItemSpec);
+        Assert.Contains(replacement, publish.FilesToRemove);
+        Assert.Empty(publish.PromotedAssets);
+    }
+
     private static void AssertStagedReadyToRun(PrecompressedTestPack pack, bool expected)
     {
         string path = Path.Combine(pack.Directory, "staged-webcil", "System.Console.wasm");

@@ -94,29 +94,24 @@ public class ComputeWasmBuildAssets : Task
                 Log.LogMessage(MessageImportance.Low, "Custom icu asset was passed as empty.");
             }
 
-            var prelinkedAssets = new Dictionary<string, ITaskItem>(StringComparer.Ordinal);
-            if (!string.IsNullOrEmpty(NativeFlavor) && !Candidates.Any(c =>
-                Path.GetFileName(c.ItemSpec) == "dotnet.native.wasm" && c.GetMetadata("WasmNativeBuildOutput") == "true"))
-            {
-                foreach (ITaskItem asset in AssetsComputingHelper.GetPrelinkedNativeAssets(Candidates, RuntimePackDirectory, NativeFlavor, EmitSymbolMap))
-                {
-                    prelinkedAssets.Add(Path.GetFileName(asset.ItemSpec), asset);
-                }
-            }
+            bool usePrelinked = !string.IsNullOrEmpty(NativeFlavor) && !Candidates.Any(c =>
+                Path.GetFileName(c.ItemSpec) == "dotnet.native.wasm" && c.GetMetadata("WasmNativeBuildOutput") == "true");
 
             for (int i = 0; i < Candidates.Length; i++)
             {
                 var candidate = Candidates[i];
-                if (prelinkedAssets.TryGetValue(Path.GetFileName(candidate.ItemSpec), out ITaskItem prelinked))
-                {
-                    filesToRemove.Add(candidate);
-                    candidate = prelinked;
-                }
                 if (AssetsComputingHelper.ShouldFilterCandidate(candidate, TimeZoneSupport, InvariantGlobalization, LoadFullICUData, CopySymbols, customIcuCandidateFilename, EnableThreads, EnableDiagnostics, EmitSourceMap, EmitSymbolMap, out var reason))
                 {
                     Log.LogMessage(MessageImportance.Low, "Skipping asset '{0}' because '{1}'", candidate.ItemSpec, reason);
                     filesToRemove.Add(candidate);
                     continue;
+                }
+
+                if (usePrelinked && AssetsComputingHelper.GetPrelinkedNativeAsset(
+                    Path.GetFileName(candidate.ItemSpec), candidate, RuntimePackDirectory, NativeFlavor) is ITaskItem prelinked)
+                {
+                    filesToRemove.Add(candidate);
+                    candidate = prelinked;
                 }
 
                 var satelliteAssembly = SatelliteAssemblies.FirstOrDefault(s => s.ItemSpec == candidate.ItemSpec);

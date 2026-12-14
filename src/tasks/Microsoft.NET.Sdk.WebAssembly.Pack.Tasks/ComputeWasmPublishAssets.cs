@@ -97,23 +97,6 @@ public class ComputeWasmPublishAssets : Task
 
         try
         {
-            if (!string.IsNullOrEmpty(NativeFlavor) &&
-                !WasmAotAssets.Any(a => Path.GetFileName(a.ItemSpec) == "dotnet.native.wasm"))
-            {
-                ITaskItem[] prelinkedAssets = AssetsComputingHelper.GetPrelinkedNativeAssets(
-                    ResolvedFilesToPublish, RuntimePackDirectory, NativeFlavor, EmitSymbolMap);
-                string destination = Path.GetFullPath(Path.Combine(IntermediateOutputPath, "wasm", "prelinked", NativeFlavor));
-                Directory.CreateDirectory(destination);
-                foreach (ITaskItem asset in prelinkedAssets)
-                {
-                    string path = Path.Combine(destination, Path.GetFileName(asset.ItemSpec));
-                    Utils.CopyIfDifferent(asset.ItemSpec, path, useHash: false);
-                    asset.ItemSpec = path;
-                }
-                WasmAotAssets = prelinkedAssets;
-                FileWrites = prelinkedAssets;
-            }
-
             // We'll do a first pass over the resolved files to publish to figure out what files need to be removed
             // as well as categorize resolved files into different groups.
             var resolvedFilesToPublishToRemove = new Dictionary<string, ITaskItem>(StringComparer.Ordinal);
@@ -202,6 +185,10 @@ public class ComputeWasmPublishAssets : Task
         List<ITaskItem> promotedAssets,
         List<ITaskItem> publishOnlyNativeAssets)
     {
+        bool usePrelinked = !string.IsNullOrEmpty(NativeFlavor) &&
+            !WasmAotAssets.Any(a => Path.GetFileName(a.ItemSpec) == "dotnet.native.wasm");
+        var prelinkedAssets = new List<ITaskItem>();
+
         // Keep track of the updated assets to determine what compressed assets we can reuse
         var updateMap = new Dictionary<string, ITaskItem>();
         var excludedAssets = new Dictionary<string, ITaskItem>();
@@ -257,42 +244,16 @@ public class ComputeWasmPublishAssets : Task
                 continue;
             }
 
-            if (isDotNetJs)
-            {
-                var extension = ".js";
-                var baseName = Path.GetFileNameWithoutExtension(key);
-                if (baseName.StartsWith("dotnet.native.worker")) {
-                    baseName = "dotnet.native.worker";
-                    extension = ".mjs";
-                } else if (baseName.StartsWith("dotnet.native"))
-                    baseName = "dotnet.native";
-                else if (baseName.StartsWith("dotnet.runtime"))
-                    baseName = "dotnet.runtime";
-                else if (baseName.StartsWith("dotnet"))
-                    baseName = "dotnet";
+            string publishName = isDotNetWasm ? "dotnet.native.wasm" : fileName;
+            PublishNativeAsset(asset, FindNativeReplacement(publishName, isDotNetWasm ? "dotnet.wasm" : null), mayReuseCompressedOnPromotion: true);
 
-                var publishName = baseName + extension;
-                PublishNativeAsset(asset, FindNativeReplacement(publishName), mayReuseCompressedOnPromotion: true);
-                if (resolvedNativeAssetToPublish.TryGetValue(publishName, out var resolved))
-                {
-                    filesToRemove.Add(resolved);
-                }
-                continue;
+            if (resolvedNativeAssetToPublish.TryGetValue(publishName, out var resolvedNative))
+            {
+                filesToRemove.Add(resolvedNative);
             }
-
-            if (isDotNetWasm)
+            else if (isDotNetWasm && resolvedNativeAssetToPublish.TryGetValue("dotnet.wasm", out var resolvedWasm))
             {
-                PublishNativeAsset(asset, FindNativeReplacement("dotnet.native.wasm", "dotnet.wasm"), mayReuseCompressedOnPromotion: true);
-
-                if (resolvedNativeAssetToPublish.TryGetValue("dotnet.native.wasm", out var resolved))
-                {
-                    filesToRemove.Add(resolved);
-                }
-                else if (resolvedNativeAssetToPublish.TryGetValue("dotnet.wasm", out var resolved2))
-                {
-                    filesToRemove.Add(resolved2);
-                }
-                continue;
+                filesToRemove.Add(resolvedWasm);
             }
         }
 
@@ -330,15 +291,32 @@ public class ComputeWasmPublishAssets : Task
 
             promotedAssets.Add(compressed);
         }
+        FileWrites = prelinkedAssets.ToArray();
 
         bool ShouldPublishOptionalNativeAsset(string name) => name == "dotnet.native.js.symbols" ? EmitSymbolMap : EnableDiagnostics;
 
         ITaskItem FindNativeReplacement(string name, string alternateName = null)
-            => WasmAotAssets.SingleOrDefault(a =>
-            {
-                var candidateName = a.GetMetadata("Filename") + a.GetMetadata("Extension");
-                return candidateName == name || candidateName == alternateName;
-            });
+        {
+            if (!usePrelinked)
+                return WasmAotAssets.SingleOrDefault(a =>
+                {
+                    var candidateName = a.GetMetadata("Filename") + a.GetMetadata("Extension");
+                    return candidateName == name || candidateName == alternateName;
+                });
+
+            ITaskItem original = ResolvedFilesToPublish.FirstOrDefault(a => Path.GetFileName(a.ItemSpec) == name);
+            ITaskItem prelinked = AssetsComputingHelper.GetPrelinkedNativeAsset(name, original, RuntimePackDirectory, NativeFlavor);
+            if (prelinked is null)
+                return null;
+
+            string directory = Path.GetFullPath(Path.Combine(IntermediateOutputPath, "wasm", "prelinked", NativeFlavor));
+            Directory.CreateDirectory(directory);
+            string path = Path.Combine(directory, name);
+            Utils.CopyIfDifferent(prelinked.ItemSpec, path, useHash: false);
+            prelinked.ItemSpec = path;
+            prelinkedAssets.Add(prelinked);
+            return prelinked;
+        }
 
         void PublishNativeAsset(ITaskItem asset, ITaskItem replacement, bool mayReuseCompressedOnPromotion = false)
         {
