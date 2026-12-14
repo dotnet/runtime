@@ -212,7 +212,7 @@ XHARNESS_COMMAND=test-browser ./build.sh libs.tests -test -os browser -c Release
 As with other mode switches, clean the project-specific `bin` and `obj` outputs when
 switching between composite and per-assembly images.
 
-CoreCLR browser applications publish composite ReadyToRun by default.
+CoreCLR browser applications targeting .NET 12 or later publish composite ReadyToRun by default.
 Set `PublishReadyToRun=false` for IL-only output or `PublishReadyToRunComposite=false`
 for per-assembly ReadyToRun. Normal builds do not run per-app crossgen2;
 Debug builds still stage prebuilt framework R2R from the runtime pack.
