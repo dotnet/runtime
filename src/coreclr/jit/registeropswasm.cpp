@@ -193,13 +193,18 @@ bool genIsRelativeReg(regNumber reg)
     return (regValue & WASM_REG_REL_MASK) != 0;
 }
 
+bool genIsRelativeIndex(unsigned index)
+{
+    return (index & WASM_REG_REL_MASK) != 0;
+}
+
 regNumber ResolveRegOffset(regNumber reg, unsigned offset)
 {
     assert(genIsRelativeReg(reg));
     WasmValueType type;
     unsigned      index = UnpackWasmReg(reg, &type);
     index += offset;
-    return MakeWasmReg(index, type, false);
+    return MakeWasmReg(index & ~WASM_REG_REL_MASK, type, false);
 }
 
 //------------------------------------------------------------------------
@@ -217,6 +222,12 @@ unsigned WasmRegToIndex(regNumber reg)
     unsigned      index = UnpackWasmReg(reg, &wasmType);
     assert((WasmValueType::Invalid < wasmType) && (wasmType < WasmValueType::Count));
     return index;
+}
+
+unsigned WasmRegToRelativeIndex(regNumber reg)
+{
+    unsigned index = WasmRegToIndex(reg);
+    return index & ~WASM_REG_REL_MASK;
 }
 
 //------------------------------------------------------------------------

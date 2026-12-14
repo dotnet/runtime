@@ -115,6 +115,49 @@ public:
     }
 };
 
+struct ReservedRegs
+{
+    ReservedRegs(BitVecTraits* regTraits)
+        : m_regTraits(regTraits)
+    {
+        m_reservedMap = BitVecOps::MakeEmpty(m_regTraits);
+    }
+
+    bool IsReserved(unsigned regIndex) const
+    {
+        return BitVecOps::IsMember(m_regTraits, m_reservedMap, regIndex);
+    }
+
+    bool IsReserved(regNumber reg) const
+    {
+        return IsReserved(WasmRegToIndex(reg));
+    }
+
+    void Reserve(unsigned regIndex)
+    {
+        BitVecOps::AddElemD(m_regTraits, m_reservedMap, regIndex);
+    }
+
+    void Reserve(regNumber reg)
+    {
+        Reserve(WasmRegToIndex(reg));
+    }
+
+    BitVecTraits* Traits() const
+    {
+        return m_regTraits;
+    }
+
+    BitVec& Regs()
+    {
+        return m_reservedMap;
+    }
+
+private:
+    BitVec        m_reservedMap;
+    BitVecTraits* m_regTraits;
+};
+
 class WasmRegAlloc : public RegAllocInterface
 {
     Compiler*         m_compiler;
@@ -123,6 +166,93 @@ class WasmRegAlloc : public RegAllocInterface
     unsigned          m_currentFunclet;
     VirtualRegStack   m_virtualRegs[static_cast<int>(WasmValueType::Count)];
     TemporaryRegStack m_temporaryRegs[static_cast<int>(WasmValueType::Count)];
+
+    enum ABIRegKind
+    {
+        ParamUsed,
+        NewLocal
+    };
+
+    enum class Color : unsigned
+    {
+        Invalid = static_cast<unsigned>(-1),
+    };
+
+    struct ColorBank
+    {
+        unsigned Index         = 0;
+        unsigned ABISegmentEnd = 0;
+
+        Color NextColor()
+        {
+            Color color = static_cast<Color>(Index);
+            Index++;
+            return color;
+        }
+
+        void SetABISegmentEnd(Color end)
+        {
+            ABISegmentEnd = max(ABISegmentEnd, static_cast<unsigned>(end) + 1);
+        }
+    };
+
+    struct ColorState
+    {
+        ColorState(Compiler* comp, unsigned indexBase, unsigned n)
+        {
+            m_colorAssignments = new (comp->getAllocator(CMK_LSRA_Interval)) Color[comp->lvaTrackedCount];
+            memset(m_colorAssignments, static_cast<unsigned>(Color::Invalid), sizeof(unsigned) * comp->lvaTrackedCount);
+            m_typeAssignments = new (comp->getAllocator(CMK_LSRA_Interval)) WasmValueType[comp->lvaTrackedCount];
+            memset(m_typeAssignments, static_cast<uint8_t>(WasmValueType::Invalid),
+                   sizeof(WasmValueType) * comp->lvaTrackedCount);
+
+            for (WasmValueType type = WasmValueType::First; type < WasmValueType::Count; ++type)
+            {
+                m_colorToParamIdxMapping[static_cast<size_t>(type)] =
+                    new (comp->getAllocator(CMK_LSRA_Interval)) unsigned[indexBase];
+            }
+        }
+
+        bool HasColor(unsigned trackedI) const
+        {
+            return m_colorAssignments[trackedI] != Color::Invalid;
+        }
+
+        void SetColor(unsigned trackedI, Color color)
+        {
+            m_colorAssignments[trackedI] = color;
+        }
+
+        void SetColorParamIdx(WasmValueType type, Color color, unsigned trackedI)
+        {
+            m_colorToParamIdxMapping[static_cast<size_t>(type)][static_cast<unsigned>(color)] = trackedI;
+        }
+
+        unsigned GetColorParamIdx(WasmValueType type, Color color) const
+        {
+            return m_colorToParamIdxMapping[static_cast<size_t>(type)][static_cast<unsigned>(color)];
+        }
+
+        ColorBank& Bank(WasmValueType type)
+        {
+            return m_colors[static_cast<size_t>(type)];
+        }
+
+        void ColorParam(WasmValueType type, unsigned trackedI)
+        {
+            ColorBank& colorBank  = m_colors[static_cast<size_t>(type)];
+            Color      colorIndex = colorBank.NextColor();
+            colorBank.SetABISegmentEnd(colorIndex);
+            SetColor(trackedI, colorIndex);
+            SetColorParamIdx(type, colorIndex, trackedI);
+        }
+
+        Color*         m_colorAssignments;
+        WasmValueType* m_typeAssignments;
+        unsigned*      m_colorToParamIdxMapping[static_cast<size_t>(WasmValueType::Count)];
+        ColorBank      m_colors[static_cast<size_t>(WasmValueType::Count)]{};
+        unsigned       m_colorToParamMappingSize;
+    };
 
     // We allocate per funclet. This struct holds the per-funclet state.
     // (we treat the main function body as a funclet).
@@ -137,6 +267,8 @@ class WasmRegAlloc : public RegAllocInterface
             , m_physicalRegAssignments(comp->lvaTrackedCount, REG_STK, comp->getAllocator(CMK_LSRA))
             , m_needingReg(VarSetOps::MakeEmpty(comp))
             , m_willEnregister(willEnregister)
+            , m_reservedRegs(nullptr)
+            , indexBase(0)
         {
             if (willEnregister)
             {
@@ -167,6 +299,8 @@ class WasmRegAlloc : public RegAllocInterface
         InterferenceGraph* m_interferenceGraph;
         VARSET_TP          m_needingReg;
         bool               m_willEnregister;
+        ReservedRegs*      m_reservedRegs;
+        unsigned           indexBase;
     };
 
     jitstd::vector<PerFuncletData*> m_perFuncletData;
@@ -183,7 +317,7 @@ public:
 #endif // TRACK_LSRA_STATS
 
     bool isRegCandidate(LclVarDsc* varDsc);
-    bool isReuseCandidate(LclVarDsc* varDsc, PerFuncletData* funcletData);
+    bool isReuseCandidate(LclVarDsc* varDsc);
     bool isContainableMemoryOp(GenTree* node);
     void checkForDNER(unsigned lclNum, LclVarDsc* varDsc);
 
@@ -251,13 +385,24 @@ private:
     VARSET_TP    GetCandidateSet(Compiler* comp, PerFuncletData* funcletData);
     void         BuildInterference();
     void         BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* funcletData);
+    void         BuildParamInterference(FuncInfoDsc* funcInfo, PerFuncletData* funcletData);
 #ifdef DEBUG
     void DumpInterferenceGraph();
 #endif // DEBUG
     void DumpIntervals();
 
     void ResolveReferences();
-    void AssignRegisters(PhysicalRegBank* regBankByType, PerFuncletData* perFuncletData);
+    void AssignRegisters(PhysicalRegBank* regBankByType, PerFuncletData* perFuncletData, ColorState& colorState);
+    void MapColorsToLocals(PhysicalRegBank*          regBankByType,
+                           PerFuncletData*           perFuncletData,
+                           ColorState&               colorState,
+                           jitstd::vector<unsigned>& candidates);
+    void AssignABIRegisters(PhysicalRegBank* regBankByType,
+                            FuncInfoDsc*     funcInfo,
+                            PerFuncletData*  perFuncletData,
+                            regNumber        spVirtReg,
+                            regNumber        fpVirtReg,
+                            ColorState&      colorState);
 
     void PublishAllocationResults();
 };

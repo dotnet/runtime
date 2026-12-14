@@ -1085,17 +1085,9 @@ void WasmRegAlloc::DumpInterferenceGraph()
 }
 #endif // DEBUG
 
-bool WasmRegAlloc::isReuseCandidate(LclVarDsc* varDsc, PerFuncletData* funcletData)
+bool WasmRegAlloc::isReuseCandidate(LclVarDsc* varDsc)
 {
-    if (varDsc->lvIsRegCandidate())
-    {
-        // Don't permit params or SP/FP locals to be tracked interval candidates;
-        regNumber reg = varDsc->GetRegNum();
-        assert(genIsValidReg(reg));
-        return !varDsc->lvIsParam && !varDsc->lvIsParamRegTarget && reg != funcletData->m_fpReg &&
-               reg != funcletData->m_spReg;
-    }
-    return false;
+    return varDsc->lvIsRegCandidate() && m_compiler->lvaGetLclNum(varDsc) != m_compiler->lvaWasmSpArg;
 }
 
 VARSET_TP WasmRegAlloc::GetCandidateSet(Compiler* comp, PerFuncletData* funcletData)
@@ -1104,7 +1096,7 @@ VARSET_TP WasmRegAlloc::GetCandidateSet(Compiler* comp, PerFuncletData* funcletD
     for (unsigned i = 0; i < comp->lvaTrackedCount; i++)
     {
         LclVarDsc* varDsc = comp->lvaGetDescByTrackedIndex(i);
-        if (isReuseCandidate(varDsc, funcletData))
+        if (isReuseCandidate(varDsc))
         {
             VarSetOps::AddElemD(comp, candidateSet, i);
         }
@@ -1132,6 +1124,58 @@ void dumpEdges(Compiler* comp, LclVarDsc* fromDsc, VARSET_TP curLive)
     }
 }
 
+// ----------------------------------------------------------------------------------------------------------
+// BuildParamInterference: Update the per-funclet interference graph with parameter interference information.
+//
+// The basic rule for param interference is that param locals P need to interfere with non-param locals live on entry (L
+// = bb0->bbLiveIn \diff P). So, all of P x L should be marked as interfering in the graph. The reason for this is that
+// we rely on Wasm's zero-init semantics, where new in-body local declarations are automatically zero-initialized.
+// Non-param locals which are live into the first basic block could have a zero value which is observable, so they need
+// fresh locals to be safe. They can't share a physical home with a parameter local which could hold the initial value
+// passed in that local's ABI slot.
+void WasmRegAlloc::BuildParamInterference(FuncInfoDsc* funcInfo, PerFuncletData* funcletData)
+{
+    // Non-root Funclets do not have their own param locals.
+    // They do have physical register params (sp, fp, ?exnobj) which shouldn't be clobbered,
+    // but these cases are handled separately.
+    if (funcInfo->funKind != FuncKind::FUNC_ROOT)
+    {
+        return;
+    }
+
+    VARSET_TP          paramLocals       = VarSetOps::MakeEmpty(m_compiler);
+    InterferenceGraph* interferenceGraph = funcletData->m_interferenceGraph;
+
+    for (unsigned lclNum = 0; lclNum < m_compiler->lvaTrackedCount; lclNum++)
+    {
+        LclVarDsc* varDsc = m_compiler->lvaGetDescByTrackedIndex(lclNum);
+
+        if (varDsc->lvIsRegCandidate() && (varDsc->lvIsParam || varDsc->lvIsParamRegTarget))
+        {
+            VarSetOps::AddElemD(m_compiler, paramLocals, lclNum);
+        }
+    }
+
+    VARSET_TP nonParamliveOnEntry =
+        VarSetOps::Diff(m_compiler, funcInfo->GetStartBlock(m_compiler)->bbLiveIn, paramLocals);
+
+    // Non param locals live on entry need to interfere with all param locals, and vice versa.
+    VarSetOps::VisitBits(m_compiler, nonParamliveOnEntry, [&](unsigned lclNum) {
+        JITDUMP("Non-param live on entry V%04u and interferes with params\n", lclNum);
+        VARSET_TP& row = interferenceGraph->Row(lclNum);
+        VarSetOps::UnionD(m_compiler, row, paramLocals);
+
+        return true;
+    });
+
+    VarSetOps::VisitBits(m_compiler, paramLocals, [&](unsigned lclNum) {
+        VARSET_TP& row = interferenceGraph->Row(lclNum);
+        VarSetOps::UnionD(m_compiler, row, nonParamliveOnEntry);
+
+        return true;
+    });
+}
+
 void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* funcletData)
 {
 #define DUMPUPDATE(comp, pos, node, tag, varnum, curLive)                                                              \
@@ -1139,6 +1183,9 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
     JITDUMP("%s %s V%04u", GenTree::OpName((node)->gtOper), tag, varnum);                                              \
     JITDUMP(" live=");                                                                                                 \
     JITDUMPEXEC(dumpConvertedVarSet((comp), (curLive)));
+
+    // First, build parameter interference.
+    BuildParamInterference(funcInfo, funcletData);
 
     auto visitOperandAndContainedNodes = [](GenTree* operand, auto&& visitOperandAndContainedNodes,
                                             auto&& visit) -> void {
@@ -1180,7 +1227,7 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
             {
                 GenTreeLclVarCommon* lcl = tree->AsLclVarCommon();
                 LclVarDsc*           dsc = m_compiler->lvaGetDesc(lcl->GetLclNum());
-                if (isReuseCandidate(dsc, funcletData))
+                if (isReuseCandidate(dsc))
                 {
                     assert(tree->OperIs(GT_LCL_VAR, GT_STORE_LCL_VAR));
                     if (tree->OperIs(GT_LCL_VAR))
@@ -1227,7 +1274,7 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
                             GenTreeLclVarCommon* lcl = operand->AsLclVarCommon();
                             LclVarDsc*           dsc = m_compiler->lvaGetDesc(lcl->GetLclNum());
 
-                            if (isReuseCandidate(dsc, funcletData))
+                            if (isReuseCandidate(dsc))
                             {
                                 // Mark that this local needs a register
                                 VarSetOps::AddElemD(m_compiler, funcletData->m_needingReg, dsc->lvVarIndex);
@@ -1306,22 +1353,189 @@ unsigned int WasmRegAlloc::ComputeIndexBase(FuncInfoDsc* funcInfo, regNumber spV
     return indexBase;
 }
 
-void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* perFuncletData)
+// TODO: Ensure we aren't coloring SP or anything else we shouldn't be.
+void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
+                                      FuncInfoDsc*     funcInfo,
+                                      PerFuncletData*  perFuncletData,
+                                      regNumber        spVirtReg,
+                                      regNumber        fpVirtReg,
+                                      ColorState&      colorState)
 {
-    // Mapping from WasmValueType to the set of locals which have assigned "colors" or registers
-    // for the given WasmValueType.
-    VARSET_TP assignedRegMap[(size_t)WasmValueType::Count];
-    for (size_t i = 0; i < (size_t)WasmValueType::Count; ++i)
+    // We may need to reserve up to (indexBase + 3) registers. The indexBase should count all wasm args, and
+    // The + 3 accounts for SP, FP, and potentially the exception object in funclets.
+    BitVecTraits* traits = new (m_compiler->getAllocator()) BitVecTraits(perFuncletData->indexBase + 3, m_compiler);
+    perFuncletData->m_reservedRegs = new (m_compiler->getAllocator()) ReservedRegs(traits);
+
+    const bool inFunclet = funcInfo->funKind != FuncKind::FUNC_ROOT;
+
+    auto canReuseAbiReg = [](regNumber virtReg, regNumber abiReg) {
+        return genIsValidReg(virtReg) && (WasmRegToType(virtReg) == WasmRegToType(abiReg));
+    };
+
+    auto isABIReg = [&](regNumber virtReg, LclVarDsc* varDsc) {
+        if (virtReg == spVirtReg || virtReg == fpVirtReg)
+        {
+            return true;
+        }
+        if ((varDsc != nullptr) && varDsc->lvIsRegArg && !varDsc->lvIsStructField)
+        {
+            return true;
+        }
+        if ((varDsc != nullptr) && varDsc->lvIsParamRegTarget)
+        {
+            return true;
+        }
+        return false;
+    };
+
+    auto allocABIReg = [&](regNumber virtReg, LclVarDsc* varDsc) {
+        assert(isABIReg(virtReg, varDsc));
+
+        regNumber physReg = REG_NA;
+        if (!inFunclet)
+        {
+            // ABI registers in the main method
+            //
+            if ((varDsc != nullptr) && varDsc->lvIsRegArg && !varDsc->lvIsStructField)
+            {
+                unsigned                     lclNum  = m_compiler->lvaGetLclNum(varDsc);
+                const ABIPassingInformation& abiInfo = m_compiler->lvaGetParameterABIInfo(lclNum);
+                assert(abiInfo.HasExactlyOneRegisterSegment());
+                regNumber abiReg = abiInfo.Segment(0).GetRegister();
+                if (canReuseAbiReg(virtReg, abiReg))
+                {
+                    physReg = abiReg;
+                    if (varDsc->lvIsRegCandidate())
+                    {
+                        colorState.ColorParam(WasmRegToType(virtReg), varDsc->lvVarIndex);
+                    }
+                }
+                else
+                {
+                    // Reserve the original ABI reg if we can't reuse it.
+                    // This prevents us from mistakenly attempting to reuse an ABI reg
+                    // as a newly declared local when it may have invalid data in it.
+                    perFuncletData->m_reservedRegs->Reserve(abiReg);
+                }
+            }
+            else if ((varDsc != nullptr) && varDsc->lvIsParamRegTarget)
+            {
+                unsigned                             lclNum = m_compiler->lvaGetLclNum(varDsc);
+                const ParameterRegisterLocalMapping* mapping =
+                    m_compiler->FindParameterRegisterLocalMappingByLocal(lclNum, 0);
+                assert(mapping != nullptr);
+                regNumber abiReg = mapping->RegisterSegment->GetRegister();
+                if (canReuseAbiReg(virtReg, abiReg))
+                {
+                    physReg = abiReg;
+                    if (varDsc->lvIsRegCandidate())
+                    {
+                        colorState.ColorParam(WasmRegToType(virtReg), varDsc->lvVarIndex);
+                    }
+                }
+                else
+                {
+                    perFuncletData->m_reservedRegs->Reserve(abiReg);
+                }
+            }
+        }
+        else
+        {
+            // ABI registers in the funclets
+            if (virtReg == spVirtReg)
+            {
+                physReg = MakeWasmReg(0, TypeToWasmValueType(TYP_I_IMPL), /*relative=*/false);
+            }
+            else if (virtReg == fpVirtReg)
+            {
+                physReg = MakeWasmReg(1, TypeToWasmValueType(TYP_I_IMPL), /*relative=*/false);
+            }
+        }
+
+        // If we couldn't reuse the ABI parameter register, allocate
+        // a new phys reg now.
+        if (physReg == REG_NA)
+        {
+            physReg = physRegMap[static_cast<unsigned>(WasmRegToType(virtReg))].AllocPhysReg(virtReg,
+                                                                                             /*relative=*/true);
+        }
+
+        // Reserve the physical register for SP and FP virtual registers to prevent them from being reused,
+        // in all cases.
+        if (virtReg == spVirtReg || virtReg == fpVirtReg)
+        {
+            perFuncletData->m_reservedRegs->Reserve(physReg);
+        }
+
+        assert(genIsValidReg(physReg));
+        if ((varDsc != nullptr) && varDsc->lvIsRegCandidate())
+        {
+            JITDUMP("Assigning ABI V%02u to register %s\n", m_compiler->lvaTrackedIndexToLclNum(varDsc->lvVarIndex),
+                    getRegName(physReg));
+            perFuncletData->m_physicalRegAssignments[varDsc->lvVarIndex] = physReg;
+        }
+        return physReg;
+    };
+
+    // Map SP and FP to physical registers.
+    //
+    if (spVirtReg != REG_NA)
     {
-        assignedRegMap[i] = VarSetOps::MakeEmpty(m_compiler);
+        perFuncletData->m_spReg = allocABIReg(spVirtReg, m_compiler->lvaGetDesc(m_compiler->lvaWasmSpArg));
     }
 
-    // Pre-record the index base for each WasmValueType based on the initial register bank mapping.
-    // This accounts for ABI reserved registers for each type (if any)
-    unsigned indexBases[(unsigned)WasmValueType::Count] = {};
-    for (size_t i = 0; i < (size_t)WasmValueType::Count; ++i)
+    if (fpVirtReg != REG_NA)
     {
-        indexBases[i] = regBankMap[i].Index;
+        perFuncletData->m_fpReg = (spVirtReg == fpVirtReg) ? perFuncletData->m_spReg : allocABIReg(fpVirtReg, nullptr);
+    }
+
+    if (inFunclet && perFuncletData->indexBase == 3)
+    {
+        // Handle special case for funclets with 3 parameters,
+        // meaning they take an exception object.
+        regNumber exnObjReg = MakeWasmReg(2, TypeToWasmValueType(TYP_I_IMPL), /*relative=*/false);
+        perFuncletData->m_reservedRegs->Reserve(exnObjReg);
+    }
+
+    // Allocate non-FP/SP param registers
+    // TODO: iterate over only parameters
+    for (unsigned lclNum = 0; lclNum < m_compiler->lvaCount; lclNum++)
+    {
+        LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNum);
+        if (varDsc->lvIsRegCandidate())
+        {
+            regNumber virtReg = varDsc->GetRegNum();
+            assert(genIsValidReg(virtReg));
+            if (virtReg == spVirtReg || virtReg == fpVirtReg)
+            {
+                continue;
+            }
+
+            if (isABIReg(virtReg, varDsc))
+            {
+                regNumber reg = allocABIReg(virtReg, varDsc);
+                assert(genIsValidReg(reg));
+            }
+        }
+    }
+}
+
+void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* perFuncletData, ColorState& colorState)
+{
+    // Mapping from WasmValueType to the set of locals which have assigned colors
+    // for the given WasmValueType.
+    VARSET_TP assignedColorMap[(size_t)WasmValueType::Count];
+    for (WasmValueType type = WasmValueType::First; type < WasmValueType::Count; ++type)
+    {
+        assignedColorMap[static_cast<size_t>(type)] = VarSetOps::MakeEmpty(m_compiler);
+
+        // Ensure already assigned colors for ABI locals are marked in the assignedColorMap
+        for (unsigned color = 0; color < colorState.Bank(type).ABISegmentEnd; ++color)
+        {
+            unsigned trackedParamIdx = colorState.GetColorParamIdx(type, static_cast<Color>(color));
+            VarSetOps::AddElemD(m_compiler, assignedColorMap[static_cast<size_t>(type)], trackedParamIdx);
+            colorState.m_typeAssignments[trackedParamIdx] = type;
+        }
     }
 
     unsigned candidateCountByType[static_cast<size_t>(WasmValueType::Count)] = {};
@@ -1329,6 +1543,13 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
     // Determine candidates for register assignment
     jitstd::vector<unsigned> candidateOrder(m_compiler->getAllocator(CMK_LSRA));
     VarSetOps::VisitBits(m_compiler, perFuncletData->m_needingReg, [&](unsigned i) {
+        // Skip candidates which already have a color or register assigned.
+        // We check if the candidate already has a physical register as well,
+        // since ABI registers can be pre-assigned register but not marked as coloring targets.
+        if (colorState.HasColor(i) || perFuncletData->m_physicalRegAssignments[i] != REG_STK)
+        {
+            return true;
+        }
         LclVarDsc* dsc = m_compiler->lvaGetDescByTrackedIndex(i);
         JITDUMP("Adding Candidate V%02u to list\n", m_compiler->lvaTrackedIndexToLclNum(i));
         candidateOrder.push_back(i);
@@ -1344,12 +1565,10 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
         return (lclARefCnt != lclBRefCnt) ? lclARefCnt > lclBRefCnt : a > b;
     });
 
-    // Calculate conservative max sized forbidden register assignment scratch buffer for the current candidates;
-    // It needs to be large enough to fit the max possible per-type local index we could have
     unsigned maxCapacity = 0;
-    for (size_t i = 0; i < (size_t)WasmValueType::Count; ++i)
+    for (WasmValueType type = WasmValueType::First; type < WasmValueType::Count; ++type)
     {
-        maxCapacity = max(maxCapacity, candidateCountByType[i] + indexBases[i]);
+        maxCapacity = max(maxCapacity, candidateCountByType[static_cast<size_t>(type)] + colorState.Bank(type).Index);
     }
     jitstd::vector<unsigned> forbidden(m_compiler->getAllocator(CMK_LSRA));
     forbidden.resize(maxCapacity, 0);
@@ -1359,59 +1578,127 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
     for (unsigned i = 0; i < candidateOrder.size(); ++i)
     {
         JITDUMP("Processing candidate V%02u\n", m_compiler->lvaTrackedIndexToLclNum(candidateOrder[i]));
+        assert(perFuncletData->m_physicalRegAssignments[candidateOrder[i]] == REG_STK &&
+               !colorState.HasColor(candidateOrder[i]));
+
         unsigned      candidateIndex = candidateOrder[i];
         LclVarDsc*    varDsc         = m_compiler->lvaGetDescByTrackedIndex(candidateIndex);
         WasmValueType type           = WasmRegToType(varDsc->GetRegNum());
 
-        VarSetOps::Assign(m_compiler, neighbors, assignedRegMap[static_cast<size_t>(type)]);
+        VarSetOps::Assign(m_compiler, neighbors, assignedColorMap[static_cast<size_t>(type)]);
         VarSetOps::IntersectionD(m_compiler, neighbors, perFuncletData->m_interferenceGraph->Row(candidateIndex));
 
         // Forbid registers that are already assigned to interfering neighbors of the same value type
         VarSetOps::VisitBits(m_compiler, neighbors, [&](unsigned neighbor) {
             JITDUMP("VISITING: V%02u\n", m_compiler->lvaTrackedIndexToLclNum(neighbor));
-            regNumber reg = perFuncletData->m_physicalRegAssignments[neighbor];
-            if (reg != REG_STK)
+            Color         color        = colorState.m_colorAssignments[neighbor];
+            WasmValueType neighborType = colorState.m_typeAssignments[neighbor];
+            if (color != Color::Invalid && neighborType == type)
             {
-                JITDUMP("Forbidding register %u:%s for candidate V%02u due to neighbor V%02u\n", WasmRegToIndex(reg),
-                        WasmValueTypeName(WasmRegToType(reg)), m_compiler->lvaTrackedIndexToLclNum(candidateIndex),
+                JITDUMP("Forbidding color %u:%s for candidate V%02u due to neighbor V%02u\n", color,
+                        WasmValueTypeName(neighborType), m_compiler->lvaTrackedIndexToLclNum(candidateIndex),
                         m_compiler->lvaTrackedIndexToLclNum(neighbor));
-                assert(WasmRegToIndex(reg) < forbidden.size());
-                forbidden[WasmRegToIndex(reg)] = currentStamp;
+                forbidden[static_cast<unsigned>(color)] = currentStamp;
             }
 
             return true;
         });
 
-        regNumber        chosenReg = REG_NA;
-        PhysicalRegBank& bank      = regBankMap[static_cast<unsigned>(type)];
+        Color      chosenColor = Color::Invalid;
+        ColorBank& colorBank   = colorState.Bank(type);
 
-        for (unsigned reg = indexBases[static_cast<unsigned>(type)]; reg < bank.Index; ++reg)
+        for (unsigned color = 0; color < colorBank.Index; ++color)
         {
-            JITDUMP("Checking register %u for candidate V%02u\n", reg,
-                    m_compiler->lvaTrackedIndexToLclNum(candidateIndex));
-            if (forbidden[reg] != currentStamp)
+            assert(color < forbidden.size());
+            if (forbidden[color] != currentStamp)
             {
-                chosenReg = MakeWasmReg(reg, type, /*relative*/ true);
+                chosenColor = static_cast<Color>(color);
                 break;
             }
         }
 
-        if (chosenReg == REG_NA)
+        if (chosenColor == Color::Invalid)
         {
-            chosenReg = bank.AllocPhysRegByType(type, /*relative*/ true);
+            chosenColor = colorBank.NextColor();
         }
 
-        JITDUMP("Assigning register candidate V%02u = %u:%s\n", m_compiler->lvaTrackedIndexToLclNum(candidateIndex),
-                WasmRegToIndex(chosenReg), WasmValueTypeName(WasmRegToType(chosenReg)));
-        perFuncletData->m_physicalRegAssignments[candidateIndex] = chosenReg;
+        JITDUMP("Assigning color %u:%s -> V%02u\n", chosenColor, WasmValueTypeName(type),
+                m_compiler->lvaTrackedIndexToLclNum(candidateIndex));
+        colorState.m_colorAssignments[candidateIndex] = chosenColor;
+        colorState.m_typeAssignments[candidateIndex]  = type;
 
-        // Mark the current candidate as being assigned a physical register, so we know to
+        // Mark the current candidate as being assigned a color, so we know to
         // check any of its interfering neighbors against its assignment
-        VarSetOps::AddElemD(m_compiler, assignedRegMap[static_cast<size_t>(type)], candidateIndex);
+        VarSetOps::AddElemD(m_compiler, assignedColorMap[static_cast<size_t>(type)], candidateIndex);
 
         currentStamp++;
     }
+
+    MapColorsToLocals(regBankMap, perFuncletData, colorState, candidateOrder);
     JITDUMP("Finished assigning registers for all candidates\n");
+}
+
+void WasmRegAlloc::MapColorsToLocals(PhysicalRegBank*          regBankByType,
+                                     PerFuncletData*           perFuncletData,
+                                     ColorState&               colorState,
+                                     jitstd::vector<unsigned>& candidates)
+{
+    jitstd::vector<regNumber>* colorToPhysRegMap[static_cast<unsigned>(WasmValueType::Count)];
+    for (WasmValueType type = WasmValueType::First; type < WasmValueType::Count; ++type)
+    {
+        colorToPhysRegMap[static_cast<size_t>(type)] = new (m_compiler->getAllocator(CMK_LSRA_Interval))
+            jitstd::vector<regNumber>(m_compiler->getAllocator(CMK_LSRA_Interval));
+        colorToPhysRegMap[static_cast<size_t>(type)]->resize(colorState.Bank(type).Index, REG_NA);
+    }
+
+    for (WasmValueType type = WasmValueType::First; type < WasmValueType::Count; ++type)
+    {
+        PhysicalRegBank&           physRegBank    = regBankByType[static_cast<size_t>(type)];
+        ColorBank&                 colorBank      = colorState.Bank(type);
+        jitstd::vector<regNumber>& colorToPhysReg = *colorToPhysRegMap[static_cast<size_t>(type)];
+
+        for (unsigned color = 0; color < colorBank.ABISegmentEnd; ++color)
+        {
+            unsigned trackedParamIdx = colorState.GetColorParamIdx(type, static_cast<Color>(color));
+            assert(trackedParamIdx < perFuncletData->m_physicalRegAssignments.size());
+
+            assert(perFuncletData->m_physicalRegAssignments[trackedParamIdx] != REG_STK);
+            JITDUMP("Mapping color %u for tracked param index %u (reg = %s)\n", color, trackedParamIdx,
+                    getRegName(perFuncletData->m_physicalRegAssignments[trackedParamIdx]));
+
+            regNumber reg         = perFuncletData->m_physicalRegAssignments[trackedParamIdx];
+            colorToPhysReg[color] = reg;
+        }
+
+        for (unsigned color = colorBank.ABISegmentEnd; color < colorBank.Index; ++color)
+        {
+            regNumber newReg      = physRegBank.AllocPhysRegByType(type, /*relative*/ true);
+            colorToPhysReg[color] = newReg;
+            JITDUMP("Mapping color %u -> physical register %s:%s (relative)\n", color, getRegName(newReg),
+                    WasmValueTypeName(type));
+        }
+    }
+
+    for (unsigned i = 0; i < candidates.size(); ++i)
+    {
+        unsigned   candidateIndex = candidates[i];
+        LclVarDsc* dsc            = m_compiler->lvaGetDescByTrackedIndex(candidateIndex);
+        if (dsc->lvIsRegCandidate() && perFuncletData->m_physicalRegAssignments[candidateIndex] == REG_STK)
+        {
+            Color regColor = colorState.m_colorAssignments[candidateIndex];
+            assert(regColor != Color::Invalid);
+
+            regNumber virtReg = dsc->GetRegNum();
+            assert(genIsValidReg(virtReg));
+
+            jitstd::vector<regNumber>& colorToPhysReg = *colorToPhysRegMap[static_cast<size_t>(WasmRegToType(virtReg))];
+            assert(static_cast<unsigned>(regColor) < colorToPhysReg.size());
+
+            regNumber physReg = colorToPhysReg[static_cast<unsigned>(regColor)];
+            assert(WasmRegToType(physReg) == WasmRegToType(virtReg));
+            perFuncletData->m_physicalRegAssignments[candidateIndex] = physReg;
+        }
+    }
 }
 
 //------------------------------------------------------------------------
@@ -1447,10 +1734,6 @@ void WasmRegAlloc::ResolveReferences()
         }
     }
 
-    auto canReuseAbiReg = [](regNumber virtReg, regNumber abiReg) {
-        return genIsValidReg(virtReg) && (WasmRegToType(virtReg) == WasmRegToType(abiReg));
-    };
-
     auto mergeAssignments = [&](int destIdx, int srcIdx) {
         PerFuncletData* srcData  = m_perFuncletData[srcIdx];
         PerFuncletData* destData = m_perFuncletData[destIdx];
@@ -1476,121 +1759,29 @@ void WasmRegAlloc::ResolveReferences()
 
         PhysicalRegBank physRegMap[static_cast<unsigned>(WasmValueType::Count)]{};
 
-        const bool            inFunclet = funcInfo->funKind != FuncKind::FUNC_ROOT;
         PerFuncletData* const data      = m_perFuncletData[m_currentFunclet];
         regNumber const       spVirtReg = data->m_spReg;
         regNumber const       fpVirtReg = data->m_fpReg;
         unsigned              indexBase = ComputeIndexBase(funcInfo, spVirtReg, fpVirtReg);
+        data->indexBase                 = indexBase;
 
-        auto isABIReg = [&](regNumber virtReg, LclVarDsc* varDsc) {
-            if (virtReg == spVirtReg || virtReg == fpVirtReg)
-            {
-                return true;
-            }
-            if ((varDsc != nullptr) && varDsc->lvIsRegArg && !varDsc->lvIsStructField)
-            {
-                return true;
-            }
-            if ((varDsc != nullptr) && varDsc->lvIsParamRegTarget)
-            {
-                return true;
-            }
-            return false;
-        };
+        ColorState colorState(m_compiler, m_compiler->lvaTrackedCount, indexBase);
 
-        auto allocABIReg = [&](regNumber virtReg, LclVarDsc* varDsc) {
-            assert(isABIReg(virtReg, varDsc));
+        AssignABIRegisters(physRegMap, funcInfo, data, spVirtReg, fpVirtReg, colorState);
 
-            regNumber physReg = REG_NA;
-            if (!inFunclet)
-            {
-                // ABI registers in the main method
-                //
-                if ((varDsc != nullptr) && varDsc->lvIsRegArg && !varDsc->lvIsStructField)
-                {
-                    unsigned                     lclNum  = m_compiler->lvaGetLclNum(varDsc);
-                    const ABIPassingInformation& abiInfo = m_compiler->lvaGetParameterABIInfo(lclNum);
-                    assert(abiInfo.HasExactlyOneRegisterSegment());
-                    regNumber abiReg = abiInfo.Segment(0).GetRegister();
-                    if (canReuseAbiReg(virtReg, abiReg))
-                    {
-                        physReg = abiReg;
-                    }
-                }
-                else if ((varDsc != nullptr) && varDsc->lvIsParamRegTarget)
-                {
-                    unsigned                             lclNum = m_compiler->lvaGetLclNum(varDsc);
-                    const ParameterRegisterLocalMapping* mapping =
-                        m_compiler->FindParameterRegisterLocalMappingByLocal(lclNum, 0);
-                    assert(mapping != nullptr);
-                    regNumber abiReg = mapping->RegisterSegment->GetRegister();
-                    if (canReuseAbiReg(virtReg, abiReg))
-                    {
-                        physReg = abiReg;
-                    }
-                }
-            }
-            else
-            {
-                // ABI registers in the funclets
-                if (virtReg == spVirtReg)
-                {
-                    physReg = MakeWasmReg(0, TypeToWasmValueType(TYP_I_IMPL), /*relative=*/false);
-                }
-                else if (virtReg == fpVirtReg)
-                {
-                    physReg = MakeWasmReg(1, TypeToWasmValueType(TYP_I_IMPL), /*relative=*/false);
-                }
-            }
-
-            // If we couldn't reuse a the ABI parameter register, allocate
-            // a new phys reg now
-            if (physReg == REG_NA)
-            {
-                physReg = physRegMap[static_cast<unsigned>(WasmRegToType(virtReg))].AllocPhysReg(virtReg,
-                                                                                                 /*relative=*/true);
-            }
-
-            assert(genIsValidReg(physReg));
-            if ((varDsc != nullptr) && varDsc->lvIsRegCandidate())
-            {
-                data->m_physicalRegAssignments[varDsc->lvVarIndex] = physReg;
-            }
-            return physReg;
-        };
-
-        // Map SP and FP to physical registers.
-        //
+#if DEBUG
+        regNumber spReg = data->m_spReg;
         if (spVirtReg != REG_NA)
         {
-            data->m_spReg = allocABIReg(spVirtReg, m_compiler->lvaGetDesc(m_compiler->lvaWasmSpArg));
+            assert(genIsValidReg(spReg) && data->m_reservedRegs->IsReserved(spReg));
         }
 
+        regNumber fpReg = data->m_fpReg;
         if (fpVirtReg != REG_NA)
         {
-            data->m_fpReg = (spVirtReg == fpVirtReg) ? data->m_spReg : allocABIReg(fpVirtReg, nullptr);
+            assert(genIsValidReg(fpReg) && data->m_reservedRegs->IsReserved(fpReg));
         }
-
-        // Allocate non-FP/SP param registers
-        for (unsigned lclNum = 0; lclNum < m_compiler->lvaCount; lclNum++)
-        {
-            LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNum);
-            if (varDsc->lvIsRegCandidate())
-            {
-                regNumber virtReg = varDsc->GetRegNum();
-                assert(genIsValidReg(virtReg));
-                if (virtReg == spVirtReg || virtReg == fpVirtReg)
-                {
-                    continue;
-                }
-
-                if (isABIReg(virtReg, varDsc))
-                {
-                    regNumber reg = allocABIReg(virtReg, varDsc);
-                    assert(genIsValidReg(reg));
-                }
-            }
-        }
+#endif
 
         // At this point, physRegMap should reflect the declaration count necessary for any extra locals needed
         // for ABI parameters. Each local index remains relative to the final IndexBase, which is unset at this point.
@@ -1603,7 +1794,7 @@ void WasmRegAlloc::ResolveReferences()
         // using the per-funclet mappings kept in the per-funclet m_physicalRegAssignments.
         //
 
-        AssignRegisters(physRegMap, data);
+        AssignRegisters(physRegMap, data, colorState);
 
         // Allocate temporary regs to physical regs for each wasm value type
         for (WasmValueType type = WasmValueType::First; type < WasmValueType::Count; ++type)
@@ -1763,6 +1954,9 @@ void WasmRegAlloc::ResolveReferences()
     {
         LclVarDsc* const varDsc      = m_compiler->lvaGetDescByTrackedIndex(varIndex);
         regNumber const  assignedReg = mainFuncAssignment[varIndex];
+
+        JITDUMP("Assigning V%02u to register %s\n", m_compiler->lvaTrackedIndexToLclNum(varIndex),
+                getRegName(assignedReg));
 
         if (genIsValidReg(assignedReg))
         {
