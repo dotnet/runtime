@@ -13,7 +13,6 @@
 #include <string.h>
 #include <sys/stat.h>
 
-static char s_applicationGroupIdBuffer[MINIPAL_MAX_APPLICATION_GROUP_ID_LENGTH + 1];
 static const char *s_applicationGroupId;
 #endif // __APPLE__
 
@@ -23,8 +22,7 @@ DWORD ProcessDescriptor::InitializeApplicationGroupId()
     const char *applicationGroupId = getenv("DOTNET_SANDBOX_APPLICATION_GROUP_ID");
     if (applicationGroupId != nullptr)
     {
-        size_t length = strlen(applicationGroupId);
-        if (length > MINIPAL_MAX_APPLICATION_GROUP_ID_LENGTH)
+        if (strlen(applicationGroupId) > MINIPAL_MAX_APPLICATION_GROUP_ID_LENGTH)
         {
             return ERROR_BAD_LENGTH;
         }
@@ -47,9 +45,8 @@ DWORD ProcessDescriptor::InitializeApplicationGroupId()
             return ERROR_PATH_NOT_FOUND;
         }
 
-        // The transport can reconnect after managed code has changed the environment.
-        memcpy(s_applicationGroupIdBuffer, applicationGroupId, length + 1);
-        s_applicationGroupId = s_applicationGroupIdBuffer;
+        // The string stays valid because the runtime doesn't modify the process environment.
+        s_applicationGroupId = applicationGroupId;
     }
 #endif // __APPLE__
     return ERROR_SUCCESS;

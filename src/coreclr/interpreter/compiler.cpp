@@ -5016,6 +5016,10 @@ void InterpCompiler::EmitLdftn(CORINFO_RESOLVED_TOKEN* pResolvedToken, bool isVi
             EmitPushLdvirtftn(thisVar, pResolvedToken, &callInfo);
             return;
         }
+
+        // A direct lookup still needs ldvirtftn's null check on the receiver.
+        AddIns(INTOP_NULLCHECK);
+        m_pLastNewIns->SetSVar(thisVar);
     }
 
     // Fall through to non-virtual case
