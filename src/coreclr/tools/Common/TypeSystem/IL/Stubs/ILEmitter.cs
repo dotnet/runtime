@@ -471,6 +471,7 @@ namespace Internal.IL.Stubs
         }
 
         // Replaces a "leave" whose operand starts at operandOffset and that targets targetOffset with nops.
+        // The leave's label hasn't been patched yet, so its pending patch entry is dropped as well.
         internal bool TryNopOutLeave(int operandOffset, int targetOffset)
         {
             if (operandOffset < 1 || operandOffset + sizeof(int) > _length || _instructions[operandOffset - 1] != (byte)ILOpcode.leave)
@@ -786,6 +787,7 @@ namespace Internal.IL.Stubs
         }
 
         // Returns true if another region nested in the try of "region" covers the given offset.
+        // E.g. a "leave" at the end of the try may belong to a nested catch handler rather than the try itself.
         private bool HasNestedRegionAt(ILExceptionRegionBuilder region, int offset)
         {
             int tryEnd = region.TryOffset + region.TryLength;
@@ -814,14 +816,17 @@ namespace Internal.IL.Stubs
                 numSequencePoints += ilCodeStream._sequencePoints.Count;
             }
 
-            // Remove finally regions with an empty handler (just "endfinally") so the JIT can inline the method.
-            // The leave out of the try and the endfinally become nops, so no unreachable code is left behind.
+            // Remove finally regions with an empty handler (just "endfinally") so the JIT can inline the method
+            // (e.g. P/Invoke stubs that need no cleanup). The trailing "leave" of the try and the "endfinally" become
+            // nops rather than being left as dead code: unreachable IL makes SubstitutedILProvider rewrite the method.
             bool[] removedRegions = null;
             for (int i = 0; i < _exceptionRegions.Count; i++)
             {
                 ILExceptionRegionBuilder region = _exceptionRegions[i];
                 Debug.Assert(region.IsDefined);
 
+                // Only handle "try { ...; leave L } finally { endfinally } L:" where the handler directly follows the try
+                // and the final leave (5 bytes before the handler) isn't part of a nested region.
                 if (region._exceptionRegionKind != ILExceptionRegionKind.Finally || region.HandlerLength != 1 ||
                     region.TryOffset + region.TryLength != region.HandlerOffset ||
                     region._beginHandlerOffset >= region._beginHandlerStream._length ||
@@ -831,6 +836,7 @@ namespace Internal.IL.Stubs
                     continue;
                 }
 
+                // Other leaves out of the try (if any) stay; a leave outside of a protected region acts as a plain branch.
                 if (region._endTryStream.TryNopOutLeave(region._endTryOffset - sizeof(int), region.HandlerOffset + region.HandlerLength))
                 {
                     region._beginHandlerStream._instructions[region._beginHandlerOffset] = (byte)ILOpcode.nop;

@@ -1274,6 +1274,7 @@ namespace Internal.JitInterface
                 result |= CorInfoFlag.CORINFO_FLG_FORCEINLINE;
             }
 #if !READYTORUN
+            // NativeAOT compiles P/Invoke stubs as IL, so they can be inlined into callers like regular methods.
             else if (method.IsPInvoke && IsForceInlineablePInvokeStub(method))
             {
                 result |= CorInfoFlag.CORINFO_FLG_FORCEINLINE;
