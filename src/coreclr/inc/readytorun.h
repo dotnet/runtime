@@ -91,8 +91,8 @@
 //                funclets that it calls
 // R2R Version 34.1 adds AuxiliaryModuleMetadata sections
 // R2R Version 34.2 adds READYTORUN_HELPER_InterfaceDispatch. Images compiled with cached interface dispatch support
-//                  call it with the dispatch cell instead of calling through the cell, and lay out their dispatch
-//                  cells as { MethodTable, Code, Token }.
+//                  call it with the dispatch cell instead of calling through the cell, lay out their dispatch
+//                  cells as { MethodTable, Code, Token }, and set READYTORUN_FLAG_INTERFACE_DISPATCH_HELPER.
 
 struct READYTORUN_CORE_HEADER
 {
@@ -135,6 +135,7 @@ enum ReadyToRunFlag
     READYTORUN_FLAG_STRIPPED_DEBUG_INFO         = 0x00000800,   // Debug info has been stripped from the image
     READYTORUN_FLAG_VERIFY_GC_MODE_TRANSITIONS  = 0x00001000,   // Code in this image verifies that GC mode transitions are legal. WebAssembly only; its catch resumption points call READYTORUN_HELPER_ResumeAfterCatch.
     READYTORUN_FLAG_SINGLE_THREADED             = 0x00002000,   // The image targets a single-threaded runtime (no FEATURE_MULTITHREADING) and lays out [ThreadStatic] fields as regular statics.
+    READYTORUN_FLAG_INTERFACE_DISPATCH_HELPER   = 0x00004000,   // Interface calls in this image pass the dispatch cell to READYTORUN_HELPER_InterfaceDispatch instead of calling through it.
 };
 
 enum class ReadyToRunSectionType : uint32_t

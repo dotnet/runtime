@@ -16,8 +16,10 @@ extern "C" void RhpInterfaceDispatch();
 // the matching m_pCode. All other (cell, MethodTable) pairs are cached in a global hashtable.
 //
 // m_token holds the interface contract (the interface type and slot being called), encoded with
-// DispatchToken::ToCachedInterfaceDispatchToken so that it is never zero. Cells in ReadyToRun images
+// DispatchToken::ToCachedInterfaceDispatchToken so that its low bit is set. Cells in ReadyToRun images
 // start out with m_token == 0, the token is decoded from the import signature on the first call.
+// Dictionary cells for methods that are no longer virtual in the version of the code we are running
+// against hold the target code address in m_token instead.
 struct InterfaceDispatchCell
 {
     Volatile<TADDR>  m_pMethodTable;
@@ -32,10 +34,32 @@ struct InterfaceDispatchCell
         m_token = DispatchToken::ToCachedInterfaceDispatchToken(token);
     }
 
+    void InitializeForDirectTarget(PCODE target)
+    {
+        LIMITED_METHOD_CONTRACT;
+        _ASSERTE((target & 1) == 0);
+        m_pMethodTable = 0;
+        m_pCode = 0;
+        m_token = (TADDR)target;
+    }
+
+    bool HasDirectTarget() const
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_token != 0 && (m_token & 1) == 0;
+    }
+
+    PCODE GetDirectTarget() const
+    {
+        LIMITED_METHOD_CONTRACT;
+        _ASSERTE(HasDirectTarget());
+        return (PCODE)m_token;
+    }
+
     bool HasToken() const
     {
         LIMITED_METHOD_CONTRACT;
-        return m_token != 0;
+        return (m_token & 1) != 0;
     }
 
     DispatchToken GetToken() const

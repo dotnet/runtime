@@ -28,6 +28,7 @@
 #include "field.h"
 #include "typectxt.h"
 #include "virtualcallstub.h"
+#include "CachedInterfaceDispatchPal.h"
 #include "sigbuilder.h"
 #include "dllimport.h"
 
@@ -1230,9 +1231,21 @@ Dictionary::PopulateEntry(
                 if (isReadyToRunModule)
                     pMethod->PrepareForUseAsACallTargetOfANativeImage();
 
-                PCODE *ppCode = (PCODE*)(void*)pMethod->GetLoaderAllocator()->GetHighFrequencyHeap()->AllocMem(S_SIZE_T(sizeof(PCODE)));
-                *ppCode = pMethod->GetMultiCallableAddrOfCode();
-                result = (CORINFO_GENERIC_HANDLE)ppCode;
+#if defined(FEATURE_CACHED_INTERFACE_DISPATCH) && !defined(TARGET_WASM)
+                if (UseCachedInterfaceDispatch())
+                {
+                    // The call site passes the cell to RhpInterfaceDispatch.
+                    InterfaceDispatchCell *pCell = (InterfaceDispatchCell*)(void*)pMethod->GetLoaderAllocator()->GetHighFrequencyHeap()->AllocMem(S_SIZE_T(sizeof(InterfaceDispatchCell)));
+                    pCell->InitializeForDirectTarget(pMethod->GetMultiCallableAddrOfCode());
+                    result = (CORINFO_GENERIC_HANDLE)pCell;
+                }
+                else
+#endif // FEATURE_CACHED_INTERFACE_DISPATCH && !TARGET_WASM
+                {
+                    PCODE *ppCode = (PCODE*)(void*)pMethod->GetLoaderAllocator()->GetHighFrequencyHeap()->AllocMem(S_SIZE_T(sizeof(PCODE)));
+                    *ppCode = pMethod->GetMultiCallableAddrOfCode();
+                    result = (CORINFO_GENERIC_HANDLE)ppCode;
+                }
             }
             else
             {

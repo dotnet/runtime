@@ -25,6 +25,7 @@ namespace Internal.ReadyToRunConstants
         READYTORUN_FLAG_StrippedDebugInfo = 0x00000800,        // Debug info has been stripped from the image
         READYTORUN_FLAG_VerifyGCModeTransitions = 0x00001000,  // Code in this image verifies that GC mode transitions are legal. Catch resumption points call READYTORUN_HELPER_ResumeAfterCatch.
         READYTORUN_FLAG_SingleThreaded = 0x00002000,           // The image targets a single-threaded runtime and lays out [ThreadStatic] fields as regular statics.
+        READYTORUN_FLAG_InterfaceDispatchHelper = 0x00004000,  // Interface calls pass the dispatch cell to READYTORUN_HELPER_InterfaceDispatch instead of calling through it.
     }
 
     public enum ReadyToRunImportSectionType : byte

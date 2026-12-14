@@ -942,6 +942,7 @@ void LCGMethodResolver::RecycleIndCells()
         BYTE * cellhead = list->indcell;
         BYTE * cellprev = NULL;
         BYTE * cellcurr = NULL;
+        UINT32 cellcount = 0;
 
         // Build a linked list of indirection cells from m_UsedIndCellList.
         // No need to lock newlist because this method is only called during the finalization of
@@ -956,22 +957,14 @@ void LCGMethodResolver::RecycleIndCells()
 
             list = list->pNext;
             cellprev = cellcurr;
+            cellcount++;
         }
-
-#if defined (FEATURE_CACHED_INTERFACE_DISPATCH)
-        // The global dispatch cache is keyed by the cell address, so it must not return
-        // targets cached for the previous user of a recycled cell.
-        if (UseCachedInterfaceDispatch())
-        {
-            InterfaceDispatch_FlushDispatchCache();
-        }
-#endif
 
         // Insert the linked list to the free list of the VirtualCallStubManager of the current domain.
         // We should use GetLoaderAllocator because that is where the ind cell was allocated.
         LoaderAllocator *pLoaderAllocator = GetDynamicMethod()->GetLoaderAllocator();
         VirtualCallStubManager *pMgr = pLoaderAllocator->GetVirtualCallStubManager();
-        pMgr->InsertIntoRecycledIndCellList_Locked(cellhead, cellcurr);
+        pMgr->RecycleIndCells(cellhead, cellcurr, cellcount);
         m_UsedIndCellList = NULL;
     }
 }

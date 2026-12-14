@@ -349,7 +349,13 @@ void InterfaceDispatch_UpdateDispatchCellCache(InterfaceDispatchCell * pCell, PC
 
 void InterfaceDispatch_FlushDispatchCache()
 {
-    LIMITED_METHOD_CONTRACT;
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+        MODE_COOPERATIVE;
+    }
+    CONTRACTL_END;
 
     FlushCurrentCache(g_pDispatchCacheTable);
 }

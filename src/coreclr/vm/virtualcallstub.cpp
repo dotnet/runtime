@@ -960,7 +960,12 @@ BOOL VirtualCallStubManager::TraceManager(Thread *thread,
 #if defined(FEATURE_CACHED_INTERFACE_DISPATCH) && !defined(DACCESS_COMPILE)
     InterfaceDispatchCell * pCell = isCachedInterfaceDispatchStub(pStub) ?
         (InterfaceDispatchCell *)StubManagerHelpers::GetIndirectionCellArg(pContext) : NULL;
-    if (pCell != NULL && !pCell->HasToken())
+    if (pCell != NULL && pCell->HasDirectTarget())
+    {
+        trace->InitForStub(pCell->GetDirectTarget());
+        return TRUE;
+    }
+    else if (pCell != NULL && !pCell->HasToken())
     {
         // The call site has a ReadyToRun dispatch cell that wasn't dispatched through yet.
         MethodDesc * pNonVirtualMD = NULL;
@@ -1211,6 +1216,44 @@ BYTE *VirtualCallStubManager::GenerateStubIndirection(PCODE target, DispatchToke
     return ret;
 }
 
+void VirtualCallStubManager::RecycleIndCells(BYTE * head, BYTE * tail, UINT32 count)
+{
+    CONTRACTL {
+        NOTHROW;
+        GC_TRIGGERS;
+        MODE_PREEMPTIVE;
+    } CONTRACTL_END;
+
+#ifdef FEATURE_CACHED_INTERFACE_DISPATCH
+    if (UseCachedInterfaceDispatch())
+    {
+        {
+            CrstHolder lh(&m_indCellLock);
+
+            if (m_PendingRecycledIndCellList == NULL)
+                m_PendingRecycledIndCellListTail = tail;
+            InsertIntoIndCellList(&m_PendingRecycledIndCellList, head, tail);
+            m_cPendingRecycledIndCells += count;
+
+            if (m_cPendingRecycledIndCells < PENDING_RECYCLED_INDCELLS_FLUSH_THRESHOLD)
+                return;
+
+            head = m_PendingRecycledIndCellList;
+            tail = m_PendingRecycledIndCellListTail;
+            m_PendingRecycledIndCellList = NULL;
+            m_PendingRecycledIndCellListTail = NULL;
+            m_cPendingRecycledIndCells = 0;
+        }
+
+        // Replaced dispatch cache tables are freed during GC, so the flush must not race with one.
+        GCX_COOP();
+        InterfaceDispatch_FlushDispatchCache();
+    }
+#endif // FEATURE_CACHED_INTERFACE_DISPATCH
+
+    InsertIntoRecycledIndCellList_Locked(head, tail);
+}
+
 #ifdef FEATURE_VIRTUAL_STUB_DISPATCH
 ResolveCacheElem *VirtualCallStubManager::GetResolveCacheElem(void *pMT,
                                                               size_t token,
@@ -1387,9 +1430,8 @@ PCODE CachedInterfaceDispatchResolveWorker(StubCallSite* pCallSite, OBJECTREF *p
         bool fCacheInCell = (pCellLoaderAllocator != NULL) &&
             (!pTypeLoaderAllocator->IsCollectible() || (pTypeLoaderAllocator == pCellLoaderAllocator));
 
-        // The global dispatch cache is not flushed when a LoaderAllocator is unloaded.
-        bool fCacheInTable = (pCellLoaderAllocator != NULL) &&
-            !pCellLoaderAllocator->IsCollectible() && !pTypeLoaderAllocator->IsCollectible();
+        // The global dispatch cache is flushed when a LoaderAllocator is unloaded.
+        bool fCacheInTable = (pCellLoaderAllocator != NULL);
 
         InterfaceDispatch_UpdateDispatchCellCache((InterfaceDispatchCell*)pCell, target, objectType, fCacheInCell, fCacheInTable);
     }
@@ -1560,6 +1602,14 @@ extern "C" PCODE CID_ResolveWorker(TransitionBlock * pTransitionBlock,
         UNINSTALL_MANAGED_EXCEPTION_DISPATCHER;
         UNINSTALL_RESUME_AFTER_CATCH_HANDLER_WITH_FRAME;
         _ASSERTE(!"Throw returned");
+    }
+
+    if (indirectionCell->HasDirectTarget())
+    {
+        // The target doesn't depend on the type of the object, so it can be cached for any type.
+        target = indirectionCell->GetDirectTarget();
+        InterfaceDispatch_UpdateDispatchCellCache(indirectionCell, target, pObj->GetMethodTable(), true, true);
+        return target;
     }
 
     pSDFrame->SetCallSite(NULL, (TADDR)callSite.GetIndirectCell());
