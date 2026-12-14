@@ -57,7 +57,7 @@
         "type": "git",
         "git": {
           "repositoryUrl": "https://github.com/zlib-ng/zlib-ng",
-          "commitHash": "d54e3769be0c522015b784eca2af258b1c026107"
+          "commitHash": "12731092979c6d07f42da27da673a9f6c7b13586"
         }
       },
       "developmentDependency": false
