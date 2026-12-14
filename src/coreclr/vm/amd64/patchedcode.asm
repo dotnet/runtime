@@ -13,7 +13,7 @@ include AsmMacros.inc
 include asmconstants.inc
 
 ifdef _DEBUG
-extern JIT_WriteBarrier_Debug:proc
+extern RhpAssignRef:proc
 endif
 
 
@@ -32,8 +32,8 @@ LEAF_ENTRY JIT_WriteBarrier, _TEXT
         align 16
 
 ifdef _DEBUG
-        ; In debug builds, this just contains jump to the debug version of the write barrier by default
-        mov     rax, JIT_WriteBarrier_Debug
+        ; In debug builds, this just contains jump to the shared write barrier by default
+        mov     rax, RhpAssignRef
         jmp     rax
 endif
 

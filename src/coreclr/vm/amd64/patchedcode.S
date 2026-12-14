@@ -109,8 +109,8 @@ WRITE_BARRIER_END JIT_CheckedWriteBarrier
 .balign 16
 WRITE_BARRIER_ENTRY JIT_WriteBarrier
 #ifdef _DEBUG
-        // In debug builds, this just contains jump to the debug version of the write barrier by default
-        jmp C_FUNC(JIT_WriteBarrier_Debug)
+        // In debug builds, this just contains jump to the shared write barrier by default
+        jmp C_FUNC(RhpAssignRef)
 #endif
 
 #ifdef FEATURE_USE_SOFTWARE_WRITE_WATCH_FOR_GC_HEAP

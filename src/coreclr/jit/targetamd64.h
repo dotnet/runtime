@@ -184,8 +184,7 @@
 #define RBM_CALLEE_SAVED        (RBM_INT_CALLEE_SAVED | RBM_FLT_CALLEE_SAVED | RBM_MSK_CALLEE_SAVED)
 
 // AMD64 write barrier ABI (see vm\amd64\JitHelpers_FastWriteBarriers.{asm,S},
-// vm\amd64\patchedcode.{asm,S}, vm\amd64\JitHelpers_Slow.asm,
-// runtime\amd64\WriteBarriers.{asm,S}):
+// vm\amd64\patchedcode.{asm,S}, runtime\amd64\WriteBarriers.{asm,S}):
 //
 // CORINFO_HELP_ASSIGN_REF (JIT_WriteBarrier), CORINFO_HELP_CHECKED_ASSIGN_REF (JIT_CheckedWriteBarrier):
 //     The usual amd64 calling convention is observed: dst in REG_ARG_0, src in REG_ARG_1.
@@ -196,9 +195,8 @@
 //           the patched slot, preserved in the others. Since the patched slot may change
 //           at runtime, callers must assume it is clobbered.
 //       All integer callee-trash registers: must be considered clobbered. RAX, R8 and R9
-//           are unconditionally used by some variant. R10/R11 are touched by the _DEBUG
-//           variant (JIT_WriteBarrier_Debug) and by the RhpAssignRef path that runs when
-//           DOTNET_UseGCWriteBarrierCopy=0.
+//           are unconditionally used by some variant. R10/R11 are touched by the
+//           RhpAssignRef path (used by _DEBUG builds and when DOTNET_UseGCWriteBarrierCopy=0).
 //       Flags: clobbered.
 //       XMM/YMM/ZMM/mask registers: PRESERVED. The write barrier helpers never execute
 //           any SSE/AVX/AVX-512/EVEX-mask instruction, so no FP/SIMD/mask register is

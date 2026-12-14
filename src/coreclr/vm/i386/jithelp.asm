@@ -287,12 +287,8 @@ PUBLIC @JIT_&name&@8
 @JIT_&name&@8 ENDP
 ENDM
 
-ifdef FEATURE_USE_ASM_GC_WRITE_BARRIERS
-; Only define these if we're using the ASM GC write barriers; if this flag is not defined,
-; we'll use C++ versions of these write barriers.
 UniversalWriteBarrierHelper <CheckedWriteBarrier>
 UniversalWriteBarrierHelper <WriteBarrier>
-endif
 
 WriteBarrierHelper <EAX>
 WriteBarrierHelper <EBX>

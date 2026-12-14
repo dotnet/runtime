@@ -365,7 +365,6 @@ NESTED_END TheUMEntryPrestub, _TEXT
 
         // Prepare to initialize to NULL
         sd    zero, 0(a0)  // Initialize vtbl (it is not strictly necessary)
-        sd    zero, FaultingExceptionFrame__m_fFilterExecuted(a0)  // Initialize BOOL for personality routine
 
         call   C_FUNC(\target)
         // Target should not return.

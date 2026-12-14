@@ -412,7 +412,6 @@ NESTED_END TheUMEntryPrestub, _TEXT
 
         // Prepare to initialize to NULL
         st.d    $r0, $a0, 0  // Initialize vtbl (it is not strictly necessary)
-        st.d    $r0, $a0, FaultingExceptionFrame__m_fFilterExecuted  // Initialize BOOL for personality routine
 
         bl   C_FUNC(\target)
         // Target should not return.

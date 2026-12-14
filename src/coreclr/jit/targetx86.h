@@ -41,13 +41,8 @@
 #define MAX_MULTIREG_COUNT            2  // Maximum number of registers defined by a single instruction (including calls).
                                            // This is also the maximum number of registers for a MultiReg node.
 
-#ifdef FEATURE_USE_ASM_GC_WRITE_BARRIERS
 #define NOGC_WRITE_BARRIERS      1       // We have specialized WriteBarrier JIT Helpers that DO-NOT trash the
                                          // RBM_CALLEE_TRASH registers
-#else
-#define NOGC_WRITE_BARRIERS      0       // Do not modify this -- modify the definition above.  (If we're not using
-                                         // ASM barriers we definitely don't have NOGC barriers).
-#endif
 #define USER_ARGS_COME_LAST      0
 #define TARGET_POINTER_SIZE      4       // equal to sizeof(void*) and the managed pointer size in bytes for this
                                          // target
@@ -214,11 +209,7 @@
 // Note that x86 normally emits an optimized (source-register-specific) write barrier, but can emit
 // a call to a "general" write barrier.
 
-#ifdef FEATURE_USE_ASM_GC_WRITE_BARRIERS
 #define RBM_CALLEE_TRASH_WRITEBARRIER         (RBM_EAX | RBM_EDX)
-#else // !FEATURE_USE_ASM_GC_WRITE_BARRIERS
-#define RBM_CALLEE_TRASH_WRITEBARRIER         RBM_CALLEE_TRASH
-#endif // !FEATURE_USE_ASM_GC_WRITE_BARRIERS
 
 // Registers no longer containing GC pointers after CORINFO_HELP_ASSIGN_REF and CORINFO_HELP_CHECKED_ASSIGN_REF.
 #define RBM_CALLEE_GCTRASH_WRITEBARRIER       RBM_EDX

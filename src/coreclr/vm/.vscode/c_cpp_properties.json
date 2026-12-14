@@ -63,7 +63,6 @@
                 "FEATURE_SYMDIFF",
                 "FEATURE_TIERED_COMPILATION",
                 "FEATURE_TYPEEQUIVALENCE",
-                "FEATURE_USE_ASM_GC_WRITE_BARRIERS",
                 "FEATURE_USE_SOFTWARE_WRITE_WATCH_FOR_GC_HEAP",
                 "FEATURE_UTF8STRING=1",
                 "TARGET_WINDOWS=1",

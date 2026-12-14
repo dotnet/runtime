@@ -60,7 +60,6 @@ set(COMMON_RUNTIME_SOURCES
     StackFrameIterator.cpp
     startup.cpp
     stressLog.cpp
-    SyncClean.cpp
     thread.cpp
     threadstore.cpp
     yieldprocessornormalized.cpp

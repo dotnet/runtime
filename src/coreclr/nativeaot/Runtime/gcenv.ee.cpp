@@ -18,8 +18,6 @@
 #include "threadstore.inl"
 #include "thread.inl"
 
-#include "SyncClean.hpp"
-
 #include "interoplibinterface.h"
 
 #include "gctoclreventsink.h"
@@ -65,8 +63,6 @@ void GCToEEInterface::RestartEE(bool /* bUnused */)
     // is restarted.
     minipal_memory_barrier_process_wide();
 #endif // !defined(TARGET_X86) && !defined(TARGET_AMD64)
-
-    SyncClean::CleanUp();
 
     GetThreadStore()->ResumeAllThreads(true);
     GCHeapUtilities::GetGCHeap()->SetGCInProgress(FALSE);

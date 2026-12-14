@@ -43,10 +43,6 @@ endif
 
 INVALIDGCVALUE          equ     0CCCCCCCDh
 
-ifdef _DEBUG
-extern JIT_WriteBarrier_Debug:proc
-endif
-
 
 Section segment para 'DATA'
 
