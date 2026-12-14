@@ -607,6 +607,7 @@ namespace System.Threading
             Math.Min(_maxSpinLimitScaled, _wakeLatencyUsecScaled * SpinUpperLimitWakeFactor);
 
         // Active spin limit for a spin starting now, or 0 when spinning is disabled.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private int SpinLimitScaled() =>
             _maxSpinLimitScaled == 0 ? 0 : Math.Max(SpinLowerLimitScaled(), Math.Min(_dynamicSpinLimitScaled, SpinUpperLimitScaled()));
 
