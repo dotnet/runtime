@@ -9,6 +9,11 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Reflection;
 using System.IO;
+#if V2
+using OwnerArgument = System.Object;
+#else
+using OwnerArgument = System.String;
+#endif
 
 public static class Assert
 {
@@ -565,6 +570,11 @@ public class DefaultVsExactStaticVirtualClass : IDefaultVsExactStaticVirtual
 #if V2
     static string IDefaultVsExactStaticVirtual.Method() => "DefaultVsExactStaticVirtualMethod";
 #endif
+}
+
+public class StaticOwner : IDefaultOwner<OwnerArgument>
+{
+    public static void CheckOwner() => Assert.AreEqual(StaticInterfaceCalls.ReadOwner(), typeof(OwnerArgument));
 }
 
 // Test dependent versioning details
