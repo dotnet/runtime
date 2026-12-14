@@ -85,6 +85,8 @@ int TestDivByZero(void)
             printf("Error setting FPCW: %d\n", err);
             return -1;
         }
+
+        return -1;
     }
 
     return 100;
@@ -150,6 +152,8 @@ int TestUnderflow(void)
             printf("Error setting FPCW: %d\n", err);
             return -1;
         }
+
+        return -1;
     }
 
     return 100;
@@ -216,6 +220,8 @@ int TestOverflow(void)
             printf("Error setting FPCW: %d\n", err);
             return -1;
         }
+
+        return -1;
     }
 
     return 100;
