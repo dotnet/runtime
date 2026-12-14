@@ -77,8 +77,8 @@ namespace ILCompiler
         }
 
         /// <summary>
-        /// Validates that it will be possible to generate '<paramref name="method"/>' based on the types
-        /// in its signature. Unresolvable types in a method's signature prevent RyuJIT from generating
+        /// Validates that it will be possible to generate '<paramref name="method"/>'.
+        /// Unresolvable signature types and unsupported calling conventions prevent RyuJIT from generating
         /// even a stubbed out throwing implementation.
         /// </summary>
         public static void CheckCanGenerateMethod(MethodDesc method)
@@ -89,17 +89,7 @@ namespace ILCompiler
             if ((signature.Flags & MethodSignatureFlags.UnmanagedCallingConventionMask) == MethodSignatureFlags.CallingConventionVarargs)
                 ThrowHelper.ThrowInvalidProgramException();
 
-            CheckTypeCanBeUsedInSignature(signature.ReturnType);
-
-            for (int i = 0; i < signature.Length; i++)
-            {
-                CheckTypeCanBeUsedInSignature(signature[i]);
-            }
-        }
-
-        private static void CheckTypeCanBeUsedInSignature(TypeDesc type)
-        {
-            ((CompilerTypeSystemContext)type.Context).EnsureLoadableType(type);
+            ((CompilerTypeSystemContext)method.Context).EnsureLoadableMethod(method);
         }
     }
 }
