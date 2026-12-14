@@ -42,8 +42,6 @@ namespace Internal.IL.Stubs
             _emitter = emitter;
         }
 
-        public bool IsEmpty => _length == 0;
-
         internal int RelativeToAbsoluteOffset(int relativeOffset)
         {
             Debug.Assert(_startOffsetForLinking != StartOffsetNotSet);
@@ -472,6 +470,32 @@ namespace Internal.IL.Stubs
             builder._endHandlerOffset = _length;
         }
 
+        // Replaces a "leave" whose operand starts at operandOffset and that targets targetOffset with nops.
+        internal bool TryNopOutLeave(int operandOffset, int targetOffset)
+        {
+            if (operandOffset < 1 || operandOffset + sizeof(int) > _length || _instructions[operandOffset - 1] != (byte)ILOpcode.leave)
+                return false;
+
+            ArrayBuilder<LabelAndOffset> remaining = default;
+            bool found = false;
+            foreach (LabelAndOffset patch in _offsetsNeedingPatching.AsSpan())
+            {
+                if (!found && patch.Offset == operandOffset && patch.Label.AbsoluteOffset == targetOffset)
+                {
+                    found = true;
+                    continue;
+                }
+                remaining.Add(patch);
+            }
+
+            if (!found)
+                return false;
+
+            _offsetsNeedingPatching = remaining;
+            _instructions.AsSpan(operandOffset - 1, 1 + sizeof(int)).Fill((byte)ILOpcode.nop);
+            return true;
+        }
+
         internal void PatchLabels()
         {
             for (int i = 0; i < _offsetsNeedingPatching.Count; i++)
@@ -761,18 +785,6 @@ namespace Internal.IL.Stubs
             return region;
         }
 
-        public void RemoveExceptionRegion(ILExceptionRegionBuilder region)
-        {
-            ArrayBuilder<ILExceptionRegionBuilder> remaining = default;
-            foreach (ILExceptionRegionBuilder r in _exceptionRegions.AsSpan())
-            {
-                if (r != region)
-                    remaining.Add(r);
-            }
-            Debug.Assert(remaining.Count == _exceptionRegions.Count - 1);
-            _exceptionRegions = remaining;
-        }
-
         public MethodIL Link(MethodDesc owningMethod)
         {
             int totalLength = 0;
@@ -784,6 +796,29 @@ namespace Internal.IL.Stubs
                 ilCodeStream._startOffsetForLinking = totalLength;
                 totalLength += ilCodeStream._length;
                 numSequencePoints += ilCodeStream._sequencePoints.Count;
+            }
+
+            // Remove finally regions with an empty handler (just "endfinally") so the JIT can inline the method.
+            // The leave out of the try and the endfinally become nops, so no unreachable code is left behind.
+            bool[] removedRegions = null;
+            for (int i = 0; i < _exceptionRegions.Count; i++)
+            {
+                ILExceptionRegionBuilder region = _exceptionRegions[i];
+                Debug.Assert(region.IsDefined);
+
+                if (region._exceptionRegionKind != ILExceptionRegionKind.Finally || region.HandlerLength != 1 ||
+                    region.TryOffset + region.TryLength != region.HandlerOffset ||
+                    region._beginHandlerStream._instructions[region._beginHandlerOffset] != (byte)ILOpcode.endfinally)
+                {
+                    continue;
+                }
+
+                if (region._endTryStream.TryNopOutLeave(region._endTryOffset - sizeof(int), region.HandlerOffset + region.HandlerLength))
+                {
+                    region._beginHandlerStream._instructions[region._beginHandlerOffset] = (byte)ILOpcode.nop;
+                    removedRegions ??= new bool[_exceptionRegions.Count];
+                    removedRegions[i] = true;
+                }
             }
 
             byte[] ilInstructions = new byte[totalLength];
@@ -821,22 +856,24 @@ namespace Internal.IL.Stubs
 
             ILExceptionRegion[] exceptionRegions = null;
 
-            int numberOfExceptionRegions = _exceptionRegions.Count;
-            if (numberOfExceptionRegions > 0)
+            ArrayBuilder<ILExceptionRegion> regions = default;
+            for (int i = 0; i < _exceptionRegions.Count; i++)
             {
-                exceptionRegions = new ILExceptionRegion[numberOfExceptionRegions];
-                for (int i = 0; i < _exceptionRegions.Count; i++)
-                {
-                    ILExceptionRegionBuilder region = _exceptionRegions[i];
+                if (removedRegions != null && removedRegions[i])
+                    continue;
 
-                    Debug.Assert(region.IsDefined);
+                ILExceptionRegionBuilder region = _exceptionRegions[i];
 
-                    int exceptionTypeToken = (region._catchExceptionType != null) ? (int)NewToken(region._catchExceptionType) : 0;
+                int exceptionTypeToken = (region._catchExceptionType != null) ? (int)NewToken(region._catchExceptionType) : 0;
 
-                    exceptionRegions[i] = new ILExceptionRegion(region._exceptionRegionKind,
-                        region.TryOffset, region.TryLength, region.HandlerOffset, region.HandlerLength,
-                        classToken: exceptionTypeToken, filterOffset: 0);
-                }
+                regions.Add(new ILExceptionRegion(region._exceptionRegionKind,
+                    region.TryOffset, region.TryLength, region.HandlerOffset, region.HandlerLength,
+                    classToken: exceptionTypeToken, filterOffset: 0));
+            }
+
+            if (regions.Count > 0)
+            {
+                exceptionRegions = regions.ToArray();
 
                 // Sort exception regions so that innermost (most nested) regions come first
                 // as this is required by the spec.
