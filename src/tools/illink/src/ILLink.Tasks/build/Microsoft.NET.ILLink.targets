@@ -38,7 +38,7 @@ Copyright (c) .NET Foundation. All rights reserved.
       without being overwritten by ILLink's defaults. 
       See: https://github.com/dotnet/runtime/issues/108269 -->
   <Target Name="_SetDefaultFeatureSwitches"
-        BeforeTargets="PrepareForILLink;GenerateBuildRuntimeConfigurationFiles">
+        BeforeTargets="_PrepareTrimConfiguration;GenerateBuildRuntimeConfigurationFiles">
     <PropertyGroup Condition="'$(PublishTrimmed)' == 'true'">
       <StartupHookSupport Condition="'$(StartupHookSupport)' == ''">false</StartupHookSupport>
       <MetadataUpdaterSupport Condition="'$(MetadataUpdaterSupport)' == '' and '$(Configuration)' != 'Debug'">false</MetadataUpdaterSupport>
@@ -71,6 +71,32 @@ Copyright (c) .NET Foundation. All rights reserved.
       <UseSystemResourceKeys Condition="'$(UseSystemResourceKeys)' == ''">false</UseSystemResourceKeys>
       <_DataSetXmlSerializationSupport Condition="'$(_DataSetXmlSerializationSupport)' == ''">false</_DataSetXmlSerializationSupport>
     </PropertyGroup>
+
+    <!-- 
+      Because these properties are now set inside a Target, the top-level 
+      RuntimeHostConfigurationOption items in Microsoft.NET.Sdk.targets 
+      will not see them (evaluation has already passed). 
+      We must explicitly add them here so they flow to the trimmer and runtimeconfig.json.
+      The Count() == '0' condition prevents duplicates if the user explicitly set them earlier.
+    -->
+    <ItemGroup Condition="'$(PublishTrimmed)' == 'true'">
+      <RuntimeHostConfigurationOption Include="System.Runtime.Loader.StartupHookSupport" Condition="'$(StartupHookSupport)' != '' and '@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.Runtime.Loader.StartupHookSupport')->Count())' == '0'" Value="$(StartupHookSupport)" Trim="true" />
+      <RuntimeHostConfigurationOption Include="System.Reflection.Metadata.MetadataUpdater.IsSupported" Condition="'$(MetadataUpdaterSupport)' != '' and '@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.Reflection.Metadata.MetadataUpdater.IsSupported')->Count())' == '0'" Value="$(MetadataUpdaterSupport)" Trim="true" />
+      <RuntimeHostConfigurationOption Include="System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported" Condition="'$(DynamicCodeSupport)' != '' and '@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported')->Count())' == '0'" Value="$(DynamicCodeSupport)" Trim="true" />
+      <RuntimeHostConfigurationOption Include="System.ComponentModel.TypeDescriptor.IsComObjectDescriptorSupported" Condition="'$(_ComObjectDescriptorSupport)' != '' and '@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.ComponentModel.TypeDescriptor.IsComObjectDescriptorSupported')->Count())' == '0'" Value="$(_ComObjectDescriptorSupport)" Trim="true" />
+      <RuntimeHostConfigurationOption Include="System.ComponentModel.Design.IDesignerHost.IsSupported" Condition="'$(_DesignerHostSupport)' != '' and '@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.ComponentModel.Design.IDesignerHost.IsSupported')->Count())' == '0'" Value="$(_DesignerHostSupport)" Trim="true" />
+      <RuntimeHostConfigurationOption Include="System.ComponentModel.DefaultValueAttribute.IsSupported" Condition="'$(_DefaultValueAttributeSupport)' != '' and '@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.ComponentModel.DefaultValueAttribute.IsSupported')->Count())' == '0'" Value="$(_DefaultValueAttributeSupport)" Trim="true" />
+      <RuntimeHostConfigurationOption Include="System.ComponentModel.TypeConverter.EnableUnsafeBinaryFormatterInDesigntimeLicenseContextSerialization" Condition="'$(EnableUnsafeBinaryFormatterInDesigntimeLicenseContextSerialization)' != '' and '@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.ComponentModel.TypeConverter.EnableUnsafeBinaryFormatterInDesigntimeLicenseContextSerialization')->Count())' == '0'" Value="$(EnableUnsafeBinaryFormatterInDesigntimeLicenseContextSerialization)" Trim="true" />
+      <RuntimeHostConfigurationOption Include="System.Data.DataSet.XmlSerializationIsSupported" Condition="'$(_DataSetXmlSerializationSupport)' != '' and '@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.Data.DataSet.XmlSerializationIsSupported')->Count())' == '0'" Value="$(_DataSetXmlSerializationSupport)" Trim="true" />
+      <RuntimeHostConfigurationOption Include="Microsoft.Extensions.DependencyInjection.VerifyOpenGenericServiceTrimmability" Condition="'$(VerifyDependencyInjectionOpenGenericServiceTrimmability)' != '' and '@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'Microsoft.Extensions.DependencyInjection.VerifyOpenGenericServiceTrimmability')->Count())' == '0'" Value="$(VerifyDependencyInjectionOpenGenericServiceTrimmability)" Trim="true" />
+      <RuntimeHostConfigurationOption Include="System.Net.SocketsHttpHandler.Http3Support" Condition="'$(Http3Support)' != '' and '@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.Net.SocketsHttpHandler.Http3Support')->Count())' == '0'" Value="$(Http3Support)" Trim="true" />
+      <RuntimeHostConfigurationOption Include="System.Net.Security.UseManagedNtlm" Condition="'$(_UseManagedNtlm)' != '' and '@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.Net.Security.UseManagedNtlm')->Count())' == '0'" Value="$(_UseManagedNtlm)" Trim="true" />
+      <RuntimeHostConfigurationOption Include="System.Runtime.InteropServices.NativeHosting.IsSupported" Condition="'$(_EnableConsumingManagedCodeFromNativeHosting)' != '' and '@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.Runtime.InteropServices.NativeHosting.IsSupported')->Count())' == '0'" Value="$(_EnableConsumingManagedCodeFromNativeHosting)" Trim="true" />
+      <RuntimeHostConfigurationOption Include="System.Runtime.Serialization.Formatters.Binary.BinaryFormatter.IsSupported" Condition="'$(EnableUnsafeBinaryFormatterSerialization)' != '' and '@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.Runtime.Serialization.Formatters.Binary.BinaryFormatter.IsSupported')->Count())' == '0'" Value="$(EnableUnsafeBinaryFormatterSerialization)" Trim="true" />
+      <RuntimeHostConfigurationOption Include="System.Text.Encoding.EnableUnsafeUTF7Encoding" Condition="'$(EnableUnsafeUTF7Encoding)' != '' and '@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.Text.Encoding.EnableUnsafeUTF7Encoding')->Count())' == '0'" Value="$(EnableUnsafeUTF7Encoding)" Trim="true" />
+      <RuntimeHostConfigurationOption Include="System.Runtime.InteropServices.BuiltInComInterop.IsSupported" Condition="'$(BuiltInComInteropSupport)' != '' and '@(RuntimeHostConfigurationOption->WithMetadataValue('Identity', 'System.Runtime.InteropServices.BuiltInComInterop.IsSupported')->Count())' == '0'" Value="$(BuiltInComInteropSupport)" Trim="true" />
+    </ItemGroup>
+
   </Target>
 
 
