@@ -2,6 +2,8 @@
   <PropertyGroup>
     <CLRTestPriority>1</CLRTestPriority>
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <!-- Round-tripping can change metadata so that it no longer matches the generated deltas. -->
+    <IlasmRoundTripIncompatible>true</IlasmRoundTripIncompatible>
     <NativeAotIncompatible>true</NativeAotIncompatible>
     <CLRTestTargetUnsupported Condition="'$(TargetsWasmArch)' == 'true' and '$(WasmEnableThreads)' != 'true'">true</CLRTestTargetUnsupported>
     <Optimize>false</Optimize>
