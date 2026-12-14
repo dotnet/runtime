@@ -244,9 +244,10 @@
   </Target>
 
   <!-- Nested publish invocation -->
+  <!-- ResolveRuntimePackAssets skips on an empty RuntimePack before running its dependencies. -->
   <Target Name="WasmNestedPublishApp"
           Condition="'$(WasmBuildingForNestedPublish)' == 'true'"
-          DependsOnTargets="ResolveRuntimePackAssets;$(_WasmNestedPublishAppPreTarget);$(WasmNestedPublishAppDependsOn);_CoreCLRSetWasmBuildNativeDefaults;_CoreCLRWasmBuildAppCore"
+          DependsOnTargets="ProcessFrameworkReferences;ResolveRuntimePackAssets;$(_WasmNestedPublishAppPreTarget);$(WasmNestedPublishAppDependsOn);_CoreCLRSetWasmBuildNativeDefaults;_CoreCLRWasmBuildAppCore"
           Returns="@(WasmNativeAsset);@(WasmAssembliesFinal);@(_WasmNestedPublishCompositeR2RImage);@(FileWrites)">
     <ItemGroup>
       <WasmNativeAsset OriginalItemName="WasmNativeAsset" />

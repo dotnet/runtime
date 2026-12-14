@@ -2363,7 +2363,7 @@ public sealed unsafe partial class SOSDacImpl
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
 
             TargetPointer methodDesc = addr.ToTargetPointer(_target);
-            Contracts.MethodDescHandle methodDescHandle = rtsContract.GetMethodDescHandle(methodDesc);
+            Contracts.MethodDescHandle methodDescHandle = GetValidatedMethodDescHandle(rtsContract, methodDesc);
             Contracts.ICodeVersions nativeCodeContract = _target.Contracts.CodeVersions;
             Contracts.IReJIT rejitContract = _target.Contracts.ReJIT;
 
@@ -2801,7 +2801,7 @@ public sealed unsafe partial class SOSDacImpl
             if (methodDescPtr == TargetPointer.Null)
                 throw new ArgumentException();
 
-            _target.Contracts.RuntimeTypeSystem.GetMethodDescHandle(methodDescPtr); // validation
+            GetValidatedMethodDescHandle(_target.Contracts.RuntimeTypeSystem, methodDescPtr); // validation
             *ppMD = methodDescPtr.ToClrDataAddress(_target);
         }
         catch (System.Exception ex)
@@ -2886,7 +2886,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
 
             // Called for validation
-            _target.Contracts.RuntimeTypeSystem.GetMethodDescHandle(methodDesc.ToTargetPointer(_target));
+            GetValidatedMethodDescHandle(_target.Contracts.RuntimeTypeSystem, methodDesc.ToTargetPointer(_target));
 
             // Zero memory
             *data = default;
@@ -2908,7 +2908,7 @@ public sealed unsafe partial class SOSDacImpl
             if (mt == 0 || data == null)
                 throw new ArgumentException();
             Contracts.IRuntimeTypeSystem contract = _target.Contracts.RuntimeTypeSystem;
-            ITypeHandle methodTable = contract.GetTypeHandle(mt.ToTargetPointer(_target));
+            ITypeHandle methodTable = GetValidatedTypeHandle(contract, mt.ToTargetPointer(_target));
 
             DacpMethodTableData result = default;
             result.baseSize = contract.GetBaseSize(methodTable);
@@ -2982,7 +2982,7 @@ public sealed unsafe partial class SOSDacImpl
 
             TargetPointer mtAddress = mt.ToTargetPointer(_target);
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
-            ITypeHandle typeHandle = rtsContract.GetTypeHandle(mtAddress);
+            ITypeHandle typeHandle = GetValidatedTypeHandle(rtsContract, mtAddress);
             data->FirstField = rtsContract.GetFieldDescList(typeHandle).FirstOrDefault().ToClrDataAddress(_target);
             data->wNumInstanceFields = rtsContract.GetNumInstanceFields(typeHandle);
             data->wNumStaticFields = rtsContract.GetNumStaticFields(typeHandle);
@@ -3023,7 +3023,7 @@ public sealed unsafe partial class SOSDacImpl
             if (eeClassReallyCanonMT == 0 || value == null)
                 throw new ArgumentException();
             Contracts.IRuntimeTypeSystem contract = _target.Contracts.RuntimeTypeSystem;
-            ITypeHandle methodTableHandle = contract.GetTypeHandle(eeClassReallyCanonMT.ToTargetPointer(_target));
+            ITypeHandle methodTableHandle = GetValidatedTypeHandle(contract, eeClassReallyCanonMT.ToTargetPointer(_target));
             *value = methodTableHandle.Address.ToClrDataAddress(_target);
         }
         catch (global::System.Exception ex)
@@ -3054,7 +3054,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
             Contracts.IRuntimeTypeSystem typeSystemContract = _target.Contracts.RuntimeTypeSystem;
             Contracts.ILoader loader = _target.Contracts.Loader;
-            ITypeHandle methodTableHandle = typeSystemContract.GetTypeHandle(mt.ToTargetPointer(_target, overrideCheck: true));
+            ITypeHandle methodTableHandle = GetValidatedTypeHandle(typeSystemContract, mt.ToTargetPointer(_target, overrideCheck: true));
             if (typeSystemContract.IsFreeObjectMethodTable(methodTableHandle))
             {
                 OutputBufferHelpers.CopyStringToBuffer(mtName, count, pNeeded, "Free");
@@ -3127,7 +3127,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
 
             TargetPointer methodTable = mt.ToTargetPointer(_target);
-            ITypeHandle methodTableHandle = rts.GetTypeHandle(methodTable); // validate MT
+            ITypeHandle methodTableHandle = GetValidatedTypeHandle(rts, methodTable); // validate MT
 
             ushort vtableSlots = rts.GetNumVtableSlots(methodTableHandle);
 
@@ -3195,7 +3195,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
 
             // Called for validation
-            _target.Contracts.RuntimeTypeSystem.GetTypeHandle(mt.ToTargetPointer(_target));
+            GetValidatedTypeHandle(_target.Contracts.RuntimeTypeSystem, mt.ToTargetPointer(_target));
 
             // Zero memory
             *data = default;
@@ -3375,7 +3375,7 @@ public sealed unsafe partial class SOSDacImpl
             Contracts.ILoader loader = _target.Contracts.Loader;
 
             TargetPointer mt = objectContract.GetMethodTableAddress(obj.ToTargetPointer(_target));
-            ITypeHandle typeHandle = rts.GetTypeHandle(mt);
+            ITypeHandle typeHandle = GetValidatedTypeHandle(rts, mt);
 
             TargetPointer modulePointer = rts.GetModule(typeHandle);
             if (modulePointer == TargetPointer.Null)
@@ -3448,7 +3448,7 @@ public sealed unsafe partial class SOSDacImpl
 
             TargetPointer objPtr = objAddr.ToTargetPointer(_target);
             TargetPointer mt = objectContract.GetMethodTableAddress(objPtr);
-            ITypeHandle handle = runtimeTypeSystemContract.GetTypeHandle(mt);
+            ITypeHandle handle = GetValidatedTypeHandle(runtimeTypeSystemContract, mt);
 
             data->MethodTable = mt.ToClrDataAddress(_target);
             data->Size = runtimeTypeSystemContract.GetBaseSize(handle);
@@ -3490,14 +3490,14 @@ public sealed unsafe partial class SOSDacImpl
                 data->Size += numComponents * data->dwComponentSize;
 
                 // Get the type of the array elements
-                ITypeHandle element = runtimeTypeSystemContract.GetTypeParam(handle);
+                ITypeHandle element = GetValidatedTypeParam(runtimeTypeSystemContract, handle);
                 data->ElementTypeHandle = element.Address.Value;
                 data->ElementType = (uint)runtimeTypeSystemContract.GetSignatureCorElementType(element);
 
                 // Validate the element type handles for arrays of arrays
                 while (runtimeTypeSystemContract.IsArray(element, out _))
                 {
-                    element = runtimeTypeSystemContract.GetTypeParam(element);
+                    element = GetValidatedTypeParam(runtimeTypeSystemContract, element);
                 }
             }
             else
@@ -5591,7 +5591,7 @@ public sealed unsafe partial class SOSDacImpl
 
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
             ILoader loaderContract = _target.Contracts.Loader;
-            ITypeHandle typeHandle = rtsContract.GetTypeHandle(mt.ToTargetPointer(_target));
+            ITypeHandle typeHandle = GetValidatedTypeHandle(rtsContract, mt.ToTargetPointer(_target));
 
             bool isCollectible = rtsContract.IsCollectible(typeHandle);
             if (isCollectible)
@@ -6477,7 +6477,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
 
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
-            ITypeHandle mtHandle = rtsContract.GetTypeHandle(mt);
+            ITypeHandle mtHandle = GetValidatedTypeHandle(rtsContract, mt);
             if (rtsContract.IsTrackedReferenceWithFinalizer(mtHandle))
                 *isTrackedType = Interop.BOOL.TRUE;
 
@@ -6931,7 +6931,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
 
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
-            ITypeHandle typeHandle = rtsContract.GetTypeHandle(methodTable.ToTargetPointer(_target));
+            ITypeHandle typeHandle = GetValidatedTypeHandle(rtsContract, methodTable.ToTargetPointer(_target));
             if (GCStaticsAddress != null)
                 *GCStaticsAddress = rtsContract.GetGCStaticsBasePointer(typeHandle).ToClrDataAddress(_target);
             if (nonGCStaticsAddress != null)
@@ -6973,7 +6973,7 @@ public sealed unsafe partial class SOSDacImpl
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
             TargetPointer methodTablePtr = methodTable.ToTargetPointer(_target);
             TargetPointer threadPtr = thread.ToTargetPointer(_target);
-            ITypeHandle typeHandle = rtsContract.GetTypeHandle(methodTablePtr);
+            ITypeHandle typeHandle = GetValidatedTypeHandle(rtsContract, methodTablePtr);
             ushort numThreadStaticFields = rtsContract.GetNumThreadStaticFields(typeHandle);
             if (numThreadStaticFields == 0)
             {
@@ -7027,7 +7027,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new NullReferenceException();
 
             Contracts.IRuntimeTypeSystem rtsContract = _target.Contracts.RuntimeTypeSystem;
-            ITypeHandle methodTableHandle = rtsContract.GetTypeHandle(methodTable.ToTargetPointer(_target));
+            ITypeHandle methodTableHandle = GetValidatedTypeHandle(rtsContract, methodTable.ToTargetPointer(_target));
             *initializationStatus = (MethodTableInitializationFlags)0;
             if (rtsContract.IsClassInited(methodTableHandle))
                 *initializationStatus = MethodTableInitializationFlags.MethodTableInitialized;
@@ -7254,7 +7254,7 @@ public sealed unsafe partial class SOSDacImpl
                 throw new ArgumentException();
 
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
-            ITypeHandle methodTableHandle = rts.GetTypeHandle(mt.ToTargetPointer(_target));
+            ITypeHandle methodTableHandle = GetValidatedTypeHandle(rts, mt.ToTargetPointer(_target));
 
             ISOSMethodEnum? legacyMethodEnum = null;
 #if DEBUG
@@ -7928,5 +7928,41 @@ public sealed unsafe partial class SOSDacImpl
             : gcInfo.DecodePlatformSpecificGCInfo(address, version);
 
         return (gcInfo, handle);
+    }
+
+    private static ITypeHandle GetValidatedTypeHandle(IRuntimeTypeSystem rts, TargetPointer address)
+    {
+        try
+        {
+            return rts.GetTypeHandle(address);
+        }
+        catch (VirtualReadException ex)
+        {
+            throw new ArgumentException("Invalid type handle pointer", nameof(address), ex);
+        }
+    }
+
+    private static ITypeHandle GetValidatedTypeParam(IRuntimeTypeSystem rts, ITypeHandle typeHandle)
+    {
+        try
+        {
+            return rts.GetTypeParam(typeHandle);
+        }
+        catch (VirtualReadException ex)
+        {
+            throw new ArgumentException("Invalid type param pointer", nameof(typeHandle), ex);
+        }
+    }
+
+    private static MethodDescHandle GetValidatedMethodDescHandle(IRuntimeTypeSystem rts, TargetPointer address)
+    {
+        try
+        {
+            return rts.GetMethodDescHandle(address);
+        }
+        catch (VirtualReadException ex)
+        {
+            throw new ArgumentException("Invalid method desc pointer", nameof(address), ex);
+        }
     }
 }
