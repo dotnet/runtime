@@ -126,6 +126,9 @@
   <data name="InvalidOperation_BadInterfaceNotAbstract" xml:space="preserve">
     <value>Interface must be declared abstract.</value>
   </data>
+  <data name="InvalidOperation_BadInstructionOrIndexOutOfBound" xml:space="preserve">
+    <value>Opcodes using a short-form index cannot address a local position over 255.</value>
+  </data>
   <data name="InvalidOperation_AModuleRequired" xml:space="preserve">
     <value>Assembly needs at least one module defined.</value>
   </data>
