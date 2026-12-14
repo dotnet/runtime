@@ -8536,25 +8536,7 @@ void LinearScan::insertMove(
     }
     else
     {
-        // Put the copy at the bottom
-        GenTree* lastNode = blockRange.LastNode();
-        if (block->KindIs(BBJ_COND, BBJ_SWITCH))
-        {
-            noway_assert(!blockRange.IsEmpty());
-
-            GenTree* branch = lastNode;
-            assert(branch->OperIsConditionalJump() || branch->OperIs(GT_SWITCH_TABLE, GT_SWITCH));
-
-            blockRange.InsertBefore(branch, std::move(treeRange));
-        }
-        else
-        {
-            // These block kinds don't have a branch at the end.
-            assert((lastNode == nullptr) ||
-                   (!lastNode->OperIsConditionalJump() &&
-                    !lastNode->OperIs(GT_SWITCH_TABLE, GT_SWITCH, GT_RETURN, GT_RETFILT, GT_SWIFT_ERROR_RET)));
-            blockRange.InsertAtEnd(std::move(treeRange));
-        }
+        LIR::InsertBeforeTerminator(block, std::move(treeRange));
     }
 }
 
@@ -9786,6 +9768,18 @@ void LinearScan::resolveEdge(BasicBlock*      fromBlock,
                           fromReg DEBUG_ARG(fromBlock) DEBUG_ARG(toBlock) DEBUG_ARG(resolveTypeName[resolveType]));
             sourceIntervals[sourceReg] = nullptr;
             location[sourceReg]        = REG_NA;
+
+#ifdef TARGET_ARM
+            if ((fromReg == sourceReg) && (source[fromReg] == REG_NA) && (interval->registerType == TYP_DOUBLE))
+            {
+                assert(genIsValidDoubleReg(fromReg));
+                if (!targetRegsFromStack.IsRegNumInMask(fromReg) ||
+                    (stackToRegIntervals[fromReg]->registerType != TYP_DOUBLE))
+                {
+                    addOtherHalfRegToReady(REG_NEXT(fromReg));
+                }
+            }
+#endif // TARGET_ARM
 
             // Do we have a free targetReg?
             if (fromReg == sourceReg)

@@ -3048,6 +3048,12 @@ namespace Internal.JitInterface
 
             MetadataType typeToInit = (MetadataType)type;
 
+            if (typeToInit.IsModuleType)
+            {
+                // Like the runtime, consider the global class always initialized
+                return CorInfoInitClassResult.CORINFO_INITCLASS_NOT_REQUIRED;
+            }
+
             if (fd == null)
             {
                 if (typeToInit.IsBeforeFieldInit)
@@ -4283,8 +4289,10 @@ namespace Internal.JitInterface
             return res;
         }
 
+#if !READYTORUN
         private void getFunctionFixedEntryPoint(CORINFO_METHOD_STRUCT_* ftn, bool isUnsafeFunctionPointer, ref CORINFO_CONST_LOOKUP pResult)
         { throw new NotImplementedException("getFunctionFixedEntryPoint"); }
+#endif
 
         private CORINFO_MODULE_STRUCT_* embedModuleHandle(CORINFO_MODULE_STRUCT_* handle, ref void* ppIndirection)
         { throw new NotImplementedException("embedModuleHandle"); }
@@ -5145,7 +5153,7 @@ namespace Internal.JitInterface
 
         private MemoryStream _cachedMemoryStream = new MemoryStream();
 
-        public static void ComputeJitPgoInstrumentationSchema(Func<object, IntPtr> objectToHandle, PgoSchemaElem[] pgoResultsSchemas, out PgoInstrumentationSchema[] nativeSchemas, MemoryStream instrumentationData, Func<TypeDesc, bool> typeFilter = null)
+        public static void ComputeJitPgoInstrumentationSchema(Func<object, IntPtr> objectToHandle, PgoSchemaElem[] pgoResultsSchemas, out PgoInstrumentationSchema[] nativeSchemas, MemoryStream instrumentationData, Func<TypeDesc, bool> typeFilter = null, Func<MethodDesc, bool> methodFilter = null)
         {
             nativeSchemas = new PgoInstrumentationSchema[pgoResultsSchemas.Length];
             instrumentationData.SetLength(0);
@@ -5191,7 +5199,7 @@ namespace Internal.JitInterface
                             {
                                 ptrVal = (IntPtr)objectToHandle(typeVal.AsType);
                             }
-                            else if (typeVal.AsMethod != null)
+                            else if (typeVal.AsMethod != null && (methodFilter == null || methodFilter(typeVal.AsMethod)))
                             {
                                 ptrVal = (IntPtr)objectToHandle(typeVal.AsMethod);
                             }
@@ -5240,7 +5248,11 @@ namespace Internal.JitInterface
                 {
 #pragma warning disable SA1001, SA1113, SA1115 // Commas should be spaced correctly
                     ComputeJitPgoInstrumentationSchema(ObjectToHandle, pgoResultsSchemas, out var nativeSchemas, _cachedMemoryStream
-#if !READYTORUN
+#if READYTORUN
+                        // A speculative guard must not cause an otherwise compilable method to fall back.
+                        , _compilation.CompilationModuleGroup.VersionsWithTypeReference
+                        , _compilation.NodeFactory.Target.IsWasm ? CanReferenceDelegateProfileTarget : null
+#else
                         , _compilation.CanReferenceConstructedMethodTable
 #endif
                         );
@@ -5352,7 +5364,7 @@ namespace Internal.JitInterface
             Debug.Assert(field.IsStatic);
             Debug.Assert(field.HasRva);
 
-            if (!field.IsThreadStatic && field.IsInitOnly && field is EcmaField ecmaField)
+            if (field.IsInitOnly && field is EcmaField ecmaField)
             {
                 ReadOnlySpan<byte> rvaData = ecmaField.GetFieldRvaData();
                 if (rvaData.Length >= bufferSize && valueOffset <= rvaData.Length - bufferSize)

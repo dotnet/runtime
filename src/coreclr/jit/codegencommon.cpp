@@ -7153,10 +7153,9 @@ void CodeGen::genReturn(GenTree* treeNode)
     GenTree*  op1        = treeNode->AsOp()->GetReturnValue();
     var_types targetType = treeNode->TypeGet();
 
-    // A void GT_RETFILT is the end of a finally. For non-void filter returns we need to load the result in the return
-    // register, if it's not already there. The processing is the same as GT_RETURN. For filters, the IL spec says the
-    // result is type int32. Further, the only legal values are 0 or 1; the use of other values is "undefined".
-    assert(!treeNode->OperIs(GT_RETFILT) || (targetType == TYP_VOID) || (targetType == TYP_INT));
+    // Filter returns use the same return-register handling as GT_RETURN.
+    // ECMA-335 requires an int32 result of 0 or 1; other values are undefined.
+    assert(!treeNode->OperIs(GT_RETFILT) || (targetType == TYP_INT));
 
 #ifdef DEBUG
     if (targetType == TYP_VOID)
@@ -7447,8 +7446,6 @@ void CodeGen::genCodeForAsyncContinuation(GenTree* tree)
 //
 bool CodeGen::isStructReturn(GenTree* treeNode)
 {
-    // This method could be called for 'treeNode' of GT_RET_FILT/GT_RETURN/GT_SWIFT_ERROR_RET.
-    // For the GT_RET_FILT, the return is always a bool or a void, for the end of a finally block.
     noway_assert(treeNode->OperIs(GT_RETURN, GT_RETFILT, GT_SWIFT_ERROR_RET));
     if (!treeNode->OperIs(GT_RETURN, GT_SWIFT_ERROR_RET))
     {

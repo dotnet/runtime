@@ -12,7 +12,6 @@ namespace System.Threading
 {
     public sealed partial class Thread
     {
-#if !MONO
         // Max iterations to be done in SpinWait without switching GC modes.
         private const int SpinWaitCoopThreshold = 1024;
 
@@ -57,7 +56,6 @@ namespace System.Threading
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Thread_GetOptimalMaxSpinWaitsPerSpinIteration")]
         [SuppressGCTransition]
         internal static partial int GetOptimalMaxSpinWaitsPerSpinIteration();
-#endif
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern bool CurrentThreadIsFinalizerThread();
