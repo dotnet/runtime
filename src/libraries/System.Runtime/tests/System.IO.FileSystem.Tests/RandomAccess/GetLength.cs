@@ -59,16 +59,18 @@ namespace System.IO.Tests
         [PlatformSpecific(TestPlatforms.Windows)]
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsPrivilegedProcess))]
         [MemberData(nameof(GetSyncAsyncOptions))]
-        public void ReturnsVolumeLengthForVolumes(FileOptions options)
+        public unsafe void ReturnsVolumeLengthForVolumes(FileOptions options)
         {
             string root = Path.GetPathRoot(Environment.SystemDirectory)!;
-            long fileSystemSize = new DriveInfo(root).TotalSize;
 
             using (SafeFileHandle handle = File.OpenHandle($@"\\.\{root.TrimEnd('\\')}", FileMode.Open, FileAccess.Read, FileShare.ReadWrite, options))
             {
-                // The volume is a little larger than its file system. The whole disk is at least 1 MiB
-                // larger again, since partitions start 1 MiB in.
-                Assert.InRange(RandomAccess.GetLength(handle), fileSystemSize, fileSystemSize + 1024 * 1024 - 1);
+                // PARTITION_INFORMATION_EX: PartitionLength is at offset 16 of the 144-byte struct.
+                const uint IOCTL_DISK_GET_PARTITION_INFO_EX = 0x00070048;
+                byte* partitionInformation = stackalloc byte[144];
+                Assert.True(DllImports.DeviceIoControl(handle, IOCTL_DISK_GET_PARTITION_INFO_EX, null, 0, partitionInformation, 144, out _, IntPtr.Zero));
+
+                Assert.Equal(*(long*)(partitionInformation + 16), RandomAccess.GetLength(handle));
             }
         }
     }
