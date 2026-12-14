@@ -23,6 +23,10 @@
   <Import Project="ILVerification.projitems" />
 
   <ItemGroup>
+    <Compile Include="TypeSystemCompatibility.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- The package intentionally dropped .NET Standard support in 10.0. -->
     <PackageValidationBaselineFrameworkToIgnore Include="netstandard2.0" />
   </ItemGroup>
