@@ -95,13 +95,7 @@ jobs:
       nameSuffix: LibraryTestsCoreCLR${{ parameters.nameSuffix }}
       buildArgs: -s clr+libs+host+packs+libs.tests -c $(_BuildConfig) -testscope ${{ parameters.testScope }} /p:ArchiveTests=true /p:BrowserHost=$(_hostedOs) $(_wasmRunSmokeTestsOnlyArg) $(chromeInstallArg) $(firefoxInstallArg) $(v8InstallArg) $(wasmReadyToRunArgs) /maxcpucount:1 ${{ parameters.extraBuildArgs }}
       timeoutInMinutes: ${{ parameters.timeoutInMinutes }}
-      # if !alwaysRun, then:
-      #   if runOnlyOnBrowserInfraChanges:
-      #     - run only when browser versions or browser runner / Helix batching infra changed
-      #   else if this is runtime-wasm (isWasmOnlyBuild):
-      #     - then run only if it would not have run on default pipelines (based
-      #       on path changes)
-      #     - else run based on path changes
+      # Limit full R2R Firefox and Windows Chrome runs on PRs to wasm_browser_infra changes.
       ${{ if eq(parameters.runOnlyOnBrowserInfraChanges, true) }}:
         condition: >-
           or(

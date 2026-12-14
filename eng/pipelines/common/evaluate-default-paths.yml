@@ -317,12 +317,13 @@ jobs:
       include:
       - ${{ parameters._const_paths._wasm_chrome }}
 
-    # Browser version bumps and browser runner / Helix batching infrastructure
+    # Triggers Firefox and Windows Chrome R2R lanes on PRs.
     - subset: wasm_browser_infra
       include:
       - ${{ parameters._const_paths._wasm_chrome }}
       - eng/testing/WasmBatchRunner*
       - eng/testing/WasmRunnerTemplate*
+      - eng/testing/wasm-provisioning.targets
       - src/libraries/sendtohelix-browser.targets
       - src/tasks/HelixTestTasks/*
 

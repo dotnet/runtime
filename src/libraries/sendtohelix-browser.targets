@@ -44,12 +44,7 @@
     <WasmBatchLibraryTests Condition="'$(WasmBatchLibraryTests)' == ''">false</WasmBatchLibraryTests>
     <_WasmBatchLargeThreshold Condition="'$(_WasmBatchLargeThreshold)' == ''">52428800</_WasmBatchLargeThreshold>
 
-    <!-- Per-batch Helix timeout knobs. The minimum must exceed the per-suite xharness
-         timeout (01:30:00 in innerloop, 04:00:00 in outerloop; see WasmXHarnessTestsTimeout
-         in eng/testing/tests.wasm.targets) by ~30 minutes so a solo or small batch where one
-         suite times out still finishes its remaining work and uploads xharness logs before
-         Helix kills the work item. MaximumMinutes stays below the AzDO outerloop job timeout
-         (minus build/send overhead) so the synchronous send-to-Helix wait cannot outlast the job. -->
+    <!-- Keep MinimumMinutes 30m above WasmXHarnessTestsTimeout so a timed-out suite can upload logs. -->
     <_IsOuterloopTestScope Condition="'$(TestScope)' == 'outerloop' or '$(TestScope)' == 'all'">true</_IsOuterloopTestScope>
     <_WasmBatchMinutesPerSuite Condition="'$(_WasmBatchMinutesPerSuite)' == '' and '$(_IsOuterloopTestScope)' == 'true'">40</_WasmBatchMinutesPerSuite>
     <_WasmBatchMinutesPerSuite Condition="'$(_WasmBatchMinutesPerSuite)' == ''">20</_WasmBatchMinutesPerSuite>
@@ -348,13 +343,12 @@
   <Target Name="_AddBatchedWorkItemsForLibraryTests"
           Condition="'$(IsRunningLibraryTests)' == 'true' and '$(WasmBatchLibraryTests)' == 'true'">
 
-    <!-- Collect all test ZIPs for the active browser scenario -->
     <ItemGroup>
       <_WasmBatchWorkItem Include="$(TestArchiveRoot)browseronly/**/*.zip" Condition="'$(Scenario)' == 'WasmTestOnChrome' or '$(Scenario)' == 'WasmTestOnFirefox'" />
       <_WasmBatchWorkItem Include="$(TestArchiveRoot)chromeonly/**/*.zip" Condition="'$(Scenario)' == 'WasmTestOnChrome'" />
     </ItemGroup>
 
-    <!-- Sample apps have different runners (no RunTests.sh / RunTests.cmd), keep them as individual work items -->
+    <!-- Run-only sample apps produce no xUnit results; keep them unbatched. -->
     <ItemGroup>
       <_WasmBatchSampleZip Condition="'$(Scenario)' == 'WasmTestOnChrome'" Include="$(TestArchiveRoot)runonly/**/*.Browser.*.Sample.zip" />
 
@@ -405,13 +399,11 @@
       <_WasmUniqueBatchId Include="@(_WasmBatchId->Distinct())" />
     </ItemGroup>
 
-    <!-- Isolate batch staging per Scenario so parallel sendtohelix.proj fan-out
-         (e.g. WasmTestOnChrome + WasmTestOnFirefox) cannot race on shared paths. -->
+    <!-- Per-Scenario subdir so parallel sendtohelix.proj fan-out does not race. -->
     <PropertyGroup>
       <_WasmBatchStagingRoot>$(IntermediateOutputPath)helix-batches/$(Scenario)/</_WasmBatchStagingRoot>
     </PropertyGroup>
 
-    <!-- Clean stale batch staging from previous runs, then create fresh directories -->
     <RemoveDir Directories="$(_WasmBatchStagingRoot)" />
     <MakeDir Directories="$(_WasmBatchStagingRoot)batch-%(_WasmUniqueBatchId.Identity)/"
              Condition="'@(_WasmUniqueBatchId)' != ''" />
@@ -426,8 +418,6 @@
           DestinationFolder="$(_WasmBatchStagingRoot)batch-%(_WasmUniqueBatchId.Identity)/"
           Condition="'$(WindowsShell)' == 'true' and '@(_WasmUniqueBatchId)' != ''" />
 
-    <!-- Compute per-batch timeout: MinutesPerSuite per suite, MinimumMinutes floor,
-         capped at MaximumMinutes (larger for outerloop, see the knobs above). -->
     <ComputeBatchTimeout GroupedItems="@(_WasmGroupedItem)" BatchIds="@(_WasmUniqueBatchId)"
                           ItemPrefix="$(WorkItemPrefix)" BatchOutputDir="$(_WasmBatchStagingRoot)"
                           MinutesPerSuite="$(_WasmBatchMinutesPerSuite)"
@@ -436,13 +426,11 @@
       <Output TaskParameter="TimedItems" ItemName="_WasmTimedBatchItem" />
     </ComputeBatchTimeout>
 
-    <!-- Create ZIP archives from batch directories (sendtohelixhelp.proj requires PayloadArchive) -->
     <ZipDirectory SourceDirectory="%(_WasmTimedBatchItem.BatchDir)"
                   DestinationFile="$(_WasmBatchStagingRoot)%(_WasmTimedBatchItem.Identity).zip"
                   Overwrite="true"
                   Condition="'@(_WasmTimedBatchItem)' != ''" />
 
-    <!-- Build a batch-specific HelixCommand that runs WasmBatchRunner instead of RunTests -->
     <Error Condition="'$(WindowsShell)' != 'true' and !$(HelixCommand.Contains('./RunTests.sh'))"
            Text="WasmBatchLibraryTests: expected HelixCommand to contain './RunTests.sh'. Got: $(HelixCommand)" />
     <Error Condition="'$(WindowsShell)' == 'true' and !$(HelixCommand.Contains('call RunTests.cmd'))"
