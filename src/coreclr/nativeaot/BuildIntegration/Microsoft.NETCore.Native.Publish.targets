@@ -41,6 +41,11 @@
         <RelativePath>$(NativeBinaryPrefix)$(TargetName)$(NativeBinaryExt)</RelativePath>
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
       </ResolvedFileToPublish>
+      <ResolvedFileToPublish Include="$(_BrowserWasmBinary)"
+                             Condition="'$(_BrowserWasmBinary)' != '' and '$(_IlcBrowserDotnetJsHost)' != 'true'">
+        <RelativePath>$(NativeBinaryPrefix)$(TargetName).wasm</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
       <ResolvedFileToPublish Include="@(_AggregateExecutableShim)" Condition="'$(_AggregateExecutable)' == 'true'">
         <RelativePath>%(_AggregateExecutableShim.RelativePath)</RelativePath>
         <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>

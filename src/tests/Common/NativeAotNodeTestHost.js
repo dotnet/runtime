@@ -20,6 +20,10 @@ addToLibrary({
     $NATIVEAOT_TEST_HOST__postset: "NATIVEAOT_TEST_HOST.selfInitialize()",
     $NATIVEAOT_TEST_HOST: {
         selfInitialize: () => {
+            if (ENVIRONMENT_IS_NODE) {
+                Object.assign(ENV, process.env);
+            }
+
             // Like corerun, run in invariant mode because no ICU data is staged in the test layout.
             ENV["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "true";
 
