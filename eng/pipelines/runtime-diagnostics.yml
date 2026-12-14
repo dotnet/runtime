@@ -5,7 +5,7 @@ resources:
     - repository: diagnostics
       type: github
       name: dotnet/diagnostics
-      endpoint: public
+      endpoint: 'GitHub - dotnet + NuGet'
 
 variables:
   - template: /eng/pipelines/common/variables.yml
