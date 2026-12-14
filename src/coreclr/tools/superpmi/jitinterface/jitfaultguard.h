@@ -14,6 +14,7 @@
 #ifndef _WIN32
 #define JIT_FAULT_GUARD 1
 
+#include <atomic>
 #include <pthread.h>
 #include <setjmp.h>
 #include <signal.h>
@@ -37,16 +38,16 @@ namespace JitFaultGuard
     // dynamic TLS allocation via __tls_get_addr in this dlopen'd library when the
     // SIGSEGV handler runs on a thread that has never called compileMethod.
     static pthread_key_t s_scopeKey;
-    static bool s_handlersInstalled;
+    static std::atomic<bool> s_handlersInstalled;
 
     static Scope* GetScope()
     {
-        return s_handlersInstalled ? static_cast<Scope*>(pthread_getspecific(s_scopeKey)) : nullptr;
+        return s_handlersInstalled.load(std::memory_order_acquire) ? static_cast<Scope*>(pthread_getspecific(s_scopeKey)) : nullptr;
     }
 
     static void SetScope(Scope* scope)
     {
-        if (s_handlersInstalled)
+        if (s_handlersInstalled.load(std::memory_order_acquire))
             pthread_setspecific(s_scopeKey, scope);
     }
 
@@ -104,7 +105,7 @@ namespace JitFaultGuard
             if (pthread_key_create(&s_scopeKey, nullptr) != 0)
                 return;
 
-            s_handlersInstalled = true;
+            s_handlersInstalled.store(true, std::memory_order_release);
             for (int i = 0; i < SignalCount; i++)
             {
                 struct sigaction action = {};
@@ -137,8 +138,7 @@ namespace JitFaultGuard
 
         ~OutsideJit()
         {
-            if (scope != nullptr)
-                SetScope(scope);
+            SetScope(scope);
         }
     };
 
