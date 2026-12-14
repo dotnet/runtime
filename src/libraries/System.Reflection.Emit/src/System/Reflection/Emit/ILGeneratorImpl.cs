@@ -573,7 +573,7 @@ namespace System.Reflection.Emit
                 {
                     if (tempVal > byte.MaxValue)
                     {
-                        throw new InvalidOperationException();
+                        throw new InvalidOperationException(SR.InvalidOperation_BadInstructionOrIndexOutOfBound);
                     }
 
                     _builder.WriteByte((byte)tempVal);
