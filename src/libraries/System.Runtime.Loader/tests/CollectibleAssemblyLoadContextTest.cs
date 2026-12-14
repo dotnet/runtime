@@ -517,6 +517,121 @@ namespace System.Runtime.Loader.Tests
             test.CheckContextUnloaded1();
         }
 
+        class CollectibleWithResolvingHandlerFromContextTest : TestBase
+        {
+            private GCHandle _handle;
+            private WeakReference _typeWeakRef;
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public void Subscribe(string eventName)
+            {
+                // The handler is defined in the assembly loaded into the context, so the only references
+                // between the context and its LoaderAllocator are internal to the context
+                MethodInfo subscribe = _testClassTypes[0].GetMethod("Subscribe" + eventName);
+                Assert.NotNull(subscribe);
+                subscribe.Invoke(null, new object[] { _contexts[0] });
+            }
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public void HoldType()
+            {
+                _handle = GCHandle.Alloc(_testClassTypes[0]);
+            }
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public void CheckHandlerStillRaised(string eventName)
+            {
+                // The context must stay alive while code in it is reachable, and the handler must keep working
+                _checker.GcAndCheck(0);
+
+                Type type = (Type)_handle.Target;
+                type.GetMethod("Trigger" + eventName).Invoke(null, null);
+                Assert.Equal(1, (int)type.GetField(eventName + "Count").GetValue(null));
+            }
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public void FreeHandle()
+            {
+                _handle.Free();
+            }
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public void ClearContextWithoutUnload()
+            {
+                _typeWeakRef = new WeakReference(_testClassTypes[0]);
+                _testClassTypes[0] = null;
+                _contexts[0] = null;
+            }
+
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            public void CheckTypeUnloaded()
+            {
+                for (int i = 0; _typeWeakRef.IsAlive && i < 10; i++)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                }
+
+                Assert.False(_typeWeakRef.IsAlive);
+            }
+        }
+
+        [Theory]
+        [InlineData("Resolving")]
+        [InlineData("ResolvingUnmanagedDll")]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
+        public static void Unload_CollectibleWithResolvingHandlerFromContext(string eventName)
+        {
+            // Use a collectible ALC + Load an assembly + subscribe a handler from that assembly to the ALC's event + Unload
+            // Check that the self-contained reference cycle doesn't keep the ALC alive
+
+            var test = new CollectibleWithResolvingHandlerFromContextTest();
+            test.CreateContextAndLoadAssembly();
+            test.Subscribe(eventName);
+            test.UnloadAndClearContext();
+            test.CheckContextUnloaded();
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsPreciseGcSupported))]
+        [InlineData("Resolving")]
+        [InlineData("ResolvingUnmanagedDll")]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
+        public static void Finalizer_CollectibleWithResolvingHandlerFromContext(string eventName)
+        {
+            // Use a collectible ALC + Load an assembly + subscribe a handler from that assembly to the ALC's event,
+            // let the finalizer start the unload
+            // Check that the self-contained reference cycle doesn't keep the loaded type alive
+
+            var test = new CollectibleWithResolvingHandlerFromContextTest();
+            test.CreateContextAndLoadAssembly();
+            test.Subscribe(eventName);
+            test.ClearContextWithoutUnload();
+            test.CheckTypeUnloaded();
+        }
+
+        [Theory]
+        [InlineData("Resolving")]
+        [InlineData("ResolvingUnmanagedDll")]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
+        public static void Unload_CollectibleWithResolvingHandlerFromContextAndStrongReferenceToType(string eventName)
+        {
+            // Use a collectible ALC + Load an assembly + subscribe a handler from that assembly to the ALC's event
+            // + Strong reference on the Type + Unload
+            // Check that the ALC stays alive and the handler is raised while the Type is referenced,
+            // then that the ALC is unloaded once the reference is released
+
+            var test = new CollectibleWithResolvingHandlerFromContextTest();
+            test.CreateContextAndLoadAssembly();
+            test.Subscribe(eventName);
+            test.HoldType();
+            test.UnloadAndClearContext();
+
+            test.CheckHandlerStillRaised(eventName);
+
+            test.FreeHandle();
+            test.CheckContextUnloaded();
+        }
+
         private class CollectibleChecker
         {
             private readonly int _expectedCount;
