@@ -80,10 +80,12 @@ public class NativeLibraryTests : IDisposable
     }
 
     [Fact]
-    public void LoadLibraryEmptyName_WithAssembly()
+    public void LoadLibraryEmptyOrNullCharName_WithAssembly()
     {
         EXPECT(LoadLibrary_WithAssembly(string.Empty, assembly, null), TestResult.ArgumentBad);
         EXPECT(TryLoadLibrary_WithAssembly(string.Empty, assembly, null), TestResult.ArgumentBad);
+        EXPECT(LoadLibrary_WithAssembly("\0notfound", assembly, null), TestResult.ArgumentBad);
+        EXPECT(TryLoadLibrary_WithAssembly("\0notfound", assembly, null), TestResult.ArgumentBad);
     }
 
     [Fact]
