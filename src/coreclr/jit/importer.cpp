@@ -7330,8 +7330,8 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 assert(stackState.esStackDepth == 0);
 
-                op1 = gtNewOperNode(GT_RETFILT, TYP_VOID, nullptr);
-                goto APPEND;
+                impNoteBranchOffs();
+                break;
 
             case CEE_ENDFILTER:
 
@@ -12077,12 +12077,6 @@ bool Compiler::impReturnInstruction(int prefixFlags, OPCODE& opcode)
         assert(stackState.esStackDepth == 0 && impOpcodeIsCallOpcode(opcode));
 
         opcode = CEE_RET; // To prevent trying to spill if CALL_SITE_BOUNDARIES
-
-        // impImportCall() would have already appended TYP_VOID calls
-        if (info.compRetType == TYP_VOID)
-        {
-            return true;
-        }
     }
 
     impAppendTree(op1, CHECK_SPILL_NONE, impCurStmtDI);

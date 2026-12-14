@@ -193,7 +193,7 @@ jobs:
       - task: PowerShell@2
         displayName: Update machine certs
         inputs:
-          filePath: $(Build.SourcesDirectory)/eng/pipelines/mono/update-machine-certs.ps1
+          filePath: $(Build.SourcesDirectory)/eng/pipelines/common/update-machine-certs.ps1
 
     - ${{ if ne(parameters.preBuildSteps,'') }}:
       - ${{ each preBuildStep in parameters.preBuildSteps }}:
