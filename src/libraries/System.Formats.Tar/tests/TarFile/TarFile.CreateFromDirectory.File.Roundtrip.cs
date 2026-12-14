@@ -104,7 +104,8 @@ namespace System.Formats.Tar.Tests
             using FileStream archiveStream = File.OpenRead(destinationArchive);
             Exception exception = await Assert.ThrowsAsync<IOException>(() => ExtractToDirectory(archiveStream, destinationDirectoryName, overwriteFiles: true, async));
 
-            Assert.Equal(SR.Format(SR.TarExtractingResultsLinkOutside, symlinkTargetPath, $"{destinationDirectoryName}{Path.DirectorySeparatorChar}"), exception.Message);
+            string expectedTargetPath = OperatingSystem.IsWindows() ? symlinkTargetPath.Replace('/', '\\') : symlinkTargetPath;
+            Assert.Equal(SR.Format(SR.TarExtractingResultsLinkOutside, expectedTargetPath, $"{destinationDirectoryName}{Path.DirectorySeparatorChar}"), exception.Message);
         }
     }
 }
