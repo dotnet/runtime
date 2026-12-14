@@ -1018,6 +1018,14 @@ PhaseStatus Compiler::fgInline()
 
             GenTree* expr = stmt->GetRootNode();
 
+            if (expr->IsNothingNode())
+            {
+                Statement* nextStmt = stmt->GetNextStmt();
+                fgRemoveStmt(block, stmt);
+                stmt = nextStmt;
+                continue;
+            }
+
             // The importer ensures that all inline candidates are
             // statement expressions.  So see if we have a call.
             if (expr->IsCall())
@@ -1050,7 +1058,9 @@ PhaseStatus Compiler::fgInline()
                     // on with the next statement.
                     if (stmt->GetRootNode()->IsNothingNode())
                     {
+                        Statement* nextStmt = stmt->GetNextStmt();
                         fgRemoveStmt(block, stmt);
+                        stmt = nextStmt;
                         continue;
                     }
                 }
@@ -1415,6 +1425,7 @@ void Compiler::fgInvokeInlineeCompiler(GenTreeCall* call, InlineResult* inlineRe
     inlineInfo.thisDereferencedFirst = false;
     inlineInfo.inlineResult          = inlineResult;
     inlineInfo.inlInstParamArgInfo   = nullptr;
+    inlineInfo.inlRetBufArgInfo      = nullptr;
 #ifdef FEATURE_SIMD
     inlineInfo.hasSIMDTypeArgLocalOrReturn = false;
 #endif // FEATURE_SIMD
@@ -1652,7 +1663,7 @@ void Compiler::fgInlineSpliceReturns(InlineInfo* pInlineInfo, unsigned returnCou
         return;
     }
 
-    if (InlineeCompiler->info.compRetType == TYP_VOID)
+    if ((InlineeCompiler->info.compRetType == TYP_VOID) || (pInlineInfo->inlRetBufArgInfo != nullptr))
     {
         for (BasicBlock* const block : InlineeCompiler->Blocks())
         {
@@ -1665,16 +1676,23 @@ void Compiler::fgInlineSpliceReturns(InlineInfo* pInlineInfo, unsigned returnCou
             }
         }
 
+        if (pInlineInfo->inlRetBufArgInfo != nullptr)
+        {
+            GenTreeRetExpr* inlRetExpr = pInlineInfo->inlineCandidateInfo->retExpr;
+            assert((inlRetExpr != nullptr) && inlRetExpr->TypeIs(TYP_VOID));
+            inlRetExpr->gtSubstExpr = gtNewNothingNode();
+            inlRetExpr->gtSubstBB   = nullptr;
+        }
+
         return;
     }
 
-    InlineCandidateInfo* inlCandInfo = pInlineInfo->inlineCandidateInfo;
-    GenTreeRetExpr*      inlRetExpr  = inlCandInfo->retExpr;
-    GenTreeCall*         iciCall     = pInlineInfo->iciCall;
-    const var_types      retType     = InlineeCompiler->info.compRetType;
-    const bool           isRetBuf =
-        (InlineeCompiler->info.compRetNativeType == TYP_STRUCT) && !InlineeCompiler->compMethodReturnsMultiRegRetType();
-    const bool needSpillTemp = (returnCount > 1) || pInlineInfo->HasGcRefLocals();
+    InlineCandidateInfo* inlCandInfo   = pInlineInfo->inlineCandidateInfo;
+    GenTreeRetExpr*      inlRetExpr    = inlCandInfo->retExpr;
+    const var_types      retType       = InlineeCompiler->info.compRetType;
+    const bool           needSpillTemp = (returnCount > 1) || pInlineInfo->HasGcRefLocals();
+
+    assert((InlineeCompiler->info.compRetNativeType != TYP_STRUCT) || !pInlineInfo->iciCall->ShouldHaveRetBufArg());
 
     if (needSpillTemp)
     {
@@ -1792,19 +1810,8 @@ void Compiler::fgInlineSpliceReturns(InlineInfo* pInlineInfo, unsigned returnCou
             }
         }
 
-        if (isRetBuf)
-        {
-            assert(iciCall->gtArgs.HasRetBuffer());
-            GenTree* dest           = gtCloneExpr(iciCall->gtArgs.GetRetBufferArg()->GetEarlyNode());
-            inlRetExpr->gtSubstExpr = impStoreStructPtr(dest, gtNewLclvNode(spillTemp, retType), CHECK_SPILL_NONE);
-        }
-        else
-        {
-            assert((InlineeCompiler->info.compRetNativeType != TYP_STRUCT) || !iciCall->ShouldHaveRetBufArg());
-            inlRetExpr->gtSubstExpr = gtNewLclvNode(spillTemp, lvaGetDesc(spillTemp)->lvType);
-        }
-
-        inlRetExpr->gtSubstBB = nullptr;
+        inlRetExpr->gtSubstExpr = gtNewLclvNode(spillTemp, lvaGetDesc(spillTemp)->lvType);
+        inlRetExpr->gtSubstBB   = nullptr;
     }
     else
     {
@@ -1816,19 +1823,8 @@ void Compiler::fgInlineSpliceReturns(InlineInfo* pInlineInfo, unsigned returnCou
 
         InlineeCompiler->fgRemoveStmt(singleReturnBB, retStmt);
 
-        if (isRetBuf)
-        {
-            assert(iciCall->gtArgs.HasRetBuffer());
-            GenTree* dest           = gtCloneExpr(iciCall->gtArgs.GetRetBufferArg()->GetEarlyNode());
-            inlRetExpr->gtSubstExpr = impStoreStructPtr(dest, op2, CHECK_SPILL_NONE);
-        }
-        else
-        {
-            assert((InlineeCompiler->info.compRetNativeType != TYP_STRUCT) || !iciCall->ShouldHaveRetBufArg());
-            inlRetExpr->gtSubstExpr = op2;
-        }
-
-        inlRetExpr->gtSubstBB = singleReturnBB;
+        inlRetExpr->gtSubstExpr = op2;
+        inlRetExpr->gtSubstBB   = singleReturnBB;
     }
 }
 
@@ -2643,6 +2639,10 @@ Statement* Compiler::fgInlinePrependStatements(InlineInfo* inlineInfo)
         else if (arg.GetWellKnownArg() == WellKnownArg::InstParam)
         {
             argInfo = inlineInfo->inlInstParamArgInfo;
+        }
+        else if (arg.GetWellKnownArg() == WellKnownArg::RetBuffer)
+        {
+            argInfo = inlineInfo->inlRetBufArgInfo;
         }
         else
         {

@@ -905,14 +905,14 @@ GenTree* Compiler::impStoreStruct(GenTree*         store,
         }
 #endif // UNIX_AMD64_ABI
     }
-    // A substituted GT_RET_EXPR already has its return buffer attached.
-    else if (src->OperIs(GT_RET_EXPR) && (src->AsRetExpr()->gtSubstExpr == nullptr))
+    else if (src->OperIs(GT_RET_EXPR))
     {
         assert(src->AsRetExpr()->gtInlineCandidate->OperIs(GT_CALL));
         GenTreeCall* call = src->AsRetExpr()->gtInlineCandidate;
 
         if (call->ShouldHaveRetBufArg())
         {
+            assert(src->AsRetExpr()->gtSubstExpr == nullptr);
             // insert the return value buffer into the argument list as first byref parameter after 'this'
             GenTreeFlags indirFlags = GTF_EMPTY;
             GenTree*     destAddr   = impGetNodeAddr(store, CHECK_SPILL_ALL, GTF_IND_MUST_PRESERVE_FLAGS, &indirFlags);
@@ -11894,8 +11894,22 @@ bool Compiler::impReturnInstruction(int prefixFlags, OPCODE& opcode)
 
     if (compIsForInlining())
     {
-        if (info.compRetType != TYP_VOID)
+        if (impInlineInfo->inlRetBufArgInfo != nullptr)
         {
+            assert(info.compRetNativeType == TYP_STRUCT);
+            assert(!compMethodReturnsMultiRegRetType());
+            assert(impInlineInfo->iciCall->gtArgs.HasRetBuffer());
+
+            InlLclVarInfo retBufLclInfo = {};
+            retBufLclInfo.lclTypeInfo   = impInlineInfo->inlRetBufArgInfo->arg->GetEarlyNode()->TypeGet();
+            GenTree* retBuffAddr        = impInlineFetchArg(*impInlineInfo->inlRetBufArgInfo, retBufLclInfo);
+            op2                         = impStoreStructPtr(retBuffAddr, op2, CHECK_SPILL_ALL);
+            impAppendTree(op2, CHECK_SPILL_NONE, impCurStmtDI);
+            op1 = new (this, GT_RETURN) GenTreeOp(GT_RETURN, TYP_VOID);
+        }
+        else if (info.compRetType != TYP_VOID)
+        {
+            assert((info.compRetNativeType != TYP_STRUCT) || compMethodReturnsMultiRegRetType());
             op1 = gtNewOperNode(GT_RETURN, genActualType(info.compRetType), op2);
         }
         else
@@ -14044,8 +14058,10 @@ void Compiler::impInlineRecordArgInfo(InlineInfo*   pInlineInfo,
 #endif // FEATURE_SIMD
         }
 
-        // Spilling code relies on correct aliasability annotations.
-        assert(varDsc->lvHasLdAddrOp || varDsc->IsAddressExposed());
+        // Spilling code relies on correct aliasability annotations, except for
+        // retbufs that are not actually exposed in IL.
+        assert(varDsc->lvHasLdAddrOp || varDsc->IsAddressExposed() ||
+               (arg->GetWellKnownArg() == WellKnownArg::RetBuffer));
     }
 
     if (curArgVal->gtFlags & GTF_ALL_EFFECT)
@@ -14204,6 +14220,12 @@ void Compiler::impInlineInitVars(InlineInfo* pInlineInfo)
         else if (arg.GetWellKnownArg() == WellKnownArg::InstParam)
         {
             pInlineInfo->inlInstParamArgInfo = argInfo = new (this, CMK_Inlining) InlArgInfo{};
+            argInfo->argTmpNum                         = BAD_VAR_NUM;
+        }
+        else if (arg.GetWellKnownArg() == WellKnownArg::RetBuffer)
+        {
+            pInlineInfo->inlRetBufArgInfo = argInfo = new (this, CMK_Inlining) InlArgInfo{};
+            argInfo->argTmpNum                      = BAD_VAR_NUM;
         }
         else
         {

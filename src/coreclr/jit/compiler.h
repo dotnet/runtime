@@ -12190,6 +12190,11 @@ public:
     //
     bool compMethodHasRetVal() const
     {
+        if (compIsForInlining() && (impInlineInfo->inlRetBufArgInfo != nullptr))
+        {
+            return false;
+        }
+
         return (info.compRetBuffArg != BAD_VAR_NUM) ? compMethodReturnsRetBufAddr() : (info.compRetType != TYP_VOID);
     }
 

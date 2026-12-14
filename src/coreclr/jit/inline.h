@@ -707,6 +707,7 @@ struct InlineInfo
     unsigned      argCnt;                                      // Number of IL args
     InlArgInfo    inlArgInfo[MAX_INL_ARGS + 1];                // IL arg info
     InlArgInfo*   inlInstParamArgInfo;                         // Arg info for inst param
+    InlArgInfo*   inlRetBufArgInfo;                            // Arg info for return buffer
     int           lclTmpNum[MAX_INL_LCLS];                     // map local# -> temp# (-1 if unused)
     InlLclVarInfo lclVarInfo[MAX_INL_LCLS + MAX_INL_ARGS + 1]; // type information from local sig
 
