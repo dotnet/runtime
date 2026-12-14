@@ -114,11 +114,6 @@ namespace System.IO.Strategies
                 throw new ArgumentException(SR.Argument_InvalidAppendMode, nameof(access));
             }
 
-            if (mode == FileMode.AppendAtomic && bufferSize > 1)
-            {
-                throw new ArgumentOutOfRangeException(nameof(bufferSize), SR.ArgumentOutOfRange_AppendAtomicBufferSize);
-            }
-
             if (preallocationSize > 0)
             {
                 ValidateArgumentsForPreallocation(mode, access);

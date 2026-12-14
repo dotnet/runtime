@@ -15,8 +15,6 @@ namespace System.IO.Tests
     {
         protected override string GetExpectedParamName(string paramName) => "value";
 
-        protected override string GetExpectedAppendAtomicBufferSizeParamName() => "options";
-
         protected override FileStream CreateFileStream(string path, FileMode mode)
             => new FileStream(path,
                     new FileStreamOptions

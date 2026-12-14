@@ -11,7 +11,7 @@ namespace Microsoft.Win32.SafeHandles
         private int _cachedFileType = -1;
         // not using bool? as it's not thread safe
         private NullableBool _canSeek /* = NullableBool.Undefined */;
-        private volatile NullableBool _isAppend /* = NullableBool.Undefined */;
+        private NullableBool _isAppend /* = NullableBool.Undefined */;
 
         /// <summary>
         /// Creates an anonymous pipe.

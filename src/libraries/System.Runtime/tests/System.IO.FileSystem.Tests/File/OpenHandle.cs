@@ -164,22 +164,6 @@ namespace System.IO.Tests
         }
 
         [Theory]
-        [InlineData(2)]
-        [InlineData(c_DefaultBufferSize)]
-        public override void AppendAtomicNonDefaultBufferSizeThrows(int bufferSize)
-        {
-            // Wrapping a SafeFileHandle in FileStream with an explicit bufferSize allows buffering.
-            string filePath = GetTestFilePath();
-            using (FileStream fs = CreateFileStream(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, bufferSize))
-            {
-                fs.WriteByte((byte)'a');
-                Assert.Equal(string.Empty, File.ReadAllText(filePath));
-                fs.Flush();
-                Assert.Equal("a", File.ReadAllText(filePath));
-            }
-        }
-
-        [Theory]
         [InlineData(FileOptions.None)]
         [InlineData(FileOptions.Asynchronous)]
         public void SafeFileHandle_AppendAtomic_DetectsAppendModeFromRawHandle(FileOptions options)

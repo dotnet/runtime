@@ -153,11 +153,6 @@ namespace System.IO
                 throw new ArgumentOutOfRangeException(nameof(bufferSize), SR.ArgumentOutOfRange_NeedPosNum);
             }
 
-            if (mode == FileMode.AppendAtomic && bufferSize > 1)
-            {
-                throw new ArgumentOutOfRangeException(nameof(bufferSize), SR.ArgumentOutOfRange_AppendAtomicBufferSize);
-            }
-
             // Do not combine writing modes with exclusively read rights
             // Write contains AppendData, WriteAttributes, WriteData and WriteExtendedAttributes
             if ((rights & FileSystemRights.Write) == 0 &&

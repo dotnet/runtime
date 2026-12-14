@@ -46,26 +46,39 @@ namespace System.IO.Tests
         }
 
         [Fact]
-        public void AppendAtomicDefaultBufferSizeIsDisabled()
+        public void AppendAtomicBufferSizeDisabledByDefaultAndEnabledWhenSpecified()
         {
-            string filePath = GetTestFilePath();
-            using (FileStream fs = new FileStream(filePath, new FileStreamOptions
+            FileStreamOptions defaultOptions = new FileStreamOptions
             {
                 Mode = FileMode.AppendAtomic,
                 Access = FileAccess.Write,
                 Share = FileShare.ReadWrite
-            }))
+            };
+            Assert.Equal(0, defaultOptions.BufferSize);
+
+            string filePath = GetTestFilePath();
+            using (FileStream fs = new FileStream(filePath, defaultOptions))
             {
                 fs.Write("atomic"u8);
                 Assert.Equal("atomic", File.ReadAllText(filePath));
             }
 
-            AssertExtensions.Throws<ArgumentOutOfRangeException>("options", () => new FileStream(filePath, new FileStreamOptions
+            FileStreamOptions bufferedOptions = new FileStreamOptions
             {
                 Mode = FileMode.AppendAtomic,
                 Access = FileAccess.Write,
+                Share = FileShare.ReadWrite,
                 BufferSize = 4096
-            }));
+            };
+            Assert.Equal(4096, bufferedOptions.BufferSize);
+
+            using (FileStream fs = new FileStream(filePath, bufferedOptions))
+            {
+                fs.Write("_buffered"u8);
+                Assert.Equal("atomic", File.ReadAllText(filePath));
+            }
+
+            Assert.Equal("atomic_buffered", File.ReadAllText(filePath));
         }
 
         [Fact]

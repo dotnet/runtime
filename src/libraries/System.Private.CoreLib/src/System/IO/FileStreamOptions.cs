@@ -108,13 +108,14 @@ namespace System.IO
         }
 
         /// <summary>
-        /// The size of the buffer used by <see cref="FileStream" /> for buffering. The default buffer size is 4096.
+        /// The size of the buffer used by <see cref="FileStream" /> for buffering. The default buffer size is 4096
+        /// (or 0 when <see cref="Mode" /> is <see cref="FileMode.AppendAtomic" />).
         /// 0 or 1 means that buffering should be disabled. Negative values are not allowed.
         /// </summary>
         /// <exception cref="T:System.ArgumentOutOfRangeException">When <paramref name="value" /> is negative.</exception>
         public int BufferSize
         {
-            get => _bufferSize;
+            get => _mode == FileMode.AppendAtomic && !_bufferSizeWasSet ? 0 : _bufferSize;
             set
             {
                 ArgumentOutOfRangeException.ThrowIfNegative(value);
@@ -122,10 +123,6 @@ namespace System.IO
                 _bufferSizeWasSet = true;
             }
         }
-
-        internal bool BufferSizeWasSet => _bufferSizeWasSet;
-
-        internal int EffectiveBufferSize => _mode == FileMode.AppendAtomic && !_bufferSizeWasSet ? 0 : _bufferSize;
 
         /// <summary>
         /// Unix file mode used when a new file is created.

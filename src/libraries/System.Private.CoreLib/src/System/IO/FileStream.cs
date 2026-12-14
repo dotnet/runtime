@@ -200,11 +200,6 @@ namespace System.IO
                 }
             }
 
-            if (options.Mode == FileMode.AppendAtomic && options.BufferSizeWasSet && options.BufferSize > 1)
-            {
-                throw new ArgumentOutOfRangeException(nameof(options), SR.ArgumentOutOfRange_AppendAtomicBufferSize);
-            }
-
             if (options.PreallocationSize > 0)
             {
                 FileStreamHelpers.ValidateArgumentsForPreallocation(options.Mode, options.Access);
@@ -222,7 +217,7 @@ namespace System.IO
             FileStreamHelpers.SerializationGuard(options.Access);
 
             _strategy = FileStreamHelpers.ChooseStrategy(
-                this, path, options.Mode, options.Access, options.Share, options.EffectiveBufferSize, options.Options, options.PreallocationSize, options.UnixCreateMode);
+                this, path, options.Mode, options.Access, options.Share, options.BufferSize, options.Options, options.PreallocationSize, options.UnixCreateMode);
         }
 
         private FileStream(string path, FileMode mode, FileAccess access, FileShare share, int bufferSize, FileOptions options, long preallocationSize)
