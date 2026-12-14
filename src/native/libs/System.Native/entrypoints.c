@@ -82,7 +82,6 @@ static const Entry s_sysNative[] =
     DllImportEntry(SystemNative_FcntlSetPipeSz)
     DllImportEntry(SystemNative_FcntlSetIsNonBlocking)
     DllImportEntry(SystemNative_FcntlGetIsNonBlocking)
-    DllImportEntry(SystemNative_PipeIsFifo)
     DllImportEntry(SystemNative_MkDir)
     DllImportEntry(SystemNative_MkDirAt)
     DllImportEntry(SystemNative_ChMod)
