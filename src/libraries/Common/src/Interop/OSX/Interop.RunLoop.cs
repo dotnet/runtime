@@ -24,13 +24,8 @@ internal static partial class Interop
         /// <summary>
         /// Starts the current thread's RunLoop. If the RunLoop is already running, creates a new, nested, RunLoop in the same stack.
         /// </summary>
-#if MONO
-        [MethodImplAttribute(MethodImplOptions.InternalCall)]
-        internal static extern void CFRunLoopRun();
-#else
         [LibraryImport(Interop.Libraries.CoreFoundationLibrary)]
         internal static partial void CFRunLoopRun();
-#endif
 
         /// <summary>
         /// Runs the current thread's CFRunLoop object in a particular mode.

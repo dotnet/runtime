@@ -9,7 +9,9 @@ using System.Numerics;
 using ILCompiler.DependencyAnalysis;
 using Internal.JitInterface;
 using Internal.Text;
+#if !READYTORUN
 using Internal.TypeSystem.TypesDebugInfo;
+#endif
 using ILCompiler.DependencyAnalysis.Wasm;
 using System.Linq;
 
@@ -17,10 +19,15 @@ namespace ILCompiler.ObjectWriter
 {
     internal sealed partial class WasmRelocatableObjectWriter : WasmObjectWriter
     {
+#if READYTORUN
+        private protected override string WasmProducerName => "Crossgen2";
+#else
         private protected override string WasmProducerName => "ILCompiler";
+#endif
 
         private readonly InstructionSetSupport _instructionSetSupport;
         private WasmDataSection _dataSection;
+#if !READYTORUN
         private DwarfBuilder _dwarfBuilder;
         private SectionWriter _pdataSectionWriter;
         private SectionWriter _xdataSectionWriter;
@@ -28,6 +35,7 @@ namespace ILCompiler.ObjectWriter
         private readonly Dictionary<Utf8String, uint> _methodStartVirtualIPs = new();
         private static readonly Utf8String RestoreContextTagName = new("__nativeaot_wasm_restore_context_tag");
         private static readonly ObjectNodeSection HydrationTargetSection = new(".bss.hydrated", SectionType.Uninitialized);
+#endif
 
         // https://github.com/WebAssembly/tool-conventions/blob/main/Linking.md
         private enum SymbolKind : byte
@@ -78,11 +86,13 @@ namespace ILCompiler.ObjectWriter
 
         private protected override ObjectNodeSection GetEmitSection(ObjectNodeSection section)
         {
+#if !READYTORUN
             if (section == ObjectNodeSection.HydrationTargetSection)
             {
                 // wasm-ld omits zero-initialized segments whose names start with ".bss".
                 return HydrationTargetSection;
             }
+#endif
 
             if (section == ObjectNodeSection.TextSection ||
                 section == ObjectNodeSection.ManagedCodeUnixContentSection ||
@@ -96,12 +106,14 @@ namespace ILCompiler.ObjectWriter
 
         private protected override void EmitSectionsAndLayout()
         {
+#if !READYTORUN
             if (_options.HasFlag(ObjectWritingOptions.GenerateUnwindInfo))
             {
                 _pdataSectionWriter.WriteLittleEndian<uint>(_nextVirtualIP);
                 _pdataSectionWriter.WriteLittleEndian<uint>(0);
                 _pdataSectionWriter.EmitSymbolDefinition(new Utf8String("__pdata_end"), global: true);
             }
+#endif
 
             List<IWasmDataSegment> dataSegments = new();
             foreach (SectionDataEmitter section in _sections.Sections)
@@ -422,6 +434,16 @@ namespace ILCompiler.ObjectWriter
                 fixed (byte* pData = relocScratchBuffer)
                 {
                     long addend = reloc.Addend + Relocation.ReadValue(reloc.Type, pData);
+#if READYTORUN
+                    if (reloc.Type is RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32 or RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB)
+                    {
+                        // ReadyToRun encodes virtual IPs and frame identities using runtime-function-table offsets.
+                        Relocation.WriteValue(reloc.Type, pData, addend);
+                        sectionStream.Position = reloc.Offset;
+                        sectionStream.Write(relocScratchBuffer.AsSpan(0, size));
+                        continue;
+                    }
+#else
                     if (reloc.Type is RelocType.WASM_METHOD_RELATIVE_VIRTUAL_IP_I32)
                     {
                         Relocation.WriteValue(reloc.Type, pData, checked(_methodStartVirtualIPs[reloc.SymbolName] + addend));
@@ -439,6 +461,7 @@ namespace ILCompiler.ObjectWriter
                         sectionStream.Write(relocScratchBuffer.AsSpan(0, size));
                         continue;
                     }
+#endif
 
                     bool isFunction = _wasmSymbolManager.TryGetSymbol(reloc.SymbolName, out WasmSymbol symbol) &&
                         symbol.IndexSpace == WasmIndexSpace.Function;
@@ -449,7 +472,9 @@ namespace ILCompiler.ObjectWriter
                         RelocType.WASM_FUNCTION_INDEX_LEB => WasmRelocationType.FunctionIndexLeb,
                         RelocType.WASM_TYPE_INDEX_LEB => WasmRelocationType.TypeIndexLeb,
                         RelocType.WASM_GLOBAL_INDEX_LEB => WasmRelocationType.GlobalIndexLeb,
+#if !READYTORUN
                         RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB => WasmRelocationType.TagIndexLeb,
+#endif
                         RelocType.WASM_TABLE_INDEX_SLEB => WasmRelocationType.TableIndexSleb,
                         RelocType.WASM_TABLE_INDEX_I32 => WasmRelocationType.TableIndexI32,
                         RelocType.WASM_TABLE_INDEX_I64 => WasmRelocationType.TableIndexI64,
@@ -467,11 +492,13 @@ namespace ILCompiler.ObjectWriter
                         _ => throw new NotSupportedException($"Relocation type {reloc.Type} for symbol '{reloc.SymbolName}' in section {section.SectionName} not yet implemented"),
                     };
                     Utf8String symbolName = reloc.SymbolName;
+#if !READYTORUN
                     if (reloc.Type == RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB)
                     {
                         symbolName = RestoreContextTagName;
                         symbol = _wasmSymbolManager.GetSymbol(symbolName);
                     }
+#endif
                     if (isFunction && type != WasmRelocationType.FunctionOffsetI32 && addend != 0)
                     {
                         // The JIT encodes funclet references as parent + ordinal, but the linker can reorder table entries.
@@ -549,8 +576,10 @@ namespace ILCompiler.ObjectWriter
             WriteImport(new WasmImport("env", WasmWellKnownGlobalSymbolNode.AsyncContinuationName, import: new WasmGlobalImportType(WasmValueType.I32, WasmMutabilityType.Mut)));
             WriteImport(new WasmImport("env", "__indirect_function_table", new WasmTableImportType()));
             WriteImport(new WasmImport("env", "memory", new WasmMemoryImportType(WasmLimitType.HasMin, 0)));
+#if !READYTORUN
             int tagType = RegisterSignature(new WasmFuncType(new([]), new([])));
             WriteImport(new WasmImport("env", RestoreContextTagName.ToString(), new WasmTagImportType(tagType)));
+#endif
         }
 
         private protected override void WriteExports()
@@ -573,6 +602,7 @@ namespace ILCompiler.ObjectWriter
         {
         }
 
+#if !READYTORUN
         private protected override ITypesDebugInfoWriter CreateDebugInfoBuilder()
         {
             return _dwarfBuilder = new DwarfBuilder(
@@ -727,5 +757,6 @@ namespace ILCompiler.ObjectWriter
             _pdataSectionWriter.EmitSymbolDefinition(new Utf8String("__pdata_start"), global: true);
             _xdataSectionWriter = GetOrCreateSection(new ObjectNodeSection(".xdata", SectionType.ReadOnly));
         }
+#endif
     }
 }

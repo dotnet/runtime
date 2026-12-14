@@ -359,27 +359,7 @@ static char* s_core_root_path = nullptr;
 extern "C" bool BrowserHost_ExternalAssemblyProbe(const char* pathPtr, /*out*/ void **outDataStartPtr, /*out*/ int64_t* outSize);
 #endif // TARGET_BROWSER
 
-#ifdef TARGET_WASI
-#ifndef WASI_R2R_IMAGE_CAP
-#define WASI_R2R_IMAGE_CAP (16u * 1024u * 1024u)
-#endif
-#define CORERUN_WASI_R2R_STRONG_CAP
 #include "wasi_r2r_probe.hpp"
-
-namespace wasi_r2r
-{
-extern "C"
-{
-alignas(16) uint8_t g_wasi_r2r_image[WASI_R2R_IMAGE_CAP] = {};
-uint32_t g_wasi_r2r_image_cap = sizeof(g_wasi_r2r_image);
-}
-}
-
-extern "C" __attribute__((export_name("wasi_r2r_image_cap"))) uint32_t wasi_r2r_image_cap(void)
-{
-    return WASI_R2R_IMAGE_CAP;
-}
-#endif // TARGET_WASI
 
 static bool HOST_CONTRACT_CALLTYPE get_native_code_data(
     const host_runtime_contract_native_code_context* context,

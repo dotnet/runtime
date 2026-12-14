@@ -9,15 +9,21 @@ using Debug = System.Diagnostics.Debug;
 
 namespace ILCompiler
 {
-    partial class CompilerTypeSystemContext
+    public partial class CompilerTypeSystemContext
     {
-        public CompilerTypeSystemContext(TargetDetails details, SharedGenericsMode genericsMode)
+        public CompilerTypeSystemContext(TargetDetails details, SharedGenericsMode genericsMode, bool targetIsSingleThreaded = false)
             : base(details)
         {
             _virtualMethodAlgorithm = new AsyncAwareVirtualMethodResolutionAlgorithm(this);
             _continuationTypeHashtable = new(this);
             _genericsMode = genericsMode;
+            _targetIsSingleThreaded = targetIsSingleThreaded;
         }
+
+        /// <summary>
+        /// When true, the target runtime has only one thread and lays out [ThreadStatic] fields as regular statics.
+        /// </summary>
+        public bool TargetIsSingleThreaded => _targetIsSingleThreaded;
 
         internal DefType GetClosestDefType(TypeDesc type)
         {
@@ -63,11 +69,10 @@ namespace ILCompiler
             bool targetIsSingleThreaded,
             InstructionSetSupport instructionSetSupport,
             CompilerTypeSystemContext oldTypeSystemContext)
-            : base(details, genericsMode)
+            : base(details, genericsMode, targetIsSingleThreaded)
         {
             BubbleIncludesCoreModule = bubbleIncludesCoreModule;
             TargetAllowsRuntimeCodeGeneration = targetAllowsRuntimeCodeGeneration;
-            TargetIsSingleThreaded = targetIsSingleThreaded;
             InstructionSetSupport = instructionSetSupport;
             _r2rFieldLayoutAlgorithm = new ReadyToRunMetadataFieldLayoutAlgorithm(targetIsSingleThreaded);
             _systemObjectFieldLayoutAlgorithm = new SystemObjectFieldLayoutAlgorithm(_r2rFieldLayoutAlgorithm);
@@ -106,16 +111,6 @@ namespace ILCompiler
         public InstructionSetSupport InstructionSetSupport { get; }
 
         public bool TargetAllowsRuntimeCodeGeneration { get; }
-
-        /// <summary>
-        /// When true, the target runtime has only one thread and lays out [ThreadStatic] fields as regular statics.
-        /// </summary>
-        public bool TargetIsSingleThreaded { get; }
-
-        /// <summary>
-        /// Returns whether the target runtime treats the field as thread-static.
-        /// </summary>
-        public bool IsThreadStaticForTarget(FieldDesc field) => field.IsThreadStatic && !TargetIsSingleThreaded;
 
         public override FieldLayoutAlgorithm GetLayoutAlgorithmForType(DefType type)
         {
@@ -174,19 +169,26 @@ namespace ILCompiler
             return type.GetMethods();
         }
 
-        protected override bool ComputeHasGCStaticBase(FieldDesc field)
+        protected override StaticBaseKind ComputeStaticBase(FieldDesc field)
         {
             Debug.Assert(field.IsStatic);
 
             TypeDesc fieldType = field.FieldType;
+            bool hasGCBase;
             if (fieldType.IsValueType)
             {
-                return !fieldType.IsPrimitive && !fieldType.IsEnum; // In CoreCLR, all structs are implicitly boxed i.e. stored as GC pointers
+                hasGCBase = !fieldType.IsPrimitive && !fieldType.IsEnum; // In CoreCLR, all structs are implicitly boxed i.e. stored as GC pointers
             }
             else
             {
-                return fieldType.IsGCPointer;
+                hasGCBase = fieldType.IsGCPointer;
             }
+
+            // Single-threaded targets lay out thread statics as regular statics.
+            if (field.IsThreadStatic && !TargetIsSingleThreaded)
+                return hasGCBase ? StaticBaseKind.ThreadGC : StaticBaseKind.ThreadNonGC;
+
+            return hasGCBase ? StaticBaseKind.GC : StaticBaseKind.NonGC;
         }
 
         /// <summary>
@@ -195,14 +197,11 @@ namespace ILCompiler
         /// </summary>
         protected override RuntimeInterfacesAlgorithm GetRuntimeInterfacesAlgorithmForNonPointerArrayType(ArrayType type)
         {
-            if (_arrayOfTRuntimeInterfacesAlgorithm == null)
-            {
-                _arrayOfTRuntimeInterfacesAlgorithm = new SimpleArrayOfTRuntimeInterfacesAlgorithm(SystemModule);
-            }
+            _arrayOfTRuntimeInterfacesAlgorithm ??= new SimpleArrayOfTRuntimeInterfacesAlgorithm(SystemModule);
             return _arrayOfTRuntimeInterfacesAlgorithm;
         }
 
-        TypeDesc _asyncStateMachineBox;
+        private TypeDesc _asyncStateMachineBox;
         public TypeDesc AsyncStateMachineBoxType
         {
             get
