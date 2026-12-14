@@ -14474,7 +14474,7 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
             // Wasm code is a function-table index relative to the image's table base, not imageBase+RVA;
             // resolve like a method entry point.
             //
-            PCODE stubEntryPoint = pR2RInfo->GetMinFunctionTableIndex() + pR2RInfo->WasmRelativeTableIndexToRuntimeFunctionIndex(stubRVA);
+            PCODE stubEntryPoint = pR2RInfo->GetAbsoluteTableIndex(stubRVA);
 #else
             PCODE stubEntryPoint = dac_cast<TADDR>(pR2RInfo->GetImage()->GetBase()) + stubRVA;
 #endif // TARGET_WASMARCH
