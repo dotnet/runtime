@@ -2379,6 +2379,9 @@ bool InterpCompiler::CompileMethod()
     if (m_emitInterpPGO)
         InstrumentBlockCounts();
 
+    if (!m_corJitFlags.IsSet(CORJIT_FLAGS::CORJIT_FLAG_DEBUG_CODE))
+        OptimizeCode();
+
     AllocOffsets();
     PatchInitLocals(m_methodInfo);
 
