@@ -30,7 +30,7 @@
     <ProjectReference Include="../ILCompiler.ReadyToRun/ILCompiler.ReadyToRun.csproj" Aliases="crossgen2" />
     <ProjectReference Include="../../r2rdump/R2RDump.csproj" />
     <ProjectReference Include="../crossgen2/crossgen2_inbuild.csproj"
-                      GlobalPropertiesToRemove="PublishReadyToRunInstructionSet"
+                      GlobalPropertiesToRemove="$(BuildMachineProjectPropertiesToRemove)"
                       ReferenceOutputAssembly="false"
                       OutputItemType="Crossgen2InbuildOutputItems"
                       Private="false">
