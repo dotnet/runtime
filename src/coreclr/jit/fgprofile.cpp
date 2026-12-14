@@ -1979,7 +1979,9 @@ public:
         ICorJitInfo::PgoInstrumentationSchema schemaElem = {};
         schemaElem.Count                                 = 1;
         schemaElem.Other = isTypeHistogram ? ICorJitInfo::HandleHistogram32::CLASS_FLAG : 0;
-        if (call->IsVirtualStub())
+        if (call->IsVirtualStub() ||
+            (call->IsGenericVirtual(compiler) &&
+             ((call->gtControlExpr->AsCall()->gtCallMoreFlags & GTF_CALL_M_LDVIRTFTN_INTERFACE) != 0)))
         {
             schemaElem.Other |= ICorJitInfo::HandleHistogram32::INTERFACE_FLAG;
         }
@@ -2127,34 +2129,69 @@ public:
 
         if (methodHistogram != nullptr)
         {
-            GenTree* const tmpNode = compiler->gtNewLclvNode(tmpNum, TYP_REF);
             GenTree* const methodProfileNode =
                 compiler->gtNewIconNode(reinterpret_cast<ssize_t>(m_profileMemory + methodHistogram->Offset),
                                         TYP_I_IMPL);
 
-            GenTree* methodProfileCallNode;
-            if (call->IsDelegateInvoke())
+            if (call->IsGenericVirtual(compiler))
             {
-                methodProfileCallNode = compiler->gtNewHelperCallNode(is32 ? CORINFO_HELP_DELEGATEPROFILE32
-                                                                           : CORINFO_HELP_DELEGATEPROFILE64,
-                                                                      TYP_VOID, tmpNode, methodProfileNode);
-            }
-            else
-            {
-                assert(call->IsVirtualVtable());
-                GenTree* const baseMethodNode = compiler->gtNewIconEmbMethHndNode(call->gtCallMethHnd);
-                methodProfileCallNode =
-                    compiler->gtNewHelperCallNode(is32 ? CORINFO_HELP_VTABLEPROFILE32 : CORINFO_HELP_VTABLEPROFILE64,
-                                                  TYP_VOID, tmpNode, baseMethodNode, methodProfileNode);
-            }
+                GenTreeCall* const lookupCall = call->gtControlExpr->AsCall();
+                assert(lookupCall->IsHelperCall(CORINFO_HELP_VIRTUAL_FUNC_PTR));
+                assert(!lookupCall->gtArgs.AreArgsComplete());
 
-            if (helperCallNode == nullptr)
-            {
-                helperCallNode = methodProfileCallNode;
+                CallArg* const methodHandleArg = lookupCall->gtArgs.FindWellKnownArg(WellKnownArg::RuntimeMethodHandle);
+                assert(methodHandleArg != nullptr);
+                assert(methodHandleArg->GetEarlyNode()->TypeIs(TYP_I_IMPL));
+
+                // Spill the exact instantiated MethodDesc so the profile probe and dispatch lookup
+                // consume the same value without evaluating the method handle expression twice.
+                unsigned const methodTmpNum = compiler->lvaGrabTemp(true DEBUGARG("method instantiation profile tmp"));
+                compiler->lvaTable[methodTmpNum].lvType = TYP_I_IMPL;
+
+                GenTree* const storeNode =
+                    compiler->gtNewStoreLclVarNode(methodTmpNum, methodHandleArg->GetEarlyNode());
+                GenTree* const methodHandleNode = compiler->gtNewLclvNode(methodTmpNum, TYP_I_IMPL);
+                GenTree* const profileCallNode =
+                    compiler->gtNewHelperCallNode(is32 ? CORINFO_HELP_METHODPROFILE32 : CORINFO_HELP_METHODPROFILE64,
+                                                  TYP_VOID, methodHandleNode, methodProfileNode);
+                GenTree* const methodTmpNode = compiler->gtNewLclvNode(methodTmpNum, TYP_I_IMPL);
+                GenTree* const profileCommaNode =
+                    compiler->gtNewOperNode(GT_COMMA, TYP_I_IMPL, profileCallNode, methodTmpNode);
+                GenTree* const storeCommaNode =
+                    compiler->gtNewOperNode(GT_COMMA, TYP_I_IMPL, storeNode, profileCommaNode);
+
+                methodHandleArg->SetEarlyNode(storeCommaNode);
+                compiler->gtUpdateNodeSideEffects(lookupCall);
             }
             else
             {
-                helperCallNode = compiler->gtNewOperNode(GT_COMMA, TYP_REF, helperCallNode, methodProfileCallNode);
+                GenTree* const tmpNode = compiler->gtNewLclvNode(tmpNum, TYP_REF);
+
+                GenTree* methodProfileCallNode;
+                if (call->IsDelegateInvoke())
+                {
+                    methodProfileCallNode = compiler->gtNewHelperCallNode(is32 ? CORINFO_HELP_DELEGATEPROFILE32
+                                                                               : CORINFO_HELP_DELEGATEPROFILE64,
+                                                                          TYP_VOID, tmpNode, methodProfileNode);
+                }
+                else
+                {
+                    assert(call->IsVirtualVtable());
+                    GenTree* const baseMethodNode = compiler->gtNewIconEmbMethHndNode(call->gtCallMethHnd);
+                    methodProfileCallNode =
+                        compiler->gtNewHelperCallNode(is32 ? CORINFO_HELP_VTABLEPROFILE32
+                                                           : CORINFO_HELP_VTABLEPROFILE64,
+                                                      TYP_VOID, tmpNode, baseMethodNode, methodProfileNode);
+                }
+
+                if (helperCallNode == nullptr)
+                {
+                    helperCallNode = methodProfileCallNode;
+                }
+                else
+                {
+                    helperCallNode = compiler->gtNewOperNode(GT_COMMA, TYP_REF, helperCallNode, methodProfileCallNode);
+                }
             }
         }
 
@@ -2387,14 +2424,14 @@ void HandleHistogramProbeInstrumentor::Prepare(bool isPreImport)
 //
 void HandleHistogramProbeInstrumentor::BuildSchemaElements(BasicBlock* block, Schema& schema)
 {
-    if (!block->HasFlag(BBF_HAS_HISTOGRAM_PROFILE))
+    if (!block->HasFlag(BBF_MAY_HAVE_HISTOGRAM_PROFILE))
     {
         return;
     }
 
     // Remember the schema index for this block.
     //
-    block->bbHandleHistogramSchemaIndex = (int)schema.size();
+    const int startSchemaIndex = (int)schema.size();
 
     // Scan the statements and identify the class probes
     //
@@ -2403,6 +2440,15 @@ void HandleHistogramProbeInstrumentor::BuildSchemaElements(BasicBlock* block, Sc
     for (Statement* const stmt : block->Statements())
     {
         visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
+    }
+
+    if ((int)schema.size() > startSchemaIndex)
+    {
+        block->bbHandleHistogramSchemaIndex = startSchemaIndex;
+    }
+    else
+    {
+        block->RemoveFlags(BBF_MAY_HAVE_HISTOGRAM_PROFILE);
     }
 }
 
@@ -2416,7 +2462,7 @@ void HandleHistogramProbeInstrumentor::BuildSchemaElements(BasicBlock* block, Sc
 //
 void HandleHistogramProbeInstrumentor::Instrument(BasicBlock* block, Schema& schema, uint8_t* profileMemory)
 {
-    if (!block->HasFlag(BBF_HAS_HISTOGRAM_PROFILE))
+    if (!block->HasFlag(BBF_MAY_HAVE_HISTOGRAM_PROFILE))
     {
         return;
     }
@@ -2472,18 +2518,27 @@ void ValueInstrumentor::Prepare(bool isPreImport)
 //
 void ValueInstrumentor::BuildSchemaElements(BasicBlock* block, Schema& schema)
 {
-    if (!block->HasFlag(BBF_HAS_VALUE_PROFILE))
+    if (!block->HasFlag(BBF_MAY_HAVE_VALUE_PROFILE))
     {
         return;
     }
 
-    block->bbValueHistogramSchemaIndex = (int)schema.size();
+    const int startSchemaIndex = (int)schema.size();
 
     BuildValueHistogramProbeSchemaGen                             schemaGen(schema, m_schemaCount);
     ValueHistogramProbeVisitor<BuildValueHistogramProbeSchemaGen> visitor(m_compiler, schemaGen);
     for (Statement* const stmt : block->Statements())
     {
         visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
+    }
+
+    if ((int)schema.size() > startSchemaIndex)
+    {
+        block->bbValueHistogramSchemaIndex = startSchemaIndex;
+    }
+    else
+    {
+        block->RemoveFlags(BBF_MAY_HAVE_VALUE_PROFILE);
     }
 }
 
@@ -2498,7 +2553,7 @@ void ValueInstrumentor::BuildSchemaElements(BasicBlock* block, Schema& schema)
 //
 void ValueInstrumentor::Instrument(BasicBlock* block, Schema& schema, uint8_t* profileMemory)
 {
-    if (!block->HasFlag(BBF_HAS_VALUE_PROFILE))
+    if (!block->HasFlag(BBF_MAY_HAVE_VALUE_PROFILE))
     {
         return;
     }
@@ -2657,7 +2712,8 @@ PhaseStatus Compiler::fgPrepareToInstrumentMethod()
     const bool useClassProfiles    = (JitConfig.JitClassProfiling() > 0);
     const bool useDelegateProfiles = (JitConfig.JitDelegateProfiling() > 0);
     const bool useVTableProfiles   = (JitConfig.JitVTableProfiling() > 0);
-    if (!prejit && (useClassProfiles || useDelegateProfiles || useVTableProfiles))
+    const bool useGvmProfiles      = (JitConfig.JitGenericVirtualProfiling() > 0);
+    if (!prejit && (useClassProfiles || useDelegateProfiles || useVTableProfiles || useGvmProfiles))
     {
         fgHistogramInstrumentor = new (this, CMK_Pgo) HandleHistogramProbeInstrumentor(this);
     }

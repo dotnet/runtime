@@ -93,7 +93,7 @@ The following shows how to run tests for a specific library
     ```
 - Makefile target `run-browser-tests-<test>`
     ```
-    make -C src/mono/wasm/ run-browser-tests-System.AppContext
+    make -C src/wasm/ run-browser-tests-System.AppContext
     ```
 
 ### Passing arguments to xharness
@@ -120,7 +120,7 @@ To run all tests, including "outer loop" tests (which are typically slower and i
 - Makefile target `run-browser-tests-<test>`
 
     ```
-    MSBUILD_ARGS=/p:OuterLoop=true make -C src/mono/wasm/ run-browser-tests-System.AppContext
+    MSBUILD_ARGS=/p:OuterLoop=true make -C src/wasm/ run-browser-tests-System.AppContext
     ```
 
 ### Running tests using different Browsers
@@ -134,7 +134,7 @@ It's possible to set a Browser explicitly by adding `--browser=` command line ar
 - Makefile target `run-browser-tests-<test>`
 
     ```
-    XHARNESS_BROWSER=firefox make -C src/mono/wasm/ run-browser-tests-System.AppContext
+    XHARNESS_BROWSER=firefox make -C src/wasm/ run-browser-tests-System.AppContext
     ```
 
 At the moment supported values are:

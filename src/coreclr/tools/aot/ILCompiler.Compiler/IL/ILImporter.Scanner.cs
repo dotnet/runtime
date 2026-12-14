@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Diagnostics;
 
 using Internal.Text;
 using Internal.TypeSystem;
@@ -1479,18 +1480,13 @@ namespace Internal.IL
                     return;
                 }
 
-                if (field.IsThreadStatic)
+                helperId = field.StaticBase switch
                 {
-                    helperId = ReadyToRunHelperId.GetThreadStaticBase;
-                }
-                else if (field.HasGCStaticBase)
-                {
-                    helperId = ReadyToRunHelperId.GetGCStaticBase;
-                }
-                else
-                {
-                    helperId = ReadyToRunHelperId.GetNonGCStaticBase;
-                }
+                    StaticBaseKind.ThreadGC => ReadyToRunHelperId.GetThreadStaticBase,
+                    StaticBaseKind.GC => ReadyToRunHelperId.GetGCStaticBase,
+                    StaticBaseKind.NonGC => ReadyToRunHelperId.GetNonGCStaticBase,
+                    _ => throw new UnreachableException(),
+                };
 
             addBase:
                 TypeDesc owningType = field.OwningType;

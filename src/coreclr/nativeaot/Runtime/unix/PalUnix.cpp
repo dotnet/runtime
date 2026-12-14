@@ -763,38 +763,18 @@ void PalHijack(Thread* pThreadToHijack)
 
     pThreadToHijack->SetActivationPending(true);
 
-    int status = pthread_kill(pThreadToHijack->GetOSThreadHandle(), INJECT_ACTIVATION_SIGNAL);
-
-    // We can get EAGAIN when printing stack overflow stack trace and when other threads hit
-    // stack overflow too. Those are held in the sigsegv_handler with blocked signals until
-    // the process exits.
-    // ESRCH may happen on some OSes when the thread is exiting.
-    if ((status == EAGAIN)
-     || (status == ESRCH)
-#ifdef __APPLE__
-        // On Apple, pthread_kill is not allowed to be sent to dispatch queue threads on macOS older than 14.4 or iOS/tvOS older than 17.4
-     || (status == ENOTSUP)
-#endif
-       )
+    ActivationSignalResult result = SendActivationSignal(pThreadToHijack->GetOSThreadHandle());
+    if (result == ActivationSignalResult::Failed)
     {
-        pThreadToHijack->SetActivationPending(false);
-        return;
-    }
-
-    if (status != 0)
-    {
-        // Failure to send the signal is fatal. Sending the signal can fail if the signal ID
-        // is invalid, if the thread doesn't exist anymore, or if the environment denies
-        // sending signals to threads of this process (e.g. a restrictive AppArmor/seccomp
-        // policy returning EACCES or EPERM). Report the reason, since the resulting abort
-        // is otherwise very hard to diagnose.
-        fprintf(stderr, "Failed to inject activation signal %d into thread: %s (%d)\n",
-            INJECT_ACTIVATION_SIGNAL, strerror(status), status);
-
         // Causes creation of a crash dump if enabled
         PalCreateCrashDumpIfEnabled();
 
         abort();
+    }
+
+    if (result != ActivationSignalResult::Sent)
+    {
+        pThreadToHijack->SetActivationPending(false);
     }
 }
 #endif // FEATURE_HIJACK
