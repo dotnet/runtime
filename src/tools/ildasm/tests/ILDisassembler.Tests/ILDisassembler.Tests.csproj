@@ -19,10 +19,6 @@
     <ProjectReference Include="..\..\..\ilasm\src\ILAssembler\ILAssembler.csproj" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(IsGraphBuild)' == 'true'">
-    <ProjectReferenceTargets Include="Build" Targets="InitializeSourceRootMappedPaths" />
-  </ItemGroup>
-
   <!-- Link the CLI so it can be tested without referencing the self-contained executable project. -->
   <ItemGroup>
     <Compile Include="..\..\src\ildasm\Program.cs">
