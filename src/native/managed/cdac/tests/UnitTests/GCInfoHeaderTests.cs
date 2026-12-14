@@ -87,6 +87,56 @@ public class GCInfoHeaderTests
         Assert.Empty(decoder.Slots);
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(3, false)]
+    [InlineData(3, true)]
+    public void LiveSlotsSkipSafePointTable(int bitsPerOffset, bool executionAborted)
+    {
+        IGCInfoDecoder decoder = CreateDecoder(RuntimeInfoArchitecture.X64, MixedSafePointsAndRanges(bitsPerOffset));
+        GcSlotEnumerationOptions options = new() { IsActiveFrame = true, IsExecutionAborted = executionAborted };
+
+        if (!executionAborted)
+        {
+            foreach (uint safePoint in new uint[] { 4, 8, 12 })
+            {
+                Assert.Equal(new LiveSlot(true, 3, 0, 0, 0),
+                    Assert.Single(decoder.EnumerateLiveSlots(safePoint, options)));
+            }
+        }
+
+        Assert.Equal(new LiveSlot(true, 3, 0, 0, 0),
+            Assert.Single(decoder.EnumerateLiveSlots(20, options)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void SlotLifetimesSkipSafePointTable(int bitsPerOffset)
+    {
+        IGCInfoDecoder decoder = CreateDecoder(RuntimeInfoArchitecture.X64, MixedSafePointsAndRanges(bitsPerOffset));
+
+        Assert.Equal(new GCSlotLifetime(true, 3, 0, 0, 0, 16, 64),
+            Assert.Single(decoder.GetSlotLifetimes()));
+    }
+
+    private static byte[] MixedSafePointsAndRanges(int bitsPerOffset)
+    {
+        // Synthetic AMD64 GC info with three safe points, an interruptible range [16, 64),
+        // and two tracked registers. Current encoders do not emit this combination.
+        return bitsPerOffset switch
+        {
+            0 => [0x01, 0x00, 0x02, 0x8B, 0x40, 0x18, 0xC8, 0xAB, 0x0C, 0x51, 0x45, 0x0A, 0, 0, 0, 0],
+            1 => [0x01, 0x00, 0x02, 0x8B, 0x40, 0x18, 0xC8, 0xAB, 0x0C, 0x09, 0x18, 0x02, 0x52, 0, 0, 0],
+            3 => [0x01, 0x00, 0x02, 0x8B, 0x40, 0x18, 0xC8, 0xAB, 0x0C, 0x29, 0x00, 0x86, 0x52, 0, 0, 0],
+            _ => throw new System.ArgumentOutOfRangeException(nameof(bitsPerOffset)),
+        };
+    }
+
     private static IGCInfoDecoder CreateDecoder(RuntimeInfoArchitecture architecture, byte[] encoded)
     {
         MockTarget.Architecture arch = new()

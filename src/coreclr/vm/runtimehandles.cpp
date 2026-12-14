@@ -1158,7 +1158,7 @@ FCIMPL2(FC_BOOL_RET, RuntimeTypeHandle_CompareCanonicalHandles, ReflectClassBase
 }
 FCIMPLEND
 
-FCIMPL1(Object*, RuntimeTypeHandle_InternalAllocNoChecks_FastPath, MethodTable* pMT)
+FCIMPL1(Object*, RuntimeTypeHandle_AllocNoChecks_FastPath, MethodTable* pMT)
 {
     FCALL_CONTRACT;
 

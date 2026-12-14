@@ -107,7 +107,7 @@ public:
             return hashpair.Hash();
         }
 
-        void Init(MethodDesc *pMD, unsigned codehash, unsigned ilSize, unsigned countsOffset);
+        void Init(MethodDesc *pMD, unsigned methodhash, unsigned codehash, unsigned ilSize, unsigned countsOffset);
         void HashInit(unsigned methodhash, unsigned codehash, unsigned ilSize, unsigned countsOffset)
         {
             method = NULL;

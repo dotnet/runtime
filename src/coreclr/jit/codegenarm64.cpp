@@ -2270,12 +2270,25 @@ void CodeGen::genCodeForBinary(GenTreeOp* tree)
         genProduceReg(tree);
         return;
     }
-    else if (op2->OperIs(GT_CAST) && op2->isContained())
+    else if (op2->OperIs(GT_CAST, GT_BFIZ) && op2->isContained())
     {
         assert(varTypeIsIntegral(tree) || tree->TypeIs(TYP_BYREF));
 
+        GenTreeCast* cast;
+        unsigned     shift = 0;
+        if (op2->OperIs(GT_BFIZ))
+        {
+            cast  = op2->gtGetOp1()->AsCast();
+            shift = static_cast<unsigned>(op2->gtGetOp2()->AsIntCon()->IconValue());
+            assert(cast->isContained() && (shift <= 4));
+        }
+        else
+        {
+            cast = op2->AsCast();
+        }
+
         GenTree* a = op1;
-        GenTree* b = op2->AsCast()->CastOp();
+        GenTree* b = cast->CastOp();
 
         instruction ins = genGetInsForOper(tree->OperGet(), targetType);
         insOpts     opt = INS_OPTS_NONE;
@@ -2305,23 +2318,23 @@ void CodeGen::genCodeForBinary(GenTreeOp* tree)
             }
         }
 
-        bool isZeroExtending = op2->AsCast()->IsZeroExtending();
+        bool isZeroExtending = cast->IsZeroExtending();
 
-        if (varTypeIsByte(op2->CastToType()))
+        if (varTypeIsByte(cast->CastToType()))
         {
             opt = isZeroExtending ? INS_OPTS_UXTB : INS_OPTS_SXTB;
         }
-        else if (varTypeIsShort(op2->CastToType()))
+        else if (varTypeIsShort(cast->CastToType()))
         {
             opt = isZeroExtending ? INS_OPTS_UXTH : INS_OPTS_SXTH;
         }
         else
         {
-            assert(op2->TypeIs(TYP_LONG) && genActualTypeIsInt(b));
+            assert(cast->TypeIs(TYP_LONG) && genActualTypeIsInt(b));
             opt = isZeroExtending ? INS_OPTS_UXTW : INS_OPTS_SXTW;
         }
 
-        emit->emitIns_R_R_R(ins, emitActualTypeSize(tree), targetReg, a->GetRegNum(), b->GetRegNum(), opt);
+        emit->emitIns_R_R_R_I(ins, emitActualTypeSize(tree), targetReg, a->GetRegNum(), b->GetRegNum(), shift, opt);
 
         genProduceReg(tree);
         return;
@@ -2608,6 +2621,7 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
             }
         }
         genUpdateLifeStore(lclNode, targetReg, varDsc);
+        genReportSameRegGCStore(targetType, data, dataReg, targetReg);
     }
 }
 
@@ -3237,7 +3251,7 @@ void CodeGen::genLockedInstructions(GenTreeOp* treeNode)
 
     assert(treeNode->OperIs(GT_XCHG) || !varTypeIsSmall(treeNode->TypeGet()));
 
-    emitAttr dataSize = emitActualTypeSize(data);
+    emitAttr dataSize = emitActualTypeSize(treeNode);
 
     if (m_compiler->compOpportunisticallyDependsOn(InstructionSet_Atomics))
     {
@@ -3415,7 +3429,7 @@ void CodeGen::genCodeForCmpXchg(GenTreeCmpXchg* treeNode)
     genConsumeRegs(data);
     genConsumeRegs(comparand);
 
-    emitAttr dataSize = emitActualTypeSize(data);
+    emitAttr dataSize = emitActualTypeSize(treeNode);
 
     if (m_compiler->compOpportunisticallyDependsOn(InstructionSet_Atomics))
     {
@@ -3668,15 +3682,6 @@ void CodeGen::genCodeForReturnTrap(GenTreeOp* tree)
 //
 void CodeGen::genCodeForStoreInd(GenTreeStoreInd* tree)
 {
-#ifdef FEATURE_SIMD
-    // Storing Vector3 of size 12 bytes through indirection
-    if (tree->TypeIs(TYP_SIMD12))
-    {
-        genStoreIndTypeSimd12(tree);
-        return;
-    }
-#endif // FEATURE_SIMD
-
     GenTree* data = tree->Data();
     GenTree* addr = tree->Addr();
 
@@ -3748,6 +3753,15 @@ void CodeGen::genCodeForStoreInd(GenTreeStoreInd* tree)
                 instGen_MemoryBarrier();
             }
         }
+
+#ifdef FEATURE_SIMD
+        // Storing Vector3 of size 12 bytes through indirection
+        if (tree->TypeIs(TYP_SIMD12))
+        {
+            genStoreIndTypeSimd12(tree);
+            return;
+        }
+#endif // FEATURE_SIMD
 
         GetEmitter()->emitInsLoadStoreOp(ins, attr, dataReg, tree);
 
@@ -4167,14 +4181,27 @@ void CodeGen::genCodeForCompare(GenTreeOp* tree)
                     break;
 
                 case GT_CAST:
+                case GT_BFIZ:
                 {
                     assert(ins == INS_cmp);
-                    assert(cmpSize >= genTypeSize(op2->CastToType()));
+
+                    GenTreeCast* cast;
+                    unsigned     shift = 0;
+                    if (op2->OperIs(GT_BFIZ))
+                    {
+                        cast  = op2->gtGetOp1()->AsCast();
+                        shift = static_cast<unsigned>(op2->gtGetOp2()->AsIntCon()->IconValue());
+                        assert(cast->isContained() && (shift <= 4));
+                    }
+                    else
+                    {
+                        cast = op2->AsCast();
+                    }
+
+                    assert(cmpSize >= genTypeSize(cast->CastToType()));
                     assert(cmpSize == EA_4BYTE || cmpSize == EA_8BYTE);
                     assert(op1->gtHasReg(m_compiler));
-                    assert(op2->gtGetOp1()->gtHasReg(m_compiler));
-
-                    GenTreeCast* cast = op2->AsCast();
+                    assert(cast->CastOp()->gtHasReg(m_compiler));
 
                     GenIntCastDesc desc(cast);
 
@@ -4202,7 +4229,8 @@ void CodeGen::genCodeForCompare(GenTreeOp* tree)
                             unreached();
                     }
 
-                    emit->emitIns_R_R(INS_cmp, cmpSize, op1->GetRegNum(), cast->gtGetOp1()->GetRegNum(), extOpts);
+                    emit->emitIns_R_R_I(INS_cmp, cmpSize, op1->GetRegNum(), cast->CastOp()->GetRegNum(), shift,
+                                        extOpts);
                     break;
                 }
                 default:
@@ -4858,8 +4886,8 @@ void CodeGen::genStoreIndTypeSimd12(GenTreeStoreInd* treeNode)
     GenTree* data = treeNode->Data();
     assert(!data->isContained());
 
-    regNumber addrReg = genConsumeReg(addr);
-    regNumber dataReg = genConsumeReg(data);
+    regNumber addrReg = addr->GetRegNum();
+    regNumber dataReg = data->GetRegNum();
 
     // Need an additional integer register to extract upper 4 bytes from data.
     regNumber tmpReg = internalRegisters.GetSingle(treeNode);
@@ -4894,7 +4922,7 @@ void CodeGen::genLoadIndTypeSimd12(GenTreeIndir* treeNode)
     assert(!addr->isContained());
 
     regNumber tgtReg  = treeNode->GetRegNum();
-    regNumber addrReg = genConsumeReg(addr);
+    regNumber addrReg = addr->GetRegNum();
 
     // Need an additional int register to read upper 4 bytes, which is different from targetReg
     regNumber tmpReg = internalRegisters.GetSingle(treeNode);
@@ -4907,8 +4935,6 @@ void CodeGen::genLoadIndTypeSimd12(GenTreeIndir* treeNode)
 
     // Insert upper 4-bytes into data
     GetEmitter()->emitIns_R_R_I(INS_mov, EA_4BYTE, tgtReg, tmpReg, 2);
-
-    genProduceReg(treeNode);
 }
 
 //-----------------------------------------------------------------------------

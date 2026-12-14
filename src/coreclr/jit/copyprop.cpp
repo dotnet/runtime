@@ -21,23 +21,82 @@
 #include "treelifeupdater.h"
 
 //------------------------------------------------------------------------------
+// optCopyPropDefVN: get the conservative VN of a live copy prop def
+//
+// Arguments:
+//    def - the live copy prop def
+//
+// Returns:
+//    The VN, or NoVN if the def is not available for copy prop.
+//
+static ValueNum optCopyPropDefVN(const Compiler::CopyPropSsaDef& def)
+{
+    LclSsaVarDsc* const ssaDef = def.GetSsaDef();
+    return (ssaDef == nullptr) ? ValueNumStore::NoVN : ssaDef->m_vnPair.GetConservative();
+}
+
+//------------------------------------------------------------------------------
+// optCopyPropIncrementVNCount: note that one more live def has a given VN
+//
+// Arguments:
+//    liveDefVNCounts - map from VN to number of currently live defs with that VN
+//    vn              - the VN of the def that became live (may be NoVN)
+//
+static void optCopyPropIncrementVNCount(Compiler::VNToLiveDefCountMap* liveDefVNCounts, ValueNum vn)
+{
+    if (vn != ValueNumStore::NoVN)
+    {
+        (*liveDefVNCounts->LookupPointerOrAdd(vn, 0))++;
+    }
+}
+
+//------------------------------------------------------------------------------
+// optCopyPropDecrementVNCount: note that one fewer live def has a given VN
+//
+// Arguments:
+//    liveDefVNCounts - map from VN to number of currently live defs with that VN
+//    vn              - the VN of the def that is no longer live (may be NoVN)
+//
+static void optCopyPropDecrementVNCount(Compiler::VNToLiveDefCountMap* liveDefVNCounts, ValueNum vn)
+{
+    if (vn != ValueNumStore::NoVN)
+    {
+        unsigned* const count = liveDefVNCounts->LookupPointer(vn);
+        assert((count != nullptr) && (*count > 0));
+        (*count)--;
+    }
+}
+
+//------------------------------------------------------------------------------
 // optBlockCopyPropPopStacks: pop copy prop stack
+//
+// Arguments:
+//    block           - block whose definitions should be popped
+//    curSsaName      - map from lclNum to its currently live definitions as a stack
+//    liveDefVNCounts - map from VN to the number of currently live definitions with that VN
 //
 // Notes:
 //    Corresponding to the live definition pushes, pop the stack as we finish a sub-paths
 //    of the graph originating from the block. Refer SSA renaming for any additional info.
-//    "curSsaName" tracks the currently live definitions.
+//    "curSsaName" tracks the currently live definitions, and "liveDefVNCounts" tracks
+//    how many of those (top of stack) definitions have each VN.
 //
-void Compiler::optBlockCopyPropPopStacks(BasicBlock* block, LclNumToLiveDefsMap* curSsaName)
+void Compiler::optBlockCopyPropPopStacks(BasicBlock*          block,
+                                         LclNumToLiveDefsMap* curSsaName,
+                                         VNToLiveDefCountMap* liveDefVNCounts)
 {
     auto popDef = [=](unsigned defLclNum, unsigned defSsaNum) {
         CopyPropSsaDefStack* stack = nullptr;
         if ((defSsaNum != SsaConfig::RESERVED_SSA_NUM) && curSsaName->Lookup(defLclNum, &stack))
         {
-            stack->Pop();
+            optCopyPropDecrementVNCount(liveDefVNCounts, optCopyPropDefVN(stack->Pop()));
             if (stack->Empty())
             {
                 curSsaName->Remove(defLclNum);
+            }
+            else
+            {
+                optCopyPropIncrementVNCount(liveDefVNCounts, optCopyPropDefVN(stack->Top()));
             }
         }
     };
@@ -63,7 +122,10 @@ void Compiler::optBlockCopyPropPopStacks(BasicBlock* block, LclNumToLiveDefsMap*
 
 #ifdef DEBUG
 //------------------------------------------------------------------------------
-// optDumpCopyPropStacks: dump copy prop stack
+// optDumpCopyPropStack: dump copy prop stack
+//
+// Arguments:
+//    curSsaName - The map from lclNum to its recently live definitions as a stack
 //
 void Compiler::optDumpCopyPropStack(LclNumToLiveDefsMap* curSsaName)
 {
@@ -93,7 +155,7 @@ void Compiler::optDumpCopyPropStack(LclNumToLiveDefsMap* curSsaName)
 // Arguments:
 //    lclVarDsc  - variable that is target of a potential copy prop
 //    copyVarDsc - variable that is source of a potential copy prop
-//    preferOp2  - true if ...??
+//    preferOp2  - true to favor the copy (source) when otherwise equally profitable
 //
 // Returns:
 //    "score" indicating relative profitability of the copy
@@ -139,17 +201,22 @@ int Compiler::optCopyProp_LclVarScore(const LclVarDsc* lclVarDsc, const LclVarDs
 //               definitions share the same value number. If so, then we can make the replacement.
 //
 // Arguments:
-//    block       -  BasicBlock containing stmt
-//    stmt        -  Statement the tree belongs to
-//    tree        -  The local tree to perform copy propagation on
-//    lclNum      -  Number of the local "tree" refers to
-//    curSsaName  -  The map from lclNum to its recently live definitions as a stack
+//    block           - BasicBlock containing stmt
+//    stmt            - Statement the tree belongs to
+//    tree            - The local tree to perform copy propagation on
+//    lclNum          - Number of the local "tree" refers to
+//    curSsaName      - The map from lclNum to its recently live definitions as a stack
+//    liveDefVNCounts - The map from VN to the number of live definitions with that VN
 //
 // Returns:
 //    Whether any changes were made.
 //
-bool Compiler::optCopyProp(
-    BasicBlock* block, Statement* stmt, GenTreeLclVarCommon* tree, unsigned lclNum, LclNumToLiveDefsMap* curSsaName)
+bool Compiler::optCopyProp(BasicBlock*          block,
+                           Statement*           stmt,
+                           GenTreeLclVarCommon* tree,
+                           unsigned             lclNum,
+                           LclNumToLiveDefsMap* curSsaName,
+                           VNToLiveDefCountMap* liveDefVNCounts)
 {
     assert((tree->gtFlags & GTF_VAR_DEF) == 0);
     assert(tree->GetLclNum() == lclNum);
@@ -159,6 +226,28 @@ bool Compiler::optCopyProp(
     LclSsaVarDsc* const varSsaDsc   = varDsc->GetPerSsaData(tree->GetSsaNum());
     ValueNum const      lclDefVN    = varSsaDsc->m_vnPair.GetConservative();
     assert(lclDefVN != ValueNumStore::NoVN);
+
+    // Quickly rule out the common case where no other local has a live def with this VN,
+    // so we can avoid scanning all the live defs.
+    //
+    unsigned numLiveDefsWithVN = 0;
+    if (!liveDefVNCounts->Lookup(lclDefVN, &numLiveDefsWithVN) || (numLiveDefsWithVN == 0))
+    {
+        return false;
+    }
+
+    // If there is just one live def with this VN, and it is the current live def
+    // of lclNum itself (typically the def reaching this use), then there is no
+    // other local we could copy from.
+    //
+    if (numLiveDefsWithVN == 1)
+    {
+        CopyPropSsaDefStack* stack = nullptr;
+        if (curSsaName->Lookup(lclNum, &stack) && (optCopyPropDefVN(stack->Top()) == lclDefVN))
+        {
+            return false;
+        }
+    }
 
     for (LclNumToLiveDefsMap::Node* const iter : LclNumToLiveDefsMap::KeyValueIteration(curSsaName))
     {
@@ -315,15 +404,17 @@ bool Compiler::optCopyProp(
 // optCopyPropPushDef: Push the new live SSA def on the stack.
 //
 // Arguments:
-//    lclNode    - The local tree representing "the def"
-//    lclNum     - The logical local being defined
-//    ssaNum     - The SSA number of the definition
-//    curSsaName - The map of local numbers to stacks of their defs
+//    lclNode         - The local tree representing "the def"
+//    lclNum          - The logical local being defined
+//    ssaNum          - The SSA number of the definition
+//    curSsaName      - The map of local numbers to stacks of their defs
+//    liveDefVNCounts - The map from VN to the number of live definitions with that VN
 //
 void Compiler::optCopyPropPushDef(GenTreeLclVarCommon* lclNode,
                                   unsigned             lclNum,
                                   unsigned             ssaNum,
-                                  LclNumToLiveDefsMap* curSsaName)
+                                  LclNumToLiveDefsMap* curSsaName,
+                                  VNToLiveDefCountMap* liveDefVNCounts)
 {
     // Shadowed parameters are special: they will (at most) have one use, as values in a store
     // to their shadow, and we must not substitute them anywhere. So we'll not push any defs.
@@ -348,8 +439,14 @@ void Compiler::optCopyPropPushDef(GenTreeLclVarCommon* lclNode,
         defStack = new (curSsaName->GetAllocator()) CopyPropSsaDefStack(curSsaName->GetAllocator());
         curSsaName->Set(lclNum, defStack);
     }
+    else
+    {
+        // The current top def for this local is about to become shadowed.
+        optCopyPropDecrementVNCount(liveDefVNCounts, optCopyPropDefVN(defStack->Top()));
+    }
 
     defStack->Push(CopyPropSsaDef(ssaDef, lclNode));
+    optCopyPropIncrementVNCount(liveDefVNCounts, optCopyPropDefVN(defStack->Top()));
 }
 
 //------------------------------------------------------------------------------
@@ -358,13 +455,16 @@ void Compiler::optCopyPropPushDef(GenTreeLclVarCommon* lclNode,
 //                    tracks the currently live definitions.
 //
 // Arguments:
-//    block       -  Block the tree belongs to
-//    curSsaName  -  The map from lclNum to its recently live definitions as a stack
+//    block           - Block to process
+//    curSsaName      - The map from lclNum to its recently live definitions as a stack
+//    liveDefVNCounts - The map from VN to the number of live definitions with that VN
 //
 // Returns:
 //    true if any copy prop was done
 //
-bool Compiler::optBlockCopyProp(BasicBlock* block, LclNumToLiveDefsMap* curSsaName)
+bool Compiler::optBlockCopyProp(BasicBlock*          block,
+                                LclNumToLiveDefsMap* curSsaName,
+                                VNToLiveDefCountMap* liveDefVNCounts)
 {
 #ifdef DEBUG
     JITDUMP("Copy Assertion for " FMT_BB "\n", block->bbNum);
@@ -394,7 +494,8 @@ bool Compiler::optBlockCopyProp(BasicBlock* block, LclNumToLiveDefsMap* curSsaNa
             if (tree->OperIsSsaDef())
             {
                 auto visitDef = [=](const auto& def) {
-                    optCopyPropPushDef(def.GetDefNode(), def.GetLclNum(), def.GetSsaNum(this), curSsaName);
+                    optCopyPropPushDef(def.GetDefNode(), def.GetLclNum(), def.GetSsaNum(this), curSsaName,
+                                       liveDefVNCounts);
                     return GenTree::VisitResult::Continue;
                 };
 
@@ -408,7 +509,8 @@ bool Compiler::optBlockCopyProp(BasicBlock* block, LclNumToLiveDefsMap* curSsaNa
                 // live definition. Since they are always live, we'll do it only once.
                 if ((lvaGetDesc(lclNum)->lvIsParam || (lclNum == info.compThisArg)) && !curSsaName->Lookup(lclNum))
                 {
-                    optCopyPropPushDef(tree->AsLclVarCommon(), lclNum, tree->AsLclVarCommon()->GetSsaNum(), curSsaName);
+                    optCopyPropPushDef(tree->AsLclVarCommon(), lclNum, tree->AsLclVarCommon()->GetSsaNum(), curSsaName,
+                                       liveDefVNCounts);
                 }
 
                 // TODO-Review: EH successor/predecessor iteration seems broken.
@@ -417,7 +519,7 @@ bool Compiler::optBlockCopyProp(BasicBlock* block, LclNumToLiveDefsMap* curSsaNa
                     continue;
                 }
 
-                madeChanges |= optCopyProp(block, stmt, tree->AsLclVarCommon(), lclNum, curSsaName);
+                madeChanges |= optCopyProp(block, stmt, tree->AsLclVarCommon(), lclNum, curSsaName, liveDefVNCounts);
             }
         }
     }
@@ -462,18 +564,99 @@ PhaseStatus Compiler::optVnCopyProp()
         return PhaseStatus::MODIFIED_NOTHING;
     }
 
+    // Copy prop can only replace a use of one local with another local that has a
+    // live def with the same VN. The replacement def must be one copy prop pushes:
+    // any def in the IR, or the entry def of a param or "this". The use can come
+    // from any SSA def, including implicit entry defs of other locals (e.g.
+    // zero-init locals, which all share the VN of a typed zero constant).
+    //
+    // So, if no VN has defs from two different locals with at least one of those
+    // defs a possible replacement, there is nothing to do.
+    //
+    bool foundCopyCandidate = false;
+    {
+        struct VNDefInfo
+        {
+            unsigned lclNum;
+            bool     hasMultipleLcls;
+            bool     hasCandidate;
+        };
+
+        typedef JitHashTable<ValueNum, JitSmallPrimitiveKeyFuncs<ValueNum>, VNDefInfo> VNToDefInfoMap;
+        VNToDefInfoMap vnToDefInfo(getAllocator(CMK_CopyProp));
+
+        for (unsigned lclNum = 0; (lclNum < lvaCount) && !foundCopyCandidate; lclNum++)
+        {
+            if (!lvaInSsa(lclNum))
+            {
+                continue;
+            }
+
+            LclVarDsc* const varDsc        = lvaGetDesc(lclNum);
+            bool const       isParamOrThis = varDsc->lvIsParam || (lclNum == info.compThisArg);
+
+            // Same condition SSA and VN use to decide if the local has an implicit
+            // entry def (which, if present, is the def at FIRST_SSA_NUM).
+            bool const hasEntryDef = isParamOrThis || info.compInitMem || varDsc->lvMustInit ||
+                                     (varTypeIsGC(varDsc) && !varDsc->lvHasExplicitInit) ||
+                                     VarSetOps::IsMember(this, fgFirstBB->bbLiveIn, varDsc->lvVarIndex);
+
+            for (unsigned i = 0; i < varDsc->lvPerSsaData.GetCount(); i++)
+            {
+                LclSsaVarDsc* const ssaDef = varDsc->lvPerSsaData.GetSsaDefByIndex(i);
+                ValueNum const      vn     = ssaDef->m_vnPair.GetConservative();
+                if (vn == ValueNumStore::NoVN)
+                {
+                    continue;
+                }
+
+                // Index 0 is FIRST_SSA_NUM. Only params and "this" have their
+                // entry defs pushed as candidates.
+                bool const isEntryDef  = (i == 0) && hasEntryDef;
+                bool const isCandidate = !isEntryDef || isParamOrThis;
+                VNDefInfo* defInfo     = vnToDefInfo.LookupPointer(vn);
+
+                if (defInfo == nullptr)
+                {
+                    vnToDefInfo.Set(vn, {lclNum, false, isCandidate});
+                    continue;
+                }
+
+                defInfo->hasMultipleLcls |= (defInfo->lclNum != lclNum);
+                defInfo->hasCandidate |= isCandidate;
+
+                if (defInfo->hasMultipleLcls && defInfo->hasCandidate)
+                {
+                    foundCopyCandidate = true;
+                    break;
+                }
+            }
+        }
+
+        if (!foundCopyCandidate)
+        {
+            JITDUMP("No VN is shared by a candidate def and a def of another local, nothing to copy prop\n");
+#ifndef DEBUG
+            return PhaseStatus::MODIFIED_NOTHING;
+#endif
+        }
+    }
+
     VarSetOps::AssignNoCopy(this, compCurLife, VarSetOps::MakeEmpty(this));
 
     class CopyPropDomTreeVisitor : public DomTreeVisitor<CopyPropDomTreeVisitor>
     {
         // The map from lclNum to its recently live definitions as a stack.
         LclNumToLiveDefsMap m_curSsaName;
+        // The number of currently live definitions with a given VN.
+        VNToLiveDefCountMap m_liveDefVNCounts;
         bool                m_madeChanges = false;
 
     public:
         CopyPropDomTreeVisitor(Compiler* compiler)
             : DomTreeVisitor(compiler)
             , m_curSsaName(compiler->getAllocator(CMK_CopyProp))
+            , m_liveDefVNCounts(compiler->getAllocator(CMK_CopyProp))
             , m_madeChanges(false)
         {
         }
@@ -486,13 +669,13 @@ PhaseStatus Compiler::optVnCopyProp()
         void PreOrderVisit(BasicBlock* block)
         {
             // TODO-Cleanup: Move this function from Compiler to this class.
-            m_madeChanges |= m_compiler->optBlockCopyProp(block, &m_curSsaName);
+            m_madeChanges |= m_compiler->optBlockCopyProp(block, &m_curSsaName, &m_liveDefVNCounts);
         }
 
         void PostOrderVisit(BasicBlock* block)
         {
             // TODO-Cleanup: Move this function from Compiler to this class.
-            m_compiler->optBlockCopyPropPopStacks(block, &m_curSsaName);
+            m_compiler->optBlockCopyPropPopStacks(block, &m_curSsaName, &m_liveDefVNCounts);
         }
 
         void PropagateCopies()
@@ -515,6 +698,9 @@ PhaseStatus Compiler::optVnCopyProp()
 
     CopyPropDomTreeVisitor visitor(this);
     visitor.PropagateCopies();
+
+    // The pre-scan above must never skip a method copy prop would change.
+    assert(foundCopyCandidate || !visitor.MadeChanges());
 
     // Tracked variable count increases after CopyProp, so don't keep a shorter array around.
     // Destroy (release) the varset.
