@@ -291,17 +291,17 @@
       <Uri>https://github.com/dotnet/dotnet</Uri>
       <Sha>110e9d561fb679c0f25ed46fadbee52302b60228</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.XHarness.TestRunners.Common" Version="11.0.0-prerelease.26569.1">
+    <Dependency Name="Microsoft.DotNet.XHarness.TestRunners.Common" Version="11.0.0-prerelease.26611.4">
       <Uri>https://github.com/dotnet/xharness</Uri>
-      <Sha>3aef03a84ca48d693e99157858c6d5d1f0b9ee57</Sha>
+      <Sha>ac204457edf8e716db60b99aad40d8c6ffee99cd</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.XHarness.TestRunners.Xunit" Version="11.0.0-prerelease.26569.1">
+    <Dependency Name="Microsoft.DotNet.XHarness.TestRunners.Xunit" Version="11.0.0-prerelease.26611.4">
       <Uri>https://github.com/dotnet/xharness</Uri>
-      <Sha>3aef03a84ca48d693e99157858c6d5d1f0b9ee57</Sha>
+      <Sha>ac204457edf8e716db60b99aad40d8c6ffee99cd</Sha>
     </Dependency>
-    <Dependency Name="Microsoft.DotNet.XHarness.CLI" Version="11.0.0-prerelease.26569.1">
+    <Dependency Name="Microsoft.DotNet.XHarness.CLI" Version="11.0.0-prerelease.26611.4">
       <Uri>https://github.com/dotnet/xharness</Uri>
-      <Sha>3aef03a84ca48d693e99157858c6d5d1f0b9ee57</Sha>
+      <Sha>ac204457edf8e716db60b99aad40d8c6ffee99cd</Sha>
     </Dependency>
     <Dependency Name="Microsoft.DotNet.PackageTesting" Version="11.0.0-beta.26568.119">
       <Uri>https://github.com/dotnet/dotnet</Uri>
