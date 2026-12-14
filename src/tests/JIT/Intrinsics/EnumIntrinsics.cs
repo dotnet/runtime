@@ -132,12 +132,19 @@ public class EnumIntrinsics
         Assert.Equal(expected, boxedLeft.Equals(boxedRight));
     }
 
-    [Theory]
-    [InlineData(null)]
-    [InlineData(SimpleEnum.A)]
-    public static void TestNullableReceiverWithThrowingArgument(SimpleEnum? left)
+    [Fact]
+    public static void TestNullableReceiver()
     {
-        Assert.Throws<InvalidCastException>(() => EqualsThrowingArgument(left));
+        Assert.Throws<InvalidCastException>(() => EqualsThrowingArgument(null));
+        Assert.Throws<InvalidCastException>(() => EqualsThrowingArgument(SimpleEnum.A));
+
+        Assert.Throws<NullReferenceException>(() => EqualsBoxedEnum(null));
+        Assert.True(EqualsBoxedEnum(SimpleEnum.A));
+        Assert.False(EqualsBoxedEnum(SimpleEnum.B));
+
+        Assert.Throws<NullReferenceException>(() => EqualsCastBoxedEnum(null));
+        Assert.True(EqualsCastBoxedEnum(SimpleEnum.A));
+        Assert.False(EqualsCastBoxedEnum(SimpleEnum.B));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
@@ -145,22 +152,6 @@ public class EnumIntrinsics
     {
         object boxedLeft = left;
         return boxedLeft.Equals((IDisposable)(object)SimpleEnum.A);
-    }
-
-    [Theory]
-    [InlineData(SimpleEnum.A, true)]
-    [InlineData(SimpleEnum.B, false)]
-    public static void TestNullableReceiver(SimpleEnum left, bool expected)
-    {
-        Assert.Equal(expected, EqualsBoxedEnum(left));
-        Assert.Equal(expected, EqualsCastBoxedEnum(left));
-    }
-
-    [Fact]
-    public static void TestNullReceiverThrowsNullReference()
-    {
-        Assert.Throws<NullReferenceException>(() => EqualsBoxedEnum(null));
-        Assert.Throws<NullReferenceException>(() => EqualsCastBoxedEnum(null));
     }
 
     [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
