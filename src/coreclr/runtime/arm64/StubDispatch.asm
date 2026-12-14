@@ -5,120 +5,169 @@
 
     TEXTAREA
 
-#ifdef FEATURE_CACHED_INTERFACE_DISPATCH
+#if defined(FEATURE_CACHED_INTERFACE_DISPATCH) || defined(FEATURE_NATIVEAOT)
 
     EXTERN RhpInterfaceDispatchSlow
+    EXTERN g_pDispatchCache
 
-    ;; Macro that generates code to check a single cache entry.
+#ifdef FEATURE_NATIVEAOT
+    EXTERN RhpInterfaceDispatchSlowGuarded
+    EXTERN RhpCidResolve
+    EXTERN __guard_dispatch_icall_fptr
+#endif
+
+;; Macro that generates an interface dispatch or dispatch resolve stub.
+;; DispatchName: the name of the dispatch entry point
+;; Guarded: if non-zero, validate indirect call targets using Control Flow Guard
+;; ReturnTarget: if non-zero, return the resolved target in x0 instead of dispatching to it
+;; DispatchCellReg: register containing the indirection cell address
     MACRO
-        CHECK_CACHE_ENTRY $entry, $adj
-        ;; Check a single entry in the cache.
-        ;;  x9   : Cache data structure (possibly adjusted for far entries)
-        ;;  x10  : Instance MethodTable*
-        ;;  x11  : Indirection cell address, preserved
-        ;;  x12, x13  : Trashed
-        ;;  $adj : Base adjustment already applied to x9
-        ;;
-        ;; Use ldp to load both m_pInstanceType and m_pTargetCode in a single instruction.
-        ;; On ARM64 two separate ldr instructions can be reordered across a control dependency,
-        ;; which means a concurrent atomic cache entry update (via stlxp) could be observed as a
-        ;; torn read (new type, old target). ldp is single-copy atomic for the pair on FEAT_LSE2
-        ;; hardware (ARMv8.4+). The cbz guard ensures correctness on pre-LSE2 hardware too:
-        ;; a torn read can only produce a zero target (entries go from 0,0 to type,target),
-        ;; so we treat it as a cache miss.
-        ldp     x12, x13, [x9, #(OFFSETOF__InterfaceDispatchCache__m_rgEntries + ($entry * 16) - $adj)]
-        cmp     x10, x12
-        bne     %ft0
-        cbz     x13, %ft0
-        br      x13
-0
-    MEND
+        INTERFACE_DISPATCH $DispatchName, $Guarded, $ReturnTarget, $DispatchCellReg
 
-
-;;
-;; Macro that generates a stub consuming a cache with the given number of entries.
-;;
-    MACRO
-        DEFINE_INTERFACE_DISPATCH_STUB $entries
-
-    NESTED_ENTRY RhpInterfaceDispatch$entries
-
-        ;; x11 holds the indirection cell address. Load the cache pointer.
-        ldr     x9, [x11, #OFFSETOF__InterfaceDispatchCell__m_pCache]
-
-        ;; Validate x9 is a cache pointer matching the expected cache size.
-        ;; This compensates for a race where the stub was updated to expect a larger cache
-        ;; but we loaded a stale (smaller or non-cache) m_pCache value.
-        ;; On detection, re-dispatch through the indirection cell to retry with the current
-        ;; stub and cache pair.
-        tst     x9, #IDC_CACHE_POINTER_MASK
-        bne     CidRaceRetry_$entries
-        ldr     w12, [x9, #OFFSETOF__InterfaceDispatchCache__m_cEntries]
-        cmp     w12, #$entries
-        bne     CidRaceRetry_$entries
+    LEAF_ENTRY $DispatchName, _TEXT
 
         ;; Load the MethodTable from the object instance in x0.
-        ALTERNATE_ENTRY RhpInterfaceDispatchAVLocation$entries
-        ldr     x10, [x0]
+        ;; Trigger an AV if we're dispatching on a null this.
+        ;; The exception handling infrastructure is aware of the fact that this is the first
+        ;; instruction of the dispatch stub and uses it to translate an AV here
+        ;; to a NullReferenceException at the callsite.
+        ldr     x12, [x0]
 
-    GBLA CurrentEntry
-    GBLA BaseAdj
-CurrentEntry SETA 0
-BaseAdj SETA 0
+        ;; DispatchCellReg currently contains the indirection cell address.
+        ;; Load-acquire ensures that if we observe the cached MethodTable,
+        ;; the subsequent load of Code will see the value written before it.
+        ldar    x13, [$DispatchCellReg] ;; load-acquire cached MethodTable
+        cmp     x13, x12                ;; is this the monomorphic MethodTable?
+        bne     %ft1
 
-    WHILE CurrentEntry < $entries
-        ;; ldp's signed offset must be in [-512,504] for 64-bit register pairs.
-        ;; When the offset would exceed that, re-base x9 once so subsequent entries stay in range.
-        IF (OFFSETOF__InterfaceDispatchCache__m_rgEntries + (CurrentEntry * 16) - BaseAdj) > 504
-        add     x9, x9, #(OFFSETOF__InterfaceDispatchCache__m_rgEntries + (CurrentEntry * 16) - BaseAdj)
-BaseAdj SETA (OFFSETOF__InterfaceDispatchCache__m_rgEntries + (CurrentEntry * 16))
-        ENDIF
-        CHECK_CACHE_ENTRY CurrentEntry, BaseAdj
-CurrentEntry SETA CurrentEntry + 1
-    WEND
-
-        ;; x11 still contains the indirection cell address.
-        b RhpInterfaceDispatchSlow
-
-CidRaceRetry_$entries
-        ;; Race detected: re-dispatch through the indirection cell
-        ldr     x9, [x11]
+        ldr     x9, [$DispatchCellReg, #8] ;; load the cached monomorphic resolved code address
+    IF "$ReturnTarget" != "0"
+        mov     x0, x9
+        ret
+    ELSE
+    IF "$Guarded" != "0"
+        adrp    x16, __guard_dispatch_icall_fptr
+        ldr     x16, [x16, __guard_dispatch_icall_fptr]
+        br      x16
+    ELSE
         br      x9
+    ENDIF
+    ENDIF
 
-    NESTED_END RhpInterfaceDispatch$entries
+1
+        ;; x12 = MethodTable, DispatchCellReg = indirection cell address
+        ;; Look up the target in the dispatch cache hashtable (GenericCache<Key, nint>).
+        ;; Only volatile scratch registers (x9-x17) are used, so no argument
+        ;; register spilling is needed.
+
+        ;; Load the _table field (Entry[]) from the cache struct.
+        adrp    x13, g_pDispatchCache
+        ldr     x13, [x13, g_pDispatchCache]
+        ldr     x13, [x13]
+
+        ;; Compute 32-bit hash from Key.GetHashCode():
+        ;; hash = IntPtr.GetHashCode(RotateLeft(dispatchCell, 16) ^ objectType)
+        eor     x14, x12, $DispatchCellReg, ror #48 ;; combined = MethodTable ^ RotateLeft(cell, 16)
+        asr     x16, x14, #32          ;; upper32 = combined >> 32 (arithmetic)
+        eor     w14, w14, w16          ;; hash = (int)lower32 ^ (int)upper32
+        sxtw    x14, w14               ;; sign-extend hash to 64-bit
+
+        ;; HashToBucket: bucket = (hash * 0x9E3779B97F4A7C15) >> hashShift
+        movz    x16, #0x7C15
+        movk    x16, #0x7F4A, lsl #16
+        movk    x16, #0x79B9, lsl #32
+        movk    x16, #0x9E37, lsl #48
+        mul     x14, x14, x16
+        ldrb    w16, [x13, #0x10]       ;; hashShift from Element[0]._info
+        lsr     x14, x14, x16           ;; bucket index
+
+        ;; Precompute loop-invariant base: table + 0x10 (start of Element data).
+        add     x13, x13, #0x10
+        mov     w15, wzr                ;; loop counter i = 0
+
+2       ;; ProbeLoop
+        ;; Compute entry address: Element(table, index) = base + (index + 1) * 0x20
+        add     w9, w14, #1
+        sbfiz   x9, x9, #5, #32        ;; sign-extend and shift left by 5 in one instruction
+        add     x9, x13, x9
+
+        ;; Read version snapshot with load-acquire (seqlock protocol, ARM64 memory model).
+        ;; This ensures subsequent loads of key and value see data written before this version.
+        ldar    w10, [x9]
+        tbnz    w10, #0, %ft3           ;; skip if odd (entry being written)
+
+        ;; Compare key (dispatchCell, objectType) - load both fields with a single ldp.
+        ldp     x16, x17, [x9, #8]
+        cmp     x16, $DispatchCellReg
+        bne     %ft3
+        cmp     x17, x12
+        bne     %ft3
+
+        ;; Read the cached code pointer.
+        ldr     x16, [x9, #0x18]
+
+        ;; Ensure value read completes before version re-read (ARM64 needs explicit barrier).
+        dmb     ishld
+
+        ;; Re-verify version has not changed.
+        ldr     w17, [x9]
+        cmp     w10, w17
+        bne     %ft4
+
+        ;; Dispatch to cached target.
+        mov     x9, x16
+
+    IF "$ReturnTarget" != "0"
+        mov     x0, x9
+        ret
+    ELSE
+    IF "$Guarded" != "0"
+        adrp    x16, __guard_dispatch_icall_fptr
+        ldr     x16, [x16, __guard_dispatch_icall_fptr]
+        br      x16
+    ELSE
+        br      x9
+    ENDIF
+    ENDIF
+
+3       ;; ProbeMiss
+        ;; If version is zero the rest of the bucket is unclaimed - stop probing.
+        cbz     w10, %ft4
+
+        ;; Quadratic reprobe: i++; index = (index + i) & tableMask
+        add     w15, w15, #1
+        add     w14, w14, w15
+        ldr     w9, [x13, #-8]          ;; table.Length (at base - 0x10 + 0x08 = base - 0x08)
+        sub     w9, w9, #2              ;; TableMask = Length - 2
+        and     w14, w14, w9
+        cmp     w15, #8
+        blt     %bt2
+
+4       ;; CacheMiss
+    IF "$ReturnTarget" != "0"
+        b       RhpCidResolve
+    ELSE
+    IF "$Guarded" != "0"
+        b       RhpInterfaceDispatchSlowGuarded
+    ELSE
+        b       RhpInterfaceDispatchSlow
+    ENDIF
+    ENDIF
+
+    LEAF_END $DispatchName
 
     MEND
 
-;;
-;; Define all the stub routines we currently need.
-;;
-;; If you change or add any new dispatch stubs, exception handling might need to be aware because it refers to the
-;; *AVLocation symbols defined by the dispatch stubs to be able to unwind and blame user code if a NullRef happens
-;; during the interface dispatch.
-;;
-    DEFINE_INTERFACE_DISPATCH_STUB 1
-    DEFINE_INTERFACE_DISPATCH_STUB 2
-    DEFINE_INTERFACE_DISPATCH_STUB 4
-    DEFINE_INTERFACE_DISPATCH_STUB 8
-    DEFINE_INTERFACE_DISPATCH_STUB 16
-    DEFINE_INTERFACE_DISPATCH_STUB 32
-    DEFINE_INTERFACE_DISPATCH_STUB 64
+;; x0: this, x11: interface dispatch cell
+    INTERFACE_DISPATCH RhpInterfaceDispatch, 0, 0, x11
 
+#ifdef FEATURE_NATIVEAOT
+    INTERFACE_DISPATCH RhpInterfaceDispatchGuarded, 1, 0, x11
 
-;;
-;; Initial dispatch on an interface when we don't have a cache yet.
-;;
-    LEAF_ENTRY RhpInitialInterfaceDispatch
-        ;; Trigger an AV if we're dispatching on a null this.
-        ;; The exception handling infrastructure is aware of the fact that this is the first
-        ;; instruction of RhpInitialInterfaceDispatch and uses it to translate an AV here
-        ;; to a NullReferenceException at the callsite.
-        ldr     xzr, [x0]
+;; x0: this, x1: interface dispatch cell, returns the target in x0
+    INTERFACE_DISPATCH RhpDispatchResolve, 0, 1, x1
+#endif
 
-        ;; Just tail call to the cache miss helper.
-        b RhpInterfaceDispatchSlow
-    LEAF_END RhpInitialInterfaceDispatch
-
-#endif // FEATURE_CACHED_INTERFACE_DISPATCH
+#endif // FEATURE_CACHED_INTERFACE_DISPATCH || FEATURE_NATIVEAOT
 
     END

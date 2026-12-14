@@ -5,97 +5,185 @@ include AsmMacros_Shared.inc
 
 
 ifdef FEATURE_CACHED_INTERFACE_DISPATCH
+INTERFACE_DISPATCH_STUBS = 1
+endif
+ifdef FEATURE_NATIVEAOT
+INTERFACE_DISPATCH_STUBS = 1
+endif
+
+ifdef INTERFACE_DISPATCH_STUBS
 
 EXTERN RhpInterfaceDispatchSlow : PROC
 
-;; Macro that generates code to check a single cache entry.
-CHECK_CACHE_ENTRY macro entry
-NextLabel textequ @CatStr( Attempt, %entry+1 )
-        cmp     rax, [r10 + OFFSETOF__InterfaceDispatchCache__m_rgEntries + (entry * 16)]
-        jne     NextLabel
-        jmp     qword ptr [r10 + OFFSETOF__InterfaceDispatchCache__m_rgEntries + (entry * 16) + 8]
-NextLabel:
-endm
+EXTERN g_pDispatchCache : QWORD
 
+ifdef FEATURE_NATIVEAOT
+EXTERN RhpInterfaceDispatchSlowGuarded : PROC
+EXTERN RhpCidResolve : PROC
 
-;; Macro that generates a stub consuming a cache with the given number of entries.
-DEFINE_INTERFACE_DISPATCH_STUB macro entries
+EXTERN __guard_dispatch_icall_fptr : QWORD
+endif
 
-StubName textequ @CatStr( RhpInterfaceDispatch, entries )
-StubAVLocation textequ @CatStr( RhpInterfaceDispatchAVLocation, entries )
-RaceRetryLabel textequ @CatStr( RaceRetry, entries )
+;; Macro that generates an interface dispatch or dispatch resolve stub.
+;; DispatchName: the name of the dispatch entry point
+;; Guarded: if non-zero, validate indirect call targets using Control Flow Guard
+;; ReturnTarget: if non-zero, return the resolved target in rax instead of dispatching to it
+;; DispatchCellReg: register containing the indirection cell address
+;; VersionReg32: scratch register used for entry version checks
+INTERFACE_DISPATCH macro DispatchName, Guarded, ReturnTarget, DispatchCellReg, VersionReg32
 
-LEAF_ENTRY StubName, _TEXT
+LOCAL Hashtable, ProbeLoop, ProbeMiss, CacheMiss
 
-;EXTERN CID_g_cInterfaceDispatches : DWORD
-        ;inc     [CID_g_cInterfaceDispatches]
-
-        ;; r11 currently contains the indirection cell address.
-        ;; load r10 to point to the cache block.
-        mov     r10, [r11 + OFFSETOF__InterfaceDispatchCell__m_pCache]
-
-        ;; Validate r10 is a cache pointer matching the expected cache size.
-        ;; This compensates for a race where the stub was updated to expect a larger cache
-        ;; but we loaded a stale (smaller or non-cache) m_pCache value.
-        ;; On detection, re-dispatch through the indirection cell to retry with the current
-        ;; stub and cache pair.
-        test    r10, IDC_CACHE_POINTER_MASK
-        jnz     RaceRetryLabel
-        cmp     dword ptr [r10 + OFFSETOF__InterfaceDispatchCache__m_cEntries], entries
-        jne     RaceRetryLabel
+LEAF_ENTRY DispatchName, _TEXT
 
         ;; Load the MethodTable from the object instance in rcx.
-        ALTERNATE_ENTRY StubAVLocation
-        mov     rax, [rcx]
-
-CurrentEntry = 0
-    while CurrentEntry lt entries
-        CHECK_CACHE_ENTRY %CurrentEntry
-CurrentEntry = CurrentEntry + 1
-    endm
-
-        ;; r11 still contains the indirection cell address.
-
-        jmp RhpInterfaceDispatchSlow
-
-RaceRetryLabel:
-        jmp     qword ptr [r11]
-
-LEAF_END StubName, _TEXT
-
-    endm ;; DEFINE_INTERFACE_DISPATCH_STUB
-
-
-;; Define all the stub routines we currently need.
-;;
-;; The mrt100dbi requires these be exported to identify mrt100 code that dispatches back into managed.
-;; If you change or add any new dispatch stubs, please also change slr.def and dbi\process.cpp CordbProcess::GetExportStepInfo
-;;
-;; If you change or add any new dispatch stubs, exception handling might need to be aware because it refers to the
-;; *AVLocation symbols defined by the dispatch stubs to be able to unwind and blame user code if a NullRef happens
-;; during the interface dispatch.
-;;
-DEFINE_INTERFACE_DISPATCH_STUB 1
-DEFINE_INTERFACE_DISPATCH_STUB 2
-DEFINE_INTERFACE_DISPATCH_STUB 4
-DEFINE_INTERFACE_DISPATCH_STUB 8
-DEFINE_INTERFACE_DISPATCH_STUB 16
-DEFINE_INTERFACE_DISPATCH_STUB 32
-DEFINE_INTERFACE_DISPATCH_STUB 64
-
-;; Initial dispatch on an interface when we don't have a cache yet.
-LEAF_ENTRY RhpInitialInterfaceDispatch, _TEXT
         ;; Trigger an AV if we're dispatching on a null this.
         ;; The exception handling infrastructure is aware of the fact that this is the first
-        ;; instruction of RhpInitialInterfaceDispatch and uses it to translate an AV here
+        ;; instruction of the dispatch stub and uses it to translate an AV here
         ;; to a NullReferenceException at the callsite.
-        cmp     byte ptr [rcx], 0
+        mov     r10, [rcx]
 
-        ;; Just tail call to the cache miss helper.
-        jmp RhpInterfaceDispatchSlow
+        ;; DispatchCellReg currently contains the indirection cell address.
+        cmp     qword ptr [DispatchCellReg], r10 ;; is this the monomorphic MethodTable?
+        jne     Hashtable
 
-LEAF_END RhpInitialInterfaceDispatch, _TEXT
+        mov     rax, [DispatchCellReg + 8] ;; load the cached monomorphic resolved code address into rax
+if ReturnTarget ne 0
+        ret
+else
+if Guarded ne 0
+        jmp     [__guard_dispatch_icall_fptr]
+else
+        jmp     rax
+endif
+endif
 
-endif ;; FEATURE_CACHED_INTERFACE_DISPATCH
+      Hashtable:
+
+        ;; r10 = MethodTable, DispatchCellReg = indirection cell address
+        ;; Look up the target in the dispatch cache hashtable (GenericCache<Key, nint>).
+if ReturnTarget ne 0
+        ;; Preserve this for the slow path. The return-only helper doesn't need
+        ;; to preserve the rest of the argument registers.
+        mov     [rsp + 8h], rcx
+else
+        ;; Spill argument registers to the caller-provided shadow space
+        ;; so we don't modify rsp (this is a LEAF_ENTRY with no unwind info).
+        mov     [rsp + 8h], rcx
+        mov     [rsp + 10h], rdx
+        mov     [rsp + 18h], r8
+        mov     [rsp + 20h], r9
+endif
+
+        ;; Load the _table field (Entry[]) from the cache struct.
+        mov     r8, qword ptr [g_pDispatchCache]
+        mov     r8, qword ptr [r8]
+
+        ;; Compute 32-bit hash from Key.GetHashCode():
+        ;; hash = IntPtr.GetHashCode(RotateLeft(dispatchCell, 16) ^ objectType)
+        mov     rcx, DispatchCellReg
+        rol     rcx, 10h
+        xor     rcx, r10
+        mov     r9, rcx
+        sar     r9, 20h
+        xor     r9d, ecx
+        movsxd  r9, r9d
+
+        ;; HashToBucket: bucket = (hash * 0x9E3779B97F4A7C15) >> hashShift
+        mov     rax, 9E3779B97F4A7C15h
+        imul    r9, rax
+        movzx   ecx, byte ptr [r8 + 10h]
+        shr     r9, cl
+        xor     ecx, ecx
+
+      ProbeLoop:
+        ;; Compute entry address: Element(table, index) = table + 10h + (index + 1) * 20h
+        lea     eax, [r9 + 1]
+        movsxd  rax, eax
+        shl     rax, 5
+        lea     rax, [r8 + rax + 10h]
+
+        ;; Read version snapshot before key comparison (seqlock protocol).
+        mov     VersionReg32, dword ptr [rax]
+        test    VersionReg32, 1
+        jne     ProbeMiss
+
+        ;; Compare key (dispatchCell, objectType)
+        cmp     DispatchCellReg, qword ptr [rax + 8]
+        jne     ProbeMiss
+        cmp     r10, qword ptr [rax + 10h]
+        jne     ProbeMiss
+
+        ;; Read the cached code pointer, then re-verify the version has not changed.
+        mov     r10, qword ptr [rax + 18h]
+        cmp     VersionReg32, dword ptr [rax]
+        jne     CacheMiss
+
+        ;; Dispatch to cached target.
+        mov     rax, r10
+
+if ReturnTarget ne 0
+        ret
+else
+        mov     r9, [rsp + 20h]
+        mov     r8, [rsp + 18h]
+        mov     rdx, [rsp + 10h]
+        mov     rcx, [rsp + 8h]
+
+if Guarded ne 0
+        jmp     [__guard_dispatch_icall_fptr]
+else
+        jmp     rax
+endif
+endif
+
+      ProbeMiss:
+        ;; If version is zero the rest of the bucket is unclaimed - stop probing.
+        test    VersionReg32, VersionReg32
+        je      CacheMiss
+
+        ;; Quadratic reprobe: i++; index = (index + i) & tableMask
+        inc     ecx
+        add     r9d, ecx
+        mov     eax, dword ptr [r8 + 8]
+        add     eax, 0FFFFFFFEh
+        and     r9d, eax
+        cmp     ecx, 8
+        jl      ProbeLoop
+
+      CacheMiss:
+if ReturnTarget ne 0
+        mov     rcx, [rsp + 8h]
+        mov     rdx, DispatchCellReg
+        jmp     RhpCidResolve
+else
+        mov     r9, [rsp + 20h]
+        mov     r8, [rsp + 18h]
+        mov     rdx, [rsp + 10h]
+        mov     rcx, [rsp + 8h]
+
+        ;; DispatchCellReg contains indirection cell address
+if Guarded ne 0
+        jmp     RhpInterfaceDispatchSlowGuarded
+else
+        jmp     RhpInterfaceDispatchSlow
+endif
+endif
+
+LEAF_END DispatchName, _TEXT
+
+        endm
+
+;; rcx: this, r11: interface dispatch cell
+        INTERFACE_DISPATCH RhpInterfaceDispatch, 0, 0, r11, edx
+
+ifdef FEATURE_NATIVEAOT
+        INTERFACE_DISPATCH RhpInterfaceDispatchGuarded, 1, 0, r11, edx
+
+;; rcx: this, rdx: interface dispatch cell, returns the target in rax
+        INTERFACE_DISPATCH RhpDispatchResolve, 0, 1, rdx, r11d
+endif
+
+endif ;; INTERFACE_DISPATCH_STUBS
 
 end
