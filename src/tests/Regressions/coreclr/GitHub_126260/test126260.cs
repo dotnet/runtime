@@ -119,15 +119,20 @@ public class ForwardActivationSignalToPreviousHandler
             ? []
             : [typeof(ForwardActivationSignalToPreviousHandler).Assembly.Location];
 
+        // NativeAOT executables are in a native/ subdirectory of the directory that contains the native library.
+        string libraryDirectory = TestLibrary.Utilities.IsNativeAot
+            ? new DirectoryInfo(AppContext.BaseDirectory).Parent!.FullName
+            : AppContext.BaseDirectory;
+
         var startInfo = new ProcessStartInfo(Environment.ProcessPath!, arguments);
         startInfo.Environment[ChildEnvironmentVariable] = "1";
         if (OperatingSystem.IsMacOS())
         {
-            startInfo.Environment["DYLD_INSERT_LIBRARIES"] = Path.Combine(AppContext.BaseDirectory, $"lib{NativeLibraryName}.dylib");
+            startInfo.Environment["DYLD_INSERT_LIBRARIES"] = Path.Combine(libraryDirectory, $"lib{NativeLibraryName}.dylib");
         }
         else
         {
-            startInfo.Environment["LD_PRELOAD"] = Path.Combine(AppContext.BaseDirectory, $"lib{NativeLibraryName}.so");
+            startInfo.Environment["LD_PRELOAD"] = Path.Combine(libraryDirectory, $"lib{NativeLibraryName}.so");
         }
 
         using Process child = Process.Start(startInfo)!;
