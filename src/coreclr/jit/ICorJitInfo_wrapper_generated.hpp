@@ -1504,17 +1504,6 @@ CORINFO_CLASS_HANDLE WrapICorJitInfo::getStaticFieldCurrentClass(
     return temp;
 }
 
-CORINFO_VARARGS_HANDLE WrapICorJitInfo::getVarArgsHandle(
-          CORINFO_SIG_INFO* pSig,
-          CORINFO_METHOD_HANDLE methHnd,
-          void** ppIndirection)
-{
-    API_ENTER(getVarArgsHandle);
-    CORINFO_VARARGS_HANDLE temp = wrapHnd->getVarArgsHandle(pSig, methHnd, ppIndirection);
-    API_LEAVE(getVarArgsHandle);
-    return temp;
-}
-
 InfoAccessType WrapICorJitInfo::constructStringLiteral(
           CORINFO_MODULE_HANDLE module,
           mdToken metaTok,

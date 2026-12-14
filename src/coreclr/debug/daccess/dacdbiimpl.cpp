@@ -5517,44 +5517,6 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetManagedStoppedContext(VMPTR_Th
 }
 
 // Return a TargetBuffer for the raw vararg signature.
-HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetVarArgSig(CORDB_ADDRESS VASigCookieAddr, OUT CORDB_ADDRESS * pArgBase, OUT TargetBuffer * pRetVal)
-{
-    DD_ENTER_MAY_THROW;
-
-#ifndef FEATURE_VARARGS
-    *pArgBase = (CORDB_ADDRESS)NULL;
-    *pRetVal = TargetBuffer();
-    return E_NOTIMPL;
-#else // FEATURE_VARARGS
-    HRESULT hr = S_OK;
-    EX_TRY
-    {
-
-        _ASSERTE(pArgBase != NULL);
-        *pArgBase = (CORDB_ADDRESS)NULL;
-
-        // First, read the VASigCookie pointer.
-        TADDR taVASigCookie = (TADDR)NULL;
-        SafeReadStructOrThrow(VASigCookieAddr, &taVASigCookie);
-
-        // Now create a DAC copy of VASigCookie.
-        VASigCookie * pVACookie = PTR_VASigCookie(taVASigCookie);
-
-        // Figure out where the first argument is.
-    #if defined(TARGET_X86) // (STACK_GROWS_DOWN_ON_ARGS_WALK)
-        *pArgBase = VASigCookieAddr + pVACookie->sizeOfArgs;
-    #else  // !TARGET_X86 (STACK_GROWS_UP_ON_ARGS_WALK)
-        *pArgBase = VASigCookieAddr + sizeof(VASigCookie *);
-    #endif // !TARGET_X86 (STACK_GROWS_UP_ON_ARGS_WALK)
-
-        *pRetVal = TargetBuffer(PTR_TO_CORDB_ADDRESS(pVACookie->signature.GetRawSig()),
-                            pVACookie->signature.GetRawSigLen());
-    }
-    EX_CATCH_HRESULT(hr);
-    return hr;
-#endif // FEATURE_VARARGS
-}
-
 // returns TRUE if the type requires 8-byte alignment
 HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::RequiresAlign8(VMPTR_TypeHandle thExact, OUT BOOL * pResult)
 {

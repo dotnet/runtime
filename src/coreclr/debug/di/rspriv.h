@@ -7317,12 +7317,10 @@ public:
     HRESULT ILVariableToNative(DWORD dwIndex,
                                const ICorDebugInfo::NativeVarInfo ** ppNativeInfo);
 
-    // Fills in our array of var args variables
-    HRESULT FabricateNativeInfo(DWORD dwIndex,
-                                const ICorDebugInfo::NativeVarInfo ** ppNativeInfo);
-
     HRESULT GetArgumentType(DWORD dwIndex,
                             CordbType ** ppResultType);
+
+    void InitVarArgs();
 
     // load the generics type and method arguments into a cache
     void LoadGenericArgs();
@@ -7356,29 +7354,24 @@ public:
 
     // <vararg-specific fields>
 
+    struct VarArgEntry
+    {
+        CORDB_ADDRESS dataPtr;
+        CORDB_ADDRESS typeHandle;
+    };
+
     // whether this is a vararg function
     bool              m_fVarArgFnx;
+
+    // whether varargs metadata was successfully read from System.VarArgs
+    bool              m_hasVarArgsInfo;
 
     // the number of arguments, including the var args
     uint32_t          m_allArgsCount;
 
-    // This byte array is used to store the signature for vararg methods.
-    // It points to the underlying memory used by m_sigParserCached, and it enables us to easily delete
-    // the underlying memory when the CordbJITILFrame is neutered.
-    BYTE *            m_rgbSigParserBuf;
-
-    // Do not mutate this, instead make copies of it and use the copies, that way we are guaranteed to
-    // start at the correct position in the signature each time.
-    // The underlying memory used for the signature in the SigParser must not be in the DAC cache.
-    // Otherwise it may be flushed underneath us, and we would AV when we try to access it.
-    SigParser         m_sigParserCached;
-
-    // the address of the first arg; only used for vararg functions
-    CORDB_ADDRESS     m_FirstArgAddr;
-
-    // This is an array of variable information for the arguments.
-    // The variable information is fabricated by the RS.
-    ICorDebugInfo::NativeVarInfo * m_rgNVI;
+    // optional vararg entries unpacked from System.VarArgs
+    uint32_t          m_varArgCount;
+    VarArgEntry *     m_varArgEntries;
 
     // </vararg-specific fields>
 
@@ -11410,16 +11403,6 @@ inline void ValidateOrThrow(const void * p)
     {
         ThrowHR(E_INVALIDARG);
     }
-}
-
-// aligns argBase on platforms that require it else it's a no-op
-inline void AlignAddressForType(CordbType* pArgType, CORDB_ADDRESS& argBase)
-{
-    BOOL align = FALSE;
-    pArgType->RequiresAlign8(&align);
-
-    if (align)
-        argBase = ALIGN_ADDRESS(argBase, 8);
 }
 
 //-----------------------------------------------------------------------------

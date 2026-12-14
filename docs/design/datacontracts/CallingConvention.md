@@ -42,6 +42,7 @@ _None._
 | --- |
 | `EcmaMetadata` |
 | `Loader` |
+| `ManagedTypeSource` |
 | `RuntimeInfo` |
 | `RuntimeTypeSystem` |
 <!-- END GENERATED: usage contract=CallingConvention version=c1 -->
@@ -142,3 +143,31 @@ contract initializes `ArgIterator` with the target `TransitionBlock`, method
 calling convention, instance/varargs state, and generic-context argument
 state. It walks the resulting argument offsets, then encodes the locations and
 GC classifications into the GCRefMap blob.
+
+## Version 2
+
+<!-- BEGIN GENERATED: usage contract=CallingConvention version=c2 diff-from=c1 -->
+### Data descriptor changes from `c1`
+
+_No changes._
+
+### Global variable changes from `c1`
+
+_No changes._
+
+### Contract dependency changes from `c1`
+
+_No changes._
+<!-- END GENERATED: usage contract=CallingConvention version=c2 diff-from=c1 -->
+
+### Managed types used
+
+| Fully-qualified name | Module | Members read | Purpose |
+| --- | --- | --- | --- |
+| `System.VarArgs` | `System.Private.CoreLib` | (type layout only) | Implicit trailing parameter for managed vararg methods |
+
+Version 2 updates vararg (`SignatureCallingConvention.VarArgs`) methods for the
+`System.VarArgs` managed ABI. Instead of short-circuiting to a `VASigCookie`
+slot with `CbStackPop = 0`, Version 2 walks vararg methods using the normal
+managed ABI with an implicit trailing `System.VarArgs` struct parameter
+(including its stack size in `CbStackPop` on x86).

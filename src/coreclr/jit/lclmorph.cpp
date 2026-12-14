@@ -1486,12 +1486,6 @@ private:
                     m_compiler->opts.compJitOptimizeStructHiddenBuffer && varTypeIsStruct(varDsc) &&
                     !m_compiler->lvaIsUnknownSizeLocal(lclNum) && !m_compiler->lvaIsImplicitByRefLocal(lclNum) &&
                     (!varDsc->lvIsStructField || !m_compiler->lvaIsImplicitByRefLocal(varDsc->lvParentLcl));
-#ifdef TARGET_X86
-                if (m_compiler->lvaIsArgAccessedViaVarArgsCookie(lclNum))
-                {
-                    isSuitableLocal = false;
-                }
-#endif // TARGET_X86
 
                 if (isSuitableLocal)
                 {

@@ -49,13 +49,7 @@ X86Classifier::X86Classifier(const ClassifierInfo& info)
         }
         default:
         {
-            unsigned numRegs = ArrLen(intArgRegs);
-            if (info.IsVarArgs)
-            {
-                // In varargs methods we only enregister the this pointer or retbuff.
-                numRegs = info.HasThis || info.HasRetBuff ? 1 : 0;
-            }
-            m_regs = RegisterQueue(intArgRegs, numRegs);
+            m_regs = RegisterQueue(intArgRegs, ArrLen(intArgRegs));
             break;
         }
     }

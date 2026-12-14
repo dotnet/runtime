@@ -10,13 +10,18 @@
 #ifndef _CLRVARARGS_H_
 #define _CLRVARARGS_H_
 
+struct VarArgs
+{
+    TypedByRef* ptr;
+    INT32       length;
+};
 
 struct VARARGS
 {
-    VASigCookie *ArgCookie;
-    SigPointer  SigPtr;
-    BYTE        *ArgPtr;
-    int         RemainingArgs;
+    BYTE*       VaListPtr;
+    TypedByRef* Args;
+    INT32       RemainingArgs;
+    bool        IsManaged;
 
     static DWORD CalcVaListSize(VARARGS *data);
     static void MarshalToManagedVaList(va_list va, VARARGS *dataout);

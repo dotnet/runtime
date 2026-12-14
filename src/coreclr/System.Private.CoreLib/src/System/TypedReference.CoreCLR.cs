@@ -17,6 +17,8 @@ namespace System
         private readonly ref byte _value;
         private readonly IntPtr _type;
 
+        internal IntPtr TypeHandleValue => _type;
+
         private TypedReference(ref byte target, RuntimeType type)
         {
             _value = ref target;

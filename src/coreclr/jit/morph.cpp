@@ -3426,58 +3426,6 @@ GenTree* Compiler::fgMorphLeafLocal(GenTreeLclVarCommon* lclNode)
     return lclNode;
 }
 
-#ifdef TARGET_X86
-//------------------------------------------------------------------------
-// fgMorphExpandStackArgForVarArgs: Expand a stack arg node for varargs.
-//
-// Expands the node to use the varargs cookie as the base address, indirecting
-// off of it if necessary, similar to how implicit by-ref parameters are morphed
-// on non-x86 targets.
-//
-// Arguments:
-//    lclNode - The local node to (possibly) morph
-//
-// Return Value:
-//    The new tree for "lclNode", in which case the caller is expected to morph
-//    it further, otherwise "nullptr".
-//
-GenTree* Compiler::fgMorphExpandStackArgForVarArgs(GenTreeLclVarCommon* lclNode)
-{
-    if (!lvaIsArgAccessedViaVarArgsCookie(lclNode->GetLclNum()))
-    {
-        return nullptr;
-    }
-
-    LclVarDsc*                   varDsc  = lvaGetDesc(lclNode);
-    const ABIPassingInformation& abiInfo = lvaGetParameterABIInfo(lclNode->GetLclNum());
-    assert(abiInfo.HasExactlyOneStackSegment());
-
-    GenTree* argsBaseAddr = gtNewLclvNode(lvaVarargsBaseOfStkArgs, TYP_I_IMPL);
-    ssize_t  offset       = (ssize_t)abiInfo.Segment(0).GetStackOffset() - lclNode->GetLclOffs();
-    GenTree* offsetNode   = gtNewIconNode(offset, TYP_I_IMPL);
-    GenTree* argAddr      = gtNewOperNode(GT_SUB, TYP_I_IMPL, argsBaseAddr, offsetNode);
-
-    GenTree* argNode;
-    if (lclNode->OperIsLocalStore())
-    {
-        GenTree* value = lclNode->Data();
-        argNode        = lclNode->TypeIs(TYP_STRUCT) ? gtNewStoreBlkNode(lclNode->GetLayout(this), argAddr, value)
-                                                     : gtNewStoreIndNode(lclNode->TypeGet(), argAddr, value)->AsIndir();
-    }
-    else if (lclNode->OperIsLocalRead())
-    {
-        argNode = lclNode->TypeIs(TYP_STRUCT) ? gtNewBlkIndir(lclNode->GetLayout(this), argAddr)
-                                              : gtNewIndir(lclNode->TypeGet(), argAddr);
-    }
-    else
-    {
-        argNode = argAddr;
-    }
-
-    return argNode;
-}
-#endif
-
 //------------------------------------------------------------------------
 // fgMorphExpandImplicitByRefArg: Morph an implicit by-ref parameter.
 //
@@ -3616,9 +3564,6 @@ GenTree* Compiler::fgMorphExpandImplicitByRefArg(GenTreeLclVarCommon* lclNode)
 GenTree* Compiler::fgMorphExpandLocal(GenTreeLclVarCommon* lclNode)
 {
     GenTree* expandedTree = nullptr;
-#ifdef TARGET_X86
-    expandedTree = fgMorphExpandStackArgForVarArgs(lclNode);
-#else
 #if FEATURE_IMPLICIT_BYREFS
     if (fgGlobalMorph)
     {
@@ -3628,7 +3573,6 @@ GenTree* Compiler::fgMorphExpandLocal(GenTreeLclVarCommon* lclNode)
             expandedTree = fgMorphExpandImplicitByRefArg(lclNode);
         }
     }
-#endif
 #endif
 
     if (expandedTree != nullptr)
@@ -4402,19 +4346,11 @@ bool Compiler::fgCanFastTailCall(GenTreeCall* callee, const char** failReason)
     }
 #endif
 
-    // Note on vararg methods:
-    // If the caller is vararg method, we don't know the number of arguments passed by caller's caller.
-    // But we can be sure that in-coming arg area of vararg caller would be sufficient to hold its
-    // fixed args. Therefore, we can allow a vararg method to fast tail call other methods as long as
-    // out-going area required for callee is bounded by caller's fixed argument space.
-    //
-    // Note that callee being a vararg method is not a problem since we can account the params being passed.
-    //
-    // We will currently decide to not fast tail call on Windows armarch if the caller or callee is a vararg
-    // method. This is due to the ABI differences for native vararg methods for these platforms. There is
-    // work required to shuffle arguments to the correct locations.
+    // Fast tail calls to native vararg callees are disabled on Windows ARM/ARM64.
+    // Native varargs ABI differences require shuffling arguments into GP registers
+    // or split slots.
 
-    if (TargetOS::IsWindows && TargetArchitecture::IsArmArch && (info.compIsVarArgs || callee->IsVarargs()))
+    if (TargetOS::IsWindows && TargetArchitecture::IsArmArch && callee->IsVarargs())
     {
         reportFastTailCallDecision("Fast tail calls with varargs not supported on Windows ARM/ARM64");
         return false;
@@ -4692,10 +4628,8 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
     // Verify that none of vars has lvHasLdAddrOp or IsAddressExposed() bit set. Note
     // that lvHasLdAddrOp is much more conservative.  We cannot just base it on
     // IsAddressExposed() alone since it is not guaranteed to be set on all VarDscs
-    // during morph stage. The reason for also checking IsAddressExposed() is that in case
-    // of vararg methods user args are marked as addr exposed but not lvHasLdAddrOp.
-    // The combination of lvHasLdAddrOp and IsAddressExposed() though conservative allows us
-    // never to be incorrect.
+    // during morph stage. The combination of lvHasLdAddrOp and IsAddressExposed()
+    // though conservative allows us never to be incorrect.
     //
     // TODO-Throughput: have a compiler level flag to indicate whether method has vars whose
     // address is taken. Such a flag could be set whenever lvHasLdAddrOp or IsAddressExposed()
@@ -14698,20 +14632,9 @@ void Compiler::fgSetOptions()
         codeGen->setFramePointerRequired(true); // Setup of Pinvoke frame currently requires an EBP style frame
     }
 
-    if (info.compIsVarArgs && opts.jitFlags->IsSet(JitFlags::JIT_FLAG_IL_STUB))
-    {
-        codeGen->setFramePointerRequiredGCInfo(true);
-    }
-
     if (compIsProfilerHookNeeded())
     {
         codeGen->setFramePointerRequired(true);
-    }
-
-    if (info.compIsVarArgs)
-    {
-        // Code that initializes lvaVarargsBaseOfStkArgs requires this to be EBP relative.
-        codeGen->setFramePointerRequiredGCInfo(true);
     }
 
     if (lvaReportParamTypeArg())
@@ -15294,12 +15217,6 @@ PhaseStatus Compiler::fgPromoteStructs()
         return PhaseStatus::MODIFIED_NOTHING;
     }
 #endif
-
-    if (info.compIsVarArgs)
-    {
-        JITDUMP("  promotion disabled because of varargs\n");
-        return PhaseStatus::MODIFIED_NOTHING;
-    }
 
 #ifdef DEBUG
     if (verbose)

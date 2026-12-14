@@ -1772,23 +1772,6 @@ BOOL ILStubManager::TraceManager(Thread *thread,
 
         trace->InitForManaged(target);
     }
-#ifdef FEATURE_VARARGS
-    else if (pStubMD->IsPInvokeVarArgStub())
-    {
-        LOG((LF_CORDB, LL_INFO1000, "ILSM::TraceManager: Hidden argument is MethodDesc\n"));
-
-        // This is a vararg P/Invoke, the argument is the MD.
-        MethodDesc *pMD = (MethodDesc *)arg;
-        _ASSERTE(pMD->IsPInvoke());
-
-        PInvokeMethodDesc* pNMD = reinterpret_cast<PInvokeMethodDesc*>(pMD);
-        _ASSERTE_IMPL(!pNMD->PInvokeTargetIsImportThunk());
-        target = (PCODE)pNMD->GetPInvokeTarget();
-        LOG((LF_CORDB, LL_INFO10000, "ILSM::TraceManager: Forward P/Invoke case %p\n",
-             reinterpret_cast<void*>(target)));
-        trace->InitForUnmanaged(target);
-    }
-#endif // FEATURE_VARARGS
     else if (pStubMD->IsDelegateInvokeMethodStub())
     {
         if (pThis == NULL)
@@ -2006,115 +1989,6 @@ BOOL CLRToCOMStubManager::TraceManager(Thread *thread,
 #endif // !DACCESS_COMPILE
 
 #endif // FEATURE_COMINTEROP
-
-#ifdef FEATURE_VARARGS
-
-#ifndef DACCESS_COMPILE
-
-/* static */
-void InteropDispatchStubManager::Init()
-{
-    CONTRACTL
-    {
-        THROWS;
-        GC_NOTRIGGER;
-        MODE_ANY;
-    }
-    CONTRACTL_END
-
-    StubManager::AddStubManager(new InteropDispatchStubManager());
-}
-
-#endif // #ifndef DACCESS_COMPILE
-
-#ifndef DACCESS_COMPILE
-static BOOL IsVarargPInvokeStub(PCODE stubStartAddress)
-{
-    LIMITED_METHOD_CONTRACT;
-
-    if (stubStartAddress == GetEEFuncEntryPoint(VarargPInvokeStub))
-        return TRUE;
-
-#if !defined(TARGET_X86) && !defined(TARGET_ARM64)
-    if (stubStartAddress == GetEEFuncEntryPoint(VarargPInvokeStub_RetBuffArg))
-        return TRUE;
-#endif
-
-    return FALSE;
-}
-#endif // #ifndef DACCESS_COMPILE
-
-BOOL InteropDispatchStubManager::CheckIsStub_Internal(PCODE stubStartAddress)
-{
-    WRAPPER_NO_CONTRACT;
-    //@dbgtodo dharvey implement DAC support
-
-#ifndef DACCESS_COMPILE
-    if (IsVarargPInvokeStub(stubStartAddress))
-    {
-        return true;
-    }
-#endif // !DACCESS_COMPILE
-    return false;
-}
-
-BOOL InteropDispatchStubManager::DoTraceStub(PCODE stubStartAddress, TraceDestination *trace)
-{
-    LIMITED_METHOD_CONTRACT;
-
-    LOG((LF_CORDB, LL_EVERYTHING, "InteropDispatchStubManager::DoTraceStub called\n"));
-
-#ifndef DACCESS_COMPILE
-     _ASSERTE(CheckIsStub_Internal(stubStartAddress));
-
-    trace->InitForManagerPush(stubStartAddress, this);
-
-    LOG_TRACE_DESTINATION(trace, stubStartAddress, "InteropDispatchStubManager::DoTraceStub");
-
-    return TRUE;
-
-#else // !DACCESS_COMPILE
-    trace->InitForOther((PCODE)NULL);
-    return FALSE;
-
-#endif // !DACCESS_COMPILE
-}
-
-#ifndef DACCESS_COMPILE
-
-BOOL InteropDispatchStubManager::TraceManager(Thread *thread,
-                                              TraceDestination *trace,
-                                              T_CONTEXT *pContext,
-                                              BYTE **pRetAddr)
-{
-    CONTRACTL
-    {
-        THROWS;
-        GC_TRIGGERS;
-        MODE_COOPERATIVE;
-    }
-    CONTRACTL_END;
-
-    *pRetAddr = (BYTE *)StubManagerHelpers::GetReturnAddress(pContext);
-
-    TADDR arg = StubManagerHelpers::GetHiddenArg(pContext);
-
-    // IL stub may not exist at this point so we init directly for the target (TODO?)
-    PCODE stubIP = GetIP(pContext);
-    if (IsVarargPInvokeStub(stubIP))
-    {
-        PInvokeMethodDesc *pNMD = (PInvokeMethodDesc *)arg;
-        PCODE target = (PCODE)pNMD->GetPInvokeTarget();
-
-        LOG((LF_CORDB, LL_INFO10000, "IDSM::TraceManager: Vararg P/Invoke case %p\n",
-             reinterpret_cast<void*>(target)));
-        trace->InitForUnmanaged(target);
-    }
-
-    return TRUE;
-}
-#endif //!DACCESS_COMPILE
-#endif // FEATURE_VARARGS
 
 #ifdef TARGET_X86
 
@@ -2388,17 +2262,6 @@ CLRToCOMStubManager::DoEnumMemoryRegions(CLRDataEnumMemoryFlags flags)
     EMEM_OUT(("MEM: %p CLRToCOMStubManager\n", dac_cast<TADDR>(this)));
 }
 #endif // FEATURE_COMINTEROP
-
-#ifdef FEATURE_VARARGS
-void
-InteropDispatchStubManager::DoEnumMemoryRegions(CLRDataEnumMemoryFlags flags)
-{
-    SUPPORTS_DAC;
-    WRAPPER_NO_CONTRACT;
-    DAC_ENUM_VTHIS();
-    EMEM_OUT(("MEM: %p InteropDispatchStubManager\n", dac_cast<TADDR>(this)));
-}
-#endif // FEATURE_VARARGS
 
 void
 VirtualCallStubManager::DoEnumMemoryRegions(CLRDataEnumMemoryFlags flags)

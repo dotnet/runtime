@@ -6278,42 +6278,6 @@ void emitter::emitHandleMemOp(GenTreeIndir* indir, instrDesc* id, insFormat fmt,
 #endif
 }
 
-// Takes care of storing all incoming register parameters
-// into its corresponding shadow space (defined by the x64 ABI)
-void emitter::spillIntArgRegsToShadowSlots()
-{
-    unsigned       argNum;
-    instrDesc*     id;
-    UNATIVE_OFFSET sz;
-
-    assert(emitGeneratingPrologOrFuncletProlog());
-
-    for (argNum = 0; argNum < MAX_REG_ARG; ++argNum)
-    {
-        regNumber argReg = intArgRegs[argNum];
-
-        // The offsets for the shadow space start at RSP + 8
-        // (right before the caller return address)
-        int offset = (argNum + 1) * EA_PTRSIZE;
-
-        id = emitNewInstrAmd(EA_PTRSIZE, offset);
-        id->idIns(INS_mov);
-        id->idInsFmt(emitInsModeFormat(INS_mov, IF_ARD_RRD));
-        id->idAddr()->iiaAddrMode.amBaseReg = REG_SPBASE;
-        id->idAddr()->iiaAddrMode.amIndxReg = REG_NA;
-        id->idAddr()->iiaAddrMode.amScale   = emitEncodeScale(1);
-
-        // The offset has already been set in the intrDsc ctor,
-        // make sure we got it right.
-        assert(emitGetInsAmdAny(id) == ssize_t(offset));
-
-        id->idReg1(argReg);
-        sz = emitInsSizeAM(id, insCodeMR(INS_mov));
-        id->idCodeSize(sz);
-        emitCurIGsize += sz;
-    }
-}
-
 //------------------------------------------------------------------------
 // emitInsLoadInd: Emits a "mov reg, [mem]" (or a variant such as "movzx" or "movss")
 // instruction for a GT_IND node.

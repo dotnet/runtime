@@ -102,11 +102,7 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(AppDomain_CreateDynamicAssembly)
     DllImportEntry(AppendExceptionStackFrame)
 #ifdef FEATURE_VARARGS
-    DllImportEntry(ArgIterator_GetNextArg)
     DllImportEntry(ArgIterator_GetNextArg2)
-    DllImportEntry(ArgIterator_GetNextArgType)
-    DllImportEntry(ArgIterator_Init)
-    DllImportEntry(ArgIterator_Init2)
 #endif // FEATURE_VARARGS
     DllImportEntry(Array_CreateInstance)
     DllImportEntry(Array_Ctor)
@@ -708,6 +704,9 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(StubHelpers_ClearLastError)
     DllImportEntry(StubHelpers_CreateCustomMarshaler)
     DllImportEntry(StubHelpers_CreateLayoutClassMarshalStubs)
+#ifdef FEATURE_VARARGS
+    DllImportEntry(StubHelpers_CreateVarArgPInvokeStub)
+#endif // FEATURE_VARARGS
 #ifdef FEATURE_COMINTEROP
     DllImportEntry(StubHelpers_GetCOMIPFromRCW)
     DllImportEntry(StubHelpers_GetCOMIPFromRCWSlow)

@@ -2548,7 +2548,7 @@ void UnwindEbpDoubleAlignFrameEpilog(
 inline SIZE_T GetStackParameterSize(hdrInfo * info)
 {
     SUPPORTS_DAC;
-    return (info->varargs ? 0 : info->argSize); // Note varargs is caller-popped
+    return info->argSize;
 }
 
 //****************************************************************************
@@ -3628,38 +3628,6 @@ bool EnumGcRefsX86(PREGDISPLAY     pContext,
 #if VERIFY_GC_TABLES
     _ASSERTE(*castto(table, unsigned short *)++ == 0xBABE);
 #endif
-
-    /* Are we a varargs function, if so we have to report all args
-       except 'this' (note that the GC tables created by the x86 jit
-       do not contain ANY arguments except 'this' (even if they
-       were statically declared */
-
-#if !defined(FEATURE_VARARGS)
-    _ASSERTE(!info.varargs);
-#else
-    if (info.varargs) {
-        LOG((LF_GCINFO, LL_INFO100, "Reporting incoming vararg GC refs\n"));
-
-        PTR_BYTE argsStart;
-
-        if (info.ebpFrame || info.doubleAlign)
-            argsStart = PTR_BYTE((size_t)EBP) + 2* sizeof(void*);                 // pushed EBP and retAddr
-        else
-            argsStart = PTR_BYTE((size_t)argBase) + info.stackSize + sizeof(void*);   // ESP + locals + retAddr
-
-#if defined(_DEBUG) && !defined(DACCESS_COMPILE)
-        // Note that I really want to say hCallBack is a GCCONTEXT, but this is pretty close
-        extern void GcEnumObject(LPVOID pData, OBJECTREF *pObj, uint32_t flags);
-        _ASSERTE((void*) GcEnumObject == pCallBack);
-#endif
-        GCCONTEXT   *pCtx = (GCCONTEXT *) hCallBack;
-
-        // For varargs, look up the signature using the varArgSig token passed on the stack
-        PTR_VASigCookie varArgSig = *PTR_PTR_VASigCookie(argsStart);
-
-        promoteVarArgs(argsStart, varArgSig, pCtx);
-    }
-#endif // FEATURE_VARARGS
 
     return true;
 }

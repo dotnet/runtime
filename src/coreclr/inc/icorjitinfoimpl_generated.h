@@ -640,11 +640,6 @@ CORINFO_CLASS_HANDLE getStaticFieldCurrentClass(
           CORINFO_FIELD_HANDLE field,
           bool* pIsSpeculative) CORINFO_OVERRIDE;
 
-CORINFO_VARARGS_HANDLE getVarArgsHandle(
-          CORINFO_SIG_INFO* pSig,
-          CORINFO_METHOD_HANDLE methHnd,
-          void** ppIndirection) CORINFO_OVERRIDE;
-
 InfoAccessType constructStringLiteral(
           CORINFO_MODULE_HANDLE module,
           mdToken metaTok,

@@ -529,8 +529,8 @@ void Compiler::unwindSaveRegWindows(regNumber reg, unsigned offset)
 //   * frame pointer setup: 8 bytes (lea with disp32)
 //   * vzeroupper: 3 bytes
 //
-// That is 138 bytes, leaving about 120 for the rest: the stack probe, the varargs shadow-slot
-// spills, or the OSR saves. Counting those, the worst case is about 181 bytes (OSR), or 199 once
+// That is 138 bytes, leaving about 120 for the rest: the stack probe or the OSR saves.
+// Counting those, the worst case is about 181 bytes (OSR), or 199 once
 // R30 and R31, nonvolatile in the Windows ABI, are saved. So UNW_FLAG_LARGE is not implemented;
 // the noway_asserts in unwindAllocWodV3 guard the WOD count and the prolog IP offsets, as V1 does
 // for its 8-bit code offsets. If one ever fires, UNW_FLAG_LARGE can be added then.

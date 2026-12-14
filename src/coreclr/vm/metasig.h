@@ -176,6 +176,9 @@ DEFINE_METASIG(SM(Obj_VoidPtr_RetVoidPtr, j P(v), P(v)))
 DEFINE_METASIG(SM(Obj_RefBool_RetVoid, j r(F), v))
 DEFINE_METASIG(SM(Obj_IntPtr_IntPtr_Int_RetIntPtr, j I I i, I))
 DEFINE_METASIG_T(SM(PtrObj_PtrExInfo_RetVoid, P(j) P(g(EXINFO)), v))
+#ifdef FEATURE_VARARGS
+DEFINE_METASIG_T(SM(IntPtr_ArgumentHandle_RetIntPtr, I g(ARGUMENT_HANDLE), I))
+#endif // FEATURE_VARARGS
 DEFINE_METASIG_T(SM(UInt_PtrExInfo_RetVoid, K P(g(EXINFO)), v))
 DEFINE_METASIG_T(SM(PtrExInfo_PtrExInfo_RetVoid, P(g(EXINFO)) P(g(EXINFO)), v))
 #ifdef FEATURE_COMINTEROP

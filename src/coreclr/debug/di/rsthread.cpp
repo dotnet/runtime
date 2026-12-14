@@ -6492,10 +6492,10 @@ CordbJITILFrame::CordbJITILFrame(CordbNativeFrame *    pNativeFrame,
     m_ip(ip),
     m_mapping(mapping),
     m_fVarArgFnx(fVarArgFnx),
+    m_hasVarArgsInfo(false),
     m_allArgsCount(0),
-    m_rgbSigParserBuf(NULL),
-    m_FirstArgAddr((CORDB_ADDRESS)NULL),
-    m_rgNVI(NULL),
+    m_varArgCount(0),
+    m_varArgEntries(NULL),
     m_genericArgs(),
     m_genericArgsLoaded(false),
     m_frameParamsToken(exactGenericArgsToken),
@@ -6505,10 +6505,6 @@ CordbJITILFrame::CordbJITILFrame(CordbNativeFrame *    pNativeFrame,
 #endif // FEATURE_CODE_VERSIONING
     m_adjustedIP(fAdjustedIP)
 {
-    // We'll initialize the SigParser in CordbJITILFrame::Init().
-    m_sigParserCached = SigParser(NULL, 0);
-    _ASSERTE(m_sigParserCached.IsNull());
-
     HRESULT hr = S_OK;
     EX_TRY
     {
@@ -6542,88 +6538,7 @@ HRESULT CordbJITILFrame::Init()
 
         if (m_fVarArgFnx)
         {
-            // First, we need to find the VASigCookie.  Use the native var info to do so.
-            const ICorDebugInfo::NativeVarInfo * pNativeVarInfo = NULL;
-            CordbNativeFrame * pNativeFrame = this->m_nativeFrame;
-
-            pNativeFrame->m_nativeCode->LoadNativeInfo();
-            hr = pNativeFrame->m_nativeCode->ILVariableToNative((DWORD)ICorDebugInfo::VARARGS_HND_ILNUM,
-                                                             pNativeFrame->GetInspectionIP(),
-                                                             &pNativeVarInfo);
-            IfFailThrow(hr);
-
-            // Check for the case where the VASigCookie isn't pushed on the stack yet.
-            // This should only be a problem with optimized code.
-            if (pNativeVarInfo->loc.vlType != ICorDebugInfo::VLT_STK)
-            {
-                ThrowHR(E_FAIL);
-            }
-
-            // Retrieve the target address.
-            CORDB_ADDRESS pRemoteValue = pNativeFrame->GetLSStackAddress(
-                                            pNativeVarInfo->loc.vlStk.vlsBaseReg,
-                                            pNativeVarInfo->loc.vlStk.vlsOffset);
-
-            CORDB_ADDRESS argBase;
-            // Now is the time to ask DacDbi to retrieve the information based on the VASigCookie.
-            IDacDbiInterface * pDAC = GetProcess()->GetDAC();
-            TargetBuffer sigTargetBuf;
-            IfFailThrow(pDAC->GetVarArgSig(pRemoteValue, &argBase, &sigTargetBuf));
-
-            // make sure we are not leaking any memory
-            _ASSERTE(m_rgbSigParserBuf == NULL);
-
-            m_rgbSigParserBuf = new BYTE[sigTargetBuf.cbSize];
-            GetProcess()->SafeReadBuffer(sigTargetBuf, m_rgbSigParserBuf);
-            m_sigParserCached = SigParser(m_rgbSigParserBuf, sigTargetBuf.cbSize);
-
-            // Note that we should never mutate the SigParser.
-            // Instead, make a copy and work with the copy instead.
-            if (!m_sigParserCached.IsNull())
-            {
-                SigParser sigParser = m_sigParserCached;
-
-                // get the actual count of arguments, including the var args
-                IfFailThrow(sigParser.SkipMethodHeaderSignature(&m_allArgsCount));
-
-                BOOL methodIsStatic;
-
-                m_ilCode->GetSig(NULL, NULL, &methodIsStatic); // throws
-
-                if (!methodIsStatic)
-                {
-                    m_allArgsCount++;       // skip the "this" object
-                }
-
-                // initialize the variable lifetime information
-                m_rgNVI = new ICorDebugInfo::NativeVarInfo[m_allArgsCount]; // throws
-
-                _ASSERTE(ICorDebugInfo::VLT_COUNT <= ICorDebugInfo::VLT_INVALID);
-
-                for (ULONG i = 0; i < m_allArgsCount; i++)
-                {
-                    m_rgNVI[i].loc.vlType = ICorDebugInfo::VLT_INVALID;
-                }
-            }
-
-            // GetVarArgSig gets the address of the beginning of the arguments pushed for this frame.
-            // We'll need the address of the first argument, which will depend on its size and the
-            // calling convention, so we'll commpute that now that we have the SigParser.
-            CordbType * pArgType;
-            IfFailThrow(GetArgumentType(0, &pArgType));
-            ULONG32 argSize = 0;
-            IfFailThrow(pArgType->GetUnboxedObjectSize(&argSize));
-            IDacDbiInterface::TargetInfo targetInfo;
-            IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
-            if (targetInfo.arch == IDacDbiInterface::kArchX86)
-            {
-                m_FirstArgAddr = argBase - argSize;
-            }
-            else
-            {
-                AlignAddressForType(pArgType, argBase);
-                m_FirstArgAddr = argBase;
-            }
+            InitVarArgs();
         }
 
         // The stackwalking code can't always successfully retrieve the generics type token.
@@ -6684,8 +6599,7 @@ HRESULT CordbJITILFrame::Init()
         CordbNativeFrame* m_nativeFrame;
         CordbILCode *                m_ilCode;
         CorDebugMappingResult m_mapping;
-        CORDB_ADDRESS     m_FirstArgAddr;
-        ICorDebugInfo::NativeVarInfo * m_rgNVI; // Deleted in neuter
+        VarArgEntry *     m_varArgEntries; // Deleted in neuter
         CordbClass **m_genericArgs;
 */
 
@@ -6711,16 +6625,10 @@ void CordbJITILFrame::Neuter()
         m_genericArgs.m_ppInst[i]->Release();
     }
 
-    if (m_rgNVI != NULL)
+    if (m_varArgEntries != NULL)
     {
-        delete [] m_rgNVI;
-        m_rgNVI = NULL;
-    }
-
-    if (m_rgbSigParserBuf != NULL)
-    {
-        delete [] m_rgbSigParserBuf;
-        m_rgbSigParserBuf = NULL;
+        delete [] m_varArgEntries;
+        m_varArgEntries = NULL;
     }
 
 #ifdef FEATURE_CODE_VERSIONING
@@ -7229,112 +7137,126 @@ HRESULT CordbJITILFrame::SetIP(ULONG32 nOffset)
 // Return Value:
 //    HRESULT for the operation
 //
-HRESULT CordbJITILFrame::FabricateNativeInfo(DWORD dwIndex,
-                                             const ICorDebugInfo::NativeVarInfo ** ppNativeInfo)
+void CordbJITILFrame::InitVarArgs()
 {
-    HRESULT hr = S_OK;
-    EX_TRY
+    const ICorDebugInfo::NativeVarInfo * pNativeVarInfo = NULL;
+    CordbNativeFrame * pNativeFrame = this->m_nativeFrame;
+
+    pNativeFrame->m_nativeCode->LoadNativeInfo();
+    IfFailThrow(pNativeFrame->m_nativeCode->ILVariableToNative(
+        (DWORD)ICorDebugInfo::VARARGS_HND_ILNUM,
+        pNativeFrame->GetInspectionIP(),
+        &pNativeVarInfo));
+
+    IDacDbiInterface::TargetInfo targetInfo;
+    IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
+    const ULONG ptrSize = targetInfo.pointerSize;
+
+    auto readTargetPointer = [&](CORDB_ADDRESS addr) -> CORDB_ADDRESS
     {
-        THROW_IF_NEUTERED(this);
-        INTERNAL_SYNC_API_ENTRY(this->GetProcess());
-        _ASSERTE(m_fVarArgFnx);
-
-        // This array should have been populated in CordbJITILFrame::Init().
-        _ASSERTE(m_rgNVI != NULL);
-
-        // check if we have already fabricated all the information
-        if (m_rgNVI[dwIndex].loc.vlType != ICorDebugInfo::VLT_INVALID)
+        if (ptrSize == 8)
         {
-            (*ppNativeInfo) = &m_rgNVI[dwIndex];
+            uint64_t val = 0;
+            GetProcess()->SafeReadStruct(addr, &val);
+            return (CORDB_ADDRESS)val;
         }
-        else
+        uint32_t val = 0;
+        GetProcess()->SafeReadStruct(addr, &val);
+        return (CORDB_ADDRESS)val;
+    };
+
+    CORDB_ADDRESS varArgsPtr = (CORDB_ADDRESS)NULL;
+    INT32 varArgsLen = 0;
+    CORDB_ADDRESS varArgsAddr = (CORDB_ADDRESS)NULL;
+
+    switch (pNativeVarInfo->loc.vlType)
+    {
+        case ICorDebugInfo::VLT_STK:
+            varArgsAddr = pNativeFrame->GetLSStackAddress(
+                pNativeVarInfo->loc.vlStk.vlsBaseReg, pNativeVarInfo->loc.vlStk.vlsOffset);
+            break;
+        case ICorDebugInfo::VLT_STK_BYREF:
+            varArgsAddr = readTargetPointer(pNativeFrame->GetLSStackAddress(
+                pNativeVarInfo->loc.vlStk.vlsBaseReg, pNativeVarInfo->loc.vlStk.vlsOffset));
+            break;
+        case ICorDebugInfo::VLT_REG_BYREF:
         {
-            CORDB_ADDRESS rpCur = m_FirstArgAddr;
-
-            // make a copy of the cached SigParser
-            SigParser sigParser = m_sigParserCached;
-
-            IfFailThrow(sigParser.SkipMethodHeaderSignature(NULL));
-
-            ULONG32 cbType;
-
-            CordbType * pArgType;
-
-            // make sure all the generic type and method arguments are loaded
-            LoadGenericArgs();
-
-            // get a CordbType object for the generic argument
-            IfFailThrow(CordbType::SigToType(GetModule(), &sigParser, &(this->m_genericArgs), &pArgType));
-
-            IfFailThrow(pArgType->GetUnboxedObjectSize(&cbType));
-
-            IDacDbiInterface::TargetInfo targetInfo;
-            IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
-            if (targetInfo.arch == IDacDbiInterface::kArchX86)
-            {
-                // The rpCur pointer starts off in the right spot for the
-                // first argument, but thereafter we have to decrement it
-                // before getting the variable's location from it.  So increment
-                // it here to be consistent later.
-                rpCur += max((ULONG)cbType, (ULONG)targetInfo.pointerSize);
-            }
-
-            // Grab the IL code's function's method signature so we can see if it's static.
-            BOOL fMethodIsStatic;
-
-            m_ilCode->GetSig(NULL, NULL, &fMethodIsStatic);  // throws
-
-            ULONG i;
-
-            if (fMethodIsStatic)
-            {
-                i = 0;
-            }
-            else
-            {
-                i = 1;
-            }
-
-            for ( ; i < m_allArgsCount; i++)
-            {
-                m_rgNVI[i].startOffset = 0;
-                m_rgNVI[i].endOffset = 0xFFffFFff;
-                m_rgNVI[i].varNumber = i;
-                m_rgNVI[i].loc.vlType = ICorDebugInfo::VLT_FIXED_VA;
-
-                LoadGenericArgs();
-
-                IfFailThrow(CordbType::SigToType(GetModule(), &sigParser, &(this->m_genericArgs), &pArgType));
-
-                IfFailThrow(pArgType->GetUnboxedObjectSize(&cbType));
-
-                if (targetInfo.arch == IDacDbiInterface::kArchX86)
-                {
-                    rpCur -= max((ULONG)cbType, (ULONG)targetInfo.pointerSize);
-                    m_rgNVI[i].loc.vlFixedVarArg.vlfvOffset =
-                        (unsigned)(m_FirstArgAddr - rpCur);
-
-                    // Since the JIT adds in the size of this field, we do too to
-                    // be consistent.
-                    m_rgNVI[i].loc.vlFixedVarArg.vlfvOffset += sizeof(((CORINFO_VarArgInfo*)0)->argBytes);
-                }
-                else
-                {
-                    m_rgNVI[i].loc.vlFixedVarArg.vlfvOffset =
-                        (unsigned)(rpCur - m_FirstArgAddr);
-                    rpCur += max((ULONG)cbType, (ULONG)targetInfo.pointerSize);
-                    AlignAddressForType(pArgType, rpCur);
-                }
-
-                IfFailThrow(sigParser.SkipExactlyOne());
-            } // for ( ; i M m_allArgsCount; i++)
-
-            (*ppNativeInfo) = &m_rgNVI[dwIndex];
-        } // else (m_rgNVI[dwIndex].loc.vlType == ICorDebugInfo::VLT_INVALID)
+            TADDR regVal = 0;
+            IfFailThrow(pNativeFrame->ReadJitRegFromContext(pNativeVarInfo->loc.vlReg.vlrReg, &regVal));
+            varArgsAddr = (CORDB_ADDRESS)regVal;
+            break;
+        }
+        case ICorDebugInfo::VLT_REG_REG:
+        {
+            TADDR reg1 = 0, reg2 = 0;
+            IfFailThrow(pNativeFrame->ReadJitRegFromContext(pNativeVarInfo->loc.vlRegReg.vlrrReg1, &reg1));
+            IfFailThrow(pNativeFrame->ReadJitRegFromContext(pNativeVarInfo->loc.vlRegReg.vlrrReg2, &reg2));
+            varArgsPtr = (CORDB_ADDRESS)reg1;
+            varArgsLen = (INT32)reg2;
+            break;
+        }
+        case ICorDebugInfo::VLT_REG_STK:
+        {
+            TADDR reg1 = 0;
+            IfFailThrow(pNativeFrame->ReadJitRegFromContext(pNativeVarInfo->loc.vlRegStk.vlrsReg, &reg1));
+            varArgsPtr = (CORDB_ADDRESS)reg1;
+            GetProcess()->SafeReadStruct(
+                pNativeFrame->GetLSStackAddress(
+                    pNativeVarInfo->loc.vlRegStk.vlrsStk.vlrssBaseReg,
+                    pNativeVarInfo->loc.vlRegStk.vlrsStk.vlrssOffset),
+                &varArgsLen);
+            break;
+        }
+        case ICorDebugInfo::VLT_STK_REG:
+        {
+            TADDR reg2 = 0;
+            IfFailThrow(pNativeFrame->ReadJitRegFromContext(pNativeVarInfo->loc.vlStkReg.vlsrReg, &reg2));
+            varArgsPtr = readTargetPointer(pNativeFrame->GetLSStackAddress(
+                pNativeVarInfo->loc.vlStkReg.vlsrStk.vlsrsBaseReg,
+                pNativeVarInfo->loc.vlStkReg.vlsrStk.vlsrsOffset));
+            varArgsLen = (INT32)reg2;
+            break;
+        }
+        default:
+            ThrowHR(E_FAIL);
     }
-    EX_CATCH_HRESULT(hr);
 
-    return hr;
+    if (varArgsAddr != (CORDB_ADDRESS)NULL)
+    {
+        varArgsPtr = readTargetPointer(varArgsAddr);
+        GetProcess()->SafeReadStruct(varArgsAddr + ptrSize, &varArgsLen);
+    }
+
+    if (varArgsLen < 0)
+    {
+        ThrowHR(E_FAIL);
+    }
+
+    m_varArgCount = (uint32_t)varArgsLen;
+    m_allArgsCount = pNativeFrame->m_nativeCode->GetFixedArgCount() + m_varArgCount;
+
+    if (m_varArgCount > 0)
+    {
+        _ASSERTE(m_varArgEntries == NULL);
+        const ULONG typedRefSize = 2 * ptrSize;
+        SIZE_T totalBytes = (SIZE_T)m_varArgCount * typedRefSize;
+        NewArrayHolder<BYTE> rawBuf(new BYTE[totalBytes]);
+        GetProcess()->SafeReadBuffer(TargetBuffer(varArgsPtr, (ULONG)totalBytes), rawBuf);
+
+        m_varArgEntries = new VarArgEntry[m_varArgCount];
+        for (uint32_t i = 0; i < m_varArgCount; i++)
+        {
+            const BYTE * pEntry = rawBuf + ((SIZE_T)i * typedRefSize);
+            m_varArgEntries[i].dataPtr = (ptrSize == 8)
+                ? (CORDB_ADDRESS)(*(const uint64_t *)(pEntry))
+                : (CORDB_ADDRESS)(*(const uint32_t *)(pEntry));
+            m_varArgEntries[i].typeHandle = (ptrSize == 8)
+                ? (CORDB_ADDRESS)(*(const uint64_t *)(pEntry + 8))
+                : (CORDB_ADDRESS)(*(const uint32_t *)(pEntry + 4));
+        }
+    }
+
+    m_hasVarArgsInfo = true;
 }
 
 HRESULT CordbJITILFrame::ILVariableToNative(DWORD dwVarNumber,
@@ -7344,47 +7266,15 @@ HRESULT CordbJITILFrame::ILVariableToNative(DWORD dwVarNumber,
     INTERNAL_SYNC_API_ENTRY(GetProcess()); //
 
     _ASSERTE(m_nativeFrame->m_nativeCode->IsNativeCodeValid());
-    // We keep the fixed argument native var infos in the
-    // CordbFunction, which only is an issue for var args info:
-    if (!m_fVarArgFnx || //not  a var args function
-        (dwVarNumber < m_nativeFrame->m_nativeCode->GetFixedArgCount()) || // var args,fixed arg
-           // note that this include the implicit 'this' for nonstatic fnxs
-        (dwVarNumber >= m_allArgsCount) ||// var args, local variable
-        (m_sigParserCached.IsNull())) //we don't have any VA info
+    if (m_fVarArgFnx && m_hasVarArgsInfo && (dwVarNumber >= m_allArgsCount))
     {
-        // If we're in a var args fnx, but we're actually looking
-        // for a local variable, then we want to use the variable
-        // index as the function sees it - fixed (but not var)
-        // args are added to local var number to get native info
-        // We are really trying to find a variable by it's number,
-        // but "special" variables have a negative number which we
-        // don't use. We "number" them conceptually between the
-        // arguments and locals:
-        //
-        //                  arguments        special         locals
-        //                  -----------------------------------------
-        // Actual numbers:  1 2 3             . . .          4 5 6 7
-        // Logical numbers: 0 1 2             3 4            5 6 7 8
-        //
-        // We have two different counts for the number of arguments: the fixedArgCount
-        // gives the actual number of arguments and the allArgsCount is the number of
-        // of fixed arguments plus the number of var args.
-        //
-        // Thus, to get the correct actual number for locals we have to compute it as
-        // logicalNumber - allArgsCount + fixedArgCount
-
-        if (m_fVarArgFnx && (dwVarNumber >= m_allArgsCount) && !m_sigParserCached.IsNull())
-        {
-            dwVarNumber -= m_allArgsCount;
-            dwVarNumber += m_nativeFrame->m_nativeCode->GetFixedArgCount();
-        }
-
-        return m_nativeFrame->m_nativeCode->ILVariableToNative(dwVarNumber,
-                                             m_nativeFrame->GetInspectionIP(),
-                                             ppNativeInfo);
+        dwVarNumber -= m_allArgsCount;
+        dwVarNumber += m_nativeFrame->m_nativeCode->GetFixedArgCount();
     }
 
-    return FabricateNativeInfo(dwVarNumber,ppNativeInfo);
+    return m_nativeFrame->m_nativeCode->ILVariableToNative(dwVarNumber,
+                                         m_nativeFrame->GetInspectionIP(),
+                                         ppNativeInfo);
 }
 
 //---------------------------------------------------------------------------------------
@@ -7407,43 +7297,15 @@ HRESULT CordbJITILFrame::GetArgumentType(DWORD dwIndex,
 
     LoadGenericArgs();
 
-    if (m_fVarArgFnx && !m_sigParserCached.IsNull())
+    ULONG fixedArgCount = m_nativeFrame->m_nativeCode->GetFixedArgCount();
+    if (m_fVarArgFnx && m_hasVarArgsInfo && (dwIndex >= fixedArgCount) && (dwIndex < m_allArgsCount))
     {
-        SigParser sigParser = m_sigParserCached;
-
-        IfFailThrow(sigParser.SkipMethodHeaderSignature(NULL));
-
-        // Grab the IL code's function's method signature so we can see if it's static.
-        BOOL fMethodIsStatic;
-
-        m_ilCode->GetSig(NULL, NULL, &fMethodIsStatic); // throws
-        if (!fMethodIsStatic)
-        {
-            if (dwIndex == 0)
-            {
-                // Return the signature for the 'this' pointer for the
-                // class this method is in.
-
-                    IfFailThrow(m_ilCode->GetClass()->GetThisType(&(this->m_genericArgs), ppResultType));
-                    return hr;
-            }
-            else
-            {
-                dwIndex--;
-            }
-        }
-        for (ULONG i = 0; i < dwIndex; i++)
-        {
-            IfFailThrow(sigParser.SkipExactlyOne());
-        }
-
-        IfFailThrow(sigParser.SkipFunkyAndCustomModifiers());
-
-        IfFailThrow(sigParser.SkipAnyVASentinel());
-
-        IfFailThrow(CordbType::SigToType(GetModule(), &sigParser, &(this->m_genericArgs), ppResultType));
+        DebuggerIPCE_ExpandedTypeData typeData;
+        IfFailThrow(GetProcess()->GetDAC()->TypeHandleToExpandedTypeInfo(
+            NoValueTypeBoxing, m_varArgEntries[dwIndex - fixedArgCount].typeHandle, &typeData));
+        IfFailThrow(CordbType::TypeDataToType(GetCurrentAppDomain(), &typeData, ppResultType));
     }
-    else // (!m_fVarArgFnx || m_sigParserCached.IsNull())
+    else
     {
         m_nativeFrame->m_nativeCode->GetArgumentType(dwIndex, &(this->m_genericArgs), ppResultType);
     }
@@ -7635,29 +7497,7 @@ HRESULT CordbJITILFrame::GetNativeVariable(CordbType *type,
         break;
 
     case ICorDebugInfo::VLT_FIXED_VA:
-        if (m_sigParserCached.IsNull()) //no var args info
-            return CORDBG_E_IL_VAR_NOT_AVAILABLE;
-
-        CORDB_ADDRESS pRemoteValue;
-
-
-        IDacDbiInterface::TargetInfo targetInfo;
-        IfFailThrow(GetProcess()->GetTargetInfo(&targetInfo));
-        if (targetInfo.arch == IDacDbiInterface::kArchX86)
-        {
-            pRemoteValue = m_FirstArgAddr - pNativeVarInfo->loc.vlFixedVarArg.vlfvOffset;
-            // Remember to subtract out this amount
-            pRemoteValue += sizeof(((CORINFO_VarArgInfo*)0)->argBytes);
-        }
-        else
-        {
-            pRemoteValue = m_FirstArgAddr + pNativeVarInfo->loc.vlFixedVarArg.vlfvOffset;
-        }
-
-        hr = m_nativeFrame->GetLocalMemoryValue(pRemoteValue,
-                                                type,
-                                                ppValue);
-
+        hr = CORDBG_E_IL_VAR_NOT_AVAILABLE;
         break;
 
 
@@ -7707,7 +7547,7 @@ HRESULT CordbJITILFrame::EnumerateArguments(ICorDebugValueEnum **ppValueEnum)
         IfFailThrow(GetFunction()->GetSig(NULL, &argCount, NULL));
 
         // Handle varargs
-        if (m_fVarArgFnx && !m_sigParserCached.IsNull())
+        if (m_fVarArgFnx && m_hasVarArgsInfo)
         {
             argCount = m_allArgsCount;
         }
@@ -7762,17 +7602,30 @@ HRESULT CordbJITILFrame::GetArgument(DWORD dwIndex, ICorDebugValue ** ppValue)
     {
         m_nativeFrame->m_nativeCode->LoadNativeInfo(); //throws
 
-        hr = ILVariableToNative(dwIndex, &pNativeInfo);
-        IfFailThrow(hr);
+        ULONG fixedArgCount = m_nativeFrame->m_nativeCode->GetFixedArgCount();
+        if (m_fVarArgFnx && m_hasVarArgsInfo && (dwIndex >= fixedArgCount) && (dwIndex < m_allArgsCount))
+        {
+            CordbType * pType;
+            hr = GetArgumentType(dwIndex, &pType);
+            IfFailThrow(hr);
 
-        // Get the type of this argument from the function
-        CordbType * pType;
+            hr = m_nativeFrame->GetLocalMemoryValue(m_varArgEntries[dwIndex - fixedArgCount].dataPtr, pType, ppValue);
+            IfFailThrow(hr);
+        }
+        else
+        {
+            hr = ILVariableToNative(dwIndex, &pNativeInfo);
+            IfFailThrow(hr);
 
-        hr = GetArgumentType(dwIndex, &pType);
-        IfFailThrow(hr);
+            // Get the type of this argument from the function
+            CordbType * pType;
 
-        hr = GetNativeVariable(pType, pNativeInfo, ppValue);
-        IfFailThrow(hr);
+            hr = GetArgumentType(dwIndex, &pType);
+            IfFailThrow(hr);
+
+            hr = GetNativeVariable(pType, pNativeInfo, ppValue);
+            IfFailThrow(hr);
+        }
     }
     EX_CATCH_HRESULT(hr);
 
@@ -8078,7 +7931,7 @@ HRESULT CordbJITILFrame::GetLocalVariableEx(ILCodeKind flags, DWORD dwIndex, ICo
         m_nativeFrame->m_nativeCode->LoadNativeInfo(); //throws
 
         ULONG cArgs;
-        if (m_fVarArgFnx && (!m_sigParserCached.IsNull()))
+        if (m_fVarArgFnx && m_hasVarArgsInfo)
         {
             cArgs = m_allArgsCount;
         }

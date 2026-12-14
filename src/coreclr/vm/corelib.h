@@ -104,9 +104,20 @@ DEFINE_METHOD(APPCONTEXT,   ON_FIRST_CHANCE_EXCEPTION,  OnFirstChanceException, 
 
 #ifdef FEATURE_VARARGS
 DEFINE_CLASS(ARG_ITERATOR,          System,                 ArgIterator)
-DEFINE_CLASS_U(System,              ArgIterator,            VARARGS)  // Includes a SigPointer.
+DEFINE_CLASS_U(System,              ArgIterator,            VARARGS)
+DEFINE_FIELD_U(_args,               VARARGS,                Args)
+DEFINE_FIELD_U(_vaListPtr,          VARARGS,                VaListPtr)
+DEFINE_FIELD_U(_remainingArgs,      VARARGS,                RemainingArgs)
+DEFINE_FIELD_U(_isManaged,          VARARGS,                IsManaged)
 
 DEFINE_CLASS(ARGUMENT_HANDLE,       System,                 RuntimeArgumentHandle)
+DEFINE_FIELD(ARGUMENT_HANDLE,       PTR,                    m_ptr)
+
+DEFINE_CLASS(VARARGS,               System,                 VarArgs)
+DEFINE_CLASS_U(System,              VarArgs,                VarArgs)
+DEFINE_FIELD_U(_ptr,                VarArgs,                ptr)
+DEFINE_FIELD_U(_length,             VarArgs,                length)
+DEFINE_FIELD(VARARGS,               PTR,                    _ptr)
 #endif // FEATURE_VARARGS
 
 DEFINE_CLASS(ARRAY,                 System,                 Array)
@@ -1139,6 +1150,7 @@ DEFINE_METHOD(IDISPATCHHELPERS,     GET_DISPATCH_INNER_EXCEPTION, GetDispatchInn
 DEFINE_METHOD(STUBHELPERS,          MARSHAL_TO_MANAGED_VA_LIST,         MarshalToManagedVaList,         SM_IntPtr_IntPtr_RetVoid)
 DEFINE_METHOD(STUBHELPERS,          MARSHAL_TO_UNMANAGED_VA_LIST,       MarshalToUnmanagedVaList,       SM_IntPtr_UInt_IntPtr_RetVoid)
 DEFINE_METHOD(STUBHELPERS,          CALC_VA_LIST_SIZE,                  CalcVaListSize,                 SM_IntPtr_RetUInt)
+DEFINE_METHOD(STUBHELPERS,          GET_VARARG_PINVOKE_STUB,            GetVarArgPInvokeStub,           SM_IntPtr_ArgumentHandle_RetIntPtr)
 #endif // FEATURE_VARARGS
 DEFINE_METHOD(STUBHELPERS,          VALIDATE_OBJECT,                    ValidateObject,                 SM_Obj_IntPtr_RetVoid)
 DEFINE_METHOD(STUBHELPERS,          VALIDATE_BYREF,                     ValidateByref,                  SM_IntPtr_IntPtr_RetVoid)

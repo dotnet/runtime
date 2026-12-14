@@ -3549,71 +3549,6 @@ void CodeGen::genCallInstruction(GenTreeCall* call)
 }
 
 //------------------------------------------------------------------------
-// genJmpPlaceVarArgs:
-//   Generate code to place all varargs correctly for a JMP.
-//
-void CodeGen::genJmpPlaceVarArgs()
-{
-    assert(m_compiler->info.compIsVarArgs);
-
-#ifdef TARGET_ARM64
-    regMaskTP potentialArgs = RBM_ARG_REGS;
-
-    for (unsigned varNum = 0; varNum < m_compiler->info.compArgsCount; varNum++)
-    {
-        const ABIPassingInformation& abiInfo = m_compiler->lvaGetParameterABIInfo(varNum);
-        for (const ABIPassingSegment& segment : abiInfo.Segments())
-        {
-            if (segment.IsPassedInRegister())
-            {
-                potentialArgs &= ~segment.GetRegisterMask();
-            }
-        }
-    }
-
-    if (potentialArgs == RBM_NONE)
-    {
-        return;
-    }
-
-    // If we have more argument registers that weren't fixed args, then move
-    // them from their home (where we spilled them in the prolog) back to both
-    // the integer and float registers here. They may contain GC refs, so we
-    // cannot keep GC enabled while we do this.
-    GetEmitter()->emitDisableGC();
-
-    do
-    {
-        regNumber reg = genFirstRegNumFromMaskAndToggle(potentialArgs);
-
-        int regIndex = reg - REG_ARG_0;
-        assert((regIndex >= 0) && (regIndex < MAX_REG_ARG));
-
-        // In varargs methods we always save x0 to x7 as the first step in the
-        // prolog. They occupy the 8*8 bytes below the initial SP, with x7 at
-        // the top.
-        int loadOffset = (MAX_REG_ARG - regIndex) * -8;
-
-        if (isFramePointerUsed())
-        {
-            loadOffset -= genCallerSPtoFPdelta();
-        }
-        else
-        {
-            loadOffset -= genCallerSPtoInitialSPdelta();
-        }
-
-        GetEmitter()->emitIns_R_R_I(INS_ldr, EA_PTRSIZE, reg, genFramePointerReg(), loadOffset);
-
-    } while (potentialArgs != RBM_NONE);
-
-    GetEmitter()->emitEnableGC();
-#else
-    unreached();
-#endif
-}
-
-//------------------------------------------------------------------------
 // genIntCastOverflowCheck: Generate overflow checking code for an integer cast.
 //
 // Arguments:
@@ -3917,17 +3852,10 @@ void CodeGen::genCreateAndStoreGCInfo(unsigned            codeSize,
         // which is:
         //  -return address (saved lr)
         //  -saved off FP
-        //  -all callee-preserved registers in case of varargs
         //  -saved bool for synchronized methods
         //  -thread/async contexts for async methods
 
         int preservedAreaSize = (2 + genCountBits((uint64_t)RBM_ENC_CALLEE_SAVED)) * REGSIZE_BYTES;
-
-        if (m_compiler->info.compIsVarArgs)
-        {
-            // Varargs save all integer argument registers.
-            preservedAreaSize += MAX_REG_ARG * REGSIZE_BYTES;
-        }
 
         if (m_compiler->info.compFlags & CORINFO_FLG_SYNCH)
         {
@@ -4534,12 +4462,10 @@ void CodeGen::genPushCalleeSavedRegisters(regNumber initReg, bool* pInitRegZeroe
     // 2. If we save FP, then the first store is FP, LR.
     // 3. General-purpose registers are 8 bytes, floating-point registers are 16 bytes, but FP/SIMD registers only
     //    preserve their lower 8 bytes, by calling convention.
-    // 4. For frames with varargs, we spill the integer register arguments to the stack, so all the arguments are
-    //    consecutive, and at the top of the frame.
-    // 5. We allocate the frame here; no further changes to SP are allowed (except in the body, for localloc).
+    // 4. We allocate the frame here; no further changes to SP are allowed (except in the body, for localloc).
     //
     // For functions with GS and localloc, we change the frame so the frame pointer and LR are saved at the top
-    // of the frame, just under the varargs registers (if any).
+    // of the frame.
     // Since this frame type is relatively rare, we force using it via stress modes, for additional coverage.
     //
     // The frames look like the following (simplified to only include components that matter for establishing the
@@ -4551,8 +4477,6 @@ void CodeGen::genPushCalleeSavedRegisters(regNumber initReg, bool* pInitRegZeroe
     //      |-----------------------|
     //      |  incoming arguments   |
     //      +=======================+ <---- Caller's SP
-    //      |  Varargs regs space   | // Only for varargs functions; 64 bytes
-    //      |-----------------------|
     //      |Callee saved registers | // not including FP/LR; multiple of 8 bytes
     //      |-----------------------|
     //      |    MonitorAcquired    | // 8 bytes; for synchronized methods
@@ -4572,14 +4496,12 @@ void CodeGen::genPushCalleeSavedRegisters(regNumber initReg, bool* pInitRegZeroe
     //      |       | downward      |
     //              V
     //
-    // Frames with FP, LR saved at top of frame (below saved varargs incoming arguments):
+    // Frames with FP, LR saved at top of frame:
     //
     //      |                       |
     //      |-----------------------|
     //      |  incoming arguments   |
     //      +=======================+ <---- Caller's SP
-    //      |  Varargs regs space   | // Only for varargs functions; 64 bytes
-    //      |-----------------------|
     //      |      Saved LR         | // 8 bytes
     //      |-----------------------|
     //      |      Saved FP         | // 8 bytes
@@ -4713,7 +4635,7 @@ void CodeGen::genPushCalleeSavedRegisters(regNumber initReg, bool* pInitRegZeroe
                 // The frame will be allocated below, when the callee-saved registers are saved. This might mean a
                 // separate SUB instruction or the SP adjustment might be folded in to the first STP if there is
                 // no outgoing argument space AND no local frame space, that is, if the only thing the frame does
-                // is save callee-saved registers (and possibly varargs argument registers).
+                // is save callee-saved registers.
                 calleeSaveSpDelta = totalFrameSize;
 
                 offset = (int)m_compiler->compLclFrameSize;
@@ -4749,11 +4671,9 @@ void CodeGen::genPushCalleeSavedRegisters(regNumber initReg, bool* pInitRegZeroe
             // Case 5 or 6.
             //
             // First, the callee-saved registers will be saved, and the callee-saved register code must use
-            // pre-index to subtract from SP as the first instruction. It must also leave space for varargs
-            // registers to be stored. For example:
-            //      stp r19,r20,[sp,#-96]!
+            // pre-index to subtract from SP as the first instruction. For example:
+            //      stp r19,r20,[sp,#-32]!
             //      stp d8,d9,[sp,#16]
-            //      ... save varargs incoming integer registers ...
             // Note that all SP alterations must be 16-byte aligned. We have already calculated any alignment to be
             // lower on the stack than the callee-saved registers (see lvaAlignFrame() for how we calculate
             // alignment). So, if there is an odd number of callee-saved registers, we use (for example, with just
@@ -4764,10 +4684,7 @@ void CodeGen::genPushCalleeSavedRegisters(regNumber initReg, bool* pInitRegZeroe
             // possible to have two 8-byte alignment padding words, one below the callee-saved registers, and one
             // above them. If that is preferable, we could implement it.
             //
-            // Note that any varargs saved space will always be 16-byte aligned, since there are 8 argument
-            // registers.
-            //
-            // Then, define #remainingFrameSz = #framesz - (callee-saved size + varargs space + possible alignment
+            // Then, define #remainingFrameSz = #framesz - (callee-saved size + possible alignment
             // padding from above). Note that #remainingFrameSz must not be zero, since we still need to save FP,SP.
             //
             // Generate:
@@ -4870,26 +4787,6 @@ void CodeGen::genPushCalleeSavedRegisters(regNumber initReg, bool* pInitRegZeroe
 
     offset += genCountBits(maskSaveRegsInt | maskSaveRegsFloat) * REGSIZE_BYTES;
 
-    // For varargs, home the incoming arg registers last. Note that there is nothing to unwind here,
-    // so we just report "NOP" unwind codes. If there's no more frame setup after this, we don't
-    // need to add codes at all.
-
-    if (m_compiler->info.compIsVarArgs)
-    {
-        JITDUMP("    compIsVarArgs=true\n");
-
-        // There are 8 general-purpose registers to home, thus 'offset' must be 16-byte aligned here.
-        assert((offset % 16) == 0);
-        for (regNumber reg1 = REG_ARG_FIRST; reg1 < REG_ARG_LAST; reg1 = REG_NEXT(REG_NEXT(reg1)))
-        {
-            regNumber reg2 = REG_NEXT(reg1);
-            // stp REG, REG + 1, [SP, #offset]
-            GetEmitter()->emitIns_R_R_R_I(INS_stp, EA_PTRSIZE, reg1, reg2, REG_SPBASE, offset);
-            m_compiler->unwindNop();
-            offset += 2 * REGSIZE_BYTES;
-        }
-    }
-
     // By default, we'll establish the frame pointer chain. (Note that currently frames without FP are NYI.)
     bool establishFramePointer = true;
 
@@ -4965,15 +4862,13 @@ void CodeGen::genPushCalleeSavedRegisters(regNumber initReg, bool* pInitRegZeroe
     else if (frameType == 4)
     {
         assert(genSaveFpLrWithAllCalleeSavedRegisters);
-        offsetSpToSavedFp = calleeSaveSpDelta - (m_compiler->info.compIsVarArgs ? MAX_REG_ARG * REGSIZE_BYTES : 0) -
-                            2 * REGSIZE_BYTES; // -2 for FP, LR
+        offsetSpToSavedFp = calleeSaveSpDelta - 2 * REGSIZE_BYTES; // -2 for FP, LR
     }
     else if (frameType == 5)
     {
         assert(genSaveFpLrWithAllCalleeSavedRegisters);
 
-        offsetSpToSavedFp = calleeSaveSpDelta - (m_compiler->info.compIsVarArgs ? MAX_REG_ARG * REGSIZE_BYTES : 0) -
-                            2 * REGSIZE_BYTES; // -2 for FP, LR
+        offsetSpToSavedFp = calleeSaveSpDelta - 2 * REGSIZE_BYTES; // -2 for FP, LR
         JITDUMP("    offsetSpToSavedFp=%d\n", offsetSpToSavedFp);
         genEstablishFramePointer(offsetSpToSavedFp, /* reportUnwindData */ true);
 

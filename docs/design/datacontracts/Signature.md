@@ -108,3 +108,28 @@ void ISignature.GetVarArgSignature(TargetPointer vaSigCookieAddr, out TargetPoin
     signatureLength = cookie.Signature.SignatureLength;
 }
 ```
+
+## Version 2
+
+<!-- BEGIN GENERATED: usage contract=Signature version=c2 diff-from=c1 -->
+### Data descriptor changes from `c1`
+
+| Change | Data Descriptor | Field | Type | Meaning |
+| --- | --- | --- | --- | --- |
+| Removed | `Signature` | `SignatureLength` | `uint32` | Length in bytes of the raw signature blob. |
+| Removed | `Signature` | `SignaturePointer` | `pointer` | Target address of the raw signature blob. |
+| Removed | `VASigCookie` | `Signature` | `Signature` | The raw vararg signature (see `Signature`). |
+| Removed | `VASigCookie` | `SizeOfArgs` | `uint32` | Total size in bytes of the varargs argument area; used on x86 to locate the argument base |
+
+### Global variable changes from `c1`
+
+_No changes._
+
+### Contract dependency changes from `c1`
+
+| Change | Contract Name |
+| --- | --- |
+| Removed | `RuntimeInfo` |
+<!-- END GENERATED: usage contract=Signature version=c2 diff-from=c1 -->
+
+Version 2 removes the `VASigCookie` data descriptor dependency (`GetVarArgArgsBase` and `GetVarArgSignature` are not implemented in Version 2 because managed varargs uses `System.VarArgs` instead of `VASigCookie`).

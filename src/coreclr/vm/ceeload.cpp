@@ -4054,10 +4054,6 @@ TADDR ReflectionModule::GetIL(RVA methodToken) // virtual
 
 #ifndef DACCESS_COMPILE
 
-// ===========================================================================
-// VASigCookies
-// ===========================================================================
-
 static bool TypeSignatureContainsGenericVariables(SigParser& sp);
 static bool MethodSignatureContainsGenericVariables(SigParser& sp);
 
@@ -4175,8 +4171,7 @@ static bool MethodSignatureContainsGenericVariables(SigParser& sp)
 }
 
 //==========================================================================
-// Computes the module that should own runtime artifacts (VASigCookies, CALLI IL stubs)
-// created for the given standalone signature.
+// Computes the module that should own standalone signature runtime artifacts, such as CALLI IL stubs.
 //
 // The generic context is stripped if it is not actually used by the signature. This is
 // necessary for both:
@@ -4210,172 +4205,6 @@ Module* Module::GetLoaderModuleForSignature(Signature signature, SigTypeContext*
 
     return ClassLoader::ComputeLoaderModuleWorker(this, mdTokenNil, pTypeContext->m_classInst, pTypeContext->m_methodInst);
 }
-
-#ifdef FEATURE_VARARGS
-//==========================================================================
-// Enregisters a VASig.
-//==========================================================================
-VASigCookie *Module::GetVASigCookie(Signature vaSignature, const SigTypeContext* typeContext)
-{
-    CONTRACTL
-    {
-        INSTANCE_CHECK;
-        STANDARD_VM_CHECK;
-    }
-    CONTRACTL_END;
-
-    SigTypeContext localContext = *typeContext;
-    Module* pLoaderModule = GetLoaderModuleForSignature(vaSignature, &localContext);
-
-    VASigCookie *pCookie = GetVASigCookieWorker(this, pLoaderModule, vaSignature, &localContext);
-
-    return pCookie;
-}
-
-VASigCookie *Module::GetVASigCookieWorker(Module* pDefiningModule, Module* pLoaderModule, Signature vaSignature, const SigTypeContext* typeContext)
-{
-    CONTRACTL
-    {
-        STANDARD_VM_CHECK;
-    }
-    CONTRACTL_END;
-
-    VASigCookie *pCookie = NULL;
-
-    // First, see if we already have a match for this signature.
-    // Note that we're outside the lock here, so be a bit careful with our logic
-    VASigCookieBlock* pBlock;
-    for (pBlock = pLoaderModule->m_pVASigCookieBlock; pBlock != NULL; pBlock = pBlock->m_Next)
-    {
-        for (UINT i = 0; i < pBlock->m_numCookies; i++)
-        {
-            VASigCookie* cookieMaybe = &pBlock->m_cookies[i];
-
-            // Check if the cookie has the same signature.
-            if (cookieMaybe->signature.GetRawSig() == vaSignature.GetRawSig())
-            {
-                _ASSERTE(cookieMaybe->classInst.GetNumArgs() == typeContext->m_classInst.GetNumArgs());
-                _ASSERTE(cookieMaybe->methodInst.GetNumArgs() == typeContext->m_methodInst.GetNumArgs());
-
-                bool instMatch = true;
-
-                for (DWORD j = 0; j < cookieMaybe->classInst.GetNumArgs(); j++)
-                {
-                    if (cookieMaybe->classInst[j] != typeContext->m_classInst[j])
-                    {
-                        instMatch = false;
-                        break;
-                    }
-                }
-
-                if (instMatch)
-                {
-                    for (DWORD j = 0; j < cookieMaybe->methodInst.GetNumArgs(); j++)
-                    {
-                        if (cookieMaybe->methodInst[j] != typeContext->m_methodInst[j])
-                        {
-                            instMatch = false;
-                            break;
-                        }
-                    }
-                }
-
-                if (instMatch)
-                {
-                    pCookie = cookieMaybe;
-                    break;
-                }
-            }
-        }
-    }
-
-    if (!pCookie)
-    {
-        // If not, time to make a new one.
-
-        // Compute the size of args first, outside of the lock.
-
-        MetaSig metasig(vaSignature, pDefiningModule, typeContext);
-        ArgIterator argit(&metasig);
-
-        // Upper estimate of the vararg size
-        DWORD sizeOfArgs = argit.SizeOfArgStack();
-
-        // Prepare instantiation
-        LoaderAllocator* pLoaderAllocator = pLoaderModule->GetLoaderAllocator();
-
-        DWORD classInstCount = typeContext->m_classInst.GetNumArgs();
-        DWORD methodInstCount = typeContext->m_methodInst.GetNumArgs();
-        pLoaderAllocator->EnsureInstantiation(pDefiningModule, typeContext->m_classInst);
-        pLoaderAllocator->EnsureInstantiation(pDefiningModule, typeContext->m_methodInst);
-
-        // enable gc before taking lock
-        {
-            CrstHolder ch(&pLoaderModule->m_Crst);
-
-            // Note that we were possibly racing to create the cookie, and another thread
-            // may have already created it.  We could put another check
-            // here, but it's probably not worth the effort, so we'll just take an
-            // occasional duplicate cookie instead.
-
-            // Is the first block in the list full?
-            if (pLoaderModule->m_pVASigCookieBlock
-                && pLoaderModule->m_pVASigCookieBlock->m_numCookies < VASigCookieBlock::kVASigCookieBlockSize)
-            {
-                // Nope, reserve a new slot in the existing block.
-                pCookie = &(pLoaderModule->m_pVASigCookieBlock->m_cookies[pLoaderModule->m_pVASigCookieBlock->m_numCookies]);
-            }
-            else
-            {
-                // Yes, create a new block.
-                VASigCookieBlock* pNewBlock = (VASigCookieBlock*)(void*)pLoaderAllocator->GetHighFrequencyHeap()->AllocMem(S_SIZE_T(sizeof(VASigCookieBlock)));
-                pNewBlock->m_Next = pLoaderModule->m_pVASigCookieBlock;
-                pNewBlock->m_numCookies = 0;
-                pLoaderModule->m_pVASigCookieBlock = pNewBlock;
-
-                pCookie = &(pNewBlock->m_cookies[0]);
-            }
-
-            // Now, fill in the new cookie (assuming we had enough memory to create one.)
-            pCookie->pModule = pDefiningModule;
-            pCookie->pPInvokeILStub = (PCODE)NULL;
-            pCookie->sizeOfArgs = sizeOfArgs;
-            pCookie->signature = vaSignature;
-            pCookie->pLoaderModule = pLoaderModule;
-
-            AllocMemTracker amt;
-
-            if (classInstCount != 0)
-            {
-                TypeHandle* pClassInst = (TypeHandle*)amt.Track(pLoaderAllocator->GetHighFrequencyHeap()->AllocMem(S_SIZE_T(classInstCount) * S_SIZE_T(sizeof(TypeHandle))));
-                for (DWORD i = 0; i < classInstCount; i++)
-                {
-                    pClassInst[i] = typeContext->m_classInst[i];
-                }
-                pCookie->classInst = Instantiation(pClassInst, classInstCount);
-            }
-
-            if (methodInstCount != 0)
-            {
-                TypeHandle* pMethodInst = (TypeHandle*)amt.Track(pLoaderAllocator->GetHighFrequencyHeap()->AllocMem(S_SIZE_T(methodInstCount) * S_SIZE_T(sizeof(TypeHandle))));
-                for (DWORD i = 0; i < methodInstCount; i++)
-                {
-                    pMethodInst[i] = typeContext->m_methodInst[i];
-                }
-                pCookie->methodInst = Instantiation(pMethodInst, methodInstCount);
-            }
-
-            amt.SuppressRelease();
-
-            // Finally, now that it's safe for asynchronous readers to see it,
-            // update the count.
-            pLoaderModule->m_pVASigCookieBlock->m_numCookies++;
-        }
-    }
-
-    return pCookie;
-}
-#endif // FEATURE_VARARGS
 
 #endif // !DACCESS_COMPILE
 

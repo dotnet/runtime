@@ -5435,8 +5435,7 @@ void CodeGen::genFnProlog()
 
 #ifndef TARGET_WASMARCH
 #ifdef TARGET_ARM
-    // On the ARM we will spill any incoming struct args in the first instruction in the prolog
-    // Ditto for all enregistered user arguments in a varargs method.
+    // On the ARM we will spill any incoming struct args in the first instruction in the prolog.
     // These registers will be available to use for the initReg.  We just remove
     // all of these registers from the calleeRegArgMaskLiveIn.
     //
@@ -5505,25 +5504,6 @@ void CodeGen::genFnProlog()
         initReg = REG_IP1;
 #endif
     }
-
-#if defined(TARGET_AMD64)
-    // If we are a varargs call, in order to set up the arguments correctly this
-    // must be done in a 2 step process. As per the x64 ABI:
-    // a) The caller sets up the argument shadow space (just before the return
-    //    address, 4 pointer sized slots).
-    // b) The callee is responsible to home the arguments on the shadow space
-    //    provided by the caller.
-    // This way, the varargs iterator will be able to retrieve the
-    // call arguments properly since both the arg regs and the stack allocated
-    // args will be contiguous.
-    //
-    // OSR methods can skip this, as the setup is done by the original method.
-    if (m_compiler->info.compIsVarArgs && !m_compiler->opts.IsOSR())
-    {
-        GetEmitter()->spillIntArgRegsToShadowSlots();
-    }
-
-#endif // TARGET_AMD64
 
 #ifdef TARGET_ARM
     /*-------------------------------------------------------------------------
@@ -5910,53 +5890,6 @@ void CodeGen::genFnProlog()
         printf("\n");
     }
 #endif
-
-#ifdef TARGET_X86
-    // On non-x86 the VARARG cookie does not need any special treatment.
-
-    // Load up the VARARG argument pointer register so it doesn't get clobbered.
-    // only do this if we actually access any statically declared args
-    // (our argument pointer register has a refcount > 0).
-    unsigned argsStartVar = m_compiler->lvaVarargsBaseOfStkArgs;
-
-    if (m_compiler->info.compIsVarArgs && m_compiler->lvaGetDesc(argsStartVar)->lvRefCnt() > 0)
-    {
-        varDsc = m_compiler->lvaGetDesc(argsStartVar);
-
-        noway_assert(m_compiler->info.compArgsCount > 0);
-
-        // MOV EAX, <VARARGS HANDLE>
-        assert(m_compiler->lvaVarargsHandleArg == m_compiler->info.compArgsCount - 1);
-        GetEmitter()->emitIns_R_S(ins_Load(TYP_I_IMPL), EA_PTRSIZE, REG_SCRATCH, m_compiler->lvaVarargsHandleArg, 0);
-        regSet.verifyRegUsed(REG_SCRATCH);
-
-        // MOV EAX, [EAX]
-        GetEmitter()->emitIns_R_AR(ins_Load(TYP_I_IMPL), EA_PTRSIZE, REG_SCRATCH, REG_SCRATCH, 0);
-
-        // EDX might actually be holding something here.  So make sure to only use EAX for this code
-        // sequence.
-
-        const LclVarDsc* lastArg = m_compiler->lvaGetDesc(m_compiler->lvaVarargsHandleArg);
-        noway_assert(!lastArg->lvRegister);
-        signed offset = lastArg->GetStackOffset();
-        assert(offset != BAD_STK_OFFS);
-        noway_assert(lastArg->lvFramePointerBased);
-
-        // LEA EAX, &<VARARGS HANDLE> + EAX
-        GetEmitter()->emitIns_R_ARR(INS_lea, EA_PTRSIZE, REG_SCRATCH, genFramePointerReg(), REG_SCRATCH, offset);
-
-        if (varDsc->lvIsInReg())
-        {
-            GetEmitter()->emitIns_Mov(INS_mov, EA_PTRSIZE, varDsc->GetRegNum(), REG_SCRATCH, /* canSkip */ true);
-            regSet.verifyRegUsed(varDsc->GetRegNum());
-        }
-        else
-        {
-            GetEmitter()->emitIns_S_R(ins_Store(TYP_I_IMPL), EA_PTRSIZE, REG_SCRATCH, argsStartVar, 0);
-        }
-    }
-
-#endif // TARGET_X86
 
 #if defined(DEBUG) && defined(TARGET_XARCH)
     if (m_compiler->opts.compStackCheckOnRet)
@@ -7201,7 +7134,7 @@ void CodeGen::genReturn(GenTree* treeNode)
             }
             else
 #elif defined(TARGET_ARM)
-            if (varTypeUsesFloatReg(treeNode) && (m_compiler->opts.compUseSoftFP || m_compiler->info.compIsVarArgs))
+            if (varTypeUsesFloatReg(treeNode) && m_compiler->opts.compUseSoftFP)
             {
                 if (targetType == TYP_FLOAT)
                 {
@@ -7814,11 +7747,6 @@ void CodeGen::genJmpPlaceArgs(GenTree* jmp)
 
             VarSetOps::RemoveElemD(m_compiler, gcInfo.gcVarPtrSetCur, varDsc->lvVarIndex);
         }
-    }
-
-    if (compFeatureVarArg() && m_compiler->info.compIsVarArgs)
-    {
-        genJmpPlaceVarArgs();
     }
 }
 

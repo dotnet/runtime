@@ -40,13 +40,7 @@ public class CdacStressTests : CdacStressTestBase
         [new Debuggee("CrossModule")],
         [new Debuggee("NotYetLoadedArgType")],
         [new Debuggee("PInvoke", WindowsOnly: true)],
-        // VarArgs is intentionally excluded from GCREFS: the cDAC's
-        // GetStackReferences does not yet walk the VASigCookie signature
-        // blob to enumerate the variadic-tail GC refs, so GCREFS reports
-        // false failures on vararg frames. ARGITER has no such gap (the
-        // encoder emits GCRefMapToken.VASigCookie and stops, matching the
-        // runtime's FakeGcScanRoots short-circuit).
-        [new Debuggee("VarArgs", WindowsOnly: true, SkipGCRefs: true)],
+        [new Debuggee("VarArgs", WindowsOnly: true)],
     ];
 
     [ConditionalTheory]

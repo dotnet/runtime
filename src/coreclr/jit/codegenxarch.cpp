@@ -6216,89 +6216,6 @@ void CodeGen::genCallInstruction(GenTreeCall* call X86_ARG(target_ssize_t stackA
     }
 }
 
-//------------------------------------------------------------------------
-// genJmpPlaceVarArgs:
-//   Generate code to place all varargs correctly for a JMP.
-//
-void CodeGen::genJmpPlaceVarArgs()
-{
-    assert(m_compiler->info.compIsVarArgs);
-
-#if defined(TARGET_X86)
-    // Nothing to do, everything is already on the stack
-#elif defined(WINDOWS_AMD64_ABI)
-    // For win-x64 varargs all fixed floating point registers must also be
-    // loaded into the corresponding integer register. Furthermore, the
-    // remaining potential register arguments (that we spilled in the prolog)
-    // must be loaded into their corresponding integer and float registers.
-    regMaskTP potentialArgs = RBM_ARG_REGS;
-    for (unsigned varNum = 0; varNum < m_compiler->info.compArgsCount; varNum++)
-    {
-        const ABIPassingInformation& abiInfo = m_compiler->lvaGetParameterABIInfo(varNum);
-        for (const ABIPassingSegment& segment : abiInfo.Segments())
-        {
-            if (segment.IsPassedOnStack())
-            {
-                continue;
-            }
-
-            var_types segmentType = segment.GetRegisterType();
-            if (varTypeIsFloating(segmentType))
-            {
-                regNumber intArgReg = m_compiler->getCallArgIntRegister(segment.GetRegister());
-                inst_Mov(TYP_LONG, intArgReg, segment.GetRegister(), /* canSkip */ false,
-                         emitActualTypeSize(segmentType));
-                potentialArgs &= ~genRegMask(intArgReg);
-            }
-            else
-            {
-                potentialArgs &= ~segment.GetRegisterMask();
-            }
-        }
-    }
-
-    if (potentialArgs == RBM_NONE)
-    {
-        return;
-    }
-
-    // If we have more argument registers that weren't fixed args, then
-    // move them from the shadow space allocated by the caller (where we
-    // spilled them in the prolog) back to both the integer and float
-    // registers here. They may contain GC refs, so we cannot keep GC
-    // enabled while we do this.
-    GetEmitter()->emitDisableGC();
-
-    do
-    {
-        regNumber potentialArg      = genFirstRegNumFromMaskAndToggle(potentialArgs);
-        regNumber potentialArgFloat = m_compiler->getCallArgFloatRegister(potentialArg);
-
-        int  offset = 0;
-        bool result = ABIPassingInformation::GetShadowSpaceCallerOffsetForReg(potentialArg, &offset);
-        assert(result);
-
-        if (isFramePointerUsed())
-        {
-            offset -= genCallerSPtoFPdelta();
-        }
-        else
-        {
-            offset -= genCallerSPtoInitialSPdelta();
-        }
-
-        GetEmitter()->emitIns_R_AR(INS_mov, EA_8BYTE, potentialArg, genFramePointerReg(), offset);
-        inst_Mov(TYP_DOUBLE, potentialArgFloat, potentialArg, /* canSkip */ false, emitActualTypeSize(TYP_I_IMPL));
-
-    } while (potentialArgs != RBM_NONE);
-
-    GetEmitter()->emitEnableGC();
-#else
-    // For SysV we don't support varargs.
-    unreached();
-#endif
-}
-
 // produce code for a GT_LEA subnode
 void CodeGen::genLeaInstruction(GenTreeAddrMode* lea)
 {
@@ -9583,39 +9500,35 @@ void CodeGen::genProfilingEnterCallback(regNumber initReg, bool* pInitRegZeroed)
     noway_assert(m_compiler->lvaOutgoingArgSpaceSize >= (4 * REGSIZE_BYTES));
 
     // Home all arguments passed in arg registers (RCX, RDX, R8 and R9).
-    // In case of vararg methods, arg regs are already homed.
     //
     // Note: Here we don't need to worry about updating gc'info since enter
     // callback is generated as part of prolog which is non-gc interruptible.
     // Moreover GC cannot kick while executing inside profiler callback which is a
     // profiler requirement so it can examine arguments which could be obj refs.
-    if (!m_compiler->info.compIsVarArgs)
+    for (varNum = 0, varDsc = m_compiler->lvaTable; varNum < m_compiler->info.compArgsCount; varNum++, varDsc++)
     {
-        for (varNum = 0, varDsc = m_compiler->lvaTable; varNum < m_compiler->info.compArgsCount; varNum++, varDsc++)
+        noway_assert(varDsc->lvIsParam);
+
+        const ABIPassingInformation& abiInfo = m_compiler->lvaGetParameterABIInfo(varNum);
+        if (!abiInfo.HasExactlyOneRegisterSegment())
         {
-            noway_assert(varDsc->lvIsParam);
+            assert(!abiInfo.HasAnyRegisterSegment());
+            continue;
+        }
 
-            const ABIPassingInformation& abiInfo = m_compiler->lvaGetParameterABIInfo(varNum);
-            if (!abiInfo.HasExactlyOneRegisterSegment())
-            {
-                assert(!abiInfo.HasAnyRegisterSegment());
-                continue;
-            }
+        var_types storeType = varDsc->GetRegisterType();
+        regNumber argReg    = abiInfo.Segment(0).GetRegister();
 
-            var_types storeType = varDsc->GetRegisterType();
-            regNumber argReg    = abiInfo.Segment(0).GetRegister();
-
-            instruction store_ins = ins_Store(storeType);
+        instruction store_ins = ins_Store(storeType);
 
 #ifdef FEATURE_SIMD
-            if ((storeType == TYP_SIMD8) && genIsValidIntReg(argReg))
-            {
-                store_ins = INS_mov;
-            }
+        if ((storeType == TYP_SIMD8) && genIsValidIntReg(argReg))
+        {
+            store_ins = INS_mov;
+        }
 #endif // FEATURE_SIMD
 
-            GetEmitter()->emitIns_S_R(store_ins, emitTypeSize(storeType), argReg, varNum, 0);
-        }
+        GetEmitter()->emitIns_S_R(store_ins, emitTypeSize(storeType), argReg, varNum, 0);
     }
 
     // Emit profiler EnterCallback(ProfilerMethHnd, caller's SP)
@@ -9651,9 +9564,6 @@ void CodeGen::genProfilingEnterCallback(regNumber initReg, bool* pInitRegZeroed)
     // and genEnregisterIncomingStackArgs().
     //
     // Now reload arg registers from home locations.
-    // Vararg methods:
-    //   - we need to reload only known (i.e. fixed) reg args.
-    //   - if floating point type, also reload it into corresponding integer reg
     for (varNum = 0, varDsc = m_compiler->lvaTable; varNum < m_compiler->info.compArgsCount; varNum++, varDsc++)
     {
         noway_assert(varDsc->lvIsParam);
@@ -9679,12 +9589,6 @@ void CodeGen::genProfilingEnterCallback(regNumber initReg, bool* pInitRegZeroed)
 #endif // FEATURE_SIMD
 
         GetEmitter()->emitIns_R_S(load_ins, emitTypeSize(loadType), argReg, varNum, 0);
-
-        if (compFeatureVarArg() && m_compiler->info.compIsVarArgs && varTypeIsFloating(loadType))
-        {
-            regNumber intArgReg = m_compiler->getCallArgIntRegister(argReg);
-            inst_Mov(TYP_LONG, intArgReg, argReg, /* canSkip */ false, emitActualTypeSize(loadType));
-        }
     }
 
     // If initReg is trashed, either because it was an arg to the enter
@@ -10740,10 +10644,6 @@ void CodeGen::genFnEpilog(BasicBlock* block)
 
 #if defined(TARGET_X86)
         bool fCalleePop = true;
-
-        // varargs has caller pop
-        if (m_compiler->info.compIsVarArgs)
-            fCalleePop = false;
 
         if (IsCallerPop(m_compiler->info.compCallConv))
             fCalleePop = false;

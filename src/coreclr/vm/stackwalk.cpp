@@ -2644,27 +2644,7 @@ BOOL StackFrameIterator::CheckForSkippedFrames(void)
         else
         {
             m_crawl.isFrameless     = false;
-
-#ifdef FEATURE_VARARGS
-            // A vararg P/Invoke stub receives the true interop MethodDesc as its secret argument.
-            // Report that MethodDesc instead of the IL stub.
-            bool fReportInteropMD =
-                m_crawl.pFrame != FRAME_TOP
-                && m_crawl.pFrame->GetFrameIdentifier() == FrameIdentifier::InlinedCallFrame
-                && m_crawl.pFunc != NULL
-                && m_crawl.pFunc->IsILStub()
-                && m_crawl.pFunc->AsDynamicMethodDesc()->IsPInvokeVarArgStub();
-            if (fReportInteropMD)
-            {
-                m_crawl.pFunc = ((PTR_InlinedCallFrame)m_crawl.pFrame)->GetActualInteropMethodDesc();
-                _ASSERTE(m_crawl.pFunc != NULL);
-                _ASSERTE(m_crawl.pFunc->SanityCheck());
-            }
-            else
-#endif // FEATURE_VARARGS
-            {
-                m_crawl.pFunc = m_crawl.pFrame->GetFunction();
-            }
+            m_crawl.pFunc           = m_crawl.pFrame->GetFunction();
 
             INDEBUG(m_crawl.pThread->DebugLogStackWalkInfo(&m_crawl, "CONSIDER", m_uFramesProcessed));
 

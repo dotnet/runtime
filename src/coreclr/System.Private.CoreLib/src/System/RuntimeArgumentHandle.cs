@@ -8,7 +8,7 @@ namespace System
     //  SECURITY : m_ptr cannot be set to anything other than null by untrusted
     //  code.
     //
-    //  This corresponds to EE VARARGS cookie.
+    //  m_ptr points to a stack-resident VarArgs descriptor, not directly to argument data.
 
     // Cannot be serialized
     public ref struct RuntimeArgumentHandle

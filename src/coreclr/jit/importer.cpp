@@ -2338,6 +2338,13 @@ CORINFO_CLASS_HANDLE Compiler::impGetRuntimeArgumentHandle()
     return argIteratorClass;
 }
 
+CORINFO_CLASS_HANDLE Compiler::impGetVarArgsClass()
+{
+    CORINFO_CLASS_HANDLE varArgsClass = info.compCompHnd->getBuiltinClass(CLASSID_VARARGS);
+    assert(varArgsClass != (CORINFO_CLASS_HANDLE) nullptr);
+    return varArgsClass;
+}
+
 CORINFO_CLASS_HANDLE Compiler::impGetStringClass()
 {
     CORINFO_CLASS_HANDLE stringClass = info.compCompHnd->getBuiltinClass(CLASSID_STRING);
@@ -7291,10 +7298,8 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 }
 
                 assertImp((info.compMethodInfo->args.callConv & CORINFO_CALLCONV_MASK) == CORINFO_CALLCONV_VARARG);
+                assertImp(lvaVarargsHandleArg != BAD_VAR_NUM);
 
-                // The ARGLIST cookie is a hidden 'last' parameter, we have already
-                // adjusted the arg count cos this is like fetching the last param.
-                assertImp(numArgs > 0);
                 clsHnd = impGetRuntimeArgumentHandle();
 
                 unsigned argListTmp = lvaGrabTemp(false DEBUGARG("arglist tmp"));

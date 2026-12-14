@@ -964,8 +964,6 @@ void CodeGen::genSaveCalleeSavedRegistersHelp(regMaskTP regsToSaveMask, int lowe
     {
         if (spDelta != 0)
         {
-            // Currently this is the case for varargs only
-            // whose size is MAX_REG_ARG * REGSIZE_BYTES = 64 bytes.
             genStackPointerAdjustment(spDelta, REG_NA, nullptr, /* reportUnwindData */ true);
         }
         return;
@@ -1094,8 +1092,6 @@ void CodeGen::genRestoreCalleeSavedRegistersHelp(regMaskTP regsToRestoreMask, in
     {
         if (spDelta != 0)
         {
-            // Currently this is the case for varargs only
-            // whose size is MAX_REG_ARG * REGSIZE_BYTES = 64 bytes.
             genStackPointerAdjustment(spDelta, REG_NA, nullptr, /* reportUnwindData */ true);
         }
         return;
@@ -4556,10 +4552,7 @@ int CodeGenInterface::genSPtoFPdelta() const
 
     if (IsSaveFpLrWithAllCalleeSavedRegisters())
     {
-        // The saved frame pointer is at the top of the frame, just beneath the saved varargs register space and the
-        // saved LR.
-        delta = genTotalFrameSize() - (m_compiler->info.compIsVarArgs ? MAX_REG_ARG * REGSIZE_BYTES : 0) -
-                2 /* FP, LR */ * REGSIZE_BYTES;
+        delta = genTotalFrameSize() - 2 /* FP, LR */ * REGSIZE_BYTES;
     }
     else
     {
@@ -4581,13 +4574,7 @@ int CodeGenInterface::genSPtoFPdelta() const
 
 int CodeGenInterface::genTotalFrameSize() const
 {
-    // For varargs functions, we home all the incoming register arguments. They are not
-    // included in the compCalleeRegsPushed count. This is like prespill on ARM32, but
-    // since we don't use "push" instructions to save them, we don't have to do the
-    // save of these varargs register arguments as the first thing in the prolog.
-
-    int totalFrameSize = (m_compiler->info.compIsVarArgs ? MAX_REG_ARG * REGSIZE_BYTES : 0) +
-                         m_compiler->compCalleeRegsPushed * REGSIZE_BYTES + m_compiler->compLclFrameSize;
+    int totalFrameSize = m_compiler->compCalleeRegsPushed * REGSIZE_BYTES + m_compiler->compLclFrameSize;
 
     assert(totalFrameSize >= 0);
     return totalFrameSize;
@@ -5038,10 +5025,6 @@ void CodeGen::genOSRHandleTier0CalleeSavedRegistersAndFrame()
         // offset from SP.
         baseReg          = REG_SP;
         topOfCalleeSaves = patchpointInfo->TotalFrameSize();
-        if (m_compiler->info.compIsVarArgs)
-        {
-            topOfCalleeSaves -= MAX_REG_ARG * REGSIZE_BYTES;
-        }
 
         if ((topOfCalleeSaves > 504) && ((restoreRegsInt != RBM_NONE) || (restoreRegsFloat != RBM_NONE)))
         {

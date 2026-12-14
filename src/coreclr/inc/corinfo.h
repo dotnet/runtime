@@ -658,6 +658,7 @@ enum CorInfoTypeWithMod
     CORINFO_TYPE_MOD_PINNED               = 0x40,  // can be applied to CLASS, or BYREF to indicate pinned
     CORINFO_TYPE_MOD_COPY_WITH_HELPER     = 0x80,  // can be applied to VALUECLASS to indicate 'needs helper to copy'
     CORINFO_TYPE_MOD_SECRET_STUB_ARGUMENT = 0x100, // can be applied to NATIVEINT to indicate the secret stub argument
+    CORINFO_TYPE_MOD_VARARG_SENTINEL      = 0x200, // marks the first optional argument after ELEMENT_TYPE_SENTINEL
 };
 
 inline CorInfoType strip(CorInfoTypeWithMod val) {
@@ -960,6 +961,7 @@ enum CorInfoClassId
     CLASSID_ARGUMENT_HANDLE,
     CLASSID_RUNTIME_TYPE,
     CLASSID_NUMERICS_VECTORT,
+    CLASSID_VARARGS,
 };
 
 enum CorInfoInline
@@ -1022,9 +1024,6 @@ typedef struct CORINFO_PROFILING_STRUCT_*   CORINFO_PROFILING_HANDLE;   // a han
 typedef struct CORINFO_GENERIC_STRUCT_*     CORINFO_GENERIC_HANDLE;     // a generic handle (could be any of the above)
 typedef struct CORINFO_WASM_TYPE_SYMBOL_STRUCT_* CORINFO_WASM_TYPE_SYMBOL_HANDLE; // a handle for WASM type symbols
 typedef struct CORINFO_WASM_GLOBAL_SYMBOL_STRUCT_* CORINFO_WASM_GLOBAL_SYMBOL_HANDLE; // a handle for a WASM global symbol
-
-// what is actually passed on the varargs call
-typedef struct CORINFO_VarArgInfo *         CORINFO_VARARGS_HANDLE;
 
 // Generic tokens are resolved with respect to a context, which is usually the method
 // being compiled. The CORINFO_CONTEXT_HANDLE indicates which exact instantiation
@@ -2883,10 +2882,9 @@ public:
             CORINFO_CLASS_HANDLE        cls
             ) CORINFO_PURE;
 
-    // Returns the CorInfoType of the "child type". If the child type is
-    // not a primitive type, *clsRet will be set.
-    // Given an Array of Type Foo, returns Foo.
-    // Given BYREF Foo, returns Foo
+    // Returns the CorInfoType of the child type for arrays, byrefs, and pointers.
+    // Sets *clsRet to the child's CORINFO_CLASS_HANDLE, including for primitive
+    // types and enums, or null if there is no child type.
     CORINFO_VIRTUAL CorInfoType getChildType (
             CORINFO_CLASS_HANDLE        clsHnd,
             CORINFO_CLASS_HANDLE*       clsRet
@@ -3128,7 +3126,8 @@ public:
             CORINFO_CLASS_HANDLE*       exactClsRet          /* OUT */
             ) CORINFO_PURE;
 
-    // If the Arg is a CORINFO_TYPE_CLASS fetch the class handle associated with it
+    // Returns the argument's CORINFO_CLASS_HANDLE, including for primitive types,
+    // enums, value types, byrefs, pointers, and reference types.
     CORINFO_VIRTUAL CORINFO_CLASS_HANDLE getArgClass (
             CORINFO_SIG_INFO*           sig,            /* IN */
             CORINFO_ARG_LIST_HANDLE     args            /* IN */
@@ -3481,13 +3480,6 @@ public:
     CORINFO_VIRTUAL CORINFO_CLASS_HANDLE getStaticFieldCurrentClass(
             CORINFO_FIELD_HANDLE    field,
             bool                   *pIsSpeculative = NULL
-            ) CORINFO_PURE;
-
-    // registers a vararg sig & returns a VM cookie for it (which can contain other stuff)
-    CORINFO_VIRTUAL CORINFO_VARARGS_HANDLE getVarArgsHandle(
-            CORINFO_SIG_INFO       *pSig,
-            CORINFO_METHOD_HANDLE   methHnd,
-            void                  **ppIndirection = NULL
             ) CORINFO_PURE;
 
     // Allocate a string literal on the heap and return a handle to it

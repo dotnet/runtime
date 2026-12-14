@@ -311,10 +311,6 @@ MethodDesc* ILStubCache::CreateNewMethodDesc(LoaderHeap* pCreationHeap, MethodTa
             {
                 pMD->SetILStubType(DynamicMethodDesc::StubPInvokeCalli);
             }
-            else if (SF_IsVarArgStub(dwStubFlags))
-            {
-                pMD->SetILStubType(DynamicMethodDesc::StubPInvokeVarArg);
-            }
             else
             {
                 pMD->SetILStubType(DynamicMethodDesc::StubPInvoke);
@@ -552,18 +548,14 @@ MethodDesc* ILStubCache::InsertStubMethodDesc(MethodDesc *pMD, ILStubHashBlob* p
 //        - If that stub is for a static-sig-based pinvoke, we will use the
 //          Module belonging to that pinvoke's MethodDesc.
 //
-//        - If that stub is for a CALLI or vararg pinvoke, we will use the
-//          Module belonging to the VASigCookie that the caller supplied to us.
+//        - For a CALLI or vararg P/Invoke stub, we use the signature's loader module.
 //
-// It's important to point out that the Module we latch onto here has no knowledge
-// of the MethodTable that we've just "added" to it.  There only exists a "back
-// pointer" to the Module from the MethodTable itself.
+// The Module does not track this MethodTable; the MethodTable only holds a
+// back pointer to the Module.
 //
-// We're relying on the fact that a VASigCookie may only mention types within the
-// corresponding module used to qualify the signature and the fact that interop
-// stubs may only reference CoreLib code or code related to a type mentioned in
-// the signature.  Both of these are true unless the sig is allowed to contain
-// ELEMENT_TYPE_INTERNAL, which may refer to any type.
+// We rely on the signature mentioning only types within its qualifying module,
+// and on interop stubs referencing only CoreLib code or code related to those
+// types. ELEMENT_TYPE_INTERNAL is an exception because it may refer to any type.
 //
 // We can only access E_T_INTERNAL through LCG, which does not permit referring
 // to types in other AppDomains.

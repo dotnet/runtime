@@ -3209,11 +3209,6 @@ int CodeGenInterface::genSPtoFPdelta() const
 
 int CodeGenInterface::genTotalFrameSize() const
 {
-    // For varargs functions, we home all the incoming register arguments. They are not
-    // included in the compCalleeRegsPushed count. This is like prespill on ARM32, but
-    // since we don't use "push" instructions to save them, we don't have to do the
-    // save of these varargs register arguments as the first thing in the prolog.
-
     int totalFrameSize = m_compiler->compCalleeRegsPushed * REGSIZE_BYTES + m_compiler->compLclFrameSize;
 
     assert(totalFrameSize > 0);
@@ -5520,15 +5515,6 @@ void CodeGen::genCallInstruction(GenTreeCall* call)
 }
 
 //------------------------------------------------------------------------
-// genJmpPlaceVarArgs:
-//   Generate code to place all varargs correctly for a JMP.
-//
-void CodeGen::genJmpPlaceVarArgs()
-{
-    NYI_RISCV64("Varargs not supported");
-}
-
-//------------------------------------------------------------------------
 // genIntCastOverflowCheck: Generate overflow checking code for an integer cast.
 //
 // Arguments:
@@ -6187,8 +6173,7 @@ void CodeGen::instGen_MemoryBarrier(BarrierKind barrierKind)
  * Notes:
  * 1. FP is always saved, and the first store is FP, RA.
  * 2. General-purpose registers are 8 bytes, floating-point registers are 8 bytes.
- * 3. For frames with varargs, not implemented completely and not tested !
- * 4. We allocate the frame here; no further changes to SP are allowed (except in the body, for localloc).
+ * 3. We allocate the frame here; no further changes to SP are allowed (except in the body, for localloc).
  *
  * For functions with GS and localloc, we had saved the frame pointer and RA at the top
  * of the frame.
@@ -6207,9 +6192,6 @@ void CodeGen::instGen_MemoryBarrier(BarrierKind barrierKind)
  *      |-----------------------|
  *      |  incoming arguments   |
  *      +=======================+ <---- Caller's SP
- *      |     Arguments  Or     | // if needed
- *      |  Varargs regs space   | // Only for varargs functions; NYI on RV64
- *      |-----------------------|
  *      |    MonitorAcquired    | // 8 bytes; for synchronized methods
  *      |-----------------------|
  *      |Callee saved registers | // not including FP/RA; multiple of 8 bytes
@@ -6343,15 +6325,6 @@ void CodeGen::genPushCalleeSavedRegisters(regNumber initReg, bool* pInitRegZeroe
 
     JITDUMP("    offsetSpToSavedFp=%d\n", FP_offset);
     genEstablishFramePointer(FP_offset, /* reportUnwindData */ true);
-
-    // For varargs, home the incoming arg registers last. Note that there is nothing to unwind here,
-    // so we just report "NOP" unwind codes. If there's no more frame setup after this, we don't
-    // need to add codes at all.
-    if (m_compiler->info.compIsVarArgs)
-    {
-        JITDUMP("    compIsVarArgs=true\n");
-        NYI_RISCV64("genPushCalleeSavedRegisters unsupports compIsVarArgs");
-    }
 
     if (leftFrameSize != 0)
     {

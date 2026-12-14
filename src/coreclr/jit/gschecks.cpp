@@ -86,11 +86,6 @@ void Compiler::gsGSChecksInitCookie()
 //
 void Compiler::gsCopyShadowParams()
 {
-    if (info.compIsVarArgs)
-    {
-        return;
-    }
-
     // Allocate array for shadow param info
     //
     gsShadowVarInfo      = new (this, CMK_Unknown) ShadowParamVarInfo[lvaCount]();

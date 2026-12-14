@@ -2532,26 +2532,9 @@ ILStubLinker::ILStubLinker(Module* pStubSigModule, const Signature &signature, S
 
         if (IMAGE_CEE_CS_CALLCONV_VARARG == uCallingConv)
         {
-            //
-            // If we have a PInvoke stub that has a VARARG calling convention
-            // we will transition to a NATIVEVARARG calling convention for the
-            // target call. The JIT64 knows about this calling convention,
-            // basically it is the same as the managed vararg calling convention
-            // except without a VASigCookie.
-            //
-            // If our stub is not a PInvoke stub and has a vararg calling convention,
-            // we are most likely going to have to forward those variable arguments
-            // on to our call target.  Unfortunately, callsites to varargs methods
-            // in IL always have full signatures (that's where the VASigCookie comes
-            // from). But we don't have that in this case, so we play some tricks and
-            // pass an ArgIterator down to an assembly routine that pulls out the
-            // variable arguments and puts them in the right spot before forwarding
-            // to the stub target.
-            //
-            // The net result is that we don't want to set the native calling
-            // convention to be vararg for non-PInvoke stubs, so we just use
-            // the default callconv.
-            //
+            // P/Invoke stubs with IMAGE_CEE_CS_CALLCONV_VARARG use
+            // IMAGE_CEE_CS_CALLCONV_NATIVEVARARG for the unmanaged target call.
+            // Non-P/Invoke stubs use IMAGE_CEE_CS_CALLCONV_DEFAULT.
             if ((flags & ILSTUB_LINKER_FLAG_NDIRECT) == 0)
                 uNativeCallingConv = IMAGE_CEE_CS_CALLCONV_DEFAULT;
             else

@@ -4454,10 +4454,6 @@ public:
     void lvaSetVarDoNotEnregister(unsigned varNum DEBUGARG(DoNotEnregisterReason reason));
 
     unsigned lvaVarargsHandleArg = BAD_VAR_NUM;
-#ifdef TARGET_X86
-    unsigned lvaVarargsBaseOfStkArgs = BAD_VAR_NUM; // Pointer (computed based on incoming varargs handle) to the start of the stack
-                                      // arguments
-#endif                                // TARGET_X86
 
 #if defined(TARGET_WASMARCH)
     unsigned lvaWasmSpArg = BAD_VAR_NUM; // lcl var index of Wasm stack pointer arg
@@ -4579,6 +4575,7 @@ public:
 #endif // JIT32_GCENCODER
 
     unsigned lvaNewObjArrayArgs = BAD_VAR_NUM; // variable with arguments for new MD array helper
+    unsigned lvaVarArgsBuf      = BAD_VAR_NUM; // shared TypedReference[] buffer for managed vararg call sites
 
     // TODO-Review: Prior to reg predict we reserve 24 bytes for Spill temps.
     //              after the reg predict we will use a computed maxTmpSize
@@ -5007,8 +5004,6 @@ public:
     bool lvaIsOriginalThisReadOnly();           // return true if there is no place in the code
                                                 // that writes to arg0
 
-    bool lvaIsArgAccessedViaVarArgsCookie(unsigned lclNum);
-
     bool      lvaIsImplicitByRefLocal(unsigned lclNum) const;
     var_types lvaGetImplicitByRefParamType();
     bool lvaIsLocalImplicitlyAccessedByRef(unsigned lclNum) const;
@@ -5241,6 +5236,7 @@ public:
 
     CORINFO_CLASS_HANDLE impGetRefAnyClass();
     CORINFO_CLASS_HANDLE impGetRuntimeArgumentHandle();
+    CORINFO_CLASS_HANDLE impGetVarArgsClass();
     CORINFO_CLASS_HANDLE impGetTypeHandleClass();
     CORINFO_CLASS_HANDLE impGetStringClass();
     CORINFO_CLASS_HANDLE impGetObjectClass();
@@ -5745,7 +5741,6 @@ public:
     bool VarTypeIsMultiByteAndCanEnreg(var_types                type,
                                        CORINFO_CLASS_HANDLE     typeClass,
                                        unsigned*                typeSize,
-                                       bool                     isVarArg,
                                        CorInfoCallConvExtension callConv);
 
     bool IsIntrinsicImplementedByUserCall(NamedIntrinsic intrinsicName);
@@ -5784,7 +5779,7 @@ private:
 
     bool impIsThis(GenTree* obj);
 
-    void impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call);
+    void     impPopCallArgs(CORINFO_SIG_INFO* sig, GenTreeCall* call, GenTree** pVarArgsArg = nullptr);
 
 public:
     static bool impCheckImplicitArgumentCoercion(var_types sigType, var_types nodeType);
@@ -5975,8 +5970,6 @@ private:
     BlockListNode* impBlockListNodeFreeList;
 
     void FreeBlockListNode(BlockListNode* node);
-
-    var_types mangleVarArgsType(var_types type);
 
     regNumber getCallArgIntRegister(regNumber floatReg);
     regNumber getCallArgFloatRegister(regNumber intReg);
@@ -7415,9 +7408,6 @@ private:
     void fgMakeOutgoingStructArgCopy(GenTreeCall* call, CallArg* arg);
 
     GenTree* fgMorphLeafLocal(GenTreeLclVarCommon* lclNode);
-#ifdef TARGET_X86
-    GenTree* fgMorphExpandStackArgForVarArgs(GenTreeLclVarCommon* lclNode);
-#endif // TARGET_X86
     GenTree* fgMorphExpandImplicitByRefArg(GenTreeLclVarCommon* lclNode);
     GenTree* fgMorphExpandLocal(GenTreeLclVarCommon* lclNode);
 

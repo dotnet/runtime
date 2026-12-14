@@ -242,6 +242,10 @@ void AppendCorInfoTypeWithModModifiers(StringPrinter* printer, CorInfoTypeWithMo
     {
         printer->Append("SECRET_STUB_ARGUMENT__");
     }
+    if ((corInfoTypeWithMod & CORINFO_TYPE_MOD_VARARG_SENTINEL) == CORINFO_TYPE_MOD_VARARG_SENTINEL)
+    {
+        printer->Append("VARARG_SENTINEL__");
+    }
 }
 
 //------------------------------------------------------------------------

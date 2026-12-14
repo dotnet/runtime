@@ -166,7 +166,6 @@ public: // The PreSpill masks are used in LclVars.cpp
                                     // at aligned stack addresses.
     regMaskTP rsMaskPreSpillRegArg; // mask of incoming registers that are spilled at the start of the prolog
                                     // This includes registers used to pass a struct (or part of a struct)
-                                    // and all enregistered user arguments in a varargs call
 #endif                              // TARGET_ARM
 
 private:

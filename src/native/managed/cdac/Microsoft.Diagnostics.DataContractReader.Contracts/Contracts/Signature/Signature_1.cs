@@ -15,7 +15,7 @@ namespace Microsoft.Diagnostics.DataContractReader.Contracts;
 // GetTypeFromReference does not look up the type in another module.
 // GetTypeFromSpecification is unimplemented.
 // These can be completed as needed.
-internal sealed class Signature_1 : ISignature
+internal class Signature_1 : ISignature
 {
     private readonly Target _target;
     private readonly Dictionary<ModuleHandle, SignatureTypeProvider<ITypeHandle?>> _thProviders = [];

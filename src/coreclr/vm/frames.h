@@ -852,13 +852,6 @@ protected:  // we don't want people using this directly
     TADDR GetAddrOfThis();
 
 public:
-#ifdef FEATURE_VARARGS
-    //---------------------------------------------------------------
-    // For vararg calls, return cookie.
-    //---------------------------------------------------------------
-    VASigCookie *GetVASigCookie();
-#endif // FEATURE_VARARGS
-
     CalleeSavedRegisters *GetCalleeSavedRegisters()
     {
         LIMITED_METHOD_DAC_CONTRACT;
@@ -2030,17 +2023,6 @@ public:
     {
         WRAPPER_NO_CONTRACT;
         return FrameHasActiveCall(this);
-    }
-
-    // Given a methodDesc representing an ILStub for a pinvoke call,
-    // this method will return the MethodDesc for the actual interop
-    // method if the current InlinedCallFrame is inactive.
-    PTR_MethodDesc GetActualInteropMethodDesc()
-    {
-        // The VM instructs the JIT to publish the secret stub arg at the end
-        // of the InlinedCallFrame structure when it exists.
-        TADDR addr = dac_cast<TADDR>(this) + sizeof(InlinedCallFrame);
-        return PTR_MethodDesc(*PTR_TADDR(addr));
     }
 
 #ifndef DACCESS_COMPILE

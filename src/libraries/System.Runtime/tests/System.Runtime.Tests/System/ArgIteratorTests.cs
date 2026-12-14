@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Reflection;
+using System.Reflection.Emit;
 using Xunit;
 
 namespace System.Tests
@@ -85,6 +86,88 @@ namespace System.Tests
                 Assert.Equal(types[i], type);
                 args.GetNextArg(handle);
             }
+        }
+
+        private enum DummyEnum { A = 1, B = 2 }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsArgIteratorSupported))]
+        public static unsafe void ArgIterator_Enum_Pointer_And_TypedReference()
+        {
+            int local = 42;
+            int value = 7;
+            int* ptr = &value;
+            TypedReference tr = __makeref(local);
+
+            VerifySpecialArgs(ptr, __arglist(DummyEnum.B, ptr, tr));
+            Assert.Equal(99, local);
+        }
+
+        private static unsafe void VerifySpecialArgs(int* expectedPtr, __arglist)
+        {
+            ArgIterator args = new ArgIterator(__arglist);
+            Assert.Equal(3, args.GetRemainingCount());
+
+            Assert.Equal(typeof(DummyEnum), Type.GetTypeFromHandle(args.GetNextArgType()));
+            Assert.Equal(DummyEnum.B, __refvalue(args.GetNextArg(), DummyEnum));
+
+            Assert.Equal(typeof(int*), Type.GetTypeFromHandle(args.GetNextArgType()));
+            Assert.Equal((IntPtr)expectedPtr, (IntPtr)__refvalue(args.GetNextArg(), int*));
+
+            Assert.Equal(typeof(int), Type.GetTypeFromHandle(args.GetNextArgType()));
+            TypedReference localRef = args.GetNextArg();
+            Assert.Equal(42, __refvalue(localRef, int));
+            __refvalue(localRef, int) = 99;
+
+            Assert.Equal(0, args.GetRemainingCount());
+        }
+
+        private delegate void ByRefVarArgsInvoker(ref DummyEnum enumArg, ref int intArg);
+
+        // C# disallows ref arguments in __arglist(...), so use DynamicMethod and ILGenerator.EmitCall
+        // to emit ELEMENT_TYPE_BYREF optional varargs. Verify legacy behavior: byref arguments are
+        // unwrapped directly into a TypedReference pointing at the caller's variable, with the
+        // referent type rather than a byref type.
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsArgIteratorSupported), nameof(PlatformDetection.IsReflectionEmitSupported))]
+        public static void ArgIterator_ByRef_Enum_And_Primitive()
+        {
+            MethodInfo callee = typeof(ArgIteratorTests).GetMethod(nameof(VerifyByRefArgs), BindingFlags.NonPublic | BindingFlags.Static)!;
+            var dm = new DynamicMethod(
+                "InvokeByRefVarArgs",
+                typeof(void),
+                [typeof(DummyEnum).MakeByRefType(), typeof(int).MakeByRefType()],
+                typeof(ArgIteratorTests).Module);
+
+            ILGenerator il = dm.GetILGenerator();
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldarg_1);
+            il.EmitCall(OpCodes.Call, callee, [typeof(DummyEnum).MakeByRefType(), typeof(int).MakeByRefType()]);
+            il.Emit(OpCodes.Ret);
+
+            var invoker = (ByRefVarArgsInvoker)dm.CreateDelegate(typeof(ByRefVarArgsInvoker));
+            DummyEnum enumVal = DummyEnum.A;
+            int intVal = 123;
+            invoker(ref enumVal, ref intVal);
+
+            Assert.Equal(DummyEnum.B, enumVal);
+            Assert.Equal(456, intVal);
+        }
+
+        private static void VerifyByRefArgs(__arglist)
+        {
+            ArgIterator args = new ArgIterator(__arglist);
+            Assert.Equal(2, args.GetRemainingCount());
+
+            Assert.Equal(typeof(DummyEnum), Type.GetTypeFromHandle(args.GetNextArgType()));
+            TypedReference enumRef = args.GetNextArg();
+            Assert.Equal(DummyEnum.A, __refvalue(enumRef, DummyEnum));
+            __refvalue(enumRef, DummyEnum) = DummyEnum.B;
+
+            Assert.Equal(typeof(int), Type.GetTypeFromHandle(args.GetNextArgType()));
+            TypedReference intRef = args.GetNextArg();
+            Assert.Equal(123, __refvalue(intRef, int));
+            __refvalue(intRef, int) = 456;
+
+            Assert.Equal(0, args.GetRemainingCount());
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsArgIteratorNotSupported))]

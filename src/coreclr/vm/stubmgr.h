@@ -696,50 +696,6 @@ class CLRToCOMStubManager : public StubManager
 };
 #endif // FEATURE_COMINTEROP
 
-#ifdef FEATURE_VARARGS
-// This is used to recognize
-//   VarargPInvokeStub()
-typedef VPTR(class InteropDispatchStubManager) PTR_InteropDispatchStubManager;
-
-class InteropDispatchStubManager : public StubManager
-{
-    VPTR_VTABLE_CLASS(InteropDispatchStubManager, StubManager)
-
-  public:
-    static void Init();
-
-#ifndef DACCESS_COMPILE
-    InteropDispatchStubManager() : StubManager() {WRAPPER_NO_CONTRACT;}
-    ~InteropDispatchStubManager() {WRAPPER_NO_CONTRACT;}
-#endif
-
-#ifdef _DEBUG
-    virtual const char * DbgGetName() { LIMITED_METHOD_CONTRACT; return "InteropDispatchStubManager"; }
-#endif
-
-    virtual BOOL CheckIsStub_Internal(PCODE stubStartAddress);
-
-  private:
-
-    virtual BOOL DoTraceStub(PCODE stubStartAddress, TraceDestination *trace);
-
-#ifndef DACCESS_COMPILE
-    virtual BOOL TraceManager(Thread *thread,
-                              TraceDestination *trace,
-                              T_CONTEXT *pContext,
-                              BYTE **pRetAddr);
-#endif
-
-#ifdef DACCESS_COMPILE
-    virtual void DoEnumMemoryRegions(CLRDataEnumMemoryFlags flags);
-
-  protected:
-    virtual LPCWSTR GetStubManagerName(PCODE addr)
-        { LIMITED_METHOD_CONTRACT; return W("InteropDispatchStub"); }
-#endif
-};
-#endif // FEATURE_VARARGS
-
 #ifdef TARGET_X86
 //---------------------------------------------------------------------------------------
 //

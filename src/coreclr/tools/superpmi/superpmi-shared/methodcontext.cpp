@@ -5597,55 +5597,6 @@ void MethodContext::repFindCallSiteSig(CORINFO_MODULE_HANDLE  module,
     *sig = SpmiRecordsHelper::Restore_CORINFO_SIG_INFO(value, FindCallSiteSig, SigInstHandleMap, cr->getOrCreateMemoryTracker());
 }
 
-void MethodContext::recGetVarArgsHandle(CORINFO_SIG_INFO* pSig, CORINFO_METHOD_HANDLE methHnd, void** ppIndirection, CORINFO_VARARGS_HANDLE result)
-{
-    if (GetVarArgsHandle == nullptr)
-        GetVarArgsHandle = new LightWeightMap<GetVarArgsHandleValue, DLDL>();
-
-    GetVarArgsHandleValue key;
-    ZeroMemory(&key, sizeof(key)); // Zero key including any struct padding
-    key.cbSig      = (DWORD)pSig->cbSig;
-    key.pSig_Index = (DWORD)GetVarArgsHandle->AddBuffer((unsigned char*)pSig->pSig, pSig->cbSig);
-    key.scope      = CastHandle(pSig->scope);
-    key.token      = (DWORD)pSig->token;
-    key.methHnd    = CastHandle(methHnd);
-
-    DLDL value;
-    if (ppIndirection != nullptr)
-        value.A = CastPointer(*ppIndirection);
-    else
-        value.A = 0;
-    value.B     = CastHandle(result);
-
-    GetVarArgsHandle->Add(key, value);
-    DEBUG_REC(dmpGetVarArgsHandle(key, value));
-}
-void MethodContext::dmpGetVarArgsHandle(const GetVarArgsHandleValue& key, DLDL value)
-{
-    printf("GetVarArgsHandle key sig-%s scope-%016" PRIX64 " token-%08X methHnd-%016" PRIX64 "",
-        SpmiDumpHelper::DumpPSig(key.pSig_Index, key.cbSig, GetVarArgsHandle).c_str(),
-        key.scope, key.token, key.methHnd);
-    printf(", value ppIndirection-%016" PRIX64 " result-%016" PRIX64 "", value.A, value.B);
-}
-CORINFO_VARARGS_HANDLE MethodContext::repGetVarArgsHandle(CORINFO_SIG_INFO* pSig, CORINFO_METHOD_HANDLE methHnd, void** ppIndirection)
-{
-    GetVarArgsHandleValue key;
-    ZeroMemory(&key, sizeof(key)); // Zero key including any struct padding
-    key.cbSig      = (DWORD)pSig->cbSig;
-    key.pSig_Index = (DWORD)GetVarArgsHandle->Contains((unsigned char*)pSig->pSig, pSig->cbSig);
-    key.scope      = CastHandle(pSig->scope);
-    key.token      = (DWORD)pSig->token;
-    key.methHnd    = CastHandle(methHnd);
-
-    DLDL value = LookupByKeyOrMissNoMessage(GetVarArgsHandle, key);
-
-    DEBUG_REP(dmpGetVarArgsHandle(key, value));
-
-    if (ppIndirection != nullptr)
-        *ppIndirection = (void*)value.A;
-    return (CORINFO_VARARGS_HANDLE)value.B;
-}
-
 void MethodContext::recGetFieldThreadLocalStoreID(CORINFO_FIELD_HANDLE field, void** ppIndirection, DWORD result)
 {
     if (GetFieldThreadLocalStoreID == nullptr)

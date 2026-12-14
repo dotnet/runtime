@@ -20,11 +20,13 @@ namespace Microsoft.Diagnostics.DataContractReader.Contracts;
 internal sealed class CallingConvention_1 : ICallingConvention
 {
     private readonly Target _target;
+    private readonly int _version;
     private readonly Dictionary<ModuleHandle, SignatureTypeInfoProvider> _signatureTypeInfoProviders = [];
 
-    internal CallingConvention_1(Target target)
+    internal CallingConvention_1(Target target, int version = 1)
     {
         _target = target;
+        _version = version;
     }
 
     public void Flush(FlushScope scope)
@@ -156,10 +158,20 @@ internal sealed class CallingConvention_1 : ICallingConvention
         {
         }
 
-        CdacTypeHandle[] parameterTypes = new CdacTypeHandle[methodSig.ParameterTypes.Length];
-        for (int i = 0; i < parameterTypes.Length; i++)
+        bool appendVarArgsStruct = isVarArg && _version >= 2;
+        CdacTypeHandle[] parameterTypes = new CdacTypeHandle[methodSig.ParameterTypes.Length + (appendVarArgsStruct ? 1 : 0)];
+        for (int i = 0; i < methodSig.ParameterTypes.Length; i++)
         {
             parameterTypes[i] = new CdacTypeHandle(methodSig.ParameterTypes[i], _target, this);
+        }
+        if (appendVarArgsStruct)
+        {
+            // Passing a null ITypeHandle when System.VarArgs is not loaded matches other value types.
+            ITypeHandle? varArgsTypeHandle = _target.Contracts.ManagedTypeSource.TryGetTypeHandle("System.VarArgs", out ITypeHandle? th) ? th : null;
+            parameterTypes[methodSig.ParameterTypes.Length] = new CdacTypeHandle(
+                new SignatureTypeInfo(CdacCorElementType.ValueType, varArgsTypeHandle),
+                _target,
+                this);
         }
 
         CdacTypeHandle returnType = new CdacTypeHandle(methodSig.ReturnType, _target, this);
@@ -171,7 +183,7 @@ internal sealed class CallingConvention_1 : ICallingConvention
             : CallingConventions.ManagedStatic;
 
         ArgIteratorData<CdacTypeHandle> argIteratorData = new ArgIteratorData<CdacTypeHandle>(
-            hasThis, isVarArg: isVarArg, parameterTypes, returnType);
+            hasThis, isVarArg: isVarArg && _version == 1, parameterTypes, returnType);
 
         bool isWindows = runtimeInfo.GetTargetOperatingSystem() == RuntimeInfoOperatingSystem.Windows;
 
@@ -225,13 +237,13 @@ internal sealed class CallingConvention_1 : ICallingConvention
             });
         }
 
-        // VarArgs: mirror the runtime's FakeGcScanRoots short-circuit -- emit
+        // VarArgs (c1): mirror the runtime's legacy FakeGcScanRoots short-circuit -- emit
         // the VASigCookie slot and stop. The variadic tail is reported via
         // the cookie's signature at GC scan time, not via this contract.
         // CbStackPop is 0 for VarArgs on x86 (caller cleans up), and
         // argit.CbStackPop() is unsafe to call on the VarArgs-configured
         // iterator -- short-circuit both here.
-        if (isVarArg)
+        if (isVarArg && _version == 1)
         {
             arguments.Add(new ArgumentLocation
             {
@@ -246,7 +258,7 @@ internal sealed class CallingConvention_1 : ICallingConvention
         int argOffset;
         while ((argOffset = argit.GetNextOffset()) != TransitionBlock.InvalidOffset)
         {
-            if (argIndex < parameterTypes.Length)
+            if (argIndex < methodSig.ParameterTypes.Length)
             {
                 SignatureTypeInfo typeInfo = methodSig.ParameterTypes[argIndex];
                 CdacCorElementType elemType = typeInfo.ElementType;

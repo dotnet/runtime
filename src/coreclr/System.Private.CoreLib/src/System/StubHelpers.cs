@@ -1,6 +1,8 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
@@ -2608,6 +2610,131 @@ namespace System.StubHelpers
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern uint CalcVaListSize(IntPtr va_list);
+
+        private readonly struct VarArgPInvokeStubKey
+        {
+            public readonly IntPtr MethodDesc;
+            public readonly IntPtr[] ArgTypes;
+
+            public VarArgPInvokeStubKey(IntPtr methodDesc, IntPtr[] argTypes)
+            {
+                MethodDesc = methodDesc;
+                ArgTypes = argTypes;
+            }
+        }
+
+        private readonly unsafe ref struct VarArgPInvokeStubLookupKey
+        {
+            public readonly IntPtr MethodDesc;
+            public readonly TypedReference* Args;
+            public readonly int NumArgs;
+
+            public VarArgPInvokeStubLookupKey(IntPtr methodDesc, TypedReference* args, int numArgs)
+            {
+                MethodDesc = methodDesc;
+                Args = args;
+                NumArgs = numArgs;
+            }
+        }
+
+        private sealed class VarArgPInvokeStubKeyComparer :
+            IEqualityComparer<VarArgPInvokeStubKey>,
+            IAlternateEqualityComparer<VarArgPInvokeStubLookupKey, VarArgPInvokeStubKey>
+        {
+            public static readonly VarArgPInvokeStubKeyComparer Instance = new();
+
+            public bool Equals(VarArgPInvokeStubKey x, VarArgPInvokeStubKey y)
+            {
+                return x.MethodDesc == y.MethodDesc && x.ArgTypes.AsSpan().SequenceEqual(y.ArgTypes);
+            }
+
+            public int GetHashCode(VarArgPInvokeStubKey obj)
+            {
+                int hash = obj.MethodDesc.GetHashCode();
+                IntPtr[] argTypes = obj.ArgTypes;
+                for (int i = 0; i < argTypes.Length; i++)
+                {
+                    hash = HashCode.Combine(hash, argTypes[i]);
+                }
+
+                return hash;
+            }
+
+            public unsafe bool Equals(VarArgPInvokeStubLookupKey alternate, VarArgPInvokeStubKey other)
+            {
+                if (alternate.MethodDesc != other.MethodDesc || alternate.NumArgs != other.ArgTypes.Length)
+                {
+                    return false;
+                }
+
+                IntPtr[] otherTypes = other.ArgTypes;
+                for (int i = 0; i < otherTypes.Length; i++)
+                {
+                    if (alternate.Args[i].TypeHandleValue != otherTypes[i])
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            public unsafe int GetHashCode(VarArgPInvokeStubLookupKey alternate)
+            {
+                int hash = alternate.MethodDesc.GetHashCode();
+                for (int i = 0; i < alternate.NumArgs; i++)
+                {
+                    hash = HashCode.Combine(hash, alternate.Args[i].TypeHandleValue);
+                }
+
+                return hash;
+            }
+
+            public unsafe VarArgPInvokeStubKey Create(VarArgPInvokeStubLookupKey alternate)
+            {
+                IntPtr[] argTypes = alternate.NumArgs == 0 ? Array.Empty<IntPtr>() : new IntPtr[alternate.NumArgs];
+                for (int i = 0; i < argTypes.Length; i++)
+                {
+                    argTypes[i] = alternate.Args[i].TypeHandleValue;
+                }
+
+                return new VarArgPInvokeStubKey(alternate.MethodDesc, argTypes);
+            }
+        }
+
+        private static ConcurrentDictionary<VarArgPInvokeStubKey, IntPtr>? s_varArgPInvokeStubCache;
+
+        internal static unsafe IntPtr GetVarArgPInvokeStub(IntPtr pMD, RuntimeArgumentHandle argList)
+        {
+            VarArgs* varArgs = (VarArgs*)argList.Value;
+            TypedReference* pArgs = varArgs->_ptr;
+            int numArgs = varArgs->_length;
+
+            VarArgPInvokeStubLookupKey lookupKey = new(pMD, pArgs, numArgs);
+            ConcurrentDictionary<VarArgPInvokeStubKey, IntPtr>? cache = Volatile.Read(ref s_varArgPInvokeStubCache);
+            if (cache is not null && cache.GetAlternateLookup<VarArgPInvokeStubLookupKey>().TryGetValue(lookupKey, out IntPtr stubCode))
+            {
+                return stubCode;
+            }
+
+            stubCode = CreateVarArgPInvokeStub(pMD, pArgs, numArgs, out int canCache);
+            if (canCache != 0)
+            {
+                if (cache is null)
+                {
+                    ConcurrentDictionary<VarArgPInvokeStubKey, IntPtr> newCache = new(VarArgPInvokeStubKeyComparer.Instance);
+                    cache = Interlocked.CompareExchange(ref s_varArgPInvokeStubCache, newCache, null) ?? newCache;
+                }
+
+                cache.GetAlternateLookup<VarArgPInvokeStubLookupKey>().TryAdd(lookupKey, stubCode);
+            }
+
+            return stubCode;
+        }
+
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "StubHelpers_CreateVarArgPInvokeStub")]
+        private static unsafe partial IntPtr CreateVarArgPInvokeStub(IntPtr pMD, void* pArgs, int numArgs, out int canCache);
 #endif // FEATURE_VARARGS
 
         [MethodImpl(MethodImplOptions.InternalCall)]
