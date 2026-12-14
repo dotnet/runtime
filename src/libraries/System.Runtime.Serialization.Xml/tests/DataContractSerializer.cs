@@ -1291,7 +1291,11 @@ public static partial class DataContractSerializerTests
     public static void DCS_InvalidKnownTypeInCollectibleALC()
     {
         var fullPath = typeof(Invalid_Class_KnownType_Missing_Method).Assembly.Location;
-        var alc = new TestAssemblyLoadContext("DataContractSerializerTests", true, fullPath);
+        // Resolve dependencies from the default context. When the test is published self-contained
+        // (e.g. ReadyToRun), the framework is listed in the test's deps.json, so a dependency resolver
+        // would load a second copy of System.Runtime.Serialization.Primitives and the serializer would
+        // not see the [DataContract] and [KnownType] attributes.
+        var alc = new AssemblyLoadContext("DataContractSerializerTests", isCollectible: true);
 
         var type = alc.LoadFromAssemblyPath(fullPath).GetType(typeof(Invalid_Class_KnownType_Missing_Method).FullName);
         Assert.Equal(alc, AssemblyLoadContext.GetLoadContext(type.Assembly));
