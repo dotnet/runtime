@@ -14,6 +14,7 @@
 #ifndef _WIN32
 #define JIT_FAULT_GUARD 1
 
+#include <pthread.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <mutex>
@@ -31,7 +32,23 @@ namespace JitFaultGuard
         sigjmp_buf jmp;
         volatile int signal;
     };
-    static thread_local Scope* t_scope;
+
+    // Use a pthread_key_t slot instead of thread_local to avoid async-signal-unsafe
+    // dynamic TLS allocation via __tls_get_addr in this dlopen'd library when the
+    // SIGSEGV handler runs on a thread that has never called compileMethod.
+    static pthread_key_t s_scopeKey;
+    static bool s_handlersInstalled;
+
+    static Scope* GetScope()
+    {
+        return s_handlersInstalled ? static_cast<Scope*>(pthread_getspecific(s_scopeKey)) : nullptr;
+    }
+
+    static void SetScope(Scope* scope)
+    {
+        if (s_handlersInstalled)
+            pthread_setspecific(s_scopeKey, scope);
+    }
 
     static void ChainToPreviousHandler(int signal, siginfo_t* info, void* context)
     {
@@ -42,11 +59,15 @@ namespace JitFaultGuard
                 previous = &s_previousActions[i];
         }
 
-        if ((previous->sa_flags & SA_SIGINFO) != 0)
+        if (previous != nullptr && (previous->sa_flags & SA_SIGINFO) != 0)
         {
             previous->sa_sigaction(signal, info, context);
         }
-        else if (previous->sa_handler != SIG_DFL && previous->sa_handler != SIG_IGN)
+        else if (previous != nullptr && previous->sa_handler == SIG_IGN)
+        {
+            return;
+        }
+        else if (previous != nullptr && previous->sa_handler != SIG_DFL)
         {
             previous->sa_handler(signal);
         }
@@ -65,10 +86,10 @@ namespace JitFaultGuard
     static void Handler(int signal, siginfo_t* info, void* context)
     {
         // Only a fault of an instruction (si_code > 0), not a signal that was sent.
-        Scope* scope = info->si_code > 0 ? t_scope : nullptr;
+        Scope* scope = info->si_code > 0 ? GetScope() : nullptr;
         if (scope != nullptr)
         {
-            t_scope = nullptr;
+            SetScope(nullptr);
             scope->signal = signal;
             siglongjmp(scope->jmp, 1);
         }
@@ -80,23 +101,23 @@ namespace JitFaultGuard
     {
         static std::once_flag s_installed;
         std::call_once(s_installed, []() {
+            if (pthread_key_create(&s_scopeKey, nullptr) != 0)
+                return;
+
+            s_handlersInstalled = true;
             for (int i = 0; i < SignalCount; i++)
             {
                 struct sigaction action = {};
                 action.sa_sigaction = Handler;
                 action.sa_flags = SA_SIGINFO | SA_RESTART;
-                sigemptyset(&action.sa_mask);
 
-                // As NativeAOT's AddSignalHandler: the previous handler, which this one calls for the other faults,
-                // runs on the kind of stack that it expects (the runtime handles the managed exceptions on the
-                // thread's stack, and only the stack overflows on the alternate stack), with the signals it blocks.
+                // Populate s_previousActions[i] before installing Handler, without overwriting
+                // it in the second sigaction call; preserve sa_mask, SA_ONSTACK, and SA_NODEFER
+                // for the chained handler.
                 sigaction(s_signals[i], nullptr, &s_previousActions[i]);
-                if ((s_previousActions[i].sa_flags & SA_ONSTACK) != 0)
-                {
-                    action.sa_flags |= SA_ONSTACK;
-                    action.sa_mask = s_previousActions[i].sa_mask;
-                }
-                sigaction(s_signals[i], &action, &s_previousActions[i]);
+                action.sa_mask = s_previousActions[i].sa_mask;
+                action.sa_flags |= s_previousActions[i].sa_flags & (SA_ONSTACK | SA_NODEFER);
+                sigaction(s_signals[i], &action, nullptr);
             }
         });
     }
@@ -108,14 +129,16 @@ namespace JitFaultGuard
         Scope* scope;
 
         OutsideJit()
-            : scope(t_scope)
+            : scope(GetScope())
         {
-            t_scope = nullptr;
+            if (scope != nullptr)
+                SetScope(nullptr);
         }
 
         ~OutsideJit()
         {
-            t_scope = scope;
+            if (scope != nullptr)
+                SetScope(scope);
         }
     };
 
@@ -131,7 +154,7 @@ namespace JitFaultGuard
         OutsideJit restorer;
         if (sigsetjmp(scope.jmp, 1) == 0)
         {
-            t_scope = &scope;
+            SetScope(&scope);
             call();
             return 0;
         }

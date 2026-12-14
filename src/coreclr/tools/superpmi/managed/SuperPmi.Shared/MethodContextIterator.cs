@@ -18,6 +18,7 @@ public sealed class MethodContextIterator : IDisposable
     private FileStream m_hFile;
     private long m_fileSize;
     private int m_index;
+    private bool m_destroyed;
 
     public MethodContextIterator(bool progressReport = false)
         : this(null, progressReport)
@@ -106,9 +107,13 @@ public sealed class MethodContextIterator : IDisposable
         m_hFile = null;
         Current = null;
 
-        if (m_indexes != null && m_index < m_indexes.Length)
+        if (!m_destroyed)
         {
-            Logger.LogWarning($"Didn't use all of index count input: {m_index} < {m_indexes.Length} (i.e., didn't see MC #{m_indexes[m_index]})");
+            m_destroyed = true;
+            if (m_indexes != null && m_index < m_indexes.Length)
+            {
+                Logger.LogWarning($"Didn't use all of index count input: {m_index} < {m_indexes.Length} (i.e., didn't see MC #{m_indexes[m_index]})");
+            }
         }
         return true;
     }
