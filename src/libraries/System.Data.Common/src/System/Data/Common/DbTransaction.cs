@@ -77,9 +77,9 @@ namespace System.Data.Common
         /// counterparts are expected to throw <see cref="NotSupportedException" />.
         /// </summary>
         /// <remarks>
-        /// <see cref="ReleaseAsync" /> and its synchronous counterpart <see cref="Release(string)" /> do nothing by default,
-        /// whether or not savepoints are supported: releasing a savepoint only frees resources and has no other
-        /// visible effect, so it does not throw when savepoints are unsupported.
+        /// The base implementation of <see cref="Release(string)" /> does nothing, regardless of this property's value.
+        /// The base implementation of <see cref="ReleaseAsync" /> returns a canceled task if cancellation has already
+        /// been requested; otherwise, it calls <see cref="Release(string)" />. Providers can override these methods.
         /// </remarks>
         /// <returns>
         /// <see langword="true" /> if this <see cref="DbTransaction"/> instance supports database savepoints; otherwise,
@@ -150,7 +150,9 @@ namespace System.Data.Common
         /// </param>
         /// <returns>A <see cref="Task " /> representing the asynchronous operation.</returns>
         /// <remarks>
-        /// The default implementation calls <see cref="Release(string)" />, which does nothing.
+        /// The base implementation returns a canceled task if cancellation has already been requested;
+        /// otherwise, it calls <see cref="Release(string)" />, including any provider override.
+        /// The base implementation of <see cref="Release(string)" /> does nothing.
         /// </remarks>
         public virtual Task ReleaseAsync(string savepointName, CancellationToken cancellationToken = default)
         {
