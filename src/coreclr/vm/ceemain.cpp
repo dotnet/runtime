@@ -417,6 +417,10 @@ typedef BOOL(WINAPI* PSETXSTATEFEATURESMASK)(PCONTEXT Context, DWORD64 FeatureMa
 PSETXSTATEFEATURESMASK g_pfnSetXStateFeaturesMask = NULL;
 #endif // TARGET_ARM64
 
+// See comments at code:EEShutDown for details on how and why this gets set.  Use
+// code:IsAtProcessExit to read this.
+static bool g_fProcessDetach;
+
 static BOOLEAN WINAPI RtlDllShutdownInProgressFallback()
 {
     return g_fProcessDetach;
@@ -1689,7 +1693,9 @@ BOOL STDMETHODCALLTYPE EEDllMain( // TRUE on success, FALSE on error.
                 // Since nobody should ever be calling FreeLibrary on mscorwks.dll, lpReserved
                 // should always be non NULL.
                 _ASSERTE(pParam->lpReserved || !g_fEEStarted);
+#ifdef TARGET_WINDOWS
                 g_fProcessDetach = TRUE;
+#endif // TARGET_WINDOWS
 
                 if (g_fEEStarted)
                 {

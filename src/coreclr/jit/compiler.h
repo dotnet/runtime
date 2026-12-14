@@ -7176,6 +7176,7 @@ public:
     void fgDebugCheckBlockLinks();
     void fgDebugCheckInitBB();
     void fgDebugCheckLinks();
+    void fgDebugCheckTerminator(const BasicBlock* block, const GenTree* node, bool isLastNode);
     void fgDebugCheckStmtsList(BasicBlock* block);
     void fgDebugCheckNodeLinks(BasicBlock* block, Statement* stmt);
     void fgDebugCheckLinkedLocals();
@@ -8389,6 +8390,7 @@ public:
                                              unsigned                likelihood,
                                              const CORINFO_LOOKUP*   instParamLookup,
                                              CORINFO_METHOD_HANDLE   originalMethodHandle,
+                                             CORINFO_METHOD_HANDLE   guardedBaseMethodHandle,
                                              CORINFO_RESOLVED_TOKEN* pResolvedToken,
                                              CORINFO_RESOLVED_TOKEN* pUnboxedResolvedToken);
 

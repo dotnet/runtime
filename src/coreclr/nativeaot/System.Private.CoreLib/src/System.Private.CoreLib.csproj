@@ -131,7 +131,7 @@
     </Compile>
     <Compile Include="Internal\Runtime\Dispatch.cs" />
     <Compile Include="Internal\Runtime\FrozenObjectHeapManager.cs" />
-    <Compile Include="Internal\Runtime\ThreadStatics.cs" />
+    <Compile Include="Internal\Runtime\ThreadStatics.cs" Condition="'$(FeatureMultithreading)' == 'true'" />
     <Compile Include="Internal\Runtime\CompilerHelpers\StartupCode\StartupCodeHelpers.Extensions.cs" />
     <Compile Include="Internal\Runtime\CompilerHelpers\InteropHelpers.cs" />
     <Compile Include="Internal\Runtime\CompilerHelpers\LdTokenHelpers.cs" />
