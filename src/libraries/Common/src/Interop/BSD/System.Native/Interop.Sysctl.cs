@@ -26,6 +26,7 @@ internal static partial class Interop
                 int ret;
                 int errno;
                 bool autoSize = (value == null && len == 0);
+                Debug.Assert(!allowMissingProcess || autoSize, "allowMissingProcess requires the auto-size path");
 
                 if (autoSize)
                 {

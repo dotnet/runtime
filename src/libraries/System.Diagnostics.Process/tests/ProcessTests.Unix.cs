@@ -132,9 +132,25 @@ namespace System.Diagnostics.Tests
                     {
                         // This also enumerates processes to check whether the target
                         // is an ancestor of the caller. Only terminate our own child.
-                        Process target = CreateDefaultProcess();
-                        target.Kill(entireProcessTree: true);
-                        Assert.True(target.WaitForExit(WaitInMS));
+                        //
+                        // Start the process directly to avoid registering it for deferred
+                        // test cleanup. We must terminate it before disposing it even if
+                        // process-tree termination throws.
+                        using Process target = Process.Start("/bin/sleep", "600");
+
+                        try
+                        {
+                            target.Kill(entireProcessTree: true);
+                            Assert.True(target.WaitForExit(WaitInMS));
+                        }
+                        finally
+                        {
+                            if (!target.HasExited)
+                            {
+                                target.Kill();
+                                Assert.True(target.WaitForExit(WaitInMS));
+                            }
+                        }
                     }
                 }
             }
