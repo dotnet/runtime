@@ -4474,6 +4474,7 @@ public:
     };
     jitstd::vector<WasmSpillSlot>* m_wasmSpillSlots = nullptr;
     BitVec* m_wasmGCRefCandidates = nullptr;
+    BitVec* m_wasmGCRefMultiDefs  = nullptr; // GC ref locals with more than one def (params are defined on entry)
     ArrayStack<BasicBlock*>* m_wasmLocalCopyBlocks = nullptr; // Blocks with local-to-local copies, set by lowering
     ArrayStack<BasicBlock*>* m_wasmRematBlocks     = nullptr; // Blocks with stores of invariant values, set by lowering
 #endif // defined(TARGET_WASMARCH)
@@ -7175,6 +7176,7 @@ public:
     void fgDebugCheckBlockLinks();
     void fgDebugCheckInitBB();
     void fgDebugCheckLinks();
+    void fgDebugCheckTerminator(const BasicBlock* block, const GenTree* node, bool isLastNode);
     void fgDebugCheckStmtsList(BasicBlock* block);
     void fgDebugCheckNodeLinks(BasicBlock* block, Statement* stmt);
     void fgDebugCheckLinkedLocals();
@@ -8388,6 +8390,7 @@ public:
                                              unsigned                likelihood,
                                              const CORINFO_LOOKUP*   instParamLookup,
                                              CORINFO_METHOD_HANDLE   originalMethodHandle,
+                                             CORINFO_METHOD_HANDLE   guardedBaseMethodHandle,
                                              CORINFO_RESOLVED_TOKEN* pResolvedToken,
                                              CORINFO_RESOLVED_TOKEN* pUnboxedResolvedToken);
 
