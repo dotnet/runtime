@@ -73,7 +73,7 @@ namespace System.Threading
         }
         public abstract partial class Operation : System.Threading.IThreadPoolWorkItem
         {
-            protected internal abstract bool TryCompleteOperation(System.Runtime.InteropServices.SafeHandle handle);
+            protected internal abstract bool TryCompleteOperation();
             protected internal abstract void OnCompleted(System.Threading.UnixHandleAsyncContext.OnCompletedResult result);
             protected virtual void ExecuteThreadPoolWorkItem() { }
             void System.Threading.IThreadPoolWorkItem.Execute() { }

@@ -109,7 +109,6 @@
     <PlatformManifestFileEntry Include="libcoreclr.so" IsNative="true" />
     <PlatformManifestFileEntry Include="libcoreclr.dylib" IsNative="true" />
     <PlatformManifestFileEntry Include="libcoreclr_static.a" IsNative="true" />
-    <PlatformManifestFileEntry Include="libcoreclr_gen_static.a" IsNative="true" />
     <PlatformManifestFileEntry Include="clrgc.dll" IsNative="true" />
     <PlatformManifestFileEntry Include="libclrgc.so" IsNative="true" />
     <PlatformManifestFileEntry Include="libclrgc.dylib" IsNative="true" />
@@ -202,28 +201,16 @@
     <PlatformManifestFileEntry Include="icudt_optimal.dat" IsNative="true" />
     <PlatformManifestFileEntry Include="icudt_optimal_no_CJK.dat" IsNative="true" />
     <PlatformManifestFileEntry Include="package.json" IsNative="true" />
-    <PlatformManifestFileEntry Include="dotnet.es6.pre.js" IsNative="true" />
-    <PlatformManifestFileEntry Include="dotnet.es6.lib.js" IsNative="true" />
-    <PlatformManifestFileEntry Include="dotnet.es6.extpost.js" IsNative="true" />
-    <PlatformManifestFileEntry Include="corebindings.c" IsNative="true" />
-    <PlatformManifestFileEntry Include="runtime.h" IsNative="true" />
-    <PlatformManifestFileEntry Include="runtime.c" IsNative="true" />
-    <PlatformManifestFileEntry Include="driver.c" IsNative="true" />
-    <PlatformManifestFileEntry Include="pinvoke.c" IsNative="true" />
-    <PlatformManifestFileEntry Include="pinvoke.h" IsNative="true" />
-    <PlatformManifestFileEntry Include="gc-common.h" IsNative="true" />
-    <PlatformManifestFileEntry Include="wasm-config.h" IsNative="true" />
-    <PlatformManifestFileEntry Include="emcc-default.rsp" IsNative="true" />
-    <PlatformManifestFileEntry Include="emcc-link.rsp" IsNative="true" />
-    <PlatformManifestFileEntry Include="wasi-default.rsp" IsNative="true" />
-    <PlatformManifestFileEntry Include="wasi-link.rsp" IsNative="true" />
-    <PlatformManifestFileEntry Include="ILLink.Substitutions.WasmIntrinsics.xml" IsNative="true" />
-    <PlatformManifestFileEntry Include="ILLink.Substitutions.NoWasmIntrinsics.xml" IsNative="true" />
     <!-- CoreCLR WASM-specific files -->
     <!-- Headers included by the CoreCLR native relink generated sources -->
     <PlatformManifestFileEntry Include="callhelpers.hpp" IsNative="true" />
     <PlatformManifestFileEntry Include="entrypoints.h" IsNative="true" />
     <PlatformManifestFileEntry Include="utils.h" IsNative="true" />
+    <PlatformManifestFileEntry Include="pal_datetime_time_zone_data.c" IsNative="true" />
+    <PlatformManifestFileEntry Include="pal_datetime.h" IsNative="true" />
+    <PlatformManifestFileEntry Include="pal_compiler.h" IsNative="true" />
+    <PlatformManifestFileEntry Include="pal_types.h" IsNative="true" />
+    <PlatformManifestFileEntry Include="types.h" IsNative="true" />
     <PlatformManifestFileEntry Include="libcoreclrminipal.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libcoreclrpal.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libgcinfo_unix_wasm.a" IsNative="true" />
@@ -237,11 +224,6 @@
     <PlatformManifestFileEntry Include="libSystem.Runtime.InteropServices.JavaScript.Native.js" IsNative="true" />
     <!-- wasi specific -->
     <PlatformManifestFileEntry Include="libWasiHost.a" IsNative="true" />
-    <PlatformManifestFileEntry Include="main.c" IsNative="true" />
-    <PlatformManifestFileEntry Include="driver.h" IsNative="true" />
-    <PlatformManifestFileEntry Include="stubs.c" IsNative="true" />
-    <PlatformManifestFileEntry Include="synthetic-pthread.c" IsNative="true" />
-    <PlatformManifestFileEntry Include="dotnet.wasm" IsNative="true" />
     <PlatformManifestFileEntry Include="WasiHttpWorld_component_type.wit" IsNative="true" />
     <!-- ICU-specific files -->
     <PlatformManifestFileEntry Include="libicudata.a" IsNative="true" />

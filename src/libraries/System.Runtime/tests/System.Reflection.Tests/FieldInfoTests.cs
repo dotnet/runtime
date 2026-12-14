@@ -334,7 +334,6 @@ namespace System.Reflection.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/97829", TestRuntimes.Mono)]
         [MemberData(nameof(SetValue_Invalid_TestData))]
         public void SetValue_Invalid(Type type, string name, object obj, object value, Type exceptionType)
         {

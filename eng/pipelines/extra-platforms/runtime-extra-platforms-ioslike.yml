@@ -76,7 +76,7 @@ jobs:
         - script: >-
             $(Build.SourcesDirectory)/build.sh
             --projects
-            $(Build.SourcesDirectory)/src/mono/msbuild/apple/tests/Apple.Build.Tests/Apple.Build.Tests.csproj
+            $(Build.SourcesDirectory)/eng/testing/Apple/tests/Apple.Build.Tests/Apple.Build.Tests.csproj
             -c $(_BuildConfig)
             -test
           displayName: Run Apple build tests

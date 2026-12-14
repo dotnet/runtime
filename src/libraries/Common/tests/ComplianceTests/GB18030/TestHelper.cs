@@ -73,7 +73,7 @@ public static partial class TestHelper
 
         // The data file is checked in as LF, but 'text=auto' materializes it as CRLF on Windows
         // checkouts and it is then embedded verbatim, so the embedded bytes depend on the build OS.
-        // This broke the WASM legs: built on Windows (CRLF) but run on mono/WASM where the parser's
+        // This broke the WASM legs: built on Windows (CRLF) but run on WASM where the parser's
         // LF record delimiters weren't found, throwing from the static constructor and failing every
         // test. Normalize to LF so the data is identical regardless of build/run OS. Dropping every
         // 0x0D is safe: it can only be a CR, as it never appears inside a multi-byte GB18030 sequence.

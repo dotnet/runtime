@@ -39,19 +39,29 @@ A successful baseline build of the affected component is required for incrementa
 
 ### Step 1: Build the Baseline (from repo root)
 
+> [!NOTE]
+> The Mono runtime product build is retired on `main`. Do not attempt to build or test Mono on this
+> branch; Mono product build instructions apply only to `release/11.0` and earlier branches. Names
+> such as `Mono.Linker` refer to ILLink tooling, not the retired Mono runtime.
+
 Pick the row matching the files you will modify:
 
 | Files Changed | Component | Baseline Build |
 |---------------|-----------|----------------|
 | `src/coreclr/` | CoreCLR | `./build.sh clr+libs+host` |
 | `src/libraries/` (no Browser/WASM or WASI targets) | Libraries | `./build.sh clr+libs -rc release` |
-| `src/libraries/` with Browser/WASM or WASI targets in the affected `.csproj` | WASM/WASI Libraries | `./build.sh clr+libs -os browser` |
+| `src/libraries/` with Browser/WASM or WASI targets in the affected `.csproj`; `src/wasm/`; `src/native/libs/Common/JavaScript/` | Browser/WASI | Browser: `./build.sh clr+libs -os browser`<br>WASI: `./build.sh clr+libs -os wasi` |
 | `src/native/corehost/`, `src/installer/` | Host | `./build.sh clr+libs+host -rc release -lc release` |
 | `src/tools`, `src/native/managed` | Tools | `./build.sh clr+libs -rc release` |
 | `src/tasks` | Build Tasks | None — `./build.sh tasks` is self-contained |
 | `src/tests` | Runtime Tests | `./build.sh clr+libs -lc release -rc checked` |
 
-**WASM/WASI Library Detection:** A change under `src/libraries/` is WASM/WASI-relevant if the library's `.csproj` has explicit Browser/WASM or WASI targets (`TargetFrameworks`, `TARGET_BROWSER`, `TARGET_WASI` constants, or `Condition` attributes referencing `browser`/`wasi`), **and** the changed file is not excluded from those targets via `Condition` on `<ItemGroup>` or `<Compile>`.
+**WASM/WASI Library Detection:** A change under `src/libraries/` is Browser/WASM- or
+WASI-relevant if the library's `.csproj` has the corresponding target
+(`TargetFrameworks`, `TARGET_BROWSER`, `TARGET_WASI` constants, or `Condition` attributes
+referencing `browser`/`wasi`), **and** the changed file is not excluded from that target via
+`Condition` on `<ItemGroup>` or `<Compile>`. Run both baseline builds when the change affects both
+targets.
 
 For System.Private.CoreLib changes, use `-rc checked` instead of `-rc release` for asserts.
 
@@ -76,7 +86,7 @@ A path under `artifacts/` whose absence means the baseline is missing.
 |-----------|----------|
 | Libraries | `artifacts/bin/testhost/` and `artifacts/bin/microsoft.netcore.app.runtime.<RID>/<config>/`. Building a single library usually works without one; running its tests does not. |
 | CoreCLR | `artifacts/bin/coreclr/<OS>.<arch>.<config>/`, plus `artifacts/tests/coreclr/<OS>.<arch>.<config>/Tests/Core_Root/` to run tests |
-| WASM Libraries | `artifacts/bin/microsoft.netcore.app.runtime.browser-wasm/<config>/` |
+| Browser/WASI | `artifacts/bin/microsoft.netcore.app.runtime.browser-wasm/<config>/` or `artifacts/bin/microsoft.netcore.app.runtime.wasi-wasm/<config>/` |
 | Host | `artifacts/bin/coreclr/<OS>.<arch>.<config>/` and `artifacts/bin/testhost/` |
 | Tools | `artifacts/bin/coreclr/<OS>.<arch>.<config>/` and `artifacts/bin/testhost/` |
 | Build Tasks | None — `./build.sh tasks` is self-contained |
