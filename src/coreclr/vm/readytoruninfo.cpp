@@ -951,6 +951,12 @@ ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocat
     {
         m_minFunctionTableIndex = 0;
     }
+
+    {
+        WebcilDecoder decoder;
+        decoder.Init(dac_cast<void*>(m_pComposite->GetLayout()->GetBase()), m_pComposite->GetLayout()->GetVirtualSize());
+        m_wasmTableBase = (DWORD)decoder.GetTableBaseOffset();
+    }
 #endif // TARGET_WASMARCH
 
 #ifdef FEATURE_COLD_R2R_CODE
