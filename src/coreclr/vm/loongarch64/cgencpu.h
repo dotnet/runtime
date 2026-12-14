@@ -388,6 +388,7 @@ public:
 // preferred alignment for data
 #define DATA_ALIGNMENT 8
 
+// The frame pushed by PUSH_PROBE_FRAME in OnHijackTripThread
 struct HijackArgs
 {
     DWORD64 Fp; // frame pointer
@@ -396,28 +397,13 @@ struct HijackArgs
         DWORD64 Ra;
         size_t ReturnAddress;
     };
+    DWORD64 FrameThread;
+    DWORD64 FrameFlags;
     DWORD64 S0, S1, S2, S3, S4, S5, S6, S7, S8;
-    union
-    {
-        struct {
-             DWORD64 A0;
-             DWORD64 A1;
-         };
-        size_t ReturnValue[2];
-    };
-    union
-    {
-        DWORD64 A2;
-        size_t AsyncRet;
-    };
-    union
-    {
-        struct {
-             DWORD64 F0;
-             DWORD64 F1;
-         };
-        size_t FPReturnValue[2];
-    };
+    DWORD64 CallerSp;
+    DWORD64 A0, A1, A2;
+    DWORD64 Pad;
+    DWORD64 F0, F1;
 };
 
 EXTERN_C VOID STDCALL PrecodeFixupThunk();

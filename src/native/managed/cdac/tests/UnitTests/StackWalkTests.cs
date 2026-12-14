@@ -3573,4 +3573,78 @@ public unsafe class StackWalkTests
 
         AssertInterpreterSlots(refs, 0, 8, 16, 24);
     }
+
+    [Theory]
+    [InlineData("c1")]
+    [InlineData("c2")]
+    public void HijackFrame_AMD64UsesContractVersionLayout(string version)
+    {
+        const ulong FrameAddress = 0x1000;
+        const ulong ArgsAddress = 0x2000;
+        const ulong ReturnAddress = 0x7000_1234;
+
+        TestPlaceholderTarget.Builder builder = new(new MockTarget.Architecture { IsLittleEndian = true, Is64Bit = true });
+        TargetTestHelpers helpers = builder.MemoryBuilder.TargetTestHelpers;
+
+        byte[] frame = new byte[2 * sizeof(ulong)];
+        helpers.WritePointer(frame, ReturnAddress);
+        helpers.WritePointer(frame.AsSpan(sizeof(ulong)), ArgsAddress);
+        builder.MemoryBuilder.AddHeapFragment(new() { Address = FrameAddress, Data = frame, Name = "HijackFrame" });
+
+        string[] registers =
+        [
+            nameof(AMD64Context.Rbx), nameof(AMD64Context.Rbp), nameof(AMD64Context.R12),
+            nameof(AMD64Context.R13), nameof(AMD64Context.R14), nameof(AMD64Context.R15),
+        ];
+        byte[] args = new byte[0x40];
+        for (int i = 0; i < registers.Length; i++)
+            helpers.WritePointer(args.AsSpan(i * sizeof(ulong)), 0x1111UL * (ulong)(i + 1));
+        builder.MemoryBuilder.AddHeapFragment(new() { Address = ArgsAddress, Data = args, Name = "HijackArgs" });
+
+        Dictionary<string, Target.FieldInfo> registerFields = registers
+            .Select((name, i) => (name, i))
+            .ToDictionary(r => r.name, r => new Target.FieldInfo { Offset = r.i * sizeof(ulong) });
+        Dictionary<DataType, Target.TypeInfo> types = new()
+        {
+            [DataType.HijackFrame] = new()
+            {
+                Fields = new Dictionary<string, Target.FieldInfo>
+                {
+                    [nameof(Data.HijackFrame.ReturnAddress)] = new() { Offset = 0 },
+                    [nameof(Data.HijackFrame.HijackArgsPtr)] = new() { Offset = sizeof(ulong) },
+                },
+            },
+        };
+        if (version == "c2")
+        {
+            // One field per saved register
+            types[DataType.HijackArgs] = new() { Fields = registerFields, Size = (uint)args.Length };
+        }
+        else
+        {
+            // Embedded CalleeSavedRegisters struct
+            types[DataType.HijackArgs] = new()
+            {
+                Fields = new Dictionary<string, Target.FieldInfo>
+                {
+                    [nameof(Data.HijackArgsAMD64.CalleeSavedRegisters)] = new() { Offset = 0 },
+                },
+                Size = (uint)args.Length,
+            };
+            types[DataType.CalleeSavedRegisters] = new() { Fields = registerFields, Size = (uint)(registers.Length * sizeof(ulong)) };
+        }
+
+        TestPlaceholderTarget target = builder.AddTypes(types).Build();
+        ((TestPlaceholderTarget.TestContractRegistry)target.Contracts).SetVersion<IStackWalk>(version);
+
+        ContextHolder<AMD64Context> context = new();
+        new AMD64FrameHandler(target, context).HandleHijackFrame(
+            target.ProcessedData.GetOrAdd<Data.HijackFrame>(new TargetPointer(FrameAddress)));
+
+        Assert.Equal(ReturnAddress, context.Context.Rip);
+        Assert.Equal(ArgsAddress + (ulong)args.Length, context.Context.Rsp);
+        Assert.Equal(0x1111UL, context.Context.Rbx);
+        Assert.Equal(0x2222UL, context.Context.Rbp);
+        Assert.Equal(0x6666UL, context.Context.R15);
+    }
 }

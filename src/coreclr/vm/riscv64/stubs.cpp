@@ -453,6 +453,9 @@ void ResumableFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFlo
          reinterpret_cast<void*>(pRD->ControlPC), reinterpret_cast<void*>(pRD->SP)));
 }
 
+// PUSH_PROBE_FRAME pushes a frame of this size
+static_assert(sizeof(HijackArgs) == 0xB0, "Update PUSH_PROBE_FRAME");
+
 void HijackFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFloats)
 {
     LIMITED_METHOD_CONTRACT;
@@ -486,8 +489,6 @@ void HijackFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFloats
     pRD->pCurrentContext->S9 = m_Args->S9;
     pRD->pCurrentContext->S10 = m_Args->S10;
     pRD->pCurrentContext->S11 = m_Args->S11;
-    pRD->pCurrentContext->Gp = m_Args->Gp;
-    pRD->pCurrentContext->Tp = m_Args->Tp;
     pRD->pCurrentContext->Fp = m_Args->Fp;
     pRD->pCurrentContext->Ra = m_Args->Ra;
 
@@ -502,8 +503,6 @@ void HijackFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFloats
     pRD->pCurrentContextPointers->S9 = &m_Args->S9;
     pRD->pCurrentContextPointers->S10 = &m_Args->S10;
     pRD->pCurrentContextPointers->S11 = &m_Args->S11;
-    pRD->pCurrentContextPointers->Gp = &m_Args->Gp;
-    pRD->pCurrentContextPointers->Tp = &m_Args->Tp;
     pRD->pCurrentContextPointers->Fp = &m_Args->Fp;
     pRD->pCurrentContextPointers->Ra = NULL;
     SyncRegDisplayToCurrentContext(pRD);

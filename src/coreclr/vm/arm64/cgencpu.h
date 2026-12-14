@@ -474,6 +474,7 @@ public:
 // preferred alignment for data
 #define DATA_ALIGNMENT 8
 
+// The frame pushed by PUSH_PROBE_FRAME in OnHijackTripThread
 struct HijackArgs
 {
     DWORD64 X29; // frame pointer
@@ -482,32 +483,13 @@ struct HijackArgs
         DWORD64 Lr;
         size_t ReturnAddress;
     };
+    DWORD64 FrameThread;
+    DWORD64 FrameFlags;
     DWORD64 X19, X20, X21, X22, X23, X24, X25, X26, X27, X28;
-    union
-    {
-        struct {
-             DWORD64 X0;
-             DWORD64 X1;
-         };
-        size_t ReturnValue[2];
-    };
-    union
-    {
-        DWORD64 X2;
-        size_t AsyncRet;
-    };
-    DWORD64 Pad;
-    union
-    {
-        struct {
-             NEON128 Q0;
-             NEON128 Q1;
-             NEON128 Q2;
-             NEON128 Q3;
-         };
-        NEON128 FPReturnValue[4];
-    };
-    DWORD64 SpForPacSign;
+    DWORD64 CallerSp;
+    DWORD64 X0, X1, X2, X3, X4, X5, X6, X7;
+    DWORD64 SpForPacSign; // stored in the padding slot of the frame
+    NEON128 Q0, Q1, Q2, Q3, Q4, Q5, Q6, Q7;
 };
 
 #endif // __cgencpu_h__

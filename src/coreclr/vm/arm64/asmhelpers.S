@@ -111,44 +111,14 @@ NESTED_END TheUMEntryPrestub, _TEXT
 // Hijack function for functions which return a scalar type or a struct (value type)
 .arch_extension pauth
 NESTED_ENTRY OnHijackTripThread, _TEXT, NoHandler
-    PROLOG_SAVE_REG_PAIR_INDEXED   fp, lr, -208
-    // Spill callee saved registers
-    PROLOG_SAVE_REG_PAIR   x19, x20, 16
-    PROLOG_SAVE_REG_PAIR   x21, x22, 32
-    PROLOG_SAVE_REG_PAIR   x23, x24, 48
-    PROLOG_SAVE_REG_PAIR   x25, x26, 64
-    PROLOG_SAVE_REG_PAIR   x27, x28, 80
-
-    // save any integral return value(s)
-    stp x0, x1, [sp, #96]
-
-    // save async continuation return value
-    str x2, [sp, #112]
-
-    // save any FP/HFA return value(s)
-    stp q0, q1, [sp, #128]
-    stp q2, q3, [sp, #160]
+    PUSH_PROBE_FRAME xzr, x9, xzr
 
     mov x0, sp
     bl C_FUNC(OnHijackWorker)
 
-    // restore any integral return value(s)
-    ldp x0, x1, [sp, #96]
-
-    // restore async continuation return value
-    ldr x2, [sp, #112]
-
-    // restore any FP/HFA return value(s)
-    ldp q0, q1, [sp, #128]
-    ldp q2, q3, [sp, #160]
-
-    EPILOG_RESTORE_REG_PAIR   x19, x20, 16
-    EPILOG_RESTORE_REG_PAIR   x21, x22, 32
-    EPILOG_RESTORE_REG_PAIR   x23, x24, 48
-    EPILOG_RESTORE_REG_PAIR   x25, x26, 64
-    EPILOG_RESTORE_REG_PAIR   x27, x28, 80
-    ldr x16, [sp, #192]
-    EPILOG_RESTORE_REG_PAIR_INDEXED   fp, lr,   208
+    // OnHijackWorker stores the return address and the stack pointer value used to sign it
+    ldr x16, [sp, #0xB8]
+    POP_PROBE_FRAME
     cbz x16, LOCAL_LABEL(HijackReturn)
     // Code compiled with return address signing can run on hardware without pointer authentication,
     // where autia is undefined. autia1716 is in the hint space, so it is a NOP there.

@@ -456,6 +456,10 @@ void ResumableFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFlo
     LOG((LF_GCROOTS, LL_INFO100000, "STACKWALK    ResumableFrame::UpdateRegDisplay_Impl(pc:%p, sp:%p)\n", (void*)pRD->ControlPC, (void*)pRD->SP));
 }
 
+// OnHijackTripThread reads SpForPacSign at this offset, and PUSH_PROBE_FRAME pushes a frame of this size
+static_assert(offsetof(HijackArgs, SpForPacSign) == 0xB8, "Update OnHijackTripThread");
+static_assert(sizeof(HijackArgs) == 0x140, "Update PUSH_PROBE_FRAME");
+
 void HijackFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFloats)
 {
     LIMITED_METHOD_CONTRACT;

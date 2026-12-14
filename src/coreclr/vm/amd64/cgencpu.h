@@ -472,34 +472,31 @@ void emitJmpAbsJump(LPBYTE pBufferRX, LPBYTE pBufferRW, LPVOID target);
 bool isBackToBackJump(PCODE pCode);
 PCODE decodeBackToBackJump(PCODE pCode);
 
+// The frame pushed by PUSH_PROBE_FRAME in OnHijackTripThread
 struct HijackArgs
 {
 #ifdef UNIX_AMD64_ABI
-    union
-    {
-        struct
-        {
-            ULONG64 Rax;
-            ULONG64 Rdx;
-        };
-        ULONG64 ReturnValue[2];
-    };
-#else // UNIX_AMD64_ABI
-    union
-    {
-        ULONG64 Rax;
-        ULONG64 ReturnValue[1];
-    };
-#endif // UNIX_AMD64_ABI
-    union
-    {
-        ULONG64 Rcx;
-        ULONG64 AsyncRet;
-    };
-    CalleeSavedRegisters Regs;
-#ifdef TARGET_WINDOWS
-    ULONG64 Rsp;
+    M128A FloatArgumentRegisters[8];
+#else
+    M128A FloatArgumentRegisters[4];
 #endif
+    ULONG64 FrameRip;
+    ULONG64 Rbp;
+    ULONG64 FrameThread;
+    ULONG64 FrameFlags;
+    ULONG64 Rbx;
+    ULONG64 Rsi;
+    ULONG64 Rdi;
+    ULONG64 R12;
+    ULONG64 R13;
+    ULONG64 R14;
+    ULONG64 R15;
+    ULONG64 CallerRsp;
+    ULONG64 Rax;
+    ULONG64 Rcx;
+    ULONG64 Rdx;
+    ULONG64 R8;
+    ULONG64 R9;
     union
     {
         ULONG64 Rip;

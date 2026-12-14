@@ -339,3 +339,45 @@ C_FUNC(\Name):
         POP_ARGUMENT_REGISTERS
 
 .endm
+
+// Frame of the GC suspension hijack targets. NativeAOT links it into the Thread as a PInvokeTransitionFrame
+// described by BITMASK. CoreCLR's HijackArgs mirrors this layout.
+// Call this macro first in the method (no further prolog instructions can be added after this).
+//
+//  threadReg     : register containing the Thread* (this will be preserved).
+//  trashReg      : register that can be trashed by this macro
+//  BITMASK       : value to initialize m_dwFlags field with (register or #constant)
+.macro PUSH_PROBE_FRAME threadReg, trashReg, BITMASK
+    // Define the method prolog, allocating enough stack space for the PInvokeTransitionFrame and saving
+    // incoming register values into it.
+    PROLOG_VPUSH        "{d0-d3}"           // Save d0-d3 which can have the floating point return value
+    PROLOG_STACK_ALLOC  4                   // Alignment
+    PROLOG_PUSH         "{r0-r2}"           // Save return registers (r0-r2)
+    PROLOG_STACK_ALLOC  4                   // Space for caller's SP
+    PROLOG_PUSH         "{r4-r10}"          // Save non-volatile registers
+    PROLOG_STACK_ALLOC  8                   // Space for flags and Thread*
+    PROLOG_PUSH         "{r11,lr}"          // Save caller's frame pointer and return address
+
+    str         \threadReg, [sp, #8]
+    mov         \trashReg, \BITMASK
+    str         \trashReg, [sp, #12]
+
+    // Compute SP value at entry to this method and save it in slot of the frame.
+    add         \trashReg, sp, #(16 * 4 + 4 * 8)
+    str         \trashReg, [sp, #(11 * 4)]
+.endm
+
+//
+// Remove the frame from a previous call to PUSH_PROBE_FRAME from the top of the stack and restore preserved
+// registers and return value to their values from before the probe was called (while also updating any
+// object refs or byrefs).
+//
+.macro POP_PROBE_FRAME
+    EPILOG_POP          "{r11,lr}"          // Restore caller's frame pointer and return address
+    EPILOG_STACK_FREE   8                   // Discard flags and Thread*
+    EPILOG_POP          "{r4-r10}"          // Restore non-volatile registers
+    EPILOG_STACK_FREE   4                   // Discard caller's SP
+    EPILOG_POP          "{r0-r2}"           // Restore return registers (r0-r2)
+    EPILOG_STACK_FREE   4                   // Discard alignment
+    EPILOG_VPOP         "{d0-d3}"           // Restore d0-d3 which can have the floating point return value
+.endm
