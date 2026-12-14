@@ -25,7 +25,8 @@
                        $(RepoRoot)src\tools\hotreload-delta-gen\Microsoft.DotNet.HotReload.Utils.Generator.Tasks\Microsoft.DotNet.HotReload.Utils.Generator.Tasks.csproj"
              Targets="Build"
              BuildInParallel="$(BuildInParallel)"
-             Properties="Configuration=$(Configuration)" />
+             Properties="Configuration=$(Configuration)"
+             RemoveProperties="TargetOS;TargetArchitecture" />
   </Target>
 
   <Import Project="$(RepositoryEngineeringDir)testing\hotreload-delta-gen.targets" />

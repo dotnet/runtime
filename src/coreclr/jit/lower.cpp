@@ -8064,6 +8064,12 @@ GenTree* Lowering::LowerAdd(GenTreeOp* node)
                 }
 
                 cns2->SetIntegralValue(result);
+                if (cns2->IsIconHandle())
+                {
+                    // The folded address no longer identifies the original handle.
+                    cns2->ClearIconHandleMask();
+                }
+
                 node->gtOp1 = op1->gtGetOp1();
 
                 BlockRange().Remove(cns1);

@@ -2704,7 +2704,7 @@ GenTree* Compiler::impImportLdvirtftn(GenTree*                thisPtr,
         call = gtNewVirtualFunctionLookupHelperCallNode(CORINFO_HELP_GVMLOOKUP_FOR_SLOT, TYP_I_IMPL, thisPtr,
                                                         dispatchCell);
     }
-#ifdef TARGET_WASMARCH
+#if defined(TARGET_WASMARCH) || defined(TARGET_X86)
     else if (IsNativeAot() && isInterface)
     {
         GenTree* dispatchCell = impLookupToTree(&pCallInfo->codePointerLookup, GTF_ICON_GLOBAL_PTR, nullptr);

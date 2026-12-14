@@ -259,8 +259,10 @@ void Thread::Construct()
 
     // Everything else should be initialized to 0 via the static initialization of tls_CurrentThread.
 
+#ifdef FEATURE_MULTITHREADING
     ASSERT(m_pThreadLocalStatics == NULL);
     ASSERT(m_pInlinedThreadLocalStatics == NULL);
+#endif // FEATURE_MULTITHREADING
 
     ASSERT(m_pGCFrameRegistrations == NULL);
 
@@ -1153,6 +1155,7 @@ void Thread::EnsureRuntimeInitialized()
     PalInterlockedExchangePointer((void *volatile *)&g_RuntimeInitializingThread, NULL);
 }
 
+#ifdef FEATURE_MULTITHREADING
 Object** Thread::GetThreadStaticStorage()
 {
     return &m_pThreadLocalStatics;
@@ -1164,6 +1167,7 @@ FCIMPL0(Object**, ThreadStatics_GetThreadStaticStorage)
     return pCurrentThread->GetThreadStaticStorage();
 }
 FCIMPLEND
+#endif // FEATURE_MULTITHREADING
 
 #ifdef TARGET_UNIX
 #define NEWTHREAD_RETURN_TYPE size_t
@@ -1208,6 +1212,7 @@ FCIMPL0(void*, Thread_GetThreadEntryPointAddress)
 }
 FCIMPLEND
 
+#ifdef FEATURE_MULTITHREADING
 InlinedThreadStaticRoot* Thread::GetInlinedThreadStaticList()
 {
     return m_pInlinedThreadLocalStatics;
@@ -1228,6 +1233,7 @@ FCIMPL2(void, ThreadStatics_RegisterInlinedThreadStaticRoot, Object** root, Type
     pCurrentThread->RegisterInlinedThreadStaticRoot((InlinedThreadStaticRoot*)root, typeManager);
 }
 FCIMPLEND
+#endif // FEATURE_MULTITHREADING
 
 FCIMPL0(size_t, Thread_GetDefaultStackSize)
 {
