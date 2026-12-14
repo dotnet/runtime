@@ -21,7 +21,7 @@ namespace Microsoft.Extensions.Logging.Console
 
         public static void WriteSanitized(TextWriter writer, string? value, string newLineReplacement)
         {
-            if (value is null || value.Length == 0)
+            if (string.IsNullOrEmpty(value))
             {
                 return;
             }
@@ -132,19 +132,19 @@ namespace Microsoft.Extensions.Logging.Console
             const int SanitizedCharCount = 66;
             Span<char> chars = stackalloc char[SanitizedCharCount];
             int count = 0;
-            for (int c = 0; c <= 0x9F; c++)
+            for (char c = '\0'; c <= '\x9F'; c++)
             {
-                if (ShouldSanitize((char)c))
+                if (ShouldSanitize(c))
                 {
-                    chars[count++] = (char)c;
+                    chars[count++] = c;
                 }
             }
 
-            for (int c = 0x2028; c <= 0x2029; c++)
+            for (char c = '\u2028'; c <= '\u2029'; c++)
             {
-                if (ShouldSanitize((char)c))
+                if (ShouldSanitize(c))
                 {
-                    chars[count++] = (char)c;
+                    chars[count++] = c;
                 }
             }
 

@@ -271,23 +271,60 @@ namespace Microsoft.Extensions.Logging.Console.Test
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        [InlineData(ConsoleFormatterNames.Json)]
-        public void Log_Json_ControlAndFormatCharacters_EscapedByWriter(string formatterName)
+        [InlineData(ConsoleFormatterNames.Json, false)]
+        [InlineData(ConsoleFormatterNames.Json, true)]
+        public void Log_Json_ControlAndFormatCharacters_EscapedByWriter(string formatterName, bool useRelaxedJsonEscaping)
         {
+            string category = "Cat\r\neg\rory\n\u001b\u0085\u2028\u2029";
+            string scopeValue = "s1\r\ns2\rs3\ns4\v\f\u007f\u0085\u009b\u2028\u2029\u001b";
+            string payloadValue = "prefix\0\u0008\t\n\v\f\r\r\n\u001b[31mtext\u007f\u0085\u009b\u2028\u2029\u202Esuffix";
+            var exception = new Exception("ex1\rex2\nex3\r\nex4\u001b\u0085\u2028\u2029");
+
             using var t = SetUp(
                 new ConsoleLoggerOptions { FormatterName = formatterName },
                 new SimpleConsoleFormatterOptions(),
                 new ConsoleFormatterOptions(),
-                new JsonConsoleFormatterOptions());
+                new JsonConsoleFormatterOptions
+                {
+                    IncludeScopes = true,
+                    JsonWriterOptions = new JsonWriterOptions
+                    {
+                        Encoder = useRelaxedJsonEscaping ? JavaScriptEncoder.UnsafeRelaxedJsonEscaping : null
+                    }
+                },
+                loggerName: category);
             var logger = (ILogger)t.Logger;
             var sink = t.Sink;
 
-            logger.LogInformation("Payload: {Value}", "prefix\u001b[31mtext\u0008\u202Esuffix");
+            using (logger.BeginScope("Scope: {Scope}", scopeValue))
+            {
+                logger.LogInformation(exception, "Payload: {Value}", payloadValue);
+            }
 
             string output = GetMessage(sink.Writes);
-            Assert.DoesNotContain('\u001b', output);
-            Assert.DoesNotContain('\u0008', output);
-            Assert.DoesNotContain('\u202E', output);
+            Assert.EndsWith(Environment.NewLine, output);
+            string jsonLine = output.Substring(0, output.Length - Environment.NewLine.Length);
+
+            foreach (char unescaped in new[] { '\0', '\u0008', '\t', '\n', '\v', '\f', '\r', '\u001b', '\u007f', '\u0085', '\u009b', '\u2028', '\u2029' })
+            {
+                Assert.DoesNotContain(unescaped, jsonLine);
+            }
+
+            if (useRelaxedJsonEscaping)
+            {
+                Assert.Contains('\u202E', jsonLine);
+            }
+            else
+            {
+                Assert.DoesNotContain('\u202E', jsonLine);
+            }
+
+            using JsonDocument doc = JsonDocument.Parse(jsonLine);
+            JsonElement root = doc.RootElement;
+            Assert.Equal(category, root.GetProperty("Category").GetString());
+            Assert.Equal($"Payload: {payloadValue}", root.GetProperty("Message").GetString());
+            Assert.Equal(exception.ToString(), root.GetProperty("Exception").GetString());
+            Assert.Equal($"Scope: {scopeValue}", root.GetProperty("Scopes")[0].GetProperty("Message").GetString());
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
