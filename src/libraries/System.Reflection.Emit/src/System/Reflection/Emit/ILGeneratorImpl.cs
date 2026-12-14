@@ -550,26 +550,39 @@ namespace System.Reflection.Emit
 
             int tempVal = local.LocalIndex;
 
-            if (opcode.Equals(OpCodes.Ldloca) || opcode.Equals(OpCodes.Ldloca_S))
+            // Only Ldloc, Stloc and Ldloca are special-cased, like in RuntimeILGenerator.
+            // Everything else is emitted verbatim, with the local index as the operand
+            // for variable opcodes. A default OpCode has the same value as nop and no
+            // variable operand, so it is emitted as a nop.
+            if (opcode.Equals(OpCodes.Ldloca))
             {
                 _il.LoadLocalAddress(tempVal);
             }
-            else if (opcode.Equals(OpCodes.Ldloc) || opcode.Equals(OpCodes.Ldloc_S) ||
-                opcode.Equals(OpCodes.Ldloc_0) || opcode.Equals(OpCodes.Ldloc_1) ||
-                opcode.Equals(OpCodes.Ldloc_2) || opcode.Equals(OpCodes.Ldloc_3))
+            else if (opcode.Equals(OpCodes.Ldloc))
             {
                 _il.LoadLocal(tempVal);
             }
-            else if (opcode.Equals(OpCodes.Stloc) || opcode.Equals(OpCodes.Stloc_S) ||
-                opcode.Equals(OpCodes.Stloc_0) || opcode.Equals(OpCodes.Stloc_1) ||
-                opcode.Equals(OpCodes.Stloc_2) || opcode.Equals(OpCodes.Stloc_3))
+            else if (opcode.Equals(OpCodes.Stloc))
             {
                 _il.StoreLocal(tempVal);
             }
-            else if (opcode.Equals(OpCodes.Nop))
+            else
             {
-                // A default OpCode has the same value as nop.
-                _il.OpCode(ILOpCode.Nop);
+                _il.OpCode((ILOpCode)opcode.Value);
+
+                if (opcode.OperandType == OperandType.ShortInlineVar)
+                {
+                    if (tempVal > byte.MaxValue)
+                    {
+                        throw new InvalidOperationException();
+                    }
+
+                    _builder.WriteByte((byte)tempVal);
+                }
+                else if (opcode.OperandType == OperandType.InlineVar)
+                {
+                    _builder.WriteInt16((short)tempVal);
+                }
             }
 
             UpdateStackSize(opcode);
