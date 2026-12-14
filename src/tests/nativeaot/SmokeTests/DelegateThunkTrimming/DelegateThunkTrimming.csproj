@@ -4,6 +4,8 @@
     <CLRTestPriority>0</CLRTestPriority>
     <DefineConstants Condition="'$(Optimize)' == 'true'">$(DefineConstants);OPTIMIZED</DefineConstants>
     <CLRTestTargetUnsupported Condition="'$(IlcMultiModule)' == 'true'">true</CLRTestTargetUnsupported>
+    <!-- ActiveIssue https://github.com/dotnet/runtime/issues/139254: Delegate thunk trimming expectations do not hold on Android. -->
+    <CLRTestTargetUnsupported Condition="'$(TargetsAndroid)' == 'true'">true</CLRTestTargetUnsupported>
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <ReferenceXUnitWrapperGenerator>false</ReferenceXUnitWrapperGenerator>
   </PropertyGroup>
