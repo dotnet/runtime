@@ -577,13 +577,6 @@ namespace
 
         NATIVE_LIBRARY_HANDLE hmod = NULL;
 
-        // An empty name would probe only the prefix and suffix (e.g. "lib.so"), and glibc's dlopen
-        // returns the main program for "".
-        if (wszLibName[0] == W('\0'))
-        {
-            return hmod;
-        }
-
 #if !defined(TARGET_UNIX)
         // Try to go straight to System32 for Windows API sets. This is replicating quick check from
         // the OS implementation of api sets.
