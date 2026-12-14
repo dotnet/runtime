@@ -785,6 +785,22 @@ namespace Internal.IL.Stubs
             return region;
         }
 
+        // Returns true if another region nested in the try of "region" covers the given offset.
+        private bool HasNestedRegionAt(ILExceptionRegionBuilder region, int offset)
+        {
+            int tryEnd = region.TryOffset + region.TryLength;
+            foreach (ILExceptionRegionBuilder other in _exceptionRegions.AsSpan())
+            {
+                int start = Math.Min(other.TryOffset, other.HandlerOffset);
+                int end = Math.Max(other.TryOffset + other.TryLength, other.HandlerOffset + other.HandlerLength);
+                if (other != region && start >= region.TryOffset && end <= tryEnd && offset >= start && offset < end)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         public MethodIL Link(MethodDesc owningMethod)
         {
             int totalLength = 0;
@@ -808,7 +824,9 @@ namespace Internal.IL.Stubs
 
                 if (region._exceptionRegionKind != ILExceptionRegionKind.Finally || region.HandlerLength != 1 ||
                     region.TryOffset + region.TryLength != region.HandlerOffset ||
-                    region._beginHandlerStream._instructions[region._beginHandlerOffset] != (byte)ILOpcode.endfinally)
+                    region._beginHandlerOffset >= region._beginHandlerStream._length ||
+                    region._beginHandlerStream._instructions[region._beginHandlerOffset] != (byte)ILOpcode.endfinally ||
+                    HasNestedRegionAt(region, region.HandlerOffset - 5))
                 {
                     continue;
                 }

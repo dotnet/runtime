@@ -2002,6 +2002,30 @@ namespace Internal.JitInterface
             return true;
         }
 
+        // P/Invoke stubs without cleanup are thin wrappers around the native call.
+        private bool IsForceInlineablePInvokeStub(MethodDesc method)
+        {
+            if (_isFallbackBodyCompilation || JitConfigProvider.Instance.HasFlag(CorJitFlag.CORJIT_FLAG_SIZE_OPT))
+                return false;
+
+            MethodIL methodIL;
+            try
+            {
+                methodIL = _compilation.GetMethodIL(method);
+            }
+            catch (TypeSystemException)
+            {
+                return false;
+            }
+
+            // Skip direct P/Invokes (the JIT inlines the transition itself) and throwing stubs.
+            if (methodIL is not Internal.IL.Stubs.PInvokeILStubMethodIL { IsStubRequired: true } || methodIL.GetExceptionRegions().Length != 0)
+                return false;
+
+            byte[] ilBytes = methodIL.GetILBytes();
+            return ilBytes.Length > 0 && ilBytes[^1] == (byte)ILOpcode.ret;
+        }
+
         private bool IsPInvokeStubRequired(MethodDesc method)
         {
             if (_compilation.GetMethodIL(method) is Internal.IL.Stubs.PInvokeILStubMethodIL stub)
