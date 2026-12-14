@@ -817,11 +817,7 @@ int32_t SystemNative_FcntlGetIsNonBlocking(intptr_t fd, int32_t* isNonBlocking)
 
 int32_t SystemNative_FcntlGetIsAppend(intptr_t fd, int32_t* isAppend)
 {
-    if (isAppend == NULL)
-    {
-        errno = EFAULT;
-        return -1;
-    }
+    assert(isAppend != NULL);
 
     int flags = fcntl(ToFileDescriptor(fd), F_GETFL);
     if (flags == -1)
