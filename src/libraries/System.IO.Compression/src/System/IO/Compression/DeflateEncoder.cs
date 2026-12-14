@@ -278,6 +278,8 @@ namespace System.IO.Compression
         // rejects a subsequent call with an empty output buffer. Probe with an internal one-byte buffer
         // so that an exactly-sized destination is reported as Done; a byte produced by the probe is
         // stashed and returned at the start of the next call.
+        // Upstream report: https://github.com/madler/zlib/issues/1300
+        // zlib-ng fix: https://github.com/zlib-ng/zlib-ng/pull/2559
         private ZLibNative.ErrorCode FinishWithFullOutput()
         {
             Debug.Assert(_state is not null);
