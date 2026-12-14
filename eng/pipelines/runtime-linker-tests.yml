@@ -114,7 +114,7 @@ extends:
             nameSuffix: Runtime_Release
             condition:
               or(
-                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_non_mono_and_wasm.containsChange'], true),
+                eq(stageDependencies.EvaluatePaths.evaluate_paths.outputs['SetPathVars_non_wasm_and_mobile.containsChange'], true),
                 eq(variables['isRollingBuild'], true))
             # This replaces the previous `clr` subset (which expands to `clr.native` and builds every native component)
             # with a narrower CoreCLR subset list that the trimming/NativeAOT tests need.
