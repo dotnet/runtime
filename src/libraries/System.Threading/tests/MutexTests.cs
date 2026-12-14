@@ -1137,6 +1137,35 @@ namespace System.Threading.Tests
             | UnixFileMode.UserExecute;
 
         [ConditionalTheory(nameof(IsRemoteExecutorAndCrossProcessNamedMutexSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        [PlatformSpecific(TestPlatforms.Linux | TestPlatforms.OSX)]
+        public void NamedMutex_UserScopedSystemDirectoryCanBeSymlink(bool trailingSeparator)
+        {
+            string directory = GetTestFilePath();
+            string targetPath = Path.Combine(directory, "target");
+            string linkPath = Path.Combine(directory, "link");
+            Directory.CreateDirectory(targetPath);
+            Directory.CreateSymbolicLink(linkPath, targetPath);
+
+            RemoteInvokeOptions remoteInvokeOptions = new();
+            remoteInvokeOptions.StartInfo.EnvironmentVariables.Remove("DOTNET_SANDBOX_APPLICATION_GROUP_ID");
+            remoteInvokeOptions.StartInfo.EnvironmentVariables[PlatformDetection.IsOSX ? "TMPDIR" : "XDG_RUNTIME_DIR"] =
+                trailingSeparator ? linkPath + Path.DirectorySeparatorChar : linkPath;
+
+            RemoteExecutor.Invoke(
+                targetPath =>
+                {
+                    string name = Guid.NewGuid().ToString("N");
+                    using Mutex mutex = new(false, $"Global\\{name}", out bool createdNew);
+                    Assert.True(createdNew);
+                    Assert.True(File.Exists(Path.Combine(targetPath, ".dotnet", "shm", "global", name)));
+                },
+                targetPath,
+                remoteInvokeOptions).Dispose();
+        }
+
+        [ConditionalTheory(nameof(IsRemoteExecutorAndCrossProcessNamedMutexSupported))]
         [InlineData(OwnerUserRwx)]
         [InlineData(AllUsersRwx)]
         [PlatformSpecific(TestPlatforms.Linux)]
