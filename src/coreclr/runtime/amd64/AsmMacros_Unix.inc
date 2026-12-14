@@ -394,3 +394,14 @@ C_FUNC(\Name\()_End):
         POP_CALLEE_SAVED_REGISTERS
 
 .endm
+
+//-----------------------------------------------------------------------------
+// Stub that loads the pointer at Distance bytes past the stub into r10 and jumps to the pointer that
+// follows it. Used by CoreCLR StubPrecode and NativeAOT thunks, which copy the stub into each slot of a
+// code page that is mapped Distance bytes before its data page.
+//
+.macro STUB_PRECODE_THUNK Distance
+        // RIP-relative displacements are counted from the end of each instruction
+        mov     r10, qword ptr [rip + \Distance - 7]
+        jmp     qword ptr [rip + \Distance + 8 - 13]
+.endm

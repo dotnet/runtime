@@ -339,3 +339,14 @@ C_FUNC(\Name):
         POP_ARGUMENT_REGISTERS
 
 .endm
+
+//-----------------------------------------------------------------------------
+// Stub that loads the pointer at Distance bytes past the stub into r12 and jumps to the pointer that
+// follows it. Used by CoreCLR StubPrecode and NativeAOT thunks, which copy the stub into each slot of a
+// code page that is mapped Distance bytes before its data page. The stub must be 4-byte aligned.
+//
+.macro STUB_PRECODE_THUNK Distance
+        // PC reads as the instruction address + 4
+        ldr.w   r12, [pc, #(\Distance - 4)]
+        ldr.w   pc, [pc, #(\Distance - 4)]
+.endm

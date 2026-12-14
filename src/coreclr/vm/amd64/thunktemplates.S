@@ -29,8 +29,7 @@
     IN_PAGE_INDEX = 0
     .rept STUB_PRECODE_NUM_THUNKS_PER_MAPPING
 
-    mov    r10, [rip + DATA_SLOT(StubPrecode, SecretParam, STUB_PRECODE_CODESIZE, StubPrecodeCodeTemplate)]
-    jmp    [rip + DATA_SLOT(StubPrecode, Target, STUB_PRECODE_CODESIZE, StubPrecodeCodeTemplate)]
+    STUB_PRECODE_THUNK THUNKS_MAP_SIZE
     // The above is 13 bytes
     int 3
     int 3
@@ -159,8 +158,7 @@ STUB_PAGE_SIZE = 16384
 #define DATA_SLOT(stub, field) C_FUNC(stub##Code) + STUB_PAGE_SIZE + stub##Data__##field
 
 LEAF_ENTRY StubPrecodeCode, _TEXT
-        mov    r10, [rip + DATA_SLOT(StubPrecode, SecretParam)]
-        jmp    [rip + DATA_SLOT(StubPrecode, Target)]
+        STUB_PRECODE_THUNK STUB_PAGE_SIZE
 LEAF_END_MARKED StubPrecodeCode, _TEXT
 
 LEAF_ENTRY FixupPrecodeCode, _TEXT

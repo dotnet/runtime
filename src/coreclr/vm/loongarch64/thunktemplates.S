@@ -7,10 +7,7 @@
 // Note that the offsets specified in pcaddi must match the behavior of GetStubCodePageSize() on this architecture/os.
 
 LEAF_ENTRY StubPrecodeCode
-    pcaddi  $r21, 0x1000
-    ld.d  $t2,$r21, StubPrecodeData__SecretParam
-    ld.d  $r21,$r21, StubPrecodeData__Target
-    jirl  $r0,$r21,0
+    STUB_PRECODE_THUNK 0x4000
 LEAF_END_MARKED StubPrecodeCode
 
 LEAF_ENTRY FixupPrecodeCode

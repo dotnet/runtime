@@ -11,9 +11,7 @@
 #define DATA_SLOT(stub, field) (stub##Code + STUB_PAGE_SIZE + stub##Data__##field)
 
     LEAF_ENTRY StubPrecodeCode
-        ldr x10, DATA_SLOT(StubPrecode, Target)
-        ldr x12, DATA_SLOT(StubPrecode, SecretParam)
-        br x10
+        STUB_PRECODE_THUNK StubPrecodeCode, STUB_PAGE_SIZE
     LEAF_END_MARKED StubPrecodeCode
 
     LEAF_ENTRY FixupPrecodeCode

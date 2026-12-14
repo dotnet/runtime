@@ -30,9 +30,7 @@
     IN_PAGE_INDEX = 0
     .rept STUB_PRECODE_NUM_THUNKS_PER_MAPPING
 
-    ldr x10, DATA_SLOT(StubPrecode, Target, STUB_PRECODE_CODESIZE, StubPrecodeCodeTemplate)
-    ldr x12, DATA_SLOT(StubPrecode, SecretParam, STUB_PRECODE_CODESIZE, StubPrecodeCodeTemplate)
-    br x10
+    STUB_PRECODE_THUNK THUNKS_MAP_SIZE
 
     brk     0xf000      // Stubs need to be 24-byte in size to allow for the data to be 2 pointers + 1 byte
     brk     0xf000      // Stubs need to be 24-byte in size to allow for the data to be 2 pointers + 1 byte
@@ -122,9 +120,7 @@ LEAF_END_MARKED CallCountingStubCodeTemplate, _TEXT
     .irp STUB_PAGE_SIZE, 16384, 32768, 65536
 
     LEAF_ENTRY StubPrecodeCode\STUB_PAGE_SIZE
-        ldr x10, DATA_SLOT(StubPrecode, Target)
-        ldr x12, DATA_SLOT(StubPrecode, SecretParam)
-        br x10
+        STUB_PRECODE_THUNK \STUB_PAGE_SIZE
         brk     0xf000      // Stubs need to be 24-byte in size to allow for the data to be 3 pointers
         brk     0xf000      // Stubs need to be 24-byte in size to allow for the data to be 3 pointers
         brk     0xf000      // Stubs need to be 24-byte in size to allow for the data to be 3 pointers

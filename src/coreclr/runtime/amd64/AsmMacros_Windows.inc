@@ -470,3 +470,16 @@ EPILOG_WITH_TRANSITION_BLOCK_TAILCALL macro
         POP_CALLEE_SAVED_REGISTERS
 
         endm
+
+;
+; Stub that loads the pointer at Distance bytes past the stub into r10 and jumps to the pointer that
+; follows it. Used by CoreCLR StubPrecode and NativeAOT thunks, which copy the stub into each slot of a
+; code page that is mapped Distance bytes before its data page.
+;
+STUB_PRECODE_THUNK macro Distance
+        LOCAL StubStart
+StubStart:
+        mov     r10, qword ptr [StubStart + Distance]
+        jmp     qword ptr [StubStart + Distance + 8]
+
+        endm
