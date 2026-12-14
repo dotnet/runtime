@@ -477,7 +477,7 @@ internal static class Utils
         }
     }
 
-    // Keep synced with mono_fixup_symbol_name from src/mono/mono/metadata/native-library.c
+    // Keep in sync with FixupSymbolName in src/coreclr/tools/aot/ILCompiler.ReadyToRun/PortableCallHelpers/PInvokeTableGenerator.cs
     public static string FixupSymbolName(string name)
     {
         UTF8Encoding utf8 = new();

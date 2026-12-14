@@ -33,15 +33,14 @@
 
   <PropertyGroup>
     <_ShippingPackagesPath>$([MSBuild]::NormalizeDirectory($(ArtifactsDir), 'packages', $(Configuration), 'Shipping'))</_ShippingPackagesPath>
-    <WorkItemPrefix Condition="'$(WorkItemPrefix)' == '' and '$(RuntimeFlavor)' == 'CoreCLR'">$(Scenario)-CLR-ST-</WorkItemPrefix>
-    <WorkItemPrefix Condition="'$(WorkItemPrefix)' == '' and '$(WasmEnableThreads)' != 'true'">$(Scenario)-MONO-ST-</WorkItemPrefix>
-    <WorkItemPrefix Condition="'$(WorkItemPrefix)' == '' and '$(WasmEnableThreads)' == 'true'">$(Scenario)-MONO-MT-</WorkItemPrefix>
+    <WorkItemPrefix Condition="'$(WorkItemPrefix)' == '' and '$(WasmEnableThreads)' != 'true'">$(Scenario)-CLR-ST-</WorkItemPrefix>
+    <WorkItemPrefix Condition="'$(WorkItemPrefix)' == '' and '$(WasmEnableThreads)' == 'true'">$(Scenario)-CLR-MT-</WorkItemPrefix>
 
     <IsRunningLibraryTests Condition="'$(Scenario)' == 'WasmTestOnV8' or 
                                       '$(Scenario)' == 'WasmTestOnChrome' or 
                                       '$(Scenario)' == 'WasmTestOnFirefox'">true</IsRunningLibraryTests>
 
-    <WasmBatchLibraryTests Condition="'$(WasmBatchLibraryTests)' == '' and '$(RuntimeFlavor)' == 'CoreCLR' and '$(Scenario)' == 'WasmTestOnChrome'">true</WasmBatchLibraryTests>
+    <WasmBatchLibraryTests Condition="'$(WasmBatchLibraryTests)' == '' and '$(Scenario)' == 'WasmTestOnChrome'">true</WasmBatchLibraryTests>
     <WasmBatchLibraryTests Condition="'$(WasmBatchLibraryTests)' == ''">false</WasmBatchLibraryTests>
     <_WasmBatchLargeThreshold Condition="'$(_WasmBatchLargeThreshold)' == ''">52428800</_WasmBatchLargeThreshold>
 
@@ -180,16 +179,11 @@
     <_XUnitTraitArg Condition="'$(WasmFingerprintAssets)' == 'false'">$(_XUnitTraitArg) -trait category=no-fingerprinting</_XUnitTraitArg>
     <_XUnitTraitArg Condition="'$(WasmBundlerFriendlyBootConfig)' == 'true'">$(_XUnitTraitArg) -trait category=bundler-friendly</_XUnitTraitArg>
     <_XUnitTraitArg Condition="'$(WasmRunWasmOpt)' == 'true'">$(_XUnitTraitArg) -trait category=wasm-opt</_XUnitTraitArg>
-    <!-- Flavor-specific tests never apply to the other flavor. Tests that are both native and
-         Mono-only carry the `mono` category too, so excluding `mono` alone covers them; `native` on
-         its own marks relink/AOT coverage that CoreCLR does run. These two conditions must stay in
-         sync with $(_HelixJobsListExcludedCategory) in Wasm.Build.Tests.csproj, which is what keeps
-         the same classes out of the generated list; the negated form matches it so that an unset
-         $(RuntimeFlavor) filters and generates consistently. The single work item lanes do not
-         consult the generated list at all, so this is their only flavor filter.
+    <!-- Mono-only tests remain tagged while their CoreCLR disposition is tracked. Keep this filter
+         in sync with $(_HelixJobsListExcludedCategory) in Wasm.Build.Tests.csproj. The single work
+         item lanes do not consult the generated list, so this is their only runtime-specific filter.
          The workload/no-workload selection above still applies. -->
-    <_XUnitTraitArg Condition="'$(RuntimeFlavor)' == 'CoreCLR'">$(_XUnitTraitArg) -notrait category=mono</_XUnitTraitArg>
-    <_XUnitTraitArg Condition="'$(RuntimeFlavor)' != 'CoreCLR'">$(_XUnitTraitArg) -notrait category=coreclr</_XUnitTraitArg>
+    <_XUnitTraitArg>$(_XUnitTraitArg) -notrait category=mono</_XUnitTraitArg>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -280,17 +274,6 @@
       <HelixCorrelationPayload Include="$(ArtifactsBinDir)\Microsoft.NET.Sdk.WebAssembly.Pack.Tasks\$(RuntimeConfiguration)\" Destination="build/WasmSdkTools" />
     </ItemGroup>
 
-    <!-- Mono-only build-tooling payloads. CoreCLR per-app relink does not use MonoAOT / Mono build tasks,
-         and acquires the runtime pack on the Helix worker via the downloaded nupkg instead of shipping
-         the raw pack layout as a correlation payload. -->
-    <ItemGroup Condition="'$(NeedsEMSDK)' == 'true' and '$(RuntimeFlavor)' != 'CoreCLR'">
-      <HelixCorrelationPayload Include="$(MicrosoftNetCoreAppRuntimePackDir)"    Destination="build/microsoft.netcore.app.runtime.browser-wasm" />
-      <HelixCorrelationPayload Include="$(MonoAOTCompilerDir)"                   Destination="build/MonoAOTCompiler" />
-      <HelixCorrelationPayload Include="$(WasmBuildTargetsDir)"                  Destination="build/wasm-shared" />
-      <HelixCorrelationPayload Include="$(MonoAotCrossDir)"                      Destination="build/cross" />
-      <HelixCorrelationPayload Include="$(MonoTargetsTasksDir)"                  Destination="build/MonoTargetsTasks" />
-    </ItemGroup>
-
     <!-- CoreCLR ReadyToRun: ship the wasm-aware Crossgen2Tasks shim (the wasm-container crossgen tasks) so the
          Wasm.Build.Tests opt-in finds it under BASE_DIR. The crossgen2 tool itself is resolved on the worker
          from the SDK crossgen2 pack (which the SDK restores when PublishReadyToRun is set), so it is only shipped
@@ -299,11 +282,11 @@
          does not carry. Wasm.Build.Tests (BuildWasmApps) need it for PublishReadyToRunComposite, whose output
          naming the base SDK's ReadyToRun tasks don't implement yet. -->
     <!-- TODO-WASM https://github.com/dotnet/runtime/issues/135023: drop the BuildWasmApps clause once the SDK names wasm R2R outputs. -->
-    <ItemGroup Condition="('$(NeedsEMSDK)' == 'true' or '$(Scenario)' == 'BuildWasmApps') and '$(RuntimeFlavor)' == 'CoreCLR' and Exists('$(ArtifactsBinDir)Crossgen2Tasks\$(TasksConfiguration)\')">
+    <ItemGroup Condition="('$(NeedsEMSDK)' == 'true' or '$(Scenario)' == 'BuildWasmApps') and Exists('$(ArtifactsBinDir)Crossgen2Tasks\$(TasksConfiguration)\')">
       <HelixCorrelationPayload Include="$(ArtifactsBinDir)Crossgen2Tasks\$(TasksConfiguration)\"
                                Destination="Crossgen2Tasks/$(Configuration)" />
     </ItemGroup>
-    <ItemGroup Condition="'$(NeedsEMSDK)' == 'true' and '$(RuntimeFlavor)' == 'CoreCLR' and Exists('$(Crossgen2InBuildDir)')">
+    <ItemGroup Condition="'$(NeedsEMSDK)' == 'true' and Exists('$(Crossgen2InBuildDir)')">
       <HelixCorrelationPayload Include="$(Crossgen2InBuildDir)"                  Destination="coreclr/browser.wasm.$(Configuration)/$(BuildArchitecture)/crossgen2" />
     </ItemGroup>
 

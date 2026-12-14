@@ -1,7 +1,6 @@
 parameters:
   configForBuild: 'Release'
   artifactName: 'BrowserWasmCoreCLR'
-  runtimeFlavor: 'coreclr'
   sdkDirName: 'dotnet-latest'
   includeRefPack: true
   # CoreCLR R2R publishes require the matching host Crossgen2 and ILLink packages.
@@ -12,7 +11,6 @@ steps:
       ./dotnet.sh build -p:TargetOS=browser -p:TargetArchitecture=wasm /nr:false /p:TreatWarningsAsErrors=true
       /p:Configuration=${{ parameters.configForBuild }}
       /p:ContinuousIntegrationBuild=true
-      /p:RuntimeFlavor=${{ parameters.runtimeFlavor }}
       /t:InstallWorkloadUsingArtifacts
       /bl:$(Build.SourcesDirectory)/artifacts/log/${{ parameters.configForBuild }}/InstallWorkloadUsingArtifacts.binlog
       $(Build.SourcesDirectory)/src/mono/wasm/Wasm.Build.Tests/Wasm.Build.Tests.csproj

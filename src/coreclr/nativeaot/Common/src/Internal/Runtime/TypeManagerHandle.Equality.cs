@@ -34,10 +34,5 @@ namespace Internal.Runtime
         {
             return _handleValue == other._handleValue;
         }
-
-        public string LowLevelToString()
-        {
-            return ((IntPtr)_handleValue).LowLevelToString();
-        }
     }
 }

@@ -19,7 +19,7 @@ This documentation outlines developer workflows for CoreCLR on Android platforms
     - [WSL2](#wsl2)
 - [Building and running tests on an emulator](#building-and-running-tests-on-an-emulator)
 - [Debugging the runtime and the sample app](#debugging-the-runtime-and-the-sample-app)
-  - [Steps](#steps)
+- [Tracing with EventPipe](#tracing-with-eventpipe)
 - [See also](#see-also)
 - [Troubleshooting](#troubleshooting)
   - [Android samples or functional tests fail to build](#android-samples-or-functional-tests-fail-to-build)
@@ -124,7 +124,7 @@ A prerequisite for building and running samples locally is to have CoreCLR succe
 To build `HelloAndroid`, run the following command from `<repo_root>`:
 
 ```
-make BUILD_CONFIG=<Debug|Release> TARGET_ARCH=<x64|arm64> RUNTIME_FLAVOR=CoreCLR DEPLOY_AND_RUN=false run -C src/mono/sample/Android
+make BUILD_CONFIG=<Debug|Release> TARGET_ARCH=<x64|arm64> DEPLOY_AND_RUN=false run -C src/mono/sample/Android
 ```
 
 On successful execution, the command will output the `HelloAndroid.apk` at:
@@ -140,7 +140,7 @@ Creating an emulator (ADV - Android Virtual Device) can be achieved through [And
 
 After its creation, the emulator needs to be booted up and running, so that we can run the `HelloAndroid` sample on it via:
 ```
-make BUILD_CONFIG=<Debug|Release> TARGET_ARCH=<x64|arm64> RUNTIME_FLAVOR=CoreCLR DEPLOY_AND_RUN=true run -C src/mono/sample/Android
+make BUILD_CONFIG=<Debug|Release> TARGET_ARCH=<x64|arm64> DEPLOY_AND_RUN=true run -C src/mono/sample/Android
 ```
 
 
@@ -170,7 +170,7 @@ To demonstrate building and running tests on CoreCLR Android, we will use the [A
 To build and run the test on Android with CoreCLR, run the following command from `<repo_root>`:
 
 ```
-./dotnet.sh build -c <Debug|Release> src/tests/FunctionalTests/Android/Device_Emulator/JIT/Android.Device_Emulator.JIT.Test.csproj /p:TargetOS=android /p:TargetArchitecture=<x64|arm64> /t:Test /p:RuntimeFlavor=coreclr
+./dotnet.sh build -c <Debug|Release> src/tests/FunctionalTests/Android/Device_Emulator/JIT/Android.Device_Emulator.JIT.Test.csproj /p:TargetOS=android /p:TargetArchitecture=<x64|arm64> /t:Test
 ```
 
 > [!NOTE]
@@ -178,37 +178,57 @@ To build and run the test on Android with CoreCLR, run the following command fro
 
 ## Debugging the runtime and the sample app
 
-Managed debugging is currently not supported, but we can debug:
-- Java portion of the sample app
-- Native code for the CoreCLR host and the runtime it self
+See [Debugging CoreCLR on Android](../../debugging/android-debugging.md) for native debugging with
+Android Studio and a locally built runtime.
 
-This can be achieved in `Android Studio` via `Profile or Debug APK`.
+## Tracing with EventPipe
 
-### Steps
+CoreCLR on Android uses TCP/IP for the diagnostic server, because the app's sandbox prevents diagnostic tools from connecting through the local IPC channels they use on desktop. [`dotnet-dsrouter`](https://learn.microsoft.com/dotnet/core/diagnostics/dotnet-dsrouter) runs on the development machine and bridges the tools' local IPC channel to the runtime's TCP connection.
 
-1. Build the runtime and `HelloAndroid` sample app in `Debug` configuration targeting `arm64` target architecture.
-2. Rename the debug symbols file of the runtime library from `libcoreclr.so.dbg` into `libcoreclr.so.so`, the file is located at: `<repo_root>/artifacts/bin/AndroidSampleApp/arm64/Debug/android-arm64/publish/libcoreclr.so.dbg`
-3. Open Android Studio and select `Profile or Debug APK` project.
-4. Find and select the desired `.apk` file (example: `<repo_root>/artifacts/bin/AndroidSampleApp/arm64/Debug/android-arm64/Bundle/bin/HelloAndroid.apk`)
-5. In the project pane, expand `HelloAndroid->cpp->libcoreclr` and double-click `libcoreclr.so`
-![Adding debug symbols](./android-studio-coreclr-debug-symbols-adding.png)
-6. From the `Debug Symbols` pane on the right, select `Add`
-7. Navigate to the renamed file from step 2. and select it `<repo_root>/artifacts/bin/AndroidSampleApp/arm64/Debug/android-arm64/publish/libcoreclr.so.so`
-8. Once loaded it will show all the source files under `HelloAndroid->cpp->libcoreclr`
-![Debug symbols loaded](./android-studio-coreclr-debug-symbols-adding.png)
-9. Find the `exports.cpp` and set a breakpoint in `coreclr_initialize` function and launch the debug session
-![Debugging CoreCLR](./android-studio-coreclr-debugging.png)
+Install the tools:
 
-> [!NOTE]
-> Steps 5) through 8) can be omitted if the runtime is built without stripping debug symbols to a separate file (e.g., `libcoreclr.so.dbg`).
-> This can be achieved by including `-keepnativesymbols` option when building the runtime, e.g.,:
-> ```
-> ./build.sh clr.runtime+clr.alljits+clr.corelib+clr.nativecorelib+clr.tools+clr.packages+libs -os android -arch <x64|arm64> -c Debug -keepnativesymbols
-> ```
+```
+dotnet tool install -g dotnet-dsrouter
+dotnet tool install -g dotnet-trace
+dotnet tool install -g dotnet-counters
+```
 
-## See also
+The runtime reads `DOTNET_DiagnosticPorts` at startup. `AndroidAppBuilder` embeds its `DiagnosticPorts` property into the app as that environment variable; the `HelloAndroid` sample passes the Makefile's `DIAGNOSTIC_PORTS` variable through to it:
 
-Similar instructions for debugging Android apps with Mono runtime can be found [here](../../debugging/mono/android-debugging.md).
+```
+make BUILD_CONFIG=Debug TARGET_ARCH=<x64|arm64> DIAGNOSTIC_PORTS=10.0.2.2:9000,suspend run -C src/mono/sample/Android
+```
+
+- `suspend` makes the runtime wait at startup until a tool connects, which is needed to trace startup. Use `nosuspend` to start normally.
+- By default the runtime connects to the given address. Add `listen` to make the runtime listen on it instead, for example `127.0.0.1:9000,suspend,listen`.
+- On an emulator, `10.0.2.2` reaches the development machine's loopback interface. On a device attached over USB, use `127.0.0.1` together with port forwarding (see below).
+- Managed `EventSource` events require `EventSourceSupport=true` when the app is trimmed; native runtime providers don't.
+
+Start `dotnet-dsrouter` with a profile before launching the app. The profile prints the matching `DOTNET_DiagnosticPorts` values:
+
+```
+dotnet-dsrouter android-emu -i   # emulator
+dotnet-dsrouter android -i       # device attached over USB
+```
+
+Then connect a tool through the router's process ID:
+
+```
+dotnet-trace collect -p <dotnet-dsrouter pid>
+dotnet-counters monitor -p <dotnet-dsrouter pid>
+```
+
+If the profiles don't fit, run the router in an explicit mode. `server-server` accepts the runtime's TCP connection and the tool's IPC connection; `server-client` connects to a runtime started with `listen`. `--forward-port Android` runs the needed `adb forward` or `adb reverse` command, so `127.0.0.1` also works on devices; `dotnet-dsrouter` finds `adb` through `PATH` or `ANDROID_SDK_ROOT`. Restart the router if `adb`, the emulator or the device restarts.
+
+```
+dotnet-dsrouter server-server -ipcs ~/myport -tcps 127.0.0.1:9000 --forward-port Android &
+dotnet-trace collect --diagnostic-port ~/myport,connect
+```
+
+> [!WARNING]
+> Diagnostic TCP connections are unauthenticated and unencrypted. Bind only to loopback interfaces, and don't ship apps with diagnostic ports configured.
+
+The [.NET for Android tracing guide](https://github.com/dotnet/android/blob/main/Documentation/guides/tracing.md) covers the same workflow for apps built with the Android SDK.
 
 ## Troubleshooting
 
@@ -219,7 +239,7 @@ Similar instructions for debugging Android apps with Mono runtime can be found [
 If multiple JDKs are installed on your system, you may encounter the following error:
 
 ```
-`src/mono/msbuild/android/build/AndroidBuild.targets(237,5): error MSB4018: java.lang.NullPointerException: Cannot invoke String.length() because <parameter1> is null
+`eng/testing/Android/AndroidBuild.targets: error MSB4018: java.lang.NullPointerException: Cannot invoke String.length() because <parameter1> is null
 ```
 
 when building the Android samples or functional tests.

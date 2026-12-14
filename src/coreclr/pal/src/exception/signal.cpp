@@ -27,8 +27,6 @@ SET_DEFAULT_DEBUG_CHANNEL(EXCEPT); // some headers have code with asserts, so do
 
 #include <errno.h>
 #include <signal.h>
-#include <dlfcn.h>
-
 #if !HAVE_MACH_EXCEPTIONS
 #include "pal/init.h"
 #include "pal/debug.h"
@@ -46,12 +44,7 @@ SET_DEFAULT_DEBUG_CHANNEL(EXCEPT); // some headers have code with asserts, so do
 
 #endif // !HAVE_MACH_EXCEPTIONS
 #include "pal/context.h"
-
-#ifdef SIGRTMIN
-#define INJECT_ACTIVATION_SIGNAL SIGRTMIN
-#else
-#define INJECT_ACTIVATION_SIGNAL SIGUSR1
-#endif
+#include <unix/ActivationSignal.h>
 
 #if !defined(INJECT_ACTIVATION_SIGNAL) && defined(FEATURE_HIJACK)
 #error FEATURE_HIJACK requires INJECT_ACTIVATION_SIGNAL to be defined
@@ -229,7 +222,7 @@ BOOL SEHInitializeSignals(CorUnix::CPalThread *pthrCurrent, DWORD flags)
             return FALSE;
         }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
         // create a guard page for the alternate stack
         int st = mprotect((void*)g_stackOverflowHandlerStack, minipal_getpagesize(), PROT_NONE);
         if (st != 0)
@@ -237,7 +230,7 @@ BOOL SEHInitializeSignals(CorUnix::CPalThread *pthrCurrent, DWORD flags)
             munmap((void*)g_stackOverflowHandlerStack, stackOverflowStackSize);
             return FALSE;
         }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
         g_stackOverflowHandlerStack = (void*)((size_t)g_stackOverflowHandlerStack + stackOverflowStackSize);
 #endif // HAVE_MACH_EXCEPTIONS
@@ -263,24 +256,7 @@ BOOL SEHInitializeSignals(CorUnix::CPalThread *pthrCurrent, DWORD flags)
     if (flags & PAL_INITIALIZE_REGISTER_ACTIVATION_SIGNAL)
     {
 #ifdef __APPLE__
-        void *libSystem = dlopen("/usr/lib/libSystem.dylib", RTLD_LAZY);
-        if (libSystem != NULL)
-        {
-            int (*dispatch_allow_send_signals_ptr)(int) = (int (*)(int))dlsym(libSystem, "dispatch_allow_send_signals");
-            if (dispatch_allow_send_signals_ptr != NULL)
-            {
-                int st = dispatch_allow_send_signals_ptr(INJECT_ACTIVATION_SIGNAL);
-                g_canSendSignalToDispatchQueueThreads = (st == 0);
-            }
-        }
-
-        // TODO: Once our CI tools can get upgraded to xcode >= 15.4, replace the code above by this:
-        // if (__builtin_available(macOS 14.4, *))
-        // {
-        //    // Allow sending the activation signal to dispatch queue threads
-        //    int st = dispatch_allow_send_signals(INJECT_ACTIVATION_SIGNAL);
-        //    g_canSendSignalToDispatchQueueThreads = (st == 0);
-        // }
+        g_canSendSignalToDispatchQueueThreads = AllowActivationSignalOnDispatchQueueThreads();
 #endif // __APPLE__
 
         handle_signal(INJECT_ACTIVATION_SIGNAL, inject_activation_handler, &g_previous_activation);
@@ -316,9 +292,6 @@ void SEHCleanupSignals(bool isChildProcess)
         if (g_registered_signal_handlers)
         {
             restore_signal(SIGILL, &g_previous_sigill);
-#if !HAVE_MACH_EXCEPTIONS
-            restore_signal(SIGTRAP, &g_previous_sigtrap);
-#endif
             restore_signal(SIGFPE, &g_previous_sigfpe);
             restore_signal(SIGBUS, &g_previous_sigbus);
             restore_signal(SIGSEGV, &g_previous_sigsegv);
@@ -339,10 +312,21 @@ void SEHCleanupSignals(bool isChildProcess)
         }
     }
 
-    // Restore only the SIGABRT so that abort that ends up the process can actually end it
+    // Restore only the signals that abort() may use to end the process. The other
+    // hardware exception handlers stay installed so that threads that crash
+    // concurrently still go through them.
     if (g_registered_signal_handlers)
     {
         restore_signal(SIGABRT, &g_previous_sigabrt);
+#if !HAVE_MACH_EXCEPTIONS
+        // If SIGABRT doesn't end the process, glibc abort() falls back to a trap
+        // instruction. That happens when the process is PID 1, because the kernel
+        // drops SIGABRT for init when it has the default disposition. On architectures
+        // where that instruction raises SIGTRAP (arm64, loongarch64, riscv64), our
+        // handler would return to it and loop forever. With the original handler
+        // restored, the kernel ends the process.
+        restore_signal(SIGTRAP, &g_previous_sigtrap);
+#endif
     }
 }
 

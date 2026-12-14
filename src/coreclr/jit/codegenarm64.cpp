@@ -1809,17 +1809,16 @@ void CodeGen::genSetRegToConst(regNumber targetReg, var_types targetType, GenTre
                     else
                     {
                         simd16_t val = vecCon->gtSimd16Val;
-                        if (ElementsAreSame(val.i32, is8 ? 2 : 4) &&
-                            emitter::emitIns_valid_imm_for_movi(val.i32[0], EA_4BYTE))
+                        if (vecCon->IsBroadcast(TYP_INT) && emitter::emitIns_valid_imm_for_movi(val.i32[0], EA_4BYTE))
                         {
                             emit->emitIns_R_I(INS_movi, attr, targetReg, val.i32[0], is8 ? INS_OPTS_2S : INS_OPTS_4S);
                         }
-                        else if (ElementsAreSame(val.i16, is8 ? 4 : 8) &&
+                        else if (vecCon->IsBroadcast(TYP_SHORT) &&
                                  emitter::emitIns_valid_imm_for_movi(val.i16[0], EA_2BYTE))
                         {
                             emit->emitIns_R_I(INS_movi, attr, targetReg, val.i16[0], is8 ? INS_OPTS_4H : INS_OPTS_8H);
                         }
-                        else if (ElementsAreSame(val.i8, is8 ? 8 : 16) &&
+                        else if (vecCon->IsBroadcast(TYP_BYTE) &&
                                  emitter::emitIns_valid_imm_for_movi(val.i8[0], EA_1BYTE))
                         {
                             emit->emitIns_R_I(INS_movi, attr, targetReg, val.i8[0], is8 ? INS_OPTS_8B : INS_OPTS_16B);
@@ -2609,6 +2608,7 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
             }
         }
         genUpdateLifeStore(lclNode, targetReg, varDsc);
+        genReportSameRegGCStore(targetType, data, dataReg, targetReg);
     }
 }
 
@@ -3238,7 +3238,7 @@ void CodeGen::genLockedInstructions(GenTreeOp* treeNode)
 
     assert(treeNode->OperIs(GT_XCHG) || !varTypeIsSmall(treeNode->TypeGet()));
 
-    emitAttr dataSize = emitActualTypeSize(data);
+    emitAttr dataSize = emitActualTypeSize(treeNode);
 
     if (m_compiler->compOpportunisticallyDependsOn(InstructionSet_Atomics))
     {
@@ -3416,7 +3416,7 @@ void CodeGen::genCodeForCmpXchg(GenTreeCmpXchg* treeNode)
     genConsumeRegs(data);
     genConsumeRegs(comparand);
 
-    emitAttr dataSize = emitActualTypeSize(data);
+    emitAttr dataSize = emitActualTypeSize(treeNode);
 
     if (m_compiler->compOpportunisticallyDependsOn(InstructionSet_Atomics))
     {
@@ -3669,15 +3669,6 @@ void CodeGen::genCodeForReturnTrap(GenTreeOp* tree)
 //
 void CodeGen::genCodeForStoreInd(GenTreeStoreInd* tree)
 {
-#ifdef FEATURE_SIMD
-    // Storing Vector3 of size 12 bytes through indirection
-    if (tree->TypeIs(TYP_SIMD12))
-    {
-        genStoreIndTypeSimd12(tree);
-        return;
-    }
-#endif // FEATURE_SIMD
-
     GenTree* data = tree->Data();
     GenTree* addr = tree->Addr();
 
@@ -3749,6 +3740,15 @@ void CodeGen::genCodeForStoreInd(GenTreeStoreInd* tree)
                 instGen_MemoryBarrier();
             }
         }
+
+#ifdef FEATURE_SIMD
+        // Storing Vector3 of size 12 bytes through indirection
+        if (tree->TypeIs(TYP_SIMD12))
+        {
+            genStoreIndTypeSimd12(tree);
+            return;
+        }
+#endif // FEATURE_SIMD
 
         GetEmitter()->emitInsLoadStoreOp(ins, attr, dataReg, tree);
 
@@ -4859,8 +4859,8 @@ void CodeGen::genStoreIndTypeSimd12(GenTreeStoreInd* treeNode)
     GenTree* data = treeNode->Data();
     assert(!data->isContained());
 
-    regNumber addrReg = genConsumeReg(addr);
-    regNumber dataReg = genConsumeReg(data);
+    regNumber addrReg = addr->GetRegNum();
+    regNumber dataReg = data->GetRegNum();
 
     // Need an additional integer register to extract upper 4 bytes from data.
     regNumber tmpReg = internalRegisters.GetSingle(treeNode);
@@ -4895,7 +4895,7 @@ void CodeGen::genLoadIndTypeSimd12(GenTreeIndir* treeNode)
     assert(!addr->isContained());
 
     regNumber tgtReg  = treeNode->GetRegNum();
-    regNumber addrReg = genConsumeReg(addr);
+    regNumber addrReg = addr->GetRegNum();
 
     // Need an additional int register to read upper 4 bytes, which is different from targetReg
     regNumber tmpReg = internalRegisters.GetSingle(treeNode);
@@ -4908,8 +4908,6 @@ void CodeGen::genLoadIndTypeSimd12(GenTreeIndir* treeNode)
 
     // Insert upper 4-bytes into data
     GetEmitter()->emitIns_R_R_I(INS_mov, EA_4BYTE, tgtReg, tmpReg, 2);
-
-    genProduceReg(treeNode);
 }
 
 //-----------------------------------------------------------------------------

@@ -16,6 +16,7 @@
     <PackageFile Include="$(WasiProjectRoot)build\WasiApp.props" TargetPath="Sdk" />
     <PackageFile Include="$(WasiProjectRoot)build\WasiApp.targets" TargetPath="Sdk" />
     <PackageFile Include="$(WasiProjectRoot)build\WasiApp.CoreCLR.targets" TargetPath="Sdk" />
+    <PackageFile Include="$(WasiProjectRoot)build\wasi-r2r-image-buffer.cpp.in" TargetPath="Sdk" />
     <PackageFile Include="$(RepositoryEngineeringDir)wasm\WasmPInvokeModules.props" TargetPath="Sdk" />
 
     <PackageFile Include="$(WasmProjectRoot)build\WasmApp.Common.props" TargetPath="Sdk" />

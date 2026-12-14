@@ -5,13 +5,11 @@ include AsmMacros.inc
 
 
 EXTERN RhpCidResolve : PROC
-EXTERN RhpCidResolve_Worker : PROC
-EXTERN RhpUniversalTransitionTailCall : PROC
-EXTERN RhpUniversalTransitionGuardedTailCall : PROC
 
 EXTERN g_pDispatchCache : QWORD
 
 EXTERN __guard_dispatch_icall_fptr : QWORD
+EXTERN __guard_check_icall_fptr : QWORD
 
 ;; Macro that generates an interface dispatch or dispatch resolve stub.
 ;; DispatchName: the name of the dispatch entry point
@@ -144,7 +142,7 @@ endif
 if ReturnTarget ne 0
         mov     rcx, [rsp + 8h]
         mov     rdx, DispatchCellReg
-        jmp     RhpCidResolve_Worker
+        jmp     RhpCidResolve
 else
         mov     r9, [rsp + 20h]
         mov     r8, [rsp + 18h]
@@ -153,11 +151,10 @@ else
 
       SlowPath:
         ;; DispatchCellReg contains indirection cell address
-        lea     r10, RhpCidResolve
 if Guarded ne 0
-        jmp     RhpUniversalTransitionGuardedTailCall
+        jmp     RhpInterfaceDispatchSlowGuarded
 else
-        jmp     RhpUniversalTransitionTailCall
+        jmp     RhpInterfaceDispatchSlow
 endif
 endif
 
@@ -168,5 +165,39 @@ LEAF_END DispatchName, _TEXT
         INTERFACE_DISPATCH RhpInterfaceDispatch, 0, 0, r11, edx
         INTERFACE_DISPATCH RhpInterfaceDispatchGuarded, 1, 0, r11, edx
         INTERFACE_DISPATCH RhpDispatchResolve, 0, 1, rdx, r11d
+
+;; Macro that generates slow path for an interface dispatch.
+;; FunctionName: the name of the dispatch entry point
+;; Guarded: if non-zero, validate indirect call targets using Control Flow Guard
+INTERFACE_DISPATCH_SLOW macro FunctionName, Guarded
+
+;; r11: interface dispatch cell, arguments passed in registers and stack space as normal
+NESTED_ENTRY Rhp&FunctionName, _TEXT
+
+        ;; NOTE: StackFrameIterator::UnwindInterfaceDispatchSlowThunk hard-codes the frame layout
+        PROLOG_WITH_TRANSITION_BLOCK
+
+        ;; rcx still contains 'this'
+        mov             rdx, r11
+        call            RhpCidResolve
+
+ALTERNATE_ENTRY ReturnFrom&FunctionName
+
+if Guarded ne 0
+        ;; The validator takes the target in rcx and preserves rcx, r10, and all float registers.
+        mov             rcx, rax
+        call            [__guard_check_icall_fptr]
+        mov             rax, rcx
+endif
+
+        EPILOG_WITH_TRANSITION_BLOCK_TAILCALL
+        TAILJMP_RAX
+
+NESTED_END Rhp&FunctionName, _TEXT
+
+        endm
+
+        INTERFACE_DISPATCH_SLOW InterfaceDispatchSlow, 0
+        INTERFACE_DISPATCH_SLOW InterfaceDispatchSlowGuarded, 1
 
 end

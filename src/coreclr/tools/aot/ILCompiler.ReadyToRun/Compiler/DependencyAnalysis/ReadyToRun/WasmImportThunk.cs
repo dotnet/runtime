@@ -57,7 +57,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             else
             {
                 // Unknown helper kind, we should not be trying to produce a thunk for it
-                throw new System.ArgumentException(nameof(helperId));
+                throw new System.ArgumentException("Unknown helper kind", nameof(helperId));
             }
         }
 
@@ -97,7 +97,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return comparer.Compare(_helperCell, otherNode._helperCell);
         }
 
-        static CorInfoWasmType[] _helperTypeParams = new CorInfoWasmType[] { CorInfoWasmType.CORINFO_WASM_TYPE_I32, CorInfoWasmType.CORINFO_WASM_TYPE_I32, CorInfoWasmType.CORINFO_WASM_TYPE_I32, CorInfoWasmType.CORINFO_WASM_TYPE_I32, CorInfoWasmType.CORINFO_WASM_TYPE_I32 };
+        private static CorInfoWasmType[] _helperTypeParams = new CorInfoWasmType[] { CorInfoWasmType.CORINFO_WASM_TYPE_I32, CorInfoWasmType.CORINFO_WASM_TYPE_I32, CorInfoWasmType.CORINFO_WASM_TYPE_I32, CorInfoWasmType.CORINFO_WASM_TYPE_I32, CorInfoWasmType.CORINFO_WASM_TYPE_I32 };
 
         protected override void EmitCode(NodeFactory factory, ref Wasm.WasmEmitter instructionEncoder, bool relocsOnly)
         {
@@ -119,12 +119,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             int sizeOfStoredLocals = AlignmentHelper.AlignUp(layout.SizeOfFrameArgumentArray + layout.TransitionBlock.SizeOfTransitionBlock, 16);
 
             List<WasmExpr> expressions = new List<WasmExpr>();
-            // local.get 0
+            // sp -= {sizeOfStoredLocals}
             expressions.Add(Local.Get(0));
-            // i32.const {sizeOfStoredLocals}
-            expressions.Add(I32.Const(sizeOfStoredLocals));
-            // i32.sub
-            expressions.Add(I32.Sub);
+            I32.SubConst(expressions, sizeOfStoredLocals);
             // local.set 0
             expressions.Add(Local.Set(0));
 
@@ -137,8 +134,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             // Store the original caller's frame pointer (SP before allocation) at offset 4
             expressions.Add(Local.Get(0));
             expressions.Add(Local.Get(0));
-            expressions.Add(I32.Const(sizeOfStoredLocals));
-            expressions.Add(I32.Add);
+            I32.AddConst(expressions, sizeOfStoredLocals);
             expressions.Add(I32.Store(4));
 
             // Stash the arguments in the transition block
@@ -156,8 +152,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
                     // memory.fill: (dst, val, len) -> ()
                     expressions.Add(Local.Get(0));
-                    expressions.Add(I32.Const(arg.Offset));
-                    expressions.Add(I32.Add);
+                    I32.AddConst(expressions, arg.Offset);
                     expressions.Add(I32.Const(0));
                     expressions.Add(I32.Const(fillSize));
                     expressions.Add(Memory.Fill());
@@ -196,12 +191,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             expressions.Add(Local.Set(portableEntrypointLocalIndex));
             //
             // ;Setup sp arg for the final call, with the call address now coming from the portable entrypoint
-            // local.get 0
+            // sp + {sizeofstoredlocals}
             expressions.Add(Local.Get(0));
-            // i32.const {sizeofstoredlocals}
-            expressions.Add(I32.Const(sizeOfStoredLocals));
-            // i32.add
-            expressions.Add(I32.Add);
+            I32.AddConst(expressions, sizeOfStoredLocals);
 
             // Reload the arguments for the final call
             foreach (WasmThunkArg arg in layout.Args)

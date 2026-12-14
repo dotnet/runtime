@@ -17,7 +17,6 @@ jobs:
       jobTemplate: /eng/pipelines/common/global-build-job.yml
       helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
       buildConfig: Release
-      runtimeFlavor: CoreCLR
       platforms:
         - ${{ platform }}
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
@@ -87,10 +86,8 @@ jobs:
           /p:Configuration=$(_BuildConfig)
           /p:TestUsingWorkloads=true
           /p:InstallWorkloadForTesting=true
-          /p:WasmSkipMissingRuntimePackBuild=true
           /p:PreparePackagesForWorkloadInstall=false
           /p:WorkloadsTestPreviousVersions=$(workloadsTestPreviousVersionsVar)
-          /p:RuntimeFlavor=CoreCLR
         timeoutInMinutes: 180
         condition: >-
           or(

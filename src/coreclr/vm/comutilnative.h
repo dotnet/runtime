@@ -146,15 +146,15 @@ extern "C"
     FCDECL0(INT64, GC_GetGCNow);
     FCDECL0(INT64, GC_GetLastGCStartTime);
     FCDECL0(INT64, GC_GetLastGCDuration);
-    FCDECL0(INT64,   GC__GetTotalPauseDuration);
+    FCDECL0(INT64,   GC_GetTotalPauseDurationTicks);
     FCDECL2(void,    GC_GetMemoryInfo, Object* objUNSAFE, int kind);
     FCDECL0(int,     GCSettings_GetGCLatencyMode);
     FCDECL1(int,     GCSettings_SetGCLatencyMode, int newLatencyMode);
     FCDECL0(int,     GCSettings_GetLOHCompactionMode);
     FCDECL1(void,    GCSettings_SetLOHCompactionMode, int newLOHCompactionyMode);
-    FCDECL2(FC_BOOL_RET, GC__RegisterForFullGCNotification, UINT32 gen2Percentage, UINT32 lohPercentage);
-    FCDECL0(FC_BOOL_RET, GC__CancelFullGCNotification);
-    FCDECL1(int,     GC_GetGenerationInternal, Object* objUNSAFE);
+    FCDECL2(FC_BOOL_RET, GC_TryRegisterForFullGCNotification, UINT32 gen2Percentage, UINT32 lohPercentage);
+    FCDECL0(FC_BOOL_RET, GC_TryCancelFullGCNotification);
+    FCDECL1(int,     GC_GetObjectGeneration, Object* objUNSAFE);
     FCDECL0(UINT64,  GC_GetSegmentSize);
     FCDECL0(int,     GC_GetLastGCPercentTimeInGC);
     FCDECL1(UINT64,  GC_GetGenerationSize, int gen);
@@ -166,38 +166,38 @@ extern "C"
     FCDECL0(INT64,    GC_GetTotalAllocatedBytesApproximate);
 }
 
-extern "C" INT64 QCALLTYPE GCInterface_GetTotalAllocatedBytesPrecise(QCallExceptionStatus* qcallError);
+extern "C" INT64 QCALLTYPE GC_GetTotalAllocatedBytesPrecise(QCallExceptionStatus* qcallError);
 
-extern "C" void QCALLTYPE GCInterface_AllocateNewArray(void* typeHandlePtr, INT32 length, INT32 flags, QCall::ObjectHandleOnStack ret, QCallExceptionStatus* qcallError);
+extern "C" void QCALLTYPE GC_AllocateNewArray(void* typeHandlePtr, INT32 length, INT32 flags, QCall::ObjectHandleOnStack ret, QCallExceptionStatus* qcallError);
 
-extern "C" INT64 QCALLTYPE GCInterface_GetTotalMemory(QCallExceptionStatus* qcallError);
+extern "C" INT64 QCALLTYPE GC_GetTotalMemory(QCallExceptionStatus* qcallError);
 
-extern "C" void QCALLTYPE GCInterface_Collect(INT32 generation, INT32 mode, CLR_BOOL lowMemoryPressure, QCallExceptionStatus* qcallError);
+extern "C" void QCALLTYPE GC_Collect(INT32 generation, INT32 mode, CLR_BOOL lowMemoryPressure, QCallExceptionStatus* qcallError);
 
-extern "C" void* QCALLTYPE GCInterface_GetNextFinalizableObject(QCall::ObjectHandleOnStack pObj, QCallExceptionStatus* qcallError);
+extern "C" void* QCALLTYPE GC_GetNextFinalizableObject(QCall::ObjectHandleOnStack pObj, QCallExceptionStatus* qcallError);
 
-extern "C" void QCALLTYPE GCInterface_WaitForPendingFinalizers(QCallExceptionStatus* qcallError);
-extern "C" void* QCALLTYPE GCInterface_RegisterFrozenSegment(void *pSection, SIZE_T sizeSection, QCallExceptionStatus* qcallError);
+extern "C" void QCALLTYPE GC_WaitForPendingFinalizers(QCallExceptionStatus* qcallError);
+extern "C" void* QCALLTYPE GC_RegisterFrozenSegment(void *pSection, SIZE_T sizeSection, QCallExceptionStatus* qcallError);
 
-extern "C" void QCALLTYPE GCInterface_UnregisterFrozenSegment(void *segmentHandle, QCallExceptionStatus* qcallError);
+extern "C" void QCALLTYPE GC_UnregisterFrozenSegment(void *segmentHandle, QCallExceptionStatus* qcallError);
 
-extern "C" int QCALLTYPE GCInterface_WaitForFullGCApproach(int millisecondsTimeout, QCallExceptionStatus* qcallError);
+extern "C" int QCALLTYPE GC_WaitForFullGCApproach(int millisecondsTimeout, QCallExceptionStatus* qcallError);
 
-extern "C" int QCALLTYPE GCInterface_WaitForFullGCComplete(int millisecondsTimeout, QCallExceptionStatus* qcallError);
+extern "C" int QCALLTYPE GC_WaitForFullGCComplete(int millisecondsTimeout, QCallExceptionStatus* qcallError);
 
-extern "C" int QCALLTYPE GCInterface_StartNoGCRegion(INT64 totalSize, BOOL lohSizeKnown, INT64 lohSize, BOOL disallowFullBlockingGC, QCallExceptionStatus* qcallError);
+extern "C" int QCALLTYPE GC_StartNoGCRegion(INT64 totalSize, BOOL lohSizeKnown, INT64 lohSize, BOOL disallowFullBlockingGC, QCallExceptionStatus* qcallError);
 
-extern "C" int QCALLTYPE GCInterface_EndNoGCRegion(QCallExceptionStatus* qcallError);
+extern "C" int QCALLTYPE GC_EndNoGCRegion(QCallExceptionStatus* qcallError);
 
-extern "C" void QCALLTYPE GCInterface_ReRegisterForFinalize(QCall::ObjectHandleOnStack pObj, QCallExceptionStatus* qcallError);
+extern "C" void QCALLTYPE GC_ReRegisterForFinalize(QCall::ObjectHandleOnStack pObj, QCallExceptionStatus* qcallError);
 
-extern "C" void QCALLTYPE GCInterface_EnumerateConfigurationValues(void* configurationContext, EnumerateConfigurationValuesCallback callback, QCallExceptionStatus* qcallError);
+extern "C" void QCALLTYPE GC_EnumerateConfigurationValues(void* configurationContext, EnumerateConfigurationValuesCallback callback, QCallExceptionStatus* qcallError);
 
-extern "C" int  QCALLTYPE GCInterface_RefreshMemoryLimit(GCHeapHardLimitInfo heapHardLimitInfo, QCallExceptionStatus* qcallError);
+extern "C" int  QCALLTYPE GC_RefreshMemoryLimit(GCHeapHardLimitInfo heapHardLimitInfo, QCallExceptionStatus* qcallError);
 
-extern "C" enable_no_gc_region_callback_status QCALLTYPE GCInterface_EnableNoGCRegionCallback(NoGCRegionCallbackFinalizerWorkItem* callback, INT64 totalSize, QCallExceptionStatus* qcallError);
+extern "C" enable_no_gc_region_callback_status QCALLTYPE GC_EnableNoGCRegionCallback(NoGCRegionCallbackFinalizerWorkItem* callback, INT64 totalSize, QCallExceptionStatus* qcallError);
 
-extern "C" uint64_t QCALLTYPE GCInterface_GetGenerationBudget(int generation, QCallExceptionStatus* qcallError);
+extern "C" uint64_t QCALLTYPE GC_GetGenerationBudget(int generation, QCallExceptionStatus* qcallError);
 
 //
 // EnvironmentNative
@@ -236,9 +236,9 @@ extern "C"
     FCDECL2(INT32, Interlocked_Exchange32, INT32 *location, INT32 value);
     FCDECL2_IV(INT64, Interlocked_Exchange64, INT64 *location, INT64 value);
     FCDECL3(INT32, Interlocked_CompareExchange32, INT32* location, INT32 value, INT32 comparand);
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     decltype(Interlocked_CompareExchange32) Interlocked_CompareExchange32Pointer;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
     FCDECL3_IVV(INT64, Interlocked_CompareExchange64, INT64* location, INT64 value, INT64 comparand);
     FCDECL2(LPVOID, Interlocked_ExchangeObject, LPVOID* location, LPVOID value);
     FCDECL3(LPVOID, Interlocked_CompareExchangeObject, LPVOID* location, LPVOID value, LPVOID comparand);
