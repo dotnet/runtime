@@ -2377,6 +2377,22 @@ public unsafe partial class EnumMemoryTests
     }
 
     [Fact]
+    public void MethodCollection_InstructionPointerCallbackFailureIsIgnored()
+    {
+        TestPlaceholderTarget target = new TestPlaceholderTarget.Builder(new() { IsLittleEndian = true, Is64Bit = true })
+            .AddMockContract(new Mock<IPlatformMetadata>().Object)
+            .AddMockContract(new Mock<IExecutionManager>().Object)
+            .Build();
+        using RecordingCallback callback = new(supportsUpdates: false) { Result = HResults.E_FAIL };
+        MemoryRegionEmitter emitter = new(callback.Address, (uint)target.PointerSize);
+
+        new MethodCollector(new(target, DumpType.Mini, emitter)).CaptureMethod(TargetPointer.Null, new TargetCodePointer(0x8000));
+
+        Assert.Equal([(0x7ff0ul, 32u)], callback.Ranges);
+        Assert.Equal(HResults.S_OK, emitter.Result);
+    }
+
+    [Fact]
     public void MethodCollection_InstructionPointerCancellationPropagates()
     {
         TestPlaceholderTarget target = new TestPlaceholderTarget.Builder(new() { IsLittleEndian = true, Is64Bit = true })
