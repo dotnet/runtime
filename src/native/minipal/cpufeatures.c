@@ -749,8 +749,6 @@ int minipal_getcpufeatures(void)
         result |= ARM64IntrinsicConstants_Sha3;
     }
 
-    // PF_ARM_SM4_INSTRUCTIONS_AVAILABLE does not exist
-
     if (IsProcessorFeaturePresent(PF_ARM_SVE_AES_INSTRUCTIONS_AVAILABLE))
     {
         result |= ARM64IntrinsicConstants_SveAes;
@@ -765,6 +763,8 @@ int minipal_getcpufeatures(void)
     if (IsProcessorFeaturePresent(PF_ARM_SVE_SM4_INSTRUCTIONS_AVAILABLE))
     {
         result |= ARM64IntrinsicConstants_SveSm4;
+        // Windows does not expose a separate SM4 flag, but SVE SM4 implies SM4.
+        result |= ARM64IntrinsicConstants_Sm4;
     }
 
     // TODO: IsProcessorFeaturePresent doesn't support CSSC yet.
