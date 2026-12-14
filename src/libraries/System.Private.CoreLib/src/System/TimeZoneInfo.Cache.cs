@@ -480,10 +480,10 @@ namespace System
                 }
                 else
                 {
-                    // Ensure both Utc and Local transitions are covered
+                    // Ensure both Utc and Local transitions are covered (use SafeCreateDateTimeFromTicks to avoid underflow)
                     while (mid > 0 &&
                             (_adjustmentRules[mid - 1].DateEnd.Year >= year ||
-                            (_adjustmentRules[mid - 1].DateEnd + (_baseUtcOffset + _adjustmentRules[mid - 1].BaseUtcOffsetDelta + _adjustmentRules[mid - 1].DaylightDelta)).Year >= year))
+                            SafeCreateDateTimeFromTicks(_adjustmentRules[mid - 1].DateEnd.Ticks + (_baseUtcOffset + _adjustmentRules[mid - 1].BaseUtcOffsetDelta + _adjustmentRules[mid - 1].DaylightDelta).Ticks).Year >= year))
                     {
                         mid--;
                     }

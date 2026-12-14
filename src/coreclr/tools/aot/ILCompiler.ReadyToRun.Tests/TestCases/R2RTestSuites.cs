@@ -129,6 +129,52 @@ public class R2RTestSuites
         }
     }
 
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions(bool? auxiliaryModules)
+    {
+        List<string> additionalArgs = ["--unrooted-input-file-paths", TestPaths.SystemPrivateCoreLibPath];
+        if (auxiliaryModules.HasValue)
+        {
+            additionalArgs.Add("--auxiliary-modules");
+            if (auxiliaryModules is false)
+            {
+                additionalArgs.Add("false");
+            }
+        }
+
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions),
+            SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
+        };
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions),
+            [
+                new(nameof(AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    AdditionalArgs = additionalArgs,
+                    OutputFileExtension = ".wasm",
+                    Validate = Validate,
+                },
+            ]));
+
+        void Validate(ReadyToRunReader reader)
+        {
+            if (auxiliaryModules is true)
+            {
+                WasmR2RAssert.AssertPrimaryOnlyAuxiliaryMetadata(reader);
+            }
+            else
+            {
+                Assert.False(reader.ReadyToRunHeader.Sections.ContainsKey(ReadyToRunSectionType.AuxiliaryModuleMetadata));
+            }
+        }
+    }
+
     [Theory]
     [InlineData("--two-phase-compilation")]
     [InlineData("--deferred-wasm-calls")]
@@ -4606,6 +4652,39 @@ public class R2RTestSuites
         {
             Assert.True(R2RAssert.HasCompiledMethod(reader, "EntryPoints", "CompilableMethod", out string diag), diag);
             Assert.False(R2RAssert.HasCompiledMethod(reader, "IMissingSignature`1<__Canon>", "GetMissingType", out diag), diag);
+        }
+    }
+
+    [Fact]
+    public void ForeignGenericCycle()
+    {
+        var dependency = new CompiledAssembly
+        {
+            AssemblyName = nameof(ForeignGenericCycle) + "Dependency",
+            SourceResourceNames = ["ForeignGenericCycle/Dependency.cs"],
+        };
+        var input = new CompiledAssembly
+        {
+            AssemblyName = nameof(ForeignGenericCycle),
+            SourceResourceNames = ["ForeignGenericCycle/Input.cs"],
+            References = [dependency],
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(ForeignGenericCycle),
+            [
+                new(nameof(ForeignGenericCycle),
+                    [new CrossgenAssembly(input), new CrossgenAssembly(dependency) { Kind = Crossgen2InputKind.Reference }])
+                {
+                    Validate = Validate,
+                },
+            ]));
+
+        static void Validate(ReadyToRunReader reader)
+        {
+            Assert.True(R2RAssert.HasCompiledMethod(reader, "EntryPoints", "Run", out string diag), diag);
+            Assert.True(R2RAssert.HasCompiledMethod(reader, "Inner", "Register", out diag, ["__Canon"]), diag);
+            Assert.True(R2RAssert.HasCompiledMethod(reader, "Decorator", "Register", out diag, ["__Canon"]), diag);
         }
     }
 
