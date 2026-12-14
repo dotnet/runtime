@@ -2210,7 +2210,13 @@ CorUnix::TerminateCurrentProcessNoExit(BOOL bTerminateUnconditionally)
 #ifdef __APPLE__
 bool GetApplicationContainerFolder(PathCharString& buffer, const char *applicationGroupId, int applicationGroupIdLength)
 {
-    const char *homeDir = getpwuid(getuid())->pw_dir;
+    struct passwd *userInfo = getpwuid(getuid());
+    if (userInfo == nullptr || userInfo->pw_dir == nullptr)
+    {
+        return false;
+    }
+
+    const char *homeDir = userInfo->pw_dir;
     int homeDirLength = strlen(homeDir);
 
     // The application group container folder is defined as:

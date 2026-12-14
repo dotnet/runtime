@@ -81,6 +81,19 @@ public class Async2SharedGeneric
     }
 
     [Fact]
+    public static void TestGenericClassWithStaticConstructor()
+    {
+        TestGenericClassWithStaticConstructorAsync().GetAwaiter().GetResult();
+    }
+
+    private static async Task TestGenericClassWithStaticConstructorAsync()
+    {
+        Assert.Equal("abc", await new GenericClassWithStaticConstructor<string>().InstanceMethod("abc"));
+        Assert.Equal("def", await GenericClassWithStaticConstructor<string>.StaticMethod("def"));
+        Assert.Equal(typeof(string), GenericClassWithStaticConstructor<string>.InitializedFor);
+    }
+
+    [Fact]
     public static void TestInterface()
     {
         TestInterfaceAsync(new JsonDeserializer<ArrayReader>()).GetAwaiter().GetResult();
@@ -103,6 +116,31 @@ public class Async2SharedGeneric
     private class JsonDeserializer<TReader> : ITypeDeserializer
     {
         Task<string> ITypeDeserializer.ReadString() => Task.FromResult("abc");
+    }
+}
+
+public class GenericClassWithStaticConstructor<T>
+{
+    public static Type InitializedFor;
+
+    // Explicit static constructor makes the type precise-init (not beforefieldinit)
+    static GenericClassWithStaticConstructor()
+    {
+        InitializedFor = typeof(T);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public async Task<T> InstanceMethod(T value)
+    {
+        await Task.Yield();
+        return value;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static async Task<T> StaticMethod(T value)
+    {
+        await Task.Yield();
+        return value;
     }
 }
 
