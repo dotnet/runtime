@@ -29,7 +29,8 @@ namespace System.Threading
         //    and bounded below by max(MinSpinLimitUsec, W / 2^SpinLowerLimitWakeShift). Signal arrivals in the upper half of the
         //    active spin limit up to the cut-off step the estimate up by a fraction of the wake latency they would save; arrivals
         //    at or past the cut-off step it down by the same fraction of the wasted spin (see RecordSpinArrival). The first
-        //    InitialSpinIterations iterations do not read the clock or yield; subsequent iterations yield and check the deadline.
+        //    InitialSpins spins do not read the clock or yield; subsequent polls check the deadline and yield once per
+        //    SpinsPerYield spins.
         //
         // 3. Concurrent spinner cap (_spinnerCap):
         //    Limits how many threads spin simultaneously; threads arriving when SpinnerCount has reached the cap register
@@ -56,9 +57,8 @@ namespace System.Threading
         private const int SpinUpperLimitWakeFactor = 4;
         private const int DynamicSpinLimitStepShift = 4;
 
-        // The first iterations of a spin busy-wait without reading the clock or yielding: with exponential backoff,
-        // 6 iterations spin-wait 63-120 units (~2-5 us, matching MinSpinLimitUsec) to catch in-flight hand-offs.
-        private const int InitialSpinIterations = 6;
+        // The first InitialSpins spins poll without reading the clock or yielding (~2.5-3.5 us, within MinSpinLimitUsec).
+        private const int InitialSpins = 64;
 
         // Spinner cap constants (fixed-point with SpinnerCapOne representing 1.0 spinner; 1/2^SpinnerCapStepShift spinner per W).
         private const int SpinnerCapShift = 16;
