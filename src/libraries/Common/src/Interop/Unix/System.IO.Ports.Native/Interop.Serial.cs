@@ -3,7 +3,6 @@
 
 using System;
 using System.IO.Ports;
-using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
 internal static partial class Interop
@@ -11,13 +10,10 @@ internal static partial class Interop
     internal static partial class Serial
     {
         [LibraryImport(Libraries.IOPortsNative, EntryPoint = "SystemIoPortsNative_SerialPortOpen", SetLastError = true)]
-        internal static partial SafeSerialDeviceHandle SerialPortOpen([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
+        internal static partial IntPtr SerialPortOpen([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
-        [LibraryImport(Libraries.IOPortsNative, EntryPoint = "SystemIoPortsNative_SerialPortClose", SetLastError = true)]
-        internal static partial int SerialPortClose(IntPtr handle);
-
-        [LibraryImport(Libraries.IOPortsNative, EntryPoint = "SystemIoPortsNative_Shutdown")]
-        internal static partial Error Shutdown(IntPtr socket, SocketShutdown how);
+        [LibraryImport(Libraries.IOPortsNative, EntryPoint = "SystemIoPortsNative_ClearExclusive")]
+        internal static partial void ClearExclusive(SafeHandle handle);
 
         /// <summary>
         /// Reads a number of bytes from an open file descriptor into a specified buffer.
