@@ -424,9 +424,14 @@
                              $(ToolsProjectRoot)StressLogAnalyzer\src\StressLogAnalyzer.csproj" Category="clr" Condition="'$(DotNetBuildSourceOnly)' != 'true'"/>
     <!--
       Always build the in-build variants of these tools. They run on the host machine, which we always have LKG packs for.
+      Strip target-specific PublishReadyToRunInstructionSet so target instruction sets (e.g. relaxed-simd) do not leak into host R2R builds.
     -->
-    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\ILCompiler\ILCompiler_inbuild.csproj" Category="clr" />
-    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\crossgen2\crossgen2_inbuild.csproj" Category="clr" />
+    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\ILCompiler\ILCompiler_inbuild.csproj"
+                    Category="clr"
+                    GlobalPropertiesToRemove="PublishReadyToRunInstructionSet" />
+    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\crossgen2\crossgen2_inbuild.csproj"
+                    Category="clr"
+                    GlobalPropertiesToRemove="PublishReadyToRunInstructionSet" />
 
     <!-- We may use these targets with the in-build ILCompiler or with the shipping ILCompiler. Produce them whenever we may use them. -->
     <ProjectToBuild Include="$(CoreClrProjectRoot)nativeaot\BuildIntegration\BuildIntegration.proj" Category="clr" Condition="'$(SdkToolsSupported)' == 'true' or '$(NativeAotSupported)' == 'true'" />
@@ -550,7 +555,9 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(BuildHostILTools)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'">
-    <ProjectToBuild Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm_inbuild.csproj" Category="tools" />
+    <ProjectToBuild Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm_inbuild.csproj"
+                    Category="tools"
+                    GlobalPropertiesToRemove="PublishReadyToRunInstructionSet" />
   </ItemGroup>
 
   <!-- Not part of clr.tools or clr.packages: Microsoft.NETCore.ILDAsm still ships the native ildasm until the managed one reaches parity. -->
@@ -560,7 +567,8 @@
     <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\src\ildasm\ildasm.csproj" Category="tools" />
     <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\src\ildasm\ildasm_inbuild.csproj"
                     Condition="'$(BuildHostILTools)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'"
-                    Category="tools" />
+                    Category="tools"
+                    GlobalPropertiesToRemove="PublishReadyToRunInstructionSet" />
     <ProjectToBuild Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILDAsm\Microsoft.NETCore.ILDAsm.Package.csproj"
                     Category="tools" />
   </ItemGroup>
@@ -572,7 +580,8 @@
     <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\src\ildasm\ildasm.csproj" Category="tools" />
     <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\src\ildasm\ildasm_inbuild.csproj"
                     Condition="'$(BuildHostILTools)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'"
-                    Category="tools" />
+                    Category="tools"
+                    GlobalPropertiesToRemove="PublishReadyToRunInstructionSet" />
     <ProjectToBuild Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILDAsm\Microsoft.NETCore.ILDAsm.Package.csproj"
                     Category="tools" />
   </ItemGroup>
