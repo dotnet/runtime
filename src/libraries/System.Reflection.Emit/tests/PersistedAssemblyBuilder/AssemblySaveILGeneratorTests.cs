@@ -643,6 +643,58 @@ namespace System.Reflection.Emit.Tests
         }
         
         [Fact]
+        public void Emit_LocalOpcodes_EmittedVerbatim()
+        {
+            using (TempFile file = TempFile.Create())
+            {
+                PersistedAssemblyBuilder ab = AssemblySaveTools.PopulateAssemblyBuilderAndTypeBuilder(out TypeBuilder type);
+                MethodBuilder method = type.DefineMethod("Method1", MethodAttributes.Public | MethodAttributes.Static, typeof(int), Type.EmptyTypes);
+                ILGenerator il = method.GetILGenerator();
+                LocalBuilder local = il.DeclareLocal(typeof(int));
+
+                // Only Ldloc, Stloc and Ldloca are special-cased. The short forms are
+                // emitted verbatim, so the _S forms keep the local index operand and
+                // Ldloc_1/Stloc_1 are emitted as-is for a local with index 0.
+                il.Emit(OpCodes.Ldc_I4_1);
+                il.Emit(OpCodes.Stloc_S, local);
+                il.Emit(OpCodes.Ldloc_S, local);
+                il.Emit(OpCodes.Pop);
+                il.Emit(OpCodes.Ldc_I4_2);
+                il.Emit(OpCodes.Stloc_1, local);
+                il.Emit(OpCodes.Ldloc_1, local);
+                il.Emit(OpCodes.Ldloca_S, local);
+                il.Emit(OpCodes.Pop);
+                il.Emit(OpCodes.Ret);
+
+                type.CreateType();
+                ab.Save(file.Path);
+
+                using (MetadataLoadContext mlc = new MetadataLoadContext(new CoreMetadataAssemblyResolver()))
+                {
+                    Assembly assemblyFromDisk = mlc.LoadFromAssemblyPath(file.Path);
+                    Type typeFromDisk = assemblyFromDisk.Modules.First().GetType("MyType");
+                    byte[]? bodyBytes = typeFromDisk.GetMethod("Method1").GetMethodBody().GetILAsByteArray();
+                    Assert.Equal(
+                    [
+                        (byte)OpCodes.Ldc_I4_1.Value,
+                        (byte)OpCodes.Stloc_S.Value,
+                        0,
+                        (byte)OpCodes.Ldloc_S.Value,
+                        0,
+                        (byte)OpCodes.Pop.Value,
+                        (byte)OpCodes.Ldc_I4_2.Value,
+                        (byte)OpCodes.Stloc_1.Value,
+                        (byte)OpCodes.Ldloc_1.Value,
+                        (byte)OpCodes.Ldloca_S.Value,
+                        0,
+                        (byte)OpCodes.Pop.Value,
+                        (byte)OpCodes.Ret.Value
+                    ], bodyBytes);
+                }
+            }
+        }
+
+        [Fact]
         public void ReferenceFieldInIL()
         {
             using (TempFile file = TempFile.Create())
