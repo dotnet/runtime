@@ -267,5 +267,69 @@ namespace System.IO.Tests
 
             Assert.Equal(initialContents + "axyze", File.ReadAllText(fileName));
         }
+
+        [Theory, MemberData(nameof(StreamSpecifiers))]
+        public virtual void FileModeAppendAtomic(string streamSpecifier)
+        {
+            string fileName = GetTestFilePath() + streamSpecifier;
+            using (FileStream fs = CreateFileStream(fileName, FileMode.AppendAtomic))
+            {
+                Assert.False(fs.CanRead);
+                Assert.False(fs.CanSeek);
+                Assert.True(fs.CanWrite);
+                Assert.Equal(0, fs.Length);
+                Assert.Equal(0, fs.Position);
+
+                Assert.Throws<NotSupportedException>(() => fs.ReadByte());
+                Assert.Throws<NotSupportedException>(() => fs.Seek(0, SeekOrigin.Begin));
+                Assert.Throws<NotSupportedException>(() => fs.Position = 0);
+                Assert.Throws<NotSupportedException>(() => fs.SetLength(0));
+
+                fs.Write("abcde"u8);
+                Assert.Equal(5, fs.Length);
+                Assert.Equal(5, fs.Position);
+
+                fs.Write("xyz"u8);
+                Assert.Equal(8, fs.Length);
+                Assert.Equal(8, fs.Position);
+            }
+
+            Assert.Equal("abcdexyz", File.ReadAllText(fileName));
+        }
+
+        [Theory, MemberData(nameof(StreamSpecifiers))]
+        public virtual void FileModeAppendAtomicExisting(string streamSpecifier)
+        {
+            string fileName = GetTestFilePath() + streamSpecifier;
+            using (FileStream fs = CreateFileStream(fileName, FileMode.Create))
+            {
+                fs.Write("initial"u8);
+            }
+
+            using (FileStream fs = CreateFileStream(fileName, FileMode.AppendAtomic))
+            {
+                Assert.False(fs.CanRead);
+                Assert.False(fs.CanSeek);
+                Assert.True(fs.CanWrite);
+                Assert.Equal(7, fs.Length);
+                Assert.Equal(7, fs.Position);
+
+                Assert.Throws<NotSupportedException>(() => fs.Seek(0, SeekOrigin.Begin));
+                Assert.Throws<NotSupportedException>(() => fs.Seek(-1, SeekOrigin.Current));
+                Assert.Throws<NotSupportedException>(() => fs.Position = 0);
+                Assert.Throws<NotSupportedException>(() => fs.SetLength(7));
+                Assert.Throws<NotSupportedException>(() => fs.ReadByte());
+
+                fs.Write("_first"u8);
+                Assert.Equal(13, fs.Length);
+                Assert.Equal(13, fs.Position);
+
+                fs.Write("_second"u8);
+                Assert.Equal(20, fs.Length);
+                Assert.Equal(20, fs.Position);
+            }
+
+            Assert.Equal("initial_first_second", File.ReadAllText(fileName));
+        }
     }
 }

@@ -614,5 +614,122 @@ namespace System.Diagnostics.Tests
                 File.Delete(path);
             }
         }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void StandardOutputHandle_AppendAtomic_ChildAndGrandchildInheritAndAppend(bool prepopulateFile)
+        {
+            string testPath = GetTestFilePath();
+            if (prepopulateFile)
+            {
+                File.WriteAllText(testPath, "prefix ");
+            }
+
+            using (SafeFileHandle outputHandle = File.OpenHandle(testPath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite))
+            {
+                RemoteInvokeOptions options = new();
+                options.StartInfo.StandardOutputHandle = outputHandle;
+
+                using RemoteInvokeHandle childA = RemoteExecutor.Invoke(
+                    static () =>
+                    {
+                        Console.Write("hello ");
+
+                        using (RemoteInvokeHandle childB = RemoteExecutor.Invoke(
+                            static () =>
+                            {
+                                Console.Write("world");
+
+                                return RemoteExecutor.SuccessExitCode;
+                            }))
+                        {
+                        }
+
+                        return RemoteExecutor.SuccessExitCode;
+                    },
+                    options);
+            }
+
+            string expected = prepopulateFile ? "prefix hello world" : "hello world";
+            Assert.Equal(expected, File.ReadAllText(testPath));
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public void StandardOutputHandle_AppendAtomic_InheritedSafeFileHandleDetectionAndConcurrentWrites()
+        {
+            const int LinesPerWriter = 40;
+            string testPath = GetTestFilePath();
+
+            using (SafeFileHandle outputHandle = File.OpenHandle(testPath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite))
+            {
+                RemoteInvokeOptions options = new();
+                options.StartInfo.StandardOutputHandle = outputHandle;
+                options.StartInfo.StandardErrorHandle = outputHandle;
+
+                using (RemoteInvokeHandle childA = RemoteExecutor.Invoke(
+                    static (string linesStr) =>
+                    {
+                        int lineCount = int.Parse(linesStr);
+
+                        using SafeFileHandle stdOutHandle = Console.OpenStandardOutputHandle();
+                        using FileStream childStream = new FileStream(stdOutHandle, FileAccess.Write);
+                        Assert.False(childStream.CanSeek);
+
+                        using RemoteInvokeHandle childB = RemoteExecutor.Invoke(
+                            static (string grandchildLinesStr) =>
+                            {
+                                int count = int.Parse(grandchildLinesStr);
+                                using SafeFileHandle grandchildStdOut = Console.OpenStandardOutputHandle();
+                                using FileStream grandchildStream = new FileStream(grandchildStdOut, FileAccess.Write);
+                                Assert.False(grandchildStream.CanSeek);
+
+                                for (int i = 0; i < count; i++)
+                                {
+                                    Console.Write($"B-CON-{i:D3}\n");
+                                    grandchildStream.Write(Text.Encoding.ASCII.GetBytes($"B-STR-{i:D3}\n"));
+                                }
+
+                                return RemoteExecutor.SuccessExitCode;
+                            },
+                            linesStr);
+
+                        for (int i = 0; i < lineCount; i++)
+                        {
+                            Console.Write($"A-OUT-{i:D3}\n");
+                            Console.Error.Write($"A-ERR-{i:D3}\n");
+                            childStream.Write(Text.Encoding.ASCII.GetBytes($"A-STR-{i:D3}\n"));
+                        }
+
+                        return RemoteExecutor.SuccessExitCode;
+                    },
+                    LinesPerWriter.ToString(),
+                    options))
+                {
+                    using FileStream parentStream = new FileStream(testPath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite);
+                    Assert.False(parentStream.CanSeek);
+                    for (int i = 0; i < LinesPerWriter; i++)
+                    {
+                        parentStream.Write(Text.Encoding.ASCII.GetBytes($"P-STR-{i:D3}\n"));
+                    }
+                }
+            }
+
+            string[] lines = File.ReadAllLines(testPath);
+            Assert.Equal(LinesPerWriter * 6, lines.Length);
+
+            HashSet<string> uniqueLines = new HashSet<string>(lines, StringComparer.Ordinal);
+            Assert.Equal(LinesPerWriter * 6, uniqueLines.Count);
+
+            for (int i = 0; i < LinesPerWriter; i++)
+            {
+                Assert.Contains($"P-STR-{i:D3}", uniqueLines);
+                Assert.Contains($"A-OUT-{i:D3}", uniqueLines);
+                Assert.Contains($"A-ERR-{i:D3}", uniqueLines);
+                Assert.Contains($"A-STR-{i:D3}", uniqueLines);
+                Assert.Contains($"B-CON-{i:D3}", uniqueLines);
+                Assert.Contains($"B-STR-{i:D3}", uniqueLines);
+            }
+        }
     }
 }

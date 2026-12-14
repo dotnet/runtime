@@ -37,6 +37,8 @@ namespace System.IO.Strategies
 
         public override bool CanSeek => _strategy.CanSeek;
 
+        internal override bool CanGetLength => _strategy.CanGetLength;
+
         public override long Length
         {
             get
@@ -46,9 +48,13 @@ namespace System.IO.Strategies
                 // If we're writing near the end of the file, we must include our
                 // internal buffer in our Length calculation.  Don't flush because
                 // we use the length of the file in AsyncWindowsFileStreamStrategy.WriteAsync
-                if (_writePos > 0 && _strategy.Position + _writePos > len)
+                if (_writePos > 0)
                 {
-                    len = _writePos + _strategy.Position;
+                    long pos = _strategy.Position;
+                    if (pos + _writePos > len)
+                    {
+                        len = _writePos + pos;
+                    }
                 }
 
                 return len;
@@ -663,6 +669,12 @@ namespace System.IO.Strategies
             await EnsureAsyncActiveSemaphoreInitialized().WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                if (_writePos > 0)
+                {
+                    await _strategy.WriteAsync(new ReadOnlyMemory<byte>(_buffer, 0, _writePos), cancellationToken).ConfigureAwait(false);
+                    _writePos = 0;
+                }
+
                 await _strategy.WriteAsync(source, cancellationToken).ConfigureAwait(false);
             }
             finally

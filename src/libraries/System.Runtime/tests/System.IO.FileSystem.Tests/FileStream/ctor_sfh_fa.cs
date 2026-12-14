@@ -140,6 +140,40 @@ namespace System.IO.Tests
                 }
             }
         }
+
+        [Fact]
+        public void FileAccessAppendAtomicHandle()
+        {
+            string fileName = GetTestFilePath();
+            File.WriteAllText(fileName, "start_");
+
+            using (SafeFileHandle handle = File.OpenHandle(fileName, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite))
+            {
+                Assert.Throws<ArgumentException>(() => CreateFileStream(handle, FileAccess.Read));
+                Assert.Throws<ArgumentException>(() => CreateFileStream(handle, FileAccess.ReadWrite));
+                Assert.False(handle.IsClosed);
+
+                using (FileStream fsw = CreateFileStream(handle, FileAccess.Write))
+                {
+                    Assert.False(fsw.CanRead);
+                    Assert.False(fsw.CanSeek);
+                    Assert.True(fsw.CanWrite);
+                    Assert.Equal(6, fsw.Length);
+                    Assert.Equal(6, fsw.Position);
+
+                    Assert.Throws<NotSupportedException>(() => fsw.ReadByte());
+                    Assert.Throws<NotSupportedException>(() => fsw.Seek(0, SeekOrigin.Begin));
+                    Assert.Throws<NotSupportedException>(() => fsw.Position = 0);
+                    Assert.Throws<NotSupportedException>(() => fsw.SetLength(0));
+
+                    fsw.Write("end"u8);
+                    Assert.Equal(9, fsw.Length);
+                    Assert.Equal(9, fsw.Position);
+                }
+            }
+
+            Assert.Equal("start_end", File.ReadAllText(fileName));
+        }
     }
 
     public class DerivedFileStream_ctor_sfh_fa : FileSystemTest
@@ -154,6 +188,26 @@ namespace System.IO.Tests
                 Assert.False(dfs.CanWriteCalled);
                 Assert.False(dfs.CanSeekCalled);
             }
+        }
+
+        [Fact]
+        public void DerivedFileStream_AppendAtomic_SupportsLengthAndPositionGetter()
+        {
+            string filePath = GetTestFilePath();
+            File.WriteAllText(filePath, "hello");
+
+            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite))
+            using (DerivedFileStream dfs = new DerivedFileStream(handle, FileAccess.Write))
+            {
+                Assert.False(dfs.CanSeek);
+                Assert.Equal(5, dfs.Length);
+                Assert.Equal(5, dfs.Position);
+                dfs.Write("_world"u8);
+                Assert.Equal(11, dfs.Length);
+                Assert.Equal(11, dfs.Position);
+            }
+
+            Assert.Equal("hello_world", File.ReadAllText(filePath));
         }
 
         private sealed class DerivedFileStream : FileStream

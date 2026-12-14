@@ -20,6 +20,7 @@ namespace System.IO.Tests
         [InlineData(FileMode.Create)]
         [InlineData(FileMode.CreateNew)]
         [InlineData(FileMode.Append)]
+        [InlineData(FileMode.AppendAtomic)]
         [InlineData(FileMode.Truncate)]
         public void ModesThatRequireWriteAccessThrowWhenReadAccessIsProvided(FileMode fileMode)
         {
@@ -31,14 +32,39 @@ namespace System.IO.Tests
         }
 
         [Theory]
-        [InlineData(FileAccess.Read)]
-        [InlineData(FileAccess.ReadWrite)]
-        public void AppendWorksOnlyForWriteAccess(FileAccess fileAccess)
+        [InlineData(FileMode.Append, FileAccess.Read)]
+        [InlineData(FileMode.Append, FileAccess.ReadWrite)]
+        [InlineData(FileMode.AppendAtomic, FileAccess.Read)]
+        [InlineData(FileMode.AppendAtomic, FileAccess.ReadWrite)]
+        public void AppendWorksOnlyForWriteAccess(FileMode mode, FileAccess fileAccess)
         {
             Assert.Throws<ArgumentException>(() => new FileStream(GetTestFilePath(), new FileStreamOptions
             {
-                Mode = FileMode.Append,
+                Mode = mode,
                 Access = fileAccess
+            }));
+        }
+
+        [Fact]
+        public void AppendAtomicDefaultBufferSizeIsDisabled()
+        {
+            string filePath = GetTestFilePath();
+            using (FileStream fs = new FileStream(filePath, new FileStreamOptions
+            {
+                Mode = FileMode.AppendAtomic,
+                Access = FileAccess.Write,
+                Share = FileShare.ReadWrite
+            }))
+            {
+                fs.Write("atomic"u8);
+                Assert.Equal("atomic", File.ReadAllText(filePath));
+            }
+
+            AssertExtensions.Throws<ArgumentOutOfRangeException>("options", () => new FileStream(filePath, new FileStreamOptions
+            {
+                Mode = FileMode.AppendAtomic,
+                Access = FileAccess.Write,
+                BufferSize = 4096
             }));
         }
 

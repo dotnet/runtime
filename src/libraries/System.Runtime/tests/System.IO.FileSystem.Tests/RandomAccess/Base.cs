@@ -60,6 +60,19 @@ namespace System.IO.Tests
             }
         }
 
+        [Theory]
+        [MemberData(nameof(GetSyncAsyncOptions))]
+        public void ThrowsArgumentOutOfRangeExceptionForNegativeFileOffset_AppendAtomic(FileOptions options)
+        {
+            if (UsesOffsets)
+            {
+                using (SafeFileHandle handle = File.OpenHandle(GetTestFilePath(), FileMode.AppendAtomic, FileAccess.Write, options: options))
+                {
+                    AssertExtensions.Throws<ArgumentOutOfRangeException>("fileOffset", () => MethodUnderTest(handle, Array.Empty<byte>(), -1));
+                }
+            }
+        }
+
         internal static CancellationTokenSource GetCancelledTokenSource()
         {
             CancellationTokenSource source = new CancellationTokenSource();

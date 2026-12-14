@@ -5,6 +5,7 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.DotNet.XUnitExtensions;
@@ -135,6 +136,60 @@ namespace System.IO.Tests
             byte[] actualContent = File.ReadAllBytes(filePath);
             Assert.Equal(repeatCount, actualContent.Length);
             Assert.All(actualContent, actual => Assert.Equal(value, actual));
+        }
+
+        [Theory]
+        [MemberData(nameof(GetSyncAsyncOptions))]
+        public async Task AppendAtomic_IgnoresFileOffsetAndKeepsGatherBuffersContiguousAsync(FileOptions options)
+        {
+            string filePath = GetTestFilePath();
+            await File.WriteAllBytesAsync(filePath, "HDR\n"u8.ToArray());
+
+            using (SafeFileHandle h1 = File.OpenHandle(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options))
+            using (SafeFileHandle h2 = File.OpenHandle(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options))
+            {
+                await RandomAccess.WriteAsync(h1, new ReadOnlyMemory<byte>[] { ReadOnlyMemory<byte>.Empty }, fileOffset: 100);
+                await RandomAccess.WriteAsync(h1, new ReadOnlyMemory<byte>[] { "A1"u8.ToArray(), ReadOnlyMemory<byte>.Empty, "-B1\n"u8.ToArray() }, fileOffset: 0);
+                await RandomAccess.WriteAsync(h2, new ReadOnlyMemory<byte>[] { "A2"u8.ToArray(), "-B2\n"u8.ToArray() }, fileOffset: 500);
+            }
+
+            Assert.Equal("HDR\nA1-B1\nA2-B2\n", await File.ReadAllTextAsync(filePath));
+
+            const int WriterCount = 6;
+            const int WritesPerWriter = 40;
+            string concurrentPath = GetTestFilePath();
+
+            Task[] writers = new Task[WriterCount];
+            for (int w = 0; w < WriterCount; w++)
+            {
+                int writerId = w;
+                writers[w] = Task.Run(async () =>
+                {
+                    using SafeFileHandle handle = File.OpenHandle(concurrentPath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options);
+                    for (int i = 0; i < WritesPerWriter; i++)
+                    {
+                        ReadOnlyMemory<byte>[] buffers =
+                        [
+                            Encoding.ASCII.GetBytes($"G{writerId:D2}"),
+                            ReadOnlyMemory<byte>.Empty,
+                            Encoding.ASCII.GetBytes($"-{i:D3}"),
+                            "\n"u8.ToArray()
+                        ];
+                        await RandomAccess.WriteAsync(handle, buffers, fileOffset: 0);
+                    }
+                });
+            }
+
+            await Task.WhenAll(writers);
+
+            string[] lines = await File.ReadAllLinesAsync(concurrentPath);
+            Assert.Equal(WriterCount * WritesPerWriter, lines.Length);
+            foreach (string line in lines)
+            {
+                Assert.Equal(7, line.Length);
+                Assert.Equal('G', line[0]);
+                Assert.Equal('-', line[3]);
+            }
         }
 
         [OuterLoop("It consumes a lot of resources (disk space and memory).")]

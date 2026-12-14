@@ -1756,6 +1756,10 @@
   <data name="ArgumentOutOfRange_AddValue" xml:space="preserve">
     <value>Value to add was out of range.</value>
   </data>
+  <data name="ArgumentOutOfRange_AppendAtomicBufferSize" xml:space="preserve">
+    <value>FileMode.AppendAtomic does not support buffering. Buffer size must be 0 or 1 when specified.</value>
+    <comment>{Locked="FileMode.AppendAtomic"}</comment>
+  </data>
   <data name="ArgumentOutOfRange_ArrayLB" xml:space="preserve">
     <value>Number was less than the array's lower bound in the first dimension.</value>
   </data>

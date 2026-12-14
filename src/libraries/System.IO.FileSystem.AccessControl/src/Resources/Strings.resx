@@ -189,6 +189,10 @@
   <data name="Argument_InvalidPathChars" xml:space="preserve">
     <value>Illegal characters in path '{0}'.</value>
   </data>
+  <data name="ArgumentOutOfRange_AppendAtomicBufferSize" xml:space="preserve">
+    <value>FileMode.AppendAtomic does not support buffering. Buffer size must be 0 or 1 when specified.</value>
+    <comment>{Locked="FileMode.AppendAtomic"}</comment>
+  </data>
   <data name="ArgumentOutOfRange_NeedPosNum" xml:space="preserve">
     <value>Positive number required.</value>
   </data>

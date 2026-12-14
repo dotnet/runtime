@@ -1,6 +1,8 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Text;
+using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using Xunit;
 
@@ -12,7 +14,7 @@ namespace System.IO.Tests
         protected override string GetExpectedParamName(string paramName) => paramName;
 
         protected override FileStream CreateFileStream(string path, FileMode mode) =>
-            CreateFileStream(path, mode, mode == FileMode.Append ? FileAccess.Write : FileAccess.ReadWrite);
+            CreateFileStream(path, mode, mode is FileMode.Append or FileMode.AppendAtomic ? FileAccess.Write : FileAccess.ReadWrite);
 
         protected override FileStream CreateFileStream(string path, FileMode mode, FileAccess access)
         {
@@ -158,6 +160,111 @@ namespace System.IO.Tests
             {
                 // Accept both results since we cannot assume the cluster size of testing volume
                 Assert.True(ex.HResult is ERROR_INVALID_PARAMETER or ERROR_DISK_FULL);
+            }
+        }
+
+        [Theory]
+        [InlineData(2)]
+        [InlineData(c_DefaultBufferSize)]
+        public override void AppendAtomicNonDefaultBufferSizeThrows(int bufferSize)
+        {
+            // Wrapping a SafeFileHandle in FileStream with an explicit bufferSize allows buffering.
+            string filePath = GetTestFilePath();
+            using (FileStream fs = CreateFileStream(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, bufferSize))
+            {
+                fs.WriteByte((byte)'a');
+                Assert.Equal(string.Empty, File.ReadAllText(filePath));
+                fs.Flush();
+                Assert.Equal("a", File.ReadAllText(filePath));
+            }
+        }
+
+        [Theory]
+        [InlineData(FileOptions.None)]
+        [InlineData(FileOptions.Asynchronous)]
+        public void SafeFileHandle_AppendAtomic_DetectsAppendModeFromRawHandle(FileOptions options)
+        {
+            string filePath = GetTestFilePath();
+            File.WriteAllText(filePath, "prefix_");
+
+            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options))
+            using (SafeFileHandle rawHandle = new SafeFileHandle(handle.DangerousGetHandle(), ownsHandle: false))
+            {
+                Assert.Throws<ArgumentException>(() => new FileStream(rawHandle, FileAccess.Read));
+                Assert.Throws<ArgumentException>(() => new FileStream(rawHandle, FileAccess.ReadWrite));
+                Assert.Throws<NotSupportedException>(() => RandomAccess.SetLength(rawHandle, 0));
+
+                using (FileStream fs = new FileStream(rawHandle, FileAccess.Write))
+                {
+                    Assert.False(fs.CanRead);
+                    Assert.False(fs.CanSeek);
+                    Assert.True(fs.CanWrite);
+                    Assert.Equal(7, fs.Length);
+                    Assert.Equal(7, fs.Position);
+
+                    fs.Write("suffix"u8);
+                    // Unbuffered by default on append handles: immediately visible on disk before Flush/Dispose.
+                    Assert.Equal("prefix_suffix", File.ReadAllText(filePath));
+                    Assert.Equal(13, fs.Length);
+                    Assert.Equal(13, fs.Position);
+                }
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        [SkipOnPlatform(TestPlatforms.Browser, "Async file IO and multi-threading are restricted on browser")]
+        public async Task AppendAtomic_ConcurrentStreams_AllWritesPreservedWithoutCorruption(bool useAsync)
+        {
+            const int writerCount = 8;
+            const int recordsPerWriter = 32;
+
+            string filePath = GetTestFilePath();
+            string header = "HEADER_LINE\n";
+            await File.WriteAllTextAsync(filePath, header);
+
+            Task[] tasks = new Task[writerCount];
+            for (int w = 0; w < writerCount; w++)
+            {
+                int writerId = w;
+                tasks[w] = Task.Run(async () =>
+                {
+                    FileOptions options = useAsync ? FileOptions.Asynchronous : FileOptions.None;
+                    using (FileStream fs = new FileStream(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, bufferSize: 0, options))
+                    {
+                        for (int r = 0; r < recordsPerWriter; r++)
+                        {
+                            byte[] record = Encoding.ASCII.GetBytes($"W{writerId:D2}_R{r:D3}_PAYLOAD\n");
+                            if (useAsync)
+                            {
+                                await fs.WriteAsync(record);
+                            }
+                            else
+                            {
+                                fs.Write(record);
+                            }
+                        }
+                    }
+                });
+            }
+
+            await Task.WhenAll(tasks);
+
+            string content = await File.ReadAllTextAsync(filePath);
+            Assert.StartsWith(header, content, StringComparison.Ordinal);
+
+            string[] lines = content.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            Assert.Equal(1 + (writerCount * recordsPerWriter), lines.Length);
+            Assert.Equal("HEADER_LINE", lines[0]);
+
+            for (int w = 0; w < writerCount; w++)
+            {
+                for (int r = 0; r < recordsPerWriter; r++)
+                {
+                    string expected = $"W{w:D2}_R{r:D3}_PAYLOAD";
+                    Assert.Contains(expected, lines);
+                }
             }
         }
     }

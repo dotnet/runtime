@@ -42,5 +42,24 @@ namespace System.IO.Tests
                 Assert.Throws<NotSupportedException>(() => _ = fs.Position);
             }
         }
+
+        [Fact]
+        public void PositionAppendAtomic()
+        {
+            string fileName = GetTestFilePath();
+            File.WriteAllBytes(fileName, TestBuffer);
+
+            using (FileStream fs = new FileStream(fileName, FileMode.AppendAtomic))
+            {
+                long initialLength = TestBuffer.Length;
+                Assert.Equal(initialLength, fs.Position);
+                Assert.Throws<NotSupportedException>(() => fs.Position = 0);
+                Assert.Throws<NotSupportedException>(() => fs.Position = initialLength);
+                Assert.Throws<ArgumentOutOfRangeException>(() => fs.Position = -1);
+
+                fs.Write(TestBuffer);
+                Assert.Equal(initialLength * 2, fs.Position);
+            }
+        }
     }
 }

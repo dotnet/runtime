@@ -124,7 +124,7 @@ namespace System.IO
         public static FileStream Open(string path, FileStreamOptions options) => new FileStream(path, options);
 
         public static FileStream Open(string path, FileMode mode)
-            => Open(path, mode, (mode == FileMode.Append ? FileAccess.Write : FileAccess.ReadWrite), FileShare.None);
+            => Open(path, mode, mode is FileMode.Append or FileMode.AppendAtomic ? FileAccess.Write : FileAccess.ReadWrite, FileShare.None);
 
         public static FileStream Open(string path, FileMode mode, FileAccess access)
             => Open(path, mode, access, FileShare.None);

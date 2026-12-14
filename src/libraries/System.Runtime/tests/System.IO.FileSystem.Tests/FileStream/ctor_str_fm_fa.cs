@@ -10,7 +10,7 @@ namespace System.IO.Tests
         protected override FileStream CreateFileStream(string path, FileMode mode)
         {
             // Run the path/mode tests against this constructor
-            return CreateFileStream(path, mode, mode == FileMode.Append ? FileAccess.Write : FileAccess.ReadWrite);
+            return CreateFileStream(path, mode, mode is FileMode.Append or FileMode.AppendAtomic ? FileAccess.Write : FileAccess.ReadWrite);
         }
 
         protected virtual FileStream CreateFileStream(string path, FileMode mode, FileAccess access)
@@ -29,7 +29,7 @@ namespace System.IO.Tests
         [Fact]
         public void InvalidFileModeAccessReadThrows()
         {
-            FileMode[] invalidModes = { FileMode.Append, FileMode.Create, FileMode.CreateNew, FileMode.Truncate };
+            FileMode[] invalidModes = { FileMode.Append, FileMode.AppendAtomic, FileMode.Create, FileMode.CreateNew, FileMode.Truncate };
             foreach (FileMode invalidMode in invalidModes)
             {
                 Assert.Throws<ArgumentException>(() => CreateFileStream(GetTestFilePath(), invalidMode, FileAccess.Read));
@@ -37,11 +37,13 @@ namespace System.IO.Tests
             }
         }
 
-        [Fact]
-        public void InvalidFileModeAppendWithWriteThrows()
+        [Theory]
+        [InlineData(FileMode.Append)]
+        [InlineData(FileMode.AppendAtomic)]
+        public void InvalidFileModeAppendWithWriteThrows(FileMode appendMode)
         {
-            Assert.Throws<ArgumentException>(() => CreateFileStream(GetTestFilePath(), FileMode.Append, FileAccess.Read));
-            Assert.Throws<ArgumentException>(() => CreateFileStream(GetTestFilePath(), FileMode.Append, FileAccess.ReadWrite));
+            Assert.Throws<ArgumentException>(() => CreateFileStream(GetTestFilePath(), appendMode, FileAccess.Read));
+            Assert.Throws<ArgumentException>(() => CreateFileStream(GetTestFilePath(), appendMode, FileAccess.ReadWrite));
             // ArgumentException.ParamName is not set since two parameters disagree.
         }
 

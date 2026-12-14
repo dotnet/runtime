@@ -55,5 +55,29 @@ namespace System.IO.Tests
             }
             catch (IOException) { }
         }
+
+        [Theory]
+        [MemberData(nameof(GetSyncAsyncOptions))]
+        public void AppendAtomic_GetLengthAndSetLength(FileOptions options)
+        {
+            string filePath = GetTestFilePath();
+            File.WriteAllBytes(filePath, new byte[10]);
+
+            SafeFileHandle disposedHandle;
+            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options))
+            {
+                disposedHandle = handle;
+                Assert.Equal(10, RandomAccess.GetLength(handle));
+
+                RandomAccess.Write(handle, new byte[5], fileOffset: 0);
+                Assert.Equal(15, RandomAccess.GetLength(handle));
+
+                AssertExtensions.Throws<ArgumentOutOfRangeException>("length", () => RandomAccess.SetLength(handle, -1));
+                Assert.Throws<NotSupportedException>(() => RandomAccess.SetLength(handle, 0));
+                Assert.Throws<NotSupportedException>(() => RandomAccess.SetLength(handle, 20));
+            }
+
+            Assert.Throws<ObjectDisposedException>(() => RandomAccess.SetLength(disposedHandle, 0));
+        }
     }
 }

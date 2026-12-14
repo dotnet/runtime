@@ -42,5 +42,23 @@ namespace System.IO.Tests
                 Assert.Equal(length, fs.Seek(length, SeekOrigin.Begin));
             }
         }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        public void SeekAppendAtomicThrows(int bufferSize)
+        {
+            string fileName = GetTestFilePath();
+            File.WriteAllBytes(fileName, TestBuffer);
+
+            using (FileStream fs = new FileStream(fileName, FileMode.AppendAtomic, FileAccess.Write, FileShare.Read, bufferSize))
+            {
+                Assert.False(fs.CanSeek);
+                Assert.Throws<NotSupportedException>(() => fs.Seek(0, SeekOrigin.Begin));
+                Assert.Throws<NotSupportedException>(() => fs.Seek(0, SeekOrigin.Current));
+                Assert.Throws<NotSupportedException>(() => fs.Seek(0, SeekOrigin.End));
+                Assert.Equal(TestBuffer.Length, fs.Position);
+            }
+        }
     }
 }

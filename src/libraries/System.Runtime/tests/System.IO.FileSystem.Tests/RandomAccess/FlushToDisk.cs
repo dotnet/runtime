@@ -118,5 +118,22 @@ namespace System.IO.Tests
                 Assert.Equal(FileByteCount, RandomAccess.GetLength(handle));
             }
         }
+
+        [Theory]
+        [MemberData(nameof(GetSyncAsyncOptions))]
+        public void CanFlushFileOpenedForAppendAtomic(FileOptions options)
+        {
+            string testFilePath = GetTestFilePath();
+            byte[] data = "append-atomic-flush"u8.ToArray();
+
+            using (SafeFileHandle handle = File.OpenHandle(testFilePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options))
+            {
+                RandomAccess.Write(handle, data, fileOffset: 0);
+                RandomAccess.FlushToDisk(handle);
+                Assert.Equal(data.Length, RandomAccess.GetLength(handle));
+            }
+
+            Assert.Equal(data, File.ReadAllBytes(testFilePath));
+        }
     }
 }

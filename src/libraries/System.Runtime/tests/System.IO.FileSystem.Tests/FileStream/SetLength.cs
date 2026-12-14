@@ -51,5 +51,24 @@ namespace System.IO.Tests
                 Assert.Throws<NotSupportedException>(() => _ = fs.Length);
             }
         }
+
+        [Fact]
+        public void SetLengthAppendAtomicThrowsWhileGetLengthWorks()
+        {
+            string fileName = GetTestFilePath();
+            File.WriteAllBytes(fileName, TestBuffer);
+
+            using (FileStream fs = new FileStream(fileName, FileMode.AppendAtomic))
+            {
+                Assert.Equal(TestBuffer.Length, fs.Length);
+                Assert.Throws<ArgumentOutOfRangeException>(() => fs.SetLength(-1));
+                Assert.Throws<NotSupportedException>(() => fs.SetLength(0));
+                Assert.Throws<NotSupportedException>(() => fs.SetLength(TestBuffer.Length));
+                Assert.Throws<NotSupportedException>(() => fs.SetLength(TestBuffer.Length + 10));
+
+                fs.Write(TestBuffer);
+                Assert.Equal(TestBuffer.Length * 2, fs.Length);
+            }
+        }
     }
 }

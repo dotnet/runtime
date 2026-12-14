@@ -14,6 +14,7 @@ namespace System.IO
         private FileOptions _options;
         private long _preallocationSize;
         private int _bufferSize = FileStream.DefaultBufferSize;
+        private bool _bufferSizeWasSet;
         private UnixFileMode? _unixCreateMode;
 
         /// <summary>
@@ -25,7 +26,7 @@ namespace System.IO
             get => _mode;
             set
             {
-                if (value < FileMode.CreateNew || value > FileMode.Append)
+                if (value < FileMode.CreateNew || value > FileMode.AppendAtomic)
                 {
                     ThrowHelper.ArgumentOutOfRangeException_Enum_Value();
                 }
@@ -118,8 +119,13 @@ namespace System.IO
             {
                 ArgumentOutOfRangeException.ThrowIfNegative(value);
                 _bufferSize = value;
+                _bufferSizeWasSet = true;
             }
         }
+
+        internal bool BufferSizeWasSet => _bufferSizeWasSet;
+
+        internal int EffectiveBufferSize => _mode == FileMode.AppendAtomic && !_bufferSizeWasSet ? 0 : _bufferSize;
 
         /// <summary>
         /// Unix file mode used when a new file is created.

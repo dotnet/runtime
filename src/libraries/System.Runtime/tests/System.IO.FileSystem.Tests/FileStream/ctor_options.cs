@@ -15,12 +15,14 @@ namespace System.IO.Tests
     {
         protected override string GetExpectedParamName(string paramName) => "value";
 
+        protected override string GetExpectedAppendAtomicBufferSizeParamName() => "options";
+
         protected override FileStream CreateFileStream(string path, FileMode mode)
             => new FileStream(path,
                     new FileStreamOptions
                     {
                         Mode = mode,
-                        Access = mode == FileMode.Append ? FileAccess.Write : FileAccess.ReadWrite
+                        Access = mode is FileMode.Append or FileMode.AppendAtomic ? FileAccess.Write : FileAccess.ReadWrite
                     });
 
         protected override FileStream CreateFileStream(string path, FileMode mode, FileAccess access)
@@ -77,6 +79,7 @@ namespace System.IO.Tests
 
         [Theory]
         [InlineData(FileMode.Append)]
+        [InlineData(FileMode.AppendAtomic)]
         [InlineData(FileMode.Open)]
         [InlineData(FileMode.OpenOrCreate)]
         [InlineData(FileMode.Truncate)]
@@ -101,6 +104,8 @@ namespace System.IO.Tests
         [InlineData(FileMode.CreateNew, false)]
         [InlineData(FileMode.Append, false)]
         [InlineData(FileMode.Append, true)]
+        [InlineData(FileMode.AppendAtomic, false)]
+        [InlineData(FileMode.AppendAtomic, true)]
         [InlineData(FileMode.Open, true)]
         [InlineData(FileMode.OpenOrCreate, true)]
         [InlineData(FileMode.OpenOrCreate, false)]

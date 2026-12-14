@@ -135,7 +135,7 @@ namespace System.IO
         }
 
         public FileStream Open(FileMode mode)
-            => Open(mode, (mode == FileMode.Append ? FileAccess.Write : FileAccess.ReadWrite), FileShare.None);
+            => Open(mode, mode is FileMode.Append or FileMode.AppendAtomic ? FileAccess.Write : FileAccess.ReadWrite, FileShare.None);
 
         public FileStream Open(FileMode mode, FileAccess access)
             => Open(mode, access, FileShare.None);

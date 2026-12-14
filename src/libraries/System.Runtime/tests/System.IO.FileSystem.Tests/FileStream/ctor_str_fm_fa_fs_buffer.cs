@@ -11,8 +11,10 @@ namespace System.IO.Tests
 
         protected sealed override FileStream CreateFileStream(string path, FileMode mode, FileAccess access, FileShare share)
         {
-            return CreateFileStream(path, mode, access, share, c_DefaultBufferSize);
+            return CreateFileStream(path, mode, access, share, mode == FileMode.AppendAtomic ? 0 : c_DefaultBufferSize);
         }
+
+        protected virtual string GetExpectedAppendAtomicBufferSizeParamName() => GetExpectedParamName("bufferSize");
 
         protected virtual FileStream CreateFileStream(string path, FileMode mode, FileAccess access, FileShare share, int bufferSize)
         {
@@ -40,6 +42,31 @@ namespace System.IO.Tests
         {
             using (FileStream fs = CreateFileStream(GetTestFilePath(), FileMode.Create, FileAccess.ReadWrite, FileShare.ReadWrite, 64 * 1024))
             { }
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        public void AppendAtomicUnbufferedBufferSizeWritesImmediately(int bufferSize)
+        {
+            string filePath = GetTestFilePath();
+            using (FileStream fs = CreateFileStream(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, bufferSize))
+            {
+                fs.Write("unbuffered"u8);
+                Assert.Equal("unbuffered", File.ReadAllText(filePath));
+            }
+        }
+
+        [Theory]
+        [InlineData(2)]
+        [InlineData(c_DefaultBufferSize)]
+        public virtual void AppendAtomicNonDefaultBufferSizeThrows(int bufferSize)
+        {
+            string filePath = GetTestFilePath();
+            AssertExtensions.Throws<ArgumentOutOfRangeException>(
+                GetExpectedAppendAtomicBufferSizeParamName(),
+                () => CreateFileStream(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, bufferSize));
+            Assert.False(File.Exists(filePath));
         }
     }
 }

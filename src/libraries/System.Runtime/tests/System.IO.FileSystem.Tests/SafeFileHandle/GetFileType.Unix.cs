@@ -144,5 +144,56 @@ namespace System.IO.Tests
 
         [LibraryImport("libc", SetLastError = true)]
         private static partial int dup2(int oldFileDescriptor, int newFileDescriptor);
+
+        [Fact]
+        public async Task RawUnixAppendDescriptor_DetectedByFileStreamAndRandomAccess()
+        {
+            string path = GetTestFilePath();
+            File.WriteAllText(path, "head_");
+
+            using (SafeFileHandle writeAppendHandle = Interop.Sys.Open(
+                path,
+                Interop.Sys.OpenFlags.O_WRONLY | Interop.Sys.OpenFlags.O_APPEND,
+                0))
+            {
+                Assert.False(writeAppendHandle.IsInvalid);
+                Assert.Throws<ArgumentException>(() => new FileStream(writeAppendHandle, FileAccess.ReadWrite));
+
+                using (FileStream fs = new FileStream(writeAppendHandle, FileAccess.Write))
+                {
+                    Assert.False(fs.CanSeek);
+                    Assert.Equal(5, fs.Length);
+                    Assert.Equal(5, fs.Position);
+                    fs.Write("mid_"u8);
+                    Assert.Equal("head_mid_", File.ReadAllText(path));
+                }
+            }
+
+            using (SafeFileHandle readWriteAppendHandle = Interop.Sys.Open(
+                path,
+                Interop.Sys.OpenFlags.O_RDWR | Interop.Sys.OpenFlags.O_APPEND,
+                0))
+            {
+                Assert.False(readWriteAppendHandle.IsInvalid);
+
+                RandomAccess.Write(readWriteAppendHandle, "tail"u8, fileOffset: 0);
+
+                byte[] readBack = new byte[13];
+                int bytesRead = RandomAccess.Read(readWriteAppendHandle, readBack, fileOffset: 0);
+                Assert.Equal(13, bytesRead);
+                Assert.Equal("head_mid_tail", System.Text.Encoding.ASCII.GetString(readBack));
+
+                byte[] asyncReadBack = new byte[8];
+                int asyncBytesRead = await RandomAccess.ReadAsync(readWriteAppendHandle, asyncReadBack, fileOffset: 5);
+                Assert.Equal(8, asyncBytesRead);
+                Assert.Equal("mid_tail", System.Text.Encoding.ASCII.GetString(asyncReadBack));
+
+                Memory<byte>[] scatterBuffers = [new byte[5], new byte[8]];
+                long scatterRead = await RandomAccess.ReadAsync(readWriteAppendHandle, scatterBuffers, fileOffset: 0);
+                Assert.Equal(13, scatterRead);
+                Assert.Equal("head_", System.Text.Encoding.ASCII.GetString(scatterBuffers[0].Span));
+                Assert.Equal("mid_tail", System.Text.Encoding.ASCII.GetString(scatterBuffers[1].Span));
+            }
+        }
     }
 }

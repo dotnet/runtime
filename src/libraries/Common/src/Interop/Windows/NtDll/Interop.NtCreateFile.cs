@@ -108,6 +108,7 @@ internal static partial class Interop
                     return CreateDisposition.FILE_SUPERSEDE;
                 case FileMode.OpenOrCreate:
                 case FileMode.Append: // has extra handling in GetDesiredAccess
+                case FileMode.AppendAtomic: // has extra handling in GetDesiredAccess
                     return CreateDisposition.FILE_OPEN_IF;
                 case FileMode.Truncate:
                     return CreateDisposition.FILE_OVERWRITE;
@@ -127,7 +128,13 @@ internal static partial class Interop
             }
             if ((access & FileAccess.Write) != 0)
             {
-                result |= DesiredAccess.FILE_GENERIC_WRITE;
+                // FILE_GENERIC_WRITE includes both FILE_APPEND_DATA and FILE_WRITE_DATA, which allows writing at
+                // arbitrary offsets and truncating the file. Requesting FILE_APPEND_DATA without FILE_WRITE_DATA
+                // instructs the Windows kernel (NtWriteFile) to ignore the file pointer and caller-supplied offsets
+                // and atomically append every write to the current end of the file.
+                result |= fileMode == FileMode.AppendAtomic
+                    ? DesiredAccess.FILE_APPEND_DATA
+                    : DesiredAccess.FILE_GENERIC_WRITE;
             }
             if (fileMode == FileMode.Append)
             {

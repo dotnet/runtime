@@ -10622,6 +10622,7 @@ namespace System.IO
         OpenOrCreate = 4,
         Truncate = 5,
         Append = 6,
+        AppendAtomic = 7,
     }
     public partial class FileNotFoundException : System.IO.IOException
     {

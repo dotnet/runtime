@@ -11,6 +11,7 @@ namespace Microsoft.Win32.SafeHandles
         private int _cachedFileType = -1;
         // not using bool? as it's not thread safe
         private NullableBool _canSeek /* = NullableBool.Undefined */;
+        private volatile NullableBool _isAppend /* = NullableBool.Undefined */;
 
         /// <summary>
         /// Creates an anonymous pipe.
@@ -58,6 +59,25 @@ namespace Microsoft.Win32.SafeHandles
                 }
 
                 return canSeek == NullableBool.True;
+            }
+        }
+
+        internal bool IsAppend
+        {
+            get
+            {
+                if (IsClosed)
+                {
+                    return false;
+                }
+
+                NullableBool isAppend = _isAppend;
+                if (isAppend == NullableBool.Undefined)
+                {
+                    _isAppend = isAppend = GetIsAppendCore() ? NullableBool.True : NullableBool.False;
+                }
+
+                return isAppend == NullableBool.True;
             }
         }
 

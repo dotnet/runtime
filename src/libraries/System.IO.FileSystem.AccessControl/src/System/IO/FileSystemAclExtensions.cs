@@ -138,7 +138,7 @@ namespace System.IO
             // don't include inheritable in our bounds check for share
             FileShare tempshare = share & ~FileShare.Inheritable;
 
-            if (mode < FileMode.CreateNew || mode > FileMode.Append)
+            if (mode < FileMode.CreateNew || mode > FileMode.AppendAtomic)
             {
                 throw new ArgumentOutOfRangeException(nameof(mode), SR.ArgumentOutOfRange_Enum);
             }
@@ -148,24 +148,36 @@ namespace System.IO
                 throw new ArgumentOutOfRangeException(nameof(share), SR.ArgumentOutOfRange_Enum);
             }
 
-            if (bufferSize <= 0)
+            if (bufferSize < 0 || (bufferSize == 0 && mode != FileMode.AppendAtomic))
             {
                 throw new ArgumentOutOfRangeException(nameof(bufferSize), SR.ArgumentOutOfRange_NeedPosNum);
+            }
+
+            if (mode == FileMode.AppendAtomic && bufferSize > 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(bufferSize), SR.ArgumentOutOfRange_AppendAtomicBufferSize);
             }
 
             // Do not combine writing modes with exclusively read rights
             // Write contains AppendData, WriteAttributes, WriteData and WriteExtendedAttributes
             if ((rights & FileSystemRights.Write) == 0 &&
-                (mode == FileMode.Truncate || mode == FileMode.CreateNew || mode == FileMode.Create || mode == FileMode.Append))
+                mode is FileMode.Truncate or FileMode.CreateNew or FileMode.Create or FileMode.Append or FileMode.AppendAtomic)
             {
                 throw new ArgumentException(SR.Format(SR.Argument_InvalidFileModeAndFileSystemRightsCombo, mode, rights));
             }
 
             // Additionally, append is disallowed if any read rights are provided
             // ReadAndExecute contains ExecuteFile, ReadAttributes, ReadData, ReadExtendedAttributes and ReadPermissions
-            if ((rights & FileSystemRights.ReadAndExecute) != 0 && mode == FileMode.Append)
+            if ((rights & FileSystemRights.ReadAndExecute) != 0 && mode is FileMode.Append or FileMode.AppendAtomic)
             {
                 throw new ArgumentException(SR.Argument_InvalidAppendMode);
+            }
+
+            // Atomic append on Windows requires AppendData without WriteData
+            if (mode == FileMode.AppendAtomic &&
+                ((rights & FileSystemRights.AppendData) == 0 || (rights & FileSystemRights.WriteData) != 0))
+            {
+                throw new ArgumentException(SR.Format(SR.Argument_InvalidFileModeAndFileSystemRightsCombo, mode, rights));
             }
 
             // Cannot truncate unless all of the write rights are provided
@@ -257,7 +269,7 @@ namespace System.IO
             Debug.Assert(fullPath != null);
 
             // Must use a valid Win32 constant
-            if (mode == FileMode.Append)
+            if (mode is FileMode.Append or FileMode.AppendAtomic)
             {
                 mode = FileMode.OpenOrCreate;
             }

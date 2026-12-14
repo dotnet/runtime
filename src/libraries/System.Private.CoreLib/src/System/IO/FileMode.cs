@@ -33,5 +33,16 @@ namespace System.IO
         // Opens the file if it exists and seeks to the end.  Otherwise,
         // creates a new file.
         Append = 6,
+
+        /// <summary>
+        /// Opens the file if it exists for atomic append writes at the end of the file, or creates a new file.
+        /// </summary>
+        /// <remarks>
+        /// <see cref="AppendAtomic" /> can be used only with <see cref="FileAccess.Write" />.
+        /// Unlike <see cref="Append" />, the operating system atomically positions every write at the current end of the file
+        /// (using <c>O_APPEND</c> on Unix and <c>FILE_APPEND_DATA</c> on Windows), and <see cref="FileStream" /> disables user-space buffering by default.
+        /// Seeking and setting the file length are not supported and throw <see cref="NotSupportedException" />, while querying the file length remains supported.
+        /// </remarks>
+        AppendAtomic = 7,
     }
 }

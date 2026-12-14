@@ -64,6 +64,7 @@ namespace Microsoft.Win32.SafeHandles
         {
             _cachedFileType = (int)type;
             _isBlocking = nonBlocking ? NullableBool.False : NullableBool.True;
+            _isAppend = NullableBool.False;
         }
 
         public bool IsAsync
@@ -421,6 +422,10 @@ namespace Microsoft.Win32.SafeHandles
                     flags |= Interop.Sys.OpenFlags.O_CREAT;
                     break;
 
+                case FileMode.AppendAtomic:
+                    flags |= Interop.Sys.OpenFlags.O_CREAT | Interop.Sys.OpenFlags.O_APPEND;
+                    break;
+
                 case FileMode.Create:
                     flags |= Interop.Sys.OpenFlags.O_CREAT;
                     if (DisableFileLocking)
@@ -564,6 +569,7 @@ namespace Microsoft.Win32.SafeHandles
             // Enable DeleteOnClose when we've successfully locked the file.
             // On Windows, the locking happens atomically as part of opening the file.
             _deleteOnClose = (options & FileOptions.DeleteOnClose) != 0;
+            _isAppend = mode == FileMode.AppendAtomic ? NullableBool.True : NullableBool.False;
 
             // These provide hints around how the file will be accessed.  Specifying both RandomAccess
             // and Sequential together doesn't make sense as they are two competing options on the same spectrum,
@@ -649,6 +655,21 @@ namespace Microsoft.Win32.SafeHandles
         {
             bool unseekable = Type is FileHandleType.Socket or FileHandleType.Pipe;
             return !unseekable && Interop.Sys.LSeek(this, 0, Interop.Sys.SeekWhence.SEEK_CUR) >= 0;
+        }
+
+        private bool GetIsAppendCore()
+        {
+            if (!CanSeek)
+            {
+                return false;
+            }
+
+            if (Interop.Sys.Fcntl.GetIsAppend(this, out bool isAppend) != 0)
+            {
+                throw Interop.GetExceptionForIoErrno(Interop.Sys.GetLastErrorInfo(), Path);
+            }
+
+            return isAppend;
         }
 
         internal FileHandleType GetFileTypeCore()
