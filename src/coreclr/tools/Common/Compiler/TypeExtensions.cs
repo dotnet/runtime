@@ -450,16 +450,15 @@ namespace ILCompiler
                     return null;
                 }
 
-                // Check that there is no implementation of the interface on this type which is the canonical interface for a shared generic. If so, that indicates that
-                // we cannot exactly compute a target method result, as even if there is an exact match in the type hierarchy
-                // it isn't guaranteed that we will always find the right result, as we may find a match on a base type when we should find the match
-                // on a more derived type.
+                // CoreCLR's ClassLoader::LoadGenericInstantiationThrowing normalizes I<__Canon[]> to I<__Canon>
+                // before MethodTable::ResolveVirtualStaticMethod checks the interface map. Do the same here
+                // to defer resolution when the exact arguments can change the target.
                 TypeDesc interfaceTypeCanonical = interfaceType.ConvertToCanonForm(CanonicalFormKind.Specific);
                 if (interfaceType != interfaceTypeCanonical)
                 {
                     foreach (DefType runtimeIface in constrainedType.RuntimeInterfaces)
                     {
-                        if (runtimeIface == interfaceTypeCanonical)
+                        if (runtimeIface.NormalizeInstantiation() == interfaceTypeCanonical)
                         {
                             return null;
                         }
