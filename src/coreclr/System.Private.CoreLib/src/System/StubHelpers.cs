@@ -534,7 +534,7 @@ namespace System.StubHelpers
     internal static partial class ObjectMarshaler
     {
         // Automatic VARIANT marshalling requires built-in COM interop.
-        private static void ThrowIfBuiltInComNotSupported()
+        internal static void ThrowIfBuiltInComNotSupported()
         {
             if (!Marshal.IsBuiltInComSupported)
             {
@@ -1301,7 +1301,11 @@ namespace System.StubHelpers
             }
         }
 
-        static unsafe byte* IArrayMarshaler<T, TSelf>.AllocateSpaceForUnmanaged(Array? managedArray)
+        static unsafe byte* IArrayMarshaler<T, TSelf>.AllocateSpaceForUnmanaged(Array? managedArray) => AllocateElementSpaceForUnmanaged(managedArray);
+
+        static unsafe Array? IArrayMarshaler<T, TSelf>.AllocateSpaceForManaged(byte* unmanaged, int length) => AllocateElementSpaceForManaged(unmanaged, length);
+
+        internal static unsafe byte* AllocateElementSpaceForUnmanaged(Array? managedArray)
         {
             if (managedArray is null)
             {
@@ -1321,7 +1325,7 @@ namespace System.StubHelpers
             }
         }
 
-        static unsafe Array? IArrayMarshaler<T, TSelf>.AllocateSpaceForManaged(byte* unmanaged, int length)
+        internal static unsafe Array? AllocateElementSpaceForManaged(byte* unmanaged, int length)
         {
             if (unmanaged is null)
             {
@@ -2175,6 +2179,19 @@ namespace System.StubHelpers
         public static unsafe void Free(byte* unmanaged)
         {
             ObjectMarshaler.ClearNative((IntPtr)unmanaged);
+        }
+
+        // Check during array setup so null and empty arrays are rejected without built-in COM.
+        static unsafe byte* IArrayMarshaler<object?, VariantArrayElementMarshaler<TNativeDataValid>>.AllocateSpaceForUnmanaged(Array? managedArray)
+        {
+            ObjectMarshaler.ThrowIfBuiltInComNotSupported();
+            return IArrayElementMarshaler<object?, VariantArrayElementMarshaler<TNativeDataValid>>.AllocateElementSpaceForUnmanaged(managedArray);
+        }
+
+        static unsafe Array? IArrayMarshaler<object?, VariantArrayElementMarshaler<TNativeDataValid>>.AllocateSpaceForManaged(byte* unmanaged, int length)
+        {
+            ObjectMarshaler.ThrowIfBuiltInComNotSupported();
+            return IArrayElementMarshaler<object?, VariantArrayElementMarshaler<TNativeDataValid>>.AllocateElementSpaceForManaged(unmanaged, length);
         }
 
         static unsafe nuint IArrayElementMarshaler<object?, VariantArrayElementMarshaler<TNativeDataValid>>.UnmanagedSize => (nuint)sizeof(ComVariant);

@@ -326,9 +326,15 @@ partial class Test_VariantTest
         Assert.Throws<PlatformNotSupportedException>(() => Marshal_Out(out _, NumericValue));
         Assert.Throws<PlatformNotSupportedException>(() => Marshal_Struct_ByValue_Int32(wrapper, NumericValue));
         Assert.Throws<PlatformNotSupportedException>(() => Marshal_Struct_ByRef_Int32(ref wrapper, NumericValue));
-        Assert.Throws<PlatformNotSupportedException>(() => Marshal_Array_ByValue_Int32(values, values.Length, NumericValue));
         Assert.Throws<PlatformNotSupportedException>(() => Marshal_ByValue_Object(new object()));
         Assert.Throws<PlatformNotSupportedException>(() => Marshal_ByValue_Object_IUnknown(new UnknownWrapper(new object())));
+
+        // Native AOT doesn't support VARIANT arrays, so it rejects them when generating the stub.
+        // Rejection must not depend on the array contents.
+        Type arrayExceptionType = TestLibrary.Utilities.IsNativeAot ? typeof(MarshalDirectiveException) : typeof(PlatformNotSupportedException);
+        Assert.Throws(arrayExceptionType, () => Marshal_Array_ByValue_Int32(values, values.Length, NumericValue));
+        Assert.Throws(arrayExceptionType, () => Marshal_Array_ByValue_Int32(Array.Empty<object>(), 0, NumericValue));
+        Assert.Throws(arrayExceptionType, () => Marshal_Array_ByValue_Int32(null, 0, NumericValue));
     }
 
     private unsafe static void TestBSTRWithTrailingByte()

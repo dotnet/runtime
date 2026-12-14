@@ -97,7 +97,7 @@ namespace System.Runtime.InteropServices
         public static IntPtr GetComInterfaceForObject<T, TInterface>([DisallowNull] T o)
         {
 #if TARGET_WINDOWS
-            return GetComInterfaceForObject(o!, typeof(T));
+            return GetComInterfaceForObject(o!, typeof(TInterface));
 #else
             throw new PlatformNotSupportedException(SR.PlatformNotSupported_ComInterop);
 #endif
