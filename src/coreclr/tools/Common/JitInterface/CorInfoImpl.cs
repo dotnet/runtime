@@ -1273,6 +1273,14 @@ namespace Internal.JitInterface
             {
                 result |= CorInfoFlag.CORINFO_FLG_FORCEINLINE;
             }
+#if !READYTORUN
+            else if (method.IsPInvoke && !JitConfigProvider.Instance.HasFlag(CorJitFlag.CORJIT_FLAG_SIZE_OPT)
+                && _compilation.GetMethodIL(method).GetExceptionRegions().Length == 0)
+            {
+                // P/Invoke stubs without cleanup are thin wrappers around the native call.
+                result |= CorInfoFlag.CORINFO_FLG_FORCEINLINE;
+            }
+#endif
 
             if (method.OwningType.IsDelegate && method.Name == "Invoke"u8)
             {

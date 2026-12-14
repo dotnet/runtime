@@ -419,14 +419,22 @@ namespace Internal.IL.Stubs
                     break;
             }
 
-            ILCodeLabel lReturn = emitter.NewCodeLabel();
-            unmarshallingCodestream.Emit(ILOpcode.leave, lReturn);
-            unmarshallingCodestream.EndTry(tryFinally);
+            if (cleanupCodestream.IsEmpty)
+            {
+                // No cleanup needed: drop the try/finally so the JIT can inline the stub.
+                emitter.RemoveExceptionRegion(tryFinally);
+            }
+            else
+            {
+                ILCodeLabel lReturn = emitter.NewCodeLabel();
+                unmarshallingCodestream.Emit(ILOpcode.leave, lReturn);
+                unmarshallingCodestream.EndTry(tryFinally);
 
-            cleanupCodestream.Emit(ILOpcode.endfinally);
-            cleanupCodestream.EndHandler(tryFinally);
+                cleanupCodestream.Emit(ILOpcode.endfinally);
+                cleanupCodestream.EndHandler(tryFinally);
 
-            cleanupCodestream.EmitLabel(lReturn);
+                cleanupCodestream.EmitLabel(lReturn);
+            }
 
             _marshallers[0].LoadReturnValue(cleanupCodestream);
             cleanupCodestream.Emit(ILOpcode.ret);
