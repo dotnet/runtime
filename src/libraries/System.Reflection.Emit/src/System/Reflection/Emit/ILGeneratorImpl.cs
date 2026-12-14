@@ -552,8 +552,7 @@ namespace System.Reflection.Emit
 
             // Only Ldloc, Stloc and Ldloca are special-cased, like in RuntimeILGenerator.
             // Everything else is emitted verbatim, with the local index as the operand
-            // for variable opcodes. A default OpCode has the same value as nop and no
-            // variable operand, so it is emitted as a nop.
+            // for variable opcodes.
             if (opcode.Equals(OpCodes.Ldloca))
             {
                 _il.LoadLocalAddress(tempVal);
