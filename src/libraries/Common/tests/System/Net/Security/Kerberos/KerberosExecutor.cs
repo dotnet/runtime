@@ -116,6 +116,12 @@ public class KerberosExecutor : IDisposable
         _invokeHandle = RemoteExecutor.Invoke(method);
     }
 
+    public async Task Invoke(Action<string, string> method, string arg1, string arg2)
+    {
+        await PrepareInvoke();
+        _invokeHandle = RemoteExecutor.Invoke(method, arg1, arg2);
+    }
+
     public async Task Invoke(Func<Task> method)
     {
         await PrepareInvoke();
@@ -131,7 +137,7 @@ public class KerberosExecutor : IDisposable
         _krb5Path = Path.GetTempFileName();
         File.WriteAllText(_krb5Path,
             OperatingSystem.IsLinux() ?
-            $"[realms]\n{_options.DefaultRealm} = {{\n  master_kdc = {endpoint}\n  kdc = {endpoint}\n}}\n" :
+            $"[libdefaults]\n  udp_preference_limit = 1\n[realms]\n{_options.DefaultRealm} = {{\n  master_kdc = {endpoint}\n  kdc = {endpoint}\n}}\n" :
             $"[realms]\n{_options.DefaultRealm} = {{\n  kdc = tcp/{endpoint}\n}}\n");
 
         // Generate keytab file

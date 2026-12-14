@@ -2077,8 +2077,7 @@ PROCAbort(int signal, siginfo_t* siginfo, void* context)
 
     PROCCreateCrashDumpIfEnabled(signal, siginfo, context, CrashDumpSerialize_WaitInfinite);
 
-    // Restore all signals; the SIGABORT handler to prevent recursion and
-    // the others to prevent multiple core dumps from being generated.
+    // Restore the signals that abort() relies on to end the process. See SEHCleanupSignals.
     SEHCleanupSignals(false /* isChildProcess */);
 
     // Abort the process after waiting for the core dump to complete
@@ -2211,7 +2210,13 @@ CorUnix::TerminateCurrentProcessNoExit(BOOL bTerminateUnconditionally)
 #ifdef __APPLE__
 bool GetApplicationContainerFolder(PathCharString& buffer, const char *applicationGroupId, int applicationGroupIdLength)
 {
-    const char *homeDir = getpwuid(getuid())->pw_dir;
+    struct passwd *userInfo = getpwuid(getuid());
+    if (userInfo == nullptr || userInfo->pw_dir == nullptr)
+    {
+        return false;
+    }
+
+    const char *homeDir = userInfo->pw_dir;
     int homeDirLength = strlen(homeDir);
 
     // The application group container folder is defined as:

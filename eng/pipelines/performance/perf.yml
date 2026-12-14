@@ -70,6 +70,7 @@ extends:
 
       - template: /eng/pipelines/runtime-wasm-perf-jobs.yml@performance
         parameters:
+          runMono: true
           #${{ and(ne(variables['System.TeamProject'], 'public'), in(variables['Build.Reason'], 'Schedule')) }}:
           #  runProfile: 'non-v8'
           ${{ if eq(variables['System.TeamProject'], 'internal') }}:

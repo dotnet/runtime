@@ -488,6 +488,15 @@ namespace ILCompiler
                 if (methodInstantiation.Length != 0)
                     result = result.MakeInstantiatedMethod(methodInstantiation);
 
+                // It's difficult to discern what runtime determined form the interface method
+                // is on later so fail the resolution if this would be that.
+                // This is pretty conservative and can be narrowed down.
+                if (result.IsCanonicalMethod(CanonicalFormKind.Any)
+                    && !result.OwningType.IsValueType)
+                {
+                    return null;
+                }
+
                 return result;
             }
 
@@ -630,16 +639,6 @@ namespace ILCompiler
             if (methodInstantiation.Length != 0)
             {
                 method = method.MakeInstantiatedMethod(methodInstantiation);
-            }
-
-            // It's difficult to discern what runtime determined form the interface method
-            // is on later so fail the resolution if this would be that.
-            // This is pretty conservative and can be narrowed down.
-            if (method.IsCanonicalMethod(CanonicalFormKind.Any)
-                && !method.OwningType.IsValueType)
-            {
-                Debug.Assert(method.Signature.IsStatic);
-                return null;
             }
 
             Debug.Assert(method != null);

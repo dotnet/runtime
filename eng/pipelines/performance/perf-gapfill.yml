@@ -79,6 +79,7 @@ extends:
       - ${{ if eq(parameters.run_wasm, true) }}:
         - template: /eng/pipelines/runtime-wasm-perf-jobs.yml@performance
           parameters:
+            runMono: true
             ${{ if eq(variables['System.TeamProject'], 'internal') }}:
               runProfile: 'v8'
             runtimeRepoAlias: self
