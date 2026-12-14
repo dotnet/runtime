@@ -2750,27 +2750,6 @@ PhaseStatus Compiler::fgPrepareToInstrumentMethod()
 //   appropriate phase status
 //
 // Note:
-//   Wrapper around fgInstrumentMethodCore, which handles
-//   special cases when instrumenting inlinees.
-//
-PhaseStatus Compiler::fgInstrumentMethod()
-{
-    if (compIsForInlining() && (JitConfig.JitInstrumentInlinees() == 0))
-    {
-        JITDUMP("Inlinee instrumentation disabled by config\n");
-        return PhaseStatus::MODIFIED_NOTHING;
-    }
-
-    return fgInstrumentMethodCore();
-}
-
-//------------------------------------------------------------------------
-// fgInstrumentMethodCore: add instrumentation probes to the method
-//
-// Returns:
-//   appropriate phase status
-//
-// Note:
 //
 //   By default this instruments each non-internal block with
 //   a counter probe.
@@ -2781,8 +2760,14 @@ PhaseStatus Compiler::fgInstrumentMethod()
 //   here based on flowgraph and IR structure.
 //
 
-PhaseStatus Compiler::fgInstrumentMethodCore()
+PhaseStatus Compiler::fgInstrumentMethod()
 {
+    if (compIsForInlining() && (JitConfig.JitInstrumentInlinees() == 0))
+    {
+        JITDUMP("Inlinee instrumentation disabled by config\n");
+        return PhaseStatus::MODIFIED_NOTHING;
+    }
+
     // Make post-import preparations.
     //
     const bool isPreImport = false;
