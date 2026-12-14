@@ -34,12 +34,6 @@ namespace ILCompiler.PortableCallHelpers
         private const string ReverseThunksSymbol = "g_ReverseThunks";
 
         private const int TerminateR2RStackWalk = 1;
-        private const int WasmPointerSize = 4;
-        private const int EntryTargetOffset = WasmPointerSize;
-        private const int EntrySize = WasmPointerSize * 2;
-        private const int PInvokeModuleEntriesOffset = WasmPointerSize;
-        private const int PInvokeModuleEntryCountOffset = WasmPointerSize * 2;
-        private const int PInvokeModuleRecordSize = WasmPointerSize * 3;
         private const int InterpStackSlotSize = 8;
         private const int StackAlignment = 16;
         private const int StackAlignmentMask = StackAlignment - 1;
@@ -70,28 +64,39 @@ namespace ILCompiler.PortableCallHelpers
         /// <summary>Adds the P/Invoke and QCall resolvers for the tables in <paramref name="model"/>.</summary>
         private static void AddPInvokeResolvers(Builder builder, StringPoolNode strings, PInvokeTableModel model)
         {
-            FunctionNode resolve = builder.DefineFunction("__callhelpers_pinvoke_resolve", Type([WasmValueType.I32, WasmValueType.I32, WasmValueType.I32], [WasmValueType.I32]), []);
-            ExternFunctionSymbolNode strcmp = builder.Extern("strcmp", Type([WasmValueType.I32, WasmValueType.I32], [WasmValueType.I32]));
+            WasmPointerType ptr = builder.Pointer;
+            WasmValueType p = ptr.ValueType;
+
+            // Entry { const char* name; const void* method; }
+            ulong entryTargetOffset = (ulong)ptr.Size;
+            int entrySize = ptr.Size * 2;
+
+            // PInvokeTable { const char* LibraryName; const Entry* Entries; size_t EntryCount; }
+            ulong moduleEntriesOffset = (ulong)ptr.Size;
+            ulong moduleEntryCountOffset = (ulong)ptr.Size * 2;
+            int moduleRecordSize = ptr.Size * 3;
+
+            FunctionNode resolve = builder.DefineFunction("__callhelpers_pinvoke_resolve", Type([p, p, p], [p]), []);
+            ExternFunctionSymbolNode strcmp = builder.Extern("strcmp", Type([p, p], [WasmValueType.I32]));
             const int Name = 0, Entries = 1, Count = 2;
             resolve.Body = _ =>
             [
                 // (name, entries, count): the same linear search as minipal_resolve_dllimport.
                 Block.Begin(WasmBlockType.Empty),
                 Block.Loop(WasmBlockType.Empty),
-                Local.Get(Count), I32.Eqz, Linked.BrIf(1),
-                Local.Get(Name), Local.Get(Entries), I32.Load(0), ControlFlow.Call(strcmp), I32.Eqz,
+                Local.Get(Count), ptr.Eqz, Linked.BrIf(1),
+                Local.Get(Name), Local.Get(Entries), ptr.Load(0), ControlFlow.Call(strcmp), I32.Eqz,
                 Block.If(WasmBlockType.Empty),
-                Local.Get(Entries), I32.Load(EntryTargetOffset), Linked.Return,
+                Local.Get(Entries), ptr.Load(entryTargetOffset), Linked.Return,
                 Block.End,
-                Local.Get(Entries), I32.Const(EntrySize), I32.Add, Local.Set(Entries),
-                Local.Get(Count), I32.Const(1), I32.Sub, Local.Set(Count),
+                Local.Get(Entries), ptr.Const(entrySize), ptr.Add, Local.Set(Entries),
+                Local.Get(Count), ptr.Const(1), ptr.Sub, Local.Set(Count),
                 Linked.Br(0),
                 Block.End,
                 Block.End,
-                I32.Const(0),
+                ptr.Const(0),
             ];
 
-            // PInvokeTable { const char* LibraryName; const Entry* Entries; size_t EntryCount; }
             DataNode modules = null;
             if (model.Modules.Count != 0)
             {
@@ -103,33 +108,33 @@ namespace ILCompiler.PortableCallHelpers
             }
 
             const int PInvokeName = 0, EntryPoint = 1, CurrentTable = 2, TablesLeft = 3;
-            FunctionNode pinvokeOverride = builder.DefineFunction(PInvokeOverrideSymbol, Type([WasmValueType.I32, WasmValueType.I32], [WasmValueType.I32]), [WasmValueType.I32, WasmValueType.I32]);
+            FunctionNode pinvokeOverride = builder.DefineFunction(PInvokeOverrideSymbol, Type([p, p], [p]), [p, WasmValueType.I32]);
             pinvokeOverride.Body = _ => modules is null
-                ? [I32.Const(0)]
+                ? [ptr.Const(0)]
                 :
                 [
-                    Linked.I32ConstAddress(modules), Local.Set(CurrentTable),
+                    ptr.ConstAddress(modules), Local.Set(CurrentTable),
                     I32.Const(model.Modules.Count), Local.Set(TablesLeft),
                     Block.Begin(WasmBlockType.Empty),
                     Block.Loop(WasmBlockType.Empty),
                     Local.Get(TablesLeft), I32.Eqz, Linked.BrIf(1),
-                    Local.Get(PInvokeName), Local.Get(CurrentTable), I32.Load(0), ControlFlow.Call(strcmp), I32.Eqz,
+                    Local.Get(PInvokeName), Local.Get(CurrentTable), ptr.Load(0), ControlFlow.Call(strcmp), I32.Eqz,
                     Block.If(WasmBlockType.Empty),
-                    Local.Get(EntryPoint), Local.Get(CurrentTable), I32.Load(PInvokeModuleEntriesOffset), Local.Get(CurrentTable), I32.Load(PInvokeModuleEntryCountOffset), ControlFlow.Call(resolve), Linked.Return,
+                    Local.Get(EntryPoint), Local.Get(CurrentTable), ptr.Load(moduleEntriesOffset), Local.Get(CurrentTable), ptr.Load(moduleEntryCountOffset), ControlFlow.Call(resolve), Linked.Return,
                     Block.End,
-                    Local.Get(CurrentTable), I32.Const(PInvokeModuleRecordSize), I32.Add, Local.Set(CurrentTable),
+                    Local.Get(CurrentTable), ptr.Const(moduleRecordSize), ptr.Add, Local.Set(CurrentTable),
                     Local.Get(TablesLeft), I32.Const(1), I32.Sub, Local.Set(TablesLeft),
                     Linked.Br(0),
                     Block.End,
                     Block.End,
-                    I32.Const(0),
+                    ptr.Const(0),
                 ];
 
             DataNode qcalls = model.QCalls.Count != 0 ? EntryTable(builder, strings, "__callhelpers_qcalls", model.QCalls) : null;
-            FunctionNode qcallResolver = builder.DefineFunction(RuntimeHelperResolverSymbol, Type([WasmValueType.I32], [WasmValueType.I32]), []);
+            FunctionNode qcallResolver = builder.DefineFunction(RuntimeHelperResolverSymbol, Type([p], [p]), []);
             qcallResolver.Body = _ => qcalls is null
-                ? [I32.Const(0)]
-                : [Local.Get(0), Linked.I32ConstAddress(qcalls), I32.Const(model.QCalls.Count), ControlFlow.Call(resolve)];
+                ? [ptr.Const(0)]
+                : [Local.Get(0), ptr.ConstAddress(qcalls), ptr.Const(model.QCalls.Count), ControlFlow.Call(resolve)];
 
             builder.Root(pinvokeOverride);
             builder.Root(qcallResolver);
@@ -190,10 +195,11 @@ namespace ILCompiler.PortableCallHelpers
         /// <summary>Adds the native-to-interpreter wrappers and the <c>g_ReverseThunks</c> table that lists them.</summary>
         private static void AddReverseThunks(Builder builder, StringPoolNode strings, List<PInvokeCallback> callbacks)
         {
-            ExternFunctionSymbolNode lookup = builder.Extern("LookupUnmanagedCallersOnlyMethodByName", Type([WasmValueType.I32, WasmValueType.I32, WasmValueType.I32], []));
-            ExternFunctionSymbolNode execute = builder.Extern("ExecuteInterpretedMethodFromUnmanaged", Type([WasmValueType.I32, WasmValueType.I32, WasmValueType.I32, WasmValueType.I32, WasmValueType.I32], [WasmValueType.I32]));
+            WasmValueType p = builder.Pointer.ValueType;
+            ExternFunctionSymbolNode lookup = builder.Extern("LookupUnmanagedCallersOnlyMethodByName", Type([p, p, p], []));
+            ExternFunctionSymbolNode execute = builder.Extern("ExecuteInterpretedMethodFromUnmanaged", Type([p, p, p, p, p], [p]));
             ExternFunctionSymbolNode getR2RCode = callbacks.Any(cb => cb.IsExport)
-                ? builder.Extern("GetR2RNativeCodeForUnmanagedCallersOnly", Type([WasmValueType.I32], [WasmValueType.I32]))
+                ? builder.Extern("GetR2RNativeCodeForUnmanagedCallersOnly", Type([p], [p]))
                 : null;
 
             var entries = new List<(uint Hash, int Key, DataNode State, FunctionNode Thunk)>(callbacks.Count);
@@ -233,16 +239,18 @@ namespace ILCompiler.PortableCallHelpers
             bool returnsViaBuffer = returnsStruct && returnStructSize != 1;
             bool hasResult = returnToken != "v" && !returnsViaBuffer;
             WasmValueType resultType = hasResult ? TokenToWasmType(returnsStruct ? "i" : returnToken) : default;
+            WasmPointerType ptr = builder.Pointer;
+            WasmValueType p = ptr.ValueType;
 
             List<WasmValueType> calleeParameters = [];
             if (returnsViaBuffer)
-                calleeParameters.Add(WasmValueType.I32);
+                calleeParameters.Add(p);
             if (isPortableEntryPointCall)
-                calleeParameters.Add(WasmValueType.I32);
+                calleeParameters.Add(p);
             foreach (string arg in args)
                 calleeParameters.Add(TokenToWasmType(arg));
             if (isPortableEntryPointCall)
-                calleeParameters.Add(WasmValueType.I32);
+                calleeParameters.Add(p);
             WasmTypeNode calleeType = builder.TypeNode(new WasmFuncType(
                 new WasmResultType(calleeParameters.ToArray()),
                 new WasmResultType(hasResult ? [resultType] : [])));
@@ -250,8 +258,8 @@ namespace ILCompiler.PortableCallHelpers
             // (PCODE pcode, int8_t* pArgs, int8_t* pRet); a portable entrypoint call also saves the
             // stack pointer in local 3.
             const int PCode = 0, PArgs = 1, PRet = 2, SavedSp = 3;
-            FunctionNode thunk = builder.DefineFunction(name, Type([WasmValueType.I32, WasmValueType.I32, WasmValueType.I32], []),
-                isPortableEntryPointCall ? [WasmValueType.I32] : [], calleeType);
+            FunctionNode thunk = builder.DefineFunction(name, Type([p, p, p], []),
+                isPortableEntryPointCall ? [p] : [], calleeType);
             ISymbolNode sp = builder.StackPointer;
             thunk.Body = _ =>
             {
@@ -259,7 +267,7 @@ namespace ILCompiler.PortableCallHelpers
                 if (isPortableEntryPointCall)
                 {
                     // alignas(16) int framePointer = TERMINATE_R2R_STACK_WALK;
-                    body.AddRange([Linked.GlobalGet(sp), Local.Tee(SavedSp), I32.Const(StackAlignment), I32.Sub, Linked.GlobalSet(sp)]);
+                    body.AddRange([Linked.GlobalGet(sp), Local.Tee(SavedSp), ptr.Const(StackAlignment), ptr.Sub, Linked.GlobalSet(sp)]);
                     body.AddRange([Linked.GlobalGet(sp), I32.Const(TerminateR2RStackWalk), I32.Store(0)]);
                 }
 
@@ -277,14 +285,14 @@ namespace ILCompiler.PortableCallHelpers
                     int offset = slot * InterpStackSlotSize;
                     body.Add(Local.Get(PArgs));
                     if (arg[0] is 'S' or 'A')
-                        body.AddRange([I32.Const(offset), I32.Add]);
+                        body.AddRange([ptr.Const(offset), ptr.Add]);
                     else
                         body.Add(Memory.Load(TokenToWasmType(arg), (ulong)offset));
                     slot += InteropSignature.TokenToSlotCount(arg);
                 }
 
                 if (isPortableEntryPointCall)
-                    body.AddRange([Local.Get(PCode), Local.Get(PCode), I32.Load(0)]);
+                    body.AddRange([Local.Get(PCode), Local.Get(PCode), ptr.Load(0)]);
                 else
                     body.Add(Local.Get(PCode));
                 body.Add(ControlFlow.CallIndirect(calleeType, 0));
@@ -303,8 +311,9 @@ namespace ILCompiler.PortableCallHelpers
         private static (DataNode State, FunctionNode Thunk) ReverseThunk(Builder builder, StringPoolNode strings, PInvokeCallback cb,
             ExternFunctionSymbolNode lookup, ExternFunctionSymbolNode execute, ExternFunctionSymbolNode getR2RCode)
         {
+            WasmPointerType ptr = builder.Pointer;
             const int MethodDescOffset = 0;
-            ulong r2rCodeOffset = (ulong)builder.PointerSize;
+            ulong r2rCodeOffset = (ulong)ptr.Size;
 
             // MethodDesc* MD; and, for an export, void* R2RCode = (void*)-1;
             var state = new ReverseThunkStateNode("__callhelpers_reverse_state_" + cb.EntrySymbol, cb.IsExport);
@@ -320,16 +329,16 @@ namespace ILCompiler.PortableCallHelpers
 
             List<WasmValueType> parameters = [];
             if (returnsViaBuffer)
-                parameters.Add(WasmValueType.I32);
+                parameters.Add(ptr.ValueType);
             foreach (string cType in parameterCTypes)
-                parameters.Add(PInvokeTableGenerator.CTypeToWasmType(cType));
-            WasmValueType resultType = hasResult ? PInvokeTableGenerator.CTypeToWasmType(PInvokeTableGenerator.MapType(cb.ReturnType)) : default;
+                parameters.Add(PInvokeTableGenerator.CTypeToWasmType(cType, ptr));
+            WasmValueType resultType = hasResult ? PInvokeTableGenerator.CTypeToWasmType(PInvokeTableGenerator.MapType(cb.ReturnType), ptr) : default;
             var funcType = new WasmFuncType(new WasmResultType(parameters.ToArray()), new WasmResultType(hasResult ? [resultType] : []));
             WasmTypeNode thunkType = builder.TypeNode(funcType);
 
             int locals = parameters.Count;
             int savedSp = locals, nativeCode = savedSp + 1, r2r = nativeCode + 1;
-            WasmValueType[] extraLocals = cb.IsExport ? [WasmValueType.I32, WasmValueType.I32, WasmValueType.I32] : [WasmValueType.I32, WasmValueType.I32];
+            WasmValueType[] extraLocals = cb.IsExport ? [ptr.ValueType, ptr.ValueType, ptr.ValueType] : [ptr.ValueType, ptr.ValueType];
 
             // The arguments go to ExecuteInterpretedMethodFromUnmanaged as an int64_t array, followed by
             // the result, on the shadow stack.
@@ -343,60 +352,64 @@ namespace ILCompiler.PortableCallHelpers
                 List<WasmExpr> body = [];
 
                 // Lazy lookup of the MethodDesc, for the function export scenario.
-                body.AddRange([Linked.I32ConstAddress(state), I32.Load(MethodDescOffset), I32.Eqz, Block.If(WasmBlockType.Empty)]);
-                body.AddRange(StringAddress(strings, typeName));
-                body.AddRange(StringAddress(strings, methodName));
-                body.AddRange([Linked.I32ConstAddress(state), ControlFlow.Call(lookup), Block.End]);
+                body.AddRange([ptr.ConstAddress(state), ptr.Load(MethodDescOffset), ptr.Eqz, Block.If(WasmBlockType.Empty)]);
+                body.AddRange(StringAddress(ptr, strings, typeName));
+                body.AddRange(StringAddress(ptr, strings, methodName));
+                body.AddRange([ptr.ConstAddress(state), ControlFlow.Call(lookup), Block.End]);
 
                 if (cb.IsExport)
                 {
                     // Prefer the R2R native entrypoint when the callback was compiled; resolve it once.
-                    body.AddRange([Linked.I32ConstAddress(state), I32.Load(r2rCodeOffset), Local.Tee(r2r), I32.Const(UninitializedR2RCode), Linked.I32Eq, Block.If(WasmBlockType.Empty)]);
-                    body.AddRange([Linked.I32ConstAddress(state), I32.Load(MethodDescOffset), ControlFlow.Call(getR2RCode), Local.Set(r2r)]);
-                    body.AddRange([Linked.I32ConstAddress(state), Local.Get(r2r), I32.Store(r2rCodeOffset), Block.End]);
-                    body.AddRange([Local.Get(r2r), Block.If(WasmBlockType.Empty)]);
+                    body.AddRange([ptr.ConstAddress(state), ptr.Load(r2rCodeOffset), Local.Tee(r2r), ptr.Const(UninitializedR2RCode), ptr.Eq, Block.If(WasmBlockType.Empty)]);
+                    body.AddRange([ptr.ConstAddress(state), ptr.Load(MethodDescOffset), ControlFlow.Call(getR2RCode), Local.Set(r2r)]);
+                    body.AddRange([ptr.ConstAddress(state), Local.Get(r2r), ptr.Store(r2rCodeOffset), Block.End]);
+                    body.Add(Local.Get(r2r));
+                    body.AddRange(ptr.IsNotNull);
+                    body.Add(Block.If(WasmBlockType.Empty));
                     AddForwardedCall(body, Local.Get(r2r));
                     body.AddRange([Linked.Return, Block.End]);
                 }
 
-                body.AddRange([Linked.GlobalGet(sp), Local.Tee(savedSp), I32.Const(frameSize), I32.Sub, Linked.GlobalSet(sp)]);
+                body.AddRange([Linked.GlobalGet(sp), Local.Tee(savedSp), ptr.Const(frameSize), ptr.Sub, Linked.GlobalSet(sp)]);
                 for (int i = 0; i < parameterCount; i++)
                 {
                     ulong offset = (ulong)(i * InterpStackSlotSize);
                     WasmExpr value = Local.Get(firstParameter + i);
+                    WasmValueType valueType = parameters[firstParameter + i];
                     switch (parameterCTypes[i])
                     {
                         case "float" or "double":
                             // The slot carries the value's bits, not a numeric conversion of it.
                             body.AddRange([Linked.GlobalGet(sp), I64.Const(0), I64.Store(offset)]);
-                            body.AddRange([Linked.GlobalGet(sp), value, Memory.Store(parameters[firstParameter + i], offset)]);
-                            break;
-                        case "int64_t" or "uint64_t":
-                            body.AddRange([Linked.GlobalGet(sp), value, I64.Store(offset)]);
+                            body.AddRange([Linked.GlobalGet(sp), value, Memory.Store(valueType, offset)]);
                             break;
                         case "int32_t":
                             body.AddRange([Linked.GlobalGet(sp), value, Linked.I64ExtendI32_s, I64.Store(offset)]);
                             break;
                         default:
-                            body.AddRange([Linked.GlobalGet(sp), value, Linked.I64ExtendI32_u, I64.Store(offset)]);
+                            // 64-bit integers and pointers fill the slot; anything narrower is zero-extended.
+                            body.AddRange(valueType == WasmValueType.I64
+                                ? [Linked.GlobalGet(sp), value, I64.Store(offset)]
+                                : [Linked.GlobalGet(sp), value, Linked.I64ExtendI32_u, I64.Store(offset)]);
                             break;
                     }
                 }
 
-                body.AddRange([Linked.I32ConstAddress(state), I32.Load(MethodDescOffset)]);
-                body.AddRange(parameterCount > 0 ? [Linked.GlobalGet(sp), I32.Const(argsSize)] : [I32.Const(0), I32.Const(0)]);
+                body.AddRange([ptr.ConstAddress(state), ptr.Load(MethodDescOffset)]);
+                body.AddRange(parameterCount > 0 ? [Linked.GlobalGet(sp), ptr.Const(argsSize)] : [ptr.Const(0), ptr.Const(0)]);
                 if (returnsViaBuffer)
                     body.Add(Local.Get(0));
                 else if (hasResult)
-                    body.AddRange([Linked.GlobalGet(sp), I32.Const(argsSize), I32.Add]);
+                    body.AddRange([Linked.GlobalGet(sp), ptr.Const(argsSize), ptr.Add]);
                 else
-                    body.Add(I32.Const(0));
-                body.AddRange([Linked.I32ConstTableIndex(self), ControlFlow.Call(execute), Local.Tee(nativeCode)]);
+                    body.Add(ptr.Const(0));
+                body.AddRange([ptr.ConstTableIndex(self), ControlFlow.Call(execute), Local.Tee(nativeCode)]);
 
                 // The method switched to native code since this wrapper was handed out: call that instead.
+                body.AddRange(ptr.IsNotNull);
                 body.Add(Block.If(WasmBlockType.Empty));
                 if (cb.IsExport)
-                    body.AddRange([Linked.I32ConstAddress(state), Local.Get(nativeCode), I32.Store(r2rCodeOffset)]);
+                    body.AddRange([ptr.ConstAddress(state), Local.Get(nativeCode), ptr.Store(r2rCodeOffset)]);
                 body.AddRange([Local.Get(savedSp), Linked.GlobalSet(sp)]);
                 AddForwardedCall(body, Local.Get(nativeCode));
                 body.AddRange([Linked.Return, Block.End]);
@@ -432,8 +445,8 @@ namespace ILCompiler.PortableCallHelpers
             }
         }
 
-        private static WasmExpr[] StringAddress(StringPoolNode strings, int offset)
-            => [Linked.I32ConstAddress(strings), I32.Const(offset), I32.Add];
+        private static WasmExpr[] StringAddress(WasmPointerType ptr, StringPoolNode strings, int offset)
+            => [ptr.ConstAddress(strings), ptr.Const(offset), ptr.Add];
 
         private static WasmValueType TokenToWasmType(string token) => token[0] switch
         {
@@ -458,9 +471,10 @@ namespace ILCompiler.PortableCallHelpers
             {
                 _context = context;
                 _factory = factory;
+                Pointer = new WasmPointerType(context.Target);
             }
 
-            public int PointerSize => _context.Target.PointerSize;
+            public WasmPointerType Pointer { get; }
 
             public ISymbolNode StackPointer => _factory.GetWellKnownWasmGlobalSymbol(new Utf8String(WasmWellKnownGlobalSymbolNode.StackPointerName));
 
@@ -672,7 +686,7 @@ namespace ILCompiler.PortableCallHelpers
                 {
                     builder.EmitPointerReloc(_strings, name);
                     builder.EmitPointerReloc(entries);
-                    builder.EmitInt(count);
+                    builder.EmitNaturalInt(count);
                 }
             }
         }
@@ -698,6 +712,7 @@ namespace ILCompiler.PortableCallHelpers
                 foreach ((uint hash, int key, DataNode state, FunctionNode thunk) in _entries)
                 {
                     builder.EmitInt(unchecked((int)hash));
+                    builder.PadAlignment(builder.TargetPointerSize);
                     builder.EmitPointerReloc(_strings, key);
                     builder.EmitPointerReloc(state);
                     builder.EmitPointerReloc(thunk);
@@ -705,7 +720,7 @@ namespace ILCompiler.PortableCallHelpers
             }
         }
 
-        /// <summary>A scalar data node containing a table's element count.</summary>
+        /// <summary>A <c>size_t</c> data node containing a table's element count.</summary>
         private sealed class CountDataNode : DataNode
         {
             private readonly int _count;
@@ -716,7 +731,7 @@ namespace ILCompiler.PortableCallHelpers
 
             public override int ClassCode => 1528410279;
 
-            protected override void EmitData(ref ObjectDataBuilder builder) => builder.EmitInt(_count);
+            protected override void EmitData(ref ObjectDataBuilder builder) => builder.EmitNaturalInt(_count);
         }
 
         /// <summary>The mutable MethodDesc and optional R2R entrypoint state for a callback thunk.</summary>
@@ -732,9 +747,9 @@ namespace ILCompiler.PortableCallHelpers
 
             protected override void EmitData(ref ObjectDataBuilder builder)
             {
-                builder.EmitInt(0);
+                builder.EmitZeroPointer();
                 if (_isExport)
-                    builder.EmitInt(-1);
+                    builder.EmitNaturalInt(UninitializedR2RCode);
             }
         }
 

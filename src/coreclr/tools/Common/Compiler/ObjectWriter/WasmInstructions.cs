@@ -144,6 +144,10 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
         I32Add = 0x6A,
         I32Sub = 0x6B,
         I32And = 0x71,
+        I64Eqz = 0x50,
+        I64Eq = 0x51,
+        I64Add = 0x7C,
+        I64Sub = 0x7D,
         I64ExtendI32_s = 0xAC,
         I64ExtendI32_u = 0xAD,
         I32Load = 0x28,
@@ -184,6 +188,9 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
                 case WasmExprKind.I32Eq:
                 case WasmExprKind.I32Ne:
                 case WasmExprKind.I32And:
+                case WasmExprKind.I64Eq:
+                case WasmExprKind.I64Add:
+                case WasmExprKind.I64Sub:
                     return true;
 
                 default:
@@ -915,6 +922,10 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
         {
             return new WasmConstExpr(WasmExprKind.I64Const, value);
         }
+        public static WasmExpr Add => new WasmBinaryExpr(WasmExprKind.I64Add);
+        public static WasmExpr Sub => new WasmBinaryExpr(WasmExprKind.I64Sub);
+        public static WasmExpr Eq => new WasmBinaryExpr(WasmExprKind.I64Eq);
+        public static WasmExpr Eqz => new WasmUnaryExpr(WasmExprKind.I64Eqz);
         public static WasmExpr Load(ulong offset) => new WasmMemoryArgInstruction<WasmEncodableULong>(WasmExprKind.I64Load, 8, new WasmEncodableULong(offset));
         public static WasmExpr Store(ulong offset) => new WasmMemoryArgInstruction<WasmEncodableULong>(WasmExprKind.I64Store, 8, new WasmEncodableULong(offset));
     }

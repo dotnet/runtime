@@ -33,6 +33,7 @@ namespace ILCompiler.PortableCallHelpers
         public PInvokeTableModel BuildPInvokeTable(TargetDetails target, ModuleDesc systemModule, IEnumerable<string> pinvokeModules, List<PInvokeInfo> pinvokes, IEnumerable<string> pinvokeModuleLists = null)
         {
             var model = new PInvokeTableModel();
+            var pointer = new WasmPointerType(target);
             var linked = new DirectPInvokeSet(target, pinvokeModules, pinvokeModuleLists ?? []);
 
             // Modules an unresolved P/Invoke has already been reported for, so each is logged once.
@@ -125,11 +126,11 @@ namespace ILCompiler.PortableCallHelpers
                     continue;
 
                 model.Modules.Add((module, groups
-                    .Select(group => new NativeTableEntry(group.Key, CEntryPoint(group.First()), GetNativeFuncType(group.First())))
+                    .Select(group => new NativeTableEntry(group.Key, CEntryPoint(group.First()), GetNativeFuncType(group.First(), pointer)))
                     .ToList()));
             }
 
-            BuildQCallTable(target, qcallImports, model.QCalls);
+            BuildQCallTable(target, pointer, qcallImports, model.QCalls);
             return model;
 
             static string ListImports(PInvokeInfo[] candidates)
@@ -172,7 +173,7 @@ namespace ILCompiler.PortableCallHelpers
             return false;
         }
 
-        private static void BuildQCallTable(TargetDetails target, List<PInvokeInfo> qcallImports, List<NativeTableEntry> entries)
+        private static void BuildQCallTable(TargetDetails target, WasmPointerType pointer, List<PInvokeInfo> qcallImports, List<NativeTableEntry> entries)
         {
             var identities = new Dictionary<string, PInvokeInfo>(StringComparer.Ordinal);
             foreach (PInvokeInfo entry in qcallImports)
@@ -187,10 +188,10 @@ namespace ILCompiler.PortableCallHelpers
                 identities[entry.EntryPoint] = entry;
             }
 
-            // void* (void*, const void*/int, size_t), as string.h declares them.
-            var memoryFunctionType = new WasmFuncType(
-                new WasmResultType([WasmValueType.I32, WasmValueType.I32, WasmValueType.I32]),
-                new WasmResultType([WasmValueType.I32]));
+            // void* memmove(void*, const void*, size_t) and void* memset(void*, int, size_t), as string.h declares them.
+            WasmValueType p = pointer.ValueType;
+            var memmoveType = new WasmFuncType(new WasmResultType([p, p, p]), new WasmResultType([p]));
+            var memsetType = new WasmFuncType(new WasmResultType([p, WasmValueType.I32, p]), new WasmResultType([p]));
             foreach (PInvokeInfo qcall in qcallImports
                 .OrderBy(p => p.EntryPoint, StringComparer.Ordinal)
                 .DistinctBy(p => p.EntryPoint, StringComparer.Ordinal))
@@ -199,11 +200,11 @@ namespace ILCompiler.PortableCallHelpers
                 {
                     // Browser uses bulk-memory wrappers rather than the libc functions.
                     string symbol = target.OperatingSystem == TargetOS.Browser ? "QCall_" + qcall.EntryPoint : qcall.EntryPoint;
-                    entries.Add(new NativeTableEntry(qcall.EntryPoint, symbol, memoryFunctionType));
+                    entries.Add(new NativeTableEntry(qcall.EntryPoint, symbol, qcall.EntryPoint == "memmove" ? memmoveType : memsetType));
                 }
                 else
                 {
-                    entries.Add(new NativeTableEntry(qcall.EntryPoint, CEntryPoint(qcall), GetNativeFuncType(qcall)));
+                    entries.Add(new NativeTableEntry(qcall.EntryPoint, CEntryPoint(qcall), GetNativeFuncType(qcall, pointer)));
                 }
             }
         }
@@ -299,39 +300,40 @@ namespace ILCompiler.PortableCallHelpers
         private static string CEntryPoint(PInvokeInfo pinvoke) => FixupSymbolName(pinvoke.EntryPoint);
 
         /// <summary>The wasm type of the native function a P/Invoke or QCall binds to.</summary>
-        private static WasmFuncType GetNativeFuncType(PInvokeInfo pinvoke)
+        private static WasmFuncType GetNativeFuncType(PInvokeInfo pinvoke, WasmPointerType pointer)
         {
             MethodSignature signature = pinvoke.Method.Signature;
             TypeDesc returnType = signature.ReturnType;
             List<WasmValueType> parameters = [];
             foreach (TypeDesc parameter in ParameterTypes(signature))
-                parameters.Add(CTypeToWasmType(MapType(parameter)));
+                parameters.Add(CTypeToWasmType(MapType(parameter), pointer));
 
             if (pinvoke.Method.IsInternalCall)
             {
                 if (!signature.IsStatic)
-                    parameters.Insert(0, WasmValueType.I32);
-                parameters.Insert(0, WasmValueType.I32);
-                parameters.Add(WasmValueType.I32);
+                    parameters.Insert(0, pointer.ValueType);
+                parameters.Insert(0, pointer.ValueType);
+                parameters.Add(pointer.ValueType);
             }
 
             if (IsPassedByReference(returnType))
             {
                 returnType = pinvoke.Method.Context.GetWellKnownType(WellKnownType.Void);
-                parameters.Insert(0, WasmValueType.I32);
+                parameters.Insert(0, pointer.ValueType);
             }
 
             string returnCType = MapType(returnType);
             return new WasmFuncType(new WasmResultType(parameters.ToArray()),
-                new WasmResultType(returnCType == "void" ? [] : [CTypeToWasmType(returnCType)]));
+                new WasmResultType(returnCType == "void" ? [] : [CTypeToWasmType(returnCType, pointer)]));
         }
 
         /// <summary>The wasm value type a C type that <see cref="MapType"/> produces lowers to.</summary>
-        internal static WasmValueType CTypeToWasmType(string cType) => cType switch
+        internal static WasmValueType CTypeToWasmType(string cType, WasmPointerType pointer) => cType switch
         {
             "double" => WasmValueType.F64,
             "float" => WasmValueType.F32,
             "int64_t" or "uint64_t" => WasmValueType.I64,
+            "void *" => pointer.ValueType,
             _ => WasmValueType.I32,
         };
 
