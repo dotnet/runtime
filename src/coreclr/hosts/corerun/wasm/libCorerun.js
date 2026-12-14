@@ -10,7 +10,9 @@ function libCoreRunFactory() {
         "corerun_shutdown",
         "__stack_pointer",
         "__async_continuation",
+        "$UTF8ArrayToString",
         "$UTF8ToString",
+        "$stringToUTF8Array",
         "$stringToNewUTF8"
     ];
     if (LibraryManager.library.$NODEFS) {
@@ -214,7 +216,6 @@ function libCoreRunFactory() {
                         stringsOffset < 20 + count * 16 || stringsOffset > payloadSize ||
                         stringsSize > payloadSize - stringsOffset) throw invalid();
 
-                    const decoder = new TextDecoder("utf-8", { fatal: true });
                     const entries = [];
                     const names = new Set();
                     for (let i = 0; i < count; i++) {
@@ -229,9 +230,20 @@ function libCoreRunFactory() {
                             view.getUint32(imageOffset, true) !== 0x4c496257 ||
                             view.getUint16(imageOffset + 4, true) !== 1 || view.getUint16(imageOffset + 6, true) !== 0 ||
                             view.getUint32(imageOffset + 28, true) !== 0) throw invalid();
-                        const name = decoder.decode(new Uint8Array(HEAPU8.buffer, payloadPtr + stringsOffset + nameOffset, nameLength));
+                        const nameStart = payloadPtr + stringsOffset + nameOffset;
+                        const nameBytes = HEAPU8.subarray(nameStart, nameStart + nameLength);
+                        const decodedName = UTF8ArrayToString(nameBytes, 0, nameLength);
+                        if (/[\uD800-\uDFFF]/u.test(decodedName)) throw invalid();
+                        const encodedName = new Uint8Array(nameLength + 1);
+                        const encodedLength = stringToUTF8Array(decodedName, encodedName, 0, encodedName.length);
+                        const hasBom = nameBytes[0] === 0xef && nameBytes[1] === 0xbb && nameBytes[2] === 0xbf;
+                        const strippedBom = hasBom && encodedLength === nameLength - 3;
+                        const expectedNameBytes = strippedBom ? nameBytes.subarray(3) : nameBytes;
+                        if (encodedLength !== expectedNameBytes.length || expectedNameBytes.some((byte, index) => byte === 0 || byte !== encodedName[index])) throw invalid();
+                        const name = hasBom && !strippedBom ? decodedName.slice(1) : decodedName;
                         if (!name.endsWith(".dll") || name.includes("\\") || name.split("").some(character => character.charCodeAt(0) < 0x20) ||
                             name.split("/").some(part => part === "" || part === "." || part === "..")) throw invalid();
+
                         const shortName = name.substring(name.lastIndexOf("/") + 1).toLowerCase();
                         if (names.has(shortName) || CORERUN.bundledAssemblies.has(resolvedDirectory + name)) throw invalid();
                         names.add(shortName);

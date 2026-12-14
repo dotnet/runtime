@@ -190,7 +190,6 @@ function registerWebcilBundle(payloadPtr: number, payloadSize: number, virtualPa
         stringTableSize > payloadSize - stringTableOffset) throw invalid();
 
     const stringsEnd = stringTableOffset + stringTableSize;
-    const decoder = new TextDecoder("utf-8", { fatal: true });
     const names = new Set<string>();
     const entries: { name: string, path: string, offset: number, size: number }[] = [];
     for (let i = 0; i < count; i++) {
@@ -206,9 +205,22 @@ function registerWebcilBundle(payloadPtr: number, payloadSize: number, virtualPa
             view.getUint16(imageOffset + 4, true) !== 1 || view.getUint16(imageOffset + 6, true) !== 0 ||
             view.getUint32(imageOffset + 28, true) !== 0) throw invalid();
 
-        const name = decoder.decode(new Uint8Array(_ems_.HEAPU8.buffer, payloadPtr + stringTableOffset + nameOffset, nameLength));
+        const nameStart = payloadPtr + stringTableOffset + nameOffset;
+        const nameBytes = _ems_.HEAPU8.subarray(nameStart, nameStart + nameLength);
+        const decodedName = _ems_.UTF8ArrayToString(nameBytes, 0, nameLength);
+        if (/[\uD800-\uDFFF]/u.test(decodedName)) throw invalid();
+        // The Emscripten decoder is not strict. Reject malformed UTF-8 and embedded NULs.
+        const encodedName = new Uint8Array(nameLength + 1);
+        const encodedLength = _ems_.stringToUTF8Array(decodedName, encodedName, 0, encodedName.length);
+        // Emscripten's native decoder strips a leading BOM, but its shell fallback does not.
+        const hasBom = nameBytes[0] === 0xef && nameBytes[1] === 0xbb && nameBytes[2] === 0xbf;
+        const strippedBom = hasBom && encodedLength === nameLength - 3;
+        const expectedNameBytes = strippedBom ? nameBytes.subarray(3) : nameBytes;
+        if (encodedLength !== expectedNameBytes.length || expectedNameBytes.some((byte, index) => byte === 0 || byte !== encodedName[index])) throw invalid();
+        const name = hasBom && !strippedBom ? decodedName.slice(1) : decodedName;
         if (!name.endsWith(".dll") || name.includes("\\") || name.split("").some(character => character.charCodeAt(0) < 0x20) ||
             name.split("/").some(part => part === "" || part === "." || part === "..")) throw invalid();
+
         const shortName = name.substring(name.lastIndexOf("/") + 1);
         if (names.has(shortName.toLowerCase())) throw invalid();
         names.add(shortName.toLowerCase());

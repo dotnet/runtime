@@ -23,7 +23,6 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
         throw new Error(`Mismatched git hashes between loader and runtime. Loader: ${runtimeApi.runtimeBuildInfo.gitHash}, BrowserHost: ${GitHash}`);
     }
     Object.assign(runtimeApi, runtimeApiLocal);
-    runtimeApi.INTERNAL.getLoadedAssemblyBytes = getLoadedAssemblyBytes;
 
     internals[InternalExchangeIndex.BrowserHostExportsTable] = browserHostExportsToTable({
         registerDllBytes,
@@ -32,6 +31,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
         initializeCoreCLR,
         registerPdbBytes,
         instantiateWebcilModule,
+        getLoadedAssemblyBytes,
     });
     _ems_.dotnetUpdateInternals(internals, _ems_.dotnetUpdateInternalsSubscriber);
 
@@ -46,6 +46,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
             map.initializeCoreCLR,
             map.registerPdbBytes,
             map.instantiateWebcilModule,
+            map.getLoadedAssemblyBytes,
         ];
     }
 }

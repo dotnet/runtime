@@ -274,9 +274,10 @@ The host allocates a 16-byte-aligned range for the whole payload, instantiates t
 validates the directory before exposing each image as a separate `(address, size)` assembly view. It
 keeps that memory alive for the lifetime of those views. Composite code remains in a separate
 ReadyToRun module. Bundling is enabled by default for browser composite publishing; set
-`WasmBundleCompositeComponents=false` to emit separate component wrappers instead. Lazy-loaded
-assemblies are excluded from the composite and are compiled separately. Publishing rejects direct
-references from a composite component to a lazy-loaded assembly.
+`WasmBundleCompositeComponents=false` to emit separate component wrappers if the bundle is too
+large for a browser's per-entry HTTP cache limit. Lazy-loaded assemblies are excluded from the
+composite and are compiled separately. Publishing rejects direct references from a composite
+component to a lazy-loaded assembly.
 The CoreCLR browser host exposes `getDotnetRuntime(id).INTERNAL.getLoadedAssemblyBytes(path)` for
 consumers that need the individual image bytes. It returns a copy of the registered assembly or PDB
 view, or `undefined` if the asset has not been loaded; it does not fetch lazy assets.
