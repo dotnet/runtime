@@ -103,8 +103,8 @@ namespace Wasm.Build.Tests
             ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "ZipArchiveInteropTest", extraProperties: "<WasmBuildNative>true</WasmBuildNative>");
             BuildProject(info, config, new BuildOptions(AssertAppBundle: false));
             BuildPaths paths = GetBuildPaths(config, forPublish: false);
-            Assert.DoesNotContain(CallHelpersObject.Read(paths.ObjWasmDir).PInvokeModules.Keys,
-                module => module.Contains("System.Security.Cryptography", StringComparison.Ordinal));
+            Assert.DoesNotContain(CallHelpersObject.Read(paths.ObjWasmDir).Strings,
+                value => value.Contains("System.Security.Cryptography", StringComparison.Ordinal));
             RunResult result = await RunForBuildWithDotnetRun(new BrowserRunOptions(config, TestScenario: "ZipArchiveInteropTest"));
             Assert.Collection(
                 result.TestOutput,

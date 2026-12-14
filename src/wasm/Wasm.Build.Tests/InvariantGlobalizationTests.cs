@@ -50,7 +50,7 @@ namespace Wasm.Build.Tests
 
             string nativeBuildDir = Path.Combine(_projectDir, "obj", config.ToString(), DefaultTargetFramework, "wasm", "for-publish");
             CallHelpersObject callHelpers = CallHelpersObject.Read(nativeBuildDir);
-            Assert.DoesNotContain(callHelpers.PInvokeEntries, entry => entry.EntryPoint.StartsWith("GlobalizationNative_", StringComparison.Ordinal));
+            Assert.DoesNotContain(callHelpers.Strings, value => value.StartsWith("GlobalizationNative_", StringComparison.Ordinal));
             Assert.DoesNotContain(callHelpers.ImportedFunctions, function => function.Name.StartsWith("GlobalizationNative_", StringComparison.Ordinal));
 
             string linkRsp = File.ReadAllText(Path.Combine(nativeBuildDir, "emcc-link.rsp"));
