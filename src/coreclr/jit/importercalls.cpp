@@ -7569,8 +7569,7 @@ GenTree* Compiler::impTransformThis(GenTree*                thisPtr,
             {
                 // The receiver load consumed the address without exposing it to the callee.
                 LclVarDsc* tmp = lvaGetDesc(obj->AsLclVar());
-                if ((tmp->lvPendingLdargaCount != 0) &&
-                    (tmp->lvPendingLdargaCount < LclVarDsc::LdargaCountSaturated))
+                if ((tmp->lvPendingLdargaCount != 0) && (tmp->lvPendingLdargaCount < LclVarDsc::LdargaCountSaturated))
                 {
                     tmp->lvPendingLdargaCount--;
                 }

@@ -708,7 +708,7 @@ public:
 
     // Count inlinee ldarga uses that have not folded into receiver loads.
     // Once saturated, the count stays saturated because the exact number is unknown.
-    unsigned char lvPendingLdargaCount : 2;
+    unsigned char             lvPendingLdargaCount : 2;
     static constexpr unsigned LdargaCountSaturated = 3;
 
     bool IsImplicitByRef()
