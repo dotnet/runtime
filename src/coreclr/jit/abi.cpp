@@ -682,7 +682,7 @@ ABIPassingInformation SwiftABIClassifier::Classify(Compiler*    comp,
                                                    ClassLayout* structLayout,
                                                    WellKnownArg wellKnownParam)
 {
-    if (wellKnownParam == WellKnownArg::RetBuffer)
+    if ((wellKnownParam == WellKnownArg::RetBuffer) || (wellKnownParam == WellKnownArg::SwiftIndirectResult))
     {
         regNumber reg = theFixedRetBuffReg(CorInfoCallConvExtension::Swift);
         return ABIPassingInformation::FromSegmentByValue(comp,

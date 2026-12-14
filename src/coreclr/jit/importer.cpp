@@ -385,23 +385,6 @@ void Compiler::impAppendStmt(Statement* stmt, unsigned chkLevel, bool checkConsu
         {
             dstVarDsc = lvaGetDesc(expr->gtEffectiveVal()->AsLclVarCommon());
         }
-        else if (expr->OperIs(GT_CALL, GT_RET_EXPR)) // The special case of calls with return buffers.
-        {
-            GenTree* call = expr->OperIs(GT_RET_EXPR) ? expr->AsRetExpr()->gtInlineCandidate : expr;
-
-            if (call->TypeIs(TYP_VOID) && call->AsCall()->ShouldHaveRetBufArg())
-            {
-                assert(call->AsCall()->gtArgs.HasRetBuffer());
-                GenTree* retBuf = call->AsCall()->gtArgs.GetRetBufferArg()->GetNode();
-
-                assert(retBuf->TypeIs(TYP_I_IMPL, TYP_BYREF));
-
-                if (retBuf->OperIs(GT_LCL_ADDR))
-                {
-                    dstVarDsc = lvaGetDesc(retBuf->AsLclVarCommon());
-                }
-            }
-        }
 
         // In the case of GT_RET_EXPR any subsequent spills will appear in the wrong place -- after
         // the call. We need to move them to before the call
@@ -786,167 +769,18 @@ GenTree* Compiler::impStoreStruct(GenTree*         store,
         GenTreeCall* srcCall = src->AsCall();
         if (srcCall->ShouldHaveRetBufArg())
         {
-            // Case of call returning a struct via hidden retbuf arg.
-
-            GenTreeFlags indirFlags = GTF_EMPTY;
-            GenTree*     destAddr   = impGetNodeAddr(store, CHECK_SPILL_ALL, GTF_IND_MUST_PRESERVE_FLAGS, &indirFlags);
-
-            // Return buffers cannot have volatile, unaligned, or initclass flags
-            if (((indirFlags & GTF_IND_MUST_PRESERVE_FLAGS) != GTF_EMPTY) || !impIsLegalRetBuf(destAddr, srcCall))
+            if (store->OperIsLocalStore())
             {
-                unsigned tmp =
-                    lvaGrabTemp(false DEBUGARG(printfAlloc("stack copy for value returned via return buffer")));
-                lvaSetStruct(tmp, srcCall->gtRetClsHnd, false);
-
-                GenTree* spilledCall = gtNewStoreLclVarNode(tmp, srcCall);
-                spilledCall          = impStoreStruct(spilledCall, curLevel, pAfterStmt, di, block);
-                store->Data()        = gtNewOperNode(GT_COMMA, store->TypeGet(), spilledCall,
-                                                     gtNewLclvNode(tmp, lvaGetDesc(tmp)->TypeGet()));
-
-                return impStoreStruct(store, curLevel, pAfterStmt, di, block);
+                lvaGetDesc(store->AsLclVarCommon())->lvDefinedByRetBufCall = 1;
             }
-
-            NewCallArg newArg = NewCallArg::Primitive(destAddr).WellKnown(WellKnownArg::RetBuffer);
-
-            if (destAddr->OperIs(GT_LCL_ADDR))
-            {
-                lvaSetVarDoNotEnregister(destAddr->AsLclVarCommon()->GetLclNum()
-                                             DEBUGARG(DoNotEnregisterReason::HiddenBufferStructArg));
-            }
-
-#if !defined(TARGET_ARM)
-            // Unmanaged instance methods on Windows need the retbuf arg after the first (this) parameter
-            if (TargetOS::IsWindows && srcCall->IsUnmanaged())
-            {
-                if (callConvIsInstanceMethodCallConv(srcCall->GetUnmanagedCallConv()))
-                {
-#ifdef TARGET_X86
-                    // The argument list has already been reversed. Insert the
-                    // return buffer as the second-to-last node  so it will be
-                    // pushed on to the stack after the user args but before
-                    // the native this arg as required by the native ABI.
-                    if (srcCall->gtArgs.Args().begin() == srcCall->gtArgs.Args().end())
-                    {
-                        // Empty arg list
-                        srcCall->gtArgs.PushFront(this, newArg);
-                    }
-                    else if (srcCall->GetUnmanagedCallConv() == CorInfoCallConvExtension::Thiscall)
-                    {
-                        // For thiscall, the "this" parameter is not included in the argument list reversal,
-                        // so we need to put the return buffer as the last parameter.
-                        srcCall->gtArgs.PushBack(this, newArg);
-                    }
-                    else if (srcCall->gtArgs.Args().begin()->GetNext() == nullptr)
-                    {
-                        // Only 1 arg, so insert at beginning
-                        srcCall->gtArgs.PushFront(this, newArg);
-                    }
-                    else
-                    {
-                        // Find second last arg
-                        CallArg* secondLastArg = nullptr;
-                        for (CallArg& arg : srcCall->gtArgs.Args())
-                        {
-                            assert(arg.GetNext() != nullptr);
-                            if (arg.GetNext()->GetNext() == nullptr)
-                            {
-                                secondLastArg = &arg;
-                                break;
-                            }
-                        }
-
-                        assert(secondLastArg && "Expected to find second last arg");
-                        srcCall->gtArgs.InsertAfter(this, secondLastArg, newArg);
-                    }
-
-#else
-                    if (srcCall->gtArgs.Args().begin() == srcCall->gtArgs.Args().end())
-                    {
-                        srcCall->gtArgs.PushFront(this, newArg);
-                    }
-                    else
-                    {
-                        srcCall->gtArgs.InsertAfter(this, srcCall->gtArgs.Args().begin().GetArg(), newArg);
-                    }
-#endif
-                }
-                else
-                {
-#ifdef TARGET_X86
-                    // The argument list has already been reversed.
-                    // Insert the return buffer as the last node so it will be pushed on to the stack last
-                    // as required by the native ABI.
-                    srcCall->gtArgs.PushBack(this, newArg);
-#else
-                    // insert the return value buffer into the argument list as first byref parameter
-                    srcCall->gtArgs.PushFront(this, newArg);
-#endif
-                }
-            }
-            else
-#endif // !defined(TARGET_ARM)
-            {
-                // insert the return value buffer into the argument list as first byref parameter after 'this'
-                srcCall->gtArgs.InsertAfterThisOrFirst(this, newArg);
-            }
-
-            // now returns void, not a struct
-            src->gtType = TYP_VOID;
-
-            // return the morphed call node
-            return src;
         }
-
 #ifdef UNIX_AMD64_ABI
-        if (store->OperIs(GT_STORE_LCL_VAR))
+        else if (store->OperIs(GT_STORE_LCL_VAR))
         {
             // TODO-Cleanup: delete this quirk.
             lvaGetDesc(store->AsLclVar())->lvIsMultiRegRet = true;
         }
 #endif // UNIX_AMD64_ABI
-    }
-    else if (src->OperIs(GT_RET_EXPR))
-    {
-        assert(src->AsRetExpr()->gtInlineCandidate->OperIs(GT_CALL));
-        GenTreeCall* call = src->AsRetExpr()->gtInlineCandidate;
-
-        if (call->ShouldHaveRetBufArg())
-        {
-            // insert the return value buffer into the argument list as first byref parameter after 'this'
-            GenTreeFlags indirFlags = GTF_EMPTY;
-            GenTree*     destAddr   = impGetNodeAddr(store, CHECK_SPILL_ALL, GTF_IND_MUST_PRESERVE_FLAGS, &indirFlags);
-
-            // Return buffers cannot have volatile, unaligned, or initclass flags
-            if (((indirFlags & GTF_IND_MUST_PRESERVE_FLAGS) != GTF_EMPTY) || !impIsLegalRetBuf(destAddr, call))
-            {
-                unsigned tmp =
-                    lvaGrabTemp(false DEBUGARG(printfAlloc("stack copy for value returned via return buffer")));
-                lvaSetStruct(tmp, call->gtRetClsHnd, false);
-                destAddr = gtNewLclVarAddrNode(tmp, TYP_I_IMPL);
-
-                // Insert address of temp into existing call
-                NewCallArg retBufArg = NewCallArg::Primitive(destAddr).WellKnown(WellKnownArg::RetBuffer);
-                call->gtArgs.InsertAfterThisOrFirst(this, retBufArg);
-
-                // Now the store needs to copy from the new temp instead.
-                call->gtType      = TYP_VOID;
-                src->gtType       = TYP_VOID;
-                var_types tmpType = lvaGetDesc(tmp)->TypeGet();
-                store->Data()     = gtNewOperNode(GT_COMMA, tmpType, src, gtNewLclvNode(tmp, tmpType));
-                return impStoreStruct(store, CHECK_SPILL_ALL, pAfterStmt, di, block);
-            }
-
-            call->gtArgs.InsertAfterThisOrFirst(this,
-                                                NewCallArg::Primitive(destAddr).WellKnown(WellKnownArg::RetBuffer));
-
-            // now returns void, not a struct
-            src->gtType  = TYP_VOID;
-            call->gtType = TYP_VOID;
-
-            // We already have appended the write to 'dest' GT_CALL's args
-            // So now we just return an empty node (pruning the GT_RET_EXPR)
-            return src;
-        }
     }
     else if (src->OperIs(GT_COMMA))
     {
@@ -1010,46 +844,6 @@ GenTree* Compiler::impStoreStruct(GenTree*         store,
     }
 
     return store;
-}
-
-//------------------------------------------------------------------------
-// impIsLegalRetbuf:
-//   Check if a return buffer is of a legal shape.
-//
-// Arguments:
-//   retBuf - The return buffer
-//   call   - The call that is passed the return buffer
-//
-// Return Value:
-//   True if it is legal according to ABI and IR invariants.
-//
-// Notes:
-//   ABI requires all return buffers to point to stack. Also, we have an IR
-//   invariant for async calls that return buffers must be the address of a
-//   local.
-//
-bool Compiler::impIsLegalRetBuf(GenTree* retBuf, GenTreeCall* call)
-{
-    if (call->IsAsync())
-    {
-        // Async calls require LCL_ADDR shape for the retbuf to know where to
-        // save the value on resumption.
-        if (!retBuf->OperIs(GT_LCL_ADDR))
-        {
-            return false;
-        }
-
-        // LCL_ADDR on an implicit byref will turn into LCL_VAR in morph.
-        if (lvaIsImplicitByRefLocal(retBuf->AsLclVarCommon()->GetLclNum()))
-        {
-            return false;
-        }
-
-        return true;
-    }
-
-    // The ABI requires the retbuffer to point to stack.
-    return !fgAddrCouldBeHeap(retBuf) || eeIsByRefLike(call->gtRetClsHnd);
 }
 
 //------------------------------------------------------------------------
@@ -3657,12 +3451,6 @@ void Compiler::impImportAndPushBox(CORINFO_RESOLVED_TOKEN* pResolvedToken)
         // the opcode stack becomes empty
         impBoxTempInUse = true;
 
-        // Remember the current last statement in case we need to move
-        // a range of statements to ensure the box temp is initialized
-        // before it's used.
-        //
-        Statement* const cursor = impLastStmt;
-
         const bool useParent = false;
         op1                  = gtNewAllocObjNode(pResolvedToken, info.compMethodHnd, useParent);
         if (op1 == nullptr)
@@ -3685,18 +3473,8 @@ void Compiler::impImportAndPushBox(CORINFO_RESOLVED_TOKEN* pResolvedToken)
         GenTree*   allocBoxStore = gtNewTempStore(impBoxTemp, op1);
         Statement* allocBoxStmt  = impAppendTree(allocBoxStore, CHECK_SPILL_NONE, impCurStmtDI);
 
-        // If the exprToBox is a call that returns its value via a ret buf arg,
-        // move the store statement(s) before the call (which must be a top level tree).
-        //
-        // We do this because impStoreStructPtr (invoked below) will
-        // back-substitute into a call when it sees a GT_RET_EXPR and the call
-        // has a hidden buffer pointer, So we need to reorder things to avoid
-        // creating out-of-sequence IR.
-        //
         if (varTypeIsStruct(exprToBox) && exprToBox->OperIs(GT_RET_EXPR))
         {
-            GenTreeCall* const call = exprToBox->AsRetExpr()->gtInlineCandidate->AsCall();
-
             // If the call was flagged for possible enumerator cloning, flag the allocation as well.
             //
             if (compIsForInlining() && hasImpEnumeratorGdvLocalMap())
@@ -3710,62 +3488,6 @@ void Compiler::impImportAndPushBox(CORINFO_RESOLVED_TOKEN* pResolvedToken)
                     map->Remove(call);
                     map->Set(op1, enumeratorLcl);
                 }
-            }
-
-            if (call->ShouldHaveRetBufArg())
-            {
-                JITDUMP("Must insert newobj stmts for box before call [%06u]\n", dspTreeID(call));
-
-                // Walk back through the statements in this block, looking for the one
-                // that has this call as the root node.
-                //
-                // Because gtNewTempStore (above) may have added statements that
-                // feed into the actual store we need to move this set of added
-                // statements as a group.
-                //
-                // Note boxed allocations are side-effect free (no com or finalizer) so
-                // our only worries here are (correctness) not overlapping the box temp
-                // lifetime and (perf) stretching the temp lifetime across the inlinee
-                // body.
-                //
-                // Since this is an inline candidate, we must be optimizing, and so we have
-                // a unique box temp per call. So no worries about overlap.
-                //
-                assert(!opts.OptimizationDisabled());
-
-                // Lifetime stretching could addressed with some extra cleverness--sinking
-                // the allocation back down to just before the copy, once we figure out
-                // where the copy is. We defer for now.
-                //
-                Statement* insertBeforeStmt = cursor;
-                noway_assert(insertBeforeStmt != nullptr);
-
-                while (true)
-                {
-                    if (insertBeforeStmt->GetRootNode() == call)
-                    {
-                        break;
-                    }
-
-                    // If we've searched all the statements in the block and failed to
-                    // find the call, then something's wrong.
-                    //
-                    noway_assert(insertBeforeStmt != impStmtList);
-
-                    insertBeforeStmt = insertBeforeStmt->GetPrevStmt();
-                }
-
-                // Found the call. Move the statements comprising the store.
-                //
-                JITDUMP("Moving " FMT_STMT "..." FMT_STMT " before " FMT_STMT "\n", cursor->GetNextStmt()->GetID(),
-                        allocBoxStmt->GetID(), insertBeforeStmt->GetID());
-                assert(allocBoxStmt == impLastStmt);
-                do
-                {
-                    Statement* movingStmt = impExtractLastStmt();
-                    impInsertStmtBefore(movingStmt, insertBeforeStmt);
-                    insertBeforeStmt = movingStmt;
-                } while (impLastStmt != cursor);
             }
         }
 
@@ -11968,8 +11690,6 @@ bool Compiler::impReturnInstruction(int prefixFlags, OPCODE& opcode)
                 // compRetNativeType is TYP_STRUCT.
                 // This implies that struct return via RetBuf arg or multi-reg struct return.
 
-                GenTreeCall* iciCall = impInlineInfo->iciCall->AsCall();
-
                 // Assign the inlinee return into a spill temp.
                 if (fgNeedReturnSpillTemp())
                 {
@@ -11978,45 +11698,17 @@ bool Compiler::impReturnInstruction(int prefixFlags, OPCODE& opcode)
                     assert(info.compRetNativeType != TYP_VOID);
 
                     impStoreToTemp(lvaInlineeReturnSpillTemp, op2, CHECK_SPILL_ALL);
-                }
 
-                if (compMethodReturnsMultiRegRetType())
-                {
-                    assert(!iciCall->ShouldHaveRetBufArg());
-
-                    if (fgNeedReturnSpillTemp())
+                    if (inlRetExpr->gtSubstExpr == nullptr)
                     {
-                        if (inlRetExpr->gtSubstExpr == nullptr)
-                        {
-                            // The inlinee compiler has figured out the type of the temp already. Use it here.
-                            inlRetExpr->gtSubstExpr =
-                                gtNewLclvNode(lvaInlineeReturnSpillTemp, lvaTable[lvaInlineeReturnSpillTemp].lvType);
-                        }
-                    }
-                    else
-                    {
-                        inlRetExpr->gtSubstExpr = op2;
+                        // The inlinee compiler has figured out the type of the temp already. Use it here.
+                        inlRetExpr->gtSubstExpr =
+                            gtNewLclvNode(lvaInlineeReturnSpillTemp, lvaTable[lvaInlineeReturnSpillTemp].lvType);
                     }
                 }
-                else // The struct was to be returned via a return buffer.
+                else
                 {
-                    assert(iciCall->gtArgs.HasRetBuffer());
-                    GenTree* dest = gtCloneExpr(iciCall->gtArgs.GetRetBufferArg()->GetEarlyNode());
-
-                    if (fgNeedReturnSpillTemp())
-                    {
-                        // If this is the first return we have seen set the retExpr.
-                        if (inlRetExpr->gtSubstExpr == nullptr)
-                        {
-                            inlRetExpr->gtSubstExpr =
-                                impStoreStructPtr(dest, gtNewLclvNode(lvaInlineeReturnSpillTemp, info.compRetType),
-                                                  CHECK_SPILL_ALL);
-                        }
-                    }
-                    else
-                    {
-                        inlRetExpr->gtSubstExpr = impStoreStructPtr(dest, op2, CHECK_SPILL_ALL);
-                    }
+                    inlRetExpr->gtSubstExpr = op2;
                 }
             }
 

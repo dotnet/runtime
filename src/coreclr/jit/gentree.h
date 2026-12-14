@@ -4378,7 +4378,6 @@ enum GenTreeCallFlags : unsigned int
     GTF_CALL_M_EMPTY                   = 0,
 
     GTF_CALL_M_RETBUFFARG              = 0x00000001, // the ABI dictates that this call needs a ret buffer
-    GTF_CALL_M_RETBUFFARG_LCLOPT       = 0x00000002, // Does this call have a local ret buffer that we are optimizing?
     GTF_CALL_M_DELEGATE_INV            = 0x00000004, // call to Delegate.Invoke
     GTF_CALL_M_NOGCCHECK               = 0x00000008, // not a call for computing full interruptability and therefore no GC check is required.
     GTF_CALL_M_SPECIAL_INTRINSIC       = 0x00000010, // function that could be optimized as an intrinsic
@@ -4940,6 +4939,10 @@ class CallArgs
 {
     CallArg* m_head;
     CallArg* m_lateHead;
+    // ABI location reserved for the return buffer argument added during lowering.
+    // Storage is reused across classifications; contents are valid only when
+    // m_abiInformationDetermined is true.
+    ABIPassingSegment* m_retBufAbiSegment;
 
     unsigned m_argsStackSize;
     bool     m_hasThisPointer           : 1;
@@ -4958,6 +4961,7 @@ class CallArgs
     void AddedWellKnownArg(WellKnownArg arg);
     void RemovedWellKnownArg(WellKnownArg arg);
     bool GetCustomRegister(Compiler* comp, CorInfoCallConvExtension cc, WellKnownArg arg, regNumber* reg);
+    void ClassifyArgs(Compiler* comp, GenTreeCall* call, bool updateFlags);
     void SortArgs(Compiler* comp, GenTreeCall* call, CallArg** sortedArgs);
 
 public:
@@ -4988,6 +4992,9 @@ public:
     CallArg* InsertAfterUnchecked(Compiler* comp, CallArg* after, const NewCallArg& arg);
     CallArg* InsertInstParam(Compiler* comp, GenTree* node);
     CallArg* InsertAfterThisOrFirst(Compiler* comp, const NewCallArg& arg);
+    CallArg* FindRetBufferInsertAfter(GenTreeCall* call);
+    CallArg* InsertRetBufferArg(Compiler* comp, GenTreeCall* call, const NewCallArg& arg);
+    void     ClearThisPointer();
     void     PushLateBack(CallArg* arg);
     void     Remove(CallArg* arg);
     void     RemoveUnsafe(CallArg* arg);
@@ -5019,6 +5026,24 @@ public:
     // clang-format off
     bool HasThisPointer() const { return m_hasThisPointer; }
     bool HasRetBuffer() const { return m_hasRetBuffer; }
+    //------------------------------------------------------------------------
+    // GetRetBufferABIInfo: Get the ABI information reserved for the return buffer.
+    //
+    // Parameters:
+    //   comp - The compiler.
+    //
+    // Returns:
+    //   The return buffer ABI information, or empty information if the ABI is not determined
+    //   or no return buffer was classified.
+    //
+    ABIPassingInformation GetRetBufferABIInfo(Compiler* comp) const
+    {
+        if (!m_abiInformationDetermined || (m_retBufAbiSegment == nullptr))
+        {
+            return ABIPassingInformation();
+        }
+        return ABIPassingInformation::FromSegmentByValue(comp, *m_retBufAbiSegment);
+    }
     bool IsVarArgs() const { return m_isVarArgs; }
     void SetIsVarArgs() { m_isVarArgs = true; }
     void ClearIsVarArgs() { m_isVarArgs = false; }
@@ -5455,9 +5480,8 @@ struct GenTreeCall final : public GenTree
     bool HasNonStandardAddedArgs(Compiler* compiler) const;
     int  GetNonStandardAddedArgCount(Compiler* compiler) const;
 
-    // Returns true if the ABI dictates that this call should get a ret buf
-    // arg. This may be out of sync with gtArgs.HasRetBuffer during import
-    // until we actually create the ret buffer.
+    // Returns true if the ABI requires a return buffer argument.
+    // gtArgs.HasRetBuffer() remains false until the argument is added during lowering.
     bool ShouldHaveRetBufArg() const
     {
         return (gtCallMoreFlags & GTF_CALL_M_RETBUFFARG) != 0;
@@ -5716,11 +5740,6 @@ struct GenTreeCall final : public GenTree
     bool IsExpandedEarly() const
     {
         return (gtCallMoreFlags & GTF_CALL_M_EXPANDED_EARLY) != 0;
-    }
-
-    bool IsOptimizingRetBufAsLocal() const
-    {
-        return (gtCallMoreFlags & GTF_CALL_M_RETBUFFARG_LCLOPT) != 0;
     }
 
     template <typename TVisitor>

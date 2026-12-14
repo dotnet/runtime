@@ -1235,6 +1235,7 @@ bool CallArg::IsUserArg() const
 CallArgs::CallArgs()
     : m_head(nullptr)
     , m_lateHead(nullptr)
+    , m_retBufAbiSegment(nullptr)
     , m_argsStackSize(0)
     , m_hasThisPointer(false)
     , m_hasRetBuffer(false)
@@ -1626,6 +1627,11 @@ bool CallArgs::GetCustomRegister(Compiler* comp, CorInfoCallConvExtension cc, We
             assert(cc == CorInfoCallConvExtension::Swift);
             *reg = REG_SWIFT_SELF;
             return true;
+
+        case WellKnownArg::SwiftIndirectResult:
+            assert(cc == CorInfoCallConvExtension::Swift);
+            *reg = theFixedRetBuffReg(cc);
+            return true;
 #endif // SWIFT_SUPPORT
 #endif // HAS_FIXED_REGISTER_SET
 
@@ -1817,6 +1823,149 @@ CallArg* CallArgs::InsertAfterThisOrFirst(Compiler* comp, const NewCallArg& arg)
     else
     {
         return PushFront(comp, arg);
+    }
+}
+
+//---------------------------------------------------------------
+// FindRetBufferInsertAfter: Find the argument after which the return buffer belongs.
+//
+// Parameters:
+//   call - The call to which these arguments belong.
+//
+// Returns:
+//   The preceding argument, or nullptr if the return buffer belongs at the front.
+//
+// Remarks:
+//   ABI classification and argument insertion must agree on this position.
+//
+CallArg* CallArgs::FindRetBufferInsertAfter(GenTreeCall* call)
+{
+#if !defined(TARGET_ARM)
+    if (TargetOS::IsWindows && call->IsUnmanaged())
+    {
+        if (callConvIsInstanceMethodCallConv(call->GetUnmanagedCallConv()))
+        {
+#ifdef TARGET_X86
+            // Native stack arguments are in push order. For thiscall, 'this'
+            // is kept at the front rather than reversed with the stack arguments.
+            if (Args().begin() == Args().end())
+            {
+                return nullptr;
+            }
+
+            if (call->GetUnmanagedCallConv() == CorInfoCallConvExtension::Thiscall)
+            {
+                CallArg* lastArg = nullptr;
+                for (CallArg& arg : Args())
+                {
+                    lastArg = &arg;
+                }
+                return lastArg;
+            }
+
+            if (Args().begin()->GetNext() == nullptr)
+            {
+                return nullptr;
+            }
+
+            // The stack-passed native 'this' must be pushed after the return buffer.
+            CallArg* secondLastArg = nullptr;
+            for (CallArg& arg : Args())
+            {
+                assert(arg.GetNext() != nullptr);
+                if (arg.GetNext()->GetNext() == nullptr)
+                {
+                    secondLastArg = &arg;
+                    break;
+                }
+            }
+
+            assert(secondLastArg != nullptr);
+            return secondLastArg;
+#else
+            if (Args().begin() == Args().end())
+            {
+                return nullptr;
+            }
+
+            return Args().begin().GetArg();
+#endif
+        }
+        else
+        {
+#ifdef TARGET_X86
+            // The return buffer is the first native parameter, so it is pushed last.
+            CallArg* lastArg = nullptr;
+            for (CallArg& arg : Args())
+            {
+                lastArg = &arg;
+            }
+            return lastArg;
+#else
+            return nullptr;
+#endif
+        }
+    }
+#endif // !defined(TARGET_ARM)
+
+    CallArg* thisArg = GetThisArg();
+    if (thisArg != nullptr)
+    {
+        return thisArg;
+    }
+
+#if defined(TARGET_WASMARCH)
+    // Keep the shadow stack pointer ahead of the return buffer.
+    CallArg* wasmSpArg = FindWellKnownArg(WellKnownArg::WasmShadowStackPointer);
+    if (wasmSpArg != nullptr)
+    {
+        return wasmSpArg;
+    }
+#endif // defined(TARGET_WASMARCH)
+
+    return nullptr;
+}
+
+//---------------------------------------------------------------
+// InsertRetBufferArg: Insert a return buffer argument in calling convention order.
+//
+// Parameters:
+//   comp - The compiler.
+//   call - The call to which these arguments belong.
+//   arg  - The builder for the return buffer argument.
+//
+// Returns:
+//   The created representative for the argument.
+//
+CallArg* CallArgs::InsertRetBufferArg(Compiler* comp, GenTreeCall* call, const NewCallArg& arg)
+{
+    assert(arg.WellKnownArg == WellKnownArg::RetBuffer);
+    CallArg* insertAfter = FindRetBufferInsertAfter(call);
+    if (insertAfter != nullptr)
+    {
+        return InsertAfterUnchecked(comp, insertAfter, arg);
+    }
+
+    CallArg* newArg = new (comp, CMK_CallArgs) CallArg(arg);
+    newArg->SetNext(m_head);
+    m_head = newArg;
+    AddedWellKnownArg(arg.WellKnownArg);
+    return newArg;
+}
+
+//---------------------------------------------------------------
+// ClearThisPointer: Treat 'this', if present, as an ordinary argument.
+//
+// Remarks:
+//   Keeps the argument and its ABI information intact when converting to a helper call.
+//
+void CallArgs::ClearThisPointer()
+{
+    CallArg* thisArg = GetThisArg();
+    if (thisArg != nullptr)
+    {
+        thisArg->m_wellKnownArg = WellKnownArg::None;
+        RemovedWellKnownArg(WellKnownArg::ThisPointer);
     }
 }
 
@@ -8731,8 +8880,7 @@ bool GenTree::OperRequiresAsgFlag() const
             return true;
 
         case GT_CALL:
-            return AsCall()->IsOptimizingRetBufAsLocal() ||
-                   (AsCall()->IsAsync() && AsCall()->GetAsyncInfo().DefinesResumedIndicator);
+            return AsCall()->IsAsync() && AsCall()->GetAsyncInfo().DefinesResumedIndicator;
 
 #ifdef FEATURE_HW_INTRINSICS
         case GT_HWINTRINSIC:
@@ -11942,6 +12090,9 @@ void CallArgs::InternalCopyFrom(Compiler* comp, CallArgs* other, CopyNodeFunc co
 {
     assert((m_head == nullptr) && (m_lateHead == nullptr));
 
+    m_retBufAbiSegment         = other->m_retBufAbiSegment != nullptr ? new (comp, CMK_ABI)
+                                                                    ABIPassingSegment(*other->m_retBufAbiSegment)
+                                                                      : nullptr;
     m_argsStackSize            = other->m_argsStackSize;
     m_hasThisPointer           = other->m_hasThisPointer;
     m_hasRetBuffer             = other->m_hasRetBuffer;
@@ -22294,47 +22445,6 @@ bool Compiler::gtIsSpanLength(GenTree* tree)
     }
 
     return false;
-}
-
-//------------------------------------------------------------------------
-// gtCallGetDefinedRetBufLclAddr:
-//   Get the tree corresponding to the address of the retbuf that this call defines.
-//
-// Parameters:
-//   call - The call node
-//
-// Returns:
-//   A tree representing the address of a local.
-//
-GenTreeLclVarCommon* Compiler::gtCallGetDefinedRetBufLclAddr(GenTreeCall* call)
-{
-    if (!call->IsOptimizingRetBufAsLocal())
-    {
-        return nullptr;
-    }
-
-    CallArg* retBufArg = call->gtArgs.GetRetBufferArg();
-    assert(retBufArg != nullptr);
-
-    GenTree* node = retBufArg->GetNode();
-    switch (node->OperGet())
-    {
-        // Get the value from putarg wrapper nodes
-        case GT_PUTARG_REG:
-        case GT_PUTARG_STK:
-            node = node->AsOp()->gtGetOp1();
-            break;
-
-        default:
-            break;
-    }
-
-    // This may be called very late to check validity of LIR.
-    node = node->gtSkipReloadOrCopy();
-
-    assert(node->OperIs(GT_LCL_ADDR) && lvaGetDesc(node->AsLclVarCommon())->IsDefinedViaAddress());
-
-    return node->AsLclVarCommon();
 }
 
 //------------------------------------------------------------------------

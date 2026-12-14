@@ -962,7 +962,7 @@ void Compiler::lvaClassifyParameterABI(Classifier& classifier)
         }
         else if (i == lvaSwiftIndirectResultArg)
         {
-            wellKnownArg = WellKnownArg::RetBuffer;
+            wellKnownArg = WellKnownArg::SwiftIndirectResult;
         }
         else if (i == lvaSwiftErrorArg)
         {
@@ -1820,6 +1820,12 @@ bool Compiler::StructPromotionHelper::CanPromoteStructVar(unsigned lclNum)
         return false;
     }
 
+    if (varDsc->lvDefinedByRetBufCall)
+    {
+        JITDUMP("  struct promotion of V%02u is disabled because it is defined by a retbuf call\n", lclNum);
+        return false;
+    }
+
     if (varDsc->GetLayout()->IsCustomLayout())
     {
         JITDUMP("  struct promotion of V%02u is disabled because it has custom layout\n", lclNum);
@@ -2288,45 +2294,6 @@ void Compiler::lvaSetVarAddrExposed(unsigned varNum DEBUGARG(AddressExposedReaso
     lvaSetVarDoNotEnregister(varNum DEBUGARG(DoNotEnregisterReason::AddrExposed));
 }
 
-//------------------------------------------------------------------------
-// lvaSetHiddenBufferStructArg: Set the local var "varNum" as hidden buffer struct arg.
-//
-// Arguments:
-//    varNum - the varNum of the local
-//
-// Notes:
-//    Most ABIs "return" large structures via return buffers, where the callee takes an address as the
-//    argument, and writes the result to it. This presents a problem: ordinarily, addresses of locals
-//    that escape to calls leave the local in question address-exposed. For this very special case of
-//    a return buffer, however, it is known that the callee will not do anything with it except write
-//    to it, once. As such, we handle addresses of locals that represent return buffers specially: we
-//    *do not* mark the local address-exposed and treat the call much like a local store node throughout
-//    the compilation.
-//
-void Compiler::lvaSetHiddenBufferStructArg(unsigned varNum)
-{
-    LclVarDsc* varDsc = lvaGetDesc(varNum);
-
-    INDEBUG(varDsc->SetDefinedViaAddress(true));
-
-    if (varDsc->lvPromoted)
-    {
-        noway_assert(varTypeIsStruct(varDsc));
-
-        for (unsigned i = varDsc->lvFieldLclStart; i < varDsc->lvFieldLclStart + varDsc->lvFieldCnt; ++i)
-        {
-            noway_assert(lvaTable[i].lvIsStructField);
-#ifdef DEBUG
-            lvaTable[i].SetDefinedViaAddress(true);
-#endif
-
-            lvaSetVarDoNotEnregister(i DEBUGARG(DoNotEnregisterReason::HiddenBufferStructArg));
-        }
-    }
-
-    lvaSetVarDoNotEnregister(varNum DEBUGARG(DoNotEnregisterReason::HiddenBufferStructArg));
-}
-
 /*****************************************************************************
  *
  *  Record that the local var "varNum" should not be enregistered (for one of several reasons.)
@@ -2355,9 +2322,6 @@ void Compiler::lvaSetVarDoNotEnregister(unsigned varNum DEBUGARG(DoNotEnregister
         case DoNotEnregisterReason::AddrExposed:
             JITDUMP("it is address exposed\n");
             assert(varDsc->IsAddressExposed());
-            break;
-        case DoNotEnregisterReason::HiddenBufferStructArg:
-            JITDUMP("it is hidden buffer struct arg\n");
             break;
         case DoNotEnregisterReason::DontEnregStructs:
             JITDUMP("struct enregistration is disabled\n");

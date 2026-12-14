@@ -482,13 +482,12 @@ enum class DoNotEnregisterReason
     PinningRef,
     LclAddrNode, // the local is accessed with LCL_ADDR_VAR/FLD.
     CastTakesAddr,
-    StoreBlkSrc,           // the local is used as STORE_BLK source.
-    SwizzleArg,            // the local is passed using LCL_FLD as another type.
-    BlockOpRet,            // the struct is returned and it promoted or there is a cast.
-    ReturnSpCheck,         // the local is used to do SP check on return from function
-    CallSpCheck,           // the local is used to do SP check on every call
-    SimdUserForcesDep,     // a promoted struct was used by a SIMD/HWI node; it must be dependently promoted
-    HiddenBufferStructArg, // the argument is a hidden return buffer passed to a method.
+    StoreBlkSrc,       // the local is used as STORE_BLK source.
+    SwizzleArg,        // the local is passed using LCL_FLD as another type.
+    BlockOpRet,        // the struct is returned and it promoted or there is a cast.
+    ReturnSpCheck,     // the local is used to do SP check on return from function
+    CallSpCheck,       // the local is used to do SP check on every call
+    SimdUserForcesDep, // a promoted struct was used by a SIMD/HWI node; it must be dependently promoted
     WasmGCVisibility,
 };
 
@@ -614,6 +613,7 @@ public:
     unsigned char lvIsMultiRegArg  : 1; // true if this is a multireg LclVar struct used in an argument context
     unsigned char lvIsMultiRegRet  : 1; // true if this is a multireg LclVar struct assigned from a multireg call
     unsigned char lvIsMultiRegDest : 1; // true if this is a multireg LclVar struct that is stored from a multireg node
+    unsigned char lvDefinedByRetBufCall : 1; // Defined by a retbuf call; inhibit logical struct promotion.
 
 #ifdef DEBUG
     unsigned char lvDefinedViaAddress : 1; // True when this local may have LCL_ADDRs representing definitions
@@ -4252,7 +4252,6 @@ public:
     // Check if this tree loads the length field of a Span<T>
     bool gtIsSpanLength(GenTree* tree);
 
-    GenTreeLclVarCommon* gtCallGetDefinedRetBufLclAddr(GenTreeCall* call);
     GenTreeLclVarCommon* gtCallGetDefinedAsyncResumedLclAddr(GenTreeCall* call);
 
 //-------------------------------------------------------------------------
@@ -4442,7 +4441,6 @@ public:
     // Getters and setters for address-exposed and do-not-enregister local var properties.
     bool lvaVarAddrExposed(unsigned varNum) const;
     void lvaSetVarAddrExposed(unsigned varNum DEBUGARG(AddressExposedReason reason));
-    void lvaSetHiddenBufferStructArg(unsigned varNum);
     bool lvaVarDoNotEnregister(unsigned varNum);
 
     void lvSetMinOptsDoNotEnreg();
@@ -5692,7 +5690,6 @@ public:
                              Statement**      pAfterStmt = nullptr,
                              const DebugInfo& di         = DebugInfo(),
                              BasicBlock*      block      = nullptr);
-    bool impIsLegalRetBuf(GenTree* retBuf, GenTreeCall* call);
     GenTree* impStoreStructPtr(GenTree* destAddr, GenTree* value, unsigned curLevel, GenTreeFlags indirFlags = GTF_EMPTY);
 
     GenTree* impGetNodeAddr(GenTree* val, unsigned curLevel, GenTreeFlags allowedMustPreserveIndirFlags, GenTreeFlags* pIndirFlags);
@@ -11762,9 +11759,6 @@ public:
         // If set, tries to hide alignment instructions behind unconditional jumps.
         bool compJitHideAlignBehindJmp;
 
-        // If set, tracks the hidden return buffer for struct arg.
-        bool compJitOptimizeStructHiddenBuffer;
-
         // Iteration limit to unroll a loop.
         unsigned short compJitUnrollLoopMaxIterationCount;
 
@@ -12487,7 +12481,6 @@ public:
         unsigned m_totalNumberOfStructEnregVars;
 
         unsigned m_addrExposed;
-        unsigned m_hiddenStructArg;
         unsigned m_VMNeedsStackAddr;
         unsigned m_localField;
         unsigned m_blockOp;

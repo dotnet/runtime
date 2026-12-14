@@ -82,9 +82,8 @@ struct Access
 
     // Number of times we saw the access.
     unsigned Count = 0;
-    // Number of times this is stored from the result of a call. This includes
-    // being passed as the retbuf. These stores cannot be decomposed and are
-    // handled via readback.
+    // Number of times this is stored from the result of a call. These stores
+    // cannot be decomposed and are handled via readback.
     unsigned CountStoredFromCall = 0;
     // Number of times this is passed as a call arg. We insert writebacks
     // before these.
@@ -104,14 +103,10 @@ struct Access
     // Number of times this access is the destination of a store.
     unsigned CountStoreDestination = 0;
     unsigned CountReturns          = 0;
-    // Number of times this is stored by being passed as the retbuf.
-    // These stores need a readback
-    unsigned CountPassedAsRetbuf = 0;
 
     weight_t CountStoreSourceWtd      = 0;
     weight_t CountStoreDestinationWtd = 0;
     weight_t CountReturnsWtd          = 0;
-    weight_t CountPassedAsRetbufWtd   = 0;
 #endif
 
     Access(unsigned offset, var_types accessType, ClassLayout* layout)
@@ -150,11 +145,10 @@ enum class AccessKindFlags : uint32_t
     IsCallArg        = 1,
     IsRegCallArg     = 2,
     IsStoredFromCall = 4,
-    IsCallRetBuf     = 8,
 #ifdef DEBUG
-    IsStoreSource      = 16,
-    IsStoreDestination = 32,
-    IsReturned         = 64,
+    IsStoreSource      = 8,
+    IsStoreDestination = 16,
+    IsReturned         = 32,
 #endif
 };
 
@@ -396,19 +390,13 @@ public:
             }
         }
 
-        if ((flags & (AccessKindFlags::IsStoredFromCall | AccessKindFlags::IsCallRetBuf)) != AccessKindFlags::None)
+        if ((flags & AccessKindFlags::IsStoredFromCall) != AccessKindFlags::None)
         {
             access->CountStoredFromCall++;
             access->CountStoredFromCallWtd += weight;
         }
 
 #ifdef DEBUG
-        if ((flags & AccessKindFlags::IsCallRetBuf) != AccessKindFlags::None)
-        {
-            access->CountPassedAsRetbuf++;
-            access->CountPassedAsRetbufWtd += weight;
-        }
-
         if ((flags & AccessKindFlags::IsStoreSource) != AccessKindFlags::None)
         {
             access->CountStoreSource++;
@@ -797,9 +785,8 @@ public:
             }
         }
 
-        // If the struct is stored from a call (either due to a multireg
-        // return or by being passed as the retbuffer) then we need a readback
-        // after.
+        // Stores of call results cannot be decomposed here, so overlapping
+        // replacements need a readback.
         //
         // In the future we could allow multireg returns without a readback by
         // a sort of forward substitution optimization in the backend.
@@ -941,8 +928,6 @@ public:
                    access.CountCallArgsWtd);
             printf("    # as reg call arg:             (%u, " FMT_WT ")\n", access.CountRegCallArgs,
                    access.CountRegCallArgsWtd);
-            printf("    # as retbuf:                   (%u, " FMT_WT ")\n", access.CountPassedAsRetbuf,
-                   access.CountPassedAsRetbufWtd);
             printf("    # as returned value:           (%u, " FMT_WT ")\n\n", access.CountReturns,
                    access.CountReturnsWtd);
         }
@@ -1076,35 +1061,20 @@ public:
             bool                 isCandidate = Promotion::IsCandidateForPhysicalPromotion(dsc);
             if (isCandidate)
             {
-                var_types       accessType;
-                ClassLayout*    accessLayout;
-                AccessKindFlags accessFlags;
+                assert(!lcl->OperIs(GT_LCL_ADDR));
 
-                if (lcl->OperIs(GT_LCL_ADDR))
+                GenTree* effectiveUser = user;
+                if ((user != nullptr) && user->OperIs(GT_COMMA))
                 {
-                    assert(user->OperIs(GT_CALL) && dsc->IsDefinedViaAddress() &&
-                           (user->AsCall()->gtArgs.GetRetBufferArg()->GetNode() == lcl));
-
-                    accessType   = TYP_STRUCT;
-                    accessLayout = m_compiler->typGetObjLayout(user->AsCall()->gtRetClsHnd);
-                    accessFlags  = AccessKindFlags::IsCallRetBuf;
+                    effectiveUser = Promotion::EffectiveUser(m_ancestors);
                 }
-                else
-                {
-                    GenTree* effectiveUser = user;
-                    if ((user != nullptr) && user->OperIs(GT_COMMA))
-                    {
-                        effectiveUser = Promotion::EffectiveUser(m_ancestors);
-                    }
 
-                    accessType   = lcl->TypeGet();
-                    accessLayout = accessType == TYP_STRUCT ? lcl->GetLayout(m_compiler) : nullptr;
-                    accessFlags  = ClassifyLocalAccess(lcl, effectiveUser);
-                }
+                var_types       accessType   = lcl->TypeGet();
+                ClassLayout*    accessLayout = accessType == TYP_STRUCT ? lcl->GetLayout(m_compiler) : nullptr;
+                AccessKindFlags accessFlags  = ClassifyLocalAccess(lcl, effectiveUser);
 
 #ifdef DEBUG
-                if ((accessFlags & (AccessKindFlags::IsCallRetBuf | AccessKindFlags::IsStoreDestination)) !=
-                    AccessKindFlags::None)
+                if ((accessFlags & AccessKindFlags::IsStoreDestination) != AccessKindFlags::None)
                 {
                     assert(!IsInsideQmarkArm() &&
                            "Stores to physical promotion candidates in QMARK arms must be expanded early");
@@ -2155,12 +2125,6 @@ Compiler::fgWalkResult ReplaceVisitor::PostOrderVisit(GenTree** use, GenTree* us
         return fgWalkResult::WALK_CONTINUE;
     }
 
-    if (tree->OperIs(GT_CALL))
-    {
-        ReadBackAfterCall((*use)->AsCall(), user);
-        return fgWalkResult::WALK_CONTINUE;
-    }
-
     if (tree->OperIs(GT_LCL_VAR, GT_LCL_FLD))
     {
         ReplaceLocal(use, user);
@@ -2202,8 +2166,7 @@ void ReplaceVisitor::ClearNeedsWriteBack(Replacement& rep)
 //
 // Remarks:
 //   This occurs after the struct local is stored in a way that cannot be
-//   decomposed directly into stores to field locals; for example because
-//   it is passed as a retbuf.
+//   decomposed directly into stores to field locals, such as a store of a call result.
 //
 void ReplaceVisitor::SetNeedsReadBack(Replacement& rep)
 {
@@ -2669,8 +2632,8 @@ GenTreeFieldList* ReplaceVisitor::CreateFieldListForStructLocal(GenTreeLclVarCom
 
 //------------------------------------------------------------------------
 // ReplaceCallArgWithFieldList:
-//   Handle a call that may pass a struct local with replacements as the
-//   retbuf.
+//   Replace a struct call argument with a FIELD_LIST of its promoted fields
+//   when the ABI permits passing them directly.
 //
 // Parameters:
 //   call    - The call
@@ -2727,31 +2690,6 @@ bool ReplaceVisitor::CanReplaceCallArgWithFieldListOfReplacements(GenTreeCall*  
     // We should have computed ABI information during the costing phase.
     assert(call->gtArgs.IsAbiInformationDetermined());
     return !callArg->AbiInfo.HasAnyStackSegment() && !callArg->AbiInfo.IsPassedByReference();
-}
-
-//------------------------------------------------------------------------
-// ReadBackAfterCall:
-//   Handle a call that may  pass a struct local with replacements as the
-//   retbuf.
-//
-// Parameters:
-//   call - The call
-//   user - The user of the call.
-//
-void ReplaceVisitor::ReadBackAfterCall(GenTreeCall* call, GenTree* user)
-{
-    if (!call->IsOptimizingRetBufAsLocal())
-    {
-        return;
-    }
-
-    CallArg* retBufArg = call->gtArgs.GetRetBufferArg();
-    assert(retBufArg != nullptr);
-    assert(retBufArg->GetNode()->OperIs(GT_LCL_ADDR));
-    GenTreeLclVarCommon* retBufLcl = retBufArg->GetNode()->AsLclVarCommon();
-    unsigned             size      = m_compiler->typGetObjLayout(call->gtRetClsHnd)->GetSize();
-
-    MarkForReadBack(retBufLcl, size DEBUGARG("used as retbuf"));
 }
 
 //------------------------------------------------------------------------

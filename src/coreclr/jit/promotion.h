@@ -339,7 +339,6 @@ private:
     bool ReplaceCallArgWithFieldList(GenTreeCall* call, GenTree** use, GenTreeLclVarCommon* callArg);
     bool CanReplaceCallArgWithFieldListOfReplacements(GenTreeCall* call, CallArg* callArg, GenTreeLclVarCommon* lcl);
     GenTreeFieldList* CreateFieldListForStructLocal(GenTreeLclVarCommon* value);
-    void              ReadBackAfterCall(GenTreeCall* call, GenTree* user);
     bool              IsPromotedStructLocalDying(GenTreeLclVarCommon* structLcl);
     void              ReplaceLocal(GenTree** use, GenTree* user);
     void              CheckForwardSubForLastUse(unsigned lclNum);

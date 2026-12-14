@@ -5672,7 +5672,7 @@ PhaseStatus Compiler::fgHeadTailMerge(bool early)
                 Statement* const lastStmt = block->lastStmt();
                 Statement* const prevStmt = lastStmt->GetPrevStmt();
                 GenTree* const   prevTree = prevStmt->GetRootNode();
-                if (prevTree->IsCall() && prevTree->AsCall()->CanTailCall())
+                if (gtTreeContainsTailCall(prevTree))
                 {
                     continue;
                 }

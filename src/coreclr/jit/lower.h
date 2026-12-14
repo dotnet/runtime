@@ -25,6 +25,7 @@ public:
     inline Lowering(Compiler* compiler, RegAllocInterface* regAlloc)
         : Phase(compiler, PHASE_LOWERING)
         , vtableCallTemp(BAD_VAR_NUM)
+        , m_retBufTemps(compiler->getAllocator(CMK_Lower))
 #ifdef TARGET_ARM64
         , m_blockIndirs(compiler->getAllocator(CMK_Lower))
 #endif
@@ -212,6 +213,9 @@ private:
     size_t   MarkPutArgAndFieldListNodes(GenTree* node);
     GenTree* LowerVirtualVtableCall(GenTreeCall* call);
     GenTree* LowerVirtualStubCall(GenTreeCall* call);
+    unsigned GetRetBufTemp(CORINFO_CLASS_HANDLE retClsHnd, bool canReuse);
+    void     LowerCallRetBuf(GenTreeCall* call);
+    void     AttachCallRetBuffer(GenTreeCall* call, GenTree* retBufNode, bool isNewNode);
     void     LowerArgsForCall(GenTreeCall* call);
     void     AfterLowerArgsForCall(GenTreeCall* call);
 #if defined(TARGET_X86) && defined(FEATURE_IJW)
@@ -660,10 +664,17 @@ private:
 
     void RequireOutgoingArgSpace(GenTree* node, unsigned numBytes);
 
-    RegAllocImpl*         m_regAlloc;
-    unsigned              vtableCallTemp;       // local variable we use as a temp for vtable calls
-    mutable SideEffectSet m_scratchSideEffects; // SideEffectSet used for IsSafeToContainMem and isRMWIndirCandidate
-    BasicBlock*           m_block;
+    struct RetBufTemp
+    {
+        ClassLayout* Layout;
+        unsigned     LclNum;
+    };
+
+    RegAllocImpl*          m_regAlloc;
+    unsigned               vtableCallTemp;       // local variable we use as a temp for vtable calls
+    mutable SideEffectSet  m_scratchSideEffects; // SideEffectSet used for IsSafeToContainMem and isRMWIndirCandidate
+    BasicBlock*            m_block;
+    ArrayStack<RetBufTemp> m_retBufTemps; // Reusable return buffer temporaries, keyed by layout.
 
 #ifdef FEATURE_FIXED_OUT_ARGS
     unsigned m_outgoingArgSpaceSize = 0;

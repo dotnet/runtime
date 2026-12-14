@@ -4955,20 +4955,8 @@ GenTree::VisitResult GenTree::VisitLogicalLocalDefsInternal(Compiler* comp, TVis
         {
             bool isEntire = comp->lvaLclExactSize(asyncResumedLclAddr->GetLclNum()) == TARGET_POINTER_SIZE;
 
-            RETURN_IF_ABORT(VisitLocalDef(comp, asyncResumedLclAddr, isEntire, asyncResumedLclAddr->GetLclOffs(),
-                                          ValueSize(TARGET_POINTER_SIZE), visitor));
-        }
-
-        GenTreeLclVarCommon* retBufLclAddr = comp->gtCallGetDefinedRetBufLclAddr(call);
-        if (retBufLclAddr != nullptr)
-        {
-            unsigned storeSize = comp->typGetObjLayout(AsCall()->gtRetClsHnd)->GetSize();
-
-            bool isEntire =
-                comp->IsEntireAccess(retBufLclAddr->GetLclNum(), retBufLclAddr->GetLclOffs(), ValueSize(storeSize));
-
-            return VisitLocalDef(comp, retBufLclAddr, isEntire, retBufLclAddr->GetLclOffs(), ValueSize(storeSize),
-                                 visitor);
+            return VisitLocalDef(comp, asyncResumedLclAddr, isEntire, asyncResumedLclAddr->GetLclOffs(),
+                                 ValueSize(TARGET_POINTER_SIZE), visitor);
         }
     }
 
@@ -4994,10 +4982,19 @@ GenTree::VisitResult GenTreeCall::VisitCallLocalDefNodes(Compiler* comp, TVisito
         RETURN_IF_ABORT(visitor(asyncResumedLclAddr));
     }
 
-    GenTreeLclVarCommon* retBufLclAddr = comp->gtCallGetDefinedRetBufLclAddr(this);
-    if (retBufLclAddr != nullptr)
+    CallArg* retBufArg = gtArgs.GetRetBufferArg();
+    if (retBufArg != nullptr)
     {
-        return visitor(retBufLclAddr);
+        GenTree* node = retBufArg->GetNode();
+        if (node->OperIsPutArg())
+        {
+            node = node->AsOp()->gtGetOp1();
+        }
+        node = node->gtSkipReloadOrCopy();
+        if (node->OperIs(GT_LCL_ADDR) && ((node->gtFlags & GTF_VAR_DEF) != 0))
+        {
+            return visitor(node->AsLclVarCommon());
+        }
     }
 
     return VisitResult::Continue;
