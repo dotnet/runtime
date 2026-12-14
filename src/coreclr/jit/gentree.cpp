@@ -11594,6 +11594,8 @@ GenTree* Compiler::gtCloneExpr(GenTree* tree)
 
             case GT_LCL_ADDR:
             {
+                // Folding a load from one copy does not consume the other uses of the address.
+                tree->gtFlags |= GTF_VAR_MOREUSES;
                 copy = new (this, oper)
                     GenTreeLclFld(oper, tree->TypeGet(), tree->AsLclFld()->GetLclNum(), tree->AsLclFld()->GetLclOffs());
                 goto DONE;

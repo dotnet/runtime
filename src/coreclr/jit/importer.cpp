@@ -7239,14 +7239,17 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                         return;
                     }
 
-                    // In IL, LDARGA(_S) is used to load the byref managed pointer of struct argument,
-                    // followed by a ldfld to load the field.
-
                     op1 = impInlineFetchArg(impInlineInfo->inlArgInfo[lclNum], impInlineInfo->lclVarInfo[lclNum]);
                     if (!op1->OperIs(GT_LCL_VAR))
                     {
                         compInlineResult->NoteFatal(InlineObservation::CALLSITE_LDARGA_NOT_LOCAL_VAR);
                         return;
+                    }
+
+                    LclVarDsc* tmp = lvaGetDesc(op1->AsLclVar());
+                    if (tmp->lvPendingLdargaCount < LclVarDsc::LdargaCountSaturated)
+                    {
+                        tmp->lvPendingLdargaCount++;
                     }
 
                     op1 = gtNewLclAddrNode(op1->AsLclVar()->GetLclNum(), 0, TYP_BYREF);

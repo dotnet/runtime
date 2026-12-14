@@ -7565,6 +7565,16 @@ GenTree* Compiler::impTransformThis(GenTree*                thisPtr,
             CorInfoType constraintTyp = info.compCompHnd->asCorInfoType(pConstrainedResolvedToken->hClass);
 
             obj = gtNewLoadValueNode(JITtype2varType(constraintTyp), nullptr, obj);
+            if (compIsForInlining() && obj->OperIs(GT_LCL_VAR) && ((thisPtr->gtFlags & GTF_VAR_MOREUSES) == 0))
+            {
+                // The receiver load consumed the address without exposing it to the callee.
+                LclVarDsc* tmp = lvaGetDesc(obj->AsLclVar());
+                if ((tmp->lvPendingLdargaCount != 0) &&
+                    (tmp->lvPendingLdargaCount < LclVarDsc::LdargaCountSaturated))
+                {
+                    tmp->lvPendingLdargaCount--;
+                }
+            }
             return obj;
         }
 
