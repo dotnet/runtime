@@ -1,6 +1,7 @@
 <Project>
-  <!-- Select test mode after IsTestProject is finalized, before the app publish default.
-       Do not propagate this implicit value through project references. -->
+  <!-- Set this after the project body has finalized IsTestProject. Do not propagate the
+       resulting value through project references; each referenced project must decide
+       independently whether it is a WebAssembly test app that should be published with R2R. -->
   <PropertyGroup Condition="'$(IsTestProject)' == 'true' and '$(PublishReadyToRun)' == '' and
                             ('$(TargetsBrowser)' == 'true' or ('$(TargetsWasi)' == 'true' and '$(TestWasmReadyToRun)' == 'true'))">
     <PublishReadyToRun Condition="'$(TestWasmReadyToRun)' == 'true'">true</PublishReadyToRun>

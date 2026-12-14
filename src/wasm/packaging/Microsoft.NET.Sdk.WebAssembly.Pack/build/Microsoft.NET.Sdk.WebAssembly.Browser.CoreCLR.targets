@@ -20,7 +20,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     <_WasmUsePrebuiltReadyToRun Condition="'$(_WasmUsePrebuiltReadyToRun)' == ''">false</_WasmUsePrebuiltReadyToRun>
   </PropertyGroup>
 
-  <!-- The SDK requests Crossgen2 for implicit ReadyToRun only when targeting .NET 12 or later. -->
+  <!-- Match the SDK's .NET 12+ Crossgen2 restore default. -->
   <PropertyGroup Condition="'$(PublishReadyToRun)' == ''">
     <PublishReadyToRun>$(_TargetingNET120OrLater)</PublishReadyToRun>
     <_WasmDefaultedPublishReadyToRun>$(PublishReadyToRun)</_WasmDefaultedPublishReadyToRun>

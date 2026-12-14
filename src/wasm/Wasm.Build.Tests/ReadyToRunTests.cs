@@ -41,7 +41,6 @@ namespace Wasm.Build.Tests
         [TestCategory("no-workload")]
         public async Task BuildRunAllPages(Configuration config, bool enableReadyToRun)
         {
-            // Builds may stage framework R2R, but must not run per-app crossgen2.
             ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "r2r_build",
                 extraProperties: enableReadyToRun ? "<PublishReadyToRun>true</PublishReadyToRun>" : "");
             (_, string output) = BlazorBuild(info, config,

@@ -243,8 +243,8 @@
     </ItemGroup>
   </Target>
 
-  <!-- Populate RuntimePack before ResolveRuntimePackAssets evaluates its condition, so the
-       precompression hook can materialize assets such as the ICU shards in this invocation. -->
+  <!-- Nested publish invocation -->
+  <!-- ResolveRuntimePackAssets skips on an empty RuntimePack before running its dependencies. -->
   <Target Name="WasmNestedPublishApp"
           Condition="'$(WasmBuildingForNestedPublish)' == 'true'"
           DependsOnTargets="ProcessFrameworkReferences;ResolveRuntimePackAssets;$(_WasmNestedPublishAppPreTarget);$(WasmNestedPublishAppDependsOn);_CoreCLRSetWasmBuildNativeDefaults;_CoreCLRWasmBuildAppCore"

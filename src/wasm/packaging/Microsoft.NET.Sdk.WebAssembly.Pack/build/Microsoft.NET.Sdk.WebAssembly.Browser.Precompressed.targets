@@ -35,13 +35,13 @@
     <_WasmWebcilStampProperty Include="_WasmPrecompressedSelectionStamp" />
   </ItemGroup>
 
-  <!-- Native relinking and the ReadyToRun directory are known only after candidate computation.
-       An implicit publish default does not disable pack reuse during ordinary builds. -->
+  <!-- Native relinking and the ReadyToRun directory are known only after candidate computation. -->
   <Target Name="_ResolvePrecompressedWasmAssemblies"
           AfterTargets="_ComputeWasmBuildCandidates"
           Condition="Exists('$(_WasmPrecompressedManifest)')">
     <PropertyGroup>
       <_WasmUsePrecompressedAssets>false</_WasmUsePrecompressedAssets>
+      <!-- The publish default does not disable pack reuse during builds. -->
       <_WasmUsePrecompressedAssets Condition="'$(Configuration)' == 'Debug' and '$(_WasmEnableWebcil)' == 'true' and
           '$(_WasmWebcilVersion)' != '0' and '$(BlazorIcuDataFileName)' == '' and '$(WasmPerformanceInstrumentation)' == '' and
           ('$(PublishReadyToRun)' != 'true' or '$(_WasmDefaultedPublishReadyToRun)' == 'true') and
