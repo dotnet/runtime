@@ -170,6 +170,10 @@
 #include "minipal/random.h"
 #include <minipal.h>
 
+#ifdef TARGET_UNIX
+#include "processdescriptor.h"
+#endif // TARGET_UNIX
+
 #ifdef FEATURE_INTERPRETER
 #include "callstubgenerator.h"
 #endif
@@ -255,6 +259,8 @@ HRESULT g_EEStartupStatus = S_OK;
 // the EE is fully able to execute arbitrary managed code.  To ensure the EE is fully started, call EnsureEEStarted rather than just
 // checking this flag.
 Volatile<BOOL> g_fEEStarted = FALSE;
+
+Volatile<BOOL> g_fDefaultDomainInitialized = FALSE;
 
 // The OS thread ID of the thread currently performing EE startup, or 0 if there is no such thread.
 size_t  g_startupThreadId = 0;
@@ -410,6 +416,10 @@ PGETXSTATEFEATURESMASK g_pfnGetXStateFeaturesMask = NULL;
 typedef BOOL(WINAPI* PSETXSTATEFEATURESMASK)(PCONTEXT Context, DWORD64 FeatureMask);
 PSETXSTATEFEATURESMASK g_pfnSetXStateFeaturesMask = NULL;
 #endif // TARGET_ARM64
+
+// See comments at code:EEShutDown for details on how and why this gets set.  Use
+// code:IsAtProcessExit to read this.
+static bool g_fProcessDetach;
 
 static BOOLEAN WINAPI RtlDllShutdownInProgressFallback()
 {
@@ -745,6 +755,12 @@ void EEStartupHelper()
 #ifdef TARGET_APPLE
         InitThreadStateKey();
 #endif
+
+#ifdef TARGET_UNIX
+        // The diagnostic server and debugger transport create IPC files in the application group container, if any.
+        // Fail before registering the socket cleanup callback, which requires an initialized diagnostic server.
+        IfFailGo(HRESULT_FROM_WIN32(ProcessDescriptor::InitializeApplicationGroupId()));
+#endif // TARGET_UNIX
 
 #ifdef FEATURE_PERFTRACING
         // Initialize the event pipe.
@@ -1677,7 +1693,9 @@ BOOL STDMETHODCALLTYPE EEDllMain( // TRUE on success, FALSE on error.
                 // Since nobody should ever be calling FreeLibrary on mscorwks.dll, lpReserved
                 // should always be non NULL.
                 _ASSERTE(pParam->lpReserved || !g_fEEStarted);
+#ifdef TARGET_WINDOWS
                 g_fProcessDetach = TRUE;
+#endif // TARGET_WINDOWS
 
                 if (g_fEEStarted)
                 {

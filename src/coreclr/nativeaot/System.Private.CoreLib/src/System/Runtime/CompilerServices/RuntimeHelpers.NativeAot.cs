@@ -74,8 +74,11 @@ namespace System.Runtime.CompilerServices
             if (o1.GetMethodTable() != o2.GetMethodTable())
                 return false;
 
-            return RuntimeImports.RhCompareObjectContentsAndPadding(o1, o2);
+            return CompareObjectContentsAndPadding(o1, o2);
         }
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern bool CompareObjectContentsAndPadding(object obj1, object obj2);
 
         public static unsafe int GetHashCode(object o)
         {
@@ -141,11 +144,14 @@ namespace System.Runtime.CompilerServices
             return (currentStackPtr >= limit);
         }
 
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void GetCurrentThreadStackBounds(out IntPtr pStackLow, out IntPtr pStackHigh);
+
         [MethodImpl(MethodImplOptions.NoInlining)] // Only called once per thread, no point in inlining.
         private static unsafe byte* GetSufficientStackLimit()
         {
             IntPtr lower, upper;
-            RuntimeImports.RhGetCurrentThreadStackBounds(out lower, out upper);
+            GetCurrentThreadStackBounds(out lower, out upper);
 
             // Compute the limit used by EnsureSufficientExecutionStack and cache it on the thread. This minimum
             // stack size should be sufficient to allow a typical non-recursive call chain to execute, including

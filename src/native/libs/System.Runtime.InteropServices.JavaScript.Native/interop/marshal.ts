@@ -4,7 +4,7 @@
 import { dotnetBrowserUtilsExports, dotnetApi, dotnetAssert, Module } from "./cross-module";
 
 import type { GCHandle, JSFunctionSignature, JSHandle, JSMarshalerType, JSMarshalerArgument, JSMarshalerArguments, MarshalerToCs, MarshalerToJs, VoidPtr, PThreadPtr } from "./types";
-import { JavaScriptMarshalerArgSize, JSBindingHeaderOffsets, JSBindingTypeOffsets, JSMarshalerArgumentOffsets, JSMarshalerSignatureHeaderSize, JSMarshalerTypeSize, MarshalerType } from "./types";
+import { JavaScriptMarshalerArgSize, JSBindingHeaderOffsets, JSBindingTypeOffsets, JSMarshalerArgumentOffsets, JSMarshalerSignatureHeaderSize, JSMarshalerTypeSize, MarshalerKind } from "./types";
 
 export const jsInteropState = {
     isPendingSynchronousCall: false,
@@ -17,25 +17,25 @@ export const jsInteropState = {
     managedThreadTID: 0 as any as PThreadPtr,
 };
 
-export const csToJsMarshalers = new Map<MarshalerType, MarshalerToJs>();
-export const jsToCsMarshalers = new Map<MarshalerType, MarshalerToCs>();
+export const csToJsMarshalers = new Map<MarshalerKind, MarshalerToJs>();
+export const jsToCsMarshalers = new Map<MarshalerKind, MarshalerToCs>();
 export const jsinteropDoc = "For more information see https://aka.ms/dotnet-wasm-jsinterop";
 
-export function getMarshalerToCsByType(marshalerType: MarshalerType): MarshalerToCs | undefined {
-    if (marshalerType === MarshalerType.None || marshalerType === MarshalerType.Void) {
+export function getMarshalerToCsByKind(marshalerKind: MarshalerKind): MarshalerToCs | undefined {
+    if (marshalerKind === MarshalerKind.None || marshalerKind === MarshalerKind.Void) {
         return undefined;
     }
-    const converter = jsToCsMarshalers.get(marshalerType);
-    dotnetAssert.fastCheck(converter && typeof converter === "function", () => `ERR30: Unknown converter for type ${marshalerType}`);
+    const converter = jsToCsMarshalers.get(marshalerKind);
+    dotnetAssert.fastCheck(converter && typeof converter === "function", () => `ERR30: Unknown converter for type ${marshalerKind}`);
     return converter;
 }
 
-export function getMarshalerToJsByType(marshalerType: MarshalerType): MarshalerToJs | undefined {
-    if (marshalerType === MarshalerType.None || marshalerType === MarshalerType.Void) {
+export function getMarshalerToJsByKind(marshalerKind: MarshalerKind): MarshalerToJs | undefined {
+    if (marshalerKind === MarshalerKind.None || marshalerKind === MarshalerKind.Void) {
         return undefined;
     }
-    const converter = csToJsMarshalers.get(marshalerType);
-    dotnetAssert.fastCheck(converter && typeof converter === "function", () => `ERR41: Unknown converter for type ${marshalerType}. ${jsinteropDoc}`);
+    const converter = csToJsMarshalers.get(marshalerKind);
+    dotnetAssert.fastCheck(converter && typeof converter === "function", () => `ERR41: Unknown converter for type ${marshalerKind}. ${jsinteropDoc}`);
     return converter;
 }
 
@@ -54,8 +54,8 @@ export function getArg(args: JSMarshalerArguments, index: number): JSMarshalerAr
 
 export function isArgsException(args: JSMarshalerArguments): boolean {
     dotnetAssert.check(args, "Null args");
-    const exceptionType = getArgType(<any>args);
-    return exceptionType !== MarshalerType.None;
+    const exceptionType = getArgKind(<any>args);
+    return exceptionType !== MarshalerKind.None;
 }
 
 export function isReceiverShouldFree(args: JSMarshalerArguments): boolean {
@@ -73,7 +73,7 @@ export function getCallerNativeTid(args: JSMarshalerArguments): PThreadPtr {
     return dotnetApi.getHeapI32(<any>args + JSMarshalerArgumentOffsets.CallerNativeTID) as any;
 }
 
-// TODO-MT: unused until threads are enabled, the cross-thread post paths set this in the Mono tree
+// TODO-MT: unused until threads are enabled; the cross-thread post paths set this.
 export function setReceiverShouldFree(args: JSMarshalerArguments): void {
     dotnetApi.setHeapB8(<any>args + JSMarshalerArgumentOffsets.ReceiverShouldFree, true);
 }
@@ -91,29 +91,29 @@ export function getSig(signature: JSFunctionSignature, index: number): JSMarshal
     return <any>signature + (index * JSMarshalerTypeSize) + JSMarshalerSignatureHeaderSize;
 }
 
-export function getSignatureType(sig: JSMarshalerType): MarshalerType {
+export function getTypeKind(sig: JSMarshalerType): MarshalerKind {
     dotnetAssert.check(sig, "Null sig");
-    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Type);
+    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Kind);
 }
 
-export function getSignatureResType(sig: JSMarshalerType): MarshalerType {
+export function getSignatureResKind(sig: JSMarshalerType): MarshalerKind {
     dotnetAssert.check(sig, "Null sig");
-    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.ResultMarshalerType);
+    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.ResultMarshalerKind);
 }
 
-export function getSignatureArg1Type(sig: JSMarshalerType): MarshalerType {
+export function getSignatureArg1Kind(sig: JSMarshalerType): MarshalerKind {
     dotnetAssert.check(sig, "Null sig");
-    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Arg1MarshalerType);
+    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Arg1MarshalerKind);
 }
 
-export function getSignatureArg2Type(sig: JSMarshalerType): MarshalerType {
+export function getSignatureArg2Kind(sig: JSMarshalerType): MarshalerKind {
     dotnetAssert.check(sig, "Null sig");
-    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Arg2MarshalerType);
+    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Arg2MarshalerKind);
 }
 
-export function getSignatureArg3Type(sig: JSMarshalerType): MarshalerType {
+export function getSignatureArg3Kind(sig: JSMarshalerType): MarshalerKind {
     dotnetAssert.check(sig, "Null sig");
-    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Arg3MarshalerType);
+    return <any>dotnetApi.getHeapU8(<any>sig + JSBindingTypeOffsets.Arg3MarshalerKind);
 }
 
 export function getSignatureArgumentCount(signature: JSFunctionSignature): number {
@@ -148,31 +148,26 @@ export function getSignatureModuleName(signature: JSFunctionSignature): string |
     return dotnetBrowserUtilsExports.utf16ToString(<any>signature + moduleNameOffset, <any>signature + moduleNameOffset + moduleNameLength);
 }
 
-export function getSigType(sig: JSMarshalerType): MarshalerType {
-    dotnetAssert.check(sig, "Null signatures");
-    return <any>dotnetApi.getHeapU8(<any>sig);
+export function getArgKind(arg: JSMarshalerArgument): MarshalerKind {
+    dotnetAssert.check(arg, "Null arg");
+    const kind = dotnetApi.getHeapU8(<any>arg + JSMarshalerArgumentOffsets.Kind);
+    return <any>kind;
 }
 
-export function getArgType(arg: JSMarshalerArgument): MarshalerType {
+export function getArgElementKind(arg: JSMarshalerArgument): MarshalerKind {
     dotnetAssert.check(arg, "Null arg");
-    const type = dotnetApi.getHeapU8(<any>arg + JSMarshalerArgumentOffsets.Type);
-    return <any>type;
+    const kind = dotnetApi.getHeapU8(<any>arg + JSMarshalerArgumentOffsets.ElementKind);
+    return <any>kind;
 }
 
-export function getArgElementType(arg: JSMarshalerArgument): MarshalerType {
+export function setArgKind(arg: JSMarshalerArgument, kind: MarshalerKind): void {
     dotnetAssert.check(arg, "Null arg");
-    const type = dotnetApi.getHeapU8(<any>arg + JSMarshalerArgumentOffsets.ElementType);
-    return <any>type;
+    dotnetApi.setHeapU8(<any>arg + JSMarshalerArgumentOffsets.Kind, kind);
 }
 
-export function setArgType(arg: JSMarshalerArgument, type: MarshalerType): void {
+export function setArgElementKind(arg: JSMarshalerArgument, kind: MarshalerKind): void {
     dotnetAssert.check(arg, "Null arg");
-    dotnetApi.setHeapU8(<any>arg + JSMarshalerArgumentOffsets.Type, type);
-}
-
-export function setArgElementType(arg: JSMarshalerArgument, type: MarshalerType): void {
-    dotnetAssert.check(arg, "Null arg");
-    dotnetApi.setHeapU8(<any>arg + JSMarshalerArgumentOffsets.ElementType, type);
+    dotnetApi.setHeapU8(<any>arg + JSMarshalerArgumentOffsets.ElementKind, kind);
 }
 
 export function getArgBool(arg: JSMarshalerArgument): boolean {
@@ -336,21 +331,15 @@ export function setArgLength(arg: JSMarshalerArgument, size: number): void {
     dotnetApi.setHeapI32(<any>arg + JSMarshalerArgumentOffsets.Length, size);
 }
 
-export function getSignatureMarshaler(signature: JSFunctionSignature, index: number): JSHandle {
-    dotnetAssert.check(signature, "Null signatures");
-    const sig = getSig(signature, index);
-    return <any>dotnetApi.getHeapU32(<any>sig + JSBindingHeaderOffsets.ImportHandle);
-}
-
-export function arrayElementSize(elementType: MarshalerType): number {
-    if (elementType == MarshalerType.Byte) return 1;
-    if (elementType == MarshalerType.Int32) return 4;
-    if (elementType == MarshalerType.Int52) return 8;
-    if (elementType == MarshalerType.Single) return 4;
-    if (elementType == MarshalerType.Double) return 8;
-    if (elementType == MarshalerType.String) return JavaScriptMarshalerArgSize;
-    if (elementType == MarshalerType.Object) return JavaScriptMarshalerArgSize;
-    if (elementType == MarshalerType.JSObject) return JavaScriptMarshalerArgSize;
+export function arrayElementSize(elementKind: MarshalerKind): number {
+    if (elementKind == MarshalerKind.Byte) return 1;
+    if (elementKind == MarshalerKind.Int32) return 4;
+    if (elementKind == MarshalerKind.Int52) return 8;
+    if (elementKind == MarshalerKind.Single) return 4;
+    if (elementKind == MarshalerKind.Double) return 8;
+    if (elementKind == MarshalerKind.String) return JavaScriptMarshalerArgSize;
+    if (elementKind == MarshalerKind.Object) return JavaScriptMarshalerArgSize;
+    if (elementKind == MarshalerKind.JSObject) return JavaScriptMarshalerArgSize;
     return -1;
 }
 

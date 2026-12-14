@@ -62,15 +62,15 @@ namespace System.CommandLine
         {
             if (string.IsNullOrEmpty(token))
             {
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                if (OperatingSystem.IsWindows())
                     return TargetOS.Windows;
-                else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+                else if (OperatingSystem.IsLinux())
                     return TargetOS.Linux;
-                else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+                else if (OperatingSystem.IsMacOS())
                     return TargetOS.OSX;
-                else if (RuntimeInformation.IsOSPlatform(OSPlatform.FreeBSD))
+                else if (OperatingSystem.IsFreeBSD())
                     return TargetOS.FreeBSD;
-                else if (RuntimeInformation.IsOSPlatform(OSPlatform.Create("OPENBSD")))
+                else if (OperatingSystem.IsOpenBSD())
                     return TargetOS.OpenBSD;
                 throw new NotImplementedException();
             }

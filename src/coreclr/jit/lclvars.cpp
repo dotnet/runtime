@@ -2998,6 +2998,15 @@ unsigned Compiler::lvaLclStackHomeSize(unsigned varNum)
     }
 #endif // defined(FEATURE_SIMD) && !defined(TARGET_64BIT)
 
+#if defined(FEATURE_SIMD)
+    // A promoted field of an OSR local lives at its exact offset within the parent's
+    // home on the Tier0 frame, so its home is not padded out to 16 bytes.
+    if (varDsc->TypeIs(TYP_SIMD12) && varDsc->lvIsOSRLocal && varDsc->lvIsStructField)
+    {
+        return varDsc->lvExactSize();
+    }
+#endif // defined(FEATURE_SIMD)
+
     return roundUp(varDsc->lvExactSize(), TARGET_POINTER_SIZE);
 }
 
