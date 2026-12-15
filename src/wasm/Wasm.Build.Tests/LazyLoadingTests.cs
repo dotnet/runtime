@@ -199,8 +199,9 @@ public class LazyLoadingTests : WasmTemplateTestsBase
     {
         Configuration config = Configuration.Debug;
         ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "LazyLoadingTests");
+        ReplaceFile("LazyLoadingTest.cs", Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "CompositeLazyLoadingTest.cs"));
 
-        PublishProject(info, config, new PublishOptions(ExtraMSBuildArgs: "-p:TestLazyLoading=true"));
+        PublishProject(info, config, new PublishOptions(ExtraMSBuildArgs: "-p:TestLazyLoading=true -p:PublishReadyToRun=true"));
         BrowserRunOptions options = new(
             config,
             TestScenario: "LazyLoadingTest",

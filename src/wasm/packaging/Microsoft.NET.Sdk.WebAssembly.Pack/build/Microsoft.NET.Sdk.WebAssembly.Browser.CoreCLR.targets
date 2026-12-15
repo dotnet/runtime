@@ -305,7 +305,7 @@ Copyright (c) .NET Foundation. All rights reserved.
   <Target Name="_WasmCoreClrConservativeR2RInputs"
           Condition="'$(PublishReadyToRun)' == 'true'"
           DependsOnTargets="_WasmCoreClrSelectR2RDirectories;_WasmCoreClrConfigureReadyToRunPgo"
-          BeforeTargets="_CreateR2RImages">
+          BeforeTargets="_CreateReadyToRunCompilerArgumentsCacheFile;_CreateR2RImages">
     <PropertyGroup>
       <_WasmReadyToRunState>Composite=$(PublishReadyToRunComposite)|Bundle=$(WasmBundleCompositeComponents)|Lazy=@(BlazorWebAssemblyLazyLoad, '|')|Inputs=@(_ReadyToRunCompositeBuildInput, '|')|Unrooted=@(_ReadyToRunCompositeUnrootedBuildInput, '|')|PgoFiles=@(PublishReadyToRunPgoFiles->'%(FullPath)', '|')|ExtraArgs=$(PublishReadyToRunCrossgen2ExtraArgs)|CompositeArgs=$(PublishReadyToRunCrossgen2CompositeExtraArgs)</_WasmReadyToRunState>
       <!-- The workload targets record settings for steps that rewrite the images in place after crossgen2

@@ -47,15 +47,15 @@ public abstract class ProjectProviderBase(ITestOutputHelper _testOutput, string?
     {
         EnsureProjectDirIsSet();
         var dotnetFiles = FindAndAssertDotnetFiles(assertOptions);
+        BootJsonData bootJson = AssertBootJson(assertOptions);
+        bool hasComponentBundle = ((AssetsData)bootJson.resources).coreAssembly.Any(asset => asset.isBundle == true);
 
         TestUtils.AssertFilesExist(assertOptions.BinFrameworkDir,
                                    new[] { "System.Private.CoreLib.dll" },
-                                   expectToExist: IsFingerprintingEnabled ? false : !BuildTestBase.UseWebcil);
+                                   expectToExist: !IsFingerprintingEnabled && !hasComponentBundle && !BuildTestBase.UseWebcil);
         TestUtils.AssertFilesExist(assertOptions.BinFrameworkDir,
                                    new[] { "System.Private.CoreLib.wasm" },
-                                   expectToExist: IsFingerprintingEnabled ? false : BuildTestBase.UseWebcil);
-
-        var bootJson = AssertBootJson(assertOptions);
+                                   expectToExist: !IsFingerprintingEnabled && !hasComponentBundle && BuildTestBase.UseWebcil);
 
         // icu
         if (assertOptions.AssertIcuAssets)
