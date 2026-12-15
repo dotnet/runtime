@@ -2335,6 +2335,90 @@ public unsafe partial class EnumMemoryTests
     }
 
     [Theory]
+    [InlineData(CodeKind.Jitted)]
+    [InlineData(CodeKind.Interpreter)]
+    public void MethodCollection_DecodesGCInfoBlobForCodeBlock(CodeKind codeKind)
+    {
+        TargetPointer gcInfoAddress = new(0x9000);
+        uint gcVersion = 5;
+        TargetCodePointer ip = new(0x8000);
+        CodeBlockHandle codeBlock = new(new TargetPointer(0x2000));
+
+        Mock<IExecutionManager> executionManager = new();
+        executionManager.Setup(e => e.GetCodeBlockHandle(ip)).Returns(codeBlock);
+        executionManager.Setup(e => e.GetCodeKind(ip)).Returns(codeKind);
+        executionManager.Setup(e => e.GetGCInfo(codeBlock, out gcInfoAddress, out gcVersion));
+
+        IGCInfoHandle handle = new Mock<IGCInfoHandle>().Object;
+        Mock<IGCInfo> gcInfo = new();
+        if (codeKind == CodeKind.Interpreter)
+            gcInfo.Setup(g => g.DecodeInterpreterGCInfo(gcInfoAddress, gcVersion)).Returns(handle);
+        else
+            gcInfo.Setup(g => g.DecodePlatformSpecificGCInfo(gcInfoAddress, gcVersion)).Returns(handle);
+        gcInfo.Setup(g => g.GetInterruptibleRanges(handle)).Returns([]);
+        gcInfo.Setup(g => g.GetSlotLifetimes(handle)).Returns([]);
+
+        Mock<IDebugInfo> debugInfo = new();
+        TestPlaceholderTarget target = new TestPlaceholderTarget.Builder(new() { IsLittleEndian = true, Is64Bit = true })
+            .AddMockContract(new Mock<IPlatformMetadata>().Object)
+            .AddMockContract(executionManager.Object)
+            .AddMockContract(gcInfo.Object)
+            .AddMockContract(debugInfo.Object)
+            .Build();
+        using RecordingCallback callback = new(supportsUpdates: false);
+        MemoryRegionEmitter emitter = new(callback.Address, (uint)target.PointerSize);
+
+        new MethodCollector(new(target, DumpType.Mini, emitter)).CaptureMethod(TargetPointer.Null, ip);
+
+        if (codeKind == CodeKind.Interpreter)
+            gcInfo.Verify(g => g.DecodeInterpreterGCInfo(gcInfoAddress, gcVersion), Times.Once);
+        else
+            gcInfo.Verify(g => g.DecodePlatformSpecificGCInfo(gcInfoAddress, gcVersion), Times.Once);
+        gcInfo.Verify(g => g.GetInterruptibleRanges(handle), Times.Once);
+        gcInfo.Verify(g => g.GetSlotLifetimes(handle), Times.Once);
+        debugInfo.Verify(d => d.HasDebugInfo(ip), Times.Once);
+    }
+
+    [Fact]
+    public void MethodCollection_GCInfoDecodeFailureDoesNotSkipDebugInfo_AndCancellationPropagates()
+    {
+        TargetPointer gcInfoAddress = new(0x9000);
+        uint gcVersion = 5;
+        TargetCodePointer ip = new(0x8000);
+        CodeBlockHandle codeBlock = new(new TargetPointer(0x2000));
+
+        Mock<IExecutionManager> executionManager = new();
+        executionManager.Setup(e => e.GetCodeBlockHandle(ip)).Returns(codeBlock);
+        executionManager.Setup(e => e.GetGCInfo(codeBlock, out gcInfoAddress, out gcVersion));
+
+        Mock<IGCInfo> failingGcInfo = new();
+        failingGcInfo.Setup(g => g.DecodePlatformSpecificGCInfo(gcInfoAddress, gcVersion)).Throws(new InvalidOperationException("corrupt"));
+        Mock<IDebugInfo> debugInfo = new();
+        TestPlaceholderTarget target = new TestPlaceholderTarget.Builder(new() { IsLittleEndian = true, Is64Bit = true })
+            .AddMockContract(new Mock<IPlatformMetadata>().Object)
+            .AddMockContract(executionManager.Object)
+            .AddMockContract(failingGcInfo.Object)
+            .AddMockContract(debugInfo.Object)
+            .Build();
+        using RecordingCallback callback = new(supportsUpdates: false);
+        MemoryRegionEmitter emitter = new(callback.Address, (uint)target.PointerSize);
+
+        new MethodCollector(new(target, DumpType.Mini, emitter)).CaptureMethod(TargetPointer.Null, ip);
+        debugInfo.Verify(d => d.HasDebugInfo(ip), Times.Once);
+
+        Mock<IGCInfo> canceledGcInfo = new();
+        canceledGcInfo.Setup(g => g.DecodePlatformSpecificGCInfo(gcInfoAddress, gcVersion)).Throws(new OperationCanceledException());
+        TestPlaceholderTarget cancelTarget = new TestPlaceholderTarget.Builder(new() { IsLittleEndian = true, Is64Bit = true })
+            .AddMockContract(new Mock<IPlatformMetadata>().Object)
+            .AddMockContract(executionManager.Object)
+            .AddMockContract(canceledGcInfo.Object)
+            .AddMockContract(new Mock<IDebugInfo>().Object)
+            .Build();
+        Assert.Throws<OperationCanceledException>(() =>
+            new MethodCollector(new(cancelTarget, DumpType.Mini, emitter)).CaptureMethod(TargetPointer.Null, ip));
+    }
+
+    [Theory]
     [InlineData(false, 0x8000ul, 0x7ff0ul, 32u)]
     [InlineData(true, 0x8000ul, 0x7ff0ul, 32u)]
     [InlineData(false, 7ul, 1ul, 22u)]
