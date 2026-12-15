@@ -188,8 +188,8 @@ public:
     static void ResumeSession(EventPipeSession *session);
     static void PauseSession(EventPipeSession *session);
 };
-// Browser compiles the enabled bodies into its replaceable EventPipe archive.
-#ifndef TARGET_BROWSER
+// Archive builds keep the adapter replaceable at link time.
+#ifndef EVENTPIPE_ADAPTER_OUT_OF_LINE
 #include "eventpipeadapter.inc"
 #endif
 

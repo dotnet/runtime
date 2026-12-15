@@ -26,7 +26,7 @@ foreach(GEN_EVENTPIPE_SOURCE_PATH ${GEN_EVENTPIPE_SOURCE_PATHS})
   list(APPEND GEN_EVENTPIPE_SOURCES ${GEN_EVENTPIPE_SOURCE})
 endforeach()
 
-if (CLR_CMAKE_TARGET_BROWSER)
+if (CLR_CMAKE_EVENTPIPE_USE_ARCHIVES)
   execute_process(
     COMMAND ${GENERATE_STUB_COMMAND} --dry-run
     RESULT_VARIABLE GEN_EVENTPIPE_STUB_RESULT
@@ -51,13 +51,11 @@ add_custom_command(OUTPUT ${GEN_EVENTPIPE_SOURCES}
   COMMAND ${GENERATE_COMMAND}
   DEPENDS ${GENERATE_SCRIPT} ${GENERATE_SHARED_SCRIPT} ${EVENT_MANIFEST} ${EVENT_EXCLUSIONS})
 
-if (CLR_CMAKE_TARGET_BROWSER)
+if (CLR_CMAKE_EVENTPIPE_USE_ARCHIVES)
   add_custom_command(OUTPUT ${GEN_EVENTPIPE_STUB_SOURCES}
     COMMAND ${GENERATE_STUB_COMMAND}
     DEPENDS ${GENERATE_SCRIPT} ${GENERATE_SHARED_SCRIPT} ${EVENT_MANIFEST} ${EVENT_EXCLUSIONS})
-endif()
 
-if (CLR_CMAKE_TARGET_BROWSER)
   list(APPEND CORECLR_EVENTPIPE_SHIM_SOURCES
     eventpipeadapter.cpp
   )
@@ -83,7 +81,7 @@ set_target_properties(eventpipe_gen_objs PROPERTIES LINKER_LANGUAGE CXX)
 add_dependencies(eventpipe_gen_objs eventing_headers)
 target_compile_definitions(eventpipe_gen_objs PRIVATE FEATURE_PERFTRACING)
 
-if (CLR_CMAKE_TARGET_BROWSER)
+if (CLR_CMAKE_EVENTPIPE_USE_ARCHIVES)
   add_library_clr(eventpipe_stub_gen_objs OBJECT ${GEN_EVENTPIPE_STUB_SOURCES})
   target_precompile_headers(eventpipe_stub_gen_objs PRIVATE [["common.h"]])
   set_target_properties(eventpipe_stub_gen_objs PROPERTIES LINKER_LANGUAGE CXX)
@@ -114,7 +112,7 @@ set_source_files_properties(${diagnosticserver_sources} ${eventpipe_sources} PRO
 set (SHARED_EVENTPIPE_SOURCE_PATH "${CLR_SRC_NATIVE_DIR}/eventpipe")
 
 add_library(eventpipe INTERFACE)
-if (CLR_CMAKE_TARGET_BROWSER)
+if (CLR_CMAKE_EVENTPIPE_USE_ARCHIVES)
   add_library_clr(coreclr-eventpipe-enabled STATIC
     ${VM_DIR}/eventpipeinternal.cpp
     $<TARGET_OBJECTS:eventpipe_gen_objs>
@@ -141,12 +139,18 @@ if (CLR_CMAKE_TARGET_BROWSER)
     target_compile_definitions(coreclr-eventpipe-disabled PRIVATE PERFTRACING_DISABLE_THREADS)
   endif()
 
-  target_link_libraries(eventpipe INTERFACE coreclr-eventpipe-enabled)
+  if (CLR_CMAKE_EVENTPIPE_DISABLED)
+    target_link_libraries(eventpipe INTERFACE coreclr-eventpipe-disabled)
+  else()
+    target_link_libraries(eventpipe INTERFACE coreclr-eventpipe-enabled)
+  endif()
 
-  install_clr(
-    TARGETS coreclr-eventpipe-enabled coreclr-eventpipe-disabled
-    DESTINATIONS . sharedFramework
-    COMPONENT runtime)
+  if (CLR_CMAKE_TARGET_BROWSER)
+    install_clr(
+      TARGETS coreclr-eventpipe-enabled coreclr-eventpipe-disabled
+      DESTINATIONS . sharedFramework
+      COMPONENT runtime)
+  endif()
 else()
   target_sources(eventpipe INTERFACE
     $<TARGET_OBJECTS:eventpipe_gen_objs>
