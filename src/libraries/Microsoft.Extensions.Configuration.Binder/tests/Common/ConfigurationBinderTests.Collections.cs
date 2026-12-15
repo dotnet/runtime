@@ -2815,6 +2815,32 @@ namespace Microsoft.Extensions
         }
 
         [Fact]
+        public void Get_TypeWithTypeConverterAndGetterOnlyChild_BindsFromChildren()
+        {
+            // A string-capable TypeConverter must not make a type a scalar collection element.
+            // Both collection and non-collection binding must bind its getter-only child from
+            // child keys, matching the source-generated binder.
+            IConfiguration config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Items:0:Child:Type"] = "configured",
+                })
+                .Build();
+
+            ElementWithGetterOnlyChild[] result = config.GetSection("Items")
+                .Get<ElementWithGetterOnlyChild[]>()!;
+
+            Assert.NotNull(result);
+            Assert.Equal("configured", Assert.Single(result).Child.Type);
+
+            ElementWithGetterOnlyChild element = config.GetSection("Items:0")
+                .Get<ElementWithGetterOnlyChild>()!;
+
+            Assert.NotNull(element);
+            Assert.Equal("configured", element.Child.Type);
+        }
+
+        [Fact]
         public void GetArray_CultureInfoElementWithOnlyChildren_IsSkipped()
         {
             // CultureInfo is a scalar (ParsableFromStringSpec) in the source-generated binder,

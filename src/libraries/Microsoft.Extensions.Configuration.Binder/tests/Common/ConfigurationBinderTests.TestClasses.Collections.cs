@@ -423,6 +423,14 @@ namespace Microsoft.Extensions
                 sourceType == typeof(string) || base.CanConvertFrom(context, sourceType);
         }
 
+        // A type with a string-capable TypeConverter and a getter-only child property.
+        // The TypeConverter must not make it a scalar; it binds from its child keys.
+        [TypeConverter(typeof(ConstructorBoundElementConverter))]
+        public sealed class ElementWithGetterOnlyChild
+        {
+            public Element Child { get; } = new();
+        }
+
         public class OptionsWithStructs
         {
             public StringValues StringValues { get; set; }

@@ -1190,13 +1190,9 @@ namespace Microsoft.Extensions.Configuration
         /// <summary>
         /// Determines whether a collection element type is scalar, meaning it can only be
         /// bound from the section value and not from child keys. This mirrors the
-        /// source-generated binder's StringParsableTypeKind classification.
+        /// source-generated binder's StringParsableTypeKind classification, which uses a
+        /// fixed allow-list and does not honor TypeConverter.
         /// </summary>
-        [RequiresUnreferencedCode(TrimmingWarningMessage)]
-        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070",
-            Justification = "The calling BindInstance is already marked RequiresUnreferencedCode.")]
-        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2067",
-            Justification = "The calling BindInstance is already marked RequiresUnreferencedCode.")]
         private static bool IsScalarElementType(Type type)
         {
             // The source-generated binder unwraps Nullable<T> to its underlying type when
@@ -1204,14 +1200,17 @@ namespace Microsoft.Extensions.Configuration
             // treated as a complex type rather than a scalar element.
             Type effectiveType = Nullable.GetUnderlyingType(type) ?? type;
 
-            // These match the source-generated binder's IsParsableFromString classification,
-            // including types whose TypeConverter does not support string conversion.
+            // Primitives, string, DateTime and other built-in types with a TypeCode are scalar.
+            // DBNull is deliberately excluded: it is not parsable from a string and the
+            // source-generated binder does not treat it as such.
             TypeCode typeCode = Type.GetTypeCode(effectiveType);
-            if (typeCode is not TypeCode.Object)
+            if (typeCode is not TypeCode.Object and not TypeCode.DBNull)
             {
                 return true;
             }
 
+            // These are parsable from string in the source-generated binder even though their
+            // TypeConverter does not support string conversion.
             if (effectiveType.IsEnum ||
                 effectiveType == typeof(object) ||
                 effectiveType == typeof(byte[]) ||
@@ -1226,8 +1225,7 @@ namespace Microsoft.Extensions.Configuration
             }
 
 #if NET
-            // These are also ParsableFromStringSpec in the source-generated binder. They have
-            // parameterized constructors, so they must be listed before the complex-type check.
+            // These are also parsable from string in the source-generated binder.
             if (effectiveType == typeof(DateOnly) ||
                 effectiveType == typeof(TimeOnly) ||
                 effectiveType == typeof(Int128) ||
@@ -1238,26 +1236,11 @@ namespace Microsoft.Extensions.Configuration
             }
 #endif
 
-            // A type with writable instance properties, or with a parameterized constructor
-            // that the binder can use, is a complex type bound from child keys.
-            if (effectiveType.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Any(p => p.SetMethod is not null) ||
-                effectiveType.GetConstructors().Any(c => c.GetParameters().Length > 0))
-            {
-                return false;
-            }
-
-            // Remaining types that are convertible from a string are scalar. A TypeConverter
-            // that throws from CanConvertFrom indicates a complex type that must be bound
-            // from child keys.
-            try
-            {
-                return TypeDescriptor.GetConverter(effectiveType).CanConvertFrom(typeof(string));
-            }
-            catch (NotImplementedException)
-            {
-                return false;
-            }
+            // Everything else is a complex type bound from child keys. In particular, a
+            // string-capable TypeConverter does not make a type scalar: the source-generated
+            // binder ignores TypeConverter, and child-only elements must be bound from their
+            // child keys just like non-collection binding does.
+            return false;
         }
 
         /// <summary>
