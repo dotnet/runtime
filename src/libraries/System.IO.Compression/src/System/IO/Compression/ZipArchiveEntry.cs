@@ -53,6 +53,7 @@ namespace System.IO.Compression
         private ZipEncryptionMethod _encryptionMethod;
         private readonly CompressionLevel _compressionLevel;
         private ushort? _aeVersion;
+        private bool _isEmptyAesEntry;
         // Cached derived key material for encrypted entries to allow updating in place.
         // Only one of these is set at a time, depending on the encryption method.
         private ZipCryptoKeys? _derivedZipCryptoKeyMaterial;
@@ -1146,7 +1147,7 @@ namespace System.IO.Compression
             throw new NotSupportedException(SR.UnsupportedEncryptionMethod);
         }
 
-        // maxDecompressedSize caps the inflater's output (-1 means uncapped); it does not apply to Stored entries.
+        // maxDecompressedSize caps the uncompressed output (-1 means uncapped).
         private Stream GetDataDecompressor(Stream compressedStreamToRead, long maxDecompressedSize)
         {
             Stream? uncompressedStream;
@@ -1159,7 +1160,10 @@ namespace System.IO.Compression
                     uncompressedStream = new DeflateManagedStream(compressedStreamToRead, ZipCompressionMethod.Deflate64, maxDecompressedSize);
                     break;
                 case ZipCompressionMethod.Stored:
-                    uncompressedStream = compressedStreamToRead;
+                    // Stored data has no decompressor to enforce the uncompressed size.
+                    uncompressedStream = maxDecompressedSize < 0
+                        ? compressedStreamToRead
+                        : new SubReadStream(compressedStreamToRead, 0, maxDecompressedSize, disposeSuperStream: true);
                     break;
                 default:
                     // We should not get here with Aes as CompressionMethod anymore
@@ -1175,7 +1179,7 @@ namespace System.IO.Compression
             return uncompressedStream;
         }
 
-        private Stream OpenInReadMode(bool checkOpenable, ReadOnlySpan<char> password = default)
+        private CrcAndLengthValidatingStream OpenInReadMode(bool checkOpenable, ReadOnlySpan<char> password = default)
         {
             if (checkOpenable)
             {
@@ -1184,7 +1188,7 @@ namespace System.IO.Compression
             return OpenInReadModeGetDataCompressor(GetOffsetOfCompressedData(), password);
         }
 
-        private Stream OpenInReadModeGetDataCompressor(long offsetOfCompressedData, ReadOnlySpan<char> password = default)
+        private CrcAndLengthValidatingStream OpenInReadModeGetDataCompressor(long offsetOfCompressedData, ReadOnlySpan<char> password = default)
         {
             Stream compressedStream = new SubReadStream(_archive.ArchiveStream, offsetOfCompressedData, _compressedSize);
             Stream streamToDecompress;
@@ -1440,10 +1444,31 @@ namespace System.IO.Compression
                     ZipEncryptionMethod.Aes256 => (byte)3,
                     _ => throw new InvalidDataException(SR.InvalidAesStrength)
                 },
-                CompressionMethod = _compressionLevel == CompressionLevel.NoCompression
+                CompressionMethod = _compressionLevel == CompressionLevel.NoCompression || _isEmptyAesEntry
                     ? (ushort)ZipCompressionMethod.Stored
                     : (ushort)ZipCompressionMethod.Deflate
             };
+        }
+
+        // An encrypted entry without data still stores its encryption header (and, for AES, the
+        // authentication code), but no compressed data. Zero bytes is not a valid Deflate stream,
+        // so other readers (e.g. 7-Zip) reject such an entry if it is marked as Deflate. Mark it
+        // as Stored instead, as is done for empty unencrypted entries.
+        // Must be called before the local file header is written.
+        private void UseStoredCompressionForEmptyEncryptedEntry()
+        {
+            Debug.Assert(Encryption != ZipEncryptionMethod.None);
+
+            if (IsAesEncrypted)
+            {
+                // CompressionMethod holds the WinZip AES method (99) when the headers are written;
+                // the actual method is stored in the AES extra field.
+                _isEmptyAesEntry = true;
+            }
+            else
+            {
+                CompressionMethod = ZipCompressionMethod.Stored;
+            }
         }
 
         private bool IsOpenable(bool needToUncompress, bool needToLoadIntoMemory, out string? message)
@@ -1852,6 +1877,11 @@ namespace System.IO.Compression
                     // Check if we need to re-encrypt with ZipCrypto (only if we have cached key material)
                     if (Encryption == ZipEncryptionMethod.ZipCrypto && _derivedZipCryptoKeyMaterial is not null)
                     {
+                        if (_uncompressedSize == 0)
+                        {
+                            UseStoredCompressionForEmptyEncryptedEntry();
+                        }
+
                         WriteLocalFileHeader(isEmptyFile: false, forceWrite: true);
 
                         long startPosition = _archive.ArchiveStream.Position;
@@ -1882,6 +1912,10 @@ namespace System.IO.Compression
                     }
                     else if (IsAesEncrypted && _derivedAesKeyMaterial is not null)
                     {
+                        if (_uncompressedSize == 0)
+                        {
+                            UseStoredCompressionForEmptyEncryptedEntry();
+                        }
 
                         bool usedZip64InLH = WriteLocalFileHeader(isEmptyFile: false, forceWrite: true);
 
@@ -2503,6 +2537,7 @@ namespace System.IO.Compression
                             // the local file header must describe an encrypted entry. Write it first, then
                             // dispose the encryption stream (its lazy _baseStream was never created, so it
                             // would otherwise be orphaned) to emit those bytes after the header.
+                            _entry.UseStoredCompressionForEmptyEncryptedEntry();
                             _usedZip64inLH = _entry.WriteLocalFileHeader(isEmptyFile: false, forceWrite: true);
 
                             long startPosition = _entry._archive.ArchiveStream.Position;
@@ -2562,6 +2597,7 @@ namespace System.IO.Compression
                             // the local file header must describe an encrypted entry. Write it first, then
                             // dispose the encryption stream (its lazy _baseStream was never created, so it
                             // would otherwise be orphaned) to emit those bytes after the header.
+                            _entry.UseStoredCompressionForEmptyEncryptedEntry();
                             _usedZip64inLH = await _entry.WriteLocalFileHeaderAsync(isEmptyFile: false, forceWrite: true, preserveDataDescriptor: false, cancellationToken: default).ConfigureAwait(false);
 
                             long startPosition = _entry._archive.ArchiveStream.Position;

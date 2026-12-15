@@ -203,7 +203,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        // Field RVA alignment is not working on mono
         public void DefineInitializedData_EnsureAlignmentIsMinimumNeededForUseOfCreateSpan()
         {
             using (TempFile file = TempFile.Create())
@@ -293,7 +292,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        // Standalone signature is not supported on mono
         public void GetABCMetadataToken_Validations()
         {
             PersistedAssemblyBuilder ab = AssemblySaveTools.PopulateAssemblyBuilder(new AssemblyName("MyAssembly"));
