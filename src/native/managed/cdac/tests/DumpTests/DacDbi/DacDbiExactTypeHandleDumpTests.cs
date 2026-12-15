@@ -91,7 +91,7 @@ public class DacDbiExactTypeHandleDumpTests : DumpTestBase
 
         fixed (DebuggerIPCE_BasicTypeData* pArgs = args)
         {
-            ArgInfoList argInfo = new ArgInfoList { m_pList = (nint)pArgs, m_nEntries = args.Length };
+            ArgInfoList argInfo = new ArgInfoList { m_pList = pArgs, m_nEntries = args.Length };
             ulong vmTh = default;
             hr = dbi.GetExactTypeHandle(new(ref expanded), new(ref argInfo), new(ref vmTh));
             Assert.Equal(System.HResults.S_OK, hr);

@@ -102,7 +102,7 @@ public class DacDbiApproxTypeHandleDumpTests : DumpTestBase
             FillTypeNodes(dbi, rts, expectedTh, pNodes, ref idx);
             Assert.Equal(count, idx);
 
-            TypeInfoList list = new TypeInfoList { m_pList = (nint)pNodes, m_nEntries = nodes.Length };
+            TypeInfoList list = new TypeInfoList { m_pList = pNodes, m_nEntries = nodes.Length };
             ulong vmTh = default;
             int hr = dbi.GetApproxTypeHandle(new(ref list), new(ref vmTh));
             Assert.Equal(System.HResults.S_OK, hr);

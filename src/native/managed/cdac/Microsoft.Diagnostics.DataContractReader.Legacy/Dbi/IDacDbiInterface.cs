@@ -44,9 +44,9 @@ public struct COR_TYPEID
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct ContextBuffer
+public unsafe struct ContextBuffer
 {
-    public nint pContextBytes;
+    public byte* pContextBytes;
     public uint contextSize;
 }
 
@@ -453,9 +453,9 @@ public struct DebuggerIPCE_ExpandedTypeData
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct ArgInfoList
+public unsafe struct ArgInfoList
 {
-    public nint m_pList;
+    public DebuggerIPCE_BasicTypeData* m_pList;
     public int m_nEntries;
 }
 
@@ -467,9 +467,9 @@ public struct DebuggerIPCE_TypeArgData
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct TypeInfoList
+public unsafe struct TypeInfoList
 {
-    public nint m_pList;
+    public DebuggerIPCE_TypeArgData* m_pList;
     public int m_nEntries;
 }
 

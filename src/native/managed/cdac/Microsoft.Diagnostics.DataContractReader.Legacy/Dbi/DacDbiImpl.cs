@@ -1792,10 +1792,10 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     private void SeedHandleFromNativeContext(StackWalkHandleData handleData, ContextBuffer contextBuffer, bool isFirst)
     {
         uint expectedContextSize = IPlatformAgnosticContext.GetContextForPlatform(_target).Size;
-        if (contextBuffer.pContextBytes == 0 || contextBuffer.contextSize < expectedContextSize)
+        if (contextBuffer.pContextBytes is null || contextBuffer.contextSize < expectedContextSize)
             throw new ArgumentException("The context buffer is invalid.", nameof(contextBuffer));
 
-        byte[] contextBuf = new Span<byte>((void*)contextBuffer.pContextBytes, (int)expectedContextSize).ToArray();
+        byte[] contextBuf = new Span<byte>(contextBuffer.pContextBytes, (int)expectedContextSize).ToArray();
         handleData.Reset(contextBuf, isFirst);
     }
 
@@ -1841,7 +1841,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (ppSFIHandle.IsNullRef)
             return HResults.E_POINTER;
         ppSFIHandle.Value = 0;
-        if (contextBuffer.pContextBytes == 0)
+        if (contextBuffer.pContextBytes is null)
             return HResults.E_POINTER;
         uint expectedContextSize = IPlatformAgnosticContext.GetContextForPlatform(_target).Size;
         if (contextBuffer.contextSize < expectedContextSize)
@@ -1855,7 +1855,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             uint allFlags = ctx.AllContextFlags;
             ThreadData threadData = _target.Contracts.Thread.GetThreadData(new TargetPointer(vmThread));
             byte[] seedContext = _target.Contracts.StackWalk.GetContext(threadData, ThreadContextSource.Debugger, allFlags);
-            seedContext.AsSpan().CopyTo(new Span<byte>((void*)contextBuffer.pContextBytes, (int)expectedContextSize));
+            seedContext.AsSpan().CopyTo(new Span<byte>(contextBuffer.pContextBytes, (int)expectedContextSize));
 
             handleData = new StackWalkHandleData(_target.Contracts.StackWalk, threadData);
             SeedHandleFromNativeContext(handleData, contextBuffer, isFirst: true);
@@ -1873,14 +1873,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             try
             {
                 new Span<byte>(pLocal, (int)expectedContextSize).Clear();
-                ContextBuffer legacyContext = new() { pContextBytes = (nint)pLocal, contextSize = expectedContextSize };
+                ContextBuffer legacyContext = new() { pContextBytes = pLocal, contextSize = expectedContextSize };
                 int hrLocal = _legacy.CreateStackWalk(vmThread, legacyContext, new(ref legacyHandle));
                 Debug.ValidateHResult(hr, hrLocal);
 
                 if (hr == HResults.S_OK && hrLocal == HResults.S_OK)
                 {
 #if DEBUG
-                    ReadOnlySpan<byte> cdacBytes = new((void*)contextBuffer.pContextBytes, (int)expectedContextSize);
+                    ReadOnlySpan<byte> cdacBytes = new(contextBuffer.pContextBytes, (int)expectedContextSize);
                     ReadOnlySpan<byte> legacyBytes = new(pLocal, (int)expectedContextSize);
                     if (!cdacBytes.SequenceEqual(legacyBytes))
                         Debug.Fail(DescribeContextDiff(cdacBytes, legacyBytes));
@@ -1935,7 +1935,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         using Lock.Scope scope = _apiLock.EnterScope();
         if (pSFIHandle == 0)
             return HResults.E_INVALIDARG;
-        if (contextBuffer.pContextBytes == 0)
+        if (contextBuffer.pContextBytes is null)
             return HResults.E_POINTER;
 
         int hr = HResults.S_OK;
@@ -1953,7 +1953,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (handleData.IsValid)
             {
                 byte[] context = GetCurrentContextBytes(handleData.Current!);
-                context.AsSpan().CopyTo(new Span<byte>((void*)contextBuffer.pContextBytes, (int)expectedContextSize));
+                context.AsSpan().CopyTo(new Span<byte>(contextBuffer.pContextBytes, (int)expectedContextSize));
             }
             else
             {
@@ -1971,12 +1971,12 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             try
             {
                 new Span<byte>(pLocal, (int)expectedContextSize).Clear();
-                ContextBuffer legacyContext = new() { pContextBytes = (nint)pLocal, contextSize = expectedContextSize };
+                ContextBuffer legacyContext = new() { pContextBytes = pLocal, contextSize = expectedContextSize };
                 int hrLocal = _legacy.GetStackWalkCurrentContext(legacyHandle, legacyContext);
                 Debug.ValidateHResult(hr, hrLocal);
                 if (hr == HResults.S_OK)
                 {
-                    ReadOnlySpan<byte> cdacBytes = new((void*)contextBuffer.pContextBytes, (int)expectedContextSize);
+                    ReadOnlySpan<byte> cdacBytes = new(contextBuffer.pContextBytes, (int)expectedContextSize);
                     ReadOnlySpan<byte> legacyBytes = new(pLocal, (int)expectedContextSize);
                     if (!cdacBytes.SequenceEqual(legacyBytes))
                         Debug.Fail(DescribeContextDiff(cdacBytes, legacyBytes));
@@ -1996,7 +1996,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         using Lock.Scope scope = _apiLock.EnterScope();
         if (pSFIHandle == 0)
             return HResults.E_INVALIDARG;
-        if (contextBuffer.pContextBytes == 0)
+        if (contextBuffer.pContextBytes is null)
             return HResults.E_POINTER;
         if (contextBuffer.contextSize < IPlatformAgnosticContext.GetContextForPlatform(_target).Size)
             return HResults.E_INVALIDARG;
@@ -2082,7 +2082,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     public int CheckContext(ulong vmThread, ContextBuffer contextBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        if (contextBuffer.pContextBytes == 0)
+        if (contextBuffer.pContextBytes is null)
             return HResults.E_POINTER;
 
         uint expectedContextSize = IPlatformAgnosticContext.GetContextForPlatform(_target).Size;
@@ -2093,7 +2093,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         try
         {
             IPlatformAgnosticContext ctx = IPlatformAgnosticContext.GetContextForPlatform(_target);
-            ctx.FillFromBuffer(new Span<byte>((void*)contextBuffer.pContextBytes, (int)ctx.Size));
+            ctx.FillFromBuffer(new Span<byte>(contextBuffer.pContextBytes, (int)ctx.Size));
 
             if ((ctx.RawContextFlags & ctx.ContextControlFlags) != 0)
             {
@@ -2198,7 +2198,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             {
                 new Span<byte>(pLegacyCtx, (int)contextSize).Clear();
                 Debugger_STRData legacyData = default;
-                legacyData.ctx = new ContextBuffer { pContextBytes = (nint)pLegacyCtx, contextSize = contextSize };
+                legacyData.ctx = new ContextBuffer { pContextBytes = pLegacyCtx, contextSize = contextSize };
                 FrameType legacyRetVal = FrameType.Invalid;
                 int hrLocal = _legacy.GetStackWalkCurrentFrameInfo(legacyHandle, (nint)(&legacyData), new(ref legacyRetVal));
                 Debug.ValidateHResult(hr, hrLocal);
@@ -2212,9 +2212,9 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                         Debug.Assert(pcdac->vmCurrentAppDomainToken == legacyData.vmCurrentAppDomainToken, $"appDomain mismatch - cDAC: 0x{pcdac->vmCurrentAppDomainToken:x}, DAC: 0x{legacyData.vmCurrentAppDomainToken:x}");
                         Debug.Assert(pcdac->eType == legacyData.eType, $"eType mismatch - cDAC: {pcdac->eType}, DAC: {legacyData.eType}");
 
-                        if (pcdac->ctx.pContextBytes != 0)
+                        if (pcdac->ctx.pContextBytes is not null)
                         {
-                            ReadOnlySpan<byte> cctx = new((void*)pcdac->ctx.pContextBytes, (int)contextSize);
+                            ReadOnlySpan<byte> cctx = new(pcdac->ctx.pContextBytes, (int)contextSize);
                             ReadOnlySpan<byte> lctx = new(pLegacyCtx, (int)contextSize);
                             if (!cctx.SequenceEqual(lctx))
                                 Debug.Fail(DescribeContextDiff(cctx, lctx));
@@ -2273,14 +2273,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
     private void WriteContext(IStackDataFrameHandle handle, ContextBuffer contextBuffer)
     {
-        if (contextBuffer.pContextBytes == 0)
+        if (contextBuffer.pContextBytes is null)
             return;
 
         byte[] context = GetCurrentContextBytes(handle);
         if (contextBuffer.contextSize < context.Length)
             throw new ArgumentException("The context buffer is invalid.", nameof(contextBuffer));
 
-        context.AsSpan().CopyTo(new Span<byte>((void*)contextBuffer.pContextBytes, context.Length));
+        context.AsSpan().CopyTo(new Span<byte>(contextBuffer.pContextBytes, context.Length));
     }
 
     private void InitFrameData(IStackDataFrameHandle handle, FrameType ft, nint pFrameData)
@@ -2639,7 +2639,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        if (contextBuffer.pContextBytes == 0 || pResult.IsNullRef)
+        if (contextBuffer.pContextBytes is null || pResult.IsNullRef)
             return HResults.E_POINTER;
 
         pResult.Value = Interop.BOOL.FALSE;
@@ -2658,7 +2658,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
             // Read the given context from the native buffer.
             IPlatformAgnosticContext givenCtx = IPlatformAgnosticContext.GetContextForPlatform(_target);
-            givenCtx.FillFromBuffer(new Span<byte>((void*)contextBuffer.pContextBytes, (int)expectedContextSize));
+            givenCtx.FillFromBuffer(new Span<byte>(contextBuffer.pContextBytes, (int)expectedContextSize));
 
             pResult.Value = givenCtx.StackPointer == leafCtx.StackPointer
                 && givenCtx.InstructionPointer == leafCtx.InstructionPointer
@@ -2684,7 +2684,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     public int GetContext(ulong vmThread, ContextBuffer contextBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        if (contextBuffer.pContextBytes == 0)
+        if (contextBuffer.pContextBytes is null)
             return HResults.E_POINTER;
 
         uint expectedContextSize = IPlatformAgnosticContext.GetContextForPlatform(_target).Size;
@@ -2698,7 +2698,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             ThreadData threadData = _target.Contracts.Thread.GetThreadData(new TargetPointer(vmThread));
             byte[] context = _target.Contracts.StackWalk.GetContext(threadData, ThreadContextSource.Debugger, allFlags);
 
-            context.AsSpan().CopyTo(new Span<byte>((void*)contextBuffer.pContextBytes, (int)expectedContextSize));
+            context.AsSpan().CopyTo(new Span<byte>(contextBuffer.pContextBytes, (int)expectedContextSize));
         }
         catch (System.Exception ex)
         {
@@ -2710,7 +2710,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             byte[] localContextBuf = new byte[expectedContextSize];
             fixed (byte* pLocal = localContextBuf)
             {
-                ContextBuffer legacyContext = new() { pContextBytes = (nint)pLocal, contextSize = expectedContextSize };
+                ContextBuffer legacyContext = new() { pContextBytes = pLocal, contextSize = expectedContextSize };
                 int hrLocal = _legacy.GetContext(vmThread, legacyContext);
                 Debug.ValidateHResult(hr, hrLocal);
 
@@ -2718,7 +2718,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 {
                     IPlatformAgnosticContext contextStruct = IPlatformAgnosticContext.GetContextForPlatform(_target);
                     IPlatformAgnosticContext localContextStruct = IPlatformAgnosticContext.GetContextForPlatform(_target);
-                    contextStruct.FillFromBuffer(new Span<byte>((void*)contextBuffer.pContextBytes, (int)expectedContextSize));
+                    contextStruct.FillFromBuffer(new Span<byte>(contextBuffer.pContextBytes, (int)expectedContextSize));
                     localContextStruct.FillFromBuffer(localContextBuf);
 
                     Debug.Assert(contextStruct.Equals(localContextStruct));
@@ -3669,7 +3669,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED)!;
             ITypeHandle canonTh = rts.GetTypeHandle(canonMtPtr);
 
-            ReadOnlySpan<DebuggerIPCE_TypeArgData> typeArgs = new((void*)pTypeData.Value.m_pList, pTypeData.Value.m_nEntries);
+            ReadOnlySpan<DebuggerIPCE_TypeArgData> typeArgs = new(pTypeData.Value.m_pList, pTypeData.Value.m_nEntries);
             TypeDataWalk walk = new TypeDataWalk(_target, rts, canonTh, typeArgs);
             ITypeHandle? th = walk.ReadLoadedTypeHandle();
             if (th is null)
@@ -3793,7 +3793,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     {
         if (argInfo.m_nEntries != 1)
             throw new ArgumentException($"Array type with arg count: {argInfo.m_nEntries}");
-        ITypeHandle elementType = BasicTypeInfoToTypeHandle(rts, &((DebuggerIPCE_BasicTypeData*)argInfo.m_pList)[0]);
+        ITypeHandle elementType = BasicTypeInfoToTypeHandle(rts, &argInfo.m_pList[0]);
         CorElementType et = (CorElementType)ReadLittleEndian(topLevel.elementType);
         int rank = (int)ReadLittleEndian(topLevel.ArrayTypeData_arrayRank);
         return rts.GetConstructedType(elementType, et, rank, ImmutableArray<ITypeHandle?>.Empty)
@@ -3804,7 +3804,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     {
         if (argInfo.m_nEntries != 1)
             throw new ArgumentException($"Pointer or byref type with arg count: {argInfo.m_nEntries}");
-        ITypeHandle referent = BasicTypeInfoToTypeHandle(rts, &((DebuggerIPCE_BasicTypeData*)argInfo.m_pList)[0]);
+        ITypeHandle referent = BasicTypeInfoToTypeHandle(rts, &argInfo.m_pList[0]);
         CorElementType et = (CorElementType)ReadLittleEndian(topLevel.elementType);
         return rts.GetConstructedType(referent, et, 0, ImmutableArray<ITypeHandle?>.Empty)
             ?? throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED)!;
@@ -3821,7 +3821,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             return typeConstructor;
 
         ImmutableArray<ITypeHandle?>.Builder builder = ImmutableArray.CreateBuilder<ITypeHandle?>(argCount);
-        DebuggerIPCE_BasicTypeData* list = (DebuggerIPCE_BasicTypeData*)argInfo.m_pList;
+        DebuggerIPCE_BasicTypeData* list = argInfo.m_pList;
         for (int i = 0; i < argCount; i++)
             builder.Add(BasicTypeInfoToTypeHandle(rts, &list[i]));
 
@@ -3833,7 +3833,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     {
         int argCount = argInfo.m_nEntries;
         ImmutableArray<ITypeHandle?>.Builder builder = ImmutableArray.CreateBuilder<ITypeHandle?>(argCount);
-        DebuggerIPCE_BasicTypeData* list = (DebuggerIPCE_BasicTypeData*)argInfo.m_pList;
+        DebuggerIPCE_BasicTypeData* list = argInfo.m_pList;
         for (int i = 0; i < argCount; i++)
             builder.Add(BasicTypeInfoToTypeHandle(rts, &list[i]));
 
@@ -6780,7 +6780,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         int hr = HResults.S_OK;
         try
         {
-            if (contextBuffer.pContextBytes == 0)
+            if (contextBuffer.pContextBytes is null)
                 throw new ArgumentNullException(nameof(contextBuffer));
             if (pResult.IsNullRef)
                 throw new ArgumentNullException(nameof(pResult));
@@ -6789,7 +6789,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (contextBuffer.contextSize < ctx.Size)
                 throw new ArgumentException("Context buffer too small", nameof(contextBuffer));
 
-            ctx.FillFromBuffer(new Span<byte>((void*)contextBuffer.pContextBytes, (int)ctx.Size));
+            ctx.FillFromBuffer(new Span<byte>(contextBuffer.pContextBytes, (int)ctx.Size));
             uint size = ctx.GetSize();
             ctx.RawContextFlags = 0;
             pResult.Value = size > ctx.GetSize() ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
@@ -6818,8 +6818,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         int hr = HResults.S_OK;
         try
         {
-            if (contextBuffer1.pContextBytes == 0 || contextBuffer2.pContextBytes == 0)
-                throw new ArgumentNullException(contextBuffer1.pContextBytes == 0 ? nameof(contextBuffer1) : nameof(contextBuffer2));
+            if (contextBuffer1.pContextBytes is null || contextBuffer2.pContextBytes is null)
+                throw new ArgumentNullException(contextBuffer1.pContextBytes is null ? nameof(contextBuffer1) : nameof(contextBuffer2));
             if (pResult.IsNullRef)
                 throw new ArgumentNullException(nameof(pResult));
 
@@ -6828,8 +6828,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (contextBuffer1.contextSize < ctx1.Size || contextBuffer2.contextSize < ctx2.Size)
                 throw new ArgumentException("Context buffer too small");
 
-            ctx1.FillFromBuffer(new Span<byte>((void*)contextBuffer1.pContextBytes, (int)ctx1.Size));
-            ctx2.FillFromBuffer(new Span<byte>((void*)contextBuffer2.pContextBytes, (int)ctx2.Size));
+            ctx1.FillFromBuffer(new Span<byte>(contextBuffer1.pContextBytes, (int)ctx1.Size));
+            ctx2.FillFromBuffer(new Span<byte>(contextBuffer2.pContextBytes, (int)ctx2.Size));
 
             pResult.Value = ctx1.StackPointer == ctx2.StackPointer
                 && ctx1.InstructionPointer == ctx2.InstructionPointer
@@ -6860,8 +6860,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         IPlatformAgnosticContext ctx = IPlatformAgnosticContext.GetContextForPlatform(_target);
         // Capture the untouched destination image so the legacy cross-check below can
         // replay the same copy from an identical starting state.
-        byte[]? originalDst = (destinationContext.pContextBytes != 0 && destinationContext.contextSize >= ctx.GetSize())
-            ? new ReadOnlySpan<byte>((void*)destinationContext.pContextBytes, (int)Math.Min(destinationContext.contextSize, ctx.Size)).ToArray()
+        byte[]? originalDst = (destinationContext.pContextBytes is not null && destinationContext.contextSize >= ctx.GetSize())
+            ? new ReadOnlySpan<byte>(destinationContext.pContextBytes, (int)Math.Min(destinationContext.contextSize, ctx.Size)).ToArray()
             : null;
 #endif
         try
@@ -6869,13 +6869,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (copyMode != ContextCopyMode.UseExplicitFlags && flags != 0)
                 throw new ArgumentException("Flags are only valid when explicit context flags are requested.", nameof(flags));
 
-            if (sourceContext.pContextBytes == 0 || destinationContext.pContextBytes == 0)
-                throw new ArgumentNullException(sourceContext.pContextBytes == 0 ? nameof(sourceContext) : nameof(destinationContext));
+            if (sourceContext.pContextBytes is null || destinationContext.pContextBytes is null)
+                throw new ArgumentNullException(sourceContext.pContextBytes is null ? nameof(sourceContext) : nameof(destinationContext));
 
             IPlatformAgnosticContext srcCtx = IPlatformAgnosticContext.GetContextForPlatform(_target);
-            srcCtx.FillFromBuffer(new Span<byte>((void*)sourceContext.pContextBytes, (int)Math.Min(sourceContext.contextSize, srcCtx.Size)));
+            srcCtx.FillFromBuffer(new Span<byte>(sourceContext.pContextBytes, (int)Math.Min(sourceContext.contextSize, srcCtx.Size)));
             IPlatformAgnosticContext dstCtx = IPlatformAgnosticContext.GetContextForPlatform(_target);
-            dstCtx.FillFromBuffer(new Span<byte>((void*)destinationContext.pContextBytes, (int)Math.Min(destinationContext.contextSize, dstCtx.Size)));
+            dstCtx.FillFromBuffer(new Span<byte>(destinationContext.pContextBytes, (int)Math.Min(destinationContext.contextSize, dstCtx.Size)));
             switch (copyMode)
             {
                 case ContextCopyMode.PreserveDestinationFlags:
@@ -6895,7 +6895,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
             dstCtx.CopyContext(srcCtx);
             int destinationSize = (int)Math.Min(destinationContext.contextSize, dstCtx.Size);
-            dstCtx.GetBytes()[..destinationSize].CopyTo(new Span<byte>((void*)destinationContext.pContextBytes, destinationSize));
+            dstCtx.GetBytes()[..destinationSize].CopyTo(new Span<byte>(destinationContext.pContextBytes, destinationSize));
         }
         catch (System.Exception ex)
         {
@@ -6903,19 +6903,19 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         }
 #if DEBUG
         if (_legacy is not null && originalDst is not null &&
-            sourceContext.pContextBytes != 0 && sourceContext.contextSize >= ctx.GetSize())
+            sourceContext.pContextBytes is not null && sourceContext.contextSize >= ctx.GetSize())
         {
             byte[] scratchDst = (byte[])originalDst.Clone();
-            byte[] scratchSrc = new ReadOnlySpan<byte>((void*)sourceContext.pContextBytes, (int)Math.Min(sourceContext.contextSize, ctx.Size)).ToArray();
+            byte[] scratchSrc = new ReadOnlySpan<byte>(sourceContext.pContextBytes, (int)Math.Min(sourceContext.contextSize, ctx.Size)).ToArray();
             fixed (byte* pScratchDst = scratchDst)
             fixed (byte* pScratchSrc = scratchSrc)
             {
-                ContextBuffer scratchDestination = new() { pContextBytes = (nint)pScratchDst, contextSize = (uint)scratchDst.Length };
-                ContextBuffer scratchSource = new() { pContextBytes = (nint)pScratchSrc, contextSize = (uint)scratchSrc.Length };
+                ContextBuffer scratchDestination = new() { pContextBytes = pScratchDst, contextSize = (uint)scratchDst.Length };
+                ContextBuffer scratchSource = new() { pContextBytes = pScratchSrc, contextSize = (uint)scratchSrc.Length };
                 int hrLocal = _legacy.CopyContext(scratchDestination, scratchSource, copyMode, flags);
                 Debug.ValidateHResult(hr, hrLocal);
                 if (hr == HResults.S_OK)
-                    Debug.Assert(new ReadOnlySpan<byte>((void*)destinationContext.pContextBytes, scratchDst.Length).SequenceEqual(scratchDst),
+                    Debug.Assert(new ReadOnlySpan<byte>(destinationContext.pContextBytes, scratchDst.Length).SequenceEqual(scratchDst),
                                  "cDAC and DAC produced different copied contexts");
             }
         }
@@ -6931,14 +6931,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         IPlatformAgnosticContext ctx = IPlatformAgnosticContext.GetContextForPlatform(_target);
         try
         {
-            if (contextBuffer.pContextBytes == 0)
+            if (contextBuffer.pContextBytes is null)
                 throw new ArgumentNullException(nameof(contextBuffer));
             if (nRegs > 0 && (regs.IsNull() || values.IsNull()))
                 throw new ArgumentNullException(regs.IsNull() ? nameof(regs) : nameof(values));
             if (contextBuffer.contextSize < ctx.Size)
                 throw new ArgumentException("Context buffer too small", nameof(contextBuffer));
 
-            Span<byte> bufSpan = new Span<byte>((void*)contextBuffer.pContextBytes, (int)ctx.Size);
+            Span<byte> bufSpan = new Span<byte>(contextBuffer.pContextBytes, (int)ctx.Size);
             ctx.FillFromBuffer(bufSpan);
 
             RuntimeInfoArchitecture arch = _target.Contracts.RuntimeInfo.GetTargetArchitecture();
@@ -6957,17 +6957,17 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             hr = ex.HResult;
         }
 #if DEBUG
-        if (_legacy is not null && contextBuffer.pContextBytes != 0 && contextBuffer.contextSize >= ctx.Size)
+        if (_legacy is not null && contextBuffer.pContextBytes is not null && contextBuffer.contextSize >= ctx.Size)
         {
             byte[] scratch = new byte[ctx.Size];
-            new ReadOnlySpan<byte>((void*)contextBuffer.pContextBytes, (int)ctx.Size).CopyTo(scratch);
+            new ReadOnlySpan<byte>(contextBuffer.pContextBytes, (int)ctx.Size).CopyTo(scratch);
             fixed (byte* pScratch = scratch)
             {
-                ContextBuffer scratchContext = new() { pContextBytes = (nint)pScratch, contextSize = ctx.Size };
+                ContextBuffer scratchContext = new() { pContextBytes = pScratch, contextSize = ctx.Size };
                 int hrLocal = _legacy.WriteRegistersToContext(scratchContext, regs, nRegs, values);
                 Debug.ValidateHResult(hr, hrLocal);
                 if (hr == HResults.S_OK)
-                    Debug.Assert(new ReadOnlySpan<byte>((void*)contextBuffer.pContextBytes, (int)ctx.Size).SequenceEqual(scratch),
+                    Debug.Assert(new ReadOnlySpan<byte>(contextBuffer.pContextBytes, (int)ctx.Size).SequenceEqual(scratch),
                                  "cDAC and DAC produced different mutated contexts");
             }
         }
@@ -6982,7 +6982,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         int hr = HResults.S_OK;
         try
         {
-            if (contextBuffer.pContextBytes == 0)
+            if (contextBuffer.pContextBytes is null)
                 throw new ArgumentNullException(nameof(contextBuffer));
             if (nRegs > 0 && (regs.IsNull() || pValues.IsNull()))
                 throw new ArgumentNullException(regs.IsNull() ? nameof(regs) : nameof(pValues));
@@ -6991,7 +6991,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (contextBuffer.contextSize < ctx.Size)
                 throw new ArgumentException("Context buffer too small", nameof(contextBuffer));
 
-            ctx.FillFromBuffer(new Span<byte>((void*)contextBuffer.pContextBytes, (int)ctx.Size));
+            ctx.FillFromBuffer(new Span<byte>(contextBuffer.pContextBytes, (int)ctx.Size));
 
             RuntimeInfoArchitecture arch = _target.Contracts.RuntimeInfo.GetTargetArchitecture();
             for (int i = 0; i < (int)nRegs; i++)
@@ -7149,13 +7149,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         using Lock.Scope scope = _apiLock.EnterScope();
 #if DEBUG
         byte[]? originalContext = null;
-        if (contextBuffer.pContextBytes != 0 && contextBuffer.contextSize > 0)
-            originalContext = new ReadOnlySpan<byte>((void*)contextBuffer.pContextBytes, (int)contextBuffer.contextSize).ToArray();
+        if (contextBuffer.pContextBytes is not null && contextBuffer.contextSize > 0)
+            originalContext = new ReadOnlySpan<byte>(contextBuffer.pContextBytes, (int)contextBuffer.contextSize).ToArray();
 #endif
         int hr = HResults.S_OK;
         try
         {
-            if (contextBuffer.pContextBytes == 0 || pValue.IsNull() ||
+            if (contextBuffer.pContextBytes is null || pValue.IsNull() ||
                 (valueSize != sizeof(float) && valueSize != sizeof(double)))
             {
                 throw new ArgumentException("Invalid argument to WriteFloatRegisterToContext");
@@ -7165,7 +7165,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (contextBuffer.contextSize < ctx.Size)
                 throw new ArgumentException("Context buffer too small", nameof(contextBuffer));
 
-            Span<byte> buf = new Span<byte>((void*)contextBuffer.pContextBytes, (int)ctx.Size);
+            Span<byte> buf = new Span<byte>(contextBuffer.pContextBytes, (int)ctx.Size);
             ctx.FillFromBuffer(buf);
 
             RuntimeInfoArchitecture arch = _target.Contracts.RuntimeInfo.GetTargetArchitecture();
@@ -7206,13 +7206,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             int hrLocal;
             fixed (byte* pLegacy = legacyContext)
             {
-                ContextBuffer legacyBuffer = new ContextBuffer { pContextBytes = (nint)pLegacy, contextSize = contextBuffer.contextSize };
+                ContextBuffer legacyBuffer = new ContextBuffer { pContextBytes = pLegacy, contextSize = contextBuffer.contextSize };
                 hrLocal = _legacy.WriteFloatRegisterToContext(legacyBuffer, reg, pValue, valueSize);
             }
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                ReadOnlySpan<byte> cdacResult = new ReadOnlySpan<byte>((void*)contextBuffer.pContextBytes, (int)contextBuffer.contextSize);
+                ReadOnlySpan<byte> cdacResult = new ReadOnlySpan<byte>(contextBuffer.pContextBytes, (int)contextBuffer.contextSize);
                 Debug.Assert(cdacResult.SequenceEqual(legacyContext),
                              "cDAC and DAC produced different context bytes after WriteFloatRegisterToContext");
             }

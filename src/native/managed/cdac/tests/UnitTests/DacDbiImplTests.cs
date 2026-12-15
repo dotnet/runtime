@@ -1064,8 +1064,8 @@ public unsafe class DacDbiImplTests
         fixed (byte* pDestination = destinationBytes)
         fixed (byte* pSource = sourceBytes)
         {
-            ContextBuffer destinationBuffer = new() { pContextBytes = (nint)pDestination, contextSize = (uint)destinationBytes.Length };
-            ContextBuffer sourceBuffer = new() { pContextBytes = (nint)pSource, contextSize = (uint)sourceBytes.Length };
+            ContextBuffer destinationBuffer = new() { pContextBytes = pDestination, contextSize = (uint)destinationBytes.Length };
+            ContextBuffer sourceBuffer = new() { pContextBytes = pSource, contextSize = (uint)sourceBytes.Length };
             int hr = dacDbi.CopyContext(destinationBuffer, sourceBuffer, ContextCopyMode.PreserveDestinationFlags, flags: 0);
             Assert.Equal(System.HResults.S_OK, hr);
         }
@@ -1078,8 +1078,8 @@ public unsafe class DacDbiImplTests
         fixed (byte* pDestination = destinationBytes)
         fixed (byte* pSource = sourceBytes)
         {
-            ContextBuffer destinationBuffer = new() { pContextBytes = (nint)pDestination, contextSize = (uint)destinationBytes.Length };
-            ContextBuffer sourceBuffer = new() { pContextBytes = (nint)pSource, contextSize = (uint)sourceBytes.Length };
+            ContextBuffer destinationBuffer = new() { pContextBytes = pDestination, contextSize = (uint)destinationBytes.Length };
+            ContextBuffer sourceBuffer = new() { pContextBytes = pSource, contextSize = (uint)sourceBytes.Length };
             int hr = dacDbi.CopyContext(destinationBuffer, sourceBuffer, ContextCopyMode.MergeSourceFlags, flags: 0);
             Assert.Equal(System.HResults.S_OK, hr);
         }
@@ -1097,8 +1097,8 @@ public unsafe class DacDbiImplTests
         fixed (byte* pDestination = destinationBytes)
         fixed (byte* pSource = sourceBytes)
         {
-            ContextBuffer destinationBuffer = new() { pContextBytes = (nint)pDestination, contextSize = (uint)destinationBytes.Length };
-            ContextBuffer sourceBuffer = new() { pContextBytes = (nint)pSource, contextSize = (uint)sourceBytes.Length };
+            ContextBuffer destinationBuffer = new() { pContextBytes = pDestination, contextSize = (uint)destinationBytes.Length };
+            ContextBuffer sourceBuffer = new() { pContextBytes = pSource, contextSize = (uint)sourceBytes.Length };
             int hr = dacDbi.CopyContext(
                 destinationBuffer,
                 sourceBuffer,
@@ -1127,7 +1127,7 @@ public unsafe class DacDbiImplTests
 
         fixed (byte* pCtx = bytes)
         {
-            ContextBuffer contextBuffer = new() { pContextBytes = (nint)pCtx, contextSize = (uint)bytes.Length };
+            ContextBuffer contextBuffer = new() { pContextBytes = pCtx, contextSize = (uint)bytes.Length };
             int hr = dacDbi.CheckContext(ThreadAddr, contextBuffer);
             Assert.Equal(expectedHr, hr);
         }
@@ -1144,7 +1144,7 @@ public unsafe class DacDbiImplTests
 
         fixed (byte* pCtx = bytes)
         {
-            ContextBuffer contextBuffer = new() { pContextBytes = (nint)pCtx, contextSize = (uint)bytes.Length };
+            ContextBuffer contextBuffer = new() { pContextBytes = pCtx, contextSize = (uint)bytes.Length };
             int hr = dacDbi.CheckContext(ThreadAddr, contextBuffer);
             Assert.Equal(System.HResults.E_INVALIDARG, hr);
         }
@@ -1172,7 +1172,7 @@ public unsafe class DacDbiImplTests
 
         fixed (byte* pCtx = bytes)
         {
-            ContextBuffer contextBuffer = new() { pContextBytes = (nint)pCtx, contextSize = (uint)bytes.Length };
+            ContextBuffer contextBuffer = new() { pContextBytes = pCtx, contextSize = (uint)bytes.Length };
             int hr = dacDbi.CheckContext(ThreadAddr, contextBuffer);
             Assert.Equal(System.HResults.S_OK, hr);
         }
