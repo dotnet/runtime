@@ -46,8 +46,6 @@ public struct WrapBar {
 }
 
 public class Test{
-
-  [ActiveIssue("expected failure: overlapped structs fail at AOT compile time, not runtime", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoFULLAOT))]
   [Fact]
   public static int TestEntryPoint(){
       bool caught=false;

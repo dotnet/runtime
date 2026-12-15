@@ -59,13 +59,9 @@ ASMCONSTANTS_C_ASSERT(ASM_ELEMENT_TYPE_R8 == ELEMENT_TYPE_R8);
 #endif // FEATURE_VARARGS
 
 #ifdef UNIX_AMD64_ABI
-// rdi, rsi, rdx, rcx, r8, r9
-#define SIZEOF_MAX_INT_ARG_SPILL  0x30
 // xmm0...xmm7
 #define SIZEOF_MAX_FP_ARG_SPILL             0x80
 #else
-// rcx, rdx, r8, r9
-#define SIZEOF_MAX_OUTGOING_ARGUMENT_HOMES  0x20
 // xmm0...xmm3
 #define SIZEOF_MAX_FP_ARG_SPILL             0x40
 #endif
@@ -448,7 +444,7 @@ ASMCONSTANTS_C_ASSERT(STRING_BASE_SIZE == OBJECT_BASESIZE + sizeof(DWORD) + size
 #define               SZARRAY_BASE_SIZE 0x18
 ASMCONSTANTS_C_ASSERT(SZARRAY_BASE_SIZE == OBJECT_BASESIZE + sizeof(DWORD) + sizeof(DWORD));
 
-// For JIT_PInvokeBegin and JIT_PInvokeEnd helpers
+// For JIT_PInvokeBegin helper
 #define               OFFSETOF__InlinedCallFrame__m_Datum 0x10
 ASMCONSTANTS_C_ASSERT(OFFSETOF__InlinedCallFrame__m_Datum
                     == offsetof(InlinedCallFrame, m_Datum));

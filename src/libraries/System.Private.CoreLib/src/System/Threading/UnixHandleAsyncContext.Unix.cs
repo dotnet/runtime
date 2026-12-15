@@ -28,11 +28,16 @@ namespace System.Threading
                     return true;
                 }
 
+                // Registration happens when an operation is started on the handle,
+                // so the caller holds a strong reference to it and it can't be collected.
+                SafeHandle handle = Handle!;
+                Debug.Assert(handle != null);
+
                 bool addedRef = false;
                 try
                 {
-                    Handle.DangerousAddRef(ref addedRef);
-                    IntPtr rawHandle = Handle.DangerousGetHandle();
+                    handle.DangerousAddRef(ref addedRef);
+                    IntPtr rawHandle = handle.DangerousGetHandle();
                     if (PollThread.TryRegister(rawHandle, this, out error))
                     {
                         IsRegistered = true;
@@ -47,7 +52,7 @@ namespace System.Threading
                 {
                     if (addedRef)
                     {
-                        Handle.DangerousRelease();
+                        handle.DangerousRelease();
                     }
                 }
             }
@@ -62,7 +67,7 @@ namespace System.Threading
             }
 
             // macOS: kevent returns EPIPE when adding pipe fd for which the other end is closed.
-            if (error == Interop.Error.EPIPE && node.TryCompleteOperation(Handle))
+            if (error == Interop.Error.EPIPE && node.TryCompleteOperation())
             {
                 return false;
             }

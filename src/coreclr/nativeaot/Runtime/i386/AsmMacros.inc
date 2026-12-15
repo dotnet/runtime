@@ -142,9 +142,10 @@ G_EPHEMERAL_LOW                             equ _g_ephemeral_low
 G_EPHEMERAL_HIGH                            equ _g_ephemeral_high
 G_CARD_TABLE                                equ _g_card_table
 RhpWaitForGC2                               equ @RhpWaitForGC2@4
+RhpPushExInfo                               equ @RhpPushExInfo@12
 RhpTrapThreads                              equ _RhpTrapThreads
 RhpGcPoll2                                  equ @RhpGcPoll2@4
-RhHandleGet                                 equ @RhHandleGet@4
+GCHandle_FreeHandle                         equ @GCHandle_FreeHandle@4
 Math_DivInt64Internal                       equ @Math_DivInt64Internal_FCall@16
 RhpGcSafeZeroMemory                         equ @RhpGcSafeZeroMemory@8
 RhpGetNumThunkBlocksPerMapping              equ @RhpGetNumThunkBlocksPerMapping@0
@@ -159,6 +160,7 @@ EXTERN RhExceptionHandling_FailedAllocation     : PROC
 EXTERN RhThrowHwEx                              : PROC
 EXTERN RhThrowEx                                : PROC
 EXTERN RhRethrow                                : PROC
+EXTERN RhpPushExInfo                            : PROC
 EXTERN RhpGcPoll2                               : PROC
 
 ;; The following imports are not used in the assembly helpers. Due to the
@@ -167,7 +169,7 @@ EXTERN RhpGcPoll2                               : PROC
 ;; references to some methods in few object files (HandleTableHelpers and
 ;; GCMemoryHelpers, ThunkMapping) to get the linker to see the #pragma
 ;; comment(linker, ...) directives embedded in those files.
-EXTERN RhHandleGet                              : PROC
+EXTERN GCHandle_FreeHandle                       : PROC
 EXTERN RhpGcSafeZeroMemory                      : PROC
 EXTERN RhpGetNumThunkBlocksPerMapping           : PROC
 EXTERN Math_DivInt64Internal                    : PROC

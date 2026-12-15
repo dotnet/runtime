@@ -928,6 +928,9 @@ HRESULT Thread::DetachThread(BOOL inTerminationCallback)
 
     HANDLE hThread = GetThreadHandle();
     SetThreadHandle (INVALID_HANDLE_VALUE);
+#ifdef TARGET_UNIX
+    m_pthread = (pthread_t)0;
+#endif // TARGET_UNIX
     while (m_dwThreadHandleBeingUsed > 0)
     {
         // Another thread is using the handle now.
@@ -1558,6 +1561,10 @@ Thread::Thread()
     m_isInForbidSuspendForDebuggerRegion = false;
     m_hasPendingActivation = false;
 
+#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
+    m_pthread = (pthread_t)0;
+#endif // TARGET_UNIX && !DACCESS_COMPILE
+
 #ifdef FEATURE_MULTITHREADING
     m_ThreadLocalDataPtr = NULL;
 #endif // FEATURE_MULTITHREADING
@@ -1592,6 +1599,10 @@ void Thread::InitThread()
         // all memory allocations).  By sending a message now, we ensure that the stress
         // log will not allocate memory at these critical times an avoid deadlock.
     STRESS_LOG2(LF_ALWAYS, LL_ALWAYS, "SetupThread  managed Thread %p Thread Id = %x\n", this, GetThreadId());
+
+#ifdef TARGET_UNIX
+    m_pthread = pthread_self();
+#endif // TARGET_UNIX
 
 #ifndef TARGET_UNIX
     // workaround: Remove this when we flow impersonation token to host.
@@ -2929,6 +2940,10 @@ void Thread::OnThreadTerminate(BOOL holdingLock)
             }
             SetThreadHandle (INVALID_HANDLE_VALUE);
         }
+
+#ifdef TARGET_UNIX
+        m_pthread = (pthread_t)0;
+#endif // TARGET_UNIX
 
         m_OSThreadId = 0;
 
@@ -5077,7 +5092,7 @@ void * Thread::GetStackLowerBound()
         return NULL;
     }
 #else // !TARGET_UNIX
-    return PAL_GetStackLimit();
+    return ClrTeb::GetStackLimit();
 #endif // !TARGET_UNIX
 }
 
@@ -7075,8 +7090,8 @@ Thread::EnumMemoryRegionsWorker(CLRDataEnumMemoryFlags flags)
         PCODE callEnd = GetControlPC(&regDisp);
         DacEnumCodeForStackwalk(callEnd);
 
-        // To stackwalk through funceval frames, we need to be sure to preserve the
-        // DebuggerModule's m_pRuntimeAssembly.  This is the only case that doesn't use the current
+        // To stackwalk through funceval frames, preserve the assembly pointer in
+        // the DebuggerEval. This is the only case that doesn't use the current
         // vmAssembly in code:DacDbiInterfaceImpl::EnumerateInternalFrames.  The following
         // code mimics that function.
         // Allow failure, since we want to continue attempting to walk the stack regardless of the outcome.
