@@ -103,16 +103,17 @@ private:
 
         for (Statement* const stmt : block->Statements())
         {
-            if (m_compiler->doesMethodHaveFatPointer() && ContainsFatCalli(stmt))
+            // NativeAOT GVM calls may require both transformations. Expand GDV first so that
+            // fat pointer handling is only applied to the residual indirect call.
+            if (m_compiler->doesMethodHaveGuardedDevirtualization() && ContainsGuardedDevirtualizationCandidate(stmt))
             {
-                FatPointerCallTransformer transformer(m_compiler, block, stmt);
+                GuardedDevirtualizationTransformer transformer(m_compiler, block, stmt);
                 transformer.Run();
                 count++;
             }
-            else if (m_compiler->doesMethodHaveGuardedDevirtualization() &&
-                     ContainsGuardedDevirtualizationCandidate(stmt))
+            else if (m_compiler->doesMethodHaveFatPointer() && ContainsFatCalli(stmt))
             {
-                GuardedDevirtualizationTransformer transformer(m_compiler, block, stmt);
+                FatPointerCallTransformer transformer(m_compiler, block, stmt);
                 transformer.Run();
                 count++;
             }
@@ -203,14 +204,16 @@ private:
         //   block - the block to insert the spill statements into.
         //   useToSpill - the use of the call to spill into a temp.
         //
-        void SplitCall(BasicBlock* block, GenTree** useToSpill)
+        //   fallbackUse - the use that should only be evaluated on the fallback path.
+        //
+        void SplitCall(BasicBlock* block, GenTree** useToSpill, GenTree** fallbackUse = nullptr)
         {
             // Find last arg with a side effect. All args with any effect
             // before that will need to be spilled.
             GenTree** lastSideEffectUse = nullptr;
             for (GenTree** use : m_origCall->UseEdges())
             {
-                if (((*use)->gtFlags & GTF_SIDE_EFFECT) != 0)
+                if ((use != fallbackUse) && (((*use)->gtFlags & GTF_SIDE_EFFECT) != 0))
                 {
                     lastSideEffectUse = use;
                 }
@@ -220,6 +223,11 @@ private:
             {
                 for (GenTree** use : m_origCall->UseEdges())
                 {
+                    if (use == fallbackUse)
+                    {
+                        continue;
+                    }
+
                     GenTree* node = *use;
                     if (((node->gtFlags & GTF_ALL_EFFECT) != 0) ||
                         (!m_compiler->impIsInvariant(node) && m_compiler->gtHasLocalsWithAddrOp(node)))
@@ -705,7 +713,25 @@ private:
             }
 
             CallArg* thisArg = m_origCall->gtArgs.GetThisArg();
-            SplitCall(m_checkBlock, &thisArg->EarlyNodeRef());
+            // Only the fallback path needs the interface or generic virtual dispatch lookup.
+            GenTree** fallbackUse = (m_origCall->IsR2RInterfaceLdvirtftn() || m_origCall->IsGenericVirtual(m_compiler))
+                                        ? &m_origCall->gtControlExpr
+                                        : nullptr;
+            SplitCall(m_checkBlock, &thisArg->EarlyNodeRef(), fallbackUse);
+
+            InlineCandidateInfo* guardedInfo      = m_origCall->GetGDVCandidateInfo(checkIdx);
+            GenTree*             runtimeGvmMethod = nullptr;
+            if (guardedInfo->guardedBaseMethodHandle != NO_METHOD_HANDLE)
+            {
+                assert(m_origCall->gtControlExpr->IsHelperCall(CORINFO_HELP_VIRTUAL_FUNC_PTR));
+                GenTreeCall* lookupCall      = m_origCall->gtControlExpr->AsCall();
+                CallArg*     methodHandleArg = lookupCall->gtArgs.FindWellKnownArg(WellKnownArg::RuntimeMethodHandle);
+
+                // Evaluate the instantiation after the call arguments and share it with the fallback lookup.
+                SpillUseToTemp(m_checkBlock, &methodHandleArg->EarlyNodeRef());
+                m_compiler->gtUpdateNodeSideEffects(lookupCall);
+                runtimeGvmMethod = m_compiler->gtCloneExpr(methodHandleArg->GetEarlyNode());
+            }
 
             GenTree* thisTree = m_compiler->gtCloneExpr(thisArg->GetNode());
 
@@ -728,8 +754,6 @@ private:
                 return;
             }
 
-            InlineCandidateInfo* guardedInfo = m_origCall->GetGDVCandidateInfo(checkIdx);
-
             // Create comparison. On success we will jump to do the indirect call.
             GenTree* compare;
             if (guardedInfo->guardedClassHandle != NO_CLASS_HANDLE)
@@ -741,6 +765,18 @@ private:
                 GenTree*             targetMethodTable = m_compiler->gtNewIconEmbClsHndNode(clsHnd);
 
                 compare = m_compiler->gtNewOperNode(GT_NE, TYP_INT, targetMethodTable, methodTable);
+
+                if (runtimeGvmMethod != nullptr)
+                {
+                    GenTree* targetGvmMethod =
+                        m_compiler->gtNewIconEmbMethHndNode(guardedInfo->guardedBaseMethodHandle);
+                    GenTree* methodCompare =
+                        m_compiler->gtNewOperNode(GT_NE, TYP_INT, targetGvmMethod, runtimeGvmMethod);
+                    GenTree* combinedCompare = m_compiler->gtNewOperNode(GT_OR, TYP_INT, compare, methodCompare);
+                    GenTree* zero            = m_compiler->gtNewIconNode(0, TYP_INT);
+                    compare                  = m_compiler->gtNewOperNode(GT_NE, TYP_INT, combinedCompare, zero);
+                }
+
                 m_compiler->Metrics.ClassGDV++;
             }
             else

@@ -21,9 +21,11 @@
 #include <unordered_map>
 #include <unordered_set>
 
-#ifdef CORERUN_PROXY_TO_PTHREAD
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
 #include <condition_variable>
 #include <mutex>
+
+extern "C" bool corerun_is_proxied_main();
 
 static std::mutex s_managed_main_mutex;
 static std::condition_variable s_managed_main_completed;
@@ -381,27 +383,7 @@ static char* s_core_root_path = nullptr;
 extern "C" bool BrowserHost_ExternalAssemblyProbe(const char* pathPtr, /*out*/ void **outDataStartPtr, /*out*/ int64_t* outSize);
 #endif // TARGET_BROWSER
 
-#ifdef TARGET_WASI
-#ifndef WASI_R2R_IMAGE_CAP
-#define WASI_R2R_IMAGE_CAP (16u * 1024u * 1024u)
-#endif
-#define CORERUN_WASI_R2R_STRONG_CAP
 #include "wasi_r2r_probe.hpp"
-
-namespace wasi_r2r
-{
-extern "C"
-{
-alignas(128) uint8_t g_wasi_r2r_image[WASI_R2R_IMAGE_CAP] = {};
-uint32_t g_wasi_r2r_image_cap = sizeof(g_wasi_r2r_image);
-}
-}
-
-extern "C" __attribute__((export_name("wasi_r2r_image_cap"))) uint32_t wasi_r2r_image_cap(void)
-{
-    return WASI_R2R_IMAGE_CAP;
-}
-#endif // TARGET_WASI
 
 static bool HOST_CONTRACT_CALLTYPE get_native_code_data(
     const host_runtime_contract_native_code_context* context,
@@ -796,16 +778,21 @@ static int run(const configuration& config)
         actions.after_execute_assembly();
     }
 
-#if defined(CORERUN_PROXY_TO_PTHREAD)
-    // Emscripten exits when this worker returns. Wait for the real result of async Main.
+#if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
+    if (corerun_is_proxied_main())
     {
-        std::unique_lock lock(s_managed_main_mutex);
-        s_managed_main_completed.wait(lock, [] { return s_managed_main_has_result; });
-        exit_code = s_managed_main_result;
+        // Emscripten exits when this worker returns. Wait for the real result of async Main.
+        {
+            std::unique_lock lock(s_managed_main_mutex);
+            s_managed_main_completed.wait(lock, [] { return s_managed_main_has_result; });
+            exit_code = s_managed_main_result;
+        }
+        CoreCLR_WaitForForegroundThreads();
+        return exit_code;
     }
-    CoreCLR_WaitForForegroundThreads();
-    return exit_code;
-#elif defined(TARGET_BROWSER)
+#endif
+
+#ifdef TARGET_BROWSER
     // in NodeJS/Browser this is not really end of the process, JS keeps running.
     // We want to keep the CoreCLR runtime alive to be able to process async work
     // The NodeJS process is kept alive by pending async work via safeSetTimeout() -> runtimeKeepalivePush()

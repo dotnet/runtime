@@ -512,6 +512,13 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Same(expected, actual);
         }
 
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
+        public void JsExportCallback_NullFunction()
+        {
+            // a [JSExport] that returns a null delegate must give JS null, not a function that fails when it is called
+            Assert.Equal("null", JavaScriptTestHelper.describeExportResult(nameof(JavaScriptTestHelper.ReturnNullFuncOfInt)));
+        }
+
         [Fact]
         public async Task JsExportFunctionDateTimeDateTime()
         {

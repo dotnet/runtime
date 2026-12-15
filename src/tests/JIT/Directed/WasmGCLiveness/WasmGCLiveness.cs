@@ -46,7 +46,8 @@ public class WasmGCLiveness
         ReferenceParameter,
         ByrefParameter,
         PromotedFields,
-        NestedExposedLocal
+        NestedExposedLocal,
+        NestedSingleDefLocal
     }
 
     [Theory]
@@ -67,6 +68,7 @@ public class WasmGCLiveness
     [InlineData(Scenario.ByrefParameter, 2002)]
     [InlineData(Scenario.PromotedFields, 4203)]
     [InlineData(Scenario.NestedExposedLocal, 4403)]
+    [InlineData(Scenario.NestedSingleDefLocal, 4503)]
     public static void CheckScenario(Scenario scenario, int expected)
     {
         int actual = scenario switch
@@ -88,6 +90,7 @@ public class WasmGCLiveness
             Scenario.ByrefParameter => ByrefParameter(),
             Scenario.PromotedFields => PromotedFields(),
             Scenario.NestedExposedLocal => NestedExposedLocal(),
+            Scenario.NestedSingleDefLocal => NestedSingleDefLocal(),
             _ => throw new ArgumentOutOfRangeException(nameof(scenario))
         };
         Assert.Equal(expected, actual);
@@ -354,6 +357,14 @@ public class WasmGCLiveness
         CollectAndVerifyAlive(first);
         CollectAndVerifyAlive(second);
         return pair.First.Value + pair.Second.Value;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int NestedSingleDefLocal()
+    {
+        Box x = Make(4501);
+        int y = x.Other;
+        return ReadPair(x, CollectAndReturn(Make(0))) + y;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

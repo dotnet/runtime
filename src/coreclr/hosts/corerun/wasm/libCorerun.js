@@ -82,6 +82,13 @@ function libCoreRunFactory() {
         },
         $CORERUN__postset: "CORERUN.selfInitialize()",
         $CORERUN__deps: commonDeps,
+        corerun_is_proxied_main: () => {
+#if PROXY_TO_PTHREAD
+            return ENVIRONMENT_IS_PTHREAD;
+#else
+            return false;
+#endif
+        },
         BrowserHost_ShutdownDotnet: (exitCode) => _corerun_shutdown(exitCode),
         BrowserHost_ExternalAssemblyProbe: (pathPtr, outDataStartPtr, outSize) => {
             function asUint8Array(bufferSource) {

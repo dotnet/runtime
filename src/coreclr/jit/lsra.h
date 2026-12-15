@@ -1946,7 +1946,7 @@ private:
         pendingDelayFree         = false;
     }
 
-    bool isCandidateMultiRegLclVar(GenTreeLclVar* lclNode);
+    bool isCandidateMultiRegStoreLclVar(GenTreeLclVar* lclNode);
     bool checkContainedOrCandidateLclVar(GenTreeLclVar* lclNode);
 
     RefPosition* BuildUse(GenTree* operand, SingleTypeRegSet candidates = RBM_NONE, int multiRegIdx = 0);

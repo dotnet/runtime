@@ -872,11 +872,11 @@ public:
         // others are mapped to buckets 0, 1, 2 respectively
         size = (size >> first_bucket_bits) | 1;
 
-        DWORD highest_set_bit_index;
+        uint32_t highest_set_bit_index;
     #ifdef HOST_64BIT
-        BitScanReverse64(&highest_set_bit_index, size);
+        minipal_bit_scan_reverse64(&highest_set_bit_index, size);
     #else
-        BitScanReverse(&highest_set_bit_index, size);
+        minipal_bit_scan_reverse(&highest_set_bit_index, size);
     #endif
 
         return min ((unsigned int)highest_set_bit_index, (num_buckets - 1));
@@ -936,7 +936,7 @@ public:
 #if !defined(TARGET_AMD64) && !defined(TARGET_X86)
             // ensure that the write to the tail is seen by
             // the allocating thread *before* the write to the head
-            MemoryBarrier();
+            minipal_memory_barrier();
 #endif
             alloc_list_head_of(i) = al->alloc_list_head();
         }
