@@ -2037,8 +2037,8 @@ FCIMPL1(void, JIT_CountProfile32, volatile LONG* pCounter)
 
     if (count >= (LONG)(1 << threshold))
     {
-        DWORD logCount;
-        BitScanReverse(&logCount, count);
+        uint32_t logCount;
+        minipal_bit_scan_reverse(&logCount, count);
 
         delta = 1 << (logCount - (threshold - 1));
         const unsigned rand = HandleHistogramProfileRand();
@@ -2064,8 +2064,8 @@ FCIMPL1(void, JIT_CountProfile64, volatile LONG64* pCounter)
 
     if (count >= (LONG64)(1LL << threshold))
     {
-        DWORD logCount;
-        BitScanReverse64(&logCount, count);
+        uint32_t logCount;
+        minipal_bit_scan_reverse64(&logCount, count);
 
         delta = 1LL << (logCount - (threshold - 1));
         const unsigned rand = HandleHistogramProfileRand();
@@ -2116,7 +2116,34 @@ Thread * JIT_InitPInvokeFrame(InlinedCallFrame *pFrame)
 #endif // HOST_64BIT
 
 EXTERN_C void JIT_PInvokeBegin(InlinedCallFrame* pFrame);
+
+#ifdef TARGET_WASMARCH
 EXTERN_C void JIT_PInvokeEnd(InlinedCallFrame* pFrame);
+#else
+FCIMPL1_RAW(void, JIT_PInvokeEnd, InlinedCallFrame* pFrame)
+{
+    _ASSERTE(pFrame != NULL);
+#ifdef TARGET_UNIX
+    Thread* pThread = static_cast<Thread*>(pFrame->m_pThread);
+    _ASSERTE(pThread == GetThread());
+#else
+    Thread* pThread = GetThread();
+#endif
+    _ASSERTE(pThread->GetFrame() == pFrame);
+
+    ASSERT_GC_MODE_SWITCH_PERMITTED();
+    pThread->m_fPreemptiveGCDisabled.StoreWithoutBarrier(1);
+    if (g_TrapReturningThreads)
+    {
+        JIT_PInvokeEndRarePath();
+    }
+    else
+    {
+        pThread->m_pFrame = pFrame->PtrNextFrame();
+    }
+}
+FCIMPLEND
+#endif // TARGET_WASMARCH
 
 // Called at a catch resumption point, once the restore-context unwind has completed and managed
 // code is about to run again. This does not touch the thread's GC mode; it only lifts the
