@@ -1055,7 +1055,14 @@ Dictionary::PopulateEntry(
             if (fRequiresDispatchStub)
             {
                 if (isReadyToRunModule)
-                    pOwnerMT->EnsureInstanceActive();
+                {
+                    // The cell identifies the declaration. Dispatch can select an implementation
+                    // with different type arguments due to variance.
+                    pMethod->GetModule()->EnsureActive();
+                }
+
+                // TODO: If a derived interface supplies the default implementation in another
+                // module, activate that module when dispatch resolves the target.
 
                 LoaderAllocator * pDictLoaderAllocator = (pMT != NULL) ? pMT->GetLoaderAllocator() : pMD->GetLoaderAllocator();
                 // Generate a dispatch stub and gather a slot.
@@ -1126,6 +1133,12 @@ Dictionary::PopulateEntry(
                 (!isInstantiatingStub && !isUnboxingStub));
 
             _ASSERTE((!!isAsyncVariant) == pMethod->IsAsyncVariantMethod());
+
+            if (kind == MethodDescSlot)
+            {
+                result = (CORINFO_GENERIC_HANDLE)pMethod;
+                break;
+            }
 
             if (kind == ConstrainedMethodEntrySlot)
             {
@@ -1213,43 +1226,27 @@ Dictionary::PopulateEntry(
                 }
 #endif
 
-                if (isReadyToRunModule)
-                {
-                    pResolvedMD->PrepareForUseAsACallTargetOfANativeImage();
-                    pResolvedMD->EnsureActive();
-                }
-
-                result = (CORINFO_GENERIC_HANDLE)pResolvedMD->GetMultiCallableAddrOfCode();
+                pMethod = pResolvedMD;
             }
-            else
-            if (kind == MethodEntrySlot)
+
+            if (isReadyToRunModule)
             {
-                if (isReadyToRunModule)
-                {
-                    pMethod->PrepareForUseAsACallTargetOfANativeImage();
-                    pMethod->EnsureActive();
-                }
-
-                result = (CORINFO_GENERIC_HANDLE)pMethod->GetMultiCallableAddrOfCode();
+                pMethod->PrepareForUseAsACallTargetOfANativeImage();
+                // MethodDesc::EnsureActive would also activate the exact type and method arguments.
+                pMethod->GetModule()->EnsureActive();
             }
-            else
+
             if (kind == DispatchStubAddrSlot)
             {
                 _ASSERTE((methodFlags & ENCODE_METHOD_SIG_SlotInsteadOfToken) == 0);
-                if (isReadyToRunModule)
-                {
-                    pMethod->PrepareForUseAsACallTargetOfANativeImage();
-                    pMethod->EnsureActive();
-                }
-
                 PCODE *ppCode = (PCODE*)(void*)pMethod->GetLoaderAllocator()->GetHighFrequencyHeap()->AllocMem(S_SIZE_T(sizeof(PCODE)));
                 *ppCode = pMethod->GetMultiCallableAddrOfCode();
                 result = (CORINFO_GENERIC_HANDLE)ppCode;
             }
             else
             {
-                _ASSERTE(kind == MethodDescSlot);
-                result = (CORINFO_GENERIC_HANDLE)pMethod;
+                _ASSERTE(kind == MethodEntrySlot || kind == ConstrainedMethodEntrySlot);
+                result = (CORINFO_GENERIC_HANDLE)pMethod->GetMultiCallableAddrOfCode();
             }
             break;
         }

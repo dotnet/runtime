@@ -13,5 +13,5 @@ public static class DefaultInterfaceInitializer
 public interface IDefaultInterface<T>
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
-    void Invoke() { }
+    bool IsInitialized() => AppContext.TryGetSwitch("DefaultInterfaceLibrary.Initialized", out bool initialized) && initialized;
 }
