@@ -123,8 +123,8 @@
     <_subset>$(_subset.Replace('+host+', '+$(DefaultHostSubsets)+'))</_subset>
     <_subset>$(_subset.Replace('+packs+', '+$(DefaultPacksSubsets)+'))</_subset>
     <_subset>$(_subset.Replace('+bootstrap+', '+bootstrap+$(BootstrapSubsets)+'))</_subset>
-    <_subset Condition="'$(SdkToolsSupported)' == 'true'">$(_subset.Replace('+clr.tools+', '+clr.tools+tools.ilasm+'))</_subset>
-    <_subset Condition="'$(SdkToolsSupported)' == 'true'">$(_subset.Replace('+clr.iltools+', '+clr.iltools+tools.ilasm+'))</_subset>
+    <_subset Condition="'$(SdkToolsSupported)' == 'true'">$(_subset.Replace('+clr.tools+', '+clr.tools+tools.ilasm+tools.ildasm+'))</_subset>
+    <_subset Condition="'$(SdkToolsSupported)' == 'true'">$(_subset.Replace('+clr.iltools+', '+clr.iltools+tools.ilasm+tools.ildasm+'))</_subset>
     <_subset Condition="'$(TargetOS)' == 'browser'">$(_subset.Replace('+clr.runtime+', '+provision.emsdk+clr.corelib+clr.runtime+'))</_subset>
 
     <!-- Surround _subset in dashes to simplify checks below -->
@@ -190,7 +190,7 @@
     <SubsetName Include="Tools.CdacDumpTests" OnDemand="true" Description="Dump-based integration tests for the diagnostic data contract reader." />
     <SubsetName Include="Tools.CdacStressTests" OnDemand="true" Description="Stress integration tests for the diagnostic data contract reader." />
     <SubsetName Include="Tools.ILAsm" OnDemand="true" Description="Build and package the ilasm tool." />
-    <SubsetName Include="Tools.ILDAsm" OnDemand="true" Description="Build and package the managed ildasm tool." />
+    <SubsetName Include="Tools.ILDAsm" OnDemand="true" Description="Build and package the ildasm tool." />
 
     <!-- Host -->
     <SubsetName Include="Host" Description="The .NET hosts, packages, hosting libraries, and tests. Equivalent to: $(DefaultHostSubsets)" />
@@ -425,8 +425,12 @@
     <!--
       Always build the in-build variants of these tools. They run on the host machine, which we always have LKG packs for.
     -->
-    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\ILCompiler\ILCompiler_inbuild.csproj" Category="clr" />
-    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\crossgen2\crossgen2_inbuild.csproj" Category="clr" />
+    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\ILCompiler\ILCompiler_inbuild.csproj"
+                    Category="clr"
+                    GlobalPropertiesToRemove="$(BuildMachineProjectPropertiesToRemove)" />
+    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\crossgen2\crossgen2_inbuild.csproj"
+                    Category="clr"
+                    GlobalPropertiesToRemove="$(BuildMachineProjectPropertiesToRemove)" />
 
     <!-- We may use these targets with the in-build ILCompiler or with the shipping ILCompiler. Produce them whenever we may use them. -->
     <ProjectToBuild Include="$(CoreClrProjectRoot)nativeaot\BuildIntegration\BuildIntegration.proj" Category="clr" Condition="'$(SdkToolsSupported)' == 'true' or '$(NativeAotSupported)' == 'true'" />
@@ -441,6 +445,10 @@
     <ProjectToBuild Condition="'$(TargetOS)' == 'windows' or ('$(TargetOS)' == 'linux' and ('$(TargetArchitecture)' == 'x64' or '$(TargetArchitecture)' == 'arm64')) or '$(TargetOS)' == 'osx'" Include="$(CoreClrProjectRoot)tools\SuperFileCheck\SuperFileCheck.csproj" Category="clr" />
 
     <ProjectToBuild Include="$(CoreClrProjectRoot)tools\cdac-build-tool\cdac-build-tool.csproj" Category="clr" />
+  </ItemGroup>
+
+  <ItemGroup Condition="($(_subset.Contains('+clr.spmi+')) or $(_subset.Contains('+clr.native+'))) and '$(SdkToolsSupported)' == 'true' and '$(UseNativeAotForComponents)' == 'true'">
+    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\superpmi\managed\superpmi-tools.proj" Category="clr" />
   </ItemGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+clr.toolstests+'))">
@@ -549,32 +557,29 @@
                     Category="clr" />
   </ItemGroup>
 
+  <ItemGroup Condition="$(_subset.Contains('+tools.ildasm+'))">
+    <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\src\ILDisassembler\ILDisassembler.csproj" Category="tools" />
+    <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\tests\ILDisassembler.Tests\ILDisassembler.Tests.csproj"
+                    Condition="'$(DotNetBuildSourceOnly)' != 'true'"
+                    Category="tools"
+                    Test="true" />
+    <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\src\ildasm\ildasm.csproj" Category="tools" />
+    <ProjectToBuild Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILDAsm\Microsoft.NETCore.ILDAsm.Package.csproj"
+                    Category="tools" />
+  </ItemGroup>
+
+  <ItemGroup Condition="$(_subset.Contains('+clr.packages+')) and !$(_subset.Contains('+tools.ildasm+')) and '$(SdkToolsSupported)' != 'true'">
+    <ProjectToBuild Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILDAsm\Microsoft.NETCore.ILDAsm.Package.csproj"
+                    Category="clr" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(BuildHostILTools)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'">
-    <ProjectToBuild Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm_inbuild.csproj" Category="tools" />
-  </ItemGroup>
-
-  <!-- Not part of clr.tools or clr.packages: Microsoft.NETCore.ILDAsm still ships the native ildasm until the managed one reaches parity. -->
-  <ItemGroup Condition="$(_subset.Contains('+tools.ildasm+'))">
-    <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\src\ILDisassembler\ILDisassembler.csproj" Category="tools" />
-    <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\tests\ILDisassembler.Tests\ILDisassembler.Tests.csproj" Category="tools" Test="true" />
-    <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\src\ildasm\ildasm.csproj" Category="tools" />
+    <ProjectToBuild Include="$(ToolsProjectRoot)ilasm\src\ilasm\ilasm_inbuild.csproj"
+                    Category="tools"
+                    GlobalPropertiesToRemove="$(BuildMachineProjectPropertiesToRemove)" />
     <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\src\ildasm\ildasm_inbuild.csproj"
-                    Condition="'$(BuildHostILTools)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'"
-                    Category="tools" />
-    <ProjectToBuild Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILDAsm\Microsoft.NETCore.ILDAsm.Package.csproj"
-                    Category="tools" />
-  </ItemGroup>
-
-  <!-- Not part of clr.tools or clr.packages: Microsoft.NETCore.ILDAsm still ships the native ildasm until the managed one reaches parity. -->
-  <ItemGroup Condition="$(_subset.Contains('+tools.ildasm+'))">
-    <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\src\ILDisassembler\ILDisassembler.csproj" Category="tools" />
-    <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\tests\ILDisassembler.Tests\ILDisassembler.Tests.csproj" Category="tools" Test="true" />
-    <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\src\ildasm\ildasm.csproj" Category="tools" />
-    <ProjectToBuild Include="$(ToolsProjectRoot)ildasm\src\ildasm\ildasm_inbuild.csproj"
-                    Condition="'$(BuildHostILTools)' == 'true' and '$(TargetRid)' != '$(NETCoreSdkRuntimeIdentifier)'"
-                    Category="tools" />
-    <ProjectToBuild Include="$(CoreClrProjectRoot).nuget\Microsoft.NETCore.ILDAsm\Microsoft.NETCore.ILDAsm.Package.csproj"
-                    Category="tools" />
+                    Category="tools"
+                    GlobalPropertiesToRemove="$(BuildMachineProjectPropertiesToRemove)" />
   </ItemGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+clr.nativecorelib+'))">

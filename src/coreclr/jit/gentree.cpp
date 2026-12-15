@@ -832,7 +832,7 @@ bool GenTree::gtHasReg(Compiler* comp) const
             }
         }
     }
-    else if (IsMultiRegLclVar())
+    else if (IsMultiRegStoreLclVar())
     {
         assert(comp != nullptr);
         const GenTreeLclVar* lclNode  = AsLclVar();
@@ -906,7 +906,7 @@ int GenTree::GetRegisterDstCount(Compiler* compiler) const
     }
 #endif // FEATURE_HW_INTRINSICS
 
-    if (IsMultiRegLclVar())
+    if (IsMultiRegStoreLclVar())
     {
         return AsLclVar()->GetFieldCount(compiler);
     }
@@ -957,7 +957,7 @@ bool GenTree::IsMultiRegNode() const
     }
 #endif // FEATURE_HW_INTRINSICS
 
-    if (IsMultiRegLclVar())
+    if (IsMultiRegStoreLclVar())
     {
         return true;
     }
@@ -1001,7 +1001,7 @@ unsigned GenTree::GetMultiRegCount(Compiler* comp) const
     }
 #endif // FEATURE_HW_INTRINSICS
 
-    if (IsMultiRegLclVar())
+    if (IsMultiRegStoreLclVar())
     {
         assert(comp != nullptr);
         return AsLclVar()->GetFieldCount(comp);
@@ -8038,7 +8038,7 @@ unsigned Compiler::gtSetEvalOrderMinOpts(GenTree* tree)
         // Check for a nilary operator
         if (op1 == nullptr)
         {
-            // E.g. void GT_RETURN, GT_RETFIT
+            // E.g. void GT_RETURN.
             assert(op2 == nullptr);
             return 0;
         }
@@ -9282,32 +9282,9 @@ GenTreeFlags GenTree::OperEffects(Compiler* comp, ExceptionSetFlags* preciseExce
 //
 unsigned int GenTreeLclVar::GetFieldCount(Compiler* compiler) const
 {
-    assert(IsMultiReg());
+    assert(IsMultiRegStore());
     LclVarDsc* varDsc = compiler->lvaGetDesc(GetLclNum());
     return varDsc->lvFieldCnt;
-}
-
-//-----------------------------------------------------------------------------------
-// GetFieldTypeByIndex: Get a specific register's type, based on regIndex, that is produced
-//                    by this multi-reg node.
-//
-// Arguments:
-//     compiler - the current Compiler instance.
-//     idx      - which register type to return.
-//
-// Return Value:
-//     The register type assigned to this index for this node.
-//
-// Notes:
-//     This must be a multireg lclVar and 'regIndex' must be a valid index for this node.
-//
-var_types GenTreeLclVar::GetFieldTypeByIndex(Compiler* compiler, unsigned idx)
-{
-    assert(IsMultiReg());
-    LclVarDsc* varDsc      = compiler->lvaGetDesc(GetLclNum());
-    LclVarDsc* fieldVarDsc = compiler->lvaGetDesc(varDsc->lvFieldLclStart + idx);
-    assert(!fieldVarDsc->TypeIs(TYP_STRUCT)); // Don't expect struct fields.
-    return fieldVarDsc->TypeGet();
 }
 
 #if DEBUGGABLE_GENTREE
@@ -12413,6 +12390,7 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
         case GT_INC_SATURATE:
         case GT_RETURNTRAP:
         case GT_RETURN_SUSPEND:
+        case GT_RETFILT:
         case GT_PATCHPOINT_FORCED:
         case GT_NONLOCAL_JMP:
             m_edge = &m_node->AsUnOp()->gtOp1;
@@ -12432,7 +12410,6 @@ GenTreeUseEdgeIterator::GenTreeUseEdgeIterator(GenTree* node)
         // Unary operators with an optional operand
         case GT_FIELD_ADDR:
         case GT_RETURN:
-        case GT_RETFILT:
             if (m_node->AsUnOp()->gtOp1 == nullptr)
             {
                 assert(m_node->NullOp1Legal());
@@ -16032,10 +16009,12 @@ GenTree* Compiler::gtFoldExprCall(GenTreeCall* call)
 
             CORINFO_CLASS_HANDLE cls0 = gtGetClassHandle(arg0, &isArg0Exact, &isArg0NonNull);
             CORINFO_CLASS_HANDLE cls1 = gtGetClassHandle(arg1, &isArg1Exact, &isArg1NonNull);
-            // A null receiver should throw, but a null argument must return false.
+            // A null receiver must throw after evaluating arg1, while a null argument must return false.
+            // Also avoid folding when arg1 has observable side effects and arg0 is not a fresh non-null box.
             // Shared enum types may have the same canonical handle but different runtime types.
             if ((cls0 != cls1) || (cls0 == NO_CLASS_HANDLE) || !isArg0Exact || !isArg1Exact || !isArg1NonNull ||
-                eeIsSharedInst(cls0))
+                eeIsSharedInst(cls0) ||
+                ((!isArg0NonNull || !arg0->IsBoxedValue()) && ((arg1->gtFlags & GTF_OBS_EFFECT) != 0)))
             {
                 break;
             }
@@ -20670,7 +20649,7 @@ bool GenTree::canBeContained() const
 {
     assert(OperIsLIR());
 
-    if (IsMultiRegLclVar())
+    if (IsMultiRegStoreLclVar())
     {
         return false;
     }

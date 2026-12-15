@@ -21,95 +21,6 @@ TreeLifeUpdater<ForCodeGen>::TreeLifeUpdater(Compiler* m_compiler)
 }
 
 //------------------------------------------------------------------------
-// UpdateLifeFieldVar: Update live sets for only the given field of a multi-reg LclVar node.
-//
-// Arguments:
-//    lclNode - the GT_LCL_VAR node.
-//    multiRegIndex - the index of the field being updated.
-//
-// Return Value:
-//    Returns true iff the variable needs to be spilled.
-//
-// Notes:
-//    This method need only be used when the fields are dying or going live at different times,
-//    e.g. when I ready the 0th field/reg of one node and define the 0th field/reg of another
-//    before reading the subsequent fields/regs.
-//
-template <bool ForCodeGen>
-bool TreeLifeUpdater<ForCodeGen>::UpdateLifeFieldVar(GenTreeLclVar* lclNode, unsigned multiRegIndex)
-{
-    LclVarDsc* parentVarDsc = m_compiler->lvaGetDesc(lclNode);
-    assert(parentVarDsc->lvPromoted && (multiRegIndex < parentVarDsc->lvFieldCnt) && lclNode->IsMultiReg() &&
-           m_compiler->lvaEnregMultiRegVars);
-    unsigned   fieldVarNum = parentVarDsc->lvFieldLclStart + multiRegIndex;
-    LclVarDsc* fldVarDsc   = m_compiler->lvaGetDesc(fieldVarNum);
-    assert(fldVarDsc->lvTracked);
-    assert((lclNode->gtFlags & GTF_VAR_USEASG) == 0);
-
-    StoreCurrentLifeForDump();
-    bool isBorn  = ((lclNode->gtFlags & GTF_VAR_DEF) != 0);
-    bool isDying = !isBorn && lclNode->IsLastUse(multiRegIndex);
-
-    if (isBorn || isDying)
-    {
-        bool previouslyLive = VarSetOps::IsMember(m_compiler, m_compiler->compCurLife, fldVarDsc->lvVarIndex);
-        UpdateLifeBit(m_compiler->compCurLife, fldVarDsc, isBorn, isDying);
-
-        if (ForCodeGen)
-        {
-            regNumber reg        = lclNode->GetRegNumByIdx(multiRegIndex);
-            bool      isInReg    = fldVarDsc->lvIsInReg() && reg != REG_NA;
-            bool      isInMemory = !isInReg || fldVarDsc->IsAlwaysAliveInMemory();
-            if (isInReg)
-            {
-                if (isBorn)
-                {
-                    m_compiler->codeGen->genUpdateVarReg(fldVarDsc, lclNode, multiRegIndex);
-                }
-                m_compiler->codeGen->genUpdateRegLife(fldVarDsc, isBorn, isDying DEBUGARG(lclNode));
-            }
-
-            if (isInMemory &&
-                VarSetOps::IsMember(m_compiler, m_compiler->codeGen->gcInfo.gcTrkStkPtrLcls, fldVarDsc->lvVarIndex))
-            {
-                UpdateLifeBit(m_compiler->codeGen->gcInfo.gcVarPtrSetCur, fldVarDsc, isBorn, isDying);
-            }
-
-            if (previouslyLive != isBorn)
-            {
-                m_compiler->codeGen->getVariableLiveKeeper()->siStartOrCloseVariableLiveRange(fldVarDsc, fieldVarNum,
-                                                                                              isBorn, isDying);
-            }
-        }
-    }
-
-    bool spill = false;
-    // GTF_SPILL will be set if any registers need to be spilled.
-    if (ForCodeGen && ((lclNode->gtFlags & lclNode->GetRegSpillFlagByIdx(multiRegIndex) & GTF_SPILL) != 0))
-    {
-        if (VarSetOps::IsMember(m_compiler, m_compiler->codeGen->gcInfo.gcTrkStkPtrLcls, fldVarDsc->lvVarIndex))
-        {
-            if (!VarSetOps::IsMember(m_compiler, m_compiler->codeGen->gcInfo.gcVarPtrSetCur, fldVarDsc->lvVarIndex))
-            {
-                VarSetOps::AddElemD(m_compiler, m_compiler->codeGen->gcInfo.gcVarPtrSetCur, fldVarDsc->lvVarIndex);
-#ifdef DEBUG
-                if (m_compiler->verbose)
-                {
-                    printf("\t\t\t\t\t\t\tVar V%02u becoming live\n", fieldVarNum);
-                }
-#endif // DEBUG
-            }
-        }
-
-        spill = true;
-    }
-
-    DumpLifeDelta(lclNode);
-
-    return spill;
-}
-
-//------------------------------------------------------------------------
 // UpdateLifeVar: Update live sets for a given tree.
 //
 // Arguments:
@@ -145,7 +56,7 @@ void TreeLifeUpdater<ForCodeGen>::UpdateLifeVar(GenTree* tree, GenTreeLclVarComm
 
     if (varDsc->lvTracked)
     {
-        assert(!varDsc->lvPromoted && !lclVarTree->IsMultiRegLclVar());
+        assert(!varDsc->lvPromoted && !lclVarTree->IsMultiRegStoreLclVar());
 
         const bool isDying = (lclVarTree->gtFlags & GTF_VAR_DEATH) != 0;
 
@@ -201,7 +112,7 @@ void TreeLifeUpdater<ForCodeGen>::UpdateLifeVar(GenTree* tree, GenTreeLclVarComm
     }
     else if (varDsc->lvPromoted)
     {
-        const bool isMultiRegLocal = lclVarTree->IsMultiRegLclVar();
+        const bool isMultiRegLocal = lclVarTree->IsMultiRegStoreLclVar();
 
 #ifdef DEBUG
         if (isMultiRegLocal)
@@ -240,7 +151,7 @@ void TreeLifeUpdater<ForCodeGen>::UpdateLifeVar(GenTree* tree, GenTreeLclVarComm
                 }
 
                 // We should never see enregistered fields in a struct local unless
-                // IsMultiRegLclVar() returns true.
+                // IsMultiRegStoreLclVar() returns true.
                 assert(isMultiRegLocal || !fldVarDsc->lvIsInReg());
 
                 const bool isInReg    = fldVarDsc->lvIsInReg() && (lclVarTree->AsLclVar()->GetRegNumByIdx(i) != REG_NA);

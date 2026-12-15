@@ -2300,7 +2300,7 @@ bool Compiler::fgTryMorphStructArg(CallArg* arg)
         // these as arbitrary struct operands that can be expanded into
         // FIELD_LIST. The async transformation will later store the value into
         // the continuation, so FIELD_LIST allows using decomposed stores.
-        fgTryReplaceStructLocalWithFields(&arg->NodeRef());
+        fgTryReplaceStructLocalWithFields(use);
         return true;
     }
 
@@ -7555,7 +7555,7 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
                     retVal = fgMorphRetInd(tree->AsOp());
                 }
 
-                fgTryReplaceStructLocalWithFields(&retVal);
+                fgTryReplaceStructLocalWithFields(GenTree::EffectiveUse(&retVal));
             }
 
             // normalize small integer return values
@@ -8501,9 +8501,17 @@ DONE_MORPHING_CHILDREN:
             GenTree*& retVal = tree->AsOp()->ReturnValueRef();
             if ((retVal != nullptr) && ((genReturnBB == nullptr) || (compCurBB == genReturnBB)))
             {
-                if (fgTryReplaceStructLocalWithFields(&retVal))
+                GenTree** effectiveRetVal = GenTree::EffectiveUse(&retVal);
+                if (fgTryReplaceStructLocalWithFields(effectiveRetVal))
                 {
-                    retVal = fgMorphTree(retVal);
+                    *effectiveRetVal = fgMorphTree(*effectiveRetVal);
+
+                    GenTreeFlags newEffects = (*effectiveRetVal)->gtFlags & GTF_ALL_EFFECT;
+                    for (GenTree* comma = retVal; comma->OperIs(GT_COMMA); comma = comma->AsOp()->gtOp2)
+                    {
+                        comma->gtFlags |= newEffects;
+                    }
+                    tree->gtFlags |= newEffects;
                 }
             }
             break;
@@ -11322,7 +11330,10 @@ GenTree* Compiler::fgMorphRetInd(GenTreeOp* ret)
 
 #if defined(TARGET_64BIT)
         bool canFold = (indSize == lclVarSize);
-#else // !TARGET_64BIT
+#elif defined(TARGET_WASMARCH)
+        // TODO-WASM: Wasm codegen does not support bitcasts between SIMD and scalar values.
+        bool canFold = (indSize == lclVarSize) && !varTypeIsSIMD(varDsc);
+#else // !TARGET_64BIT && !TARGET_WASMARCH
       // TODO: improve 32 bit targets handling for LONG returns if necessary, nowadays we do not support `BITCAST
       // long<->double` there.
         bool canFold = (indSize == lclVarSize) && (lclVarSize <= REGSIZE_BYTES);
