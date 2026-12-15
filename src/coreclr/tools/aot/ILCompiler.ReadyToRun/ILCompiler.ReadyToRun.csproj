@@ -15,7 +15,6 @@
          binaries are up to date and which are stale. -->
     <GenerateDependencyFile>false</GenerateDependencyFile>
     <Configurations>Debug;Release;Checked</Configurations>
-    <NoWarn>$(NoWarn);CA1859;IDE0060;CA1822</NoWarn>
     <NoWarn Condition="'$(DotNetBuildSourceOnly)' == 'true'">$(NoWarn);CS8524</NoWarn>
   </PropertyGroup>
 
@@ -262,7 +261,6 @@
     <Compile Include="CodeGen\ReadyToRunObjectWriter.cs" />
     <Compile Include="Compiler\CompilationModuleGroup.ReadyToRun.cs" />
     <Compile Include="Compiler\CompositeImageSettings.cs" />
-    <Compile Include="Compiler\CryptographicHashProvider.cs" />
     <Compile Include="Compiler\DeferredWasmCallFinalizationPlan.cs" />
     <Compile Include="Compiler\DeferredWasmCallProcessor.cs" />
     <Compile Include="Compiler\DeferredWasmCallRewriter.cs" />
@@ -320,6 +318,8 @@
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\NewArrayFixupSignature.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\NewObjectFixupSignature.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\NibbleWriter.cs" />
+    <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\PgoInstrumentationDataSignature.cs" />
+    <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\PgoInstrumentationSchemaTableNode.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\PrecodeHelperImport.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\ReadyToRunHelperSignature.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\ReadyToRunInstructionSetSupportSignature.cs" />
@@ -450,6 +450,9 @@
     </Compile>
     <Compile Include="..\..\Common\JitInterface\CorInfoInstructionSet.cs">
       <Link>JitInterface\CorInfoInstructionSet.cs</Link>
+    </Compile>
+    <Compile Include="..\..\Common\JitInterface\CorInfoInstructionSetParser.cs">
+      <Link>JitInterface\CorInfoInstructionSetParser.cs</Link>
     </Compile>
     <Compile Include="..\..\Common\JitInterface\IJitHashableOnly.cs">
       <Link>JitInterface\IJitHashableOnly.cs</Link>

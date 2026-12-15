@@ -155,16 +155,8 @@ namespace System.Tests
             Assert.Equal(value, (nuint)opExplicitFromPointer.Invoke(null, new object[] { Pointer.Box(v, typeof(void*)) }));
 
             value = unchecked((nuint)0x7fffffffffffffff);
-            Exception ex = Assert.ThrowsAny<Exception>(() => opExplicitToUInt32.Invoke(null, new object[] { value }));
-
-
-            if (ex is TargetInvocationException)
-            {
-                // RyuJIT throws TargetInvocationException wrapping an OverflowException
-                // while Mono directly throws the OverflowException
-                ex = ex.InnerException;
-            }
-            Assert.IsType<OverflowException>(ex);
+            TargetInvocationException ex = Assert.Throws<TargetInvocationException>(() => opExplicitToUInt32.Invoke(null, new object[] { value }));
+            Assert.IsType<OverflowException>(ex.InnerException);
         }
 
         [ConditionalFact(typeof(UIntPtrTests), nameof(Is64Bit))]

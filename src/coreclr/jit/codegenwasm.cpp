@@ -3007,7 +3007,7 @@ void CodeGen::genCodeForLclFld(GenTreeLclFld* tree)
 //
 void CodeGen::genCodeForLclVar(GenTreeLclVar* tree)
 {
-    assert(tree->OperIs(GT_LCL_VAR) && !tree->IsMultiReg());
+    assert(tree->OperIs(GT_LCL_VAR));
     LclVarDsc* varDsc = m_compiler->lvaGetDesc(tree);
 
     // Unlike other targets, we can't "reload at the point of use", since that would require inserting instructions
@@ -3741,8 +3741,11 @@ void CodeGen::genCompareInt(GenTreeOp* treeNode)
 
     if (value != nullptr)
     {
+        // A conditional branch tests an i32 for nonzero, so "x != 0" needs no
+        // compare when x is an i32 (including 32-bit object refs and byrefs).
+        //
         const bool canUseValueDirectly = treeNode->OperIs(GT_NE) && ((treeNode->gtFlags & GTF_RELOP_JMP_USED) != 0) &&
-                                         (genActualType(value->TypeGet()) == TYP_INT);
+                                         (ActualTypeToWasmValueType(value->TypeGet()) == WasmValueType::I32);
 
         if (!canUseValueDirectly)
         {
