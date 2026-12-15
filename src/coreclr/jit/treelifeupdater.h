@@ -15,7 +15,6 @@ public:
     TreeLifeUpdater(Compiler* compiler);
     template <bool GeneralLclAddrHandling>
     void UpdateLife(GenTree* tree);
-    bool UpdateLifeFieldVar(GenTreeLclVar* lclNode, unsigned multiRegIndex);
     void UpdateLifeScalar(GenTree* tree, unsigned lclNum, GenTreeFlags& flags, regNumber reg);
 
 private:

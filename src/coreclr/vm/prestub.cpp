@@ -477,6 +477,7 @@ PCODE MethodDesc::PublishPrecompiledCode(PrepareCodeConfig* pConfig, PCODE pCode
         {
             _ASSERTE(!pConfig->GetCodeVersion().IsFinalTier());
             pConfig->SetShouldCountCalls();
+            pConfig->SetLoadedPrecompiledCode();
         }
 #endif
 
@@ -1218,6 +1219,7 @@ PrepareCodeConfig::PrepareCodeConfig(NativeCodeVersion codeVersion, BOOL needsMu
 #endif
 #ifdef FEATURE_TIERED_COMPILATION
     m_shouldCountCalls(false),
+    m_loadedPrecompiledCode(false),
 #endif
     m_jitSwitchedToMinOpt(false)
 #ifdef FEATURE_TIERED_COMPILATION
@@ -2737,7 +2739,7 @@ PCODE MethodDesc::DoPrestub(MethodTable *pDispatchingMT, CallerGCMode callerGCMo
     // We suspect that there may be bug in the hardware or that hardware may have shortcuts that may be
     // causing grief. We will try to avoid the race by executing an extra memory barrier.
     //
-    MemoryBarrier();
+    minipal_memory_barrier();
 #endif
 
     if (pCode != (PCODE)NULL)

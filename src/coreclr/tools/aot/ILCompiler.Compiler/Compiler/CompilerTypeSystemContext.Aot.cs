@@ -49,10 +49,12 @@ namespace ILCompiler
 
         public CompilerTypeSystemContext(TargetDetails details, SharedGenericsMode genericsMode, DelegateFeature delegateFeatures,
             int genericCycleDepthCutoff = DefaultGenericCycleDepthCutoff,
-            int genericCycleBreadthCutoff = DefaultGenericCycleBreadthCutoff)
+            int genericCycleBreadthCutoff = DefaultGenericCycleBreadthCutoff,
+            bool targetIsSingleThreaded = false)
             : base(details)
         {
             _genericsMode = genericsMode;
+            _targetIsSingleThreaded = targetIsSingleThreaded;
 
             _virtualMethodAlgorithm = new AsyncAwareVirtualMethodResolutionAlgorithm(this);
 
@@ -126,18 +128,17 @@ namespace ILCompiler
                 return _metadataFieldLayoutAlgorithm;
         }
 
-        protected override bool ComputeHasGCStaticBase(FieldDesc field)
+        protected override StaticBaseKind ComputeStaticBase(FieldDesc field)
         {
             Debug.Assert(field.IsStatic);
 
-            if (field.IsThreadStatic)
-                return true;
+            // Single-threaded targets lay out thread statics as regular statics.
+            if (field.IsThreadStatic && !_targetIsSingleThreaded)
+                return StaticBaseKind.ThreadGC;
 
             TypeDesc fieldType = field.FieldType;
-            if (fieldType.IsValueType)
-                return ((DefType)fieldType).ContainsGCPointers;
-            else
-                return fieldType.IsGCPointer;
+            bool hasGCPointers = fieldType.IsValueType ? ((DefType)fieldType).ContainsGCPointers : fieldType.IsGCPointer;
+            return hasGCPointers ? StaticBaseKind.GC : StaticBaseKind.NonGC;
         }
 
         /// <summary>

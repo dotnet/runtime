@@ -879,7 +879,7 @@ void CallCountingManager::StopAndDeleteAllCallCountingStubs()
     // Call counting has been stopped above and call counting stubs will soon be deleted. Ensure that call counting stubs
     // will not be used after resuming the runtime. The following ensures that other threads will not use an old cached
     // entry point value that will not be valid. Do this here in case of exception later.
-    MemoryBarrier(); // flush writes from this thread first to guarantee ordering
+    minipal_memory_barrier(); // flush writes from this thread first to guarantee ordering
     minipal_memory_barrier_process_wide();
 
     // At this point, allocated call counting stubs won't be used anymore. Call counting stubs and corresponding infos may

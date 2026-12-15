@@ -6932,7 +6932,7 @@ void LinearScan::writeLocalReg(GenTree* node, unsigned varNum, regNumber reg, un
         return;
     }
     GenTreeLclVar* lclNode = node->AsLclVar();
-    assert((lclNode->GetLclNum() == varNum) == !lclNode->IsMultiReg());
+    assert((lclNode->GetLclNum() == varNum) == !lclNode->IsMultiRegStore());
     if (lclNode->GetLclNum() == varNum)
     {
         lclNode->SetRegNum(reg);
@@ -7046,9 +7046,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTree* treeNode, RefPositi
         interval->physReg     = REG_NA;
         interval->isActive    = false;
 
-        // Set this as contained if it is not a multi-reg (we could potentially mark it s contained
-        // if all uses are from spill, but that adds complexity.
-        if ((currentRefPosition->refType == RefTypeUse) && !treeNode->IsMultiRegLclVar())
+        if (currentRefPosition->refType == RefTypeUse)
         {
             assert(treeNode != nullptr);
             treeNode->SetContained();
@@ -7110,10 +7108,6 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTree* treeNode, RefPositi
         if (treeNode != nullptr)
         {
             nodeFlags |= GTF_SPILLED;
-            if (treeNode->IsMultiRegLclVar())
-            {
-                treeNode->SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition->getMultiRegIdx());
-            }
             if (spillAfter)
             {
                 if (currentRefPosition->RegOptional())
@@ -7130,16 +7124,10 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTree* treeNode, RefPositi
                     writeLocalReg(treeNode, interval->varNum, REG_NA, currentRefPosition->getMultiRegIdx());
                     nodeFlags &= ~GTF_SPILLED;
                     treeNode->SetContained();
-                    // We don't support RegOptional for multi-reg localvars.
-                    assert(!treeNode->IsMultiRegLclVar());
                 }
                 else
                 {
                     nodeFlags |= GTF_SPILL;
-                    if (treeNode->IsMultiRegLclVar())
-                    {
-                        treeNode->SetRegSpillFlagByIdx(GTF_SPILL, currentRefPosition->getMultiRegIdx());
-                    }
                 }
             }
         }
@@ -7149,7 +7137,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTree* treeNode, RefPositi
         }
     }
     else if (spillAfter && !RefTypeIsUse(currentRefPosition->refType) && (treeNode != nullptr) &&
-             (!treeNode->IsMultiRegLclVar() || treeNode->gtGetOp1()->IsMultiRegNode()))
+             (!treeNode->IsMultiRegStoreLclVar() || treeNode->gtGetOp1()->IsMultiRegNode()))
     {
         // In the case of a pure def, don't bother spilling - just assign it to the
         // stack.  However, we need to remember that it was spilled.
@@ -7226,7 +7214,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTree* treeNode, RefPositi
             if (treeNode != nullptr)
             {
                 nodeFlags |= GTF_SPILL;
-                if (treeNode->IsMultiRegLclVar())
+                if (treeNode->IsMultiRegStoreLclVar())
                 {
                     treeNode->SetRegSpillFlagByIdx(GTF_SPILL, currentRefPosition->getMultiRegIdx());
                 }
@@ -7247,7 +7235,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTree* treeNode, RefPositi
             if (!currentRefPosition->lastUse)
             {
                 nodeFlags |= GTF_SPILLED;
-                if (treeNode->IsMultiRegLclVar())
+                if (treeNode->IsMultiRegStoreLclVar())
                 {
                     treeNode->SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition->getMultiRegIdx());
                 }
@@ -7267,7 +7255,7 @@ void LinearScan::resolveLocalRef(BasicBlock* block, GenTree* treeNode, RefPositi
             nodeFlags |= GTF_SPILL;
             nodeFlags |= GTF_SPILLED;
 
-            if (treeNode->IsMultiRegLclVar())
+            if (treeNode->IsMultiRegStoreLclVar())
             {
                 treeNode->SetRegSpillFlagByIdx(GTF_SPILLED, currentRefPosition->getMultiRegIdx());
             }
@@ -7420,7 +7408,7 @@ void LinearScan::insertCopyOrReload(BasicBlock* block, GenTree* tree, unsigned m
         if (refPosition->copyReg)
         {
             // This is a TEMPORARY copy
-            assert(isCandidateLocalRef(tree) || tree->IsMultiRegLclVar());
+            assert(isCandidateLocalRef(tree));
             newNode->SetLastUse(multiRegIdx);
         }
 
@@ -8556,25 +8544,7 @@ void LinearScan::insertMove(
     }
     else
     {
-        // Put the copy at the bottom
-        GenTree* lastNode = blockRange.LastNode();
-        if (block->KindIs(BBJ_COND, BBJ_SWITCH))
-        {
-            noway_assert(!blockRange.IsEmpty());
-
-            GenTree* branch = lastNode;
-            assert(branch->OperIsConditionalJump() || branch->OperIs(GT_SWITCH_TABLE, GT_SWITCH));
-
-            blockRange.InsertBefore(branch, std::move(treeRange));
-        }
-        else
-        {
-            // These block kinds don't have a branch at the end.
-            assert((lastNode == nullptr) ||
-                   (!lastNode->OperIsConditionalJump() &&
-                    !lastNode->OperIs(GT_SWITCH_TABLE, GT_SWITCH, GT_RETURN, GT_RETFILT, GT_SWIFT_ERROR_RET)));
-            blockRange.InsertAtEnd(std::move(treeRange));
-        }
+        LIR::InsertBeforeTerminator(block, std::move(treeRange));
     }
 }
 
@@ -9806,6 +9776,18 @@ void LinearScan::resolveEdge(BasicBlock*      fromBlock,
                           fromReg DEBUG_ARG(fromBlock) DEBUG_ARG(toBlock) DEBUG_ARG(resolveTypeName[resolveType]));
             sourceIntervals[sourceReg] = nullptr;
             location[sourceReg]        = REG_NA;
+
+#ifdef TARGET_ARM
+            if ((fromReg == sourceReg) && (source[fromReg] == REG_NA) && (interval->registerType == TYP_DOUBLE))
+            {
+                assert(genIsValidDoubleReg(fromReg));
+                if (!targetRegsFromStack.IsRegNumInMask(fromReg) ||
+                    (stackToRegIntervals[fromReg]->registerType != TYP_DOUBLE))
+                {
+                    addOtherHalfRegToReady(REG_NEXT(fromReg));
+                }
+            }
+#endif // TARGET_ARM
 
             // Do we have a free targetReg?
             if (fromReg == sourceReg)

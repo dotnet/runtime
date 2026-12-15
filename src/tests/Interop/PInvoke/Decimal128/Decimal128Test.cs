@@ -73,7 +73,6 @@ public unsafe partial class Decimal128Native
     private static UInt128 ToBits(Decimal128 value) => Unsafe.BitCast<Decimal128, UInt128>(value);
 
     [Fact]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/69399", TestRuntimes.Mono)]
     public static void TestDecimal128FieldLayout()
     {
         // Validates that the ABI-required alignment of Decimal128 within a struct matches the native compiler (16-byte on most targets; 8-byte on ARM32).
@@ -107,7 +106,6 @@ public unsafe partial class Decimal128Native
     }
 
     [Fact]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/69399", TestRuntimes.Mono)]
     public static void TestDecimal32And64MarshalRestriction()
     {
         // Decimal32/Decimal64 have no native calling convention either, so by-value marshaling is blocked.

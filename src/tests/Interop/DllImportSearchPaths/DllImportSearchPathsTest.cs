@@ -23,8 +23,6 @@ public class DllImportSearchPathsTest
     public static bool CanLoadLibraryInSubdirectory =>
         !OperatingSystem.IsBrowser() &&
         !OperatingSystem.IsWasi();
-
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/82859", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsMonoMiniJIT), nameof(TestLibrary.PlatformDetection.IsArm64Process))]
     [ConditionalFact(typeof(DllImportSearchPathsTest), nameof(CanLoadLibraryInSubdirectory))]
     public static void AssemblyDirectory_NotFound()
     {
@@ -34,7 +32,6 @@ public class DllImportSearchPathsTest
 
     public static bool CanLoadAssemblyInSubdirectory =>
         !TestLibrary.Utilities.IsNativeAot &&
-        !TestLibrary.PlatformDetection.IsMonoFULLAOT &&
         !OperatingSystem.IsAndroid() &&
         !OperatingSystem.IsIOS() &&
         !OperatingSystem.IsTvOS() &&

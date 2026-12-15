@@ -71,8 +71,8 @@ A WASI guest cannot start processes, so a merged runner does not launch its out-
 itself. As on browser, its wrapper first runs the runner to write a plan of those tests, then runs
 each test's own wrapper, and finally runs the runner again to import the results into its report.
 Each test still composes its own ReadyToRun host. A test that calls into its own native code also
-gets a test-specific `corerun.wasm`, linked from the `corerun-link` kit that the `clr.hosts` build
-exports (see `src/tests/Common/CLRTest.WasmCorerun.targets`), and its composite is composed into
+gets a test-specific `corerun.wasm`, relinked by `src/coreclr/hosts/corerun/wasm/corerun.proj`
+(see `src/tests/Common/CLRTest.WasmCorerun.targets`), and its composite is composed into
 that host.
 
 ## Composer diagnostics

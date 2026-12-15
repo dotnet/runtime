@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Diagnostics;
 
 using Internal.Text;
 using Internal.TypeSystem;
@@ -1121,7 +1122,7 @@ namespace Internal.IL
                 1,
                 context.GetWellKnownType(WellKnownType.Void),
                 [context.GetWellKnownType(WellKnownType.Int32)]);
-            MethodDesc runtimeDeterminedResult = asyncHelpers
+            InstantiatedMethod runtimeDeterminedResult = asyncHelpers
                 .GetKnownMethod(isUnsafe ? "UnsafeAwaitAwaiterInContinuation"u8 : "AwaitAwaiterInContinuation"u8, signature)
                 .MakeInstantiatedMethod(awaiterType);
 
@@ -1479,21 +1480,16 @@ namespace Internal.IL
                     return;
                 }
 
-                if (field.IsThreadStatic)
+                helperId = field.StaticBase switch
                 {
-                    helperId = ReadyToRunHelperId.GetThreadStaticBase;
-                }
-                else if (field.HasGCStaticBase)
-                {
-                    helperId = ReadyToRunHelperId.GetGCStaticBase;
-                }
-                else
-                {
-                    helperId = ReadyToRunHelperId.GetNonGCStaticBase;
-                }
+                    StaticBaseKind.ThreadGC => ReadyToRunHelperId.GetThreadStaticBase,
+                    StaticBaseKind.GC => ReadyToRunHelperId.GetGCStaticBase,
+                    StaticBaseKind.NonGC => ReadyToRunHelperId.GetNonGCStaticBase,
+                    _ => throw new UnreachableException(),
+                };
 
             addBase:
-                TypeDesc owningType = field.OwningType;
+                MetadataType owningType = field.OwningType;
                 if (owningType.IsRuntimeDeterminedSubtype)
                 {
                     _dependencies.Add(GetGenericLookupHelper(helperId, owningType), reason);
