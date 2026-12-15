@@ -58,10 +58,7 @@ namespace ILCompiler.ObjectWriter
     /// </summary>
     internal class AuxiliaryWebcilSection : WebcilSection
     {
-        private Utf8String _utf8String;
-        private WebcilSectionHeader _webcilSectionHeader;
-        private Stream _sectionStream;
-        private int _sectionIndex;
+        private readonly Stream _auxiliaryContent;
 
         public AuxiliaryWebcilSection(
             Utf8String utf8String,
@@ -70,19 +67,17 @@ namespace ILCompiler.ObjectWriter
             int sectionIndex)
             : base(utf8String, webcilSectionHeader, new ZeroStream(sectionStream), sectionIndex)
         {
-            _utf8String = utf8String;
-            _webcilSectionHeader = webcilSectionHeader;
-            _sectionStream = sectionStream;
-            _sectionIndex = sectionIndex;
+            _auxiliaryContent = sectionStream;
         }
 
-        public override int EncodeSize() => (int)_sectionStream.Length;
+        public override int EncodeSize() => (int)ContentReadStream.Length;
 
         public IWasmDataSegment GetAuxiliaryDataSegment()
         {
-            byte[] data = new byte[_sectionStream.Length];
-            _sectionStream.Read(data, 0, data.Length);
-            return new WasmByteArrayDataSegment(data, _utf8String, 1);
+            byte[] data = new byte[_auxiliaryContent.Length];
+            _auxiliaryContent.Position = 0;
+            _auxiliaryContent.ReadExactly(data);
+            return new WasmByteArrayDataSegment(data, SectionName, fileAlignment: 1);
         }
     }
 
