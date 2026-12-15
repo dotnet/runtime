@@ -13,6 +13,11 @@ public partial class MemoryThreadTest
     // No larger than the block pthread_create allocates for a thread's stack, TLS and pthread_t, so every free block below 2GB that could hold the next thread is used up first.
     private const int BlockSize = 64 * 1024;
     private const long MaxBallastBytes = 3L * 1024 * 1024 * 1024;
+    private const ulong TwoGigabytes = 0x8000_0000;
+
+    // On threaded browser-wasm, this returns pthread_self().
+    [LibraryImport("libSystem.Native", EntryPoint = "SystemNative_GetUInt64OSThreadId")]
+    private static partial ulong GetNativeThreadId();
 
     [JSExport]
     internal static async Task StartThreadAboveTwoGigabytesAsync()
@@ -22,13 +27,13 @@ public partial class MemoryThreadTest
         {
             ulong address = AllocateUntilAboveTwoGigabytes(ballast);
             TestOutput.WriteLine($"Native allocation at 0x{address:X} after {ballast.Count} blocks of {BlockSize} bytes.");
-            if (address < 0x8000_0000)
+            if (address < TwoGigabytes)
             {
                 throw new Exception($"Allocations stayed below the 2GB boundary (0x{address:X}), the test is not exercising >2GB pointers.");
             }
 
-            var started = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var thread = new Thread(() => started.SetResult(Environment.CurrentManagedThreadId));
+            var started = new TaskCompletionSource<ulong>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var thread = new Thread(() => started.SetResult(GetNativeThreadId()));
             // the browser-wasm reference assemblies mark Thread.Start unsupported, but the multithreaded runtime supports it
 #pragma warning disable CA1416
             thread.Start();
@@ -40,7 +45,13 @@ public partial class MemoryThreadTest
                 throw new Exception("The thread started above the 2GB boundary did not run within 30 seconds.");
             }
 
-            TestOutput.WriteLine($"Thread {started.Task.Result} ran.");
+            ulong threadId = await started.Task;
+            if (threadId < TwoGigabytes)
+            {
+                throw new Exception($"The new thread's pthread_t (0x{threadId:X}) is below the 2GB boundary.");
+            }
+
+            TestOutput.WriteLine($"Thread with pthread_t 0x{threadId:X} ran.");
             TestOutput.WriteLine("Great success, MemoryThreadTest finished without errors.");
         }
         finally
@@ -63,7 +74,7 @@ public partial class MemoryThreadTest
             void* block = NativeMemory.Alloc(BlockSize);
             ballast.Add((nint)block);
             address = (ulong)(nuint)block;
-            if (address >= 0x8000_0000)
+            if (address >= TwoGigabytes)
             {
                 break;
             }
