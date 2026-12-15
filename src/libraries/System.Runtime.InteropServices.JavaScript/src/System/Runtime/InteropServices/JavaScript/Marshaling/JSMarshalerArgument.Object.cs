@@ -366,9 +366,6 @@ namespace System.Runtime.InteropServices.JavaScript
                 arg.ToManaged(out val);
                 value[i] = val;
             }
-#if !ENABLE_JS_INTEROP_BY_VALUE
-            Interop.Runtime.DeregisterGCRoot(slot.Value.IntPtrValue);
-#endif
             NativeMemory.Free((void*)slot.Value.IntPtrValue);
         }
 
@@ -392,9 +389,6 @@ namespace System.Runtime.InteropServices.JavaScript
             slot.Kind = MarshalerKind.Array;
             JSMarshalerArgument* payload = (JSMarshalerArgument*)NativeMemory.Alloc((nuint)bytes);
             Unsafe.InitBlock(payload, 0, (uint)bytes);
-#if !ENABLE_JS_INTEROP_BY_VALUE
-            Interop.Runtime.RegisterGCRoot(payload, bytes, IntPtr.Zero);
-#endif
             for (int i = 0; i < slot.Length; i++)
             {
                 ref JSMarshalerArgument arg = ref payload[i];
