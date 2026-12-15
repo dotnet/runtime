@@ -186,7 +186,7 @@ Copyright (c) .NET Foundation. All rights reserved.
 
   <!-- Trimming feature switches. Both the outer publish and the nested native publish trim into the same
        directory, so they must resolve the same switches; keep this target free of boot configuration state. -->
-  <Target Name="_ResolveWasmFeatureSwitches">
+  <Target Name="_ResolveWasmFeatureSwitches" DependsOnTargets="ResolveAssemblyReferences">
     <!-- Trim support for line number in stack traces by default -->
     <PropertyGroup>
       <StackTraceLineNumberSupport Condition="'$(StackTraceLineNumberSupport)' == '' and ('$(_IsPublishing)' == 'true' or '$(WasmBuildingForNestedPublish)' == 'true' or '$(StackTraceSupport)' == 'false' or '$(DebugSymbols)' != 'true')">false</StackTraceLineNumberSupport>
@@ -200,6 +200,15 @@ Copyright (c) .NET Foundation. All rights reserved.
     </PropertyGroup>
     <ItemGroup>
       <RuntimeHostConfigurationOption Include="System.Linq.Expressions.Interpreter.IsPrecompiledCallSupported" Value="$(LinqExpressionsInterpreterPrecompiledCallSupport)" Trim="true" />
+    </ItemGroup>
+    <!-- System.Text.Json's F# converters only apply to types from FSharp.Core, so trim them when the app doesn't reference it -->
+    <PropertyGroup>
+      <_WasmJsonSerializerFSharpTypesSupport>$(JsonSerializerFSharpTypesSupport)</_WasmJsonSerializerFSharpTypesSupport>
+      <_WasmJsonSerializerFSharpTypesSupport Condition="'$(_WasmJsonSerializerFSharpTypesSupport)' == '' and @(ReferenceCopyLocalPaths->WithMetadataValue('Filename', 'FSharp.Core')->WithMetadataValue('Extension', '.dll')->Count()) == 0">false</_WasmJsonSerializerFSharpTypesSupport>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(_WasmJsonSerializerFSharpTypesSupport)' != ''">
+      <RuntimeHostConfigurationOption Remove="System.Text.Json.Serialization.FSharpTypes.IsSupported" />
+      <RuntimeHostConfigurationOption Include="System.Text.Json.Serialization.FSharpTypes.IsSupported" Value="$(_WasmJsonSerializerFSharpTypesSupport)" Trim="true" />
     </ItemGroup>
     <ItemGroup Condition="'$(WasmEnableThreads)' != 'true'">
       <RuntimeHostConfigurationOption Include="System.Runtime.CompilerServices.RuntimeFeature.IsMultithreadingSupported" Value="false" Trim="true" />
