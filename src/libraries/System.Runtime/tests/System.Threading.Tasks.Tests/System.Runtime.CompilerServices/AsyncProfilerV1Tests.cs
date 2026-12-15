@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.Tracing;
 using System.Linq;
 using System.Reflection;
@@ -3493,6 +3494,110 @@ namespace System.Threading.Tasks.Tests
                 $"Expected boundary 'V1.MoveNextAsDispatcher' was not present. Captured boundaries (leaf->root): " +
                 $"[{string.Join(" -> ", capture.Value.Boundaries)}]. Captured diagnostic frames (leaf->root): " +
                 $"[{string.Join(" -> ", capture.Value.DiagnosticFrames)}].");
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task StateMachineAsync_ContinuationListChurn_Worker(CancellationToken stop)
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                await Task.Yield();
+            }
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task StateMachineAsync_ContinuationListChurn_Churn(Task target, CancellationToken stop)
+        {
+            Task[] waits = new Task[32];
+            while (!stop.IsCancellationRequested)
+            {
+                using var cancel = new CancellationTokenSource();
+                for (int i = 0; i < waits.Length; i++)
+                {
+                    waits[i] = target.WaitAsync(cancel.Token);
+                }
+
+                cancel.Cancel();
+                try
+                {
+                    await Task.WhenAll(waits);
+                }
+                catch (OperationCanceledException)
+                {
+                }
+            }
+        }
+
+        // Each churner adds a batch of WaitAsync registrations to a worker task and cancels them together, leaving the
+        // worker's continuation list mostly null. The next registration compacts the list in place, shrinking its Count
+        // while the profiler walks the list to capture the worker's resume callstack.
+        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported))]
+        public void StateMachineAsync_ResumeCallstack_ConcurrentContinuationListChurn_DoesNotThrow()
+        {
+            CollectEvents(ResumeStateMachineAsyncCallstackKeyword | StateMachineAsyncCoreKeywords, () =>
+            {
+                Stopwatch duration = Stopwatch.StartNew();
+                while (duration.Elapsed < TimeSpan.FromSeconds(3))
+                {
+                    using var stop = new CancellationTokenSource();
+
+                    var tasks = new List<Task>();
+                    Task[] targets = new Task[Math.Max(2, Environment.ProcessorCount / 4)];
+                    for (int i = 0; i < targets.Length; i++)
+                    {
+                        Task target = StateMachineAsync_ContinuationListChurn_Worker(stop.Token);
+                        targets[i] = target;
+                        for (int j = 0; j < 3; j++)
+                        {
+                            tasks.Add(Task.Run(() => StateMachineAsync_ContinuationListChurn_Churn(target, stop.Token)));
+                        }
+                    }
+
+                    Thread.Sleep(500);
+                    stop.Cancel();
+                    Task.WaitAll(targets);
+                    Task.WaitAll(tasks.ToArray());
+                }
+            });
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task StateMachineAsync_EventBufferStress_Worker(CancellationToken stop)
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                await StateMachineAsync_EventBufferStress_Inner();
+            }
+        }
+
+        [RuntimeAsyncMethodGeneration(false)]
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static async Task StateMachineAsync_EventBufferStress_Inner()
+        {
+            await Task.Yield();
+        }
+
+        [OuterLoop]
+        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported))]
+        public void StateMachineAsync_ConcurrentForcedFlush_DoesNotCorruptEventBuffers()
+        {
+            RunEventBufferStress(
+                StateMachineAsyncCoreKeywords | ResumeStateMachineAsyncCallstackKeyword,
+                StateMachineAsync_EventBufferStress_Worker,
+                _ => SendFlushCommand());
+        }
+
+        [OuterLoop]
+        [ConditionalFact(typeof(AsyncProfilerTests), nameof(IsStateMachineAsyncAndThreadingSupported))]
+        public void StateMachineAsync_ConcurrentKeywordChanges_DoesNotCorruptEventBuffers()
+        {
+            RunEventBufferStress(
+                AllStateMachineAsyncKeywords,
+                StateMachineAsync_EventBufferStress_Worker,
+                ToggleKeywords(AllStateMachineAsyncKeywords, StateMachineAsyncCoreKeywords));
         }
 
         [ConditionalTheory(nameof(IsStateMachineAsyncSupported))]

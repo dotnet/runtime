@@ -546,6 +546,7 @@ namespace Internal.Pgo
                         => ((ClassProfileFlags)element.Other & ClassProfileFlags.IsClass) != 0 ? HistogramBase : HistogramBase + 2,
                     PgoInstrumentationKind.HandleHistogramTypes => HistogramBase + 1,
                     PgoInstrumentationKind.HandleHistogramMethods => HistogramBase + 3,
+                    PgoInstrumentationKind.GetLikelyClass or PgoInstrumentationKind.GetLikelyMethod => (int)element.InstrumentationKind,
                     _ => (int)(element.InstrumentationKind & PgoInstrumentationKind.DescriptorMask),
                 };
             }
@@ -563,8 +564,16 @@ namespace Internal.Pgo
                     bool foundNumRuns = false;
                     long weight = GetCountWeight(schemaSet);
 
-                    foreach (PgoSchemaElem schema in schemaSet)
+                    for (int i = 0; i < schemaSet.Length; i++)
                     {
+                        PgoSchemaElem schema = schemaSet[i];
+                        if (schema.InstrumentationKind is PgoInstrumentationKind.HandleHistogramIntCount or PgoInstrumentationKind.HandleHistogramLongCount &&
+                            i + 1 < schemaSet.Length && schemaSet[i + 1].InstrumentationKind == PgoInstrumentationKind.HandleHistogramTypes)
+                        {
+                            // The table identifies a type count even in profiles that omit the class flag.
+                            schema.Other |= unchecked((int)ClassProfileFlags.IsClass);
+                        }
+
                         if (schema.InstrumentationKind == PgoInstrumentationKind.NumRuns)
                             foundNumRuns = true;
 
@@ -768,7 +777,7 @@ namespace Internal.Pgo
                     continue;
                 }
 
-                T[] entries = (T[])table.DataObject;
+                T[] entries = GetHistogramEntries<T>(table);
                 length += entries.Length;
                 int inputSamples = CountSamples(entries, comparer);
                 if (inputSamples > 0)
@@ -799,7 +808,7 @@ namespace Internal.Pgo
                     continue;
                 }
 
-                T[] entries = (T[])table.DataObject;
+                T[] entries = GetHistogramEntries<T>(table);
                 int inputSamples = CountSamples(entries, comparer);
                 if (inputSamples == 0)
                 {
@@ -867,6 +876,17 @@ namespace Internal.Pgo
             }
 
             return result;
+
+            static TElement[] GetHistogramEntries<TElement>(PgoSchemaElem table)
+            {
+                if (table.DataHeldInDataLong)
+                {
+                    Debug.Assert(table.InstrumentationKind == PgoInstrumentationKind.ValueHistogram);
+                    return (TElement[])(object)new int[] { (int)table.DataLong };
+                }
+
+                return (TElement[])table.DataObject;
+            }
 
             static int CountSamples(T[] entries, EqualityComparer<T> comparer)
             {
