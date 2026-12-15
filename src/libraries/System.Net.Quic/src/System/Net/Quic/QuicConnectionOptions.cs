@@ -197,6 +197,16 @@ public sealed class QuicClientConnectionOptions : QuicConnectionOptions
     public IPEndPoint? LocalEndPoint { get; set; }
 
     /// <summary>
+    /// Gets or sets a callback that receives the local endpoint selected for the outgoing connection, including the assigned port.
+    /// </summary>
+    /// <remarks>
+    /// The callback runs once after binding, without waiting for the handshake to complete. The client may already have sent packets.
+    /// The callback should return promptly. If it throws, <see cref="QuicConnection.ConnectAsync"/> fails with
+    /// a <see cref="QuicException"/> whose <see cref="QuicException.QuicError"/> is <see cref="QuicError.CallbackError"/>.
+    /// </remarks>
+    public Action<IPEndPoint>? LocalEndPointBoundCallback { get; set; }
+
+    /// <summary>
     /// Validates the options and potentially sets platform specific defaults.
     /// </summary>
     /// <param name="argumentName">Name of the from the caller.</param>
