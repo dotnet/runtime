@@ -82,7 +82,7 @@ namespace System.Threading
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static byte Exchange(ref byte location1, byte value)
         {
-#if (MONO && (TARGET_AMD64 || TARGET_ARM64 || TARGET_WASMARCH)) || (!MONO && (TARGET_X86 || TARGET_AMD64 || TARGET_ARM64))
+#if TARGET_X86 || TARGET_AMD64 || TARGET_ARM64
             return Exchange(ref location1, value); // Must expand intrinsic
 #else
             // this relies on GC keeping 4B alignment for refs and on subtracting to such alignment being in the same object
@@ -121,7 +121,7 @@ namespace System.Threading
         [CLSCompliant(false)]
         public static ushort Exchange(ref ushort location1, ushort value)
         {
-#if ((MONO && (TARGET_AMD64 || TARGET_ARM64 || TARGET_WASMARCH)) || !MONO && (TARGET_X86 || TARGET_AMD64 || TARGET_ARM64))
+#if TARGET_X86 || TARGET_AMD64 || TARGET_ARM64
             return Exchange(ref location1, value); // Must expand intrinsic
 #else
             // this relies on GC keeping 4B alignment for refs and on subtracting to such alignment being in the same object
@@ -318,7 +318,7 @@ namespace System.Threading
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static byte CompareExchange(ref byte location1, byte value, byte comparand)
         {
-#if (MONO && (TARGET_ARM64 || TARGET_AMD64 || TARGET_WASMARCH)) || (!MONO && (TARGET_X86 || TARGET_AMD64 || TARGET_ARM64))
+#if TARGET_X86 || TARGET_AMD64 || TARGET_ARM64
             return CompareExchange(ref location1, value, comparand); // Must expand intrinsic
 #else
             // this relies on GC keeping 4B alignment for refs and on subtracting to such alignment being in the same object
@@ -361,7 +361,7 @@ namespace System.Threading
         [CLSCompliant(false)]
         public static ushort CompareExchange(ref ushort location1, ushort value, ushort comparand)
         {
-#if (MONO && (TARGET_ARM64 || TARGET_AMD64 || TARGET_WASMARCH)) || (!MONO && (TARGET_X86 || TARGET_AMD64 || TARGET_ARM64))
+#if TARGET_X86 || TARGET_AMD64 || TARGET_ARM64
             return CompareExchange(ref location1, value, comparand); // Must expand intrinsic
 #else
             // this relies on GC keeping 4B alignment for refs and on subtracting to such alignment being in the same object
@@ -866,7 +866,6 @@ namespace System.Threading
         public static void MemoryBarrier() => MemoryBarrier();
         #endregion
 
-#if !MONO
         #region MemoryBarrierProcessWide
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Interlocked_MemoryBarrierProcessWide")]
         private static partial void _MemoryBarrierProcessWide();
@@ -874,6 +873,5 @@ namespace System.Threading
         /// <summary>Provides a process-wide memory barrier that ensures that reads and writes from any CPU cannot move across the barrier.</summary>
         public static void MemoryBarrierProcessWide() => _MemoryBarrierProcessWide();
         #endregion
-#endif
     }
 }

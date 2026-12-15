@@ -36,7 +36,7 @@ FCIMPLEND
     //
     #define GCHeapMemoryBarrier()
 #else
-    #define GCHeapMemoryBarrier() MemoryBarrier()
+    #define GCHeapMemoryBarrier() minipal_memory_barrier()
 #endif
 
 // Move memory, in a way that is compatible with a move onto the heap, but

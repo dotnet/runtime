@@ -11,14 +11,12 @@ namespace System.Runtime.ExceptionServices.Tests
     public class ExceptionHandlingTests
     {
         [Fact]
-        [SkipOnMono("ExceptionHandling.GetCurrentException is not supported on Mono")]
         public void GetCurrentException_NoException_ReturnsNull()
         {
             Assert.Null(ExceptionHandling.GetCurrentException());
         }
 
         [Fact]
-        [SkipOnMono("ExceptionHandling.GetCurrentException is not supported on Mono")]
         public void GetCurrentException_InFinallyAndCatch()
         {
             var exception = new InvalidOperationException();
@@ -47,7 +45,6 @@ namespace System.Runtime.ExceptionServices.Tests
         }
 
         [Fact]
-        [SkipOnMono("ExceptionHandling.GetCurrentException is not supported on Mono")]
         public void GetCurrentException_FinallyAfterCatch_ReturnsNull()
         {
             Exception? inFinally = new Exception();
@@ -68,7 +65,6 @@ namespace System.Runtime.ExceptionServices.Tests
         }
 
         [Fact]
-        [SkipOnMono("ExceptionHandling.GetCurrentException is not supported on Mono")]
         public void GetCurrentException_InFilter()
         {
             var exception = new InvalidOperationException();
@@ -86,7 +82,6 @@ namespace System.Runtime.ExceptionServices.Tests
         }
 
         [Fact]
-        [SkipOnMono("ExceptionHandling.GetCurrentException is not supported on Mono")]
         public void GetCurrentException_Rethrow()
         {
             var exception = new InvalidOperationException();
@@ -121,7 +116,6 @@ namespace System.Runtime.ExceptionServices.Tests
         }
 
         [Fact]
-        [SkipOnMono("ExceptionHandling.GetCurrentException is not supported on Mono")]
         public void GetCurrentException_NestedExceptionCaughtInFinally()
         {
             var outer = new InvalidOperationException();
@@ -168,7 +162,6 @@ namespace System.Runtime.ExceptionServices.Tests
         }
 
         [Fact]
-        [SkipOnMono("ExceptionHandling.GetCurrentException is not supported on Mono")]
         public void GetCurrentException_ExceptionEscapingFinally_SupersedesOriginal()
         {
             var original = new InvalidOperationException();
@@ -204,7 +197,6 @@ namespace System.Runtime.ExceptionServices.Tests
         }
 
         [Fact]
-        [SkipOnMono("ExceptionHandling.GetCurrentException is not supported on Mono")]
         public void GetCurrentException_ThrownFromCallee()
         {
             Exception? inFinally = null;
@@ -228,7 +220,6 @@ namespace System.Runtime.ExceptionServices.Tests
         }
 
         [Fact]
-        [SkipOnMono("ExceptionHandling.GetCurrentException is not supported on Mono")]
         public void GetCurrentException_HardwareException()
         {
             Exception? inFinally = null;
@@ -252,7 +243,6 @@ namespace System.Runtime.ExceptionServices.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
-        [SkipOnMono("ExceptionHandling.GetCurrentException is not supported on Mono")]
         public void GetCurrentException_NonExceptionObject_ReturnsRuntimeWrappedException()
         {
             var dynamicMethod = new DynamicMethod("ThrowObject", typeof(void), [typeof(object)], typeof(ExceptionHandlingTests).Module);
@@ -292,7 +282,6 @@ namespace System.Runtime.ExceptionServices.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        [SkipOnMono("ExceptionHandling.GetCurrentException is not supported on Mono")]
         public void GetCurrentException_OtherThread_ReturnsNull()
         {
             Exception? inFinally = null;
@@ -316,12 +305,6 @@ namespace System.Runtime.ExceptionServices.Tests
 
             Assert.NotNull(inFinally);
             Assert.Null(onOtherThread);
-        }
-
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
-        public void GetCurrentException_Mono_ThrowsPlatformNotSupportedException()
-        {
-            Assert.Throws<PlatformNotSupportedException>(() => ExceptionHandling.GetCurrentException());
         }
     }
 }

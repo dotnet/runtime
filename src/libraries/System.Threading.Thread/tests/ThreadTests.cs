@@ -134,7 +134,6 @@ namespace System.Threading.Threads.Tests
 
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [PlatformSpecific(TestPlatforms.Any & ~TestPlatforms.Browser & ~TestPlatforms.Wasi)]
-        [SkipOnMono("Tests CoreCLR's memory-pressure accounting.")]
         [SkipOnCoreClr("GC stress can advance memory-pressure history during the test.", RuntimeTestModes.AnyGCStress)]
         [InlineData(false)]
         [InlineData(true)]
@@ -364,7 +363,6 @@ namespace System.Threading.Threads.Tests
         [InlineData("MTAMain.dll", "SetApartmentStateTest")]
         [InlineData("DefaultApartmentStateMain.dll", "GetApartmentStateTest")]
         [InlineData("DefaultApartmentStateMain.dll", "SetApartmentStateTest")]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34543", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/86722", typeof(PlatformDetection), nameof(PlatformDetection.IsReadyToRunCompiled))]
         public static void ApartmentState_AttributePresent(string appName, string testName)
         {
@@ -380,7 +378,6 @@ namespace System.Threading.Threads.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34543", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [PlatformSpecific(TestPlatforms.Windows)]
         public static void ApartmentState_NoAttributePresent_DefaultState_Windows()
         {
@@ -427,7 +424,6 @@ namespace System.Threading.Threads.Tests
         }
 
         [Theory]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34543", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [MemberData(nameof(ApartmentStateTest_MemberData))]
         [PlatformSpecific(TestPlatforms.Windows)]  // Expected behavior differs on Unix and Windows
         public static void GetSetApartmentStateTest_ChangeAfterThreadStarted_Windows(
@@ -462,7 +458,6 @@ namespace System.Threading.Threads.Tests
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindowsNanoServer))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34543", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [MemberData(nameof(ApartmentStateTest_MemberData))]
         [PlatformSpecific(TestPlatforms.Windows)]  // Expected behavior differs on Unix and Windows
         public static void ApartmentStateTest_ChangeBeforeThreadStarted_Windows(
@@ -1124,7 +1119,6 @@ namespace System.Threading.Threads.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/49521", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         public static void InterruptTest()
         {
             // Interrupting a thread that is not blocked does not do anything, but once the thread starts blocking, it gets
@@ -1174,7 +1168,6 @@ namespace System.Threading.Threads.Tests
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/49521", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         public static void InterruptInFinallyBlockTest_SkipOnDesktopFramework()
         {
             // A wait in a finally block can be interrupted. The .NET Framework applies the same rules as thread abort, and
@@ -1231,6 +1224,140 @@ namespace System.Threading.Threads.Tests
 
             Assert.True(t.Join(0));
             Assert.True(t.Join(TimeSpan.Zero));
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern IntPtr CreateWindowExW(
+            int dwExStyle,
+            string lpClassName,
+            string lpWindowName,
+            int dwStyle,
+            int x,
+            int y,
+            int nWidth,
+            int nHeight,
+            IntPtr hWndParent,
+            IntPtr hMenu,
+            IntPtr hInstance,
+            IntPtr lpParam);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DestroyWindow(IntPtr hWnd);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern IntPtr SendMessageTimeoutW(
+            IntPtr hWnd,
+            uint Msg,
+            UIntPtr wParam,
+            IntPtr lParam,
+            uint fuFlags,
+            uint uTimeout,
+            out UIntPtr lpdwResult);
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWindowsNanoServer))]
+        [PlatformSpecific(TestPlatforms.Windows)]
+        public static void JoinOnStaThreadPumpsMessagesTest()
+        {
+            const uint WM_NULL = 0x0000;
+            const uint SMTO_NORMAL = 0x0000;
+            IntPtr hwndMessage = (IntPtr)(-3);
+
+            Exception staException = null;
+            var staThread = new Thread(() =>
+            {
+                try
+                {
+                    IntPtr hwnd = CreateWindowExW(0, "STATIC", null, 0, 0, 0, 0, 0, hwndMessage, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                    Assert.NotEqual(IntPtr.Zero, hwnd);
+                    try
+                    {
+                        IntPtr sendResult = IntPtr.Zero;
+                        var worker = new Thread(() =>
+                        {
+                            sendResult = SendMessageTimeoutW(hwnd, WM_NULL, UIntPtr.Zero, IntPtr.Zero, SMTO_NORMAL, 5000, out _);
+                        })
+                        {
+                            IsBackground = true
+                        };
+
+                        worker.Start();
+                        Assert.True(worker.Join(UnexpectedTimeoutMilliseconds));
+                        Assert.NotEqual(IntPtr.Zero, sendResult);
+                    }
+                    finally
+                    {
+                        DestroyWindow(hwnd);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    staException = ex;
+                }
+            })
+            {
+                IsBackground = true
+            };
+
+            staThread.SetApartmentState(ApartmentState.STA);
+            staThread.Start();
+            Assert.True(staThread.Join(UnexpectedTimeoutMilliseconds));
+            if (staException is not null)
+            {
+                ExceptionDispatchInfo.Throw(staException);
+            }
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        public static void JoinInterruptedTest()
+        {
+            using var workerRelease = new ManualResetEventSlim(false);
+            var worker = new Thread(() => workerRelease.Wait(UnexpectedTimeoutMilliseconds))
+            {
+                IsBackground = true
+            };
+            worker.Start();
+
+            try
+            {
+                // Pending interrupt before Start(), Join(0), and blocking Join
+                Thread pendingJoiner = ThreadTestHelpers.CreateGuardedThread(out Action waitForPendingJoiner, () =>
+                {
+                    using var started = new ManualResetEventSlim(false);
+                    var child = new Thread(() => started.Set())
+                    {
+                        IsBackground = true
+                    };
+
+                    Thread.CurrentThread.Interrupt();
+                    child.Start();
+                    Assert.False(worker.Join(0));
+                    Assert.Throws<ThreadInterruptedException>(() => worker.Join(UnexpectedTimeoutMilliseconds));
+                    Assert.Equal(0, (int)(Thread.CurrentThread.ThreadState & ThreadState.WaitSleepJoin));
+                    Assert.True(started.Wait(UnexpectedTimeoutMilliseconds));
+                    Assert.True(child.Join(UnexpectedTimeoutMilliseconds));
+                });
+                pendingJoiner.IsBackground = true;
+                pendingJoiner.Start();
+                waitForPendingJoiner();
+
+                // Interrupt while blocked in Join
+                Thread joiner = ThreadTestHelpers.CreateGuardedThread(out Action waitForJoiner, () =>
+                {
+                    Assert.Throws<ThreadInterruptedException>(() => worker.Join(UnexpectedTimeoutMilliseconds));
+                    Assert.Equal(0, (int)(Thread.CurrentThread.ThreadState & ThreadState.WaitSleepJoin));
+                });
+                joiner.IsBackground = true;
+                joiner.Start();
+                ThreadTestHelpers.WaitForCondition(() => (joiner.ThreadState & ThreadState.WaitSleepJoin) != 0);
+                joiner.Interrupt();
+                waitForJoiner();
+            }
+            finally
+            {
+                workerRelease.Set();
+                Assert.True(worker.Join(UnexpectedTimeoutMilliseconds));
+            }
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsNotMultithreadingSupported))]
@@ -1472,7 +1599,6 @@ namespace System.Threading.Threads.Tests
 
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34543", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [PlatformSpecific(TestPlatforms.Windows)]
         public static void WindowsPrincipalPolicyTest_Windows_NewThreads()
         {
@@ -1522,7 +1648,6 @@ namespace System.Threading.Threads.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34543", TestPlatforms.Windows, TargetFrameworkMonikers.Netcoreapp, TestRuntimes.Mono)]
         [PlatformSpecific(TestPlatforms.Windows)]
         public static void NoPrincipalToWindowsPrincipalPolicyTest_Windows_NewThreads()
         {
