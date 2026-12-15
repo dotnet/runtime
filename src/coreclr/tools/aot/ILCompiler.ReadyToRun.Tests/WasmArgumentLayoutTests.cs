@@ -2194,6 +2194,12 @@ public class WasmArgumentLayoutTests
             Assert.Contains("MathF_ModF", table.Strings);
             Assert.DoesNotContain(table.ImportedFunctions.Keys, name => name.StartsWith("RuntimeHelper_", StringComparison.Ordinal));
 
+            // A portable entry point key shares its thunk with the R2R images, which register the same key.
+            string[] sharedThunks = table.DefinedFunctions.Keys.Where(name => name.StartsWith("WasmInterpreterToR2RThunk(", StringComparison.Ordinal)).ToArray();
+            Assert.NotEmpty(sharedThunks);
+            Assert.All(sharedThunks, name => Assert.Contains("M" + name["WasmInterpreterToR2RThunk(".Length..^1], table.Strings));
+            Assert.DoesNotContain(table.DefinedFunctions.Keys, name => name.EndsWith("_PE", StringComparison.Ordinal));
+
             DateTime objectTimestamp = File.GetLastWriteTimeUtc(objectPath);
             Assert.True(PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false)) == 0,
                 log.ToString());

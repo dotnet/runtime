@@ -26,8 +26,6 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         private readonly WasmSignature _wasmSignature;
         private readonly WasmTypeNode _targetTypeNode;
 
-        private const int TerminateR2RStackWalk = 1;
-
         public override bool StaticDependenciesAreComputed => true;
         public override bool IsShareable => false;
         public override ObjectNodeSection GetSection(NodeFactory factory) => ObjectNodeSection.TextSection;
@@ -101,22 +99,24 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             const int LocalPRet = 2;
             int localSavedSp = 3;
 
-            const int FrameSize = 16; // 16-byte aligned allocation for framePointer
+            // Linked through the symbol rather than a fixed index, so the thunk also works in a
+            // relocatable object where wasm-ld assigns the global's index.
+            ISymbolNode stackPointer = factory.GetWellKnownWasmGlobalSymbol(new Utf8String(WasmWellKnownGlobalSymbolNode.StackPointerName));
 
             List<WasmExpr> expressions = new List<WasmExpr>();
 
             // Save the current stack pointer global
-            expressions.Add(Global.Get(WebCilObjectWriter.StackPointerGlobalIndex));
+            expressions.Add(Linked.GlobalGet(stackPointer));
             expressions.Add(Local.Set(localSavedSp));
 
-            // Allocate frame space: sp -= FrameSize
+            // Allocate the 16-byte aligned framePointer: sp -= StackAlignment
             expressions.Add(Local.Get(localSavedSp));
-            I32.SubConst(expressions, FrameSize);
-            expressions.Add(Global.Set(WebCilObjectWriter.StackPointerGlobalIndex));
+            I32.SubConst(expressions, WasmThunkConstants.StackAlignment);
+            expressions.Add(Linked.GlobalSet(stackPointer));
 
-            // Write TERMINATE_R2R_STACK_WALK (1) into the framePointer at new SP
-            expressions.Add(Global.Get(WebCilObjectWriter.StackPointerGlobalIndex));
-            expressions.Add(I32.Const(TerminateR2RStackWalk));
+            // Write TERMINATE_R2R_STACK_WALK into the framePointer at new SP
+            expressions.Add(Linked.GlobalGet(stackPointer));
+            expressions.Add(I32.Const(WasmThunkConstants.TerminateR2RStackWalk));
             expressions.Add(I32.Store(0));
 
             // If there is a wasm return value, push pRet underneath all the call args
@@ -127,7 +127,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
 
             // Param 0: $sp — pointer to the framePointer on the shadow stack
-            expressions.Add(Global.Get(WebCilObjectWriter.StackPointerGlobalIndex));
+            expressions.Add(Linked.GlobalGet(stackPointer));
 
             foreach (WasmThunkArg arg in layout.Args)
             {
@@ -182,7 +182,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             // Restore the stack pointer global
             expressions.Add(Local.Get(localSavedSp));
-            expressions.Add(Global.Set(WebCilObjectWriter.StackPointerGlobalIndex));
+            expressions.Add(Linked.GlobalSet(stackPointer));
 
             instructionEncoder.FunctionBody = new WasmFunctionBody(
                 sigForInterpToR2RThunks.FuncType,

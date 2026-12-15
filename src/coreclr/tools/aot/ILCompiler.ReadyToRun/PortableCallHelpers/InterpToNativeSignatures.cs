@@ -22,20 +22,13 @@ namespace ILCompiler.PortableCallHelpers
         internal static bool IsPortableEntryPointCall(List<string> tokens)
             => tokens.Count > 0 && tokens[^1] == "p";
 
-        internal static void RemoveAsyncCallMarker(List<string> tokens)
-        {
-            int asyncMarkerIndex = tokens.IndexOf("a");
-            if (asyncMarkerIndex >= 0)
-                tokens.RemoveAt(asyncMarkerIndex);
-        }
-
-        internal static string CallFuncName(List<string> args, string result, bool isPortableEntryPointCall)
+        internal static string CallFuncName(List<string> args, string result)
         {
             string paramTypes = args.Count > 0
                 ? string.Join("_", args.Select(InteropSignature.TokenToNameType))
                 : "Void";
 
-            return $"CallFunc_{paramTypes}_Ret{result}{(isPortableEntryPointCall ? "_PE" : "")}";
+            return $"CallFunc_{paramTypes}_Ret{result}";
         }
     }
 }

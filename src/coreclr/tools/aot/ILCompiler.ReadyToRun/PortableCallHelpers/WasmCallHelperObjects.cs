@@ -18,6 +18,9 @@ using Internal.JitInterface;
 using Internal.Text;
 using Internal.TypeSystem;
 
+using WasmInterpreterToR2RThunkNode = ILCompiler.DependencyAnalysis.ReadyToRun.WasmInterpreterToR2RThunkNode;
+using WasmThunkConstants = ILCompiler.DependencyAnalysis.ReadyToRun.WasmThunkConstants;
+
 namespace ILCompiler.PortableCallHelpers
 {
     /// <summary>
@@ -33,10 +36,8 @@ namespace ILCompiler.PortableCallHelpers
         private const string PortableCallHelperThunksSymbol = "g_portableCallHelperThunks";
         private const string ReverseThunksSymbol = "g_ReverseThunks";
 
-        private const int TerminateR2RStackWalk = 1;
-        private const int InterpStackSlotSize = 8;
-        private const int StackAlignment = 16;
-        private const int StackAlignmentMask = StackAlignment - 1;
+        private const int InterpStackSlotSize = WasmThunkConstants.InterpStackSlotSize;
+        private const int StackAlignmentMask = WasmThunkConstants.StackAlignment - 1;
         private const int UninitializedR2RCode = -1;
 
         /// <summary>
@@ -45,11 +46,14 @@ namespace ILCompiler.PortableCallHelpers
         /// </summary>
         /// <remarks>
         /// <paramref name="callbacks"/> must have gone through <see cref="PInvokeTableGenerator.PrepareCallbacks"/>,
-        /// which validates them, sorts them and assigns their symbols.
+        /// which validates them, sorts them and assigns their symbols. <paramref name="cookies"/> are the
+        /// native signatures, and <paramref name="managedSignatures"/> the portable entry point
+        /// signatures of the methods the runtime implements natively.
         /// </remarks>
         public static void Emit(Stream output, ReadyToRunCompilerContext context, NodeFactory factory,
             List<PInvokeInfo> pinvokes, PInvokeTableModel model, List<PInvokeCallback> callbacks,
-            IReadOnlyDictionary<string, MethodDesc> cookies, InteropLogger log, Logger logger)
+            IReadOnlyDictionary<string, MethodDesc> cookies, IEnumerable<WasmSignature> managedSignatures,
+            InteropLogger log, Logger logger)
         {
             var builder = new Builder(context, factory);
             var strings = new StringPoolNode("__callhelpers_strings");
@@ -57,7 +61,7 @@ namespace ILCompiler.PortableCallHelpers
             WasmImportTableGenerator.AddImportTable(builder.Root, context, pinvokes, log);
             AddPInvokeResolvers(builder, strings, model);
             AddReverseThunks(builder, strings, callbacks);
-            AddInterpToNativeThunks(builder, strings, cookies);
+            AddInterpToNativeThunks(builder, factory, strings, cookies, managedSignatures);
             builder.Write(output, logger);
         }
 
@@ -141,30 +145,34 @@ namespace ILCompiler.PortableCallHelpers
         }
 
         /// <summary>Adds <c>g_portableCallHelperThunks</c> and the thunks it lists.</summary>
-        private static void AddInterpToNativeThunks(Builder builder, StringPoolNode strings, IReadOnlyDictionary<string, MethodDesc> cookies)
+        private static void AddInterpToNativeThunks(Builder builder, NodeFactory factory, StringPoolNode strings,
+            IReadOnlyDictionary<string, MethodDesc> cookies, IEnumerable<WasmSignature> managedSignatures)
         {
-            string[] signatures = cookies.Keys.ToArray();
-            Array.Sort(signatures, StringComparer.Ordinal);
+            var entries = new List<(string Key, ISymbolNode Thunk)>();
+
+            // A portable entry point signature is keyed the same way as the R2R image's interpreter-to-R2R
+            // thunk, and the runtime takes whichever it finds first, so both must be the same code.
+            foreach (WasmSignature signature in managedSignatures)
+            {
+                WasmInterpreterToR2RThunkNode thunk = factory.WasmInterpreterToR2RThunk(signature);
+                entries.Add((thunk.LookupString, thunk));
+            }
 
             var thunks = new Dictionary<string, FunctionNode>(StringComparer.Ordinal);
-            var entries = new List<(int Key, FunctionNode Thunk)>(signatures.Length);
-            foreach (string signature in signatures)
+            foreach (string signature in cookies.Keys)
             {
                 FunctionNode thunk;
                 try
                 {
                     List<string> tokens = InteropSignature.ParseSignatureTokens(signature);
-                    bool isPortableEntryPointCall = InterpToNativeSignatures.IsPortableEntryPointCall(tokens);
-                    if (isPortableEntryPointCall)
-                        tokens.RemoveAt(tokens.Count - 1);
-                    InterpToNativeSignatures.RemoveAsyncCallMarker(tokens);
+                    Debug.Assert(!InterpToNativeSignatures.IsPortableEntryPointCall(tokens), $"Native signature '{signature}' takes a portable entry point.");
 
                     string returnToken = tokens[0];
                     List<string> args = InterpToNativeSignatures.Args(tokens);
-                    string name = InterpToNativeSignatures.CallFuncName(args, InteropSignature.TokenToNameType(returnToken), isPortableEntryPointCall);
+                    string name = InterpToNativeSignatures.CallFuncName(args, InteropSignature.TokenToNameType(returnToken));
                     if (!thunks.TryGetValue(name, out thunk))
                     {
-                        thunk = InterpToNativeThunk(builder, "__callhelpers_" + name, returnToken, args, isPortableEntryPointCall);
+                        thunk = InterpToNativeThunk(builder, "__callhelpers_" + name, returnToken, args);
                         thunks.Add(name, thunk);
                     }
                 }
@@ -180,13 +188,14 @@ namespace ILCompiler.PortableCallHelpers
                     throw new LogAsErrorException($"Cannot generate an interop thunk for '{cookies[signature]}': {e.Message}");
                 }
 
-                entries.Add((strings.Add("M" + signature), thunk));
+                entries.Add(("M" + signature, thunk));
             }
 
             // StringToPortableSigThunk { const char* key; void* value; }
+            entries.Sort((left, right) => string.CompareOrdinal(left.Key, right.Key));
             var tableEntries = new List<(int Key, ISymbolNode Target)>(entries.Count);
-            foreach ((int key, FunctionNode thunk) in entries)
-                tableEntries.Add((key, thunk));
+            foreach ((string key, ISymbolNode thunk) in entries)
+                tableEntries.Add((strings.Add(key), thunk));
 
             builder.Root(new DataTableNode(PortableCallHelperThunksSymbol, writable: false, strings, tableEntries));
             builder.Root(CountNode(PortableCallHelperThunksSymbol + "Count", entries.Count));
@@ -230,7 +239,7 @@ namespace ILCompiler.PortableCallHelpers
             => new CountDataNode(name, count);
 
         /// <summary>A <c>CallFunc_*</c> function: calls native code with arguments read from interpreter stack slots.</summary>
-        private static FunctionNode InterpToNativeThunk(Builder builder, string name, string returnToken, List<string> args, bool isPortableEntryPointCall)
+        private static FunctionNode InterpToNativeThunk(Builder builder, string name, string returnToken, List<string> args)
         {
             // A struct return is a struct { char d[N]; }, which the C ABI returns directly only when it
             // is a single char.
@@ -245,36 +254,20 @@ namespace ILCompiler.PortableCallHelpers
             List<WasmValueType> calleeParameters = [];
             if (returnsViaBuffer)
                 calleeParameters.Add(p);
-            if (isPortableEntryPointCall)
-                calleeParameters.Add(p);
             foreach (string arg in args)
                 calleeParameters.Add(TokenToWasmType(arg));
-            if (isPortableEntryPointCall)
-                calleeParameters.Add(p);
             WasmTypeNode calleeType = builder.TypeNode(new WasmFuncType(
                 new WasmResultType(calleeParameters.ToArray()),
                 new WasmResultType(hasResult ? [resultType] : [])));
 
-            // (PCODE pcode, int8_t* pArgs, int8_t* pRet); a portable entrypoint call also saves the
-            // stack pointer in local 3.
-            const int PCode = 0, PArgs = 1, PRet = 2, SavedSp = 3;
-            FunctionNode thunk = builder.DefineFunction(name, Type([p, p, p], []),
-                isPortableEntryPointCall ? [p] : [], calleeType);
-            ISymbolNode sp = builder.StackPointer;
+            // (PCODE pcode, int8_t* pArgs, int8_t* pRet)
+            const int PCode = 0, PArgs = 1, PRet = 2;
+            FunctionNode thunk = builder.DefineFunction(name, Type([p, p, p], []), [], calleeType);
             thunk.Body = _ =>
             {
                 List<WasmExpr> body = [];
-                if (isPortableEntryPointCall)
-                {
-                    // alignas(16) int framePointer = TERMINATE_R2R_STACK_WALK;
-                    body.AddRange([Linked.GlobalGet(sp), Local.Tee(SavedSp), ptr.Const(StackAlignment), ptr.Sub, Linked.GlobalSet(sp)]);
-                    body.AddRange([Linked.GlobalGet(sp), I32.Const(TerminateR2RStackWalk), I32.Store(0)]);
-                }
-
                 if (hasResult || returnsViaBuffer)
                     body.Add(Local.Get(PRet));
-                if (isPortableEntryPointCall)
-                    body.Add(Linked.GlobalGet(sp));
 
                 int slot = 0;
                 foreach (string arg in args)
@@ -291,17 +284,10 @@ namespace ILCompiler.PortableCallHelpers
                     slot += InteropSignature.TokenToSlotCount(arg);
                 }
 
-                if (isPortableEntryPointCall)
-                    body.AddRange([Local.Get(PCode), Local.Get(PCode), ptr.Load(0)]);
-                else
-                    body.Add(Local.Get(PCode));
-                body.Add(ControlFlow.CallIndirect(calleeType, 0));
+                body.AddRange([Local.Get(PCode), ControlFlow.CallIndirect(calleeType, 0)]);
 
                 if (hasResult)
                     body.Add(returnsStruct ? I32.Store8(0) : Memory.Store(resultType, 0));
-
-                if (isPortableEntryPointCall)
-                    body.AddRange([Local.Get(SavedSp), Linked.GlobalSet(sp)]);
                 return body;
             };
             return thunk;

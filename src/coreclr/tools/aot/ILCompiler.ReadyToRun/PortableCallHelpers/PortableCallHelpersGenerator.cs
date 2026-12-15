@@ -132,12 +132,10 @@ namespace ILCompiler.PortableCallHelpers
                 options.PInvokeModules, pinvokes, options.PInvokeModuleLists);
             PInvokeTableGenerator.PrepareCallbacks(callbacks);
 
-            foreach (KeyValuePair<string, MethodDesc> internalCall in internalCallCollector.Signatures)
-                signatures.TryAdd(internalCall.Key, internalCall.Value);
-
             NodeFactory factory = CreateWasmObjectFactory(context, compilationGroup);
             WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, CallHelpersObjectFileName), log,
-                s => WasmCallHelperObjects.Emit(s, context, factory, pinvokes, pinvokeTable, callbacks, signatures, log, logger));
+                s => WasmCallHelperObjects.Emit(s, context, factory, pinvokes, pinvokeTable, callbacks, signatures,
+                    internalCallCollector.Signatures.Values, log, logger));
         }
 
         private static NodeFactory CreateWasmObjectFactory(ReadyToRunCompilerContext context,

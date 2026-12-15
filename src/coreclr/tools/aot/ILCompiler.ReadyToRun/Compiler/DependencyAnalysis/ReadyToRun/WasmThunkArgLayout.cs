@@ -10,6 +10,21 @@ using Internal.TypeSystem;
 
 namespace ILCompiler.DependencyAnalysis.ReadyToRun;
 
+/// <summary>
+/// Values the Wasm thunks share with the VM and the interpreter.
+/// </summary>
+internal static class WasmThunkConstants
+{
+    /// <summary>TERMINATE_R2R_STACK_WALK: the frame pointer value that ends an R2R stack walk.</summary>
+    public const int TerminateR2RStackWalk = 1;
+
+    /// <summary>INTERP_STACK_SLOT_SIZE: the size of an interpreter argument slot.</summary>
+    public const int InterpStackSlotSize = 8;
+
+    /// <summary>The alignment of the shadow stack pointer.</summary>
+    public const int StackAlignment = 16;
+}
+
 internal enum WasmThunkArgKind
 {
     This,
