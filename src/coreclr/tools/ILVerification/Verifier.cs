@@ -120,10 +120,7 @@ namespace ILVerify
             PEReader peReader,
             IReadOnlyCollection<VerificationResult> metadataErrors)
         {
-            if (peReader == null)
-            {
-                throw new ArgumentNullException(nameof(peReader));
-            }
+            ArgumentNullException.ThrowIfNull(peReader);
 
             if (_typeSystemContext.SystemModule == null)
             {
@@ -176,10 +173,7 @@ namespace ILVerify
             bool verifyMethods,
             IReadOnlyCollection<VerificationResult> metadataErrors)
         {
-            if (peReader == null)
-            {
-                throw new ArgumentNullException(nameof(peReader));
-            }
+            ArgumentNullException.ThrowIfNull(peReader);
 
             if (typeHandle.IsNil)
             {
@@ -237,10 +231,7 @@ namespace ILVerify
             MethodDefinitionHandle methodHandle,
             IReadOnlyCollection<VerificationResult> metadataErrors)
         {
-            if (peReader == null)
-            {
-                throw new ArgumentNullException(nameof(peReader));
-            }
+            ArgumentNullException.ThrowIfNull(peReader);
 
             if (methodHandle.IsNil)
             {
@@ -460,7 +451,7 @@ namespace ILVerify
 
                 if (methodIL != null)
                 {
-                    var results = VerifyMethod(module, methodIL, methodHandle, metadataErrors);
+                    var results = VerifyMethod(methodIL, methodHandle, metadataErrors);
                     foreach (var result in results)
                     {
                         yield return result;
@@ -469,13 +460,12 @@ namespace ILVerify
             }
         }
 
-        private IEnumerable<VerificationResult> VerifyMethod(
-            EcmaModule module,
-            MethodIL methodIL,
+        private VerificationResult[] VerifyMethod(
+            EcmaMethodIL methodIL,
             MethodDefinitionHandle methodHandle,
             IReadOnlyCollection<VerificationResult> metadataErrors)
         {
-            var builder = new ArrayBuilder<VerificationResult>();
+            var builder = default(ArrayBuilder<VerificationResult>);
             MethodDesc method = methodIL.OwningMethod;
 
             try
@@ -564,12 +554,12 @@ namespace ILVerify
             }
         }
 
-        private IEnumerable<VerificationResult> VerifyType(
+        private VerificationResult[] VerifyType(
             EcmaModule module,
             TypeDefinitionHandle typeHandle,
             IReadOnlyCollection<VerificationResult> metadataErrors)
         {
-            var builder = new ArrayBuilder<VerificationResult>();
+            var builder = default(ArrayBuilder<VerificationResult>);
 
             try
             {
@@ -676,7 +666,7 @@ namespace ILVerify
 
                 or ExceptionStringID.FileLoadErrorGeneric;
 
-        private void ThrowMissingSystemModule()
+        private static void ThrowMissingSystemModule()
         {
             throw new VerifierException("No system module specified");
         }

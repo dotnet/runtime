@@ -3,31 +3,29 @@
 
 using System;
 using System.Diagnostics;
-
+using ILVerify;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
-
-using ILVerify;
 
 #pragma warning disable IDE0060
 
 namespace Internal.IL
 {
-    class VerificationException : Exception
+    internal class VerificationException : Exception
     {
         public VerificationException()
         {
         }
     }
 
-    class LocalVerificationException : VerificationException
+    internal sealed class LocalVerificationException : VerificationException
     {
         public LocalVerificationException()
         {
         }
     }
 
-    class VerifierException : Exception
+    internal sealed class VerifierException : Exception
     {
         internal VerifierException(string message)
             : this(VerifierError.None, message)
@@ -43,43 +41,43 @@ namespace Internal.IL
         internal VerifierError Code { get; }
     }
 
-    partial class ILImporter
+    internal partial class ILImporter
     {
-        readonly MethodDesc _method;
-        readonly MethodSignature _methodSignature;
-        readonly TypeSystemContext _typeSystemContext;
+        private readonly MethodDesc _method;
+        private readonly MethodSignature _methodSignature;
+        private readonly TypeSystemContext _typeSystemContext;
 
-        readonly TypeDesc _thisType;
+        private readonly TypeDesc _thisType;
 
-        readonly MethodIL _methodIL;
-        readonly byte[] _ilBytes;
-        readonly LocalVariableDefinition[] _locals;
+        private readonly MethodIL _methodIL;
+        private readonly byte[] _ilBytes;
+        private readonly LocalVariableDefinition[] _locals;
 
-        readonly bool _initLocals;
-        readonly int _maxStack;
+        private readonly bool _initLocals;
+        private readonly int _maxStack;
 
-        bool[] _instructionBoundaries; // For IL verification
+        private bool[] _instructionBoundaries; // For IL verification
 
-        static readonly StackValue[] s_emptyStack = new StackValue[0];
-        StackValue[] _stack = s_emptyStack;
-        int _stackTop = 0;
+        private static readonly StackValue[] s_emptyStack = Array.Empty<StackValue>();
+        private StackValue[] _stack = s_emptyStack;
+        private int _stackTop;
 
-        bool _isThisInitialized;
-        bool _modifiesThisPtr;
-        bool _trackObjCtorState;
+        private bool _isThisInitialized;
+        private bool _modifiesThisPtr;
+        private bool _trackObjCtorState;
 
-        bool[] _validTargetOffsets;
+        private bool[] _validTargetOffsets;
 
-        int? _delegateCreateStart;
+        private int? _delegateCreateStart;
 
-        class ExceptionRegion
+        private sealed class ExceptionRegion
         {
             public ILExceptionRegion ILRegion;
         };
-        ExceptionRegion[] _exceptionRegions;
+        private ExceptionRegion[] _exceptionRegions;
 
         [Flags]
-        enum Prefix
+        private enum Prefix
         {
             ReadOnly    = 0x01,
             Unaligned   = 0x02,
@@ -88,12 +86,12 @@ namespace Internal.IL
             Constrained = 0x10,
             No          = 0x20,
         }
-        Prefix _pendingPrefix;
-        TypeDesc _constrained;
+        private Prefix _pendingPrefix;
+        private TypeDesc _constrained;
 
-        int _currentInstructionOffset;
+        private int _currentInstructionOffset;
 
-        class BasicBlock
+        private sealed class BasicBlock
         {
             // Common fields
             public enum ImportState : byte
@@ -109,7 +107,7 @@ namespace Internal.IL
             public ImportState State = ImportState.Unmarked;
 
             public StackValue[] EntryStack;
-            public bool IsThisInitialized = false;
+            public bool IsThisInitialized;
 
             public bool TryStart;
             public bool FilterStart;
@@ -131,9 +129,9 @@ namespace Internal.IL
             }
         };
 
-        void EmptyTheStack() => _stackTop = 0;
+        private void EmptyTheStack() => _stackTop = 0;
 
-        void Push(StackValue value)
+        private void Push(StackValue value)
         {
             FatalCheck(_stackTop < _maxStack, VerifierError.StackOverflow);
 
@@ -142,7 +140,7 @@ namespace Internal.IL
             _stack[_stackTop++] = value;
         }
 
-        StackValue Pop(bool allowUninitThis = false)
+        private StackValue Pop(bool allowUninitThis = false)
         {
             FatalCheck(_stackTop > 0, VerifierError.StackUnderflow);
 
@@ -209,12 +207,12 @@ namespace Internal.IL
             }
         }
 
-        public Action<ErrorArgument[], VerifierError> ReportVerificationError { set; private get; }
+        public Action<ErrorArgument[], VerifierError> ReportVerificationError { private get; set; }
 
-        public bool SanityChecks { set; private get; }
+        public bool SanityChecks { private get; set; }
 
         // Report the rules that valid IL must follow, and not some rules only for verifiable IL (ECMA-335 III.1.8).
-        public bool ValidationOnly { set; private get; }
+        public bool ValidationOnly { private get; set; }
 
         public void Verify()
         {
@@ -464,39 +462,39 @@ namespace Internal.IL
             }
         }
 
-        void AbortBasicBlockVerification()
+        private static void AbortBasicBlockVerification()
         {
             throw new LocalVerificationException();
         }
 
-        void AbortMethodVerification()
+        private static void AbortMethodVerification()
         {
             throw new VerificationException();
         }
 
         // Check whether the condition is true. If not, terminate the verification of current method.
-        void FatalCheck(bool cond, VerifierError error)
+        private void FatalCheck(bool cond, VerifierError error)
         {
             if (!Check(cond, error))
                 AbortMethodVerification();
         }
 
         // Check whether the condition is true. If not, terminate the verification of current method.
-        void FatalCheck(bool cond, VerifierError error, StackValue found)
+        private void FatalCheck(bool cond, VerifierError error, StackValue found)
         {
             if (!Check(cond, error, found))
                 AbortMethodVerification();
         }
 
         // Check whether the condition is true. If not, terminate the verification of current method.
-        void FatalCheck(bool cond, VerifierError error, StackValue found, StackValue expected)
+        private void FatalCheck(bool cond, VerifierError error, StackValue found, StackValue expected)
         {
             if (!Check(cond, error, found, expected))
                 AbortMethodVerification();
         }
 
         // If not, report verification error and continue verification.
-        void Invalid(VerifierError error)
+        private void Invalid(VerifierError error)
         {
             if (_currentBasicBlock != null)
                 _currentBasicBlock.IncrementErrorCount();
@@ -508,7 +506,7 @@ namespace Internal.IL
             ReportVerificationError(args, error);
         }
 
-        void Invalid(VerifierError error, object found)
+        private void Invalid(VerifierError error, object found)
         {
             if (_currentBasicBlock != null)
                 _currentBasicBlock.IncrementErrorCount();
@@ -521,7 +519,7 @@ namespace Internal.IL
             ReportVerificationError(args, error);
         }
 
-        void Invalid(VerifierError error, object found, object expected)
+        private void Invalid(VerifierError error, object found, object expected)
         {
             if (_currentBasicBlock != null)
                 _currentBasicBlock.IncrementErrorCount();
@@ -536,42 +534,42 @@ namespace Internal.IL
         }
 
         // Check whether the condition is true. If not, report verification error and continue verification.
-        bool Check(bool cond, VerifierError error)
+        private bool Check(bool cond, VerifierError error)
         {
             if (!cond)
                 Invalid(error);
             return cond;
         }
 
-        bool Check(bool cond, VerifierError error, StackValue found)
+        private bool Check(bool cond, VerifierError error, StackValue found)
         {
             if (!cond)
                 Invalid(error, found);
             return cond;
         }
 
-        bool Check(bool cond, VerifierError error, StackValue found, StackValue expected)
+        private bool Check(bool cond, VerifierError error, StackValue found, StackValue expected)
         {
             if (!cond)
                 Invalid(error, found, expected);
             return cond;
         }
 
-        void Unverifiable(VerifierError error)
+        private void Unverifiable(VerifierError error)
         {
             if (!ValidationOnly)
                 Invalid(error);
         }
 
         // Check for a rule that only verifiable IL must follow.
-        bool CheckVerifiable(bool cond, VerifierError error)
+        private bool CheckVerifiable(bool cond, VerifierError error)
         {
             if (!cond && !ValidationOnly)
                 Invalid(error);
             return cond;
         }
 
-        void CheckIsNumeric(StackValue value)
+        private void CheckIsNumeric(StackValue value)
         {
             if (!Check(StackValueKind.Int32 <= value.Kind && value.Kind <= StackValueKind.Float,
                 VerifierError.ExpectedNumericType, value))
@@ -580,7 +578,7 @@ namespace Internal.IL
             }
         }
 
-        void CheckIsInteger(StackValue value)
+        private void CheckIsInteger(StackValue value)
         {
             if (!Check(StackValueKind.Int32 <= value.Kind && value.Kind <= StackValueKind.NativeInt,
                 VerifierError.ExpectedIntegerType, value))
@@ -589,7 +587,7 @@ namespace Internal.IL
             }
         }
 
-        void CheckIsIndex(StackValue value)
+        private void CheckIsIndex(StackValue value)
         {
             if (!Check(value.Kind == StackValueKind.Int32 || value.Kind == StackValueKind.NativeInt,
                 VerifierError.StackUnexpected /* TODO: ExpectedIndex */, value))
@@ -598,7 +596,7 @@ namespace Internal.IL
             }
         }
 
-        void CheckIsByRef(StackValue value)
+        private void CheckIsByRef(StackValue value)
         {
             if (!Check(value.Kind == StackValueKind.ByRef, VerifierError.StackByRef, value))
             {
@@ -606,7 +604,7 @@ namespace Internal.IL
             }
         }
 
-        void CheckIsArray(StackValue value)
+        private void CheckIsArray(StackValue value)
         {
             if (!Check((value.Kind == StackValueKind.ObjRef) && ((value.Type == null) || value.Type.IsSzArray),
                 VerifierError.ExpectedArray /* , value */))
@@ -615,7 +613,7 @@ namespace Internal.IL
             }
         }
 
-        void CheckIsAssignable(StackValue src, StackValue dst, VerifierError error = VerifierError.StackUnexpected)
+        private void CheckIsAssignable(StackValue src, StackValue dst, VerifierError error = VerifierError.StackUnexpected)
         {
             if (!IsAssignable(src, dst))
                 Invalid(error, src, dst);
@@ -739,7 +737,7 @@ namespace Internal.IL
             }
         }
 
-        bool IsValidBranchTarget(BasicBlock src, BasicBlock target, bool isFallthrough, bool reportErrors = true)
+        private bool IsValidBranchTarget(BasicBlock src, BasicBlock target, bool isFallthrough, bool reportErrors = true)
         {
             if (!_validTargetOffsets[target.StartOffset])
             {
@@ -935,7 +933,7 @@ namespace Internal.IL
         /// <param name="enclosingBlock">The block enclosing the try block given by <paramref name="enclosedBlock"/>.</param>
         /// <param name="enclosedBlock">The block to check whether it is a direct child try-region of <paramref name="enclosingBlock"/>.</param>
         /// <returns>True if <paramref name="enclosedBlock"/> is a direct child try region of <paramref name="enclosingBlock"/>.</returns>
-        bool IsDirectChildRegion(BasicBlock enclosingBlock, BasicBlock enclosedBlock)
+        private bool IsDirectChildRegion(BasicBlock enclosingBlock, BasicBlock enclosedBlock)
         {
             ref var enclosedRegion = ref _exceptionRegions[enclosedBlock.TryIndex.Value].ILRegion;
 
@@ -962,7 +960,7 @@ namespace Internal.IL
         /// Checks whether the try block <paramref name="disjoint"/> is a disjoint try block relative to <paramref name="source"/>.
         /// </summary>
         /// <returns>True if <paramref name="disjoint"/> is a disjoint try block relative to <paramref name="source"/>.</returns>
-        bool IsDisjointTryBlock(ref ILExceptionRegion disjoint, ref ILExceptionRegion source)
+        private bool IsDisjointTryBlock(ref ILExceptionRegion disjoint, ref ILExceptionRegion source)
         {
             if (source.TryOffset <= disjoint.TryOffset && source.TryOffset + source.TryLength >= disjoint.TryOffset + disjoint.TryLength)
             {
@@ -1010,7 +1008,7 @@ namespace Internal.IL
         }
 
         // For now, match PEVerify type formating to make it easy to compare with baseline
-        static string TypeToStringForIsAssignable(TypeDesc type)
+        private static string TypeToStringForIsAssignable(TypeDesc type)
         {
             switch (type.Category)
             {
@@ -1033,7 +1031,7 @@ namespace Internal.IL
             return StackValue.CreateFromType(type).ToString();
         }
 
-        void CheckIsAssignable(TypeDesc src, TypeDesc dst)
+        private void CheckIsAssignable(TypeDesc src, TypeDesc dst)
         {
             if (!IsAssignable(src, dst))
             {
@@ -1041,7 +1039,7 @@ namespace Internal.IL
             }
         }
 
-        void CheckIsArrayElementCompatibleWith(TypeDesc src, TypeDesc dst)
+        private void CheckIsArrayElementCompatibleWith(TypeDesc src, TypeDesc dst)
         {
             if (!IsAssignable(src, dst, true))
             {
@@ -1050,7 +1048,7 @@ namespace Internal.IL
             }
         }
 
-        void CheckIsPointerElementCompatibleWith(TypeDesc src, TypeDesc dst)
+        private void CheckIsPointerElementCompatibleWith(TypeDesc src, TypeDesc dst)
         {
             if (!(src == dst || IsSameReducedType(src, dst)))
             {
@@ -1060,7 +1058,7 @@ namespace Internal.IL
             }
         }
 
-        void CheckIsObjRef(TypeDesc type)
+        private void CheckIsObjRef(TypeDesc type)
         {
             if (!IsAssignable(type, GetWellKnownType(WellKnownType.Object), false))
             {
@@ -1069,7 +1067,7 @@ namespace Internal.IL
             }
         }
 
-        void CheckIsObjRef(StackValue value)
+        private void CheckIsObjRef(StackValue value)
         {
             if (value.Kind != StackValueKind.ObjRef)
                 Invalid(VerifierError.StackObjRef, value);
@@ -1081,7 +1079,7 @@ namespace Internal.IL
                 Invalid(VerifierError.UnmanagedPointer);
         }
 
-        void CheckIsComparable(StackValue a, StackValue b, ILOpcode op)
+        private void CheckIsComparable(StackValue a, StackValue b, ILOpcode op)
         {
             if (!IsBinaryComparable(a, b, op))
             {
@@ -1089,7 +1087,7 @@ namespace Internal.IL
             }
         }
 
-        void CheckDelegateCreation(StackValue ftn, StackValue obj)
+        private void CheckDelegateCreation(StackValue ftn, StackValue obj)
         {
             if (!_delegateCreateStart.HasValue)
             {
@@ -1130,7 +1128,7 @@ namespace Internal.IL
                 Invalid(VerifierError.DelegatePattern);
         }
 
-        bool IsDelegateAssignable(MethodDesc targetMethod, TypeDesc delegateType, StackValue firstArg)
+        private static bool IsDelegateAssignable(MethodDesc targetMethod, TypeDesc delegateType, StackValue firstArg)
         {
             var invokeMethod = delegateType.GetMethod("Invoke"u8, null);
             if (invokeMethod == null)
@@ -1237,7 +1235,7 @@ namespace Internal.IL
             return true;
         }
 
-        ILOpcode GetOpcodeAt(int instructionOffset)
+        private ILOpcode GetOpcodeAt(int instructionOffset)
         {
             var opCode = (ILOpcode)_ilBytes[instructionOffset];
             if (opCode == ILOpcode.prefix1)
@@ -1246,12 +1244,12 @@ namespace Internal.IL
             return opCode;
         }
 
-        TypeDesc GetWellKnownType(WellKnownType wellKnownType)
+        private DefType GetWellKnownType(WellKnownType wellKnownType)
         {
             return _typeSystemContext.GetWellKnownType(wellKnownType);
         }
 
-        void HandleTokenResolveException(int token)
+        private void HandleTokenResolveException(int token)
         {
             var args = new ErrorArgument[]
              {
@@ -1262,9 +1260,9 @@ namespace Internal.IL
             AbortBasicBlockVerification();
         }
 
-        Object ResolveToken(int token)
+        private object ResolveToken(int token)
         {
-            Object tokenObj = null;
+            object tokenObj = null;
             try
             {
                 tokenObj = _methodIL.GetObject(token);
@@ -1280,44 +1278,44 @@ namespace Internal.IL
             return tokenObj;
         }
 
-        TypeDesc ResolveTypeToken(int token)
+        private TypeDesc ResolveTypeToken(int token)
         {
             object tokenObj = ResolveToken(token);
             FatalCheck(tokenObj is TypeDesc, VerifierError.ExpectedTypeToken);
             return (TypeDesc)tokenObj;
         }
 
-        FieldDesc ResolveFieldToken(int token)
+        private FieldDesc ResolveFieldToken(int token)
         {
             object tokenObj = ResolveToken(token);
             FatalCheck(tokenObj is FieldDesc, VerifierError.ExpectedFieldToken);
             return (FieldDesc)tokenObj;
         }
 
-        MethodDesc ResolveMethodToken(int token)
+        private MethodDesc ResolveMethodToken(int token)
         {
             object tokenObj = ResolveToken(token);
             FatalCheck(tokenObj is MethodDesc, VerifierError.ExpectedMethodToken);
             return (MethodDesc)tokenObj;
         }
 
-        void MarkInstructionBoundary()
+        private void MarkInstructionBoundary()
         {
             _instructionBoundaries[_currentOffset] = true;
         }
 
-        void StartImportingInstruction()
+        private void StartImportingInstruction()
         {
             _currentInstructionOffset = _currentOffset;
         }
 
-        void EndImportingInstruction()
+        private void EndImportingInstruction()
         {
             CheckPendingPrefix(_pendingPrefix);
             ClearPendingPrefix(_pendingPrefix); // Make sure prefix is cleared
         }
 
-        void StartImportingBasicBlock(BasicBlock basicBlock)
+        private void StartImportingBasicBlock(BasicBlock basicBlock)
         {
             _currentInstructionOffset = basicBlock.StartOffset;
             _delegateCreateStart = null;
@@ -1358,8 +1356,7 @@ namespace Internal.IL
                     // stack must uninit or 1 (exception object)
                     Check(basicBlock.EntryStack == null || basicBlock.EntryStack.Length == 1, VerifierError.FilterOrCatchUnexpectedStack);
 
-                    if (basicBlock.EntryStack == null)
-                        basicBlock.EntryStack = new StackValue[1];
+                    basicBlock.EntryStack ??= new StackValue[1];
 
                     if (r.ILRegion.Kind == ILExceptionRegionKind.Filter)
                     {
@@ -1383,8 +1380,7 @@ namespace Internal.IL
                 {
                     // stack must be uninit or empty
                     Check(basicBlock.EntryStack == null || basicBlock.EntryStack.Length == 0, VerifierError.FinOrFaultNonEmptyStack);
-                    if (basicBlock.EntryStack == null)
-                        basicBlock.EntryStack = s_emptyStack;
+                    basicBlock.EntryStack ??= s_emptyStack;
                 }
             }
 
@@ -1409,22 +1405,22 @@ namespace Internal.IL
             }
         }
 
-        void EndImportingBasicBlock(BasicBlock basicBlock)
+        private static void EndImportingBasicBlock(BasicBlock basicBlock)
         {
             basicBlock.State = BasicBlock.ImportState.WasVerified;
         }
 
-        void ImportNop()
+        private static void ImportNop()
         {
             // Always verifiable
         }
 
-        void ImportBreak()
+        private static void ImportBreak()
         {
             // Always verifiable
         }
 
-        TypeDesc GetVarType(int index, bool argument)
+        private TypeDesc GetVarType(int index, bool argument)
         {
             if (argument)
             {
@@ -1444,7 +1440,7 @@ namespace Internal.IL
             }
         }
 
-        void ImportLoadVar(int index, bool argument)
+        private void ImportLoadVar(int index, bool argument)
         {
             var varType = GetVarType(index, argument);
 
@@ -1463,7 +1459,7 @@ namespace Internal.IL
             Push(stackValue);
         }
 
-        void ImportStoreVar(int index, bool argument)
+        private void ImportStoreVar(int index, bool argument)
         {
             var varType = GetVarType(index, argument);
 
@@ -1475,7 +1471,7 @@ namespace Internal.IL
             CheckIsAssignable(value, StackValue.CreateFromType(varType));
         }
 
-        void ImportAddressOfVar(int index, bool argument)
+        private void ImportAddressOfVar(int index, bool argument)
         {
             var varType = GetVarType(index, argument);
 
@@ -1496,7 +1492,7 @@ namespace Internal.IL
             Push(stackValue);
         }
 
-        void ImportDup()
+        private void ImportDup()
         {
             var value = Pop(allowUninitThis: true);
 
@@ -1507,19 +1503,19 @@ namespace Internal.IL
             Push(value);
         }
 
-        void ImportPop()
+        private void ImportPop()
         {
             Pop(allowUninitThis: true);
         }
 
-        void ImportJmp(int token)
+        private void ImportJmp(int token)
         {
             Unverifiable(VerifierError.Unverifiable);
 
-            var method = ResolveMethodToken(token);
+            ResolveMethodToken(token);
         }
 
-        void ImportCasting(ILOpcode opcode, int token)
+        private void ImportCasting(ILOpcode opcode, int token)
         {
             var type = ResolveTypeToken(token);
 
@@ -1532,7 +1528,7 @@ namespace Internal.IL
             Push(StackValue.CreateObjRef(type));
         }
 
-        void ImportCall(ILOpcode opcode, int token)
+        private void ImportCall(ILOpcode opcode, int token)
         {
             FatalCheck(opcode != ILOpcode.calli, VerifierError.Unverifiable);
 
@@ -1775,7 +1771,7 @@ namespace Internal.IL
             }
         }
 
-        void CheckTailCallReturn(TypeDesc returnType)
+        private void CheckTailCallReturn(TypeDesc returnType)
         {
             TypeDesc callerReturnType = _methodSignature.ReturnType;
 
@@ -1802,7 +1798,7 @@ namespace Internal.IL
             Check(_currentOffset < _ilBytes.Length && (ILOpcode)_ilBytes[_currentOffset] == ILOpcode.ret, VerifierError.TailRet);
         }
 
-        void ImportCalli(int token)
+        private void ImportCalli(int token)
         {
             // calli is never verifiable. The runtime does not track the lifetime of function
             // pointers, so the target may be code that has been unloaded. The call site is still checked, and
@@ -1852,7 +1848,7 @@ namespace Internal.IL
             }
         }
 
-        void ImportLdFtn(int token, ILOpcode opCode)
+        private void ImportLdFtn(int token, ILOpcode opCode)
         {
             MethodDesc method = ResolveMethodToken(token);
             Check(!method.IsConstructor, VerifierError.LdftnCtor);
@@ -1918,22 +1914,22 @@ namespace Internal.IL
             Push(StackValue.CreateMethod(method));
         }
 
-        void ImportLoadInt(long value, StackValueKind kind)
+        private void ImportLoadInt(long value, StackValueKind kind)
         {
             Push(StackValue.CreatePrimitive(kind));
         }
 
-        void ImportLoadFloat(double value)
+        private void ImportLoadFloat(double value)
         {
             Push(StackValue.CreatePrimitive(StackValueKind.Float));
         }
 
-        void ImportLoadNull()
+        private void ImportLoadNull()
         {
             Push(StackValue.CreateObjRef(null));
         }
 
-        void ImportReturn()
+        private void ImportReturn()
         {
             // 'this' must be init before return, unless System.Object
             if (_trackObjCtorState)
@@ -1985,7 +1981,7 @@ namespace Internal.IL
             }
         }
 
-        bool IsTaskOrValueTaskType(TypeDesc type, out TypeDesc unwrappedType)
+        private bool IsTaskOrValueTaskType(TypeDesc type, out TypeDesc unwrappedType)
         {
             unwrappedType = null;
 
@@ -2023,12 +2019,12 @@ namespace Internal.IL
             return false;
         }
 
-        void ImportFallthrough(BasicBlock next)
+        private void ImportFallthrough(BasicBlock next)
         {
             PropagateControlFlow(next, isFallthrough: true);
         }
 
-        void PropagateThisState(BasicBlock current, BasicBlock next)
+        private void PropagateThisState(BasicBlock current, BasicBlock next)
         {
             if (next.State == BasicBlock.ImportState.Unmarked)
                 next.IsThisInitialized = _isThisInitialized;
@@ -2046,7 +2042,7 @@ namespace Internal.IL
             }
         }
 
-        void ImportSwitchJump(int jmpBase, int[] jmpDelta, BasicBlock fallthrough)
+        private void ImportSwitchJump(int jmpBase, int[] jmpDelta, BasicBlock fallthrough)
         {
             var value = Pop();
             CheckIsAssignable(value, StackValue.CreatePrimitive(StackValueKind.Int32));
@@ -2061,7 +2057,7 @@ namespace Internal.IL
                 ImportFallthrough(fallthrough);
         }
 
-        void ImportBranch(ILOpcode opcode, BasicBlock target, BasicBlock fallthrough)
+        private void ImportBranch(ILOpcode opcode, BasicBlock target, BasicBlock fallthrough)
         {
             switch (opcode)
             {
@@ -2102,7 +2098,7 @@ namespace Internal.IL
                 ImportFallthrough(fallthrough);
         }
 
-        void PropagateControlFlow(BasicBlock next, bool isFallthrough)
+        private void PropagateControlFlow(BasicBlock next, bool isFallthrough)
         {
             if (!IsValidBranchTarget(_currentBasicBlock, next, isFallthrough) || _currentBasicBlock.ErrorCount > 0)
                 return;
@@ -2154,7 +2150,7 @@ namespace Internal.IL
             MarkBasicBlock(next);
         }
 
-        void ImportBinaryOperation(ILOpcode opcode)
+        private void ImportBinaryOperation(ILOpcode opcode)
         {
             var op1 = Pop();
             var op2 = Pop();
@@ -2203,7 +2199,7 @@ namespace Internal.IL
             Push(result);
         }
 
-        void ImportShiftOperation(ILOpcode opcode)
+        private void ImportShiftOperation(ILOpcode opcode)
         {
             var shiftBy = Pop();
             var toBeShifted = Pop();
@@ -2214,7 +2210,7 @@ namespace Internal.IL
             Push(StackValue.CreatePrimitive(toBeShifted.Kind));
         }
 
-        void ImportCompareOperation(ILOpcode opcode)
+        private void ImportCompareOperation(ILOpcode opcode)
         {
             var value1 = Pop();
             var value2 = Pop();
@@ -2224,7 +2220,7 @@ namespace Internal.IL
             Push(StackValue.CreatePrimitive(StackValueKind.Int32));
         }
 
-        void ImportConvert(WellKnownType wellKnownType, bool checkOverflow, bool unsigned)
+        private void ImportConvert(WellKnownType wellKnownType, bool checkOverflow, bool unsigned)
         {
             var value = Pop();
 
@@ -2233,7 +2229,7 @@ namespace Internal.IL
             Push(StackValue.CreateFromType(GetWellKnownType(wellKnownType)));
         }
 
-        void ImportLoadField(int token, bool isStatic)
+        private void ImportLoadField(int token, bool isStatic)
         {
             ClearPendingPrefix(Prefix.Unaligned);
             ClearPendingPrefix(Prefix.Volatile);
@@ -2271,10 +2267,10 @@ namespace Internal.IL
             Push(StackValue.CreateFromType(field.FieldType));
         }
 
-        void ImportAddressOfField(int token, bool isStatic)
+        private void ImportAddressOfField(int token, bool isStatic)
         {
             var field = ResolveFieldToken(token);
-            bool isPermanentHome = false;
+            bool isPermanentHome;
 
             TypeDesc instance;
             if (isStatic)
@@ -2315,7 +2311,7 @@ namespace Internal.IL
             Push(StackValue.CreateByRef(field.FieldType, false, isPermanentHome));
         }
 
-        void ImportStoreField(int token, bool isStatic)
+        private void ImportStoreField(int token, bool isStatic)
         {
             ClearPendingPrefix(Prefix.Unaligned);
             ClearPendingPrefix(Prefix.Volatile);
@@ -2364,12 +2360,12 @@ namespace Internal.IL
             CheckIsAssignable(value, StackValue.CreateFromType(field.FieldType));
         }
 
-        void ImportLoadIndirect(int token)
+        private void ImportLoadIndirect(int token)
         {
             ImportLoadIndirect(ResolveTypeToken(token));
         }
 
-        void ImportLoadIndirect(TypeDesc type)
+        private void ImportLoadIndirect(TypeDesc type)
         {
             ClearPendingPrefix(Prefix.Unaligned);
             ClearPendingPrefix(Prefix.Volatile);
@@ -2389,12 +2385,12 @@ namespace Internal.IL
             Push(StackValue.CreateFromType(type));
         }
 
-        void ImportStoreIndirect(int token)
+        private void ImportStoreIndirect(int token)
         {
             ImportStoreIndirect(ResolveTypeToken(token));
         }
 
-        void ImportStoreIndirect(TypeDesc type)
+        private void ImportStoreIndirect(TypeDesc type)
         {
             ClearPendingPrefix(Prefix.Unaligned);
             ClearPendingPrefix(Prefix.Volatile);
@@ -2406,8 +2402,7 @@ namespace Internal.IL
 
             CheckIsByRef(address);
 
-            if (type == null)
-                type = address.Type;
+            type ??= address.Type;
 
             var typeVal = StackValue.CreateFromType(type);
             var addressVal = StackValue.CreateFromType(address.Type);
@@ -2416,7 +2411,7 @@ namespace Internal.IL
             CheckIsAssignable(value, typeVal);
         }
 
-        void ImportThrow()
+        private void ImportThrow()
         {
             var value = Pop();
 
@@ -2431,15 +2426,15 @@ namespace Internal.IL
             EmptyTheStack();
         }
 
-        void ImportLoadString(int token)
+        private void ImportLoadString(int token)
         {
             object tokenObj = _methodIL.GetObject(token);
-            Check(tokenObj is String, VerifierError.StringOperand);
+            Check(tokenObj is string, VerifierError.StringOperand);
 
             Push(StackValue.CreateObjRef(_typeSystemContext.GetWellKnownType(WellKnownType.String)));
         }
 
-        void ImportInitObj(int token)
+        private void ImportInitObj(int token)
         {
             var type = ResolveTypeToken(token);
 
@@ -2450,7 +2445,7 @@ namespace Internal.IL
             CheckIsAssignable(value, StackValue.CreateByRef(type));
         }
 
-        void ImportBox(int token)
+        private void ImportBox(int token)
         {
             var type = ResolveTypeToken(token);
 
@@ -2476,12 +2471,12 @@ namespace Internal.IL
             Push(StackValue.CreateObjRef(typeForBox));
         }
 
-        static bool IsOffsetContained(int offset, int start, int length)
+        private static bool IsOffsetContained(int offset, int start, int length)
         {
             return start <= offset && offset < start + length;
         }
 
-        void ImportLeave(BasicBlock target)
+        private void ImportLeave(BasicBlock target)
         {
             EmptyTheStack();
 
@@ -2491,7 +2486,7 @@ namespace Internal.IL
             CheckIsValidLeaveTarget(_currentBasicBlock, target);
         }
 
-        void ImportEndFinally()
+        private void ImportEndFinally()
         {
             // ECMA-335 I.12.4.2.8.2.6: the innermost enclosing protected block, filter or handler
             // shall be a finally or fault handler.
@@ -2519,7 +2514,7 @@ namespace Internal.IL
         /// Checks whether the innermost try block enclosing <paramref name="block"/> lies inside the
         /// innermost handler enclosing it.
         /// </summary>
-        bool IsInTryNestedInHandler(BasicBlock block)
+        private bool IsInTryNestedInHandler(BasicBlock block)
         {
             if (!block.TryIndex.HasValue)
                 return false;
@@ -2534,7 +2529,7 @@ namespace Internal.IL
         /// Checks whether the filter enclosing <paramref name="block"/> lies inside the innermost
         /// handler enclosing it.
         /// </summary>
-        bool IsInFilterNestedInHandler(BasicBlock block)
+        private bool IsInFilterNestedInHandler(BasicBlock block)
         {
             if (!block.FilterIndex.HasValue)
                 return false;
@@ -2545,23 +2540,23 @@ namespace Internal.IL
                 filterRegion.HandlerOffset <= handler.HandlerOffset + handler.HandlerLength;
         }
 
-        void ImportNewArray(int token)
+        private void ImportNewArray(int token)
         {
             var elementType = ResolveTypeToken(token);
 
-            var length = Pop();
+            Pop();
 
             Check(!IsByRefLike(StackValue.CreateFromType(elementType)), VerifierError.ArrayByRef);
 
             Push(StackValue.CreateObjRef(elementType.Context.GetArrayType(elementType)));
         }
 
-        void ImportLoadElement(int token)
+        private void ImportLoadElement(int token)
         {
             ImportLoadElement(ResolveTypeToken(token));
         }
 
-        void ImportLoadElement(TypeDesc elementType)
+        private void ImportLoadElement(TypeDesc elementType)
         {
             var index = Pop();
             var array = Pop();
@@ -2588,12 +2583,12 @@ namespace Internal.IL
             Push(elementType != null ? StackValue.CreateFromType(elementType) : StackValue.CreateObjRef(null));
         }
 
-        void ImportStoreElement(int token)
+        private void ImportStoreElement(int token)
         {
             ImportStoreElement(ResolveTypeToken(token));
         }
 
-        void ImportStoreElement(TypeDesc elementType)
+        private void ImportStoreElement(TypeDesc elementType)
         {
             var value = Pop();
             var index = Pop();
@@ -2624,7 +2619,7 @@ namespace Internal.IL
             }
         }
 
-        void ImportAddressOfElement(int token)
+        private void ImportAddressOfElement(int token)
         {
             var elementType = ResolveTypeToken(token);
 
@@ -2646,7 +2641,7 @@ namespace Internal.IL
             ClearPendingPrefix(Prefix.ReadOnly);
         }
 
-        void ImportLoadLength()
+        private void ImportLoadLength()
         {
             var array = Pop();
 
@@ -2655,7 +2650,7 @@ namespace Internal.IL
             Push(StackValue.CreatePrimitive(StackValueKind.NativeInt));
         }
 
-        void ImportUnaryOperation(ILOpcode opCode)
+        private void ImportUnaryOperation(ILOpcode opCode)
         {
             var operand = Pop();
 
@@ -2675,9 +2670,9 @@ namespace Internal.IL
             Push(StackValue.CreatePrimitive(operand.Kind));
         }
 
-        void ImportCpOpj(int token)
+        private void ImportCpOpj(int token)
         {
-            var type = ResolveTypeToken(token);
+            ResolveTypeToken(token);
 
             var src = Pop();
             var dst = Pop();
@@ -2690,7 +2685,7 @@ namespace Internal.IL
             // CheckIsAssignable(type, dst.Type);
         }
 
-        void ImportUnbox(int token, ILOpcode opCode)
+        private void ImportUnbox(int token, ILOpcode opCode)
         {
             var type = ResolveTypeToken(token);
 
@@ -2709,7 +2704,7 @@ namespace Internal.IL
             }
         }
 
-        void ImportCkFinite()
+        private void ImportCkFinite()
         {
             var value = Pop();
 
@@ -2718,9 +2713,9 @@ namespace Internal.IL
             Push(value);
         }
 
-        void ImportLdToken(int token)
+        private void ImportLdToken(int token)
         {
-            Object obj = ResolveToken(token);
+            object obj = ResolveToken(token);
 
             WellKnownType handleKind;
 
@@ -2748,7 +2743,7 @@ namespace Internal.IL
             Push(StackValue.CreateValueType(handleType));
         }
 
-        void ImportLocalAlloc()
+        private void ImportLocalAlloc()
         {
             // localloc is never verifiable (III.3.47); the checks below are validity rules.
             Unverifiable(VerifierError.Unverifiable);
@@ -2765,7 +2760,7 @@ namespace Internal.IL
             Push(StackValue.CreatePrimitive(StackValueKind.NativeInt));
         }
 
-        void ImportEndFilter()
+        private void ImportEndFilter()
         {
             if (Check(_currentBasicBlock.FilterIndex.HasValue, VerifierError.Endfilter))
                 Check(_currentOffset == _exceptionRegions[_currentBasicBlock.FilterIndex.Value].ILRegion.HandlerOffset, VerifierError.Endfilter);
@@ -2775,7 +2770,7 @@ namespace Internal.IL
             Check(_stackTop == 0, VerifierError.EndfilterStack);
         }
 
-        void ImportCpBlk()
+        private void ImportCpBlk()
         {
             ClearPendingPrefix(Prefix.Unaligned);
             ClearPendingPrefix(Prefix.Volatile);
@@ -2783,15 +2778,15 @@ namespace Internal.IL
             Unverifiable(VerifierError.Unverifiable);
 
             var size = Pop();
-            var srcaddr = Pop();
-            var dstaddr = Pop();
+            Pop();
+            Pop();
 
             CheckIsInteger(size);
 
             // TODO: Validate srcaddr, dstaddr
         }
 
-        void ImportInitBlk()
+        private void ImportInitBlk()
         {
             ClearPendingPrefix(Prefix.Unaligned);
             ClearPendingPrefix(Prefix.Volatile);
@@ -2800,7 +2795,7 @@ namespace Internal.IL
 
             var size = Pop();
             var value = Pop();
-            var addr = Pop();
+            Pop();
 
             CheckIsInteger(size);
             CheckIsInteger(value);
@@ -2808,7 +2803,7 @@ namespace Internal.IL
             // TODO: Validate addr
         }
 
-        void ImportRethrow()
+        private void ImportRethrow()
         {
             if (_currentBasicBlock.HandlerIndex.HasValue)
             {
@@ -2832,9 +2827,9 @@ namespace Internal.IL
             Invalid(VerifierError.Rethrow);
         }
 
-        void ImportSizeOf(int token)
+        private void ImportSizeOf(int token)
         {
-            var type = ResolveTypeToken(token);
+            ResolveTypeToken(token);
 
             Push(StackValue.CreatePrimitive(StackValueKind.Int32));
         }
@@ -2843,20 +2838,20 @@ namespace Internal.IL
         // Prefix
         //
 
-        void ImportUnalignedPrefix(byte alignment)
+        private void ImportUnalignedPrefix(byte alignment)
         {
             Check(alignment is 1 or 2 or 4, VerifierError.UnalignedAlignment);
             CheckPendingPrefix(_pendingPrefix & ~Prefix.Volatile);
             _pendingPrefix |= Prefix.Unaligned;
         }
 
-        void ImportVolatilePrefix()
+        private void ImportVolatilePrefix()
         {
             CheckPendingPrefix(_pendingPrefix & ~Prefix.Unaligned);
             _pendingPrefix |= Prefix.Volatile;
         }
 
-        void ImportTailPrefix()
+        private void ImportTailPrefix()
         {
             CheckPendingPrefix(_pendingPrefix);
             _pendingPrefix |= Prefix.Tail;
@@ -2865,7 +2860,7 @@ namespace Internal.IL
                 !_currentBasicBlock.HandlerIndex.HasValue, VerifierError.TailCallInsideER);
         }
 
-        void ImportConstrainedPrefix(int token)
+        private void ImportConstrainedPrefix(int token)
         {
             CheckPendingPrefix(_pendingPrefix);
             _pendingPrefix |= Prefix.Constrained;
@@ -2873,7 +2868,7 @@ namespace Internal.IL
             _constrained = ResolveTypeToken(token);
         }
 
-        void ImportNoPrefix(byte mask)
+        private void ImportNoPrefix(byte mask)
         {
             Unverifiable(VerifierError.Unverifiable);
 
@@ -2881,13 +2876,13 @@ namespace Internal.IL
             _pendingPrefix |= Prefix.No;
         }
 
-        void ImportReadOnlyPrefix()
+        private void ImportReadOnlyPrefix()
         {
             CheckPendingPrefix(_pendingPrefix);
             _pendingPrefix |= Prefix.ReadOnly;
         }
 
-        void CheckPendingPrefix(Prefix mask)
+        private void CheckPendingPrefix(Prefix mask)
         {
             if (mask == 0) return;
 
@@ -2899,7 +2894,7 @@ namespace Internal.IL
             Check((mask & Prefix.Constrained) == 0, VerifierError.Constrained);
         }
 
-        static bool HasIsExternalInit(MethodSignature signature)
+        private static bool HasIsExternalInit(MethodSignature signature)
         {
             if (signature.HasEmbeddedSignatureData)
             {
@@ -2914,41 +2909,41 @@ namespace Internal.IL
             return false;
         }
 
-        bool HasPendingPrefix(Prefix prefix)
+        private bool HasPendingPrefix(Prefix prefix)
         {
             return (_pendingPrefix & prefix) != 0;
         }
 
-        void ClearPendingPrefix(Prefix prefix)
+        private void ClearPendingPrefix(Prefix prefix)
         {
             _pendingPrefix &= ~prefix;
         }
 
-        void ReportInvalidBranchTarget(int targetOffset)
+        private void ReportInvalidBranchTarget(int targetOffset)
         {
             Invalid(VerifierError.BadBranch);
             // The later passes index the basic block array with the branch target.
             AbortMethodVerification();
         }
 
-        void ReportFallthroughAtEndOfMethod()
+        private void ReportFallthroughAtEndOfMethod()
         {
             Invalid(VerifierError.MethodFallthrough);
             AbortMethodVerification();
         }
 
-        void ReportMethodEndInsideInstruction()
+        private void ReportMethodEndInsideInstruction()
         {
             Invalid(VerifierError.MethodEnd);
             AbortMethodVerification();
         }
 
-        void ReportInvalidInstruction(ILOpcode opcode)
+        private void ReportInvalidInstruction(ILOpcode opcode)
         {
             Invalid(VerifierError.UnknownOpcode);
         }
 
-        void ReportInvalidExceptionRegion()
+        private void ReportInvalidExceptionRegion()
         {
             Invalid(VerifierError.EHClauseOutOfRange);
             AbortMethodVerification();
@@ -2958,12 +2953,12 @@ namespace Internal.IL
         // Variable argument lists and typed references
         //
 
-        void ImportArgList()
+        private static void ImportArgList()
         {
             throw new PlatformNotSupportedException("RuntimeArgumentHandle not supported in .NET Core");
         }
 
-        void ImportRefAnyType()
+        private void ImportRefAnyType()
         {
             var typedReference = Pop();
             CheckIsAssignable(typedReference, StackValue.CreateValueType(GetWellKnownType(WellKnownType.TypedReference)));
@@ -2971,7 +2966,7 @@ namespace Internal.IL
             Push(StackValue.CreateValueType(GetWellKnownType(WellKnownType.RuntimeTypeHandle)));
         }
 
-        void ImportMkRefAny(int token)
+        private void ImportMkRefAny(int token)
         {
             var type = ResolveTypeToken(token);
 
@@ -2993,7 +2988,7 @@ namespace Internal.IL
             Push(StackValue.CreateValueType(GetWellKnownType(WellKnownType.TypedReference)));
         }
 
-        void ImportRefAnyVal(int token)
+        private void ImportRefAnyVal(int token)
         {
             var type = ResolveTypeToken(token);
 
