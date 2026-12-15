@@ -180,13 +180,21 @@ namespace ILCompiler.DependencyAnalysis
             string wasmSymbolMapPath = format == ReadyToRunContainerFormat.Wasm
                 ? Path.ChangeExtension(_objectFilePath, ".symbols")
                 : null;
-            string auxiliarySymbolMapPath = format == ReadyToRunContainerFormat.Wasm && _nodeFactory.UsesAuxiliaryModules
+            bool usesAuxiliaryModules = format == ReadyToRunContainerFormat.Wasm && _nodeFactory.UsesAuxiliaryModules;
+            string auxiliaryModulePath = usesAuxiliaryModules && _componentModule is null
+                ? WebCilObjectWriter.GetAuxiliaryModulePath(_objectFilePath)
+                : null;
+            string auxiliarySymbolMapPath = usesAuxiliaryModules
                 ? WebCilObjectWriter.GetAuxiliarySymbolMapPath(_objectFilePath)
                 : null;
             string auxiliaryPerfMapPath = null;
 
             try
             {
+                if (auxiliaryModulePath is not null)
+                {
+                    File.Delete(auxiliaryModulePath);
+                }
                 if (wasmSymbolMapPath is not null && File.Exists(wasmSymbolMapPath))
                 {
                     File.Delete(wasmSymbolMapPath);
@@ -272,10 +280,9 @@ namespace ILCompiler.DependencyAnalysis
                         path = Path.GetDirectoryName(_objectFilePath);
                     }
                     string primaryPerfMapPath = _symbolFileBuilder.GetPerfMapFilePath(path, _perfMapFormatVersion, _objectFilePath);
-                    if (auxiliarySymbolMapPath is not null)
+                    if (auxiliaryModulePath is not null)
                     {
-                        auxiliaryPerfMapPath = _symbolFileBuilder.GetPerfMapFilePath(path, _perfMapFormatVersion,
-                            WebCilObjectWriter.GetAuxiliaryModulePath(_objectFilePath));
+                        auxiliaryPerfMapPath = _symbolFileBuilder.GetPerfMapFilePath(path, _perfMapFormatVersion, auxiliaryModulePath);
                         File.Delete(auxiliaryPerfMapPath);
                     }
 
@@ -312,14 +319,14 @@ namespace ILCompiler.DependencyAnalysis
                     {
                     }
 
-                    foreach (string symbolMapPath in new[] { wasmSymbolMapPath, auxiliarySymbolMapPath, auxiliaryPerfMapPath })
+                    foreach (string outputPath in new[] { auxiliaryModulePath, wasmSymbolMapPath, auxiliarySymbolMapPath, auxiliaryPerfMapPath })
                     {
-                        if (symbolMapPath is null)
+                        if (outputPath is null)
                             continue;
 
                         try
                         {
-                            File.Delete(symbolMapPath);
+                            File.Delete(outputPath);
                         }
                         catch
                         {

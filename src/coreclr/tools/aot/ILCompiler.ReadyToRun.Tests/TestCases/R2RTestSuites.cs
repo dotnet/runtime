@@ -198,6 +198,13 @@ public class R2RTestSuites
                         WasmR2RAssert.AssertAuxiliaryPerfMaps(reader, "FixupLeaf", "AddIntegers");
                     },
                 },
+                new(nameof(AuxiliaryModuleContainsProfileColdMethodBodies), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--auxiliary-modules", "--wasm-debug-info=name,symbol-map", "--perfmap", "--perfmap-format-version", "1"],
+                    OutputFileExtension = ".wasm",
+                    Validate = WasmR2RAssert.AssertPrimaryOnlyAuxiliaryMetadata,
+                },
             ]));
     }
 
