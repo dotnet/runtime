@@ -1211,7 +1211,10 @@ Dictionary::PopulateEntry(
 #endif
 
                 if (isReadyToRunModule)
+                {
                     pResolvedMD->PrepareForUseAsACallTargetOfANativeImage();
+                    pResolvedMD->EnsureActive();
+                }
 
                 result = (CORINFO_GENERIC_HANDLE)pResolvedMD->GetMultiCallableAddrOfCode();
             }
