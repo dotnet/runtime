@@ -6,6 +6,8 @@
 
 .file alignment 512
 
+.assembly extern Microsoft.DotNet.XUnitExtensions { .publickeytoken = (31 BF 38 56 AD 36 4E 35 ) }
+.assembly extern TestLibrary { .ver 0:0:0:0 }
 .assembly extern mscorlib { }
 .assembly extern System.Console
 {
@@ -82,6 +84,11 @@
       .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = (
           01 00 00 00
       )
+      .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, class [mscorlib]System.Type, string[]) = {
+          string('https://github.com/dotnet/runtime/issues/69919')
+          type([TestLibrary]TestLibrary.PlatformDetection)
+          string[1] ('IsWasmNativeAot')
+      }
       .entrypoint
       // Code size       96 (0x60)
       .maxstack  2
