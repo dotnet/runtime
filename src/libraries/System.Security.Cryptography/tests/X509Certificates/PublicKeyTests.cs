@@ -1011,7 +1011,7 @@ namespace System.Security.Cryptography.X509Certificates.Tests
             Assert.ThrowsAny<CryptographicException>(() => key.GetECDiffieHellmanPublicKey());
         }
 
-        [ConditionalFact(typeof(MLKem), nameof(MLKem.IsSupported))]
+        [ConditionalFact(typeof(MLKem), nameof(PlatformSupport.IsMLKem512Supported))]
         public static void GetMLKemPublicKey_MLKem512_ReturnsMLKemKey()
         {
             PublicKey key = PublicKey.CreateFromSubjectPublicKeyInfo(MLKemTestData.IetfMlKem512Spki, out _);
@@ -1065,12 +1065,13 @@ namespace System.Security.Cryptography.X509Certificates.Tests
         {
             get
             {
-                return
-                [
-                    [ MLKemAlgorithm.MLKem512 ],
-                    [ MLKemAlgorithm.MLKem768 ],
-                    [ MLKemAlgorithm.MLKem1024 ],
-                ];
+                if (PlatformSupport.IsMLKem512Supported)
+                {
+                    yield return [MLKemAlgorithm.MLKem512];
+                }
+
+                yield return [MLKemAlgorithm.MLKem768];
+                yield return [MLKemAlgorithm.MLKem1024];
             }
         }
 

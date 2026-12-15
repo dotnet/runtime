@@ -73,7 +73,7 @@ namespace System.Security.Cryptography.Tests
                 new byte[MLKemAlgorithm.MLKem512.DecapsulationKeySizeInBytes]));
         }
 
-        [Theory]
+        [ConditionalTheory(typeof(PlatformSupport), nameof(PlatformSupport.IsMLKem512Supported))]
         [InlineData(true)]
         [InlineData(false)]
         public void SubjectPublicKeyInfo_MLKem512_Ietf(bool useTryExport)
@@ -324,12 +324,12 @@ namespace System.Security.Cryptography.Tests
         [Fact]
         public void TryExportPkcs8PrivateKey_Seed_Roundtrip()
         {
-            using MLKem kem = ImportPrivateSeed(MLKemAlgorithm.MLKem512, MLKemTestData.IncrementalSeed);
+            using MLKem kem = ImportPrivateSeed(MLKemAlgorithm.MLKem768, MLKemTestData.IncrementalSeed);
 
             AssertExportPkcs8PrivateKey(kem, pkcs8 =>
             {
                 using MLKem imported = MLKem.ImportPkcs8PrivateKey(pkcs8);
-                Assert.Equal(MLKemAlgorithm.MLKem512, imported.Algorithm);
+                Assert.Equal(MLKemAlgorithm.MLKem768, imported.Algorithm);
                 AssertExtensions.SequenceEqual(MLKemTestData.IncrementalSeed, kem.ExportPrivateSeed());
             });
         }
@@ -352,7 +352,7 @@ namespace System.Security.Cryptography.Tests
         [Fact]
         public void TryExportPkcs8PrivateKey_EncapsulationKey_Fails()
         {
-            using MLKem kem = ImportEncapsulationKey(MLKemAlgorithm.MLKem512, MLKemTestData.MLKem512EncapsulationKey);
+            using MLKem kem = ImportEncapsulationKey(MLKemAlgorithm.MLKem768, MLKemTestData.MLKem768EncapsulationKey);
             Assert.Throws<CryptographicException>(() => DoTryUntilDone(kem.TryExportPkcs8PrivateKey));
             Assert.Throws<CryptographicException>(() => kem.ExportPkcs8PrivateKey());
         }
@@ -439,7 +439,7 @@ namespace System.Security.Cryptography.Tests
         [MemberData(nameof(ExportPkcs8Parameters))]
         public void ExportEncryptedPkcs8PrivateKey_PbeParameters(PbeParameters pbeParameters)
         {
-            using MLKem kem = ImportPrivateSeed(MLKemAlgorithm.MLKem512, MLKemTestData.MLKem512PrivateSeed);
+            using MLKem kem = ImportPrivateSeed(MLKemAlgorithm.MLKem768, MLKemTestData.MLKem768PrivateSeed);
             AssertEncryptedExportPkcs8PrivateKey(kem, MLKemTestData.EncryptedPrivateKeyPassword, pbeParameters, pkcs8 =>
             {
                 AssertEncryptedPkcs8PrivateKeyContents(pbeParameters, pkcs8);

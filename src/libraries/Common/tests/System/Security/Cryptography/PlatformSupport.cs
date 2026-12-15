@@ -254,11 +254,24 @@ namespace Test.Cryptography
 #if NETFRAMEWORK
                 return false;
 #else
-#pragma warning disable SYSLIB5006 // PQC is experimental
-                return MLKem.IsSupported && !RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
-#pragma warning restore SYSLIB5006
+                return MLKem.IsSupported && !RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && !PlatformDetection.IsApplePlatform;
 #endif
             }
         }
+
+        public static bool IsMLKem512Supported
+        {
+            get
+            {
+                if (PlatformDetection.IsApplePlatform)
+                {
+                    return false;
+                }
+
+                return MLKem.IsSupported;
+            }
+        }
+
+        public static bool IsMLKemDecapsulationKeySupported => MLKem.IsSupported && !PlatformDetection.IsApplePlatform;
     }
 }

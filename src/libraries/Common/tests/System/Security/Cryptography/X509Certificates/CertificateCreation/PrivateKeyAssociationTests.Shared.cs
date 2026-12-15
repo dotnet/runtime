@@ -153,11 +153,11 @@ namespace System.Security.Cryptography.X509Certificates.Tests.CertificateCreatio
         [ConditionalFact(typeof(MLKem), nameof(MLKem.IsSupported))]
         public static void GetMLKemPublicKey_WithoutPrivateKey()
         {
-            using (X509Certificate2 cert = MLKemCertTests.LoadCertificateFromPem(MLKemTestData.IetfMlKem512CertificatePem))
+            using (X509Certificate2 cert = MLKemCertTests.LoadCertificateFromPem(MLKemTestData.IetfMlKem768CertificatePem))
             using (MLKem certKey = GetMLKemPublicKey(cert))
             {
                 Assert.NotNull(certKey);
-                AssertExtensions.SequenceEqual(MLKemTestData.IetfMlKem512Spki, certKey.ExportSubjectPublicKeyInfo());
+                AssertExtensions.SequenceEqual(MLKemTestData.IetfMlKem768Spki, certKey.ExportSubjectPublicKeyInfo());
 
                 certKey.Encapsulate(out byte[] ciphertext, out _);
                 Assert.ThrowsAny<CryptographicException>(() => certKey.Decapsulate(ciphertext));
@@ -168,13 +168,13 @@ namespace System.Security.Cryptography.X509Certificates.Tests.CertificateCreatio
         public static void GetMLKemPublicKey_WithPrivateKey()
         {
             using (X509Certificate2 cert = X509CertificateLoader.LoadPkcs12(
-                MLKemTestData.IetfMlKem512PrivateKeySeedPfx,
+                MLKemTestData.IetfMlKem768PrivateKeySeedPfx,
                 MLKemTestData.EncryptedPrivateKeyPassword))
             using (MLKem certKey = GetMLKemPublicKey(cert))
             {
                 AssertExtensions.TrueExpression(cert.HasPrivateKey);
                 Assert.NotNull(certKey);
-                AssertExtensions.SequenceEqual(MLKemTestData.IetfMlKem512Spki, certKey.ExportSubjectPublicKeyInfo());
+                AssertExtensions.SequenceEqual(MLKemTestData.IetfMlKem768Spki, certKey.ExportSubjectPublicKeyInfo());
 
                 certKey.Encapsulate(out byte[] ciphertext, out _);
                 Assert.ThrowsAny<CryptographicException>(() => certKey.Decapsulate(ciphertext));
@@ -184,7 +184,7 @@ namespace System.Security.Cryptography.X509Certificates.Tests.CertificateCreatio
         [ConditionalFact(typeof(PlatformSupport), nameof(PlatformSupport.IsPqcMLKemX509Supported))]
         public static void GetMLKemPrivateKey_NoPrivateKey()
         {
-            using (X509Certificate2 cert = MLKemCertTests.LoadCertificateFromPem(MLKemTestData.IetfMlKem512CertificatePem))
+            using (X509Certificate2 cert = MLKemCertTests.LoadCertificateFromPem(MLKemTestData.IetfMlKem768CertificatePem))
             using (MLKem certKey = GetMLKemPrivateKey(cert))
             {
                 Assert.Null(certKey);
@@ -195,7 +195,7 @@ namespace System.Security.Cryptography.X509Certificates.Tests.CertificateCreatio
         public static void GetMLKemPrivateKey_WithPrivateKey()
         {
             using (X509Certificate2 cert = X509CertificateLoader.LoadPkcs12(
-                MLKemTestData.IetfMlKem512PrivateKeySeedPfx,
+                MLKemTestData.IetfMlKem768PrivateKeySeedPfx,
                 MLKemTestData.EncryptedPrivateKeyPassword))
             using (MLKem certKey = GetMLKemPrivateKey(cert))
             {
@@ -207,10 +207,11 @@ namespace System.Security.Cryptography.X509Certificates.Tests.CertificateCreatio
         [ConditionalFact(typeof(PlatformSupport), nameof(PlatformSupport.IsPqcMLKemX509Supported))]
         public static void CheckCopyWithPrivateKey_MLKem()
         {
-            using (X509Certificate2 pubOnly = MLKemCertTests.LoadCertificateFromPem(MLKemTestData.IetfMlKem512CertificatePem))
-            using (MLKem privKey = MLKem.ImportPkcs8PrivateKey(MLKemTestData.IetfMlKem512PrivateKeySeed))
+            using (X509Certificate2 pubOnly = MLKemCertTests.LoadCertificateFromPem(MLKemTestData.IetfMlKem768CertificatePem))
+            using (MLKem privKey = MLKem.ImportPkcs8PrivateKey(MLKemTestData.IetfMlKem768PrivateKeySeed))
             using (X509Certificate2 wrongAlg = X509CertificateLoader.LoadCertificate(TestData.CertWithEnhancedKeyUsage))
             {
+
                 CheckCopyWithPrivateKey(
                     pubOnly,
                     wrongAlg,

@@ -54,7 +54,7 @@ namespace System.Security.Cryptography.Tests
             else
             {
                 supported =
-                    MLKem.IsSupported &&
+                    SHA3_256.IsSupported && MLKem.IsSupported &&
                     CompositeMLKemTestData.ExecuteComponentFunc(
                         algorithm,
                         rsa => true,

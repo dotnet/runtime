@@ -62,7 +62,7 @@ namespace System.Security.Cryptography.Tests
             }
 
             Assert.Equal(
-                PlatformDetection.IsOpenSsl3_5 || PlatformDetection.IsWindows10Version26100OrGreater,
+                PlatformDetection.IsOpenSsl3_5 || PlatformDetection.IsWindows10Version26100OrGreater || PlatformDetection.IsApplePlatform26OrLater,
                 MLKem.IsSupported);
         }
     }
