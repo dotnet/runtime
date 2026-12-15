@@ -16,6 +16,11 @@ $ErrorActionPreference = 'Stop'
 # technology tag in parentheses (PGU = PGO optimized, PGI = instrumented, LTCG, ...).
 $pgoPattern = 'coffgrp(?:\s+[0-9A-F]+){4}\s+\((\S*)\)'
 
+if (-not (Get-Command link -CommandType Application -ErrorAction SilentlyContinue)) {
+    [Console]::Error.WriteLine('ERROR: Could not find link.exe on PATH; run from a Visual Studio developer environment')
+    exit 2
+}
+
 $success = $true
 foreach ($file in $Files) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
@@ -23,10 +28,16 @@ foreach ($file in $Files) {
         exit 2
     }
 
-    $headers = & link /dump /headers $file 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0) {
+    # Windows PowerShell turns redirected native stderr into terminating errors under 'Stop',
+    # which would discard link's output and bypass the exit code 2 reporting below.
+    $ErrorActionPreference = 'Continue'
+    $headers = & link /dump /headers $file 2>&1 | ForEach-Object { "$_" } | Out-String
+    $linkExitCode = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+
+    if ($linkExitCode -ne 0) {
         [Console]::Error.WriteLine($headers)
-        [Console]::Error.WriteLine("ERROR: 'link /dump /headers $file' failed with exit code $LASTEXITCODE")
+        [Console]::Error.WriteLine("ERROR: 'link /dump /headers $file' failed with exit code $linkExitCode")
         exit 2
     }
 
