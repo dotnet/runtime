@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.Diagnostics.DataContractReader.Contracts.StackWalkHelpers.ARM;
 
@@ -292,7 +293,7 @@ internal struct ARMContext : IPlatformContext
     public uint Fpscr;
 
     [FieldOffset(0x50)]
-    public unsafe fixed ulong D[32];
+    public DRegisterBuffer D;
 
     [Register(RegisterType.FloatingPoint)]
     [FieldOffset(0x50)]
@@ -363,22 +364,40 @@ internal struct ARMContext : IPlatformContext
     #region Debug registers
     [Register(RegisterType.Debug)]
     [FieldOffset(0x150)]
-    public unsafe fixed uint Bvr[8];
+    public DebugRegisterBuffer8 Bvr;
 
     [Register(RegisterType.Debug)]
     [FieldOffset(0x170)]
-    public unsafe fixed uint Bcr[8];
+    public DebugRegisterBuffer8 Bcr;
 
     [Register(RegisterType.Debug)]
     [FieldOffset(0x190)]
-    public unsafe fixed uint Wvr[1];
+    public DebugRegisterBuffer1 Wvr;
 
     [Register(RegisterType.Debug)]
     [FieldOffset(0x194)]
-    public unsafe fixed uint Wcr[1];
+    public DebugRegisterBuffer1 Wcr;
 
     #endregion
 
     [FieldOffset(0x198)]
     public ulong Padding;
+
+    [InlineArray(32)]
+    internal struct DRegisterBuffer
+    {
+        private ulong _element0;
+    }
+
+    [InlineArray(8)]
+    internal struct DebugRegisterBuffer8
+    {
+        private uint _element0;
+    }
+
+    [InlineArray(1)]
+    internal struct DebugRegisterBuffer1
+    {
+        private uint _element0;
+    }
 }

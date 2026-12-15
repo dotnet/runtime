@@ -25,19 +25,19 @@ public sealed class ContextHolder<T> : IPlatformAgnosticContext, IEquatable<Cont
 
     public uint RawContextFlags { get => Context.RawContextFlags; set => Context.RawContextFlags = value; }
 
-    public unsafe void ReadFromAddress(Target target, TargetPointer address)
+    public void ReadFromAddress(Target target, TargetPointer address)
     {
         Span<byte> buffer = new byte[Size];
         target.ReadBuffer(address, buffer);
         FillFromBuffer(buffer);
     }
-    public unsafe void FillFromBuffer(Span<byte> buffer)
+    public void FillFromBuffer(Span<byte> buffer)
     {
         Span<T> structSpan = new(ref Context);
         Span<byte> byteSpan = MemoryMarshal.Cast<T, byte>(structSpan);
-        if (buffer.Length > sizeof(T))
+        if (buffer.Length > byteSpan.Length)
         {
-            buffer.Slice(0, sizeof(T)).CopyTo(byteSpan);
+            buffer.Slice(0, byteSpan.Length).CopyTo(byteSpan);
         }
         else
         {

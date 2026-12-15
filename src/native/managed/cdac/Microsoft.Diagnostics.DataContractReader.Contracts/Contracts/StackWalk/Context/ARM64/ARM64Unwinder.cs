@@ -821,7 +821,7 @@ internal class ARM64Unwinder(Target target)
         return status;
     }
 
-    private unsafe bool UnwindCustom(
+    private bool UnwindCustom(
         ref ARM64Context context,
         byte customCode)
     {
@@ -858,7 +858,7 @@ internal class ARM64Unwinder(Target target)
                         context.Fpsr = Fpsr;
 
                         sourceAddress = vfpStateAddress + /*offsetof(KARM64_VFP_STATE, V)*/ 0x10;
-                        for (uint regIndex = 0; regIndex < 32; regIndex++)
+                        for (int regIndex = 0; regIndex < 32; regIndex++)
                         {
                             context.V[regIndex * 2] = _target.Read<ulong>(sourceAddress);
                             context.V[(regIndex * 2) + 1] = _target.Read<ulong>(sourceAddress + 8);
@@ -922,7 +922,7 @@ internal class ARM64Unwinder(Target target)
                 }
 
                 sourceAddress = startingSp + (uint)Marshal.OffsetOf<ARM64Context>(nameof(ARM64Context.V));
-                for (uint regIndex = 0; regIndex < 32; regIndex++)
+                for (int regIndex = 0; regIndex < 32; regIndex++)
                 {
                     context.V[regIndex * 2] = _target.Read<ulong>(sourceAddress);
                     context.V[(regIndex * 2) + 1] = _target.Read<ulong>(sourceAddress + 8);
@@ -1096,7 +1096,7 @@ internal class ARM64Unwinder(Target target)
     /// </param>
     /// <param name="firstRegister">Specifies the index of the first register to restore.</param>
     /// <param name="registerCount">Specifies the number of registers to restore.</param>
-    private unsafe bool RestoreFpRegisterRange(
+    private bool RestoreFpRegisterRange(
         ref ARM64Context context,
         int spOffset,
         uint firstRegister,
@@ -1123,7 +1123,7 @@ internal class ARM64Unwinder(Target target)
         for (uint regIndex = 0; regIndex < registerCount; regIndex++)
         {
             // double register values to only index into the low 64 bits of each 128-bit register
-            context.V[(firstRegister + regIndex) * 2] = _target.Read<ulong>(curAddress);
+            context.V[(int)((firstRegister + regIndex) * 2)] = _target.Read<ulong>(curAddress);
             curAddress += 8;
         }
         if (spOffset < 0)
@@ -1146,7 +1146,7 @@ internal class ARM64Unwinder(Target target)
     /// </param>
     /// <param name="firstRegister">Specifies the index of the first register to restore.</param>
     /// <param name="registerCount">Specifies the number of registers to restore.</param>
-    private unsafe bool RestoreSimdRegisterRange(
+    private bool RestoreSimdRegisterRange(
         ref ARM64Context context,
         int spOffset,
         uint firstRegister,
@@ -1174,10 +1174,10 @@ internal class ARM64Unwinder(Target target)
         {
             // V indexes are 64-bit values of the 128-bit registers
             // double register values to write the low 64 bits of the 128-bit register
-            context.V[(firstRegister + regIndex) * 2] = _target.Read<ulong>(curAddress);
+            context.V[(int)((firstRegister + regIndex) * 2)] = _target.Read<ulong>(curAddress);
             curAddress += 8;
             // double register values + 1 to write the high 64 bits of the 128-bit register
-            context.V[((firstRegister + regIndex) * 2) + 1] = _target.Read<ulong>(curAddress);
+            context.V[(int)(((firstRegister + regIndex) * 2) + 1)] = _target.Read<ulong>(curAddress);
             curAddress += 8;
         }
         if (spOffset < 0)

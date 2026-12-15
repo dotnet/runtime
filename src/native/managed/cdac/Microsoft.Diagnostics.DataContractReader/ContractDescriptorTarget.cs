@@ -24,7 +24,7 @@ namespace Microsoft.Diagnostics.DataContractReader;
 /// these are throwing APIs. Any callers at the boundaries (for example, unmanaged entry points, COM)
 /// should handle any exceptions.
 /// </remarks>
-public sealed unsafe class ContractDescriptorTarget : Target
+public sealed class ContractDescriptorTarget : Target
 {
     private const int SupportedDataDescriptorVersion = 2;
     private const int StackAllocByteThreshold = 1024;
@@ -559,7 +559,7 @@ public sealed unsafe class ContractDescriptorTarget : Target
     private static bool TryRead<T>(ulong address, bool isLittleEndian, DataTargetDelegates dataTargetDelegates, out T value) where T : unmanaged, IBinaryInteger<T>, IMinMaxValue<T>
     {
         value = default;
-        Span<byte> buffer = stackalloc byte[sizeof(T)];
+        Span<byte> buffer = stackalloc byte[Unsafe.SizeOf<T>()];
         if (dataTargetDelegates.ReadFromTarget(address, buffer) < 0)
             return false;
 
@@ -597,7 +597,7 @@ public sealed unsafe class ContractDescriptorTarget : Target
 
     private static bool TryWrite<T>(ulong address, bool isLittleEndian, DataTargetDelegates dataTargetDelegates, T value) where T : unmanaged, IBinaryInteger<T>, IMinMaxValue<T>
     {
-        Span<byte> buffer = stackalloc byte[sizeof(T)];
+        Span<byte> buffer = stackalloc byte[Unsafe.SizeOf<T>()];
         int bytesWritten = default;
         bool success = isLittleEndian
             ? value.TryWriteLittleEndian(buffer, out bytesWritten)
@@ -610,7 +610,7 @@ public sealed unsafe class ContractDescriptorTarget : Target
 
     private static T Read<T>(ReadOnlySpan<byte> bytes, bool isLittleEndian) where T : unmanaged, IBinaryInteger<T>, IMinMaxValue<T>
     {
-        if (sizeof(T) != bytes.Length)
+        if (Unsafe.SizeOf<T>() != bytes.Length)
             throw new ArgumentException(nameof(bytes));
 
         T value;
@@ -1065,9 +1065,6 @@ public sealed unsafe class ContractDescriptorTarget : Target
         {
             return readFromTarget(address, buffer);
         }
-
-        public int ReadFromTarget(ulong address, byte* buffer, uint bytesToRead)
-            => readFromTarget(address, new Span<byte>(buffer, checked((int)bytesToRead)));
 
         public int GetThreadContext(uint threadId, uint contextFlags, Span<byte> buffer)
         {
