@@ -7,6 +7,8 @@ using System.Threading;
 using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Session;
 
+namespace R2RTest;
+
 /// <summary>
 /// Listens to the events logged by PerfEventSource in Crossgen2. Only one executable should be compiled at a time to get accurate
 /// performance measurements. WaitForWarmupFinished must be called between the warmup runs and the real runs.
@@ -18,18 +20,18 @@ public sealed class PerfEventSourceListener
     private const string providerName = "Microsoft-ILCompiler-Perf";
     private const string graphProviderName = "Microsoft-ILCompiler-Graph-Perf";
     private readonly int _totalRealRuns;
-    private int _doneCompilationCount = 0;
-    private int _doneWarmupCount = 0;
-    private double _commandlineParseMsec = 0;
-    private double _compilationMsec = 0;
-    private double _loadingMsec = 0;
-    private double _graphProcessingMsec = 0;
-    private double _emittingMsec = 0;
-    private double _jitMsec = 0; // Wall clock time spent JITing methods
-    private double _totalJitMsec = 0; // CPU time spent JITing methods (sum of all threads)
-    private double _dependencyAnalysisMsec = 0;
-    private int _methodsJitted = 0;
-    private int nodesAddedToMarkStack = 0;
+    private int _doneCompilationCount;
+    private int _doneWarmupCount;
+    private double _commandlineParseMsec;
+    private double _compilationMsec;
+    private double _loadingMsec;
+    private double _graphProcessingMsec;
+    private double _emittingMsec;
+    private double _jitMsec; // Wall clock time spent JITing methods
+    private double _totalJitMsec; // CPU time spent JITing methods (sum of all threads)
+    private double _dependencyAnalysisMsec;
+    private int _methodsJitted;
+    private int nodesAddedToMarkStack;
 
     public PerfEventSourceListener(TraceEventSession traceEventSession, int totalWarmups, int totalRealRuns)
     {

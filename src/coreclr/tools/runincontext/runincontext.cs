@@ -1,30 +1,32 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-//
+
 using System;
-using System.Reflection;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Text;
-using System.Threading;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
+using System.Text;
+using System.Threading;
+
+namespace RunInContextTool;
 
 public class ArgInput
 {
-    public bool Verbose = false;
-    public string AsmName = null;
-    public string AssemblyPath = null;
+    public bool Verbose;
+    public string AsmName;
+    public string AssemblyPath;
     public string[] EntryArgs;
-    public StringBuilder EntryArgStr = null;
-    public bool StressMode = false;
+    public StringBuilder EntryArgStr;
+    public bool StressMode;
     public int StressModeCount = 2000;
     public int MaxRestarts = 10;
     public int IterationCount = 1;
-    public bool MonitorMode = false;
+    public bool MonitorMode;
     public int IterationsToSkip = 500;
-    public string ReferencesPath = null;
+    public string ReferencesPath;
     public bool BreakBeforeRun;
     public bool BreakAfterRun;
     public bool DelegateLoad;
@@ -45,20 +47,20 @@ public class ArgInput
         Console.WriteLine("    /delegateload             Delegate the AssemblyLoadContext.Load to a secondary AssemblyLoadContext");
     }
 
-    public ArgInput(String[] args)
+    public ArgInput(string[] args)
     {
         EntryArgStr = new StringBuilder();
         var assemblyArgs = new List<string>();
 
         for (int i = 0; i < args.Length; i++)
         {
-            string option = args[i].ToLower();
+            string option = args[i];
 
-            if (option.StartsWith("/v"))
+            if (option.StartsWith("/v", StringComparison.OrdinalIgnoreCase))
             {
                 Verbose = true;
             }
-            else if (option.StartsWith("/collectstress"))
+            else if (option.StartsWith("/collectstress", StringComparison.OrdinalIgnoreCase))
             {
                 StressMode = true;
                 if (option.Length > 14 && option[14] == ':')
@@ -66,38 +68,38 @@ public class ArgInput
                     StressModeCount = int.Parse(option.Substring(15));
                 }
             }
-            else if (option.StartsWith("/iterationcount:"))
+            else if (option.StartsWith("/iterationcount:", StringComparison.OrdinalIgnoreCase))
             {
                 IterationCount = int.Parse(option.Substring(16));
             }
-            else if (option.StartsWith("/breakbeforerun"))
+            else if (option.StartsWith("/breakbeforerun", StringComparison.OrdinalIgnoreCase))
             {
                 BreakBeforeRun = true;
             }
-            else if (option.StartsWith("/breakafterrun"))
+            else if (option.StartsWith("/breakafterrun", StringComparison.OrdinalIgnoreCase))
             {
                 BreakAfterRun = true;
             }
-            else if (option.StartsWith("/breakonunloadfailure"))
+            else if (option.StartsWith("/breakonunloadfailure", StringComparison.OrdinalIgnoreCase))
             {
                 BreakOnUnloadFailure = true;
             }
-            else if (option.StartsWith("/delegateload"))
+            else if (option.StartsWith("/delegateload", StringComparison.OrdinalIgnoreCase))
             {
                 DelegateLoad = true;
             }
-            else if (option.StartsWith("/maxstressrestarts:"))
+            else if (option.StartsWith("/maxstressrestarts:", StringComparison.OrdinalIgnoreCase))
             {
                 MaxRestarts = int.Parse(option.Substring(19));
             }
-            else if (option.StartsWith("/memorymonitor:"))
+            else if (option.StartsWith("/memorymonitor:", StringComparison.OrdinalIgnoreCase))
             {
                 MonitorMode = true;
                 IterationsToSkip = int.Parse(option.Substring(15));
             }
-            else if (option.StartsWith("/referencespath:"))
+            else if (option.StartsWith("/referencespath:", StringComparison.OrdinalIgnoreCase))
             {
-                ReferencesPath = Path.GetFullPath(args[i].Substring(16));
+                ReferencesPath = Path.GetFullPath(option.Substring(16));
             }
             else
             {
@@ -108,7 +110,7 @@ public class ArgInput
                 for (i++; i < args.Length; i++)
                 {
                     assemblyArgs.Add(args[i]);
-                    if (args[i].Contains(" ") || args[i].Contains("\t"))
+                    if (args[i].Contains(' ') || args[i].Contains('\t'))
                     {
                         EntryArgStr.Append($"\"{args[i]}\"");
                     }
@@ -116,7 +118,7 @@ public class ArgInput
                     {
                         EntryArgStr.Append(args[i]);
                     }
-                    EntryArgStr.Append(" ");
+                    EntryArgStr.Append(' ');
                 }
             }
         }
@@ -135,7 +137,7 @@ public class ArgInput
     }
 }
 
-abstract class TestAssemblyLoadContextBase : AssemblyLoadContext
+internal abstract class TestAssemblyLoadContextBase : AssemblyLoadContext
 {
     public TestAssemblyLoadContextBase() : base(true)
     {
@@ -147,11 +149,11 @@ abstract class TestAssemblyLoadContextBase : AssemblyLoadContext
     }
 }
 
-class TestAssemblyLoadContext : TestAssemblyLoadContextBase
+internal sealed class TestAssemblyLoadContext : TestAssemblyLoadContextBase
 {
     public List<WeakReference> _assemblyReferences;
-    string _assemblyDirectory;
-    string _referencesDirectory;
+    private readonly string _assemblyDirectory;
+    private readonly string _referencesDirectory;
 
     public TestAssemblyLoadContext(string assemblyDirectory, string referencesDirectory, List<WeakReference> assemblyReferences)
     {
@@ -162,7 +164,7 @@ class TestAssemblyLoadContext : TestAssemblyLoadContextBase
 
     protected override Assembly Load(AssemblyName name)
     {
-        Assembly assembly = null;
+        Assembly assembly;
         try
         {
             assembly = LoadFromAssemblyPath(Path.Combine(_referencesDirectory, name.Name + ".dll"));
@@ -179,15 +181,16 @@ class TestAssemblyLoadContext : TestAssemblyLoadContextBase
             }
         }
 
-        lock(_assemblyReferences)
+        lock (_assemblyReferences)
         {
             _assemblyReferences.Add(new WeakReference(assembly));
         }
+
         return assembly;
     }
 }
 
-class TestAssemblyLoadContextDelegating : TestAssemblyLoadContextBase
+internal sealed class TestAssemblyLoadContextDelegating : TestAssemblyLoadContextBase
 {
     public TestAssemblyLoadContextBase _delegateContext;
 
@@ -216,7 +219,7 @@ public class UnloadFailedException : Exception
 
 public class TestRunner
 {
-    ArgInput _input;
+    private readonly ArgInput _input;
 
     public TestRunner(ArgInput input)
     {
@@ -367,8 +370,6 @@ public class TestRunner
 
     public int ExecuteAssemblyEntryPoint(MethodInfo entryPoint)
     {
-        int result = 0;
-
         object res;
         object[] args = (entryPoint.GetParameters().Length != 0) ? new object[] { _input.EntryArgs } : null;
         string argsStr = (args == null) ? "" : _input.EntryArgStr.ToString();
@@ -380,7 +381,7 @@ public class TestRunner
 
         res = entryPoint.Invoke(null, args);
 
-        result = (entryPoint.ReturnType == typeof(void)) ? Environment.ExitCode : Convert.ToInt32(res);
+        int result = (entryPoint.ReturnType == typeof(void)) ? Environment.ExitCode : Convert.ToInt32(res);
 
         return result;
     }
@@ -403,7 +404,7 @@ public class TestRunner
 
         testAlcWeakRef = new WeakReference(testAlc, trackResurrection: true);
 
-        Assembly inputAssembly = null;
+        Assembly inputAssembly;
         try
         {
             inputAssembly = testAlc.LoadFromAssemblyPath(_input.AsmName);
@@ -438,14 +439,17 @@ public class TestRunner
         testAlc.Cleanup();
         testAlc.Unload();
 
+        // Explicitly drop strong references to the collectible context and assembly.
+#pragma warning disable IDE0059
         testAlc = null;
         inputAssembly = null;
+#pragma warning restore IDE0059
 
         return result;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    bool VerifyAssembliesUnloaded(List<WeakReference> assemblyReferences)
+    private bool VerifyAssembliesUnloaded(List<WeakReference> assemblyReferences)
     {
         bool unloadSucceeded = true;
 
@@ -465,7 +469,7 @@ public class TestRunner
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    int ExecuteAssembly()
+    private int ExecuteAssembly()
     {
         List<WeakReference> assemblyReferences = new List<WeakReference>();
         WeakReference testAlcWeakRef;
@@ -511,7 +515,7 @@ public class RunInContext
     public static int FailureExitCode = 213;
     public static int SuccessExitCode = 100;
 
-    public static int Main(String[] args)
+    public static int Main(string[] args)
     {
         if (args.Length == 0)
         {

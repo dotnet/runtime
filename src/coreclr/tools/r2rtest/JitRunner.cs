@@ -11,7 +11,7 @@ namespace R2RTest
     /// <summary>
     /// No-op runner keeping the original IL assemblies to be directly run with full jitting.
     /// </summary>
-    class JitRunner : CompilerRunner
+    internal sealed class JitRunner : CompilerRunner
     {
         public override CompilerIndex Index => CompilerIndex.Jit;
 

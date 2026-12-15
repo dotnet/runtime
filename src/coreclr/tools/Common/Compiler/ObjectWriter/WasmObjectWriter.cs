@@ -405,6 +405,7 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
+#pragma warning disable CA1822 // This method uses instance data only in ReadyToRun builds.
         private void RecordRuntimeFunctionPadding(ObjectNode node, int frameIndex, Utf8String functionName)
         {
 #if READYTORUN
@@ -420,6 +421,7 @@ namespace ILCompiler.ObjectWriter
             }
 #endif
         }
+#pragma warning restore CA1822
 
         private protected static Utf8String GetFuncletName(Utf8String methodName, int index) =>
             new($"{methodName}_funclet_{index}");

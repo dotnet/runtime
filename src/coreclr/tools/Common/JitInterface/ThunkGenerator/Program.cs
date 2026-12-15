@@ -108,7 +108,7 @@ namespace Thunkerator
         {
             Type = type;
             Name = name;
-            if (name.StartsWith("*"))
+            if (name.StartsWith('*'))
                 throw new Exception("Names not allowed to start with *");
         }
 
@@ -129,9 +129,9 @@ namespace Thunkerator
             int indexOfOpenParen = line.IndexOf('(');
             int indexOfCloseParen = line.IndexOf(')');
             string returnTypeAndFunctionName = line.Substring(0, indexOfOpenParen).Canonicalize();
-            int indexOfLastWhitespaceInReturnTypeAndFunctionName = returnTypeAndFunctionName.LastIndexOfAny(new char[] { ' ', '*' });
+            int indexOfLastWhitespaceInReturnTypeAndFunctionName = returnTypeAndFunctionName.AsSpan().LastIndexOfAny(' ', '*');
             FunctionName = returnTypeAndFunctionName.Substring(indexOfLastWhitespaceInReturnTypeAndFunctionName + 1).Canonicalize();
-            if (FunctionName.StartsWith("*"))
+            if (FunctionName.StartsWith('*'))
                 throw new Exception("Names not allowed to start with *");
             string returnType = returnTypeAndFunctionName.Substring(0, indexOfLastWhitespaceInReturnTypeAndFunctionName + 1).Canonicalize();
 
@@ -146,7 +146,7 @@ namespace Thunkerator
 
             foreach (string parameterString in parametersString)
             {
-                int indexOfLastWhitespaceInParameter = parameterString.LastIndexOfAny(new char[] { ' ', '*' });
+                int indexOfLastWhitespaceInParameter = parameterString.AsSpan().LastIndexOfAny(' ', '*');
                 string paramName = parameterString.Substring(indexOfLastWhitespaceInParameter + 1).Canonicalize();
                 string paramType = parameterString.Substring(0, indexOfLastWhitespaceInParameter + 1).Canonicalize();
                 TypeReplacement tr;
