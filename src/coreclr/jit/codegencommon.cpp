@@ -4504,7 +4504,8 @@ void CodeGen::genHomeSwiftStructStackParameters()
         }
 
         LclVarDsc* dsc = m_compiler->lvaGetDesc(lclNum);
-        if (!dsc->TypeIs(TYP_STRUCT) || m_compiler->lvaIsImplicitByRefLocal(lclNum) || !dsc->lvOnFrame)
+        if (!dsc->TypeIs(TYP_STRUCT) || m_compiler->lvaIsImplicitByRefLocal(lclNum) || !dsc->lvOnFrame ||
+            !m_compiler->lvaParamHasLocalStackSpace(lclNum))
         {
             continue;
         }
