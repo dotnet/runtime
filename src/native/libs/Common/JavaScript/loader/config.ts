@@ -36,6 +36,7 @@ function mergeConfigs(target: LoaderConfigInternal, source: Partial<LoaderConfig
     source.appendElementOnExit = source.appendElementOnExit !== undefined ? source.appendElementOnExit : target.appendElementOnExit;
     source.logExitCode = source.logExitCode !== undefined ? source.logExitCode : target.logExitCode;
     source.exitOnUnhandledError = source.exitOnUnhandledError !== undefined ? source.exitOnUnhandledError : target.exitOnUnhandledError;
+    source.devToolsInstrumentation = source.devToolsInstrumentation !== undefined ? source.devToolsInstrumentation : target.devToolsInstrumentation;
     source.loadAllSatelliteResources = source.loadAllSatelliteResources !== undefined ? source.loadAllSatelliteResources : target.loadAllSatelliteResources;
     source.mainAssemblyName = source.mainAssemblyName !== undefined ? source.mainAssemblyName : target.mainAssemblyName;
     source.virtualWorkingDirectory = source.virtualWorkingDirectory !== undefined ? source.virtualWorkingDirectory : target.virtualWorkingDirectory;
@@ -88,6 +89,7 @@ function defaultConfig(target: LoaderConfigInternal) {
     if (target.appendElementOnExit === undefined) target.appendElementOnExit = false;
     if (target.logExitCode === undefined) target.logExitCode = false;
     if (target.exitOnUnhandledError === undefined) target.exitOnUnhandledError = false;
+    if (target.devToolsInstrumentation === undefined) target.devToolsInstrumentation = false;
     if (target.loadAllSatelliteResources === undefined) target.loadAllSatelliteResources = false;
     if (target.debugLevel === undefined) target.debugLevel = 0;
     if (target.diagnosticTracing === undefined) target.diagnosticTracing = false;

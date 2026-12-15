@@ -8,12 +8,11 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
     public class JSInteropMeasureTest : JSInteropTestBase, IAsyncLifetime
     {
         // The interop records a performance.measure entry for every JSImport/JSExport call only when
-        // DOTNET_WasmDevToolsInstrumentation is 1 or true (MSBuild: <WasmDevToolsInstrumentation>true</WasmDevToolsInstrumentation>).
+        // the boot config has devToolsInstrumentation (MSBuild: <WasmDevToolsInstrumentation>true</WasmDevToolsInstrumentation>).
         [Fact]
         public void MeasuresAreRecordedOnlyWhenDevToolsInstrumentationIsEnabled()
         {
-            string? value = Environment.GetEnvironmentVariable("DOTNET_WasmDevToolsInstrumentation");
-            bool enabled = value == "1" || value == "true";
+            bool enabled = JavaScriptTestHelper.isDevToolsInstrumentationEnabled();
 
             for (int i = 0; i < 3; i++)
             {

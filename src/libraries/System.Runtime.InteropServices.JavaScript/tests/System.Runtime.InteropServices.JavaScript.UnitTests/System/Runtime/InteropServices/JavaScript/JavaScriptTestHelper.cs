@@ -426,6 +426,9 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("getInteropMeasureCount", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int getInteropMeasureCount();
+        [JSImport("isDevToolsInstrumentationEnabled", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Boolean>]
+        internal static partial bool isDevToolsInstrumentationEnabled();
         [JSImport("store1", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Void>]
         internal static partial void store1_Int32([JSMarshalAs<JSType.Number>] int value);

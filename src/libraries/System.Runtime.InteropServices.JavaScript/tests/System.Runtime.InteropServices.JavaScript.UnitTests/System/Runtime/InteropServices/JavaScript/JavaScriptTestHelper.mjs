@@ -639,6 +639,10 @@ export function getInteropMeasureCount() {
         : -1;
 }
 
+export function isDevToolsInstrumentationEnabled() {
+    return App.runtime.getConfig().devToolsInstrumentation === true;
+}
+
 export const instance = {}
 
 globalThis.javaScriptTestHelper = instance;
