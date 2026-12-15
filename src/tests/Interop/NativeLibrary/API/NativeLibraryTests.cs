@@ -44,6 +44,10 @@ public class NativeLibraryTests : IDisposable
         EXPECT(TryLoadLibrary_NameOnly(string.Empty), TestResult.ArgumentBad);
         EXPECT(LoadLibrary_NameOnly("\0notfound"), TestResult.ArgumentBad);
         EXPECT(TryLoadLibrary_NameOnly("\0notfound"), TestResult.ArgumentBad);
+        EXPECT(LoadLibrary_NameOnly("notfound\0"), TestResult.ArgumentBad);
+        EXPECT(TryLoadLibrary_NameOnly("notfound\0"), TestResult.ArgumentBad);
+        EXPECT(LoadLibrary_NameOnly("not\0found"), TestResult.ArgumentBad);
+        EXPECT(TryLoadLibrary_NameOnly("not\0found"), TestResult.ArgumentBad);
     }
 
     [Fact]
