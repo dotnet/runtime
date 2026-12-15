@@ -804,35 +804,3 @@ extern "C" void Shim_HostFreeStringConfigValue(ICorJitHost* host, const char* va
 {
     host->freeStringConfigValue(value);
 }
-
-extern "C" const char* Shim_GetProcessCommandLine()
-{
-#ifdef _WIN32
-    return ::GetCommandLineA();
-#else
-    static std::string result;
-    FILE* fp = fopen("/proc/self/cmdline", "r");
-    if (fp != NULL)
-    {
-        char*  cmdLine = nullptr;
-        size_t size    = 0;
-
-        while (getdelim(&cmdLine, &size, '\0', fp) != -1)
-        {
-            // /proc/self/cmdline uses \0 as delimiter, convert it to space
-            if (!result.empty())
-                result += ' ';
-
-            result += cmdLine;
-
-            free(cmdLine);
-            cmdLine = nullptr;
-            size    = 0;
-        }
-
-        fclose(fp);
-    }
-
-    return result.c_str();
-#endif
-}

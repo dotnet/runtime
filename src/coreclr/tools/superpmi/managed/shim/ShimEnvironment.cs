@@ -96,9 +96,4 @@ internal static partial class ShimEnvironment
                 fileName[i] = (byte)' ';
         }
     }
-
-    // Read once: the native side builds it in a static buffer.
-    private static readonly unsafe string s_processCommandLine = Marshal.PtrToStringUTF8((IntPtr)ShimInterop.Shim_GetProcessCommandLine());
-
-    public static string GetProcessCommandLine() => s_processCommandLine;
 }
