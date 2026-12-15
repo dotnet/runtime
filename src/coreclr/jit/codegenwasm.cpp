@@ -2702,6 +2702,9 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
         regNumber baseReg  = GetMultiUseOperandReg(base);
         regNumber indexReg = GetMultiUseOperandReg(index);
 
+        // The array length load does not fault on a null reference in Wasm.
+        genEmitNullCheck(baseReg, base->TypeGet());
+
         // fetch index
         genEmitLocalGet(indexReg, index->TypeGet());
 
