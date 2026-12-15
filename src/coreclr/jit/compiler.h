@@ -4488,6 +4488,8 @@ public:
     unsigned lvaAsyncThreadObjectVar = BAD_VAR_NUM;           // Thread local for async methods
     unsigned lvaAsyncExecutionContextVar = BAD_VAR_NUM;       // ExecutionContext local for async methods
     unsigned lvaAsyncSynchronizationContextVar = BAD_VAR_NUM; // SynchronizationContext local for async methods
+    unsigned lvaAsyncReportedGenericContextVar = BAD_VAR_NUM; // Local living in the reported generic context slot,
+                                                              // updated when async methods restore the context
 
     unsigned short asyncContextRestoreEHID = USHRT_MAX;
 
