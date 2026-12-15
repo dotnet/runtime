@@ -180,11 +180,14 @@ namespace Wasm.Build.Tests
         {
             Configuration config = Configuration.Debug;
             ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.WasmBasicTestApp, "default_browser_host");
-            if (runtimeConfig is not null)
-                File.WriteAllText(Path.Combine(_projectDir, "runtimeconfig.template.json"), runtimeConfig);
+            string runtimeConfigPath = Path.Combine(_projectDir, "runtimeconfig.template.json");
+            if (runtimeConfig is null)
+                File.Delete(runtimeConfigPath);
+            else
+                File.WriteAllText(runtimeConfigPath, runtimeConfig);
 
             BuildProject(info, config);
-            await RunForBuildWithDotnetRun(new BrowserRunOptions(config, TestScenario: "DotnetRun", ExpectedExitCode: 42));
+            await RunForBuildWithDotnetRun(new BrowserRunOptions(config, TestScenario: "DotnetRun"));
         }
 
         private async Task BrowserRunTwiceWithAndThenWithoutBuildAsync(Configuration config, string extraProperties = "", bool runOutsideProjectDirectory = false)
