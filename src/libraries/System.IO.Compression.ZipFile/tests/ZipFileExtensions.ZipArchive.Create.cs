@@ -29,17 +29,17 @@ namespace System.IO.Compression.Tests
             {
                 ZipArchive archive = await CallZipFileOpen(async, testArchive.Path, ZipArchiveMode.Update);
 
-                    string entryName = "added.txt";
-                    string sourceFilePath = zmodified(Path.Combine("addFile", entryName));
+                string entryName = "added.txt";
+                string sourceFilePath = zmodified(Path.Combine("addFile", entryName));
 
-                    await Assert.ThrowsAsync<ArgumentNullException>(() => CallZipFileExtensionsCreateEntryFromFile(async, (ZipArchive)null, sourceFilePath, entryName));
-                    await Assert.ThrowsAsync<ArgumentNullException>(() => CallZipFileExtensionsCreateEntryFromFile(async, archive, null, entryName));
-                    await Assert.ThrowsAsync<ArgumentNullException>(() => CallZipFileExtensionsCreateEntryFromFile(async, archive, sourceFilePath, null));
+                await Assert.ThrowsAsync<ArgumentNullException>(() => CallZipFileExtensionsCreateEntryFromFile(async, (ZipArchive)null, sourceFilePath, entryName));
+                await Assert.ThrowsAsync<ArgumentNullException>(() => CallZipFileExtensionsCreateEntryFromFile(async, archive, null, entryName));
+                await Assert.ThrowsAsync<ArgumentNullException>(() => CallZipFileExtensionsCreateEntryFromFile(async, archive, sourceFilePath, null));
 
-                    ZipArchiveEntry e = withCompressionLevel ?
-                        await CallZipFileExtensionsCreateEntryFromFile(async, archive, sourceFilePath, entryName) :
-                        await CallZipFileExtensionsCreateEntryFromFile(async, archive, sourceFilePath, entryName, CompressionLevel.Fastest);
-                    Assert.NotNull(e);
+                ZipArchiveEntry e = withCompressionLevel ?
+                    await CallZipFileExtensionsCreateEntryFromFile(async, archive, sourceFilePath, entryName) :
+                    await CallZipFileExtensionsCreateEntryFromFile(async, archive, sourceFilePath, entryName, CompressionLevel.Fastest);
+                Assert.NotNull(e);
 
                 await DisposeZipArchive(async, archive);
 
@@ -62,7 +62,7 @@ namespace System.IO.Compression.Tests
                 {
                 }
 
-            await DisposeZipArchive(async, archive);
+                await DisposeZipArchive(async, archive);
             }
         }
     }
