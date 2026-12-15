@@ -6,7 +6,6 @@ syntax: glob
 # note: there is no trailing slash so if these are symlinks (which are seen as files,
 #       instead of directories), git will still ignore them.
 .dotnet
-.dotnet-mono
 .dotnet-tools-global
 .packages
 .tools
@@ -189,7 +188,6 @@ node_modules/
 *.metaproj
 *.metaproj.tmp
 bin.localpkg/
-.mono/
 *.d.ts.sha256
 
 # RIA/Silverlight projects

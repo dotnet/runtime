@@ -344,7 +344,8 @@ namespace System.Net
         {
             get
             {
-                return _requestUri;
+                // RedirectHandler updates the request message's RequestUri as redirects are followed.
+                return _sendRequestMessage?.RequestUri ?? _requestUri;
             }
         }
 
@@ -364,10 +365,17 @@ namespace System.Net
         {
             get
             {
-                Uri hostUri = _hostUri ?? Address;
-                return (_hostUri == null || !_hostHasPort) && Address.IsDefaultPort ?
-                    hostUri.Host :
-                    $"{hostUri.Host}:{hostUri.Port}";
+                Uri hostUri = Address;
+                bool includePort = !hostUri.IsDefaultPort;
+                // Keep the custom host when the current host and port match the original URI.
+                if (_hostUri is not null &&
+                    Uri.Compare(_requestUri, hostUri, UriComponents.HostAndPort, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0)
+                {
+                    hostUri = _hostUri;
+                    includePort = _hostHasPort;
+                }
+
+                return includePort ? $"{hostUri.Host}:{hostUri.Port}" : hostUri.Host;
             }
             set
             {
