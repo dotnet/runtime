@@ -98,8 +98,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
     initializeMarshalersToCs();
     initializeScheduling();
     jsInteropState.isInitialized = true;
-    const devToolsEnvValue = runtimeApi.getConfig().environmentVariables?.["DOTNET_WasmDevToolsInstrumentation"];
-    const userEnabledDevtoolsInstrumentation = devToolsEnvValue === "1" || devToolsEnvValue === "true";
+    const userEnabledDevtoolsInstrumentation = false;
     const browserSupportsDevtoolsInstrumentation = typeof globalThis.performance?.measure === "function";
     jsInteropState.enablePerfMeasure = userEnabledDevtoolsInstrumentation && browserSupportsDevtoolsInstrumentation;
 
