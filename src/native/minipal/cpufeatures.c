@@ -746,7 +746,7 @@ int minipal_getcpufeatures(void)
     if (IsProcessorFeaturePresent(PF_ARM_SVE_SHA3_INSTRUCTIONS_AVAILABLE))
     {
         result |= ARM64IntrinsicConstants_SveSha3;
-        // SVE SHA3 implies SHA3 even when Windows does not expose the separate SHA3 flag.
+        // Older Windows builds may expose SVE SHA3 without the later-added scalar SHA3 flag.
         result |= ARM64IntrinsicConstants_Sha3;
     }
     else if (IsProcessorFeaturePresent(PF_ARM_SHA3_INSTRUCTIONS_AVAILABLE))
