@@ -212,6 +212,10 @@ void DbgTransportSession::Shutdown()
 
     if (m_hTransportThread)
     {
+        // Hold the state lock from sending SessionClose until the session is SS_Closed, so a peer EOF observed
+        // in between cannot start a resync onto the next published channel. The send is a blocking write made
+        // under the lock. The message is only a header, so it completes unless the pipe buffer is full, but
+        // if it does block, every other thread that needs the state lock waits until it finishes.
         TransportLockHolder sLockHolder(m_sStateLock);
 
         // From SS_Open state try a graceful disconnect.
@@ -226,7 +230,6 @@ void DbgTransportSession::Shutdown()
             SendBlock(reinterpret_cast<PBYTE>(&sMessage.m_sHeader), sizeof(MessageHeader));
         }
 
-        // Keep the lock across the send so an EOF cannot start a resync before we close.
         SessionState ePreviousState = m_eState;
         SetSessionStateUnderLock(SS_Closed);
         if (ePreviousState != SS_Closed && m_channel != nullptr)
@@ -986,9 +989,9 @@ void DbgTransportSession::HandleNetworkError(bool fCallerHoldsStateLock)
     case SS_Open:
         // The state change to SS_Resync_NC will prompt the transport thread (which might be this thread) that
         // it should discard the current connection and reform a new one. It will also cause sends to be
-        // queued instead of sent. Request a close in case the worker is blocked in a receive. On Unix,
-        // the worker still relies on the peer closing its FIFO to observe EOF; CloseConnection leaves
-        // the descriptors open until the worker releases the channel.
+        // queued instead of sent. CloseConnection does not wake a worker blocked in a receive on Unix: it
+        // leaves the FIFO descriptors open until the worker releases the channel, so the worker only
+        // observes EOF once the peer closes its end.
         m_eState = SS_Resync_NC;
         m_channel->CloseConnection();
         break;
