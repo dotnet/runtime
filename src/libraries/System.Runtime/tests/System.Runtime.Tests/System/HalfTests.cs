@@ -564,7 +564,7 @@ namespace System.Tests
             // to canonicalize NaN payloads on those ops -- the V8 engine used on CI does. The sign is
             // still carried through the integer ALU, so a canonicalized result is `sign | 0x7E00`.
             // Accept that as the expected value on WASM. See https://github.com/dotnet/runtime/issues/103347.
-            if (PlatformDetection.IsWasm && Half.IsNaN(expected))
+            if ((PlatformDetection.IsBrowser || PlatformDetection.IsWasi) && Half.IsNaN(expected))
             {
                 ushort canonical = (ushort)((BitConverter.HalfToUInt16Bits(expected) & 0x8000) | 0x7E00);
                 if (BitConverter.HalfToUInt16Bits(h) == canonical)
