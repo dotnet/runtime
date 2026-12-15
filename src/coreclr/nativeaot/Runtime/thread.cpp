@@ -1315,6 +1315,10 @@ FCIMPL1(void, RhpPInvoke, PInvokeTransitionFrame* pFrame)
 }
 FCIMPLEND
 
+#endif // FEATURE_PORTABLE_HELPERS && !HOST_WASMARCH
+
+#ifndef HOST_WASMARCH
+
 FCIMPL1(void, RhpPInvokeReturn, PInvokeTransitionFrame* pFrame)
 {
     //reenter cooperative mode
@@ -1322,7 +1326,7 @@ FCIMPL1(void, RhpPInvokeReturn, PInvokeTransitionFrame* pFrame)
 }
 FCIMPLEND
 
-#endif // FEATURE_PORTABLE_HELPERS && !HOST_WASMARCH
+#endif // !HOST_WASMARCH
 
 #endif // !DACCESS_COMPILE
 

@@ -22,7 +22,7 @@ namespace ILCompiler
             if (owningType.IsIntrinsic && !owningType.HasInstantiation)
             {
                 var owningMdType = (MetadataType)owningType;
-                DefType containingType = owningMdType.ContainingType;
+                MetadataType containingType = owningMdType.ContainingType;
                 string ns = containingType?.ContainingType?.GetNamespace() ??
                             containingType?.GetNamespace() ??
                             owningMdType.GetNamespace();

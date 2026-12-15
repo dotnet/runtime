@@ -3077,8 +3077,6 @@ void Compiler::fgDebugCheckBBlist(bool checkBBNum /* = false */, bool checkBBRef
         block->bbTraversalStamp = curTraversalStamp;
     }
 
-    bool allNodesLinked = (fgNodeThreading == NodeThreading::AllTrees) || (fgNodeThreading == NodeThreading::LIR);
-
     unsigned numBlocks = 0;
     unsigned maxBBNum  = 0;
 
@@ -3098,27 +3096,6 @@ void Compiler::fgDebugCheckBBlist(bool checkBBNum /* = false */, bool checkBBRef
         for (BasicBlock* const succBlock : block->Succs())
         {
             assert(succBlock->bbTraversalStamp == curTraversalStamp);
-        }
-
-        // If the block is a BBJ_COND, a BBJ_SWITCH or a
-        // lowered GT_SWITCH_TABLE node then make sure it
-        // ends with a conditional jump or a GT_SWITCH
-        //
-        // This may not be true for unimported blocks, if
-        // we haven't run post-importation cleanup yet.
-        //
-        if (compPostImportationCleanupDone || block->HasFlag(BBF_IMPORTED))
-        {
-            if (block->KindIs(BBJ_COND))
-            {
-                assert((!allNodesLinked || (block->lastNode()->gtNext == nullptr)) &&
-                       block->lastNode()->OperIsConditionalJump());
-            }
-            else if (block->KindIs(BBJ_SWITCH))
-            {
-                assert((!allNodesLinked || (block->lastNode()->gtNext == nullptr)) &&
-                       block->lastNode()->OperIs(GT_SWITCH, GT_SWITCH_TABLE));
-            }
         }
 
         if (block->CatchTypeIs(BBCT_FILTER))
@@ -3958,6 +3935,11 @@ void Compiler::fgDebugCheckLinkedLocals()
 //
 void Compiler::fgDebugCheckLinks()
 {
+    if (compIsForInlining() && compInlineResult->IsFailure())
+    {
+        return;
+    }
+
     if ((fgBBcount > 10000) && (expensiveDebugCheckLevel < 1))
     {
         // The basic block checks are too expensive if there are too many blocks,
@@ -3972,7 +3954,7 @@ void Compiler::fgDebugCheckLinks()
     {
         if (block->IsLIR())
         {
-            LIR::AsRange(block).CheckLIR(this, hasFlag(activePhaseChecks, PhaseChecks::CHECK_LIR_UNUSED_VALUES));
+            LIR::AsRange(block).CheckLIR(this, block, hasFlag(activePhaseChecks, PhaseChecks::CHECK_LIR_UNUSED_VALUES));
         }
         else
         {
@@ -3981,6 +3963,54 @@ void Compiler::fgDebugCheckLinks()
     }
 
     fgDebugCheckSsa();
+}
+
+//------------------------------------------------------------------------------
+// fgDebugCheckTerminator: Verify that node has the expected terminator operator.
+//
+// Arguments:
+//    block      - block containing node
+//    node       - node to check
+//    isLastNode - whether node is the block's last node
+//
+// Remarks:
+//    If isLastNode and block->HasTerminator(), node must be a valid terminator
+//    for block->GetKind(), except for BBJ_RETURN in inlinees, which omit GT_RETURN.
+//    Otherwise, node must not be a block terminator operator.
+//
+void Compiler::fgDebugCheckTerminator(const BasicBlock* block, const GenTree* node, bool isLastNode)
+{
+    if (isLastNode && block->HasTerminator() && (!compIsForInlining() || !block->KindIs(BBJ_RETURN)))
+    {
+        switch (block->GetKind())
+        {
+            case BBJ_COND:
+                assert(node->OperIsConditionalJump());
+                break;
+
+            case BBJ_SWITCH:
+                assert(node->OperIs(GT_SWITCH, GT_SWITCH_TABLE));
+                break;
+
+            case BBJ_RETURN:
+                assert(node->OperIs(GT_RETURN, GT_SWIFT_ERROR_RET, GT_RETURN_SUSPEND, GT_JMP) ||
+                       (node->OperIs(GT_CALL) && node->AsCall()->IsFastTailCall()));
+                assert(node->OperIs(GT_JMP, GT_CALL) == (block->HasFlag(BBF_HAS_JMP) != BBF_EMPTY));
+                break;
+
+            case BBJ_EHFILTERRET:
+                assert(node->OperIs(GT_RETFILT) && node->TypeIs(TYP_INT));
+                break;
+
+            default:
+                unreached();
+        }
+    }
+    else
+    {
+        assert(!node->OperIsConditionalJump() &&
+               !node->OperIs(GT_SWITCH, GT_SWITCH_TABLE, GT_RETURN, GT_SWIFT_ERROR_RET, GT_JMP, GT_RETFILT));
+    }
 }
 
 //------------------------------------------------------------------------------
@@ -3998,6 +4028,12 @@ void Compiler::fgDebugCheckLinks()
 
 void Compiler::fgDebugCheckStmtsList(BasicBlock* block)
 {
+    if ((block->firstStmt() == nullptr) && (compPostImportationCleanupDone || block->HasFlag(BBF_IMPORTED)))
+    {
+        // Inlinee BBJ_RETURN blocks have no GT_RETURN because impReturnInstruction does not emit one.
+        assert(!block->HasTerminator() || (compIsForInlining() && block->KindIs(BBJ_RETURN)));
+    }
+
     for (Statement* const stmt : block->Statements())
     {
         // Verify that the statement list is threaded correctly.
@@ -4028,21 +4064,7 @@ void Compiler::fgDebugCheckStmtsList(BasicBlock* block)
         noway_assert(stmt->GetRootNode());
         fgDebugCheckFlagsAndTypes(stmt->GetRootNode(), block);
 
-        // Block that isn't BBJ_RETURN should not contain GT_RETURN node.
-        if (!block->KindIs(BBJ_RETURN))
-        {
-            GenTree* tree = stmt->GetRootNode();
-            assert(!tree->OperIs(GT_RETURN) && "GT_RETURN node found in a block that isn't BBJ_RETURN");
-        }
-
-        // If the block contains a GT_RETURN node it should be last.
-        if (block->KindIs(BBJ_RETURN))
-        {
-            GenTree* tree          = stmt->GetRootNode();
-            bool     isReturn      = tree->OperIs(GT_RETURN);
-            bool     isNotLastStmt = stmt->GetNextStmt() != nullptr;
-            assert(!(isReturn && isNotLastStmt) && "GT_RETURN node found that is not the last statement in the block");
-        }
+        fgDebugCheckTerminator(block, stmt->GetRootNode(), stmt->GetNextStmt() == nullptr);
 
         // For each statement check that the nodes are threaded correctly - m_treeList.
         if ((fgNodeThreading == NodeThreading::AllTrees) || (fgNodeThreading == NodeThreading::LIR))
