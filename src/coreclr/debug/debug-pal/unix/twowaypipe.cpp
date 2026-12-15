@@ -22,21 +22,19 @@
 static inline int mkfifo(const char *path, mode_t mode) { (void)path; (void)mode; errno = ENOTSUP; return -1; }
 #endif
 
-// The server (debuggee) always publishes, under the pipe names, a FIFO pair that no client has connected to.
-// A new pair is built under temporary names and renamed over the pipe names when the server starts and as
-// soon as a client connects; when that connection ends the server listens on the pair already published.
-// This means:
-//  * The "-in" name exists for as long as the server is running, which dbgshim relies on to decide that the
-//    runtime has started (RegisterForRuntimeStartup).
-//  * A client can never open the pair of a connection that is in progress or has ended, where nobody would
-//    service it. A client that arrives while another one is connected waits for the server to finish with
-//    that connection.
+// The server publishes the next FIFO pair by renaming temporary FIFOs into place. Replacing the names
+// without unlinking them first keeps "-in" available during normal handoff for dbgshim's startup check.
+// Clients that honor the transport locks cannot select a mixed pair during publication. Older clients
+// don't take those locks and can still race with a handoff.
+
+static constexpr char TempPipeSuffix[] = ".next";
+static constexpr size_t TempPipeNameLength = MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH + sizeof(TempPipeSuffix) - 1;
 
 // Pipe names stored for use in AbortPipeServerImpl() and for publishing new pairs.
 static char s_serverInPipeName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
 static char s_serverOutPipeName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
-static char s_serverInPipeTempName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
-static char s_serverOutPipeTempName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
+static char s_serverInPipeTempName[TempPipeNameLength];
+static char s_serverOutPipeTempName[TempPipeNameLength];
 static char s_serverClientLockName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
 static char s_serverPublishLockName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
 static int s_serverPublishLock = INVALID_PIPE;
@@ -76,16 +74,16 @@ static void AbortPipeServerImpl()
 // Defined here and extern-declared in dbgtransportsession.h for use by Debugger::CleanupTransportSocket().
 void (*g_pfnAbortTransportCallback)(void) = nullptr;
 
-static bool GetTempPipeName(char *tempName, const char *name)
+static bool GetTempPipeName(char (&tempName)[TempPipeNameLength], const char *name)
 {
-    int length = snprintf(tempName, MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH, "%s.next", name);
-    return length > 0 && length < MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH;
+    int length = snprintf(tempName, sizeof(tempName), "%s%s", name, TempPipeSuffix);
+    return length > 0 && static_cast<size_t>(length) < sizeof(tempName);
 }
 
 static bool GetPipeNameFromBase(char *name, const char *base, const char *suffix)
 {
     int length = snprintf(name, MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH, "%s%s", base, suffix);
-    return length > 0 && length < MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH;
+    return length > 0 && static_cast<size_t>(length) < MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH;
 }
 
 static bool CreateFifo(const char *name, struct stat *fifoStat)
@@ -787,10 +785,8 @@ bool TwoWayPipe::Disconnect()
     // IMPORTANT NOTE: This function must not call any signal unsafe functions
     // since it is called from signal handlers.
     // That includes ASSERT and TRACE macros.
-    // The server does not remove the pipe names here. They refer to the pair published for the next client,
-    // which the server listens on next. The names are removed when the server shuts down
-    // (g_pfnAbortTransportCallback).
-    m_state = NotInitialized;
+    // The worker can still be using the channel. Leave its state and descriptors alone until destruction.
+    // The server's pipe names belong to the next client and are removed only during server shutdown.
     return true;
 }
 
@@ -850,7 +846,7 @@ bool TwoWayPipe::CleanupTargetProcess(bool onlyIfSynchronized)
 
     if (HasTransportTargetExited(m_targetPid))
     {
-        char tempName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
+        char tempName[TempPipeNameLength];
         if (GetTempPipeName(tempName, m_inPipeName))
             unlink(tempName);
         if (GetTempPipeName(tempName, m_outPipeName))

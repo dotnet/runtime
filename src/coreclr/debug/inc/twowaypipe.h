@@ -96,6 +96,13 @@ public:
     // and semaphores when the debugger detects the debuggee process  exited.
 #ifdef HOST_UNIX
     bool CleanupTargetProcess(bool onlyIfSynchronized);
+
+    // Forgets the FIFO descriptors without closing them, so the peer never observes EOF.
+    void LeaveHandlesOpen()
+    {
+        m_inboundPipe = INVALID_PIPE;
+        m_outboundPipe = INVALID_PIPE;
+    }
 #else
     void CleanupTargetProcess();
 #endif // HOST_UNIX

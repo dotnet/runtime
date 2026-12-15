@@ -336,6 +336,11 @@ public:
 
     virtual HRESULT STDMETHODCALLTYPE CloseConnection() = 0;
 
+#ifdef HOST_UNIX
+    // Used by the LS to discard a connection without closing its descriptors, so the peer never observes EOF.
+    virtual HRESULT STDMETHODCALLTYPE LeaveConnectionOpen() = 0;
+#endif // HOST_UNIX
+
     // Used by the RS to remove the resources the target created for the channel once the target
     // process has exited.
 #ifdef HOST_UNIX
@@ -465,8 +470,13 @@ private:
     // Highest protocol version supported by this side of the session. See the
     // m_dwMajorVersion/m_dwMinorVersion fields for a detailed explanation and the actual version being used
     // by the session (if it is formed).
+    //
+    // Minor version 1: the LS closes its end of the connection when the RS closes a session. Earlier RS
+    // versions remove the target's pipe names when they observe that EOF, so the LS leaves the connection
+    // open for them.
     static const DWORD kCurrentMajorVersion = 2;
-    static const DWORD kCurrentMinorVersion = 0;
+    static const DWORD kCurrentMinorVersion = 1;
+    static const DWORD kMinorVersionLeftSideClosesConnection = 1;
 
     // Session states. These determine which action is taken on a SendMessage (message is sent, queued or an
     // error is raised) and which incoming messages are valid.
@@ -669,6 +679,12 @@ private:
     HANDLE          m_hTransportThread = NULL;
 
     IDebugChannel* m_channel = NULL;
+
+#if !defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+    // Set when an RS older than kMinorVersionLeftSideClosesConnection closes its session. Only accessed by
+    // the transport thread.
+    bool m_fLeaveConnectionOpen = false;
+#endif // !RIGHT_SIDE_COMPILE && HOST_UNIX
 
 #ifdef RIGHT_SIDE_COMPILE
     // On the RS the transport thread needs to know the IP address and port number to Connect() to.

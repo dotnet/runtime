@@ -212,6 +212,8 @@ void DbgTransportSession::Shutdown()
 
     if (m_hTransportThread)
     {
+        TransportLockHolder sLockHolder(m_sStateLock);
+
         // From SS_Open state try a graceful disconnect.
         if (m_eState == SS_Open)
         {
@@ -219,23 +221,18 @@ void DbgTransportSession::Shutdown()
             DBG_TRANSPORT_INC_STAT(SentSessionClose);
             Message sMessage;
             sMessage.Init(MT_SessionClose);
-            SendMessage(&sMessage, false);
+            sMessage.m_sHeader.m_dwId = m_dwNextMessageId++;
+            sMessage.m_sHeader.m_dwLastSeenId = m_dwLastMessageIdSeen;
+            SendBlock(reinterpret_cast<PBYTE>(&sMessage.m_sHeader), sizeof(MessageHeader));
         }
 
-        // Must take the state lock to make a state transition.
+        // Keep the lock across the send so an EOF cannot start a resync before we close.
+        SessionState ePreviousState = m_eState;
+        SetSessionStateUnderLock(SS_Closed);
+        if (ePreviousState != SS_Closed && m_channel != nullptr)
         {
-            TransportLockHolder sLockHolder(m_sStateLock);
-
-            // Remember previous state and transition to SS_Closed.
-            SessionState ePreviousState = m_eState;
-            SetSessionStateUnderLock(SS_Closed);
-
-            if (ePreviousState != SS_Closed && m_channel != NULL)
-            {
-                m_channel->CloseConnection();
-            }
-
-        } // Leave m_sStateLock
+            m_channel->CloseConnection();
+        }
     }
 
 #if !defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
@@ -989,10 +986,9 @@ void DbgTransportSession::HandleNetworkError(bool fCallerHoldsStateLock)
     case SS_Open:
         // The state change to SS_Resync_NC will prompt the transport thread (which might be this thread) that
         // it should discard the current connection and reform a new one. It will also cause sends to be
-        // queued instead of sent. In case we're not the transport thread and instead it is currently stuck in
-        // a Receive (I don't entirely trust the connection to immediately fail these on a network problem)
-        // we'll call CancelReceive() to abort the operation. The transport thread itself will handle the
-        // actual Destroy() (having one thread do this management greatly simplifies things).
+        // queued instead of sent. Request a close in case the worker is blocked in a receive. On Unix,
+        // the worker still relies on the peer closing its FIFO to observe EOF; CloseConnection leaves
+        // the descriptors open until the worker releases the channel.
         m_eState = SS_Resync_NC;
         m_channel->CloseConnection();
         break;
@@ -1448,6 +1444,14 @@ void DbgTransportSession::TransportWorker()
                 m_channel = NULL;
             }
 
+#if !defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
+            if (m_fLeaveConnectionOpen)
+            {
+                m_fLeaveConnectionOpen = false;
+                (void)channel->LeaveConnectionOpen();
+            }
+#endif // !RIGHT_SIDE_COMPILE && HOST_UNIX
+
             (void)channel->CloseConnection();
             (void)channel->Release();
         }
@@ -1532,7 +1536,24 @@ void DbgTransportSession::TransportWorker()
             }
             else
             {
-                hr = CreateChannel(ProcessDescriptor::FromCurrentProcess(), &m_channel);
+                IDebugChannel* channel = nullptr;
+                hr = CreateChannel(ProcessDescriptor::FromCurrentProcess(), &channel);
+                if (SUCCEEDED(hr))
+                {
+                    {
+                        TransportLockHolder sLockHolder(m_sStateLock);
+                        if (m_eState != SS_Closed)
+                        {
+                            m_channel = channel;
+                            channel = nullptr;
+                        }
+                    }
+                    if (channel != nullptr)
+                    {
+                        (void)channel->Release();
+                        break;
+                    }
+                }
             }
 
             if (SUCCEEDED(hr))
@@ -1658,6 +1679,13 @@ void DbgTransportSession::TransportWorker()
                 HANDLE_TRANSIENT_ERROR();
 
             DbgTransportLogMessageReceived(&sReceiveHeader);
+
+#ifdef HOST_UNIX
+            // A debugger can try to resync a session this runtime has already closed. Drop that connection
+            // without closing the transport or treating it as a new session.
+            if (sReceiveHeader.m_eType == MT_SessionResync)
+                HANDLE_TRANSIENT_ERROR();
+#endif // HOST_UNIX
 
             if (sReceiveHeader.m_eType != MT_SessionRequest)
             {
@@ -2001,6 +2029,11 @@ void DbgTransportSession::TransportWorker()
                     }
 
                     m_channel->CloseConnection();
+
+#ifdef HOST_UNIX
+                    // InitSessionState() resets the negotiated version, so decide before calling it.
+                    m_fLeaveConnectionOpen = m_dwMinorVersion < kMinorVersionLeftSideClosesConnection;
+#endif // HOST_UNIX
 
                     // We could add code to drain the send queue here (like we have for SS_Closed at the end of
                     // this method) but I'm pretty sure we can only get a graceful session close with no
@@ -2876,6 +2909,12 @@ public: // IDebugChannel
     }
 
 #ifdef HOST_UNIX
+    HRESULT STDMETHODCALLTYPE LeaveConnectionOpen() override
+    {
+        m_pipe.LeaveHandlesOpen();
+        return S_OK;
+    }
+
     HRESULT STDMETHODCALLTYPE CleanupTarget(bool onlyIfSynchronized) override
     {
         return m_pipe.CleanupTargetProcess(onlyIfSynchronized) ? S_OK : S_FALSE;
