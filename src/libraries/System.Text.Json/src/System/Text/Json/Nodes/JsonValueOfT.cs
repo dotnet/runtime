@@ -105,8 +105,7 @@ namespace System.Text.Json.Nodes
             }
 #endif
 #if NET11_0_OR_GREATER
-            if (type == typeof(System.Numerics.BFloat16) || type == typeof(System.Numerics.Decimal32) ||
-                type == typeof(System.Numerics.Decimal64) || type == typeof(System.Numerics.Decimal128))
+            if (JsonHelpers.IsIeee754FloatingPointType(type))
             {
                 return JsonValueKind.Number;
             }
