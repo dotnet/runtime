@@ -172,8 +172,10 @@ abstract class BitonicIsa(string type)
             source.Print($"        case {m}: sort_{m:D2}v_alt(ptr, remainder); break;");
         }
 
-        source.Print("    }");
-        source.Print("}");
+        source.Print("""
+                }
+            }
+            """);
     }
 
     protected static int NativeSize(string type) => type is "int32_t" or "uint32_t" or "float" ? 4 : 8;
@@ -464,8 +466,8 @@ sealed class Avx2BitonicIsa(string type) : BitonicIsa(type)
                         min = {{Min("s", "d01")}};
                         max = {{Max("s", "d01")}};
                         d01 = {{BlendB1("min", "max", ascending)}};
+                }
             """);
-        f.Print("    }");
     }
 
     protected override void GenerateCompoundedSorter(CodeWriter f, int width, bool ascending, bool inline)
@@ -495,8 +497,8 @@ sealed class Avx2BitonicIsa(string type) : BitonicIsa(type)
 
                     sort_{{w1:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(1, w1)}});
                     sort_{{w2:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(w1 + 1, w2)}});
+                }
             """);
-        f.Print("    }");
     }
 
     protected override void GenerateCompoundedMerger(CodeWriter f, int width, bool ascending, bool inline)
@@ -524,8 +526,8 @@ sealed class Avx2BitonicIsa(string type) : BitonicIsa(type)
 
                     sort_{{w1:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(1, w1)}});
                     sort_{{w2:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(w1 + 1, w2)}});
+                }
             """);
-        f.Print("    }");
     }
 
     protected override void GenerateEntryPoints(CodeWriter f)
@@ -544,16 +546,20 @@ sealed class Avx2BitonicIsa(string type) : BitonicIsa(type)
                 f.Print($"        {VectorType} {D(l + 1)} = {Load("ptr", l)};");
             }
 
-            f.Print($"        {VectorType} {D(m)} = {MaskLoad("ptr", m - 1, "mask")};");
-            f.Print($"        sort_{m:D2}v_ascending({ParamList(1, m)});");
+            f.Print($"""
+                        {VectorType} {D(m)} = {MaskLoad("ptr", m - 1, "mask")};
+                        sort_{m:D2}v_ascending({ParamList(1, m)});
+                """);
 
             for (int l = 0; l < m - 1; l++)
             {
                 f.Print($"        {Store("ptr", l, D(l + 1))};");
             }
 
-            f.Print($"        {MaskStore("ptr", m - 1, D(m), "mask")};");
-            f.Print("    }");
+            f.Print($$"""
+                        {{MaskStore("ptr", m - 1, D(m), "mask")}};
+                    }
+                """);
         }
     }
 }
@@ -833,8 +839,8 @@ sealed class Avx512BitonicIsa(string type) : BitonicIsa(type)
                     s = {{ShuffleS1("d01")}};
                     min = {{Min("s", "d01")}};
                     d01 = {{MaxWithBlend("min", "s", "d01", 1, ascending)}};
+                }
             """);
-        f.Print("    }");
     }
 
     protected override void GenerateCompoundedSorter(CodeWriter f, int width, bool ascending, bool inline)
@@ -863,8 +869,8 @@ sealed class Avx512BitonicIsa(string type) : BitonicIsa(type)
 
                     sort_{{w1:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(1, w1)}});
                     sort_{{w2:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(w1 + 1, w2)}});
+                }
             """);
-        f.Print("    }");
     }
 
     protected override void GenerateCompoundedMerger(CodeWriter f, int width, bool ascending, bool inline)
@@ -890,8 +896,8 @@ sealed class Avx512BitonicIsa(string type) : BitonicIsa(type)
 
                     sort_{{w1:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(1, w1)}});
                     sort_{{w2:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(w1 + 1, w2)}});
+                }
             """);
-        f.Print("    }");
     }
 
     protected override void GenerateEntryPoints(CodeWriter f)
@@ -911,16 +917,20 @@ sealed class Avx512BitonicIsa(string type) : BitonicIsa(type)
                 f.Print($"        {VectorType} {D(l + 1)} = {Load("ptr", l)};");
             }
 
-            f.Print($"        {VectorType} {D(m)} = {MaskLoad("ptr", m - 1, "mask")};");
-            f.Print($"        sort_{m:D2}v_ascending({ParamList(1, m)});");
+            f.Print($"""
+                        {VectorType} {D(m)} = {MaskLoad("ptr", m - 1, "mask")};
+                        sort_{m:D2}v_ascending({ParamList(1, m)});
+                """);
 
             for (int l = 0; l < m - 1; l++)
             {
                 f.Print($"        {Store("ptr", l, D(l + 1))};");
             }
 
-            f.Print($"        {MaskStore("ptr", m - 1, D(m), "mask")};");
-            f.Print("    }");
+            f.Print($$"""
+                        {{MaskStore("ptr", m - 1, D(m), "mask")}};
+                    }
+                """);
         }
     }
 }
@@ -1077,8 +1087,9 @@ sealed class NeonBitonicIsa(string type) : BitonicIsa(type)
 
                     sort_{{w1:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(1, w1)}});
                     sort_{{w2:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(w1 + 1, w2)}});
+                }
+
             """);
-        f.Print("    }\n");
     }
 
     protected override void GenerateCompoundedMerger(CodeWriter f, int width, bool ascending, bool inline)
@@ -1098,8 +1109,9 @@ sealed class NeonBitonicIsa(string type) : BitonicIsa(type)
 
                     sort_{{w1:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(1, w1)}});
                     sort_{{w2:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(w1 + 1, w2)}});
+                }
+
             """);
-        f.Print("    }\n");
     }
 
     protected override void GenerateEntryPoints(CodeWriter f)
@@ -1126,17 +1138,21 @@ sealed class NeonBitonicIsa(string type) : BitonicIsa(type)
             f.Print($"""
                         {vt} {D(last + 1)}_orig = vld1q_{Sx}(reinterpret_cast<const uint32_t*>(ptr + {last * vs}));
                         {vt} {D(last + 1)} = vbslq_{Sx}(mask, {D(last + 1)}_orig, maxv);
-                """);
 
-            f.Print($"\n        sort_{m:D2}v_ascending({ParamList(1, m)});\n");
+                        sort_{m:D2}v_ascending({ParamList(1, m)});
+
+                """);
 
             for (int l = 0; l < m - 1; l++)
             {
                 f.Print($"        vst1q_{Sx}(reinterpret_cast<uint32_t*>(ptr + {l * vs}), {D(l + 1)});");
             }
 
-            f.Print($"        vst1q_{Sx}(reinterpret_cast<uint32_t*>(ptr + {last * vs}), vbslq_{Sx}(mask, {D(last + 1)}, {D(last + 1)}_orig));");
-            f.Print("    }\n");
+            f.Print($$"""
+                        vst1q_{{Sx}}(reinterpret_cast<uint32_t*>(ptr + {{last * vs}}), vbslq_{{Sx}}(mask, {{D(last + 1)}}, {{D(last + 1)}}_orig));
+                    }
+
+                """);
         }
     }
 
@@ -1247,8 +1263,9 @@ sealed class ScalarBitonicIsa(string type) : BitonicIsa(type)
 
                     sort_{{w1:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(1, w1)}});
                     sort_{{w2:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(w1 + 1, w2)}});
+                }
+
             """);
-        f.Print("    }\n");
     }
 
     protected override void GenerateCompoundedMerger(CodeWriter f, int width, bool ascending, bool inline)
@@ -1265,8 +1282,9 @@ sealed class ScalarBitonicIsa(string type) : BitonicIsa(type)
 
                     sort_{{w1:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(1, w1)}});
                     sort_{{w2:D2}}v_merge_{{Suffix(ascending)}}({{ParamList(w1 + 1, w2)}});
+                }
+
             """);
-        f.Print("    }\n");
     }
 
     protected override void GenerateEntryPoints(CodeWriter f)
@@ -1289,10 +1307,13 @@ sealed class ScalarBitonicIsa(string type) : BitonicIsa(type)
                     """);
             }
 
-            f.Print($"        {D(m)}.a = *(ptr + {2 * (m - 1)});");
-            f.Print($"        {D(m)}.b = (remainder == 0) ? *(ptr + {2 * (m - 1) + 1}) : MAX;");
+            f.Print($"""
+                        {D(m)}.a = *(ptr + {2 * (m - 1)});
+                        {D(m)}.b = (remainder == 0) ? *(ptr + {2 * (m - 1) + 1}) : MAX;
 
-            f.Print($"\n        sort_{m:D2}v_ascending({ParamList(1, m)});\n");
+                        sort_{m:D2}v_ascending({ParamList(1, m)});
+
+                """);
 
             for (int l = 0; l < m - 1; l++)
             {
@@ -1302,9 +1323,11 @@ sealed class ScalarBitonicIsa(string type) : BitonicIsa(type)
                     """);
             }
 
-            f.Print($"        *(ptr + {2 * (m - 1)}) = {D(m)}.a;");
-            f.Print($"        if (remainder == 0) *(ptr + {2 * (m - 1) + 1}) = {D(m)}.b;");
-            f.Print("    }");
+            f.Print($$"""
+                        *(ptr + {{2 * (m - 1)}}) = {{D(m)}}.a;
+                        if (remainder == 0) *(ptr + {{2 * (m - 1) + 1}}) = {{D(m)}}.b;
+                    }
+                """);
         }
     }
 }
