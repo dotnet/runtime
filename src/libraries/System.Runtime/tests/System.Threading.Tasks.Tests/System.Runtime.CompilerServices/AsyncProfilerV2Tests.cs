@@ -1038,10 +1038,12 @@ namespace System.Threading.Tasks.Tests
 
         // A single exception unwind can cross several 32-slot wrapper boundaries. The runtime must emit one
         // reset per crossed boundary so parsers can reconstruct the wrapper index as resets * 32 + slot.
-        // The unwind is one UnwindIndex call, so the starting slot (and any SynchronizationContext) doesn't
-        // matter; the assertion accepts both possible boundary counts for an unknown starting slot.
+        // The throwing leaf is the first frame resumed after Task.Yield, and each dispatch starts at slot 0,
+        // so the single UnwindIndex call crosses exactly depth / 32 boundaries.
         [Theory]
+        [InlineData(32)]
         [InlineData(40)]
+        [InlineData(64)]
         [InlineData(70)]
         public async Task RuntimeAsync_WrapperIndexUnwindEmitsResetPerCrossedBoundary(int depth)
         {
@@ -1061,10 +1063,9 @@ namespace System.Threading.Tasks.Tests
                 resets++;
             }
 
-            // The starting slot is between 0 and 31, so the unwind crosses depth / 32 or depth / 32 + 1 boundaries.
-            int minResets = depth / 32;
-            AssertTrue(stream, resets == minResets || resets == minResets + 1,
-                $"Expected {minResets} or {minResets + 1} wrapper resets before an unwind of {depth} frames, got {resets}");
+            int expectedResets = depth / 32;
+            AssertTrue(stream, resets == expectedResets,
+                $"Expected {expectedResets} wrapper resets before an unwind of {depth} frames, got {resets}");
         }
 
         // Requires threading:

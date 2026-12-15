@@ -59,6 +59,8 @@ namespace System.Runtime.CompilerServices
         // Schema compatibility contract:
         // - Appending fields to the end of an event payload is compatible and keeps the entry's
         //   Version. Older parsers read the fields they know and skip the rest using the length prefix.
+        // - Changing an entry's FieldSize is also compatible, since parsers read it from the metadata.
+        //   For example, a NoPayload event can move to Byte to append its first field.
         // - Bump an entry's Version only for incompatible changes (reordering, removing, or changing
         //   the meaning or encoding of existing fields). Parsers skip events with a newer Version
         //   than they support.
