@@ -3087,9 +3087,7 @@ public static partial class DataContractJsonSerializerTests
     }
 
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
-    // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
-    // loaded in the default ALC, which causes problems for this test.
-    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "Collectible AssemblyLoadContext scenarios are not tested on Browser/WASI/iOS/tvOS/MacCatalyst")]
     public static void DCJS_TypesInCollectibleALC()
     {
         SerializeInCollectibleALCAndUnload(out WeakReference weakRef);
@@ -3106,10 +3104,6 @@ public static partial class DataContractJsonSerializerTests
     private static void SerializeInCollectibleALCAndUnload(out WeakReference weakRef)
     {
         string fullPath = typeof(SimpleType).Assembly.Location;
-        // Resolve dependencies from the default context. When the test is published self-contained
-        // (e.g. ReadyToRun), the framework is listed in the test's deps.json, so a dependency resolver
-        // would load a second copy of System.Runtime.Serialization.Primitives and the serializer would
-        // not see the [DataContract] attributes.
         var alc = new AssemblyLoadContext("DataContractJsonSerializerTests", isCollectible: true);
         weakRef = new WeakReference(alc);
 
