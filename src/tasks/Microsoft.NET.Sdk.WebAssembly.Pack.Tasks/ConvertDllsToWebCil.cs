@@ -26,8 +26,6 @@ public class ConvertDllsToWebcil : Task
     [Required]
     public bool IsEnabled { get; set; }
 
-    public bool StageOnlyReadyToRun { get; set; }
-
     public string? ConversionStamp { get; set; }
 
     /// <summary>
@@ -130,10 +128,8 @@ public class ConvertDllsToWebcil : Task
 
             try
             {
-                TaskItem? webcilItem = ConvertDll(tmpDir, candidate);
-                webcilCandidates.Add(webcilItem ?? candidate);
-                if (webcilItem is null)
-                    passThroughCandidates.Add(candidate);
+                TaskItem webcilItem = ConvertDll(tmpDir, candidate);
+                webcilCandidates.Add(webcilItem);
             }
             catch (Exception ex)
             {
@@ -149,7 +145,7 @@ public class ConvertDllsToWebcil : Task
         return true;
     }
 
-    private TaskItem? ConvertDll(string tmpDir, ITaskItem candidate)
+    private TaskItem ConvertDll(string tmpDir, ITaskItem candidate)
     {
         var dllFilePath = candidate.ItemSpec;
         var webcilFileName = Path.GetFileNameWithoutExtension(dllFilePath) + Utils.WebcilInWasmExtension;
@@ -196,9 +192,6 @@ public class ConvertDllsToWebcil : Task
                 }
             }
         }
-        if (StageOnlyReadyToRun && string.IsNullOrEmpty(r2rWebcilPath))
-            return null;
-
         bool outputHasExpectedFlavor = OutputHasExpectedWebcilFlavor(finalWebcil, useR2R: !string.IsNullOrEmpty(r2rWebcilPath));
         if (!string.IsNullOrEmpty(r2rWebcilPath))
         {
