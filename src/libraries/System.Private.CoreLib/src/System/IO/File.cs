@@ -837,9 +837,8 @@ namespace System.IO
         {
             ArgumentException.ThrowIfNullOrEmpty(path);
 
-            using SafeFileHandle fileHandle = OpenHandle(path, FileMode.Append, FileAccess.Write, FileShare.Read);
-            long fileOffset = RandomAccess.GetLength(fileHandle);
-            RandomAccess.WriteAtOffset(fileHandle, bytes, fileOffset);
+            using SafeFileHandle fileHandle = OpenHandle(path, FileMode.AppendOnly, FileAccess.Write, FileShare.Read);
+            RandomAccess.WriteAtOffset(fileHandle, bytes, fileOffset: 0);
         }
 
         /// <summary>
@@ -882,9 +881,8 @@ namespace System.IO
 
             static async Task Core(string path, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken)
             {
-                using SafeFileHandle fileHandle = OpenHandle(path, FileMode.Append, FileAccess.Write, FileShare.Read, FileOptions.Asynchronous);
-                long fileOffset = RandomAccess.GetLength(fileHandle);
-                await RandomAccess.WriteAtOffsetAsync(fileHandle, bytes, fileOffset, cancellationToken).ConfigureAwait(false);
+                using SafeFileHandle fileHandle = OpenHandle(path, FileMode.AppendOnly, FileAccess.Write, FileShare.Read, FileOptions.Asynchronous);
+                await RandomAccess.WriteAtOffsetAsync(fileHandle, bytes, fileOffset: 0, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -1002,7 +1000,7 @@ namespace System.IO
         {
             Validate(path, encoding);
 
-            WriteToFile(path, FileMode.Append, contents, encoding);
+            WriteToFile(path, FileMode.AppendOnly, contents, encoding);
         }
 
         /// <summary>
@@ -1032,7 +1030,7 @@ namespace System.IO
         {
             Validate(path, encoding);
 
-            WriteToFile(path, FileMode.Append, contents, encoding);
+            WriteToFile(path, FileMode.AppendOnly, contents, encoding);
         }
 
         public static void AppendAllLines(string path, IEnumerable<string> contents)
@@ -1042,7 +1040,9 @@ namespace System.IO
         {
             Validate(path, encoding);
             ArgumentNullException.ThrowIfNull(contents);
-            InternalWriteAllLines(new StreamWriter(path, true, encoding), contents);
+            InternalWriteAllLines(new StreamWriter(
+                new FileStream(path, FileMode.AppendOnly, FileAccess.Write, FileShare.Read, DefaultBufferSize),
+                encoding), contents);
         }
 
         public static void Replace(string sourceFileName, string destinationFileName, string? destinationBackupFileName)
@@ -1369,7 +1369,7 @@ namespace System.IO
             try
             {
                 writer = new StreamWriter(
-                    new FileStream(path, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.Read, DefaultBufferSize, FileOptions.Asynchronous),
+                    new FileStream(path, append ? FileMode.AppendOnly : FileMode.Create, FileAccess.Write, FileShare.Read, DefaultBufferSize, FileOptions.Asynchronous),
                     encoding);
             }
             catch (Exception e)
@@ -1431,7 +1431,7 @@ namespace System.IO
                 return Task.FromCanceled(cancellationToken);
             }
 
-            return WriteToFileAsync(path, FileMode.Append, contents, encoding, cancellationToken);
+            return WriteToFileAsync(path, FileMode.AppendOnly, contents, encoding, cancellationToken);
         }
 
         public static Task AppendAllLinesAsync(string path, IEnumerable<string> contents, CancellationToken cancellationToken = default)
@@ -1557,36 +1557,32 @@ namespace System.IO
         private static unsafe void WriteToFile(string path, FileMode mode, ReadOnlySpan<char> contents, Encoding encoding)
         {
             ReadOnlySpan<byte> preamble = encoding.GetPreamble();
-            int preambleSize = preamble.Length;
 
-            using SafeFileHandle fileHandle = OpenHandle(path, mode, FileAccess.Write, FileShare.Read, FileOptions.None, GetPreallocationSize(mode, contents, encoding, preambleSize));
-            long fileOffset = mode == FileMode.Append && fileHandle.CanSeek ? RandomAccess.GetLength(fileHandle) : 0;
+            using SafeFileHandle fileHandle = OpenHandle(path, mode, FileAccess.Write, FileShare.Read, FileOptions.None, GetPreallocationSize(mode, contents, encoding, preamble.Length));
+            if (!preamble.IsEmpty && mode == FileMode.AppendOnly && fileHandle.CanSeek && fileHandle.GetFileLength() != 0)
+            {
+                preamble = default;
+            }
 
             if (contents.IsEmpty)
             {
-                if (preambleSize > 0 // even if the content is empty, we want to store the preamble
-                    && fileOffset == 0) // if we're appending to a file that already has data, don't write the preamble.
+                if (!preamble.IsEmpty)
                 {
-                    RandomAccess.WriteAtOffset(fileHandle, preamble, fileOffset);
+                    RandomAccess.WriteAtOffset(fileHandle, preamble, fileOffset: 0);
                 }
                 return;
             }
 
+            int preambleSize = preamble.Length;
             int bytesNeeded = checked(preambleSize + encoding.GetMaxByteCount(Math.Min(contents.Length, ChunkSize)));
             byte[]? rentedBytes = null;
             Span<byte> bytes = (uint)bytesNeeded <= 1024 ? stackalloc byte[1024] : (rentedBytes = ArrayPool<byte>.Shared.Rent(bytesNeeded));
 
             try
             {
-                if (fileOffset == 0)
-                {
-                    preamble.CopyTo(bytes);
-                }
-                else
-                {
-                    preambleSize = 0; // don't append preamble to a non-empty file
-                }
+                preamble.CopyTo(bytes);
 
+                long fileOffset = 0;
                 Encoder encoder = encoding.GetEncoder();
                 while (!contents.IsEmpty)
                 {
@@ -1613,34 +1609,30 @@ namespace System.IO
         private static async Task WriteToFileAsync(string path, FileMode mode, ReadOnlyMemory<char> contents, Encoding encoding, CancellationToken cancellationToken)
         {
             ReadOnlyMemory<byte> preamble = encoding.GetPreamble();
-            int preambleSize = preamble.Length;
 
-            using SafeFileHandle fileHandle = OpenHandle(path, mode, FileAccess.Write, FileShare.Read, FileOptions.Asynchronous, GetPreallocationSize(mode, contents.Span, encoding, preambleSize));
-            long fileOffset = mode == FileMode.Append && fileHandle.CanSeek ? RandomAccess.GetLength(fileHandle) : 0;
+            using SafeFileHandle fileHandle = OpenHandle(path, mode, FileAccess.Write, FileShare.Read, FileOptions.Asynchronous, GetPreallocationSize(mode, contents.Span, encoding, preamble.Length));
+            if (!preamble.IsEmpty && mode == FileMode.AppendOnly && fileHandle.CanSeek && fileHandle.GetFileLength() != 0)
+            {
+                preamble = default;
+            }
 
             if (contents.IsEmpty)
             {
-                if (preambleSize > 0 // even if the content is empty, we want to store the preamble
-                    && fileOffset == 0) // if we're appending to a file that already has data, don't write the preamble.
+                if (!preamble.IsEmpty)
                 {
-                    await RandomAccess.WriteAtOffsetAsync(fileHandle, preamble, fileOffset, cancellationToken).ConfigureAwait(false);
+                    await RandomAccess.WriteAtOffsetAsync(fileHandle, preamble, fileOffset: 0, cancellationToken).ConfigureAwait(false);
                 }
                 return;
             }
 
+            int preambleSize = preamble.Length;
             byte[] bytes = ArrayPool<byte>.Shared.Rent(preambleSize + encoding.GetMaxByteCount(Math.Min(contents.Length, ChunkSize)));
 
             try
             {
-                if (fileOffset == 0)
-                {
-                    preamble.CopyTo(bytes);
-                }
-                else
-                {
-                    preambleSize = 0; // don't append preamble to a non-empty file
-                }
+                preamble.CopyTo(bytes);
 
+                long fileOffset = 0;
                 Encoder encoder = encoding.GetEncoder();
                 while (!contents.IsEmpty)
                 {
@@ -1669,8 +1661,7 @@ namespace System.IO
                 return 0;
             }
 
-            // preallocationSize is ignored for Append mode, there is no need to spend cycles on GetByteCount
-            if (mode == FileMode.Append)
+            if (mode == FileMode.AppendOnly)
             {
                 return 0;
             }

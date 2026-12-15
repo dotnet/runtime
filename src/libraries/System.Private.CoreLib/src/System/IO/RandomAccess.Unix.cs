@@ -331,7 +331,7 @@ namespace System.IO
 
         internal static bool TryCompleteWriteAt(SafeFileHandle handle, long offset, ReadOnlySpan<byte> buffer, out int bytesWritten, out Interop.ErrorInfo errorInfo, OSFileStreamStrategy? strategy = null)
         {
-            if (handle.SupportsRandomAccess && !handle.IsAppend)
+            if (!handle.IsAppend && handle.SupportsRandomAccess)
             {
                 if (TryCompleteWriteAt(handle, useOffset: true, offset, buffer, out bytesWritten, out errorInfo, strategy))
                 {
