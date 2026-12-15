@@ -20,6 +20,19 @@ enum X25519Key {
     }
 }
 
+@available(macOS 26.0, iOS 26.0, tvOS 26.0, macCatalyst 26.0, *)
+enum MLKemKey {
+    case privateKey(any KEMPrivateKey, Int32)
+    case publicKey(any KEMPublicKey, Int32)
+
+    func getPublic() -> any KEMPublicKey {
+        switch self {
+            case .privateKey(let key, _): return key.publicKey
+            case .publicKey(let key, _): return key
+        }
+    }
+}
+
 protocol NonceProtocol {
     init<D>(data: D) throws where D : DataProtocol
 }
@@ -663,6 +676,188 @@ private func deriveRawSecretAgreement(
     }
 
     return 1
+}
+
+@_silgen_name("AppleCryptoNative_MLKemFreeKey")
+public func AppleCryptoNative_MLKemFreeKey(ptr: UnsafeMutableRawPointer?) {
+    if #available(macOS 26.0, iOS 26.0, tvOS 26.0, macCatalyst 26.0, *), let ptr {
+        deallocatePointer(ptr, to: MLKemKey.self)
+    }
+}
+
+@_silgen_name("AppleCryptoNative_MLKemGenerateKey")
+public func AppleCryptoNative_MLKemGenerateKey(parameterSet: Int32) -> UnsafeMutableRawPointer? {
+    guard #available(macOS 26.0, iOS 26.0, tvOS 26.0, macCatalyst 26.0, *) else {
+        return nil
+    }
+
+    switch parameterSet {
+        case 768:
+            guard let key = try? MLKEM768.PrivateKey() else {
+                return nil
+            }
+            return allocatePointer(to: MLKemKey.privateKey(key, parameterSet))
+        case 1024:
+            guard let key = try? MLKEM1024.PrivateKey() else {
+                return nil
+            }
+            return allocatePointer(to: MLKemKey.privateKey(key, parameterSet))
+        default:
+            return nil
+    }
+}
+
+@_silgen_name("AppleCryptoNative_MLKemImportPrivateSeed")
+public func AppleCryptoNative_MLKemImportPrivateSeed(parameterSet: Int32, seed: UnsafeBufferPointer<UInt8>) -> UnsafeMutableRawPointer? {
+    guard #available(macOS 26.0, iOS 26.0, tvOS 26.0, macCatalyst 26.0, *) else {
+        return nil
+    }
+
+    switch parameterSet {
+        case 768:
+            guard let key = try? MLKEM768.PrivateKey(seedRepresentation: seed, publicKey: nil) else {
+                return nil
+            }
+            return allocatePointer(to: MLKemKey.privateKey(key, parameterSet))
+        case 1024:
+            guard let key = try? MLKEM1024.PrivateKey(seedRepresentation: seed, publicKey: nil) else {
+                return nil
+            }
+            return allocatePointer(to: MLKemKey.privateKey(key, parameterSet))
+        default:
+            return nil
+    }
+}
+
+@_silgen_name("AppleCryptoNative_MLKemImportEncapsulationKey")
+public func AppleCryptoNative_MLKemImportEncapsulationKey(
+    parameterSet: Int32,
+    encapsulationKey: UnsafeBufferPointer<UInt8>
+) -> UnsafeMutableRawPointer? {
+    guard #available(macOS 26.0, iOS 26.0, tvOS 26.0, macCatalyst 26.0, *) else {
+        return nil
+    }
+
+    switch parameterSet {
+        case 768:
+            guard let key = try? MLKEM768.PublicKey(rawRepresentation: encapsulationKey) else {
+                return nil
+            }
+            return allocatePointer(to: MLKemKey.publicKey(key, parameterSet))
+        case 1024:
+            guard let key = try? MLKEM1024.PublicKey(rawRepresentation: encapsulationKey) else {
+                return nil
+            }
+            return allocatePointer(to: MLKemKey.publicKey(key, parameterSet))
+        default:
+            return nil
+    }
+}
+
+@_silgen_name("AppleCryptoNative_MLKemExportPrivateSeed")
+public func AppleCryptoNative_MLKemExportPrivateSeed(
+    keyPtr: UnsafeRawPointer?,
+    seed: UnsafeMutableBufferPointer<UInt8>
+) -> Int32 {
+    guard #available(macOS 26.0, iOS 26.0, tvOS 26.0, macCatalyst 26.0, *), let keyPtr else {
+        return -1
+    }
+
+    guard case .privateKey(let key, _) = keyPtr.assumingMemoryBound(to: MLKemKey.self).pointee else {
+        return -1
+    }
+
+    switch key {
+        case let key as MLKEM768.PrivateKey:
+            return Int32(key.seedRepresentation.copyBytes(to: seed))
+        case let key as MLKEM1024.PrivateKey:
+            return Int32(key.seedRepresentation.copyBytes(to: seed))
+        default:
+            return -1
+    }
+}
+
+@_silgen_name("AppleCryptoNative_MLKemExportEncapsulationKey")
+public func AppleCryptoNative_MLKemExportEncapsulationKey(
+    keyPtr: UnsafeRawPointer?,
+    encapsulationKey: UnsafeMutableBufferPointer<UInt8>
+) -> Int32 {
+    guard #available(macOS 26.0, iOS 26.0, tvOS 26.0, macCatalyst 26.0, *), let keyPtr else {
+        return -1
+    }
+
+    let key = keyPtr.assumingMemoryBound(to: MLKemKey.self).pointee.getPublic()
+
+    switch key {
+        case let key as MLKEM768.PublicKey:
+            return Int32(key.rawRepresentation.copyBytes(to: encapsulationKey))
+        case let key as MLKEM1024.PublicKey:
+            return Int32(key.rawRepresentation.copyBytes(to: encapsulationKey))
+        default:
+            return -1
+    }
+}
+
+@_silgen_name("AppleCryptoNative_MLKemEncapsulate")
+public func AppleCryptoNative_MLKemEncapsulate(
+    keyPtr: UnsafeRawPointer?,
+    ciphertext: UnsafeMutableBufferPointer<UInt8>,
+    sharedSecret: UnsafeMutableBufferPointer<UInt8>
+) -> Int32 {
+    guard #available(macOS 26.0, iOS 26.0, tvOS 26.0, macCatalyst 26.0, *), let keyPtr else {
+        return -1
+    }
+
+    let key = keyPtr.assumingMemoryBound(to: MLKemKey.self).pointee.getPublic()
+
+    guard let result = try? key.encapsulate(), result.encapsulated.count == ciphertext.count else {
+        return -1
+    }
+
+    let ciphertextWritten = result.encapsulated.copyBytes(to: ciphertext)
+    let secretCopied = result.sharedSecret.withUnsafeBytes { secret in
+        return secret.count == sharedSecret.count && secret.copyBytes(to: sharedSecret) == sharedSecret.count
+    }
+
+    return ciphertextWritten == ciphertext.count && secretCopied ? 1 : -1
+}
+
+@_silgen_name("AppleCryptoNative_MLKemDecapsulate")
+public func AppleCryptoNative_MLKemDecapsulate(
+    keyPtr: UnsafeRawPointer?,
+    ciphertext: UnsafeBufferPointer<UInt8>,
+    sharedSecret: UnsafeMutableBufferPointer<UInt8>
+) -> Int32 {
+    guard #available(macOS 26.0, iOS 26.0, tvOS 26.0, macCatalyst 26.0, *), let keyPtr else {
+        return -1
+    }
+
+    guard case .privateKey(let key, _) = keyPtr.assumingMemoryBound(to: MLKemKey.self).pointee else {
+        return -1
+    }
+
+    let result: SymmetricKey?
+
+    switch key {
+        case let key as MLKEM768.PrivateKey:
+            result = try? key.decapsulate(ciphertext)
+        case let key as MLKEM1024.PrivateKey:
+            result = try? key.decapsulate(ciphertext)
+        default:
+            return -1
+    }
+
+    guard let result else {
+        return -1
+    }
+
+    return result.withUnsafeBytes { secret in
+        guard secret.count == sharedSecret.count else {
+            return -1
+        }
+
+        return Int32(secret.copyBytes(to: sharedSecret))
+    }
 }
 
 @_silgen_name("AppleCryptoNative_X25519DeriveRawSecretAgreement")

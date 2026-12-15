@@ -7,6 +7,8 @@ namespace System.Security.Cryptography
 {
     internal sealed partial class MLKemImplementation : MLKem
     {
+        internal static partial bool ExpandedPrivateKeySupported { get; }
+
         /// <summary>
         ///   Duplicates an ML-KEM private key by export/import.
         ///   Only intended to be used when the key type is unknown.
