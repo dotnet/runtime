@@ -81,7 +81,7 @@ FCIMPL0(int, RhpGetThunkBlockSize)
 }
 FCIMPLEND
 
-EXTERN_C HRESULT QCALLTYPE RhAllocateThunksMapping(void** ppThunksSection)
+EXTERN_C HRESULT QCALLTYPE ThunkBlocks_AllocateThunksMapping(void** ppThunksSection)
 {
     size_t thunksMapSize = THUNKS_MAP_SIZE;
 
@@ -275,7 +275,7 @@ EXTERN_C HRESULT QCALLTYPE RhAllocateThunksMapping(void** ppThunksSection)
 #else
             UNREFERENCED_PARAMETER(pCurrentDataAddress);
             UNREFERENCED_PARAMETER(pCurrentThunkAddress);
-            PORTABILITY_ASSERT("RhAllocateThunksMapping");
+            PORTABILITY_ASSERT("ThunkBlocks_AllocateThunksMapping");
 #endif
         }
     }
@@ -314,7 +314,7 @@ FCDECL0(int, RhpGetThunkBlockSize);
 FCDECL1(void*, RhpGetThunkDataBlockAddress, void* addr);
 FCDECL1(void*, RhpGetThunkStubsBlockAddress, void* addr);
 
-EXTERN_C HRESULT QCALLTYPE RhAllocateThunksMapping(void** ppThunksSection)
+EXTERN_C HRESULT QCALLTYPE ThunkBlocks_AllocateThunksMapping(void** ppThunksSection)
 {
     static int nextThunkDataMapping = 0;
 
@@ -368,7 +368,7 @@ FCDECL0(int, RhpGetNumThunksPerBlock);
 FCDECL0(int, RhpGetThunkSize);
 FCDECL0(int, RhpGetThunkBlockSize);
 
-EXTERN_C HRESULT QCALLTYPE RhAllocateThunksMapping(void** ppThunksSection)
+EXTERN_C HRESULT QCALLTYPE ThunkBlocks_AllocateThunksMapping(void** ppThunksSection)
 {
     static void* pThunksTemplateAddress = NULL;
 

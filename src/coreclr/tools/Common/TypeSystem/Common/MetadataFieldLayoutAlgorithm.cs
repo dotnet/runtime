@@ -230,17 +230,19 @@ namespace Internal.TypeSystem
 
         private static ref StaticsBlock GetStaticsBlockForField(ref ComputedStaticFieldLayout layout, FieldDesc field)
         {
-            if (field.IsThreadStatic)
+            StaticBaseKind staticBase = field.StaticBase;
+            switch (staticBase)
             {
-                if (field.HasGCStaticBase)
+                case StaticBaseKind.ThreadGC:
                     return ref layout.ThreadGcStatics;
-                else
+                case StaticBaseKind.ThreadNonGC:
                     return ref layout.ThreadNonGcStatics;
+                case StaticBaseKind.GC:
+                    return ref layout.GcStatics;
+                default:
+                    Debug.Assert(staticBase == StaticBaseKind.NonGC);
+                    return ref layout.NonGcStatics;
             }
-            else if (field.HasGCStaticBase)
-                return ref layout.GcStatics;
-            else
-                return ref layout.NonGcStatics;
         }
 
         public override bool ComputeContainsGCPointers(DefType type)

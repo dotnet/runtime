@@ -607,21 +607,16 @@ namespace ILCompiler
                 {
                     if (isCanonical)
                         continue;
-                    if (fieldDesc.IsThreadStatic)
+                    bool hasBase = fieldDesc.StaticBase switch
                     {
-                        if (!hasThreadStatics)
-                            continue;
-                    }
-                    else if (fieldDesc.HasGCStaticBase)
-                    {
-                        if (!hasGcStatics)
-                            continue;
-                    }
-                    else
-                    {
-                        if (!hasNonGcStatics)
-                            continue;
-                    }
+                        StaticBaseKind.ThreadGC => hasThreadStatics,
+                        StaticBaseKind.GC => hasGcStatics,
+                        StaticBaseKind.NonGC => hasNonGcStatics,
+                        _ => throw new UnreachableException(),
+                    };
+
+                    if (!hasBase)
+                        continue;
                 }
                 else
                 {
@@ -684,26 +679,39 @@ namespace ILCompiler
                         // Mark field as static
                         field.Offset = 0xFFFFFFFF;
 
-                        if (fieldDesc.IsThreadStatic) {
-                            staticDesc.StaticDataName = threadStaticDataName;
-                            staticDesc.IsStaticDataInObject = isNativeAOT ? 1 : 0;
-                        } else if (fieldDesc.HasGCStaticBase) {
-                            staticDesc.StaticDataName = gcStaticDataName;
-                            staticDesc.IsStaticDataInObject = isNativeAOT ? 1 : 0;
-                        } else {
-                            staticDesc.StaticDataName = nonGcStaticDataName;
-                            staticDesc.IsStaticDataInObject = 0;
+                        switch (fieldDesc.StaticBase)
+                        {
+                            case StaticBaseKind.ThreadGC:
+                                staticDesc.StaticDataName = threadStaticDataName;
+                                staticDesc.IsStaticDataInObject = isNativeAOT ? 1 : 0;
+                                break;
+                            case StaticBaseKind.GC:
+                                staticDesc.StaticDataName = gcStaticDataName;
+                                staticDesc.IsStaticDataInObject = isNativeAOT ? 1 : 0;
+                                break;
+                            default:
+                                Debug.Assert(fieldDesc.StaticBase == StaticBaseKind.NonGC);
+                                staticDesc.StaticDataName = nonGcStaticDataName;
+                                staticDesc.IsStaticDataInObject = 0;
+                                break;
                         }
 
                         staticsDescs.Add(staticDesc);
                     }
 
-                    if (fieldDesc.IsThreadStatic)
-                        threadStaticFields.Add(field);
-                    else if (fieldDesc.HasGCStaticBase)
-                        gcStaticFields.Add(field);
-                    else
-                        nonGcStaticFields.Add(field);
+                    switch (fieldDesc.StaticBase)
+                    {
+                        case StaticBaseKind.ThreadGC:
+                            threadStaticFields.Add(field);
+                            break;
+                        case StaticBaseKind.GC:
+                            gcStaticFields.Add(field);
+                            break;
+                        default:
+                            Debug.Assert(fieldDesc.StaticBase == StaticBaseKind.NonGC);
+                            nonGcStaticFields.Add(field);
+                            break;
+                    }
                 }
                 else
                 {
@@ -753,7 +761,7 @@ namespace ILCompiler
                 return typeIndex;
         }
 
-        private void InsertStaticFieldRegionMember(List<DataFieldDescriptor> fieldDescs, DefType defType, List<DataFieldDescriptor> staticFields, Utf8String staticFieldForm,
+        private void InsertStaticFieldRegionMember(List<DataFieldDescriptor> fieldDescs, MetadataType mdType, List<DataFieldDescriptor> staticFields, Utf8String staticFieldForm,
                                                    bool staticDataInObject, bool isThreadStatic)
         {
             if (staticFields != null && (staticFields.Count > 0))
@@ -768,13 +776,13 @@ namespace ILCompiler
                 ClassTypeDescriptor classTypeDescriptor = new ClassTypeDescriptor
                 {
                     IsStruct = !staticDataInObject ? 1 : 0,
-                    Name = Utf8String.Concat("__type"u8, staticFieldForm.AsSpan(), _objectWriter.GetMangledName(defType).AsSpan()),
+                    Name = Utf8String.Concat("__type"u8, staticFieldForm.AsSpan(), _objectWriter.GetMangledName(mdType).AsSpan()),
                     BaseClassId = 0
                 };
 
                 if (staticDataInObject)
                 {
-                    classTypeDescriptor.BaseClassId = GetTypeIndex(defType.Context.GetWellKnownType(WellKnownType.Object), true);
+                    classTypeDescriptor.BaseClassId = GetTypeIndex(mdType.Context.GetWellKnownType(WellKnownType.Object), true);
                 }
 
                 uint staticFieldRegionTypeIndex = _objectWriter.GetCompleteClassTypeIndex(classTypeDescriptor, fieldsDescriptor, staticFields.ToArray(), null);
@@ -800,7 +808,7 @@ namespace ILCompiler
                         Is64Bit = Is64Bit ? 1 : 0,
                         IsConst = 0,
                         IsReference = 0,
-                        ElementType = GetTypeIndex(defType.Context.SystemModule.GetType("Internal.Runtime.CompilerHelpers"u8, "TypeManagerSlot"u8), true)
+                        ElementType = GetTypeIndex(mdType.Context.SystemModule.GetType("Internal.Runtime.CompilerHelpers"u8, "TypeManagerSlot"u8), true)
                     };
 
                     var helperFields = new DataFieldDescriptor[] {
@@ -812,7 +820,7 @@ namespace ILCompiler
                         },
                         new DataFieldDescriptor
                         {
-                            FieldTypeIndex = GetVariableTypeIndex(defType.Context.GetWellKnownType(Is64Bit? WellKnownType.Int64 : WellKnownType.Int32), true),
+                            FieldTypeIndex = GetVariableTypeIndex(mdType.Context.GetWellKnownType(Is64Bit? WellKnownType.Int64 : WellKnownType.Int32), true),
                             Offset = (ulong)NodeFactory.Target.PointerSize,
                             Name = new Utf8String("ClassIndex"u8)
                         }

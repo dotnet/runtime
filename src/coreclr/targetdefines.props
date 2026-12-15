@@ -1,0 +1,34 @@
+<Project>
+  <PropertyGroup Label="Arch definitions">
+    <DefineConstants Condition="'$(Platform)' == 'wasm'">TARGET_32BIT;TARGET_WASMARCH;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(Platform)' == 'x64'">TARGET_64BIT;TARGET_AMD64;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(Platform)' == 'x86'">TARGET_32BIT;TARGET_X86;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(Platform)' == 'arm'">TARGET_32BIT;TARGET_ARM;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(Platform)' == 'arm64'">TARGET_64BIT;TARGET_ARM64;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(Platform)' == 'loongarch64'">TARGET_64BIT;TARGET_LOONGARCH64;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(Platform)' == 'riscv64'">TARGET_64BIT;TARGET_RISCV64;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(Platform)' == 's390x'">TARGET_64BIT;TARGET_S390X;BIGENDIAN;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(Platform)' == 'ppc64le'">TARGET_64BIT;TARGET_POWERPC64;$(DefineConstants)</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Label="OS definitions">
+    <DefineConstants Condition="'$(TargetsWindows)' == 'true'">TARGET_WINDOWS;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetsUnix)' == 'true'">TARGET_UNIX;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetsOSX)' == 'true' or '$(TargetsMacCatalyst)' == 'true' or '$(TargetsiOS)' == 'true' or '$(TargetstvOS)' == 'true'">TARGET_APPLE;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetsOSX)' == 'true'">TARGET_OSX;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetsMacCatalyst)' == 'true'">TARGET_MACCATALYST;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetsiOS)' == 'true'">TARGET_IOS;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetstvOS)' == 'true'">TARGET_TVOS;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetsBrowser)' == 'true'">TARGET_BROWSER;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetsWasi)' == 'true'">TARGET_WASI;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetsAndroid)' == 'true'">TARGET_ANDROID;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetsLinux)' == 'true'">TARGET_LINUX;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetsFreeBSD)' == 'true'">TARGET_FREEBSD;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetsNetBSD)' == 'true'">TARGET_NETBSD;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetsOpenBSD)' == 'true'">TARGET_OPENBSD;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(Targetsillumos)' == 'true'">TARGET_ILLUMOS;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetsSolaris)' == 'true'">TARGET_SOLARIS;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetsHaiku)' == 'true'">TARGET_HAIKU;$(DefineConstants)</DefineConstants>
+    <DefineConstants Condition="'$(TargetsOpenHarmony)' == 'true'">TARGET_OPENHARMONY;$(DefineConstants)</DefineConstants>
+  </PropertyGroup>
+</Project>

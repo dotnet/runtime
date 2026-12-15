@@ -14,22 +14,14 @@
 
   <ItemGroup Condition="'$(PackageTargetRuntime)' != '' and '$(IsLineupPackage)' != 'true'">
     <ProjectReference Include="$(CoreClrProjectRoot)runtime.proj"
-                      Condition="'$(PackCrossComponent)' != 'true' and '$(ClrRuntimeBuildSubsets)' != ''"
+                      Condition="'$(ClrRuntimeBuildSubsets)' != ''"
                       ReferenceOutputAssembly="false"
                       Private="false"
                       SkipGetTargetFrameworkProperties="true"
                       Targets="Build"
                       BuildOrderOnly="true"
                       AdditionalProperties="$(ClrRuntimeBuildSubsets);$(TargetCxxLibraryProperties)"
-                      GlobalPropertiesToRemove="PackageTargetRuntime;Platform;PackCrossComponent" />
-    <ProjectReference Include="@(ProjectToBuild->WithMetadataValue('CoreClrNativeBuild', 'CrossComponents'))"
-                      Condition="'$(PackCrossComponent)' == 'true'"
-                      ReferenceOutputAssembly="false"
-                      Private="false"
-                      SkipGetTargetFrameworkProperties="true"
-                      Targets="Build"
-                      BuildOrderOnly="true"
-                      GlobalPropertiesToRemove="PackageTargetRuntime;Platform;PackCrossComponent" />
+                      GlobalPropertiesToRemove="PackageTargetRuntime;Platform" />
   </ItemGroup>
 
   <PropertyGroup>

@@ -376,7 +376,6 @@ namespace System
             Copy(sourceArray, isourceIndex, destinationArray, idestinationIndex, ilength);
         }
 
-#if !MONO // implementation details of MethodTable
 
         // Provides a strong exception guarantee - either it succeeds, or
         // it throws an exception with no side effects.  The arrays must be
@@ -833,7 +832,6 @@ namespace System
             else
                 return 0;
         }
-#endif
 
         public object? GetValue(params int[] indices)
         {

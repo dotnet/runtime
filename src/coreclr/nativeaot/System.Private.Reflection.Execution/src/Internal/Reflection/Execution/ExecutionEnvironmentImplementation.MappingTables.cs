@@ -729,7 +729,9 @@ namespace Internal.Reflection.Execution
 
                 case FieldTableFlags.NonGCStatic:
                 case FieldTableFlags.GCStatic:
+#if FEATURE_MULTITHREADING
                 case FieldTableFlags.ThreadStatic:
+#endif
                     {
                         int fieldOffset;
                         IntPtr staticsBase;
@@ -742,8 +744,10 @@ namespace Internal.Reflection.Execution
                                 staticsBase = fieldBase switch
                                 {
                                     FieldTableFlags.GCStatic => TypeLoaderEnvironment.Instance.TryGetGcStaticFieldData(declaringTypeHandle),
-                                    FieldTableFlags.NonGCStatic => TypeLoaderEnvironment.Instance.TryGetNonGcStaticFieldData(declaringTypeHandle),
-                                    _ => TypeLoaderEnvironment.Instance.TryGetThreadStaticFieldData(declaringTypeHandle),
+#if FEATURE_MULTITHREADING
+                                    FieldTableFlags.ThreadStatic => TypeLoaderEnvironment.Instance.TryGetThreadStaticFieldData(declaringTypeHandle),
+#endif
+                                    _ => TypeLoaderEnvironment.Instance.TryGetNonGcStaticFieldData(declaringTypeHandle),
                                 };
                             }
                         }
