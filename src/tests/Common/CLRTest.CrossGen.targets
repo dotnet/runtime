@@ -73,15 +73,13 @@ if [ "$(AlwaysUseCrossGen2)" == "true" ]; then
     export CompositeBuildMode=1
 fi
 
-crossgen2OutputDirectory="IL-CG2"
-crossgen2InputDirectory="$crossgen2OutputDirectory"
+crossgen2Inputs="$PWD/*.dll"
 if [ ! -z ${WholeProgramCompositeBuildMode+x} ]; then
     export RunCrossGen2=1
     export CompositeBuildMode=1
-    crossgen2OutputDirectory="IL-CG2-WholeProgram"
-    crossgen2InputDirectory="$crossgen2OutputDirectory/inputs"
-    export R2RTestCoreRoot="$PWD/$crossgen2OutputDirectory/core-root"
-    export CORE_LIBRARIES="$R2RTestCoreRoot"
+    # The composite contains CoreLib, so the test also runs on a copy of Core_Root that loads
+    # the compiled CoreLib from the output directory.
+    crossgen2Inputs="$PWD/*.dll $CORE_ROOT/System.Private.CoreLib.dll"
 fi
 
 # CrossGen2 Script
@@ -91,29 +89,66 @@ if [ ! -z ${RunCrossGen2+x} ]%3B then
     # WASI loads R2R code from a single composite spliced into the host.
     export CompositeBuildMode=1
   fi
-  compilationDoneFlagFile="$crossgen2OutputDirectory/done"
-  if [ -d "$crossgen2OutputDirectory" ]%3B then
-    while [ ! -f $compilationDoneFlagFile ]%3B
-    do
-      echo "Waiting for concurrent Crossgen2 compilation: $compilationDoneFlagFile"
-      sleep 5%3B
-    done
+
+  # The test runs from a copy of its directory in which compiled images replace the IL,
+  # so the IL in the test directory is never modified.
+  if [ "$(TargetOS)" == "wasi" ] || [ "$(TargetOS)" == "browser" ]; then
+    # The host only exposes the test directory to the guest, so the copy is nested in it.
+    crossgen2OutputDirectoryName=readytorun
+    if [ ! -z ${WholeProgramCompositeBuildMode+x} ]; then
+      crossgen2OutputDirectoryName=readytorun-wholeprogram
+    fi
+    crossgen2OutputDirectory="$PWD/$crossgen2OutputDirectoryName"
   else
+    # The copy is a sibling of the test directory and the test runs with it as the current
+    # directory, so paths relative to either the current or the assembly directory, including
+    # paths to sibling test directories, resolve as they do for the original test.
+    crossgen2OutputDirectoryName="%24(basename "$PWD").readytorun"
+    if [ ! -z ${WholeProgramCompositeBuildMode+x} ]; then
+      crossgen2OutputDirectoryName+=".wholeprogram"
+    elif [ ! -z ${CompositeBuildMode+x} ]; then
+      crossgen2OutputDirectoryName+=".composite"
+    fi
+    crossgen2OutputDirectory="%24(dirname "$PWD")/$crossgen2OutputDirectoryName"
+  fi
+  if [ ! -z ${WholeProgramCompositeBuildMode+x} ]; then
+    export R2RTestCoreRoot="$crossgen2OutputDirectory"
+    export CORE_LIBRARIES="$R2RTestCoreRoot"
+  fi
+
     TakeLock
-    if [ ! -d "$crossgen2OutputDirectory" ]%3B then
-      mkdir -p "$crossgen2InputDirectory"
+    export DOTNET_CROSSGEN2_CACHE="${DOTNET_CROSSGEN2_CACHE:-true}"
+    __Crossgen2TestNoCache=
+    if [ -n "$ExtraCrossGen2Args$(CrossGen2TestExtraArguments)$(CompositeCrossGen2TestExtraArguments)" ] || [ ! -z ${CrossGen2SynthesizePgo+x} ]; then
+      __Crossgen2TestNoCache=--no-cache
+    fi
+    rm -rf "$crossgen2OutputDirectory"
+    mkdir "$crossgen2OutputDirectory"
+    for testFile in *%3B do
+      case "$testFile" in
+        # Copied markers would be discovered as additional tests. Helper scripts are copied
+        # because tests can launch them relative to the current directory.
+        readytorun|readytorun-wholeprogram|*.readytorun|*.readytorun.composite|*.readytorun.wholeprogram|lock|Reports|*.testResults.xml|*.tempLog.xml|*.testStats.csv|$(AssemblyName).sh|$(AssemblyName).cmd|*.MergedTestAssembly|*.MergedTestAssemblyForStress|*.StandaloneTestRunner|*.OutOfProcessTest|*.HasOutOfProcessTests|*.log)
+          %3B%3B
+        *)
+          cp -R "$testFile" "$crossgen2OutputDirectory/"
+          %3B%3B
+      esac
+    done
       if [ ! -z ${WholeProgramCompositeBuildMode+x} ]%3B then
-        mkdir "$R2RTestCoreRoot"
-        cp "$CORE_ROOT"/*.dll "$R2RTestCoreRoot/"
-        cp "$CORE_ROOT/System.Private.CoreLib.dll" "$crossgen2InputDirectory/"
+        # Framework assemblies take precedence over same-named test files, as they do when
+        # the runtime resolves them from CORE_LIBRARIES.
+        cp "$CORE_ROOT"/*.dll "$crossgen2OutputDirectory/"
       fi
-      cp ./*.dll "$crossgen2InputDirectory/"
-      rm "$crossgen2OutputDirectory"/composite-r2r.* 2>/dev/null
 
       if [ ! -z ${CompositeBuildMode+x} ]%3B then
         if [ "$(CrossGen2OutputFormat)" != "wasm" ]; then
           # HACK: copy native shared shim libraries. Not needed on Windows.
-          cp "$CORE_ROOT"/lib*.so "$CORE_ROOT"/lib*.dylib $(scriptPath)
+          for nativeLibrary in "$CORE_ROOT"/lib*.so "$CORE_ROOT"/lib*.dylib; do
+            if [ -f "$nativeLibrary" ]; then
+              cp "$nativeLibrary" "$crossgen2OutputDirectory/"
+            fi
+          done
         fi
 
         ExtraCrossGen2Args+=" --composite"
@@ -205,7 +240,15 @@ if [ ! -z ${RunCrossGen2+x} ]%3B then
         export -n DOTNET_TC_OnStackReplacement DOTNET_TC_PartialCompilation
 
         echo "Running CrossGen2: $__Command"
-        $__Command
+        if [ -n "$_DebuggerFullPath" ]; then
+          $__Command
+        else
+          __CacheExtraArguments="$ExtraCrossGen2Args"
+          if [ -n "$(CrossGen2OutputFormat)" ]; then
+            __CacheExtraArguments+=" -f $(CrossGen2OutputFormat)"
+          fi
+          "$CORE_ROOT/crossgen2-test/crossgen2-test" --core-root "$CORE_ROOT" --out "$__OutputFile" --rsp "$__ResponseFile" $__Crossgen2TestNoCache -- $__CacheExtraArguments
+        fi
         __cg2ExitCode=$?
 
         __linkExitCode=0
@@ -220,7 +263,7 @@ if [ ! -z ${RunCrossGen2+x} ]%3B then
           if [ "$(CrossGen2OutputFormat)" == "wasm" ] && [ ! -z ${CompositeBuildMode+x} ]; then
             # The composite WASM output is a manifest, so validate each emitted R2R component.
             for dllFile in "${__InputFiles[@]}"; do
-              __R2RDumpInput="$PWD/${dllFile##*/}"
+              __R2RDumpInput="$crossgen2OutputDirectory/${dllFile##*/}"
               __R2RDumpInput="${__R2RDumpInput%.dll}.wasm"
               __R2RDumpOutput="${__R2RDumpInput}.r2rdump"
               echo "Running R2RDump: $__R2RDumpCommand --header --sc --in $__R2RDumpInput --out $__R2RDumpOutput --val --rp $CORE_ROOT"
@@ -253,28 +296,21 @@ if [ ! -z ${RunCrossGen2+x} ]%3B then
               __CompositeExt=".wasm"
               __CompositeExtFinal=".wasm"
           fi
-          RunCrossgen2OnFiles "$PWD/composite-r2r${__CompositeExt}" "$PWD/composite-r2r${__CompositeExtFinal}" "$PWD/$crossgen2InputDirectory/*.dll"
+          RunCrossgen2OnFiles "$crossgen2OutputDirectory/composite-r2r${__CompositeExt}" "$crossgen2OutputDirectory/composite-r2r${__CompositeExtFinal}" "$crossgen2Inputs"
       else
-          ExtraCrossGen2Args+=" -r:$PWD/$crossgen2InputDirectory/*.dll"
-          for dllFile in "$PWD"/"$crossgen2InputDirectory"/*.dll
+          ExtraCrossGen2Args+=" -r:$PWD/*.dll"
+          for dllFile in "$PWD"/*.dll
           do
             echo $dllFile
             bareFileName="${dllFile##*/}"
             if [ "$(CrossGen2OutputFormat)" == "wasm" ]; then
                 bareFileName="${bareFileName%.dll}.wasm"
             fi
-            RunCrossgen2OnFiles "$PWD/$bareFileName" "$PWD/$bareFileName" "$dllFile"
+            RunCrossgen2OnFiles "$crossgen2OutputDirectory/$bareFileName" "$crossgen2OutputDirectory/$bareFileName" "$dllFile"
             if [ $__cg2ExitCode -ne 0 ]; then
               break
             fi
           done
-      fi
-
-      if [ ! -z ${WholeProgramCompositeBuildMode+x} ] && [ $__cg2ExitCode -eq 0 ]; then
-        cp "$__OutputFileFinal" "$R2RTestCoreRoot/"
-        if [ "$(CrossGen2OutputFormat)" == "wasm" ]%3B then
-          cp "$PWD/System.Private.CoreLib.wasm" "$R2RTestCoreRoot/"
-        fi
       fi
 
       if [ "$(TargetOS)" == "wasi" ] && [ $__cg2ExitCode -eq 0 ] && [ $__r2rDumpExitCode -eq 0 ]; then
@@ -283,20 +319,19 @@ if [ ! -z ${RunCrossGen2+x} ]%3B then
           unset DOTNET_GCName DOTNET_GCStress DOTNET_HeapVerify DOTNET_ReadyToRun DOTNET_GCHeapAffinitizeRanges
           unset DOTNET_TC_OnStackReplacement DOTNET_TC_PartialCompilation
           mkdir -p "$crossgen2OutputDirectory/wasi-r2r/comp" || exit 1
-          # A test that links its own native code composes into its own host.
+          # Use the staged test-specific host so the composer excludes it from the stub scan.
           __WasiR2RComponent="$CORE_ROOT/corerun"
           if [ -f "$PWD/corerun.wasm" ]; then
-            __WasiR2RComponent="$PWD/corerun.wasm"
+            __WasiR2RComponent="$crossgen2OutputDirectory/corerun.wasm"
           fi
-          "$__DotNet" msbuild "$CORE_ROOT/wasi-r2r/WasiR2RComposer.proj" -nologo -t:Compose "/p:CompositePath=$PWD/composite-r2r.wasm" "/p:ComponentPath=$__WasiR2RComponent" "/p:OutputDirectory=$PWD/$crossgen2OutputDirectory/wasi-r2r/work" "/p:OutputPath=$PWD/$crossgen2OutputDirectory/wasi-r2r/corerun-composite.wasm" "/p:WasmToolsPath=%24(command -v wasm-tools)" "/p:WasmMergePath=%24(command -v wasm-merge)" "/p:WasmOptPath=%24(command -v wasm-opt)" "/p:StubOutputDirectory=$PWD/$crossgen2OutputDirectory/wasi-r2r/comp" "/p:ComponentStubsDirectory=$PWD"
+          "$__DotNet" msbuild "$CORE_ROOT/wasi-r2r/WasiR2RComposer.proj" -nologo -t:Compose "/p:CompositePath=$crossgen2OutputDirectory/composite-r2r.wasm" "/p:ComponentPath=$__WasiR2RComponent" "/p:OutputDirectory=$crossgen2OutputDirectory/wasi-r2r/work" "/p:OutputPath=$crossgen2OutputDirectory/wasi-r2r/corerun-composite.wasm" "/p:WasmToolsPath=%24(command -v wasm-tools)" "/p:WasmMergePath=%24(command -v wasm-merge)" "/p:WasmOptPath=%24(command -v wasm-opt)" "/p:StubOutputDirectory=$crossgen2OutputDirectory/wasi-r2r/comp" "/p:ComponentStubsDirectory=$crossgen2OutputDirectory"
         )
         __linkExitCode=$?
         if [ $__linkExitCode -ne 0 ]; then
-          rm -f "$PWD/$crossgen2OutputDirectory/wasi-r2r/corerun-composite.wasm"
+          rm -f "$crossgen2OutputDirectory/wasi-r2r/corerun-composite.wasm"
         fi
       fi
 
-      echo "Crossgen2 compilation finished, exit code $__cg2ExitCode" >> $compilationDoneFlagFile
       if [ $__cg2ExitCode -ne 0 ]; then
         echo Crossgen2 failed with exitcode: $__cg2ExitCode
         ReleaseLock
@@ -312,14 +347,45 @@ if [ ! -z ${RunCrossGen2+x} ]%3B then
         ReleaseLock
         exit 1
       fi
-    fi
+      # Merged runners locate out-of-process tests relative to the original test directory.
+      export __TestOutOfProcessBaseDirectory="$PWD/"
     ReleaseLock
-  fi
+    if [ "$(TargetOS)" == "wasi" ] || [ "$(TargetOS)" == "browser" ]; then
+      if [ -f "$crossgen2OutputDirectoryName/$ExePath" ]%3B then
+        ExePath="$crossgen2OutputDirectoryName/$ExePath"
+      fi
+    else
+      crossgen2OriginalDirectory="$PWD"
+      # Test environment variables are expanded before this script changes the current
+      # directory, so loader paths into the test directory must point into the copy.
+      if [ -n "${LD_LIBRARY_PATH:-}" ]%3B then
+        export LD_LIBRARY_PATH="${LD_LIBRARY_PATH//"$crossgen2OriginalDirectory/"/"$crossgen2OutputDirectory/"}"
+      fi
+      if [ -n "${DYLD_LIBRARY_PATH:-}" ]%3B then
+        export DYLD_LIBRARY_PATH="${DYLD_LIBRARY_PATH//"$crossgen2OriginalDirectory/"/"$crossgen2OutputDirectory/"}"
+      fi
+      if [ -n "${CORE_LIBRARIES:-}" ]%3B then
+        export CORE_LIBRARIES="${CORE_LIBRARIES//"$crossgen2OriginalDirectory/"/"$crossgen2OutputDirectory/"}"
+      fi
+      cd "$crossgen2OutputDirectory" || exit 1
+    fi
 fi
         ]]>
       </CrossgenBashScript>
 
       <CLRTestBashPreCommands>$(CLRTestBashPreCommands);$(CrossgenBashScript)</CLRTestBashPreCommands>
+      <!-- A merged runner writes its results to the current directory, where the test run collects them. -->
+      <CLRTestBashPostCommands Condition="'$(CrossgenBashScript)' != ''"><![CDATA[
+$(CLRTestBashPostCommands)
+if [ -n "${crossgen2OriginalDirectory:-}" ]%3B then
+  for resultFile in "$(AssemblyName).testResults.xml" "$(AssemblyName).tempLog.xml" "$(AssemblyName).testStats.csv"%3B do
+    if [ -f "$resultFile" ]%3B then
+      mv -f "$resultFile" "$crossgen2OriginalDirectory/"
+    fi
+  done
+  cd "$crossgen2OriginalDirectory"
+fi
+      ]]></CLRTestBashPostCommands>
     </PropertyGroup>
   </Target>
 
@@ -345,20 +411,48 @@ if /i "$(AlwaysUseCrossGen2)" == "true" (
     set CompositeBuildMode=1
 )
 
-set crossgen2OutputDirectory=IL-CG2
-set crossgen2InputDirectory=!crossgen2OutputDirectory!
+REM The test runs from a copy of its directory in which compiled images replace the IL,
+REM so the IL in the test directory is never modified.
+set crossgen2Inputs="!scriptPath!*.dll"
 if defined WholeProgramCompositeBuildMode (
     set RunCrossGen2=1
     set CompositeBuildMode=1
-    set crossgen2OutputDirectory=IL-CG2-WholeProgram
-    set crossgen2InputDirectory=!crossgen2OutputDirectory!\inputs
-    set "R2RTestCoreRoot=!CD!\!crossgen2OutputDirectory!\core-root"
+    REM The composite contains CoreLib, so the test also runs on a copy of Core_Root that loads
+    REM the compiled CoreLib from the output directory.
+    set crossgen2Inputs="!scriptPath!*.dll" "!CORE_ROOT!\System.Private.CoreLib.dll"
+)
+if "$(TargetOS)"=="browser" (
+    REM The host only exposes the test directory to the guest, so the copy is nested in it.
+    set crossgen2OutputDirectoryName=readytorun
+    if defined WholeProgramCompositeBuildMode set crossgen2OutputDirectoryName=readytorun-wholeprogram
+    set "crossgen2OutputDirectory=!scriptPath!!crossgen2OutputDirectoryName!"
+) else (
+    REM The copy is a sibling of the test directory and the test runs with it as the current
+    REM directory, so paths relative to either the current or the assembly directory, including
+    REM paths to sibling test directories, resolve as they do for the original test.
+    for %%D in ("!scriptPath:~0,-1!") do (
+        set "crossgen2OutputDirectoryName=%%~nxD.readytorun"
+        set "crossgen2OutputParent=%%~dpD"
+    )
+    if defined WholeProgramCompositeBuildMode (
+        set "crossgen2OutputDirectoryName=!crossgen2OutputDirectoryName!.wholeprogram"
+    ) else if defined CompositeBuildMode (
+        set "crossgen2OutputDirectoryName=!crossgen2OutputDirectoryName!.composite"
+    )
+    set "crossgen2OutputDirectory=!crossgen2OutputParent!!crossgen2OutputDirectoryName!"
+)
+if defined WholeProgramCompositeBuildMode (
+    set "R2RTestCoreRoot=!crossgen2OutputDirectory!"
     set "CORE_LIBRARIES=!R2RTestCoreRoot!"
 )
 
 REM CrossGen2 Script
 if defined RunCrossGen2 (
     set TEST_READY_TO_RUN_MODE=1
+    set __Crossgen2TestNoCache=
+    if defined ExtraCrossGen2Args set __Crossgen2TestNoCache=--no-cache
+    if not "$(CrossGen2TestExtraArguments)$(CompositeCrossGen2TestExtraArguments)"=="" set __Crossgen2TestNoCache=--no-cache
+    if defined CrossGen2SynthesizePgo set __Crossgen2TestNoCache=--no-cache
     set ExtraCrossGen2Args=!ExtraCrossGen2Args! $(CrossGen2TestExtraArguments)
     set CrossGen2TestCheckPdb=$(CrossGen2TestCheckPdb)
     set __CreatePdb=$(__CreatePdb)
@@ -368,51 +462,44 @@ if defined RunCrossGen2 (
 
     set CrossGen2Status=0
     set R2RDumpStatus=0
-    set compilationDoneFlagFile=!ScriptPath!!crossgen2OutputDirectory!\done
-    if exist "!crossgen2OutputDirectory!" (
-      REM We may have come in the middle of a concurrent CG2 compilation, wait for it to finish
-      :ProbeCompilationFinished
-      if exist "!compilationDoneFlagFile!" goto :DoneCrossgen2OperationsNoRelease
-      echo Waiting for concurrent Crossgen2 compilation^: !compilationDoneFlagFile!
-      timeout /t 5 /nobreak
-      goto :ProbeCompilationFinished
-    )
     call :TakeLock
-    if exist "!crossgen2OutputDirectory!" goto :DoneCrossgen2Operations
-
-    mkdir !crossgen2OutputDirectory!
-    mkdir !crossgen2InputDirectory!
-    if defined WholeProgramCompositeBuildMode (
-        mkdir "!R2RTestCoreRoot!"
-        copy /y "!CORE_ROOT!\*.dll" "!R2RTestCoreRoot!\"
-        copy /y "!CORE_ROOT!\System.Private.CoreLib.dll" "!crossgen2InputDirectory!\"
+    if not defined DOTNET_CROSSGEN2_CACHE set DOTNET_CROSSGEN2_CACHE=true
+    if exist "!crossgen2OutputDirectory!" rd /s /q "!crossgen2OutputDirectory!"
+    REM Copied markers would be discovered as additional tests. Helper scripts are copied
+    REM because tests can launch them relative to the current directory.
+    robocopy "!scriptPath:~0,-1!" "!crossgen2OutputDirectory!" /E /NFL /NDL /NJH /NJS /NP /XD "!scriptPath!readytorun" "!scriptPath!readytorun-wholeprogram" *.readytorun *.readytorun.composite *.readytorun.wholeprogram "!scriptPath!lock" "!scriptPath!Reports" /XF *.testResults.xml *.tempLog.xml *.testStats.csv $(AssemblyName).sh $(AssemblyName).cmd *.MergedTestAssembly *.MergedTestAssemblyForStress *.StandaloneTestRunner *.OutOfProcessTest *.HasOutOfProcessTests *.log >nul
+    if !ERRORLEVEL! GEQ 8 (
+        echo Failed to copy the test directory to !crossgen2OutputDirectory!
+        set CrossGen2Status=1
+        goto :DoneCrossgen2Operations
     )
-    copy /y *.dll !crossgen2InputDirectory!\
-    del !crossgen2OutputDirectory!\composite-r2r.* 2>nul
+    REM Framework assemblies take precedence over same-named test files, as they do when
+    REM the runtime resolves them from CORE_LIBRARIES.
+    if defined WholeProgramCompositeBuildMode copy /y "!CORE_ROOT!\*.dll" "!crossgen2OutputDirectory!\" >nul
 
     if defined CompositeBuildMode (
         set ExtraCrossGen2Args=!ExtraCrossGen2Args! --composite
         set ExtraCrossGen2Args=!ExtraCrossGen2Args! $(CompositeCrossGen2TestExtraArguments)
         if "$(CrossGen2OutputFormat)"=="wasm" (
-            set __OutputFile=!scriptPath!\composite-r2r.wasm
+            set __OutputFile=!crossgen2OutputDirectory!\composite-r2r.wasm
         ) else (
-            set __OutputFile=!scriptPath!\composite-r2r.dll
+            set __OutputFile=!crossgen2OutputDirectory!\composite-r2r.dll
         )
-        set __PdbFile=!scriptPath!\composite-r2r.ni.pdb
+        set __PdbFile=!crossgen2OutputDirectory!\composite-r2r.ni.pdb
         rem In composite mode, treat all dll's in the test folder as rooting inputs
-        set __InputFile=!scriptPath!!crossgen2InputDirectory!\*.dll
+        set __InputFile=!crossgen2Inputs!
         call :CompileOneFileCrossgen2
         IF NOT !CrossGen2Status!==0 goto :DoneCrossgen2Operations
     ) else (
-        set ExtraCrossGen2Args=!ExtraCrossGen2Args! -r:!scriptPath!!crossgen2InputDirectory!\*.dll
-        for %%I in (!scriptPath!!crossgen2InputDirectory!\*.dll) do (
+        set ExtraCrossGen2Args=!ExtraCrossGen2Args! -r:!scriptPath!*.dll
+        for %%I in ("!scriptPath!*.dll") do (
             if "$(CrossGen2OutputFormat)"=="wasm" (
-                set __OutputFile=!scriptPath!%%~nI.wasm
+                set __OutputFile=!crossgen2OutputDirectory!\%%~nI.wasm
             ) else (
-                set __OutputFile=!scriptPath!%%~nI.dll
+                set __OutputFile=!crossgen2OutputDirectory!\%%~nI.dll
             )
-            set __PdbFile=!scriptPath!%%~nI.ni.pdb
-            set __InputFile=%%I
+            set __PdbFile=!crossgen2OutputDirectory!\%%~nI.ni.pdb
+            set __InputFile="%%I"
             call :CompileOneFileCrossgen2
             IF NOT !CrossGen2Status!==0 (
               IF NOT !CrossGen2Status!==2 goto :DoneCrossgen2Operations
@@ -440,7 +527,7 @@ if defined RunCrossGen2 (
     set __Command=!__Command! @"!__ResponseFile!"
     set __Command=!__Command! !ExtraCrossGen2Args!
 
-    echo !__InputFile!>>!__ResponseFile!
+    for %%J in (!__InputFile!) do echo %%~fJ>>!__ResponseFile!
     echo -O>>!__ResponseFile!
     echo -o:!__OutputFile!>>!__ResponseFile!
     echo --targetarch:$(TargetArchitecture)>>!__ResponseFile!
@@ -492,7 +579,11 @@ if defined RunCrossGen2 (
     set "DOTNET_TC_PartialCompilation="
 
     echo "Running CrossGen2: !__Command!"
-    call !__Command!
+    if defined _DebuggerFullPath (
+        call !__Command!
+    ) else (
+        call "!CORE_ROOT!\crossgen2-test\crossgen2-test.exe" --core-root "!CORE_ROOT!" --out "!__OutputFile!" --rsp "!__ResponseFile!" !__Crossgen2TestNoCache! -- !ExtraCrossGen2Args!
+    )
 
     set CrossGen2Status=!ERRORLEVEL!
 
@@ -512,8 +603,8 @@ if defined RunCrossGen2 (
         call !__R2RDumpCommand! !__R2RDumpArguments!
         set R2RDumpStatus=!ERRORLEVEL!
     ) else (
-        for %%I in (!scriptPath!!crossgen2InputDirectory!\*.dll) do (
-            set __R2RDumpInput=!scriptPath!%%~nI.wasm
+        for %%I in (!crossgen2Inputs!) do (
+            set __R2RDumpInput=!crossgen2OutputDirectory!\%%~nI.wasm
             set __R2RDumpArguments=--header --sc --in "!__R2RDumpInput!" --out "!__R2RDumpInput!.r2rdump" --val --rp "!CORE_ROOT!"
             echo "Running R2RDump: !__R2RDumpCommand! !__R2RDumpArguments!"
             call !__R2RDumpCommand! !__R2RDumpArguments!
@@ -528,12 +619,6 @@ if defined RunCrossGen2 (
     echo %time%
 
     if !CrossGen2Status!==0 (
-        if defined WholeProgramCompositeBuildMode (
-            copy /y "!__OutputFile!" "!R2RTestCoreRoot!\"
-            if "$(CrossGen2OutputFormat)"=="wasm" (
-                copy /y "!scriptPath!System.Private.CoreLib.wasm" "!R2RTestCoreRoot!\"
-            )
-        )
         if defined CrossGen2TestCheckPdb (
             set __CheckPdbCommand=!__DotNet!
             set __CheckPdbCommand=!__CheckPdbCommand! "!CORE_ROOT!\PdbChecker\PdbChecker.dll"
@@ -550,9 +635,7 @@ if defined RunCrossGen2 (
     Exit /b 0
 
 :DoneCrossgen2Operations
-    echo Crossgen2 compilation finished, exit code !CrossGen2Status!>>!compilationDoneFlagFile!
     call :ReleaseLock
-:DoneCrossgen2OperationsNoRelease
     IF NOT !CrossGen2Status!==0 (
         ECHO Crossgen2 failed with exitcode - !CrossGen2Status!
         Exit /b 1
@@ -561,11 +644,35 @@ if defined RunCrossGen2 (
         ECHO R2RDump failed with exitcode - !R2RDumpStatus!
         Exit /b 1
     )
+    REM Merged runners locate out-of-process tests relative to the original test directory.
+    set "__TestOutOfProcessBaseDirectory=!scriptPath!"
+    if "$(TargetOS)"=="browser" (
+        if exist "!crossgen2OutputDirectoryName!\!ExePath!" set "ExePath=!crossgen2OutputDirectoryName!\!ExePath!"
+    ) else (
+        REM Test environment variables are expanded before the current directory changes, so
+        REM loader paths into the test directory must point into the copy.
+        for %%O in ("!scriptPath!") do for %%D in ("!crossgen2OutputDirectory!\") do (
+            if defined PATH set "PATH=!PATH:%%~O=%%~D!"
+            if defined CORE_LIBRARIES set "CORE_LIBRARIES=!CORE_LIBRARIES:%%~O=%%~D!"
+        )
+        set crossgen2RanInCopy=1
+        cd /d "!crossgen2OutputDirectory!" || exit /b 1
+    )
 )
         ]]>
       </CrossgenBatchScript>
 
       <CLRTestBatchPreCommands>$(CLRTestBatchPreCommands);$(CrossgenBatchScript)</CLRTestBatchPreCommands>
+      <!-- A merged runner writes its results to the current directory, where the test run collects them. -->
+      <CLRTestBatchPostCommands Condition="'$(CrossgenBatchScript)' != ''"><![CDATA[
+$(CLRTestBatchPostCommands)
+if defined crossgen2RanInCopy (
+    for %%F in ("$(AssemblyName).testResults.xml" "$(AssemblyName).tempLog.xml" "$(AssemblyName).testStats.csv") do (
+        if exist %%F move /y %%F "!scriptPath!" >nul
+    )
+    cd /d "!scriptPath!"
+)
+      ]]></CLRTestBatchPostCommands>
     </PropertyGroup>
   </Target>
 </Project>
