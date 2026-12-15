@@ -30,7 +30,7 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 /// corresponding error code.
 /// </remarks>
 [GeneratedComClass]
-public sealed unsafe partial class SOSDacImpl
+public sealed partial class SOSDacImpl
     : ISOSDacInterface, ISOSDacInterface2, ISOSDacInterface3, ISOSDacInterface4, ISOSDacInterface5,
       ISOSDacInterface6, ISOSDacInterface7, ISOSDacInterface8, ISOSDacInterface9, ISOSDacInterface10,
       ISOSDacInterface11, ISOSDacInterface12, ISOSDacInterface13, ISOSDacInterface14, ISOSDacInterface15,
@@ -725,7 +725,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetClrWatsonBuckets(ClrDataAddress thread, nint pGenericModeBlock)
+    unsafe int ISOSDacInterface.GetClrWatsonBuckets(ClrDataAddress thread, nint pGenericModeBlock)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2276,7 +2276,7 @@ public sealed unsafe partial class SOSDacImpl
             : _target.ReadPointer(pThunk + 2);
     }
 
-    int ISOSDacInterface.GetJumpThunkTarget(nint ctx, NullableByRef<ClrDataAddress> targetIP, NullableByRef<ClrDataAddress> targetMD)
+    unsafe int ISOSDacInterface.GetJumpThunkTarget(nint ctx, NullableByRef<ClrDataAddress> targetIP, NullableByRef<ClrDataAddress> targetMD)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4701,7 +4701,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     [UnmanagedCallersOnly]
-    private static int TraverseEHInfoCallback(uint clauseIndex, uint totalClauses, DACEHInfo* pEHInfo, void* expectedEhInfo)
+    private static unsafe int TraverseEHInfoCallback(uint clauseIndex, uint totalClauses, DACEHInfo* pEHInfo, void* expectedEhInfo)
     {
         var expected = (TraverseEhInfoExpected)GCHandle.FromIntPtr((nint)expectedEhInfo).Target!;
         Debug.Assert(clauseIndex < totalClauses, $"Invalid clause index {clauseIndex} of {totalClauses}");
@@ -4734,7 +4734,7 @@ public sealed unsafe partial class SOSDacImpl
         return 1; // Return non-zero to continue enumeration
     }
 #endif
-    int ISOSDacInterface.TraverseEHInfo(ClrDataAddress ip, nint pCallback, nint token)
+    unsafe int ISOSDacInterface.TraverseEHInfo(ClrDataAddress ip, nint pCallback, nint token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4841,7 +4841,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 #endif
 
-    private int TraverseLoaderHeapCore(TargetPointer loaderHeapAddr, delegate* unmanaged<ulong, nuint, Interop.BOOL, void> pCallback)
+    private unsafe int TraverseLoaderHeapCore(TargetPointer loaderHeapAddr, delegate* unmanaged<ulong, nuint, Interop.BOOL, void> pCallback)
     {
         int hr = HResults.S_OK;
 #if DEBUG
@@ -4887,7 +4887,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.TraverseLoaderHeap(ClrDataAddress loaderHeapAddr, nint pCallback)
+    unsafe int ISOSDacInterface.TraverseLoaderHeap(ClrDataAddress loaderHeapAddr, nint pCallback)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = TraverseLoaderHeapCore(loaderHeapAddr.ToTargetPointer(_target), (delegate* unmanaged<ulong, nuint, Interop.BOOL, void>)pCallback);
@@ -4912,7 +4912,7 @@ public sealed unsafe partial class SOSDacImpl
 
 #if DEBUG
     [UnmanagedCallersOnly]
-    private static void TraverseModuleMapCallback(uint index, ulong moduleAddr, void* expectedElements)
+    private static unsafe void TraverseModuleMapCallback(uint index, ulong moduleAddr, void* expectedElements)
     {
         var expectedElementsDict = (Dictionary<ulong, uint>)GCHandle.FromIntPtr((nint)expectedElements).Target!;
         if (expectedElementsDict.TryGetValue(moduleAddr, out uint expectedIndex) && expectedIndex == index)
@@ -4925,7 +4925,7 @@ public sealed unsafe partial class SOSDacImpl
         }
     }
 #endif
-    int ISOSDacInterface.TraverseModuleMap(ModuleMapType mmt, ClrDataAddress moduleAddr, nint pCallback, nint token)
+    unsafe int ISOSDacInterface.TraverseModuleMap(ModuleMapType mmt, ClrDataAddress moduleAddr, nint pCallback, nint token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4978,7 +4978,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 #if DEBUG
     [UnmanagedCallersOnly]
-    private static Interop.BOOL TraverseRCWCleanupListCallback(ulong rcwAddr, ulong ctx, ulong staThread, Interop.BOOL isFreeThreaded, void* expectedElements)
+    private static unsafe Interop.BOOL TraverseRCWCleanupListCallback(ulong rcwAddr, ulong ctx, ulong staThread, Interop.BOOL isFreeThreaded, void* expectedElements)
     {
         var expectedElementsDict = (Dictionary<ulong, ulong>)GCHandle.FromIntPtr((nint)expectedElements).Target!;
         if (expectedElementsDict.TryGetValue(rcwAddr, out ulong expectedCtx) && expectedCtx == ctx)
@@ -4992,7 +4992,7 @@ public sealed unsafe partial class SOSDacImpl
         return Interop.BOOL.TRUE;
     }
 #endif
-    int ISOSDacInterface.TraverseRCWCleanupList(ClrDataAddress cleanupListPtr, nint pCallback, nint token)
+    unsafe int ISOSDacInterface.TraverseRCWCleanupList(ClrDataAddress cleanupListPtr, nint pCallback, nint token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5038,7 +5038,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.TraverseVirtCallStubHeap(ClrDataAddress pAppDomain, VCSHeapType heaptype, nint pCallback)
+    unsafe int ISOSDacInterface.TraverseVirtCallStubHeap(ClrDataAddress pAppDomain, VCSHeapType heaptype, nint pCallback)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6533,7 +6533,7 @@ public sealed unsafe partial class SOSDacImpl
 
     #region ISOSDacInterface13
 
-    int ISOSDacInterface13.TraverseLoaderHeap(ClrDataAddress loaderHeapAddr, /*LoaderHeapKind*/ int kind, /*VISITHEAP*/ nint pCallback)
+    unsafe int ISOSDacInterface13.TraverseLoaderHeap(ClrDataAddress loaderHeapAddr, /*LoaderHeapKind*/ int kind, /*VISITHEAP*/ nint pCallback)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = TraverseLoaderHeapCore(loaderHeapAddr.ToTargetPointer(_target), (delegate* unmanaged<ulong, nuint, Interop.BOOL, void>)pCallback);

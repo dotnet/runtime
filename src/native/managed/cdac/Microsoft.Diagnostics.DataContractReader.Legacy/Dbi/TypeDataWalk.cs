@@ -15,41 +15,40 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 // (exact, or canonical when generic code-sharing collapses reference type-args to
 // System.__Canon and value type-args to their canonical form).
 //
-internal unsafe ref struct TypeDataWalk
+internal ref struct TypeDataWalk
 {
     private readonly Target _target;
     private readonly IRuntimeTypeSystem _rts;
     private readonly ITypeHandle _canonTh;
-    private DebuggerIPCE_TypeArgData* _pCurrent;
-    private uint _remaining;
+    private ReadOnlySpan<DebuggerIPCE_TypeArgData> _remaining;
 
-    public TypeDataWalk(Target target, IRuntimeTypeSystem rts, ITypeHandle canonTh, DebuggerIPCE_TypeArgData* pData, uint nData)
+    public TypeDataWalk(Target target, IRuntimeTypeSystem rts, ITypeHandle canonTh, ReadOnlySpan<DebuggerIPCE_TypeArgData> data)
     {
         _target = target;
         _rts = rts;
         _canonTh = canonTh;
-        _pCurrent = pData;
-        _remaining = nData;
+        _remaining = data;
     }
 
-    // Pop a single node from the head of the list, or null if exhausted.
-    private DebuggerIPCE_TypeArgData* ReadOne()
+    // Pop a single node from the head of the list, or return false if exhausted.
+    private bool TryReadOne(out DebuggerIPCE_TypeArgData node)
     {
-        if (_remaining == 0)
-            return null;
-        _remaining--;
-        DebuggerIPCE_TypeArgData* p = _pCurrent;
-        _pCurrent++;
-        return p;
+        if (_remaining.IsEmpty)
+        {
+            node = default;
+            return false;
+        }
+        node = _remaining[0];
+        _remaining = _remaining.Slice(1);
+        return true;
     }
 
     // Skip a single node and all of its descendants.
     private void Skip()
     {
-        DebuggerIPCE_TypeArgData* p = ReadOne();
-        if (p != null)
+        if (TryReadOne(out DebuggerIPCE_TypeArgData node))
         {
-            uint n = DacDbiImpl.ReadLittleEndian(p->numTypeArgs);
+            uint n = DacDbiImpl.ReadLittleEndian(node.numTypeArgs);
             for (uint i = 0; i < n; i++)
                 Skip();
         }
@@ -57,31 +56,30 @@ internal unsafe ref struct TypeDataWalk
 
     public ITypeHandle? ReadLoadedTypeHandle()
     {
-        DebuggerIPCE_TypeArgData* p = ReadOne();
-        if (p == null)
+        if (!TryReadOne(out DebuggerIPCE_TypeArgData node))
             return null;
 
-        CorElementType et = (CorElementType)DacDbiImpl.ReadLittleEndian(p->data.elementType);
+        CorElementType et = (CorElementType)DacDbiImpl.ReadLittleEndian(node.data.elementType);
         switch (et)
         {
             case CorElementType.Array:
             case CorElementType.SzArray:
-                return ArrayTypeArg(p);
+                return ArrayTypeArg(in node);
 
             case CorElementType.Ptr:
             case CorElementType.Byref:
-                return PtrOrByRefTypeArg(p);
+                return PtrOrByRefTypeArg(in node);
 
             case CorElementType.Class:
             case CorElementType.ValueType:
                 {
-                    ulong vmAssembly = DacDbiImpl.ReadLittleEndian(p->data.ClassTypeData_vmAssembly);
-                    uint metadataToken = DacDbiImpl.ReadLittleEndian(p->data.ClassTypeData_metadataToken);
-                    return ReadLoadedInstantiation(vmAssembly, metadataToken, DacDbiImpl.ReadLittleEndian(p->numTypeArgs));
+                    ulong vmAssembly = DacDbiImpl.ReadLittleEndian(node.data.ClassTypeData_vmAssembly);
+                    uint metadataToken = DacDbiImpl.ReadLittleEndian(node.data.ClassTypeData_metadataToken);
+                    return ReadLoadedInstantiation(vmAssembly, metadataToken, DacDbiImpl.ReadLittleEndian(node.numTypeArgs));
                 }
 
             case CorElementType.FnPtr:
-                return FnPtrTypeArg(p);
+                return FnPtrTypeArg(in node);
 
             default:
                 return _rts.GetPrimitiveType(et);
@@ -91,25 +89,24 @@ internal unsafe ref struct TypeDataWalk
     // Read a single type argument in canonicalization-aware fashion.
     private ITypeHandle? ReadLoadedTypeArg()
     {
-        DebuggerIPCE_TypeArgData* p = ReadOne();
-        if (p == null)
+        if (!TryReadOne(out DebuggerIPCE_TypeArgData node))
             return null;
 
-        CorElementType et = (CorElementType)DacDbiImpl.ReadLittleEndian(p->data.elementType);
+        CorElementType et = (CorElementType)DacDbiImpl.ReadLittleEndian(node.data.elementType);
         switch (et)
         {
             case CorElementType.Ptr:
-                return PtrOrByRefTypeArg(p);
+                return PtrOrByRefTypeArg(in node);
 
             case CorElementType.Class:
             case CorElementType.ValueType:
-                return ClassTypeArg(p);
+                return ClassTypeArg(in node);
 
             case CorElementType.FnPtr:
-                return FnPtrTypeArg(p);
+                return FnPtrTypeArg(in node);
 
             default:
-                return ObjRefOrPrimitiveTypeArg(p, et);
+                return ObjRefOrPrimitiveTypeArg(in node, et);
         }
     }
 
@@ -135,34 +132,34 @@ internal unsafe ref struct TypeDataWalk
         return _rts.GetConstructedType(typeDef, CorElementType.GenericInst, 0, builder.MoveToImmutable());
     }
 
-    private ITypeHandle? ArrayTypeArg(DebuggerIPCE_TypeArgData* pInfo)
+    private ITypeHandle? ArrayTypeArg(in DebuggerIPCE_TypeArgData info)
     {
         ITypeHandle? elem = ReadLoadedTypeArg();
         if (elem is null)
             return null;
-        CorElementType et = (CorElementType)DacDbiImpl.ReadLittleEndian(pInfo->data.elementType);
-        int rank = (int)DacDbiImpl.ReadLittleEndian(pInfo->data.ArrayTypeData_arrayRank);
+        CorElementType et = (CorElementType)DacDbiImpl.ReadLittleEndian(info.data.elementType);
+        int rank = (int)DacDbiImpl.ReadLittleEndian(info.data.ArrayTypeData_arrayRank);
         return _rts.GetConstructedType(elem, et, rank, ImmutableArray<ITypeHandle?>.Empty);
     }
 
-    private ITypeHandle? PtrOrByRefTypeArg(DebuggerIPCE_TypeArgData* pInfo)
+    private ITypeHandle? PtrOrByRefTypeArg(in DebuggerIPCE_TypeArgData info)
     {
         ITypeHandle? referent = ReadLoadedTypeArg();
         if (referent is null)
             return null;
-        CorElementType et = (CorElementType)DacDbiImpl.ReadLittleEndian(pInfo->data.elementType);
+        CorElementType et = (CorElementType)DacDbiImpl.ReadLittleEndian(info.data.elementType);
         return _rts.GetConstructedType(referent, et, 0, ImmutableArray<ITypeHandle?>.Empty);
     }
 
     // A generic reference type collapses to System.__Canon
     // (and its type arguments are skipped); a value-type instantiation is recursively
     // resolved.
-    private ITypeHandle? ClassTypeArg(DebuggerIPCE_TypeArgData* pInfo)
+    private ITypeHandle? ClassTypeArg(in DebuggerIPCE_TypeArgData info)
     {
-        ulong vmAssembly = DacDbiImpl.ReadLittleEndian(pInfo->data.ClassTypeData_vmAssembly);
-        uint metadataToken = DacDbiImpl.ReadLittleEndian(pInfo->data.ClassTypeData_metadataToken);
-        uint numTypeArgs = DacDbiImpl.ReadLittleEndian(pInfo->numTypeArgs);
-        CorElementType et = (CorElementType)DacDbiImpl.ReadLittleEndian(pInfo->data.elementType);
+        ulong vmAssembly = DacDbiImpl.ReadLittleEndian(info.data.ClassTypeData_vmAssembly);
+        uint metadataToken = DacDbiImpl.ReadLittleEndian(info.data.ClassTypeData_metadataToken);
+        uint numTypeArgs = DacDbiImpl.ReadLittleEndian(info.numTypeArgs);
+        CorElementType et = (CorElementType)DacDbiImpl.ReadLittleEndian(info.data.elementType);
 
         ITypeHandle? typeDef = TryLookupTypeDefOrRefInAssembly(vmAssembly, metadataToken);
 
@@ -178,9 +175,9 @@ internal unsafe ref struct TypeDataWalk
         }
     }
 
-    private ITypeHandle? FnPtrTypeArg(DebuggerIPCE_TypeArgData* pInfo)
+    private ITypeHandle? FnPtrTypeArg(in DebuggerIPCE_TypeArgData info)
     {
-        uint numTypeArgs = DacDbiImpl.ReadLittleEndian(pInfo->numTypeArgs);
+        uint numTypeArgs = DacDbiImpl.ReadLittleEndian(info.numTypeArgs);
         ImmutableArray<ITypeHandle?>.Builder builder = ImmutableArray.CreateBuilder<ITypeHandle?>((int)numTypeArgs);
         for (uint i = 0; i < numTypeArgs; i++)
         {
@@ -194,10 +191,10 @@ internal unsafe ref struct TypeDataWalk
         return _rts.GetConstructedType(null, CorElementType.FnPtr, 0, builder.MoveToImmutable());
     }
 
-    private ITypeHandle ObjRefOrPrimitiveTypeArg(DebuggerIPCE_TypeArgData* pInfo, CorElementType elementType)
+    private ITypeHandle ObjRefOrPrimitiveTypeArg(in DebuggerIPCE_TypeArgData info, CorElementType elementType)
     {
         // Skip any children: they are part of a reference-typed argument that canonicalizes to __Canon.
-        uint numTypeArgs = DacDbiImpl.ReadLittleEndian(pInfo->numTypeArgs);
+        uint numTypeArgs = DacDbiImpl.ReadLittleEndian(info.numTypeArgs);
         for (uint i = 0; i < numTypeArgs; i++)
             Skip();
 

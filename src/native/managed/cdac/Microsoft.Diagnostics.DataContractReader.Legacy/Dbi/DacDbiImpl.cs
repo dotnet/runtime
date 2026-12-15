@@ -3669,7 +3669,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED)!;
             ITypeHandle canonTh = rts.GetTypeHandle(canonMtPtr);
 
-            TypeDataWalk walk = new TypeDataWalk(_target, rts, canonTh, (DebuggerIPCE_TypeArgData*)pTypeData.Value.m_pList, (uint)pTypeData.Value.m_nEntries);
+            ReadOnlySpan<DebuggerIPCE_TypeArgData> typeArgs = new((void*)pTypeData.Value.m_pList, pTypeData.Value.m_nEntries);
+            TypeDataWalk walk = new TypeDataWalk(_target, rts, canonTh, typeArgs);
             ITypeHandle? th = walk.ReadLoadedTypeHandle();
             if (th is null)
                 throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED)!;

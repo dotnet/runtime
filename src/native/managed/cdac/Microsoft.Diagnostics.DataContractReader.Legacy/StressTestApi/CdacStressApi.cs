@@ -54,7 +54,7 @@ internal static class CdacStressApi
         public uint  cbNeeded;
     }
 
-    private static unsafe int HandleComputeArgGCRefMap(Target target, uint inSize, Span<byte> inBuffer, uint outSize, Span<byte> outBuffer)
+    private static int HandleComputeArgGCRefMap(Target target, uint inSize, Span<byte> inBuffer, uint outSize, Span<byte> outBuffer)
     {
         _ = outSize;
         _ = outBuffer;
@@ -101,8 +101,11 @@ internal static class CdacStressApi
             return CorDbgHResults.ERROR_INSUFFICIENT_BUFFER;
         }
 
-        byte* dest = (byte*)(nuint)req.BlobBuffer;
-        blob.AsSpan().CopyTo(new Span<byte>(dest, (int)req.BlobBufferLen));
+        unsafe
+        {
+            byte* dest = (byte*)(nuint)req.BlobBuffer;
+            blob.AsSpan().CopyTo(new Span<byte>(dest, (int)req.BlobBufferLen));
+        }
         req.cbFilled = needed;
         MemoryMarshal.Write(inBuffer, in req);
         return HResults.S_OK;

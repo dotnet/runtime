@@ -12,7 +12,7 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 /// <summary>
 /// Provides shared activation helpers for native cDAC entrypoints.
 /// </summary>
-public static unsafe class EntrypointHelpers
+public static class EntrypointHelpers
 {
     /// <summary>
     /// Creates a cDAC instance exposing the requested COM interface.
@@ -24,7 +24,7 @@ public static unsafe class EntrypointHelpers
     /// <param name="contractAddress">The nonzero target contract descriptor address.</param>
     /// <param name="runtimeImageBase">The runtime image base address, or <see langword="default"/> when unavailable.</param>
     /// <returns>An HRESULT indicating whether activation succeeded.</returns>
-    public static int CreateInstance(Guid* pIID, IntPtr pDataTarget, IntPtr legacyImplPtr, void** iface, ulong contractAddress, TargetPointer runtimeImageBase = default)
+    public static unsafe int CreateInstance(Guid* pIID, IntPtr pDataTarget, IntPtr legacyImplPtr, void** iface, ulong contractAddress, TargetPointer runtimeImageBase = default)
     {
         if (iface == null)
             return HResults.E_INVALIDARG;
@@ -134,7 +134,7 @@ public static unsafe class EntrypointHelpers
             runtimeImageBase);
     }
 
-    private static int SetThreadContext(ICLRDataTarget dataTarget, uint threadId, ReadOnlySpan<byte> context)
+    private static unsafe int SetThreadContext(ICLRDataTarget dataTarget, uint threadId, ReadOnlySpan<byte> context)
     {
         const nuint ContextAlignment = 16;
         fixed (byte* contextPointer = context)
@@ -156,7 +156,7 @@ public static unsafe class EntrypointHelpers
         }
     }
 
-    private static int CreateSosInterface(ContractDescriptorTarget target, IntPtr legacyImplPtr, Guid iid, void** iface)
+    private static unsafe int CreateSosInterface(ContractDescriptorTarget target, IntPtr legacyImplPtr, Guid iid, void** iface)
     {
         Lock apiLock = new();
         CoreCLRContracts.ValidateForDataAccess(target, apiLock);
