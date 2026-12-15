@@ -16,6 +16,8 @@ using ILCompiler.Reflection.ReadyToRun;
 using Internal.ReadyToRunConstants;
 using Internal.Runtime;
 using DwarfHelper = crossgen2::ILCompiler.ObjectWriter.DwarfHelper;
+using WasmExprKind = crossgen2::ILCompiler.ObjectWriter.WasmInstructions.WasmExprKind;
+using WebCilObjectWriter = crossgen2::ILCompiler.ObjectWriter.WebCilObjectWriter;
 using Xunit;
 using Xunit.Abstractions;
 using Xunit.Sdk;
@@ -1503,11 +1505,26 @@ public class R2RTestSuites
                 .Where(method => method.Name.StartsWith("M", StringComparison.Ordinal))
                 .ToList();
             Assert.Equal(4, methods.Count);
-            int[] ordinals = methods.SelectMany(method => method.RuntimeFunctions)
-                .Select(function => function.Id)
-                .Order()
-                .ToArray();
-            Assert.Contains(Enumerable.Range(1, ordinals.Length - 1), index => ordinals[index] > ordinals[index - 1] + 1);
+
+            ReadyToRunMethod? paddedMethod = methods.Find(method =>
+                method.RuntimeFunctions[^1].Id - method.EntryPointRuntimeFunctionId >= method.RuntimeFunctions.Count);
+            Assert.NotNull(paddedMethod);
+
+            // The last funclet's padded slot is beyond every unpadded slot in this method.
+            int slot = checked((int)reader.WasmMinFunctionTableIndex + paddedMethod.RuntimeFunctions[^1].Id);
+            WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
+            WebcilImageReader.WasmFunctionInfo body = ResolveWasmBody(reader, webcilReader, paddedMethod);
+            ReadOnlySpan<byte> code = body.Image.AsSpan(body.InstructionOffset, body.InstructionLength);
+            Span<byte> call = stackalloc byte[10];
+            call[0] = (byte)WasmExprKind.GlobalGet;
+            call[1] = WebCilObjectWriter.TableBaseGlobalIndex;
+            call[2] = (byte)WasmExprKind.I32Const;
+            int length = 3 + DwarfHelper.WriteSLEB128(call[3..], slot);
+            call[length++] = (byte)WasmExprKind.I32Add;
+            call[length++] = (byte)WasmExprKind.CallIndirect;
+            Assert.True(code.IndexOf(call[..length]) >= 0,
+                $"{paddedMethod.SignatureString} must call its last finally funclet at table slot {slot}.");
+
             WasmR2RAssert.AssertRuntimeFunctionGroups(reader);
             WasmR2RAssert.AssertRuntimeFunctionDump(reader);
         }
