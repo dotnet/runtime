@@ -11,9 +11,14 @@ internal static class SinglePolyfills
     extension(float)
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static unsafe bool IsFinite(float f)
+        public static bool IsFinite(float f)
         {
-            uint bits = *(uint*)&f;
+            uint bits;
+            // SAFETY: To be audited
+            unsafe
+            {
+                bits = *(uint*)&f;
+            }
             return (~bits & 0x7F80_0000U) != 0;
         }
     }

@@ -12,7 +12,7 @@ namespace System.Text.Json
     {
         /// <summary>IndexOfAny('"', '\', less than 32)</summary>
         /// <remarks>https://tools.ietf.org/html/rfc8259</remarks>
-        public static unsafe int IndexOfQuoteOrAnyControlOrBackSlash(this ReadOnlySpan<byte> span)
+        public static int IndexOfQuoteOrAnyControlOrBackSlash(this ReadOnlySpan<byte> span)
         {
             // Borrowed and modified from SpanHelpers.Byte:
             // https://github.com/dotnet/corefx/blob/fc169cddedb6820aaabbdb8b7bece2a3df0fd1a5/src/Common/src/CoreLib/System/SpanHelpers.Byte.cs#L473-L604
@@ -34,7 +34,12 @@ namespace System.Text.Json
 
             if (Vector.IsHardwareAccelerated && length >= Vector<byte>.Count * 2)
             {
-                int unaligned = (int)Unsafe.AsPointer(ref searchSpace) & (Vector<byte>.Count - 1);
+                int unaligned;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    unaligned = (int)Unsafe.AsPointer(ref searchSpace) & (Vector<byte>.Count - 1);
+                }
                 nLength = (IntPtr)((Vector<byte>.Count - unaligned) & (Vector<byte>.Count - 1));
             }
         SequentialScan:

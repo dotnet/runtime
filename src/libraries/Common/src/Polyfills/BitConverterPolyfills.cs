@@ -32,6 +32,7 @@ internal static class BitConverterPolyfills
 
         public static uint SingleToUInt32Bits(float value)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return *(uint*)&value;
@@ -40,6 +41,7 @@ internal static class BitConverterPolyfills
 
         public static ulong DoubleToUInt64Bits(double value)
         {
+            // SAFETY: To be audited
             unsafe
             {
                 return *(ulong*)&value;
