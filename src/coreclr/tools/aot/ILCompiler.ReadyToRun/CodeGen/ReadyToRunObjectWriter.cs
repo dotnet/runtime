@@ -359,7 +359,7 @@ namespace ILCompiler.DependencyAnalysis
             return new MachObjectWriter(_nodeFactory, ObjectWritingOptions.None, _outputInfoBuilder, baseSymbolName: "__mh_dylib_header");
         }
 
-        private WasmObjectWriter CreateWasmObjectWriter()
+        private WebCilObjectWriter CreateWasmObjectWriter()
         {
             return new WebCilObjectWriter(
                 _nodeFactory,

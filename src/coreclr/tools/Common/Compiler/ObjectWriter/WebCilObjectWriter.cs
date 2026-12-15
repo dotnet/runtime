@@ -90,7 +90,7 @@ namespace ILCompiler.ObjectWriter
             section.UpdateAlignment(alignment);
         }
 
-        private WasmInstructionGroup GetImageFunctionPointerBaseOffset(int offset)
+        private static WasmInstructionGroup GetImageFunctionPointerBaseOffset(int offset)
         {
             return new WasmInstructionGroup([
                 Global.Get(TableBaseGlobalIndex),
@@ -132,7 +132,7 @@ namespace ILCompiler.ObjectWriter
                 ]
         );
 
-        private long ResolveSymbolRVA(WebcilSection[] sections, SymbolDefinition definition)
+        private static long ResolveSymbolRVA(WebcilSection[] sections, SymbolDefinition definition)
         {
             for (int i = 0; i < sections.Length; i++)
             {
@@ -726,7 +726,7 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
-        private bool IsWithinSection(long rva, WebcilSection section)
+        private static bool IsWithinSection(long rva, WebcilSection section)
         {
             return rva >= section.Header.VirtualAddress && rva < section.Header.VirtualAddress + section.Header.VirtualSize;
         }
@@ -755,7 +755,7 @@ namespace ILCompiler.ObjectWriter
             public uint EntryStart => CodeStart - DwarfHelper.SizeOfULEB128((ulong)Size);
         }
 
-        private List<CodeBlob> ParseCodeBlobs(Stream sectionStream)
+        private static List<CodeBlob> ParseCodeBlobs(Stream sectionStream)
         {
             List<CodeBlob> blobs = new();
             while (true)

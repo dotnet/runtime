@@ -16,12 +16,18 @@ using Internal.TypeSystem;
 
 namespace ILCompiler;
 
-internal readonly struct DeferredWasmMethodFinalizationInfo(int level, bool isEager = false, bool isAuxiliary = false)
+internal readonly struct DeferredWasmMethodFinalizationInfo
 {
-    public int Level { get; } = level;
-    public bool IsEager { get; } = isEager;
+    public DeferredWasmMethodFinalizationInfo(int level, bool isEager = false, bool isAuxiliary = false)
+    {
+        Level = level;
+        IsEager = isEager;
+        IsAuxiliary = isAuxiliary;
+    }
 
-    public bool IsAuxiliary { get; } = isAuxiliary;
+    public int Level { get; }
+    public bool IsEager { get; }
+    public bool IsAuxiliary { get; }
 }
 
 // #DeferredWasmCallFinalization

@@ -14903,7 +14903,7 @@ BOOL LoadDynamicInfoEntry(Module *currentModule,
         return FALSE;
     }
 
-    MemoryBarrier();
+    minipal_memory_barrier();
     *entry = result;
 
     return TRUE;
