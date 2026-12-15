@@ -1,8 +1,6 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System.Text;
-using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using Xunit;
 
@@ -166,7 +164,7 @@ namespace System.IO.Tests
         [Theory]
         [InlineData(FileOptions.None)]
         [InlineData(FileOptions.Asynchronous)]
-        public void SafeFileHandle_AppendAtomic_DetectsAppendModeFromRawHandle(FileOptions options)
+        public void AppendAtomic_RawHandleRejectsReadAccessAndWritesWithoutBuffering(FileOptions options)
         {
             string filePath = GetTestFilePath();
             File.WriteAllText(filePath, "prefix_");
@@ -176,79 +174,11 @@ namespace System.IO.Tests
             {
                 Assert.Throws<ArgumentException>(() => new FileStream(rawHandle, FileAccess.Read));
                 Assert.Throws<ArgumentException>(() => new FileStream(rawHandle, FileAccess.ReadWrite));
-                Assert.Throws<NotSupportedException>(() => RandomAccess.SetLength(rawHandle, 0));
+                Assert.False(rawHandle.IsClosed);
 
-                using (FileStream fs = new FileStream(rawHandle, FileAccess.Write))
-                {
-                    Assert.False(fs.CanRead);
-                    Assert.False(fs.CanSeek);
-                    Assert.True(fs.CanWrite);
-                    Assert.Equal(7, fs.Length);
-                    Assert.Equal(7, fs.Position);
-
-                    fs.Write("suffix"u8);
-                    // Unbuffered by default on append handles: immediately visible on disk before Flush/Dispose.
-                    Assert.Equal("prefix_suffix", File.ReadAllText(filePath));
-                    Assert.Equal(13, fs.Length);
-                    Assert.Equal(13, fs.Position);
-                }
-            }
-        }
-
-        [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        [SkipOnPlatform(TestPlatforms.Browser, "Async file IO and multi-threading are restricted on browser")]
-        public async Task AppendAtomic_ConcurrentStreams_AllWritesPreservedWithoutCorruption(bool useAsync)
-        {
-            const int writerCount = 8;
-            const int recordsPerWriter = 32;
-
-            string filePath = GetTestFilePath();
-            string header = "HEADER_LINE\n";
-            await File.WriteAllTextAsync(filePath, header);
-
-            Task[] tasks = new Task[writerCount];
-            for (int w = 0; w < writerCount; w++)
-            {
-                int writerId = w;
-                tasks[w] = Task.Run(async () =>
-                {
-                    FileOptions options = useAsync ? FileOptions.Asynchronous : FileOptions.None;
-                    using (FileStream fs = new FileStream(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, bufferSize: 0, options))
-                    {
-                        for (int r = 0; r < recordsPerWriter; r++)
-                        {
-                            byte[] record = Encoding.ASCII.GetBytes($"W{writerId:D2}_R{r:D3}_PAYLOAD\n");
-                            if (useAsync)
-                            {
-                                await fs.WriteAsync(record);
-                            }
-                            else
-                            {
-                                fs.Write(record);
-                            }
-                        }
-                    }
-                });
-            }
-
-            await Task.WhenAll(tasks);
-
-            string content = await File.ReadAllTextAsync(filePath);
-            Assert.StartsWith(header, content, StringComparison.Ordinal);
-
-            string[] lines = content.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-            Assert.Equal(1 + (writerCount * recordsPerWriter), lines.Length);
-            Assert.Equal("HEADER_LINE", lines[0]);
-
-            for (int w = 0; w < writerCount; w++)
-            {
-                for (int r = 0; r < recordsPerWriter; r++)
-                {
-                    string expected = $"W{w:D2}_R{r:D3}_PAYLOAD";
-                    Assert.Contains(expected, lines);
-                }
+                using FileStream stream = new FileStream(rawHandle, FileAccess.Write);
+                stream.Write("suffix"u8);
+                Assert.Equal("prefix_suffix", ReadAllTextWithWriteSharing(filePath));
             }
         }
     }

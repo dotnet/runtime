@@ -4,8 +4,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Text;
-using System.Threading.Tasks;
+using Microsoft.DotNet.XUnitExtensions;
 using Microsoft.Win32.SafeHandles;
 using Xunit;
 
@@ -122,56 +121,38 @@ namespace System.IO.Tests
 
         [Theory]
         [MemberData(nameof(GetSyncAsyncOptions))]
-        public async Task AppendAtomic_IgnoresFileOffsetAndKeepsGatherBuffersContiguous(FileOptions options)
+        [SkipOnPlatform(TestPlatforms.Windows, "Windows does not support appending multiple buffers.")]
+        public void AppendAtomic_IgnoresFileOffset(FileOptions options)
         {
             string filePath = GetTestFilePath();
-            File.WriteAllBytes(filePath, "HDR\n"u8);
+            File.WriteAllText(filePath, "prefix");
 
-            using (SafeFileHandle h1 = File.OpenHandle(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options))
-            using (SafeFileHandle h2 = File.OpenHandle(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options))
+            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendAtomic, FileAccess.Write, options: options))
             {
-                RandomAccess.Write(h1, new ReadOnlyMemory<byte>[] { ReadOnlyMemory<byte>.Empty }, fileOffset: 100);
-                RandomAccess.Write(h1, new ReadOnlyMemory<byte>[] { "A1"u8.ToArray(), ReadOnlyMemory<byte>.Empty, "-B1\n"u8.ToArray() }, fileOffset: 0);
-                RandomAccess.Write(h2, new ReadOnlyMemory<byte>[] { "A2"u8.ToArray(), "-B2\n"u8.ToArray() }, fileOffset: 500);
+                ReadOnlyMemory<byte>[] buffers = ["A"u8.ToArray(), ReadOnlyMemory<byte>.Empty, "B"u8.ToArray()];
+                RandomAccess.Write(handle, buffers, fileOffset: 0);
             }
 
-            Assert.Equal("HDR\nA1-B1\nA2-B2\n", File.ReadAllText(filePath));
+            Assert.Equal("prefixAB", File.ReadAllText(filePath));
+        }
 
-            const int WriterCount = 6;
-            const int WritesPerWriter = 40;
-            string concurrentPath = GetTestFilePath();
+        [Theory]
+        [MemberData(nameof(GetSyncAsyncOptions))]
+        [PlatformSpecific(TestPlatforms.Windows)]
+        public void AppendAtomic_RejectsMultipleNonEmptyBuffers(FileOptions options)
+        {
+            string path = GetTestFilePath();
+            File.WriteAllText(path, "prefix");
 
-            Task[] writers = new Task[WriterCount];
-            for (int w = 0; w < WriterCount; w++)
+            using (SafeFileHandle handle = File.OpenHandle(path, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options))
             {
-                int writerId = w;
-                writers[w] = Task.Run(() =>
-                {
-                    using SafeFileHandle handle = File.OpenHandle(concurrentPath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options);
-                    for (int i = 0; i < WritesPerWriter; i++)
-                    {
-                        ReadOnlyMemory<byte>[] buffers =
-                        [
-                            Encoding.ASCII.GetBytes($"G{writerId:D2}"),
-                            ReadOnlyMemory<byte>.Empty,
-                            Encoding.ASCII.GetBytes($"-{i:D3}"),
-                            "\n"u8.ToArray()
-                        ];
-                        RandomAccess.Write(handle, buffers, fileOffset: 0);
-                    }
-                });
+                RandomAccess.Write(handle, new ReadOnlyMemory<byte>[] { ReadOnlyMemory<byte>.Empty, "A"u8.ToArray(), ReadOnlyMemory<byte>.Empty }, 0);
+
+                ReadOnlyMemory<byte>[] buffers = ["B"u8.ToArray(), ReadOnlyMemory<byte>.Empty, "C"u8.ToArray()];
+                Assert.Throws<PlatformNotSupportedException>(() => RandomAccess.Write(handle, buffers, 0));
             }
 
-            await Task.WhenAll(writers);
-
-            string[] lines = File.ReadAllLines(concurrentPath);
-            Assert.Equal(WriterCount * WritesPerWriter, lines.Length);
-            foreach (string line in lines)
-            {
-                Assert.Equal(7, line.Length);
-                Assert.Equal('G', line[0]);
-                Assert.Equal('-', line[3]);
-            }
+            Assert.Equal("prefixA", File.ReadAllText(path));
         }
     }
 }

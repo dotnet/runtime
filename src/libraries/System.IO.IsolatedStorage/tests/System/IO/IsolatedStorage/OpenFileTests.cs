@@ -126,6 +126,36 @@ namespace System.IO.IsolatedStorage
             }
         }
 
+        [Fact]
+        public void OpenFile_AppendAtomic_AppendsToExistingFile()
+        {
+            using IsolatedStorageFile store = IsolatedStorageFile.GetUserStoreForAssembly();
+            string path = $"{nameof(OpenFile_AppendAtomic_AppendsToExistingFile)}_{Guid.NewGuid():N}";
+            try
+            {
+                using (IsolatedStorageFileStream stream = store.OpenFile(path, FileMode.CreateNew))
+                {
+                    stream.WriteByte(1);
+                }
+
+                using (IsolatedStorageFileStream stream = store.OpenFile(path, FileMode.AppendAtomic))
+                {
+                    Assert.False(stream.CanSeek);
+                    Assert.Equal(1, stream.Position);
+                    stream.WriteByte(2);
+                }
+
+                using IsolatedStorageFileStream reader = store.OpenFile(path, FileMode.Open, FileAccess.Read);
+                Assert.Equal(1, reader.ReadByte());
+                Assert.Equal(2, reader.ReadByte());
+                Assert.Equal(-1, reader.ReadByte());
+            }
+            finally
+            {
+                store.DeleteFile(path);
+            }
+        }
+
         [Theory, MemberData(nameof(ValidStores))]
         public void OpenFile_Existence(PresetScopes scope)
         {

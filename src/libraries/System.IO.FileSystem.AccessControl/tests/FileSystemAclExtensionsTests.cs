@@ -398,6 +398,40 @@ namespace System.IO
         public void FileInfo_Create_FileSecurity_AppendMode_OnlyWriteRights(FileSystemRights rights) =>
             FileInfo_Create_FileSecurity_Successful(FileMode.Append, rights);
 
+        [Theory]
+        [InlineData(FileSystemRights.WriteData)]
+        [InlineData(FileSystemRights.ReadData)]
+        [InlineData((FileSystemRights)0x40000000)] // GENERIC_WRITE
+        [InlineData((FileSystemRights)0x10000000)] // GENERIC_ALL
+        [InlineData((FileSystemRights)0x02000000)] // MAXIMUM_ALLOWED
+        public void FileInfo_Create_AppendAtomic_RejectsIncompatibleRightsBeforeOpening(FileSystemRights extraRights)
+        {
+            using TempAclDirectory directory = new TempAclDirectory();
+            string path = directory.GenerateSubItemPath();
+            FileInfo file = new FileInfo(path);
+
+            Assert.Throws<ArgumentException>(() =>
+                file.Create(FileMode.AppendAtomic, FileSystemRights.AppendData | extraRights, FileShare.None, 0, FileOptions.None, null));
+            Assert.False(File.Exists(path));
+        }
+
+        [Fact]
+        public void FileInfo_Create_AppendAtomic_WithAppendData()
+        {
+            using TempAclDirectory directory = new TempAclDirectory();
+            string path = directory.GenerateSubItemPath();
+            directory.CreatedSubfiles.Add(new FileInfo(path));
+            File.WriteAllText(path, "prefix");
+
+            using (FileStream stream = new FileInfo(path).Create(FileMode.AppendAtomic, FileSystemRights.AppendData, FileShare.None, 0, FileOptions.None, null))
+            {
+                Assert.False(stream.CanSeek);
+                stream.Write("suffix"u8);
+            }
+
+            Assert.Equal("prefixsuffix", File.ReadAllText(path));
+        }
+
         public static IEnumerable<object[]> WritableRights_Data() =>
             from rights in s_writableRights
             select new object[] { rights };

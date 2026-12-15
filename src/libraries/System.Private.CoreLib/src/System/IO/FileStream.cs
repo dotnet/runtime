@@ -51,13 +51,14 @@ namespace System.IO
             SafeFileHandle safeHandle = new SafeFileHandle(handle, ownsHandle: ownsHandle);
             try
             {
-                ValidateHandle(safeHandle, access, bufferSize ?? 0);
+                int actualBufferSize = bufferSize ?? GetDefaultBufferSize(safeHandle, access);
+                ValidateHandle(safeHandle, access, actualBufferSize);
 
                 _strategy = FileStreamHelpers.ChooseStrategy(
                     this,
                     safeHandle,
                     access,
-                    bufferSize ?? (safeHandle.IsAppend ? 0 : DefaultBufferSize),
+                    actualBufferSize,
                     safeHandle.IsAsync);
             }
             catch
@@ -100,10 +101,16 @@ namespace System.IO
 
         public FileStream(SafeFileHandle handle, FileAccess access)
         {
-            ValidateHandle(handle, access, 0);
+            int bufferSize = GetDefaultBufferSize(handle, access);
+            ValidateHandle(handle, access, bufferSize);
 
-            _strategy = FileStreamHelpers.ChooseStrategy(this, handle, access, handle.IsAppend ? 0 : DefaultBufferSize, handle.IsAsync);
+            _strategy = FileStreamHelpers.ChooseStrategy(this, handle, access, bufferSize, handle.IsAsync);
         }
+
+        private static int GetDefaultBufferSize(SafeFileHandle handle, FileAccess access) =>
+            !handle.IsInvalid && !handle.IsClosed && access >= FileAccess.Read && access <= FileAccess.ReadWrite && handle.IsAppend
+                ? 0
+                : DefaultBufferSize;
 
         public FileStream(SafeFileHandle handle, FileAccess access, int bufferSize)
         {
@@ -134,6 +141,7 @@ namespace System.IO
         {
         }
 
+        // Send append writes to the OS immediately so another writer can't overtake data waiting in our buffer.
         private static int GetDefaultBufferSize(FileMode mode) =>
             mode == FileMode.AppendAtomic ? 0 : DefaultBufferSize;
 
@@ -432,7 +440,7 @@ namespace System.IO
             {
                 ThrowHelper.ThrowObjectDisposedException_FileClosed();
             }
-            else if (!CanSeek)
+            else if (!CanSeek || _strategy.IsAppend)
             {
                 ThrowHelper.ThrowNotSupportedException_UnseekableStream();
             }
@@ -461,7 +469,7 @@ namespace System.IO
                 {
                     ThrowHelper.ThrowObjectDisposedException_FileClosed();
                 }
-                else if (!_strategy.CanGetLength)
+                else if (!CanSeek && !_strategy.IsAppend)
                 {
                     ThrowHelper.ThrowNotSupportedException_UnseekableStream();
                 }
@@ -479,7 +487,7 @@ namespace System.IO
                 {
                     ThrowHelper.ThrowObjectDisposedException_FileClosed();
                 }
-                else if (!_strategy.CanGetLength)
+                else if (!CanSeek && !_strategy.IsAppend)
                 {
                     ThrowHelper.ThrowNotSupportedException_UnseekableStream();
                 }
@@ -492,7 +500,7 @@ namespace System.IO
                 {
                     ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.value, ExceptionResource.ArgumentOutOfRange_NeedNonNegNum);
                 }
-                else if (!CanSeek)
+                else if (!CanSeek || _strategy.IsAppend)
                 {
                     if (_strategy.IsClosed)
                     {
@@ -602,7 +610,7 @@ namespace System.IO
             {
                 throw new ArgumentException(SR.Argument_InvalidSeekOrigin, nameof(origin));
             }
-            else if (!CanSeek)
+            else if (!CanSeek || _strategy.IsAppend)
             {
                 if (_strategy.IsClosed)
                 {

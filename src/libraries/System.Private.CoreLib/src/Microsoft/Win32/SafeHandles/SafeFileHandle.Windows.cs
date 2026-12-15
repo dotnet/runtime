@@ -147,6 +147,7 @@ namespace Microsoft.Win32.SafeHandles
         {
             Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs = Interop.Kernel32.SECURITY_ATTRIBUTES.Create((share & FileShare.Inheritable) != 0);
 
+            // GENERIC_WRITE includes FILE_WRITE_DATA, which would allow writes at arbitrary offsets.
             bool isAppendAtomic = mode == FileMode.AppendAtomic;
             int fAccess =
                 ((access & FileAccess.Read) == FileAccess.Read ? Interop.Kernel32.GenericOperations.GENERIC_READ : 0) |

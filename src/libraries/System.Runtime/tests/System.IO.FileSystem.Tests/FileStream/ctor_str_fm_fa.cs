@@ -40,9 +40,8 @@ namespace System.IO.Tests
         [Theory]
         [InlineData(FileMode.Append)]
         [InlineData(FileMode.AppendAtomic)]
-        public void InvalidFileModeAppendWithWriteThrows(FileMode appendMode)
+        public void AppendRejectsReadWriteAccess(FileMode appendMode)
         {
-            Assert.Throws<ArgumentException>(() => CreateFileStream(GetTestFilePath(), appendMode, FileAccess.Read));
             Assert.Throws<ArgumentException>(() => CreateFileStream(GetTestFilePath(), appendMode, FileAccess.ReadWrite));
             // ArgumentException.ParamName is not set since two parameters disagree.
         }

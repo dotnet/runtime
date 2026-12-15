@@ -470,38 +470,11 @@ namespace System.IO
             int buffersCount = buffers.Count;
             if (handle.IsAppend)
             {
-                if (TryAnalyzeAppendBuffers(buffers, buffersCount, out int singleNonEmptyIndex, out int totalBytes))
+                int index = GetSingleAppendBufferIndex(buffers, buffersCount);
+                if (index >= 0)
                 {
-                    if (totalBytes == 0)
-                    {
-                        return;
-                    }
-
-                    if (singleNonEmptyIndex >= 0)
-                    {
-                        WriteAtOffset(handle, buffers[singleNonEmptyIndex].Span, fileOffset: -1);
-                        return;
-                    }
-
-                    byte[] rented = ArrayPool<byte>.Shared.Rent(totalBytes);
-                    try
-                    {
-                        CopyBuffers(buffers, buffersCount, rented);
-                        WriteAtOffset(handle, rented.AsSpan(0, totalBytes), fileOffset: -1);
-                    }
-                    finally
-                    {
-                        ArrayPool<byte>.Shared.Return(rented);
-                    }
-
-                    return;
+                    WriteAtOffset(handle, buffers[index].Span, fileOffset: -1);
                 }
-
-                for (int i = 0; i < buffersCount; i++)
-                {
-                    WriteAtOffset(handle, buffers[i].Span, fileOffset: -1);
-                }
-
                 return;
             }
 
@@ -515,50 +488,28 @@ namespace System.IO
             }
         }
 
-        private static bool TryAnalyzeAppendBuffers(IReadOnlyList<ReadOnlyMemory<byte>> buffers, int buffersCount, out int singleNonEmptyIndex, out int totalBytes)
+        private static int GetSingleAppendBufferIndex(IReadOnlyList<ReadOnlyMemory<byte>> buffers, int buffersCount)
         {
-            singleNonEmptyIndex = -1;
-            long sum = 0;
-            int nonEmptyCount = 0;
-
+            int index = -1;
             for (int i = 0; i < buffersCount; i++)
             {
-                int length = buffers[i].Length;
-                if (length > 0)
+                if (!buffers[i].IsEmpty)
                 {
-                    nonEmptyCount++;
-                    singleNonEmptyIndex = nonEmptyCount == 1 ? i : -1;
-                    sum += length;
-                    if (sum > Array.MaxLength)
+                    if (index >= 0)
                     {
-                        totalBytes = 0;
-                        return false;
+                        throw new PlatformNotSupportedException(SR.PlatformNotSupported_AppendGatherWrite);
                     }
+                    index = i;
                 }
             }
 
-            totalBytes = (int)sum;
-            return true;
-        }
-
-        private static void CopyBuffers(IReadOnlyList<ReadOnlyMemory<byte>> buffers, int buffersCount, byte[] destination)
-        {
-            int offset = 0;
-            for (int i = 0; i < buffersCount; i++)
-            {
-                ReadOnlySpan<byte> span = buffers[i].Span;
-                if (!span.IsEmpty)
-                {
-                    span.CopyTo(destination.AsSpan(offset));
-                    offset += span.Length;
-                }
-            }
+            return index;
         }
 
         // From https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-readfilescatter:
         // "The file handle must be created with [...] the FILE_FLAG_OVERLAPPED and FILE_FLAG_NO_BUFFERING flags."
         private static bool CanUseScatterGatherWindowsAPIs(SafeFileHandle handle)
-            => handle.IsAsync && !handle.IsAppend && ((handle.GetFileOptions() & FileStreamHelpers.NoBuffering) != 0);
+            => handle.IsAsync && ((handle.GetFileOptions() & FileStreamHelpers.NoBuffering) != 0);
 
         // From the same source:
         // "Each buffer must be at least the size of a system memory page and must be aligned on a system
@@ -762,7 +713,7 @@ namespace System.IO
                 return AsyncOverSyncWithIoCancellation.InvokeAsync(static state => WriteGatherAtOffset(state.handle, state.buffers, state.fileOffset), (handle, buffers, fileOffset), cancellationToken);
             }
 
-            if (CanUseScatterGatherWindowsAPIs(handle)
+            if (!handle.IsAppend && CanUseScatterGatherWindowsAPIs(handle)
                 && TryPrepareScatterGatherBuffers<ReadOnlyMemory<byte>, ReadOnlyMemoryHandler>(buffers, out MemoryHandle[]? handlesToDispose, out IntPtr segmentsPtr, out int totalBytes))
             {
                 return WriteGatherAtOffsetSingleSyscallAsync(handle, handlesToDispose, segmentsPtr, fileOffset, totalBytes, cancellationToken);
@@ -828,43 +779,15 @@ namespace System.IO
             int buffersCount = buffers.Count;
             if (handle.IsAppend)
             {
-                if (TryAnalyzeAppendBuffers(buffers, buffersCount, out int singleNonEmptyIndex, out int totalBytes))
+                int index = GetSingleAppendBufferIndex(buffers, buffersCount);
+                if (index >= 0)
                 {
-                    if (totalBytes == 0)
-                    {
-                        if (buffersCount > 0)
-                        {
-                            await WriteAtOffsetAsync(handle, ReadOnlyMemory<byte>.Empty, fileOffset: -1, cancellationToken).ConfigureAwait(false);
-                        }
-
-                        return;
-                    }
-
-                    if (singleNonEmptyIndex >= 0)
-                    {
-                        await WriteAtOffsetAsync(handle, buffers[singleNonEmptyIndex], fileOffset: -1, cancellationToken).ConfigureAwait(false);
-                        return;
-                    }
-
-                    byte[] rented = ArrayPool<byte>.Shared.Rent(totalBytes);
-                    try
-                    {
-                        CopyBuffers(buffers, buffersCount, rented);
-                        await WriteAtOffsetAsync(handle, new ReadOnlyMemory<byte>(rented, 0, totalBytes), fileOffset: -1, cancellationToken).ConfigureAwait(false);
-                    }
-                    finally
-                    {
-                        ArrayPool<byte>.Shared.Return(rented);
-                    }
-
-                    return;
+                    await WriteAtOffsetAsync(handle, buffers[index], fileOffset: -1, cancellationToken).ConfigureAwait(false);
                 }
-
-                for (int i = 0; i < buffersCount; i++)
+                else if (buffersCount > 0)
                 {
-                    await WriteAtOffsetAsync(handle, buffers[i], fileOffset: -1, cancellationToken).ConfigureAwait(false);
+                    await WriteAtOffsetAsync(handle, ReadOnlyMemory<byte>.Empty, fileOffset: -1, cancellationToken).ConfigureAwait(false);
                 }
-
                 return;
             }
 

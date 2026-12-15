@@ -37,7 +37,7 @@ namespace System.IO.Strategies
 
         public override bool CanSeek => _strategy.CanSeek;
 
-        internal override bool CanGetLength => _strategy.CanGetLength;
+        internal override bool IsAppend => _strategy.IsAppend;
 
         public override long Length
         {
@@ -50,7 +50,7 @@ namespace System.IO.Strategies
                 // we use the length of the file in AsyncWindowsFileStreamStrategy.WriteAsync
                 if (_writePos > 0)
                 {
-                    if (!_strategy.CanSeek)
+                    if (_strategy.IsAppend)
                     {
                         return len + _writePos;
                     }
@@ -610,10 +610,10 @@ namespace System.IO.Strategies
             Debug.Assert(!_strategy.IsClosed, "FileStream ensures that strategy is not closed");
             Debug.Assert((_readPos == 0 && _readLen == 0 && _writePos >= 0) || (_writePos == 0 && _readPos <= _readLen),
                 "We're either reading or writing, but not both.");
-            Debug.Assert(_strategy.CanGetLength || (_readPos == 0 && _readLen == 0),
+            Debug.Assert(_strategy.CanSeek || _strategy.IsAppend || (_readPos == 0 && _readLen == 0),
                 "Win32FileStream must not have buffered data here!  Pipes should be unidirectional.");
 
-            if (!_strategy.CanGetLength)
+            if (!_strategy.CanSeek && !_strategy.IsAppend)
             {
                 // avoid async buffering with pipes, as doing so can lead to deadlocks (see comments in ReadFromPipeAsync)
                 return WriteToNonSeekableAsync(buffer, cancellationToken);
@@ -671,17 +671,11 @@ namespace System.IO.Strategies
 
         private async ValueTask WriteToNonSeekableAsync(ReadOnlyMemory<byte> source, CancellationToken cancellationToken)
         {
-            Debug.Assert(!_strategy.CanGetLength);
+            Debug.Assert(!_strategy.CanSeek && !_strategy.IsAppend);
 
             await EnsureAsyncActiveSemaphoreInitialized().WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                if (_writePos > 0)
-                {
-                    await _strategy.WriteAsync(new ReadOnlyMemory<byte>(_buffer, 0, _writePos), cancellationToken).ConfigureAwait(false);
-                    _writePos = 0;
-                }
-
                 await _strategy.WriteAsync(source, cancellationToken).ConfigureAwait(false);
             }
             finally
@@ -695,7 +689,7 @@ namespace System.IO.Strategies
         private async ValueTask WriteAsyncSlowPath(Task semaphoreLockTask, ReadOnlyMemory<byte> source, CancellationToken cancellationToken)
         {
             Debug.Assert(_asyncActiveSemaphore != null);
-            Debug.Assert(_strategy.CanGetLength);
+            Debug.Assert(_strategy.CanSeek || _strategy.IsAppend);
 
             await semaphoreLockTask.ConfigureAwait(false);
             try

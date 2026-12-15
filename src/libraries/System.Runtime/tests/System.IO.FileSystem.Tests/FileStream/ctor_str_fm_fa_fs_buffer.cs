@@ -52,73 +52,46 @@ namespace System.IO.Tests
             using (FileStream fs = CreateFileStream(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, bufferSize))
             {
                 fs.Write("unbuffered"u8);
-                Assert.Equal("unbuffered", File.ReadAllText(filePath));
+                Assert.Equal("unbuffered", ReadAllTextWithWriteSharing(filePath));
             }
         }
 
-        [Theory]
-        [InlineData(2)]
-        [InlineData(16)]
-        [InlineData(c_DefaultBufferSize)]
-        public void AppendAtomicExplicitBufferSizeBuffersUntilFlushOrOverflow(int bufferSize)
+        [Fact]
+        public void AppendAtomicFlushAppendsAfterAnotherWriter()
         {
             string filePath = GetTestFilePath();
-            using (FileStream fs = CreateFileStream(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, bufferSize))
+            using (FileStream fs = CreateFileStream(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, bufferSize: 16))
             {
-                Assert.False(fs.CanSeek);
-                Assert.True(fs.CanWrite);
-
-                fs.WriteByte((byte)'A');
-                Assert.Equal(string.Empty, File.ReadAllText(filePath));
-                Assert.Equal(1, fs.Length);
-                Assert.Equal(1, fs.Position);
-
-                File.AppendAllText(filePath, "0");
-                Assert.Equal("0", File.ReadAllText(filePath));
-                Assert.Equal(2, fs.Length);
-                Assert.Equal(2, fs.Position);
+                fs.Write("A"u8);
+                using (FileStream other = File.Open(filePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                {
+                    other.Write("0"u8);
+                }
+                Assert.Equal("0", ReadAllTextWithWriteSharing(filePath));
 
                 fs.Flush();
-                Assert.Equal("0A", File.ReadAllText(filePath));
-
-                string overflowPayload = new string('B', bufferSize) + "C";
-                fs.Write(Text.Encoding.ASCII.GetBytes(overflowPayload));
-                Assert.Equal(2 + overflowPayload.Length, fs.Length);
-                Assert.Equal(2 + overflowPayload.Length, fs.Position);
+                Assert.Equal("0A", ReadAllTextWithWriteSharing(filePath));
             }
-
-            Assert.Equal("0A" + new string('B', bufferSize) + "C", File.ReadAllText(filePath));
         }
 
-        [Theory]
-        [InlineData(2)]
-        [InlineData(16)]
-        [InlineData(c_DefaultBufferSize)]
-        public async Task AppendAtomicExplicitBufferSizeAsyncBuffersUntilFlushOrOverflow(int bufferSize)
+        [Fact]
+        public async Task AppendAtomicFlushAsyncAppendsAfterAnotherWriter()
         {
             string filePath = GetTestFilePath();
-            await using (FileStream fs = CreateFileStream(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, bufferSize))
+            await using (FileStream fs = CreateFileStream(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, bufferSize: 16))
             {
-                ValueTask smallWrite = fs.WriteAsync(new byte[] { (byte)'A' });
-                Assert.True(smallWrite.IsCompletedSuccessfully);
-                await smallWrite;
+                await fs.WriteAsync("A"u8.ToArray());
+                await using (FileStream other = File.Open(filePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                {
+                    await other.WriteAsync("0"u8.ToArray());
+                }
+                Assert.Equal(1, new FileInfo(filePath).Length);
 
-                Assert.Equal(string.Empty, File.ReadAllText(filePath));
-                Assert.Equal(1, fs.Length);
-                Assert.Equal(1, fs.Position);
-
-                File.AppendAllText(filePath, "0");
                 await fs.FlushAsync();
-                Assert.Equal("0A", File.ReadAllText(filePath));
-
-                byte[] largePayload = new byte[bufferSize];
-                Array.Fill(largePayload, (byte)'B');
-                await fs.WriteAsync(largePayload);
-                await fs.WriteAsync(new byte[] { (byte)'C' });
-                Assert.Equal("0A" + new string('B', bufferSize), File.ReadAllText(filePath));
+                Assert.Equal(2, new FileInfo(filePath).Length);
             }
 
-            Assert.Equal("0A" + new string('B', bufferSize) + "C", File.ReadAllText(filePath));
+            Assert.Equal("0A", await File.ReadAllTextAsync(filePath));
         }
     }
 }

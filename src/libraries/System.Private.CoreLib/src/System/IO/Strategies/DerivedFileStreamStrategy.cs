@@ -30,7 +30,7 @@ namespace System.IO.Strategies
 
         public override bool CanSeek => _strategy.CanSeek;
 
-        internal override bool CanGetLength => _strategy.CanSeek ? _fileStream.CanSeek : _strategy.CanGetLength;
+        internal override bool IsAppend => _strategy.IsAppend;
 
         public override long Length => _strategy.Length;
 

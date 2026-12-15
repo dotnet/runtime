@@ -66,10 +66,13 @@ namespace System.IO.Tests
             }
         }
 
-        [Fact]
-        public void FileAccessWrite()
+        [Theory]
+        [InlineData(FileMode.Create, true)]
+        [InlineData(FileMode.Append, true)]
+        [InlineData(FileMode.AppendAtomic, false)]
+        public void FileAccessWrite(FileMode mode, bool canSeek)
         {
-            using (FileStream fs = new FileStream(GetTestFilePath(), FileMode.Create, FileAccess.Write))
+            using (FileStream fs = new FileStream(GetTestFilePath(), mode, FileAccess.Write))
             {
                 using (FileStream fsw = CreateFileStream(fs.SafeFileHandle, FileAccess.Write))
                 {
@@ -77,7 +80,7 @@ namespace System.IO.Tests
                     Assert.Throws<NotSupportedException>(() => fsw.ReadByte());
                     Assert.True(fsw.CanWrite);
                     fsw.WriteByte(0); // should not throw
-                    Assert.True(fsw.CanSeek);
+                    Assert.Equal(canSeek, fsw.CanSeek);
                 }
             }
         }
@@ -141,39 +144,6 @@ namespace System.IO.Tests
             }
         }
 
-        [Fact]
-        public void FileAccessAppendAtomicHandle()
-        {
-            string fileName = GetTestFilePath();
-            File.WriteAllText(fileName, "start_");
-
-            using (SafeFileHandle handle = File.OpenHandle(fileName, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite))
-            {
-                Assert.Throws<ArgumentException>(() => CreateFileStream(handle, FileAccess.Read));
-                Assert.Throws<ArgumentException>(() => CreateFileStream(handle, FileAccess.ReadWrite));
-                Assert.False(handle.IsClosed);
-
-                using (FileStream fsw = CreateFileStream(handle, FileAccess.Write))
-                {
-                    Assert.False(fsw.CanRead);
-                    Assert.False(fsw.CanSeek);
-                    Assert.True(fsw.CanWrite);
-                    Assert.Equal(6, fsw.Length);
-                    Assert.Equal(6, fsw.Position);
-
-                    Assert.Throws<NotSupportedException>(() => fsw.ReadByte());
-                    Assert.Throws<NotSupportedException>(() => fsw.Seek(0, SeekOrigin.Begin));
-                    Assert.Throws<NotSupportedException>(() => fsw.Position = 0);
-                    Assert.Throws<NotSupportedException>(() => fsw.SetLength(0));
-
-                    fsw.Write("end"u8);
-                    Assert.Equal(9, fsw.Length);
-                    Assert.Equal(9, fsw.Position);
-                }
-            }
-
-            Assert.Equal("start_end", File.ReadAllText(fileName));
-        }
     }
 
     public class DerivedFileStream_ctor_sfh_fa : FileSystemTest
@@ -208,6 +178,29 @@ namespace System.IO.Tests
             }
 
             Assert.Equal("hello_world", File.ReadAllText(filePath));
+        }
+
+        [Fact]
+        public void DerivedFileStream_AppendAtomic_CannotSeekOrTruncateEvenWithCanSeekOverride()
+        {
+            string path = GetTestFilePath();
+            using (FileStream stream = new SeekableFileStream(path))
+            {
+                stream.WriteByte(42);
+
+                Assert.Throws<NotSupportedException>(() => stream.Seek(0, SeekOrigin.Begin));
+                Assert.Throws<NotSupportedException>(() => stream.Position = 0);
+                Assert.Throws<NotSupportedException>(() => stream.SetLength(0));
+                Assert.Equal(1, stream.Length);
+            }
+
+            Assert.Equal(new byte[] { 42 }, File.ReadAllBytes(path));
+        }
+
+        private sealed class SeekableFileStream(string path)
+            : FileStream(path, FileMode.AppendAtomic, FileAccess.Write, FileShare.None, bufferSize: 16)
+        {
+            public override bool CanSeek => true;
         }
 
         private sealed class DerivedFileStream : FileStream

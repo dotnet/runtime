@@ -9,7 +9,7 @@ namespace System.IO.Strategies
     {
         internal abstract bool IsAsync { get; }
 
-        internal virtual bool CanGetLength => CanSeek;
+        internal virtual bool IsAppend => false;
 
         internal bool IsDerived { get; init; }
 

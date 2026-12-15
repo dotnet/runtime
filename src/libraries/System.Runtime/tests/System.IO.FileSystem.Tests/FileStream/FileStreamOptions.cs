@@ -32,16 +32,14 @@ namespace System.IO.Tests
         }
 
         [Theory]
-        [InlineData(FileMode.Append, FileAccess.Read)]
-        [InlineData(FileMode.Append, FileAccess.ReadWrite)]
-        [InlineData(FileMode.AppendAtomic, FileAccess.Read)]
-        [InlineData(FileMode.AppendAtomic, FileAccess.ReadWrite)]
-        public void AppendWorksOnlyForWriteAccess(FileMode mode, FileAccess fileAccess)
+        [InlineData(FileMode.Append)]
+        [InlineData(FileMode.AppendAtomic)]
+        public void AppendRejectsReadWriteAccess(FileMode mode)
         {
             Assert.Throws<ArgumentException>(() => new FileStream(GetTestFilePath(), new FileStreamOptions
             {
                 Mode = mode,
-                Access = fileAccess
+                Access = FileAccess.ReadWrite
             }));
         }
 
@@ -60,7 +58,7 @@ namespace System.IO.Tests
             using (FileStream fs = new FileStream(filePath, defaultOptions))
             {
                 fs.Write("atomic"u8);
-                Assert.Equal("atomic", File.ReadAllText(filePath));
+                Assert.Equal("atomic", ReadAllTextWithWriteSharing(filePath));
             }
 
             FileStreamOptions bufferedOptions = new FileStreamOptions
@@ -75,7 +73,7 @@ namespace System.IO.Tests
             using (FileStream fs = new FileStream(filePath, bufferedOptions))
             {
                 fs.Write("_buffered"u8);
-                Assert.Equal("atomic", File.ReadAllText(filePath));
+                Assert.Equal("atomic", ReadAllTextWithWriteSharing(filePath));
             }
 
             Assert.Equal("atomic_buffered", File.ReadAllText(filePath));

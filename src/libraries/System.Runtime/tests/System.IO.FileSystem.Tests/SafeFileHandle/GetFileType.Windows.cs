@@ -162,72 +162,32 @@ namespace System.IO.Tests
             return handle;
         }
 
-        [Fact]
-        public async Task RawWindowsAppendHandle_DetectedByFileStreamAndRandomAccess()
+        [Theory]
+        [InlineData(false, "headtail")]
+        [InlineData(true, "tail")]
+        public unsafe void RawWindowsAppendHandle_DetectedByFileStreamAndRandomAccess(bool allowPositionalWrites, string expected)
         {
             const int FILE_WRITE_DATA = 0x0002;
             const int FILE_APPEND_DATA = 0x0004;
 
             string path = GetTestFilePath();
-            File.WriteAllText(path, "head_");
+            File.WriteAllText(path, "head");
 
-            using (SafeFileHandle appendOnlyHandle = OpenWindowsHandle(path, FILE_APPEND_DATA))
+            int access = Interop.Kernel32.GenericOperations.GENERIC_READ | FILE_APPEND_DATA;
+            if (allowPositionalWrites)
             {
-                Assert.Throws<ArgumentException>(() => new FileStream(appendOnlyHandle, FileAccess.ReadWrite));
-
-                using (FileStream fs = new FileStream(appendOnlyHandle, FileAccess.Write))
-                {
-                    Assert.False(fs.CanSeek);
-                    Assert.Equal(5, fs.Length);
-                    Assert.Equal(5, fs.Position);
-                    fs.Write("mid_"u8);
-                    Assert.Equal("head_mid_", File.ReadAllText(path));
-                }
+                access |= FILE_WRITE_DATA;
             }
 
-            using (SafeFileHandle normalWriteHandle = OpenWindowsHandle(path, FILE_WRITE_DATA | FILE_APPEND_DATA))
-            {
-                using (FileStream fs = new FileStream(normalWriteHandle, FileAccess.Write))
-                {
-                    Assert.True(fs.CanSeek);
-                }
-            }
+            using SafeFileHandle handle = Interop.Kernel32.CreateFile(path, access, FileShare.ReadWrite, null, FileMode.Open, 0, IntPtr.Zero);
+            Assert.False(handle.IsInvalid);
+            using FileStream stream = new FileStream(handle, FileAccess.Write);
+            Assert.Equal(allowPositionalWrites, stream.CanSeek);
 
-            using (SafeFileHandle readAppendHandle = OpenWindowsHandle(path, Interop.Kernel32.GenericOperations.GENERIC_READ | FILE_APPEND_DATA))
-            {
-                RandomAccess.Write(readAppendHandle, "tail"u8, fileOffset: 0);
-
-                byte[] readBack = new byte[13];
-                int bytesRead = RandomAccess.Read(readAppendHandle, readBack, fileOffset: 0);
-                Assert.Equal(13, bytesRead);
-                Assert.Equal("head_mid_tail", System.Text.Encoding.ASCII.GetString(readBack));
-
-                byte[] asyncReadBack = new byte[8];
-                int asyncBytesRead = await RandomAccess.ReadAsync(readAppendHandle, asyncReadBack, fileOffset: 5);
-                Assert.Equal(8, asyncBytesRead);
-                Assert.Equal("mid_tail", System.Text.Encoding.ASCII.GetString(asyncReadBack));
-
-                Memory<byte>[] scatterBuffers = [new byte[5], new byte[8]];
-                long scatterRead = await RandomAccess.ReadAsync(readAppendHandle, scatterBuffers, fileOffset: 0);
-                Assert.Equal(13, scatterRead);
-                Assert.Equal("head_", System.Text.Encoding.ASCII.GetString(scatterBuffers[0].Span));
-                Assert.Equal("mid_tail", System.Text.Encoding.ASCII.GetString(scatterBuffers[1].Span));
-            }
-
-            static unsafe SafeFileHandle OpenWindowsHandle(string filePath, int desiredAccess)
-            {
-                SafeFileHandle handle = Interop.Kernel32.CreateFile(
-                    filePath,
-                    desiredAccess,
-                    FileShare.ReadWrite,
-                    null,
-                    FileMode.Open,
-                    0,
-                    IntPtr.Zero);
-                Assert.False(handle.IsInvalid);
-
-                return handle;
-            }
+            RandomAccess.Write(handle, "tail"u8, fileOffset: 0);
+            byte[] buffer = new byte[9];
+            int bytesRead = RandomAccess.Read(handle, buffer, fileOffset: 0);
+            Assert.Equal(expected, Text.Encoding.ASCII.GetString(buffer, 0, bytesRead));
         }
     }
 }

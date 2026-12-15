@@ -41,7 +41,10 @@ namespace System.IO
         /// <see cref="AppendAtomic" /> can be used only with <see cref="FileAccess.Write" />.
         /// Unlike <see cref="Append" />, the operating system atomically positions every write at the current end of the file
         /// (using <c>O_APPEND</c> on Unix and <c>FILE_APPEND_DATA</c> on Windows), and <see cref="FileStream" /> disables user-space buffering by default.
-        /// Seeking and setting the file length are not supported and throw <see cref="NotSupportedException" />, while querying the file length remains supported.
+        /// Atomic positioning applies to each operating system write, not to a managed write that buffering or system limits split
+        /// across multiple operating system writes.
+        /// <see cref="Stream.CanSeek" /> is <see langword="false" />, but <see cref="Stream.Length" /> and the getter of
+        /// <see cref="Stream.Position" /> both return the current length, including any bytes buffered by the stream.
         /// </remarks>
         AppendAtomic = 7,
     }

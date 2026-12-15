@@ -68,9 +68,9 @@ namespace System.IO.Strategies
 
         internal override bool IsAsync => _fileHandle.IsAsync;
 
-        public sealed override bool CanSeek => !_fileHandle.IsAppend && _fileHandle.CanSeek;
+        public sealed override bool CanSeek => _fileHandle.CanSeek && !_fileHandle.IsAppend;
 
-        internal sealed override bool CanGetLength => _fileHandle.CanSeek;
+        internal sealed override bool IsAppend => _fileHandle.CanSeek && _fileHandle.IsAppend;
 
         public sealed override bool CanRead => !_fileHandle.IsClosed && (_access & FileAccess.Read) != 0;
 

@@ -168,9 +168,12 @@ namespace System.IO
                 throw new ArgumentException(SR.Argument_InvalidAppendMode);
             }
 
-            // Atomic append on Windows requires AppendData without WriteData
+            // Generic access and maximum-allowed access can grant WriteData without it appearing in rights.
+            const FileSystemRights AtomicAppendRights = FileSystemRights.AppendData | FileSystemRights.WriteAttributes |
+                FileSystemRights.WriteExtendedAttributes | FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles |
+                FileSystemRights.ChangePermissions | FileSystemRights.Synchronize;
             if (mode == FileMode.AppendAtomic &&
-                ((rights & FileSystemRights.AppendData) == 0 || (rights & FileSystemRights.WriteData) != 0))
+                ((rights & FileSystemRights.AppendData) == 0 || (rights & ~AtomicAppendRights) != 0))
             {
                 throw new ArgumentException(SR.Format(SR.Argument_InvalidFileModeAndFileSystemRightsCombo, mode, rights));
             }
