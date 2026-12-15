@@ -4,6 +4,8 @@
     <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
     <TargetFrameworkIdentifier>.NETCoreApp</TargetFrameworkIdentifier>
     <TargetFrameworkVersion>v12.0</TargetFrameworkVersion>
+    <!-- Simulate publish staging without a Crossgen2 compiler. -->
+    <PublishReadyToRun Condition="'$(_IsPublishing)' == 'true' and '$(PublishReadyToRun)' == ''">false</PublishReadyToRun>
     <OutputPath>$(TestDirectory)/bin/</OutputPath>
     <IntermediateOutputPath>$(TestDirectory)/obj/</IntermediateOutputPath>
     <_WebAssemblySdkTasksAssembly>$(TaskAssembly)</_WebAssemblySdkTasksAssembly>

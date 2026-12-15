@@ -466,7 +466,7 @@ namespace ILCompiler
                     _customPESectionAlignment,
                     _wasmDebugInfo,
                     _logger);
-                CompilationModuleGroup moduleGroup = _nodeFactory.CompilationModuleGroup;
+                ReadyToRunCompilationModuleGroupBase moduleGroup = _nodeFactory.CompilationModuleGroup;
 
                 if (moduleGroup.IsCompositeBuildMode)
                 {

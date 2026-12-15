@@ -1183,14 +1183,14 @@ void LinearScan::updateIntervalPreferencesForKill(Interval* interval, regMaskTP 
 }
 
 //------------------------------------------------------------------------
-// LinearScan::isCandidateMultiRegLclVar: Check whether a MultiReg node should
-//                                        remain a candidate MultiReg
+// LinearScan::isCandidateMultiRegStoreLclVar: Check whether a MultiReg store node should
+//                                             remain a candidate MultiReg
 //
 // Arguments:
-//    lclNode - the GT_LCL_VAR or GT_STORE_LCL_VAR of interest
+//    lclNode - the GT_STORE_LCL_VAR of interest
 //
 // Return Value:
-//    true iff it remains a MultiReg lclVar.
+//    true iff it remains a MultiReg store lclVar.
 //
 // Notes:
 //    When identifying candidates, the register allocator will only retain
@@ -1203,15 +1203,15 @@ void LinearScan::updateIntervalPreferencesForKill(Interval* interval, regMaskTP 
 //    LSRA we have to reset the GTF_VAR_MULTIREG flag if necessary as we visit
 //    each node.
 //
-bool LinearScan::isCandidateMultiRegLclVar(GenTreeLclVar* lclNode)
+bool LinearScan::isCandidateMultiRegStoreLclVar(GenTreeLclVar* lclNode)
 {
-    assert(m_compiler->lvaEnregMultiRegVars && lclNode->IsMultiReg());
+    assert(m_compiler->lvaEnregMultiRegVars && lclNode->IsMultiRegStore());
     LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNode);
     assert(varDsc->lvPromoted);
     bool isMultiReg = (m_compiler->lvaGetPromotionType(varDsc) == Compiler::PROMOTION_TYPE_INDEPENDENT);
     if (!isMultiReg)
     {
-        lclNode->ClearMultiReg();
+        lclNode->ClearMultiRegStore();
     }
 #ifdef DEBUG
     for (unsigned int i = 0; i < varDsc->lvFieldCnt; i++)
@@ -1252,32 +1252,11 @@ bool LinearScan::isCandidateMultiRegLclVar(GenTreeLclVar* lclNode)
 //
 bool LinearScan::checkContainedOrCandidateLclVar(GenTreeLclVar* lclNode)
 {
-    bool isCandidate;
-    bool makeContained = false;
     // We shouldn't be calling this if this node was already contained.
     assert(!lclNode->isContained());
-    // If we have a multireg local, verify that its fields are still register candidates.
-    if (lclNode->IsMultiReg())
-    {
-        // Multi-reg uses must support containment, but if we have an actual multi-reg local
-        // we don't want it to be RegOptional in fixed-use cases, so that we can ensure proper
-        // liveness modeling (e.g. if one field is in a register required by another field, in
-        // a RegOptional case we won't handle the conflict properly if we decide not to allocate).
-        isCandidate = isCandidateMultiRegLclVar(lclNode);
-        if (isCandidate)
-        {
-            assert(!lclNode->IsRegOptional());
-        }
-        else
-        {
-            makeContained = true;
-        }
-    }
-    else
-    {
-        isCandidate   = m_compiler->lvaGetDesc(lclNode)->lvLRACandidate;
-        makeContained = !isCandidate && lclNode->IsRegOptional();
-    }
+
+    bool isCandidate   = m_compiler->lvaGetDesc(lclNode)->lvLRACandidate;
+    bool makeContained = !isCandidate && lclNode->IsRegOptional();
     if (makeContained)
     {
         lclNode->ClearRegOptional();
@@ -3441,20 +3420,6 @@ RefPosition* LinearScan::BuildUse(GenTree* operand, SingleTypeRegSet candidates,
         buildUpperVectorRestoreRefPosition(interval, currentLoc, operand, true, (unsigned)multiRegIdx);
 #endif
     }
-    else if (operand->IsMultiRegLclVar())
-    {
-        assert(m_compiler->lvaEnregMultiRegVars);
-        LclVarDsc* varDsc      = m_compiler->lvaGetDesc(operand->AsLclVar());
-        LclVarDsc* fieldVarDsc = m_compiler->lvaGetDesc(varDsc->lvFieldLclStart + multiRegIdx);
-        interval               = getIntervalForLocalVar(fieldVarDsc->lvVarIndex);
-        if (operand->AsLclVar()->IsLastUse(multiRegIdx))
-        {
-            VarSetOps::RemoveElemD(m_compiler, currentLiveVars, fieldVarDsc->lvVarIndex);
-        }
-#if FEATURE_PARTIAL_SIMD_CALLEE_SAVE
-        buildUpperVectorRestoreRefPosition(interval, currentLoc, operand, true, (unsigned)multiRegIdx);
-#endif
-    }
     else
     {
         RefInfoListNode* refInfo   = defList.removeListNode(operand, multiRegIdx);
@@ -3671,10 +3636,7 @@ void LinearScan::AddDelayFreeUses(RefPosition* useRefPosition, GenTree* rmwNode)
     GenTree*  addr         = nullptr;
     if ((rmwNode != nullptr) && isCandidateLocalRef(rmwNode))
     {
-        rmwInterval = getIntervalForLocalVarNode(rmwNode->AsLclVar());
-        // Note: we don't handle multi-reg vars here. It's not clear that there are any cases
-        // where we'd encounter a multi-reg var in an RMW context.
-        assert(!rmwNode->AsLclVar()->IsMultiReg());
+        rmwInterval  = getIntervalForLocalVarNode(rmwNode->AsLclVar());
         rmwIsLastUse = rmwNode->AsLclVar()->IsLastUse(0);
     }
     // If node != rmwNode, then definitely node should be marked as "delayFree".
@@ -4101,7 +4063,7 @@ int LinearScan::BuildStoreLoc(GenTreeLclVarCommon* storeLoc)
     RefPosition* singleUseRef = nullptr;
     LclVarDsc*   varDsc       = m_compiler->lvaGetDesc(storeLoc);
 
-    if (storeLoc->IsMultiRegLclVar())
+    if (storeLoc->IsMultiRegStoreLclVar())
     {
         return BuildMultiRegStoreLoc(storeLoc->AsLclVar());
     }
@@ -4266,7 +4228,7 @@ int LinearScan::BuildReturn(GenTree* tree)
 
 #if FEATURE_MULTIREG_RET
 #ifdef TARGET_ARM64
-            if (varTypeIsSIMD(tree) && !op1->IsMultiRegLclVar())
+            if (varTypeIsSIMD(tree))
             {
                 BuildUse(op1, RBM_DOUBLERET.GetFloatRegSet());
                 return 1;
@@ -4276,72 +4238,23 @@ int LinearScan::BuildReturn(GenTree* tree)
             if (varTypeIsStruct(tree))
             {
                 // op1 has to be either a lclvar or a multi-reg returning call
-                if (op1->OperIs(GT_LCL_VAR) && !op1->IsMultiRegLclVar())
+                if (op1->OperIs(GT_LCL_VAR))
                 {
                     BuildUse(op1, useCandidates);
                 }
                 else
                 {
-                    noway_assert(op1->IsMultiRegCall() ||
-                                 (op1->IsMultiRegLclVar() && m_compiler->lvaEnregMultiRegVars));
+                    noway_assert(op1->IsMultiRegCall());
 
                     ReturnTypeDesc retTypeDesc = m_compiler->compRetTypeDesc;
                     const int      srcCount    = retTypeDesc.GetReturnRegCount();
                     assert(op1->GetMultiRegCount(m_compiler) == static_cast<unsigned>(srcCount));
 
-                    // For any source that's coming from a different register file, we need to ensure that
-                    // we reserve the specific ABI register we need.
-                    bool hasMismatchedRegTypes = false;
-                    if (op1->IsMultiRegLclVar())
-                    {
-                        for (int i = 0; i < srcCount; i++)
-                        {
-                            RegisterType srcType = regType(op1->AsLclVar()->GetFieldTypeByIndex(m_compiler, i));
-                            RegisterType dstType = regType(retTypeDesc.GetReturnRegType(i));
-                            if (srcType != dstType)
-                            {
-                                hasMismatchedRegTypes = true;
-                                SingleTypeRegSet dstRegMask =
-                                    genSingleTypeRegMask(retTypeDesc.GetABIReturnReg(i, m_compiler->info.compCallConv));
-
-                                if (varTypeUsesIntReg(dstType))
-                                {
-                                    buildInternalIntRegisterDefForNode(tree, dstRegMask);
-                                }
-#if defined(TARGET_XARCH) && defined(FEATURE_SIMD)
-                                else if (varTypeUsesMaskReg(dstType))
-                                {
-                                    buildInternalMaskRegisterDefForNode(tree, dstRegMask);
-                                }
-#endif // TARGET_XARCH && FEATURE_SIMD
-                                else
-                                {
-                                    assert(varTypeUsesFloatReg(dstType));
-                                    buildInternalFloatRegisterDefForNode(tree, dstRegMask);
-                                }
-                            }
-                        }
-                    }
                     for (int i = 0; i < srcCount; i++)
                     {
-                        // We will build uses of the type of the operand registers/fields, and the codegen
-                        // for return will move as needed.
-                        if (!hasMismatchedRegTypes || (regType(op1->AsLclVar()->GetFieldTypeByIndex(m_compiler, i)) ==
-                                                       regType(retTypeDesc.GetReturnRegType(i))))
-                        {
-                            BuildUse(op1,
-                                     genSingleTypeRegMask(
-                                         retTypeDesc.GetABIReturnReg(i, m_compiler->info.compCallConv)),
-                                     i);
-                        }
-                        else
-                        {
-                            BuildUse(op1, RBM_NONE, i);
-                        }
-                    }
-                    if (hasMismatchedRegTypes)
-                    {
-                        buildInternalRegisterUses();
+                        BuildUse(op1,
+                                 genSingleTypeRegMask(retTypeDesc.GetABIReturnReg(i, m_compiler->info.compCallConv)),
+                                 i);
                     }
                     return srcCount;
                 }
