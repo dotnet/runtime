@@ -12,14 +12,14 @@ namespace Microsoft.WebAssembly.AppHost;
 
 internal sealed record RuntimeConfig(RuntimeOptions RuntimeOptions);
 
-internal sealed record RuntimeOptions(WasmHostProperties WasmHostProperties);
+internal sealed record RuntimeOptions(WasmHostProperties? WasmHostProperties);
 
 internal sealed record WasmHostProperties(
-     string DefaultConfig,
-     [property: JsonPropertyName("perHostConfig")] List<HostConfig> HostConfigs,
-     string MainAssembly,
-     string[] RuntimeArguments,
-     IDictionary<string, string>? EnvironmentVariables,
+     string? DefaultConfig = null,
+     [property: JsonPropertyName("perHostConfig")] List<HostConfig>? HostConfigs = null,
+     string? MainAssembly = null,
+     string[]? RuntimeArguments = null,
+     IDictionary<string, string>? EnvironmentVariables = null,
      int WebServerPort = 0)
 {
     // using an explicit property because the deserializer doesn't like

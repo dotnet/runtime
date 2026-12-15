@@ -113,25 +113,36 @@ internal sealed class CommonConfiguration
         if (rconfig.RuntimeOptions == null)
             throw new CommandLineException($"Failed to deserialize {RuntimeConfigPath} - rconfig.RuntimeOptions");
 
-        HostProperties = rconfig.RuntimeOptions.WasmHostProperties;
-        if (HostProperties == null)
+        WasmHostProperties? hostProperties = rconfig.RuntimeOptions.WasmHostProperties;
+        if (hostProperties is null && UseStaticWebAssets)
+            hostProperties = new WasmHostProperties();
+
+        if (hostProperties is null)
             throw new CommandLineException($"Could not find any {nameof(RuntimeOptions.WasmHostProperties)} in {RuntimeConfigPath}");
 
-        if (HostProperties.HostConfigs is null || HostProperties.HostConfigs.Count == 0)
-            throw new CommandLineException($"no perHostConfigs found");
+        List<HostConfig>? hostConfigs = hostProperties.HostConfigs;
+        if (hostConfigs is null || hostConfigs.Count == 0)
+        {
+            if (!UseStaticWebAssets)
+                throw new CommandLineException($"no perHostConfigs found");
+
+            hostConfigs = [new HostConfig("browser", "browser")];
+            hostProperties = hostProperties with { HostConfigs = hostConfigs };
+        }
+        HostProperties = hostProperties;
 
         // read only if it wasn't overridden by command line option
-        string desiredConfig = hostArg ?? HostProperties.DefaultConfig;
-        HostConfig? foundConfig = HostProperties.HostConfigs
+        string? desiredConfig = hostArg ?? HostProperties.DefaultConfig;
+        HostConfig? foundConfig = hostConfigs
                                     .Where(hc => string.Equals(hc.Name, desiredConfig, StringComparison.InvariantCultureIgnoreCase))
                                     .FirstOrDefault();
         if (foundConfig is null && !string.IsNullOrEmpty(hostArg))
         {
-            string validHosts = string.Join(", ", HostProperties.HostConfigs.Select(hc => hc.Name));
+            string validHosts = string.Join(", ", hostConfigs.Select(hc => hc.Name));
             throw new CommandLineException($"Unknown host '{hostArg}'. Valid options: {validHosts}");
         }
 
-        HostConfig = foundConfig ?? HostProperties.HostConfigs.First();
+        HostConfig = foundConfig ?? hostConfigs.First();
         if (HostConfig == null)
             throw new CommandLineException("no host config found");
 

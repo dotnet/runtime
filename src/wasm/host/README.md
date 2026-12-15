@@ -18,6 +18,15 @@ The `runtimeconfig.template.json` is a template that used by the .NET runtime to
 - `webServerPort`: A port number to start HTTP server on, defaults to `9000`.
 - `perHostConfig`: An array of configuration per host type.
 - `defaultConfig`: A name of the default per-host configuration.
+
+With `--use-staticwebassets`, WasmAppHost defaults to a host configuration named
+`browser` with host type `browser` when `wasmHostProperties` or its `perHostConfig`
+array is missing, or the array is empty. A user runtimeconfig template does not
+need to include host settings. Other `wasmHostProperties` settings are preserved.
+Explicit host configurations take precedence, and an unknown `--host` name still
+produces an error. Without `--use-staticwebassets`, a host configuration remains
+required.
+
 ## Per host configuration
 
 Wasm App Host supports running the application on various hosts, like browser, node js, v8, etc. These hosts has configuration in the `wasmHostProperties/perHostConfig`. Each of the configurations in this array has a name that can be passed as a command-line argument `--host` (`-h`) when starting the application, or set as a `defaultConfig` in the `runtimeconfig.template.json`. If it's not specified, the first declaration is used.
