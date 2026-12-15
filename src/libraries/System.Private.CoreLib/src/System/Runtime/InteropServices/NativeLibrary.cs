@@ -78,12 +78,14 @@ namespace System.Runtime.InteropServices
         /// <param name="searchPath">The search path.</param>
         /// <returns>The handle for the loaded library.</returns>
         /// <exception cref="ArgumentNullException">If libraryPath or assembly is null</exception>
-        /// <exception cref="ArgumentException">If assembly is not a RuntimeAssembly</exception>
+        /// <exception cref="ArgumentException">If libraryName is empty or contains a null character, or assembly is not a RuntimeAssembly</exception>
         /// <exception cref="DllNotFoundException">If the library can't be found.</exception>
         /// <exception cref="BadImageFormatException">If the library is not valid.</exception>
         public static IntPtr Load(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)
         {
-            ArgumentNullException.ThrowIfNull(libraryName);
+            ArgumentException.ThrowIfNullOrEmpty(libraryName);
+            if (libraryName.Contains('\0'))
+                throw new ArgumentException(SR.Argument_NullCharInPath, nameof(libraryName));
             ArgumentNullException.ThrowIfNull(assembly);
 
             if (assembly is not RuntimeAssembly)
@@ -115,10 +117,12 @@ namespace System.Runtime.InteropServices
         /// <param name="handle">The out-parameter for the loaded native library handle.</param>
         /// <returns>True on successful load, false otherwise.</returns>
         /// <exception cref="ArgumentNullException">If libraryPath or assembly is null</exception>
-        /// <exception cref="ArgumentException">If assembly is not a RuntimeAssembly</exception>
+        /// <exception cref="ArgumentException">If libraryName is empty or contains a null character, or assembly is not a RuntimeAssembly</exception>
         public static bool TryLoad(string libraryName, Assembly assembly, DllImportSearchPath? searchPath, out IntPtr handle)
         {
-            ArgumentNullException.ThrowIfNull(libraryName);
+            ArgumentException.ThrowIfNullOrEmpty(libraryName);
+            if (libraryName.Contains('\0'))
+                throw new ArgumentException(SR.Argument_NullCharInPath, nameof(libraryName));
             ArgumentNullException.ThrowIfNull(assembly);
 
             if (assembly is not RuntimeAssembly)

@@ -4727,8 +4727,7 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetThreadObject(VMPTR_Thread vmTh
 
         if ( (threadState & Thread::TS_Stopped) ||
              (threadState & Thread::TS_Unstarted) ||
-             (threadState & Thread::TS_Detached) ||
-             g_fProcessDetach )
+             (threadState & Thread::TS_Detached))
         {
             ThrowHR(CORDBG_E_BAD_THREAD_STATE);
         }

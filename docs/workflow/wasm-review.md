@@ -1,23 +1,23 @@
 # Reviewing WebAssembly changes
 
-The browser and WASI build infrastructure under `src/mono` serves CoreCLR.
+The browser and WASI build infrastructure under `src/wasm` serves CoreCLR.
 Follow the active import and call paths rather than inferring the
 runtime or shipped behavior from a directory name.
 
 For build, test and debugging commands, use the
 [WebAssembly documentation index](wasm-documentation.md).
 For integration-test conventions, see
-[Wasm.Build.Tests](../../src/mono/wasm/Wasm.Build.Tests/README.md#reviewing-test-changes).
+[Wasm.Build.Tests](../../src/wasm/Wasm.Build.Tests/README.md#reviewing-test-changes).
 
 ## Find the implementation that ships
 
 | Area | Starting point | Review question |
 | --- | --- | --- |
-| SDK-side app processing | [WebAssembly SDK pack](../../src/mono/nuget/Microsoft.NET.Sdk.WebAssembly.Pack) and [tasks](../../src/tasks/Microsoft.NET.Sdk.WebAssembly.Pack.Tasks) | Which SDK imports and packaged tasks does an ordinary application actually use? |
-| Native workload build/relink | [Browser build](../../src/mono/browser/build/README.md) and [shared Wasm build](../../src/mono/wasm/build/README.md) | Does this operation need native tools, or should it also work without the workload? |
-| Runtime repository build | [In-tree targets](../../src/mono/browser/build/WasmApp.InTree.targets) | Is this repository-only setup being kept out of shipped application targets? |
+| SDK-side app processing | [WebAssembly SDK pack](../../src/wasm/packaging/Microsoft.NET.Sdk.WebAssembly.Pack) and [tasks](../../src/tasks/Microsoft.NET.Sdk.WebAssembly.Pack.Tasks) | Which SDK imports and packaged tasks does an ordinary application actually use? |
+| Native workload build/relink | [Browser build](../../src/wasm/browser/build/README.md) and [shared Wasm build](../../src/wasm/build/README.md) | Does this operation need native tools, or should it also work without the workload? |
+| Runtime repository build | [In-tree targets](../../src/wasm/browser/build/WasmApp.InTree.targets) | Is this repository-only setup being kept out of shipped application targets? |
 | Mirrored ReadyToRun logic | [Crossgen2Tasks README](../../src/tasks/Crossgen2Tasks/README.md) | Does the equivalent SDK implementation need the same change, or is the observed behavior confined to a test shim? |
-| Test project setup | [WBT README](../../src/mono/wasm/Wasm.Build.Tests/README.md) | Is the intended runtime/pack selected by the existing helper, rather than an SDK default or duplicate asset-local override? |
+| Test project setup | [WBT README](../../src/wasm/Wasm.Build.Tests/README.md) | Is the intended runtime/pack selected by the existing helper, rather than an SDK default or duplicate asset-local override? |
 
 Inspect package contents and imports, not just the source copy. Identify any
 coordinated SDK change needed for the shipped path. Keep repository layout and

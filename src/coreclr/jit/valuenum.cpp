@@ -5466,6 +5466,46 @@ ValueNum ValueNumStore::EvalUsingMathIdentity(var_types typ, VNFunc func, ValueN
         opVN  = arg0VN;
     }
 
+    // (x + c1) ==/!= c2 => x ==/!= (c2 - c1)
+    // (x - c1) ==/!= c2 => x ==/!= (c2 + c1)
+    // (x ^ c1) ==/!= c2 => x ==/!= (c2 ^ c1)
+    // (-x)     ==/!= c2 => x ==/!= -c2
+    // (~x)     ==/!= c2 => x ==/!= ~c2
+    if (((func == VNF_EQ) || (func == VNF_NE)) && (cnsVN != NoVN))
+    {
+        var_types opTyp = TypeOfVN(opVN);
+        int64_t   c2;
+        if (((opTyp == TYP_INT) || (opTyp == TYP_LONG)) && (TypeOfVN(cnsVN) == opTyp) &&
+            IsVNIntegralConstant(cnsVN, &c2))
+        {
+            auto makeCns = [=](uint64_t value) -> ValueNum {
+                return (opTyp == TYP_INT) ? VNForIntCon(static_cast<int32_t>(value))
+                                          : VNForLongCon(static_cast<int64_t>(value));
+            };
+
+            ValueNum  x;
+            int64_t   c1;
+            VNFuncApp opApp;
+            if (IsVNBinFuncWithConst(opVN, VNF_ADD, &x, &c1) && (TypeOfVN(x) == opTyp) && !IsVNConstant(x))
+            {
+                return VNForFunc(typ, func, x, makeCns((uint64_t)c2 - (uint64_t)c1));
+            }
+            if (IsVNBinFuncWithConst(opVN, VNF_SUB, &x, &c1) && (TypeOfVN(x) == opTyp) && !IsVNConstant(x))
+            {
+                return VNForFunc(typ, func, x, makeCns((uint64_t)c2 + (uint64_t)c1));
+            }
+            if (IsVNBinFuncWithConst(opVN, VNF_XOR, &x, &c1) && (TypeOfVN(x) == opTyp) && !IsVNConstant(x))
+            {
+                return VNForFunc(typ, func, x, makeCns((uint64_t)(c2 ^ c1)));
+            }
+            if (GetVNFunc(opVN, &opApp) && opApp.FuncIs(VNF_NEG, VNF_NOT) && (TypeOfVN(opApp.GetArg(0)) == opTyp))
+            {
+                uint64_t newCns = opApp.FuncIs(VNF_NEG) ? (0 - (uint64_t)c2) : ~(uint64_t)c2;
+                return VNForFunc(typ, func, opApp.GetArg(0), makeCns(newCns));
+            }
+        }
+    }
+
     auto identityForAddition = [=](bool ovf) -> ValueNum {
         ValueNum ZeroVN = VNZeroForType(typ);
 
@@ -5492,6 +5532,18 @@ ValueNum ValueNumStore::EvalUsingMathIdentity(var_types typ, VNFunc func, ValueN
                     if (IsVNBinFunc(subVN, VNF_SUB, &subOp0, &subOp1) && (subOp1 == otherVN))
                     {
                         return subOp0;
+                    }
+                }
+
+                // x + (-y) == x - y   and   (-y) + x == x - y
+                for (int i = 0; i < 2; i++)
+                {
+                    ValueNum  negVN   = (i == 0) ? arg1VN : arg0VN;
+                    ValueNum  otherVN = (i == 0) ? arg0VN : arg1VN;
+                    VNFuncApp negApp;
+                    if (GetVNFunc(negVN, &negApp) && negApp.FuncIs(VNF_NEG) && (TypeOfVN(negApp.GetArg(0)) == typ))
+                    {
+                        return VNForFunc(typ, VNF_SUB, otherVN, negApp.GetArg(0));
                     }
                 }
             }
@@ -5576,6 +5628,13 @@ ValueNum ValueNumStore::EvalUsingMathIdentity(var_types typ, VNFunc func, ValueN
                     {
                         return arg1Op2;
                     }
+                }
+
+                // x - (-y) == x + y
+                VNFuncApp negApp;
+                if (GetVNFunc(arg1VN, &negApp) && negApp.FuncIs(VNF_NEG) && (TypeOfVN(negApp.GetArg(0)) == typ))
+                {
+                    return VNForFunc(typ, VNF_ADD, arg0VN, negApp.GetArg(0));
                 }
 
                 // (x + a) - x == a
@@ -6228,6 +6287,61 @@ ValueNum ValueNumStore::EvalUsingMathIdentity(var_types typ, VNFunc func, ValueN
             case VNF_MUL_UN_OVF:
             {
                 resultVN = identityForMultiplication();
+                break;
+            }
+
+            case VNF_Cast:
+            {
+                var_types castToType;
+                bool      srcIsUnsigned;
+                GetCastOperFromVN(arg1VN, &castToType, &srcIsUnsigned);
+                var_types srcType = TypeOfVN(arg0VN);
+                if (!varTypeIsIntegral(castToType) || ((srcType != TYP_INT) && (srcType != TYP_LONG)))
+                {
+                    break;
+                }
+
+                // Same-size cast is a no-op
+                if ((genActualType(castToType) == srcType) && (genTypeSize(castToType) == genTypeSize(srcType)))
+                {
+                    resultVN = arg0VN;
+                    break;
+                }
+
+                ValueNum innerSrc, innerCastVN;
+                if (!IsVNBinFunc(arg0VN, VNF_Cast, &innerSrc, &innerCastVN))
+                {
+                    break;
+                }
+
+                var_types innerTo;
+                bool      innerUns;
+                GetCastOperFromVN(innerCastVN, &innerTo, &innerUns);
+                var_types innerSrcType = TypeOfVN(innerSrc);
+                if (!varTypeIsIntegral(innerTo) || ((innerSrcType != TYP_INT) && (innerSrcType != TYP_LONG)))
+                {
+                    break;
+                }
+
+                unsigned outerSize = genTypeSize(castToType);
+                unsigned innerSize = genTypeSize(innerTo);
+
+                // Inner value already fits into the outer type's range
+                bool innerFitsOuter =
+                    (innerTo == castToType) || (varTypeIsUnsigned(innerTo) && (outerSize > innerSize)) ||
+                    (!varTypeIsUnsigned(innerTo) && !varTypeIsUnsigned(castToType) && (outerSize >= innerSize));
+                if (varTypeIsSmall(innerTo) && (genActualType(castToType) == TYP_INT) && innerFitsOuter)
+                {
+                    resultVN = arg0VN;
+                    break;
+                }
+
+                // Outer cast only observes bits that the inner cast preserves from its source.
+                // The new cast never widens, so the "srcIsUnsigned" flags don't matter.
+                if ((outerSize <= innerSize) && (outerSize <= genTypeSize(innerSrcType)))
+                {
+                    resultVN = VNForFunc(typ, VNF_Cast, innerSrc, VNForCastOper(castToType, false));
+                }
                 break;
             }
 
