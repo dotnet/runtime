@@ -33,6 +33,54 @@ namespace System.Security.Cryptography.Tests
 
     public static class MLKemImplementationSupportedTests
     {
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsApplePlatform26OrLater))]
+        public static void MLKem512_UnsupportedAlgorithm_Apple()
+        {
+            MLKemAlgorithm algorithm = MLKemAlgorithm.MLKem512;
+            AssertUnsupportedAlgorithm(() => MLKem.GenerateKey(algorithm));
+            AssertUnsupportedAlgorithm(() => MLKem.ImportPrivateSeed(algorithm, MLKemTestData.MLKem512PrivateSeed));
+            AssertUnsupportedAlgorithm(() => MLKem.ImportEncapsulationKey(algorithm, MLKemTestData.MLKem512EncapsulationKey));
+            AssertUnsupportedAlgorithm(() => MLKem.ImportDecapsulationKey(algorithm, MLKemTestData.MLKem512DecapsulationKey));
+            AssertUnsupportedAlgorithm(() => MLKem.ImportSubjectPublicKeyInfo(MLKemTestData.IetfMlKem512Spki));
+            AssertUnsupportedAlgorithm(() => MLKem.ImportPkcs8PrivateKey(MLKemTestData.IetfMlKem512PrivateKeySeed));
+
+            static void AssertUnsupportedAlgorithm(Func<MLKem> operation)
+            {
+                CryptographicException exception = Assert.Throws<CryptographicException>(operation);
+                Assert.Contains(MLKemAlgorithm.MLKem512.Name, exception.Message, StringComparison.Ordinal);
+            }
+        }
+
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsApplePlatform26OrLater))]
+        public static void DecapsulationKey_UnsupportedFormat_Apple()
+        {
+            MLKemAlgorithm algorithm = MLKemAlgorithm.MLKem768;
+
+            CryptographicException importException = Assert.Throws<CryptographicException>(() =>
+                MLKem.ImportDecapsulationKey(algorithm, MLKemTestData.MLKem768DecapsulationKey));
+
+            CryptographicException pkcs8Exception = Assert.Throws<CryptographicException>(() =>
+                MLKem.ImportPkcs8PrivateKey(MLKemTestData.IetfMlKem768PrivateKeyExpandedKey));
+
+            Assert.Equal(importException.Message, pkcs8Exception.Message);
+
+            CryptographicException encryptedPemException = Assert.Throws<CryptographicException>(() =>
+                MLKem.ImportFromEncryptedPem(
+                    MLKemTestData.IetfMlKem768EncryptedPrivateKeyExpandedKeyPem,
+                    MLKemTestData.EncryptedPrivateKeyPassword));
+            Assert.Equal(importException.Message, encryptedPemException.Message);
+
+            using (MLKem key = MLKem.ImportPrivateSeed(algorithm, MLKemTestData.MLKem768PrivateSeed))
+            {
+                CryptographicException exportException = Assert.Throws<CryptographicException>(() =>
+                    key.ExportDecapsulationKey());
+                CryptographicException spanException = Assert.Throws<CryptographicException>(() =>
+                    key.ExportDecapsulationKey(new byte[algorithm.DecapsulationKeySizeInBytes]));
+                Assert.Equal(importException.Message, exportException.Message);
+                Assert.Equal(importException.Message, spanException.Message);
+            }
+        }
+
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         public static void IsSupported_InitializesCrypto()
         {

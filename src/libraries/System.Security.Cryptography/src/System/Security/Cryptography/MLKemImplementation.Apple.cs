@@ -47,8 +47,11 @@ namespace System.Security.Cryptography
 
         internal static MLKemImplementation ImportDecapsulationKeyImpl(MLKemAlgorithm algorithm, ReadOnlySpan<byte> source)
         {
+            // Reject unsupported algorithms first.
+            _ = MapAlgorithmToIdentifier(algorithm);
+
             // CryptoKit does not permit importing decapsulation keys, only private seeds.
-            throw new PlatformNotSupportedException();
+            throw new CryptographicException(SR.Cryptography_KemDecapsulationKeyFormatNotSupported);
         }
 
         internal static MLKemImplementation ImportEncapsulationKeyImpl(MLKemAlgorithm algorithm, ReadOnlySpan<byte> source)
@@ -84,7 +87,7 @@ namespace System.Security.Cryptography
         protected override void ExportDecapsulationKeyCore(Span<byte> destination)
         {
             // CryptoKit does not permit exporting decapsulation keys.
-            throw new PlatformNotSupportedException();
+            throw new CryptographicException(SR.Cryptography_KemDecapsulationKeyFormatNotSupported);
         }
 
         protected override void ExportEncapsulationKeyCore(Span<byte> destination)
@@ -125,7 +128,7 @@ namespace System.Security.Cryptography
                 return 1024;
             }
 
-            throw new PlatformNotSupportedException();
+            throw new CryptographicException(SR.Format(SR.Cryptography_AlgorithmNotSupported, algorithm.Name));
         }
     }
 }
