@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-#ifdef EVENTPIPE_ADAPTER_OUT_OF_LINE
+#ifdef TARGET_BROWSER
 #define EVENTPIPE_ADAPTER_INLINE
 #else
 #define EVENTPIPE_ADAPTER_INLINE inline

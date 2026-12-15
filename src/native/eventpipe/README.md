@@ -61,20 +61,6 @@ CoreCLR and NativeAOT use [the same lifecycle interface](eventpipe-interface.h) 
 and DiagnosticServer startup and shutdown. A runtime that links without EventPipe uses the
 shared [disabled implementation](eventpipe-interface-disabled.cpp).
 
-### Testing CoreCLR without EventPipe on Windows
-
-To link the disabled archive into a Windows x64 CoreCLR build, run from the repository root:
-
-```cmd
-build.cmd -subset clr.runtime -os windows -arch x64 -cmakeargs "-DCLR_CMAKE_EVENTPIPE_DISABLED=ON"
-```
-
-This opt-in disables native EventPipe sessions and the diagnostic server. Managed
-`EventSource`/`EventListener` and Windows ETW remain available. Build the matching
-CoreCLR libraries and regenerate `Core_Root` before running tests against this
-runtime. To restore the default in the same build directory, rebuild with
-`-cmakeargs "-DCLR_CMAKE_EVENTPIPE_DISABLED=OFF"` because CMake caches the option.
-
 ### Getters and Setters
 
 The code uses macros to define getter and setter functions in ep-getter-setter.h. It maps like this:
