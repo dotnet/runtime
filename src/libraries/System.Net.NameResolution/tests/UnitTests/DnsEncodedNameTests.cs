@@ -13,6 +13,35 @@ namespace System.Net.NameResolution.Tests;
 public class DnsEncodedNameTests
 {
     [Theory]
+    [InlineData(new byte[] { 1, 65, 1, 66, 0 }, new byte[] { 1, 97, 1, 98, 0 }, true)]
+    [InlineData(new byte[] { 3, 97, 46, 98, 0 }, new byte[] { 1, 97, 1, 98, 0 }, false)]
+    [InlineData(new byte[] { 1, 0xC0, 0 }, new byte[] { 1, 0xE0, 0 }, false)]
+    [InlineData(new byte[] { 1, 0xFF, 0 }, new byte[] { 1, 0xFF, 0 }, true)]
+    [InlineData(new byte[] { 1, 97, 0 }, new byte[] { 1, 97, 1, 98, 0 }, false)]
+    [InlineData(new byte[] { 0 }, new byte[] { 0 }, true)]
+    [InlineData(new byte[] { 0 }, new byte[] { 1, 97, 0 }, false)]
+    public void Equals_EncodedNames_PreservesLabelsAndFoldsOnlyAscii(byte[] leftBytes, byte[] rightBytes, bool expected)
+    {
+        Assert.True(DnsEncodedName.TryParse(leftBytes, 0, out DnsEncodedName left, out _));
+        Assert.True(DnsEncodedName.TryParse(rightBytes, 0, out DnsEncodedName right, out _));
+
+        Assert.Equal(expected, left.Equals(right));
+        Assert.Equal(expected, right.Equals(left));
+        Assert.Equal(expected, left.GetComparisonKey() == right.GetComparisonKey());
+    }
+
+    [Fact]
+    public void Equals_EncodedNames_ExpandsCompressionPointers()
+    {
+        byte[] message = { 1, (byte)'A', 1, (byte)'b', 0, 0xC0, 0 };
+        Assert.True(DnsEncodedName.TryParse(message, 0, out DnsEncodedName uncompressed, out _));
+        Assert.True(DnsEncodedName.TryParse(message, 5, out DnsEncodedName compressed, out _));
+
+        Assert.True(uncompressed.Equals(compressed));
+        Assert.Equal(uncompressed.GetComparisonKey(), compressed.GetComparisonKey());
+    }
+
+    [Theory]
     [InlineData("example.com", new byte[] { 7, (byte)'e', (byte)'x', (byte)'a', (byte)'m', (byte)'p', (byte)'l', (byte)'e', 3, (byte)'c', (byte)'o', (byte)'m', 0 })]
     [InlineData("a.b", new byte[] { 1, (byte)'a', 1, (byte)'b', 0 })]
     public void TryCreate_ValidName_ProducesExpectedBytes(string name, byte[] expected)

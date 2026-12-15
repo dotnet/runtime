@@ -11,6 +11,8 @@ using Xunit;
 
 namespace System.Net.NameResolution.Tests
 {
+    using DnsRecordType = DnsResponseBuilder.DnsRecordType;
+
 #if WINDOWS
     public sealed class WindowsLoopbackServer : IAsyncDisposable
     {

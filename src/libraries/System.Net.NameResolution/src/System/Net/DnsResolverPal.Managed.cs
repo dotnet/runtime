@@ -130,15 +130,15 @@ namespace System.Net
                 return new DnsResult<AddressRecord>(header.ResponseCode, null, ExtractNegativeCacheTtl(response));
             }
 
-            SkipQuestions(ref reader);
+            DnsEncodedName answerName = ReadAnswerName(ref reader, response);
 
             List<AddressRecord> records = new List<AddressRecord>();
             for (int i = 0; i < header.AnswerCount; i++)
             {
                 DnsRecord record = ReadRecord(ref reader);
-                if (record.Type != qtype)
+                if (record.Type != qtype || !IsAnswer(record, answerName))
                 {
-                    // A different record type (e.g. a CNAME in the chain); not our answer.
+                    // A different type or owner (e.g. a CNAME in the chain); not our answer.
                     continue;
                 }
 
@@ -178,14 +178,14 @@ namespace System.Net
                 return new DnsResult<SrvRecord>(header.ResponseCode, null, ExtractNegativeCacheTtl(response));
             }
 
-            SkipQuestions(ref reader);
+            DnsEncodedName answerName = ReadAnswerName(ref reader, response);
 
             // First pass: collect SRV answers (target names captured eagerly as strings).
             List<(string Target, ushort Port, ushort Priority, ushort Weight, uint Ttl)> srvs = new();
             for (int i = 0; i < header.AnswerCount; i++)
             {
                 DnsRecord record = ReadRecord(ref reader);
-                if (record.TryParseSrvRecord(out DnsSrvRecordData srv))
+                if (IsAnswer(record, answerName) && record.TryParseSrvRecord(out DnsSrvRecordData srv))
                 {
                     srvs.Add((srv.Target.ToString(), srv.Port, srv.Priority, srv.Weight, record.TimeToLive));
                 }
@@ -243,13 +243,13 @@ namespace System.Net
                 return new DnsResult<TxtRecord>(header.ResponseCode, null, ExtractNegativeCacheTtl(response));
             }
 
-            SkipQuestions(ref reader);
+            DnsEncodedName answerName = ReadAnswerName(ref reader, response);
 
             List<TxtRecord> records = new List<TxtRecord>();
             for (int i = 0; i < header.AnswerCount; i++)
             {
                 DnsRecord record = ReadRecord(ref reader);
-                if (record.TryParseTxtRecord(out DnsTxtRecordData txt))
+                if (IsAnswer(record, answerName) && record.TryParseTxtRecord(out DnsTxtRecordData txt))
                 {
                     List<string> values = new List<string>();
                     foreach (ReadOnlySpan<byte> str in txt.EnumerateStrings())
@@ -273,13 +273,13 @@ namespace System.Net
                 return new DnsResult<MxRecord>(header.ResponseCode, null, ExtractNegativeCacheTtl(response));
             }
 
-            SkipQuestions(ref reader);
+            DnsEncodedName answerName = ReadAnswerName(ref reader, response);
 
             List<MxRecord> records = new List<MxRecord>();
             for (int i = 0; i < header.AnswerCount; i++)
             {
                 DnsRecord record = ReadRecord(ref reader);
-                if (record.TryParseMxRecord(out DnsMxRecordData mx))
+                if (IsAnswer(record, answerName) && record.TryParseMxRecord(out DnsMxRecordData mx))
                 {
                     records.Add(new MxRecord(mx.Exchange.ToString(), mx.Preference, TimeSpan.FromSeconds(record.TimeToLive)));
                 }
@@ -298,13 +298,13 @@ namespace System.Net
                 return new DnsResult<CNameRecord>(header.ResponseCode, null, ExtractNegativeCacheTtl(response));
             }
 
-            SkipQuestions(ref reader);
+            DnsEncodedName answerName = ReadAnswerName(ref reader, response);
 
             List<CNameRecord> records = new List<CNameRecord>();
             for (int i = 0; i < header.AnswerCount; i++)
             {
                 DnsRecord record = ReadRecord(ref reader);
-                if (record.TryParseCNameRecord(out DnsCNameRecordData cname))
+                if (IsAnswer(record, answerName) && record.TryParseCNameRecord(out DnsCNameRecordData cname))
                 {
                     records.Add(new CNameRecord(cname.CName.ToString(), TimeSpan.FromSeconds(record.TimeToLive)));
                 }
@@ -323,13 +323,13 @@ namespace System.Net
                 return new DnsResult<PtrRecord>(header.ResponseCode, null, ExtractNegativeCacheTtl(response));
             }
 
-            SkipQuestions(ref reader);
+            DnsEncodedName answerName = ReadAnswerName(ref reader, response);
 
             List<PtrRecord> records = new List<PtrRecord>();
             for (int i = 0; i < header.AnswerCount; i++)
             {
                 DnsRecord record = ReadRecord(ref reader);
-                if (record.TryParsePtrRecord(out DnsPtrRecordData ptr))
+                if (IsAnswer(record, answerName) && record.TryParsePtrRecord(out DnsPtrRecordData ptr))
                 {
                     records.Add(new PtrRecord(ptr.Name.ToString(), TimeSpan.FromSeconds(record.TimeToLive)));
                 }
@@ -348,13 +348,13 @@ namespace System.Net
                 return new DnsResult<NsRecord>(header.ResponseCode, null, ExtractNegativeCacheTtl(response));
             }
 
-            SkipQuestions(ref reader);
+            DnsEncodedName answerName = ReadAnswerName(ref reader, response);
 
             List<NsRecord> records = new List<NsRecord>();
             for (int i = 0; i < header.AnswerCount; i++)
             {
                 DnsRecord record = ReadRecord(ref reader);
-                if (record.TryParseNsRecord(out DnsNsRecordData ns))
+                if (IsAnswer(record, answerName) && record.TryParseNsRecord(out DnsNsRecordData ns))
                 {
                     records.Add(new NsRecord(ns.Name.ToString(), TimeSpan.FromSeconds(record.TimeToLive)));
                 }
@@ -362,6 +362,73 @@ namespace System.Net
 
             TimeSpan nsNegTtl = records.Count == 0 ? ExtractNegativeCacheTtl(response) : TimeSpan.Zero;
             return new DnsResult<NsRecord>(DnsResponseCode.NoError, records, nsNegTtl);
+        }
+
+        private static bool IsAnswer(DnsRecord record, DnsEncodedName answerName) =>
+            record.Class == DnsRecordClass.Internet && record.Name.Equals(answerName);
+
+        private static DnsEncodedName ReadAnswerName(ref DnsMessageReader reader, ReadOnlySpan<byte> response)
+        {
+            if (!reader.TryReadQuestion(out DnsQuestion question))
+            {
+                ThrowMalformedResponse();
+            }
+
+            DnsEncodedName answerName = question.Name;
+            if (question.Type == DnsRecordType.CNAME)
+            {
+                return answerName;
+            }
+
+            // RFC 1034 section 4.3.2: restart at the CNAME target. Index the whole
+            // answer section first because resource records need not be in chain order.
+            Dictionary<string, (int Offset, int Length)>? aliases = null;
+            DnsMessageReader scan = reader;
+            for (int i = 0; i < scan.Header.AnswerCount; i++)
+            {
+                DnsRecord record = ReadRecord(ref scan);
+                if (record.Type != DnsRecordType.CNAME || record.Class != DnsRecordClass.Internet)
+                {
+                    continue;
+                }
+
+                aliases ??= new Dictionary<string, (int Offset, int Length)>(StringComparer.Ordinal);
+                string owner = record.Name.GetComparisonKey();
+                if (!aliases.TryAdd(owner, (record.DataOffset, record.Data.Length)))
+                {
+                    (int offset, int length) = aliases[owner];
+                    if (length < 0 ||
+                        !DnsEncodedName.TryParse(response[..(offset + length)], offset, out DnsEncodedName previous, out int consumed) ||
+                        consumed != length ||
+                        !record.TryParseCNameRecord(out DnsCNameRecordData cname) ||
+                        !previous.Equals(cname.CName))
+                    {
+                        // Only a conflicting alias on the queried chain invalidates the answer.
+                        aliases[owner] = (offset, -1);
+                    }
+                }
+            }
+
+            if (aliases is not null)
+            {
+                int remaining = aliases.Count;
+                string current = answerName.GetComparisonKey();
+                while (aliases.TryGetValue(current, out (int Offset, int Length) target))
+                {
+                    // Following more aliases than the response contains implies a cycle.
+                    if (remaining-- == 0 ||
+                        target.Length < 0 ||
+                        !DnsEncodedName.TryParse(response[..(target.Offset + target.Length)], target.Offset, out answerName, out int consumed) ||
+                        consumed != target.Length)
+                    {
+                        ThrowMalformedResponse();
+                    }
+
+                    current = answerName.GetComparisonKey();
+                }
+            }
+
+            return answerName;
         }
 
         // Per RFC 2308 §5, the negative cache TTL is the minimum of the SOA record TTL
