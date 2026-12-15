@@ -49,6 +49,7 @@ namespace System.Security.Cryptography
         {
             // Reject unsupported algorithms first.
             _ = MapAlgorithmToIdentifier(algorithm);
+            _ = source;
 
             // CryptoKit does not permit importing decapsulation keys, only private seeds.
             throw new CryptographicException(SR.Cryptography_KemDecapsulationKeyFormatNotSupported);
