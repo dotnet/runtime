@@ -4,7 +4,6 @@
 using System;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using Xunit;
 using TestLibrary;
 
@@ -44,7 +43,7 @@ public class ParallelCrashTester
         startInfo.Environment.Remove("DOTNET_EnableCrashReport");
         ProcessExitStatus status = Process.Run(startInfo);
 
-        int expectedExitCode = (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? -2146232797 : 128 + 6);
+        int expectedExitCode = (OperatingSystem.IsWindows() ? -2146232797 : 128 + 6);
         if (status.ExitCode != expectedExitCode)
         {
             throw new Exception($"Exit code = {status.ExitCode}, expected {expectedExitCode}");

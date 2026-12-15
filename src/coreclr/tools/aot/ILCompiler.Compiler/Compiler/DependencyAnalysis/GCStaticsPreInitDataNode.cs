@@ -63,7 +63,7 @@ namespace ILCompiler.DependencyAnalysis
 
             foreach (FieldDesc field in type.GetFields())
             {
-                if (!field.IsStatic || field.HasRva || field.IsLiteral || field.IsThreadStatic || !field.HasGCStaticBase)
+                if (!field.IsStatic || field.HasRva || field.IsLiteral || field.StaticBase != StaticBaseKind.GC)
                     continue;
 
                 int padding = field.Offset.AsInt - initialOffset - builder.CountBytes;

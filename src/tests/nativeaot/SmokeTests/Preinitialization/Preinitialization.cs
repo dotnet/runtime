@@ -187,7 +187,11 @@ class TestThreadStaticNotInitialized
 
     public static void Run()
     {
-        Assert.IsLazyInitialized(typeof(TestThreadStaticNotInitialized));
+        // Without multithreading, thread statics are regular statics and the type can be preinitialized.
+        if (RuntimeFeature.IsMultithreadingSupported)
+            Assert.IsLazyInitialized(typeof(TestThreadStaticNotInitialized));
+        else
+            Assert.IsPreinitialized(typeof(TestThreadStaticNotInitialized));
         Assert.True(s_wasRun);
     }
 }
