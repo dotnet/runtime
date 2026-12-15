@@ -179,11 +179,11 @@
     <_XUnitTraitArg Condition="'$(WasmFingerprintAssets)' == 'false'">$(_XUnitTraitArg) -trait category=no-fingerprinting</_XUnitTraitArg>
     <_XUnitTraitArg Condition="'$(WasmBundlerFriendlyBootConfig)' == 'true'">$(_XUnitTraitArg) -trait category=bundler-friendly</_XUnitTraitArg>
     <_XUnitTraitArg Condition="'$(WasmRunWasmOpt)' == 'true'">$(_XUnitTraitArg) -trait category=wasm-opt</_XUnitTraitArg>
-    <!-- Mono-only tests remain tagged while their CoreCLR disposition is tracked. Keep this filter
+    <!-- CoreCLR-excluded tests remain tagged while their CoreCLR disposition is tracked. Keep this filter
          in sync with $(_HelixJobsListExcludedCategory) in Wasm.Build.Tests.csproj. The single work
          item lanes do not consult the generated list, so this is their only runtime-specific filter.
          The workload/no-workload selection above still applies. -->
-    <_XUnitTraitArg>$(_XUnitTraitArg) -notrait category=mono</_XUnitTraitArg>
+    <_XUnitTraitArg>$(_XUnitTraitArg) -notrait category=coreclr-excluded</_XUnitTraitArg>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -270,7 +270,7 @@
       <HelixCorrelationPayload Include="$(BrowserBuildTargetsDir)"               Destination="build/wasm" />
 
       <!-- WebAssembly SDK pack is required by the `dotnet new wasmbrowser` template regardless of runtime flavor. -->
-      <HelixCorrelationPayload Include="$(MonoProjectRoot)\nuget\Microsoft.NET.Sdk.WebAssembly.Pack\build\" Destination="build/WasmSdkTargets" />
+      <HelixCorrelationPayload Include="$(WasmPackagingRoot)Microsoft.NET.Sdk.WebAssembly.Pack\build\" Destination="build/WasmSdkTargets" />
       <HelixCorrelationPayload Include="$(ArtifactsBinDir)\Microsoft.NET.Sdk.WebAssembly.Pack.Tasks\$(RuntimeConfiguration)\" Destination="build/WasmSdkTools" />
     </ItemGroup>
 

@@ -594,6 +594,40 @@ export async function backbackAsync(arg1, arg2, arg3) {
     return arg1(arg2, arg3);
 }
 
+// reports what JS received for a delegate argument: "null", or the typeof of what it got
+export function describeDelegate(callback) {
+    if (callback === null) {
+        return "null";
+    }
+    return typeof callback;
+}
+
+// like describeDelegate, but also calls what it got, so a wrapper that throws in C# shows up
+export function describeAndCallDelegate(callback) {
+    if (callback === null) {
+        return "null";
+    }
+    try {
+        return typeof callback + ":" + callback(7);
+    } catch (e) {
+        return typeof callback + ":threw:" + e;
+    }
+}
+
+export function returnNull() {
+    return null;
+}
+
+// reports what a [JSExport] method returned: "null", or the typeof of what it got
+export function describeExportResult(name) {
+    const JavaScriptTestHelper = dllExports.System.Runtime.InteropServices.JavaScript.Tests.JavaScriptTestHelper;
+    const result = JavaScriptTestHelper[name]();
+    if (result === null) {
+        return "null";
+    }
+    return typeof result;
+}
+
 export async function callJavaScriptLibrary(a, b) {
     const exports = await App.runtime.getAssemblyExports("JavaScriptLibrary.dll");
     return exports.JavaScriptLibrary.JavaScriptInterop.ExportedMethod(a, b);
