@@ -449,7 +449,7 @@ namespace System.Security.Cryptography.Tests
             }
             else
             {
-                Assert.Fail($"ML-KEM Algorithm {algorithm} was does not have a mapped key.");
+                Assert.Fail($"ML-KEM Algorithm {algorithm} does not have a mapped key.");
                 return;
             }
 
@@ -490,7 +490,7 @@ namespace System.Security.Cryptography.Tests
             }
             else
             {
-                Assert.Fail($"ML-KEM Algorithm {algorithm} was does not have a mapped key.");
+                Assert.Fail($"ML-KEM Algorithm {algorithm} does not have a mapped key.");
                 return;
             }
 
