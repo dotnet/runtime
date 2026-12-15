@@ -16,8 +16,7 @@
 #endif
 #include <zlib.h>
 
-#if defined(__APPLE__) && !defined(ZLIBNG_VERSION)
-// Only link with the system zlib if we compiled against it, and not the in-tree zlib-ng.
+#ifdef AUTOLINK_SYSTEM_ZLIB
 PAL_AUTOLINK_LIBRARY("z");
 #endif
 

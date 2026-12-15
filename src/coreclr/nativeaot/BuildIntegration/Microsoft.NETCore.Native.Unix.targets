@@ -244,7 +244,7 @@ The .NET Foundation licenses this file to you under the MIT license.
       <NativeSystemLibrary Include="stdc++" Condition="'$(LinkStandardCPlusPlusLibrary)' == 'true'" />
       <NativeSystemLibrary Include="dl" Condition="'$(_targetOS)' != 'openbsd'" />
       <NativeSystemLibrary Include="objc" Condition="'$(_IsApplePlatform)' == 'true'" />
-      <!-- On Apple platforms, System.IO.Compression.Native auto-links the system zlib if it was built against it (the runtime pack doesn't contain libz.a). -->
+      <!-- Apple packs without libz.a auto-link the system zlib. Packs with libz.a still need -lz if UseSystemZlib is set explicitly. -->
       <NativeSystemLibrary Include="z" Condition="'$(UseSystemZlib)' == 'true' and ('$(_IsApplePlatform)' != 'true' or Exists('$(IlcFrameworkNativePath)libz.a'))" />
       <NativeSystemLibrary Include="brotlienc;brotlidec;brotlicommon" Condition="'$(UseSystemBrotli)' == 'true'" />
       <NativeSystemLibrary Include="zstd" Condition="'$(UseSystemZstd)' == 'true'" />
