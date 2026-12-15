@@ -75,15 +75,12 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         return data;
     }
 
-    [Theory, TestCategory("no-workload")]
-    [InlineData(Configuration.Debug)]
-    [InlineData(Configuration.Release)]
-    public async Task DefaultTemplate_WithoutWorkload(Configuration config)
+    [Fact, TestCategory("no-workload")]
+    public async Task DefaultTemplate_WithoutWorkload()
     {
-        bool checkManagedListener = config == Configuration.Debug;
+        const Configuration config = Configuration.Debug;
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "blz_no_workload");
-        if (checkManagedListener)
-            AddManagedListenerProbe();
+        AddManagedListenerProbe();
 
         (_, string buildOutput) = BlazorBuild(info, config);
         AssertPrelinkedNativeAssets(
@@ -93,27 +90,23 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
 
         (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(
             UseCache: false,
-            AssertAppBundle: !checkManagedListener,
-            ExtraMSBuildArgs: checkManagedListener ? "-p:EventSourceSupport=true -p:WasmTestSupport=false" : string.Empty));
+            ExtraMSBuildArgs: "-p:EventSourceSupport=true"));
         AssertPrelinkedNativeAssets(publishOutput, GetBuildPaths(config, forPublish: true).BinFrameworkDir,
             expectDiagnostics: false, expectSymbolMap: false);
         bool received = false;
         bool receivedDynamic = false;
         bool preservedActivityId = false;
         await RunForPublishWithWebServer(new BlazorRunOptions(config,
-            OnConsoleMessage: checkManagedListener ? (_, message) =>
+            OnConsoleMessage: (_, message) =>
             {
                 received |= message.Contains("Managed listener received: 42");
                 receivedDynamic |= message.Contains("Managed listener received dynamic event: True");
                 preservedActivityId |= message.Contains("Managed listener preserved activity ID: True");
-            } : null));
+            }));
 
-        if (checkManagedListener)
-        {
-            Assert.True(received, "The production flavor did not deliver the manifest event to the managed listener.");
-            Assert.True(receivedDynamic, "The production flavor did not deliver the dynamic event to the managed listener.");
-            Assert.True(preservedActivityId, "The production flavor did not preserve the managed event's activity ID.");
-        }
+        Assert.True(received, "The production flavor did not deliver the manifest event to the managed listener.");
+        Assert.True(receivedDynamic, "The production flavor did not deliver the dynamic event to the managed listener.");
+        Assert.True(preservedActivityId, "The production flavor did not preserve the managed event's activity ID.");
     }
 
     private void AddManagedListenerProbe()
@@ -182,13 +175,13 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
     }
 
     [Theory, TestCategory("no-workload")]
-    [InlineData("CheckBuild;CheckPublish", "", "", "", "true", "false")]
-    [InlineData("CheckBuild;CheckPublish", "Development", "false", "", "false", "false")]
-    [InlineData("CheckPublish", "", "", "all", null, null)]
+    [InlineData(Configuration.Release, "CheckBuild;CheckPublish", "", "", "", "true", "false")]
+    [InlineData(Configuration.Debug, "CheckBuild;CheckPublish", "Development", "false", "", "false", "false")]
+    [InlineData(Configuration.Debug, "CheckPublish", "", "", "all", null, null)]
     public void CoreClrNativeFlavorFollowsBuildAndPublish(
-        string targets, string nativeFlavor, string enableDiagnostics, string instrumentation, string? expectedBuild, string? expectedPublish)
+        Configuration config, string targets, string nativeFlavor, string enableDiagnostics, string instrumentation, string? expectedBuild, string? expectedPublish)
     {
-        ProjectInfo info = CopyTestAsset(Configuration.Debug, aot: false, TestAsset.BlazorBasicTestApp, "coreclr_native_defaults",
+        ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "coreclr_native_defaults",
             extraProperties: $"""
                 <WasmNativeFlavor>{nativeFlavor}</WasmNativeFlavor>
                 <EnableDiagnostics>{enableDiagnostics}</EnableDiagnostics>
@@ -196,17 +189,24 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
                 """,
             insertAtEnd: """
                 <Target Name="CheckBuild" DependsOnTargets="_ResolveWasmConfiguration">
-                    <Message Importance="High" Text="Build diagnostics: '$(EnableDiagnostics)'" />
+                    <PropertyGroup>
+                        <BuildDiagnostics>$(EnableDiagnostics)</BuildDiagnostics>
+                    </PropertyGroup>
                 </Target>
                 <Target Name="CheckPublish" DependsOnTargets="_ResolveWasmPublishConfiguration">
-                    <Message Importance="High" Text="Publish diagnostics: '$(EnableDiagnostics)'" />
+                    <PropertyGroup>
+                        <PublishDiagnostics>$(EnableDiagnostics)</PublishDiagnostics>
+                    </PropertyGroup>
                 </Target>
                 """);
 
+        StringBuilder stdout = new();
         using DotNetCommand cmd = new DotNetCommand(s_buildEnv, _testOutput);
         CommandResult result = cmd.WithWorkingDirectory(_projectDir)
             .WithEnvironmentVariable("NUGET_PACKAGES", _nugetPackagesDir)
-            .ExecuteWithCapturedOutput("msbuild", "-restore", $"-t:\"{targets}\"", $"-bl:{Path.Combine(info.LogPath, "native-flavor.binlog")}");
+            .WithOutputDataReceived(line => stdout.AppendLine(line))
+            .ExecuteWithCapturedOutput("msbuild", "-restore", $"-p:Configuration={config}", $"-t:\"{targets}\"",
+                "-getProperty:BuildDiagnostics,PublishDiagnostics", $"-bl:{Path.Combine(info.LogPath, "native-flavor.binlog")}");
 
         if (expectedPublish is null)
         {
@@ -216,9 +216,10 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         }
 
         result.EnsureSuccessful();
-        if (expectedBuild is not null)
-            Assert.Contains($"Build diagnostics: '{expectedBuild}'", result.Output, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains($"Publish diagnostics: '{expectedPublish}'", result.Output, StringComparison.OrdinalIgnoreCase);
+        using JsonDocument document = JsonDocument.Parse(stdout.ToString());
+        JsonElement properties = document.RootElement.GetProperty("Properties");
+        Assert.Equal(expectedBuild, properties.GetProperty("BuildDiagnostics").GetString(), ignoreCase: true);
+        Assert.Equal(expectedPublish, properties.GetProperty("PublishDiagnostics").GetString(), ignoreCase: true);
     }
 
     [Theory, TestCategory("no-workload")]

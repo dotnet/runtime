@@ -89,11 +89,11 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmCoreClrPrelinkedNativeAsset Include="$(_WasmCoreClrProductionNativeDir)dotnet.native.wasm;
                                                $(_WasmCoreClrProductionNativeDir)dotnet.native.js;
                                                $(_RuntimePackNativeDir)dotnet.native.js.symbols"
-                                      Diagnostics="False" NativeFlavor="production" />
+                                      NativeFlavor="production" />
       <_WasmCoreClrPrelinkedNativeAsset Include="$(_WasmCoreClrDiagnosticsNativeDir)dotnet.native.wasm;
                                                $(_WasmCoreClrDiagnosticsNativeDir)dotnet.native.js;
                                                $(_WasmCoreClrDiagnosticsNativeDir)dotnet.native.js.symbols"
-                                      Diagnostics="True" NativeFlavor="diagnostics" />
+                                      NativeFlavor="diagnostics" />
     </ItemGroup>
   </Target>
 
@@ -101,13 +101,17 @@ Copyright (c) .NET Foundation. All rights reserved.
           DependsOnTargets="_WasmCoreClrSetDiagnosticsDefault;_WasmCoreClrResolveNativeFlavorAssets"
           BeforeTargets="_ComputeWasmBuildCandidates"
           Condition="'$(WasmBuildNative)' != 'true'">
+    <PropertyGroup>
+      <_WasmCoreClrPrelinkedBuildFlavor Condition="'$(EnableDiagnostics)' == 'true'">diagnostics</_WasmCoreClrPrelinkedBuildFlavor>
+      <_WasmCoreClrPrelinkedBuildFlavor Condition="'$(EnableDiagnostics)' != 'true'">production</_WasmCoreClrPrelinkedBuildFlavor>
+    </PropertyGroup>
     <ItemGroup>
-      <_WasmCoreClrPrelinkedBuildAsset Include="@(_WasmCoreClrPrelinkedNativeAsset->WithMetadataValue('Diagnostics', $([System.String]::Copy('$(EnableDiagnostics)').ToLowerInvariant().Equals('true'))))" />
+      <_WasmCoreClrPrelinkedBuildAsset Include="@(_WasmCoreClrPrelinkedNativeAsset->WithMetadataValue('NativeFlavor', '$(_WasmCoreClrPrelinkedBuildFlavor)'))" />
     </ItemGroup>
     <Error Condition="!Exists('%(_WasmCoreClrPrelinkedBuildAsset.Identity)')"
            Text="The CoreCLR browser native flavor is missing '%(_WasmCoreClrPrelinkedBuildAsset.Identity)'. Install wasm-tools and set WasmBuildNative=true, or use a runtime pack that contains this flavor." />
     <ItemGroup>
-      <WasmNativeAsset Include="@(_WasmCoreClrPrelinkedBuildAsset)" RemoveMetadata="Diagnostics;NativeFlavor" PrelinkedNativeAsset="true" />
+      <WasmNativeAsset Include="@(_WasmCoreClrPrelinkedBuildAsset)" RemoveMetadata="NativeFlavor" PrelinkedNativeAsset="true" />
     </ItemGroup>
   </Target>
 
@@ -121,17 +125,19 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmCoreClrRelinkedWasm Include="@(WasmNativeAsset)" Condition="'%(WasmNativeAsset.Filename)%(WasmNativeAsset.Extension)' == 'dotnet.native.wasm'" />
     </ItemGroup>
     <PropertyGroup>
-      <_WasmCoreClrPrelinkedPublishDir>$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'wasm', 'prelinked'))</_WasmCoreClrPrelinkedPublishDir>
+      <_WasmCoreClrPrelinkedPublishFlavor Condition="'$(EnableDiagnostics)' == 'true'">diagnostics</_WasmCoreClrPrelinkedPublishFlavor>
+      <_WasmCoreClrPrelinkedPublishFlavor Condition="'$(EnableDiagnostics)' != 'true'">production</_WasmCoreClrPrelinkedPublishFlavor>
+      <_WasmCoreClrPrelinkedPublishDir>$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'wasm', 'prelinked', '$(_WasmCoreClrPrelinkedPublishFlavor)'))</_WasmCoreClrPrelinkedPublishDir>
     </PropertyGroup>
     <ItemGroup Condition="'@(_WasmCoreClrRelinkedWasm)' == ''">
-      <_WasmCoreClrPrelinkedPublishAsset Include="@(_WasmCoreClrPrelinkedNativeAsset->WithMetadataValue('Diagnostics', $([System.String]::Copy('$(EnableDiagnostics)').ToLowerInvariant().Equals('true'))))" />
+      <_WasmCoreClrPrelinkedPublishAsset Include="@(_WasmCoreClrPrelinkedNativeAsset->WithMetadataValue('NativeFlavor', '$(_WasmCoreClrPrelinkedPublishFlavor)'))" />
       <_WasmCoreClrPrelinkedPublishAsset Remove="@(_WasmCoreClrPrelinkedPublishAsset->WithMetadataValue('Extension', '.symbols'))"
                                         Condition="'$(WasmEmitSymbolMap)' != 'true'" />
     </ItemGroup>
     <Error Condition="'@(_WasmCoreClrRelinkedWasm)' == '' and !Exists('%(_WasmCoreClrPrelinkedPublishAsset.Identity)')"
            Text="The CoreCLR browser native flavor is missing '%(_WasmCoreClrPrelinkedPublishAsset.Identity)'. Install wasm-tools and set WasmBuildNative=true, or use a runtime pack that contains this flavor." />
     <Copy SourceFiles="@(_WasmCoreClrPrelinkedPublishAsset)"
-          DestinationFiles="@(_WasmCoreClrPrelinkedPublishAsset->'$(_WasmCoreClrPrelinkedPublishDir)%(NativeFlavor)\%(Filename)%(Extension)')"
+          DestinationFiles="@(_WasmCoreClrPrelinkedPublishAsset->'$(_WasmCoreClrPrelinkedPublishDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true"
           Condition="'@(_WasmCoreClrRelinkedWasm)' == ''">
       <Output TaskParameter="DestinationFiles" ItemName="WasmNativeAsset" />

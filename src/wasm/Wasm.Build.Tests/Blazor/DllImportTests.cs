@@ -70,9 +70,14 @@ public class DllImportTests : BlazorWasmTestBase
         {
             (_, string output) = BlazorPublish(info, config,
                 new PublishOptions(UseCache: false, EnableDiagnostics: checkDevelopmentRelink ? true : null), isNativeBuild: true);
+            Assert.Contains("Linking browser WASM", output);
+            string linkResponseFile = Path.Combine(GetBuildPaths(config, forPublish: true).ObjDir, "wasm", "for-publish", "emcc-link.rsp");
+            string eventPipeArchive = Assert.Single(File.ReadLines(linkResponseFile)
+                .Select(line => Path.GetFileName(line.Trim('"')))
+                .Where(name => name.StartsWith("libeventpipe-", System.StringComparison.Ordinal)));
+            Assert.Equal(checkDevelopmentRelink ? "libeventpipe-enabled.a" : "libeventpipe-disabled.a", eventPipeArchive);
             if (checkDevelopmentRelink)
             {
-                Assert.Contains("Linking browser WASM", output);
                 string frameworkDir = GetBlazorBinFrameworkDir(config, forPublish: true);
                 var bootConfig = _provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir));
                 var diagnosticsModule = Assert.Single(Assert.IsType<AssetsData>(bootConfig.resources).jsModuleDiagnostics);
