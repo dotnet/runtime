@@ -846,7 +846,7 @@ namespace System.Security.Cryptography.X509Certificates.Tests
             Assert.Equal(spki.Length, read);
         }
 
-        [ConditionalFact(typeof(MLKem), nameof(MLKem.IsSupported))]
+        [ConditionalFact(typeof(PlatformSupport), nameof(PlatformSupport.IsMLKemDecapsulationKeySupported))]
         public static void CreateFromSubjectPublicKeyInfo_Roundtrip_MLKem512()
         {
             using MLKem kem = MLKem.ImportSubjectPublicKeyInfo(MLKemTestData.IetfMlKem512Spki);
@@ -1011,7 +1011,7 @@ namespace System.Security.Cryptography.X509Certificates.Tests
             Assert.ThrowsAny<CryptographicException>(() => key.GetECDiffieHellmanPublicKey());
         }
 
-        [ConditionalFact(typeof(MLKem), nameof(PlatformSupport.IsMLKem512Supported))]
+        [ConditionalFact(typeof(PlatformSupport), nameof(PlatformSupport.IsMLKem512Supported))]
         public static void GetMLKemPublicKey_MLKem512_ReturnsMLKemKey()
         {
             PublicKey key = PublicKey.CreateFromSubjectPublicKeyInfo(MLKemTestData.IetfMlKem512Spki, out _);

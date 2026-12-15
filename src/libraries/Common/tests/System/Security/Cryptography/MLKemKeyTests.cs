@@ -44,13 +44,16 @@ namespace System.Security.Cryptography.Tests
                 using MLKem kem = MLKem.ImportPrivateSeed(vector.Algorithm, seed);
                 Assert.Equal(vector.Algorithm, kem.Algorithm);
 
-                Span<byte> decapsKey = new byte[vector.Algorithm.DecapsulationKeySizeInBytes];
-                kem.ExportDecapsulationKey(decapsKey);
-                AssertExtensions.SequenceEqual(vector.DecapsulationKey.HexToByteArray().AsSpan(), decapsKey);
-
                 Span<byte> encapsKey = new byte[vector.Algorithm.EncapsulationKeySizeInBytes];
                 kem.ExportEncapsulationKey(encapsKey);
                 AssertExtensions.SequenceEqual(vector.EncapsulationKey.HexToByteArray().AsSpan(), encapsKey);
+
+                if (PlatformSupport.IsMLKemDecapsulationKeySupported)
+                {
+                    Span<byte> decapsKey = new byte[vector.Algorithm.DecapsulationKeySizeInBytes];
+                    kem.ExportDecapsulationKey(decapsKey);
+                    AssertExtensions.SequenceEqual(vector.DecapsulationKey.HexToByteArray().AsSpan(), decapsKey);
+                }
             }
         }
 
@@ -63,11 +66,14 @@ namespace System.Security.Cryptography.Tests
                 using MLKem kem = MLKem.ImportPrivateSeed(vector.Algorithm, seed);
                 Assert.Equal(vector.Algorithm, kem.Algorithm);
 
-                byte[] decapsKey = kem.ExportDecapsulationKey();
-                AssertExtensions.SequenceEqual(vector.DecapsulationKey.HexToByteArray(), decapsKey);
-
                 byte[] encapsKey = kem.ExportEncapsulationKey();
                 AssertExtensions.SequenceEqual(vector.EncapsulationKey.HexToByteArray(), encapsKey);
+
+                if (PlatformSupport.IsMLKemDecapsulationKeySupported)
+                {
+                    byte[] decapsKey = kem.ExportDecapsulationKey();
+                    AssertExtensions.SequenceEqual(vector.DecapsulationKey.HexToByteArray(), decapsKey);
+                }
             }
         }
 
@@ -100,7 +106,7 @@ namespace System.Security.Cryptography.Tests
             }
         }
 
-        [Fact]
+        [ConditionalFact(typeof(PlatformSupport), nameof(PlatformSupport.IsMLKemDecapsulationKeySupported))]
         public static void ImportDecapsulationKey_Span_Roundtrip()
         {
             foreach (MLKemGenerateTestVector vector in MLKemGenerateTestVectors)
@@ -120,7 +126,7 @@ namespace System.Security.Cryptography.Tests
             }
         }
 
-        [Fact]
+        [ConditionalFact(typeof(PlatformSupport), nameof(PlatformSupport.IsMLKemDecapsulationKeySupported))]
         public static void ImportDecapsulationKey_Array_Roundtrip()
         {
             foreach (MLKemGenerateTestVector vector in MLKemGenerateTestVectors)

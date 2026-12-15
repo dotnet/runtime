@@ -13,7 +13,7 @@ namespace System.Security.Cryptography
         // OpenSSL is expected to give "all or none" support.
         internal static new bool IsSupported => Interop.Crypto.EvpKemAlgs.MlKem512 is not null;
 
-        internal static partial bool ExpandedPrivateKeySupported => true;
+        internal static bool ExpandedPrivateKeySupported => true;
 
         internal static bool IsAlgorithmSupported(MLKemAlgorithm algorithm)
         {

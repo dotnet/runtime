@@ -431,24 +431,81 @@ namespace System.Security.Cryptography.Tests
         [MemberData(nameof(MLKemTestData.MLKemAlgorithms), MemberType = typeof(MLKemTestData))]
         public static void ImportPkcs8PrivateKey_Both_Array_MismatchedKeys(MLKemAlgorithm algorithm)
         {
-            using MLKem kem1 = MLKem.GenerateKey(algorithm);
-            using MLKem kem2 = MLKem.GenerateKey(algorithm);
-            byte[] seed = kem1.ExportPrivateSeed();
-            byte[] decapKey = kem2.ExportDecapsulationKey();
+            using MLKem kem = MLKem.GenerateKey(algorithm);
+            byte[] seed = kem.ExportPrivateSeed();
+            byte[] decapKey;
+
+            if (algorithm == MLKemAlgorithm.MLKem512)
+            {
+                decapKey = MLKemTestData.MLKem512DecapsulationKey;
+            }
+            else if (algorithm == MLKemAlgorithm.MLKem768)
+            {
+                decapKey = MLKemTestData.MLKem768DecapsulationKey;
+            }
+            else if (algorithm == MLKemAlgorithm.MLKem1024)
+            {
+                decapKey = MLKemTestData.MLKem1024DecapsulationKey;
+            }
+            else
+            {
+                Assert.Fail($"ML-KEM Algorithm {algorithm} was does not have a mapped key.");
+                return;
+            }
+
             byte[] encoded = Pkcs8Encode(algorithm.GetOid(), seed: seed, expandedKey: decapKey);
-            Assert.Throws<CryptographicException>(() => MLKem.ImportPkcs8PrivateKey(encoded));
+
+            if (PlatformSupport.IsMLKemDecapsulationKeySupported)
+            {
+                Assert.Throws<CryptographicException>(() => MLKem.ImportPkcs8PrivateKey(encoded));
+            }
+            else
+            {
+                using MLKem imported = MLKem.ImportPkcs8PrivateKey(encoded);
+                AssertExtensions.SequenceEqual(seed, imported.ExportPrivateSeed());
+            }
+
         }
 
         [Theory]
         [MemberData(nameof(MLKemTestData.MLKemAlgorithms), MemberType = typeof(MLKemTestData))]
         public static void ImportPkcs8PrivateKey_Both_Span_MismatchedKeys(MLKemAlgorithm algorithm)
         {
-            using MLKem kem1 = MLKem.GenerateKey(algorithm);
-            using MLKem kem2 = MLKem.GenerateKey(algorithm);
-            byte[] seed = kem1.ExportPrivateSeed();
-            byte[] decapKey = kem2.ExportDecapsulationKey();
+            using MLKem kem = MLKem.GenerateKey(algorithm);
+            byte[] seed = kem.ExportPrivateSeed();
+
+            byte[] decapKey;
+
+            if (algorithm == MLKemAlgorithm.MLKem512)
+            {
+                decapKey = MLKemTestData.MLKem512DecapsulationKey;
+            }
+            else if (algorithm == MLKemAlgorithm.MLKem768)
+            {
+                decapKey = MLKemTestData.MLKem768DecapsulationKey;
+            }
+            else if (algorithm == MLKemAlgorithm.MLKem1024)
+            {
+                decapKey = MLKemTestData.MLKem1024DecapsulationKey;
+            }
+            else
+            {
+                Assert.Fail($"ML-KEM Algorithm {algorithm} was does not have a mapped key.");
+                return;
+            }
+
+
             byte[] encoded = Pkcs8Encode(algorithm.GetOid(), seed: seed, expandedKey: decapKey);
-            Assert.Throws<CryptographicException>(() => MLKem.ImportPkcs8PrivateKey(encoded.AsSpan()));
+
+            if (PlatformSupport.IsMLKemDecapsulationKeySupported)
+            {
+                Assert.Throws<CryptographicException>(() => MLKem.ImportPkcs8PrivateKey(encoded.AsSpan()));
+            }
+            else
+            {
+                using MLKem imported = MLKem.ImportPkcs8PrivateKey(encoded.AsSpan());
+                AssertExtensions.SequenceEqual(seed, imported.ExportPrivateSeed());
+            }
         }
 
         [Theory]

@@ -17,7 +17,7 @@ namespace System.Security.Cryptography
             OperatingSystem.IsTvOSVersionAtLeast(26) ||
             OperatingSystem.IsMacCatalystVersionAtLeast(26);
 
-        internal static partial bool ExpandedPrivateKeySupported => false;
+        internal static bool ExpandedPrivateKeySupported => false;
 
         internal static bool IsAlgorithmSupported(MLKemAlgorithm algorithm)
         {

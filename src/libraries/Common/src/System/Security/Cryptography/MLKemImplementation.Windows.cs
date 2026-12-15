@@ -26,7 +26,7 @@ namespace System.Security.Cryptography
 
         internal static bool IsAlgorithmSupported(MLKemAlgorithm _) => IsSupported;
 
-        internal static partial bool ExpandedPrivateKeySupported => true;
+        internal static bool ExpandedPrivateKeySupported => true;
 
         private MLKemImplementation(MLKemAlgorithm algorithm, SafeBCryptKeyHandle key, bool hasSeed, bool hasDecapsulationKey)
             : base(algorithm)
