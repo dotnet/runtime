@@ -1903,11 +1903,11 @@ public unsafe class StackWalkTests
             new TestStackDataFrameHandle(StackWalkState.Frameless, 0x1500));
 
         ulong stackSizeSkipped = ulong.MaxValue;
-        Assert.Equal(HResults.S_OK, stackWalk.GetStackSizeSkipped(&stackSizeSkipped));
+        Assert.Equal(HResults.S_OK, stackWalk.GetStackSizeSkipped(new(ref stackSizeSkipped)));
         Assert.Equal(0ul, stackSizeSkipped);
 
         Assert.Equal(HResults.S_OK, stackWalk.Next());
-        Assert.Equal(HResults.S_OK, stackWalk.GetStackSizeSkipped(&stackSizeSkipped));
+        Assert.Equal(HResults.S_OK, stackWalk.GetStackSizeSkipped(new(ref stackSizeSkipped)));
         Assert.Equal(0x400ul, stackSizeSkipped);
     }
 

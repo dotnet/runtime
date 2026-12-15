@@ -21,48 +21,48 @@ public enum CLRDataEnumMemoryFlags
 
 [GeneratedComInterface]
 [Guid("471c35b4-7c2f-4ef0-a945-00f8c38056f1")]
-public unsafe partial interface ICLRDataEnumMemoryRegions
+public partial interface ICLRDataEnumMemoryRegions
 {
     [PreserveSig]
-    int EnumMemoryRegions(/*ICLRDataEnumMemoryRegionsCallback*/ void* callback, uint miniDumpFlags, CLRDataEnumMemoryFlags clrFlags);
+    int EnumMemoryRegions(/*ICLRDataEnumMemoryRegionsCallback*/ nint callback, uint miniDumpFlags, CLRDataEnumMemoryFlags clrFlags);
 }
 
 [GeneratedComInterface]
 [Guid("3e11ccee-d08b-43e5-af01-32717a64da03")]
-public unsafe partial interface ICLRDataTarget
+public partial interface ICLRDataTarget
 {
     [PreserveSig]
-    int GetMachineType(uint* machineType);
+    int GetMachineType(DacNullableByRef<uint> machineType);
 
     [PreserveSig]
-    int GetPointerSize(uint* pointerSize);
+    int GetPointerSize(DacNullableByRef<uint> pointerSize);
 
     [PreserveSig]
-    int GetImageBase([MarshalAs(UnmanagedType.LPWStr)] string imagePath, ulong* baseAddress);
+    int GetImageBase([MarshalAs(UnmanagedType.LPWStr)] string imagePath, DacNullableByRef<ulong> baseAddress);
 
     [PreserveSig]
-    int ReadVirtual(ulong address, byte* buffer, uint bytesRequested, uint* bytesRead);
+    int ReadVirtual(ulong address, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bytesRequested))] Span<byte> buffer, uint bytesRequested, DacNullableByRef<uint> bytesRead);
 
     [PreserveSig]
-    int WriteVirtual(ulong address, byte* buffer, uint bytesRequested, uint* bytesWritten);
+    int WriteVirtual(ulong address, [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(bytesRequested))] ReadOnlySpan<byte> buffer, uint bytesRequested, DacNullableByRef<uint> bytesWritten);
 
     [PreserveSig]
-    int GetTLSValue(uint threadID, uint index, ulong* value);
+    int GetTLSValue(uint threadID, uint index, DacNullableByRef<ulong> value);
 
     [PreserveSig]
     int SetTLSValue(uint threadID, uint index, ulong value);
 
     [PreserveSig]
-    int GetCurrentThreadID(uint* threadID);
+    int GetCurrentThreadID(DacNullableByRef<uint> threadID);
 
     [PreserveSig]
-    int GetThreadContext(uint threadID, uint contextFlags, uint contextSize, byte* context);
+    int GetThreadContext(uint threadID, uint contextFlags, uint contextSize, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(contextSize))] Span<byte> context);
 
     [PreserveSig]
-    int SetThreadContext(uint threadID, uint contextSize, byte* context);
+    int SetThreadContext(uint threadID, uint contextSize, [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(contextSize))] ReadOnlySpan<byte> context);
 
     [PreserveSig]
-    int Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer);
+    int Request(uint reqCode, uint inBufferSize, [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(inBufferSize))] ReadOnlySpan<byte> inBuffer, uint outBufferSize, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(outBufferSize))] Span<byte> outBuffer);
 }
 
 internal static unsafe class CLRDataTargetExtensions
@@ -73,15 +73,16 @@ internal static unsafe class CLRDataTargetExtensions
         fixed (byte* context = buffer)
         {
             if (((nuint)context & (ContextAlignment - 1)) == 0)
-                return target.GetThreadContext(threadId, contextFlags, (uint)buffer.Length, context);
+                return target.GetThreadContext(threadId, contextFlags, (uint)buffer.Length, buffer);
 
             byte* alignedContext = (byte*)NativeMemory.AlignedAlloc((nuint)buffer.Length, ContextAlignment);
             NativeMemory.Clear(alignedContext, (nuint)buffer.Length);
             try
             {
-                int hr = target.GetThreadContext(threadId, contextFlags, (uint)buffer.Length, alignedContext);
+                Span<byte> alignedSpan = new Span<byte>(alignedContext, buffer.Length);
+                int hr = target.GetThreadContext(threadId, contextFlags, (uint)buffer.Length, alignedSpan);
                 if (hr == HResults.S_OK)
-                    new ReadOnlySpan<byte>(alignedContext, buffer.Length).CopyTo(buffer);
+                    alignedSpan.CopyTo(buffer);
 
                 return hr;
             }
@@ -95,10 +96,10 @@ internal static unsafe class CLRDataTargetExtensions
 
 [GeneratedComInterface]
 [Guid("6d05fae3-189c-4630-a6dc-1c251e1c01ab")]
-public unsafe partial interface ICLRDataTarget2 : ICLRDataTarget
+public partial interface ICLRDataTarget2 : ICLRDataTarget
 {
     [PreserveSig]
-    int AllocVirtual(ClrDataAddress addr, uint size, uint typeFlags, uint protectFlags, ClrDataAddress* virt);
+    int AllocVirtual(ClrDataAddress addr, uint size, uint typeFlags, uint protectFlags, DacNullableByRef<ClrDataAddress> virt);
     [PreserveSig]
     int FreeVirtual(ClrDataAddress addr, uint size, uint typeFlags);
 }
@@ -108,28 +109,28 @@ public unsafe partial interface ICLRDataTarget2 : ICLRDataTarget
 // ICLRDataTarget3 is defined here; IXCLRDataTarget3 is in IXCLRData.cs.
 [GeneratedComInterface]
 [Guid("a5664f95-0af4-4a1b-960e-2f3346b4214c")]
-public unsafe partial interface ICLRDataTarget3 : ICLRDataTarget2
+public partial interface ICLRDataTarget3 : ICLRDataTarget2
 {
     [PreserveSig]
-    int GetExceptionRecord(uint bufferSize, uint* bufferUsed, byte* buffer);
+    int GetExceptionRecord(uint bufferSize, DacNullableByRef<uint> bufferUsed, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufferSize))] Span<byte> buffer);
     [PreserveSig]
-    int GetExceptionContextRecord(uint bufferSize, uint* bufferUsed, byte* buffer);
+    int GetExceptionContextRecord(uint bufferSize, DacNullableByRef<uint> bufferUsed, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufferSize))] Span<byte> buffer);
     [PreserveSig]
-    int GetExceptionThreadID(uint* threadID);
+    int GetExceptionThreadID(DacNullableByRef<uint> threadID);
 }
 
 [GeneratedComInterface]
 [Guid("b760bf44-9377-4597-8be7-58083bdc5146")]
-public unsafe partial interface ICLRRuntimeLocator
+public partial interface ICLRRuntimeLocator
 {
     [PreserveSig]
-    int GetRuntimeBase(ulong* baseAddress);
+    int GetRuntimeBase(DacNullableByRef<ulong> baseAddress);
 }
 
 [GeneratedComInterface]
 [Guid("17d5b8c6-34a9-407f-af4f-a930201d4e02")]
-public unsafe partial interface ICLRContractLocator
+public partial interface ICLRContractLocator
 {
     [PreserveSig]
-    int GetContractDescriptor(ulong* contractAddress);
+    int GetContractDescriptor(DacNullableByRef<ulong> contractAddress);
 }

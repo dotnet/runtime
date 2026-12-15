@@ -524,15 +524,15 @@ public unsafe partial class EnumMemoryTests
 
     private sealed class CorDebugDataTarget(MockMemorySpace.MemoryContext memory) : ICorDebugDataTarget
     {
-        public int GetPlatform(int* platform) => throw new NotImplementedException();
+        public int GetPlatform(DacNullableByRef<int> platform) => throw new NotImplementedException();
 
-        public int GetThreadContext(uint threadId, uint contextFlags, uint contextSize, byte* context)
+        public int GetThreadContext(uint threadId, uint contextFlags, uint contextSize, Span<byte> context)
             => throw new NotImplementedException();
 
-        public int ReadVirtual(ulong address, byte* buffer, uint bytesRequested, uint* bytesRead)
+        public int ReadVirtual(ulong address, Span<byte> buffer, uint bytesRequested, DacNullableByRef<uint> bytesRead)
         {
-            int hr = memory.ReadFromTarget(address, new Span<byte>(buffer, checked((int)bytesRequested)));
-            *bytesRead = hr >= 0 ? bytesRequested : 0;
+            int hr = memory.ReadFromTarget(address, buffer);
+            bytesRead.TrySet(hr >= 0 ? bytesRequested : 0);
             return hr;
         }
     }
@@ -570,7 +570,7 @@ public unsafe partial class EnumMemoryTests
         for (int i = 0; i < 2; i++)
         {
             using RecordingCallback callback = new(supportsUpdates: false);
-            Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions((void*)callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+            Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions(callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
             Assert.Equal(3 * (i + 1), imageReadCount);
             Assert.True(imageReadUnderLock);
             Assert.Contains((ImageBase, 64u), callback.Ranges);
@@ -582,10 +582,10 @@ public unsafe partial class EnumMemoryTests
         }
 
         using RecordingCallback cancelled = new(supportsUpdates: false) { CancelAtAddress = ImageBase };
-        Assert.Equal(HResults.COR_E_OPERATIONCANCELED, impl.EnumMemoryRegions((void*)cancelled.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+        Assert.Equal(HResults.COR_E_OPERATIONCANCELED, impl.EnumMemoryRegions(cancelled.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
         Assert.Equal(7, imageReadCount);
         using RecordingCallback afterCancellation = new(supportsUpdates: false);
-        Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions((void*)afterCancellation.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+        Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions(afterCancellation.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
         Assert.Contains((ImageBase, 0x300u), afterCancellation.Ranges);
         Assert.Equal(10, imageReadCount);
     }
@@ -1040,8 +1040,8 @@ public unsafe partial class EnumMemoryTests
         ContractDescriptorBuilder builder = new(helpers);
         ContractDescriptorTarget target = builder.CreateTarget(new(builder));
         SOSDacImpl impl = new(target, legacyObj: null, apiLock);
-        Assert.Equal(HResults.E_INVALIDARG, ((ICLRDataEnumMemoryRegions)impl).EnumMemoryRegions(null, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
-        Assert.Equal(HResults.E_POINTER, ((IXCLRDataProcess3)impl).GetFunctionTable(default, 0, null, null, null));
+        Assert.Equal(HResults.E_INVALIDARG, ((ICLRDataEnumMemoryRegions)impl).EnumMemoryRegions(0, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+        Assert.Equal(HResults.E_POINTER, ((IXCLRDataProcess3)impl).GetFunctionTable(default, 0, default, DacNullableByRef<uint>.Null, DacNullableByRef<uint>.Null));
 
         void* entry = enumerateFirst
             ? ComInterfaceMarshaller<ICLRDataEnumMemoryRegions>.ConvertToUnmanaged(impl)
@@ -1168,7 +1168,7 @@ public unsafe partial class EnumMemoryTests
         for (int i = 0; i < 2; i++)
         {
             using RecordingCallback callback = new(supportsUpdates: false);
-            Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions((void*)callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_HEAP2));
+            Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions(callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_HEAP2));
             Assert.Contains(PointerAddress, callback.Regions);
             Assert.Same(originalContract, target.Contracts.RuntimeTypeSystem);
             CachedPointer currentData = target.ProcessedData.GetOrAdd<CachedPointer>(new(PointerAddress));
@@ -1185,9 +1185,9 @@ public unsafe partial class EnumMemoryTests
 
         using RecordingCallback cancelled = new(supportsUpdates: false);
         cancelled.Result = HResults.COR_E_OPERATIONCANCELED;
-        Assert.Equal(HResults.COR_E_OPERATIONCANCELED, impl.EnumMemoryRegions((void*)cancelled.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+        Assert.Equal(HResults.COR_E_OPERATIONCANCELED, impl.EnumMemoryRegions(cancelled.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
         using RecordingCallback afterCancellation = new(supportsUpdates: false);
-        Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions((void*)afterCancellation.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+        Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions(afterCancellation.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
         Assert.Contains(PointerAddress, afterCancellation.Regions);
     }
 
@@ -1265,7 +1265,7 @@ public unsafe partial class EnumMemoryTests
         for (int i = 0; i < 2; i++)
         {
             using RecordingCallback callback = new(supportsUpdates: false);
-            Assert.Equal(HResults.E_NOTIMPL, impl.EnumMemoryRegions((void*)callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+            Assert.Equal(HResults.E_NOTIMPL, impl.EnumMemoryRegions(callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
             Assert.Empty(callback.Regions);
             Assert.Same(analysisContract, target.Contracts.RuntimeTypeSystem);
             CachedPointer collectionData = target.ProcessedData.GetOrAdd<CachedPointer>(new(PointerAddress));
@@ -1467,7 +1467,7 @@ public unsafe partial class EnumMemoryTests
             ICLRDataEnumMemoryRegions impl = new SOSDacImpl(target, legacyObj: null, new());
             using RecordingCallback callback = new(supportsUpdates: false);
             Assert.False(target.IsSubDescriptorResolved("GC"));
-            Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions((void*)callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+            Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions(callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
             Assert.Contains((SlotAddress, (uint)helpers.PointerSize), callback.Ranges);
             Assert.DoesNotContain(childAddress, callback.Regions);
             Assert.Equal(nativeMainDescriptor, callback.Regions.Contains(mainAddress));
@@ -1475,7 +1475,7 @@ public unsafe partial class EnumMemoryTests
             target.WritePointer(SlotAddress, new(childAddress));
             callback.Regions.Clear();
             callback.Ranges.Clear();
-            Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions((void*)callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+            Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions(callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
             Assert.True(target.IsSubDescriptorResolved("GC"));
             Assert.Equal(0x2345u, target.ReadGlobal<uint>("ChildValue"));
             Assert.Contains((SlotAddress, (uint)helpers.PointerSize), callback.Ranges);
@@ -1491,7 +1491,7 @@ public unsafe partial class EnumMemoryTests
             }
 
             callback.Regions.Clear();
-            Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions((void*)callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+            Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions(callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
             Assert.Contains(childAddress, callback.Regions);
             Assert.Contains(0x6000ul, callback.Regions);
             Assert.Contains(0x7000ul, callback.Regions);
@@ -1510,7 +1510,7 @@ public unsafe partial class EnumMemoryTests
         IFeatureFlags original = target.Contracts.FeatureFlags;
         ICLRDataEnumMemoryRegions impl = new SOSDacImpl(target, legacyObj: null, new());
         using RecordingCallback callback = new(supportsUpdates: false);
-        Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions((void*)callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+        Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions(callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
         Assert.Same(original, target.Contracts.FeatureFlags);
         Mock.Get(original).Verify(contract => contract.Flush(FlushScope.All), Times.Once);
         Assert.Throws<ContractObsoleteException>(() => target.Contracts.GC);
@@ -1518,7 +1518,7 @@ public unsafe partial class EnumMemoryTests
         Assert.Throws<ContractMissingException>(() => target.Contracts.Thread);
         target.Contracts.Register<IGC>("unsupported", _ => new Mock<IGC>().Object);
         IGC gc = target.Contracts.GC;
-        Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions((void*)callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+        Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions(callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
         Assert.Same(gc, target.Contracts.GC);
         Assert.Same(original, target.Contracts.FeatureFlags);
         Mock.Get(gc).Verify(contract => contract.Flush(FlushScope.All), Times.Once);
@@ -1554,14 +1554,14 @@ public unsafe partial class EnumMemoryTests
         target.WritePointer(MainSlot, new(childAddress));
         ICLRDataEnumMemoryRegions impl = new SOSDacImpl(target, legacyObj: null, new());
         using RecordingCallback cancelled = new(supportsUpdates: false) { CancelAtAddress = cancelAtAddress };
-        Assert.Equal(HResults.COR_E_OPERATIONCANCELED, impl.EnumMemoryRegions((void*)cancelled.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+        Assert.Equal(HResults.COR_E_OPERATIONCANCELED, impl.EnumMemoryRegions(cancelled.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
         Assert.True(target.IsSubDescriptorResolved("Child"));
         int count = cancelled.Ranges.Count;
         Assert.Equal(new TargetPointer(childAddress), target.ReadPointer(MainSlot));
         Assert.Equal(count, cancelled.Ranges.Count);
 
         using RecordingCallback callback = new(supportsUpdates: false);
-        Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions((void*)callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+        Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions(callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
         Assert.True(target.IsSubDescriptorResolved("Child"));
         Assert.False(target.IsSubDescriptorResolved("Grandchild"));
         Assert.Equal(0x2345u, target.ReadGlobal<uint>("ChildValue"));
@@ -1599,7 +1599,7 @@ public unsafe partial class EnumMemoryTests
         ICLRDataEnumMemoryRegions impl = new SOSDacImpl(target, legacyObj: null, apiLock);
         using RecordingCallback callback = new(supportsUpdates: false, apiLock) { Result = result };
 
-        Assert.Equal(result, impl.EnumMemoryRegions((void*)callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+        Assert.Equal(result, impl.EnumMemoryRegions(callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
         Assert.Contains((PointerAddress, (uint)target.PointerSize), callback.Ranges);
         Assert.True(callback.WasLockHeld);
         Assert.False(apiLock.IsHeldByCurrentThread);
@@ -1608,7 +1608,7 @@ public unsafe partial class EnumMemoryTests
         Assert.Equal(count, callback.Ranges.Count);
 
         using RecordingCallback next = new(supportsUpdates: false);
-        Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions((void*)next.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+        Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions(next.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
         Assert.Contains(PointerAddress, next.Regions);
         Assert.Equal(count, callback.Ranges.Count);
     }
@@ -1655,7 +1655,7 @@ public unsafe partial class EnumMemoryTests
         foreach (uint flags in new uint[] { 0, 0x200, 0x100000 })
         {
             using RecordingCallback callback = new(supportsUpdates: false);
-            Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions((void*)callback.Address, flags, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+            Assert.Equal(HResults.S_OK, impl.EnumMemoryRegions(callback.Address, flags, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
             AssertFullyReported(callback, SystemDomainSlot, (uint)helpers.PointerSize);
             AssertFullyReported(callback, SystemDomainAddress + (ulong)helpers.PointerSize, (uint)helpers.PointerSize);
             Assert.Equal(new TargetPointer(SystemAssemblyAddress), target.Contracts.Loader.GetSystemAssembly());
@@ -1707,7 +1707,7 @@ public unsafe partial class EnumMemoryTests
 
         MemoryRegionEmitter emitter = new(callback.Address, (uint)target.Object.PointerSize);
         Assert.Equal(HResults.E_NOTIMPL, MemoryEnumerator.Enumerate(target.Object, emitter, DumpType.Mini));
-        Assert.Equal(HResults.E_NOTIMPL, impl.EnumMemoryRegions((void*)callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
+        Assert.Equal(HResults.E_NOTIMPL, impl.EnumMemoryRegions(callback.Address, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
         Assert.Empty(callback.Ranges);
         target.Verify(t => t.Flush(It.IsAny<FlushScope>()), Times.Never);
     }
@@ -2423,23 +2423,23 @@ public unsafe partial class EnumMemoryTests
         public int RuntimeBaseLookups { get; protected set; }
         public int ReadCount { get; private set; }
 
-        public int GetImageBase(string imagePath, ulong* baseAddress)
+        public int GetImageBase(string imagePath, DacNullableByRef<ulong> baseAddress)
         {
             Assert.Equal("coreclr.dll", imagePath);
             ImageBaseLookups++;
-            *baseAddress = ImageBase;
+            baseAddress.Value = ImageBase;
             return LookupResult;
         }
 
-        public int ReadVirtual(ulong address, byte* buffer, uint bytesRequested, uint* bytesRead)
+        public int ReadVirtual(ulong address, Span<byte> buffer, uint bytesRequested, DacNullableByRef<uint> bytesRead)
         {
             ReadCount++;
-            *bytesRead = 0;
+            bytesRead.Value = 0;
             if (ReadMemory is not null)
             {
-                int hr = ReadMemory(address, new Span<byte>(buffer, checked((int)bytesRequested)));
+                int hr = ReadMemory(address, buffer);
                 if (hr >= 0)
-                    *bytesRead = ShortRead && bytesRequested != 0 ? bytesRequested - 1 : bytesRequested;
+                    bytesRead.Value = ShortRead && bytesRequested != 0 ? bytesRequested - 1 : bytesRequested;
                 return hr;
             }
 
@@ -2449,31 +2449,31 @@ public unsafe partial class EnumMemoryTests
                 return HResults.E_FAIL;
             }
 
-            image.AsSpan((int)(address - ImageBase), (int)bytesRequested).CopyTo(new Span<byte>(buffer, (int)bytesRequested));
-            *bytesRead = ShortRead && bytesRequested != 0 ? bytesRequested - 1 : bytesRequested;
+            image.AsSpan((int)(address - ImageBase), (int)bytesRequested).CopyTo(buffer);
+            bytesRead.Value = ShortRead && bytesRequested != 0 ? bytesRequested - 1 : bytesRequested;
             return HResults.S_OK;
         }
 
-        public int GetMachineType(uint* machineType) => throw new NotImplementedException();
-        public int GetPointerSize(uint* pointerSize) => throw new NotImplementedException();
-        public int WriteVirtual(ulong address, byte* buffer, uint bytesRequested, uint* bytesWritten) => throw new NotImplementedException();
-        public int GetTLSValue(uint threadID, uint index, ulong* value) => throw new NotImplementedException();
+        public int GetMachineType(DacNullableByRef<uint> machineType) => throw new NotImplementedException();
+        public int GetPointerSize(DacNullableByRef<uint> pointerSize) => throw new NotImplementedException();
+        public int WriteVirtual(ulong address, ReadOnlySpan<byte> buffer, uint bytesRequested, DacNullableByRef<uint> bytesWritten) => throw new NotImplementedException();
+        public int GetTLSValue(uint threadID, uint index, DacNullableByRef<ulong> value) => throw new NotImplementedException();
         public int SetTLSValue(uint threadID, uint index, ulong value) => throw new NotImplementedException();
-        public int GetCurrentThreadID(uint* threadID) => throw new NotImplementedException();
-        public int GetThreadContext(uint threadID, uint contextFlags, uint contextSize, byte* context)
+        public int GetCurrentThreadID(DacNullableByRef<uint> threadID) => throw new NotImplementedException();
+        public int GetThreadContext(uint threadID, uint contextFlags, uint contextSize, Span<byte> context)
             => throw new NotImplementedException();
-        public int SetThreadContext(uint threadID, uint contextSize, byte* context) => throw new NotImplementedException();
-        public int Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer) => throw new NotImplementedException();
+        public int SetThreadContext(uint threadID, uint contextSize, ReadOnlySpan<byte> context) => throw new NotImplementedException();
+        public int Request(uint reqCode, uint inBufferSize, ReadOnlySpan<byte> inBuffer, uint outBufferSize, Span<byte> outBuffer) => throw new NotImplementedException();
     }
 
     private sealed class RuntimeLocatorDataTarget(byte[] image) : RuntimeDataTarget(image), ICLRRuntimeLocator
     {
         public int RuntimeLookupResult { get; init; }
 
-        public int GetRuntimeBase(ulong* baseAddress)
+        public int GetRuntimeBase(DacNullableByRef<ulong> baseAddress)
         {
             RuntimeBaseLookups++;
-            *baseAddress = ImageBase;
+            baseAddress.Value = ImageBase;
             return RuntimeLookupResult;
         }
     }
@@ -2485,10 +2485,10 @@ public unsafe partial class EnumMemoryTests
         public int ContractResult { get; init; }
         public int ContractLookups { get; private set; }
 
-        public int GetContractDescriptor(ulong* contractAddress)
+        public int GetContractDescriptor(DacNullableByRef<ulong> contractAddress)
         {
             ContractLookups++;
-            *contractAddress = ContractAddress;
+            contractAddress.Value = ContractAddress;
             return ContractResult;
         }
     }
@@ -2498,10 +2498,10 @@ public unsafe partial class EnumMemoryTests
     {
         public int RuntimeLookupResult { get; init; }
 
-        public int GetRuntimeBase(ulong* baseAddress)
+        public int GetRuntimeBase(DacNullableByRef<ulong> baseAddress)
         {
             RuntimeBaseLookups++;
-            *baseAddress = ImageBase;
+            baseAddress.Value = ImageBase;
             return RuntimeLookupResult;
         }
     }

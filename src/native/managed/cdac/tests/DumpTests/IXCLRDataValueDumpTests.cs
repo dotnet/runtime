@@ -17,7 +17,7 @@ namespace Microsoft.Diagnostics.DataContractReader.DumpTests;
 /// GetBytes, GetNumLocations, GetLocationByIndex) on values returned by
 /// ClrDataFrame.GetArgumentByIndex and GetLocalVariableByIndex.
 /// </summary>
-public unsafe class IXCLRDataValueDumpTests : DumpTestBase
+public class IXCLRDataValueDumpTests : DumpTestBase
 {
     protected override string DebuggeeName => "LocalVariables";
 
@@ -128,8 +128,8 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
         Assert.True(locals.Count >= 8, $"Expected at least 8 locals, got {locals.Count}");
         foreach (var (idx, value) in locals)
         {
-            ulong size;
-            int hr = value.GetSize(&size);
+            ulong size = 0;
+            int hr = value.GetSize(new(ref size));
             Assert.True(hr >= 0, $"local[{idx}]: GetSize failed with 0x{hr:X8}");
             Assert.True(size > 0, $"local[{idx}]: expected non-zero size, got {size}");
         }
@@ -472,8 +472,8 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
         var args = GetArgumentValues("PrimitiveVars");
         foreach (var (name, value) in args)
         {
-            uint numLocs;
-            int hr = value.GetNumLocations(&numLocs);
+            uint numLocs = 0;
+            int hr = value.GetNumLocations(new(ref numLocs));
             Assert.True(hr >= 0, $"{name}: GetNumLocations failed with 0x{hr:X8}");
             Assert.True(numLocs <= maxLocations, $"{name}: expected at most {maxLocations} locations, got {numLocs}");
         }
@@ -482,8 +482,8 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
         var locals = GetLocalValues("PrimitiveVars");
         foreach (var (idx, value) in locals)
         {
-            uint numLocs;
-            int hr = value.GetNumLocations(&numLocs);
+            uint numLocs = 0;
+            int hr = value.GetNumLocations(new(ref numLocs));
             Assert.True(hr >= 0, $"local[{idx}]: GetNumLocations failed with 0x{hr:X8}");
             Assert.True(numLocs <= maxLocations, $"local[{idx}]: expected at most {maxLocations} locations, got {numLocs}");
         }
@@ -502,23 +502,23 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
         Assert.True(locals.Count > 0, "No locals found");
         IXCLRDataValue local0 = locals.Values.First();
 
-        uint numLocs;
-        int hr = local0.GetNumLocations(&numLocs);
+        uint numLocs = 0;
+        int hr = local0.GetNumLocations(new(ref numLocs));
         Assert.True(hr >= 0, $"GetNumLocations failed with 0x{hr:X8}");
 
         // Valid indices should succeed
         for (uint i = 0; i < numLocs; i++)
         {
-            uint flags;
-            ClrDataAddress addr;
-            hr = local0.GetLocationByIndex(i, &flags, &addr);
+            uint flags = 0;
+            ClrDataAddress addr = 0;
+            hr = local0.GetLocationByIndex(i, new(ref flags), new(ref addr));
             Assert.True(hr >= 0, $"GetLocationByIndex({i}) failed with 0x{hr:X8}");
         }
 
         // Out-of-range index should fail
-        uint oobFlags;
-        ClrDataAddress oobAddr;
-        hr = local0.GetLocationByIndex(numLocs, &oobFlags, &oobAddr);
+        uint oobFlags = 0;
+        ClrDataAddress oobAddr = 0;
+        hr = local0.GetLocationByIndex(numLocs, new(ref oobFlags), new(ref oobAddr));
         Assert.True(hr < 0, $"Expected failure for out-of-range location index {numLocs}");
     }
 
@@ -543,26 +543,26 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
         Assert.NotNull(classType.Interface);
 
         uint fieldFlags = (uint)(ClrDataValueFlag.ALL_KINDS | ClrDataValueFlag.FROM_INSTANCE);
-        uint fieldCount;
-        AssertHResult(HResults.S_OK, classValue.GetNumFields2(fieldFlags, null, &fieldCount));
+        uint fieldCount = 0;
+        AssertHResult(HResults.S_OK, classValue.GetNumFields2(fieldFlags, null, new(ref fieldCount)));
         Assert.Equal(2u, fieldCount);
 
-        ulong handle;
-        AssertHResult(HResults.S_OK, classValue.StartEnumFields(fieldFlags, null, &handle));
+        ulong handle = 0;
+        AssertHResult(HResults.S_OK, classValue.StartEnumFields(fieldFlags, null, new(ref handle)));
         Dictionary<string, IXCLRDataValue> fields = new();
         try
         {
+            Span<char> name = stackalloc char[32];
             while (true)
             {
-                char* name = stackalloc char[32];
-                uint nameLength;
-                uint token;
+                uint nameLength = 0;
+                uint token = 0;
                 DacComNullableByRef<IXCLRDataValue> field = new(isNullRef: false);
-                int hr = classValue.EnumField(&handle, field, 32, &nameLength, name, &token);
+                int hr = classValue.EnumField(new(ref handle), field, 32, new(ref nameLength), name, new(ref token));
                 if (hr == HResults.S_FALSE)
                     break;
                 AssertHResult(HResults.S_OK, hr);
-                fields.Add(new string(name), field.Interface!);
+                fields.Add(new string(name[..(int)(nameLength - 1)]), field.Interface!);
             }
         }
         finally
@@ -572,31 +572,28 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
 
         AssertBytes(fields["Value"], BitConverter.GetBytes(99), "SimpleClass.Value");
         IXCLRDataValue nameValue = GetAssociatedValue(fields["Name"]);
-        char* stringBuffer = stackalloc char[16];
-        uint stringLength;
-        AssertHResult(HResults.S_OK, nameValue.GetString(16, &stringLength, stringBuffer));
+        Span<char> stringBuffer = stackalloc char[16];
+        uint stringLength = 0;
+        AssertHResult(HResults.S_OK, nameValue.GetString(16, new(ref stringLength), stringBuffer));
         Assert.Equal(6u, stringLength);
-        Assert.Equal("hello", new string(stringBuffer));
+        Assert.Equal("hello", new string(stringBuffer[..(int)(stringLength - 1)]));
 
-        char* fieldName = stackalloc char[6];
-        "value".AsSpan().CopyTo(new Span<char>(fieldName, 5));
-        fieldName[5] = '\0';
-        ulong nameHandle;
+        ulong nameHandle = 0;
         AssertHResult(
             HResults.S_OK,
             classValue.StartEnumFieldsByName(
-                fieldName,
+                "value",
                 (uint)CLRDataByNameFlag.CLRDATA_BYNAME_CASE_INSENSITIVE,
                 fieldFlags,
                 null,
-                &nameHandle));
+                new(ref nameHandle)));
         try
         {
-            uint token;
+            uint token = 0;
             DacComNullableByRef<IXCLRDataValue> field = new(isNullRef: false);
-            AssertHResult(HResults.S_OK, classValue.EnumFieldByName(&nameHandle, field, &token));
+            AssertHResult(HResults.S_OK, classValue.EnumFieldByName(new(ref nameHandle), field, new(ref token)));
             AssertBytes(field.Interface!, BitConverter.GetBytes(99), "SimpleClass.Value by name");
-            AssertHResult(HResults.S_FALSE, classValue.EnumFieldByName(&nameHandle, field, &token));
+            AssertHResult(HResults.S_FALSE, classValue.EnumFieldByName(new(ref nameHandle), field, new(ref token)));
         }
         finally
         {
@@ -613,22 +610,22 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
         IXCLRDataValue classValue = GetAssociatedValue(GetArgumentValues("ReferenceTypeVars")["classArg"]);
         uint fieldFlags = (uint)(ClrDataValueFlag.ALL_KINDS | ClrDataValueFlag.FROM_STATIC);
 
-        ulong handle;
-        AssertHResult(HResults.S_OK, classValue.StartEnumFields(fieldFlags, null, &handle));
+        ulong handle = 0;
+        AssertHResult(HResults.S_OK, classValue.StartEnumFields(fieldFlags, null, new(ref handle)));
         try
         {
-            char* name = stackalloc char[32];
-            uint nameLength;
-            uint token;
+            Span<char> name = stackalloc char[32];
+            uint nameLength = 0;
+            uint token = 0;
             DacComNullableByRef<IXCLRDataValue> field = new(isNullRef: false);
-            AssertHResult(HResults.S_OK, classValue.EnumField(&handle, field, 32, &nameLength, name, &token));
-            Assert.Equal("ThreadValue", new string(name));
+            AssertHResult(HResults.S_OK, classValue.EnumField(new(ref handle), field, 32, new(ref nameLength), name, new(ref token)));
+            Assert.Equal("ThreadValue", new string(name[..(int)(nameLength - 1)]));
             AssertBytes(field.Interface!, BitConverter.GetBytes(1234), "SimpleClass.ThreadValue");
 
             uint flags = AssertGetFlags(field.Interface!, "SimpleClass.ThreadValue");
             // Thread-static FieldDescs are also static, and the legacy DAC reports FROM_STATIC.
             Assert.Equal((uint)ClrDataValueFlag.FROM_STATIC, flags & (uint)ClrDataValueFlag.ALL_LOCATIONS);
-            AssertHResult(HResults.S_FALSE, classValue.EnumField(&handle, field, 32, &nameLength, name, &token));
+            AssertHResult(HResults.S_FALSE, classValue.EnumField(new(ref handle), field, 32, new(ref nameLength), name, new(ref token)));
         }
         finally
         {
@@ -644,11 +641,11 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
         InitializeDumpTest(config);
 
         IXCLRDataValue singleDimension = GetAssociatedValue(GetArgumentValues("SingleDimArrayVars")["arrayArg"]);
-        uint rank;
-        uint count;
+        uint rank = 0;
+        uint count = 0;
         uint[] dimensions = new uint[1];
         int[] lowerBounds = new int[1];
-        AssertHResult(HResults.S_OK, singleDimension.GetArrayProperties(&rank, &count, 1, dimensions, 1, lowerBounds));
+        AssertHResult(HResults.S_OK, singleDimension.GetArrayProperties(new(ref rank), new(ref count), 1, dimensions, 1, lowerBounds));
         Assert.Equal(1u, rank);
         Assert.Equal(3u, count);
         Assert.Equal(3u, dimensions[0]);
@@ -665,7 +662,7 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
         IXCLRDataValue multiDimension = GetAssociatedValue(GetArgumentValues("MultiDimArrayVars")["multiDimArg"]);
         dimensions = new uint[2];
         lowerBounds = new int[2];
-        AssertHResult(HResults.S_OK, multiDimension.GetArrayProperties(&rank, &count, 2, dimensions, 2, lowerBounds));
+        AssertHResult(HResults.S_OK, multiDimension.GetArrayProperties(new(ref rank), new(ref count), 2, dimensions, 2, lowerBounds));
         Assert.Equal(2u, rank);
         Assert.Equal(6u, count);
         Assert.Equal([2u, 3u], dimensions);
@@ -700,36 +697,36 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
             ClrDataFrame frame = new ClrDataFrame(Target, crashingThread.ThreadAddress, dataFrame, legacyImpl: null, new());
             IXCLRDataFrame xclrFrame = frame;
 
-            uint numArgs;
-            if (xclrFrame.GetNumArguments(&numArgs) >= 0)
+            uint numArgs = 0;
+            if (xclrFrame.GetNumArguments(new(ref numArgs)) >= 0)
             {
                 for (uint i = 0; i < numArgs; i++)
                 {
                     DacComNullableByRef<IXCLRDataValue> argOut = new(isNullRef: false);
-                    if (xclrFrame.GetArgumentByIndex(i, argOut, 0, null, null) >= 0 && argOut.Interface is not null)
+                    if (xclrFrame.GetArgumentByIndex(i, argOut, 0, DacNullableByRef<uint>.Null, default) >= 0 && argOut.Interface is not null)
                     {
                         totalValues++;
-                        uint flags;
-                        argOut.Interface.GetFlags(&flags);
-                        ulong size;
-                        argOut.Interface.GetSize(&size);
+                        uint flags = 0;
+                        argOut.Interface.GetFlags(new(ref flags));
+                        ulong size = 0;
+                        argOut.Interface.GetSize(new(ref size));
                     }
                 }
             }
 
-            uint numLocals;
-            if (xclrFrame.GetNumLocalVariables(&numLocals) >= 0)
+            uint numLocals = 0;
+            if (xclrFrame.GetNumLocalVariables(new(ref numLocals)) >= 0)
             {
                 for (uint i = 0; i < numLocals; i++)
                 {
                     DacComNullableByRef<IXCLRDataValue> localOut = new(isNullRef: false);
-                    if (xclrFrame.GetLocalVariableByIndex(i, localOut, 0, null, null) >= 0 && localOut.Interface is not null)
+                    if (xclrFrame.GetLocalVariableByIndex(i, localOut, 0, DacNullableByRef<uint>.Null, default) >= 0 && localOut.Interface is not null)
                     {
                         totalValues++;
-                        uint flags;
-                        localOut.Interface.GetFlags(&flags);
-                        ulong size;
-                        localOut.Interface.GetSize(&size);
+                        uint flags = 0;
+                        localOut.Interface.GetFlags(new(ref flags));
+                        ulong size = 0;
+                        localOut.Interface.GetSize(new(ref size));
                     }
                 }
             }
@@ -748,21 +745,21 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
         (ClrDataFrame frame, _) = FindFrameByMethodName(methodName);
         IXCLRDataFrame xclrFrame = frame;
 
-        uint numArgs;
-        int hr = xclrFrame.GetNumArguments(&numArgs);
+        uint numArgs = 0;
+        int hr = xclrFrame.GetNumArguments(new(ref numArgs));
         AssertHResult(HResults.S_OK, hr);
 
         Dictionary<string, IXCLRDataValue> result = new();
-        char* nameBuf = stackalloc char[256];
+        Span<char> nameBuf = stackalloc char[256];
         for (uint i = 0; i < numArgs; i++)
         {
-            uint nameLen;
+            uint nameLen = 0;
             DacComNullableByRef<IXCLRDataValue> argOut = new(isNullRef: false);
-            hr = xclrFrame.GetArgumentByIndex(i, argOut, 256, &nameLen, nameBuf);
+            hr = xclrFrame.GetArgumentByIndex(i, argOut, 256, new(ref nameLen), nameBuf);
             if (hr >= 0 && argOut.Interface is not null)
             {
                 // nameLen includes the null terminator; construct the string without it.
-                string name = nameLen > 1 ? new string(nameBuf, 0, (int)(nameLen - 1)) : string.Empty;
+                string name = nameLen > 1 ? new string(nameBuf[..(int)(nameLen - 1)]) : string.Empty;
                 result[name] = argOut.Interface;
             }
         }
@@ -778,15 +775,15 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
         (ClrDataFrame frame, _) = FindFrameByMethodName(methodName);
         IXCLRDataFrame xclrFrame = frame;
 
-        uint numLocals;
-        int hr = xclrFrame.GetNumLocalVariables(&numLocals);
+        uint numLocals = 0;
+        int hr = xclrFrame.GetNumLocalVariables(new(ref numLocals));
         AssertHResult(HResults.S_OK, hr);
 
         Dictionary<uint, IXCLRDataValue> result = new();
         for (uint i = 0; i < numLocals; i++)
         {
             DacComNullableByRef<IXCLRDataValue> localOut = new(isNullRef: false);
-            hr = xclrFrame.GetLocalVariableByIndex(i, localOut, 0, null, null);
+            hr = xclrFrame.GetLocalVariableByIndex(i, localOut, 0, DacNullableByRef<uint>.Null, default);
             if (hr >= 0 && localOut.Interface is not null)
             {
                 result[i] = localOut.Interface;
@@ -798,8 +795,8 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
 
     private static void AssertSize(IXCLRDataValue value, int expectedSize, string description)
     {
-        ulong size;
-        int hr = value.GetSize(&size);
+        ulong size = 0;
+        int hr = value.GetSize(new(ref size));
         Assert.True(hr >= 0, $"{description}: GetSize failed with 0x{hr:X8}");
         Assert.Equal((ulong)expectedSize, size);
     }
@@ -810,16 +807,13 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
     /// </summary>
     private TargetPointer ReadPointerFromValue(IXCLRDataValue value, string description)
     {
-        ulong size;
-        int hr = value.GetSize(&size);
+        ulong size = 0;
+        int hr = value.GetSize(new(ref size));
         Assert.True(hr >= 0 && size > 0, $"{description}: GetSize failed or returned 0");
 
         byte[] bytes = new byte[size];
-        uint dataSize;
-        fixed (byte* pBuf = bytes)
-        {
-            hr = value.GetBytes((uint)size, &dataSize, pBuf);
-        }
+        uint dataSize = 0;
+        hr = value.GetBytes((uint)size, new(ref dataSize), bytes);
 
         Assert.True(hr >= 0, $"{description}: GetBytes failed with 0x{hr:X8}");
 
@@ -846,8 +840,8 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
 
     private static uint AssertGetFlags(IXCLRDataValue value, string description)
     {
-        uint flags;
-        int hr = value.GetFlags(&flags);
+        uint flags = 0;
+        int hr = value.GetFlags(new(ref flags));
         Assert.True(hr >= 0, $"{description}: GetFlags failed with 0x{hr:X8}");
 
         return flags;
@@ -855,16 +849,13 @@ public unsafe class IXCLRDataValueDumpTests : DumpTestBase
 
     private static void AssertBytes(IXCLRDataValue value, byte[] expectedBytes, string description)
     {
-        ulong size;
-        int hr = value.GetSize(&size);
+        ulong size = 0;
+        int hr = value.GetSize(new(ref size));
         Assert.True(hr >= 0 && size > 0, $"{description}: GetSize failed or returned 0");
 
         byte[] actual = new byte[size];
-        uint dataSize;
-        fixed (byte* pBuf = actual)
-        {
-            hr = value.GetBytes((uint)size, &dataSize, pBuf);
-        }
+        uint dataSize = 0;
+        hr = value.GetBytes((uint)size, new(ref dataSize), actual);
 
         Assert.True(hr >= 0, $"{description}: GetBytes failed with 0x{hr:X8}");
 

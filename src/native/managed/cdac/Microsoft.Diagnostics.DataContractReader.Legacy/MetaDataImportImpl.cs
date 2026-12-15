@@ -15,7 +15,7 @@ using Microsoft.Diagnostics.DataContractReader.Contracts;
 namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 
 [GeneratedComClass]
-internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface, IMetaDataImport2, IMetaDataAssemblyImport
+internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaDataImport2, IMetaDataAssemblyImport
 {
     private readonly Lock _apiLock;
     private readonly MetadataReader _reader;
@@ -41,7 +41,7 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         _legacyAssemblyImport = legacyImport as IMetaDataAssemblyImport;
     }
 
-    CustomQueryInterfaceResult ICustomQueryInterface.GetInterface(ref Guid iid, out nint ppv)
+    unsafe CustomQueryInterfaceResult ICustomQueryInterface.GetInterface(ref Guid iid, out nint ppv)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         ppv = default;
@@ -86,26 +86,25 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return (MetadataEnum)(handle.Target ?? throw new ArgumentException("Enum handle target is null.", nameof(hEnum)));
     }
 
-    private int FillEnum(nint* phEnum, List<uint> tokens, uint* rTokens, uint cMax, uint* pcTokens)
+    private int FillEnum(DacNullableByRef<nint> phEnum, List<uint> tokens, Span<uint> rTokens, uint cMax, DacNullableByRef<uint> pcTokens)
     {
-        if (phEnum is null)
+        if (phEnum.IsNullRef)
             return HResults.E_INVALIDARG;
 
-        if (*phEnum == 0)
-            *phEnum = AllocEnum(tokens);
+        if (phEnum.Value == 0)
+            phEnum.Value = AllocEnum(tokens);
 
-        MetadataEnum e = GetEnum(*phEnum);
+        MetadataEnum e = GetEnum(phEnum.Value);
         uint count = 0;
         while (count < cMax && e.Position < e.Tokens.Count)
         {
-            if (rTokens is not null)
-                rTokens[count] = e.Tokens[e.Position];
+            if (!rTokens.IsNull())
+                rTokens[(int)count] = e.Tokens[e.Position];
             e.Position++;
             count++;
         }
 
-        if (pcTokens is not null)
-            *pcTokens = count;
+        pcTokens.TrySet(count);
 
         return count > 0 ? HResults.S_OK : HResults.S_FALSE;
     }
@@ -123,26 +122,23 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         }
     }
 
-    int IMetaDataImport.CountEnum(nint hEnum, uint* pulCount)
+    int IMetaDataImport.CountEnum(nint hEnum, DacNullableByRef<uint> pulCount)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         if (hEnum == 0)
         {
-            if (pulCount is not null)
-                *pulCount = 0;
+            pulCount.TrySet(0);
             return HResults.S_OK;
         }
 
         if (_cdacEnumHandles.ContainsKey(hEnum))
         {
             MetadataEnum e = GetEnum(hEnum);
-            if (pulCount is not null)
-                *pulCount = (uint)e.Tokens.Count;
+            pulCount.TrySet((uint)e.Tokens.Count);
             return HResults.S_OK;
         }
 
-        if (pulCount is not null)
-            *pulCount = 0;
+        pulCount.TrySet(0);
         return HResults.E_INVALIDARG;
     }
 
@@ -162,16 +158,16 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return HResults.E_INVALIDARG;
     }
 
-    int IMetaDataImport.EnumTypeDefs(nint* phEnum, uint* rTypeDefs, uint cMax, uint* pcTypeDefs)
+    int IMetaDataImport.EnumTypeDefs(DacNullableByRef<nint> phEnum, Span<uint> rTypeDefs, uint cMax, DacNullableByRef<uint> pcTypeDefs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         List<uint>? tokens = null;
         try
         {
-            if (phEnum is not null && *phEnum != 0)
+            if (!phEnum.IsNullRef && phEnum.Value != 0)
             {
-                hr = FillEnum(phEnum, GetEnum(*phEnum).Tokens, rTypeDefs, cMax, pcTypeDefs);
+                hr = FillEnum(phEnum, GetEnum(phEnum.Value).Tokens, rTypeDefs, cMax, pcTypeDefs);
             }
             else
             {
@@ -191,14 +187,14 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         {
             nint hEnumLocal = 0;
             List<uint> legacyTokens = new();
-            uint* buf = stackalloc uint[64];
+            Span<uint> buf = stackalloc uint[64];
             while (true)
             {
-                uint count;
-                int hrLegacy = _legacyImport.EnumTypeDefs(&hEnumLocal, buf, 64, &count);
+                uint count = 0;
+                int hrLegacy = _legacyImport.EnumTypeDefs(new(ref hEnumLocal), buf, 64, new(ref count));
                 if (hrLegacy < 0 || count == 0) break;
                 for (uint i = 0; i < count; i++)
-                    legacyTokens.Add(buf[i]);
+                    legacyTokens.Add(buf[(int)i]);
             }
             _legacyImport.CloseEnum(hEnumLocal);
             Debug.Assert(tokens.Count == legacyTokens.Count, $"EnumTypeDefs count mismatch: cDAC={tokens.Count}, DAC={legacyTokens.Count}");
@@ -209,16 +205,16 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return hr;
     }
 
-    int IMetaDataImport.EnumInterfaceImpls(nint* phEnum, uint td, uint* rImpls, uint cMax, uint* pcImpls)
+    int IMetaDataImport.EnumInterfaceImpls(DacNullableByRef<nint> phEnum, uint td, Span<uint> rImpls, uint cMax, DacNullableByRef<uint> pcImpls)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         List<uint>? tokens = null;
         try
         {
-            if (phEnum is not null && *phEnum != 0)
+            if (!phEnum.IsNullRef && phEnum.Value != 0)
             {
-                hr = FillEnum(phEnum, GetEnum(*phEnum).Tokens, rImpls, cMax, pcImpls);
+                hr = FillEnum(phEnum, GetEnum(phEnum.Value).Tokens, rImpls, cMax, pcImpls);
             }
             else
             {
@@ -240,14 +236,14 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         {
             nint hEnumLocal = 0;
             List<uint> legacyTokens = new();
-            uint* buf = stackalloc uint[64];
+            Span<uint> buf = stackalloc uint[64];
             while (true)
             {
-                uint count;
-                int hrLegacy = _legacyImport.EnumInterfaceImpls(&hEnumLocal, td, buf, 64, &count);
+                uint count = 0;
+                int hrLegacy = _legacyImport.EnumInterfaceImpls(new(ref hEnumLocal), td, buf, 64, new(ref count));
                 if (hrLegacy < 0 || count == 0) break;
                 for (uint i = 0; i < count; i++)
-                    legacyTokens.Add(buf[i]);
+                    legacyTokens.Add(buf[(int)i]);
             }
             _legacyImport.CloseEnum(hEnumLocal);
             Debug.Assert(tokens.Count == legacyTokens.Count, $"EnumInterfaceImpls count mismatch for 0x{td:X}: cDAC={tokens.Count}, DAC={legacyTokens.Count}");
@@ -258,30 +254,30 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return hr;
     }
 
-    int IMetaDataImport.EnumTypeRefs(nint* phEnum, uint* rTypeRefs, uint cMax, uint* pcTypeRefs)
+    int IMetaDataImport.EnumTypeRefs(DacNullableByRef<nint> phEnum, Span<uint> rTypeRefs, uint cMax, DacNullableByRef<uint> pcTypeRefs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumMembers(nint* phEnum, uint cl, uint* rMembers, uint cMax, uint* pcTokens)
+    int IMetaDataImport.EnumMembers(DacNullableByRef<nint> phEnum, uint cl, Span<uint> rMembers, uint cMax, DacNullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumMethods(nint* phEnum, uint cl, uint* rMethods, uint cMax, uint* pcTokens)
+    int IMetaDataImport.EnumMethods(DacNullableByRef<nint> phEnum, uint cl, Span<uint> rMethods, uint cMax, DacNullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         List<uint>? tokens = null;
         try
         {
-            if (phEnum is not null && *phEnum != 0)
+            if (!phEnum.IsNullRef && phEnum.Value != 0)
             {
-                hr = FillEnum(phEnum, GetEnum(*phEnum).Tokens, rMethods, cMax, pcTokens);
+                hr = FillEnum(phEnum, GetEnum(phEnum.Value).Tokens, rMethods, cMax, pcTokens);
             }
             else
             {
@@ -303,14 +299,14 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         {
             nint hEnumLocal = 0;
             List<uint> legacyTokens = new();
-            uint* buf = stackalloc uint[64];
+            Span<uint> buf = stackalloc uint[64];
             while (true)
             {
-                uint count;
-                int hrLegacy = _legacyImport.EnumMethods(&hEnumLocal, cl, buf, 64, &count);
+                uint count = 0;
+                int hrLegacy = _legacyImport.EnumMethods(new(ref hEnumLocal), cl, buf, 64, new(ref count));
                 if (hrLegacy < 0 || count == 0) break;
                 for (uint i = 0; i < count; i++)
-                    legacyTokens.Add(buf[i]);
+                    legacyTokens.Add(buf[(int)i]);
             }
             _legacyImport.CloseEnum(hEnumLocal);
             Debug.Assert(tokens.Count == legacyTokens.Count, $"EnumMethods count mismatch for 0x{cl:X}: cDAC={tokens.Count}, DAC={legacyTokens.Count}");
@@ -321,16 +317,16 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return hr;
     }
 
-    int IMetaDataImport.EnumFields(nint* phEnum, uint cl, uint* rFields, uint cMax, uint* pcTokens)
+    int IMetaDataImport.EnumFields(DacNullableByRef<nint> phEnum, uint cl, Span<uint> rFields, uint cMax, DacNullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         List<uint>? tokens = null;
         try
         {
-            if (phEnum is not null && *phEnum != 0)
+            if (!phEnum.IsNullRef && phEnum.Value != 0)
             {
-                hr = FillEnum(phEnum, GetEnum(*phEnum).Tokens, rFields, cMax, pcTokens);
+                hr = FillEnum(phEnum, GetEnum(phEnum.Value).Tokens, rFields, cMax, pcTokens);
             }
             else
             {
@@ -352,14 +348,14 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         {
             nint hEnumLocal = 0;
             List<uint> legacyTokens = new();
-            uint* buf = stackalloc uint[64];
+            Span<uint> buf = stackalloc uint[64];
             while (true)
             {
-                uint count;
-                int hrLegacy = _legacyImport.EnumFields(&hEnumLocal, cl, buf, 64, &count);
+                uint count = 0;
+                int hrLegacy = _legacyImport.EnumFields(new(ref hEnumLocal), cl, buf, 64, new(ref count));
                 if (hrLegacy < 0 || count == 0) break;
                 for (uint i = 0; i < count; i++)
-                    legacyTokens.Add(buf[i]);
+                    legacyTokens.Add(buf[(int)i]);
             }
             _legacyImport.CloseEnum(hEnumLocal);
             Debug.Assert(tokens.Count == legacyTokens.Count, $"EnumFields count mismatch for 0x{cl:X}: cDAC={tokens.Count}, DAC={legacyTokens.Count}");
@@ -370,23 +366,23 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return hr;
     }
 
-    int IMetaDataImport.EnumCustomAttributes(nint* phEnum, uint tk, uint tkType, uint* rCustomAttributes, uint cMax, uint* pcCustomAttributes)
+    int IMetaDataImport.EnumCustomAttributes(DacNullableByRef<nint> phEnum, uint tk, uint tkType, Span<uint> rCustomAttributes, uint cMax, DacNullableByRef<uint> pcCustomAttributes)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport2.EnumGenericParams(nint* phEnum, uint tk, uint* rGenericParams, uint cMax, uint* pcGenericParams)
+    int IMetaDataImport2.EnumGenericParams(DacNullableByRef<nint> phEnum, uint tk, Span<uint> rGenericParams, uint cMax, DacNullableByRef<uint> pcGenericParams)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         List<uint>? tokens = null;
         try
         {
-            if (phEnum is not null && *phEnum != 0)
+            if (!phEnum.IsNullRef && phEnum.Value != 0)
             {
-                hr = FillEnum(phEnum, GetEnum(*phEnum).Tokens, rGenericParams, cMax, pcGenericParams);
+                hr = FillEnum(phEnum, GetEnum(phEnum.Value).Tokens, rGenericParams, cMax, pcGenericParams);
             }
             else
             {
@@ -398,9 +394,7 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
                 else if (owner.Kind == HandleKind.MethodDefinition)
                     genericParams = _reader.GetMethodDefinition((MethodDefinitionHandle)owner).GetGenericParameters();
                 else
-                {
                     throw new ArgumentException(null, nameof(tk));
-                }
 
                 tokens = new();
                 foreach (GenericParameterHandle h in genericParams)
@@ -418,14 +412,14 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         {
             nint hEnumLocal = 0;
             List<uint> legacyTokens = new();
-            uint* buf = stackalloc uint[64];
+            Span<uint> buf = stackalloc uint[64];
             while (true)
             {
-                uint count;
-                int hrLegacy = _legacyImport2.EnumGenericParams(&hEnumLocal, tk, buf, 64, &count);
+                uint count = 0;
+                int hrLegacy = _legacyImport2.EnumGenericParams(new(ref hEnumLocal), tk, buf, 64, new(ref count));
                 if (hrLegacy < 0 || count == 0) break;
                 for (uint i = 0; i < count; i++)
-                    legacyTokens.Add(buf[i]);
+                    legacyTokens.Add(buf[(int)i]);
             }
             _legacyImport2.CloseEnum(hEnumLocal);
             Debug.Assert(tokens.Count == legacyTokens.Count, $"EnumGenericParams count mismatch for 0x{tk:X}: cDAC={tokens.Count}, DAC={legacyTokens.Count}");
@@ -436,7 +430,7 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return hr;
     }
 
-    int IMetaDataImport.GetTypeDefProps(uint td, char* szTypeDef, uint cchTypeDef, uint* pchTypeDef, uint* pdwTypeDefFlags, uint* ptkExtends)
+    int IMetaDataImport.GetTypeDefProps(uint td, Span<char> szTypeDef, uint cchTypeDef, DacNullableByRef<uint> pchTypeDef, DacNullableByRef<uint> pdwTypeDefFlags, DacNullableByRef<uint> ptkExtends)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -446,15 +440,14 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             TypeDefinition typeDef = _reader.GetTypeDefinition(typeHandle);
 
             string fullName = GetTypeDefFullName(typeDef);
-            OutputBufferHelpers.CopyStringToBuffer(szTypeDef, cchTypeDef, pchTypeDef, fullName, out bool truncated);
+            OutputBufferHelpers.CopyStringToBuffer(szTypeDef, pchTypeDef, fullName, out bool truncated);
 
-            if (pdwTypeDefFlags is not null)
-                *pdwTypeDefFlags = (uint)typeDef.Attributes;
+            pdwTypeDefFlags.TrySet((uint)typeDef.Attributes);
 
-            if (ptkExtends is not null)
+            if (!ptkExtends.IsNullRef)
             {
                 EntityHandle baseType = typeDef.BaseType;
-                *ptkExtends = baseType.IsNil ? 0 : (uint)MetadataTokens.GetToken(baseType);
+                ptkExtends.Value = baseType.IsNil ? 0 : (uint)MetadataTokens.GetToken(baseType);
             }
 
             hr = truncated ? CldbHResults.CLDB_S_TRUNCATION : HResults.S_OK;
@@ -468,21 +461,21 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint flagsLocal = 0, extendsLocal = 0, pchLocal = 0;
-            char* szLocal = stackalloc char[(int)cchTypeDef];
-            int hrLegacy = _legacyImport.GetTypeDefProps(td, szLocal, cchTypeDef, &pchLocal, &flagsLocal, &extendsLocal);
+            Span<char> szLocal = cchTypeDef <= 256 ? stackalloc char[(int)cchTypeDef] : new char[cchTypeDef];
+            int hrLegacy = _legacyImport.GetTypeDefProps(td, szLocal, cchTypeDef, new(ref pchLocal), new(ref flagsLocal), new(ref extendsLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (pdwTypeDefFlags is not null)
-                    Debug.Assert(*pdwTypeDefFlags == flagsLocal, $"TypeDefFlags mismatch: cDAC=0x{*pdwTypeDefFlags:X}, DAC=0x{flagsLocal:X}");
-                if (ptkExtends is not null)
-                    Debug.Assert(*ptkExtends == extendsLocal, $"Extends mismatch: cDAC=0x{*ptkExtends:X}, DAC=0x{extendsLocal:X}");
-                if (pchTypeDef is not null)
-                    Debug.Assert(*pchTypeDef == pchLocal, $"Name length mismatch: cDAC={*pchTypeDef}, DAC={pchLocal}");
-                if (szTypeDef is not null && cchTypeDef > 0)
+                if (!pdwTypeDefFlags.IsNullRef)
+                    Debug.Assert(pdwTypeDefFlags.Value == flagsLocal, $"TypeDefFlags mismatch: cDAC=0x{pdwTypeDefFlags.Value:X}, DAC=0x{flagsLocal:X}");
+                if (!ptkExtends.IsNullRef)
+                    Debug.Assert(ptkExtends.Value == extendsLocal, $"Extends mismatch: cDAC=0x{ptkExtends.Value:X}, DAC=0x{extendsLocal:X}");
+                if (!pchTypeDef.IsNullRef)
+                    Debug.Assert(pchTypeDef.Value == pchLocal, $"Name length mismatch: cDAC={pchTypeDef.Value}, DAC={pchLocal}");
+                if (!szTypeDef.IsEmpty)
                 {
-                    string cdacName = new string(szTypeDef);
-                    string dacName = new string(szLocal);
+                    string cdacName = ReadNullTerminatedString(szTypeDef);
+                    string dacName = ReadNullTerminatedString(szLocal);
                     Debug.Assert(cdacName == dacName, $"TypeDef name mismatch: cDAC='{cdacName}', DAC='{dacName}'");
                 }
             }
@@ -491,7 +484,7 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return hr;
     }
 
-    int IMetaDataImport.GetTypeRefProps(uint tr, uint* ptkResolutionScope, char* szName, uint cchName, uint* pchName)
+    int IMetaDataImport.GetTypeRefProps(uint tr, DacNullableByRef<uint> ptkResolutionScope, Span<char> szName, uint cchName, DacNullableByRef<uint> pchName)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -501,12 +494,12 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             TypeReference typeRef = _reader.GetTypeReference(refHandle);
 
             string fullName = GetTypeRefFullName(typeRef);
-            OutputBufferHelpers.CopyStringToBuffer(szName, cchName, pchName, fullName, out bool truncated);
+            OutputBufferHelpers.CopyStringToBuffer(szName, pchName, fullName, out bool truncated);
 
-            if (ptkResolutionScope is not null)
+            if (!ptkResolutionScope.IsNullRef)
             {
                 EntityHandle resolutionScope = typeRef.ResolutionScope;
-                *ptkResolutionScope = resolutionScope.IsNil ? 0 : (uint)MetadataTokens.GetToken(resolutionScope);
+                ptkResolutionScope.Value = resolutionScope.IsNil ? 0 : (uint)MetadataTokens.GetToken(resolutionScope);
             }
 
             hr = truncated ? CldbHResults.CLDB_S_TRUNCATION : HResults.S_OK;
@@ -520,19 +513,19 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint scopeLocal = 0, pchLocal = 0;
-            char* szLocal = stackalloc char[(int)cchName];
-            int hrLegacy = _legacyImport.GetTypeRefProps(tr, &scopeLocal, szLocal, cchName, &pchLocal);
+            Span<char> szLocal = cchName <= 256 ? stackalloc char[(int)cchName] : new char[cchName];
+            int hrLegacy = _legacyImport.GetTypeRefProps(tr, new(ref scopeLocal), szLocal, cchName, new(ref pchLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (ptkResolutionScope is not null)
-                    Debug.Assert(*ptkResolutionScope == scopeLocal, $"ResolutionScope mismatch: cDAC=0x{*ptkResolutionScope:X}, DAC=0x{scopeLocal:X}");
-                if (pchName is not null)
-                    Debug.Assert(*pchName == pchLocal, $"Name length mismatch: cDAC={*pchName}, DAC={pchLocal}");
-                if (szName is not null && cchName > 0)
+                if (!ptkResolutionScope.IsNullRef)
+                    Debug.Assert(ptkResolutionScope.Value == scopeLocal, $"ResolutionScope mismatch: cDAC=0x{ptkResolutionScope.Value:X}, DAC=0x{scopeLocal:X}");
+                if (!pchName.IsNullRef)
+                    Debug.Assert(pchName.Value == pchLocal, $"Name length mismatch: cDAC={pchName.Value}, DAC={pchLocal}");
+                if (!szName.IsEmpty)
                 {
-                    string cdacName = new string(szName);
-                    string dacName = new string(szLocal);
+                    string cdacName = ReadNullTerminatedString(szName);
+                    string dacName = ReadNullTerminatedString(szLocal);
                     Debug.Assert(cdacName == dacName, $"TypeRef name mismatch: cDAC='{cdacName}', DAC='{dacName}'");
                 }
             }
@@ -541,8 +534,8 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return hr;
     }
 
-    int IMetaDataImport.GetMethodProps(uint mb, uint* pClass, char* szMethod, uint cchMethod, uint* pchMethod,
-        uint* pdwAttr, byte** ppvSigBlob, uint* pcbSigBlob, uint* pulCodeRVA, uint* pdwImplFlags)
+    int IMetaDataImport.GetMethodProps(uint mb, DacNullableByRef<uint> pClass, Span<char> szMethod, uint cchMethod, DacNullableByRef<uint> pchMethod,
+        DacNullableByRef<uint> pdwAttr, DacNullableByRef<nint> ppvSigBlob, DacNullableByRef<uint> pcbSigBlob, DacNullableByRef<uint> pulCodeRVA, DacNullableByRef<uint> pdwImplFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -552,29 +545,23 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             MethodDefinition methodDef = _reader.GetMethodDefinition(methodHandle);
 
             string name = _reader.GetString(methodDef.Name);
-            OutputBufferHelpers.CopyStringToBuffer(szMethod, cchMethod, pchMethod, name, out bool truncated);
+            OutputBufferHelpers.CopyStringToBuffer(szMethod, pchMethod, name, out bool truncated);
 
-            if (pClass is not null)
-                *pClass = MapGlobalParentToken((uint)MetadataTokens.GetToken(methodDef.GetDeclaringType()));
+            if (!pClass.IsNullRef)
+                pClass.Value = MapGlobalParentToken((uint)MetadataTokens.GetToken(methodDef.GetDeclaringType()));
 
-            if (pdwAttr is not null)
-                *pdwAttr = (uint)methodDef.Attributes;
+            pdwAttr.TrySet((uint)methodDef.Attributes);
 
-            if (ppvSigBlob is not null || pcbSigBlob is not null)
+            if (!ppvSigBlob.IsNullRef || !pcbSigBlob.IsNullRef)
             {
                 BlobHandle sigHandle = methodDef.Signature;
                 BlobReader blobReader = _reader.GetBlobReader(sigHandle);
-                if (ppvSigBlob is not null)
-                    *ppvSigBlob = blobReader.StartPointer;
-                if (pcbSigBlob is not null)
-                    *pcbSigBlob = (uint)blobReader.Length;
+                ppvSigBlob.TrySet(GetBlobStartPointer(blobReader));
+                pcbSigBlob.TrySet((uint)blobReader.Length);
             }
 
-            if (pulCodeRVA is not null)
-                *pulCodeRVA = (uint)methodDef.RelativeVirtualAddress;
-
-            if (pdwImplFlags is not null)
-                *pdwImplFlags = (uint)methodDef.ImplAttributes;
+            pulCodeRVA.TrySet((uint)methodDef.RelativeVirtualAddress);
+            pdwImplFlags.TrySet((uint)methodDef.ImplAttributes);
 
             hr = truncated ? CldbHResults.CLDB_S_TRUNCATION : HResults.S_OK;
         }
@@ -587,41 +574,42 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint classLocal = 0, attrLocal = 0, rvaLocal = 0, implLocal = 0, pchLocal = 0, cbSigLocal = 0;
-            byte* sigLocal = null;
-            char* szLocal = stackalloc char[(int)cchMethod];
-            int hrLegacy = _legacyImport.GetMethodProps(mb, &classLocal, szLocal, cchMethod, &pchLocal, &attrLocal, &sigLocal, &cbSigLocal, &rvaLocal, &implLocal);
+            nint sigLocal = 0;
+            Span<char> szLocal = cchMethod <= 256 ? stackalloc char[(int)cchMethod] : new char[cchMethod];
+            int hrLegacy = _legacyImport.GetMethodProps(mb, new(ref classLocal), szLocal, cchMethod, new(ref pchLocal),
+                new(ref attrLocal), new(ref sigLocal), new(ref cbSigLocal), new(ref rvaLocal), new(ref implLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (pClass is not null)
-                    Debug.Assert(*pClass == classLocal, $"Class mismatch: cDAC=0x{*pClass:X}, DAC=0x{classLocal:X}");
-                if (pdwAttr is not null)
-                    Debug.Assert(*pdwAttr == attrLocal, $"Attr mismatch: cDAC=0x{*pdwAttr:X}, DAC=0x{attrLocal:X}");
-                if (pchMethod is not null)
-                    Debug.Assert(*pchMethod == pchLocal, $"Name length mismatch: cDAC={*pchMethod}, DAC={pchLocal}");
-                if (szMethod is not null && cchMethod > 0)
+                if (!pClass.IsNullRef)
+                    Debug.Assert(pClass.Value == classLocal, $"Class mismatch: cDAC=0x{pClass.Value:X}, DAC=0x{classLocal:X}");
+                if (!pdwAttr.IsNullRef)
+                    Debug.Assert(pdwAttr.Value == attrLocal, $"Attr mismatch: cDAC=0x{pdwAttr.Value:X}, DAC=0x{attrLocal:X}");
+                if (!pchMethod.IsNullRef)
+                    Debug.Assert(pchMethod.Value == pchLocal, $"Name length mismatch: cDAC={pchMethod.Value}, DAC={pchLocal}");
+                if (!szMethod.IsEmpty)
                 {
-                    string cdacName = new string(szMethod);
-                    string dacName = new string(szLocal);
+                    string cdacName = ReadNullTerminatedString(szMethod);
+                    string dacName = ReadNullTerminatedString(szLocal);
                     Debug.Assert(cdacName == dacName, $"Method name mismatch: cDAC='{cdacName}', DAC='{dacName}'");
                 }
-                if (pulCodeRVA is not null)
-                    Debug.Assert(*pulCodeRVA == rvaLocal, $"RVA mismatch: cDAC=0x{*pulCodeRVA:X}, DAC=0x{rvaLocal:X}");
-                if (pdwImplFlags is not null)
-                    Debug.Assert(*pdwImplFlags == implLocal, $"ImplFlags mismatch: cDAC=0x{*pdwImplFlags:X}, DAC=0x{implLocal:X}");
-                if (ppvSigBlob is not null)
-                    ValidateBlobsEqual(*ppvSigBlob, pcbSigBlob is not null ? *pcbSigBlob : cbSigLocal, sigLocal, cbSigLocal, "MethodSig");
-                else if (pcbSigBlob is not null)
-                    Debug.Assert(*pcbSigBlob == cbSigLocal, $"SigBlob length mismatch: cDAC={*pcbSigBlob}, DAC={cbSigLocal}");
+                if (!pulCodeRVA.IsNullRef)
+                    Debug.Assert(pulCodeRVA.Value == rvaLocal, $"RVA mismatch: cDAC=0x{pulCodeRVA.Value:X}, DAC=0x{rvaLocal:X}");
+                if (!pdwImplFlags.IsNullRef)
+                    Debug.Assert(pdwImplFlags.Value == implLocal, $"ImplFlags mismatch: cDAC=0x{pdwImplFlags.Value:X}, DAC=0x{implLocal:X}");
+                if (!ppvSigBlob.IsNullRef)
+                    ValidateBlobsEqual(ppvSigBlob.Value, !pcbSigBlob.IsNullRef ? pcbSigBlob.Value : cbSigLocal, sigLocal, cbSigLocal, "MethodSig");
+                else if (!pcbSigBlob.IsNullRef)
+                    Debug.Assert(pcbSigBlob.Value == cbSigLocal, $"SigBlob length mismatch: cDAC={pcbSigBlob.Value}, DAC={cbSigLocal}");
             }
         }
 #endif
         return hr;
     }
 
-    int IMetaDataImport.GetFieldProps(uint mb, uint* pClass, char* szField, uint cchField, uint* pchField,
-        uint* pdwAttr, byte** ppvSigBlob, uint* pcbSigBlob, uint* pdwCPlusTypeFlag,
-        void** ppValue, uint* pcchValue)
+    int IMetaDataImport.GetFieldProps(uint mb, DacNullableByRef<uint> pClass, Span<char> szField, uint cchField, DacNullableByRef<uint> pchField,
+        DacNullableByRef<uint> pdwAttr, DacNullableByRef<nint> ppvSigBlob, DacNullableByRef<uint> pcbSigBlob, DacNullableByRef<uint> pdwCPlusTypeFlag,
+        DacNullableByRef<nint> ppValue, DacNullableByRef<uint> pcchValue)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -631,44 +619,35 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             FieldDefinition fieldDef = _reader.GetFieldDefinition(fieldHandle);
 
             string name = _reader.GetString(fieldDef.Name);
-            OutputBufferHelpers.CopyStringToBuffer(szField, cchField, pchField, name, out bool truncated);
+            OutputBufferHelpers.CopyStringToBuffer(szField, pchField, name, out bool truncated);
 
-            if (pClass is not null)
-                *pClass = MapGlobalParentToken((uint)MetadataTokens.GetToken(fieldDef.GetDeclaringType()));
+            if (!pClass.IsNullRef)
+                pClass.Value = MapGlobalParentToken((uint)MetadataTokens.GetToken(fieldDef.GetDeclaringType()));
 
-            if (pdwAttr is not null)
-                *pdwAttr = (uint)fieldDef.Attributes;
+            pdwAttr.TrySet((uint)fieldDef.Attributes);
 
-            if (ppvSigBlob is not null || pcbSigBlob is not null)
+            if (!ppvSigBlob.IsNullRef || !pcbSigBlob.IsNullRef)
             {
                 BlobHandle sigHandle = fieldDef.Signature;
                 BlobReader blobReader = _reader.GetBlobReader(sigHandle);
-                if (ppvSigBlob is not null)
-                    *ppvSigBlob = blobReader.StartPointer;
-                if (pcbSigBlob is not null)
-                    *pcbSigBlob = (uint)blobReader.Length;
+                ppvSigBlob.TrySet(GetBlobStartPointer(blobReader));
+                pcbSigBlob.TrySet((uint)blobReader.Length);
             }
 
-            if (pdwCPlusTypeFlag is not null)
-                *pdwCPlusTypeFlag = (uint)CorElementType.Void;
-            if (ppValue is not null)
-                *ppValue = null;
-            if (pcchValue is not null)
-                *pcchValue = 0;
+            pdwCPlusTypeFlag.TrySet((uint)CorElementType.Void);
+            ppValue.TrySet(0);
+            pcchValue.TrySet(0);
 
             ConstantHandle constHandle = fieldDef.GetDefaultValue();
-            if (!constHandle.IsNil && (pdwCPlusTypeFlag is not null || ppValue is not null))
+            if (!constHandle.IsNil && (!pdwCPlusTypeFlag.IsNullRef || !ppValue.IsNullRef))
             {
                 Constant constant = _reader.GetConstant(constHandle);
-                if (pdwCPlusTypeFlag is not null)
-                    *pdwCPlusTypeFlag = (uint)constant.TypeCode;
-                if (ppValue is not null || pcchValue is not null)
+                pdwCPlusTypeFlag.TrySet((uint)constant.TypeCode);
+                if (!ppValue.IsNullRef || !pcchValue.IsNullRef)
                 {
                     BlobReader valueReader = _reader.GetBlobReader(constant.Value);
-                    if (ppValue is not null)
-                        *ppValue = valueReader.StartPointer;
-                    if (pcchValue is not null)
-                        *pcchValue = (uint)constant.TypeCode == (uint)CorElementType.String ? (uint)valueReader.Length / sizeof(char) : (uint)valueReader.Length;
+                    ppValue.TrySet(GetBlobStartPointer(valueReader));
+                    pcchValue.TrySet((uint)constant.TypeCode == (uint)CorElementType.String ? (uint)valueReader.Length / sizeof(char) : (uint)valueReader.Length);
                 }
             }
 
@@ -683,73 +662,70 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint classLocal = 0, attrLocal = 0, pchLocal = 0, cbSigLocal = 0, cpTypeLocal = 0, cchValueLocal = 0;
-            byte* sigLocal = null;
-            void* valueLocal = null;
-            char* szLocal = stackalloc char[(int)cchField];
-            int hrLegacy = _legacyImport.GetFieldProps(mb, &classLocal, szLocal, cchField, &pchLocal, &attrLocal, &sigLocal, &cbSigLocal, &cpTypeLocal, &valueLocal, &cchValueLocal);
+            nint sigLocal = 0;
+            nint valueLocal = 0;
+            Span<char> szLocal = cchField <= 256 ? stackalloc char[(int)cchField] : new char[cchField];
+            int hrLegacy = _legacyImport.GetFieldProps(mb, new(ref classLocal), szLocal, cchField, new(ref pchLocal),
+                new(ref attrLocal), new(ref sigLocal), new(ref cbSigLocal),
+                new(ref cpTypeLocal), new(ref valueLocal), new(ref cchValueLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (pClass is not null)
-                    Debug.Assert(*pClass == classLocal, $"Class mismatch: cDAC=0x{*pClass:X}, DAC=0x{classLocal:X}");
-                if (pdwAttr is not null)
-                    Debug.Assert(*pdwAttr == attrLocal, $"Attr mismatch: cDAC=0x{*pdwAttr:X}, DAC=0x{attrLocal:X}");
-                if (pchField is not null)
-                    Debug.Assert(*pchField == pchLocal, $"Name length mismatch: cDAC={*pchField}, DAC={pchLocal}");
-                if (szField is not null && cchField > 0)
+                if (!pClass.IsNullRef)
+                    Debug.Assert(pClass.Value == classLocal, $"Class mismatch: cDAC=0x{pClass.Value:X}, DAC=0x{classLocal:X}");
+                if (!pdwAttr.IsNullRef)
+                    Debug.Assert(pdwAttr.Value == attrLocal, $"Attr mismatch: cDAC=0x{pdwAttr.Value:X}, DAC=0x{attrLocal:X}");
+                if (!pchField.IsNullRef)
+                    Debug.Assert(pchField.Value == pchLocal, $"Name length mismatch: cDAC={pchField.Value}, DAC={pchLocal}");
+                if (!szField.IsEmpty)
                 {
-                    string cdacName = new string(szField);
-                    string dacName = new string(szLocal);
+                    string cdacName = ReadNullTerminatedString(szField);
+                    string dacName = ReadNullTerminatedString(szLocal);
                     Debug.Assert(cdacName == dacName, $"Field name mismatch: cDAC='{cdacName}', DAC='{dacName}'");
                 }
-                if (pdwCPlusTypeFlag is not null)
-                    Debug.Assert(*pdwCPlusTypeFlag == cpTypeLocal, $"CPlusTypeFlag mismatch: cDAC=0x{*pdwCPlusTypeFlag:X}, DAC=0x{cpTypeLocal:X}");
-                if (ppvSigBlob is not null)
-                    ValidateBlobsEqual(*ppvSigBlob, pcbSigBlob is not null ? *pcbSigBlob : cbSigLocal, sigLocal, cbSigLocal, "FieldSig");
-                else if (pcbSigBlob is not null)
-                    Debug.Assert(*pcbSigBlob == cbSigLocal, $"SigBlob length mismatch: cDAC={*pcbSigBlob}, DAC={cbSigLocal}");
-                if (ppValue is not null)
-                    ValidateBlobsEqual((byte*)*ppValue, pcchValue is not null ? *pcchValue : cchValueLocal, (byte*)valueLocal, cchValueLocal, "FieldConstant");
-                else if (pcchValue is not null)
-                    Debug.Assert(*pcchValue == cchValueLocal, $"Constant length mismatch: cDAC={*pcchValue}, DAC={cchValueLocal}");
+                if (!pdwCPlusTypeFlag.IsNullRef)
+                    Debug.Assert(pdwCPlusTypeFlag.Value == cpTypeLocal, $"CPlusTypeFlag mismatch: cDAC=0x{pdwCPlusTypeFlag.Value:X}, DAC=0x{cpTypeLocal:X}");
+                if (!ppvSigBlob.IsNullRef)
+                    ValidateBlobsEqual(ppvSigBlob.Value, !pcbSigBlob.IsNullRef ? pcbSigBlob.Value : cbSigLocal, sigLocal, cbSigLocal, "FieldSig");
+                else if (!pcbSigBlob.IsNullRef)
+                    Debug.Assert(pcbSigBlob.Value == cbSigLocal, $"SigBlob length mismatch: cDAC={pcbSigBlob.Value}, DAC={cbSigLocal}");
+                if (!ppValue.IsNullRef)
+                    ValidateBlobsEqual(ppValue.Value, !pcchValue.IsNullRef ? pcchValue.Value : cchValueLocal, valueLocal, cchValueLocal, "FieldConstant");
+                else if (!pcchValue.IsNullRef)
+                    Debug.Assert(pcchValue.Value == cchValueLocal, $"Constant length mismatch: cDAC={pcchValue.Value}, DAC={cchValueLocal}");
             }
         }
 #endif
         return hr;
     }
 
-    int IMetaDataImport.GetMemberProps(uint mb, uint* pClass, char* szMember, uint cchMember, uint* pchMember,
-        uint* pdwAttr, byte** ppvSigBlob, uint* pcbSigBlob, uint* pulCodeRVA, uint* pdwImplFlags,
-        uint* pdwCPlusTypeFlag, void** ppValue, uint* pcchValue)
+    int IMetaDataImport.GetMemberProps(uint mb, DacNullableByRef<uint> pClass, Span<char> szMember, uint cchMember, DacNullableByRef<uint> pchMember,
+        DacNullableByRef<uint> pdwAttr, DacNullableByRef<nint> ppvSigBlob, DacNullableByRef<uint> pcbSigBlob, DacNullableByRef<uint> pulCodeRVA, DacNullableByRef<uint> pdwImplFlags,
+        DacNullableByRef<uint> pdwCPlusTypeFlag, DacNullableByRef<nint> ppValue, DacNullableByRef<uint> pcchValue)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         uint tableIndex = mb >> 24;
         if (tableIndex == 0x06) // MethodDef
         {
             int hr = ((IMetaDataImport)this).GetMethodProps(mb, pClass, szMember, cchMember, pchMember, pdwAttr, ppvSigBlob, pcbSigBlob, pulCodeRVA, pdwImplFlags);
-            if (pdwCPlusTypeFlag is not null)
-                *pdwCPlusTypeFlag = 0;
-            if (ppValue is not null)
-                *ppValue = null;
-            if (pcchValue is not null)
-                *pcchValue = 0;
+            pdwCPlusTypeFlag.TrySet(0);
+            ppValue.TrySet(0);
+            pcchValue.TrySet(0);
             return hr;
         }
 
         if (tableIndex == 0x04) // FieldDef
         {
             int hr = ((IMetaDataImport)this).GetFieldProps(mb, pClass, szMember, cchMember, pchMember, pdwAttr, ppvSigBlob, pcbSigBlob, pdwCPlusTypeFlag, ppValue, pcchValue);
-            if (pulCodeRVA is not null)
-                *pulCodeRVA = 0;
-            if (pdwImplFlags is not null)
-                *pdwImplFlags = 0;
+            pulCodeRVA.TrySet(0);
+            pdwImplFlags.TrySet(0);
             return hr;
         }
 
         return HResults.E_INVALIDARG;
     }
 
-    int IMetaDataImport.GetInterfaceImplProps(uint iiImpl, uint* pClass, uint* ptkIface)
+    int IMetaDataImport.GetInterfaceImplProps(uint iiImpl, DacNullableByRef<uint> pClass, DacNullableByRef<uint> ptkIface)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -758,15 +734,15 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             InterfaceImplementationHandle implHandle = MetadataTokens.InterfaceImplementationHandle(GetRID(iiImpl));
             InterfaceImplementation impl = _reader.GetInterfaceImplementation(implHandle);
 
-            if (pClass is not null)
+            if (!pClass.IsNullRef)
             {
                 _interfaceImplToTypeDef ??= BuildInterfaceImplLookup();
-                *pClass = _interfaceImplToTypeDef.TryGetValue(GetRID(iiImpl), out uint ownerToken)
+                pClass.Value = _interfaceImplToTypeDef.TryGetValue(GetRID(iiImpl), out uint ownerToken)
                     ? ownerToken : 0;
             }
 
-            if (ptkIface is not null)
-                *ptkIface = (uint)MetadataTokens.GetToken(impl.Interface);
+            if (!ptkIface.IsNullRef)
+                ptkIface.Value = (uint)MetadataTokens.GetToken(impl.Interface);
 
             hr = HResults.S_OK;
         }
@@ -779,21 +755,21 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint classLocal = 0, ifaceLocal = 0;
-            int hrLegacy = _legacyImport.GetInterfaceImplProps(iiImpl, &classLocal, &ifaceLocal);
+            int hrLegacy = _legacyImport.GetInterfaceImplProps(iiImpl, new(ref classLocal), new(ref ifaceLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (pClass is not null)
-                    Debug.Assert(*pClass == classLocal, $"Class mismatch: cDAC=0x{*pClass:X}, DAC=0x{classLocal:X}");
-                if (ptkIface is not null)
-                    Debug.Assert(*ptkIface == ifaceLocal, $"Interface mismatch: cDAC=0x{*ptkIface:X}, DAC=0x{ifaceLocal:X}");
+                if (!pClass.IsNullRef)
+                    Debug.Assert(pClass.Value == classLocal, $"Class mismatch: cDAC=0x{pClass.Value:X}, DAC=0x{classLocal:X}");
+                if (!ptkIface.IsNullRef)
+                    Debug.Assert(ptkIface.Value == ifaceLocal, $"Interface mismatch: cDAC=0x{ptkIface.Value:X}, DAC=0x{ifaceLocal:X}");
             }
         }
 #endif
         return hr;
     }
 
-    int IMetaDataImport.GetNestedClassProps(uint tdNestedClass, uint* ptdEnclosingClass)
+    int IMetaDataImport.GetNestedClassProps(uint tdNestedClass, DacNullableByRef<uint> ptdEnclosingClass)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -803,8 +779,8 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             TypeDefinition typeDef = _reader.GetTypeDefinition(typeHandle);
             TypeDefinitionHandle declaringType = typeDef.GetDeclaringType();
 
-            if (ptdEnclosingClass is not null)
-                *ptdEnclosingClass = declaringType.IsNil ? 0 : (uint)MetadataTokens.GetToken(declaringType);
+            if (!ptdEnclosingClass.IsNullRef)
+                ptdEnclosingClass.Value = declaringType.IsNil ? 0 : (uint)MetadataTokens.GetToken(declaringType);
 
             hr = declaringType.IsNil ? CldbHResults.CLDB_E_RECORD_NOTFOUND : HResults.S_OK;
         }
@@ -817,17 +793,17 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint enclosingLocal = 0;
-            int hrLegacy = _legacyImport.GetNestedClassProps(tdNestedClass, &enclosingLocal);
+            int hrLegacy = _legacyImport.GetNestedClassProps(tdNestedClass, new(ref enclosingLocal));
             Debug.ValidateHResult(hr, hrLegacy);
-            if (hr >= 0 && hrLegacy >= 0 && ptdEnclosingClass is not null)
-                Debug.Assert(*ptdEnclosingClass == enclosingLocal, $"Enclosing class mismatch: cDAC=0x{*ptdEnclosingClass:X}, DAC=0x{enclosingLocal:X}");
+            if (hr >= 0 && hrLegacy >= 0 && !ptdEnclosingClass.IsNullRef)
+                Debug.Assert(ptdEnclosingClass.Value == enclosingLocal, $"Enclosing class mismatch: cDAC=0x{ptdEnclosingClass.Value:X}, DAC=0x{enclosingLocal:X}");
         }
 #endif
         return hr;
     }
 
-    int IMetaDataImport2.GetGenericParamProps(uint gp, uint* pulParamSeq, uint* pdwParamFlags, uint* ptOwner,
-        uint* reserved, char* wzname, uint cchName, uint* pchName)
+    int IMetaDataImport2.GetGenericParamProps(uint gp, DacNullableByRef<uint> pulParamSeq, DacNullableByRef<uint> pdwParamFlags, DacNullableByRef<uint> ptOwner,
+        DacNullableByRef<uint> reserved, Span<char> wzname, uint cchName, DacNullableByRef<uint> pchName)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -836,20 +812,14 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             GenericParameterHandle gpHandle = MetadataTokens.GenericParameterHandle(GetRID(gp));
             GenericParameter genericParam = _reader.GetGenericParameter(gpHandle);
 
-            if (pulParamSeq is not null)
-                *pulParamSeq = (uint)genericParam.Index;
-
-            if (pdwParamFlags is not null)
-                *pdwParamFlags = (uint)genericParam.Attributes;
-
-            if (ptOwner is not null)
-                *ptOwner = (uint)MetadataTokens.GetToken(genericParam.Parent);
-
-            if (reserved is not null)
-                *reserved = 0;
+            pulParamSeq.TrySet((uint)genericParam.Index);
+            pdwParamFlags.TrySet((uint)genericParam.Attributes);
+            if (!ptOwner.IsNullRef)
+                ptOwner.Value = (uint)MetadataTokens.GetToken(genericParam.Parent);
+            reserved.TrySet(0);
 
             string name = _reader.GetString(genericParam.Name);
-            OutputBufferHelpers.CopyStringToBuffer(wzname, cchName, pchName, name, out bool truncated);
+            OutputBufferHelpers.CopyStringToBuffer(wzname, pchName, name, out bool truncated);
 
             hr = truncated ? CldbHResults.CLDB_S_TRUNCATION : HResults.S_OK;
         }
@@ -862,23 +832,23 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport2 is not null)
         {
             uint seqLocal = 0, flagsLocal = 0, ownerLocal = 0, pchLocal = 0;
-            char* szLocal = stackalloc char[(int)cchName];
-            int hrLegacy = _legacyImport2.GetGenericParamProps(gp, &seqLocal, &flagsLocal, &ownerLocal, null, szLocal, cchName, &pchLocal);
+            Span<char> szLocal = cchName <= 256 ? stackalloc char[(int)cchName] : new char[cchName];
+            int hrLegacy = _legacyImport2.GetGenericParamProps(gp, new(ref seqLocal), new(ref flagsLocal), new(ref ownerLocal), default, szLocal, cchName, new(ref pchLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (pulParamSeq is not null)
-                    Debug.Assert(*pulParamSeq == seqLocal, $"ParamSeq mismatch: cDAC={*pulParamSeq}, DAC={seqLocal}");
-                if (pdwParamFlags is not null)
-                    Debug.Assert(*pdwParamFlags == flagsLocal, $"ParamFlags mismatch: cDAC=0x{*pdwParamFlags:X}, DAC=0x{flagsLocal:X}");
-                if (ptOwner is not null)
-                    Debug.Assert(*ptOwner == ownerLocal, $"Owner mismatch: cDAC=0x{*ptOwner:X}, DAC=0x{ownerLocal:X}");
-                if (pchName is not null)
-                    Debug.Assert(*pchName == pchLocal, $"Name length mismatch: cDAC={*pchName}, DAC={pchLocal}");
-                if (wzname is not null && cchName > 0)
+                if (!pulParamSeq.IsNullRef)
+                    Debug.Assert(pulParamSeq.Value == seqLocal, $"ParamSeq mismatch: cDAC={pulParamSeq.Value}, DAC={seqLocal}");
+                if (!pdwParamFlags.IsNullRef)
+                    Debug.Assert(pdwParamFlags.Value == flagsLocal, $"ParamFlags mismatch: cDAC=0x{pdwParamFlags.Value:X}, DAC=0x{flagsLocal:X}");
+                if (!ptOwner.IsNullRef)
+                    Debug.Assert(ptOwner.Value == ownerLocal, $"Owner mismatch: cDAC=0x{ptOwner.Value:X}, DAC=0x{ownerLocal:X}");
+                if (!pchName.IsNullRef)
+                    Debug.Assert(pchName.Value == pchLocal, $"Name length mismatch: cDAC={pchName.Value}, DAC={pchLocal}");
+                if (!wzname.IsEmpty)
                 {
-                    string cdacName = new string(wzname);
-                    string dacName = new string(szLocal);
+                    string cdacName = ReadNullTerminatedString(wzname);
+                    string dacName = ReadNullTerminatedString(szLocal);
                     Debug.Assert(cdacName == dacName, $"GenericParam name mismatch: cDAC='{cdacName}', DAC='{dacName}'");
                 }
             }
@@ -887,7 +857,7 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return hr;
     }
 
-    int IMetaDataImport.GetRVA(uint tk, uint* pulCodeRVA, uint* pdwImplFlags)
+    int IMetaDataImport.GetRVA(uint tk, DacNullableByRef<uint> pulCodeRVA, DacNullableByRef<uint> pdwImplFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -898,19 +868,15 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             {
                 MethodDefinitionHandle methodHandle = MetadataTokens.MethodDefinitionHandle(GetRID(tk));
                 MethodDefinition methodDef = _reader.GetMethodDefinition(methodHandle);
-                if (pulCodeRVA is not null)
-                    *pulCodeRVA = (uint)methodDef.RelativeVirtualAddress;
-                if (pdwImplFlags is not null)
-                    *pdwImplFlags = (uint)methodDef.ImplAttributes;
+                pulCodeRVA.TrySet((uint)methodDef.RelativeVirtualAddress);
+                pdwImplFlags.TrySet((uint)methodDef.ImplAttributes);
             }
             else if (tableIndex == 0x04) // FieldDef
             {
                 FieldDefinitionHandle fieldHandle = MetadataTokens.FieldDefinitionHandle(GetRID(tk));
                 FieldDefinition fieldDef = _reader.GetFieldDefinition(fieldHandle);
-                if (pulCodeRVA is not null)
-                    *pulCodeRVA = (uint)fieldDef.GetRelativeVirtualAddress();
-                if (pdwImplFlags is not null)
-                    *pdwImplFlags = 0;
+                pulCodeRVA.TrySet((uint)fieldDef.GetRelativeVirtualAddress());
+                pdwImplFlags.TrySet(0);
             }
             else
             {
@@ -926,21 +892,21 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint rvaLocal = 0, implLocal = 0;
-            int hrLegacy = _legacyImport.GetRVA(tk, &rvaLocal, &implLocal);
+            int hrLegacy = _legacyImport.GetRVA(tk, new(ref rvaLocal), new(ref implLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (pulCodeRVA is not null)
-                    Debug.Assert(*pulCodeRVA == rvaLocal, $"RVA mismatch: cDAC=0x{*pulCodeRVA:X}, DAC=0x{rvaLocal:X}");
-                if (pdwImplFlags is not null)
-                    Debug.Assert(*pdwImplFlags == implLocal, $"ImplFlags mismatch: cDAC=0x{*pdwImplFlags:X}, DAC=0x{implLocal:X}");
+                if (!pulCodeRVA.IsNullRef)
+                    Debug.Assert(pulCodeRVA.Value == rvaLocal, $"RVA mismatch: cDAC=0x{pulCodeRVA.Value:X}, DAC=0x{rvaLocal:X}");
+                if (!pdwImplFlags.IsNullRef)
+                    Debug.Assert(pdwImplFlags.Value == implLocal, $"ImplFlags mismatch: cDAC=0x{pdwImplFlags.Value:X}, DAC=0x{implLocal:X}");
             }
         }
 #endif
         return hr;
     }
 
-    int IMetaDataImport.GetSigFromToken(uint mdSig, byte** ppvSig, uint* pcbSig)
+    int IMetaDataImport.GetSigFromToken(uint mdSig, DacNullableByRef<nint> ppvSig, DacNullableByRef<uint> pcbSig)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -950,10 +916,8 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             StandaloneSignature sig = _reader.GetStandaloneSignature(sigHandle);
             BlobReader blobReader = _reader.GetBlobReader(sig.Signature);
 
-            if (ppvSig is not null)
-                *ppvSig = blobReader.StartPointer;
-            if (pcbSig is not null)
-                *pcbSig = (uint)blobReader.Length;
+            ppvSig.TrySet(GetBlobStartPointer(blobReader));
+            pcbSig.TrySet((uint)blobReader.Length);
 
             hr = HResults.S_OK;
         }
@@ -966,33 +930,31 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint cbLocal = 0;
-            byte* sigLocal = null;
-            int hrLegacy = _legacyImport.GetSigFromToken(mdSig, &sigLocal, &cbLocal);
+            nint sigLocal = 0;
+            int hrLegacy = _legacyImport.GetSigFromToken(mdSig, new(ref sigLocal), new(ref cbLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (ppvSig is not null)
-                    ValidateBlobsEqual(*ppvSig, pcbSig is not null ? *pcbSig : cbLocal, sigLocal, cbLocal, "StandaloneSig");
-                else if (pcbSig is not null)
-                    Debug.Assert(*pcbSig == cbLocal, $"Sig length mismatch: cDAC={*pcbSig}, DAC={cbLocal}");
+                if (!ppvSig.IsNullRef)
+                    ValidateBlobsEqual(ppvSig.Value, !pcbSig.IsNullRef ? pcbSig.Value : cbLocal, sigLocal, cbLocal, "StandaloneSig");
+                else if (!pcbSig.IsNullRef)
+                    Debug.Assert(pcbSig.Value == cbLocal, $"Sig length mismatch: cDAC={pcbSig.Value}, DAC={cbLocal}");
             }
         }
 #endif
         return hr;
     }
 
-    int IMetaDataImport.GetCustomAttributeByName(uint tkObj, char* szName, void** ppData, uint* pcbData)
+    int IMetaDataImport.GetCustomAttributeByName(uint tkObj, string? szName, DacNullableByRef<nint> ppData, DacNullableByRef<uint> pcbData)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (ppData is not null)
-                *ppData = null;
-            if (pcbData is not null)
-                *pcbData = 0;
+            ppData.TrySet(0);
+            pcbData.TrySet(0);
 
-            string targetName = new string(szName);
+            string targetName = szName ?? string.Empty;
             EntityHandle parent = MetadataTokens.EntityHandle((int)tkObj);
             bool found = false;
 
@@ -1003,10 +965,8 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
                 if (string.Equals(attrTypeName, targetName, StringComparison.Ordinal))
                 {
                     BlobReader blobReader = _reader.GetBlobReader(ca.Value);
-                    if (ppData is not null)
-                        *ppData = blobReader.StartPointer;
-                    if (pcbData is not null)
-                        *pcbData = (uint)blobReader.Length;
+                    ppData.TrySet(GetBlobStartPointer(blobReader));
+                    pcbData.TrySet((uint)blobReader.Length);
                     found = true;
                     break;
                 }
@@ -1024,15 +984,15 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint cbLocal = 0;
-            void* dataLocal = null;
-            int hrLegacy = _legacyImport.GetCustomAttributeByName(tkObj, szName, &dataLocal, &cbLocal);
+            nint dataLocal = 0;
+            int hrLegacy = _legacyImport.GetCustomAttributeByName(tkObj, szName, new(ref dataLocal), new(ref cbLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (ppData is not null)
-                    ValidateBlobsEqual((byte*)*ppData, pcbData is not null ? *pcbData : cbLocal, (byte*)dataLocal, cbLocal, "CustomAttribute");
-                else if (pcbData is not null)
-                    Debug.Assert(*pcbData == cbLocal, $"CustomAttribute length mismatch: cDAC={*pcbData}, DAC={cbLocal}");
+                if (!ppData.IsNullRef)
+                    ValidateBlobsEqual(ppData.Value, !pcbData.IsNullRef ? pcbData.Value : cbLocal, dataLocal, cbLocal, "CustomAttribute");
+                else if (!pcbData.IsNullRef)
+                    Debug.Assert(pcbData.Value == cbLocal, $"CustomAttribute length mismatch: cDAC={pcbData.Value}, DAC={cbLocal}");
             }
         }
 #endif
@@ -1088,16 +1048,15 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return string.Empty;
     }
 
-    int IMetaDataImport.FindTypeDefByName(char* szTypeDef, uint tkEnclosingClass, uint* ptd)
+    int IMetaDataImport.FindTypeDefByName(string? szTypeDef, uint tkEnclosingClass, DacNullableByRef<uint> ptd)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (ptd is not null)
-                *ptd = 0;
+            ptd.TrySet(0);
 
-            string targetName = new string(szTypeDef);
+            string targetName = szTypeDef ?? string.Empty;
 
             bool found = false;
             foreach (TypeDefinitionHandle tdh in _reader.TypeDefinitions)
@@ -1115,8 +1074,7 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
                         continue;
                 }
 
-                if (ptd is not null)
-                    *ptd = (uint)MetadataTokens.GetToken(tdh);
+                ptd.TrySet((uint)MetadataTokens.GetToken(tdh));
 
                 found = true;
                 break;
@@ -1134,115 +1092,115 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint tdLocal = 0;
-            int hrLegacy = _legacyImport.FindTypeDefByName(szTypeDef, tkEnclosingClass, &tdLocal);
+            int hrLegacy = _legacyImport.FindTypeDefByName(szTypeDef, tkEnclosingClass, new(ref tdLocal));
             Debug.ValidateHResult(hr, hrLegacy);
-            if (hr >= 0 && hrLegacy >= 0 && ptd is not null)
-                Debug.Assert(*ptd == tdLocal, $"TypeDef mismatch: cDAC=0x{*ptd:X}, DAC=0x{tdLocal:X}");
+            if (hr >= 0 && hrLegacy >= 0 && !ptd.IsNullRef)
+                Debug.Assert(ptd.Value == tdLocal, $"TypeDef mismatch: cDAC=0x{ptd.Value:X}, DAC=0x{tdLocal:X}");
         }
 #endif
         return hr;
     }
 
-    int IMetaDataImport.GetScopeProps(char* szName, uint cchName, uint* pchName, Guid* pmvid)
+    int IMetaDataImport.GetScopeProps(Span<char> szName, uint cchName, DacNullableByRef<uint> pchName, DacNullableByRef<Guid> pmvid)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetModuleFromScope(uint* pmd)
+    int IMetaDataImport.GetModuleFromScope(DacNullableByRef<uint> pmd)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.ResolveTypeRef(uint tr, Guid* riid, void** ppIScope, uint* ptd)
+    int IMetaDataImport.ResolveTypeRef(uint tr, DacNullableByRef<Guid> riid, DacNullableByRef<nint> ppIScope, DacNullableByRef<uint> ptd)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumMembersWithName(nint* phEnum, uint cl, char* szName, uint* rMembers, uint cMax, uint* pcTokens)
+    int IMetaDataImport.EnumMembersWithName(DacNullableByRef<nint> phEnum, uint cl, string? szName, Span<uint> rMembers, uint cMax, DacNullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumMethodsWithName(nint* phEnum, uint cl, char* szName, uint* rMethods, uint cMax, uint* pcTokens)
+    int IMetaDataImport.EnumMethodsWithName(DacNullableByRef<nint> phEnum, uint cl, string? szName, Span<uint> rMethods, uint cMax, DacNullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumFieldsWithName(nint* phEnum, uint cl, char* szName, uint* rFields, uint cMax, uint* pcTokens)
+    int IMetaDataImport.EnumFieldsWithName(DacNullableByRef<nint> phEnum, uint cl, string? szName, Span<uint> rFields, uint cMax, DacNullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumParams(nint* phEnum, uint mb, uint* rParams, uint cMax, uint* pcTokens)
+    int IMetaDataImport.EnumParams(DacNullableByRef<nint> phEnum, uint mb, Span<uint> rParams, uint cMax, DacNullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumMemberRefs(nint* phEnum, uint tkParent, uint* rMemberRefs, uint cMax, uint* pcTokens)
+    int IMetaDataImport.EnumMemberRefs(DacNullableByRef<nint> phEnum, uint tkParent, Span<uint> rMemberRefs, uint cMax, DacNullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumMethodImpls(nint* phEnum, uint td, uint* rMethodBody, uint* rMethodDecl, uint cMax, uint* pcTokens)
+    int IMetaDataImport.EnumMethodImpls(DacNullableByRef<nint> phEnum, uint td, Span<uint> rMethodBody, Span<uint> rMethodDecl, uint cMax, DacNullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumPermissionSets(nint* phEnum, uint tk, uint dwActions, uint* rPermission, uint cMax, uint* pcTokens)
+    int IMetaDataImport.EnumPermissionSets(DacNullableByRef<nint> phEnum, uint tk, uint dwActions, Span<uint> rPermission, uint cMax, DacNullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.FindMember(uint td, char* szName, byte* pvSigBlob, uint cbSigBlob, uint* pmb)
+    int IMetaDataImport.FindMember(uint td, string? szName, ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, DacNullableByRef<uint> pmb)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.FindMethod(uint td, char* szName, byte* pvSigBlob, uint cbSigBlob, uint* pmb)
+    int IMetaDataImport.FindMethod(uint td, string? szName, ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, DacNullableByRef<uint> pmb)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.FindField(uint td, char* szName, byte* pvSigBlob, uint cbSigBlob, uint* pmb)
+    int IMetaDataImport.FindField(uint td, string? szName, ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, DacNullableByRef<uint> pmb)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.FindMemberRef(uint td, char* szName, byte* pvSigBlob, uint cbSigBlob, uint* pmr)
+    int IMetaDataImport.FindMemberRef(uint td, string? szName, ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, DacNullableByRef<uint> pmr)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetMemberRefProps(uint mr, uint* ptk, char* szMember, uint cchMember, uint* pchMember,
-        byte** ppvSigBlob, uint* pbSig)
+    int IMetaDataImport.GetMemberRefProps(uint mr, DacNullableByRef<uint> ptk, Span<char> szMember, uint cchMember, DacNullableByRef<uint> pchMember,
+        DacNullableByRef<nint> ppvSigBlob, DacNullableByRef<uint> pbSig)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1252,18 +1210,16 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             MemberReference memberRef = _reader.GetMemberReference(refHandle);
 
             string name = _reader.GetString(memberRef.Name);
-            OutputBufferHelpers.CopyStringToBuffer(szMember, cchMember, pchMember, name, out bool truncated);
+            OutputBufferHelpers.CopyStringToBuffer(szMember, pchMember, name, out bool truncated);
 
-            if (ptk is not null)
-                *ptk = MapGlobalParentToken((uint)MetadataTokens.GetToken(memberRef.Parent));
+            if (!ptk.IsNullRef)
+                ptk.Value = MapGlobalParentToken((uint)MetadataTokens.GetToken(memberRef.Parent));
 
-            if (ppvSigBlob is not null || pbSig is not null)
+            if (!ppvSigBlob.IsNullRef || !pbSig.IsNullRef)
             {
                 BlobReader blobReader = _reader.GetBlobReader(memberRef.Signature);
-                if (ppvSigBlob is not null)
-                    *ppvSigBlob = blobReader.StartPointer;
-                if (pbSig is not null)
-                    *pbSig = (uint)blobReader.Length;
+                ppvSigBlob.TrySet(GetBlobStartPointer(blobReader));
+                pbSig.TrySet((uint)blobReader.Length);
             }
 
             hr = truncated ? CldbHResults.CLDB_S_TRUNCATION : HResults.S_OK;
@@ -1277,70 +1233,70 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint tkLocal = 0, pchLocal = 0, cbSigLocal = 0;
-            byte* sigLocal = null;
-            char* szLocal = stackalloc char[(int)cchMember];
-            int hrLegacy = _legacyImport.GetMemberRefProps(mr, &tkLocal, szLocal, cchMember, &pchLocal, &sigLocal, &cbSigLocal);
+            nint sigLocal = 0;
+            Span<char> szLocal = cchMember <= 256 ? stackalloc char[(int)cchMember] : new char[cchMember];
+            int hrLegacy = _legacyImport.GetMemberRefProps(mr, new(ref tkLocal), szLocal, cchMember, new(ref pchLocal), new(ref sigLocal), new(ref cbSigLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (ptk is not null)
-                    Debug.Assert(*ptk == tkLocal, $"Parent mismatch: cDAC=0x{*ptk:X}, DAC=0x{tkLocal:X}");
-                if (pchMember is not null)
-                    Debug.Assert(*pchMember == pchLocal, $"Name length mismatch: cDAC={*pchMember}, DAC={pchLocal}");
-                if (szMember is not null && cchMember > 0)
+                if (!ptk.IsNullRef)
+                    Debug.Assert(ptk.Value == tkLocal, $"Parent mismatch: cDAC=0x{ptk.Value:X}, DAC=0x{tkLocal:X}");
+                if (!pchMember.IsNullRef)
+                    Debug.Assert(pchMember.Value == pchLocal, $"Name length mismatch: cDAC={pchMember.Value}, DAC={pchLocal}");
+                if (!szMember.IsEmpty)
                 {
-                    string cdacName = new string(szMember);
-                    string dacName = new string(szLocal);
+                    string cdacName = ReadNullTerminatedString(szMember);
+                    string dacName = ReadNullTerminatedString(szLocal);
                     Debug.Assert(cdacName == dacName, $"MemberRef name mismatch: cDAC='{cdacName}', DAC='{dacName}'");
                 }
-                if (ppvSigBlob is not null)
-                    ValidateBlobsEqual(*ppvSigBlob, pbSig is not null ? *pbSig : cbSigLocal, sigLocal, cbSigLocal, "MemberRefSig");
-                else if (pbSig is not null)
-                    Debug.Assert(*pbSig == cbSigLocal, $"SigBlob length mismatch: cDAC={*pbSig}, DAC={cbSigLocal}");
+                if (!ppvSigBlob.IsNullRef)
+                    ValidateBlobsEqual(ppvSigBlob.Value, !pbSig.IsNullRef ? pbSig.Value : cbSigLocal, sigLocal, cbSigLocal, "MemberRefSig");
+                else if (!pbSig.IsNullRef)
+                    Debug.Assert(pbSig.Value == cbSigLocal, $"SigBlob length mismatch: cDAC={pbSig.Value}, DAC={cbSigLocal}");
             }
         }
 #endif
         return hr;
     }
 
-    int IMetaDataImport.EnumProperties(nint* phEnum, uint td, uint* rProperties, uint cMax, uint* pcProperties)
+    int IMetaDataImport.EnumProperties(DacNullableByRef<nint> phEnum, uint td, Span<uint> rProperties, uint cMax, DacNullableByRef<uint> pcProperties)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumEvents(nint* phEnum, uint td, uint* rEvents, uint cMax, uint* pcEvents)
+    int IMetaDataImport.EnumEvents(DacNullableByRef<nint> phEnum, uint td, Span<uint> rEvents, uint cMax, DacNullableByRef<uint> pcEvents)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetEventProps(uint ev, uint* pClass, char* szEvent, uint cchEvent, uint* pchEvent,
-        uint* pdwEventFlags, uint* ptkEventType, uint* pmdAddOn, uint* pmdRemoveOn, uint* pmdFire,
-        uint* rmdOtherMethod, uint cMax, uint* pcOtherMethod)
+    int IMetaDataImport.GetEventProps(uint ev, DacNullableByRef<uint> pClass, Span<char> szEvent, uint cchEvent, DacNullableByRef<uint> pchEvent,
+        DacNullableByRef<uint> pdwEventFlags, DacNullableByRef<uint> ptkEventType, DacNullableByRef<uint> pmdAddOn, DacNullableByRef<uint> pmdRemoveOn, DacNullableByRef<uint> pmdFire,
+        Span<uint> rmdOtherMethod, uint cMax, DacNullableByRef<uint> pcOtherMethod)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumMethodSemantics(nint* phEnum, uint mb, uint* rEventProp, uint cMax, uint* pcEventProp)
+    int IMetaDataImport.EnumMethodSemantics(DacNullableByRef<nint> phEnum, uint mb, Span<uint> rEventProp, uint cMax, DacNullableByRef<uint> pcEventProp)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetMethodSemantics(uint mb, uint tkEventProp, uint* pdwSemanticsFlags)
+    int IMetaDataImport.GetMethodSemantics(uint mb, uint tkEventProp, DacNullableByRef<uint> pdwSemanticsFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetClassLayout(uint td, uint* pdwPackSize, void* rFieldOffset, uint cMax, uint* pcFieldOffset, uint* pulClassSize)
+    int IMetaDataImport.GetClassLayout(uint td, DacNullableByRef<uint> pdwPackSize, Span<COR_FIELD_OFFSET> rFieldOffset, uint cMax, DacNullableByRef<uint> pcFieldOffset, DacNullableByRef<uint> pulClassSize)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1356,29 +1312,26 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             }
             else
             {
-                if (pdwPackSize is not null)
-                    *pdwPackSize = (uint)layout.PackingSize;
+                pdwPackSize.TrySet((uint)layout.PackingSize);
+                pulClassSize.TrySet((uint)layout.Size);
 
-                if (pulClassSize is not null)
-                    *pulClassSize = (uint)layout.Size;
-
-                if (rFieldOffset is not null || pcFieldOffset is not null)
+                if (!rFieldOffset.IsNull() || !pcFieldOffset.IsNullRef)
                 {
-                    uint* fieldOffsets = (uint*)rFieldOffset;
                     uint count = 0;
                     foreach (FieldDefinitionHandle fh in typeDef.GetFields())
                     {
-                        if (fieldOffsets is not null && count < cMax)
+                        if (!rFieldOffset.IsNull() && count < cMax)
                         {
-                            // Each entry is {FieldDef token (uint), ulOffset (uint)}
-                            fieldOffsets[count * 2] = (uint)MetadataTokens.GetToken(fh);
                             int offset = _reader.GetFieldDefinition(fh).GetOffset();
-                            fieldOffsets[count * 2 + 1] = offset >= 0 ? (uint)offset : 0xFFFFFFFF;
+                            rFieldOffset[(int)count] = new COR_FIELD_OFFSET
+                            {
+                                ridOfField = (uint)MetadataTokens.GetToken(fh),
+                                ulOffset = offset >= 0 ? (uint)offset : 0xFFFFFFFF,
+                            };
                         }
                         count++;
                     }
-                    if (pcFieldOffset is not null)
-                        *pcFieldOffset = count;
+                    pcFieldOffset.TrySet(count);
                 }
 
                 hr = HResults.S_OK;
@@ -1393,37 +1346,37 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint packLocal = 0, sizeLocal = 0, fieldCountLocal = 0;
-            int hrLegacy = _legacyImport.GetClassLayout(td, &packLocal, null, 0, &fieldCountLocal, &sizeLocal);
+            int hrLegacy = _legacyImport.GetClassLayout(td, new(ref packLocal), default, 0, new(ref fieldCountLocal), new(ref sizeLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (pdwPackSize is not null)
-                    Debug.Assert(*pdwPackSize == packLocal, $"PackSize mismatch: cDAC={*pdwPackSize}, DAC={packLocal}");
-                if (pulClassSize is not null)
-                    Debug.Assert(*pulClassSize == sizeLocal, $"ClassSize mismatch: cDAC={*pulClassSize}, DAC={sizeLocal}");
-                if (pcFieldOffset is not null)
-                    Debug.Assert(*pcFieldOffset == fieldCountLocal, $"FieldOffset count mismatch: cDAC={*pcFieldOffset}, DAC={fieldCountLocal}");
+                if (!pdwPackSize.IsNullRef)
+                    Debug.Assert(pdwPackSize.Value == packLocal, $"PackSize mismatch: cDAC={pdwPackSize.Value}, DAC={packLocal}");
+                if (!pulClassSize.IsNullRef)
+                    Debug.Assert(pulClassSize.Value == sizeLocal, $"ClassSize mismatch: cDAC={pulClassSize.Value}, DAC={sizeLocal}");
+                if (!pcFieldOffset.IsNullRef)
+                    Debug.Assert(pcFieldOffset.Value == fieldCountLocal, $"FieldOffset count mismatch: cDAC={pcFieldOffset.Value}, DAC={fieldCountLocal}");
             }
         }
 #endif
         return hr;
     }
 
-    int IMetaDataImport.GetFieldMarshal(uint tk, byte** ppvNativeType, uint* pcbNativeType)
+    int IMetaDataImport.GetFieldMarshal(uint tk, DacNullableByRef<nint> ppvNativeType, DacNullableByRef<uint> pcbNativeType)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetPermissionSetProps(uint pm, uint* pdwAction, void** ppvPermission, uint* pcbPermission)
+    int IMetaDataImport.GetPermissionSetProps(uint pm, DacNullableByRef<uint> pdwAction, DacNullableByRef<nint> ppvPermission, DacNullableByRef<uint> pcbPermission)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetModuleRefProps(uint mur, char* szName, uint cchName, uint* pchName)
+    int IMetaDataImport.GetModuleRefProps(uint mur, Span<char> szName, uint cchName, DacNullableByRef<uint> pchName)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1433,7 +1386,7 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             ModuleReference modRef = _reader.GetModuleReference(modRefHandle);
 
             string name = _reader.GetString(modRef.Name);
-            OutputBufferHelpers.CopyStringToBuffer(szName, cchName, pchName, name, out bool truncated);
+            OutputBufferHelpers.CopyStringToBuffer(szName, pchName, name, out bool truncated);
 
             hr = truncated ? CldbHResults.CLDB_S_TRUNCATION : HResults.S_OK;
         }
@@ -1446,17 +1399,17 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint pchLocal = 0;
-            char* szLocal = stackalloc char[(int)cchName];
-            int hrLegacy = _legacyImport.GetModuleRefProps(mur, szLocal, cchName, &pchLocal);
+            Span<char> szLocal = cchName <= 256 ? stackalloc char[(int)cchName] : new char[cchName];
+            int hrLegacy = _legacyImport.GetModuleRefProps(mur, szLocal, cchName, new(ref pchLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (pchName is not null)
-                    Debug.Assert(*pchName == pchLocal, $"Name length mismatch: cDAC={*pchName}, DAC={pchLocal}");
-                if (szName is not null && cchName > 0)
+                if (!pchName.IsNullRef)
+                    Debug.Assert(pchName.Value == pchLocal, $"Name length mismatch: cDAC={pchName.Value}, DAC={pchLocal}");
+                if (!szName.IsEmpty)
                 {
-                    string cdacName = new string(szName);
-                    string dacName = new string(szLocal);
+                    string cdacName = ReadNullTerminatedString(szName);
+                    string dacName = ReadNullTerminatedString(szLocal);
                     Debug.Assert(cdacName == dacName, $"ModuleRef name mismatch: cDAC='{cdacName}', DAC='{dacName}'");
                 }
             }
@@ -1465,14 +1418,14 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return hr;
     }
 
-    int IMetaDataImport.EnumModuleRefs(nint* phEnum, uint* rModuleRefs, uint cmax, uint* pcModuleRefs)
+    int IMetaDataImport.EnumModuleRefs(DacNullableByRef<nint> phEnum, Span<uint> rModuleRefs, uint cmax, DacNullableByRef<uint> pcModuleRefs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetTypeSpecFromToken(uint typespec, byte** ppvSig, uint* pcbSig)
+    int IMetaDataImport.GetTypeSpecFromToken(uint typespec, DacNullableByRef<nint> ppvSig, DacNullableByRef<uint> pcbSig)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1482,10 +1435,8 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             TypeSpecification typeSpec = _reader.GetTypeSpecification(tsHandle);
             BlobReader blobReader = _reader.GetBlobReader(typeSpec.Signature);
 
-            if (ppvSig is not null)
-                *ppvSig = blobReader.StartPointer;
-            if (pcbSig is not null)
-                *pcbSig = (uint)blobReader.Length;
+            ppvSig.TrySet(GetBlobStartPointer(blobReader));
+            pcbSig.TrySet((uint)blobReader.Length);
 
             hr = HResults.S_OK;
         }
@@ -1498,79 +1449,81 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint cbLocal = 0;
-            byte* sigLocal = null;
-            int hrLegacy = _legacyImport.GetTypeSpecFromToken(typespec, &sigLocal, &cbLocal);
+            nint sigLocal = 0;
+            int hrLegacy = _legacyImport.GetTypeSpecFromToken(typespec, new(ref sigLocal), new(ref cbLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (ppvSig is not null)
-                    ValidateBlobsEqual(*ppvSig, pcbSig is not null ? *pcbSig : cbLocal, sigLocal, cbLocal, "TypeSpec");
-                else if (pcbSig is not null)
-                    Debug.Assert(*pcbSig == cbLocal, $"Sig length mismatch: cDAC={*pcbSig}, DAC={cbLocal}");
+                if (!ppvSig.IsNullRef)
+                    ValidateBlobsEqual(ppvSig.Value, !pcbSig.IsNullRef ? pcbSig.Value : cbLocal, sigLocal, cbLocal, "TypeSpec");
+                else if (!pcbSig.IsNullRef)
+                    Debug.Assert(pcbSig.Value == cbLocal, $"Sig length mismatch: cDAC={pcbSig.Value}, DAC={cbLocal}");
             }
         }
 #endif
         return hr;
     }
 
-    int IMetaDataImport.GetNameFromToken(uint tk, byte** pszUtf8NamePtr)
+    int IMetaDataImport.GetNameFromToken(uint tk, DacNullableByRef<nint> pszUtf8NamePtr)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumUnresolvedMethods(nint* phEnum, uint* rMethods, uint cMax, uint* pcTokens)
+    int IMetaDataImport.EnumUnresolvedMethods(DacNullableByRef<nint> phEnum, Span<uint> rMethods, uint cMax, DacNullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetUserString(uint stk, char* szString, uint cchString, uint* pchString)
+    int IMetaDataImport.GetUserString(uint stk, Span<char> szString, uint cchString, DacNullableByRef<uint> pchString)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
             // Read the user string from raw #US heap bytes to match native behavior exactly.
-            // Native does: GetUserString → check size is odd → TruncateBySize(1) → GetSize()/sizeof(WCHAR).
+            // Native does: GetUserString -> check size is odd -> TruncateBySize(1) -> GetSize()/sizeof(WCHAR).
             // Using raw bytes avoids potential discrepancies with MetadataReader.GetUserString().
             int heapMetadataOffset = _reader.GetHeapMetadataOffset(HeapIndex.UserString);
             int heapSize = _reader.GetHeapSize(HeapIndex.UserString);
             int handleOffset = GetRID(stk);
 
-            byte* heapBase = _reader.MetadataPointer + heapMetadataOffset;
             int remaining = heapSize - handleOffset;
             if (remaining <= 0)
                 throw Marshal.GetExceptionForHR(CldbHResults.CLDB_E_FILE_CORRUPT)!;
 
-            BlobReader blobReader = new BlobReader(heapBase + handleOffset, remaining);
-            int blobSize = blobReader.ReadCompressedInteger();
-
-            // Validate blob fits within the remaining heap to prevent out-of-bounds reads.
-            if (blobSize > blobReader.RemainingBytes)
-                throw Marshal.GetExceptionForHR(CldbHResults.CLDB_E_FILE_CORRUPT)!;
-
-            // Native rejects even-sized blobs (missing terminal byte) as corrupt.
-            if ((blobSize % sizeof(char)) == 0)
-                throw Marshal.GetExceptionForHR(CldbHResults.CLDB_E_FILE_CORRUPT)!;
-
-            int charCount = (blobSize - 1) / sizeof(char);
-
-            if (pchString is not null)
-                *pchString = (uint)charCount;
-
-            if (szString is not null && cchString > 0)
+            unsafe
             {
-                char* dataPtr = (char*)blobReader.CurrentPointer;
-                int copyChars = Math.Min(charCount, (int)cchString);
-                new ReadOnlySpan<char>(dataPtr, copyChars).CopyTo(new Span<char>(szString, copyChars));
+                byte* heapBase = _reader.MetadataPointer + heapMetadataOffset;
+                BlobReader blobReader = new BlobReader(heapBase + handleOffset, remaining);
+                int blobSize = blobReader.ReadCompressedInteger();
 
-                if ((uint)charCount > cchString)
+                // Validate blob fits within the remaining heap to prevent out-of-bounds reads.
+                if (blobSize > blobReader.RemainingBytes)
+                    throw Marshal.GetExceptionForHR(CldbHResults.CLDB_E_FILE_CORRUPT)!;
+
+                // Native rejects even-sized blobs (missing terminal byte) as corrupt.
+                if ((blobSize % sizeof(char)) == 0)
+                    throw Marshal.GetExceptionForHR(CldbHResults.CLDB_E_FILE_CORRUPT)!;
+
+                int charCount = (blobSize - 1) / sizeof(char);
+
+                pchString.TrySet((uint)charCount);
+
+                if (!szString.IsEmpty)
                 {
-                    szString[cchString - 1] = '\0';
-                    hr = CldbHResults.CLDB_S_TRUNCATION;
+                    char* dataPtr = (char*)blobReader.CurrentPointer;
+                    int copyChars = Math.Min(charCount, szString.Length);
+                    new ReadOnlySpan<char>(dataPtr, copyChars).CopyTo(szString);
+
+                    if (charCount > szString.Length)
+                    {
+                        szString[^1] = '\0';
+                        hr = CldbHResults.CLDB_S_TRUNCATION;
+                    }
                 }
             }
         }
@@ -1583,20 +1536,20 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint pchLocal = 0;
-            char* szLocal = stackalloc char[(int)cchString];
-            int hrLegacy = _legacyImport.GetUserString(stk, szLocal, cchString, &pchLocal);
+            Span<char> szLocal = cchString <= 256 ? stackalloc char[(int)cchString] : new char[cchString];
+            int hrLegacy = _legacyImport.GetUserString(stk, szLocal, cchString, new(ref pchLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (pchString is not null)
-                    Debug.Assert(*pchString == pchLocal, $"String length mismatch: cDAC={*pchString}, DAC={pchLocal}");
-                if (szString is not null && cchString > 0)
+                if (!pchString.IsNullRef)
+                    Debug.Assert(pchString.Value == pchLocal, $"String length mismatch: cDAC={pchString.Value}, DAC={pchLocal}");
+                if (!szString.IsEmpty)
                 {
                     // GetUserString does not null-terminate its output buffer (matching native behavior),
-                    // so we must use length-bounded string construction instead of new string(char*).
-                    int compareLen = Math.Min((int)pchLocal, (int)cchString);
-                    string cdacStr = new string(szString, 0, compareLen);
-                    string dacStr = new string(szLocal, 0, compareLen);
+                    // so we must use length-bounded string construction.
+                    int compareLen = Math.Min((int)pchLocal, szString.Length);
+                    string cdacStr = new string(szString.Slice(0, compareLen));
+                    string dacStr = new string(szLocal.Slice(0, compareLen));
                     Debug.Assert(cdacStr == dacStr, $"UserString content mismatch: cDAC='{cdacStr}', DAC='{dacStr}'");
                 }
             }
@@ -1605,43 +1558,42 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return hr;
     }
 
-    int IMetaDataImport.GetPinvokeMap(uint tk, uint* pdwMappingFlags, char* szImportName, uint cchImportName,
-        uint* pchImportName, uint* pmrImportDLL)
+    int IMetaDataImport.GetPinvokeMap(uint tk, DacNullableByRef<uint> pdwMappingFlags, Span<char> szImportName, uint cchImportName,
+        DacNullableByRef<uint> pchImportName, DacNullableByRef<uint> pmrImportDLL)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumSignatures(nint* phEnum, uint* rSignatures, uint cmax, uint* pcSignatures)
+    int IMetaDataImport.EnumSignatures(DacNullableByRef<nint> phEnum, Span<uint> rSignatures, uint cmax, DacNullableByRef<uint> pcSignatures)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumTypeSpecs(nint* phEnum, uint* rTypeSpecs, uint cmax, uint* pcTypeSpecs)
+    int IMetaDataImport.EnumTypeSpecs(DacNullableByRef<nint> phEnum, Span<uint> rTypeSpecs, uint cmax, DacNullableByRef<uint> pcTypeSpecs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumUserStrings(nint* phEnum, uint* rStrings, uint cmax, uint* pcStrings)
+    int IMetaDataImport.EnumUserStrings(DacNullableByRef<nint> phEnum, Span<uint> rStrings, uint cmax, DacNullableByRef<uint> pcStrings)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetParamForMethodIndex(uint md, uint ulParamSeq, uint* ppd)
+    int IMetaDataImport.GetParamForMethodIndex(uint md, uint ulParamSeq, DacNullableByRef<uint> ppd)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (ppd is not null)
-                *ppd = 0;
+            ppd.TrySet(0);
 
             MethodDefinitionHandle methodHandle = MetadataTokens.MethodDefinitionHandle(GetRID(md));
             MethodDefinition methodDef = _reader.GetMethodDefinition(methodHandle);
@@ -1652,8 +1604,7 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
                 Parameter param = _reader.GetParameter(ph);
                 if (param.SequenceNumber == (int)ulParamSeq)
                 {
-                    if (ppd is not null)
-                        *ppd = (uint)MetadataTokens.GetToken(ph);
+                    ppd.TrySet((uint)MetadataTokens.GetToken(ph));
                     found = true;
                     break;
                 }
@@ -1671,41 +1622,41 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint pdLocal = 0;
-            int hrLegacy = _legacyImport.GetParamForMethodIndex(md, ulParamSeq, &pdLocal);
+            int hrLegacy = _legacyImport.GetParamForMethodIndex(md, ulParamSeq, new(ref pdLocal));
             Debug.ValidateHResult(hr, hrLegacy);
-            if (hr >= 0 && hrLegacy >= 0 && ppd is not null)
-                Debug.Assert(*ppd == pdLocal, $"Param token mismatch: cDAC=0x{*ppd:X}, DAC=0x{pdLocal:X}");
+            if (hr >= 0 && hrLegacy >= 0 && !ppd.IsNullRef)
+                Debug.Assert(ppd.Value == pdLocal, $"Param token mismatch: cDAC=0x{ppd.Value:X}, DAC=0x{pdLocal:X}");
         }
 #endif
         return hr;
     }
 
-    int IMetaDataImport.GetCustomAttributeProps(uint cv, uint* ptkObj, uint* ptkType, void** ppBlob, uint* pcbSize)
+    int IMetaDataImport.GetCustomAttributeProps(uint cv, DacNullableByRef<uint> ptkObj, DacNullableByRef<uint> ptkType, DacNullableByRef<nint> ppBlob, DacNullableByRef<uint> pcbSize)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.FindTypeRef(uint tkResolutionScope, char* szName, uint* ptr)
+    int IMetaDataImport.FindTypeRef(uint tkResolutionScope, string? szName, DacNullableByRef<uint> ptr)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetPropertyProps(uint prop, uint* pClass, char* szProperty, uint cchProperty, uint* pchProperty,
-        uint* pdwPropFlags, byte** ppvSig, uint* pbSig, uint* pdwCPlusTypeFlag,
-        void** ppDefaultValue, uint* pcchDefaultValue, uint* pmdSetter, uint* pmdGetter,
-        uint* rmdOtherMethod, uint cMax, uint* pcOtherMethod)
+    int IMetaDataImport.GetPropertyProps(uint prop, DacNullableByRef<uint> pClass, Span<char> szProperty, uint cchProperty, DacNullableByRef<uint> pchProperty,
+        DacNullableByRef<uint> pdwPropFlags, DacNullableByRef<nint> ppvSig, DacNullableByRef<uint> pbSig, DacNullableByRef<uint> pdwCPlusTypeFlag,
+        DacNullableByRef<nint> ppDefaultValue, DacNullableByRef<uint> pcchDefaultValue, DacNullableByRef<uint> pmdSetter, DacNullableByRef<uint> pmdGetter,
+        Span<uint> rmdOtherMethod, uint cMax, DacNullableByRef<uint> pcOtherMethod)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetParamProps(uint tk, uint* pmd, uint* pulSequence, char* szName, uint cchName, uint* pchName,
-        uint* pdwAttr, uint* pdwCPlusTypeFlag, void** ppValue, uint* pcchValue)
+    int IMetaDataImport.GetParamProps(uint tk, DacNullableByRef<uint> pmd, DacNullableByRef<uint> pulSequence, Span<char> szName, uint cchName, DacNullableByRef<uint> pchName,
+        DacNullableByRef<uint> pdwAttr, DacNullableByRef<uint> pdwCPlusTypeFlag, DacNullableByRef<nint> ppValue, DacNullableByRef<uint> pcchValue)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1715,40 +1666,31 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             Parameter param = _reader.GetParameter(paramHandle);
 
             string name = _reader.GetString(param.Name);
-            OutputBufferHelpers.CopyStringToBuffer(szName, cchName, pchName, name, out bool truncated);
+            OutputBufferHelpers.CopyStringToBuffer(szName, pchName, name, out bool truncated);
 
-            if (pmd is not null)
+            if (!pmd.IsNullRef)
             {
                 _paramToMethod ??= BuildParamToMethodLookup();
-                *pmd = _paramToMethod.TryGetValue(MetadataTokens.GetRowNumber(paramHandle), out uint methodToken) ? methodToken : 0;
+                pmd.Value = _paramToMethod.TryGetValue(MetadataTokens.GetRowNumber(paramHandle), out uint methodToken) ? methodToken : 0;
             }
 
-            if (pulSequence is not null)
-                *pulSequence = (uint)param.SequenceNumber;
+            pulSequence.TrySet((uint)param.SequenceNumber);
+            pdwAttr.TrySet((uint)param.Attributes);
 
-            if (pdwAttr is not null)
-                *pdwAttr = (uint)param.Attributes;
-
-            if (pdwCPlusTypeFlag is not null)
-                *pdwCPlusTypeFlag = (uint)CorElementType.Void;
-            if (ppValue is not null)
-                *ppValue = null;
-            if (pcchValue is not null)
-                *pcchValue = 0;
+            pdwCPlusTypeFlag.TrySet((uint)CorElementType.Void);
+            ppValue.TrySet(0);
+            pcchValue.TrySet(0);
 
             ConstantHandle constHandle = param.GetDefaultValue();
-            if (!constHandle.IsNil && (pdwCPlusTypeFlag is not null || ppValue is not null))
+            if (!constHandle.IsNil && (!pdwCPlusTypeFlag.IsNullRef || !ppValue.IsNullRef))
             {
                 Constant constant = _reader.GetConstant(constHandle);
-                if (pdwCPlusTypeFlag is not null)
-                    *pdwCPlusTypeFlag = (uint)constant.TypeCode;
-                if (ppValue is not null || pcchValue is not null)
+                pdwCPlusTypeFlag.TrySet((uint)constant.TypeCode);
+                if (!ppValue.IsNullRef || !pcchValue.IsNullRef)
                 {
                     BlobReader valueReader = _reader.GetBlobReader(constant.Value);
-                    if (ppValue is not null)
-                        *ppValue = valueReader.StartPointer;
-                    if (pcchValue is not null)
-                        *pcchValue = (uint)constant.TypeCode == (uint)CorElementType.String ? (uint)valueReader.Length / sizeof(char) : (uint)valueReader.Length;
+                    ppValue.TrySet(GetBlobStartPointer(valueReader));
+                    pcchValue.TrySet((uint)constant.TypeCode == (uint)CorElementType.String ? (uint)valueReader.Length / sizeof(char) : (uint)valueReader.Length);
                 }
             }
 
@@ -1763,23 +1705,23 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyImport is not null)
         {
             uint mdLocal = 0, seqLocal = 0, attrLocal = 0, pchLocal = 0;
-            char* szLocal = stackalloc char[(int)cchName];
-            int hrLegacy = _legacyImport.GetParamProps(tk, &mdLocal, &seqLocal, szLocal, cchName, &pchLocal, &attrLocal, null, null, null);
+            Span<char> szLocal = cchName <= 256 ? stackalloc char[(int)cchName] : new char[cchName];
+            int hrLegacy = _legacyImport.GetParamProps(tk, new(ref mdLocal), new(ref seqLocal), szLocal, cchName, new(ref pchLocal), new(ref attrLocal), default, default, default);
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (pmd is not null)
-                    Debug.Assert(*pmd == mdLocal, $"Method mismatch: cDAC=0x{*pmd:X}, DAC=0x{mdLocal:X}");
-                if (pulSequence is not null)
-                    Debug.Assert(*pulSequence == seqLocal, $"Sequence mismatch: cDAC={*pulSequence}, DAC={seqLocal}");
-                if (pdwAttr is not null)
-                    Debug.Assert(*pdwAttr == attrLocal, $"Attr mismatch: cDAC=0x{*pdwAttr:X}, DAC=0x{attrLocal:X}");
-                if (pchName is not null)
-                    Debug.Assert(*pchName == pchLocal, $"Name length mismatch: cDAC={*pchName}, DAC={pchLocal}");
-                if (szName is not null && cchName > 0)
+                if (!pmd.IsNullRef)
+                    Debug.Assert(pmd.Value == mdLocal, $"Method mismatch: cDAC=0x{pmd.Value:X}, DAC=0x{mdLocal:X}");
+                if (!pulSequence.IsNullRef)
+                    Debug.Assert(pulSequence.Value == seqLocal, $"Sequence mismatch: cDAC={pulSequence.Value}, DAC={seqLocal}");
+                if (!pdwAttr.IsNullRef)
+                    Debug.Assert(pdwAttr.Value == attrLocal, $"Attr mismatch: cDAC=0x{pdwAttr.Value:X}, DAC=0x{attrLocal:X}");
+                if (!pchName.IsNullRef)
+                    Debug.Assert(pchName.Value == pchLocal, $"Name length mismatch: cDAC={pchName.Value}, DAC={pchLocal}");
+                if (!szName.IsEmpty)
                 {
-                    string cdacName = new string(szName);
-                    string dacName = new string(szLocal);
+                    string cdacName = ReadNullTerminatedString(szName);
+                    string dacName = ReadNullTerminatedString(szLocal);
                     Debug.Assert(cdacName == dacName, $"Param name mismatch: cDAC='{cdacName}', DAC='{dacName}'");
                 }
             }
@@ -1788,14 +1730,14 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return hr;
     }
 
-    int IMetaDataImport.GetNativeCallConvFromSig(void* pvSig, uint cbSig, uint* pCallConv)
+    int IMetaDataImport.GetNativeCallConvFromSig(ReadOnlySpan<byte> pvSig, uint cbSig, DacNullableByRef<uint> pCallConv)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.IsGlobal(uint pd, int* pbGlobal)
+    int IMetaDataImport.IsGlobal(uint pd, DacNullableByRef<int> pbGlobal)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -1803,42 +1745,42 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
     }
 
     // IMetaDataImport2 methods
-    int IMetaDataImport2.GetMethodSpecProps(uint mi, uint* tkParent, byte** ppvSigBlob, uint* pcbSigBlob)
+    int IMetaDataImport2.GetMethodSpecProps(uint mi, DacNullableByRef<uint> tkParent, DacNullableByRef<nint> ppvSigBlob, DacNullableByRef<uint> pcbSigBlob)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport2.EnumGenericParamConstraints(nint* phEnum, uint tk, uint* rGenericParamConstraints, uint cMax, uint* pcGenericParamConstraints)
+    int IMetaDataImport2.EnumGenericParamConstraints(DacNullableByRef<nint> phEnum, uint tk, Span<uint> rGenericParamConstraints, uint cMax, DacNullableByRef<uint> pcGenericParamConstraints)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport2.GetGenericParamConstraintProps(uint gpc, uint* ptGenericParam, uint* ptkConstraintType)
+    int IMetaDataImport2.GetGenericParamConstraintProps(uint gpc, DacNullableByRef<uint> ptGenericParam, DacNullableByRef<uint> ptkConstraintType)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport2.GetPEKind(uint* pdwPEKind, uint* pdwMachine)
+    int IMetaDataImport2.GetPEKind(DacNullableByRef<uint> pdwPEKind, DacNullableByRef<uint> pdwMachine)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport2.GetVersionString(char* pwzBuf, uint ccBufSize, uint* pccBufSize)
+    int IMetaDataImport2.GetVersionString(Span<char> pwzBuf, uint ccBufSize, DacNullableByRef<uint> pccBufSize)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport2.EnumMethodSpecs(nint* phEnum, uint tk, uint* rMethodSpecs, uint cMax, uint* pcMethodSpecs)
+    int IMetaDataImport2.EnumMethodSpecs(DacNullableByRef<nint> phEnum, uint tk, Span<uint> rMethodSpecs, uint cMax, DacNullableByRef<uint> pcMethodSpecs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -1849,9 +1791,9 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
     // IMetaDataAssemblyImport
     // =============================================
 
-    int IMetaDataAssemblyImport.GetAssemblyProps(uint mda, byte** ppbPublicKey, uint* pcbPublicKey,
-        uint* pulHashAlgId, char* szName, uint cchName, uint* pchName,
-        ASSEMBLYMETADATA* pMetaData, uint* pdwAssemblyFlags)
+    int IMetaDataAssemblyImport.GetAssemblyProps(uint mda, DacNullableByRef<nint> ppbPublicKey, DacNullableByRef<uint> pcbPublicKey,
+        DacNullableByRef<uint> pulHashAlgId, Span<char> szName, uint cchName, DacNullableByRef<uint> pchName,
+        DacNullableByRef<ASSEMBLYMETADATA> pMetaData, DacNullableByRef<uint> pdwAssemblyFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1864,49 +1806,45 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             AssemblyDefinition assemblyDef = _reader.GetAssemblyDefinition();
             string name = _reader.GetString(assemblyDef.Name);
 
-            OutputBufferHelpers.CopyStringToBuffer(szName, cchName, pchName, name, out bool truncated);
+            OutputBufferHelpers.CopyStringToBuffer(szName, pchName, name, out bool truncated);
 
             if (!assemblyDef.PublicKey.IsNil)
             {
                 BlobReader publicKeyReader = _reader.GetBlobReader(assemblyDef.PublicKey);
-                if (ppbPublicKey is not null)
-                    *ppbPublicKey = publicKeyReader.CurrentPointer;
-                if (pcbPublicKey is not null)
-                    *pcbPublicKey = (uint)publicKeyReader.Length;
+                ppbPublicKey.TrySet(GetBlobCurrentPointer(publicKeyReader));
+                pcbPublicKey.TrySet((uint)publicKeyReader.Length);
             }
             else
             {
-                if (ppbPublicKey is not null)
-                    *ppbPublicKey = null;
-                if (pcbPublicKey is not null)
-                    *pcbPublicKey = 0;
+                ppbPublicKey.TrySet(0);
+                pcbPublicKey.TrySet(0);
             }
-            if (pulHashAlgId is not null)
-                *pulHashAlgId = (uint)assemblyDef.HashAlgorithm;
+            pulHashAlgId.TrySet((uint)assemblyDef.HashAlgorithm);
 
-            if (pMetaData is not null)
+            if (!pMetaData.IsNullRef)
             {
+                ref ASSEMBLYMETADATA metaData = ref pMetaData.Value;
                 System.Version version = assemblyDef.Version;
-                pMetaData->usMajorVersion = (ushort)version.Major;
-                pMetaData->usMinorVersion = (ushort)version.Minor;
-                pMetaData->usBuildNumber = (ushort)version.Build;
-                pMetaData->usRevisionNumber = (ushort)version.Revision;
+                metaData.usMajorVersion = (ushort)version.Major;
+                metaData.usMinorVersion = (ushort)version.Minor;
+                metaData.usBuildNumber = (ushort)version.Build;
+                metaData.usRevisionNumber = (ushort)version.Revision;
 
                 string culture = _reader.GetString(assemblyDef.Culture);
-                OutputBufferHelpers.CopyStringToBuffer(pMetaData->szLocale, pMetaData->cbLocale, null, culture, out bool localTruncated);
+                CopyLocaleToMetadata(ref metaData, culture, out bool localTruncated);
                 truncated |= localTruncated;
-                pMetaData->cbLocale = (uint)(culture.Length + 1);
-                pMetaData->ulProcessor = 0;
-                pMetaData->ulOS = 0;
+                metaData.cbLocale = (uint)(culture.Length + 1);
+                metaData.ulProcessor = 0;
+                metaData.ulOS = 0;
             }
 
-            if (pdwAssemblyFlags is not null)
+            if (!pdwAssemblyFlags.IsNullRef)
             {
                 uint flags = (uint)assemblyDef.Flags;
                 // Native RegMeta ORs afPublicKey (0x0001) into flags when public key blob is non-empty
                 if (!assemblyDef.PublicKey.IsNil && _reader.GetBlobReader(assemblyDef.PublicKey).Length > 0)
                     flags |= 0x0001;
-                *pdwAssemblyFlags = flags;
+                pdwAssemblyFlags.Value = flags;
             }
 
             hr = truncated ? CldbHResults.CLDB_S_TRUNCATION : HResults.S_OK;
@@ -1920,35 +1858,36 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyAssemblyImport is not null)
         {
             uint pchLocal = 0, hashAlgLocal = 0, flagsLocal = 0, cbPublicKeyLocal = 0;
-            byte* publicKeyLocal = null;
+            nint publicKeyLocal = 0;
             ASSEMBLYMETADATA metaLocal = default;
-            char* szLocal = stackalloc char[(int)cchName];
-            int hrLegacy = _legacyAssemblyImport.GetAssemblyProps(mda, &publicKeyLocal, &cbPublicKeyLocal, &hashAlgLocal, szLocal, cchName, &pchLocal, &metaLocal, &flagsLocal);
+            Span<char> szLocal = cchName <= 256 ? stackalloc char[(int)cchName] : new char[cchName];
+            int hrLegacy = _legacyAssemblyImport.GetAssemblyProps(mda, new(ref publicKeyLocal), new(ref cbPublicKeyLocal),
+                new(ref hashAlgLocal), szLocal, cchName, new(ref pchLocal), new(ref metaLocal), new(ref flagsLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (pchName is not null)
-                    Debug.Assert(*pchName == pchLocal, $"Name length mismatch: cDAC={*pchName}, DAC={pchLocal}");
-                if (szName is not null && cchName > 0)
+                if (!pchName.IsNullRef)
+                    Debug.Assert(pchName.Value == pchLocal, $"Name length mismatch: cDAC={pchName.Value}, DAC={pchLocal}");
+                if (!szName.IsEmpty)
                 {
-                    string cdacName = new string(szName);
-                    string dacName = new string(szLocal);
+                    string cdacName = ReadNullTerminatedString(szName);
+                    string dacName = ReadNullTerminatedString(szLocal);
                     Debug.Assert(cdacName == dacName, $"Assembly name mismatch: cDAC='{cdacName}', DAC='{dacName}'");
                 }
-                if (pulHashAlgId is not null)
-                    Debug.Assert(*pulHashAlgId == hashAlgLocal, $"HashAlgId mismatch: cDAC=0x{*pulHashAlgId:X}, DAC=0x{hashAlgLocal:X}");
-                if (pdwAssemblyFlags is not null)
-                    Debug.Assert(*pdwAssemblyFlags == flagsLocal, $"Flags mismatch: cDAC=0x{*pdwAssemblyFlags:X}, DAC=0x{flagsLocal:X}");
-                if (ppbPublicKey is not null)
-                    ValidateBlobsEqual(*ppbPublicKey, pcbPublicKey is not null ? *pcbPublicKey : cbPublicKeyLocal, publicKeyLocal, cbPublicKeyLocal, "AssemblyPublicKey");
-                else if (pcbPublicKey is not null)
-                    Debug.Assert(*pcbPublicKey == cbPublicKeyLocal, $"PublicKey length mismatch: cDAC={*pcbPublicKey}, DAC={cbPublicKeyLocal}");
-                if (pMetaData is not null)
+                if (!pulHashAlgId.IsNullRef)
+                    Debug.Assert(pulHashAlgId.Value == hashAlgLocal, $"HashAlgId mismatch: cDAC=0x{pulHashAlgId.Value:X}, DAC=0x{hashAlgLocal:X}");
+                if (!pdwAssemblyFlags.IsNullRef)
+                    Debug.Assert(pdwAssemblyFlags.Value == flagsLocal, $"Flags mismatch: cDAC=0x{pdwAssemblyFlags.Value:X}, DAC=0x{flagsLocal:X}");
+                if (!ppbPublicKey.IsNullRef)
+                    ValidateBlobsEqual(ppbPublicKey.Value, !pcbPublicKey.IsNullRef ? pcbPublicKey.Value : cbPublicKeyLocal, publicKeyLocal, cbPublicKeyLocal, "AssemblyPublicKey");
+                else if (!pcbPublicKey.IsNullRef)
+                    Debug.Assert(pcbPublicKey.Value == cbPublicKeyLocal, $"PublicKey length mismatch: cDAC={pcbPublicKey.Value}, DAC={cbPublicKeyLocal}");
+                if (!pMetaData.IsNullRef)
                 {
-                    Debug.Assert(pMetaData->usMajorVersion == metaLocal.usMajorVersion, $"MajorVersion mismatch: cDAC={pMetaData->usMajorVersion}, DAC={metaLocal.usMajorVersion}");
-                    Debug.Assert(pMetaData->usMinorVersion == metaLocal.usMinorVersion, $"MinorVersion mismatch: cDAC={pMetaData->usMinorVersion}, DAC={metaLocal.usMinorVersion}");
-                    Debug.Assert(pMetaData->usBuildNumber == metaLocal.usBuildNumber, $"BuildNumber mismatch: cDAC={pMetaData->usBuildNumber}, DAC={metaLocal.usBuildNumber}");
-                    Debug.Assert(pMetaData->usRevisionNumber == metaLocal.usRevisionNumber, $"RevisionNumber mismatch: cDAC={pMetaData->usRevisionNumber}, DAC={metaLocal.usRevisionNumber}");
+                    Debug.Assert(pMetaData.Value.usMajorVersion == metaLocal.usMajorVersion, $"MajorVersion mismatch: cDAC={pMetaData.Value.usMajorVersion}, DAC={metaLocal.usMajorVersion}");
+                    Debug.Assert(pMetaData.Value.usMinorVersion == metaLocal.usMinorVersion, $"MinorVersion mismatch: cDAC={pMetaData.Value.usMinorVersion}, DAC={metaLocal.usMinorVersion}");
+                    Debug.Assert(pMetaData.Value.usBuildNumber == metaLocal.usBuildNumber, $"BuildNumber mismatch: cDAC={pMetaData.Value.usBuildNumber}, DAC={metaLocal.usBuildNumber}");
+                    Debug.Assert(pMetaData.Value.usRevisionNumber == metaLocal.usRevisionNumber, $"RevisionNumber mismatch: cDAC={pMetaData.Value.usRevisionNumber}, DAC={metaLocal.usRevisionNumber}");
                 }
             }
         }
@@ -1956,9 +1895,9 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return hr;
     }
 
-    int IMetaDataAssemblyImport.GetAssemblyRefProps(uint mdar, byte** ppbPublicKeyOrToken, uint* pcbPublicKeyOrToken,
-        char* szName, uint cchName, uint* pchName, ASSEMBLYMETADATA* pMetaData,
-        byte** ppbHashValue, uint* pcbHashValue, uint* pdwAssemblyRefFlags)
+    int IMetaDataAssemblyImport.GetAssemblyRefProps(uint mdar, DacNullableByRef<nint> ppbPublicKeyOrToken, DacNullableByRef<uint> pcbPublicKeyOrToken,
+        Span<char> szName, uint cchName, DacNullableByRef<uint> pchName, DacNullableByRef<ASSEMBLYMETADATA> pMetaData,
+        DacNullableByRef<nint> ppbHashValue, DacNullableByRef<uint> pcbHashValue, DacNullableByRef<uint> pdwAssemblyRefFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1968,58 +1907,50 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             AssemblyReference assemblyRef = _reader.GetAssemblyReference(refHandle);
             string name = _reader.GetString(assemblyRef.Name);
 
-            OutputBufferHelpers.CopyStringToBuffer(szName, cchName, pchName, name, out bool truncated);
+            OutputBufferHelpers.CopyStringToBuffer(szName, pchName, name, out bool truncated);
 
             if (!assemblyRef.PublicKeyOrToken.IsNil)
             {
                 BlobReader publicKeyReader = _reader.GetBlobReader(assemblyRef.PublicKeyOrToken);
-                if (ppbPublicKeyOrToken is not null)
-                    *ppbPublicKeyOrToken = publicKeyReader.CurrentPointer;
-                if (pcbPublicKeyOrToken is not null)
-                    *pcbPublicKeyOrToken = (uint)publicKeyReader.Length;
+                ppbPublicKeyOrToken.TrySet(GetBlobCurrentPointer(publicKeyReader));
+                pcbPublicKeyOrToken.TrySet((uint)publicKeyReader.Length);
             }
             else
             {
-                if (ppbPublicKeyOrToken is not null)
-                    *ppbPublicKeyOrToken = null;
-                if (pcbPublicKeyOrToken is not null)
-                    *pcbPublicKeyOrToken = 0;
+                ppbPublicKeyOrToken.TrySet(0);
+                pcbPublicKeyOrToken.TrySet(0);
             }
 
-            if (pMetaData is not null)
+            if (!pMetaData.IsNullRef)
             {
+                ref ASSEMBLYMETADATA metaData = ref pMetaData.Value;
                 System.Version version = assemblyRef.Version;
-                pMetaData->usMajorVersion = (ushort)version.Major;
-                pMetaData->usMinorVersion = (ushort)version.Minor;
-                pMetaData->usBuildNumber = (ushort)version.Build;
-                pMetaData->usRevisionNumber = (ushort)version.Revision;
+                metaData.usMajorVersion = (ushort)version.Major;
+                metaData.usMinorVersion = (ushort)version.Minor;
+                metaData.usBuildNumber = (ushort)version.Build;
+                metaData.usRevisionNumber = (ushort)version.Revision;
 
                 string culture = _reader.GetString(assemblyRef.Culture);
-                OutputBufferHelpers.CopyStringToBuffer(pMetaData->szLocale, pMetaData->cbLocale, null, culture, out bool localTruncated);
+                CopyLocaleToMetadata(ref metaData, culture, out bool localTruncated);
                 truncated |= localTruncated;
-                pMetaData->cbLocale = (uint)(culture.Length + 1);
-                pMetaData->ulProcessor = 0;
-                pMetaData->ulOS = 0;
+                metaData.cbLocale = (uint)(culture.Length + 1);
+                metaData.ulProcessor = 0;
+                metaData.ulOS = 0;
             }
 
             if (!assemblyRef.HashValue.IsNil)
             {
                 BlobReader hashReader = _reader.GetBlobReader(assemblyRef.HashValue);
-                if (ppbHashValue is not null)
-                    *ppbHashValue = hashReader.CurrentPointer;
-                if (pcbHashValue is not null)
-                    *pcbHashValue = (uint)hashReader.Length;
+                ppbHashValue.TrySet(GetBlobCurrentPointer(hashReader));
+                pcbHashValue.TrySet((uint)hashReader.Length);
             }
             else
             {
-                if (ppbHashValue is not null)
-                    *ppbHashValue = null;
-                if (pcbHashValue is not null)
-                    *pcbHashValue = 0;
+                ppbHashValue.TrySet(0);
+                pcbHashValue.TrySet(0);
             }
 
-            if (pdwAssemblyRefFlags is not null)
-                *pdwAssemblyRefFlags = (uint)assemblyRef.Flags;
+            pdwAssemblyRefFlags.TrySet((uint)assemblyRef.Flags);
 
             hr = truncated ? CldbHResults.CLDB_S_TRUNCATION : HResults.S_OK;
         }
@@ -2032,37 +1963,39 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyAssemblyImport is not null)
         {
             uint pchLocal = 0, flagsLocal = 0, cbPublicKeyLocal = 0, cbHashLocal = 0;
-            byte* publicKeyLocal = null, hashLocal = null;
+            nint publicKeyLocal = 0, hashLocal = 0;
             ASSEMBLYMETADATA metaLocal = default;
-            char* szLocal = stackalloc char[(int)cchName];
-            int hrLegacy = _legacyAssemblyImport.GetAssemblyRefProps(mdar, &publicKeyLocal, &cbPublicKeyLocal, szLocal, cchName, &pchLocal, &metaLocal, &hashLocal, &cbHashLocal, &flagsLocal);
+            Span<char> szLocal = cchName <= 256 ? stackalloc char[(int)cchName] : new char[cchName];
+            int hrLegacy = _legacyAssemblyImport.GetAssemblyRefProps(mdar, new(ref publicKeyLocal), new(ref cbPublicKeyLocal),
+                szLocal, cchName, new(ref pchLocal), new(ref metaLocal),
+                new(ref hashLocal), new(ref cbHashLocal), new(ref flagsLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (pchName is not null)
-                    Debug.Assert(*pchName == pchLocal, $"Name length mismatch: cDAC={*pchName}, DAC={pchLocal}");
-                if (szName is not null && cchName > 0)
+                if (!pchName.IsNullRef)
+                    Debug.Assert(pchName.Value == pchLocal, $"Name length mismatch: cDAC={pchName.Value}, DAC={pchLocal}");
+                if (!szName.IsEmpty)
                 {
-                    string cdacName = new string(szName);
-                    string dacName = new string(szLocal);
+                    string cdacName = ReadNullTerminatedString(szName);
+                    string dacName = ReadNullTerminatedString(szLocal);
                     Debug.Assert(cdacName == dacName, $"AssemblyRef name mismatch: cDAC='{cdacName}', DAC='{dacName}'");
                 }
-                if (pdwAssemblyRefFlags is not null)
-                    Debug.Assert(*pdwAssemblyRefFlags == flagsLocal, $"Flags mismatch: cDAC=0x{*pdwAssemblyRefFlags:X}, DAC=0x{flagsLocal:X}");
-                if (ppbPublicKeyOrToken is not null)
-                    ValidateBlobsEqual(*ppbPublicKeyOrToken, pcbPublicKeyOrToken is not null ? *pcbPublicKeyOrToken : cbPublicKeyLocal, publicKeyLocal, cbPublicKeyLocal, "AssemblyRefPublicKey");
-                else if (pcbPublicKeyOrToken is not null)
-                    Debug.Assert(*pcbPublicKeyOrToken == cbPublicKeyLocal, $"PublicKey length mismatch: cDAC={*pcbPublicKeyOrToken}, DAC={cbPublicKeyLocal}");
-                if (ppbHashValue is not null)
-                    ValidateBlobsEqual(*ppbHashValue, pcbHashValue is not null ? *pcbHashValue : cbHashLocal, hashLocal, cbHashLocal, "AssemblyRefHash");
-                else if (pcbHashValue is not null)
-                    Debug.Assert(*pcbHashValue == cbHashLocal, $"Hash length mismatch: cDAC={*pcbHashValue}, DAC={cbHashLocal}");
-                if (pMetaData is not null)
+                if (!pdwAssemblyRefFlags.IsNullRef)
+                    Debug.Assert(pdwAssemblyRefFlags.Value == flagsLocal, $"Flags mismatch: cDAC=0x{pdwAssemblyRefFlags.Value:X}, DAC=0x{flagsLocal:X}");
+                if (!ppbPublicKeyOrToken.IsNullRef)
+                    ValidateBlobsEqual(ppbPublicKeyOrToken.Value, !pcbPublicKeyOrToken.IsNullRef ? pcbPublicKeyOrToken.Value : cbPublicKeyLocal, publicKeyLocal, cbPublicKeyLocal, "AssemblyRefPublicKey");
+                else if (!pcbPublicKeyOrToken.IsNullRef)
+                    Debug.Assert(pcbPublicKeyOrToken.Value == cbPublicKeyLocal, $"PublicKey length mismatch: cDAC={pcbPublicKeyOrToken.Value}, DAC={cbPublicKeyLocal}");
+                if (!ppbHashValue.IsNullRef)
+                    ValidateBlobsEqual(ppbHashValue.Value, !pcbHashValue.IsNullRef ? pcbHashValue.Value : cbHashLocal, hashLocal, cbHashLocal, "AssemblyRefHash");
+                else if (!pcbHashValue.IsNullRef)
+                    Debug.Assert(pcbHashValue.Value == cbHashLocal, $"Hash length mismatch: cDAC={pcbHashValue.Value}, DAC={cbHashLocal}");
+                if (!pMetaData.IsNullRef)
                 {
-                    Debug.Assert(pMetaData->usMajorVersion == metaLocal.usMajorVersion, $"MajorVersion mismatch: cDAC={pMetaData->usMajorVersion}, DAC={metaLocal.usMajorVersion}");
-                    Debug.Assert(pMetaData->usMinorVersion == metaLocal.usMinorVersion, $"MinorVersion mismatch: cDAC={pMetaData->usMinorVersion}, DAC={metaLocal.usMinorVersion}");
-                    Debug.Assert(pMetaData->usBuildNumber == metaLocal.usBuildNumber, $"BuildNumber mismatch: cDAC={pMetaData->usBuildNumber}, DAC={metaLocal.usBuildNumber}");
-                    Debug.Assert(pMetaData->usRevisionNumber == metaLocal.usRevisionNumber, $"RevisionNumber mismatch: cDAC={pMetaData->usRevisionNumber}, DAC={metaLocal.usRevisionNumber}");
+                    Debug.Assert(pMetaData.Value.usMajorVersion == metaLocal.usMajorVersion, $"MajorVersion mismatch: cDAC={pMetaData.Value.usMajorVersion}, DAC={metaLocal.usMajorVersion}");
+                    Debug.Assert(pMetaData.Value.usMinorVersion == metaLocal.usMinorVersion, $"MinorVersion mismatch: cDAC={pMetaData.Value.usMinorVersion}, DAC={metaLocal.usMinorVersion}");
+                    Debug.Assert(pMetaData.Value.usBuildNumber == metaLocal.usBuildNumber, $"BuildNumber mismatch: cDAC={pMetaData.Value.usBuildNumber}, DAC={metaLocal.usBuildNumber}");
+                    Debug.Assert(pMetaData.Value.usRevisionNumber == metaLocal.usRevisionNumber, $"RevisionNumber mismatch: cDAC={pMetaData.Value.usRevisionNumber}, DAC={metaLocal.usRevisionNumber}");
                 }
             }
         }
@@ -2070,16 +2003,16 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         return hr;
     }
 
-    int IMetaDataAssemblyImport.GetFileProps(uint mdf, char* szName, uint cchName, uint* pchName,
-        byte** ppbHashValue, uint* pcbHashValue, uint* pdwFileFlags)
+    int IMetaDataAssemblyImport.GetFileProps(uint mdf, Span<char> szName, uint cchName, DacNullableByRef<uint> pchName,
+        DacNullableByRef<nint> ppbHashValue, DacNullableByRef<uint> pcbHashValue, DacNullableByRef<uint> pdwFileFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataAssemblyImport.GetExportedTypeProps(uint mdct, char* szName, uint cchName, uint* pchName,
-        uint* ptkImplementation, uint* ptkTypeDef, uint* pdwExportedTypeFlags)
+    int IMetaDataAssemblyImport.GetExportedTypeProps(uint mdct, Span<char> szName, uint cchName, DacNullableByRef<uint> pchName,
+        DacNullableByRef<uint> ptkImplementation, DacNullableByRef<uint> ptkTypeDef, DacNullableByRef<uint> pdwExportedTypeFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2091,19 +2024,16 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
             string name = _reader.GetString(exportedType.Name);
             string ns = _reader.GetString(exportedType.Namespace);
             string fullName = string.IsNullOrEmpty(ns) ? name : $"{ns}.{name}";
-            OutputBufferHelpers.CopyStringToBuffer(szName, cchName, pchName, fullName, out bool truncated);
+            OutputBufferHelpers.CopyStringToBuffer(szName, pchName, fullName, out bool truncated);
 
-            if (ptkImplementation is not null)
+            if (!ptkImplementation.IsNullRef)
             {
                 EntityHandle impl = exportedType.Implementation;
-                *ptkImplementation = impl.IsNil ? 0 : (uint)MetadataTokens.GetToken(impl);
+                ptkImplementation.Value = impl.IsNil ? 0 : (uint)MetadataTokens.GetToken(impl);
             }
 
-            if (ptkTypeDef is not null)
-                *ptkTypeDef = (uint)exportedType.GetTypeDefinitionId();
-
-            if (pdwExportedTypeFlags is not null)
-                *pdwExportedTypeFlags = (uint)exportedType.Attributes;
+            ptkTypeDef.TrySet((uint)exportedType.GetTypeDefinitionId());
+            pdwExportedTypeFlags.TrySet((uint)exportedType.Attributes);
 
             hr = truncated ? CldbHResults.CLDB_S_TRUNCATION : HResults.S_OK;
         }
@@ -2115,102 +2045,100 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
 #if DEBUG
         if (_legacyAssemblyImport is not null)
         {
-            char* szNameLocal = stackalloc char[(int)cchName];
+            Span<char> szNameLocal = cchName <= 256 ? stackalloc char[(int)cchName] : new char[cchName];
             uint pchNameLocal = 0;
             uint tkImplementationLocal = 0;
             uint tkTypeDefLocal = 0;
             uint dwExportedTypeFlagsLocal = 0;
-            int hrLegacy = _legacyAssemblyImport.GetExportedTypeProps(mdct, szNameLocal, cchName, &pchNameLocal,
-                &tkImplementationLocal, &tkTypeDefLocal, &dwExportedTypeFlagsLocal);
+            int hrLegacy = _legacyAssemblyImport.GetExportedTypeProps(mdct, szNameLocal, cchName, new(ref pchNameLocal),
+                new(ref tkImplementationLocal), new(ref tkTypeDefLocal), new(ref dwExportedTypeFlagsLocal));
             Debug.ValidateHResult(hr, hrLegacy);
             if (hr >= 0 && hrLegacy >= 0)
             {
-                if (szName is not null && szNameLocal is not null && cchName > 0)
+                if (!szName.IsEmpty)
                 {
-                    string cdacName = new string(szName);
-                    string dacName = new string(szNameLocal);
+                    string cdacName = ReadNullTerminatedString(szName);
+                    string dacName = ReadNullTerminatedString(szNameLocal);
                     Debug.Assert(cdacName == dacName, $"ExportedType name mismatch: cDAC='{cdacName}', DAC='{dacName}'");
                 }
-                if (pchName is not null)
-                    Debug.Assert(*pchName == pchNameLocal, $"ExportedType name length mismatch: cDAC={*pchName}, DAC={pchNameLocal}");
-                if (ptkImplementation is not null)
-                    Debug.Assert(*ptkImplementation == tkImplementationLocal, $"ExportedType implementation mismatch: cDAC=0x{*ptkImplementation:X}, DAC=0x{tkImplementationLocal:X}");
-                if (ptkTypeDef is not null)
-                    Debug.Assert(*ptkTypeDef == tkTypeDefLocal, $"ExportedType typeDef mismatch: cDAC=0x{*ptkTypeDef:X}, DAC=0x{tkTypeDefLocal:X}");
-                if (pdwExportedTypeFlags is not null)
-                    Debug.Assert(*pdwExportedTypeFlags == dwExportedTypeFlagsLocal, $"ExportedType flags mismatch: cDAC=0x{*pdwExportedTypeFlags:X}, DAC=0x{dwExportedTypeFlagsLocal:X}");
+                if (!pchName.IsNullRef)
+                    Debug.Assert(pchName.Value == pchNameLocal, $"ExportedType name length mismatch: cDAC={pchName.Value}, DAC={pchNameLocal}");
+                if (!ptkImplementation.IsNullRef)
+                    Debug.Assert(ptkImplementation.Value == tkImplementationLocal, $"ExportedType implementation mismatch: cDAC=0x{ptkImplementation.Value:X}, DAC=0x{tkImplementationLocal:X}");
+                if (!ptkTypeDef.IsNullRef)
+                    Debug.Assert(ptkTypeDef.Value == tkTypeDefLocal, $"ExportedType typeDef mismatch: cDAC=0x{ptkTypeDef.Value:X}, DAC=0x{tkTypeDefLocal:X}");
+                if (!pdwExportedTypeFlags.IsNullRef)
+                    Debug.Assert(pdwExportedTypeFlags.Value == dwExportedTypeFlagsLocal, $"ExportedType flags mismatch: cDAC=0x{pdwExportedTypeFlags.Value:X}, DAC=0x{dwExportedTypeFlagsLocal:X}");
             }
         }
 #endif
         return hr;
     }
 
-    int IMetaDataAssemblyImport.GetManifestResourceProps(uint mdmr, char* szName, uint cchName, uint* pchName,
-        uint* ptkImplementation, uint* pdwOffset, uint* pdwResourceFlags)
+    int IMetaDataAssemblyImport.GetManifestResourceProps(uint mdmr, Span<char> szName, uint cchName, DacNullableByRef<uint> pchName,
+        DacNullableByRef<uint> ptkImplementation, DacNullableByRef<uint> pdwOffset, DacNullableByRef<uint> pdwResourceFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataAssemblyImport.EnumAssemblyRefs(nint* phEnum, uint* rAssemblyRefs, uint cMax, uint* pcTokens)
+    int IMetaDataAssemblyImport.EnumAssemblyRefs(DacNullableByRef<nint> phEnum, Span<uint> rAssemblyRefs, uint cMax, DacNullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataAssemblyImport.EnumFiles(nint* phEnum, uint* rFiles, uint cMax, uint* pcTokens)
+    int IMetaDataAssemblyImport.EnumFiles(DacNullableByRef<nint> phEnum, Span<uint> rFiles, uint cMax, DacNullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataAssemblyImport.EnumExportedTypes(nint* phEnum, uint* rExportedTypes, uint cMax, uint* pcTokens)
+    int IMetaDataAssemblyImport.EnumExportedTypes(DacNullableByRef<nint> phEnum, Span<uint> rExportedTypes, uint cMax, DacNullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataAssemblyImport.EnumManifestResources(nint* phEnum, uint* rManifestResources, uint cMax, uint* pcTokens)
+    int IMetaDataAssemblyImport.EnumManifestResources(DacNullableByRef<nint> phEnum, Span<uint> rManifestResources, uint cMax, DacNullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataAssemblyImport.GetAssemblyFromScope(uint* ptkAssembly)
+    int IMetaDataAssemblyImport.GetAssemblyFromScope(DacNullableByRef<uint> ptkAssembly)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        if (ptkAssembly is not null)
-            *ptkAssembly = 0x20000001; // TokenFromRid(1, mdtAssembly)
+        ptkAssembly.TrySet(0x20000001); // TokenFromRid(1, mdtAssembly)
 
         int hr = HResults.S_OK;
 #if DEBUG
         if (_legacyAssemblyImport is not null)
         {
             uint tkLocal = 0;
-            int hrLegacy = _legacyAssemblyImport.GetAssemblyFromScope(&tkLocal);
+            int hrLegacy = _legacyAssemblyImport.GetAssemblyFromScope(new(ref tkLocal));
             Debug.ValidateHResult(hr, hrLegacy);
-            if (hr >= 0 && hrLegacy >= 0 && ptkAssembly is not null)
-                Debug.Assert(*ptkAssembly == tkLocal, $"Assembly token mismatch: cDAC=0x{*ptkAssembly:X}, DAC=0x{tkLocal:X}");
+            if (hr >= 0 && hrLegacy >= 0 && !ptkAssembly.IsNullRef)
+                Debug.Assert(ptkAssembly.Value == tkLocal, $"Assembly token mismatch: cDAC=0x{ptkAssembly.Value:X}, DAC=0x{tkLocal:X}");
         }
 #endif
         return hr;
     }
 
-    int IMetaDataAssemblyImport.FindExportedTypeByName(char* szName, uint mdtExportedType, uint* ptkExportedType)
+    int IMetaDataAssemblyImport.FindExportedTypeByName(string? szName, uint mdtExportedType, DacNullableByRef<uint> ptkExportedType)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (ptkExportedType is not null)
-                *ptkExportedType = 0;
+            ptkExportedType.TrySet(0);
 
-            string targetName = new string(szName);
+            string targetName = szName ?? string.Empty;
 
             bool found = false;
             foreach (ExportedTypeHandle eth in _reader.ExportedTypes)
@@ -2230,8 +2158,7 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
                         continue;
                 }
 
-                if (ptkExportedType is not null)
-                    *ptkExportedType = (uint)MetadataTokens.GetToken(eth);
+                ptkExportedType.TrySet((uint)MetadataTokens.GetToken(eth));
 
                 found = true;
                 break;
@@ -2249,16 +2176,16 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         if (_legacyAssemblyImport is not null)
         {
             uint tkExportedTypeLocal = 0;
-            int hrLegacy = _legacyAssemblyImport.FindExportedTypeByName(szName, mdtExportedType, &tkExportedTypeLocal);
+            int hrLegacy = _legacyAssemblyImport.FindExportedTypeByName(szName, mdtExportedType, new(ref tkExportedTypeLocal));
             Debug.ValidateHResult(hr, hrLegacy);
-            if (hr >= 0 && hrLegacy >= 0 && ptkExportedType is not null)
-                Debug.Assert(*ptkExportedType == tkExportedTypeLocal, $"ExportedType mismatch: cDAC=0x{*ptkExportedType:X}, DAC=0x{tkExportedTypeLocal:X}");
+            if (hr >= 0 && hrLegacy >= 0 && !ptkExportedType.IsNullRef)
+                Debug.Assert(ptkExportedType.Value == tkExportedTypeLocal, $"ExportedType mismatch: cDAC=0x{ptkExportedType.Value:X}, DAC=0x{tkExportedTypeLocal:X}");
         }
 #endif
         return hr;
     }
 
-    int IMetaDataAssemblyImport.FindManifestResourceByName(char* szName, uint* ptkManifestResource)
+    int IMetaDataAssemblyImport.FindManifestResourceByName(string? szName, DacNullableByRef<uint> ptkManifestResource)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -2272,8 +2199,8 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
         ((IMetaDataImport)this).CloseEnum(hEnum);
     }
 
-    int IMetaDataAssemblyImport.FindAssembliesByName(char* szAppBase, char* szPrivateBin, char* szAssemblyName,
-        nint* ppIUnk, uint cMax, uint* pcAssemblies)
+    int IMetaDataAssemblyImport.FindAssembliesByName(string? szAppBase, string? szPrivateBin, string? szAssemblyName,
+        Span<nint> ppIUnk, uint cMax, DacNullableByRef<uint> pcAssemblies)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -2281,6 +2208,16 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
     }
 
     // Helpers and lookup builders
+
+    private static unsafe nint GetBlobStartPointer(BlobReader reader) => (nint)reader.StartPointer;
+
+    private static unsafe nint GetBlobCurrentPointer(BlobReader reader) => (nint)reader.CurrentPointer;
+
+    private static unsafe void CopyLocaleToMetadata(ref ASSEMBLYMETADATA metaData, string culture, out bool truncated)
+    {
+        Span<char> localeBuf = metaData.szLocale != 0 ? new Span<char>((char*)metaData.szLocale, (int)metaData.cbLocale) : default;
+        OutputBufferHelpers.CopyStringToBuffer(localeBuf, default, culture, out truncated);
+    }
 
     private string GetTypeDefFullName(TypeDefinition typeDef)
     {
@@ -2305,13 +2242,19 @@ internal sealed unsafe partial class MetaDataImportImpl : ICustomQueryInterface,
     }
 
 #if DEBUG
-    private static void ValidateBlobsEqual(byte* cdacBlob, uint cdacLen, byte* dacBlob, uint dacLen, string name)
+    private static string ReadNullTerminatedString(ReadOnlySpan<char> buffer)
+    {
+        int nullIdx = buffer.IndexOf('\0');
+        return new string(nullIdx >= 0 ? buffer.Slice(0, nullIdx) : buffer);
+    }
+
+    private static unsafe void ValidateBlobsEqual(nint cdacBlob, uint cdacLen, nint dacBlob, uint dacLen, string name)
     {
         Debug.Assert(cdacLen == dacLen, $"{name} length mismatch: cDAC={cdacLen}, DAC={dacLen}");
-        if (cdacLen == dacLen && cdacLen > 0 && cdacBlob is not null && dacBlob is not null)
+        if (cdacLen == dacLen && cdacLen > 0 && cdacBlob != 0 && dacBlob != 0)
         {
-            ReadOnlySpan<byte> cdacSpan = new(cdacBlob, (int)cdacLen);
-            ReadOnlySpan<byte> dacSpan = new(dacBlob, (int)dacLen);
+            ReadOnlySpan<byte> cdacSpan = new((byte*)cdacBlob, (int)cdacLen);
+            ReadOnlySpan<byte> dacSpan = new((byte*)dacBlob, (int)dacLen);
             Debug.Assert(cdacSpan.SequenceEqual(dacSpan), $"{name} content mismatch (length={cdacLen})");
         }
     }

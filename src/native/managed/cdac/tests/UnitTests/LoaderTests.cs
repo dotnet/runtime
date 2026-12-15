@@ -174,8 +174,8 @@ public unsafe class LoaderTests
 
         IXCLRDataMethodDefinition methodDefinition = new ClrDataMethodDefinition(
             target, moduleAddress, MethodToken, legacyImpl: null, new());
-        ClrDataAddress entryAddress;
-        Assert.Equal(System.HResults.S_OK, methodDefinition.GetRepresentativeEntryAddress(&entryAddress));
+        ClrDataAddress entryAddress = default;
+        Assert.Equal(System.HResults.S_OK, methodDefinition.GetRepresentativeEntryAddress(new(ref entryAddress)));
         Assert.Equal(new TargetPointer(methodIL + 1).ToClrDataAddress(target), entryAddress);
         metadata.VerifyNoOtherCalls();
     }
@@ -462,7 +462,7 @@ public unsafe class LoaderTests
             .Returns([new LoaderHeapBlock(new TargetPointer(0x9000), new TargetNUInt(0x40))]);
 
         delegate* unmanaged<ulong, nuint, Interop.BOOL, void> callback = &VisitHeapNoOp;
-        int hr = impl.TraverseVirtCallStubHeap(new ClrDataAddress(0x1), VCSHeapTypeIndcell, callback);
+        int hr = impl.TraverseVirtCallStubHeap(new ClrDataAddress(0x1), VCSHeapTypeIndcell, (nint)callback);
 
         Assert.Equal(HResults.S_OK, hr);
         loader.Verify(l => l.EnumerateLoaderHeapBlocks(indcellHeap), Times.Once());
@@ -486,7 +486,7 @@ public unsafe class LoaderTests
             .Returns([new LoaderHeapBlock(new TargetPointer(0xA000), new TargetNUInt(0x40))]);
 
         delegate* unmanaged<ulong, nuint, Interop.BOOL, void> callback = &VisitHeapNoOp;
-        int hr = impl.TraverseVirtCallStubHeap(new ClrDataAddress(0x1), VCSHeapTypeCacheEntry, callback);
+        int hr = impl.TraverseVirtCallStubHeap(new ClrDataAddress(0x1), VCSHeapTypeCacheEntry, (nint)callback);
 
         Assert.Equal(HResults.S_OK, hr);
         loader.Verify(l => l.EnumerateLoaderHeapBlocks(cacheEntryHeap), Times.Once());
@@ -502,7 +502,7 @@ public unsafe class LoaderTests
             .Returns((IReadOnlyDictionary<LoaderAllocatorHeapType, TargetPointer>)new Dictionary<LoaderAllocatorHeapType, TargetPointer>());
 
         delegate* unmanaged<ulong, nuint, Interop.BOOL, void> callback = &VisitHeapNoOp;
-        int hr = impl.TraverseVirtCallStubHeap(new ClrDataAddress(0x1), VCSHeapTypeIndcell, callback);
+        int hr = impl.TraverseVirtCallStubHeap(new ClrDataAddress(0x1), VCSHeapTypeIndcell, (nint)callback);
 
         Assert.Equal(HResults.E_POINTER, hr);
     }
@@ -521,7 +521,7 @@ public unsafe class LoaderTests
             });
 
         delegate* unmanaged<ulong, nuint, Interop.BOOL, void> callback = &VisitHeapNoOp;
-        int hr = impl.TraverseVirtCallStubHeap(new ClrDataAddress(0x1), VCSHeapTypeCacheEntry, callback);
+        int hr = impl.TraverseVirtCallStubHeap(new ClrDataAddress(0x1), VCSHeapTypeCacheEntry, (nint)callback);
 
         Assert.Equal(HResults.S_OK, hr);
         loader.Verify(l => l.EnumerateLoaderHeapBlocks(It.IsAny<TargetPointer>()), Times.Never());
@@ -540,7 +540,7 @@ public unsafe class LoaderTests
             });
 
         delegate* unmanaged<ulong, nuint, Interop.BOOL, void> callback = &VisitHeapNoOp;
-        int hr = impl.TraverseVirtCallStubHeap(new ClrDataAddress(0x1), InvalidVCSHeapType, callback);
+        int hr = impl.TraverseVirtCallStubHeap(new ClrDataAddress(0x1), InvalidVCSHeapType, (nint)callback);
 
         Assert.Equal(HResults.E_INVALIDARG, hr);
     }
@@ -558,7 +558,7 @@ public unsafe class LoaderTests
             });
 
         delegate* unmanaged<ulong, nuint, Interop.BOOL, void> callback = &VisitHeapNoOp;
-        int hr = impl.TraverseVirtCallStubHeap(new ClrDataAddress(0), VCSHeapTypeIndcell, callback);
+        int hr = impl.TraverseVirtCallStubHeap(new ClrDataAddress(0), VCSHeapTypeIndcell, (nint)callback);
 
         Assert.Equal(HResults.E_INVALIDARG, hr);
     }
@@ -575,7 +575,7 @@ public unsafe class LoaderTests
                 [LoaderAllocatorHeapType.IndcellHeap] = new TargetPointer(0x8000),
             });
 
-        int hr = impl.TraverseVirtCallStubHeap(new ClrDataAddress(0x1), VCSHeapTypeIndcell, null);
+        int hr = impl.TraverseVirtCallStubHeap(new ClrDataAddress(0x1), VCSHeapTypeIndcell, 0);
 
         Assert.Equal(HResults.E_INVALIDARG, hr);
     }
@@ -586,8 +586,8 @@ public unsafe class LoaderTests
     {
         ISOSDacInterface13 impl = CreateSOSDacInterface13ForHeapTests(arch);
 
-        int needed;
-        int hr = impl.GetLoaderAllocatorHeapNames(0, null, &needed);
+        int needed = 0;
+        int hr = impl.GetLoaderAllocatorHeapNames(0, default, new(ref needed));
 
         Assert.Equal(HResults.S_FALSE, hr);
         Assert.Equal(MockHeapDictionary.Count, needed);
@@ -599,18 +599,18 @@ public unsafe class LoaderTests
     {
         ISOSDacInterface13 impl = CreateSOSDacInterface13ForHeapTests(arch);
 
-        int needed;
-        int hr = impl.GetLoaderAllocatorHeapNames(0, null, &needed);
+        int needed = 0;
+        int hr = impl.GetLoaderAllocatorHeapNames(0, default, new(ref needed));
         Assert.Equal(MockHeapDictionary.Count, needed);
 
-        char** names = stackalloc char*[needed];
-        hr = impl.GetLoaderAllocatorHeapNames(needed, names, &needed);
+        Span<nint> names = stackalloc nint[needed];
+        hr = impl.GetLoaderAllocatorHeapNames(needed, names, new(ref needed));
 
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(MockHeapDictionary.Count, needed);
         for (int i = 0; i < needed; i++)
         {
-            string actual = Marshal.PtrToStringAnsi((nint)names[i])!;
+            string actual = Marshal.PtrToStringAnsi(names[i])!;
             Assert.Contains(HeapNameToType(actual), MockHeapDictionary.Keys);
         }
     }
@@ -621,15 +621,15 @@ public unsafe class LoaderTests
     {
         ISOSDacInterface13 impl = CreateSOSDacInterface13ForHeapTests(arch);
 
-        int needed;
-        char** names = stackalloc char*[2];
-        int hr = impl.GetLoaderAllocatorHeapNames(2, names, &needed);
+        int needed = 0;
+        Span<nint> names = stackalloc nint[2];
+        int hr = impl.GetLoaderAllocatorHeapNames(2, names, new(ref needed));
 
         Assert.Equal(HResults.S_FALSE, hr);
         Assert.Equal(MockHeapDictionary.Count, needed);
         for (int i = 0; i < 2; i++)
         {
-            string actual = Marshal.PtrToStringAnsi((nint)names[i])!;
+            string actual = Marshal.PtrToStringAnsi(names[i])!;
             Assert.Contains(HeapNameToType(actual), MockHeapDictionary.Keys);
         }
     }
@@ -640,7 +640,7 @@ public unsafe class LoaderTests
     {
         ISOSDacInterface13 impl = CreateSOSDacInterface13ForHeapTests(arch);
 
-        int hr = impl.GetLoaderAllocatorHeapNames(0, null, null);
+        int hr = impl.GetLoaderAllocatorHeapNames(0, default, default);
         Assert.Equal(HResults.S_FALSE, hr);
     }
 
@@ -650,8 +650,8 @@ public unsafe class LoaderTests
     {
         ISOSDacInterface13 impl = CreateSOSDacInterface13ForHeapTests(arch);
 
-        int needed;
-        int hr = impl.GetLoaderAllocatorHeaps(new ClrDataAddress(0x100), 0, null, null, &needed);
+        int needed = 0;
+        int hr = impl.GetLoaderAllocatorHeaps(new ClrDataAddress(0x100), 0, default, default, new(ref needed));
 
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(MockHeapDictionary.Count, needed);
@@ -663,21 +663,21 @@ public unsafe class LoaderTests
     {
         ISOSDacInterface13 impl = CreateSOSDacInterface13ForHeapTests(arch);
 
-        int needed;
-        impl.GetLoaderAllocatorHeapNames(0, null, &needed);
+        int needed = 0;
+        impl.GetLoaderAllocatorHeapNames(0, default, new(ref needed));
 
-        char** names = stackalloc char*[needed];
-        impl.GetLoaderAllocatorHeapNames(needed, names, &needed);
+        Span<nint> names = stackalloc nint[needed];
+        impl.GetLoaderAllocatorHeapNames(needed, names, new(ref needed));
 
-        ClrDataAddress* heaps = stackalloc ClrDataAddress[needed];
-        int* kinds = stackalloc int[needed];
-        int hr = impl.GetLoaderAllocatorHeaps(new ClrDataAddress(0x100), needed, heaps, kinds, &needed);
+        Span<ClrDataAddress> heaps = stackalloc ClrDataAddress[needed];
+        Span<int> kinds = stackalloc int[needed];
+        int hr = impl.GetLoaderAllocatorHeaps(new ClrDataAddress(0x100), needed, heaps, kinds, new(ref needed));
 
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(MockHeapDictionary.Count, needed);
         for (int i = 0; i < needed; i++)
         {
-            string name = Marshal.PtrToStringAnsi((nint)names[i])!;
+            string name = Marshal.PtrToStringAnsi(names[i])!;
             LoaderAllocatorHeapType heapType = HeapNameToType(name);
             Assert.Equal((ulong)MockHeapDictionary[heapType], (ulong)heaps[i]);
             Assert.Equal(0, kinds[i]); // LoaderHeapKindNormal
@@ -690,10 +690,10 @@ public unsafe class LoaderTests
     {
         ISOSDacInterface13 impl = CreateSOSDacInterface13ForHeapTests(arch);
 
-        ClrDataAddress* heaps = stackalloc ClrDataAddress[2];
-        int* kinds = stackalloc int[2];
-        int needed;
-        int hr = impl.GetLoaderAllocatorHeaps(new ClrDataAddress(0x100), 2, heaps, kinds, &needed);
+        Span<ClrDataAddress> heaps = stackalloc ClrDataAddress[2];
+        Span<int> kinds = stackalloc int[2];
+        int needed = 0;
+        int hr = impl.GetLoaderAllocatorHeaps(new ClrDataAddress(0x100), 2, heaps, kinds, new(ref needed));
 
         Assert.Equal(HResults.E_INVALIDARG, hr);
         Assert.Equal(MockHeapDictionary.Count, needed);
@@ -705,7 +705,7 @@ public unsafe class LoaderTests
     {
         ISOSDacInterface13 impl = CreateSOSDacInterface13ForHeapTests(arch);
 
-        int hr = impl.GetLoaderAllocatorHeaps(new ClrDataAddress(0), 0, null, null, null);
+        int hr = impl.GetLoaderAllocatorHeaps(new ClrDataAddress(0), 0, default, default, default);
 
         Assert.Equal(HResults.E_INVALIDARG, hr);
     }
@@ -1393,9 +1393,9 @@ public unsafe class LoaderTests
 
         DacDbiImpl dbi = new(target, legacyObj: null, new());
 
-        Interop.BOOL allowJITOpts;
-        Interop.BOOL enableEnC;
-        int hr = dbi.GetCompilerFlags(assemblyAddr, &allowJITOpts, &enableEnC);
+        Interop.BOOL allowJITOpts = default;
+        Interop.BOOL enableEnC = default;
+        int hr = dbi.GetCompilerFlags(assemblyAddr, new(ref allowJITOpts), new(ref enableEnC));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(expectedAllowJITOpts, allowJITOpts);
         Assert.Equal(expectedEnableEnC, enableEnC);

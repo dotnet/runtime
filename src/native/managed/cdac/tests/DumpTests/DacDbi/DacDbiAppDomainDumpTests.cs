@@ -29,8 +29,8 @@ public class DacDbiAppDomainDumpTests : DumpTestBase
         TargetPointer appDomainPtr = Target.ReadGlobalPointer(Constants.Globals.AppDomain);
         ulong appDomain = Target.ReadPointer(appDomainPtr);
 
-        uint id;
-        int hr = dbi.GetAppDomainId(appDomain, &id);
+        uint id = default;
+        int hr = dbi.GetAppDomainId(appDomain, new(ref id));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(1u, id);
     }
@@ -42,8 +42,8 @@ public class DacDbiAppDomainDumpTests : DumpTestBase
         InitializeDumpTest(config);
         DacDbiImpl dbi = CreateDacDbi();
 
-        uint id;
-        int hr = dbi.GetAppDomainId(0, &id);
+        uint id = default;
+        int hr = dbi.GetAppDomainId(0, new(ref id));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(0u, id);
     }
@@ -55,8 +55,8 @@ public class DacDbiAppDomainDumpTests : DumpTestBase
         InitializeDumpTest(config);
         DacDbiImpl dbi = CreateDacDbi();
 
-        ulong appDomain;
-        int hr = dbi.GetCurrentAppDomain(&appDomain);
+        ulong appDomain = default;
+        int hr = dbi.GetCurrentAppDomain(new(ref appDomain));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.NotEqual(0UL, appDomain);
     }
@@ -71,8 +71,8 @@ public class DacDbiAppDomainDumpTests : DumpTestBase
         IThread threadContract = Target.Contracts.Thread;
         ThreadStoreData storeData = threadContract.GetThreadStoreData();
 
-        uint connId;
-        int hr = dbi.GetConnectionID(storeData.FirstThread, &connId);
+        uint connId = default;
+        int hr = dbi.GetConnectionID(storeData.FirstThread, new(ref connId));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(0u, connId);
     }
@@ -87,8 +87,8 @@ public class DacDbiAppDomainDumpTests : DumpTestBase
         IThread threadContract = Target.Contracts.Thread;
         ThreadStoreData storeData = threadContract.GetThreadStoreData();
 
-        ulong taskId;
-        int hr = dbi.GetTaskID(storeData.FirstThread, &taskId);
+        ulong taskId = default;
+        int hr = dbi.GetTaskID(storeData.FirstThread, new(ref taskId));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(0UL, taskId);
     }

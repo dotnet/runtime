@@ -11,7 +11,7 @@ using Microsoft.Diagnostics.DataContractReader.Contracts;
 namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 
 [GeneratedComClass]
-public sealed unsafe partial class ClrDataTask : IXCLRDataTask
+public sealed partial class ClrDataTask : IXCLRDataTask
 {
     private readonly Lock _apiLock;
     private readonly TargetPointer _address;
@@ -26,7 +26,7 @@ public sealed unsafe partial class ClrDataTask : IXCLRDataTask
         _legacyImpl = legacyImpl;
     }
 
-    int IXCLRDataTask.GetProcess(/*IXCLRDataProcess*/ void** process)
+    int IXCLRDataTask.GetProcess(DacComNullableByRef<IXCLRDataProcess> process)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -61,19 +61,19 @@ public sealed unsafe partial class ClrDataTask : IXCLRDataTask
 #endif
         return hr;
     }
-    int IXCLRDataTask.GetUniqueID(ulong* id)
+    int IXCLRDataTask.GetUniqueID(DacNullableByRef<ulong> id)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataTask.GetFlags(uint* flags)
+    int IXCLRDataTask.GetFlags(DacNullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataTask.IsSameObject(IXCLRDataTask* task)
+    int IXCLRDataTask.IsSameObject(IXCLRDataTask? task)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -85,7 +85,7 @@ public sealed unsafe partial class ClrDataTask : IXCLRDataTask
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataTask.GetDesiredExecutionState(uint* state)
+    int IXCLRDataTask.GetDesiredExecutionState(DacNullableByRef<uint> state)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -123,19 +123,19 @@ public sealed unsafe partial class ClrDataTask : IXCLRDataTask
         return HResults.S_OK;
     }
 
-    int IXCLRDataTask.GetOSThreadID(uint* id)
+    int IXCLRDataTask.GetOSThreadID(DacNullableByRef<uint> id)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataTask.GetContext(uint contextFlags, uint contextBufSize, uint* contextSize, byte* contextBuffer)
+    int IXCLRDataTask.GetContext(uint contextFlags, uint contextBufSize, DacNullableByRef<uint> contextSize, Span<byte> contextBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataTask.SetContext(uint contextSize, byte* context)
+    int IXCLRDataTask.SetContext(uint contextSize, ReadOnlySpan<byte> context)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -180,7 +180,7 @@ public sealed unsafe partial class ClrDataTask : IXCLRDataTask
         return hr;
     }
 
-    int IXCLRDataTask.Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer)
+    int IXCLRDataTask.Request(uint reqCode, uint inBufferSize, ReadOnlySpan<byte> inBuffer, uint outBufferSize, Span<byte> outBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -189,16 +189,16 @@ public sealed unsafe partial class ClrDataTask : IXCLRDataTask
         {
             if (reqCode != (uint)CLRDataGeneralRequest.CLRDATA_REQUEST_REVISION
                 || inBufferSize != 0
-                || inBuffer is not null
+                || !inBuffer.IsNull()
                 || outBufferSize != sizeof(uint))
             {
                 throw new ArgumentException("Invalid request parameters.");
             }
 
-            if (outBuffer is null)
+            if (outBuffer.IsNull())
                 throw new NullReferenceException("The output buffer is null.");
 
-            *(uint*)outBuffer = 3;
+            MemoryMarshal.Write(outBuffer, 3u);
         }
         catch (System.Exception ex)
         {
@@ -214,16 +214,16 @@ public sealed unsafe partial class ClrDataTask : IXCLRDataTask
                 inBufferSize,
                 inBuffer,
                 outBufferSize,
-                outBuffer is null ? null : (byte*)&revisionLocal);
+                outBuffer.IsNull() ? default : MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref revisionLocal, 1)));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*(uint*)outBuffer == revisionLocal);
+                Debug.Assert(MemoryMarshal.Read<uint>(outBuffer) == revisionLocal);
         }
 #endif
 
         return hr;
     }
-    int IXCLRDataTask.GetName(uint bufLen, uint* nameLen, char* nameBuffer)
+    int IXCLRDataTask.GetName(uint bufLen, DacNullableByRef<uint> nameLen, Span<char> nameBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 

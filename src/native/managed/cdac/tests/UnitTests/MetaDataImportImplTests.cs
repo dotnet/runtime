@@ -15,7 +15,7 @@ using Xunit;
 
 namespace Microsoft.Diagnostics.DataContractReader.Tests;
 
-public unsafe class MetaDataImportImplTests
+public class MetaDataImportImplTests
 {
     // Build a minimal assembly metadata with types, methods, and fields.
     private static (MetadataReader reader, MetadataReaderProvider provider) CreateTestMetadata()
@@ -191,9 +191,9 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = new MetaDataImportImpl(reader, legacyImport.Object, new());
         IMetaDataAssemblyImport assemblyImport = (IMetaDataAssemblyImport)wrapper;
 
-        Assert.Equal(HResults.E_NOTIMPL, wrapper.EnumTypeRefs(null, null, 0, null));
-        Assert.Equal(HResults.E_NOTIMPL, wrapper.GetPEKind(null, null));
-        Assert.Equal(HResults.E_NOTIMPL, assemblyImport.EnumAssemblyRefs(null, null, 0, null));
+        Assert.Equal(HResults.E_NOTIMPL, wrapper.EnumTypeRefs(default, default, 0, default));
+        Assert.Equal(HResults.E_NOTIMPL, wrapper.GetPEKind(default, default));
+        Assert.Equal(HResults.E_NOTIMPL, assemblyImport.EnumAssemblyRefs(default, default, 0, default));
     }
 
     [Fact]
@@ -202,13 +202,13 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         nint hEnum = 0;
-        uint token;
-        uint count;
+        Span<uint> token = stackalloc uint[1];
+        uint count = 0;
 
-        int hr = wrapper.EnumFields(&hEnum, 0x02000002, &token, 1, &count);
+        int hr = wrapper.EnumFields(new(ref hEnum), 0x02000002, token, 1, new(ref count));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(1u, count);
-        Assert.Equal(0x04000001u, token);
+        Assert.Equal(0x04000001u, token[0]);
 
         wrapper.CloseEnum(hEnum);
     }
@@ -220,15 +220,15 @@ public unsafe class MetaDataImportImplTests
 
         // Find TestClass token (should be row 2 = 0x02000002)
         uint testClassToken = 0x02000002;
-        char* nameBuf = stackalloc char[256];
-        uint nameLen;
-        uint flags;
-        uint extends;
+        Span<char> nameBuf = stackalloc char[256];
+        uint nameLen = 0;
+        uint flags = 0;
+        uint extends = 0;
 
-        int hr = wrapper.GetTypeDefProps(testClassToken, nameBuf, 256, &nameLen, &flags, &extends);
+        int hr = wrapper.GetTypeDefProps(testClassToken, nameBuf, 256, new(ref nameLen), new(ref flags), new(ref extends));
         Assert.Equal(HResults.S_OK, hr);
 
-        string name = new string(nameBuf, 0, (int)nameLen - 1); // minus null terminator
+        string name = new string(nameBuf.Slice(0, (int)nameLen - 1)); // minus null terminator
         Assert.Equal("TestNamespace.TestClass", name);
         Assert.True((flags & (uint)TypeAttributes.Public) != 0);
         Assert.NotEqual(0u, extends); // Should have a base type (Object)
@@ -241,14 +241,14 @@ public unsafe class MetaDataImportImplTests
 
         // System.Object TypeRef should be row 1 = 0x01000001
         uint objectRefToken = 0x01000001;
-        char* nameBuf = stackalloc char[256];
-        uint nameLen;
-        uint scope;
+        Span<char> nameBuf = stackalloc char[256];
+        uint nameLen = 0;
+        uint scope = 0;
 
-        int hr = wrapper.GetTypeRefProps(objectRefToken, &scope, nameBuf, 256, &nameLen);
+        int hr = wrapper.GetTypeRefProps(objectRefToken, new(ref scope), nameBuf, 256, new(ref nameLen));
         Assert.Equal(HResults.S_OK, hr);
 
-        string name = new string(nameBuf, 0, (int)nameLen - 1);
+        string name = new string(nameBuf.Slice(0, (int)nameLen - 1));
         Assert.Equal("System.Object", name);
     }
 
@@ -259,23 +259,23 @@ public unsafe class MetaDataImportImplTests
 
         // DoWork should be MethodDef row 2 = 0x06000002
         uint methodToken = 0x06000002;
-        uint parentClass;
-        char* nameBuf = stackalloc char[256];
-        uint nameLen;
-        uint attrs;
-        byte* sigBlob;
-        uint sigLen;
-        uint rva;
-        uint implFlags;
+        uint parentClass = 0;
+        Span<char> nameBuf = stackalloc char[256];
+        uint nameLen = 0;
+        uint attrs = 0;
+        nint sigBlob = 0;
+        uint sigLen = 0;
+        uint rva = 0;
+        uint implFlags = 0;
 
-        int hr = wrapper.GetMethodProps(methodToken, &parentClass, nameBuf, 256, &nameLen,
-            &attrs, &sigBlob, &sigLen, &rva, &implFlags);
+        int hr = wrapper.GetMethodProps(methodToken, new(ref parentClass), nameBuf, 256, new(ref nameLen),
+            new(ref attrs), new(ref sigBlob), new(ref sigLen), new(ref rva), new(ref implFlags));
         Assert.Equal(HResults.S_OK, hr);
 
-        string name = new string(nameBuf, 0, (int)nameLen - 1);
+        string name = new string(nameBuf.Slice(0, (int)nameLen - 1));
         Assert.Equal("DoWork", name);
         Assert.True(sigLen > 0);
-        Assert.True(sigBlob is not null);
+        Assert.NotEqual(0, sigBlob);
     }
 
     [Fact]
@@ -285,18 +285,18 @@ public unsafe class MetaDataImportImplTests
 
         // _value should be FieldDef row 1 = 0x04000001
         uint fieldToken = 0x04000001;
-        uint parentClass;
-        char* nameBuf = stackalloc char[256];
-        uint nameLen;
-        uint attrs;
-        byte* sigBlob;
-        uint sigLen;
+        uint parentClass = 0;
+        Span<char> nameBuf = stackalloc char[256];
+        uint nameLen = 0;
+        uint attrs = 0;
+        nint sigBlob = 0;
+        uint sigLen = 0;
 
-        int hr = wrapper.GetFieldProps(fieldToken, &parentClass, nameBuf, 256, &nameLen,
-            &attrs, &sigBlob, &sigLen, null, null, null);
+        int hr = wrapper.GetFieldProps(fieldToken, new(ref parentClass), nameBuf, 256, new(ref nameLen),
+            new(ref attrs), new(ref sigBlob), new(ref sigLen), default, default, default);
         Assert.Equal(HResults.S_OK, hr);
 
-        string name = new string(nameBuf, 0, (int)nameLen - 1);
+        string name = new string(nameBuf.Slice(0, (int)nameLen - 1));
         Assert.Equal("_value", name);
         Assert.True(sigLen > 0);
     }
@@ -306,25 +306,25 @@ public unsafe class MetaDataImportImplTests
     {
         IMetaDataImport2 wrapper = CreateWrapper();
 
-        uint parentClass;
-        char* nameBuf = stackalloc char[256];
-        uint nameLen;
+        uint parentClass = 0;
+        Span<char> nameBuf = stackalloc char[256];
+        uint nameLen = 0;
 
         // Method token (DoWork = 0x06000002)
-        int hr = wrapper.GetMemberProps(0x06000002, &parentClass, nameBuf, 256, &nameLen,
-            null, null, null, null, null, null, null, null);
+        int hr = wrapper.GetMemberProps(0x06000002, new(ref parentClass), nameBuf, 256, new(ref nameLen),
+            default, default, default, default, default, default, default, default);
         Assert.Equal(HResults.S_OK, hr);
-        Assert.Equal("DoWork", new string(nameBuf, 0, (int)nameLen - 1));
+        Assert.Equal("DoWork", new string(nameBuf.Slice(0, (int)nameLen - 1)));
 
         // Field token
-        hr = wrapper.GetMemberProps(0x04000001, &parentClass, nameBuf, 256, &nameLen,
-            null, null, null, null, null, null, null, null);
+        hr = wrapper.GetMemberProps(0x04000001, new(ref parentClass), nameBuf, 256, new(ref nameLen),
+            default, default, default, default, default, default, default, default);
         Assert.Equal(HResults.S_OK, hr);
-        Assert.Equal("_value", new string(nameBuf, 0, (int)nameLen - 1));
+        Assert.Equal("_value", new string(nameBuf.Slice(0, (int)nameLen - 1)));
 
         // Invalid table
-        hr = wrapper.GetMemberProps(0xFF000001, null, null, 0, null,
-            null, null, null, null, null, null, null, null);
+        hr = wrapper.GetMemberProps(0xFF000001, default, default, 0, default,
+            default, default, default, default, default, default, default, default);
         Assert.Equal(HResults.E_INVALIDARG, hr);
     }
 
@@ -334,12 +334,12 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         nint hEnum = 0;
-        uint* tokens = stackalloc uint[10];
-        uint count;
-        int hr = wrapper.EnumFields(&hEnum, 0x02000002, tokens, 10, &count);
+        Span<uint> tokens = stackalloc uint[10];
+        uint count = 0;
+        int hr = wrapper.EnumFields(new(ref hEnum), 0x02000002, tokens, 10, new(ref count));
         Assert.Equal(HResults.S_OK, hr);
         Assert.True(count >= 1);
-        Assert.Contains(0x04000001u, new ReadOnlySpan<uint>(tokens, (int)count).ToArray()); // _value
+        Assert.Contains(0x04000001u, tokens.Slice(0, (int)count).ToArray()); // _value
 
         wrapper.CloseEnum(hEnum);
     }
@@ -350,9 +350,9 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         nint hEnum = 0;
-        uint* tokens = stackalloc uint[10];
-        uint count;
-        int hr = wrapper.EnumInterfaceImpls(&hEnum, 0x02000002, tokens, 10, &count);
+        Span<uint> tokens = stackalloc uint[10];
+        uint count = 0;
+        int hr = wrapper.EnumInterfaceImpls(new(ref hEnum), 0x02000002, tokens, 10, new(ref count));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(1u, count);
 
@@ -366,14 +366,14 @@ public unsafe class MetaDataImportImplTests
 
         // Get the interface impl token first
         nint hEnum = 0;
-        uint implToken;
-        uint count;
-        wrapper.EnumInterfaceImpls(&hEnum, 0x02000002, &implToken, 1, &count);
+        Span<uint> implToken = stackalloc uint[1];
+        uint count = 0;
+        wrapper.EnumInterfaceImpls(new(ref hEnum), 0x02000002, implToken, 1, new(ref count));
         wrapper.CloseEnum(hEnum);
 
-        uint parentClass;
-        uint interfaceToken;
-        int hr = wrapper.GetInterfaceImplProps(implToken, &parentClass, &interfaceToken);
+        uint parentClass = 0;
+        uint interfaceToken = 0;
+        int hr = wrapper.GetInterfaceImplProps(implToken[0], new(ref parentClass), new(ref interfaceToken));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(0x02000002u, parentClass); // TestClass
         Assert.NotEqual(0u, interfaceToken);
@@ -385,8 +385,8 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         // NestedType is TypeDef row 3 = 0x02000003
-        uint enclosingClass;
-        int hr = wrapper.GetNestedClassProps(0x02000003, &enclosingClass);
+        uint enclosingClass = 0;
+        int hr = wrapper.GetNestedClassProps(0x02000003, new(ref enclosingClass));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(0x02000002u, enclosingClass); // TestClass
     }
@@ -397,8 +397,8 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         // TestClass (row 2) is not nested
-        uint enclosingClass;
-        int hr = wrapper.GetNestedClassProps(0x02000002, &enclosingClass);
+        uint enclosingClass = 0;
+        int hr = wrapper.GetNestedClassProps(0x02000002, new(ref enclosingClass));
         Assert.True(hr < 0); // CLDB_E_RECORD_NOTFOUND
     }
 
@@ -408,9 +408,9 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         nint hEnum = 0;
-        uint* tokens = stackalloc uint[10];
-        uint count;
-        int hr = wrapper.EnumGenericParams(&hEnum, 0x02000002, tokens, 10, &count);
+        Span<uint> tokens = stackalloc uint[10];
+        uint count = 0;
+        int hr = wrapper.EnumGenericParams(new(ref hEnum), 0x02000002, tokens, 10, new(ref count));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(1u, count);
 
@@ -424,22 +424,22 @@ public unsafe class MetaDataImportImplTests
 
         // Get generic param token
         nint hEnum = 0;
-        uint gpToken;
-        uint count;
-        wrapper.EnumGenericParams(&hEnum, 0x02000002, &gpToken, 1, &count);
+        Span<uint> gpToken = stackalloc uint[1];
+        uint count = 0;
+        wrapper.EnumGenericParams(new(ref hEnum), 0x02000002, gpToken, 1, new(ref count));
         wrapper.CloseEnum(hEnum);
 
-        uint seq;
-        uint flags;
-        uint owner;
-        char* nameBuf = stackalloc char[256];
-        uint nameLen;
+        uint seq = 0;
+        uint flags = 0;
+        uint owner = 0;
+        Span<char> nameBuf = stackalloc char[256];
+        uint nameLen = 0;
 
-        int hr = wrapper.GetGenericParamProps(gpToken, &seq, &flags, &owner, null, nameBuf, 256, &nameLen);
+        int hr = wrapper.GetGenericParamProps(gpToken[0], new(ref seq), new(ref flags), new(ref owner), default, nameBuf, 256, new(ref nameLen));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(0u, seq);
         Assert.Equal(0x02000002u, owner); // TestClass
-        Assert.Equal("T", new string(nameBuf, 0, (int)nameLen - 1));
+        Assert.Equal("T", new string(nameBuf.Slice(0, (int)nameLen - 1)));
     }
 
     [Fact]
@@ -464,9 +464,9 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         // Invalid TypeDef token (way out of range)
-        char* nameBuf = stackalloc char[256];
-        uint nameLen;
-        int hr = wrapper.GetTypeDefProps(0x020000FF, nameBuf, 256, &nameLen, null, null);
+        Span<char> nameBuf = stackalloc char[256];
+        uint nameLen = 0;
+        int hr = wrapper.GetTypeDefProps(0x020000FF, nameBuf, 256, new(ref nameLen), default, default);
         Assert.True(hr < 0); // Should return an error HRESULT
     }
 
@@ -475,10 +475,10 @@ public unsafe class MetaDataImportImplTests
     {
         IMetaDataImport2 wrapper = CreateWrapper();
 
-        Assert.Equal(HResults.E_NOTIMPL, wrapper.GetScopeProps(null, 0, null, null));
-        Assert.Equal(HResults.E_NOTIMPL, wrapper.GetModuleFromScope(null));
-        Assert.Equal(HResults.E_NOTIMPL, wrapper.ResolveTypeRef(0, null, null, null));
-        Assert.Equal(HResults.E_NOTIMPL, wrapper.EnumTypeRefs(null, null, 0, null));
+        Assert.Equal(HResults.E_NOTIMPL, wrapper.GetScopeProps(default, 0, default, default));
+        Assert.Equal(HResults.E_NOTIMPL, wrapper.GetModuleFromScope(default));
+        Assert.Equal(HResults.E_NOTIMPL, wrapper.ResolveTypeRef(0, default, default, default));
+        Assert.Equal(HResults.E_NOTIMPL, wrapper.EnumTypeRefs(default, default, 0, default));
     }
 
     [Fact]
@@ -486,13 +486,10 @@ public unsafe class MetaDataImportImplTests
     {
         IMetaDataImport2 wrapper = CreateWrapper();
 
-        uint td;
-        fixed (char* name = "TestNamespace.TestClass")
-        {
-            int hr = wrapper.FindTypeDefByName(name, 0, &td);
-            Assert.Equal(HResults.S_OK, hr);
-            Assert.Equal(0x02000002u, td);
-        }
+        uint td = 0;
+        int hr = wrapper.FindTypeDefByName("TestNamespace.TestClass", 0, new(ref td));
+        Assert.Equal(HResults.S_OK, hr);
+        Assert.Equal(0x02000002u, td);
     }
 
     [Fact]
@@ -500,12 +497,9 @@ public unsafe class MetaDataImportImplTests
     {
         IMetaDataImport2 wrapper = CreateWrapper();
 
-        uint td;
-        fixed (char* name = "DoesNotExist")
-        {
-            int hr = wrapper.FindTypeDefByName(name, 0, &td);
-            Assert.True(hr < 0); // CLDB_E_RECORD_NOTFOUND
-        }
+        uint td = 0;
+        int hr = wrapper.FindTypeDefByName("DoesNotExist", 0, new(ref td));
+        Assert.True(hr < 0); // CLDB_E_RECORD_NOTFOUND
     }
 
     [Fact]
@@ -514,16 +508,16 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         uint memberRefToken = 0x0A000001; // MemberRef row 1
-        uint parentToken;
-        char* nameBuf = stackalloc char[256];
-        uint nameLen;
-        byte* sigBlob;
-        uint sigLen;
+        uint parentToken = 0;
+        Span<char> nameBuf = stackalloc char[256];
+        uint nameLen = 0;
+        nint sigBlob = 0;
+        uint sigLen = 0;
 
-        int hr = wrapper.GetMemberRefProps(memberRefToken, &parentToken, nameBuf, 256, &nameLen, &sigBlob, &sigLen);
+        int hr = wrapper.GetMemberRefProps(memberRefToken, new(ref parentToken), nameBuf, 256, new(ref nameLen), new(ref sigBlob), new(ref sigLen));
         Assert.Equal(HResults.S_OK, hr);
 
-        string name = new string(nameBuf, 0, (int)nameLen - 1);
+        string name = new string(nameBuf.Slice(0, (int)nameLen - 1));
         Assert.Equal("ToString", name);
         Assert.NotEqual(0u, parentToken);
         Assert.True(sigLen > 0);
@@ -535,13 +529,13 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         uint moduleRefToken = 0x1A000001; // ModuleRef row 1
-        char* nameBuf = stackalloc char[256];
-        uint nameLen;
+        Span<char> nameBuf = stackalloc char[256];
+        uint nameLen = 0;
 
-        int hr = wrapper.GetModuleRefProps(moduleRefToken, nameBuf, 256, &nameLen);
+        int hr = wrapper.GetModuleRefProps(moduleRefToken, nameBuf, 256, new(ref nameLen));
         Assert.Equal(HResults.S_OK, hr);
 
-        string name = new string(nameBuf, 0, (int)nameLen - 1);
+        string name = new string(nameBuf.Slice(0, (int)nameLen - 1));
         Assert.Equal("NativeLib", name);
     }
 
@@ -551,13 +545,13 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         uint typeSpecToken = 0x1B000001; // TypeSpec row 1
-        byte* sigBlob;
-        uint sigLen;
+        nint sigBlob = 0;
+        uint sigLen = 0;
 
-        int hr = wrapper.GetTypeSpecFromToken(typeSpecToken, &sigBlob, &sigLen);
+        int hr = wrapper.GetTypeSpecFromToken(typeSpecToken, new(ref sigBlob), new(ref sigLen));
         Assert.Equal(HResults.S_OK, hr);
         Assert.True(sigLen > 0);
-        Assert.True(sigBlob is not null);
+        Assert.NotEqual(0, sigBlob);
     }
 
     [Fact]
@@ -566,13 +560,13 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         uint userStringToken = 0x70000001; // UserString heap offset 1
-        char* strBuf = stackalloc char[256];
-        uint strLen;
+        Span<char> strBuf = stackalloc char[256];
+        uint strLen = 0;
 
-        int hr = wrapper.GetUserString(userStringToken, strBuf, 256, &strLen);
+        int hr = wrapper.GetUserString(userStringToken, strBuf, 256, new(ref strLen));
         Assert.Equal(HResults.S_OK, hr);
 
-        string value = new string(strBuf, 0, (int)strLen);
+        string value = new string(strBuf.Slice(0, (int)strLen));
         Assert.Equal("Hello, World!", value);
     }
 
@@ -582,17 +576,17 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         uint paramToken = 0x08000001; // Param row 1
-        uint parentMethod;
-        uint sequence;
-        char* nameBuf = stackalloc char[256];
-        uint nameLen;
-        uint attrs;
+        uint parentMethod = 0;
+        uint sequence = 0;
+        Span<char> nameBuf = stackalloc char[256];
+        uint nameLen = 0;
+        uint attrs = 0;
 
-        int hr = wrapper.GetParamProps(paramToken, &parentMethod, &sequence, nameBuf, 256, &nameLen,
-            &attrs, null, null, null);
+        int hr = wrapper.GetParamProps(paramToken, new(ref parentMethod), new(ref sequence), nameBuf, 256, new(ref nameLen),
+            new(ref attrs), default, default, default);
         Assert.Equal(HResults.S_OK, hr);
 
-        string name = new string(nameBuf, 0, (int)nameLen - 1);
+        string name = new string(nameBuf.Slice(0, (int)nameLen - 1));
         Assert.Equal("arg0", name);
         Assert.Equal(1u, sequence);
         Assert.Equal(0x06000002u, parentMethod); // DoWork
@@ -603,8 +597,8 @@ public unsafe class MetaDataImportImplTests
     {
         IMetaDataImport2 wrapper = CreateWrapper();
 
-        uint paramToken;
-        int hr = wrapper.GetParamForMethodIndex(0x06000002, 1, &paramToken);
+        uint paramToken = 0;
+        int hr = wrapper.GetParamForMethodIndex(0x06000002, 1, new(ref paramToken));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(0x08000001u, paramToken);
     }
@@ -614,8 +608,8 @@ public unsafe class MetaDataImportImplTests
     {
         IMetaDataImport2 wrapper = CreateWrapper();
 
-        uint paramToken;
-        int hr = wrapper.GetParamForMethodIndex(0x06000002, 99, &paramToken);
+        uint paramToken = 0;
+        int hr = wrapper.GetParamForMethodIndex(0x06000002, 99, new(ref paramToken));
         Assert.True(hr < 0); // CLDB_E_RECORD_NOTFOUND
     }
 
@@ -624,9 +618,9 @@ public unsafe class MetaDataImportImplTests
     {
         IMetaDataImport2 wrapper = CreateWrapper();
 
-        uint packSize;
-        uint classSize;
-        int hr = wrapper.GetClassLayout(0x02000004, &packSize, null, 0, null, &classSize);
+        uint packSize = 0;
+        uint classSize = 0;
+        int hr = wrapper.GetClassLayout(0x02000004, new(ref packSize), default, 0, default, new(ref classSize));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(8u, packSize);
         Assert.Equal(32u, classSize);
@@ -637,9 +631,9 @@ public unsafe class MetaDataImportImplTests
     {
         IMetaDataImport2 wrapper = CreateWrapper();
 
-        uint packSize;
-        uint classSize;
-        int hr = wrapper.GetClassLayout(0x02000002, &packSize, null, 0, null, &classSize);
+        uint packSize = 0;
+        uint classSize = 0;
+        int hr = wrapper.GetClassLayout(0x02000002, new(ref packSize), default, 0, default, new(ref classSize));
         Assert.True(hr < 0); // CLDB_E_RECORD_NOTFOUND
     }
 
@@ -651,14 +645,14 @@ public unsafe class MetaDataImportImplTests
         _testProvider = provider;
         IMetaDataImport2 wrapper = new MetaDataImportImpl(reader, legacyImport: null, new());
 
-        uint flags;
-        char* nameBuf = stackalloc char[256];
-        uint nameLen;
+        uint flags = 0;
+        Span<char> nameBuf = stackalloc char[256];
+        uint nameLen = 0;
 
-        int hr = wrapper.GetTypeDefProps(0x02000002, nameBuf, 256, &nameLen, &flags, null);
+        int hr = wrapper.GetTypeDefProps(0x02000002, nameBuf, 256, new(ref nameLen), new(ref flags), default);
         Assert.Equal(HResults.S_OK, hr);
 
-        string name = new string(nameBuf, 0, (int)nameLen - 1);
+        string name = new string(nameBuf.Slice(0, (int)nameLen - 1));
         Assert.Equal("TestNamespace.TestClass", name);
     }
 
@@ -669,9 +663,9 @@ public unsafe class MetaDataImportImplTests
         _testProvider = provider;
         IMetaDataImport2 wrapper = new MetaDataImportImpl(reader, legacyImport: null, new());
 
-        uint rva, implFlags;
+        uint rva = 0, implFlags = 0;
         // DoWork is MethodDef token 0x06000002
-        int hr = wrapper.GetRVA(0x06000002, &rva, &implFlags);
+        int hr = wrapper.GetRVA(0x06000002, new(ref rva), new(ref implFlags));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal((uint)MethodImplAttributes.IL, implFlags);
     }
@@ -683,9 +677,9 @@ public unsafe class MetaDataImportImplTests
         _testProvider = provider;
         IMetaDataImport2 wrapper = new MetaDataImportImpl(reader, legacyImport: null, new());
 
-        uint rva;
+        uint rva = 0;
         // TypeDef token (0x02) is not MethodDef or FieldDef
-        int hr = wrapper.GetRVA(0x02000001, &rva, null);
+        int hr = wrapper.GetRVA(0x02000001, new(ref rva), default);
         Assert.Equal(HResults.E_INVALIDARG, hr);
     }
 
@@ -696,16 +690,13 @@ public unsafe class MetaDataImportImplTests
         _testProvider = provider;
         IMetaDataImport2 wrapper = new MetaDataImportImpl(reader, legacyImport: null, new());
 
-        void* pData;
-        uint cbData;
-        fixed (char* attrName = "System.ObsoleteAttribute")
-        {
-            // TestClass (0x02000002) has [Obsolete("test message")]
-            int hr = wrapper.GetCustomAttributeByName(0x02000002, attrName, &pData, &cbData);
-            Assert.Equal(HResults.S_OK, hr);
-            Assert.True(pData is not null);
-            Assert.True(cbData > 0);
-        }
+        nint pData = 0;
+        uint cbData = 0;
+        // TestClass (0x02000002) has [Obsolete("test message")]
+        int hr = wrapper.GetCustomAttributeByName(0x02000002, "System.ObsoleteAttribute", new(ref pData), new(ref cbData));
+        Assert.Equal(HResults.S_OK, hr);
+        Assert.NotEqual(0, pData);
+        Assert.True(cbData > 0);
     }
 
     [Fact]
@@ -715,15 +706,12 @@ public unsafe class MetaDataImportImplTests
         _testProvider = provider;
         IMetaDataImport2 wrapper = new MetaDataImportImpl(reader, legacyImport: null, new());
 
-        void* pData;
-        uint cbData;
-        fixed (char* attrName = "System.NonExistentAttribute")
-        {
-            int hr = wrapper.GetCustomAttributeByName(0x02000002, attrName, &pData, &cbData);
-            Assert.Equal(HResults.S_FALSE, hr);
-            Assert.True(pData is null);
-            Assert.Equal(0u, cbData);
-        }
+        nint pData = 0;
+        uint cbData = 0;
+        int hr = wrapper.GetCustomAttributeByName(0x02000002, "System.NonExistentAttribute", new(ref pData), new(ref cbData));
+        Assert.Equal(HResults.S_FALSE, hr);
+        Assert.Equal(0, pData);
+        Assert.Equal(0u, cbData);
     }
 
     [Fact]
@@ -734,8 +722,8 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = new MetaDataImportImpl(reader, legacyImport: null, new());
         IMetaDataAssemblyImport assemblyImport = (IMetaDataAssemblyImport)wrapper;
 
-        uint tkAssembly;
-        int hr = assemblyImport.GetAssemblyFromScope(&tkAssembly);
+        uint tkAssembly = 0;
+        int hr = assemblyImport.GetAssemblyFromScope(new(ref tkAssembly));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(0x20000001u, tkAssembly);
     }
@@ -748,15 +736,15 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = new MetaDataImportImpl(reader, legacyImport: null, new());
         IMetaDataAssemblyImport assemblyImport = (IMetaDataAssemblyImport)wrapper;
 
-        char* nameBuf = stackalloc char[256];
-        uint nameLen;
+        Span<char> nameBuf = stackalloc char[256];
+        uint nameLen = 0;
         ASSEMBLYMETADATA metadata = default;
-        uint flags;
+        uint flags = 0;
 
-        int hr = assemblyImport.GetAssemblyProps(0x20000001, null, null, null, nameBuf, 256, &nameLen, &metadata, &flags);
+        int hr = assemblyImport.GetAssemblyProps(0x20000001, default, default, default, nameBuf, 256, new(ref nameLen), new(ref metadata), new(ref flags));
         Assert.Equal(HResults.S_OK, hr);
 
-        string name = new string(nameBuf, 0, (int)nameLen - 1);
+        string name = new string(nameBuf.Slice(0, (int)nameLen - 1));
         Assert.Equal("TestAssembly", name);
         Assert.Equal(1, metadata.usMajorVersion);
         Assert.Equal(0, metadata.usMinorVersion);
@@ -774,15 +762,15 @@ public unsafe class MetaDataImportImplTests
         IMetaDataAssemblyImport assemblyImport = (IMetaDataAssemblyImport)wrapper;
 
         // mscorlib assembly ref is token 0x23000001
-        char* nameBuf = stackalloc char[256];
-        uint nameLen;
+        Span<char> nameBuf = stackalloc char[256];
+        uint nameLen = 0;
         ASSEMBLYMETADATA metadata = default;
-        uint flags;
+        uint flags = 0;
 
-        int hr = assemblyImport.GetAssemblyRefProps(0x23000001, null, null, nameBuf, 256, &nameLen, &metadata, null, null, &flags);
+        int hr = assemblyImport.GetAssemblyRefProps(0x23000001, default, default, nameBuf, 256, new(ref nameLen), new(ref metadata), default, default, new(ref flags));
         Assert.Equal(HResults.S_OK, hr);
 
-        string name = new string(nameBuf, 0, (int)nameLen - 1);
+        string name = new string(nameBuf.Slice(0, (int)nameLen - 1));
         Assert.Equal("mscorlib", name);
         Assert.Equal(4, metadata.usMajorVersion);
         Assert.Equal(0, metadata.usMinorVersion);
@@ -798,15 +786,15 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = new MetaDataImportImpl(reader, legacyImport: null, new());
         IMetaDataAssemblyImport assemblyImport = (IMetaDataAssemblyImport)wrapper;
 
-        char* nameBuf = stackalloc char[5];
-        uint nameLen;
+        Span<char> nameBuf = stackalloc char[5];
+        uint nameLen = 0;
 
-        int hr = assemblyImport.GetAssemblyProps(0x20000001, null, null, null, nameBuf, 5, &nameLen, null, null);
+        int hr = assemblyImport.GetAssemblyProps(0x20000001, default, default, default, nameBuf, 5, new(ref nameLen), default, default);
         Assert.Equal(CldbHResults.CLDB_S_TRUNCATION, hr);
         // Full name is "TestAssembly" (12 chars + null = 13)
         Assert.Equal(13u, nameLen);
         // Buffer should contain "Test\0"
-        string truncated = new string(nameBuf, 0, 4);
+        string truncated = new string(nameBuf.Slice(0, 4));
         Assert.Equal("Test", truncated);
     }
 
@@ -825,18 +813,14 @@ public unsafe class MetaDataImportImplTests
 
         var metadataBuilder = new BlobBuilder();
         new MetadataRootBuilder(builder).Serialize(metadataBuilder, 0, 0);
-        var metadata = metadataBuilder.ToImmutableArray();
+        using MetadataReaderProvider provider = MetadataReaderProvider.FromMetadataImage(metadataBuilder.ToImmutableArray());
+        var reader = provider.GetMetadataReader();
+        IMetaDataImport2 impl = new MetaDataImportImpl(reader, legacyImport: null, new());
+        var assemblyImport = (IMetaDataAssemblyImport)impl;
 
-        fixed (byte* ptr = metadata.AsSpan())
-        {
-            var reader = new MetadataReader(ptr, metadata.Length);
-            IMetaDataImport2 impl = new MetaDataImportImpl(reader, legacyImport: null, new());
-            var assemblyImport = (IMetaDataAssemblyImport)impl;
-
-            // Pass an invalid assembly token (wrong RID)
-            int hr = assemblyImport.GetAssemblyProps(0x20000002, null, null, null, null, 0, null, null, null);
-            Assert.Equal(CldbHResults.CLDB_E_RECORD_NOTFOUND, hr);
-        }
+        // Pass an invalid assembly token (wrong RID)
+        int hr = assemblyImport.GetAssemblyProps(0x20000002, default, default, default, default, 0, default, default, default);
+        Assert.Equal(CldbHResults.CLDB_E_RECORD_NOTFOUND, hr);
     }
 
     [Fact]
@@ -846,14 +830,14 @@ public unsafe class MetaDataImportImplTests
 
         // _value (field row 1) has no constant
         uint fieldToken = 0x04000001;
-        uint cplusTypeFlag;
-        void* pValue;
-        uint cchValue;
+        uint cplusTypeFlag = 0;
+        nint pValue = 0;
+        uint cchValue = 0;
 
-        int hr = wrapper.GetFieldProps(fieldToken, null, null, 0, null, null, null, null, &cplusTypeFlag, &pValue, &cchValue);
+        int hr = wrapper.GetFieldProps(fieldToken, default, default, 0, default, default, default, default, new(ref cplusTypeFlag), new(ref pValue), new(ref cchValue));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(1u, cplusTypeFlag); // ELEMENT_TYPE_VOID
-        Assert.True(pValue is null);
+        Assert.Equal(0, pValue);
         Assert.Equal(0u, cchValue);
     }
 
@@ -864,14 +848,14 @@ public unsafe class MetaDataImportImplTests
 
         // StringConst (field row 2) has a string constant "test"
         uint fieldToken = 0x04000002;
-        uint cplusTypeFlag;
-        void* pValue;
-        uint cchValue;
+        uint cplusTypeFlag = 0;
+        nint pValue = 0;
+        uint cchValue = 0;
 
-        int hr = wrapper.GetFieldProps(fieldToken, null, null, 0, null, null, null, null, &cplusTypeFlag, &pValue, &cchValue);
+        int hr = wrapper.GetFieldProps(fieldToken, default, default, 0, default, default, default, default, new(ref cplusTypeFlag), new(ref pValue), new(ref cchValue));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(0x0Eu, cplusTypeFlag); // ELEMENT_TYPE_STRING
-        Assert.True(pValue is not null);
+        Assert.NotEqual(0, pValue);
         Assert.Equal(4u, cchValue); // "test" = 4 characters, not 8 bytes
     }
 
@@ -880,11 +864,11 @@ public unsafe class MetaDataImportImplTests
     {
         IMetaDataImport2 wrapper = CreateWrapper();
 
-        // GlobalHelper (method row 1) is on <Module> — parent should be mdTypeDefNil (0)
+        // GlobalHelper (method row 1) is on <Module> -- parent should be mdTypeDefNil (0)
         uint methodToken = 0x06000001;
-        uint parentClass;
+        uint parentClass = 0;
 
-        int hr = wrapper.GetMethodProps(methodToken, &parentClass, null, 0, null, null, null, null, null, null);
+        int hr = wrapper.GetMethodProps(methodToken, new(ref parentClass), default, 0, default, default, default, default, default, default);
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(0u, parentClass); // mdTypeDefNil, not 0x02000001
     }
@@ -894,11 +878,11 @@ public unsafe class MetaDataImportImplTests
     {
         IMetaDataImport2 wrapper = CreateWrapper();
 
-        // DoWork (method row 2) is on TestClass — parent should be TestClass token
+        // DoWork (method row 2) is on TestClass -- parent should be TestClass token
         uint methodToken = 0x06000002;
-        uint parentClass;
+        uint parentClass = 0;
 
-        int hr = wrapper.GetMethodProps(methodToken, &parentClass, null, 0, null, null, null, null, null, null);
+        int hr = wrapper.GetMethodProps(methodToken, new(ref parentClass), default, 0, default, default, default, default, default, default);
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(0x02000002u, parentClass); // TestClass
     }
@@ -922,18 +906,14 @@ public unsafe class MetaDataImportImplTests
 
         BlobBuilder blob = new();
         new MetadataRootBuilder(mb).Serialize(blob, 0, 0);
-        var bytes = blob.ToImmutableArray();
+        using MetadataReaderProvider provider = MetadataReaderProvider.FromMetadataImage(blob.ToImmutableArray());
+        var reader = provider.GetMetadataReader();
+        IMetaDataImport2 impl = new MetaDataImportImpl(reader, legacyImport: null, new());
 
-        fixed (byte* ptr = bytes.AsSpan())
-        {
-            var reader = new MetadataReader(ptr, bytes.Length);
-            IMetaDataImport2 impl = new MetaDataImportImpl(reader, legacyImport: null, new());
-
-            uint parentClass;
-            int hr = impl.GetFieldProps(0x04000001, &parentClass, null, 0, null, null, null, null, null, null, null);
-            Assert.Equal(HResults.S_OK, hr);
-            Assert.Equal(0u, parentClass); // mdTypeDefNil
-        }
+        uint parentClass = 0;
+        int hr = impl.GetFieldProps(0x04000001, new(ref parentClass), default, 0, default, default, default, default, default, default, default);
+        Assert.Equal(HResults.S_OK, hr);
+        Assert.Equal(0u, parentClass); // mdTypeDefNil
     }
 
     [Fact]
@@ -942,10 +922,10 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         uint userStringToken = 0x70000001;
-        uint pchString;
+        uint pchString = 0;
 
         // Query length only (no buffer)
-        int hr = wrapper.GetUserString(userStringToken, null, 0, &pchString);
+        int hr = wrapper.GetUserString(userStringToken, default, 0, new(ref pchString));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(13u, pchString); // "Hello, World!" = 13 chars, NO null terminator
     }
@@ -956,11 +936,11 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
         var assemblyImport = (IMetaDataAssemblyImport)wrapper;
 
-        uint flags;
-        byte* pubKey;
-        uint pubKeyLen;
+        uint flags = 0;
+        nint pubKey = 0;
+        uint pubKeyLen = 0;
 
-        int hr = assemblyImport.GetAssemblyProps(0x20000001, &pubKey, &pubKeyLen, null, null, 0, null, null, &flags);
+        int hr = assemblyImport.GetAssemblyProps(0x20000001, new(ref pubKey), new(ref pubKeyLen), default, default, 0, default, default, new(ref flags));
         Assert.Equal(HResults.S_OK, hr);
         Assert.True(pubKeyLen > 0);
         Assert.True((flags & 0x0001) != 0, "afPublicKey flag should be set when public key blob is non-empty");
@@ -973,14 +953,14 @@ public unsafe class MetaDataImportImplTests
 
         // arg0 (param row 1) has no constant
         uint paramToken = 0x08000001;
-        uint cplusTypeFlag;
-        void* pValue;
-        uint cchValue;
+        uint cplusTypeFlag = 0;
+        nint pValue = 0;
+        uint cchValue = 0;
 
-        int hr = wrapper.GetParamProps(paramToken, null, null, null, 0, null, null, &cplusTypeFlag, &pValue, &cchValue);
+        int hr = wrapper.GetParamProps(paramToken, default, default, default, 0, default, default, new(ref cplusTypeFlag), new(ref pValue), new(ref cchValue));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(1u, cplusTypeFlag); // ELEMENT_TYPE_VOID
-        Assert.True(pValue is null);
+        Assert.Equal(0, pValue);
         Assert.Equal(0u, cchValue);
     }
 
@@ -990,7 +970,7 @@ public unsafe class MetaDataImportImplTests
     // gets its own vtable. The ICustomQueryInterface on MetaDataImportImpl must redirect
     // IMetaDataImport QIs to IMetaDataImport2 so all 73 slots are accessible.
     [Fact]
-    public void QueryInterfaceForIMetaDataImport_ReturnsIMetaDataImport2VtableWithExtendedSlots()
+    public unsafe void QueryInterfaceForIMetaDataImport_ReturnsIMetaDataImport2VtableWithExtendedSlots()
     {
         var (reader, provider) = CreateTestMetadata();
         using var _ = provider;
@@ -1068,16 +1048,16 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         nint hEnum = 0;
-        uint* tokens = stackalloc uint[10];
-        uint count;
+        Span<uint> tokens = stackalloc uint[10];
+        uint count = 0;
 
-        int hr = wrapper.EnumFields(&hEnum, 0x02000002, tokens, 10, &count);
+        int hr = wrapper.EnumFields(new(ref hEnum), 0x02000002, tokens, 10, new(ref count));
         Assert.Equal(HResults.S_OK, hr);
         Assert.True(count > 0);
         uint expectedCount = count;
 
-        uint enumCount;
-        hr = wrapper.CountEnum(hEnum, &enumCount);
+        uint enumCount = 0;
+        hr = wrapper.CountEnum(hEnum, new(ref enumCount));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(expectedCount, enumCount);
 
@@ -1090,7 +1070,7 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         uint count = 42;
-        int hr = wrapper.CountEnum(0, &count);
+        int hr = wrapper.CountEnum(0, new(ref count));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(0u, count);
     }
@@ -1103,7 +1083,7 @@ public unsafe class MetaDataImportImplTests
         nint unknownHandle = nint.MaxValue;
         uint count = 42;
 
-        int hr = wrapper.CountEnum(unknownHandle, &count);
+        int hr = wrapper.CountEnum(unknownHandle, new(ref count));
         Assert.Equal(HResults.E_INVALIDARG, hr);
         Assert.Equal(0u, count);
 
@@ -1117,21 +1097,21 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         nint hEnum = 0;
-        uint token;
-        uint count;
+        Span<uint> token = stackalloc uint[1];
+        uint count = 0;
 
-        int hr = wrapper.EnumFields(&hEnum, 0x02000002, &token, 1, &count);
+        int hr = wrapper.EnumFields(new(ref hEnum), 0x02000002, token, 1, new(ref count));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(1u, count);
-        uint firstToken = token;
+        uint firstToken = token[0];
 
         hr = wrapper.ResetEnum(hEnum, 0);
         Assert.Equal(HResults.S_OK, hr);
 
-        hr = wrapper.EnumFields(&hEnum, 0x02000002, &token, 1, &count);
+        hr = wrapper.EnumFields(new(ref hEnum), 0x02000002, token, 1, new(ref count));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(1u, count);
-        Assert.Equal(firstToken, token);
+        Assert.Equal(firstToken, token[0]);
 
         wrapper.CloseEnum(hEnum);
     }
@@ -1152,10 +1132,10 @@ public unsafe class MetaDataImportImplTests
 
         // Enumerate all type defs at once (metadata has 4 TypeDefs: <Module>, TestClass, NestedType, LayoutClass)
         nint hEnum = 0;
-        uint* tokens = stackalloc uint[10];
-        uint count;
+        Span<uint> tokens = stackalloc uint[10];
+        uint count = 0;
 
-        int hr = wrapper.EnumTypeDefs(&hEnum, tokens, 10, &count);
+        int hr = wrapper.EnumTypeDefs(new(ref hEnum), tokens, 10, new(ref count));
         Assert.True(hr >= 0);
         Assert.Equal(4u, count);
 
@@ -1171,14 +1151,14 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
 
         nint hEnum = 0;
-        uint token;
-        uint count;
+        Span<uint> token = stackalloc uint[1];
+        uint count = 0;
         int totalCount = 0;
 
         // Enumerate one at a time
         while (true)
         {
-            int hr = wrapper.EnumTypeDefs(&hEnum, &token, 1, &count);
+            int hr = wrapper.EnumTypeDefs(new(ref hEnum), token, 1, new(ref count));
             Assert.True(hr >= 0);
             if (count == 0)
                 break;
@@ -1196,17 +1176,17 @@ public unsafe class MetaDataImportImplTests
 
         // TestClass (TypeDef RID 2 = 0x02000002) has 1 method: DoWork
         nint hEnum = 0;
-        uint token;
-        uint count;
+        Span<uint> token = stackalloc uint[1];
+        uint count = 0;
 
-        int hr = wrapper.EnumMethods(&hEnum, 0x02000002, &token, 1, &count);
+        int hr = wrapper.EnumMethods(new(ref hEnum), 0x02000002, token, 1, new(ref count));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(1u, count);
         // DoWork is method row 2 = 0x06000002
-        Assert.Equal(0x06000002u, token);
+        Assert.Equal(0x06000002u, token[0]);
 
         // No more methods
-        hr = wrapper.EnumMethods(&hEnum, 0x02000002, &token, 1, &count);
+        hr = wrapper.EnumMethods(new(ref hEnum), 0x02000002, token, 1, new(ref count));
         Assert.True(hr >= 0);
         Assert.Equal(0u, count);
 
@@ -1220,14 +1200,14 @@ public unsafe class MetaDataImportImplTests
 
         // <Module> (TypeDef RID 1 = 0x02000001) has 1 method: GlobalHelper
         nint hEnum = 0;
-        uint token;
-        uint count;
+        Span<uint> token = stackalloc uint[1];
+        uint count = 0;
 
-        int hr = wrapper.EnumMethods(&hEnum, 0x02000001, &token, 1, &count);
+        int hr = wrapper.EnumMethods(new(ref hEnum), 0x02000001, token, 1, new(ref count));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(1u, count);
         // GlobalHelper is method row 1 = 0x06000001
-        Assert.Equal(0x06000001u, token);
+        Assert.Equal(0x06000001u, token[0]);
 
         wrapper.CloseEnum(hEnum);
     }
@@ -1239,10 +1219,10 @@ public unsafe class MetaDataImportImplTests
 
         // NestedType (TypeDef RID 3 = 0x02000003) has no methods
         nint hEnum = 0;
-        uint token;
-        uint count;
+        Span<uint> token = stackalloc uint[1];
+        uint count = 0;
 
-        int hr = wrapper.EnumMethods(&hEnum, 0x02000003, &token, 1, &count);
+        int hr = wrapper.EnumMethods(new(ref hEnum), 0x02000003, token, 1, new(ref count));
         Assert.True(hr >= 0);
         Assert.Equal(0u, count);
 
@@ -1256,17 +1236,17 @@ public unsafe class MetaDataImportImplTests
         IMetaDataAssemblyImport assemblyImport = (IMetaDataAssemblyImport)wrapper;
 
         // ExportedType row 1 = 0x27000001 (TestNamespace.ExportedClass)
-        char* szName = stackalloc char[256];
-        uint pchName;
-        uint tkImplementation;
-        uint tkTypeDef;
-        uint dwFlags;
+        Span<char> szName = stackalloc char[256];
+        uint pchName = 0;
+        uint tkImplementation = 0;
+        uint tkTypeDef = 0;
+        uint dwFlags = 0;
 
-        int hr = assemblyImport.GetExportedTypeProps(0x27000001, szName, 256, &pchName,
-            &tkImplementation, &tkTypeDef, &dwFlags);
+        int hr = assemblyImport.GetExportedTypeProps(0x27000001, szName, 256, new(ref pchName),
+            new(ref tkImplementation), new(ref tkTypeDef), new(ref dwFlags));
         Assert.True(hr >= 0);
 
-        string name = new string(szName);
+        string name = new string(szName.Slice(0, (int)pchName - 1));
         Assert.Equal("TestNamespace.ExportedClass", name);
         Assert.Equal((uint)TypeAttributes.Public, dwFlags);
         Assert.Equal(0x02000002u, tkTypeDef);
@@ -1281,17 +1261,17 @@ public unsafe class MetaDataImportImplTests
         IMetaDataAssemblyImport assemblyImport = (IMetaDataAssemblyImport)wrapper;
 
         // ExportedType row 2 = 0x27000002 (NestedExported, nested in ExportedClass)
-        char* szName = stackalloc char[256];
-        uint pchName;
-        uint tkImplementation;
-        uint tkTypeDef;
-        uint dwFlags;
+        Span<char> szName = stackalloc char[256];
+        uint pchName = 0;
+        uint tkImplementation = 0;
+        uint tkTypeDef = 0;
+        uint dwFlags = 0;
 
-        int hr = assemblyImport.GetExportedTypeProps(0x27000002, szName, 256, &pchName,
-            &tkImplementation, &tkTypeDef, &dwFlags);
+        int hr = assemblyImport.GetExportedTypeProps(0x27000002, szName, 256, new(ref pchName),
+            new(ref tkImplementation), new(ref tkTypeDef), new(ref dwFlags));
         Assert.True(hr >= 0);
 
-        string name = new string(szName);
+        string name = new string(szName.Slice(0, (int)pchName - 1));
         Assert.Equal("NestedExported", name);
         Assert.Equal((uint)TypeAttributes.NestedPublic, dwFlags);
         // Implementation should point to the parent ExportedType (0x27000001)
@@ -1305,14 +1285,14 @@ public unsafe class MetaDataImportImplTests
         IMetaDataAssemblyImport assemblyImport = (IMetaDataAssemblyImport)wrapper;
 
         // Use a small buffer to trigger truncation
-        char* szName = stackalloc char[5];
-        uint pchName;
-        uint tkImplementation;
-        uint tkTypeDef;
-        uint dwFlags;
+        Span<char> szName = stackalloc char[5];
+        uint pchName = 0;
+        uint tkImplementation = 0;
+        uint tkTypeDef = 0;
+        uint dwFlags = 0;
 
-        int hr = assemblyImport.GetExportedTypeProps(0x27000001, szName, 5, &pchName,
-            &tkImplementation, &tkTypeDef, &dwFlags);
+        int hr = assemblyImport.GetExportedTypeProps(0x27000001, szName, 5, new(ref pchName),
+            new(ref tkImplementation), new(ref tkTypeDef), new(ref dwFlags));
         Assert.Equal(CldbHResults.CLDB_S_TRUNCATION, hr);
     }
 
@@ -1322,13 +1302,10 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
         IMetaDataAssemblyImport assemblyImport = (IMetaDataAssemblyImport)wrapper;
 
-        uint tkExportedType;
-        fixed (char* szName = "TestNamespace.ExportedClass")
-        {
-            int hr = assemblyImport.FindExportedTypeByName(szName, 0, &tkExportedType);
-            Assert.True(hr >= 0);
-            Assert.Equal(0x27000001u, tkExportedType);
-        }
+        uint tkExportedType = 0;
+        int hr = assemblyImport.FindExportedTypeByName("TestNamespace.ExportedClass", 0, new(ref tkExportedType));
+        Assert.True(hr >= 0);
+        Assert.Equal(0x27000001u, tkExportedType);
     }
 
     [Fact]
@@ -1337,14 +1314,11 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
         IMetaDataAssemblyImport assemblyImport = (IMetaDataAssemblyImport)wrapper;
 
-        uint tkExportedType;
-        fixed (char* szName = "NestedExported")
-        {
-            // Find nested type with parent = ExportedType row 1
-            int hr = assemblyImport.FindExportedTypeByName(szName, 0x27000001, &tkExportedType);
-            Assert.True(hr >= 0);
-            Assert.Equal(0x27000002u, tkExportedType);
-        }
+        uint tkExportedType = 0;
+        // Find nested type with parent = ExportedType row 1
+        int hr = assemblyImport.FindExportedTypeByName("NestedExported", 0x27000001, new(ref tkExportedType));
+        Assert.True(hr >= 0);
+        Assert.Equal(0x27000002u, tkExportedType);
     }
 
     [Fact]
@@ -1353,11 +1327,8 @@ public unsafe class MetaDataImportImplTests
         IMetaDataImport2 wrapper = CreateWrapper();
         IMetaDataAssemblyImport assemblyImport = (IMetaDataAssemblyImport)wrapper;
 
-        uint tkExportedType;
-        fixed (char* szName = "NonExistent.Type")
-        {
-            int hr = assemblyImport.FindExportedTypeByName(szName, 0, &tkExportedType);
-            Assert.True(hr < 0); // CLDB_E_RECORD_NOTFOUND
-        }
+        uint tkExportedType = 0;
+        int hr = assemblyImport.FindExportedTypeByName("NonExistent.Type", 0, new(ref tkExportedType));
+        Assert.True(hr < 0); // CLDB_E_RECORD_NOTFOUND
     }
 }

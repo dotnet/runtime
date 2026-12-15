@@ -128,14 +128,15 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return HResults.S_OK;
     }
 
-    public int IsLeftSideInitialized(Interop.BOOL* pResult)
+    public int IsLeftSideInitialized(DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pResult = Interop.BOOL.FALSE;
+        pResult.Value = Interop.BOOL.FALSE;
         int hr = HResults.S_OK;
         try
         {
-            *pResult = _target.Contracts.Debugger.TryGetDebuggerData(out Contracts.DebuggerData data) && data.IsLeftSideInitialized ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            pResult.Value = _target.Contracts.Debugger.TryGetDebuggerData(out Contracts.DebuggerData data) && data.IsLeftSideInitialized ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -145,25 +146,26 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.IsLeftSideInitialized(&resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.IsLeftSideInitialized(new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal);
+                Debug.Assert(pResult.Value == resultLocal);
         }
 #endif
 
         return hr;
     }
 
-    public int GetAppDomainId(ulong vmAppDomain, uint* pRetVal)
+    public int GetAppDomainId(ulong vmAppDomain, DacNullableByRef<uint> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
-            *pRetVal = vmAppDomain == 0 ? 0u : DefaultAppDomainId;
+            pRetVal.Value = vmAppDomain == 0 ? 0u : DefaultAppDomainId;
         }
         catch (System.Exception ex)
         {
@@ -172,11 +174,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            uint retValLocal;
-            int hrLocal = _legacy.GetAppDomainId(vmAppDomain, &retValLocal);
+            uint retValLocal = default;
+            int hrLocal = _legacy.GetAppDomainId(vmAppDomain, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal}, DAC: {retValLocal}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value}, DAC: {retValLocal}");
         }
 #endif
         return hr;
@@ -238,10 +240,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetAssemblyPath(ulong vmAssembly, nint pStrFilename, Interop.BOOL* pResult)
+    public int GetAssemblyPath(ulong vmAssembly, nint pStrFilename, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pResult = Interop.BOOL.FALSE;
+        pResult.Value = Interop.BOOL.FALSE;
         int hr = HResults.S_OK;
         try
         {
@@ -252,12 +255,12 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             {
                 // Match the native DAC: assign an empty name so callers can distinguish "no file name" from "not read".
                 hr = StringHolderAssignCopy(pStrFilename, string.Empty);
-                *pResult = Interop.BOOL.FALSE;
+                pResult.Value = Interop.BOOL.FALSE;
             }
             else
             {
                 hr = StringHolderAssignCopy(pStrFilename, path);
-                *pResult = Interop.BOOL.TRUE;
+                pResult.Value = Interop.BOOL.TRUE;
             }
         }
         catch (System.Exception ex)
@@ -267,31 +270,32 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.GetAssemblyPath(vmAssembly, pStrFilename, &resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.GetAssemblyPath(vmAssembly, pStrFilename, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal, $"cDAC: {*pResult}, DAC: {resultLocal}");
+                Debug.Assert(pResult.Value == resultLocal, $"cDAC: {pResult.Value}, DAC: {resultLocal}");
         }
 #endif
         return hr;
     }
 
-    public int ResolveTypeReference(DacDbiTypeRefData* pTypeRefInfo, DacDbiTypeRefData* pTargetRefInfo)
+    public int ResolveTypeReference(DacNullableByRef<DacDbiTypeRefData> pTypeRefInfo, DacNullableByRef<DacDbiTypeRefData> pTargetRefInfo)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         bool resolved = false;
         TargetPointer targetAssembly = TargetPointer.Null;
         uint targetTypeDef = 0;
-        pTargetRefInfo->vmAssembly = 0;
-        pTargetRefInfo->typeToken = 0;
+        pTargetRefInfo.Value.vmAssembly = 0;
+        pTargetRefInfo.Value.typeToken = 0;
         try
         {
             Contracts.ILoader loader = _target.Contracts.Loader;
-            Contracts.ModuleHandle referencingModule = loader.GetModuleHandleFromAssemblyPtr(pTypeRefInfo->vmAssembly);
+            Contracts.ModuleHandle referencingModule = loader.GetModuleHandleFromAssemblyPtr(pTypeRefInfo.Value.vmAssembly);
 
-            uint typeToken = pTypeRefInfo->typeToken;
+            uint typeToken = pTypeRefInfo.Value.typeToken;
             uint tokenType = typeToken & EcmaMetadataUtils.TokenTypeMask;
 
             // It's a TypeDef already
@@ -331,8 +335,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
             if (resolved)
             {
-                pTargetRefInfo->vmAssembly = targetAssembly.Value;
-                pTargetRefInfo->typeToken = targetTypeDef;
+                pTargetRefInfo.Value.vmAssembly = targetAssembly.Value;
+                pTargetRefInfo.Value.typeToken = targetTypeDef;
             }
         }
         catch (System.Exception ex)
@@ -349,22 +353,23 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (resolved && _legacy is not null)
         {
             DacDbiTypeRefData targetLocal = default;
-            int hrLocal = _legacy.ResolveTypeReference(pTypeRefInfo, &targetLocal);
+            int hrLocal = _legacy.ResolveTypeReference(pTypeRefInfo, new(ref targetLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pTargetRefInfo->vmAssembly == targetLocal.vmAssembly, $"cDAC: {pTargetRefInfo->vmAssembly:x}, DAC: {targetLocal.vmAssembly:x}");
-                Debug.Assert(pTargetRefInfo->typeToken == targetLocal.typeToken, $"cDAC: {pTargetRefInfo->typeToken:x}, DAC: {targetLocal.typeToken:x}");
+                Debug.Assert(pTargetRefInfo.Value.vmAssembly == targetLocal.vmAssembly, $"cDAC: {pTargetRefInfo.Value.vmAssembly:x}, DAC: {targetLocal.vmAssembly:x}");
+                Debug.Assert(pTargetRefInfo.Value.typeToken == targetLocal.typeToken, $"cDAC: {pTargetRefInfo.Value.typeToken:x}, DAC: {targetLocal.typeToken:x}");
             }
         }
 #endif
         return hr;
     }
 
-    public int GetModulePath(ulong vmModule, nint pStrFilename, Interop.BOOL* pResult)
+    public int GetModulePath(ulong vmModule, nint pStrFilename, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pResult = Interop.BOOL.FALSE;
+        pResult.Value = Interop.BOOL.FALSE;
         int hr = HResults.S_OK;
         try
         {
@@ -384,12 +389,12 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             {
                 // pStrFilename needs to be set for ICorDebugModule::GetName to succeed.
                 hr = StringHolderAssignCopy(pStrFilename, string.Empty);
-                *pResult = Interop.BOOL.FALSE;
+                pResult.Value = Interop.BOOL.FALSE;
             }
             else
             {
                 hr = StringHolderAssignCopy(pStrFilename, path);
-                *pResult = Interop.BOOL.TRUE;
+                pResult.Value = Interop.BOOL.TRUE;
             }
         }
         catch (System.Exception ex)
@@ -399,23 +404,24 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.GetModulePath(vmModule, pStrFilename, &resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.GetModulePath(vmModule, pStrFilename, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal, $"cDAC: {*pResult}, DAC: {resultLocal}");
+                Debug.Assert(pResult.Value == resultLocal, $"cDAC: {pResult.Value}, DAC: {resultLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetMetadata(ulong vmModule, DacDbiTargetBuffer* pTargetBuffer)
+    public int GetMetadata(ulong vmModule, DacNullableByRef<DacDbiTargetBuffer> pTargetBuffer)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *pTargetBuffer = default;
+            pTargetBuffer.Value = default;
             Contracts.ILoader loader = _target.Contracts.Loader;
             Contracts.ModuleHandle handle = loader.GetModuleHandleFromModulePtr(new TargetPointer(vmModule));
             Contracts.ModuleFlags flags = loader.GetFlags(handle);
@@ -426,10 +432,10 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 ? ecmaMetadata.GetReadWriteSavedMetadataAddress(handle)
                 : ecmaMetadata.GetReadOnlyMetadataAddress(handle);
 
-            pTargetBuffer->pAddress = targetSpan.Address.Value;
-            pTargetBuffer->cbSize = checked((uint)targetSpan.Size);
+            pTargetBuffer.Value.pAddress = targetSpan.Address.Value;
+            pTargetBuffer.Value.cbSize = checked((uint)targetSpan.Size);
 
-            if (pTargetBuffer->cbSize == 0)
+            if (pTargetBuffer.Value.cbSize == 0)
             {
                 throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_MISSING_METADATA)!;
             }
@@ -442,35 +448,36 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             DacDbiTargetBuffer pTargetBufferLocal = default;
-            int hrLocal = _legacy.GetMetadata(vmModule, pTargetBuffer == null ? null : &pTargetBufferLocal);
+            int hrLocal = _legacy.GetMetadata(vmModule, pTargetBuffer.IsNullRef ? default : new(ref pTargetBufferLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pTargetBuffer->pAddress == pTargetBufferLocal.pAddress, $"pAddress: cDAC: {pTargetBuffer->pAddress:x}, DAC: {pTargetBufferLocal.pAddress:x}");
-                Debug.Assert(pTargetBuffer->cbSize == pTargetBufferLocal.cbSize, $"cbSize: cDAC: {pTargetBuffer->cbSize}, DAC: {pTargetBufferLocal.cbSize}");
+                Debug.Assert(pTargetBuffer.Value.pAddress == pTargetBufferLocal.pAddress, $"pAddress: cDAC: {pTargetBuffer.Value.pAddress:x}, DAC: {pTargetBufferLocal.pAddress:x}");
+                Debug.Assert(pTargetBuffer.Value.cbSize == pTargetBufferLocal.cbSize, $"cbSize: cDAC: {pTargetBuffer.Value.cbSize}, DAC: {pTargetBufferLocal.cbSize}");
             }
         }
 #endif
         return hr;
     }
 
-    public int GetReadWriteMetadataSize(ulong vmModule, uint* pSize)
+    public int GetReadWriteMetadataSize(ulong vmModule, DacNullableByRef<uint> pSize)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pSize == null)
+            if (pSize.IsNullRef)
                 throw new ArgumentNullException(nameof(pSize));
             if (vmModule == 0)
                 throw new ArgumentException("Module pointer must be non-zero.", nameof(vmModule));
 
-            *pSize = 0;
+            pSize.Value = 0;
             Contracts.ILoader loader = _target.Contracts.Loader;
             Contracts.ModuleHandle handle = loader.GetModuleHandleFromModulePtr(new TargetPointer(vmModule));
 
             byte[] blob = _target.Contracts.EcmaMetadata.GetReadWriteMetadata(handle);
-            *pSize = (uint)blob.Length;
+            pSize.Value = (uint)blob.Length;
         }
         catch (System.Exception ex)
         {
@@ -479,26 +486,27 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            uint sizeLocal;
-            int hrLocal = _legacy.GetReadWriteMetadataSize(vmModule, &sizeLocal);
+            uint sizeLocal = default;
+            int hrLocal = _legacy.GetReadWriteMetadataSize(vmModule, new(ref sizeLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pSize == sizeLocal, $"cDAC size: {*pSize}, DAC size: {sizeLocal}");
+                Debug.Assert(pSize.Value == sizeLocal, $"cDAC size: {pSize.Value}, DAC size: {sizeLocal}");
             }
         }
 #endif
         return hr;
     }
 
-    public int FillReadWriteMetadata(ulong vmModule, byte* pBuffer, uint cbBuffer)
+    public int FillReadWriteMetadata(ulong vmModule, Span<byte> pBuffer, uint cbBuffer)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         int blobLength = 0;
         try
         {
-            if (pBuffer == null)
+            if (pBuffer.IsNull())
                 throw new ArgumentNullException(nameof(pBuffer));
             if (vmModule == 0)
                 throw new ArgumentException("Module pointer must be non-zero.", nameof(vmModule));
@@ -511,7 +519,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (cbBuffer < (uint)blob.Length)
                 throw Marshal.GetExceptionForHR(CorDbgHResults.ERROR_INSUFFICIENT_BUFFER)!;
 
-            blob.AsSpan().CopyTo(new Span<byte>(pBuffer, blobLength));
+            blob.AsSpan().CopyTo(pBuffer);
         }
         catch (System.Exception ex)
         {
@@ -521,35 +529,32 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             byte[] bufferLocal = new byte[cbBuffer];
-            int hrLocal;
-            fixed (byte* pLocal = bufferLocal)
-            {
-                hrLocal = _legacy.FillReadWriteMetadata(vmModule, pLocal, cbBuffer);
-            }
+            int hrLocal = _legacy.FillReadWriteMetadata(vmModule, bufferLocal, cbBuffer);
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(new Span<byte>(pBuffer, blobLength).SequenceEqual(bufferLocal.AsSpan(0, blobLength)), "cDAC and DAC read-write metadata buffers differ.");
+                Debug.Assert(pBuffer.Slice(0, blobLength).SequenceEqual(bufferLocal.AsSpan(0, blobLength)), "cDAC and DAC read-write metadata buffers differ.");
             }
         }
 #endif
         return hr;
     }
 
-    public int GetSymbolsBuffer(ulong vmModule, DacDbiTargetBuffer* pTargetBuffer, SymbolFormat* pSymbolFormat)
+    public int GetSymbolsBuffer(ulong vmModule, DacNullableByRef<DacDbiTargetBuffer> pTargetBuffer, DacNullableByRef<SymbolFormat> pSymbolFormat)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pTargetBuffer == null)
+            if (pTargetBuffer.IsNullRef)
                 throw new ArgumentNullException(nameof(pTargetBuffer));
 
-            if (pSymbolFormat == null)
+            if (pSymbolFormat.IsNullRef)
                 throw new ArgumentNullException(nameof(pSymbolFormat));
 
-            *pTargetBuffer = default;
-            *pSymbolFormat = SymbolFormat.None;
+            pTargetBuffer.Value = default;
+            pSymbolFormat.Value = SymbolFormat.None;
 
             if (vmModule == 0)
                 throw new ArgumentException("Module pointer must be non-zero.", nameof(vmModule));
@@ -559,9 +564,9 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
             if (loader.TryGetSymbolStream(handle, out TargetPointer buffer, out uint size) && size != 0)
             {
-                pTargetBuffer->pAddress = buffer.Value;
-                pTargetBuffer->cbSize = size;
-                *pSymbolFormat = SymbolFormat.Pdb;
+                pTargetBuffer.Value.pAddress = buffer.Value;
+                pTargetBuffer.Value.cbSize = size;
+                pSymbolFormat.Value = SymbolFormat.Pdb;
             }
         }
         catch (System.Exception ex)
@@ -571,22 +576,23 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            DacDbiTargetBuffer bufferLocal;
-            SymbolFormat formatLocal;
-            int hrLocal = _legacy.GetSymbolsBuffer(vmModule, &bufferLocal, &formatLocal);
+            DacDbiTargetBuffer bufferLocal = default;
+            SymbolFormat formatLocal = default;
+            int hrLocal = _legacy.GetSymbolsBuffer(vmModule, new(ref bufferLocal), new(ref formatLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pTargetBuffer->pAddress == bufferLocal.pAddress, $"pAddress: cDAC: {pTargetBuffer->pAddress:x}, DAC: {bufferLocal.pAddress:x}");
-                Debug.Assert(pTargetBuffer->cbSize == bufferLocal.cbSize, $"cbSize: cDAC: {pTargetBuffer->cbSize}, DAC: {bufferLocal.cbSize}");
-                Debug.Assert(*pSymbolFormat == formatLocal, $"pSymbolFormat: cDAC: {*pSymbolFormat}, DAC: {formatLocal}");
+                Debug.Assert(pTargetBuffer.Value.pAddress == bufferLocal.pAddress, $"pAddress: cDAC: {pTargetBuffer.Value.pAddress:x}, DAC: {bufferLocal.pAddress:x}");
+                Debug.Assert(pTargetBuffer.Value.cbSize == bufferLocal.cbSize, $"cbSize: cDAC: {pTargetBuffer.Value.cbSize}, DAC: {bufferLocal.cbSize}");
+                Debug.Assert(pSymbolFormat.Value == formatLocal, $"pSymbolFormat: cDAC: {pSymbolFormat.Value}, DAC: {formatLocal}");
             }
         }
 #endif
         return hr;
     }
 
-    public int GetModuleData(ulong vmModule, DacDbiModuleInfo* pData)
+    public int GetModuleData(ulong vmModule, DacNullableByRef<DacDbiModuleInfo> pData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -595,32 +601,32 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (vmModule == 0)
                 throw new ArgumentException("Module pointer must be non-zero.", nameof(vmModule));
 
-            if (pData == null)
+            if (pData.IsNullRef)
                 throw new ArgumentNullException(nameof(pData));
 
             Contracts.ILoader loader = _target.Contracts.Loader;
             Contracts.ModuleHandle handle = loader.GetModuleHandleFromModulePtr(new TargetPointer(vmModule));
 
-            *pData = default;
-            pData->vmAssembly = loader.GetAssembly(handle).Value;
-            pData->vmPEAssembly = loader.GetPEAssembly(handle).Value;
+            pData.Value = default;
+            pData.Value.vmAssembly = loader.GetAssembly(handle).Value;
+            pData.Value.vmPEAssembly = loader.GetPEAssembly(handle).Value;
             bool isDynamic = loader.IsDynamic(handle);
-            pData->fIsDynamic = isDynamic ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            pData.Value.fIsDynamic = isDynamic ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
             try
             {
                 string path = loader.GetPath(handle);
-                pData->fInMemory = string.IsNullOrEmpty(path) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+                pData.Value.fInMemory = string.IsNullOrEmpty(path) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
             }
             catch (VirtualReadException)
             {
                 // In triage dumps, heap-allocated module path buffers for on-disk modules are omitted
                 // to avoid PII, while empty paths point to CoreCLR's static empty buffer and succeed.
-                pData->fInMemory = Interop.BOOL.FALSE;
+                pData.Value.fInMemory = Interop.BOOL.FALSE;
             }
             if (!isDynamic && loader.TryGetLoadedImageContents(handle, out TargetPointer baseAddress, out uint size, out uint _))
             {
-                pData->pPEBaseAddress = baseAddress.Value;
-                pData->nPESize = size;
+                pData.Value.pPEBaseAddress = baseAddress.Value;
+                pData.Value.nPESize = size;
             }
         }
         catch (System.Exception ex)
@@ -630,42 +636,43 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            DacDbiModuleInfo dataLocal;
-            int hrLocal = _legacy.GetModuleData(vmModule, &dataLocal);
+            DacDbiModuleInfo dataLocal = default;
+            int hrLocal = _legacy.GetModuleData(vmModule, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pData->vmAssembly == dataLocal.vmAssembly, $"vmAssembly: cDAC: {pData->vmAssembly:x}, DAC: {dataLocal.vmAssembly:x}");
-                Debug.Assert(pData->vmPEAssembly == dataLocal.vmPEAssembly, $"vmPEAssembly: cDAC: {pData->vmPEAssembly:x}, DAC: {dataLocal.vmPEAssembly:x}");
-                Debug.Assert(pData->fIsDynamic == dataLocal.fIsDynamic, $"fIsDynamic: cDAC: {pData->fIsDynamic}, DAC: {dataLocal.fIsDynamic}");
-                Debug.Assert(pData->fInMemory == dataLocal.fInMemory, $"fInMemory: cDAC: {pData->fInMemory}, DAC: {dataLocal.fInMemory}");
-                Debug.Assert(pData->pPEBaseAddress == dataLocal.pPEBaseAddress, $"pPEBaseAddress: cDAC: {pData->pPEBaseAddress:x}, DAC: {dataLocal.pPEBaseAddress:x}");
-                Debug.Assert(pData->nPESize == dataLocal.nPESize, $"nPESize: cDAC: {pData->nPESize}, DAC: {dataLocal.nPESize}");
+                Debug.Assert(pData.Value.vmAssembly == dataLocal.vmAssembly, $"vmAssembly: cDAC: {pData.Value.vmAssembly:x}, DAC: {dataLocal.vmAssembly:x}");
+                Debug.Assert(pData.Value.vmPEAssembly == dataLocal.vmPEAssembly, $"vmPEAssembly: cDAC: {pData.Value.vmPEAssembly:x}, DAC: {dataLocal.vmPEAssembly:x}");
+                Debug.Assert(pData.Value.fIsDynamic == dataLocal.fIsDynamic, $"fIsDynamic: cDAC: {pData.Value.fIsDynamic}, DAC: {dataLocal.fIsDynamic}");
+                Debug.Assert(pData.Value.fInMemory == dataLocal.fInMemory, $"fInMemory: cDAC: {pData.Value.fInMemory}, DAC: {dataLocal.fInMemory}");
+                Debug.Assert(pData.Value.pPEBaseAddress == dataLocal.pPEBaseAddress, $"pPEBaseAddress: cDAC: {pData.Value.pPEBaseAddress:x}, DAC: {dataLocal.pPEBaseAddress:x}");
+                Debug.Assert(pData.Value.nPESize == dataLocal.nPESize, $"nPESize: cDAC: {pData.Value.nPESize}, DAC: {dataLocal.nPESize}");
             }
         }
 #endif
         return hr;
     }
-    public int GetModuleForAssembly(ulong vmAssembly, ulong* pModule, Interop.BOOL* pIsModuleLoaded)
+    public int GetModuleForAssembly(ulong vmAssembly, DacNullableByRef<ulong> pModule, DacNullableByRef<Interop.BOOL> pIsModuleLoaded)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pModule == null)
+            if (pModule.IsNullRef)
                 throw new ArgumentNullException(nameof(pModule));
 
-            *pModule = 0;
-            if (pIsModuleLoaded != null)
-                *pIsModuleLoaded = Interop.BOOL.FALSE;
+            pModule.Value = 0;
+            if (!pIsModuleLoaded.IsNullRef)
+                pIsModuleLoaded.Value = Interop.BOOL.FALSE;
 
             Contracts.ILoader loader = _target.Contracts.Loader;
             Contracts.ModuleHandle handle = loader.GetModuleHandleFromAssemblyPtr(new TargetPointer(vmAssembly));
             TargetPointer modulePtr = loader.GetModule(handle);
-            *pModule = modulePtr.Value;
+            pModule.Value = modulePtr.Value;
 
-            if (pIsModuleLoaded != null)
-                *pIsModuleLoaded = loader.IsAssemblyLoaded(handle) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            if (!pIsModuleLoaded.IsNullRef)
+                pIsModuleLoaded.Value = loader.IsAssemblyLoaded(handle) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -674,34 +681,35 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong moduleLocal;
-            Interop.BOOL isModuleLoadedLocal;
-            int hrLocal = _legacy.GetModuleForAssembly(vmAssembly, &moduleLocal, &isModuleLoadedLocal);
+            ulong moduleLocal = default;
+            Interop.BOOL isModuleLoadedLocal = default;
+            int hrLocal = _legacy.GetModuleForAssembly(vmAssembly, new(ref moduleLocal), new(ref isModuleLoadedLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pModule == moduleLocal, $"cDAC: {*pModule:x}, DAC: {moduleLocal:x}");
-                if (pIsModuleLoaded != null)
-                    Debug.Assert(*pIsModuleLoaded == isModuleLoadedLocal, $"cDAC: {*pIsModuleLoaded}, DAC: {isModuleLoadedLocal}");
+                Debug.Assert(pModule.Value == moduleLocal, $"cDAC: {pModule.Value:x}, DAC: {moduleLocal:x}");
+                if (!pIsModuleLoaded.IsNullRef)
+                    Debug.Assert(pIsModuleLoaded.Value == isModuleLoadedLocal, $"cDAC: {pIsModuleLoaded.Value}, DAC: {isModuleLoadedLocal}");
             }
         }
 #endif
         return hr;
     }
 
-    public int IsManagedCode(ulong address, Interop.BOOL* pIsManaged)
+    public int IsManagedCode(ulong address, DacNullableByRef<Interop.BOOL> pIsManaged)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pIsManaged == null)
+            if (pIsManaged.IsNullRef)
                 throw new ArgumentNullException(nameof(pIsManaged));
-            *pIsManaged = Interop.BOOL.FALSE;
+            pIsManaged.Value = Interop.BOOL.FALSE;
             IExecutionManager eman = _target.Contracts.ExecutionManager;
             if (_target.TryRead(address, out byte _) && eman.GetCodeBlockHandle(address) is not null)
             {
-                *pIsManaged = Interop.BOOL.TRUE;
+                pIsManaged.Value = Interop.BOOL.TRUE;
             }
         }
         catch (System.Exception ex)
@@ -711,33 +719,34 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL isManagedLocal;
-            int hrLocal = _legacy.IsManagedCode(address, &isManagedLocal);
+            Interop.BOOL isManagedLocal = default;
+            int hrLocal = _legacy.IsManagedCode(address, new(ref isManagedLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pIsManaged == isManagedLocal, $"cDAC: {*pIsManaged}, DAC: {isManagedLocal}");
+                Debug.Assert(pIsManaged.Value == isManagedLocal, $"cDAC: {pIsManaged.Value}, DAC: {isManagedLocal}");
             }
         }
 #endif
         return hr;
     }
 
-    public int GetCompilerFlags(ulong vmAssembly, Interop.BOOL* pfAllowJITOpts, Interop.BOOL* pfEnableEnC)
+    public int GetCompilerFlags(ulong vmAssembly, DacNullableByRef<Interop.BOOL> pfAllowJITOpts, DacNullableByRef<Interop.BOOL> pfEnableEnC)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pfAllowJITOpts = Interop.BOOL.FALSE;
-        *pfEnableEnC = Interop.BOOL.FALSE;
+        pfAllowJITOpts.Value = Interop.BOOL.FALSE;
+        pfEnableEnC.Value = Interop.BOOL.FALSE;
         int hr = HResults.S_OK;
         try
         {
             Contracts.ILoader loader = _target.Contracts.Loader;
             Contracts.ModuleHandle handle = loader.GetModuleHandleFromAssemblyPtr(new TargetPointer(vmAssembly));
             Contracts.ModuleFlags flags = loader.GetFlags(handle);
-            *pfAllowJITOpts = (flags & Contracts.ModuleFlags.JitOptimizationDisabled) == 0
+            pfAllowJITOpts.Value = (flags & Contracts.ModuleFlags.JitOptimizationDisabled) == 0
                 ? Interop.BOOL.TRUE
                 : Interop.BOOL.FALSE;
-            *pfEnableEnC = (flags & Contracts.ModuleFlags.EditAndContinue) != 0
+            pfEnableEnC.Value = (flags & Contracts.ModuleFlags.EditAndContinue) != 0
                 ? Interop.BOOL.TRUE
                 : Interop.BOOL.FALSE;
         }
@@ -748,14 +757,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL allowJITOptsLocal;
-            Interop.BOOL enableEnCLocal;
-            int hrLocal = _legacy.GetCompilerFlags(vmAssembly, &allowJITOptsLocal, &enableEnCLocal);
+            Interop.BOOL allowJITOptsLocal = default;
+            Interop.BOOL enableEnCLocal = default;
+            int hrLocal = _legacy.GetCompilerFlags(vmAssembly, new(ref allowJITOptsLocal), new(ref enableEnCLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pfAllowJITOpts == allowJITOptsLocal, $"cDAC: {*pfAllowJITOpts}, DAC: {allowJITOptsLocal}");
-                Debug.Assert(*pfEnableEnC == enableEnCLocal, $"cDAC: {*pfEnableEnC}, DAC: {enableEnCLocal}");
+                Debug.Assert(pfAllowJITOpts.Value == allowJITOptsLocal, $"cDAC: {pfAllowJITOpts.Value}, DAC: {allowJITOptsLocal}");
+                Debug.Assert(pfEnableEnC.Value == enableEnCLocal, $"cDAC: {pfEnableEnC.Value}, DAC: {enableEnCLocal}");
             }
         }
 #endif
@@ -810,7 +819,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int EnumerateAssembliesInAppDomain(ulong vmAppDomain, delegate* unmanaged<ulong, nint, void> fpCallback, nint pUserData)
+    public int EnumerateAssembliesInAppDomain(ulong vmAppDomain, nint fpCallback, nint pUserData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -819,7 +829,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #endif
         try
         {
-            if (fpCallback == null)
+            if (fpCallback == 0)
             {
                 throw new ArgumentNullException(nameof(fpCallback));
             }
@@ -835,7 +845,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 AssemblyIterationFlags.IncludeLoading | AssemblyIterationFlags.IncludeLoaded | AssemblyIterationFlags.IncludeExecution))
             {
                 TargetPointer assembly = loader.GetAssembly(handle);
-                fpCallback(assembly.Value, pUserData);
+                ((delegate* unmanaged<ulong, nint, void>)fpCallback)(assembly.Value, pUserData);
 #if DEBUG
                 cdacAssemblies?.Add(assembly.Value);
 #endif
@@ -846,13 +856,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             hr = ex.HResult;
         }
 #if DEBUG
-        if (_legacy is not null && fpCallback != null)
+        if (_legacy is not null && fpCallback != 0)
         {
             List<ulong> dacAssemblies = new();
             GCHandle dacHandle = GCHandle.Alloc(dacAssemblies);
             try
             {
-                int hrLocal = _legacy.EnumerateAssembliesInAppDomain(vmAppDomain, &CollectEnumerationCallback, GCHandle.ToIntPtr(dacHandle));
+                int hrLocal = _legacy.EnumerateAssembliesInAppDomain(vmAppDomain, (nint)(delegate* unmanaged<ulong, nint, void>)&CollectEnumerationCallback, GCHandle.ToIntPtr(dacHandle));
                 Debug.ValidateHResult(hr, hrLocal);
                 if (hr == HResults.S_OK)
                 {
@@ -993,7 +1003,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return header + (ExceptionMaximumParameters * ptrSize);
     }
 
-    public int Hijack(ulong vmThread, uint dwThreadId, nint pRecord, nint pOriginalContext, uint cbSizeContext, int reason, nint pUserData, ulong* pRemoteContextAddr)
+    public int Hijack(ulong vmThread, uint dwThreadId, nint pRecord, nint pOriginalContext, uint cbSizeContext, int reason, nint pUserData, DacNullableByRef<ulong> pRemoteContextAddr)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // Hijack mutates live target state (it writes to the thread's stack and sets the thread context).
@@ -1031,8 +1042,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 reason,
                 new TargetPointer((ulong)pUserData));
 
-            if (pRemoteContextAddr is not null)
-                *pRemoteContextAddr = espContext.Value;
+            if (!pRemoteContextAddr.IsNullRef)
+                pRemoteContextAddr.Value = espContext.Value;
 
             // Commit the modified context to the thread.
             if (!_target.TrySetThreadContext(dwThreadId, contextBuffer))
@@ -1045,7 +1056,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int EnumerateThreads(delegate* unmanaged<ulong, nint, void> fpCallback, nint pUserData)
+    public int EnumerateThreads(nint fpCallback, nint pUserData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1054,7 +1066,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #endif
         try
         {
-            if (fpCallback == null)
+            if (fpCallback == 0)
                 throw new ArgumentNullException(nameof(fpCallback));
             Contracts.IThread threadContract = _target.Contracts.Thread;
             Contracts.ThreadStoreData threadStore = threadContract.GetThreadStoreData();
@@ -1065,7 +1077,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 // Match native: skip stopped and unstarted threads
                 if ((threadData.State & (Contracts.ThreadState.Stopped | Contracts.ThreadState.Unstarted)) == 0)
                 {
-                    fpCallback(currentThread.Value, pUserData);
+                    ((delegate* unmanaged<ulong, nint, void>)fpCallback)(currentThread.Value, pUserData);
 #if DEBUG
                     cdacThreads?.Add(currentThread.Value);
 #endif
@@ -1082,7 +1094,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         {
             List<ulong> dacThreads = new();
             GCHandle dacHandle = GCHandle.Alloc(dacThreads);
-            int hrLocal = _legacy.EnumerateThreads(&CollectEnumerationCallback, GCHandle.ToIntPtr(dacHandle));
+            int hrLocal = _legacy.EnumerateThreads((nint)(delegate* unmanaged<ulong, nint, void>)&CollectEnumerationCallback, GCHandle.ToIntPtr(dacHandle));
             dacHandle.Free();
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
@@ -1105,15 +1117,16 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 #endif
 
-    public int IsThreadMarkedDead(ulong vmThread, Interop.BOOL* pResult)
+    public int IsThreadMarkedDead(ulong vmThread, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pResult = Interop.BOOL.FALSE;
+        pResult.Value = Interop.BOOL.FALSE;
         int hr = HResults.S_OK;
         try
         {
             Contracts.ThreadData threadData = _target.Contracts.Thread.GetThreadData(new TargetPointer(vmThread));
-            *pResult = (threadData.State & Contracts.ThreadState.Stopped) != 0 ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            pResult.Value = (threadData.State & Contracts.ThreadState.Stopped) != 0 ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -1122,24 +1135,25 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.IsThreadMarkedDead(vmThread, &resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.IsThreadMarkedDead(vmThread, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal, $"cDAC: {*pResult}, DAC: {resultLocal}");
+                Debug.Assert(pResult.Value == resultLocal, $"cDAC: {pResult.Value}, DAC: {resultLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetThreadHandle(ulong vmThread, void** pRetVal)
+    public int GetThreadHandle(ulong vmThread, DacNullableByRef<nint> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
             Contracts.ThreadData threadData = _target.Contracts.Thread.GetThreadData(new TargetPointer(vmThread));
-            *pRetVal = (void*)threadData.ThreadHandle.Value;
+            pRetVal.Value = (nint)threadData.ThreadHandle.Value;
         }
         catch (System.Exception ex)
         {
@@ -1148,20 +1162,21 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            void* retValLocal = null;
-            int hrLocal = _legacy.GetThreadHandle(vmThread, &retValLocal);
+            nint retValLocal = 0;
+            int hrLocal = _legacy.GetThreadHandle(vmThread, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {(nuint)(*pRetVal):x}, DAC: {(nuint)retValLocal:x}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {(nuint)pRetVal.Value:x}, DAC: {(nuint)retValLocal:x}");
         }
 #endif
         return hr;
     }
 
-    public int GetThreadObject(ulong vmThread, ulong* pRetVal)
+    public int GetThreadObject(ulong vmThread, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
@@ -1169,7 +1184,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if ((threadData.State & (Contracts.ThreadState.Stopped | Contracts.ThreadState.Unstarted | Contracts.ThreadState.Detached)) != 0)
                 throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_BAD_THREAD_STATE)!;
 
-            *pRetVal = threadData.ExposedObjectHandle.Value;
+            pRetVal.Value = threadData.ExposedObjectHandle.Value;
         }
         catch (System.Exception ex)
         {
@@ -1178,17 +1193,18 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.GetThreadObject(vmThread, &retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.GetThreadObject(vmThread, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal:x}, DAC: {retValLocal:x}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value:x}, DAC: {retValLocal:x}");
         }
 #endif
         return hr;
     }
 
-    public int GetThreadAllocInfo(ulong vmThread, DacDbiThreadAllocInfo* pThreadAllocInfo)
+    public int GetThreadAllocInfo(ulong vmThread, DacNullableByRef<DacDbiThreadAllocInfo> pThreadAllocInfo)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1200,8 +1216,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
             ulong limit = threadData.AllocContextLimit.Value;
             ulong pointer = threadData.AllocContextPointer.Value;
-            pThreadAllocInfo->allocBytesSOH = (ulong)allocBytes - (limit - pointer);
-            pThreadAllocInfo->allocBytesUOH = (ulong)allocBytesLoh;
+            pThreadAllocInfo.Value.allocBytesSOH = (ulong)allocBytes - (limit - pointer);
+            pThreadAllocInfo.Value.allocBytesUOH = (ulong)allocBytesLoh;
         }
         catch (System.Exception ex)
         {
@@ -1211,12 +1227,12 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             DacDbiThreadAllocInfo allocInfoLocal = default;
-            int hrLocal = _legacy.GetThreadAllocInfo(vmThread, &allocInfoLocal);
+            int hrLocal = _legacy.GetThreadAllocInfo(vmThread, new(ref allocInfoLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pThreadAllocInfo->allocBytesSOH == allocInfoLocal.allocBytesSOH, $"cDAC: {pThreadAllocInfo->allocBytesSOH}, DAC: {allocInfoLocal.allocBytesSOH}");
-                Debug.Assert(pThreadAllocInfo->allocBytesUOH == allocInfoLocal.allocBytesUOH, $"cDAC: {pThreadAllocInfo->allocBytesUOH}, DAC: {allocInfoLocal.allocBytesUOH}");
+                Debug.Assert(pThreadAllocInfo.Value.allocBytesSOH == allocInfoLocal.allocBytesSOH, $"cDAC: {pThreadAllocInfo.Value.allocBytesSOH}, DAC: {allocInfoLocal.allocBytesSOH}");
+                Debug.Assert(pThreadAllocInfo.Value.allocBytesUOH == allocInfoLocal.allocBytesUOH, $"cDAC: {pThreadAllocInfo.Value.allocBytesUOH}, DAC: {allocInfoLocal.allocBytesUOH}");
             }
         }
 #endif
@@ -1258,15 +1274,16 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int HasUnhandledException(ulong vmThread, Interop.BOOL* pResult)
+    public int HasUnhandledException(ulong vmThread, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pResult = Interop.BOOL.FALSE;
+        pResult.Value = Interop.BOOL.FALSE;
         int hr = HResults.S_OK;
         try
         {
             Contracts.ThreadData threadData = _target.Contracts.Thread.GetThreadData(new TargetPointer(vmThread));
-            *pResult = threadData.HasUnhandledException ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            pResult.Value = threadData.HasUnhandledException ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -1275,25 +1292,26 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.HasUnhandledException(vmThread, &resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.HasUnhandledException(vmThread, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal, $"cDAC: {*pResult}, DAC: {resultLocal}");
+                Debug.Assert(pResult.Value == resultLocal, $"cDAC: {pResult.Value}, DAC: {resultLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetUserState(ulong vmThread, int* pRetVal)
+    public int GetUserState(ulong vmThread, DacNullableByRef<int> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *pRetVal = default;
-            CorDebugUserState partialState;
-            hr = GetPartialUserState(vmThread, &partialState);
+            pRetVal.Value = default;
+            CorDebugUserState partialState = default;
+            hr = GetPartialUserState(vmThread, new(ref partialState));
             if (hr != HResults.S_OK)
                 throw Marshal.GetExceptionForHR(hr)!;
 
@@ -1308,7 +1326,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (!_target.Contracts.ExecutionManager.IsGcSafe(context.InstructionPointer))
                 result |= CorDebugUserState.USER_UNSAFE_POINT;
 
-            *pRetVal = (int)result;
+            pRetVal.Value = (int)result;
         }
         catch (System.Exception ex)
         {
@@ -1317,20 +1335,21 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            int retValLocal;
-            int hrLocal = _legacy.GetUserState(vmThread, &retValLocal);
+            int retValLocal = default;
+            int hrLocal = _legacy.GetUserState(vmThread, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal}, DAC: {retValLocal}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value}, DAC: {retValLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetPartialUserState(ulong vmThread, CorDebugUserState* pRetVal)
+    public int GetPartialUserState(ulong vmThread, DacNullableByRef<CorDebugUserState> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = default;
+        pRetVal.Value = default;
         int hr = HResults.S_OK;
         try
         {
@@ -1354,7 +1373,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if ((threadState & Contracts.ThreadState.ThreadPoolWorker) != 0)
                 result |= CorDebugUserState.USER_THREADPOOL;
 
-            *pRetVal = result;
+            pRetVal.Value = result;
         }
         catch (System.Exception ex)
         {
@@ -1363,56 +1382,59 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            CorDebugUserState retValLocal;
-            int hrLocal = _legacy.GetPartialUserState(vmThread, &retValLocal);
+            CorDebugUserState retValLocal = default;
+            int hrLocal = _legacy.GetPartialUserState(vmThread, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal}, DAC: {retValLocal}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value}, DAC: {retValLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetConnectionID(ulong vmThread, uint* pRetVal)
+    public int GetConnectionID(ulong vmThread, DacNullableByRef<uint> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
 #if DEBUG
         if (_legacy is not null)
         {
-            uint retValLocal;
-            int hrLocal = _legacy.GetConnectionID(vmThread, &retValLocal);
+            uint retValLocal = default;
+            int hrLocal = _legacy.GetConnectionID(vmThread, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal}, DAC: {retValLocal}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value}, DAC: {retValLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetTaskID(ulong vmThread, ulong* pRetVal)
+    public int GetTaskID(ulong vmThread, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.GetTaskID(vmThread, &retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.GetTaskID(vmThread, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal}, DAC: {retValLocal}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value}, DAC: {retValLocal}");
         }
 #endif
         return hr;
     }
 
-    public int TryGetVolatileOSThreadID(ulong vmThread, uint* pRetVal)
+    public int TryGetVolatileOSThreadID(ulong vmThread, DacNullableByRef<uint> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
@@ -1420,7 +1442,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             uint osId = (uint)threadData.OSId.Value;
             // Match native: SWITCHED_OUT_FIBER_OSID (0xbaadf00d) means thread is switched out
             const uint SWITCHED_OUT_FIBER_OSID = 0xbaadf00d;
-            *pRetVal = osId == SWITCHED_OUT_FIBER_OSID ? 0 : osId;
+            pRetVal.Value = osId == SWITCHED_OUT_FIBER_OSID ? 0 : osId;
         }
         catch (System.Exception ex)
         {
@@ -1429,25 +1451,26 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            uint retValLocal;
-            int hrLocal = _legacy.TryGetVolatileOSThreadID(vmThread, &retValLocal);
+            uint retValLocal = default;
+            int hrLocal = _legacy.TryGetVolatileOSThreadID(vmThread, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal}, DAC: {retValLocal}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value}, DAC: {retValLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetUniqueThreadID(ulong vmThread, uint* pRetVal)
+    public int GetUniqueThreadID(ulong vmThread, DacNullableByRef<uint> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
             Contracts.ThreadData threadData = _target.Contracts.Thread.GetThreadData(new TargetPointer(vmThread));
-            *pRetVal = (uint)threadData.OSId.Value;
+            pRetVal.Value = (uint)threadData.OSId.Value;
         }
         catch (System.Exception ex)
         {
@@ -1456,20 +1479,21 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            uint retValLocal;
-            int hrLocal = _legacy.GetUniqueThreadID(vmThread, &retValLocal);
+            uint retValLocal = default;
+            int hrLocal = _legacy.GetUniqueThreadID(vmThread, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal}, DAC: {retValLocal}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value}, DAC: {retValLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetCurrentException(ulong vmThread, ulong* pRetVal)
+    public int GetCurrentException(ulong vmThread, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
@@ -1481,7 +1505,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 if (data.LastThrownObjectIsUnhandled)
                     exceptionHandle = data.LastThrownObjectHandle;
             }
-            *pRetVal = exceptionHandle.Value;
+            pRetVal.Value = exceptionHandle.Value;
         }
         catch (System.Exception ex)
         {
@@ -1490,20 +1514,21 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.GetCurrentException(vmThread, &retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.GetCurrentException(vmThread, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal:x}, DAC: {retValLocal:x}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value:x}, DAC: {retValLocal:x}");
         }
 #endif
         return hr;
     }
 
-    public int GetObjectForCCW(ulong ccwPtr, ulong* pRetVal)
+    public int GetObjectForCCW(ulong ccwPtr, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
@@ -1531,7 +1556,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 objectHandle = builtInCOM.GetObjectHandle(ccw);
             }
 
-            *pRetVal = objectHandle.Value;
+            pRetVal.Value = objectHandle.Value;
         }
         catch (System.Exception ex)
         {
@@ -1540,25 +1565,26 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.GetObjectForCCW(ccwPtr, &retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.GetObjectForCCW(ccwPtr, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal:x}, DAC: {retValLocal:x}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value:x}, DAC: {retValLocal:x}");
         }
 #endif
         return hr;
     }
 
-    public int GetCurrentCustomDebuggerNotification(ulong vmThread, ulong* pRetVal)
+    public int GetCurrentCustomDebuggerNotification(ulong vmThread, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
             Contracts.ThreadData threadData = _target.Contracts.Thread.GetThreadData(new TargetPointer(vmThread));
-            *pRetVal = threadData.CurrentCustomDebuggerNotificationHandle.Value;
+            pRetVal.Value = threadData.CurrentCustomDebuggerNotificationHandle.Value;
         }
         catch (System.Exception ex)
         {
@@ -1567,25 +1593,26 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.GetCurrentCustomDebuggerNotification(vmThread, &retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.GetCurrentCustomDebuggerNotification(vmThread, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal:x}, DAC: {retValLocal:x}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value:x}, DAC: {retValLocal:x}");
         }
 #endif
         return hr;
     }
 
-    public int GetCurrentAppDomain(ulong* pRetVal)
+    public int GetCurrentAppDomain(DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
             TargetPointer defaultAppDomain = _target.Contracts.Loader.GetAppDomain();
-            *pRetVal = defaultAppDomain;
+            pRetVal.Value = defaultAppDomain;
         }
         catch (System.Exception ex)
         {
@@ -1594,20 +1621,21 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.GetCurrentAppDomain(&retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.GetCurrentAppDomain(new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal:x}, DAC: {retValLocal:x}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value:x}, DAC: {retValLocal:x}");
         }
 #endif
         return hr;
     }
 
-    public int ResolveAssembly(ulong vmScope, uint tkAssemblyRef, ulong* pRetVal)
+    public int ResolveAssembly(ulong vmScope, uint tkAssemblyRef, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
@@ -1621,7 +1649,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (referencedModule != TargetPointer.Null)
             {
                 Contracts.ModuleHandle referencedModuleHandle = loader.GetModuleHandleFromModulePtr(referencedModule);
-                *pRetVal = loader.GetAssembly(referencedModuleHandle).Value;
+                pRetVal.Value = loader.GetAssembly(referencedModuleHandle).Value;
             }
         }
         catch (System.Exception ex)
@@ -1631,32 +1659,26 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.ResolveAssembly(vmScope, tkAssemblyRef, &retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.ResolveAssembly(vmScope, tkAssemblyRef, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal}, DAC: {retValLocal}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value}, DAC: {retValLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetNativeCodeSequencePointsAndVarInfo(
-        ulong vmMethodDesc,
-        ulong startAddress,
-        Interop.BOOL fCodeAvailable,
-        uint* pFixedArgCount,
-        delegate* unmanaged<NativeVarInfo*, void*, void> fpVarInfoCallback,
-        delegate* unmanaged<DbiOffsetMapping*, void*, void> fpSeqPointCallback,
-        nint pUserData)
+    public int GetNativeCodeSequencePointsAndVarInfo(ulong vmMethodDesc, ulong startAddress, Interop.BOOL fCodeAvailable, DacNullableByRef<uint> pFixedArgCount, nint fpVarInfoCallback, nint fpSeqPointCallback, nint pUserData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // Fully materialize both arrays before invoking any callback to avoid delivering partial results on failure.
         List<NativeVarInfo> cdacVarInfos = new();
         List<DbiOffsetMapping> cdacSeqPoints = new();
         int hr = HResults.S_OK;
-        if (pFixedArgCount != null)
-            *pFixedArgCount = 0;
+        if (!pFixedArgCount.IsNullRef)
+            pFixedArgCount.Value = 0;
         try
         {
             Debug.Assert(vmMethodDesc != 0, $"vmMethodDesc is null");
@@ -1665,16 +1687,16 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             Contracts.IDebugInfo debugInfo = _target.Contracts.DebugInfo;
             TargetCodePointer codePointer = new TargetCodePointer(startAddress);
 
-            if (pFixedArgCount != null)
-                *pFixedArgCount = GetArgCount(vmMethodDesc);
+            if (!pFixedArgCount.IsNullRef)
+                pFixedArgCount.Value = GetArgCount(vmMethodDesc);
 
             bool hasDebugInfo = debugInfo.HasDebugInfo(codePointer);
-            if (!hasDebugInfo && (fpVarInfoCallback != null || fpSeqPointCallback != null))
+            if (!hasDebugInfo && (fpVarInfoCallback != 0 || fpSeqPointCallback != 0))
             {
                 hr = HResults.E_FAIL;
             }
 
-            if (fpVarInfoCallback != null && hasDebugInfo)
+            if (fpVarInfoCallback != 0 && hasDebugInfo)
             {
                 IEnumerable<DebugVarInfo> varInfos = debugInfo.GetMethodVarInfo(codePointer, out _);
                 foreach (DebugVarInfo varInfo in varInfos)
@@ -1683,7 +1705,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 }
             }
 
-            if (fpSeqPointCallback != null && hasDebugInfo)
+            if (fpSeqPointCallback != 0 && hasDebugInfo)
             {
                 IEnumerable<Contracts.OffsetMapping> sequencePoints = debugInfo.GetMethodNativeMap(codePointer, preferUninstrumented: true, out _);
                 foreach (Contracts.OffsetMapping mapping in sequencePoints)
@@ -1695,13 +1717,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             foreach (NativeVarInfo nvi in cdacVarInfos)
             {
                 NativeVarInfo entry = nvi;
-                fpVarInfoCallback(&entry, (void*)pUserData);
+                ((delegate* unmanaged<NativeVarInfo*, void*, void>)fpVarInfoCallback)(&entry, (void*)pUserData);
             }
 
             foreach (DbiOffsetMapping mapping in cdacSeqPoints)
             {
                 DbiOffsetMapping entry = mapping;
-                fpSeqPointCallback(&entry, (void*)pUserData);
+                ((delegate* unmanaged<DbiOffsetMapping*, void*, void>)fpSeqPointCallback)(&entry, (void*)pUserData);
             }
         }
         catch (System.Exception ex)
@@ -1714,20 +1736,21 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             ValidateNativeCodeInfoAgainstLegacy(
                 vmMethodDesc, startAddress, fCodeAvailable,
                 pFixedArgCount, cdacVarInfos, cdacSeqPoints, hr,
-                varInfoRequested: fpVarInfoCallback != null,
-                seqPointsRequested: fpSeqPointCallback != null);
+                varInfoRequested: fpVarInfoCallback != 0,
+                seqPointsRequested: fpSeqPointCallback != 0);
         }
 #endif
         return hr;
     }
 
-    public int GetManagedStoppedContext(ulong vmThread, ulong* pRetVal)
+    public int GetManagedStoppedContext(ulong vmThread, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *pRetVal = 0;
+            pRetVal.Value = 0;
             Contracts.IThread threadContract = _target.Contracts.Thread;
             Contracts.ThreadData threadData = threadContract.GetThreadData(vmThread);
 
@@ -1736,7 +1759,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 TargetPointer filterContext = threadData.DebuggerFilterContext;
                 if (filterContext != TargetPointer.Null)
                 {
-                    *pRetVal = filterContext.Value;
+                    pRetVal.Value = filterContext.Value;
                 }
                 else
                 {
@@ -1744,7 +1767,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                     TargetPointer redirectedContext = sw.GetRedirectedContextPointer(threadData);
                     if (redirectedContext != TargetPointer.Null)
                     {
-                        *pRetVal = redirectedContext.Value;
+                        pRetVal.Value = redirectedContext.Value;
                     }
                 }
             }
@@ -1756,11 +1779,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong pRetValLocal;
-            int hrLocal = _legacy.GetManagedStoppedContext(vmThread, &pRetValLocal);
+            ulong pRetValLocal = default;
+            int hrLocal = _legacy.GetManagedStoppedContext(vmThread, new(ref pRetValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == pRetValLocal, $"cDAC: {*pRetVal:x}, DAC: {pRetValLocal:x}");
+                Debug.Assert(pRetVal.Value == pRetValLocal, $"cDAC: {pRetVal.Value:x}, DAC: {pRetValLocal:x}");
         }
 #endif
         return hr;
@@ -1769,10 +1792,10 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     private void SeedHandleFromNativeContext(StackWalkHandleData handleData, ContextBuffer contextBuffer, bool isFirst)
     {
         uint expectedContextSize = IPlatformAgnosticContext.GetContextForPlatform(_target).Size;
-        if (contextBuffer.pContextBytes is null || contextBuffer.contextSize < expectedContextSize)
+        if (contextBuffer.pContextBytes == 0 || contextBuffer.contextSize < expectedContextSize)
             throw new ArgumentException("The context buffer is invalid.", nameof(contextBuffer));
 
-        byte[] contextBuf = new Span<byte>(contextBuffer.pContextBytes, (int)expectedContextSize).ToArray();
+        byte[] contextBuf = new Span<byte>((void*)contextBuffer.pContextBytes, (int)expectedContextSize).ToArray();
         handleData.Reset(contextBuf, isFirst);
     }
 
@@ -1811,13 +1834,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 #endif
 
-    public int CreateStackWalk(ulong vmThread, ContextBuffer contextBuffer, nuint* ppSFIHandle)
+    public int CreateStackWalk(ulong vmThread, ContextBuffer contextBuffer, DacNullableByRef<nuint> ppSFIHandle)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        if (ppSFIHandle is null)
+        if (ppSFIHandle.IsNullRef)
             return HResults.E_POINTER;
-        *ppSFIHandle = 0;
-        if (contextBuffer.pContextBytes == null)
+        ppSFIHandle.Value = 0;
+        if (contextBuffer.pContextBytes == 0)
             return HResults.E_POINTER;
         uint expectedContextSize = IPlatformAgnosticContext.GetContextForPlatform(_target).Size;
         if (contextBuffer.contextSize < expectedContextSize)
@@ -1831,11 +1855,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             uint allFlags = ctx.AllContextFlags;
             ThreadData threadData = _target.Contracts.Thread.GetThreadData(new TargetPointer(vmThread));
             byte[] seedContext = _target.Contracts.StackWalk.GetContext(threadData, ThreadContextSource.Debugger, allFlags);
-            seedContext.AsSpan().CopyTo(new Span<byte>(contextBuffer.pContextBytes, (int)expectedContextSize));
+            seedContext.AsSpan().CopyTo(new Span<byte>((void*)contextBuffer.pContextBytes, (int)expectedContextSize));
 
             handleData = new StackWalkHandleData(_target.Contracts.StackWalk, threadData);
             SeedHandleFromNativeContext(handleData, contextBuffer, isFirst: true);
-            *ppSFIHandle = handleData.GetHandle();
+            ppSFIHandle.Value = handleData.GetHandle();
         }
         catch (System.Exception ex)
         {
@@ -1849,14 +1873,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             try
             {
                 new Span<byte>(pLocal, (int)expectedContextSize).Clear();
-                ContextBuffer legacyContext = new() { pContextBytes = pLocal, contextSize = expectedContextSize };
-                int hrLocal = _legacy.CreateStackWalk(vmThread, legacyContext, &legacyHandle);
+                ContextBuffer legacyContext = new() { pContextBytes = (nint)pLocal, contextSize = expectedContextSize };
+                int hrLocal = _legacy.CreateStackWalk(vmThread, legacyContext, new(ref legacyHandle));
                 Debug.ValidateHResult(hr, hrLocal);
 
                 if (hr == HResults.S_OK && hrLocal == HResults.S_OK)
                 {
 #if DEBUG
-                    ReadOnlySpan<byte> cdacBytes = new(contextBuffer.pContextBytes, (int)expectedContextSize);
+                    ReadOnlySpan<byte> cdacBytes = new((void*)contextBuffer.pContextBytes, (int)expectedContextSize);
                     ReadOnlySpan<byte> legacyBytes = new(pLocal, (int)expectedContextSize);
                     if (!cdacBytes.SequenceEqual(legacyBytes))
                         Debug.Fail(DescribeContextDiff(cdacBytes, legacyBytes));
@@ -1911,7 +1935,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         using Lock.Scope scope = _apiLock.EnterScope();
         if (pSFIHandle == 0)
             return HResults.E_INVALIDARG;
-        if (contextBuffer.pContextBytes == null)
+        if (contextBuffer.pContextBytes == 0)
             return HResults.E_POINTER;
 
         int hr = HResults.S_OK;
@@ -1929,7 +1953,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (handleData.IsValid)
             {
                 byte[] context = GetCurrentContextBytes(handleData.Current!);
-                context.AsSpan().CopyTo(new Span<byte>(contextBuffer.pContextBytes, (int)expectedContextSize));
+                context.AsSpan().CopyTo(new Span<byte>((void*)contextBuffer.pContextBytes, (int)expectedContextSize));
             }
             else
             {
@@ -1947,12 +1971,12 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             try
             {
                 new Span<byte>(pLocal, (int)expectedContextSize).Clear();
-                ContextBuffer legacyContext = new() { pContextBytes = pLocal, contextSize = expectedContextSize };
+                ContextBuffer legacyContext = new() { pContextBytes = (nint)pLocal, contextSize = expectedContextSize };
                 int hrLocal = _legacy.GetStackWalkCurrentContext(legacyHandle, legacyContext);
                 Debug.ValidateHResult(hr, hrLocal);
                 if (hr == HResults.S_OK)
                 {
-                    ReadOnlySpan<byte> cdacBytes = new(contextBuffer.pContextBytes, (int)expectedContextSize);
+                    ReadOnlySpan<byte> cdacBytes = new((void*)contextBuffer.pContextBytes, (int)expectedContextSize);
                     ReadOnlySpan<byte> legacyBytes = new(pLocal, (int)expectedContextSize);
                     if (!cdacBytes.SequenceEqual(legacyBytes))
                         Debug.Fail(DescribeContextDiff(cdacBytes, legacyBytes));
@@ -1972,7 +1996,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         using Lock.Scope scope = _apiLock.EnterScope();
         if (pSFIHandle == 0)
             return HResults.E_INVALIDARG;
-        if (contextBuffer.pContextBytes == null)
+        if (contextBuffer.pContextBytes == 0)
             return HResults.E_POINTER;
         if (contextBuffer.contextSize < IPlatformAgnosticContext.GetContextForPlatform(_target).Size)
             return HResults.E_INVALIDARG;
@@ -2001,15 +2025,16 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int UnwindStackWalkFrame(nuint pSFIHandle, Interop.BOOL* pResult)
+    public int UnwindStackWalkFrame(nuint pSFIHandle, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         if (pSFIHandle == 0)
             return HResults.E_INVALIDARG;
-        if (pResult == null)
+        if (pResult.IsNullRef)
             return HResults.E_POINTER;
 
-        *pResult = Interop.BOOL.FALSE;
+        pResult.Value = Interop.BOOL.FALSE;
 
         int hr = HResults.S_OK;
         nuint legacyHandle = 0;
@@ -2023,14 +2048,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             // If the walker is already invalid, treat as end-of-stack.
             if (!handleData.IsValid)
             {
-                *pResult = Interop.BOOL.FALSE;
+                pResult.Value = Interop.BOOL.FALSE;
             }
             else
             {
                 handleData.Advance();
 
                 bool atEndOfStack = !handleData.IsValid;
-                *pResult = atEndOfStack ? Interop.BOOL.FALSE : Interop.BOOL.TRUE;
+                pResult.Value = atEndOfStack ? Interop.BOOL.FALSE : Interop.BOOL.TRUE;
             }
         }
         catch (System.Exception ex)
@@ -2041,13 +2066,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         // Mirror to the legacy DBI for validation so its walker tracks the cDAC walker.
         if (_legacy is not null && legacyHandle != 0)
         {
-            Interop.BOOL localResult;
-            int hrLocal = _legacy.UnwindStackWalkFrame(legacyHandle, &localResult);
+            Interop.BOOL localResult = default;
+            int hrLocal = _legacy.UnwindStackWalkFrame(legacyHandle, new(ref localResult));
             Debug.ValidateHResult(hr, hrLocal);
 #if DEBUG
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pResult == localResult, $"cDAC: {*pResult}, DAC: {localResult}");
+                Debug.Assert(pResult.Value == localResult, $"cDAC: {pResult.Value}, DAC: {localResult}");
             }
 #endif
         }
@@ -2057,7 +2082,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     public int CheckContext(ulong vmThread, ContextBuffer contextBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        if (contextBuffer.pContextBytes == null)
+        if (contextBuffer.pContextBytes == 0)
             return HResults.E_POINTER;
 
         uint expectedContextSize = IPlatformAgnosticContext.GetContextForPlatform(_target).Size;
@@ -2068,7 +2093,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         try
         {
             IPlatformAgnosticContext ctx = IPlatformAgnosticContext.GetContextForPlatform(_target);
-            ctx.FillFromBuffer(new Span<byte>(contextBuffer.pContextBytes, (int)ctx.Size));
+            ctx.FillFromBuffer(new Span<byte>((void*)contextBuffer.pContextBytes, (int)ctx.Size));
 
             if ((ctx.RawContextFlags & ctx.ContextControlFlags) != 0)
             {
@@ -2094,7 +2119,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetStackWalkCurrentFrameInfo(nuint pSFIHandle, nint pFrameData, FrameType* pRetVal)
+    public int GetStackWalkCurrentFrameInfo(nuint pSFIHandle, nint pFrameData, DacNullableByRef<FrameType> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         if (pSFIHandle == 0)
@@ -2109,7 +2135,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #endif
         try
         {
-            *pRetVal = FrameType.Invalid;
+            pRetVal.Value = FrameType.Invalid;
             GCHandle gcHandle = GCHandle.FromIntPtr((nint)pSFIHandle);
             if (gcHandle.Target is not StackWalkHandleData handleData)
                 throw new ArgumentException("Invalid stack walk handle", nameof(pSFIHandle));
@@ -2157,7 +2183,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 }
             }
 
-            *pRetVal = ftResult;
+            pRetVal.Value = ftResult;
         }
         catch (System.Exception ex)
         {
@@ -2172,9 +2198,9 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             {
                 new Span<byte>(pLegacyCtx, (int)contextSize).Clear();
                 Debugger_STRData legacyData = default;
-                legacyData.ctx = new ContextBuffer { pContextBytes = pLegacyCtx, contextSize = contextSize };
+                legacyData.ctx = new ContextBuffer { pContextBytes = (nint)pLegacyCtx, contextSize = contextSize };
                 FrameType legacyRetVal = FrameType.Invalid;
-                int hrLocal = _legacy.GetStackWalkCurrentFrameInfo(legacyHandle, (nint)(&legacyData), &legacyRetVal);
+                int hrLocal = _legacy.GetStackWalkCurrentFrameInfo(legacyHandle, (nint)(&legacyData), new(ref legacyRetVal));
                 Debug.ValidateHResult(hr, hrLocal);
                 if (hr == HResults.S_OK)
                 {
@@ -2186,9 +2212,9 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                         Debug.Assert(pcdac->vmCurrentAppDomainToken == legacyData.vmCurrentAppDomainToken, $"appDomain mismatch - cDAC: 0x{pcdac->vmCurrentAppDomainToken:x}, DAC: 0x{legacyData.vmCurrentAppDomainToken:x}");
                         Debug.Assert(pcdac->eType == legacyData.eType, $"eType mismatch - cDAC: {pcdac->eType}, DAC: {legacyData.eType}");
 
-                        if (pcdac->ctx.pContextBytes is not null)
+                        if (pcdac->ctx.pContextBytes != 0)
                         {
-                            ReadOnlySpan<byte> cctx = new(pcdac->ctx.pContextBytes, (int)contextSize);
+                            ReadOnlySpan<byte> cctx = new((void*)pcdac->ctx.pContextBytes, (int)contextSize);
                             ReadOnlySpan<byte> lctx = new(pLegacyCtx, (int)contextSize);
                             if (!cctx.SequenceEqual(lctx))
                                 Debug.Fail(DescribeContextDiff(cctx, lctx));
@@ -2247,14 +2273,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
     private void WriteContext(IStackDataFrameHandle handle, ContextBuffer contextBuffer)
     {
-        if (contextBuffer.pContextBytes is null)
+        if (contextBuffer.pContextBytes == 0)
             return;
 
         byte[] context = GetCurrentContextBytes(handle);
         if (contextBuffer.contextSize < context.Length)
             throw new ArgumentException("The context buffer is invalid.", nameof(contextBuffer));
 
-        context.AsSpan().CopyTo(new Span<byte>(contextBuffer.pContextBytes, context.Length));
+        context.AsSpan().CopyTo(new Span<byte>((void*)contextBuffer.pContextBytes, context.Length));
     }
 
     private void InitFrameData(IStackDataFrameHandle handle, FrameType ft, nint pFrameData)
@@ -2383,13 +2409,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             && !stackwalk.IsExceptionHandlingHelperInlinedCallFrame(frame.FrameAddress);
     }
 
-    public int GetCountOfInternalFrames(ulong vmThread, uint* pRetVal)
+    public int GetCountOfInternalFrames(ulong vmThread, DacNullableByRef<uint> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pRetVal == null)
+            if (pRetVal.IsNullRef)
                 throw new ArgumentNullException(nameof(pRetVal));
 
             uint count = 0;
@@ -2399,7 +2426,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 if (IsReportedInternalFrame(stackwalk, frame))
                     count++;
             }
-            *pRetVal = count;
+            pRetVal.Value = count;
         }
         catch (System.Exception ex)
         {
@@ -2408,17 +2435,18 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            uint dacCount;
-            int hrLocal = _legacy.GetCountOfInternalFrames(vmThread, &dacCount);
+            uint dacCount = default;
+            int hrLocal = _legacy.GetCountOfInternalFrames(vmThread, new(ref dacCount));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == dacCount, $"Internal frame count mismatch - cDAC: {*pRetVal}, DAC: {dacCount}");
+                Debug.Assert(pRetVal.Value == dacCount, $"Internal frame count mismatch - cDAC: {pRetVal.Value}, DAC: {dacCount}");
         }
 #endif
         return hr;
     }
 
-    public int EnumerateInternalFrames(ulong vmThread, delegate* unmanaged<Debugger_STRData*, void*, void> fpCallback, nint pUserData)
+    public int EnumerateInternalFrames(ulong vmThread, nint fpCallback, nint pUserData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2465,7 +2493,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
                 cdacFrames?.Add(data);
 #endif
-                fpCallback(&data, (void*)pUserData);
+                ((delegate* unmanaged<Debugger_STRData*, void*, void>)fpCallback)(&data, (void*)pUserData);
             }
         }
         catch (System.Exception ex)
@@ -2477,7 +2505,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         {
             List<Debugger_STRData> dacFrames = new();
             GCHandle dacHandle = GCHandle.Alloc(dacFrames);
-            int hrLocal = _legacy.EnumerateInternalFrames(vmThread, (delegate* unmanaged<Debugger_STRData*, void*, void>)&CollectStubFrameCallback, GCHandle.ToIntPtr(dacHandle));
+            int hrLocal = _legacy.EnumerateInternalFrames(vmThread, (nint)(delegate* unmanaged<Debugger_STRData*, void*, void>)&CollectStubFrameCallback, GCHandle.ToIntPtr(dacHandle));
             dacHandle.Free();
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
@@ -2560,21 +2588,22 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             _ => CorDebugInternalFrameType.STUBFRAME_NONE,
         };
 
-    public int GetStackParameterSize(ulong controlPC, uint* pRetVal)
+    public int GetStackParameterSize(ulong controlPC, DacNullableByRef<uint> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pRetVal == null)
+            if (pRetVal.IsNullRef)
                 throw new ArgumentNullException(nameof(pRetVal));
 
-            *pRetVal = 0;
+            pRetVal.Value = 0;
             IExecutionManager eman = _target.Contracts.ExecutionManager;
             if (eman.GetCodeBlockHandle(new TargetCodePointer(controlPC)) is not CodeBlockHandle cbh)
                 throw new InvalidOperationException($"No code block found for controlPC 0x{controlPC:x}");
 
-            *pRetVal = eman.GetStackParameterSize(cbh);
+            pRetVal.Value = eman.GetStackParameterSize(cbh);
         }
         catch (System.Exception ex)
         {
@@ -2583,11 +2612,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            uint retValLocal;
-            int hrLocal = _legacy.GetStackParameterSize(controlPC, &retValLocal);
+            uint retValLocal = default;
+            int hrLocal = _legacy.GetStackParameterSize(controlPC, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal}, DAC: {retValLocal}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value}, DAC: {retValLocal}");
         }
 #endif
         return hr;
@@ -2606,13 +2635,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         }
     }
 
-    public int IsLeafFrame(ulong vmThread, ContextBuffer contextBuffer, Interop.BOOL* pResult)
+    public int IsLeafFrame(ulong vmThread, ContextBuffer contextBuffer, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        if (contextBuffer.pContextBytes == null || pResult == null)
+        if (contextBuffer.pContextBytes == 0 || pResult.IsNullRef)
             return HResults.E_POINTER;
 
-        *pResult = Interop.BOOL.FALSE;
+        pResult.Value = Interop.BOOL.FALSE;
         uint expectedContextSize = IPlatformAgnosticContext.GetContextForPlatform(_target).Size;
         if (contextBuffer.contextSize < expectedContextSize)
             return HResults.E_INVALIDARG;
@@ -2628,9 +2658,9 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
             // Read the given context from the native buffer.
             IPlatformAgnosticContext givenCtx = IPlatformAgnosticContext.GetContextForPlatform(_target);
-            givenCtx.FillFromBuffer(new Span<byte>(contextBuffer.pContextBytes, (int)expectedContextSize));
+            givenCtx.FillFromBuffer(new Span<byte>((void*)contextBuffer.pContextBytes, (int)expectedContextSize));
 
-            *pResult = givenCtx.StackPointer == leafCtx.StackPointer
+            pResult.Value = givenCtx.StackPointer == leafCtx.StackPointer
                 && givenCtx.InstructionPointer == leafCtx.InstructionPointer
                 ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
@@ -2641,11 +2671,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.IsLeafFrame(vmThread, contextBuffer, &resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.IsLeafFrame(vmThread, contextBuffer, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal, $"cDAC: {*pResult}, DAC: {resultLocal}");
+                Debug.Assert(pResult.Value == resultLocal, $"cDAC: {pResult.Value}, DAC: {resultLocal}");
         }
 #endif
         return hr;
@@ -2654,7 +2684,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     public int GetContext(ulong vmThread, ContextBuffer contextBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        if (contextBuffer.pContextBytes == null)
+        if (contextBuffer.pContextBytes == 0)
             return HResults.E_POINTER;
 
         uint expectedContextSize = IPlatformAgnosticContext.GetContextForPlatform(_target).Size;
@@ -2668,7 +2698,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             ThreadData threadData = _target.Contracts.Thread.GetThreadData(new TargetPointer(vmThread));
             byte[] context = _target.Contracts.StackWalk.GetContext(threadData, ThreadContextSource.Debugger, allFlags);
 
-            context.AsSpan().CopyTo(new Span<byte>(contextBuffer.pContextBytes, (int)expectedContextSize));
+            context.AsSpan().CopyTo(new Span<byte>((void*)contextBuffer.pContextBytes, (int)expectedContextSize));
         }
         catch (System.Exception ex)
         {
@@ -2680,7 +2710,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             byte[] localContextBuf = new byte[expectedContextSize];
             fixed (byte* pLocal = localContextBuf)
             {
-                ContextBuffer legacyContext = new() { pContextBytes = pLocal, contextSize = expectedContextSize };
+                ContextBuffer legacyContext = new() { pContextBytes = (nint)pLocal, contextSize = expectedContextSize };
                 int hrLocal = _legacy.GetContext(vmThread, legacyContext);
                 Debug.ValidateHResult(hr, hrLocal);
 
@@ -2688,7 +2718,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 {
                     IPlatformAgnosticContext contextStruct = IPlatformAgnosticContext.GetContextForPlatform(_target);
                     IPlatformAgnosticContext localContextStruct = IPlatformAgnosticContext.GetContextForPlatform(_target);
-                    contextStruct.FillFromBuffer(new Span<byte>(contextBuffer.pContextBytes, (int)expectedContextSize));
+                    contextStruct.FillFromBuffer(new Span<byte>((void*)contextBuffer.pContextBytes, (int)expectedContextSize));
                     localContextStruct.FillFromBuffer(localContextBuf);
 
                     Debug.Assert(contextStruct.Equals(localContextStruct));
@@ -2699,10 +2729,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int IsDiagnosticsHiddenOrLCGMethod(ulong vmMethodDesc, int* pRetVal)
+    public int IsDiagnosticsHiddenOrLCGMethod(ulong vmMethodDesc, DacNullableByRef<int> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = (int)DynamicMethodType.kNone;
+        pRetVal.Value = (int)DynamicMethodType.kNone;
         int hr = HResults.S_OK;
         try
         {
@@ -2710,15 +2741,15 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             Contracts.MethodDescHandle md = rts.GetMethodDescHandle(new TargetPointer(vmMethodDesc));
             if (rts.IsDiagnosticsHiddenLCGMethod(md))
             {
-                *pRetVal = (int)DynamicMethodType.kDiagnosticHiddenLCGMethod;
+                pRetVal.Value = (int)DynamicMethodType.kDiagnosticHiddenLCGMethod;
             }
             else if (rts.IsDiagnosticsHidden(md))
             {
-                *pRetVal = (int)DynamicMethodType.kDiagnosticHidden;
+                pRetVal.Value = (int)DynamicMethodType.kDiagnosticHidden;
             }
             else if (rts.IsDynamicMethod(md))
             {
-                *pRetVal = (int)DynamicMethodType.kLCGMethod;
+                pRetVal.Value = (int)DynamicMethodType.kLCGMethod;
             }
         }
         catch (System.Exception ex)
@@ -2728,21 +2759,22 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            int resultLocal;
-            int hrLocal = _legacy.IsDiagnosticsHiddenOrLCGMethod(vmMethodDesc, &resultLocal);
+            int resultLocal = default;
+            int hrLocal = _legacy.IsDiagnosticsHiddenOrLCGMethod(vmMethodDesc, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == resultLocal, $"cDAC: {*pRetVal}, DAC: {resultLocal}");
+                Debug.Assert(pRetVal.Value == resultLocal, $"cDAC: {pRetVal.Value}, DAC: {resultLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetVarArgSig(ulong VASigCookieAddr, ulong* pArgBase, DacDbiTargetBuffer* pRetVal)
+    public int GetVarArgSig(ulong VASigCookieAddr, DacNullableByRef<ulong> pArgBase, DacNullableByRef<DacDbiTargetBuffer> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pArgBase = 0;
-        *pRetVal = default;
+        pArgBase.Value = 0;
+        pRetVal.Value = default;
         int hr = HResults.S_OK;
         try
         {
@@ -2750,8 +2782,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             TargetPointer argBase = signature.GetVarArgArgsBase(new TargetPointer(VASigCookieAddr));
             signature.GetVarArgSignature(new TargetPointer(VASigCookieAddr), out TargetPointer sigAddr, out uint sigLen);
 
-            *pArgBase = argBase.Value;
-            *pRetVal = new DacDbiTargetBuffer { pAddress = sigAddr.Value, cbSize = sigLen };
+            pArgBase.Value = argBase.Value;
+            pRetVal.Value = new DacDbiTargetBuffer { pAddress = sigAddr.Value, cbSize = sigLen };
         }
         catch (System.Exception ex)
         {
@@ -2760,25 +2792,26 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong argBaseLocal;
+            ulong argBaseLocal = default;
             DacDbiTargetBuffer retValLocal = default;
-            int hrLocal = _legacy.GetVarArgSig(VASigCookieAddr, &argBaseLocal, &retValLocal);
+            int hrLocal = _legacy.GetVarArgSig(VASigCookieAddr, new(ref argBaseLocal), new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pArgBase == argBaseLocal, $"cDAC argBase: 0x{*pArgBase:X}, DAC argBase: 0x{argBaseLocal:X}");
-                Debug.Assert(pRetVal->pAddress == retValLocal.pAddress, $"cDAC sigAddr: 0x{pRetVal->pAddress:X}, DAC sigAddr: 0x{retValLocal.pAddress:X}");
-                Debug.Assert(pRetVal->cbSize == retValLocal.cbSize, $"cDAC sigLen: {pRetVal->cbSize}, DAC sigLen: {retValLocal.cbSize}");
+                Debug.Assert(pArgBase.Value == argBaseLocal, $"cDAC argBase: 0x{pArgBase.Value:X}, DAC argBase: 0x{argBaseLocal:X}");
+                Debug.Assert(pRetVal.Value.pAddress == retValLocal.pAddress, $"cDAC sigAddr: 0x{pRetVal.Value.pAddress:X}, DAC sigAddr: 0x{retValLocal.pAddress:X}");
+                Debug.Assert(pRetVal.Value.cbSize == retValLocal.cbSize, $"cDAC sigLen: {pRetVal.Value.cbSize}, DAC sigLen: {retValLocal.cbSize}");
             }
         }
 #endif
         return hr;
     }
 
-    public int RequiresAlign8(ulong thExact, Interop.BOOL* pResult)
+    public int RequiresAlign8(ulong thExact, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pResult = Interop.BOOL.FALSE;
+        pResult.Value = Interop.BOOL.FALSE;
         int hr = HResults.S_OK;
         RuntimeInfoArchitecture arch = _target.Contracts.RuntimeInfo.GetTargetArchitecture();
         try
@@ -2788,7 +2821,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             {
                 Contracts.IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
                 ITypeHandle th = rts.GetTypeHandle(new TargetPointer(thExact));
-                *pResult = rts.RequiresAlign8(th) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+                pResult.Value = rts.RequiresAlign8(th) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
             }
             else
             {
@@ -2802,20 +2835,21 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.RequiresAlign8(thExact, &resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.RequiresAlign8(thExact, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal, $"cDAC: {*pResult}, DAC: {resultLocal}");
+                Debug.Assert(pResult.Value == resultLocal, $"cDAC: {pResult.Value}, DAC: {resultLocal}");
         }
 #endif
         return hr;
     }
 
-    public int ResolveExactGenericArgsToken(uint dwExactGenericArgsTokenIndex, ulong rawToken, ulong* pRetVal)
+    public int ResolveExactGenericArgsToken(uint dwExactGenericArgsTokenIndex, ulong rawToken, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
@@ -2827,19 +2861,19 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 // around the issue rather than investigating the root cause.
                 if (rawToken == 0)
                 {
-                    *pRetVal = rawToken;
+                    pRetVal.Value = rawToken;
                 }
                 else
                 {
                     // The real generics type token is the MethodTable of the "this" object.
                     // The incoming rawToken is a target address of the 'this' Object.
-                    *pRetVal = _target.Contracts.Object.GetMethodTableAddress(new TargetPointer(rawToken)).Value;
+                    pRetVal.Value = _target.Contracts.Object.GetMethodTableAddress(new TargetPointer(rawToken)).Value;
                 }
             }
             else if (dwExactGenericArgsTokenIndex == unchecked((uint)IlNum.TYPECTXT_ILNUM))
             {
                 // rawToken is already the real generics type token. Nothing to do.
-                *pRetVal = rawToken;
+                pRetVal.Value = rawToken;
             }
             else
             {
@@ -2855,24 +2889,25 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.ResolveExactGenericArgsToken(dwExactGenericArgsTokenIndex, rawToken, &retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.ResolveExactGenericArgsToken(dwExactGenericArgsTokenIndex, rawToken, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal}, DAC: {retValLocal}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value}, DAC: {retValLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetILCodeAndSig(ulong vmAssembly, uint functionToken, DacDbiTargetBuffer* pTargetBuffer, uint* pLocalSigToken)
+    public int GetILCodeAndSig(ulong vmAssembly, uint functionToken, DacNullableByRef<DacDbiTargetBuffer> pTargetBuffer, DacNullableByRef<uint> pLocalSigToken)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *pTargetBuffer = default;
-            *pLocalSigToken = (uint)EcmaMetadataUtils.TokenType.mdtSignature;
+            pTargetBuffer.Value = default;
+            pLocalSigToken.Value = (uint)EcmaMetadataUtils.TokenType.mdtSignature;
             ILoader loader = _target.Contracts.Loader;
             Contracts.ModuleHandle moduleHandle = loader.GetModuleHandleFromAssemblyPtr(new TargetPointer(vmAssembly));
 
@@ -2909,11 +2944,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
                 if (HeaderReaderHelpers.TryGetLocalVarSigToken(_target, headerPtr, out int localToken) && localToken != 0)
                 {
-                    *pLocalSigToken = (uint)localToken;
+                    pLocalSigToken.Value = (uint)localToken;
                 }
 
-                pTargetBuffer->pAddress = headerPtr.Value + (ulong)headerSize;
-                pTargetBuffer->cbSize = (uint)codeSize;
+                pTargetBuffer.Value.pAddress = headerPtr.Value + (ulong)headerSize;
+                pTargetBuffer.Value.cbSize = (uint)codeSize;
             }
         }
         catch (System.Exception ex)
@@ -2924,28 +2959,29 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             DacDbiTargetBuffer bufferLocal = default;
-            uint sigLocal;
-            int hrLocal = _legacy.GetILCodeAndSig(vmAssembly, functionToken, &bufferLocal, &sigLocal);
+            uint sigLocal = default;
+            int hrLocal = _legacy.GetILCodeAndSig(vmAssembly, functionToken, new(ref bufferLocal), new(ref sigLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pTargetBuffer->pAddress == bufferLocal.pAddress, $"cDAC ILAddr: 0x{pTargetBuffer->pAddress:X}, DAC ILAddr: 0x{bufferLocal.pAddress:X}");
-                Debug.Assert(pTargetBuffer->cbSize == bufferLocal.cbSize, $"cDAC ILSize: {pTargetBuffer->cbSize}, DAC ILSize: {bufferLocal.cbSize}");
-                Debug.Assert(*pLocalSigToken == sigLocal, $"cDAC LocalSig: 0x{*pLocalSigToken:X}, DAC LocalSig: 0x{sigLocal:X}");
+                Debug.Assert(pTargetBuffer.Value.pAddress == bufferLocal.pAddress, $"cDAC ILAddr: 0x{pTargetBuffer.Value.pAddress:X}, DAC ILAddr: 0x{bufferLocal.pAddress:X}");
+                Debug.Assert(pTargetBuffer.Value.cbSize == bufferLocal.cbSize, $"cDAC ILSize: {pTargetBuffer.Value.cbSize}, DAC ILSize: {bufferLocal.cbSize}");
+                Debug.Assert(pLocalSigToken.Value == sigLocal, $"cDAC LocalSig: 0x{pLocalSigToken.Value:X}, DAC LocalSig: 0x{sigLocal:X}");
             }
         }
 #endif
         return hr;
     }
 
-    public int GetNativeCodeInfo(ulong vmAssembly, uint functionToken, NativeCodeFunctionData* pCodeInfo)
+    public int GetNativeCodeInfo(ulong vmAssembly, uint functionToken, DacNullableByRef<NativeCodeFunctionData> pCodeInfo)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *pCodeInfo = default;
-            pCodeInfo->encVersion = CorDBDefaultEnCFunctionVersion;
+            pCodeInfo.Value = default;
+            pCodeInfo.Value.encVersion = CorDBDefaultEnCFunctionVersion;
             ILoader loader = _target.Contracts.Loader;
             Contracts.ModuleHandle module = loader.GetModuleHandleFromAssemblyPtr(new TargetPointer(vmAssembly));
             TargetPointer methodDesc = FindLoadedMethodRefOrDef(loader, module, functionToken);
@@ -2963,26 +2999,26 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                     }
                 }
 
-                pCodeInfo->vmNativeCodeMethodDescToken = methodDesc.ToClrDataAddress(_target);
+                pCodeInfo.Value.vmNativeCodeMethodDescToken = methodDesc.ToClrDataAddress(_target);
                 TargetCodePointer nativeCode = rts.GetNativeCode(methodDescHandle);
                 if (nativeCode != TargetCodePointer.Null)
                 {
                     nativeCode = _target.Contracts.ExecutionManager.GetDiagnosticCodeStartFromEntryPoint(nativeCode);
-                    pCodeInfo->hotRegion.pAddress = nativeCode.ToAddress(_target).ToClrDataAddress(_target);
+                    pCodeInfo.Value.hotRegion.pAddress = nativeCode.ToAddress(_target).ToClrDataAddress(_target);
 
                     IExecutionManager executionManager = _target.Contracts.ExecutionManager;
                     CodeBlockHandle codeBlock = executionManager.GetCodeBlockHandle(nativeCode)
                         ?? throw new InvalidOperationException("Unable to find native code.");
-                    executionManager.GetMethodRegionInfo(codeBlock, out pCodeInfo->hotRegion.cbSize, out TargetPointer coldStart, out pCodeInfo->coldRegion.cbSize);
-                    pCodeInfo->coldRegion.pAddress = coldStart.ToClrDataAddress(_target);
-                    pCodeInfo->isInstantiatedGeneric = HasClassOrMethodInstantiation(rts, methodDescHandle)
+                    executionManager.GetMethodRegionInfo(codeBlock, out pCodeInfo.Value.hotRegion.cbSize, out TargetPointer coldStart, out pCodeInfo.Value.coldRegion.cbSize);
+                    pCodeInfo.Value.coldRegion.pAddress = coldStart.ToClrDataAddress(_target);
+                    pCodeInfo.Value.isInstantiatedGeneric = HasClassOrMethodInstantiation(rts, methodDescHandle)
                         ? Interop.BOOL.TRUE
                         : Interop.BOOL.FALSE;
                     if (_target.Contracts.TryGetContract(out ICodeVersions codeVersions))
                     {
                         ILCodeVersionHandle ilCodeVersion = codeVersions.GetActiveILCodeVersion(methodDesc);
                         if (ilCodeVersion.IsValid)
-                            pCodeInfo->encVersion = codeVersions.GetEnCVersion(ilCodeVersion).Value;
+                            pCodeInfo.Value.encVersion = codeVersions.GetEnCVersion(ilCodeVersion).Value;
                     }
                 }
             }
@@ -2995,27 +3031,28 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             NativeCodeFunctionData codeInfoLocal = default;
-            int hrLocal = _legacy.GetNativeCodeInfo(vmAssembly, functionToken, &codeInfoLocal);
+            int hrLocal = _legacy.GetNativeCodeInfo(vmAssembly, functionToken, new(ref codeInfoLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                ValidateNativeCodeFunctionData(*pCodeInfo, codeInfoLocal);
+                ValidateNativeCodeFunctionData(pCodeInfo.Value, codeInfoLocal);
         }
 #endif
         return hr;
     }
 
-    public int GetNativeCodeInfoForAddr(ulong codeAddress, NativeCodeFunctionData* pCodeInfo, ulong* pVmModule, uint* pFunctionToken)
+    public int GetNativeCodeInfoForAddr(ulong codeAddress, DacNullableByRef<NativeCodeFunctionData> pCodeInfo, DacNullableByRef<ulong> pVmModule, DacNullableByRef<uint> pFunctionToken)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *pCodeInfo = default;
-            if (pVmModule != null)
-                *pVmModule = 0;
-            if (pFunctionToken != null)
-                *pFunctionToken = 0;
-            pCodeInfo->encVersion = CorDBDefaultEnCFunctionVersion;
+            pCodeInfo.Value = default;
+            if (!pVmModule.IsNullRef)
+                pVmModule.Value = 0;
+            if (!pFunctionToken.IsNullRef)
+                pFunctionToken.Value = 0;
+            pCodeInfo.Value.encVersion = CorDBDefaultEnCFunctionVersion;
             if (codeAddress != 0)
             {
                 TargetCodePointer code = ((ClrDataAddress)codeAddress).ToTargetCodePointer(_target);
@@ -3032,11 +3069,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 CodeBlockHandle codeBlock = executionManager.GetCodeBlockHandle(code)
                     ?? throw new InvalidOperationException("Unable to find native code.");
                 TargetPointer codeStart = executionManager.GetStartAddress(codeBlock);
-                pCodeInfo->hotRegion.pAddress = codeStart.ToClrDataAddress(_target);
+                pCodeInfo.Value.hotRegion.pAddress = codeStart.ToClrDataAddress(_target);
                 try
                 {
-                    executionManager.GetMethodRegionInfo(codeBlock, out pCodeInfo->hotRegion.cbSize, out TargetPointer coldStart, out pCodeInfo->coldRegion.cbSize);
-                    pCodeInfo->coldRegion.pAddress = coldStart.ToClrDataAddress(_target);
+                    executionManager.GetMethodRegionInfo(codeBlock, out pCodeInfo.Value.hotRegion.cbSize, out TargetPointer coldStart, out pCodeInfo.Value.coldRegion.cbSize);
+                    pCodeInfo.Value.coldRegion.pAddress = coldStart.ToClrDataAddress(_target);
                 }
                 catch (VirtualReadException)
                 {
@@ -3045,8 +3082,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 TargetPointer methodDesc = executionManager.GetMethodDesc(codeBlock);
                 IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
                 MethodDescHandle methodDescHandle = rts.GetMethodDescHandle(methodDesc);
-                pCodeInfo->vmNativeCodeMethodDescToken = methodDesc.ToClrDataAddress(_target);
-                pCodeInfo->isInstantiatedGeneric = HasClassOrMethodInstantiation(rts, methodDescHandle)
+                pCodeInfo.Value.vmNativeCodeMethodDescToken = methodDesc.ToClrDataAddress(_target);
+                pCodeInfo.Value.isInstantiatedGeneric = HasClassOrMethodInstantiation(rts, methodDescHandle)
                     ? Interop.BOOL.TRUE
                     : Interop.BOOL.FALSE;
                 if (_target.Contracts.TryGetContract(out ICodeVersions codeVersions))
@@ -3056,16 +3093,16 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                     {
                         ILCodeVersionHandle ilCodeVersion = codeVersions.GetILCodeVersion(nativeCodeVersion);
                         if (ilCodeVersion.IsValid)
-                            pCodeInfo->encVersion = codeVersions.GetEnCVersion(ilCodeVersion).Value;
+                            pCodeInfo.Value.encVersion = codeVersions.GetEnCVersion(ilCodeVersion).Value;
                     }
                 }
 
                 TargetPointer methodTable = rts.GetMethodTable(methodDescHandle);
                 TargetPointer module = rts.GetModule(rts.GetTypeHandle(methodTable));
-                if (pVmModule != null)
-                    *pVmModule = module.ToClrDataAddress(_target);
-                if (pFunctionToken != null)
-                    *pFunctionToken = rts.GetMethodToken(methodDescHandle);
+                if (!pVmModule.IsNullRef)
+                    pVmModule.Value = module.ToClrDataAddress(_target);
+                if (!pFunctionToken.IsNullRef)
+                    pFunctionToken.Value = rts.GetMethodToken(methodDescHandle);
             }
         }
         catch (System.Exception ex)
@@ -3080,17 +3117,17 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             uint functionTokenLocal = 0;
             int hrLocal = _legacy.GetNativeCodeInfoForAddr(
                 codeAddress,
-                &codeInfoLocal,
-                pVmModule == null ? null : &vmModuleLocal,
-                pFunctionToken == null ? null : &functionTokenLocal);
+                new(ref codeInfoLocal),
+                pVmModule.IsNullRef ? default : new(ref vmModuleLocal),
+                pFunctionToken.IsNullRef ? default : new(ref functionTokenLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                ValidateNativeCodeFunctionData(*pCodeInfo, codeInfoLocal);
-                if (pVmModule != null)
-                    Debug.Assert(*pVmModule == vmModuleLocal, $"cDAC: 0x{*pVmModule:X}, DAC: 0x{vmModuleLocal:X}");
-                if (pFunctionToken != null)
-                    Debug.Assert(*pFunctionToken == functionTokenLocal, $"cDAC: 0x{*pFunctionToken:X}, DAC: 0x{functionTokenLocal:X}");
+                ValidateNativeCodeFunctionData(pCodeInfo.Value, codeInfoLocal);
+                if (!pVmModule.IsNullRef)
+                    Debug.Assert(pVmModule.Value == vmModuleLocal, $"cDAC: 0x{pVmModule.Value:X}, DAC: 0x{vmModuleLocal:X}");
+                if (!pFunctionToken.IsNullRef)
+                    Debug.Assert(pFunctionToken.Value == functionTokenLocal, $"cDAC: 0x{pFunctionToken.Value:X}, DAC: 0x{functionTokenLocal:X}");
             }
         }
 #endif
@@ -3125,16 +3162,17 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 #endif
 
-    public int IsValueType(ulong vmTypeHandle, Interop.BOOL* pResult)
+    public int IsValueType(ulong vmTypeHandle, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pResult = Interop.BOOL.FALSE;
+        pResult.Value = Interop.BOOL.FALSE;
         int hr = HResults.S_OK;
         try
         {
             Contracts.IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
             ITypeHandle th = rts.GetTypeHandle(new TargetPointer(vmTypeHandle));
-            *pResult = rts.IsValueType(th) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            pResult.Value = rts.IsValueType(th) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -3143,26 +3181,27 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.IsValueType(vmTypeHandle, &resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.IsValueType(vmTypeHandle, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal, $"cDAC: {*pResult}, DAC: {resultLocal}");
+                Debug.Assert(pResult.Value == resultLocal, $"cDAC: {pResult.Value}, DAC: {resultLocal}");
         }
 #endif
         return hr;
     }
 
-    public int HasTypeParams(ulong vmTypeHandle, Interop.BOOL* pResult)
+    public int HasTypeParams(ulong vmTypeHandle, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pResult = Interop.BOOL.FALSE;
+        pResult.Value = Interop.BOOL.FALSE;
         int hr = HResults.S_OK;
         try
         {
             Contracts.IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
             ITypeHandle typeHandle = rts.GetTypeHandle(new TargetPointer(vmTypeHandle));
-            *pResult = rts.ContainsGenericVariables(typeHandle) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            pResult.Value = rts.ContainsGenericVariables(typeHandle) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -3171,21 +3210,22 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.HasTypeParams(vmTypeHandle, &resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.HasTypeParams(vmTypeHandle, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal, $"cDAC: {*pResult}, DAC: {resultLocal}");
+                Debug.Assert(pResult.Value == resultLocal, $"cDAC: {pResult.Value}, DAC: {resultLocal}");
         }
 #endif
         return hr;
     }
 
-    public int EnumerateClassFields(ulong thExact, nuint* pObjectSize, delegate* unmanaged<FieldData*, void*, void> fpCallback, nint pUserData)
+    public int EnumerateClassFields(ulong thExact, DacNullableByRef<nuint> pObjectSize, nint fpCallback, nint pUserData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        if (pObjectSize != null)
-            *pObjectSize = 0;
+        if (!pObjectSize.IsNullRef)
+            pObjectSize.Value = 0;
 
         nuint cdacObjectSize = 0;
         List<FieldData>? cdacFields = null;
@@ -3196,7 +3236,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         int hr = HResults.S_OK;
         try
         {
-            if (fpCallback == null)
+            if (fpCallback == 0)
                 throw new ArgumentNullException(nameof(fpCallback));
 
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
@@ -3211,15 +3251,15 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 cdacObjectSize = rts.GetNumInstanceFieldBytes(thApprox);
             }
 
-            CollectFieldsForDbi(rts, thExactHandle, thApprox, fpCallback, pUserData, cdacFields);
+            CollectFieldsForDbi(rts, thExactHandle, thApprox, (delegate* unmanaged<FieldData*, void*, void>)fpCallback, pUserData, cdacFields);
         }
         catch (System.Exception ex)
         {
             hr = ex.HResult;
         }
 
-        if (hr == HResults.S_OK && pObjectSize != null)
-            *pObjectSize = cdacObjectSize;
+        if (hr == HResults.S_OK && !pObjectSize.IsNullRef)
+            pObjectSize.Value = cdacObjectSize;
 
 #if DEBUG
         if (_legacy is not null)
@@ -3229,17 +3269,18 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 cdacObjectSize,
                 cdacFields,
                 hr,
-                (pSize, pUser) => _legacy!.EnumerateClassFields(thExact, pSize, (delegate* unmanaged<FieldData*, void*, void>)&CollectFieldDataCallback, pUser));
+                (pSize, pUser) => _legacy!.EnumerateClassFields(thExact, pSize, (nint)(delegate* unmanaged<FieldData*, void*, void>)&CollectFieldDataCallback, pUser));
         }
 #endif
         return hr;
     }
 
-    public int EnumerateInstantiationFields(ulong vmAssembly, ulong vmThExact, ulong vmThApprox, nuint* pObjectSize, delegate* unmanaged<FieldData*, void*, void> fpCallback, nint pUserData)
+    public int EnumerateInstantiationFields(ulong vmAssembly, ulong vmThExact, ulong vmThApprox, DacNullableByRef<nuint> pObjectSize, nint fpCallback, nint pUserData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        if (pObjectSize != null)
-            *pObjectSize = 0;
+        if (!pObjectSize.IsNullRef)
+            pObjectSize.Value = 0;
 
         nuint cdacObjectSize = 0;
         List<FieldData>? cdacFields = null;
@@ -3250,7 +3291,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         int hr = HResults.S_OK;
         try
         {
-            if (fpCallback == null)
+            if (fpCallback == 0)
                 throw new ArgumentNullException(nameof(fpCallback));
 
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
@@ -3261,15 +3302,15 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             ITypeHandle thApproxHandle = rts.GetTypeHandle(vmThApprox);
             cdacObjectSize = rts.GetNumInstanceFieldBytes(thApproxHandle);
 
-            CollectFieldsForDbi(rts, thExactHandle, thApproxHandle, fpCallback, pUserData, cdacFields);
+            CollectFieldsForDbi(rts, thExactHandle, thApproxHandle, (delegate* unmanaged<FieldData*, void*, void>)fpCallback, pUserData, cdacFields);
         }
         catch (System.Exception ex)
         {
             hr = ex.HResult;
         }
 
-        if (hr == HResults.S_OK && pObjectSize != null)
-            *pObjectSize = cdacObjectSize;
+        if (hr == HResults.S_OK && !pObjectSize.IsNullRef)
+            pObjectSize.Value = cdacObjectSize;
 
 #if DEBUG
         if (_legacy is not null)
@@ -3279,7 +3320,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 cdacObjectSize,
                 cdacFields,
                 hr,
-                (pSize, pUser) => _legacy!.EnumerateInstantiationFields(vmAssembly, vmThExact, vmThApprox, pSize, (delegate* unmanaged<FieldData*, void*, void>)&CollectFieldDataCallback, pUser));
+                (pSize, pUser) => _legacy!.EnumerateInstantiationFields(vmAssembly, vmThExact, vmThApprox, pSize, (nint)(delegate* unmanaged<FieldData*, void*, void>)&CollectFieldDataCallback, pUser));
         }
 #endif
         return hr;
@@ -3417,14 +3458,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         ((List<FieldData>)handle.Target!).Add(*data);
     }
 
-    private delegate int LegacyEnumerateFieldsFn(nuint* pObjectSize, nint pUserData);
+    private delegate int LegacyEnumerateFieldsFn(DacNullableByRef<nuint> pObjectSize, nint pUserData);
 
     private static void ValidateEnumerateFieldsAgainstLegacy(string label, nuint cdacObjectSize, List<FieldData>? cdacFields, int hr, LegacyEnumerateFieldsFn legacyEnumerate)
     {
         List<FieldData> dacFields = new();
         GCHandle dacHandle = GCHandle.Alloc(dacFields);
         nuint dacObjectSize = 0;
-        int hrLocal = legacyEnumerate(&dacObjectSize, GCHandle.ToIntPtr(dacHandle));
+        int hrLocal = legacyEnumerate(new(ref dacObjectSize), GCHandle.ToIntPtr(dacHandle));
         dacHandle.Free();
         Debug.ValidateHResult(hr, hrLocal);
         if (hr == HResults.S_OK)
@@ -3456,7 +3497,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 #endif
 
-    public int TypeHandleToExpandedTypeInfo(AreValueTypesBoxed boxed, ulong vmTypeHandle, DebuggerIPCE_ExpandedTypeData* pTypeInfo)
+    public int TypeHandleToExpandedTypeInfo(AreValueTypesBoxed boxed, ulong vmTypeHandle, DacNullableByRef<DebuggerIPCE_ExpandedTypeData> pTypeInfo)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3464,7 +3506,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         {
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
             ITypeHandle th = rts.GetTypeHandle(new TargetPointer(vmTypeHandle));
-            TypeHandleToExpandedTypeInfoImpl(rts, boxed, th, pTypeInfo);
+            fixed (DebuggerIPCE_ExpandedTypeData* pData = &pTypeInfo.Value)
+                TypeHandleToExpandedTypeInfoImpl(rts, boxed, th, pData);
         }
         catch (System.Exception ex)
         {
@@ -3473,19 +3516,21 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            DebuggerIPCE_ExpandedTypeData dataLocal;
-            int hrLocal = _legacy.TypeHandleToExpandedTypeInfo(boxed, vmTypeHandle, &dataLocal);
+            DebuggerIPCE_ExpandedTypeData dataLocal = default;
+            int hrLocal = _legacy.TypeHandleToExpandedTypeInfo(boxed, vmTypeHandle, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                ValidateExpandedTypeData(pTypeInfo, &dataLocal);
+                fixed (DebuggerIPCE_ExpandedTypeData* pData = &pTypeInfo.Value)
+                    ValidateExpandedTypeData(pData, &dataLocal);
             }
         }
 #endif
         return hr;
     }
 
-    public int GetObjectExpandedTypeInfo(AreValueTypesBoxed boxed, ulong addr, DebuggerIPCE_ExpandedTypeData* pTypeInfo)
+    public int GetObjectExpandedTypeInfo(AreValueTypesBoxed boxed, ulong addr, DacNullableByRef<DebuggerIPCE_ExpandedTypeData> pTypeInfo)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3494,7 +3539,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
             TargetPointer mtAddr = _target.Contracts.Object.GetMethodTableAddress(new TargetPointer(addr));
             ITypeHandle th = rts.GetTypeHandle(mtAddr);
-            TypeHandleToExpandedTypeInfoImpl(rts, boxed, th, pTypeInfo);
+            fixed (DebuggerIPCE_ExpandedTypeData* pData = &pTypeInfo.Value)
+                TypeHandleToExpandedTypeInfoImpl(rts, boxed, th, pData);
         }
         catch (System.Exception ex)
         {
@@ -3503,12 +3549,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            DebuggerIPCE_ExpandedTypeData dataLocal;
-            int hrLocal = _legacy.GetObjectExpandedTypeInfo(boxed, addr, &dataLocal);
+            DebuggerIPCE_ExpandedTypeData dataLocal = default;
+            int hrLocal = _legacy.GetObjectExpandedTypeInfo(boxed, addr, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                ValidateExpandedTypeData(pTypeInfo, &dataLocal);
+                fixed (DebuggerIPCE_ExpandedTypeData* pData = &pTypeInfo.Value)
+                    ValidateExpandedTypeData(pData, &dataLocal);
             }
         }
 #endif
@@ -3563,10 +3610,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 #endif
 
-    public int GetTypeHandle(ulong vmModule, uint metadataToken, ulong* pRetVal)
+    public int GetTypeHandle(ulong vmModule, uint metadataToken, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
@@ -3576,15 +3624,15 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             switch ((EcmaMetadataUtils.TokenType)(metadataToken & EcmaMetadataUtils.TokenTypeMask))
             {
                 case EcmaMetadataUtils.TokenType.mdtTypeDef:
-                    *pRetVal = loader.GetModuleLookupMapElement(moduleHandle, ModuleLookupMapKind.TypeDefToMethodTable, metadataToken, out var _).Value;
+                    pRetVal.Value = loader.GetModuleLookupMapElement(moduleHandle, ModuleLookupMapKind.TypeDefToMethodTable, metadataToken, out var _).Value;
                     break;
                 case EcmaMetadataUtils.TokenType.mdtTypeRef:
-                    *pRetVal = loader.GetModuleLookupMapElement(moduleHandle, ModuleLookupMapKind.TypeRefToMethodTable, metadataToken, out var _).Value;
+                    pRetVal.Value = loader.GetModuleLookupMapElement(moduleHandle, ModuleLookupMapKind.TypeRefToMethodTable, metadataToken, out var _).Value;
                     break;
                 default:
                     throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED)!;
             }
-            if (*pRetVal == 0)
+            if (pRetVal.Value == 0)
                 throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED)!;
         }
         catch (System.Exception ex)
@@ -3594,22 +3642,23 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.GetTypeHandle(vmModule, metadataToken, &retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.GetTypeHandle(vmModule, metadataToken, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal}, DAC: {retValLocal}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value}, DAC: {retValLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetApproxTypeHandle(TypeInfoList* pTypeData, ulong* pRetVal)
+    public int GetApproxTypeHandle(DacNullableByRef<TypeInfoList> pTypeData, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        if (pTypeData == null || pRetVal == null)
+        if (pTypeData.IsNullRef || pRetVal.IsNullRef)
             return HResults.E_POINTER;
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
@@ -3620,11 +3669,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED)!;
             ITypeHandle canonTh = rts.GetTypeHandle(canonMtPtr);
 
-            TypeDataWalk walk = new TypeDataWalk(_target, rts, canonTh, pTypeData->m_pList, (uint)pTypeData->m_nEntries);
+            TypeDataWalk walk = new TypeDataWalk(_target, rts, canonTh, (DebuggerIPCE_TypeArgData*)pTypeData.Value.m_pList, (uint)pTypeData.Value.m_nEntries);
             ITypeHandle? th = walk.ReadLoadedTypeHandle();
             if (th is null)
                 throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED)!;
-            *pRetVal = th.Address.Value;
+            pRetVal.Value = th.Address.Value;
         }
         catch (System.Exception ex)
         {
@@ -3633,45 +3682,46 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong vmLocal;
-            int hrLocal = _legacy.GetApproxTypeHandle(pTypeData, &vmLocal);
+            ulong vmLocal = default;
+            int hrLocal = _legacy.GetApproxTypeHandle(pTypeData, new(ref vmLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == vmLocal, $"cDAC: {*pRetVal:x}, DAC: {vmLocal:x}");
+                Debug.Assert(pRetVal.Value == vmLocal, $"cDAC: {pRetVal.Value:x}, DAC: {vmLocal:x}");
         }
 #endif
         return hr;
     }
 
 
-    public int GetExactTypeHandle(DebuggerIPCE_ExpandedTypeData* pTypeData, ArgInfoList* pArgInfo, ulong* pVmTypeHandle)
+    public int GetExactTypeHandle(DacNullableByRef<DebuggerIPCE_ExpandedTypeData> pTypeData, DacNullableByRef<ArgInfoList> pArgInfo, DacNullableByRef<ulong> pVmTypeHandle)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        if (pVmTypeHandle == null || pTypeData == null || pArgInfo == null)
+        if (pVmTypeHandle.IsNullRef || pTypeData.IsNullRef || pArgInfo.IsNullRef)
             return HResults.E_POINTER;
-        *pVmTypeHandle = 0;
+        pVmTypeHandle.Value = 0;
         int hr = HResults.S_OK;
         try
         {
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
             ITypeHandle? th = null;
-            CorElementType et = (CorElementType)ReadLittleEndian(pTypeData->elementType);
+            CorElementType et = (CorElementType)ReadLittleEndian(pTypeData.Value.elementType);
             switch (et)
             {
                 case CorElementType.Array:
                 case CorElementType.SzArray:
-                    th = GetExactArrayTypeHandle(rts, pTypeData, pArgInfo);
+                    th = GetExactArrayTypeHandle(rts, ref pTypeData.Value, ref pArgInfo.Value);
                     break;
                 case CorElementType.Ptr:
                 case CorElementType.Byref:
-                    th = GetExactPtrOrByRefTypeHandle(rts, pTypeData, pArgInfo);
+                    th = GetExactPtrOrByRefTypeHandle(rts, ref pTypeData.Value, ref pArgInfo.Value);
                     break;
                 case CorElementType.Class:
                 case CorElementType.ValueType:
-                    th = GetExactClassTypeHandle(rts, pTypeData, pArgInfo);
+                    th = GetExactClassTypeHandle(rts, ref pTypeData.Value, ref pArgInfo.Value);
                     break;
                 case CorElementType.FnPtr:
-                    th = GetExactFnPtrTypeHandle(rts, pArgInfo);
+                    th = GetExactFnPtrTypeHandle(rts, ref pArgInfo.Value);
                     break;
                 default:
                     th = rts.GetPrimitiveType(et);
@@ -3679,7 +3729,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             }
             if (th is null)
                 throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED)!;
-            *pVmTypeHandle = th.Address.Value;
+            pVmTypeHandle.Value = th.Address.Value;
         }
         catch (System.Exception ex)
         {
@@ -3688,11 +3738,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong vmLocal;
-            int hrLocal = _legacy.GetExactTypeHandle(pTypeData, pArgInfo, &vmLocal);
+            ulong vmLocal = default;
+            int hrLocal = _legacy.GetExactTypeHandle(pTypeData, pArgInfo, new(ref vmLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pVmTypeHandle == vmLocal, $"cDAC: {*pVmTypeHandle:x}, DAC: {vmLocal:x}");
+                Debug.Assert(pVmTypeHandle.Value == vmLocal, $"cDAC: {pVmTypeHandle.Value:x}, DAC: {vmLocal:x}");
         }
 #endif
         return hr;
@@ -3738,51 +3788,53 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return LookupTypeDefOrRefInAssembly(vmAssembly, metadataToken);
     }
 
-    private ITypeHandle GetExactArrayTypeHandle(IRuntimeTypeSystem rts, DebuggerIPCE_ExpandedTypeData* pTopLevel, ArgInfoList* pArgInfo)
+    private ITypeHandle GetExactArrayTypeHandle(IRuntimeTypeSystem rts, ref DebuggerIPCE_ExpandedTypeData topLevel, ref ArgInfoList argInfo)
     {
-        if (pArgInfo->m_nEntries != 1)
-            throw new ArgumentException($"Array type with arg count: {pArgInfo->m_nEntries}");
-        ITypeHandle elementType = BasicTypeInfoToTypeHandle(rts, &pArgInfo->m_pList[0]);
-        CorElementType et = (CorElementType)ReadLittleEndian(pTopLevel->elementType);
-        int rank = (int)ReadLittleEndian(pTopLevel->ArrayTypeData_arrayRank);
+        if (argInfo.m_nEntries != 1)
+            throw new ArgumentException($"Array type with arg count: {argInfo.m_nEntries}");
+        ITypeHandle elementType = BasicTypeInfoToTypeHandle(rts, &((DebuggerIPCE_BasicTypeData*)argInfo.m_pList)[0]);
+        CorElementType et = (CorElementType)ReadLittleEndian(topLevel.elementType);
+        int rank = (int)ReadLittleEndian(topLevel.ArrayTypeData_arrayRank);
         return rts.GetConstructedType(elementType, et, rank, ImmutableArray<ITypeHandle?>.Empty)
             ?? throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED)!;
     }
 
-    private ITypeHandle GetExactPtrOrByRefTypeHandle(IRuntimeTypeSystem rts, DebuggerIPCE_ExpandedTypeData* pTopLevel, ArgInfoList* pArgInfo)
+    private ITypeHandle GetExactPtrOrByRefTypeHandle(IRuntimeTypeSystem rts, ref DebuggerIPCE_ExpandedTypeData topLevel, ref ArgInfoList argInfo)
     {
-        if (pArgInfo->m_nEntries != 1)
-            throw new ArgumentException($"Pointer or byref type with arg count: {pArgInfo->m_nEntries}");
-        ITypeHandle referent = BasicTypeInfoToTypeHandle(rts, &pArgInfo->m_pList[0]);
-        CorElementType et = (CorElementType)ReadLittleEndian(pTopLevel->elementType);
+        if (argInfo.m_nEntries != 1)
+            throw new ArgumentException($"Pointer or byref type with arg count: {argInfo.m_nEntries}");
+        ITypeHandle referent = BasicTypeInfoToTypeHandle(rts, &((DebuggerIPCE_BasicTypeData*)argInfo.m_pList)[0]);
+        CorElementType et = (CorElementType)ReadLittleEndian(topLevel.elementType);
         return rts.GetConstructedType(referent, et, 0, ImmutableArray<ITypeHandle?>.Empty)
             ?? throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED)!;
     }
 
-    private ITypeHandle GetExactClassTypeHandle(IRuntimeTypeSystem rts, DebuggerIPCE_ExpandedTypeData* pTopLevel, ArgInfoList* pArgInfo)
+    private ITypeHandle GetExactClassTypeHandle(IRuntimeTypeSystem rts, ref DebuggerIPCE_ExpandedTypeData topLevel, ref ArgInfoList argInfo)
     {
-        ulong vmAssembly = ReadLittleEndian(pTopLevel->ClassTypeData_vmAssembly);
-        uint metadataToken = ReadLittleEndian(pTopLevel->ClassTypeData_metadataToken);
+        ulong vmAssembly = ReadLittleEndian(topLevel.ClassTypeData_vmAssembly);
+        uint metadataToken = ReadLittleEndian(topLevel.ClassTypeData_metadataToken);
         ITypeHandle typeConstructor = LookupTypeDefOrRefInAssembly(vmAssembly, metadataToken);
 
-        int argCount = pArgInfo->m_nEntries;
+        int argCount = argInfo.m_nEntries;
         if (argCount == 0)
             return typeConstructor;
 
         ImmutableArray<ITypeHandle?>.Builder builder = ImmutableArray.CreateBuilder<ITypeHandle?>(argCount);
+        DebuggerIPCE_BasicTypeData* list = (DebuggerIPCE_BasicTypeData*)argInfo.m_pList;
         for (int i = 0; i < argCount; i++)
-            builder.Add(BasicTypeInfoToTypeHandle(rts, &pArgInfo->m_pList[i]));
+            builder.Add(BasicTypeInfoToTypeHandle(rts, &list[i]));
 
         return rts.GetConstructedType(typeConstructor, CorElementType.GenericInst, 0, builder.MoveToImmutable())
             ?? throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED)!;
     }
 
-    private ITypeHandle GetExactFnPtrTypeHandle(IRuntimeTypeSystem rts, ArgInfoList* pArgInfo)
+    private ITypeHandle GetExactFnPtrTypeHandle(IRuntimeTypeSystem rts, ref ArgInfoList argInfo)
     {
-        int argCount = pArgInfo->m_nEntries;
+        int argCount = argInfo.m_nEntries;
         ImmutableArray<ITypeHandle?>.Builder builder = ImmutableArray.CreateBuilder<ITypeHandle?>(argCount);
+        DebuggerIPCE_BasicTypeData* list = (DebuggerIPCE_BasicTypeData*)argInfo.m_pList;
         for (int i = 0; i < argCount; i++)
-            builder.Add(BasicTypeInfoToTypeHandle(rts, &pArgInfo->m_pList[i]));
+            builder.Add(BasicTypeInfoToTypeHandle(rts, &list[i]));
 
         // Non-default calling conventions are not supported.
         // Currently passes callConv=0 to match native DAC.
@@ -3790,8 +3842,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             ?? throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED)!;
     }
 
-    public int EnumerateMethodDescParams(ulong vmMethodDesc, ulong genericsToken, uint* pcGenericClassTypeParams,
-        delegate* unmanaged<DebuggerIPCE_ExpandedTypeData*, nint, void> fpCallback, nint pUserData)
+    public int EnumerateMethodDescParams(ulong vmMethodDesc, ulong genericsToken, DacNullableByRef<uint> pcGenericClassTypeParams, nint fpCallback, nint pUserData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3803,12 +3855,12 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         {
             if (vmMethodDesc == 0)
                 throw new ArgumentException("MethodDesc cannot be null", nameof(vmMethodDesc));
-            if (pcGenericClassTypeParams == null)
+            if (pcGenericClassTypeParams.IsNullRef)
                 throw new ArgumentNullException(nameof(pcGenericClassTypeParams));
-            if (fpCallback == null)
+            if (fpCallback == 0)
                 throw new ArgumentNullException(nameof(fpCallback));
 
-            *pcGenericClassTypeParams = 0;
+            pcGenericClassTypeParams.Value = 0;
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
             Contracts.MethodDescHandle pRepMethod = rts.GetMethodDescHandle(vmMethodDesc);
             ITypeHandle thRepMt = rts.GetTypeHandle(rts.GetMethodTable(pRepMethod));
@@ -3878,7 +3930,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             ReadOnlySpan<ITypeHandle> methodInst = rts.GetGenericMethodInstantiation(pSpecificMethod);
 
             cClassParams = (uint)classInst.Length;
-            *pcGenericClassTypeParams = cClassParams;
+            pcGenericClassTypeParams.Value = cClassParams;
 
             // Resolve the System.__Canon ITypeHandle for per-parameter fallback.
             TargetPointer canonMtPtr = rts.GetWellKnownMethodTable(WellKnownMethodTable.Canon);
@@ -3891,7 +3943,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
                 entries.Add(entry);
 #endif
-                fpCallback(&entry, pUserData);
+                ((delegate* unmanaged<DebuggerIPCE_ExpandedTypeData*, nint, void>)fpCallback)(&entry, pUserData);
             }
             for (int i = 0; i < methodInst.Length; i++)
             {
@@ -3899,7 +3951,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
                 entries.Add(entry);
 #endif
-                fpCallback(&entry, pUserData);
+                ((delegate* unmanaged<DebuggerIPCE_ExpandedTypeData*, nint, void>)fpCallback)(&entry, pUserData);
             }
         }
         catch (System.Exception ex)
@@ -3913,7 +3965,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             DebugExpandedTypeInfo.Clear();
             uint cClassParamsLocal = 0;
             delegate* unmanaged<DebuggerIPCE_ExpandedTypeData*, nint, void> debugCallbackPtr = &EnumExpandedTypeInfoCallback;
-            int hrLocal = _legacy.EnumerateMethodDescParams(vmMethodDesc, genericsToken, &cClassParamsLocal, debugCallbackPtr, 0);
+            int hrLocal = _legacy.EnumerateMethodDescParams(vmMethodDesc, genericsToken, new(ref cClassParamsLocal), (nint)debugCallbackPtr, 0);
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
@@ -3942,10 +3994,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetThreadStaticAddress(ulong vmField, ulong vmRuntimeThread, ulong* pRetVal)
+    public int GetThreadStaticAddress(ulong vmField, ulong vmRuntimeThread, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
@@ -3957,7 +4010,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             {
                 throw new NotImplementedException();
             }
-            *pRetVal = rts.GetFieldDescThreadStaticAddress(fd, new TargetPointer(vmRuntimeThread)).Value;
+            pRetVal.Value = rts.GetFieldDescThreadStaticAddress(fd, new TargetPointer(vmRuntimeThread)).Value;
         }
         catch (System.Exception ex)
         {
@@ -3966,26 +4019,27 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.GetThreadStaticAddress(vmField, vmRuntimeThread, &retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.GetThreadStaticAddress(vmField, vmRuntimeThread, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal}, DAC: {retValLocal}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value}, DAC: {retValLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetCollectibleTypeStaticAddress(ulong vmField, ulong* pRetVal)
+    public int GetCollectibleTypeStaticAddress(ulong vmField, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
             Contracts.IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
             TargetPointer fd = new TargetPointer(vmField);
-            *pRetVal = rts.GetFieldDescStaticAddress(fd, unboxValueTypes: false).Value;
+            pRetVal.Value = rts.GetFieldDescStaticAddress(fd, unboxValueTypes: false).Value;
         }
         catch (System.Exception ex)
         {
@@ -3994,17 +4048,18 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.GetCollectibleTypeStaticAddress(vmField, &retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.GetCollectibleTypeStaticAddress(vmField, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal}, DAC: {retValLocal}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value}, DAC: {retValLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetEnCHangingFieldInfo(EnCHangingFieldInfo* pEnCFieldInfo, FieldData* pFieldData)
+    public int GetEnCHangingFieldInfo(DacNullableByRef<EnCHangingFieldInfo> pEnCFieldInfo, DacNullableByRef<FieldData> pFieldData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4015,9 +4070,9 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             Contracts.ILoader loader = _target.Contracts.Loader;
 
             // Resolve the assembly and module
-            ulong vmAssembly = ReadLittleEndian(pEnCFieldInfo->objectTypeData.vmAssembly);
-            uint metadataToken = ReadLittleEndian(pEnCFieldInfo->objectTypeData.metadataToken);
-            uint fldToken = pEnCFieldInfo->fldToken;
+            ulong vmAssembly = ReadLittleEndian(pEnCFieldInfo.Value.objectTypeData.vmAssembly);
+            uint metadataToken = ReadLittleEndian(pEnCFieldInfo.Value.objectTypeData.metadataToken);
+            uint fldToken = pEnCFieldInfo.Value.fldToken;
 
             _ = LookupTypeDefOrRefInAssembly(vmAssembly, metadataToken);
             Contracts.ModuleHandle moduleHandle = loader.GetModuleHandleFromAssemblyPtr(new TargetPointer(vmAssembly));
@@ -4038,7 +4093,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             }
             else
             {
-                TargetPointer objectPointer = new TargetPointer(pEnCFieldInfo->vmObject);
+                TargetPointer objectPointer = new TargetPointer(pEnCFieldInfo.Value.vmObject);
                 fieldAddress = mrts.GetEnCInstanceFieldAddress(objectPointer, fieldDescPointer);
             }
 
@@ -4046,22 +4101,22 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_ENC_HANGING_FIELD)!;
 
             // Fill the FieldData output struct
-            *pFieldData = default;
-            pFieldData->m_fldMetadataToken = fldToken;
-            pFieldData->m_fFldStorageAvailable = Interop.BOOL.TRUE;
-            pFieldData->m_fFldIsStatic = isStatic ? (byte)1 : (byte)0;
-            pFieldData->m_vmFieldDesc = fieldDescPointer.Value;
+            pFieldData.Value = default;
+            pFieldData.Value.m_fldMetadataToken = fldToken;
+            pFieldData.Value.m_fFldStorageAvailable = Interop.BOOL.TRUE;
+            pFieldData.Value.m_fFldIsStatic = isStatic ? (byte)1 : (byte)0;
+            pFieldData.Value.m_vmFieldDesc = fieldDescPointer.Value;
 
             if (isStatic)
             {
-                pFieldData->m_pFldStaticAddress = fieldAddress.Value;
+                pFieldData.Value.m_pFldStaticAddress = fieldAddress.Value;
             }
             else
             {
                 // Instance offset is: fieldAddress - (objectAddress + offsetToVars)
-                ulong objectAddr = pEnCFieldInfo->vmObject;
-                ulong offsetToVars = pEnCFieldInfo->offsetToVars;
-                pFieldData->m_fldInstanceOffset = fieldAddress.Value - (objectAddr + offsetToVars);
+                ulong objectAddr = pEnCFieldInfo.Value.vmObject;
+                ulong offsetToVars = pEnCFieldInfo.Value.offsetToVars;
+                pFieldData.Value.m_fldInstanceOffset = fieldAddress.Value - (objectAddr + offsetToVars);
             }
         }
         catch (System.Exception ex)
@@ -4071,33 +4126,33 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            FieldData fieldDataLocal;
-            int hrLocal = _legacy.GetEnCHangingFieldInfo(pEnCFieldInfo, &fieldDataLocal);
+            FieldData fieldDataLocal = default;
+            int hrLocal = _legacy.GetEnCHangingFieldInfo(pEnCFieldInfo, new(ref fieldDataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pFieldData->m_fldMetadataToken == fieldDataLocal.m_fldMetadataToken,
-                    $"cDAC m_fldMetadataToken: {pFieldData->m_fldMetadataToken:X}, DAC: {fieldDataLocal.m_fldMetadataToken:X}");
-                Debug.Assert(pFieldData->m_fFldStorageAvailable == fieldDataLocal.m_fFldStorageAvailable,
-                    $"cDAC m_fFldStorageAvailable: {pFieldData->m_fFldStorageAvailable}, DAC: {fieldDataLocal.m_fFldStorageAvailable}");
-                Debug.Assert(pFieldData->m_fFldIsStatic == fieldDataLocal.m_fFldIsStatic,
-                    $"cDAC m_fFldIsStatic: {pFieldData->m_fFldIsStatic}, DAC: {fieldDataLocal.m_fFldIsStatic}");
-                Debug.Assert(pFieldData->m_fFldIsRVA == fieldDataLocal.m_fFldIsRVA,
-                    $"cDAC m_fFldIsRVA: {pFieldData->m_fFldIsRVA}, DAC: {fieldDataLocal.m_fFldIsRVA}");
-                Debug.Assert(pFieldData->m_fFldIsTLS == fieldDataLocal.m_fFldIsTLS,
-                    $"cDAC m_fFldIsTLS: {pFieldData->m_fFldIsTLS}, DAC: {fieldDataLocal.m_fFldIsTLS}");
-                Debug.Assert(pFieldData->m_fFldIsPrimitive == fieldDataLocal.m_fFldIsPrimitive,
-                    $"cDAC m_fFldIsPrimitive: {pFieldData->m_fFldIsPrimitive}, DAC: {fieldDataLocal.m_fFldIsPrimitive}");
-                Debug.Assert(pFieldData->m_fFldIsCollectibleStatic == fieldDataLocal.m_fFldIsCollectibleStatic,
-                    $"cDAC m_fFldIsCollectibleStatic: {pFieldData->m_fFldIsCollectibleStatic}, DAC: {fieldDataLocal.m_fFldIsCollectibleStatic}");
-                Debug.Assert(pFieldData->m_vmFieldDesc == fieldDataLocal.m_vmFieldDesc,
-                    $"cDAC m_vmFieldDesc: {pFieldData->m_vmFieldDesc:X}, DAC: {fieldDataLocal.m_vmFieldDesc:X}");
-                if (pFieldData->m_fFldIsStatic != 0)
-                    Debug.Assert(pFieldData->m_pFldStaticAddress == fieldDataLocal.m_pFldStaticAddress,
-                        $"cDAC static addr: {pFieldData->m_pFldStaticAddress:X}, DAC: {fieldDataLocal.m_pFldStaticAddress:X}");
+                Debug.Assert(pFieldData.Value.m_fldMetadataToken == fieldDataLocal.m_fldMetadataToken,
+                    $"cDAC m_fldMetadataToken: {pFieldData.Value.m_fldMetadataToken:X}, DAC: {fieldDataLocal.m_fldMetadataToken:X}");
+                Debug.Assert(pFieldData.Value.m_fFldStorageAvailable == fieldDataLocal.m_fFldStorageAvailable,
+                    $"cDAC m_fFldStorageAvailable: {pFieldData.Value.m_fFldStorageAvailable}, DAC: {fieldDataLocal.m_fFldStorageAvailable}");
+                Debug.Assert(pFieldData.Value.m_fFldIsStatic == fieldDataLocal.m_fFldIsStatic,
+                    $"cDAC m_fFldIsStatic: {pFieldData.Value.m_fFldIsStatic}, DAC: {fieldDataLocal.m_fFldIsStatic}");
+                Debug.Assert(pFieldData.Value.m_fFldIsRVA == fieldDataLocal.m_fFldIsRVA,
+                    $"cDAC m_fFldIsRVA: {pFieldData.Value.m_fFldIsRVA}, DAC: {fieldDataLocal.m_fFldIsRVA}");
+                Debug.Assert(pFieldData.Value.m_fFldIsTLS == fieldDataLocal.m_fFldIsTLS,
+                    $"cDAC m_fFldIsTLS: {pFieldData.Value.m_fFldIsTLS}, DAC: {fieldDataLocal.m_fFldIsTLS}");
+                Debug.Assert(pFieldData.Value.m_fFldIsPrimitive == fieldDataLocal.m_fFldIsPrimitive,
+                    $"cDAC m_fFldIsPrimitive: {pFieldData.Value.m_fFldIsPrimitive}, DAC: {fieldDataLocal.m_fFldIsPrimitive}");
+                Debug.Assert(pFieldData.Value.m_fFldIsCollectibleStatic == fieldDataLocal.m_fFldIsCollectibleStatic,
+                    $"cDAC m_fFldIsCollectibleStatic: {pFieldData.Value.m_fFldIsCollectibleStatic}, DAC: {fieldDataLocal.m_fFldIsCollectibleStatic}");
+                Debug.Assert(pFieldData.Value.m_vmFieldDesc == fieldDataLocal.m_vmFieldDesc,
+                    $"cDAC m_vmFieldDesc: {pFieldData.Value.m_vmFieldDesc:X}, DAC: {fieldDataLocal.m_vmFieldDesc:X}");
+                if (pFieldData.Value.m_fFldIsStatic != 0)
+                    Debug.Assert(pFieldData.Value.m_pFldStaticAddress == fieldDataLocal.m_pFldStaticAddress,
+                        $"cDAC static addr: {pFieldData.Value.m_pFldStaticAddress:X}, DAC: {fieldDataLocal.m_pFldStaticAddress:X}");
                 else
-                    Debug.Assert(pFieldData->m_fldInstanceOffset == fieldDataLocal.m_fldInstanceOffset,
-                        $"cDAC instance offset: {pFieldData->m_fldInstanceOffset:X}, DAC: {fieldDataLocal.m_fldInstanceOffset:X}");
+                    Debug.Assert(pFieldData.Value.m_fldInstanceOffset == fieldDataLocal.m_fldInstanceOffset,
+                        $"cDAC instance offset: {pFieldData.Value.m_fldInstanceOffset:X}, DAC: {fieldDataLocal.m_fldInstanceOffset:X}");
             }
         }
 #endif
@@ -4134,8 +4189,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return rts.GetTypeHandle(mt);
     }
 
-    public int EnumerateTypeHandleParams(ulong vmTypeHandle,
-        delegate* unmanaged<DebuggerIPCE_ExpandedTypeData*, nint, void> fpCallback, nint pUserData)
+    public int EnumerateTypeHandleParams(ulong vmTypeHandle, nint fpCallback, nint pUserData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4144,7 +4199,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #endif
         try
         {
-            if (fpCallback == null)
+            if (fpCallback == 0)
                 throw new ArgumentNullException(nameof(fpCallback));
 
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
@@ -4155,7 +4210,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             for (int i = 0; i < instantiation.Length; i++)
             {
                 TypeHandleToExpandedTypeInfoImpl(rts, AreValueTypesBoxed.NoValueTypeBoxing, instantiation[i], &entry);
-                fpCallback(&entry, pUserData);
+                ((delegate* unmanaged<DebuggerIPCE_ExpandedTypeData*, nint, void>)fpCallback)(&entry, pUserData);
 #if DEBUG
                 entries.Add(entry);
 #endif
@@ -4171,7 +4226,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         {
             DebugExpandedTypeInfo.Clear();
             delegate* unmanaged<DebuggerIPCE_ExpandedTypeData*, nint, void> debugCallbackPtr = &EnumExpandedTypeInfoCallback;
-            int hrLocal = _legacy.EnumerateTypeHandleParams(vmTypeHandle, debugCallbackPtr, 0);
+            int hrLocal = _legacy.EnumerateTypeHandleParams(vmTypeHandle, (nint)debugCallbackPtr, 0);
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
@@ -4217,25 +4272,26 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         $"vmTypeHandle=0x{e.ClassTypeData_typeHandle:x}";
 #endif
 
-    public int GetSimpleType(int simpleType, uint* pMetadataToken, ulong* pVmModule)
+    public int GetSimpleType(int simpleType, DacNullableByRef<uint> pMetadataToken, DacNullableByRef<ulong> pVmModule)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        Debug.Assert(pVmModule != null);
-        *pVmModule = 0;
+        Debug.Assert(!pVmModule.IsNullRef);
+        pVmModule.Value = 0;
         int hr = HResults.S_OK;
         try
         {
             Contracts.IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
             ITypeHandle typeHandle = rts.GetPrimitiveType((CorElementType)simpleType);
 
-            Debug.Assert(pMetadataToken != null);
-            *pMetadataToken = rts.GetTypeDefToken(typeHandle);
+            Debug.Assert(!pMetadataToken.IsNullRef);
+            pMetadataToken.Value = rts.GetTypeDefToken(typeHandle);
 
             TargetPointer module = rts.GetModule(typeHandle);
             if (module == TargetPointer.Null)
                 throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_TARGET_INCONSISTENT)!;
 
-            *pVmModule = module.Value;
+            pVmModule.Value = module.Value;
         }
         catch (System.Exception ex)
         {
@@ -4244,24 +4300,25 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            uint metadataTokenLocal;
-            ulong vmModuleLocal;
-            int hrLocal = _legacy.GetSimpleType(simpleType, &metadataTokenLocal, &vmModuleLocal);
+            uint metadataTokenLocal = default;
+            ulong vmModuleLocal = default;
+            int hrLocal = _legacy.GetSimpleType(simpleType, new(ref metadataTokenLocal), new(ref vmModuleLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pMetadataToken == metadataTokenLocal, $"cDAC: {*pMetadataToken}, DAC: {metadataTokenLocal}");
-                Debug.Assert(*pVmModule == vmModuleLocal, $"cDAC: {*pVmModule}, DAC: {vmModuleLocal}");
+                Debug.Assert(pMetadataToken.Value == metadataTokenLocal, $"cDAC: {pMetadataToken.Value}, DAC: {metadataTokenLocal}");
+                Debug.Assert(pVmModule.Value == vmModuleLocal, $"cDAC: {pVmModule.Value}, DAC: {vmModuleLocal}");
             }
         }
 #endif
         return hr;
     }
 
-    public int IsExceptionObject(ulong vmObject, Interop.BOOL* pResult)
+    public int IsExceptionObject(ulong vmObject, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pResult = Interop.BOOL.FALSE;
+        pResult.Value = Interop.BOOL.FALSE;
         int hr = HResults.S_OK;
         try
         {
@@ -4274,7 +4331,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             {
                 if (parentMT == exceptionMT)
                 {
-                    *pResult = Interop.BOOL.TRUE;
+                    pResult.Value = Interop.BOOL.TRUE;
                     break;
                 }
 
@@ -4289,11 +4346,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.IsExceptionObject(vmObject, &resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.IsExceptionObject(vmObject, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal, $"cDAC: {*pResult}, DAC: {resultLocal}");
+                Debug.Assert(pResult.Value == resultLocal, $"cDAC: {pResult.Value}, DAC: {resultLocal}");
         }
 #endif
         return hr;
@@ -4313,7 +4370,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 #endif
 
-    public int EnumerateStackFramesFromException(ulong vmObject, delegate* unmanaged<ulong, ulong, ulong, uint, Interop.BOOL, nint, void> fpCallback, nint pUserData)
+    public int EnumerateStackFramesFromException(ulong vmObject, nint fpCallback, nint pUserData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4322,7 +4380,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #endif
         try
         {
-            if (fpCallback is null)
+            if (fpCallback == 0)
                 throw new ArgumentNullException(nameof(fpCallback));
 
             ulong vmAppDomain = _target.Contracts.Loader.GetAppDomain().Value;
@@ -4335,7 +4393,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
                 frames.Add((vmAppDomain, vmAssembly.Value, frame.Ip.Value, methodDef, isLastForeign));
 #endif
-                fpCallback(vmAppDomain, vmAssembly.Value, frame.Ip.Value, methodDef, isLastForeign, pUserData);
+                ((delegate* unmanaged<ulong, ulong, ulong, uint, Interop.BOOL, nint, void>)fpCallback)(vmAppDomain, vmAssembly.Value, frame.Ip.Value, methodDef, isLastForeign, pUserData);
             }
         }
         catch (System.Exception ex)
@@ -4348,7 +4406,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         {
             DebugEnumerateStackFramesFromException.Clear();
             delegate* unmanaged<ulong, ulong, ulong, uint, Interop.BOOL, nint, void> debugCallbackPtr = &EnumerateStackFramesFromExceptionDebugCallback;
-            int hrLocal = _legacy.EnumerateStackFramesFromException(vmObject, debugCallbackPtr, 0);
+            int hrLocal = _legacy.EnumerateStackFramesFromException(vmObject, (nint)debugCallbackPtr, 0);
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
@@ -4366,16 +4424,17 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int IsRcw(ulong vmObject, Interop.BOOL* pResult)
+    public int IsRcw(ulong vmObject, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pResult = Interop.BOOL.FALSE;
+        pResult.Value = Interop.BOOL.FALSE;
         int hr = HResults.S_OK;
         try
         {
             IObject obj = _target.Contracts.Object;
             _ = obj.GetBuiltInComData(new TargetPointer(vmObject), out TargetPointer rcw, out _, out _);
-            *pResult = rcw != TargetPointer.Null ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            pResult.Value = rcw != TargetPointer.Null ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -4384,11 +4443,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.IsRcw(vmObject, &resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.IsRcw(vmObject, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal, $"cDAC: {*pResult}, DAC: {resultLocal}");
+                Debug.Assert(pResult.Value == resultLocal, $"cDAC: {pResult.Value}, DAC: {resultLocal}");
         }
 #endif
         return hr;
@@ -4408,14 +4467,15 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 #endif
 
-    public int EnumerateRcwCachedInterfacePointers(ulong vmObject, delegate* unmanaged<ulong, nint, void> fpCallback, nint pUserData)
+    public int EnumerateRcwCachedInterfacePointers(ulong vmObject, nint fpCallback, nint pUserData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         List<ulong> itfPtrs = new();
         try
         {
-            if (fpCallback is null)
+            if (fpCallback == 0)
                 throw new ArgumentNullException(nameof(fpCallback));
 
             IObject obj = _target.Contracts.Object;
@@ -4431,7 +4491,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             }
 
             foreach (ulong itfPtr in itfPtrs)
-                fpCallback(itfPtr, pUserData);
+                ((delegate* unmanaged<ulong, nint, void>)fpCallback)(itfPtr, pUserData);
         }
         catch (System.Exception ex)
         {
@@ -4443,7 +4503,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         {
             DebugEnumerateRcwCachedInterfacePointers.Clear();
             delegate* unmanaged<ulong, nint, void> debugCallbackPtr = &EnumerateRcwCachedInterfacePointersDebugCallback;
-            int hrLocal = _legacy.EnumerateRcwCachedInterfacePointers(vmObject, debugCallbackPtr, 0);
+            int hrLocal = _legacy.EnumerateRcwCachedInterfacePointers(vmObject, (nint)debugCallbackPtr, 0);
             Debug.ValidateHResult(hr, hrLocal);
 
             if (hr == HResults.S_OK)
@@ -4458,11 +4518,12 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetTypedByRefInfo(ulong pTypedByRef, ulong* pObjRef, DebuggerIPCE_BasicTypeData* pTypedByRefType)
+    public int GetTypedByRefInfo(ulong pTypedByRef, DacNullableByRef<ulong> pObjRef, DacNullableByRef<DebuggerIPCE_BasicTypeData> pTypedByRefType)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pObjRef = 0;
-        *pTypedByRefType = default;
+        pObjRef.Value = 0;
+        pTypedByRefType.Value = default;
         int hr = HResults.S_OK;
         try
         {
@@ -4470,8 +4531,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             TypedByRefInfo info = rts.GetTypedByRefInfo(pTypedByRef);
             ITypeHandle th = rts.GetTypeHandle(info.TypeHandle);
             FillBasicTypeInfo(rts, th, out DebuggerIPCE_BasicTypeData typeData);
-            *pTypedByRefType = typeData;
-            *pObjRef = info.Data.Value;
+            pTypedByRefType.Value = typeData;
+            pObjRef.Value = info.Data.Value;
         }
         catch (System.Exception ex)
         {
@@ -4481,25 +4542,26 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             ulong objRefLocal = 0;
-            DebuggerIPCE_BasicTypeData typeLocal;
-            int hrLocal = _legacy.GetTypedByRefInfo(pTypedByRef, &objRefLocal, &typeLocal);
+            DebuggerIPCE_BasicTypeData typeLocal = default;
+            int hrLocal = _legacy.GetTypedByRefInfo(pTypedByRef, new(ref objRefLocal), new(ref typeLocal));
             Debug.ValidateHResult(hr, hrLocal);
-            Debug.Assert(*pObjRef == objRefLocal, $"cDAC objRef: 0x{*pObjRef:x}, DAC: 0x{objRefLocal:x}");
+            Debug.Assert(pObjRef.Value == objRefLocal, $"cDAC objRef: 0x{pObjRef.Value:x}, DAC: 0x{objRefLocal:x}");
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pTypedByRefType->elementType == typeLocal.elementType,
-                    $"cDAC elementType: {pTypedByRefType->elementType}, DAC: {typeLocal.elementType}");
-                Debug.Assert(pTypedByRefType->metadataToken == typeLocal.metadataToken,
-                    $"cDAC metadataToken: 0x{pTypedByRefType->metadataToken:x}, DAC: 0x{typeLocal.metadataToken:x}");
-                Debug.Assert(pTypedByRefType->vmAssembly == typeLocal.vmAssembly,
-                    $"cDAC vmAssembly: 0x{pTypedByRefType->vmAssembly:x}, DAC: 0x{typeLocal.vmAssembly:x}");
+                Debug.Assert(pTypedByRefType.Value.elementType == typeLocal.elementType,
+                    $"cDAC elementType: {pTypedByRefType.Value.elementType}, DAC: {typeLocal.elementType}");
+                Debug.Assert(pTypedByRefType.Value.metadataToken == typeLocal.metadataToken,
+                    $"cDAC metadataToken: 0x{pTypedByRefType.Value.metadataToken:x}, DAC: 0x{typeLocal.metadataToken:x}");
+                Debug.Assert(pTypedByRefType.Value.vmAssembly == typeLocal.vmAssembly,
+                    $"cDAC vmAssembly: 0x{pTypedByRefType.Value.vmAssembly:x}, DAC: 0x{typeLocal.vmAssembly:x}");
             }
         }
 #endif
         return hr;
     }
 
-    public int GetStringData(ulong objectAddress, uint* pLength, uint* pOffsetToStringBase)
+    public int GetStringData(ulong objectAddress, DacNullableByRef<uint> pLength, DacNullableByRef<uint> pOffsetToStringBase)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4513,8 +4575,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_TARGET_INCONSISTENT)!;
             }
             _target.Contracts.Object.GetStringData(objectAddress, out uint length, out uint offset);
-            *pLength = length;
-            *pOffsetToStringBase = offset;
+            pLength.Value = length;
+            pOffsetToStringBase.Value = offset;
         }
         catch (System.Exception ex)
         {
@@ -4523,24 +4585,25 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            uint lengthLocal, offsetLocal;
-            int hrLocal = _legacy.GetStringData(objectAddress, &lengthLocal, &offsetLocal);
+            uint lengthLocal = 0, offsetLocal = 0;
+            int hrLocal = _legacy.GetStringData(objectAddress, new(ref lengthLocal), new(ref offsetLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pLength == lengthLocal, $"cDAC length: {*pLength}, DAC: {lengthLocal}");
-                Debug.Assert(*pOffsetToStringBase == offsetLocal, $"cDAC offsetToStringBase: {*pOffsetToStringBase}, DAC: {offsetLocal}");
+                Debug.Assert(pLength.Value == lengthLocal, $"cDAC length: {pLength.Value}, DAC: {lengthLocal}");
+                Debug.Assert(pOffsetToStringBase.Value == offsetLocal, $"cDAC offsetToStringBase: {pOffsetToStringBase.Value}, DAC: {offsetLocal}");
             }
         }
 #endif
         return hr;
     }
 
-    public int GetArrayData(ulong objectAddress, Interop.BOOL* pIsValidArray, DacDbiArrayInfo* pArrayInfo)
+    public int GetArrayData(ulong objectAddress, DacNullableByRef<Interop.BOOL> pIsValidArray, DacNullableByRef<DacDbiArrayInfo> pArrayInfo)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pIsValidArray = Interop.BOOL.FALSE;
-        *pArrayInfo = default;
+        pIsValidArray.Value = Interop.BOOL.FALSE;
+        pArrayInfo.Value = default;
         int hr = HResults.S_OK;
         try
         {
@@ -4551,7 +4614,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (rts.IsArray(th, out uint rank))
             {
                 TargetPointer dataStart = objectContract.GetArrayData(objectAddress, out uint numComponents, out TargetPointer boundsStart, out TargetPointer lowerBounds, out _, out _);
-                *pIsValidArray = Interop.BOOL.TRUE;
+                pIsValidArray.Value = Interop.BOOL.TRUE;
 
                 uint offsetToArrayBase = (uint)(dataStart - objectAddress);
                 uint offsetToUpperBounds = 0;
@@ -4562,12 +4625,12 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                     offsetToLowerBounds = (uint)(lowerBounds - objectAddress);
                 }
 
-                pArrayInfo->rank = rank;
-                pArrayInfo->componentCount = numComponents;
-                pArrayInfo->offsetToArrayBase = offsetToArrayBase;
-                pArrayInfo->offsetToUpperBounds = offsetToUpperBounds;
-                pArrayInfo->offsetToLowerBounds = offsetToLowerBounds;
-                pArrayInfo->elementSize = rts.GetComponentSize(th);
+                pArrayInfo.Value.rank = rank;
+                pArrayInfo.Value.componentCount = numComponents;
+                pArrayInfo.Value.offsetToArrayBase = offsetToArrayBase;
+                pArrayInfo.Value.offsetToUpperBounds = offsetToUpperBounds;
+                pArrayInfo.Value.offsetToLowerBounds = offsetToLowerBounds;
+                pArrayInfo.Value.elementSize = rts.GetComponentSize(th);
             }
         }
         catch (System.Exception ex)
@@ -4577,21 +4640,21 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL isValidLocal;
-            DacDbiArrayInfo arrayInfoLocal;
-            int hrLocal = _legacy.GetArrayData(objectAddress, &isValidLocal, &arrayInfoLocal);
+            Interop.BOOL isValidLocal = default;
+            DacDbiArrayInfo arrayInfoLocal = default;
+            int hrLocal = _legacy.GetArrayData(objectAddress, new(ref isValidLocal), new(ref arrayInfoLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pIsValidArray == isValidLocal, $"cDAC isValidArray: {*pIsValidArray}, DAC: {isValidLocal}");
-                if (*pIsValidArray == Interop.BOOL.TRUE)
+                Debug.Assert(pIsValidArray.Value == isValidLocal, $"cDAC isValidArray: {pIsValidArray.Value}, DAC: {isValidLocal}");
+                if (pIsValidArray.Value == Interop.BOOL.TRUE)
                 {
-                    Debug.Assert(pArrayInfo->rank == arrayInfoLocal.rank, $"cDAC rank: {pArrayInfo->rank}, DAC: {arrayInfoLocal.rank}");
-                    Debug.Assert(pArrayInfo->componentCount == arrayInfoLocal.componentCount, $"cDAC componentCount: {pArrayInfo->componentCount}, DAC: {arrayInfoLocal.componentCount}");
-                    Debug.Assert(pArrayInfo->offsetToArrayBase == arrayInfoLocal.offsetToArrayBase, $"cDAC offsetToArrayBase: {pArrayInfo->offsetToArrayBase}, DAC: {arrayInfoLocal.offsetToArrayBase}");
-                    Debug.Assert(pArrayInfo->offsetToUpperBounds == arrayInfoLocal.offsetToUpperBounds, $"cDAC offsetToUpperBounds: {pArrayInfo->offsetToUpperBounds}, DAC: {arrayInfoLocal.offsetToUpperBounds}");
-                    Debug.Assert(pArrayInfo->offsetToLowerBounds == arrayInfoLocal.offsetToLowerBounds, $"cDAC offsetToLowerBounds: {pArrayInfo->offsetToLowerBounds}, DAC: {arrayInfoLocal.offsetToLowerBounds}");
-                    Debug.Assert(pArrayInfo->elementSize == arrayInfoLocal.elementSize, $"cDAC elementSize: {pArrayInfo->elementSize}, DAC: {arrayInfoLocal.elementSize}");
+                    Debug.Assert(pArrayInfo.Value.rank == arrayInfoLocal.rank, $"cDAC rank: {pArrayInfo.Value.rank}, DAC: {arrayInfoLocal.rank}");
+                    Debug.Assert(pArrayInfo.Value.componentCount == arrayInfoLocal.componentCount, $"cDAC componentCount: {pArrayInfo.Value.componentCount}, DAC: {arrayInfoLocal.componentCount}");
+                    Debug.Assert(pArrayInfo.Value.offsetToArrayBase == arrayInfoLocal.offsetToArrayBase, $"cDAC offsetToArrayBase: {pArrayInfo.Value.offsetToArrayBase}, DAC: {arrayInfoLocal.offsetToArrayBase}");
+                    Debug.Assert(pArrayInfo.Value.offsetToUpperBounds == arrayInfoLocal.offsetToUpperBounds, $"cDAC offsetToUpperBounds: {pArrayInfo.Value.offsetToUpperBounds}, DAC: {arrayInfoLocal.offsetToUpperBounds}");
+                    Debug.Assert(pArrayInfo.Value.offsetToLowerBounds == arrayInfoLocal.offsetToLowerBounds, $"cDAC offsetToLowerBounds: {pArrayInfo.Value.offsetToLowerBounds}, DAC: {arrayInfoLocal.offsetToLowerBounds}");
+                    Debug.Assert(pArrayInfo.Value.elementSize == arrayInfoLocal.elementSize, $"cDAC elementSize: {pArrayInfo.Value.elementSize}, DAC: {arrayInfoLocal.elementSize}");
                 }
             }
         }
@@ -4599,15 +4662,16 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetBasicObjectInfo(ulong objectAddress, Interop.BOOL* pIsValidRef, uint* pObjSize, uint* pObjOffsetToVars, DebuggerIPCE_ExpandedTypeData* pObjTypeData)
+    public int GetBasicObjectInfo(ulong objectAddress, DacNullableByRef<Interop.BOOL> pIsValidRef, DacNullableByRef<uint> pObjSize, DacNullableByRef<uint> pObjOffsetToVars, DacNullableByRef<DebuggerIPCE_ExpandedTypeData> pObjTypeData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *pIsValidRef = Interop.BOOL.TRUE;
-            *pObjSize = 0;
-            *pObjOffsetToVars = 0;
+            pIsValidRef.Value = Interop.BOOL.TRUE;
+            pObjSize.Value = 0;
+            pObjOffsetToVars.Value = 0;
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
             // verify the object reference is readable and has a valid MethodTable
             ITypeHandle? th = null;
@@ -4618,20 +4682,21 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             }
             catch
             {
-                *pIsValidRef = Interop.BOOL.FALSE;
+                pIsValidRef.Value = Interop.BOOL.FALSE;
             }
 
-            if (*pIsValidRef == Interop.BOOL.TRUE && th is not null)
+            if (pIsValidRef.Value == Interop.BOOL.TRUE && th is not null)
             {
                 // objOffsetToVars = offset from the object base to the first field = sizeof(Object) = pointer size
-                *pObjOffsetToVars = (uint)_target.GetTypeInfo(DataType.Object).Size!.Value;
-                *pObjSize = (uint)_target.Contracts.Object.GetSize(objectAddress);
-                TypeHandleToExpandedTypeInfoImpl(rts, AreValueTypesBoxed.AllBoxed, th, pObjTypeData);
+                pObjOffsetToVars.Value = (uint)_target.GetTypeInfo(DataType.Object).Size!.Value;
+                pObjSize.Value = (uint)_target.Contracts.Object.GetSize(objectAddress);
+                fixed (DebuggerIPCE_ExpandedTypeData* pObjType = &pObjTypeData.Value)
+                    TypeHandleToExpandedTypeInfoImpl(rts, AreValueTypesBoxed.AllBoxed, th, pObjType);
 
                 // If this is a string, force elementType to ELEMENT_TYPE_STRING
                 if (rts.IsString(th))
                 {
-                    WriteLittleEndian(ref pObjTypeData->elementType, (int)CorElementType.String);
+                    WriteLittleEndian(ref pObjTypeData.Value.elementType, (int)CorElementType.String);
                 }
             }
         }
@@ -4642,20 +4707,20 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL isValidLocal;
-            uint objSizeLocal, objOffsetLocal;
-            DebuggerIPCE_ExpandedTypeData typeDataLocal;
-            int hrLocal = _legacy.GetBasicObjectInfo(objectAddress, &isValidLocal, &objSizeLocal, &objOffsetLocal, &typeDataLocal);
+            Interop.BOOL isValidLocal = default;
+            uint objSizeLocal = 0, objOffsetLocal = 0;
+            DebuggerIPCE_ExpandedTypeData typeDataLocal = default;
+            int hrLocal = _legacy.GetBasicObjectInfo(objectAddress, new(ref isValidLocal), new(ref objSizeLocal), new(ref objOffsetLocal), new(ref typeDataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pIsValidRef == isValidLocal, $"cDAC isValidRef: {*pIsValidRef}, DAC: {isValidLocal}");
-                if (*pIsValidRef == Interop.BOOL.TRUE)
+                Debug.Assert(pIsValidRef.Value == isValidLocal, $"cDAC isValidRef: {pIsValidRef.Value}, DAC: {isValidLocal}");
+                if (pIsValidRef.Value == Interop.BOOL.TRUE)
                 {
-                    Debug.Assert(*pObjSize == objSizeLocal, $"cDAC objSize: {*pObjSize}, DAC: {objSizeLocal}");
-                    Debug.Assert(*pObjOffsetToVars == objOffsetLocal, $"cDAC objOffsetToVars: {*pObjOffsetToVars}, DAC: {objOffsetLocal}");
-                    Debug.Assert(pObjTypeData->elementType == typeDataLocal.elementType,
-                        $"cDAC elementType: {pObjTypeData->elementType}, DAC: {typeDataLocal.elementType}");
+                    Debug.Assert(pObjSize.Value == objSizeLocal, $"cDAC objSize: {pObjSize.Value}, DAC: {objSizeLocal}");
+                    Debug.Assert(pObjOffsetToVars.Value == objOffsetLocal, $"cDAC objOffsetToVars: {pObjOffsetToVars.Value}, DAC: {objOffsetLocal}");
+                    Debug.Assert(pObjTypeData.Value.elementType == typeDataLocal.elementType,
+                        $"cDAC elementType: {pObjTypeData.Value.elementType}, DAC: {typeDataLocal.elementType}");
                 }
             }
         }
@@ -4663,14 +4728,15 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetDebuggerControlBlockAddress(ulong* pRetVal)
+    public int GetDebuggerControlBlockAddress(DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
-            *pRetVal = _target.Contracts.Debugger.GetDebuggerControlBlockAddress().Value;
+            pRetVal.Value = _target.Contracts.Debugger.GetDebuggerControlBlockAddress().Value;
         }
         catch (System.Exception ex)
         {
@@ -4679,24 +4745,25 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.GetDebuggerControlBlockAddress(&retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.GetDebuggerControlBlockAddress(new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal:x}, DAC: {retValLocal:x}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value:x}, DAC: {retValLocal:x}");
         }
 #endif
         return hr;
     }
 
-    public int GetObjectFromRefPtr(ulong ptr, ulong* pRetVal)
+    public int GetObjectFromRefPtr(ulong ptr, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
-            *pRetVal = _target.ReadPointer(new TargetPointer(ptr)).Value;
+            pRetVal.Value = _target.ReadPointer(new TargetPointer(ptr)).Value;
         }
         catch (System.Exception ex)
         {
@@ -4705,62 +4772,65 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.GetObjectFromRefPtr(ptr, &retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.GetObjectFromRefPtr(ptr, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal:x}, DAC: {retValLocal:x}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value:x}, DAC: {retValLocal:x}");
         }
 #endif
         return hr;
     }
 
-    public int GetObject(ulong ptr, ulong* pRetVal)
+    public int GetObject(ulong ptr, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // Native GetObject wraps the address directly in a VMPTR_Object without dereferencing.
-        *pRetVal = ptr;
+        pRetVal.Value = ptr;
         int hr = HResults.S_OK;
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.GetObject(ptr, &retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.GetObject(ptr, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal:x}, DAC: {retValLocal:x}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value:x}, DAC: {retValLocal:x}");
         }
 #endif
         return hr;
     }
 
-    public int GetVmObjectHandle(ulong handleAddress, ulong* pRetVal)
+    public int GetVmObjectHandle(ulong handleAddress, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = handleAddress;
+        pRetVal.Value = handleAddress;
         int hr = HResults.S_OK;
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.GetVmObjectHandle(handleAddress, &retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.GetVmObjectHandle(handleAddress, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal:x}, DAC: {retValLocal:x}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value:x}, DAC: {retValLocal:x}");
         }
 #endif
         return hr;
     }
 
-    public int IsVmObjectHandleValid(ulong vmHandle, Interop.BOOL* pResult)
+    public int IsVmObjectHandleValid(ulong vmHandle, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pResult = Interop.BOOL.FALSE;
+        pResult.Value = Interop.BOOL.FALSE;
         int hr = HResults.S_OK;
         try
         {
             TargetPointer obj = _target.ReadPointer(new TargetPointer(vmHandle));
-            *pResult = obj != TargetPointer.Null ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            pResult.Value = obj != TargetPointer.Null ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -4769,39 +4839,41 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.IsVmObjectHandleValid(vmHandle, &resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.IsVmObjectHandleValid(vmHandle, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal, $"cDAC: {*pResult}, DAC: {resultLocal}");
+                Debug.Assert(pResult.Value == resultLocal, $"cDAC: {pResult.Value}, DAC: {resultLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetHandleAddressFromVmHandle(ulong vmHandle, ulong* pRetVal)
+    public int GetHandleAddressFromVmHandle(ulong vmHandle, DacNullableByRef<ulong> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = vmHandle;
+        pRetVal.Value = vmHandle;
         int hr = HResults.S_OK;
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong retValLocal;
-            int hrLocal = _legacy.GetHandleAddressFromVmHandle(vmHandle, &retValLocal);
+            ulong retValLocal = default;
+            int hrLocal = _legacy.GetHandleAddressFromVmHandle(vmHandle, new(ref retValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == retValLocal, $"cDAC: {*pRetVal:x}, DAC: {retValLocal:x}");
+                Debug.Assert(pRetVal.Value == retValLocal, $"cDAC: {pRetVal.Value:x}, DAC: {retValLocal:x}");
         }
 #endif
         return hr;
     }
 
-    public int GetThreadOwningMonitorLock(ulong vmObject, DacDbiMonitorLockInfo* pRetVal)
+    public int GetThreadOwningMonitorLock(ulong vmObject, DacNullableByRef<DacDbiMonitorLockInfo> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
-        *pRetVal = default;
+        pRetVal.Value = default;
         try
         {
             DacDbiMonitorLockInfo info = default;
@@ -4811,7 +4883,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
             if (syncBlock == TargetPointer.Null || !_target.Contracts.SyncBlock.TryGetLockInfo(syncBlock, out threadId, out recursionCount))
             {
-                *pRetVal = info;
+                pRetVal.Value = info;
             }
             else
             {
@@ -4822,7 +4894,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                     info.lockOwner = threadPtr;
                     info.acquisitionCount = recursionCount + 1; // The runtime tracks recursion count starting at 0, but diagnostics users expect it to start at 1.
                 }
-                *pRetVal = info;
+                pRetVal.Value = info;
             }
         }
         catch (System.Exception ex)
@@ -4832,15 +4904,15 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            DacDbiMonitorLockInfo pRetValLocal;
-            int hrLocal = _legacy.GetThreadOwningMonitorLock(vmObject, &pRetValLocal);
+            DacDbiMonitorLockInfo pRetValLocal = default;
+            int hrLocal = _legacy.GetThreadOwningMonitorLock(vmObject, new(ref pRetValLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pRetVal->lockOwner == pRetValLocal.lockOwner,
-                    $"lockOwner mismatch: cDAC={pRetVal->lockOwner}, DAC={pRetValLocal.lockOwner}");
-                Debug.Assert(pRetVal->acquisitionCount == pRetValLocal.acquisitionCount,
-                    $"acquisitionCount mismatch: cDAC={pRetVal->acquisitionCount}, DAC={pRetValLocal.acquisitionCount}");
+                Debug.Assert(pRetVal.Value.lockOwner == pRetValLocal.lockOwner,
+                    $"lockOwner mismatch: cDAC={pRetVal.Value.lockOwner}, DAC={pRetValLocal.lockOwner}");
+                Debug.Assert(pRetVal.Value.acquisitionCount == pRetValLocal.acquisitionCount,
+                    $"acquisitionCount mismatch: cDAC={pRetVal.Value.acquisitionCount}, DAC={pRetValLocal.acquisitionCount}");
             }
         }
 #endif
@@ -4854,14 +4926,15 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return HResults.E_NOTIMPL;
     }
 
-    public int GetAttachStateFlags(int* pRetVal)
+    public int GetAttachStateFlags(DacNullableByRef<int> pRetVal)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pRetVal = 0;
+        pRetVal.Value = 0;
         int hr = HResults.S_OK;
         try
         {
-            *pRetVal = _target.Contracts.Debugger.GetAttachStateFlags();
+            pRetVal.Value = _target.Contracts.Debugger.GetAttachStateFlags();
         }
         catch (System.Exception ex)
         {
@@ -4871,29 +4944,30 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            int resultLocal;
-            int hrLocal = _legacy.GetAttachStateFlags(&resultLocal);
+            int resultLocal = default;
+            int hrLocal = _legacy.GetAttachStateFlags(new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pRetVal == resultLocal);
+                Debug.Assert(pRetVal.Value == resultLocal);
         }
 #endif
 
         return hr;
     }
 
-    public int GetModuleMetaDataFileInfo(ulong vmModule, uint* dwTimeStamp, uint* dwImageSize, nint pStrFilename, Interop.BOOL* pResult)
+    public int GetModuleMetaDataFileInfo(ulong vmModule, DacNullableByRef<uint> dwTimeStamp, DacNullableByRef<uint> dwImageSize, nint pStrFilename, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         string path = string.Empty;
         try
         {
-            if (dwTimeStamp is null || dwImageSize is null || pStrFilename == 0 || pResult is null)
+            if (dwTimeStamp.IsNullRef || dwImageSize.IsNullRef || pStrFilename == 0 || pResult.IsNullRef)
                 throw new NullReferenceException("One or more parameters are null");
-            *pResult = Interop.BOOL.FALSE;
-            *dwTimeStamp = 0;
-            *dwImageSize = 0;
+            pResult.Value = Interop.BOOL.FALSE;
+            dwTimeStamp.Value = 0;
+            dwImageSize.Value = 0;
             if (vmModule == 0)
                 throw Marshal.GetExceptionForHR(HResults.E_FAIL)!;
             Contracts.ILoader loader = _target.Contracts.Loader;
@@ -4901,8 +4975,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             bool result = loader.GetFileHeadersInfo(moduleHandle, out uint timeStamp, out uint imageSize);
             if (result)
             {
-                *dwTimeStamp = timeStamp;
-                *dwImageSize = imageSize;
+                dwTimeStamp.Value = timeStamp;
+                dwImageSize.Value = imageSize;
             }
             try
             {
@@ -4917,7 +4991,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 path = loader.GetFileName(moduleHandle);
             }
             hr = StringHolderAssignCopy(pStrFilename, path);
-            *pResult = result ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            pResult.Value = result ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -4926,19 +5000,19 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            uint timeStampLocal;
-            uint imageSizeLocal;
-            Interop.BOOL resultLocal;
+            uint timeStampLocal = default;
+            uint imageSizeLocal = default;
+            Interop.BOOL resultLocal = default;
             using var legacyHolder = new NativeStringHolder();
-            int hrLocal = _legacy.GetModuleMetaDataFileInfo(vmModule, &timeStampLocal, &imageSizeLocal, legacyHolder.Ptr, &resultLocal);
+            int hrLocal = _legacy.GetModuleMetaDataFileInfo(vmModule, new(ref timeStampLocal), new(ref imageSizeLocal), legacyHolder.Ptr, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pResult == resultLocal, $"GetModuleMetaDataFileInfo result mismatch - cDAC: {*pResult}, DAC: {resultLocal}");
-                if (*pResult == Interop.BOOL.TRUE)
+                Debug.Assert(pResult.Value == resultLocal, $"GetModuleMetaDataFileInfo result mismatch - cDAC: {pResult.Value}, DAC: {resultLocal}");
+                if (pResult.Value == Interop.BOOL.TRUE)
                 {
-                    Debug.Assert(*dwTimeStamp == timeStampLocal, $"GetModuleMetaDataFileInfo timestamp mismatch - cDAC: {*dwTimeStamp}, DAC: {timeStampLocal}");
-                    Debug.Assert(*dwImageSize == imageSizeLocal, $"GetModuleMetaDataFileInfo image size mismatch - cDAC: {*dwImageSize}, DAC: {imageSizeLocal}");
+                    Debug.Assert(dwTimeStamp.Value == timeStampLocal, $"GetModuleMetaDataFileInfo timestamp mismatch - cDAC: {dwTimeStamp.Value}, DAC: {timeStampLocal}");
+                    Debug.Assert(dwImageSize.Value == imageSizeLocal, $"GetModuleMetaDataFileInfo image size mismatch - cDAC: {dwImageSize.Value}, DAC: {imageSizeLocal}");
                     Debug.Assert(
                         string.Equals(path, legacyHolder.Value, System.StringComparison.Ordinal),
                         $"GetModuleMetaDataFileInfo path mismatch - cDAC: '{path}', DAC: '{legacyHolder.Value}'");
@@ -4949,18 +5023,19 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int IsThreadSuspendedOrHijacked(ulong vmThread, Interop.BOOL* pResult)
+    public int IsThreadSuspendedOrHijacked(ulong vmThread, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pResult is null)
+            if (pResult.IsNullRef)
                 throw new NullReferenceException();
 
-            *pResult = Interop.BOOL.FALSE;
+            pResult.Value = Interop.BOOL.FALSE;
             Contracts.ThreadState threadState = _target.Contracts.Thread.GetThreadData(vmThread).State;
-            *pResult = (threadState & (Contracts.ThreadState.DebugSyncSuspended | Contracts.ThreadState.Hijacked)) != 0
+            pResult.Value = (threadState & (Contracts.ThreadState.DebugSyncSuspended | Contracts.ThreadState.Hijacked)) != 0
                         ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
@@ -4971,28 +5046,28 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             Interop.BOOL resultLocal = Interop.BOOL.FALSE;
-            Interop.BOOL* resultLocalPtr = pResult is null ? null : &resultLocal;
-            int hrLocal = _legacy.IsThreadSuspendedOrHijacked(vmThread, resultLocalPtr);
+            int hrLocal = _legacy.IsThreadSuspendedOrHijacked(vmThread, pResult.IsNullRef ? default : new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal);
+                Debug.Assert(pResult.Value == resultLocal);
         }
 #endif
         return hr;
     }
 
-    public int CreateHeapWalk(nuint* pHandle)
+    public int CreateHeapWalk(DacNullableByRef<nuint> pHandle)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
-        if (pHandle is null)
+        if (pHandle.IsNullRef)
             return HResults.E_POINTER;
-        *pHandle = 0;
+        pHandle.Value = 0;
         HeapWalk? walk = null;
         try
         {
             walk = new HeapWalk(_target);
-            *pHandle = (nuint)((IEnum<COR_HEAPOBJECT>)walk).GetHandle();
+            pHandle.Value = (nuint)((IEnum<COR_HEAPOBJECT>)walk).GetHandle();
         }
         catch (System.Exception ex)
         {
@@ -5002,7 +5077,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             nuint legacyHandle = 0;
-            int hrLocal = _legacy.CreateHeapWalk(&legacyHandle);
+            int hrLocal = _legacy.CreateHeapWalk(new(ref legacyHandle));
             // The cDAC walker uses a lazy C# iterator and doesn't pre-validate objects at construction time;
             // the legacy walker eagerly validates the heap-start object and can refuse if it's corrupt.
             Debug.ValidateHResult(hr, hrLocal, HResultValidationMode.AllowCdacSuccess);
@@ -5047,13 +5122,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 
     // Should be called repeatedly until it returns S_FALSE. E_FAIL is not fatal, just indicates partial heap corruption.
-    public int WalkHeap(nuint handle, uint count, COR_HEAPOBJECT* objects, uint* fetched)
+    public int WalkHeap(nuint handle, uint count, Span<COR_HEAPOBJECT> objects, DacNullableByRef<uint> fetched)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        if (fetched is null)
+        if (fetched.IsNullRef)
             return HResults.E_INVALIDARG;
-        *fetched = 0;
-        if (objects is null && count > 0)
+        fetched.Value = 0;
+        if (objects.IsNull() && count > 0)
             return HResults.E_INVALIDARG;
         if (handle == 0)
             return HResults.E_INVALIDARG;
@@ -5084,7 +5160,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                     hr = HResults.E_FAIL;
                     break;
                 }
-                objects[i++] = current;
+                objects[(int)i++] = current;
             }
 
             // A clean batch reports S_FALSE iff we couldn't fill the caller's request.
@@ -5096,23 +5172,19 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             hr = ex.HResult;
         }
 
-        *fetched = i;
+        fetched.Value = i;
 #if DEBUG
         if (_legacy is not null && walk.LegacyHandle != 0)
         {
             COR_HEAPOBJECT[] objectsLocal = new COR_HEAPOBJECT[count];
             uint fetchedLocal = 0;
-            int hrLocal;
-            fixed (COR_HEAPOBJECT* objectsLocalPtr = objectsLocal)
-            {
-                hrLocal = _legacy.WalkHeap(walk.LegacyHandle, count, objectsLocalPtr, &fetchedLocal);
-            }
+            int hrLocal = _legacy.WalkHeap(walk.LegacyHandle, count, objectsLocal, new(ref fetchedLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr >= HResults.S_OK)
             {
-                Debug.Assert(*fetched == fetchedLocal,
-                    $"cDAC WalkHeap fetched {*fetched}, legacy fetched {fetchedLocal}");
-                for (uint k = 0; k < fetchedLocal; k++)
+                Debug.Assert(fetched.Value == fetchedLocal,
+                    $"cDAC WalkHeap fetched {fetched.Value}, legacy fetched {fetchedLocal}");
+                for (int k = 0; k < (int)fetchedLocal; k++)
                 {
                     Debug.Assert(objects[k].address == objectsLocal[k].address,
                         $"cDAC[{k}].address=0x{objects[k].address:x}, legacy=0x{objectsLocal[k].address:x}");
@@ -5141,14 +5213,15 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 #endif
 
-    public int EnumerateHeapSegments(delegate* unmanaged<ulong, ulong, int, uint, nint, void> fpCallback, nint pUserData)
+    public int EnumerateHeapSegments(nint fpCallback, nint pUserData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         List<(ulong Start, ulong End, int Generation, uint Heap)> segments = new();
         try
         {
-            if (fpCallback is null)
+            if (fpCallback == 0)
                 throw new ArgumentNullException(nameof(fpCallback));
 
             IGC gc = _target.Contracts.GC;
@@ -5188,7 +5261,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             }
 
             foreach ((ulong start, ulong end, int generation, uint heap) in segments)
-                fpCallback(start, end, generation, heap, pUserData);
+                ((delegate* unmanaged<ulong, ulong, int, uint, nint, void>)fpCallback)(start, end, generation, heap, pUserData);
         }
         catch (System.Exception ex)
         {
@@ -5200,7 +5273,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         {
             DebugEnumerateHeapSegments.Clear();
             delegate* unmanaged<ulong, ulong, int, uint, nint, void> debugCallbackPtr = &EnumerateHeapSegmentsDebugCallback;
-            int hrLocal = _legacy.EnumerateHeapSegments(debugCallbackPtr, 0);
+            int hrLocal = _legacy.EnumerateHeapSegments((nint)debugCallbackPtr, 0);
             Debug.ValidateHResult(hr, hrLocal);
 
             if (hr == HResults.S_OK && hrLocal == HResults.S_OK)
@@ -5251,7 +5324,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         _ => throw new ArgumentOutOfRangeException(nameof(generation), generation, null),
     };
 
-    public int IsValidObject(ulong obj, Interop.BOOL* pResult)
+    public int IsValidObject(ulong obj, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5275,17 +5349,17 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 isValid = Interop.BOOL.FALSE;
             }
         }
-        *pResult = isValid;
+        pResult.Value = isValid;
 
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.IsValidObject(obj, &resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.IsValidObject(obj, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pResult == resultLocal, $"cDAC: {*pResult}, DAC: {resultLocal}");
+                Debug.Assert(pResult.Value == resultLocal, $"cDAC: {pResult.Value}, DAC: {resultLocal}");
             }
         }
 #endif
@@ -5293,19 +5367,20 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int CreateRefWalk(nuint* pHandle, Interop.BOOL walkStacks, CorGCReferenceType handleWalkMask)
+    public int CreateRefWalk(DacNullableByRef<nuint> pHandle, Interop.BOOL walkStacks, CorGCReferenceType handleWalkMask)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         RefWalk? walk = null;
         try
         {
-            if (pHandle is null)
+            if (pHandle.IsNullRef)
                 throw new NullReferenceException(nameof(pHandle));
 
-            *pHandle = 0;
+            pHandle.Value = 0;
             walk = new RefWalk(_target, walkStacks != Interop.BOOL.FALSE, handleWalkMask);
-            *pHandle = (nuint)((IEnum<DacGcReference>)walk).GetHandle();
+            pHandle.Value = (nuint)((IEnum<DacGcReference>)walk).GetHandle();
         }
         catch (System.Exception ex)
         {
@@ -5315,7 +5390,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             nuint legacyHandle = 0;
-            int hrLocal = _legacy.CreateRefWalk(&legacyHandle, walkStacks, handleWalkMask);
+            int hrLocal = _legacy.CreateRefWalk(new(ref legacyHandle), walkStacks, handleWalkMask);
             Debug.ValidateHResult(hr, hrLocal);
             if (hrLocal == HResults.S_OK && walk is not null)
                 walk.LegacyHandle = legacyHandle;
@@ -5358,13 +5433,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 
     // Should be called repeatedly until it returns S_FALSE.
-    public int WalkRefs(nuint handle, uint count, [In, MarshalUsing(CountElementName = "count"), Out] DacGcReference[] refs, uint* pFetched)
+    public int WalkRefs(nuint handle, uint count, DacGcReference[] refs, DacNullableByRef<uint> pFetched)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         RefWalk walk;
         try
         {
-            if (pFetched is null)
+            if (pFetched.IsNullRef)
                 throw new NullReferenceException(nameof(pFetched));
             if (handle == 0)
                 throw new ArgumentException("Handle is invalid.", nameof(handle));
@@ -5372,7 +5448,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (gcHandle.Target is not RefWalk rw)
                 throw new ArgumentException("Handle does not reference a valid RefWalk instance.", nameof(handle));
             walk = rw;
-            *pFetched = 0;
+            pFetched.Value = 0;
         }
         catch (System.Exception ex)
         {
@@ -5395,7 +5471,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             hr = ex.HResult;
         }
 
-        *pFetched = i;
+        pFetched.Value = i;
 
 #if DEBUG
         if (_legacy is not null && walk.LegacyHandle != 0 && count > 0)
@@ -5404,7 +5480,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             // Compare complete root sets before the stack-reference portion of each walk.
             DacGcReference[] legacyRefs = new DacGcReference[(int)count];
             uint legacyFetched = 0;
-            int hrLocal = _legacy.WalkRefs(walk.LegacyHandle, count, legacyRefs, &legacyFetched);
+            int hrLocal = _legacy.WalkRefs(walk.LegacyHandle, count, legacyRefs, new(ref legacyFetched));
             // The number of reported stack refs is not guaranteed to match between cDAC and legacy DAC.
             // If this is the case, the cDAC may report S_FALSE while the legacy DAC reports S_OK, or vice versa.
             // Allow divergent success codes, but still validate the rest of the results.
@@ -5414,7 +5490,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             validator.AddBatch(legacyRefs.AsSpan(0, (int)legacyFetched), legacy: true, endOfWalk: hrLocal == HResults.S_FALSE);
             while (validator.NeedsLegacyBatch && hrLocal >= 0)
             {
-                hrLocal = _legacy.WalkRefs(walk.LegacyHandle, count, legacyRefs, &legacyFetched);
+                hrLocal = _legacy.WalkRefs(walk.LegacyHandle, count, legacyRefs, new(ref legacyFetched));
                 Debug.ValidateHResult(hr, hrLocal, HResultValidationMode.AllowDivergentSuccess);
                 validator.AddBatch(legacyRefs.AsSpan(0, (int)legacyFetched), legacy: true,
                     endOfWalk: hrLocal == HResults.S_FALSE);
@@ -5434,16 +5510,17 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetTypeID(ulong obj, COR_TYPEID* pType)
+    public int GetTypeID(ulong obj, DacNullableByRef<COR_TYPEID> pType)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pType = default;
+        pType.Value = default;
         int hr = HResults.S_OK;
         try
         {
             TargetPointer mt = _target.Contracts.Object.GetMethodTableAddress(new TargetPointer(obj));
-            pType->token1 = mt.Value;
-            pType->token2 = 0;
+            pType.Value.token1 = mt.Value;
+            pType.Value.token2 = 0;
         }
         catch (System.Exception ex)
         {
@@ -5453,13 +5530,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            COR_TYPEID resultLocal;
-            int hrLocal = _legacy.GetTypeID(obj, &resultLocal);
+            COR_TYPEID resultLocal = default;
+            int hrLocal = _legacy.GetTypeID(obj, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pType->token1 == resultLocal.token1);
-                Debug.Assert(pType->token2 == resultLocal.token2);
+                Debug.Assert(pType.Value.token1 == resultLocal.token1);
+                Debug.Assert(pType.Value.token2 == resultLocal.token2);
             }
         }
 #endif
@@ -5467,15 +5544,16 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetTypeIDForType(ulong vmTypeHandle, COR_TYPEID* pId)
+    public int GetTypeIDForType(ulong vmTypeHandle, DacNullableByRef<COR_TYPEID> pId)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pId = default;
+        pId.Value = default;
         int hr = HResults.S_OK;
         try
         {
-            pId->token1 = vmTypeHandle;
-            pId->token2 = 0;
+            pId.Value.token1 = vmTypeHandle;
+            pId.Value.token2 = 0;
         }
         catch (System.Exception ex)
         {
@@ -5485,13 +5563,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            COR_TYPEID resultLocal;
-            int hrLocal = _legacy.GetTypeIDForType(vmTypeHandle, &resultLocal);
+            COR_TYPEID resultLocal = default;
+            int hrLocal = _legacy.GetTypeIDForType(vmTypeHandle, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pId->token1 == resultLocal.token1);
-                Debug.Assert(pId->token2 == resultLocal.token2);
+                Debug.Assert(pId.Value.token1 == resultLocal.token1);
+                Debug.Assert(pId.Value.token2 == resultLocal.token2);
             }
         }
 #endif
@@ -5499,14 +5577,15 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetObjectFields(ulong id, uint celt, COR_FIELD* layout, uint* pceltFetched)
+    public int GetObjectFields(ulong id, uint celt, Span<COR_FIELD> layout, DacNullableByRef<uint> pceltFetched)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         uint cFields = 0;
         try
         {
-            if (pceltFetched == null)
+            if (pceltFetched.IsNullRef)
                 throw new NullReferenceException(nameof(pceltFetched));
 
             if (id == 0)
@@ -5530,9 +5609,9 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             }
 
             // Caller may pass a null layout buffer to query the number of fields.
-            if (layout == null)
+            if (layout.IsNull())
             {
-                *pceltFetched = cFields;
+                pceltFetched.Value = cFields;
                 hr = HResults.S_FALSE;
             }
             else
@@ -5545,7 +5624,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
                 // Match native DAC: pceltFetched is set to celt (the input capacity), not the
                 // count actually written. Preserve this behavior for compatibility w/ICorDebug.
-                *pceltFetched = celt;
+                pceltFetched.Value = celt;
 
                 bool isReferenceType = rts.IsCorElementTypeObjRef(rts.GetInternalCorElementType(typeHandle));
                 uint firstFieldOffset = isReferenceType ? _target.GetTypeInfo(DataType.Object).Size!.Value : 0;
@@ -5555,13 +5634,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 IEcmaMetadata ecmaMetadataContract = _target.Contracts.EcmaMetadata;
                 ISignature signature = _target.Contracts.Signature;
 
-                for (uint i = 0; i < cFields; ++i)
+                for (int i = 0; i < (int)cFields; ++i)
                 {
                     TargetPointer fieldDescPtr = fieldDescList[i];
-                    COR_FIELD* corField = layout + i;
+                    ref COR_FIELD corField = ref layout[i];
 
                     uint memberDef = rts.GetFieldDescMemberDef(fieldDescPtr);
-                    corField->token = memberDef;
+                    corField.token = memberDef;
 
                     // Resolve metadata for this field's enclosing class (for offset lookup and
                     // signature decoding context).
@@ -5573,7 +5652,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                     FieldDefinitionHandle fieldDefHandle = (FieldDefinitionHandle)MetadataTokens.Handle((int)memberDef);
                     FieldDefinition fieldDef = enclosingMdReader.GetFieldDefinition(fieldDefHandle);
 
-                    corField->offset = rts.GetFieldDescOffset(fieldDescPtr, fieldDef) + firstFieldOffset;
+                    corField.offset = rts.GetFieldDescOffset(fieldDescPtr, fieldDef) + firstFieldOffset;
 
                     // Resolve the field's type. If we cannot decode the signature (e.g. corrupt
                     // metadata or a type that cannot be loaded), zero out the type id and
@@ -5584,17 +5663,17 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                         ITypeHandle? fieldTypeHandle = signature.DecodeFieldSignature(fieldDef.Signature, enclosingModuleHandle, enclosingTypeHandle);
                         if (fieldTypeHandle is null)
                         {
-                            corField->id = default;
-                            corField->fieldType = 0;
+                            corField.id = default;
+                            corField.fieldType = 0;
                             continue;
                         }
                         CorElementType signatureType = rts.GetSignatureCorElementType(fieldTypeHandle);
                         if (signatureType == CorElementType.Byref)
                         {
-                            corField->fieldType = (int)CorElementType.Byref;
+                            corField.fieldType = (int)CorElementType.Byref;
                             // All ByRefs intentionally return IntPtr's MethodTable.
-                            corField->id.token1 = rts.GetPrimitiveType(CorElementType.I).Address.Value;
-                            corField->id.token2 = 0;
+                            corField.id.token1 = rts.GetPrimitiveType(CorElementType.I).Address.Value;
+                            corField.id.token2 = 0;
                         }
                         else
                         {
@@ -5603,16 +5682,16 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                                 ? rts.GetPrimitiveType(CorElementType.U)
                                 : fieldTypeHandle;
 
-                            corField->fieldType = (int)rts.GetInternalCorElementType(mtHandle);
-                            corField->id.token1 = mtHandle.Address.Value;
-                            corField->id.token2 = 0;
+                            corField.fieldType = (int)rts.GetInternalCorElementType(mtHandle);
+                            corField.id.token1 = mtHandle.Address.Value;
+                            corField.id.token2 = 0;
                         }
                     }
                     catch (System.Exception)
                     {
                         // Field type could not be resolved - mirror native's null-ITypeHandle path.
-                        corField->id = default;
-                        corField->fieldType = 0;
+                        corField.id = default;
+                        corField.fieldType = 0;
                     }
                 }
             }
@@ -5626,24 +5705,20 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             uint fetchedLocal = 0;
-            // Allocate at least one element so the `fixed` pointer is valid even when celt is 0.
-            COR_FIELD[] localFields = new COR_FIELD[celt == 0 ? 1 : celt];
-            fixed (COR_FIELD* localFieldsPtr = localFields)
+            COR_FIELD[]? localFields = layout.IsNull() ? null : new COR_FIELD[celt];
+            int hrLocal = _legacy.GetObjectFields(id, celt, localFields, new(ref fetchedLocal));
+            Debug.ValidateHResult(hr, hrLocal);
+            if (hr >= HResults.S_OK && hrLocal >= HResults.S_OK)
             {
-                int hrLocal = _legacy.GetObjectFields(id, celt, layout == null ? null : localFieldsPtr, &fetchedLocal);
-                Debug.ValidateHResult(hr, hrLocal);
-                if (hr >= HResults.S_OK && hrLocal >= HResults.S_OK)
+                Debug.Assert(pceltFetched.Value == fetchedLocal, $"cDAC: {pceltFetched.Value}, DAC: {fetchedLocal}");
+                int written = layout.IsNull() ? 0 : (int)Math.Min(celt, cFields);
+                for (int i = 0; i < written; ++i)
                 {
-                    Debug.Assert(*pceltFetched == fetchedLocal, $"cDAC: {*pceltFetched}, DAC: {fetchedLocal}");
-                    uint written = layout == null ? 0 : Math.Min(celt, cFields);
-                    for (uint i = 0; i < written; ++i)
-                    {
-                        Debug.Assert(layout[i].token == localFieldsPtr[i].token, $"field[{i}].token cDAC: {layout[i].token:x}, DAC: {localFieldsPtr[i].token:x}");
-                        Debug.Assert(layout[i].offset == localFieldsPtr[i].offset, $"field[{i}].offset cDAC: {layout[i].offset}, DAC: {localFieldsPtr[i].offset}");
-                        Debug.Assert(layout[i].fieldType == localFieldsPtr[i].fieldType, $"field[{i}].fieldType cDAC: {layout[i].fieldType}, DAC: {localFieldsPtr[i].fieldType}");
-                        Debug.Assert(layout[i].id.token1 == localFieldsPtr[i].id.token1, $"field[{i}].id.token1 cDAC: {layout[i].id.token1:x}, DAC: {localFieldsPtr[i].id.token1:x}");
-                        Debug.Assert(layout[i].id.token2 == localFieldsPtr[i].id.token2, $"field[{i}].id.token2 cDAC: {layout[i].id.token2:x}, DAC: {localFieldsPtr[i].id.token2:x}");
-                    }
+                    Debug.Assert(layout[i].token == localFields![i].token, $"field[{i}].token cDAC: {layout[i].token:x}, DAC: {localFields[i].token:x}");
+                    Debug.Assert(layout[i].offset == localFields[i].offset, $"field[{i}].offset cDAC: {layout[i].offset}, DAC: {localFields[i].offset}");
+                    Debug.Assert(layout[i].fieldType == localFields[i].fieldType, $"field[{i}].fieldType cDAC: {layout[i].fieldType}, DAC: {localFields[i].fieldType}");
+                    Debug.Assert(layout[i].id.token1 == localFields[i].id.token1, $"field[{i}].id.token1 cDAC: {layout[i].id.token1:x}, DAC: {localFields[i].id.token1:x}");
+                    Debug.Assert(layout[i].id.token2 == localFields[i].id.token2, $"field[{i}].id.token2 cDAC: {layout[i].id.token2:x}, DAC: {localFields[i].id.token2:x}");
                 }
             }
         }
@@ -5652,13 +5727,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetTypeLayout(ulong id, COR_TYPE_LAYOUT* pLayout)
+    public int GetTypeLayout(ulong id, DacNullableByRef<COR_TYPE_LAYOUT> pLayout)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pLayout is null)
+            if (pLayout.IsNullRef)
                 throw new NullReferenceException(nameof(pLayout));
 
             if (id == 0)
@@ -5668,21 +5744,21 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             ITypeHandle typeHandle = rts.GetTypeHandle(new TargetPointer((ulong)id));
 
             TargetPointer parentMT = rts.GetParentMethodTable(typeHandle);
-            pLayout->parentID.token1 = parentMT.Value;
-            pLayout->parentID.token2 = 0;
-            pLayout->objectSize = rts.GetBaseSize(typeHandle);
+            pLayout.Value.parentID.token1 = parentMT.Value;
+            pLayout.Value.parentID.token2 = 0;
+            pLayout.Value.objectSize = rts.GetBaseSize(typeHandle);
             ushort numInstanceFields = rts.GetNumInstanceFields(typeHandle);
             if (parentMT != TargetPointer.Null)
             {
                 ITypeHandle parentHandle = rts.GetTypeHandle(parentMT);
                 numInstanceFields -= rts.GetNumInstanceFields(parentHandle);
             }
-            pLayout->numFields = numInstanceFields;
+            pLayout.Value.numFields = numInstanceFields;
             CorElementType componentType = rts.IsString(typeHandle)
                 ? CorElementType.String
                 : rts.GetInternalCorElementType(typeHandle);
-            pLayout->type = (int)componentType;
-            pLayout->boxOffset = rts.IsCorElementTypeObjRef(componentType) ? 0u : (uint)_target.PointerSize;
+            pLayout.Value.type = (int)componentType;
+            pLayout.Value.boxOffset = rts.IsCorElementTypeObjRef(componentType) ? 0u : (uint)_target.PointerSize;
         }
         catch (System.Exception ex)
         {
@@ -5692,17 +5768,17 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            COR_TYPE_LAYOUT resultLocal;
-            int hrLocal = _legacy.GetTypeLayout(id, &resultLocal);
+            COR_TYPE_LAYOUT resultLocal = default;
+            int hrLocal = _legacy.GetTypeLayout(id, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pLayout->parentID.token1 == resultLocal.parentID.token1, $"cDAC: {pLayout->parentID.token1:x}, DAC: {resultLocal.parentID.token1:x}");
-                Debug.Assert(pLayout->parentID.token2 == resultLocal.parentID.token2, $"cDAC: {pLayout->parentID.token2:x}, DAC: {resultLocal.parentID.token2:x}");
-                Debug.Assert(pLayout->objectSize == resultLocal.objectSize, $"cDAC: {pLayout->objectSize}, DAC: {resultLocal.objectSize}");
-                Debug.Assert(pLayout->numFields == resultLocal.numFields, $"cDAC: {pLayout->numFields}, DAC: {resultLocal.numFields}");
-                Debug.Assert(pLayout->boxOffset == resultLocal.boxOffset, $"cDAC: {pLayout->boxOffset}, DAC: {resultLocal.boxOffset}");
-                Debug.Assert(pLayout->type == resultLocal.type, $"cDAC: {pLayout->type}, DAC: {resultLocal.type}");
+                Debug.Assert(pLayout.Value.parentID.token1 == resultLocal.parentID.token1, $"cDAC: {pLayout.Value.parentID.token1:x}, DAC: {resultLocal.parentID.token1:x}");
+                Debug.Assert(pLayout.Value.parentID.token2 == resultLocal.parentID.token2, $"cDAC: {pLayout.Value.parentID.token2:x}, DAC: {resultLocal.parentID.token2:x}");
+                Debug.Assert(pLayout.Value.objectSize == resultLocal.objectSize, $"cDAC: {pLayout.Value.objectSize}, DAC: {resultLocal.objectSize}");
+                Debug.Assert(pLayout.Value.numFields == resultLocal.numFields, $"cDAC: {pLayout.Value.numFields}, DAC: {resultLocal.numFields}");
+                Debug.Assert(pLayout.Value.boxOffset == resultLocal.boxOffset, $"cDAC: {pLayout.Value.boxOffset}, DAC: {resultLocal.boxOffset}");
+                Debug.Assert(pLayout.Value.type == resultLocal.type, $"cDAC: {pLayout.Value.type}, DAC: {resultLocal.type}");
             }
         }
 #endif
@@ -5710,13 +5786,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetArrayLayout(ulong id, COR_ARRAY_LAYOUT* pLayout)
+    public int GetArrayLayout(ulong id, DacNullableByRef<COR_ARRAY_LAYOUT> pLayout)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pLayout is null)
+            if (pLayout.IsNullRef)
                 throw new NullReferenceException(nameof(pLayout));
 
             if (id == 0)
@@ -5728,15 +5805,15 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (rts.IsString(arrayOrStringTypeHandle))
             {
                 ITypeHandle charTypeHandle = rts.GetPrimitiveType(CorElementType.Char);
-                pLayout->componentID.token1 = charTypeHandle.Address.Value;
-                pLayout->componentID.token2 = 0;
-                pLayout->componentType = CorElementType.Char;
-                pLayout->firstElementOffset = pointerSize + 4;
-                pLayout->elementSize = sizeof(char);
-                pLayout->countOffset = pointerSize;
-                pLayout->rankSize = 4;
-                pLayout->numRanks = 1;
-                pLayout->rankOffset = pointerSize;
+                pLayout.Value.componentID.token1 = charTypeHandle.Address.Value;
+                pLayout.Value.componentID.token2 = 0;
+                pLayout.Value.componentType = CorElementType.Char;
+                pLayout.Value.firstElementOffset = pointerSize + 4;
+                pLayout.Value.elementSize = sizeof(char);
+                pLayout.Value.countOffset = pointerSize;
+                pLayout.Value.rankSize = 4;
+                pLayout.Value.numRanks = 1;
+                pLayout.Value.rankOffset = pointerSize;
             }
             else
             {
@@ -5745,17 +5822,17 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
                 ITypeHandle componentTypeHandle = rts.GetTypeParam(arrayOrStringTypeHandle);
                 CorElementType componentType = rts.IsString(componentTypeHandle) ? CorElementType.String : rts.GetInternalCorElementType(componentTypeHandle);
-                pLayout->componentID.token1 = componentTypeHandle.Address.Value;
-                pLayout->componentID.token2 = 0;
-                pLayout->componentType = componentType;
+                pLayout.Value.componentID.token1 = componentTypeHandle.Address.Value;
+                pLayout.Value.componentID.token2 = 0;
+                pLayout.Value.componentType = componentType;
                 Target.TypeInfo objectHeaderTypeInfo = _target.GetTypeInfo(DataType.ObjectHeader);
                 uint objectHeaderSize = (uint)objectHeaderTypeInfo.Size!.Value;
-                pLayout->firstElementOffset = rts.GetBaseSize(arrayOrStringTypeHandle) - objectHeaderSize;
-                pLayout->elementSize = rts.GetComponentSize(arrayOrStringTypeHandle);
-                pLayout->countOffset = pointerSize;
-                pLayout->rankSize = 4;
-                pLayout->numRanks = rank;
-                pLayout->rankOffset = rank > 1 ? pointerSize * 2 : pointerSize;
+                pLayout.Value.firstElementOffset = rts.GetBaseSize(arrayOrStringTypeHandle) - objectHeaderSize;
+                pLayout.Value.elementSize = rts.GetComponentSize(arrayOrStringTypeHandle);
+                pLayout.Value.countOffset = pointerSize;
+                pLayout.Value.rankSize = 4;
+                pLayout.Value.numRanks = rank;
+                pLayout.Value.rankOffset = rank > 1 ? pointerSize * 2 : pointerSize;
             }
         }
         catch (System.Exception ex)
@@ -5766,20 +5843,20 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            COR_ARRAY_LAYOUT resultLocal;
-            int hrLocal = _legacy.GetArrayLayout(id, &resultLocal);
+            COR_ARRAY_LAYOUT resultLocal = default;
+            int hrLocal = _legacy.GetArrayLayout(id, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pLayout->componentID.token1 == resultLocal.componentID.token1, $"cDAC: {pLayout->componentID.token1:x}, DAC: {resultLocal.componentID.token1:x}");
-                Debug.Assert(pLayout->componentID.token2 == resultLocal.componentID.token2, $"cDAC: {pLayout->componentID.token2:x}, DAC: {resultLocal.componentID.token2:x}");
-                Debug.Assert(pLayout->componentType == resultLocal.componentType, $"cDAC: {pLayout->componentType}, DAC: {resultLocal.componentType}");
-                Debug.Assert(pLayout->firstElementOffset == resultLocal.firstElementOffset, $"cDAC: {pLayout->firstElementOffset}, DAC: {resultLocal.firstElementOffset}");
-                Debug.Assert(pLayout->elementSize == resultLocal.elementSize, $"cDAC: {pLayout->elementSize}, DAC: {resultLocal.elementSize}");
-                Debug.Assert(pLayout->countOffset == resultLocal.countOffset, $"cDAC: {pLayout->countOffset}, DAC: {resultLocal.countOffset}");
-                Debug.Assert(pLayout->rankSize == resultLocal.rankSize, $"cDAC: {pLayout->rankSize}, DAC: {resultLocal.rankSize}");
-                Debug.Assert(pLayout->numRanks == resultLocal.numRanks, $"cDAC: {pLayout->numRanks}, DAC: {resultLocal.numRanks}");
-                Debug.Assert(pLayout->rankOffset == resultLocal.rankOffset, $"cDAC: {pLayout->rankOffset}, DAC: {resultLocal.rankOffset}");
+                Debug.Assert(pLayout.Value.componentID.token1 == resultLocal.componentID.token1, $"cDAC: {pLayout.Value.componentID.token1:x}, DAC: {resultLocal.componentID.token1:x}");
+                Debug.Assert(pLayout.Value.componentID.token2 == resultLocal.componentID.token2, $"cDAC: {pLayout.Value.componentID.token2:x}, DAC: {resultLocal.componentID.token2:x}");
+                Debug.Assert(pLayout.Value.componentType == resultLocal.componentType, $"cDAC: {pLayout.Value.componentType}, DAC: {resultLocal.componentType}");
+                Debug.Assert(pLayout.Value.firstElementOffset == resultLocal.firstElementOffset, $"cDAC: {pLayout.Value.firstElementOffset}, DAC: {resultLocal.firstElementOffset}");
+                Debug.Assert(pLayout.Value.elementSize == resultLocal.elementSize, $"cDAC: {pLayout.Value.elementSize}, DAC: {resultLocal.elementSize}");
+                Debug.Assert(pLayout.Value.countOffset == resultLocal.countOffset, $"cDAC: {pLayout.Value.countOffset}, DAC: {resultLocal.countOffset}");
+                Debug.Assert(pLayout.Value.rankSize == resultLocal.rankSize, $"cDAC: {pLayout.Value.rankSize}, DAC: {resultLocal.rankSize}");
+                Debug.Assert(pLayout.Value.numRanks == resultLocal.numRanks, $"cDAC: {pLayout.Value.numRanks}, DAC: {resultLocal.numRanks}");
+                Debug.Assert(pLayout.Value.rankOffset == resultLocal.rankOffset, $"cDAC: {pLayout.Value.rankOffset}, DAC: {resultLocal.rankOffset}");
             }
         }
 #endif
@@ -5787,22 +5864,23 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetGCHeapInformation(COR_HEAPINFO* pHeapInfo)
+    public int GetGCHeapInformation(DacNullableByRef<COR_HEAPINFO> pHeapInfo)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pHeapInfo = default;
+        pHeapInfo.Value = default;
         int hr = HResults.S_OK;
         try
         {
             Contracts.IGC gc = _target.Contracts.GC;
-            pHeapInfo->areGCStructuresValid = gc.GetGCStructuresValid() ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
-            pHeapInfo->numHeaps = gc.GetGCHeapCount();
-            pHeapInfo->pointerSize = (uint)_target.PointerSize;
+            pHeapInfo.Value.areGCStructuresValid = gc.GetGCStructuresValid() ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            pHeapInfo.Value.numHeaps = gc.GetGCHeapCount();
+            pHeapInfo.Value.pointerSize = (uint)_target.PointerSize;
 
             string[] identifiers = gc.GetGCIdentifiers();
             bool isServer = identifiers.Contains(GCIdentifiers.Server);
-            pHeapInfo->gcType = isServer ? 1 : 0; // CorDebugServerGC = 1, CorDebugWorkstationGC = 0
-            pHeapInfo->concurrent = identifiers.Contains(GCIdentifiers.Background) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            pHeapInfo.Value.gcType = isServer ? 1 : 0; // CorDebugServerGC = 1, CorDebugWorkstationGC = 0
+            pHeapInfo.Value.concurrent = identifiers.Contains(GCIdentifiers.Background) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -5812,16 +5890,16 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            COR_HEAPINFO resultLocal;
-            int hrLocal = _legacy.GetGCHeapInformation(&resultLocal);
+            COR_HEAPINFO resultLocal = default;
+            int hrLocal = _legacy.GetGCHeapInformation(new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pHeapInfo->areGCStructuresValid == resultLocal.areGCStructuresValid);
-                Debug.Assert(pHeapInfo->numHeaps == resultLocal.numHeaps);
-                Debug.Assert(pHeapInfo->pointerSize == resultLocal.pointerSize);
-                Debug.Assert(pHeapInfo->gcType == resultLocal.gcType);
-                Debug.Assert(pHeapInfo->concurrent == resultLocal.concurrent);
+                Debug.Assert(pHeapInfo.Value.areGCStructuresValid == resultLocal.areGCStructuresValid);
+                Debug.Assert(pHeapInfo.Value.numHeaps == resultLocal.numHeaps);
+                Debug.Assert(pHeapInfo.Value.pointerSize == resultLocal.pointerSize);
+                Debug.Assert(pHeapInfo.Value.gcType == resultLocal.gcType);
+                Debug.Assert(pHeapInfo.Value.concurrent == resultLocal.concurrent);
             }
         }
 #endif
@@ -5829,18 +5907,19 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int HasReadWriteMetadata(ulong vmPEAssembly, Interop.BOOL* pHasReadWriteMetadata)
+    public int HasReadWriteMetadata(ulong vmPEAssembly, DacNullableByRef<Interop.BOOL> pHasReadWriteMetadata)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pHasReadWriteMetadata is null)
+            if (pHasReadWriteMetadata.IsNullRef)
                 throw new ArgumentException("Output pointer cannot be null.", nameof(pHasReadWriteMetadata));
 
-            *pHasReadWriteMetadata = Interop.BOOL.FALSE;
+            pHasReadWriteMetadata.Value = Interop.BOOL.FALSE;
             bool hasReadWriteMetadata = _target.Contracts.EcmaMetadata.HasReadWriteMetadata(new TargetPointer(vmPEAssembly));
-            *pHasReadWriteMetadata = hasReadWriteMetadata ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            pHasReadWriteMetadata.Value = hasReadWriteMetadata ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -5850,16 +5929,17 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             Interop.BOOL resultLocal = default;
-            int hrLocal = _legacy.HasReadWriteMetadata(vmPEAssembly, pHasReadWriteMetadata is null ? null : &resultLocal);
+            int hrLocal = _legacy.HasReadWriteMetadata(vmPEAssembly, pHasReadWriteMetadata.IsNullRef ? default : new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pHasReadWriteMetadata == resultLocal, $"cDAC: {*pHasReadWriteMetadata}, DAC: {resultLocal}");
+                Debug.Assert(pHasReadWriteMetadata.Value == resultLocal, $"cDAC: {pHasReadWriteMetadata.Value}, DAC: {resultLocal}");
         }
 #endif
         return hr;
     }
 
-    public int AreOptimizationsDisabled(ulong vmModule, uint methodTk, Interop.BOOL* pOptimizationsDisabled)
+    public int AreOptimizationsDisabled(ulong vmModule, uint methodTk, DacNullableByRef<Interop.BOOL> pOptimizationsDisabled)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5868,13 +5948,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (vmModule == 0)
                 throw new ArgumentException("Module pointer cannot be null.", nameof(vmModule));
 
-            if (pOptimizationsDisabled is null)
+            if (pOptimizationsDisabled.IsNullRef)
                 throw new ArgumentException("Output pointer cannot be null.", nameof(pOptimizationsDisabled));
 
             if ((EcmaMetadataUtils.TokenType)(methodTk & EcmaMetadataUtils.TokenTypeMask) != EcmaMetadataUtils.TokenType.mdtMethodDef)
                 throw new ArgumentException("methodTk must be a MethodDef token.", nameof(methodTk));
 
-            *pOptimizationsDisabled = Interop.BOOL.FALSE;
+            pOptimizationsDisabled.Value = Interop.BOOL.FALSE;
             if (_target.Contracts.TryGetContract<IReJIT>(out IReJIT rejit))
             {
                 ILoader loader = _target.Contracts.Loader;
@@ -5891,7 +5971,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                     ILCodeVersionHandle ilCodeVersion = codeVersions.GetActiveILCodeVersion(methodDesc);
                     if (rejit.IsDeoptimized(ilCodeVersion))
                     {
-                        *pOptimizationsDisabled = Interop.BOOL.TRUE;
+                        pOptimizationsDisabled.Value = Interop.BOOL.TRUE;
                     }
                 }
             }
@@ -5904,27 +5984,28 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL localPOptimizationsDisabled;
-            int hrLocal = _legacy.AreOptimizationsDisabled(vmModule, methodTk, &localPOptimizationsDisabled);
+            Interop.BOOL localPOptimizationsDisabled = default;
+            int hrLocal = _legacy.AreOptimizationsDisabled(vmModule, methodTk, new(ref localPOptimizationsDisabled));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pOptimizationsDisabled == localPOptimizationsDisabled);
+                Debug.Assert(pOptimizationsDisabled.Value == localPOptimizationsDisabled);
         }
 #endif
 
         return hr;
     }
 
-    public int GetActiveRejitILCodeVersionNode(ulong vmModule, uint methodTk, ulong* pVmILCodeVersionNode)
+    public int GetActiveRejitILCodeVersionNode(ulong vmModule, uint methodTk, DacNullableByRef<ulong> pVmILCodeVersionNode)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pVmILCodeVersionNode is null)
+            if (pVmILCodeVersionNode.IsNullRef)
                 throw new ArgumentException("Output pointer cannot be null.", nameof(pVmILCodeVersionNode));
 
-            *pVmILCodeVersionNode = 0;
+            pVmILCodeVersionNode.Value = 0;
 
             if (!_target.Contracts.TryGetContract<IReJIT>(out IReJIT rejit))
                 return hr;
@@ -5950,7 +6031,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                     && rejit.GetRejitState(ilCodeVersion) == RejitState.Active
                     && codeVersions.GetSource(ilCodeVersion) == CodeVersionSource.ReJIT)
                 {
-                    *pVmILCodeVersionNode = ilCodeVersion.ILCodeVersionNode.Value;
+                    pVmILCodeVersionNode.Value = ilCodeVersion.ILCodeVersionNode.Value;
                 }
             }
         }
@@ -5962,28 +6043,29 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong resultLocal;
-            int hrLocal = _legacy.GetActiveRejitILCodeVersionNode(vmModule, methodTk, &resultLocal);
+            ulong resultLocal = default;
+            int hrLocal = _legacy.GetActiveRejitILCodeVersionNode(vmModule, methodTk, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pVmILCodeVersionNode == resultLocal, $"cDAC: {*pVmILCodeVersionNode:x}, DAC: {resultLocal:x}");
+                Debug.Assert(pVmILCodeVersionNode.Value == resultLocal, $"cDAC: {pVmILCodeVersionNode.Value:x}, DAC: {resultLocal:x}");
         }
 #endif
 
         return hr;
     }
 
-    public int GetEnCILCodeAndSig(ulong vmModule, uint methodTk, nuint enCVersion, DacDbiTargetBuffer* pCodeInfo, uint* pLocalSigToken)
+    public int GetEnCILCodeAndSig(ulong vmModule, uint methodTk, nuint enCVersion, DacNullableByRef<DacDbiTargetBuffer> pCodeInfo, DacNullableByRef<uint> pLocalSigToken)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pCodeInfo is null || pLocalSigToken is null)
+            if (pCodeInfo.IsNullRef || pLocalSigToken.IsNullRef)
                 throw new ArgumentException("Output pointer cannot be null.");
 
-            *pCodeInfo = default;
-            *pLocalSigToken = (uint)EcmaMetadataUtils.TokenType.mdtSignature;
+            pCodeInfo.Value = default;
+            pLocalSigToken.Value = (uint)EcmaMetadataUtils.TokenType.mdtSignature;
 
             ILoader loader = _target.Contracts.Loader;
             Contracts.ModuleHandle module = loader.GetModuleHandleFromModulePtr(new TargetPointer(vmModule));
@@ -6010,11 +6092,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
                             if (HeaderReaderHelpers.TryGetLocalVarSigToken(_target, headerPtr, out int localToken) && localToken != 0)
                             {
-                                *pLocalSigToken = (uint)localToken;
+                                pLocalSigToken.Value = (uint)localToken;
                             }
 
-                            pCodeInfo->pAddress = headerPtr.Value + (ulong)headerSize;
-                            pCodeInfo->cbSize = (uint)codeSize;
+                            pCodeInfo.Value.pAddress = headerPtr.Value + (ulong)headerSize;
+                            pCodeInfo.Value.cbSize = (uint)codeSize;
                         }
                         break;
                     }
@@ -6030,14 +6112,14 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             DacDbiTargetBuffer bufferLocal = default;
-            uint sigLocal;
-            int hrLocal = _legacy.GetEnCILCodeAndSig(vmModule, methodTk, enCVersion, &bufferLocal, &sigLocal);
+            uint sigLocal = default;
+            int hrLocal = _legacy.GetEnCILCodeAndSig(vmModule, methodTk, enCVersion, new(ref bufferLocal), new(ref sigLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pCodeInfo->pAddress == bufferLocal.pAddress, $"cDAC ILAddr: 0x{pCodeInfo->pAddress:X}, DAC ILAddr: 0x{bufferLocal.pAddress:X}");
-                Debug.Assert(pCodeInfo->cbSize == bufferLocal.cbSize, $"cDAC ILSize: {pCodeInfo->cbSize}, DAC ILSize: {bufferLocal.cbSize}");
-                Debug.Assert(*pLocalSigToken == sigLocal, $"cDAC LocalSig: 0x{*pLocalSigToken:X}, DAC LocalSig: 0x{sigLocal:X}");
+                Debug.Assert(pCodeInfo.Value.pAddress == bufferLocal.pAddress, $"cDAC ILAddr: 0x{pCodeInfo.Value.pAddress:X}, DAC ILAddr: 0x{bufferLocal.pAddress:X}");
+                Debug.Assert(pCodeInfo.Value.cbSize == bufferLocal.cbSize, $"cDAC ILSize: {pCodeInfo.Value.cbSize}, DAC ILSize: {bufferLocal.cbSize}");
+                Debug.Assert(pLocalSigToken.Value == sigLocal, $"cDAC LocalSig: 0x{pLocalSigToken.Value:X}, DAC LocalSig: 0x{sigLocal:X}");
             }
         }
 #endif
@@ -6045,16 +6127,17 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetNativeCodeVersionNode(ulong vmMethod, ulong codeStartAddress, ulong* pVmNativeCodeVersionNode)
+    public int GetNativeCodeVersionNode(ulong vmMethod, ulong codeStartAddress, DacNullableByRef<ulong> pVmNativeCodeVersionNode)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pVmNativeCodeVersionNode is null)
+            if (pVmNativeCodeVersionNode.IsNullRef)
                 throw new ArgumentException("Output pointer cannot be null.", nameof(pVmNativeCodeVersionNode));
 
-            *pVmNativeCodeVersionNode = 0;
+            pVmNativeCodeVersionNode.Value = 0;
 
             TargetCodePointer codeAddress = new TargetCodePointer(codeStartAddress);
             ICodeVersions codeVersions = _target.Contracts.CodeVersions;
@@ -6062,7 +6145,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             NativeCodeVersionHandle nativeCodeVersion = codeVersions.GetNativeCodeVersionForIP(codeAddress);
             if (nativeCodeVersion.Valid && nativeCodeVersion.IsExplicit)
             {
-                *pVmNativeCodeVersionNode = nativeCodeVersion.CodeVersionNodeAddress.Value;
+                pVmNativeCodeVersionNode.Value = nativeCodeVersion.CodeVersionNodeAddress.Value;
             }
         }
         catch (System.Exception ex)
@@ -6073,34 +6156,35 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong resultLocal;
-            int hrLocal = _legacy.GetNativeCodeVersionNode(vmMethod, codeStartAddress, &resultLocal);
+            ulong resultLocal = default;
+            int hrLocal = _legacy.GetNativeCodeVersionNode(vmMethod, codeStartAddress, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pVmNativeCodeVersionNode == resultLocal, $"cDAC: {*pVmNativeCodeVersionNode:x}, DAC: {resultLocal:x}");
+                Debug.Assert(pVmNativeCodeVersionNode.Value == resultLocal, $"cDAC: {pVmNativeCodeVersionNode.Value:x}, DAC: {resultLocal:x}");
         }
 #endif
 
         return hr;
     }
 
-    public int GetILCodeVersionNode(ulong vmNativeCodeVersionNode, ulong* pVmILCodeVersionNode)
+    public int GetILCodeVersionNode(ulong vmNativeCodeVersionNode, DacNullableByRef<ulong> pVmILCodeVersionNode)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pVmILCodeVersionNode is null)
+            if (pVmILCodeVersionNode.IsNullRef)
                 throw new ArgumentException("Output pointer cannot be null.", nameof(pVmILCodeVersionNode));
 
-            *pVmILCodeVersionNode = 0;
+            pVmILCodeVersionNode.Value = 0;
 
             ICodeVersions codeVersions = _target.Contracts.CodeVersions;
             NativeCodeVersionHandle nativeCodeVersion = NativeCodeVersionHandle.CreateExplicit(new TargetPointer(vmNativeCodeVersionNode));
             ILCodeVersionHandle ilCodeVersion = codeVersions.GetILCodeVersion(nativeCodeVersion);
             if (ilCodeVersion.IsValid && ilCodeVersion.IsExplicit && codeVersions.GetSource(ilCodeVersion) == CodeVersionSource.ReJIT)
             {
-                *pVmILCodeVersionNode = ilCodeVersion.ILCodeVersionNode.Value;
+                pVmILCodeVersionNode.Value = ilCodeVersion.ILCodeVersionNode.Value;
             }
         }
         catch (System.Exception ex)
@@ -6111,41 +6195,42 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong resultLocal;
-            int hrLocal = _legacy.GetILCodeVersionNode(vmNativeCodeVersionNode, &resultLocal);
+            ulong resultLocal = default;
+            int hrLocal = _legacy.GetILCodeVersionNode(vmNativeCodeVersionNode, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pVmILCodeVersionNode == resultLocal, $"cDAC: {*pVmILCodeVersionNode:x}, DAC: {resultLocal:x}");
+                Debug.Assert(pVmILCodeVersionNode.Value == resultLocal, $"cDAC: {pVmILCodeVersionNode.Value:x}, DAC: {resultLocal:x}");
         }
 #endif
 
         return hr;
     }
 
-    public int GetILCodeVersionNodeData(ulong ilCodeVersionNode, DacDbiSharedReJitInfo* pData)
+    public int GetILCodeVersionNodeData(ulong ilCodeVersionNode, DacNullableByRef<DacDbiSharedReJitInfo> pData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pData is null)
+            if (pData.IsNullRef)
                 throw new ArgumentException("Output pointer cannot be null.", nameof(pData));
-            *pData = default;
+            pData.Value = default;
             if (_target.Contracts.TryGetContract<IReJIT>(out _))
             {
                 ICodeVersions codeVersions = _target.Contracts.CodeVersions;
                 ILCodeVersionHandle ilCodeVersion = ILCodeVersionHandle.CreateExplicit(ilCodeVersionNode);
 
-                pData->pbIL = codeVersions.GetIL(ilCodeVersion).Value;
+                pData.Value.pbIL = codeVersions.GetIL(ilCodeVersion).Value;
                 if (codeVersions.TryGetInstrumentedILMap(ilCodeVersion, out uint mapEntryCount, out TargetPointer mapEntries))
                 {
-                    pData->cInstrumentedMapEntries = mapEntryCount;
-                    pData->rgInstrumentedMapEntries = mapEntries.Value;
+                    pData.Value.cInstrumentedMapEntries = mapEntryCount;
+                    pData.Value.rgInstrumentedMapEntries = mapEntries.Value;
                 }
                 else
                 {
-                    pData->cInstrumentedMapEntries = 0;
-                    pData->rgInstrumentedMapEntries = 0;
+                    pData.Value.cInstrumentedMapEntries = 0;
+                    pData.Value.rgInstrumentedMapEntries = 0;
                 }
             }
         }
@@ -6158,13 +6243,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             DacDbiSharedReJitInfo dataLocal = default;
-            int hrLocal = _legacy.GetILCodeVersionNodeData(ilCodeVersionNode, &dataLocal);
+            int hrLocal = _legacy.GetILCodeVersionNodeData(ilCodeVersionNode, new(ref dataLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pData->pbIL == dataLocal.pbIL, $"cDAC: {pData->pbIL:x}, DAC: {dataLocal.pbIL:x}");
-                Debug.Assert(pData->cInstrumentedMapEntries == dataLocal.cInstrumentedMapEntries, $"cDAC: {pData->cInstrumentedMapEntries:x}, DAC: {dataLocal.cInstrumentedMapEntries:x}");
-                Debug.Assert(pData->rgInstrumentedMapEntries == dataLocal.rgInstrumentedMapEntries, $"cDAC: {pData->rgInstrumentedMapEntries:x}, DAC: {dataLocal.rgInstrumentedMapEntries:x}");
+                Debug.Assert(pData.Value.pbIL == dataLocal.pbIL, $"cDAC: {pData.Value.pbIL:x}, DAC: {dataLocal.pbIL:x}");
+                Debug.Assert(pData.Value.cInstrumentedMapEntries == dataLocal.cInstrumentedMapEntries, $"cDAC: {pData.Value.cInstrumentedMapEntries:x}, DAC: {dataLocal.cInstrumentedMapEntries:x}");
+                Debug.Assert(pData.Value.rgInstrumentedMapEntries == dataLocal.rgInstrumentedMapEntries, $"cDAC: {pData.Value.rgInstrumentedMapEntries:x}, DAC: {dataLocal.rgInstrumentedMapEntries:x}");
             }
         }
 #endif
@@ -6194,7 +6279,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int IsDelegate(ulong vmObject, Interop.BOOL* pResult)
+    public int IsDelegate(ulong vmObject, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6202,11 +6288,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         {
             if (vmObject == 0)
             {
-                *pResult = Interop.BOOL.FALSE;
+                pResult.Value = Interop.BOOL.FALSE;
             }
             else
             {
-                *pResult = IsDelegateHelper(vmObject) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+                pResult.Value = IsDelegateHelper(vmObject) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
             }
         }
         catch (System.Exception ex)
@@ -6216,25 +6302,26 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL pResultLocal;
-            int hrLocal = _legacy.IsDelegate(vmObject, &pResultLocal);
+            Interop.BOOL pResultLocal = default;
+            int hrLocal = _legacy.IsDelegate(vmObject, new(ref pResultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == pResultLocal, $"cDAC: {*pResult}, DAC: {pResultLocal}");
+                Debug.Assert(pResult.Value == pResultLocal, $"cDAC: {pResult.Value}, DAC: {pResultLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetDelegateFunctionData(ulong delegateObject, ulong* ppFunctionAssembly, uint* pMethodDef)
+    public int GetDelegateFunctionData(ulong delegateObject, DacNullableByRef<ulong> ppFunctionAssembly, DacNullableByRef<uint> pMethodDef)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (ppFunctionAssembly == null)
+            if (ppFunctionAssembly.IsNullRef)
                 throw new ArgumentNullException(nameof(ppFunctionAssembly));
-            if (pMethodDef == null)
+            if (pMethodDef.IsNullRef)
                 throw new ArgumentNullException(nameof(pMethodDef));
             if (!IsDelegateHelper(delegateObject))
                 throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_UNSUPPORTED_DELEGATE)!;
@@ -6258,13 +6345,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
             MethodDescHandle mdHandle = rts.GetMethodDescHandle(methodDescPtr);
-            *pMethodDef = rts.GetMethodToken(mdHandle);
+            pMethodDef.Value = rts.GetMethodToken(mdHandle);
 
             TargetPointer mtPtr = rts.GetMethodTable(mdHandle);
             ITypeHandle typeHandle = rts.GetTypeHandle(mtPtr);
             TargetPointer modulePtr = rts.GetModule(typeHandle);
             Contracts.ModuleHandle moduleHandle = _target.Contracts.Loader.GetModuleHandleFromModulePtr(modulePtr);
-            *ppFunctionAssembly = _target.Contracts.Loader.GetAssembly(moduleHandle).Value;
+            ppFunctionAssembly.Value = _target.Contracts.Loader.GetAssembly(moduleHandle).Value;
         }
         catch (System.Exception ex)
         {
@@ -6273,27 +6360,28 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong asmLocal;
-            uint methodDefLocal;
-            int hrLocal = _legacy.GetDelegateFunctionData(delegateObject, &asmLocal, &methodDefLocal);
+            ulong asmLocal = default;
+            uint methodDefLocal = default;
+            int hrLocal = _legacy.GetDelegateFunctionData(delegateObject, new(ref asmLocal), new(ref methodDefLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*ppFunctionAssembly == asmLocal, $"cDAC: {*ppFunctionAssembly:x}, DAC: {asmLocal:x}");
-                Debug.Assert(*pMethodDef == methodDefLocal, $"cDAC: {*pMethodDef:x}, DAC: {methodDefLocal:x}");
+                Debug.Assert(ppFunctionAssembly.Value == asmLocal, $"cDAC: {ppFunctionAssembly.Value:x}, DAC: {asmLocal:x}");
+                Debug.Assert(pMethodDef.Value == methodDefLocal, $"cDAC: {pMethodDef.Value:x}, DAC: {methodDefLocal:x}");
             }
         }
 #endif
         return hr;
     }
 
-    public int GetDelegateTargetObject(ulong delegateObject, ulong* ppTargetObj)
+    public int GetDelegateTargetObject(ulong delegateObject, DacNullableByRef<ulong> ppTargetObj)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (ppTargetObj == null)
+            if (ppTargetObj.IsNullRef)
                 throw new ArgumentNullException(nameof(ppTargetObj));
             if (!IsDelegateHelper(delegateObject))
                 throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_UNSUPPORTED_DELEGATE)!;
@@ -6304,7 +6392,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_UNSUPPORTED_DELEGATE)!;
             }
 
-            *ppTargetObj = delegateInfo.TargetObject.Value;
+            ppTargetObj.Value = delegateInfo.TargetObject.Value;
         }
         catch (System.Exception ex)
         {
@@ -6313,11 +6401,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong targetObjLocal;
-            int hrLocal = _legacy.GetDelegateTargetObject(delegateObject, &targetObjLocal);
+            ulong targetObjLocal = default;
+            int hrLocal = _legacy.GetDelegateTargetObject(delegateObject, new(ref targetObjLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*ppTargetObj == targetObjLocal, $"cDAC: {*ppTargetObj:x}, DAC: {targetObjLocal:x}");
+                Debug.Assert(ppTargetObj.Value == targetObjLocal, $"cDAC: {ppTargetObj.Value:x}, DAC: {targetObjLocal:x}");
         }
 #endif
         return hr;
@@ -6331,7 +6419,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return rts.IsDelegate(typeHandle);
     }
 
-    public int IsModuleMapped(ulong pModule, Interop.BOOL* isModuleMapped)
+    public int IsModuleMapped(ulong pModule, DacNullableByRef<Interop.BOOL> isModuleMapped)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_FALSE;
@@ -6340,15 +6429,15 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (pModule == 0)
                 throw new ArgumentException("Module pointer must not be zero.", nameof(pModule));
 
-            if (isModuleMapped == null)
+            if (isModuleMapped.IsNullRef)
                 throw new ArgumentNullException(nameof(isModuleMapped));
 
-            *isModuleMapped = Interop.BOOL.FALSE;
+            isModuleMapped.Value = Interop.BOOL.FALSE;
             Contracts.ILoader loader = _target.Contracts.Loader;
             Contracts.ModuleHandle handle = loader.GetModuleHandleFromModulePtr(new TargetPointer(pModule));
             if (loader.TryGetLoadedImageContents(handle, out _, out _, out _))
             {
-                *isModuleMapped = loader.IsModuleMapped(handle) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+                isModuleMapped.Value = loader.IsModuleMapped(handle) ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
                 hr = HResults.S_OK;
             }
         }
@@ -6359,24 +6448,25 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL isModuleMappedLocal;
-            int hrLocal = _legacy.IsModuleMapped(pModule, &isModuleMappedLocal);
+            Interop.BOOL isModuleMappedLocal = default;
+            int hrLocal = _legacy.IsModuleMapped(pModule, new(ref isModuleMappedLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*isModuleMapped == isModuleMappedLocal, $"cDAC: {*isModuleMapped}, DAC: {isModuleMappedLocal}");
+                Debug.Assert(isModuleMapped.Value == isModuleMappedLocal, $"cDAC: {isModuleMapped.Value}, DAC: {isModuleMappedLocal}");
         }
 #endif
         return hr;
     }
 
-    public int MetadataUpdatesApplied(Interop.BOOL* pResult)
+    public int MetadataUpdatesApplied(DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *pResult = Interop.BOOL.FALSE;
+        pResult.Value = Interop.BOOL.FALSE;
         int hr = HResults.S_OK;
         try
         {
-            *pResult = _target.Contracts.Debugger.MetadataUpdatesApplied() ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            pResult.Value = _target.Contracts.Debugger.MetadataUpdatesApplied() ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -6386,27 +6476,28 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.MetadataUpdatesApplied(&resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.MetadataUpdatesApplied(new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal);
+                Debug.Assert(pResult.Value == resultLocal);
         }
 #endif
 
         return hr;
     }
 
-    public int GetAssemblyFromModule(ulong vmModule, ulong* pVmAssembly)
+    public int GetAssemblyFromModule(ulong vmModule, DacNullableByRef<ulong> pVmAssembly)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pVmAssembly == null)
+            if (pVmAssembly.IsNullRef)
                 throw new ArgumentNullException(nameof(pVmAssembly));
 
-            *pVmAssembly = 0;
+            pVmAssembly.Value = 0;
 
             if (vmModule == 0)
                 throw new ArgumentException("Module pointer must not be zero.", nameof(vmModule));
@@ -6414,7 +6505,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             Contracts.ILoader loader = _target.Contracts.Loader;
             Contracts.ModuleHandle handle = loader.GetModuleHandleFromModulePtr(new TargetPointer(vmModule));
             TargetPointer assemblyPtr = loader.GetAssembly(handle);
-            *pVmAssembly = assemblyPtr.Value;
+            pVmAssembly.Value = assemblyPtr.Value;
         }
         catch (System.Exception ex)
         {
@@ -6423,29 +6514,30 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong assemblyLocal;
-            int hrLocal = _legacy.GetAssemblyFromModule(vmModule, &assemblyLocal);
+            ulong assemblyLocal = default;
+            int hrLocal = _legacy.GetAssemblyFromModule(vmModule, new(ref assemblyLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pVmAssembly == assemblyLocal, $"cDAC: {*pVmAssembly:x}, DAC: {assemblyLocal:x}");
+                Debug.Assert(pVmAssembly.Value == assemblyLocal, $"cDAC: {pVmAssembly.Value:x}, DAC: {assemblyLocal:x}");
         }
 #endif
         return hr;
     }
 
-    public int ParseContinuation(ulong continuationAddress, ulong* pDiagnosticIP, ulong* pNextContinuation, uint* pState)
+    public int ParseContinuation(ulong continuationAddress, DacNullableByRef<ulong> pDiagnosticIP, DacNullableByRef<ulong> pNextContinuation, DacNullableByRef<uint> pState)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pDiagnosticIP is null || pNextContinuation is null || pState is null)
+            if (pDiagnosticIP.IsNullRef || pNextContinuation.IsNullRef || pState.IsNullRef)
                 throw new ArgumentException("Output pointers must not be null.");
 
             ContinuationInfo info = _target.Contracts.Object.GetContinuationInfo(new TargetPointer(continuationAddress));
-            *pDiagnosticIP = info.DiagnosticIP.Value;
-            *pNextContinuation = info.Next.Value;
-            *pState = info.State;
+            pDiagnosticIP.Value = info.DiagnosticIP.Value;
+            pNextContinuation.Value = info.Next.Value;
+            pState.Value = info.State;
         }
         catch (System.Exception ex)
         {
@@ -6454,16 +6546,16 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            ulong diagnosticIPLocal;
-            ulong nextLocal;
-            uint stateLocal;
-            int hrLocal = _legacy.ParseContinuation(continuationAddress, &diagnosticIPLocal, &nextLocal, &stateLocal);
+            ulong diagnosticIPLocal = default;
+            ulong nextLocal = default;
+            uint stateLocal = default;
+            int hrLocal = _legacy.ParseContinuation(continuationAddress, new(ref diagnosticIPLocal), new(ref nextLocal), new(ref stateLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pDiagnosticIP == diagnosticIPLocal, $"cDAC: {*pDiagnosticIP:x}, DAC: {diagnosticIPLocal:x}");
-                Debug.Assert(*pNextContinuation == nextLocal, $"cDAC: {*pNextContinuation:x}, DAC: {nextLocal:x}");
-                Debug.Assert(*pState == stateLocal, $"cDAC: {*pState}, DAC: {stateLocal}");
+                Debug.Assert(pDiagnosticIP.Value == diagnosticIPLocal, $"cDAC: {pDiagnosticIP.Value:x}, DAC: {diagnosticIPLocal:x}");
+                Debug.Assert(pNextContinuation.Value == nextLocal, $"cDAC: {pNextContinuation.Value:x}, DAC: {nextLocal:x}");
+                Debug.Assert(pState.Value == stateLocal, $"cDAC: {pState.Value}, DAC: {stateLocal}");
             }
         }
 #endif
@@ -6484,8 +6576,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 #endif
 
-    public int EnumerateAsyncLocals(ulong vmMethod, ulong codeAddr, uint state,
-        delegate* unmanaged<AsyncLocalData*, nint, void> fpCallback, nint pUserData)
+    public int EnumerateAsyncLocals(ulong vmMethod, ulong codeAddr, uint state, nint fpCallback, nint pUserData)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6496,7 +6588,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         {
             if (vmMethod == 0)
                 throw new ArgumentException("vmMethod must not be zero.", nameof(vmMethod));
-            if (fpCallback is null)
+            if (fpCallback == 0)
                 throw new ArgumentNullException(nameof(fpCallback));
 
             Contracts.IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
@@ -6534,7 +6626,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
                             locals.Add(local);
 #endif
-                            fpCallback(&local, pUserData);
+                            ((delegate* unmanaged<AsyncLocalData*, nint, void>)fpCallback)(&local, pUserData);
                         }
                     }
                 }
@@ -6550,7 +6642,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         {
             DebugEnumerateAsyncLocals.Clear();
             delegate* unmanaged<AsyncLocalData*, nint, void> debugCallbackPtr = &EnumerateAsyncLocalsDebugCallback;
-            int hrLocal = _legacy.EnumerateAsyncLocals(vmMethod, codeAddr, state, debugCallbackPtr, 0);
+            int hrLocal = _legacy.EnumerateAsyncLocals(vmMethod, codeAddr, state, (nint)debugCallbackPtr, 0);
             Debug.ValidateHResult(hr, hrLocal);
 
             if (hr == HResults.S_OK)
@@ -6572,7 +6664,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetGenericArgTokenIndex(ulong vmMethod, uint* pIndex)
+    public int GetGenericArgTokenIndex(ulong vmMethod, DacNullableByRef<uint> pIndex)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6580,7 +6673,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         {
             if (vmMethod == 0)
                 throw new ArgumentException("vmMethod must not be zero.", nameof(vmMethod));
-            if (pIndex is null)
+            if (pIndex.IsNullRef)
                 throw new ArgumentException("pIndex must not be null.", nameof(pIndex));
             Contracts.IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
             Contracts.MethodDescHandle md = rts.GetMethodDescHandle(new TargetPointer(vmMethod));
@@ -6592,10 +6685,10 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                     break;
                 case GenericContextLoc.InstArgMethodDesc:
                 case GenericContextLoc.InstArgMethodTable:
-                    *pIndex = unchecked((uint)IlNum.TYPECTXT_ILNUM);
+                    pIndex.Value = unchecked((uint)IlNum.TYPECTXT_ILNUM);
                     break;
                 case GenericContextLoc.ThisPtr:
-                    *pIndex = 0u;
+                    pIndex.Value = 0u;
                     break;
                 default:
                     throw new InvalidOperationException($"Unexpected generic context location: {rts.GetGenericContextLoc(md)}");
@@ -6608,26 +6701,27 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            uint indexLocal;
-            int hrLocal = _legacy.GetGenericArgTokenIndex(vmMethod, &indexLocal);
+            uint indexLocal = default;
+            int hrLocal = _legacy.GetGenericArgTokenIndex(vmMethod, new(ref indexLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pIndex == indexLocal, $"cDAC: {*pIndex}, DAC: {indexLocal}");
+                Debug.Assert(pIndex.Value == indexLocal, $"cDAC: {pIndex.Value}, DAC: {indexLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetFullContextFlags(uint* pFlags)
+    public int GetFullContextFlags(DacNullableByRef<uint> pFlags)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pFlags is null)
+            if (pFlags.IsNullRef)
                 throw new ArgumentException("Output pointer cannot be null.", nameof(pFlags));
 
-            *pFlags = IPlatformAgnosticContext.GetContextForPlatform(_target).FullContextFlags;
+            pFlags.Value = IPlatformAgnosticContext.GetContextForPlatform(_target).FullContextFlags;
         }
         catch (System.Exception ex)
         {
@@ -6637,28 +6731,29 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             uint flagsLocal = 0;
-            int hrLocal = _legacy.GetFullContextFlags(pFlags is null ? null : &flagsLocal);
+            int hrLocal = _legacy.GetFullContextFlags(pFlags.IsNullRef ? default : new(ref flagsLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pFlags == flagsLocal, $"cDAC: {*pFlags}, DAC: {flagsLocal}");
+                Debug.Assert(pFlags.Value == flagsLocal, $"cDAC: {pFlags.Value}, DAC: {flagsLocal}");
         }
 #endif
         return hr;
     }
 
-    public int GetTargetContextSize(uint contextFlags, uint* pSize)
+    public int GetTargetContextSize(uint contextFlags, DacNullableByRef<uint> pSize)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pSize is null)
+            if (pSize.IsNullRef)
                 throw new ArgumentNullException(nameof(pSize));
 
             IPlatformAgnosticContext ctx = IPlatformAgnosticContext.GetContextForPlatform(_target);
 
             ctx.RawContextFlags = contextFlags;
-            *pSize = ctx.GetSize();
+            pSize.Value = ctx.GetSize();
         }
         catch (System.Exception ex)
         {
@@ -6667,35 +6762,36 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            uint sizeLocal;
-            int hrLocal = _legacy.GetTargetContextSize(contextFlags, &sizeLocal);
+            uint sizeLocal = default;
+            int hrLocal = _legacy.GetTargetContextSize(contextFlags, new(ref sizeLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pSize == sizeLocal, $"cDAC: {*pSize}, DAC: {sizeLocal}");
+                Debug.Assert(pSize.Value == sizeLocal, $"cDAC: {pSize.Value}, DAC: {sizeLocal}");
         }
 #endif
         return hr;
     }
 
-    public int ContextHasExtendedRegisters(ContextBuffer contextBuffer, Interop.BOOL* pResult)
+    public int ContextHasExtendedRegisters(ContextBuffer contextBuffer, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (contextBuffer.pContextBytes is null)
+            if (contextBuffer.pContextBytes == 0)
                 throw new ArgumentNullException(nameof(contextBuffer));
-            if (pResult is null)
+            if (pResult.IsNullRef)
                 throw new ArgumentNullException(nameof(pResult));
 
             IPlatformAgnosticContext ctx = IPlatformAgnosticContext.GetContextForPlatform(_target);
             if (contextBuffer.contextSize < ctx.Size)
                 throw new ArgumentException("Context buffer too small", nameof(contextBuffer));
 
-            ctx.FillFromBuffer(new Span<byte>(contextBuffer.pContextBytes, (int)ctx.Size));
+            ctx.FillFromBuffer(new Span<byte>((void*)contextBuffer.pContextBytes, (int)ctx.Size));
             uint size = ctx.GetSize();
             ctx.RawContextFlags = 0;
-            *pResult = size > ctx.GetSize() ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            pResult.Value = size > ctx.GetSize() ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
@@ -6704,25 +6800,26 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.ContextHasExtendedRegisters(contextBuffer, &resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.ContextHasExtendedRegisters(contextBuffer, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal, $"cDAC: {*pResult}, DAC: {resultLocal}");
+                Debug.Assert(pResult.Value == resultLocal, $"cDAC: {pResult.Value}, DAC: {resultLocal}");
         }
 #endif
         return hr;
     }
 
-    public int CompareControlRegisters(ContextBuffer contextBuffer1, ContextBuffer contextBuffer2, Interop.BOOL* pResult)
+    public int CompareControlRegisters(ContextBuffer contextBuffer1, ContextBuffer contextBuffer2, DacNullableByRef<Interop.BOOL> pResult)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (contextBuffer1.pContextBytes is null || contextBuffer2.pContextBytes is null)
-                throw new ArgumentNullException(contextBuffer1.pContextBytes is null ? nameof(contextBuffer1) : nameof(contextBuffer2));
-            if (pResult is null)
+            if (contextBuffer1.pContextBytes == 0 || contextBuffer2.pContextBytes == 0)
+                throw new ArgumentNullException(contextBuffer1.pContextBytes == 0 ? nameof(contextBuffer1) : nameof(contextBuffer2));
+            if (pResult.IsNullRef)
                 throw new ArgumentNullException(nameof(pResult));
 
             IPlatformAgnosticContext ctx1 = IPlatformAgnosticContext.GetContextForPlatform(_target);
@@ -6730,10 +6827,10 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (contextBuffer1.contextSize < ctx1.Size || contextBuffer2.contextSize < ctx2.Size)
                 throw new ArgumentException("Context buffer too small");
 
-            ctx1.FillFromBuffer(new Span<byte>(contextBuffer1.pContextBytes, (int)ctx1.Size));
-            ctx2.FillFromBuffer(new Span<byte>(contextBuffer2.pContextBytes, (int)ctx2.Size));
+            ctx1.FillFromBuffer(new Span<byte>((void*)contextBuffer1.pContextBytes, (int)ctx1.Size));
+            ctx2.FillFromBuffer(new Span<byte>((void*)contextBuffer2.pContextBytes, (int)ctx2.Size));
 
-            *pResult = ctx1.StackPointer == ctx2.StackPointer
+            pResult.Value = ctx1.StackPointer == ctx2.StackPointer
                 && ctx1.InstructionPointer == ctx2.InstructionPointer
                 ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
@@ -6744,11 +6841,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #if DEBUG
         if (_legacy is not null)
         {
-            Interop.BOOL resultLocal;
-            int hrLocal = _legacy.CompareControlRegisters(contextBuffer1, contextBuffer2, &resultLocal);
+            Interop.BOOL resultLocal = default;
+            int hrLocal = _legacy.CompareControlRegisters(contextBuffer1, contextBuffer2, new(ref resultLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*pResult == resultLocal, $"cDAC: {*pResult}, DAC: {resultLocal}");
+                Debug.Assert(pResult.Value == resultLocal, $"cDAC: {pResult.Value}, DAC: {resultLocal}");
         }
 #endif
         return hr;
@@ -6762,8 +6859,8 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         IPlatformAgnosticContext ctx = IPlatformAgnosticContext.GetContextForPlatform(_target);
         // Capture the untouched destination image so the legacy cross-check below can
         // replay the same copy from an identical starting state.
-        byte[]? originalDst = (destinationContext.pContextBytes is not null && destinationContext.contextSize >= ctx.GetSize())
-            ? new ReadOnlySpan<byte>(destinationContext.pContextBytes, (int)Math.Min(destinationContext.contextSize, ctx.Size)).ToArray()
+        byte[]? originalDst = (destinationContext.pContextBytes != 0 && destinationContext.contextSize >= ctx.GetSize())
+            ? new ReadOnlySpan<byte>((void*)destinationContext.pContextBytes, (int)Math.Min(destinationContext.contextSize, ctx.Size)).ToArray()
             : null;
 #endif
         try
@@ -6771,13 +6868,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (copyMode != ContextCopyMode.UseExplicitFlags && flags != 0)
                 throw new ArgumentException("Flags are only valid when explicit context flags are requested.", nameof(flags));
 
-            if (sourceContext.pContextBytes is null || destinationContext.pContextBytes is null)
-                throw new ArgumentNullException(sourceContext.pContextBytes is null ? nameof(sourceContext) : nameof(destinationContext));
+            if (sourceContext.pContextBytes == 0 || destinationContext.pContextBytes == 0)
+                throw new ArgumentNullException(sourceContext.pContextBytes == 0 ? nameof(sourceContext) : nameof(destinationContext));
 
             IPlatformAgnosticContext srcCtx = IPlatformAgnosticContext.GetContextForPlatform(_target);
-            srcCtx.FillFromBuffer(new Span<byte>(sourceContext.pContextBytes, (int)Math.Min(sourceContext.contextSize, srcCtx.Size)));
+            srcCtx.FillFromBuffer(new Span<byte>((void*)sourceContext.pContextBytes, (int)Math.Min(sourceContext.contextSize, srcCtx.Size)));
             IPlatformAgnosticContext dstCtx = IPlatformAgnosticContext.GetContextForPlatform(_target);
-            dstCtx.FillFromBuffer(new Span<byte>(destinationContext.pContextBytes, (int)Math.Min(destinationContext.contextSize, dstCtx.Size)));
+            dstCtx.FillFromBuffer(new Span<byte>((void*)destinationContext.pContextBytes, (int)Math.Min(destinationContext.contextSize, dstCtx.Size)));
             switch (copyMode)
             {
                 case ContextCopyMode.PreserveDestinationFlags:
@@ -6797,7 +6894,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 
             dstCtx.CopyContext(srcCtx);
             int destinationSize = (int)Math.Min(destinationContext.contextSize, dstCtx.Size);
-            dstCtx.GetBytes()[..destinationSize].CopyTo(new Span<byte>(destinationContext.pContextBytes, destinationSize));
+            dstCtx.GetBytes()[..destinationSize].CopyTo(new Span<byte>((void*)destinationContext.pContextBytes, destinationSize));
         }
         catch (System.Exception ex)
         {
@@ -6805,19 +6902,19 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         }
 #if DEBUG
         if (_legacy is not null && originalDst is not null &&
-            sourceContext.pContextBytes is not null && sourceContext.contextSize >= ctx.GetSize())
+            sourceContext.pContextBytes != 0 && sourceContext.contextSize >= ctx.GetSize())
         {
             byte[] scratchDst = (byte[])originalDst.Clone();
-            byte[] scratchSrc = new ReadOnlySpan<byte>(sourceContext.pContextBytes, (int)Math.Min(sourceContext.contextSize, ctx.Size)).ToArray();
+            byte[] scratchSrc = new ReadOnlySpan<byte>((void*)sourceContext.pContextBytes, (int)Math.Min(sourceContext.contextSize, ctx.Size)).ToArray();
             fixed (byte* pScratchDst = scratchDst)
             fixed (byte* pScratchSrc = scratchSrc)
             {
-                ContextBuffer scratchDestination = new() { pContextBytes = pScratchDst, contextSize = (uint)scratchDst.Length };
-                ContextBuffer scratchSource = new() { pContextBytes = pScratchSrc, contextSize = (uint)scratchSrc.Length };
+                ContextBuffer scratchDestination = new() { pContextBytes = (nint)pScratchDst, contextSize = (uint)scratchDst.Length };
+                ContextBuffer scratchSource = new() { pContextBytes = (nint)pScratchSrc, contextSize = (uint)scratchSrc.Length };
                 int hrLocal = _legacy.CopyContext(scratchDestination, scratchSource, copyMode, flags);
                 Debug.ValidateHResult(hr, hrLocal);
                 if (hr == HResults.S_OK)
-                    Debug.Assert(new ReadOnlySpan<byte>(destinationContext.pContextBytes, scratchDst.Length).SequenceEqual(scratchDst),
+                    Debug.Assert(new ReadOnlySpan<byte>((void*)destinationContext.pContextBytes, scratchDst.Length).SequenceEqual(scratchDst),
                                  "cDAC and DAC produced different copied contexts");
             }
         }
@@ -6825,25 +6922,26 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int WriteRegistersToContext(ContextBuffer contextBuffer, CorDebugRegister* regs, uint nRegs, nuint* values)
+    public int WriteRegistersToContext(ContextBuffer contextBuffer, ReadOnlySpan<CorDebugRegister> regs, uint nRegs, ReadOnlySpan<nuint> values)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         IPlatformAgnosticContext ctx = IPlatformAgnosticContext.GetContextForPlatform(_target);
         try
         {
-            if (contextBuffer.pContextBytes is null)
+            if (contextBuffer.pContextBytes == 0)
                 throw new ArgumentNullException(nameof(contextBuffer));
-            if (nRegs > 0 && (regs is null || values is null))
-                throw new ArgumentNullException(regs is null ? nameof(regs) : nameof(values));
+            if (nRegs > 0 && (regs.IsNull() || values.IsNull()))
+                throw new ArgumentNullException(regs.IsNull() ? nameof(regs) : nameof(values));
             if (contextBuffer.contextSize < ctx.Size)
                 throw new ArgumentException("Context buffer too small", nameof(contextBuffer));
 
-            Span<byte> bufSpan = new Span<byte>(contextBuffer.pContextBytes, (int)ctx.Size);
+            Span<byte> bufSpan = new Span<byte>((void*)contextBuffer.pContextBytes, (int)ctx.Size);
             ctx.FillFromBuffer(bufSpan);
 
             RuntimeInfoArchitecture arch = _target.Contracts.RuntimeInfo.GetTargetArchitecture();
-            for (uint i = 0; i < nRegs; i++)
+            for (int i = 0; i < (int)nRegs; i++)
             {
                 // Registers with no CONTEXT slot (float / SIMD) are skipped.
                 string? name = MapToCdacName(arch, regs[i]);
@@ -6858,17 +6956,17 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             hr = ex.HResult;
         }
 #if DEBUG
-        if (_legacy is not null && contextBuffer.pContextBytes is not null && contextBuffer.contextSize >= ctx.Size)
+        if (_legacy is not null && contextBuffer.pContextBytes != 0 && contextBuffer.contextSize >= ctx.Size)
         {
             byte[] scratch = new byte[ctx.Size];
-            new ReadOnlySpan<byte>(contextBuffer.pContextBytes, (int)ctx.Size).CopyTo(scratch);
+            new ReadOnlySpan<byte>((void*)contextBuffer.pContextBytes, (int)ctx.Size).CopyTo(scratch);
             fixed (byte* pScratch = scratch)
             {
-                ContextBuffer scratchContext = new() { pContextBytes = pScratch, contextSize = ctx.Size };
+                ContextBuffer scratchContext = new() { pContextBytes = (nint)pScratch, contextSize = ctx.Size };
                 int hrLocal = _legacy.WriteRegistersToContext(scratchContext, regs, nRegs, values);
                 Debug.ValidateHResult(hr, hrLocal);
                 if (hr == HResults.S_OK)
-                    Debug.Assert(new ReadOnlySpan<byte>(contextBuffer.pContextBytes, (int)ctx.Size).SequenceEqual(scratch),
+                    Debug.Assert(new ReadOnlySpan<byte>((void*)contextBuffer.pContextBytes, (int)ctx.Size).SequenceEqual(scratch),
                                  "cDAC and DAC produced different mutated contexts");
             }
         }
@@ -6876,25 +6974,26 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int ReadRegistersFromContext(ContextBuffer contextBuffer, CorDebugRegister* regs, uint nRegs, ulong* pValues)
+    public int ReadRegistersFromContext(ContextBuffer contextBuffer, ReadOnlySpan<CorDebugRegister> regs, uint nRegs, Span<ulong> pValues)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (contextBuffer.pContextBytes is null)
+            if (contextBuffer.pContextBytes == 0)
                 throw new ArgumentNullException(nameof(contextBuffer));
-            if (nRegs > 0 && (regs is null || pValues is null))
-                throw new ArgumentNullException(regs is null ? nameof(regs) : nameof(pValues));
+            if (nRegs > 0 && (regs.IsNull() || pValues.IsNull()))
+                throw new ArgumentNullException(regs.IsNull() ? nameof(regs) : nameof(pValues));
 
             IPlatformAgnosticContext ctx = IPlatformAgnosticContext.GetContextForPlatform(_target);
             if (contextBuffer.contextSize < ctx.Size)
                 throw new ArgumentException("Context buffer too small", nameof(contextBuffer));
 
-            ctx.FillFromBuffer(new Span<byte>(contextBuffer.pContextBytes, (int)ctx.Size));
+            ctx.FillFromBuffer(new Span<byte>((void*)contextBuffer.pContextBytes, (int)ctx.Size));
 
             RuntimeInfoArchitecture arch = _target.Contracts.RuntimeInfo.GetTargetArchitecture();
-            for (uint i = 0; i < nRegs; i++)
+            for (int i = 0; i < (int)nRegs; i++)
             {
                 string? name = MapToCdacName(arch, regs[i]);
                 if (name is not null && ctx.TryReadRegister(name, out TargetNUInt v))
@@ -6922,13 +7021,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             ulong[] valuesLocal = new ulong[nRegs];
-            int hrLocal;
-            fixed (ulong* pValuesLocal = valuesLocal)
-                hrLocal = _legacy.ReadRegistersFromContext(contextBuffer, regs, nRegs, pValuesLocal);
+            int hrLocal = _legacy.ReadRegistersFromContext(contextBuffer, regs, nRegs, valuesLocal);
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                for (uint i = 0; i < nRegs; i++)
+                for (int i = 0; i < (int)nRegs; i++)
                     Debug.Assert(pValues[i] == valuesLocal[i], $"reg[{i}] cDAC: {pValues[i]:x}, DAC: {valuesLocal[i]:x}");
             }
         }
@@ -6962,18 +7059,19 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return index >= 0;
     }
 
-    public int GetAvailableRegistersMask(Interop.BOOL fActive, Interop.BOOL fQuickUnwind, uint regCount, byte* pAvailable)
+    public int GetAvailableRegistersMask(Interop.BOOL fActive, Interop.BOOL fQuickUnwind, uint regCount, Span<byte> pAvailable)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pAvailable is null)
+            if (pAvailable.IsNull())
                 throw new ArgumentNullException(nameof(pAvailable));
             if (regCount == 0)
                 throw new ArgumentException("regCount must be non-zero", nameof(regCount));
 
-            new Span<byte>(pAvailable, (int)regCount).Clear();
+            pAvailable.Clear();
 
             RuntimeInfoArchitecture arch = _target.Contracts.RuntimeInfo.GetTargetArchitecture();
             WriteAvailableRegistersMask(arch, fActive != Interop.BOOL.FALSE, fQuickUnwind != Interop.BOOL.FALSE,
@@ -6984,28 +7082,27 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             hr = ex.HResult;
         }
 #if DEBUG
-        if (_legacy is not null && pAvailable is not null && regCount > 0)
+        if (_legacy is not null && !pAvailable.IsNull() && regCount > 0)
         {
             byte[] localBuf = new byte[regCount];
-            int hrLocal;
-            fixed (byte* pLocal = localBuf)
-                hrLocal = _legacy.GetAvailableRegistersMask(fActive, fQuickUnwind, regCount, pLocal);
+            int hrLocal = _legacy.GetAvailableRegistersMask(fActive, fQuickUnwind, regCount, localBuf);
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(new ReadOnlySpan<byte>(pAvailable, (int)regCount).SequenceEqual(localBuf),
+                Debug.Assert(pAvailable.SequenceEqual(localBuf),
                              "cDAC and DAC produced different availability masks");
         }
 #endif
         return hr;
     }
 
-    public int ConvertJitRegNumToCorDebugRegister(uint jitRegNum, CorDebugRegister* pReg, Interop.BOOL* pIsAmbientSP)
+    public int ConvertJitRegNumToCorDebugRegister(uint jitRegNum, DacNullableByRef<CorDebugRegister> pReg, DacNullableByRef<Interop.BOOL> pIsAmbientSP)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pReg is null)
+            if (pReg.IsNullRef)
                 throw new ArgumentNullException(nameof(pReg));
 
             RuntimeInfoArchitecture arch = _target.Contracts.RuntimeInfo.GetTargetArchitecture();
@@ -7014,31 +7111,30 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (reg is null)
                 throw new ArgumentException($"Unsupported JIT register {jitRegNum}", nameof(jitRegNum));
 
-            *pReg = reg.Value;
-            if (pIsAmbientSP is not null)
-                *pIsAmbientSP = isAmbientSP ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
+            pReg.Value = reg.Value;
+            if (!pIsAmbientSP.IsNullRef)
+                pIsAmbientSP.Value = isAmbientSP ? Interop.BOOL.TRUE : Interop.BOOL.FALSE;
         }
         catch (System.Exception ex)
         {
             hr = ex.HResult;
-            if (pReg is not null) *pReg = default;
-            if (pIsAmbientSP is not null) *pIsAmbientSP = Interop.BOOL.FALSE;
+            if (!pReg.IsNullRef) pReg.Value = default;
+            if (!pIsAmbientSP.IsNullRef) pIsAmbientSP.Value = Interop.BOOL.FALSE;
         }
 #if DEBUG
         if (_legacy is not null)
         {
-            CorDebugRegister regLocal;
+            CorDebugRegister regLocal = default;
             Interop.BOOL isAmbientSPLocal = default;
-            Interop.BOOL* pIsAmbientSPLocal = pIsAmbientSP is null ? null : &isAmbientSPLocal;
-            int hrLocal = _legacy.ConvertJitRegNumToCorDebugRegister(jitRegNum, &regLocal, pIsAmbientSPLocal);
+            int hrLocal = _legacy.ConvertJitRegNumToCorDebugRegister(jitRegNum, new(ref regLocal), pIsAmbientSP.IsNullRef ? default : new(ref isAmbientSPLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(*pReg == regLocal, $"cDAC: {(int)(*pReg)}, DAC: {(int)regLocal}");
-                if (pIsAmbientSP is not null)
+                Debug.Assert(pReg.Value == regLocal, $"cDAC: {(int)(pReg.Value)}, DAC: {(int)regLocal}");
+                if (!pIsAmbientSP.IsNullRef)
                 {
-                    Debug.Assert(*pIsAmbientSP == isAmbientSPLocal,
-                        $"cDAC: {*pIsAmbientSP}, DAC: {isAmbientSPLocal}");
+                    Debug.Assert(pIsAmbientSP.Value == isAmbientSPLocal,
+                        $"cDAC: {pIsAmbientSP.Value}, DAC: {isAmbientSPLocal}");
                 }
             }
         }
@@ -7046,18 +7142,19 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int WriteFloatRegisterToContext(ContextBuffer contextBuffer, CorDebugRegister reg, byte* pValue, uint valueSize)
+    public int WriteFloatRegisterToContext(ContextBuffer contextBuffer, CorDebugRegister reg, ReadOnlySpan<byte> pValue, uint valueSize)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 #if DEBUG
         byte[]? originalContext = null;
-        if (contextBuffer.pContextBytes is not null && contextBuffer.contextSize > 0)
-            originalContext = new ReadOnlySpan<byte>(contextBuffer.pContextBytes, (int)contextBuffer.contextSize).ToArray();
+        if (contextBuffer.pContextBytes != 0 && contextBuffer.contextSize > 0)
+            originalContext = new ReadOnlySpan<byte>((void*)contextBuffer.pContextBytes, (int)contextBuffer.contextSize).ToArray();
 #endif
         int hr = HResults.S_OK;
         try
         {
-            if (contextBuffer.pContextBytes is null || pValue is null ||
+            if (contextBuffer.pContextBytes == 0 || pValue.IsNull() ||
                 (valueSize != sizeof(float) && valueSize != sizeof(double)))
             {
                 throw new ArgumentException("Invalid argument to WriteFloatRegisterToContext");
@@ -7067,11 +7164,11 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             if (contextBuffer.contextSize < ctx.Size)
                 throw new ArgumentException("Context buffer too small", nameof(contextBuffer));
 
-            Span<byte> buf = new Span<byte>(contextBuffer.pContextBytes, (int)ctx.Size);
+            Span<byte> buf = new Span<byte>((void*)contextBuffer.pContextBytes, (int)ctx.Size);
             ctx.FillFromBuffer(buf);
 
             RuntimeInfoArchitecture arch = _target.Contracts.RuntimeInfo.GetTargetArchitecture();
-            ReadOnlySpan<byte> valueBytes = new ReadOnlySpan<byte>(pValue, (int)valueSize);
+            ReadOnlySpan<byte> valueBytes = pValue;
 
             if (!TryGetFloatRegisterIndex(arch, reg, out int index))
                 throw new ArgumentException($"Register {reg} is not a float register", nameof(reg));
@@ -7099,7 +7196,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             hr = ex.HResult;
         }
 #if DEBUG
-        if (_legacy is not null && originalContext is not null && pValue is not null &&
+        if (_legacy is not null && originalContext is not null && !pValue.IsNull() &&
             (valueSize == sizeof(float) || valueSize == sizeof(double)))
         {
             // Replay the same write through the legacy DAC on a copy of the
@@ -7108,13 +7205,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             int hrLocal;
             fixed (byte* pLegacy = legacyContext)
             {
-                ContextBuffer legacyBuffer = new ContextBuffer { pContextBytes = pLegacy, contextSize = contextBuffer.contextSize };
+                ContextBuffer legacyBuffer = new ContextBuffer { pContextBytes = (nint)pLegacy, contextSize = contextBuffer.contextSize };
                 hrLocal = _legacy.WriteFloatRegisterToContext(legacyBuffer, reg, pValue, valueSize);
             }
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                ReadOnlySpan<byte> cdacResult = new ReadOnlySpan<byte>(contextBuffer.pContextBytes, (int)contextBuffer.contextSize);
+                ReadOnlySpan<byte> cdacResult = new ReadOnlySpan<byte>((void*)contextBuffer.pContextBytes, (int)contextBuffer.contextSize);
                 Debug.Assert(cdacResult.SequenceEqual(legacyContext),
                              "cDAC and DAC produced different context bytes after WriteFloatRegisterToContext");
             }
@@ -7124,67 +7221,67 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 
     private static void WriteAvailableRegistersMask(RuntimeInfoArchitecture arch, bool fActive, bool fQuickUnwind,
-                                                    byte* pAvailable, uint regCount)
+                                                    Span<byte> pAvailable, uint regCount)
     {
-        void SetBit(int reg)
+        static void SetBit(Span<byte> available, uint regCount, int reg)
         {
-            uint byteIdx = (uint)reg / 8;
-            if (byteIdx < regCount)
-                pAvailable[byteIdx] |= (byte)(1 << (reg % 8));
+            int byteIdx = reg / 8;
+            if ((uint)byteIdx < regCount)
+                available[byteIdx] |= (byte)(1 << (reg % 8));
         }
-        void SetRange(CorDebugRegister first, CorDebugRegister last)
+        static void SetRange(Span<byte> available, uint regCount, CorDebugRegister first, CorDebugRegister last)
         {
             for (int r = (int)first; r <= (int)last; r++)
-                SetBit(r);
+                SetBit(available, regCount, r);
         }
         switch (arch)
         {
             case RuntimeInfoArchitecture.X86:
-                SetBit((int)CorDebugRegister.REGISTER_X86_EIP);
-                SetBit((int)CorDebugRegister.REGISTER_X86_ESP);
-                SetBit((int)CorDebugRegister.REGISTER_X86_EBP);
+                SetBit(pAvailable, regCount, (int)CorDebugRegister.REGISTER_X86_EIP);
+                SetBit(pAvailable, regCount, (int)CorDebugRegister.REGISTER_X86_ESP);
+                SetBit(pAvailable, regCount, (int)CorDebugRegister.REGISTER_X86_EBP);
                 if (!fQuickUnwind || fActive)
-                    SetRange(CorDebugRegister.REGISTER_X86_EAX, CorDebugRegister.REGISTER_X86_EDI);
+                    SetRange(pAvailable, regCount, CorDebugRegister.REGISTER_X86_EAX, CorDebugRegister.REGISTER_X86_EDI);
                 if (fActive)
-                    SetRange(CorDebugRegister.REGISTER_X86_FPSTACK_0, CorDebugRegister.REGISTER_X86_FPSTACK_7);
+                    SetRange(pAvailable, regCount, CorDebugRegister.REGISTER_X86_FPSTACK_0, CorDebugRegister.REGISTER_X86_FPSTACK_7);
                 break;
 
             case RuntimeInfoArchitecture.X64:
-                SetBit((int)CorDebugRegister.REGISTER_AMD64_RIP);
-                SetBit((int)CorDebugRegister.REGISTER_AMD64_RSP);
+                SetBit(pAvailable, regCount, (int)CorDebugRegister.REGISTER_AMD64_RIP);
+                SetBit(pAvailable, regCount, (int)CorDebugRegister.REGISTER_AMD64_RSP);
                 if (!fQuickUnwind || fActive)
-                    SetRange(CorDebugRegister.REGISTER_AMD64_RBP, CorDebugRegister.REGISTER_AMD64_R15);
+                    SetRange(pAvailable, regCount, CorDebugRegister.REGISTER_AMD64_RBP, CorDebugRegister.REGISTER_AMD64_R15);
                 if (fActive)
-                    SetRange(CorDebugRegister.REGISTER_AMD64_XMM0, CorDebugRegister.REGISTER_AMD64_XMM15);
+                    SetRange(pAvailable, regCount, CorDebugRegister.REGISTER_AMD64_XMM0, CorDebugRegister.REGISTER_AMD64_XMM15);
                 break;
 
             case RuntimeInfoArchitecture.Arm:
-                SetBit((int)CorDebugRegister.REGISTER_ARM_PC);
-                SetBit((int)CorDebugRegister.REGISTER_ARM_SP);
-                SetRange(CorDebugRegister.REGISTER_ARM_R0, CorDebugRegister.REGISTER_ARM_LR);
+                SetBit(pAvailable, regCount, (int)CorDebugRegister.REGISTER_ARM_PC);
+                SetBit(pAvailable, regCount, (int)CorDebugRegister.REGISTER_ARM_SP);
+                SetRange(pAvailable, regCount, CorDebugRegister.REGISTER_ARM_R0, CorDebugRegister.REGISTER_ARM_LR);
                 break;
 
             case RuntimeInfoArchitecture.Arm64:
-                SetBit((int)CorDebugRegister.REGISTER_ARM64_PC);
-                SetBit((int)CorDebugRegister.REGISTER_ARM64_SP);
-                SetBit((int)CorDebugRegister.REGISTER_ARM64_FP);
-                SetRange(CorDebugRegister.REGISTER_ARM64_X0, CorDebugRegister.REGISTER_ARM64_X28);
-                SetBit((int)CorDebugRegister.REGISTER_ARM64_LR);
-                SetRange(CorDebugRegister.REGISTER_ARM64_V0, CorDebugRegister.REGISTER_ARM64_V31);
+                SetBit(pAvailable, regCount, (int)CorDebugRegister.REGISTER_ARM64_PC);
+                SetBit(pAvailable, regCount, (int)CorDebugRegister.REGISTER_ARM64_SP);
+                SetBit(pAvailable, regCount, (int)CorDebugRegister.REGISTER_ARM64_FP);
+                SetRange(pAvailable, regCount, CorDebugRegister.REGISTER_ARM64_X0, CorDebugRegister.REGISTER_ARM64_X28);
+                SetBit(pAvailable, regCount, (int)CorDebugRegister.REGISTER_ARM64_LR);
+                SetRange(pAvailable, regCount, CorDebugRegister.REGISTER_ARM64_V0, CorDebugRegister.REGISTER_ARM64_V31);
                 break;
 
             case RuntimeInfoArchitecture.LoongArch64:
                 for (int r = (int)CorDebugRegister.REGISTER_LOONGARCH64_PC;
                          r <= (int)CorDebugRegister.REGISTER_LOONGARCH64_S8; r++)
-                    SetBit(r);
-                SetRange(CorDebugRegister.REGISTER_LOONGARCH64_F0, CorDebugRegister.REGISTER_LOONGARCH64_F31);
+                    SetBit(pAvailable, regCount, r);
+                SetRange(pAvailable, regCount, CorDebugRegister.REGISTER_LOONGARCH64_F0, CorDebugRegister.REGISTER_LOONGARCH64_F31);
                 break;
 
             case RuntimeInfoArchitecture.RiscV64:
                 for (int r = (int)CorDebugRegister.REGISTER_RISCV64_PC;
                          r <= (int)CorDebugRegister.REGISTER_RISCV64_T6; r++)
-                    SetBit(r);
-                SetRange(CorDebugRegister.REGISTER_RISCV64_F0, CorDebugRegister.REGISTER_RISCV64_F31);
+                    SetBit(pAvailable, regCount, r);
+                SetRange(pAvailable, regCount, CorDebugRegister.REGISTER_RISCV64_F0, CorDebugRegister.REGISTER_RISCV64_F31);
                 break;
 
             default:
@@ -7374,15 +7471,16 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         }
     }
 
-    public int GetRuntimeVersion(COR_VERSION* pVersion)
+    public int GetRuntimeVersion(DacNullableByRef<COR_VERSION> pVersion)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pVersion is null)
+            if (pVersion.IsNullRef)
                 throw new ArgumentException("Output pointer cannot be null.", nameof(pVersion));
-            *pVersion = default;
+            pVersion.Value = default;
 
             ReadOnlySpan<char> productVersion = _target.Contracts.RuntimeInfo.GetRuntimeProductVersion().AsSpan();
             int suffix = productVersion.IndexOfAny('-', '+');
@@ -7390,7 +7488,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 version.Build < 0 || version.Revision >= 0)
                 throw new FormatException($"Expected a three-component runtime product version, got '{productVersion}'.");
 
-            *pVersion = new COR_VERSION
+            pVersion.Value = new COR_VERSION
             {
                 dwMajor = (uint)version.Major,
                 dwMinor = (uint)version.Minor,
@@ -7406,31 +7504,32 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             COR_VERSION versionLocal = default;
-            int hrLocal = _legacy.GetRuntimeVersion(pVersion is null ? null : &versionLocal);
+            int hrLocal = _legacy.GetRuntimeVersion(pVersion.IsNullRef ? default : new(ref versionLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pVersion->dwMajor == versionLocal.dwMajor, $"cDAC: {pVersion->dwMajor}, DAC: {versionLocal.dwMajor}");
-                Debug.Assert(pVersion->dwMinor == versionLocal.dwMinor, $"cDAC: {pVersion->dwMinor}, DAC: {versionLocal.dwMinor}");
-                Debug.Assert(pVersion->dwBuild == versionLocal.dwBuild, $"cDAC: {pVersion->dwBuild}, DAC: {versionLocal.dwBuild}");
-                Debug.Assert(pVersion->dwSubBuild == versionLocal.dwSubBuild, $"cDAC: {pVersion->dwSubBuild}, DAC: {versionLocal.dwSubBuild}");
+                Debug.Assert(pVersion.Value.dwMajor == versionLocal.dwMajor, $"cDAC: {pVersion.Value.dwMajor}, DAC: {versionLocal.dwMajor}");
+                Debug.Assert(pVersion.Value.dwMinor == versionLocal.dwMinor, $"cDAC: {pVersion.Value.dwMinor}, DAC: {versionLocal.dwMinor}");
+                Debug.Assert(pVersion.Value.dwBuild == versionLocal.dwBuild, $"cDAC: {pVersion.Value.dwBuild}, DAC: {versionLocal.dwBuild}");
+                Debug.Assert(pVersion.Value.dwSubBuild == versionLocal.dwSubBuild, $"cDAC: {pVersion.Value.dwSubBuild}, DAC: {versionLocal.dwSubBuild}");
             }
         }
 #endif
         return hr;
     }
 
-    public int GetTargetInfo(TargetInfo* pTargetInfo)
+    public int GetTargetInfo(DacNullableByRef<TargetInfo> pTargetInfo)
+
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (pTargetInfo is null)
+            if (pTargetInfo.IsNullRef)
                 throw new ArgumentException("Output pointer cannot be null.", nameof(pTargetInfo));
             Contracts.IRuntimeInfo runtimeInfo = _target.Contracts.RuntimeInfo;
 
-            pTargetInfo->Arch = runtimeInfo.GetTargetArchitecture() switch
+            pTargetInfo.Value.Arch = runtimeInfo.GetTargetArchitecture() switch
             {
                 Contracts.RuntimeInfoArchitecture.X86 => TargetArchitecture.X86,
                 Contracts.RuntimeInfoArchitecture.X64 => TargetArchitecture.AMD64,
@@ -7442,7 +7541,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 _ => TargetArchitecture.Unknown,
             };
 
-            pTargetInfo->OS = runtimeInfo.GetTargetOperatingSystem() switch
+            pTargetInfo.Value.OS = runtimeInfo.GetTargetOperatingSystem() switch
             {
                 Contracts.RuntimeInfoOperatingSystem.Windows => TargetOperatingSystem.Windows,
                 Contracts.RuntimeInfoOperatingSystem.Unix => TargetOperatingSystem.Unix,
@@ -7451,7 +7550,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
                 _ => TargetOperatingSystem.Unknown,
             };
 
-            pTargetInfo->PointerSize = (uint)_target.PointerSize;
+            pTargetInfo.Value.PointerSize = (uint)_target.PointerSize;
         }
         catch (System.Exception ex)
         {
@@ -7461,13 +7560,13 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         if (_legacy is not null)
         {
             TargetInfo targetInfoLocal = default;
-            int hrLocal = _legacy.GetTargetInfo(pTargetInfo is null ? null : &targetInfoLocal);
+            int hrLocal = _legacy.GetTargetInfo(pTargetInfo.IsNullRef ? default : new(ref targetInfoLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(pTargetInfo->Arch == targetInfoLocal.Arch, $"cDAC: {pTargetInfo->Arch}, DAC: {targetInfoLocal.Arch}");
-                Debug.Assert(pTargetInfo->OS == targetInfoLocal.OS, $"cDAC: {pTargetInfo->OS}, DAC: {targetInfoLocal.OS}");
-                Debug.Assert(pTargetInfo->PointerSize == targetInfoLocal.PointerSize, $"cDAC: {pTargetInfo->PointerSize}, DAC: {targetInfoLocal.PointerSize}");
+                Debug.Assert(pTargetInfo.Value.Arch == targetInfoLocal.Arch, $"cDAC: {pTargetInfo.Value.Arch}, DAC: {targetInfoLocal.Arch}");
+                Debug.Assert(pTargetInfo.Value.OS == targetInfoLocal.OS, $"cDAC: {pTargetInfo.Value.OS}, DAC: {targetInfoLocal.OS}");
+                Debug.Assert(pTargetInfo.Value.PointerSize == targetInfoLocal.PointerSize, $"cDAC: {pTargetInfo.Value.PointerSize}, DAC: {targetInfoLocal.PointerSize}");
             }
         }
 #endif

@@ -26,8 +26,8 @@ public class DacDbiGCDumpTests : DumpTestBase
         InitializeDumpTest(config);
         DacDbiImpl dbi = CreateDacDbi();
 
-        COR_HEAPINFO heapInfo;
-        int hr = dbi.GetGCHeapInformation(&heapInfo);
+        COR_HEAPINFO heapInfo = default;
+        int hr = dbi.GetGCHeapInformation(new(ref heapInfo));
         Assert.Equal(System.HResults.S_OK, hr);
 
         Assert.True(heapInfo.pointerSize == 4 || heapInfo.pointerSize == 8);
@@ -44,8 +44,8 @@ public class DacDbiGCDumpTests : DumpTestBase
         InitializeDumpTest(config);
         DacDbiImpl dbi = CreateDacDbi();
 
-        COR_HEAPINFO heapInfo;
-        int hr = dbi.GetGCHeapInformation(&heapInfo);
+        COR_HEAPINFO heapInfo = default;
+        int hr = dbi.GetGCHeapInformation(new(ref heapInfo));
         Assert.Equal(System.HResults.S_OK, hr);
 
         Assert.Equal((uint)Target.PointerSize, heapInfo.pointerSize);
@@ -58,8 +58,8 @@ public class DacDbiGCDumpTests : DumpTestBase
         InitializeDumpTest(config);
         DacDbiImpl dbi = CreateDacDbi();
 
-        COR_HEAPINFO heapInfo;
-        int hr = dbi.GetGCHeapInformation(&heapInfo);
+        COR_HEAPINFO heapInfo = default;
+        int hr = dbi.GetGCHeapInformation(new(ref heapInfo));
         Assert.Equal(System.HResults.S_OK, hr);
 
         IGC gc = Target.Contracts.GC;

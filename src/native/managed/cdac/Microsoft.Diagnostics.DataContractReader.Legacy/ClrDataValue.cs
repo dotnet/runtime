@@ -28,7 +28,7 @@ public readonly struct NativeVarLocation
 }
 
 [GeneratedComClass]
-public sealed unsafe partial class ClrDataValue : IXCLRDataValue
+public sealed partial class ClrDataValue : IXCLRDataValue
 {
     private readonly Lock _apiLock;
     private readonly Target _target;
@@ -73,13 +73,13 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         }
     }
 
-    int IXCLRDataValue.GetFlags(uint* flags)
+    int IXCLRDataValue.GetFlags(DacNullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *flags = _flags;
+            flags.Value = _flags;
         }
         catch (System.Exception ex)
         {
@@ -89,30 +89,30 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            uint flagsLocal;
-            int hrLocal = _legacyImpl.GetFlags(&flagsLocal);
+            uint flagsLocal = 0;
+            int hrLocal = _legacyImpl.GetFlags(new(ref flagsLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr >= 0)
-                Debug.Assert(*flags == flagsLocal, $"GetFlags cDAC: 0x{*flags:X}, DAC: 0x{flagsLocal:X}");
+                Debug.Assert(flags.Value == flagsLocal, $"GetFlags cDAC: 0x{flags.Value:X}, DAC: 0x{flagsLocal:X}");
         }
 #endif
 
         return hr;
     }
 
-    int IXCLRDataValue.GetAddress(ClrDataAddress* address)
+    int IXCLRDataValue.GetAddress(DacNullableByRef<ClrDataAddress> address)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *address = 0;
+            address.Value = 0;
             if (_locations.Length != 1 || _locations[0].IsRegisterValue)
             {
                 throw new InvalidCastException(); // E_NOINTERFACE
             }
 
-            *address = _locations[0].AddressOrValue;
+            address.Value = _locations[0].AddressOrValue;
         }
         catch (System.Exception ex)
         {
@@ -122,18 +122,18 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            ClrDataAddress addressLocal;
-            int hrLocal = _legacyImpl.GetAddress(&addressLocal);
+            ClrDataAddress addressLocal = 0;
+            int hrLocal = _legacyImpl.GetAddress(new(ref addressLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr >= 0)
-                Debug.Assert((ulong)*address == (ulong)addressLocal, $"GetAddress cDAC: 0x{(ulong)*address:X}, DAC: 0x{(ulong)addressLocal:X}");
+                Debug.Assert((ulong)address.Value == (ulong)addressLocal, $"GetAddress cDAC: 0x{(ulong)address.Value:X}, DAC: 0x{(ulong)addressLocal:X}");
         }
 #endif
 
         return hr;
     }
 
-    int IXCLRDataValue.GetSize(ulong* size)
+    int IXCLRDataValue.GetSize(DacNullableByRef<ulong> size)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -141,11 +141,11 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         {
             if (_totalSize == 0)
             {
-                *size = 0;
+                size.Value = 0;
                 throw new InvalidCastException(); // E_NOINTERFACE
             }
 
-            *size = _totalSize;
+            size.Value = _totalSize;
         }
         catch (System.Exception ex)
         {
@@ -155,18 +155,18 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            ulong sizeLocal;
-            int hrLocal = _legacyImpl.GetSize(&sizeLocal);
+            ulong sizeLocal = 0;
+            int hrLocal = _legacyImpl.GetSize(new(ref sizeLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr >= 0)
-                Debug.Assert(*size == sizeLocal, $"GetSize cDAC: {*size}, DAC: {sizeLocal}");
+                Debug.Assert(size.Value == sizeLocal, $"GetSize cDAC: {size.Value}, DAC: {sizeLocal}");
         }
 #endif
 
         return hr;
     }
 
-    int IXCLRDataValue.GetBytes(uint bufLen, uint* dataSize, byte* buffer)
+    int IXCLRDataValue.GetBytes(uint bufLen, DacNullableByRef<uint> dataSize, Span<byte> buffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -175,13 +175,13 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
             if (_totalSize == 0)
                 throw new InvalidCastException(); // E_NOINTERFACE
 
-            if (dataSize is not null)
-                *dataSize = (uint)_totalSize;
+            if (!dataSize.IsNullRef)
+                dataSize.Value = (uint)_totalSize;
 
             if (bufLen < _totalSize)
                 throw Marshal.GetExceptionForHR(/*ERROR_BUFFER_OVERFLOW*/ CorDbgHResults.ERROR_BUFFER_OVERFLOW)!;
 
-            byte* dst = buffer;
+            int offset = 0;
             foreach (NativeVarLocation loc in _locations)
             {
                 if (loc.IsRegisterValue)
@@ -190,17 +190,16 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
                     ulong value = loc.AddressOrValue;
                     for (int i = 0; i < size; i++)
                     {
-                        dst[i] = (byte)(value & 0xFF);
+                        buffer[offset + i] = (byte)(value & 0xFF);
                         value >>= 8;
                     }
                 }
                 else
                 {
-                    Span<byte> memBytes = new(dst, (int)loc.Size);
-                    _target.ReadBuffer(loc.AddressOrValue, memBytes);
+                    _target.ReadBuffer(loc.AddressOrValue, buffer.Slice(offset, (int)loc.Size));
                 }
 
-                dst += loc.Size;
+                offset += (int)loc.Size;
             }
         }
         catch (System.Exception ex)
@@ -212,17 +211,13 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         if (_legacyImpl is not null)
         {
             byte[] legacyBuf = new byte[bufLen];
-            uint legacyDataSize;
-            int hrLocal;
-            fixed (byte* pLegacy = legacyBuf)
-            {
-                hrLocal = _legacyImpl.GetBytes(bufLen, &legacyDataSize, pLegacy);
-            }
+            uint legacyDataSize = 0;
+            int hrLocal = _legacyImpl.GetBytes(bufLen, new(ref legacyDataSize), legacyBuf);
             Debug.ValidateHResult(hr, hrLocal);
             if (hr >= 0 && hrLocal >= 0)
             {
-                if (dataSize is not null)
-                    Debug.Assert(*dataSize == legacyDataSize, $"GetBytes dataSize cDAC: {*dataSize}, DAC: {legacyDataSize}");
+                if (!dataSize.IsNullRef)
+                    Debug.Assert(dataSize.Value == legacyDataSize, $"GetBytes dataSize cDAC: {dataSize.Value}, DAC: {legacyDataSize}");
 
                 int compareLen = (int)Math.Min(_totalSize, legacyDataSize);
                 for (int i = 0; i < compareLen; i++)
@@ -234,7 +229,7 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         return hr;
     }
 
-    int IXCLRDataValue.SetBytes(uint bufLen, uint* dataSize, byte* buffer)
+    int IXCLRDataValue.SetBytes(uint bufLen, DacNullableByRef<uint> dataSize, ReadOnlySpan<byte> buffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -284,7 +279,7 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         return hr;
     }
 
-    int IXCLRDataValue.GetNumFields(uint* numFields)
+    int IXCLRDataValue.GetNumFields(DacNullableByRef<uint> numFields)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -295,16 +290,16 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         uint index,
         DacComNullableByRef<IXCLRDataValue> field,
         uint bufLen,
-        uint* nameLen,
-        char* nameBuf,
-        uint* token)
+        DacNullableByRef<uint> nameLen,
+        Span<char> nameBuf,
+        DacNullableByRef<uint> token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataValue.Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer)
+    int IXCLRDataValue.Request(uint reqCode, uint inBufferSize, ReadOnlySpan<byte> inBuffer, uint outBufferSize, Span<byte> outBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -313,16 +308,16 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         {
             if (reqCode != (uint)CLRDataGeneralRequest.CLRDATA_REQUEST_REVISION
                 || inBufferSize != 0
-                || inBuffer is not null
+                || !inBuffer.IsNull()
                 || outBufferSize != sizeof(uint))
             {
                 throw new ArgumentException("Invalid request parameters.");
             }
 
-            if (outBuffer is null)
+            if (outBuffer.IsNull())
                 throw new NullReferenceException("The output buffer is null.");
 
-            *(uint*)outBuffer = 3;
+            BinaryPrimitives.WriteUInt32LittleEndian(outBuffer, 3);
         }
         catch (System.Exception ex)
         {
@@ -332,31 +327,31 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            uint revisionLocal = 0;
+            Span<byte> outBufferLocal = outBuffer.IsNull() ? default : stackalloc byte[sizeof(uint)];
             int hrLocal = _legacyImpl.Request(
                 reqCode,
                 inBufferSize,
                 inBuffer,
                 outBufferSize,
-                outBuffer is null ? null : (byte*)&revisionLocal);
+                outBufferLocal);
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*(uint*)outBuffer == revisionLocal);
+                Debug.Assert(BinaryPrimitives.ReadUInt32LittleEndian(outBuffer) == BinaryPrimitives.ReadUInt32LittleEndian(outBufferLocal));
         }
 #endif
 
         return hr;
     }
 
-    int IXCLRDataValue.GetNumFields2(uint flags, IXCLRDataTypeInstance? fromType, uint* numFields)
+    int IXCLRDataValue.GetNumFields2(uint flags, IXCLRDataTypeInstance? fromType, DacNullableByRef<uint> numFields)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *numFields = 0;
+            numFields.Value = 0;
             ValidateFieldFlags(flags);
-            *numFields = (_flags & (uint)ClrDataValueFlag.IS_REFERENCE) != 0
+            numFields.Value = (_flags & (uint)ClrDataValueFlag.IS_REFERENCE) != 0
                 ? 0
                 : checked((uint)GetFields(flags, fromType).Count);
         }
@@ -369,17 +364,17 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         if (_legacyImpl is not null)
         {
             uint numFieldsLocal = 0;
-            int hrLocal = _legacyImpl.GetNumFields2(flags, GetLegacyType(fromType), &numFieldsLocal);
+            int hrLocal = _legacyImpl.GetNumFields2(flags, GetLegacyType(fromType), new(ref numFieldsLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*numFields == numFieldsLocal, $"GetNumFields2 cDAC: {*numFields}, DAC: {numFieldsLocal}");
+                Debug.Assert(numFields.Value == numFieldsLocal, $"GetNumFields2 cDAC: {numFields.Value}, DAC: {numFieldsLocal}");
         }
 #endif
 
         return hr;
     }
 
-    int IXCLRDataValue.StartEnumFields(uint flags, IXCLRDataTypeInstance? fromType, ulong* handle)
+    int IXCLRDataValue.StartEnumFields(uint flags, IXCLRDataTypeInstance? fromType, DacNullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -387,12 +382,12 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
     }
 
     int IXCLRDataValue.EnumField(
-        ulong* handle,
+        DacNullableByRef<ulong> handle,
         DacComNullableByRef<IXCLRDataValue> field,
         uint nameBufLen,
-        uint* nameLen,
-        char* nameBuf,
-        uint* token)
+        DacNullableByRef<uint> nameLen,
+        Span<char> nameBuf,
+        DacNullableByRef<uint> token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -406,18 +401,18 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         return EndEnumFields(handle, byName: false);
     }
 
-    int IXCLRDataValue.StartEnumFieldsByName(char* name, uint nameFlags, uint fieldFlags, IXCLRDataTypeInstance? fromType, ulong* handle)
+    int IXCLRDataValue.StartEnumFieldsByName(string? name, uint nameFlags, uint fieldFlags, IXCLRDataTypeInstance? fromType, DacNullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        return StartEnumFields(name is null ? null : new string(name), nameFlags, fieldFlags, fromType, handle);
+        return StartEnumFields(name, nameFlags, fieldFlags, fromType, handle);
     }
 
-    int IXCLRDataValue.EnumFieldByName(ulong* handle, DacComNullableByRef<IXCLRDataValue> field, uint* token)
+    int IXCLRDataValue.EnumFieldByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataValue> field, DacNullableByRef<uint> token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        return EnumField(handle, field, 0, null, null, token, byName: true);
+        return EnumField(handle, field, 0, DacNullableByRef<uint>.Null, default, token, byName: true);
     }
 
     int IXCLRDataValue.EndEnumFieldsByName(ulong handle)
@@ -431,8 +426,8 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         uint token,
         DacComNullableByRef<IXCLRDataValue> field,
         uint bufLen,
-        uint* nameLen,
-        char* nameBuf)
+        DacNullableByRef<uint> nameLen,
+        Span<char> nameBuf)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -535,7 +530,7 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         return hr;
     }
 
-    int IXCLRDataValue.GetString(uint bufLen, uint* strLen, char* str)
+    int IXCLRDataValue.GetString(uint bufLen, DacNullableByRef<uint> strLen, Span<char> str)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -545,8 +540,8 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
                 throw new ArgumentException();
 
             string value = _target.Contracts.Object.GetStringValue(_baseAddress);
-            OutputBufferHelpers.CopyStringToBuffer(str, bufLen, strLen, value);
-            if (str is null || bufLen < value.Length + 1)
+            OutputBufferHelpers.CopyStringToBuffer(str, strLen, value, out _);
+            if (str.IsNull() || bufLen < value.Length + 1)
                 hr = HResults.S_FALSE;
         }
         catch (System.Exception ex)
@@ -559,24 +554,19 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         {
             uint strLenLocal = 0;
             char[] strLocal = new char[bufLen > 0 ? bufLen : 1];
-            int hrLocal;
-            fixed (char* strLocalPtr = strLocal)
-                hrLocal = _legacyImpl.GetString(bufLen, &strLenLocal, str is null ? null : strLocalPtr);
+            int hrLocal = _legacyImpl.GetString(bufLen, new(ref strLenLocal), str.IsNull() ? default : strLocal.AsSpan(0, (int)bufLen));
             Debug.ValidateHResult(hr, hrLocal);
-            if (strLen is not null)
-                Debug.Assert(*strLen == strLenLocal, $"GetString length cDAC: {*strLen}, DAC: {strLenLocal}");
-            if (str is not null && hr >= 0)
-            {
-                fixed (char* strLocalPtr = strLocal)
-                    Debug.Assert(new string(str) == new string(strLocalPtr));
-            }
+            if (!strLen.IsNullRef)
+                Debug.Assert(strLen.Value == strLenLocal, $"GetString length cDAC: {strLen.Value}, DAC: {strLenLocal}");
+            if (!str.IsNull() && hr >= 0)
+                Debug.Assert(str[..str.IndexOf('\0')].SequenceEqual(strLocal.AsSpan()[..strLocal.AsSpan().IndexOf('\0')]));
         }
 #endif
 
         return hr;
     }
 
-    int IXCLRDataValue.GetArrayProperties(uint* rank, uint* totalElements, uint numDim, [Out, MarshalUsing(CountElementName = nameof(numDim))] uint[] dims, uint numBases, [Out, MarshalUsing(CountElementName = nameof(numBases))] int[] bases)
+    int IXCLRDataValue.GetArrayProperties(DacNullableByRef<uint> rank, DacNullableByRef<uint> totalElements, uint numDim, Span<uint> dims, uint numBases, Span<int> bases)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -590,13 +580,13 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
             rts.IsArray(arrayType, out uint arrayRank);
             _target.Contracts.Object.GetArrayData(_baseAddress, out uint count, out _, out _, out uint[] dimensionLengths, out int[] lowerBoundsValues);
 
-            if (rank is not null)
-                *rank = arrayRank;
-            if (totalElements is not null)
-                *totalElements = count;
-            for (uint i = 0; i < Math.Min(numDim, arrayRank); i++)
+            if (!rank.IsNullRef)
+                rank.Value = arrayRank;
+            if (!totalElements.IsNullRef)
+                totalElements.Value = count;
+            for (int i = 0; i < (int)Math.Min(numDim, arrayRank); i++)
                 dims[i] = dimensionLengths[i];
-            for (uint i = 0; i < Math.Min(numBases, arrayRank); i++)
+            for (int i = 0; i < (int)Math.Min(numBases, arrayRank); i++)
                 bases[i] = lowerBoundsValues[i];
         }
         catch (System.Exception ex)
@@ -611,14 +601,14 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
             uint totalElementsLocal = 0;
             uint[] dimsLocal = new uint[numDim];
             int[] basesLocal = new int[numBases];
-            int hrLocal = _legacyImpl.GetArrayProperties(rank is null ? null : &rankLocal, totalElements is null ? null : &totalElementsLocal, numDim, dimsLocal, numBases, basesLocal);
+            int hrLocal = _legacyImpl.GetArrayProperties(rank.IsNullRef ? DacNullableByRef<uint>.Null : new(ref rankLocal), totalElements.IsNullRef ? DacNullableByRef<uint>.Null : new(ref totalElementsLocal), numDim, dimsLocal, numBases, basesLocal);
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(rank is null || *rank == rankLocal);
-                Debug.Assert(totalElements is null || *totalElements == totalElementsLocal);
-                Debug.Assert(dims.AsSpan().SequenceEqual(dimsLocal));
-                Debug.Assert(bases.AsSpan().SequenceEqual(basesLocal));
+                Debug.Assert(rank.IsNullRef || rank.Value == rankLocal);
+                Debug.Assert(totalElements.IsNullRef || totalElements.Value == totalElementsLocal);
+                Debug.Assert(dims.SequenceEqual(dimsLocal));
+                Debug.Assert(bases.SequenceEqual(basesLocal));
             }
         }
 #endif
@@ -626,7 +616,7 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         return hr;
     }
 
-    int IXCLRDataValue.GetArrayElement(uint numInd, [In, MarshalUsing(CountElementName = nameof(numInd))] int[] indices, DacComNullableByRef<IXCLRDataValue> value)
+    int IXCLRDataValue.GetArrayElement(uint numInd, ReadOnlySpan<int> indices, DacComNullableByRef<IXCLRDataValue> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -659,10 +649,10 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
             {
                 int lowerBound = lowerBoundsValues[dimension];
                 uint dimensionLength = dimensionLengths[dimension];
-                if (indices[dimension] < lowerBound)
+                if (indices[(int)dimension] < lowerBound)
                     throw new ArgumentException();
 
-                uint index = checked((uint)(indices[dimension] - lowerBound));
+                uint index = checked((uint)(indices[(int)dimension] - lowerBound));
                 if (index >= dimensionLength)
                     throw new ArgumentException();
 
@@ -706,7 +696,7 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
 
     private readonly record struct FieldEntry(TargetPointer FieldDesc, bool IsInherited);
 
-    private int StartEnumFields(string? name, uint nameFlags, uint fieldFlags, IXCLRDataTypeInstance? fromType, ulong* handle)
+    private int StartEnumFields(string? name, uint nameFlags, uint fieldFlags, IXCLRDataTypeInstance? fromType, DacNullableByRef<ulong> handle)
     {
         int hr = HResults.S_OK;
         int hrLocal = HResults.S_OK;
@@ -714,22 +704,16 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         if (_legacyImpl is not null)
         {
             IXCLRDataTypeInstance? legacyFromType = GetLegacyType(fromType);
-            if (name is null)
-            {
-                hrLocal = _legacyImpl.StartEnumFields(fieldFlags, legacyFromType, &legacyHandle);
-            }
-            else
-            {
-                fixed (char* namePtr = name)
-                    hrLocal = _legacyImpl.StartEnumFieldsByName(namePtr, nameFlags, fieldFlags, legacyFromType, &legacyHandle);
-            }
+            hrLocal = name is null
+                ? _legacyImpl.StartEnumFields(fieldFlags, legacyFromType, new(ref legacyHandle))
+                : _legacyImpl.StartEnumFieldsByName(name, nameFlags, fieldFlags, legacyFromType, new(ref legacyHandle));
         }
 
         try
         {
-            if (handle is null)
+            if (handle.IsNullRef)
                 throw new ArgumentNullException(nameof(handle));
-            *handle = 0;
+            handle.Value = 0;
             if (nameFlags > (uint)CLRDataByNameFlag.CLRDATA_BYNAME_CASE_INSENSITIVE)
                 throw new ArgumentException(nameof(nameFlags));
 
@@ -746,7 +730,7 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
             }
 
             FieldEnumeration enumeration = new(fields, (nuint)legacyHandle);
-            *handle = (ulong)((IEnum<FieldEntry>)enumeration).GetHandle();
+            handle.Value = (ulong)((IEnum<FieldEntry>)enumeration).GetHandle();
         }
         catch (System.Exception ex)
         {
@@ -768,7 +752,7 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         return hr;
     }
 
-    private int EnumField(ulong* handle, DacComNullableByRef<IXCLRDataValue> field, uint nameBufLen, uint* nameLen, char* nameBuf, uint* token, bool byName)
+    private int EnumField(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataValue> field, uint nameBufLen, DacNullableByRef<uint> nameLen, Span<char> nameBuf, DacNullableByRef<uint> token, bool byName)
     {
         int hr = HResults.S_OK;
         FieldEnumeration? enumeration = null;
@@ -780,10 +764,10 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
 
         try
         {
-            if (handle is null || *handle == 0)
+            if (handle.IsNullRef || handle.Value == 0)
                 throw new ArgumentException("Invalid field handle.", nameof(handle));
 
-            GCHandle gcHandle = GCHandle.FromIntPtr((IntPtr)(*handle));
+            GCHandle gcHandle = GCHandle.FromIntPtr((IntPtr)handle.Value);
             if (gcHandle.Target is not FieldEnumeration fields)
                 throw new ArgumentException("Invalid field handle.", nameof(handle));
             enumeration = fields;
@@ -792,12 +776,9 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
             {
                 ulong legacyHandle = (ulong)enumeration.LegacyHandle;
                 DacComNullableByRef<IXCLRDataValue> legacyFieldOut = new(isNullRef: false);
-                fixed (char* nameBufLocalPtr = nameBufLocal)
-                {
-                    hrLocal = byName
-                        ? _legacyImpl.EnumFieldByName(&legacyHandle, legacyFieldOut, &tokenLocal)
-                        : _legacyImpl.EnumField(&legacyHandle, legacyFieldOut, nameBufLen, &nameLenLocal, nameBuf is null ? null : nameBufLocalPtr, &tokenLocal);
-                }
+                hrLocal = byName
+                    ? _legacyImpl.EnumFieldByName(new(ref legacyHandle), legacyFieldOut, new(ref tokenLocal))
+                    : _legacyImpl.EnumField(new(ref legacyHandle), legacyFieldOut, nameBufLen, new(ref nameLenLocal), nameBuf.IsNull() ? default : nameBufLocal.AsSpan(0, (int)nameBufLen), new(ref tokenLocal));
                 enumeration.LegacyHandle = (nuint)legacyHandle;
                 if (hrLocal >= 0)
                     legacyField = legacyFieldOut.Interface;
@@ -811,15 +792,15 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
             {
                 FieldEntry entry = enumeration.Enumerator.Current;
                 (string fieldName, uint fieldToken, FieldDefinition fieldDefinition, ITypeHandle enclosingType) = GetFieldMetadata(entry.FieldDesc);
-                OutputBufferHelpers.CopyStringToBuffer(nameBuf, nameBufLen, nameLen, fieldName);
-                if (nameBuf is not null && nameBufLen != 0 && nameBufLen < fieldName.Length + 1)
+                OutputBufferHelpers.CopyStringToBuffer(nameBuf, nameLen, fieldName, out _);
+                if (!nameBuf.IsNull() && nameBufLen != 0 && nameBufLen < fieldName.Length + 1)
                 {
                     hr = unchecked((int)0x8007007A);
                 }
                 else
                 {
-                    if (token is not null)
-                        *token = fieldToken;
+                    if (!token.IsNullRef)
+                        token.Value = fieldToken;
                     if (!field.IsNullRef)
                         field.Interface = CreateFieldValue(entry, fieldDefinition, enclosingType, legacyField);
                 }
@@ -836,9 +817,9 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
             Debug.ValidateHResult(hr, hrLocal, HResultValidationMode.AllowCdacSuccess);
             if (hr == HResults.S_OK && hrLocal >= 0)
             {
-                Debug.Assert(token is null || *token == tokenLocal);
-                Debug.Assert(nameLen is null || *nameLen == nameLenLocal);
-                Debug.Assert(nameBuf is null || new ReadOnlySpan<char>(nameBuf, checked((int)nameLenLocal)).SequenceEqual(nameBufLocal.AsSpan(0, checked((int)nameLenLocal))));
+                Debug.Assert(token.IsNullRef || token.Value == tokenLocal);
+                Debug.Assert(nameLen.IsNullRef || nameLen.Value == nameLenLocal);
+                Debug.Assert(nameBuf.IsNull() || nameBuf[..checked((int)nameLenLocal)].SequenceEqual(nameBufLocal.AsSpan(0, checked((int)nameLenLocal))));
             }
         }
 #endif
@@ -1089,13 +1070,13 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         typeInstance is ClrDataTypeInstance managedType ? managedType.LegacyImpl : typeInstance;
 
     int IXCLRDataValue.EnumField2(
-        ulong* handle,
+        DacNullableByRef<ulong> handle,
         DacComNullableByRef<IXCLRDataValue> field,
         uint nameBufLen,
-        uint* nameLen,
-        char* nameBuf,
+        DacNullableByRef<uint> nameLen,
+        Span<char> nameBuf,
         DacComNullableByRef<IXCLRDataModule> tokenScope,
-        uint* token)
+        DacNullableByRef<uint> token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -1103,10 +1084,10 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
     }
 
     int IXCLRDataValue.EnumFieldByName2(
-        ulong* handle,
+        DacNullableByRef<ulong> handle,
         DacComNullableByRef<IXCLRDataValue> field,
         DacComNullableByRef<IXCLRDataModule> tokenScope,
-        uint* token)
+        DacNullableByRef<uint> token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -1118,21 +1099,21 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
         uint token,
         DacComNullableByRef<IXCLRDataValue> field,
         uint bufLen,
-        uint* nameLen,
-        char* nameBuf)
+        DacNullableByRef<uint> nameLen,
+        Span<char> nameBuf)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataValue.GetNumLocations(uint* numLocs)
+    int IXCLRDataValue.GetNumLocations(DacNullableByRef<uint> numLocs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *numLocs = (uint)_locations.Length;
+            numLocs.Value = (uint)_locations.Length;
         }
         catch (System.Exception ex)
         {
@@ -1142,32 +1123,32 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            uint numLocsLocal;
-            int hrLocal = _legacyImpl.GetNumLocations(&numLocsLocal);
+            uint numLocsLocal = 0;
+            int hrLocal = _legacyImpl.GetNumLocations(new(ref numLocsLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr >= 0)
-                Debug.Assert(*numLocs == numLocsLocal, $"GetNumLocations cDAC: {*numLocs}, DAC: {numLocsLocal}");
+                Debug.Assert(numLocs.Value == numLocsLocal, $"GetNumLocations cDAC: {numLocs.Value}, DAC: {numLocsLocal}");
         }
 #endif
 
         return hr;
     }
 
-    int IXCLRDataValue.GetLocationByIndex(uint loc, uint* flags, ClrDataAddress* arg)
+    int IXCLRDataValue.GetLocationByIndex(uint loc, DacNullableByRef<uint> flags, DacNullableByRef<ClrDataAddress> arg)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *flags = 0;
-            *arg = 0;
+            flags.Value = 0;
+            arg.Value = 0;
 
             if (loc >= (uint)_locations.Length)
                 throw new ArgumentException();
 
             NativeVarLocation location = _locations[loc];
-            *flags = location.IsRegisterValue ? ClrDataVLocFlag.CLRDATA_VLOC_REGISTER : ClrDataVLocFlag.CLRDATA_VLOC_MEMORY;
-            *arg = location.IsRegisterValue ? 0 : location.AddressOrValue;
+            flags.Value = location.IsRegisterValue ? ClrDataVLocFlag.CLRDATA_VLOC_REGISTER : ClrDataVLocFlag.CLRDATA_VLOC_MEMORY;
+            arg.Value = location.IsRegisterValue ? 0 : location.AddressOrValue;
         }
         catch (System.Exception ex)
         {
@@ -1177,19 +1158,19 @@ public sealed unsafe partial class ClrDataValue : IXCLRDataValue
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            uint flagsLocal;
-            ClrDataAddress argLocal;
-            int hrLocal = _legacyImpl.GetLocationByIndex(loc, &flagsLocal, &argLocal);
+            uint flagsLocal = 0;
+            ClrDataAddress argLocal = 0;
+            int hrLocal = _legacyImpl.GetLocationByIndex(loc, new(ref flagsLocal), new(ref argLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr >= 0)
             {
-                Debug.Assert(*flags == flagsLocal, $"GetLocationByIndex[{loc}] flags cDAC: {*flags}, DAC: {flagsLocal}");
+                Debug.Assert(flags.Value == flagsLocal, $"GetLocationByIndex[{loc}] flags cDAC: {flags.Value}, DAC: {flagsLocal}");
                 // Address comparison is best-effort: the native DAC does not handle REGNUM_AMBIENT_SP
                 // on AMD64 (returns garbage from GetRegOffsInCONTEXT's default case), so addresses may
                 // legitimately differ for variables stored relative to the ambient stack pointer.
-                if ((ulong)*arg != (ulong)argLocal)
+                if ((ulong)arg.Value != (ulong)argLocal)
                 {
-                    Debug.WriteLine($"GetLocationByIndex[{loc}] addr divergence - cDAC: 0x{(ulong)*arg:X}, DAC: 0x{(ulong)argLocal:X}");
+                    Debug.WriteLine($"GetLocationByIndex[{loc}] addr divergence - cDAC: 0x{(ulong)arg.Value:X}, DAC: 0x{(ulong)argLocal:X}");
                 }
             }
         }

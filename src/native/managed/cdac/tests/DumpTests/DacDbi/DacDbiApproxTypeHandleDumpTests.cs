@@ -102,9 +102,9 @@ public class DacDbiApproxTypeHandleDumpTests : DumpTestBase
             FillTypeNodes(dbi, rts, expectedTh, pNodes, ref idx);
             Assert.Equal(count, idx);
 
-            TypeInfoList list = new TypeInfoList { m_pList = pNodes, m_nEntries = nodes.Length };
-            ulong vmTh;
-            int hr = dbi.GetApproxTypeHandle(&list, &vmTh);
+            TypeInfoList list = new TypeInfoList { m_pList = (nint)pNodes, m_nEntries = nodes.Length };
+            ulong vmTh = default;
+            int hr = dbi.GetApproxTypeHandle(new(ref list), new(ref vmTh));
             Assert.Equal(System.HResults.S_OK, hr);
             Assert.Equal(expectedApproxTh.Address.Value, vmTh);
         }
@@ -153,7 +153,7 @@ public class DacDbiApproxTypeHandleDumpTests : DumpTestBase
 
         // Use the production TypeHandleToExpandedTypeInfo to fill the per-node payload —
         // exactly the data the right side would have produced from its own CordbType tree.
-        int hr = dbi.TypeHandleToExpandedTypeInfo(AreValueTypesBoxed.NoValueTypeBoxing, th.Address.Value, &pSelf->data);
+        int hr = dbi.TypeHandleToExpandedTypeInfo(AreValueTypesBoxed.NoValueTypeBoxing, th.Address.Value, new(ref pSelf->data));
         Assert.Equal(System.HResults.S_OK, hr);
 
         CorElementType et = GetElementType(rts, th);

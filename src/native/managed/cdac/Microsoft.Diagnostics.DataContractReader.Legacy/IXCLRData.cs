@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.Marshalling;
 
@@ -55,9 +56,15 @@ public enum CLRDataMethodCodeNotification : uint
     CLRDATA_METHNOTIFY_DISCARDED = 0x00000002,
 }
 
-public unsafe struct EXCEPTION_RECORD64
+public struct EXCEPTION_RECORD64
 {
     public const int ExceptionMaximumParameters = 15;
+
+    [InlineArray(ExceptionMaximumParameters)]
+    public struct ExceptionInformationBuffer
+    {
+        private ulong _element0;
+    }
 
     public uint ExceptionCode;
     public uint ExceptionFlags;
@@ -65,45 +72,45 @@ public unsafe struct EXCEPTION_RECORD64
     public ulong ExceptionAddress;
     public uint NumberParameters;
     public uint _unusedAlignment;
-    public fixed ulong ExceptionInformation[ExceptionMaximumParameters];
+    public ExceptionInformationBuffer ExceptionInformation;
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("88E32849-0A0A-4cb0-9022-7CD2E9E139E2")]
-public unsafe partial interface IXCLRDataModule
+public partial interface IXCLRDataModule
 {
     [PreserveSig]
-    int StartEnumAssemblies(ulong* handle);
+    int StartEnumAssemblies(DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumAssembly(ulong* handle, DacComNullableByRef<IXCLRDataAssembly> assembly);
+    int EnumAssembly(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataAssembly> assembly);
     [PreserveSig]
     int EndEnumAssemblies(ulong handle);
 
     [PreserveSig]
-    int StartEnumTypeDefinitions(ulong* handle);
+    int StartEnumTypeDefinitions(DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumTypeDefinition(ulong* handle, DacComNullableByRef<IXCLRDataTypeDefinition> typeDefinition);
+    int EnumTypeDefinition(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTypeDefinition> typeDefinition);
     [PreserveSig]
     int EndEnumTypeDefinitions(ulong handle);
 
     [PreserveSig]
-    int StartEnumTypeInstances(IXCLRDataAppDomain? appDomain, ulong* handle);
+    int StartEnumTypeInstances(IXCLRDataAppDomain? appDomain, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumTypeInstance(ulong* handle, DacComNullableByRef<IXCLRDataTypeInstance> typeInstance);
+    int EnumTypeInstance(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTypeInstance> typeInstance);
     [PreserveSig]
     int EndEnumTypeInstances(ulong handle);
 
     [PreserveSig]
-    int StartEnumTypeDefinitionsByName(char* name, uint flags, ulong* handle);
+    int StartEnumTypeDefinitionsByName(string? name, uint flags, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumTypeDefinitionByName(ulong* handle, DacComNullableByRef<IXCLRDataTypeDefinition> type);
+    int EnumTypeDefinitionByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTypeDefinition> type);
     [PreserveSig]
     int EndEnumTypeDefinitionsByName(ulong handle);
 
     [PreserveSig]
-    int StartEnumTypeInstancesByName(char* name, uint flags, IXCLRDataAppDomain? appDomain, ulong* handle);
+    int StartEnumTypeInstancesByName(string? name, uint flags, IXCLRDataAppDomain? appDomain, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumTypeInstanceByName(ulong* handle, DacComNullableByRef<IXCLRDataTypeInstance> type);
+    int EnumTypeInstanceByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTypeInstance> type);
     [PreserveSig]
     int EndEnumTypeInstancesByName(ulong handle);
 
@@ -111,16 +118,16 @@ public unsafe partial interface IXCLRDataModule
     int GetTypeDefinitionByToken(/*mdTypeDef*/ uint token, DacComNullableByRef<IXCLRDataTypeDefinition> typeDefinition);
 
     [PreserveSig]
-    int StartEnumMethodDefinitionsByName(char* name, uint flags, ulong* handle);
+    int StartEnumMethodDefinitionsByName(string? name, uint flags, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumMethodDefinitionByName(ulong* handle, DacComNullableByRef<IXCLRDataMethodDefinition> method);
+    int EnumMethodDefinitionByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodDefinition> method);
     [PreserveSig]
     int EndEnumMethodDefinitionsByName(ulong handle);
 
     [PreserveSig]
-    int StartEnumMethodInstancesByName(char* name, uint flags, IXCLRDataAppDomain? appDomain, ulong* handle);
+    int StartEnumMethodInstancesByName(string? name, uint flags, IXCLRDataAppDomain? appDomain, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumMethodInstanceByName(ulong* handle, DacComNullableByRef<IXCLRDataMethodInstance> method);
+    int EnumMethodInstanceByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodInstance> method);
     [PreserveSig]
     int EndEnumMethodInstancesByName(ulong handle);
 
@@ -128,63 +135,68 @@ public unsafe partial interface IXCLRDataModule
     int GetMethodDefinitionByToken(/*mdMethodDef*/ uint token, DacComNullableByRef<IXCLRDataMethodDefinition> methodDefinition);
 
     [PreserveSig]
-    int StartEnumDataByName(char* name, uint flags, IXCLRDataAppDomain? appDomain, IXCLRDataTask? tlsTask, ulong* handle);
+    int StartEnumDataByName(string? name, uint flags, IXCLRDataAppDomain? appDomain, IXCLRDataTask? tlsTask, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumDataByName(ulong* handle, DacComNullableByRef<IXCLRDataValue> value);
+    int EnumDataByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataValue> value);
     [PreserveSig]
     int EndEnumDataByName(ulong handle);
 
     [PreserveSig]
-    int GetName(uint bufLen, uint* nameLen, char* name);
+    int GetName(uint bufLen, DacNullableByRef<uint> nameLen, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> name);
     [PreserveSig]
-    int GetFileName(uint bufLen, uint* nameLen, char* name);
+    int GetFileName(uint bufLen, DacNullableByRef<uint> nameLen, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> name);
 
     [PreserveSig]
-    int GetFlags(uint* flags);
+    int GetFlags(DacNullableByRef<uint> flags);
 
     [PreserveSig]
-    int IsSameObject(IXCLRDataModule* mod);
+    int IsSameObject(IXCLRDataModule? mod);
 
     [PreserveSig]
-    int StartEnumExtents(ulong* handle);
+    int StartEnumExtents(DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumExtent(ulong* handle, /*CLRDATA_MODULE_EXTENT*/ void* extent);
+    int EnumExtent(DacNullableByRef<ulong> handle, DacNullableByRef<CLRDataModuleExtent> extent);
     [PreserveSig]
     int EndEnumExtents(ulong handle);
 
     [PreserveSig]
-    int Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer);
+    int Request(
+        uint reqCode,
+        uint inBufferSize,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(inBufferSize))] ReadOnlySpan<byte> inBuffer,
+        uint outBufferSize,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(outBufferSize))] Span<byte> outBuffer);
 
     [PreserveSig]
-    int StartEnumAppDomains(ulong* handle);
+    int StartEnumAppDomains(DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumAppDomain(ulong* handle, /*IXCLRDataAppDomain*/ void** appDomain);
+    int EnumAppDomain(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataAppDomain> appDomain);
     [PreserveSig]
     int EndEnumAppDomains(ulong handle);
 
     [PreserveSig]
-    int GetVersionId(Guid* vid);
+    int GetVersionId(DacNullableByRef<Guid> vid);
 }
 
 [GeneratedComInterface]
 [Guid("34625881-7EB3-4524-817B-8DB9D064C760")]
-public unsafe partial interface IXCLRDataModule2
+public partial interface IXCLRDataModule2
 {
     [PreserveSig]
     int SetJITCompilerFlags(uint flags);
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("5c552ab6-fc09-4cb3-8e36-22fa03c798b7")]
-public unsafe partial interface IXCLRDataProcess
+public partial interface IXCLRDataProcess
 {
     [PreserveSig]
     int Flush();
 
     [PreserveSig]
-    int StartEnumTasks(ulong* handle);
+    int StartEnumTasks(DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumTask(ulong* handle, DacComNullableByRef<IXCLRDataTask> task);
+    int EnumTask(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTask> task);
     [PreserveSig]
     int EndEnumTasks(ulong handle);
 
@@ -194,60 +206,60 @@ public unsafe partial interface IXCLRDataProcess
     int GetTaskByUniqueID(ulong taskID, DacComNullableByRef<IXCLRDataTask> task);
 
     [PreserveSig]
-    int GetFlags(uint* flags);
+    int GetFlags(DacNullableByRef<uint> flags);
 
     [PreserveSig]
-    int IsSameObject(IXCLRDataProcess* process);
+    int IsSameObject(IXCLRDataProcess? process);
 
     [PreserveSig]
     int GetManagedObject(DacComNullableByRef<IXCLRDataValue> value);
 
     [PreserveSig]
-    int GetDesiredExecutionState(uint* state);
+    int GetDesiredExecutionState(DacNullableByRef<uint> state);
     [PreserveSig]
     int SetDesiredExecutionState(uint state);
 
     [PreserveSig]
-    int GetAddressType(ClrDataAddress address, CLRDataAddressType* type);
+    int GetAddressType(ClrDataAddress address, DacNullableByRef<CLRDataAddressType> type);
 
     [PreserveSig]
     int GetRuntimeNameByAddress(
         ClrDataAddress address,
         uint flags,
         uint bufLen,
-        uint* nameLen,
-        char* nameBuf,
-        ClrDataAddress* displacement);
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> nameBuf,
+        DacNullableByRef<ClrDataAddress> displacement);
 
     [PreserveSig]
-    int StartEnumAppDomains(ulong* handle);
+    int StartEnumAppDomains(DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumAppDomain(ulong* handle, DacComNullableByRef<IXCLRDataAppDomain> appDomain);
+    int EnumAppDomain(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataAppDomain> appDomain);
     [PreserveSig]
     int EndEnumAppDomains(ulong handle);
     [PreserveSig]
     int GetAppDomainByUniqueID(ulong id, DacComNullableByRef<IXCLRDataAppDomain> appDomain);
 
     [PreserveSig]
-    int StartEnumAssemblies(ulong* handle);
+    int StartEnumAssemblies(DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumAssembly(ulong* handle, DacComNullableByRef<IXCLRDataAssembly> assembly);
+    int EnumAssembly(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataAssembly> assembly);
     [PreserveSig]
     int EndEnumAssemblies(ulong handle);
 
     [PreserveSig]
-    int StartEnumModules(ulong* handle);
+    int StartEnumModules(DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumModule(ulong* handle, DacComNullableByRef<IXCLRDataModule> mod);
+    int EnumModule(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataModule> mod);
     [PreserveSig]
     int EndEnumModules(ulong handle);
     [PreserveSig]
     int GetModuleByAddress(ClrDataAddress address, DacComNullableByRef<IXCLRDataModule> mod);
 
     [PreserveSig]
-    int StartEnumMethodInstancesByAddress(ClrDataAddress address, IXCLRDataAppDomain? appDomain, ulong* handle);
+    int StartEnumMethodInstancesByAddress(ClrDataAddress address, IXCLRDataAppDomain? appDomain, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumMethodInstanceByAddress(ulong* handle, DacComNullableByRef<IXCLRDataMethodInstance> method);
+    int EnumMethodInstanceByAddress(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodInstance> method);
     [PreserveSig]
     int EndEnumMethodInstancesByAddress(ulong handle);
 
@@ -258,18 +270,23 @@ public unsafe partial interface IXCLRDataProcess
         IXCLRDataAppDomain? appDomain,
         IXCLRDataTask? tlsTask,
         uint bufLen,
-        uint* nameLen,
-        char* nameBuf,
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> nameBuf,
         DacComNullableByRef<IXCLRDataValue> value,
-        ClrDataAddress* displacement);
+        DacNullableByRef<ClrDataAddress> displacement);
 
     [PreserveSig]
-    int GetExceptionStateByExceptionRecord(EXCEPTION_RECORD64* record, DacComNullableByRef<IXCLRDataExceptionState> exState);
+    int GetExceptionStateByExceptionRecord(DacNullableByRef<EXCEPTION_RECORD64> record, DacComNullableByRef<IXCLRDataExceptionState> exState);
     [PreserveSig]
-    int TranslateExceptionRecordToNotification(EXCEPTION_RECORD64* record, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IXCLRDataExceptionNotification>))] IXCLRDataExceptionNotification notify);
+    int TranslateExceptionRecordToNotification(DacNullableByRef<EXCEPTION_RECORD64> record, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IXCLRDataExceptionNotification>))] IXCLRDataExceptionNotification notify);
 
     [PreserveSig]
-    int Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer);
+    int Request(
+        uint reqCode,
+        uint inBufferSize,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(inBufferSize))] Span<byte> inBuffer,
+        uint outBufferSize,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(outBufferSize))] Span<byte> outBuffer);
 
     [PreserveSig]
     int CreateMemoryValue(
@@ -286,42 +303,42 @@ public unsafe partial interface IXCLRDataProcess
     [PreserveSig]
     int GetTypeNotifications(
         uint numTokens,
-        /*IXCLRDataModule*/ void** mods,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(numTokens))] /*IXCLRDataModule*/ ReadOnlySpan<nint> mods,
         IXCLRDataModule? singleMod,
-        [In, MarshalUsing(CountElementName = nameof(numTokens))] /*mdTypeDef*/ uint[]? tokens,
-        [In, Out, MarshalUsing(CountElementName = nameof(numTokens))] uint[]? flags);
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(numTokens))] /*mdTypeDef*/ ReadOnlySpan<uint> tokens,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(numTokens))] Span<uint> flags);
     [PreserveSig]
     int SetTypeNotifications(
         uint numTokens,
-        /*IXCLRDataModule*/ void** mods,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(numTokens))] /*IXCLRDataModule*/ ReadOnlySpan<nint> mods,
         IXCLRDataModule? singleMod,
-        [In, MarshalUsing(CountElementName = nameof(numTokens))] /*mdTypeDef*/ uint[]? tokens,
-        [In, MarshalUsing(CountElementName = nameof(numTokens))] uint[]? flags,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(numTokens))] /*mdTypeDef*/ ReadOnlySpan<uint> tokens,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(numTokens))] ReadOnlySpan<uint> flags,
         uint singleFlags);
     [PreserveSig]
     int GetCodeNotifications(
         uint numTokens,
-        /*IXCLRDataModule*/ void** mods,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(numTokens))] /*IXCLRDataModule*/ ReadOnlySpan<nint> mods,
         IXCLRDataModule? singleMod,
-        [In, MarshalUsing(CountElementName = nameof(numTokens))] /*mdMethodDef*/ uint[]? tokens,
-        [In, Out, MarshalUsing(CountElementName = nameof(numTokens))] uint[]? flags);
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(numTokens))] /*mdMethodDef*/ ReadOnlySpan<uint> tokens,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(numTokens))] Span<uint> flags);
     [PreserveSig]
     int SetCodeNotifications(
         uint numTokens,
-        /*IXCLRDataModule*/ void** mods,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(numTokens))] /*IXCLRDataModule*/ ReadOnlySpan<nint> mods,
         IXCLRDataModule? singleMod,
-        [In, MarshalUsing(CountElementName = nameof(numTokens))] /*mdMethodDef */ uint[]? tokens,
-        [In, MarshalUsing(CountElementName = nameof(numTokens))] uint[]? flags,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(numTokens))] /*mdMethodDef */ ReadOnlySpan<uint> tokens,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(numTokens))] ReadOnlySpan<uint> flags,
         uint singleFlags);
     [PreserveSig]
-    int GetOtherNotificationFlags(uint* flags);
+    int GetOtherNotificationFlags(DacNullableByRef<uint> flags);
     [PreserveSig]
     int SetOtherNotificationFlags(uint flags);
 
     [PreserveSig]
-    int StartEnumMethodDefinitionsByAddress(ClrDataAddress address, ulong* handle);
+    int StartEnumMethodDefinitionsByAddress(ClrDataAddress address, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumMethodDefinitionByAddress(ulong* handle, DacComNullableByRef<IXCLRDataMethodDefinition> method);
+    int EnumMethodDefinitionByAddress(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodDefinition> method);
     [PreserveSig]
     int EndEnumMethodDefinitionsByAddress(ulong handle);
 
@@ -329,27 +346,27 @@ public unsafe partial interface IXCLRDataProcess
     int FollowStub(
         uint inFlags,
         ClrDataAddress inAddr,
-        /*struct CLRDATA_FOLLOW_STUB_BUFFER*/ void* inBuffer,
-        ClrDataAddress* outAddr,
-        /*struct CLRDATA_FOLLOW_STUB_BUFFER*/ void* outBuffer,
-        uint* outFlags);
+        /*struct CLRDATA_FOLLOW_STUB_BUFFER*/ nint inBuffer,
+        DacNullableByRef<ClrDataAddress> outAddr,
+        /*struct CLRDATA_FOLLOW_STUB_BUFFER*/ nint outBuffer,
+        DacNullableByRef<uint> outFlags);
     [PreserveSig]
     int FollowStub2(
         IXCLRDataTask? task,
         uint inFlags,
         ClrDataAddress inAddr,
-        /*struct CLRDATA_FOLLOW_STUB_BUFFER*/ void* inBuffer,
-        ClrDataAddress* outAddr,
-        /*struct CLRDATA_FOLLOW_STUB_BUFFER*/ void* outBuffer,
-        uint* outFlags);
+        /*struct CLRDATA_FOLLOW_STUB_BUFFER*/ nint inBuffer,
+        DacNullableByRef<ClrDataAddress> outAddr,
+        /*struct CLRDATA_FOLLOW_STUB_BUFFER*/ nint outBuffer,
+        DacNullableByRef<uint> outFlags);
 
     [PreserveSig]
     int DumpNativeImage(
         ClrDataAddress loadedBase,
-        char* name,
-        /*IXCLRDataDisplay*/ void* display,
-        /*IXCLRLibrarySupport*/ void* libSupport,
-        /*IXCLRDisassemblySupport*/ void* dis);
+        string? name,
+        /*IXCLRDataDisplay*/ nint display,
+        /*IXCLRLibrarySupport*/ nint libSupport,
+        /*IXCLRDisassemblySupport*/ nint dis);
 }
 
 public struct GcEvtArgs
@@ -363,38 +380,38 @@ public struct GcEvtArgs
     public int condemnedGeneration;
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("5c552ab6-fc09-4cb3-8e36-22fa03c798b8")]
-public unsafe partial interface IXCLRDataProcess2 : IXCLRDataProcess
+public partial interface IXCLRDataProcess2 : IXCLRDataProcess
 {
     [PreserveSig]
-    int GetGcNotification(GcEvtArgs* gcEvtArgs);
+    int GetGcNotification(DacNullableByRef<GcEvtArgs> gcEvtArgs);
     [PreserveSig]
     int SetGcNotification(GcEvtArgs gcEvtArgs);
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("5c552ab6-fc09-4cb3-8e36-22fa03c798b9")]
-public unsafe partial interface IXCLRDataProcess3 : IXCLRDataProcess2
+public partial interface IXCLRDataProcess3 : IXCLRDataProcess2
 {
     [PreserveSig]
     int GetFunctionTable(
         ClrDataAddress tableAddress,
         uint bufferSize,
-        byte* buffer,
-        uint* bytesNeeded,
-        uint* entries);
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufferSize))] Span<byte> buffer,
+        DacNullableByRef<uint> bytesNeeded,
+        DacNullableByRef<uint> entries);
 }
 
 [GeneratedComInterface]
 [Guid("E59D8D22-ADA7-49a2-89B5-A415AFCFC95F")]
-public unsafe partial interface IXCLRDataStackWalk
+public partial interface IXCLRDataStackWalk
 {
     [PreserveSig]
     int GetContext(
         uint contextFlags,
         uint contextBufSize,
-        uint* contextSize,
+        DacNullableByRef<uint> contextSize,
         [Out, MarshalUsing(CountElementName = nameof(contextBufSize))] byte[] contextBuf);
 
     [PreserveSig]
@@ -404,66 +421,71 @@ public unsafe partial interface IXCLRDataStackWalk
     int Next();
 
     [PreserveSig]
-    int GetStackSizeSkipped(ulong* stackSizeSkipped);
+    int GetStackSizeSkipped(DacNullableByRef<ulong> stackSizeSkipped);
 
     [PreserveSig]
-    int GetFrameType(CLRDataSimpleFrameType* simpleType, CLRDataDetailedFrameType* detailedType);
+    int GetFrameType(DacNullableByRef<CLRDataSimpleFrameType> simpleType, DacNullableByRef<CLRDataDetailedFrameType> detailedType);
 
     [PreserveSig]
     int GetFrame(DacComNullableByRef<IXCLRDataFrame> frame);
 
     [PreserveSig]
-    int Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer);
+    int Request(
+        uint reqCode,
+        uint inBufferSize,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(inBufferSize))] ReadOnlySpan<byte> inBuffer,
+        uint outBufferSize,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(outBufferSize))] Span<byte> outBuffer);
 
     [PreserveSig]
     int SetContext2(uint flags, uint contextSize, [In, MarshalUsing(CountElementName = nameof(contextSize))] byte[] context);
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("271498C2-4085-4766-BC3A-7F8ED188A173")]
-public unsafe partial interface IXCLRDataFrame
+public partial interface IXCLRDataFrame
 {
     [PreserveSig]
-    int GetFrameType(uint* simpleType, uint* detailedType);
+    int GetFrameType(DacNullableByRef<uint> simpleType, DacNullableByRef<uint> detailedType);
 
     [PreserveSig]
     int GetContext(
         uint contextFlags,
         uint contextBufSize,
-        uint* contextSize,
-        [Out, MarshalUsing(CountElementName = nameof(contextBufSize))] byte[] contextBuf);
+        DacNullableByRef<uint> contextSize,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(contextBufSize))] Span<byte> contextBuf);
 
     [PreserveSig]
     int GetAppDomain(DacComNullableByRef<IXCLRDataAppDomain> appDomain);
 
     [PreserveSig]
-    int GetNumArguments(uint* numArgs);
+    int GetNumArguments(DacNullableByRef<uint> numArgs);
 
     [PreserveSig]
     int GetArgumentByIndex(
         uint index,
         DacComNullableByRef<IXCLRDataValue> arg,
         uint bufLen,
-        uint* nameLen,
-        char* name);
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> name);
 
     [PreserveSig]
-    int GetNumLocalVariables(uint* numLocals);
+    int GetNumLocalVariables(DacNullableByRef<uint> numLocals);
 
     [PreserveSig]
     int GetLocalVariableByIndex(
         uint index,
         DacComNullableByRef<IXCLRDataValue> localVariable,
         uint bufLen,
-        uint* nameLen,
-        char* name);
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> name);
 
     [PreserveSig]
     int GetCodeName(
         uint flags,
         uint bufLen,
-        uint* nameLen,
-        char* nameBuf);
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> nameBuf);
 
     [PreserveSig]
     int GetMethodInstance(DacComNullableByRef<IXCLRDataMethodInstance> method);
@@ -472,12 +494,12 @@ public unsafe partial interface IXCLRDataFrame
     int Request(
         uint reqCode,
         uint inBufferSize,
-        byte* inBuffer,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(inBufferSize))] ReadOnlySpan<byte> inBuffer,
         uint outBufferSize,
-        byte* outBuffer);
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(outBufferSize))] Span<byte> outBuffer);
 
     [PreserveSig]
-    int GetNumTypeArguments(uint* numTypeArgs);
+    int GetNumTypeArguments(DacNullableByRef<uint> numTypeArgs);
 
     [PreserveSig]
     int GetTypeArgumentByIndex(uint index, DacComNullableByRef<IXCLRDataTypeInstance> typeArg);
@@ -485,36 +507,36 @@ public unsafe partial interface IXCLRDataFrame
 
 [GeneratedComInterface]
 [Guid("1C4D9A4B-702D-4CF6-B290-1DB6F43050D0")]
-public unsafe partial interface IXCLRDataFrame2
+public partial interface IXCLRDataFrame2
 {
     [PreserveSig]
     int GetExactGenericArgsToken(DacComNullableByRef<IXCLRDataValue> genericToken);
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("A5B0BEEA-EC62-4618-8012-A24FFC23934C")]
-public unsafe partial interface IXCLRDataTask
+public partial interface IXCLRDataTask
 {
     [PreserveSig]
-    int GetProcess(/*IXCLRDataProcess*/ void** process);
+    int GetProcess(DacComNullableByRef<IXCLRDataProcess> process);
 
     [PreserveSig]
     int GetCurrentAppDomain(DacComNullableByRef<IXCLRDataAppDomain> appDomain);
 
     [PreserveSig]
-    int GetUniqueID(ulong* id);
+    int GetUniqueID(DacNullableByRef<ulong> id);
 
     [PreserveSig]
-    int GetFlags(uint* flags);
+    int GetFlags(DacNullableByRef<uint> flags);
 
     [PreserveSig]
-    int IsSameObject(IXCLRDataTask* task);
+    int IsSameObject(IXCLRDataTask? task);
 
     [PreserveSig]
     int GetManagedObject(DacComNullableByRef<IXCLRDataValue> value);
 
     [PreserveSig]
-    int GetDesiredExecutionState(uint* state);
+    int GetDesiredExecutionState(DacNullableByRef<uint> state);
 
     [PreserveSig]
     int SetDesiredExecutionState(uint state);
@@ -523,22 +545,36 @@ public unsafe partial interface IXCLRDataTask
     int CreateStackWalk(CLRDataStackWalkFlag flags, DacComNullableByRef<IXCLRDataStackWalk> stackWalk);
 
     [PreserveSig]
-    int GetOSThreadID(uint* id);
+    int GetOSThreadID(DacNullableByRef<uint> id);
 
     [PreserveSig]
-    int GetContext(uint contextFlags, uint contextBufSize, uint* contextSize, byte* contextBuffer);
+    int GetContext(
+        uint contextFlags,
+        uint contextBufSize,
+        DacNullableByRef<uint> contextSize,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(contextBufSize))] Span<byte> contextBuffer);
 
     [PreserveSig]
-    int SetContext(uint contextSize, byte* context);
+    int SetContext(
+        uint contextSize,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(contextSize))] ReadOnlySpan<byte> context);
 
     [PreserveSig]
     int GetCurrentExceptionState(DacComNullableByRef<IXCLRDataExceptionState> exception);
 
     [PreserveSig]
-    int Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer);
+    int Request(
+        uint reqCode,
+        uint inBufferSize,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(inBufferSize))] ReadOnlySpan<byte> inBuffer,
+        uint outBufferSize,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(outBufferSize))] Span<byte> outBuffer);
 
     [PreserveSig]
-    int GetName(uint bufLen, uint* nameLen, char* nameBuffer);
+    int GetName(
+        uint bufLen,
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> nameBuffer);
 
     [PreserveSig]
     int GetLastExceptionState(DacComNullableByRef<IXCLRDataExceptionState> exception);
@@ -571,9 +607,9 @@ public struct ClrDataAddressRange
     public ClrDataAddress endAddress;
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("ECD73800-22CA-4b0d-AB55-E9BA7E6318A5")]
-public unsafe partial interface IXCLRDataMethodInstance
+public partial interface IXCLRDataMethodInstance
 {
     [PreserveSig]
     int GetTypeInstance(DacComNullableByRef<IXCLRDataTypeInstance> typeInstance);
@@ -582,26 +618,26 @@ public unsafe partial interface IXCLRDataMethodInstance
     int GetDefinition(DacComNullableByRef<IXCLRDataMethodDefinition> methodDefinition);
 
     [PreserveSig]
-    int GetTokenAndScope(uint* token, DacComNullableByRef<IXCLRDataModule> mod);
+    int GetTokenAndScope(DacNullableByRef<uint> token, DacComNullableByRef<IXCLRDataModule> mod);
 
     [PreserveSig]
     int GetName(
         uint flags,
         uint bufLen,
-        uint* nameLen,
-        char* nameBuf);
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> nameBuf);
 
     [PreserveSig]
-    int GetFlags(uint* flags);
+    int GetFlags(DacNullableByRef<uint> flags);
 
     [PreserveSig]
-    int IsSameObject(IXCLRDataMethodInstance* method);
+    int IsSameObject(IXCLRDataMethodInstance? method);
 
     [PreserveSig]
-    int GetEnCVersion(uint* version);
+    int GetEnCVersion(DacNullableByRef<uint> version);
 
     [PreserveSig]
-    int GetNumTypeArguments(uint* numTypeArgs);
+    int GetNumTypeArguments(DacNullableByRef<uint> numTypeArgs);
 
     [PreserveSig]
     int GetTypeArgumentByIndex(uint index, DacComNullableByRef<IXCLRDataTypeInstance> typeArg);
@@ -610,27 +646,27 @@ public unsafe partial interface IXCLRDataMethodInstance
     int GetILOffsetsByAddress(
         ClrDataAddress address,
         uint offsetsLen,
-        uint* offsetsNeeded,
-        uint* ilOffsets);
+        DacNullableByRef<uint> offsetsNeeded,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(offsetsLen))] Span<uint> ilOffsets);
 
     [PreserveSig]
     int GetAddressRangesByILOffset(
         uint ilOffset,
         uint rangesLen,
-        uint* rangesNeeded,
-        [In, Out, MarshalUsing(CountElementName = nameof(rangesLen))] ClrDataAddressRange[]? addressRanges);
+        DacNullableByRef<uint> rangesNeeded,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(rangesLen))] Span<ClrDataAddressRange> addressRanges);
 
     [PreserveSig]
     int GetILAddressMap(
         uint mapLen,
-        uint* mapNeeded,
-        [In, Out, MarshalUsing(CountElementName = nameof(mapLen))] ClrDataILAddressMap[]? maps);
+        DacNullableByRef<uint> mapNeeded,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(mapLen))] Span<ClrDataILAddressMap> maps);
 
     [PreserveSig]
-    int StartEnumExtents(ulong* handle);
+    int StartEnumExtents(DacNullableByRef<ulong> handle);
 
     [PreserveSig]
-    int EnumExtent(ulong* handle, ClrDataAddressRange* extent);
+    int EnumExtent(DacNullableByRef<ulong> handle, DacNullableByRef<ClrDataAddressRange> extent);
 
     [PreserveSig]
     int EndEnumExtents(ulong handle);
@@ -639,86 +675,108 @@ public unsafe partial interface IXCLRDataMethodInstance
     int Request(
         uint reqCode,
         uint inBufferSize,
-        byte* inBuffer,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(inBufferSize))] ReadOnlySpan<byte> inBuffer,
         uint outBufferSize,
-        byte* outBuffer);
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(outBufferSize))] Span<byte> outBuffer);
 
     [PreserveSig]
-    int GetRepresentativeEntryAddress(ClrDataAddress* addr);
+    int GetRepresentativeEntryAddress(DacNullableByRef<ClrDataAddress> addr);
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("7CA04601-C702-4670-A63C-FA44F7DA7BD5")]
-public unsafe partial interface IXCLRDataAppDomain
+public partial interface IXCLRDataAppDomain
 {
     [PreserveSig]
     int GetProcess(DacComNullableByRef<IXCLRDataProcess> process);
     [PreserveSig]
-    int GetName(uint bufLen, uint* nameLen, char* name);
+    int GetName(
+        uint bufLen,
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> name);
     [PreserveSig]
-    int GetUniqueID(ulong* id);
+    int GetUniqueID(DacNullableByRef<ulong> id);
     [PreserveSig]
-    int GetFlags(uint* flags);
+    int GetFlags(DacNullableByRef<uint> flags);
     [PreserveSig]
-    int IsSameObject(IXCLRDataAppDomain* appDomain);
+    int IsSameObject(IXCLRDataAppDomain? appDomain);
     [PreserveSig]
     int GetManagedObject(DacComNullableByRef<IXCLRDataValue> value);
     [PreserveSig]
-    int Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer);
+    int Request(
+        uint reqCode,
+        uint inBufferSize,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(inBufferSize))] ReadOnlySpan<byte> inBuffer,
+        uint outBufferSize,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(outBufferSize))] Span<byte> outBuffer);
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("2FA17588-43C2-46ab-9B51-C8F01E39C9AC")]
-public unsafe partial interface IXCLRDataAssembly
+public partial interface IXCLRDataAssembly
 {
     [PreserveSig]
-    int StartEnumModules(ulong* handle);
+    int StartEnumModules(DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumModule(ulong* handle, DacComNullableByRef<IXCLRDataModule> mod);
+    int EnumModule(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataModule> mod);
     [PreserveSig]
     int EndEnumModules(ulong handle);
 
     [PreserveSig]
-    int GetName(uint bufLen, uint* nameLen, char* name);
+    int GetName(
+        uint bufLen,
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> name);
     [PreserveSig]
-    int GetFileName(uint bufLen, uint* nameLen, char* name);
+    int GetFileName(
+        uint bufLen,
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> name);
     [PreserveSig]
-    int GetFlags(uint* flags);
+    int GetFlags(DacNullableByRef<uint> flags);
     [PreserveSig]
     int IsSameObject(IXCLRDataAssembly? assembly);
 
     [PreserveSig]
-    int Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer);
+    int Request(
+        uint reqCode,
+        uint inBufferSize,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(inBufferSize))] ReadOnlySpan<byte> inBuffer,
+        uint outBufferSize,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(outBufferSize))] Span<byte> outBuffer);
 
     [PreserveSig]
-    int StartEnumAppDomains(ulong* handle);
+    int StartEnumAppDomains(DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumAppDomain(ulong* handle, /*IXCLRDataAppDomain*/ void** appDomain);
+    int EnumAppDomain(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataAppDomain> appDomain);
     [PreserveSig]
     int EndEnumAppDomains(ulong handle);
 
     [PreserveSig]
-    int GetDisplayName(uint bufLen, uint* nameLen, char* name);
+    int GetDisplayName(
+        uint bufLen,
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> name);
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("4675666C-C275-45b8-9F6C-AB165D5C1E09")]
-public unsafe partial interface IXCLRDataTypeDefinition
+public partial interface IXCLRDataTypeDefinition
 {
     [PreserveSig]
     int GetModule(DacComNullableByRef<IXCLRDataModule> mod);
 
     [PreserveSig]
-    int StartEnumMethodDefinitions(ulong* handle);
+    int StartEnumMethodDefinitions(DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumMethodDefinition(ulong* handle, DacComNullableByRef<IXCLRDataMethodDefinition> methodDefinition);
+    int EnumMethodDefinition(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodDefinition> methodDefinition);
     [PreserveSig]
     int EndEnumMethodDefinitions(ulong handle);
 
     [PreserveSig]
-    int StartEnumMethodDefinitionsByName(char* name, uint flags, ulong* handle);
+    int StartEnumMethodDefinitionsByName(string? name, uint flags, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumMethodDefinitionByName(ulong* handle, DacComNullableByRef<IXCLRDataMethodDefinition> method);
+    int EnumMethodDefinitionByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodDefinition> method);
     [PreserveSig]
     int EndEnumMethodDefinitionsByName(ulong handle);
 
@@ -726,51 +784,60 @@ public unsafe partial interface IXCLRDataTypeDefinition
     int GetMethodDefinitionByToken(/*mdMethodDef*/ uint token, DacComNullableByRef<IXCLRDataMethodDefinition> methodDefinition);
 
     [PreserveSig]
-    int StartEnumInstances(IXCLRDataAppDomain? appDomain, ulong* handle);
+    int StartEnumInstances(IXCLRDataAppDomain? appDomain, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumInstance(ulong* handle, DacComNullableByRef<IXCLRDataTypeInstance> instance);
+    int EnumInstance(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTypeInstance> instance);
     [PreserveSig]
     int EndEnumInstances(ulong handle);
 
     [PreserveSig]
-    int GetName(uint flags, uint bufLen, uint* nameLen, char* nameBuf);
+    int GetName(
+        uint flags,
+        uint bufLen,
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> nameBuf);
     [PreserveSig]
-    int GetTokenAndScope(/*mdTypeDef*/ uint* token, DacComNullableByRef<IXCLRDataModule> mod);
+    int GetTokenAndScope(/*mdTypeDef*/ DacNullableByRef<uint> token, DacComNullableByRef<IXCLRDataModule> mod);
     [PreserveSig]
-    int GetCorElementType(/*CorElementType*/ uint* type);
+    int GetCorElementType(/*CorElementType*/ DacNullableByRef<uint> type);
     [PreserveSig]
-    int GetFlags(uint* flags);
+    int GetFlags(DacNullableByRef<uint> flags);
     [PreserveSig]
     int IsSameObject(IXCLRDataTypeDefinition? type);
 
     [PreserveSig]
-    int Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer);
+    int Request(
+        uint reqCode,
+        uint inBufferSize,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(inBufferSize))] ReadOnlySpan<byte> inBuffer,
+        uint outBufferSize,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(outBufferSize))] Span<byte> outBuffer);
 
     [PreserveSig]
-    int GetArrayRank(uint* rank);
+    int GetArrayRank(DacNullableByRef<uint> rank);
     [PreserveSig]
     int GetBase(DacComNullableByRef<IXCLRDataTypeDefinition> @base);
     [PreserveSig]
-    int GetNumFields(uint flags, uint* numFields);
+    int GetNumFields(uint flags, DacNullableByRef<uint> numFields);
 
     [PreserveSig]
-    int StartEnumFields(uint flags, ulong* handle);
+    int StartEnumFields(uint flags, DacNullableByRef<ulong> handle);
     [PreserveSig]
     int EnumField(
-        ulong* handle,
+        DacNullableByRef<ulong> handle,
         uint nameBufLen,
-        uint* nameLen,
-        char* nameBuf,
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(nameBufLen))] Span<char> nameBuf,
         DacComNullableByRef<IXCLRDataTypeDefinition> type,
-        uint* flags,
-        /*mdFieldDef*/ uint* token);
+        DacNullableByRef<uint> flags,
+        /*mdFieldDef*/ DacNullableByRef<uint> token);
     [PreserveSig]
     int EndEnumFields(ulong handle);
 
     [PreserveSig]
-    int StartEnumFieldsByName(char* name, uint nameFlags, uint fieldFlags, ulong* handle);
+    int StartEnumFieldsByName(string? name, uint nameFlags, uint fieldFlags, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumFieldByName(ulong* handle, DacComNullableByRef<IXCLRDataTypeDefinition> type, uint* flags, /*mdFieldDef*/ uint* token);
+    int EnumFieldByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTypeDefinition> type, DacNullableByRef<uint> flags, /*mdFieldDef*/ DacNullableByRef<uint> token);
     [PreserveSig]
     int EndEnumFieldsByName(ulong handle);
 
@@ -778,114 +845,123 @@ public unsafe partial interface IXCLRDataTypeDefinition
     int GetFieldByToken(
         /*mdFieldDef*/ uint token,
         uint nameBufLen,
-        uint* nameLen,
-        char* nameBuf,
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(nameBufLen))] Span<char> nameBuf,
         DacComNullableByRef<IXCLRDataTypeDefinition> type,
-        uint* flags);
+        DacNullableByRef<uint> flags);
 
     [PreserveSig]
-    int GetTypeNotification(uint* flags);
+    int GetTypeNotification(DacNullableByRef<uint> flags);
     [PreserveSig]
     int SetTypeNotification(uint flags);
 
     [PreserveSig]
     int EnumField2(
-        ulong* handle,
+        DacNullableByRef<ulong> handle,
         uint nameBufLen,
-        uint* nameLen,
-        char* nameBuf,
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(nameBufLen))] Span<char> nameBuf,
         DacComNullableByRef<IXCLRDataTypeDefinition> type,
-        uint* flags,
+        DacNullableByRef<uint> flags,
         DacComNullableByRef<IXCLRDataModule> tokenScope,
-        /*mdFieldDef*/ uint* token);
+        /*mdFieldDef*/ DacNullableByRef<uint> token);
     [PreserveSig]
     int EnumFieldByName2(
-        ulong* handle,
+        DacNullableByRef<ulong> handle,
         DacComNullableByRef<IXCLRDataTypeDefinition> type,
-        uint* flags,
+        DacNullableByRef<uint> flags,
         DacComNullableByRef<IXCLRDataModule> tokenScope,
-        /*mdFieldDef*/ uint* token);
+        /*mdFieldDef*/ DacNullableByRef<uint> token);
     [PreserveSig]
     int GetFieldByToken2(
         IXCLRDataModule? tokenScope,
         /*mdFieldDef*/ uint token,
         uint nameBufLen,
-        uint* nameLen,
-        char* nameBuf,
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(nameBufLen))] Span<char> nameBuf,
         DacComNullableByRef<IXCLRDataTypeDefinition> type,
-        uint* flags);
+        DacNullableByRef<uint> flags);
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("4D078D91-9CB3-4b0d-97AC-28C8A5A82597")]
-public unsafe partial interface IXCLRDataTypeInstance
+public partial interface IXCLRDataTypeInstance
 {
     [PreserveSig]
-    int StartEnumMethodInstances(ulong* handle);
+    int StartEnumMethodInstances(DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumMethodInstance(ulong* handle, DacComNullableByRef<IXCLRDataMethodInstance> methodInstance);
+    int EnumMethodInstance(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodInstance> methodInstance);
     [PreserveSig]
     int EndEnumMethodInstances(ulong handle);
 
     [PreserveSig]
-    int StartEnumMethodInstancesByName(char* name, uint flags, ulong* handle);
+    int StartEnumMethodInstancesByName(string? name, uint flags, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumMethodInstanceByName(ulong* handle, DacComNullableByRef<IXCLRDataMethodInstance> method);
+    int EnumMethodInstanceByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodInstance> method);
     [PreserveSig]
     int EndEnumMethodInstancesByName(ulong handle);
 
     [PreserveSig]
-    int GetNumStaticFields(uint* numFields);
+    int GetNumStaticFields(DacNullableByRef<uint> numFields);
     [PreserveSig]
     int GetStaticFieldByIndex(
         uint index,
         IXCLRDataTask? tlsTask,
         DacComNullableByRef<IXCLRDataValue> field,
         uint bufLen,
-        uint* nameLen,
-        char* nameBuf,
-        /*mdFieldDef*/ uint* token);
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> nameBuf,
+        /*mdFieldDef*/ DacNullableByRef<uint> token);
 
     [PreserveSig]
-    int StartEnumStaticFieldsByName(char* name, uint flags, IXCLRDataTask? tlsTask, ulong* handle);
+    int StartEnumStaticFieldsByName(string? name, uint flags, IXCLRDataTask? tlsTask, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumStaticFieldByName(ulong* handle, DacComNullableByRef<IXCLRDataValue> value);
+    int EnumStaticFieldByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataValue> value);
     [PreserveSig]
     int EndEnumStaticFieldsByName(ulong handle);
 
     [PreserveSig]
-    int GetNumTypeArguments(uint* numTypeArgs);
+    int GetNumTypeArguments(DacNullableByRef<uint> numTypeArgs);
     [PreserveSig]
     int GetTypeArgumentByIndex(uint index, DacComNullableByRef<IXCLRDataTypeInstance> typeArg);
 
     [PreserveSig]
-    int GetName(uint flags, uint bufLen, uint* nameLen, char* nameBuf);
+    int GetName(
+        uint flags,
+        uint bufLen,
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> nameBuf);
     [PreserveSig]
     int GetModule(DacComNullableByRef<IXCLRDataModule> mod);
     [PreserveSig]
     int GetDefinition(DacComNullableByRef<IXCLRDataTypeDefinition> typeDefinition);
     [PreserveSig]
-    int GetFlags(uint* flags);
+    int GetFlags(DacNullableByRef<uint> flags);
     [PreserveSig]
     int IsSameObject(IXCLRDataTypeInstance? type);
 
     [PreserveSig]
-    int Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer);
+    int Request(
+        uint reqCode,
+        uint inBufferSize,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(inBufferSize))] ReadOnlySpan<byte> inBuffer,
+        uint outBufferSize,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(outBufferSize))] Span<byte> outBuffer);
 
     [PreserveSig]
-    int GetNumStaticFields2(uint flags, uint* numFields);
+    int GetNumStaticFields2(uint flags, DacNullableByRef<uint> numFields);
 
     [PreserveSig]
-    int StartEnumStaticFields(uint flags, IXCLRDataTask? tlsTask, ulong* handle);
+    int StartEnumStaticFields(uint flags, IXCLRDataTask? tlsTask, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumStaticField(ulong* handle, DacComNullableByRef<IXCLRDataValue> value);
+    int EnumStaticField(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataValue> value);
     [PreserveSig]
     int EndEnumStaticFields(ulong handle);
 
     [PreserveSig]
-    int StartEnumStaticFieldsByName2(char* name, uint nameFlags, uint fieldFlags, IXCLRDataTask? tlsTask, ulong* handle);
+    int StartEnumStaticFieldsByName2(string? name, uint nameFlags, uint fieldFlags, IXCLRDataTask? tlsTask, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumStaticFieldByName2(ulong* handle, DacComNullableByRef<IXCLRDataValue> value);
+    int EnumStaticFieldByName2(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataValue> value);
     [PreserveSig]
     int EndEnumStaticFieldsByName2(ulong handle);
 
@@ -895,27 +971,27 @@ public unsafe partial interface IXCLRDataTypeInstance
         IXCLRDataTask? tlsTask,
         DacComNullableByRef<IXCLRDataValue> field,
         uint bufLen,
-        uint* nameLen,
-        char* nameBuf);
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> nameBuf);
 
     [PreserveSig]
     int GetBase(DacComNullableByRef<IXCLRDataTypeInstance> @base);
 
     [PreserveSig]
     int EnumStaticField2(
-        ulong* handle,
+        DacNullableByRef<ulong> handle,
         DacComNullableByRef<IXCLRDataValue> value,
         uint bufLen,
-        uint* nameLen,
-        char* nameBuf,
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> nameBuf,
         DacComNullableByRef<IXCLRDataModule> tokenScope,
-        /*mdFieldDef*/ uint* token);
+        /*mdFieldDef*/ DacNullableByRef<uint> token);
     [PreserveSig]
     int EnumStaticFieldByName3(
-        ulong* handle,
+        DacNullableByRef<ulong> handle,
         DacComNullableByRef<IXCLRDataValue> value,
         DacComNullableByRef<IXCLRDataModule> tokenScope,
-        /*mdFieldDef*/ uint* token);
+        /*mdFieldDef*/ DacNullableByRef<uint> token);
     [PreserveSig]
     int GetStaticFieldByToken2(
         IXCLRDataModule? tokenScope,
@@ -923,8 +999,8 @@ public unsafe partial interface IXCLRDataTypeInstance
         IXCLRDataTask? tlsTask,
         DacComNullableByRef<IXCLRDataValue> field,
         uint bufLen,
-        uint* nameLen,
-        char* nameBuf);
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> nameBuf);
 }
 
 public enum CLRDataMethodDefinitionExtentType : uint
@@ -940,50 +1016,59 @@ public struct ClrDataMethodDefinitionExtent
     public CLRDataMethodDefinitionExtentType type;
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("AAF60008-FB2C-420b-8FB1-42D244A54A97")]
-public unsafe partial interface IXCLRDataMethodDefinition
+public partial interface IXCLRDataMethodDefinition
 {
     [PreserveSig]
     int GetTypeDefinition(DacComNullableByRef<IXCLRDataTypeDefinition> typeDefinition);
 
     [PreserveSig]
-    int StartEnumInstances(IXCLRDataAppDomain? appDomain, ulong* handle);
+    int StartEnumInstances(IXCLRDataAppDomain? appDomain, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumInstance(ulong* handle, DacComNullableByRef<IXCLRDataMethodInstance> instance);
+    int EnumInstance(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodInstance> instance);
     [PreserveSig]
     int EndEnumInstances(ulong handle);
 
     [PreserveSig]
-    int GetName(uint flags, uint bufLen, uint* nameLen, char* name);
+    int GetName(
+        uint flags,
+        uint bufLen,
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> name);
     [PreserveSig]
-    int GetTokenAndScope(/*mdMethodDef*/ uint* token, DacComNullableByRef<IXCLRDataModule> mod);
+    int GetTokenAndScope(/*mdMethodDef*/ DacNullableByRef<uint> token, DacComNullableByRef<IXCLRDataModule> mod);
     [PreserveSig]
-    int GetFlags(uint* flags);
+    int GetFlags(DacNullableByRef<uint> flags);
     [PreserveSig]
     int IsSameObject(IXCLRDataMethodDefinition? method);
     [PreserveSig]
-    int GetLatestEnCVersion(uint* version);
+    int GetLatestEnCVersion(DacNullableByRef<uint> version);
 
     [PreserveSig]
-    int StartEnumExtents(ulong* handle);
+    int StartEnumExtents(DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumExtent(ulong* handle, ClrDataMethodDefinitionExtent* extent);
+    int EnumExtent(DacNullableByRef<ulong> handle, DacNullableByRef<ClrDataMethodDefinitionExtent> extent);
     [PreserveSig]
     int EndEnumExtents(ulong handle);
 
     [PreserveSig]
-    int GetCodeNotification(uint* flags);
+    int GetCodeNotification(DacNullableByRef<uint> flags);
     [PreserveSig]
     int SetCodeNotification(uint flags);
 
     [PreserveSig]
-    int Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer);
+    int Request(
+        uint reqCode,
+        uint inBufferSize,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(inBufferSize))] ReadOnlySpan<byte> inBuffer,
+        uint outBufferSize,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(outBufferSize))] Span<byte> outBuffer);
 
     [PreserveSig]
-    int GetRepresentativeEntryAddress(ClrDataAddress* addr);
+    int GetRepresentativeEntryAddress(DacNullableByRef<ClrDataAddress> addr);
     [PreserveSig]
-    int HasClassOrMethodInstantiation(int* bGeneric);
+    int HasClassOrMethodInstantiation(DacNullableByRef<int> bGeneric);
 }
 
 public enum CLRDataGeneralRequest : uint
@@ -1037,30 +1122,45 @@ public enum CLRDataExceptionSameFlag : uint
     CLRDATA_EXSAME_FIRST_CHANCE = 0x1,
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("75DA9E4C-BD33-43C8-8F5C-96E8A5241F57")]
-public unsafe partial interface IXCLRDataExceptionState
+public partial interface IXCLRDataExceptionState
 {
     [PreserveSig]
-    int GetFlags(uint* flags);
+    int GetFlags(DacNullableByRef<uint> flags);
     [PreserveSig]
     int GetPrevious(DacComNullableByRef<IXCLRDataExceptionState> exState);
     [PreserveSig]
     int GetManagedObject(DacComNullableByRef<IXCLRDataValue> value);
     [PreserveSig]
-    int GetBaseType(/*CLRDataBaseExceptionType*/ uint* type);
+    int GetBaseType(/*CLRDataBaseExceptionType*/ DacNullableByRef<uint> type);
     [PreserveSig]
-    int GetCode(uint* code);
+    int GetCode(DacNullableByRef<uint> code);
     [PreserveSig]
-    int GetString(uint bufLen, uint* strLen, char* str);
+    int GetString(
+        uint bufLen,
+        DacNullableByRef<uint> strLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> str);
 
     [PreserveSig]
-    int Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer);
+    int Request(
+        uint reqCode,
+        uint inBufferSize,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(inBufferSize))] ReadOnlySpan<byte> inBuffer,
+        uint outBufferSize,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(outBufferSize))] Span<byte> outBuffer);
 
     [PreserveSig]
-    int IsSameState(EXCEPTION_RECORD64* exRecord, uint contextSize, byte* cxRecord);
+    int IsSameState(
+        DacNullableByRef<EXCEPTION_RECORD64> exRecord,
+        uint contextSize,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(contextSize))] ReadOnlySpan<byte> cxRecord);
     [PreserveSig]
-    int IsSameState2(uint flags, EXCEPTION_RECORD64* exRecord, uint contextSize, byte* cxRecord);
+    int IsSameState2(
+        uint flags,
+        DacNullableByRef<EXCEPTION_RECORD64> exRecord,
+        uint contextSize,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(contextSize))] ReadOnlySpan<byte> cxRecord);
     [PreserveSig]
     int GetTask(DacComNullableByRef<IXCLRDataTask> task);
 }
@@ -1092,59 +1192,64 @@ public static class ClrDataVLocFlag
     public const uint CLRDATA_VLOC_REGISTER = 0x01;
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("96EC93C7-1000-4e93-8991-98D8766E6666")]
-public unsafe partial interface IXCLRDataValue
+public partial interface IXCLRDataValue
 {
     [PreserveSig]
-    int GetFlags(uint* flags);
+    int GetFlags(DacNullableByRef<uint> flags);
     [PreserveSig]
-    int GetAddress(ClrDataAddress* address);
+    int GetAddress(DacNullableByRef<ClrDataAddress> address);
     [PreserveSig]
-    int GetSize(ulong* size);
+    int GetSize(DacNullableByRef<ulong> size);
 
     [PreserveSig]
-    int GetBytes(uint bufLen, uint* dataSize, byte* buffer);
+    int GetBytes(uint bufLen, DacNullableByRef<uint> dataSize, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<byte> buffer);
     [PreserveSig]
-    int SetBytes(uint bufLen, uint* dataSize, byte* buffer);
+    int SetBytes(uint bufLen, DacNullableByRef<uint> dataSize, [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(bufLen))] ReadOnlySpan<byte> buffer);
 
     [PreserveSig]
     int GetType(DacComNullableByRef<IXCLRDataTypeInstance> typeInstance);
 
     [PreserveSig]
-    int GetNumFields(uint* numFields);
+    int GetNumFields(DacNullableByRef<uint> numFields);
     [PreserveSig]
     int GetFieldByIndex(
         uint index,
         DacComNullableByRef<IXCLRDataValue> field,
         uint bufLen,
-        uint* nameLen,
-        char* nameBuf,
-        /*mdFieldDef*/ uint* token);
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> nameBuf,
+        /*mdFieldDef*/ DacNullableByRef<uint> token);
 
     [PreserveSig]
-    int Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer);
+    int Request(
+        uint reqCode,
+        uint inBufferSize,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(inBufferSize))] ReadOnlySpan<byte> inBuffer,
+        uint outBufferSize,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(outBufferSize))] Span<byte> outBuffer);
 
     [PreserveSig]
-    int GetNumFields2(uint flags, IXCLRDataTypeInstance? fromType, uint* numFields);
+    int GetNumFields2(uint flags, IXCLRDataTypeInstance? fromType, DacNullableByRef<uint> numFields);
 
     [PreserveSig]
-    int StartEnumFields(uint flags, IXCLRDataTypeInstance? fromType, ulong* handle);
+    int StartEnumFields(uint flags, IXCLRDataTypeInstance? fromType, DacNullableByRef<ulong> handle);
     [PreserveSig]
     int EnumField(
-        ulong* handle,
+        DacNullableByRef<ulong> handle,
         DacComNullableByRef<IXCLRDataValue> field,
         uint nameBufLen,
-        uint* nameLen,
-        char* nameBuf,
-        /*mdFieldDef*/ uint* token);
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(nameBufLen))] Span<char> nameBuf,
+        /*mdFieldDef*/ DacNullableByRef<uint> token);
     [PreserveSig]
     int EndEnumFields(ulong handle);
 
     [PreserveSig]
-    int StartEnumFieldsByName(char* name, uint nameFlags, uint fieldFlags, IXCLRDataTypeInstance? fromType, ulong* handle);
+    int StartEnumFieldsByName(string? name, uint nameFlags, uint fieldFlags, IXCLRDataTypeInstance? fromType, DacNullableByRef<ulong> handle);
     [PreserveSig]
-    int EnumFieldByName(ulong* handle, DacComNullableByRef<IXCLRDataValue> field, /*mdFieldDef*/ uint* token);
+    int EnumFieldByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataValue> field, /*mdFieldDef*/ DacNullableByRef<uint> token);
     [PreserveSig]
     int EndEnumFieldsByName(ulong handle);
 
@@ -1153,8 +1258,8 @@ public unsafe partial interface IXCLRDataValue
         /*mdFieldDef*/ uint token,
         DacComNullableByRef<IXCLRDataValue> field,
         uint bufLen,
-        uint* nameLen,
-        char* nameBuf);
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> nameBuf);
 
     [PreserveSig]
     int GetAssociatedValue(DacComNullableByRef<IXCLRDataValue> assocValue);
@@ -1162,46 +1267,55 @@ public unsafe partial interface IXCLRDataValue
     int GetAssociatedType(DacComNullableByRef<IXCLRDataTypeInstance> assocType);
 
     [PreserveSig]
-    int GetString(uint bufLen, uint* strLen, char* str);
+    int GetString(uint bufLen, DacNullableByRef<uint> strLen, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> str);
 
     [PreserveSig]
-    int GetArrayProperties(uint* rank, uint* totalElements, uint numDim, [Out, MarshalUsing(CountElementName = nameof(numDim))] uint[] dims, uint numBases, [Out, MarshalUsing(CountElementName = nameof(numBases))] int[] bases);
+    int GetArrayProperties(
+        DacNullableByRef<uint> rank,
+        DacNullableByRef<uint> totalElements,
+        uint numDim,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(numDim))] Span<uint> dims,
+        uint numBases,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(numBases))] Span<int> bases);
     [PreserveSig]
-    int GetArrayElement(uint numInd, [In, MarshalUsing(CountElementName = nameof(numInd))] int[] indices, DacComNullableByRef<IXCLRDataValue> value);
+    int GetArrayElement(
+        uint numInd,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(numInd))] ReadOnlySpan<int> indices,
+        DacComNullableByRef<IXCLRDataValue> value);
 
     [PreserveSig]
     int EnumField2(
-        ulong* handle,
+        DacNullableByRef<ulong> handle,
         DacComNullableByRef<IXCLRDataValue> field,
         uint nameBufLen,
-        uint* nameLen,
-        char* nameBuf,
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(nameBufLen))] Span<char> nameBuf,
         DacComNullableByRef<IXCLRDataModule> tokenScope,
-        /*mdFieldDef*/ uint* token);
+        /*mdFieldDef*/ DacNullableByRef<uint> token);
     [PreserveSig]
     int EnumFieldByName2(
-        ulong* handle,
+        DacNullableByRef<ulong> handle,
         DacComNullableByRef<IXCLRDataValue> field,
         DacComNullableByRef<IXCLRDataModule> tokenScope,
-        /*mdFieldDef*/ uint* token);
+        /*mdFieldDef*/ DacNullableByRef<uint> token);
     [PreserveSig]
     int GetFieldByToken2(
         IXCLRDataModule? tokenScope,
         /*mdFieldDef*/ uint token,
         DacComNullableByRef<IXCLRDataValue> field,
         uint bufLen,
-        uint* nameLen,
-        char* nameBuf);
+        DacNullableByRef<uint> nameLen,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufLen))] Span<char> nameBuf);
 
     [PreserveSig]
-    int GetNumLocations(uint* numLocs);
+    int GetNumLocations(DacNullableByRef<uint> numLocs);
     [PreserveSig]
-    int GetLocationByIndex(uint loc, uint* flags, ClrDataAddress* arg);
+    int GetLocationByIndex(uint loc, DacNullableByRef<uint> flags, DacNullableByRef<ClrDataAddress> arg);
 }
 
 [GeneratedComInterface]
 [Guid("2D95A079-42A1-4837-818F-0B97D7048E0E")]
-public unsafe partial interface IXCLRDataExceptionNotification
+public partial interface IXCLRDataExceptionNotification
 {
     [PreserveSig]
     int OnCodeGenerated(IXCLRDataMethodInstance? method);
@@ -1210,32 +1324,32 @@ public unsafe partial interface IXCLRDataExceptionNotification
     [PreserveSig]
     int OnProcessExecution(uint state);
     [PreserveSig]
-    int OnTaskExecution(/*IXCLRDataTask*/ void* task, uint state);
+    int OnTaskExecution(IXCLRDataTask? task, uint state);
     [PreserveSig]
     int OnModuleLoaded(IXCLRDataModule? mod);
     [PreserveSig]
     int OnModuleUnloaded(IXCLRDataModule? mod);
     [PreserveSig]
-    int OnTypeLoaded(/*IXCLRDataTypeInstance*/ void* typeInst);
+    int OnTypeLoaded(IXCLRDataTypeInstance? typeInst);
     [PreserveSig]
-    int OnTypeUnloaded(/*IXCLRDataTypeInstance*/ void* typeInst);
+    int OnTypeUnloaded(IXCLRDataTypeInstance? typeInst);
 }
 
 [GeneratedComInterface]
 [Guid("31201a94-4337-49b7-aef7-0c755054091f")]
-public unsafe partial interface IXCLRDataExceptionNotification2 : IXCLRDataExceptionNotification
+public partial interface IXCLRDataExceptionNotification2 : IXCLRDataExceptionNotification
 {
     [PreserveSig]
-    int OnAppDomainLoaded(/*IXCLRDataAppDomain*/ void* domain);
+    int OnAppDomainLoaded(IXCLRDataAppDomain? domain);
     [PreserveSig]
-    int OnAppDomainUnloaded(/*IXCLRDataAppDomain*/ void* domain);
+    int OnAppDomainUnloaded(IXCLRDataAppDomain? domain);
     [PreserveSig]
     int OnException(IXCLRDataExceptionState? exception);
 }
 
 [GeneratedComInterface]
 [Guid("31201a94-4337-49b7-aef7-0c7550540920")]
-public unsafe partial interface IXCLRDataExceptionNotification3 : IXCLRDataExceptionNotification2
+public partial interface IXCLRDataExceptionNotification3 : IXCLRDataExceptionNotification2
 {
     [PreserveSig]
     int OnGcEvent(GcEvtArgs gcEvtArgs);
@@ -1243,7 +1357,7 @@ public unsafe partial interface IXCLRDataExceptionNotification3 : IXCLRDataExcep
 
 [GeneratedComInterface]
 [Guid("C25E926E-5F09-4AA2-BBAD-B7FC7F10CFD7")]
-public unsafe partial interface IXCLRDataExceptionNotification4 : IXCLRDataExceptionNotification3
+public partial interface IXCLRDataExceptionNotification4 : IXCLRDataExceptionNotification3
 {
     [PreserveSig]
     int ExceptionCatcherEnter(IXCLRDataMethodInstance? catchingMethod, uint catcherNativeOffset);
@@ -1251,7 +1365,7 @@ public unsafe partial interface IXCLRDataExceptionNotification4 : IXCLRDataExcep
 
 [GeneratedComInterface]
 [Guid("e77a39ea-3548-44d9-b171-8569ed1a9423")]
-public unsafe partial interface IXCLRDataExceptionNotification5 : IXCLRDataExceptionNotification4
+public partial interface IXCLRDataExceptionNotification5 : IXCLRDataExceptionNotification4
 {
     [PreserveSig]
     int OnCodeGenerated2(IXCLRDataMethodInstance? method, ClrDataAddress nativeCodeLocation);
@@ -1259,31 +1373,36 @@ public unsafe partial interface IXCLRDataExceptionNotification5 : IXCLRDataExcep
 
 // IXCLRDataTarget3 extends ICLRDataTarget2 which extends ICLRDataTarget (defined in ICLRData.cs).
 // See src/coreclr/inc/xclrdata.idl
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("59d9b5e1-4a6f-4531-84c3-51d12da22fd4")]
-public unsafe partial interface IXCLRDataTarget3 : ICLRDataTarget2
+public partial interface IXCLRDataTarget3 : ICLRDataTarget2
 {
     [PreserveSig]
     int GetMetaData(
-        char* imagePath,
+        string? imagePath,
         uint imageTimestamp,
         uint imageSize,
-        Guid* mvid,
+        DacNullableByRef<Guid> mvid,
         uint mdRva,
         uint flags,
         uint bufferSize,
-        byte* buffer,
-        uint* dataSize);
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufferSize))] Span<byte> buffer,
+        DacNullableByRef<uint> dataSize);
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("E5F3039D-2C0C-4230-A69E-12AF1C3E563C")]
-public unsafe partial interface IXCLRLibrarySupport
+public partial interface IXCLRLibrarySupport
 {
     [PreserveSig]
-    int LoadHardboundDependency(char* name, Guid* mvid, nuint* loadedBase);
+    int LoadHardboundDependency(string? name, DacNullableByRef<Guid> mvid, DacNullableByRef<nuint> loadedBase);
     [PreserveSig]
-    int LoadSoftboundDependency(char* name, byte* assemblymetadataBinding, byte* hash, uint hashLength, nuint* loadedBase);
+    int LoadSoftboundDependency(
+        string? name,
+        nint assemblymetadataBinding,
+        [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(hashLength))] ReadOnlySpan<byte> hash,
+        uint hashLength,
+        DacNullableByRef<nuint> loadedBase);
 }
 
 // IXCLRDisassemblySupport and IXCLRDataDisplay are omitted because they use

@@ -272,12 +272,8 @@ public unsafe class ObjectTests
     {
         ISOSDacInterface sosDac = CreateSOSDacInterface(arch, objectBuilder => { });
         char[] buffer = new char[256];
-        uint needed;
-        int hr;
-        fixed (char* ptr = buffer)
-        {
-            hr = sosDac.GetObjectClassName(default, (uint)buffer.Length, ptr, &needed);
-        }
+        uint needed = 0;
+        int hr = sosDac.GetObjectClassName(default, (uint)buffer.Length, buffer, new(ref needed));
         Assert.NotEqual(HResults.S_OK, hr);
     }
 
@@ -318,12 +314,8 @@ public unsafe class ObjectTests
                     .AddMockContract(mockLoader);
             });
         char[] buffer = new char[256];
-        uint needed;
-        int hr;
-        fixed (char* ptr = buffer)
-        {
-            hr = sosDac.GetObjectClassName(new ClrDataAddress(TestObjectAddress.Value), (uint)buffer.Length, ptr, &needed);
-        }
+        uint needed = 0;
+        int hr = sosDac.GetObjectClassName(new ClrDataAddress(TestObjectAddress.Value), (uint)buffer.Length, buffer, new(ref needed));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal((uint)"<Unloaded Type>".Length + 1, needed);
         Assert.Equal("<Unloaded Type>", new string(buffer, 0, (int)needed - 1));
@@ -365,8 +357,8 @@ public unsafe class ObjectTests
                     .AddMockContract(mockRts)
                     .AddMockContract(mockLoader);
             });
-        uint needed;
-        int hr = sosDac.GetObjectClassName(new ClrDataAddress(TestObjectAddress.Value), 0, null, &needed);
+        uint needed = 0;
+        int hr = sosDac.GetObjectClassName(new ClrDataAddress(TestObjectAddress.Value), 0, default, new(ref needed));
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal((uint)"<Unloaded Type>".Length + 1, needed);
     }

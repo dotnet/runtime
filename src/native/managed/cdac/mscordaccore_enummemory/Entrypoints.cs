@@ -49,13 +49,10 @@ internal static class Entrypoints
         }
     }
 
-    private static unsafe bool TryReadTarget(ICLRDataTarget dataTarget, ulong address, Span<byte> buffer)
+    private static bool TryReadTarget(ICLRDataTarget dataTarget, ulong address, Span<byte> buffer)
     {
-        fixed (byte* bufferPointer = buffer)
-        {
-            uint bytesRead;
-            return dataTarget.ReadVirtual(address, bufferPointer, (uint)buffer.Length, &bytesRead) >= 0
-                && bytesRead == (uint)buffer.Length;
-        }
+        uint bytesRead = 0;
+        return dataTarget.ReadVirtual(address, buffer, (uint)buffer.Length, new(ref bytesRead)) >= 0
+            && bytesRead == (uint)buffer.Length;
     }
 }

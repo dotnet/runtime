@@ -140,7 +140,7 @@ public class StackWalkDumpTests : DumpTestBase
     [ConditionalTheory]
     [MemberData(nameof(TestConfigurations))]
     [SkipOnVersion("net10.0", "InlinedCallFrame.Datum was added after net10.0")]
-    public unsafe void MethodInstance_EnumExtents_ReturnsSingleRangeContainingInstructionPointer(TestConfiguration config)
+    public void MethodInstance_EnumExtents_ReturnsSingleRangeContainingInstructionPointer(TestConfiguration config)
     {
         InitializeDumpTest(config);
         IStackWalk stackWalk = Target.Contracts.StackWalk;
@@ -160,22 +160,22 @@ public class StackWalkDumpTests : DumpTestBase
             IXCLRDataMethodInstance methodInstance = new ClrDataMethodInstance(
                 Target, methodDesc, TargetPointer.Null, legacyImpl: null, new());
             ulong handle = 0;
-            int hr = methodInstance.StartEnumExtents(&handle);
+            int hr = methodInstance.StartEnumExtents(new(ref handle));
 
             try
             {
                 AssertHResult(HResults.S_OK, hr);
                 Assert.NotEqual(0ul, handle);
 
-                ClrDataAddressRange extent;
-                hr = methodInstance.EnumExtent(&handle, &extent);
+                ClrDataAddressRange extent = default;
+                hr = methodInstance.EnumExtent(new(ref handle), new(ref extent));
                 AssertHResult(HResults.S_OK, hr);
                 Assert.True(extent.endAddress.Value > extent.startAddress.Value);
 
                 ClrDataAddress instructionPointer = stackWalk.GetInstructionPointer(frame).ToClrDataAddress(Target);
                 Assert.InRange(instructionPointer.Value, extent.startAddress.Value, extent.endAddress.Value - 1);
 
-                hr = methodInstance.EnumExtent(&handle, &extent);
+                hr = methodInstance.EnumExtent(new(ref handle), new(ref extent));
                 AssertHResult(HResults.S_FALSE, hr);
             }
             finally
@@ -196,7 +196,7 @@ public class StackWalkDumpTests : DumpTestBase
     [ConditionalTheory]
     [MemberData(nameof(TestConfigurations))]
     [SkipOnVersion("net10.0", "InlinedCallFrame.Datum was added after net10.0")]
-    public unsafe void MethodInstance_GetDefinition_ReturnsMatchingDefinition(TestConfiguration config)
+    public void MethodInstance_GetDefinition_ReturnsMatchingDefinition(TestConfiguration config)
     {
         InitializeDumpTest(config);
         IXCLRDataMethodInstance methodInstance = GetMethodInstanceFromStack("MethodC");
@@ -207,24 +207,21 @@ public class StackWalkDumpTests : DumpTestBase
 
         IXCLRDataMethodDefinition methodDefinition = Assert.IsAssignableFrom<IXCLRDataMethodDefinition>(definitionOut.Interface);
         DacComNullableByRef<IXCLRDataModule> nullModule = new(isNullRef: true);
-        uint instanceToken;
-        hr = methodInstance.GetTokenAndScope(&instanceToken, nullModule);
+        uint instanceToken = 0;
+        hr = methodInstance.GetTokenAndScope(new(ref instanceToken), nullModule);
         AssertHResult(HResults.S_OK, hr);
 
-        uint definitionToken;
-        hr = methodDefinition.GetTokenAndScope(&definitionToken, nullModule);
+        uint definitionToken = 0;
+        hr = methodDefinition.GetTokenAndScope(new(ref definitionToken), nullModule);
         AssertHResult(HResults.S_OK, hr);
         Assert.Equal(instanceToken, definitionToken);
 
-        uint nameLength;
-        hr = methodDefinition.GetName(0, 0, &nameLength, null);
+        uint nameLength = 0;
+        hr = methodDefinition.GetName(0, 0, new(ref nameLength), default);
         AssertHResult(HResults.S_OK, hr);
 
         char[] name = new char[nameLength];
-        fixed (char* namePtr = name)
-        {
-            hr = methodDefinition.GetName(0, nameLength, &nameLength, namePtr);
-        }
+        hr = methodDefinition.GetName(0, nameLength, new(ref nameLength), name);
         AssertHResult(HResults.S_OK, hr);
         Assert.Contains("MethodC", new string(name, 0, (int)nameLength - 1));
     }
@@ -232,30 +229,30 @@ public class StackWalkDumpTests : DumpTestBase
     [ConditionalTheory]
     [MemberData(nameof(TestConfigurations))]
     [SkipOnVersion("net10.0", "InlinedCallFrame.Datum was added after net10.0")]
-    public unsafe void MethodInstance_GetAddressRangesByILOffset_ReturnsMatchingMapEntries(TestConfiguration config)
+    public void MethodInstance_GetAddressRangesByILOffset_ReturnsMatchingMapEntries(TestConfiguration config)
     {
         InitializeDumpTest(config);
         IXCLRDataMethodInstance methodInstance = GetMethodInstanceFromStack("MethodC");
 
-        uint mapNeeded;
-        int hr = methodInstance.GetILAddressMap(0, &mapNeeded, null);
+        uint mapNeeded = 0;
+        int hr = methodInstance.GetILAddressMap(0, new(ref mapNeeded), default);
         AssertHResult(HResults.S_OK, hr);
         Assert.NotEqual(0u, mapNeeded);
 
         ClrDataILAddressMap[] maps = new ClrDataILAddressMap[mapNeeded];
-        hr = methodInstance.GetILAddressMap(mapNeeded, &mapNeeded, maps);
+        hr = methodInstance.GetILAddressMap(mapNeeded, new(ref mapNeeded), maps);
         AssertHResult(HResults.S_OK, hr);
 
         ClrDataILAddressMap selectedMap = maps.First(map => unchecked((int)map.ilOffset) >= 0);
         ClrDataILAddressMap[] expectedMaps = maps.Where(map => map.ilOffset == selectedMap.ilOffset).ToArray();
 
-        uint rangesNeeded;
-        hr = methodInstance.GetAddressRangesByILOffset(selectedMap.ilOffset, 0, &rangesNeeded, null);
+        uint rangesNeeded = 0;
+        hr = methodInstance.GetAddressRangesByILOffset(selectedMap.ilOffset, 0, new(ref rangesNeeded), default);
         AssertHResult(HResults.S_OK, hr);
         Assert.Equal((uint)expectedMaps.Length, rangesNeeded);
 
         ClrDataAddressRange[] ranges = new ClrDataAddressRange[rangesNeeded];
-        hr = methodInstance.GetAddressRangesByILOffset(selectedMap.ilOffset, rangesNeeded, &rangesNeeded, ranges);
+        hr = methodInstance.GetAddressRangesByILOffset(selectedMap.ilOffset, rangesNeeded, new(ref rangesNeeded), ranges);
         AssertHResult(HResults.S_OK, hr);
         Assert.Equal((uint)expectedMaps.Length, rangesNeeded);
 
@@ -266,7 +263,7 @@ public class StackWalkDumpTests : DumpTestBase
         }
 
         rangesNeeded = uint.MaxValue;
-        hr = methodInstance.GetAddressRangesByILOffset(int.MaxValue, 0, &rangesNeeded, null);
+        hr = methodInstance.GetAddressRangesByILOffset(int.MaxValue, 0, new(ref rangesNeeded), default);
         AssertHResult(HResults.COR_E_INVALIDCAST, hr);
         Assert.Equal(0u, rangesNeeded);
     }
@@ -379,7 +376,7 @@ public class StackWalkDumpTests : DumpTestBase
     [MemberData(nameof(TestConfigurations))]
     [SkipOnVersion("net10.0", "InlinedCallFrame.Datum was added after net10.0")]
     [SkipOnOS(IncludeOnly = "windows", Reason = "VarargPInvoke debuggee uses msvcrt.dll (Windows only)")]
-    public unsafe void VarargPInvoke_GetMethodTableDataForILStubFrame(TestConfiguration config)
+    public void VarargPInvoke_GetMethodTableDataForILStubFrame(TestConfiguration config)
     {
         InitializeDumpTest(config, "VarargPInvoke", "full");
         IStackWalk stackWalk = Target.Contracts.StackWalk;
@@ -400,8 +397,8 @@ public class StackWalkDumpTests : DumpTestBase
                 continue;
 
             TargetPointer mt = rts.GetMethodTable(mdHandle);
-            DacpMethodTableData mtData;
-            int hr = sosDac.GetMethodTableData(new ClrDataAddress(mt), &mtData);
+            DacpMethodTableData mtData = default;
+            int hr = sosDac.GetMethodTableData(new ClrDataAddress(mt), new(ref mtData));
             AssertHResult(HResults.S_OK, hr);
 
             return;
@@ -414,7 +411,7 @@ public class StackWalkDumpTests : DumpTestBase
     [MemberData(nameof(TestConfigurations))]
     [SkipOnVersion("net10.0", "InlinedCallFrame.Datum was added after net10.0")]
     [SkipOnOS(IncludeOnly = "windows", Reason = "VarargPInvoke debuggee uses msvcrt.dll (Windows only)")]
-    public unsafe void VarargPInvoke_GetILAddressMapForILStub_ReturnsFailure(TestConfiguration config)
+    public void VarargPInvoke_GetILAddressMapForILStub_ReturnsFailure(TestConfiguration config)
     {
         InitializeDumpTest(config, "VarargPInvoke", "full");
         IStackWalk stackWalk = Target.Contracts.StackWalk;
@@ -435,8 +432,8 @@ public class StackWalkDumpTests : DumpTestBase
 
             IXCLRDataMethodInstance methodInstance = new ClrDataMethodInstance(
                 Target, mdHandle, TargetPointer.Null, legacyImpl: null, new());
-            uint mapNeeded;
-            int hr = methodInstance.GetILAddressMap(0, &mapNeeded, null);
+            uint mapNeeded = 0;
+            int hr = methodInstance.GetILAddressMap(0, new(ref mapNeeded), default);
             Assert.True(hr < 0, $"Expected failure HRESULT for ILStub GetILAddressMap, got 0x{hr:X8}");
 
             return;
@@ -449,7 +446,7 @@ public class StackWalkDumpTests : DumpTestBase
     [MemberData(nameof(TestConfigurations))]
     [SkipOnVersion("net10.0", "InlinedCallFrame.Datum was added after net10.0")]
     [SkipOnOS(IncludeOnly = "windows", Reason = "VarargPInvoke debuggee uses msvcrt.dll (Windows only)")]
-    public unsafe void VarargPInvoke_GetCodeHeaderDataWithInvalidPrecodeAddress(TestConfiguration config)
+    public void VarargPInvoke_GetCodeHeaderDataWithInvalidPrecodeAddress(TestConfiguration config)
     {
         InitializeDumpTest(config, "VarargPInvoke", "full");
         IStackWalk stackWalk = Target.Contracts.StackWalk;
@@ -470,13 +467,13 @@ public class StackWalkDumpTests : DumpTestBase
             if (entryPoint == TargetCodePointer.Null)
                 continue;
 
-            DacpCodeHeaderData codeHeaderData;
-            int hr = sosDac.GetCodeHeaderData(new ClrDataAddress(entryPoint.Value), &codeHeaderData);
+            DacpCodeHeaderData codeHeaderData = default;
+            int hr = sosDac.GetCodeHeaderData(new ClrDataAddress(entryPoint.Value), new(ref codeHeaderData));
             if (hr != 0)
                 continue;
 
-            DacpCodeHeaderData invalidCodeHeaderData;
-            hr = sosDac.GetCodeHeaderData(new ClrDataAddress(entryPoint.Value + 1), &invalidCodeHeaderData);
+            DacpCodeHeaderData invalidCodeHeaderData = default;
+            hr = sosDac.GetCodeHeaderData(new ClrDataAddress(entryPoint.Value + 1), new(ref invalidCodeHeaderData));
             Assert.True(hr < 0, $"Expected failure HRESULT for invalid precode address, got 0x{hr:X8}");
 
             return;
@@ -498,7 +495,7 @@ public class StackWalkDumpTests : DumpTestBase
     [MemberData(nameof(TestConfigurations))]
     [SkipOnVersion("net10.0", "InlinedCallFrame.Datum was added after net10.0")]
     [SkipOnOS(IncludeOnly = "windows", Reason = "VarargPInvoke debuggee uses msvcrt.dll (Windows only)")]
-    public unsafe void VarargPInvoke_GetCodeHeaderDataForILStub_ReturnsMethodSize(TestConfiguration config)
+    public void VarargPInvoke_GetCodeHeaderDataForILStub_ReturnsMethodSize(TestConfiguration config)
     {
         InitializeDumpTest(config, "VarargPInvoke", "full");
         IStackWalk stackWalk = Target.Contracts.StackWalk;
@@ -524,8 +521,8 @@ public class StackWalkDumpTests : DumpTestBase
             TargetCodePointer ip = stackWalk.GetInstructionPointer(frame);
             Assert.NotEqual(TargetCodePointer.Null, ip);
 
-            DacpCodeHeaderData codeHeaderData;
-            int hr = sosDac.GetCodeHeaderData(new ClrDataAddress(ip.Value), &codeHeaderData);
+            DacpCodeHeaderData codeHeaderData = default;
+            int hr = sosDac.GetCodeHeaderData(new ClrDataAddress(ip.Value), new(ref codeHeaderData));
             AssertHResult(HResults.S_OK, hr);
 
             Assert.Equal(JitTypes.TYPE_JIT, codeHeaderData.JITType);

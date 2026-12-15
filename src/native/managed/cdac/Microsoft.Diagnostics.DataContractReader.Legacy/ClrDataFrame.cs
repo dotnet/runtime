@@ -17,7 +17,7 @@ using Microsoft.Diagnostics.DataContractReader.SignatureHelpers;
 namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 
 [GeneratedComClass]
-public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
+public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
 {
     private readonly Lock _apiLock;
     private readonly Target _target;
@@ -37,7 +37,7 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
     }
 
     // IXCLRDataFrame implementation
-    int IXCLRDataFrame.GetFrameType(uint* simpleType, uint* detailedType)
+    int IXCLRDataFrame.GetFrameType(DacNullableByRef<uint> simpleType, DacNullableByRef<uint> detailedType)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -47,8 +47,8 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
     int IXCLRDataFrame.GetContext(
         uint contextFlags,
         uint contextBufSize,
-        uint* contextSize,
-        [Out, MarshalUsing(CountElementName = nameof(contextBufSize))] byte[] contextBuf)
+        DacNullableByRef<uint> contextSize,
+        Span<byte> contextBuf)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -61,8 +61,7 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
             // Use contextFlags to compute the required size via ContextSizeForFlags
             // (see native ClrDataFrame::GetContext in stack.cpp). Currently we always
             // return the full platform context regardless of the requested flags.
-            if (contextSize is not null)
-                *contextSize = (uint)context.Length;
+            contextSize.TrySet((uint)context.Length);
 
             // Match native DAC behavior: fail when the buffer is too small,
             // and on success copy the full context.
@@ -81,7 +80,7 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
         if (_legacyImpl is not null)
         {
             byte[] localContextBuf = new byte[contextBufSize];
-            int hrLocal = _legacyImpl.GetContext(contextFlags, contextBufSize, null, localContextBuf);
+            int hrLocal = _legacyImpl.GetContext(contextFlags, contextBufSize, DacNullableByRef<uint>.Null, localContextBuf);
             Debug.ValidateHResult(hr, hrLocal);
 
             if (hr == HResults.S_OK)
@@ -144,21 +143,21 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
         return hr;
     }
 
-    int IXCLRDataFrame.GetNumArguments(uint* numArgs)
+    int IXCLRDataFrame.GetNumArguments(DacNullableByRef<uint> numArgs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *numArgs = 0;
+            numArgs.Value = 0;
             MethodDescHandle mdh = GetFrameMethodDesc(out _);
 
             if (!_target.Contracts.RuntimeTypeSystem.TryGetMethodSignature(mdh, out ReadOnlySpan<byte> signature))
                 throw Marshal.GetExceptionForHR(HResults.E_FAIL)!;
 
             MethodSignatureHelpers.GetSignatureInfo(signature, out _, out uint numArgsResult);
-            *numArgs = numArgsResult;
-            if (*numArgs == 0)
+            numArgs.Value = numArgsResult;
+            if (numArgs.Value == 0)
                 hr = HResults.S_FALSE;
         }
         catch (System.Exception ex)
@@ -168,11 +167,11 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            uint numArgsLocal;
-            int hrLocal = _legacyImpl.GetNumArguments(&numArgsLocal);
+            uint numArgsLocal = 0;
+            int hrLocal = _legacyImpl.GetNumArguments(new(ref numArgsLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*numArgs == numArgsLocal, $"cDAC: {*numArgs}, DAC: {numArgsLocal}");
+                Debug.Assert(numArgs.Value == numArgsLocal, $"cDAC: {numArgs.Value}, DAC: {numArgsLocal}");
         }
 #endif
         return hr;
@@ -182,8 +181,8 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
         uint index,
         DacComNullableByRef<IXCLRDataValue> arg,
         uint bufLen,
-        uint* nameLen,
-        char* name)
+        DacNullableByRef<uint> nameLen,
+        Span<char> name)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -193,7 +192,7 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
         if (_legacyImpl is not null)
         {
             DacComNullableByRef<IXCLRDataValue> legacyArgOut = new(isNullRef: false);
-            hrLegacy = _legacyImpl.GetArgumentByIndex(index, legacyArgOut, bufLen, null, null);
+            hrLegacy = _legacyImpl.GetArgumentByIndex(index, legacyArgOut, bufLen, DacNullableByRef<uint>.Null, default);
             if (hrLegacy >= 0)
             {
                 legacyValue = legacyArgOut.Interface;
@@ -202,8 +201,7 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
 
         try
         {
-            if (nameLen is not null)
-                *nameLen = 0;
+            nameLen.TrySet(0);
 
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
             MethodDescHandle mdh = GetFrameMethodDesc(out Contracts.ModuleHandle moduleHandle);
@@ -217,11 +215,11 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
                 throw Marshal.GetExceptionForHR(HResults.E_INVALIDARG)!;
 
             // Resolve parameter name
-            if ((bufLen > 0 && name is not null) || nameLen is not null)
+            if (!name.IsEmpty || !nameLen.IsNullRef)
             {
                 if (index == 0 && header.IsInstance)
                 {
-                    OutputBufferHelpers.CopyStringToBuffer(name, bufLen, nameLen, "this");
+                    OutputBufferHelpers.CopyStringToBuffer(name, nameLen, "this");
                 }
                 else if (!rts.IsNoMetadataMethod(mdh, out _))
                 {
@@ -239,16 +237,16 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
                     {
                         MethodDefinition methodDef = mdReader.GetMethodDefinition(MetadataTokens.MethodDefinitionHandle((int)EcmaMetadataUtils.GetRowId(token)));
                         string? paramName = GetParameterName(mdReader, methodDef, mdIndex);
-                        OutputBufferHelpers.CopyStringToBuffer(name, bufLen, nameLen, paramName ?? string.Empty);
+                        OutputBufferHelpers.CopyStringToBuffer(name, nameLen, paramName ?? string.Empty);
                     }
                     else
                     {
-                        OutputBufferHelpers.CopyStringToBuffer(name, bufLen, nameLen, string.Empty);
+                        OutputBufferHelpers.CopyStringToBuffer(name, nameLen, string.Empty);
                     }
                 }
                 else
                 {
-                    OutputBufferHelpers.CopyStringToBuffer(name, bufLen, nameLen, string.Empty);
+                    OutputBufferHelpers.CopyStringToBuffer(name, nameLen, string.Empty);
                 }
             }
 
@@ -275,15 +273,15 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
         return hr;
     }
 
-    int IXCLRDataFrame.GetNumLocalVariables(uint* numLocals)
+    int IXCLRDataFrame.GetNumLocalVariables(DacNullableByRef<uint> numLocals)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            *numLocals = 0;
+            numLocals.Value = 0;
             MethodDescHandle mdh = GetFrameMethodDesc(out Contracts.ModuleHandle moduleHandle);
-            *numLocals = GetLocalVariableCount(mdh, moduleHandle);
+            numLocals.Value = GetLocalVariableCount(mdh, moduleHandle);
         }
         catch (System.Exception ex)
         {
@@ -292,11 +290,11 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
 #if DEBUG
         if (_legacyImpl is not null)
         {
-            uint numLocalsLocal;
-            int hrLocal = _legacyImpl.GetNumLocalVariables(&numLocalsLocal);
+            uint numLocalsLocal = 0;
+            int hrLocal = _legacyImpl.GetNumLocalVariables(new(ref numLocalsLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
-                Debug.Assert(*numLocals == numLocalsLocal, $"cDAC: {*numLocals}, DAC: {numLocalsLocal}");
+                Debug.Assert(numLocals.Value == numLocalsLocal, $"cDAC: {numLocals.Value}, DAC: {numLocalsLocal}");
         }
 #endif
         return hr;
@@ -306,8 +304,8 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
         uint index,
         DacComNullableByRef<IXCLRDataValue> localVariable,
         uint bufLen,
-        uint* nameLen,
-        char* name)
+        DacNullableByRef<uint> nameLen,
+        Span<char> name)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -317,7 +315,7 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
         if (_legacyImpl is not null)
         {
             DacComNullableByRef<IXCLRDataValue> legacyLocalOut = new(isNullRef: false);
-            hrLegacy = _legacyImpl.GetLocalVariableByIndex(index, legacyLocalOut, bufLen, null, null);
+            hrLegacy = _legacyImpl.GetLocalVariableByIndex(index, legacyLocalOut, bufLen, DacNullableByRef<uint>.Null, default);
             if (hrLegacy >= 0)
             {
                 legacyValue = legacyLocalOut.Interface;
@@ -326,8 +324,7 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
 
         try
         {
-            if (nameLen is not null)
-                *nameLen = 0;
+            nameLen.TrySet(0);
 
             IRuntimeTypeSystem rts = _target.Contracts.RuntimeTypeSystem;
             MethodDescHandle mdh = GetFrameMethodDesc(out Contracts.ModuleHandle moduleHandle);
@@ -343,7 +340,7 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
                 throw Marshal.GetExceptionForHR(HResults.E_INVALIDARG)!;
 
             // Local variable names are not available
-            OutputBufferHelpers.CopyStringToBuffer(name, bufLen, nameLen, string.Empty);
+            OutputBufferHelpers.CopyStringToBuffer(name, nameLen, string.Empty);
 
             if (!localVariable.IsNullRef)
             {
@@ -371,8 +368,8 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
     int IXCLRDataFrame.GetCodeName(
         uint flags,
         uint bufLen,
-        uint* nameLen,
-        char* nameBuf)
+        DacNullableByRef<uint> nameLen,
+        Span<char> nameBuf)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -419,16 +416,16 @@ public sealed unsafe partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame
     int IXCLRDataFrame.Request(
         uint reqCode,
         uint inBufferSize,
-        byte* inBuffer,
+        ReadOnlySpan<byte> inBuffer,
         uint outBufferSize,
-        byte* outBuffer)
+        Span<byte> outBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataFrame.GetNumTypeArguments(uint* numTypeArgs)
+    int IXCLRDataFrame.GetNumTypeArguments(DacNullableByRef<uint> numTypeArgs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 

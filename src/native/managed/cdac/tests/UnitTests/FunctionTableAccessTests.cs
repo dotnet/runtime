@@ -155,14 +155,14 @@ public unsafe class FunctionTableAccessTests
         uint bytesNeeded = uint.MaxValue;
         uint entries = uint.MaxValue;
 
-        Assert.Equal(HResults.E_POINTER, process3.GetFunctionTable(new ClrDataAddress(0), 0, null, null, &entries));
+        Assert.Equal(HResults.E_POINTER, process3.GetFunctionTable(new ClrDataAddress(0), 0, default, DacNullableByRef<uint>.Null, new(ref entries)));
         Assert.Equal(0u, entries);
 
         entries = uint.MaxValue;
-        Assert.Equal(HResults.E_POINTER, process3.GetFunctionTable(new ClrDataAddress(0), 0, null, &bytesNeeded, null));
+        Assert.Equal(HResults.E_POINTER, process3.GetFunctionTable(new ClrDataAddress(0), 0, default, new(ref bytesNeeded), DacNullableByRef<uint>.Null));
         Assert.Equal(0u, bytesNeeded);
 
-        Assert.Equal(HResults.E_POINTER, process3.GetFunctionTable(new ClrDataAddress(0), 0, null, null, null));
+        Assert.Equal(HResults.E_POINTER, process3.GetFunctionTable(new ClrDataAddress(0), 0, default, DacNullableByRef<uint>.Null, DacNullableByRef<uint>.Null));
     }
 
     [Theory]
@@ -174,7 +174,7 @@ public unsafe class FunctionTableAccessTests
 
         uint bytesNeeded = 0;
         uint entries = 0;
-        int hr = process3.GetFunctionTable(new ClrDataAddress(scenario.TableAddress), 0, null, &bytesNeeded, &entries);
+        int hr = process3.GetFunctionTable(new ClrDataAddress(scenario.TableAddress), 0, default, new(ref bytesNeeded), new(ref entries));
 
         Assert.Equal(HResults.S_FALSE, hr);
         Assert.Equal((uint)scenario.ExpectedEntryAddresses.Count, entries);
@@ -193,11 +193,7 @@ public unsafe class FunctionTableAccessTests
         byte[] buffer = new byte[scenario.RuntimeFunctionSize]; // room for only one entry
         Array.Fill(buffer, (byte)0xcc);
 
-        int hr;
-        fixed (byte* pBuffer = buffer)
-        {
-            hr = process3.GetFunctionTable(new ClrDataAddress(scenario.TableAddress), scenario.RuntimeFunctionSize, pBuffer, &bytesNeeded, &entries);
-        }
+        int hr = process3.GetFunctionTable(new ClrDataAddress(scenario.TableAddress), scenario.RuntimeFunctionSize, buffer, new(ref bytesNeeded), new(ref entries));
 
         Assert.Equal(HResults.S_FALSE, hr);
         Assert.Equal((uint)scenario.ExpectedEntryAddresses.Count, entries);
@@ -216,11 +212,7 @@ public unsafe class FunctionTableAccessTests
         uint entries = 0;
         byte[] buffer = new byte[scenario.ExpectedBytes];
 
-        int hr;
-        fixed (byte* pBuffer = buffer)
-        {
-            hr = process3.GetFunctionTable(new ClrDataAddress(scenario.TableAddress), (uint)buffer.Length, pBuffer, &bytesNeeded, &entries);
-        }
+        int hr = process3.GetFunctionTable(new ClrDataAddress(scenario.TableAddress), (uint)buffer.Length, buffer, new(ref bytesNeeded), new(ref entries));
 
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal((uint)scenario.ExpectedEntryAddresses.Count, entries);
@@ -270,7 +262,7 @@ public unsafe class FunctionTableAccessTests
 
         uint bytesNeeded = uint.MaxValue;
         uint entries = uint.MaxValue;
-        int hr = process3.GetFunctionTable(new ClrDataAddress(table.Address), 0, null, &bytesNeeded, &entries);
+        int hr = process3.GetFunctionTable(new ClrDataAddress(table.Address), 0, default, new(ref bytesNeeded), new(ref entries));
 
         Assert.Equal(HResults.S_OK, hr);
         Assert.Equal(0u, entries);

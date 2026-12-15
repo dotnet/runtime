@@ -123,7 +123,7 @@ public sealed unsafe partial class DacDbiImpl
         ulong vmMethodDesc,
         ulong startAddress,
         Interop.BOOL fCodeAvailable,
-        uint* pFixedArgCount,
+        DacNullableByRef<uint> pFixedArgCount,
         List<NativeVarInfo> cdacVarInfos,
         List<DbiOffsetMapping> cdacSeqPoints,
         int hr,
@@ -137,9 +137,9 @@ public sealed unsafe partial class DacDbiImpl
         try
         {
             hrLocal = _legacy!.GetNativeCodeSequencePointsAndVarInfo(
-                vmMethodDesc, startAddress, fCodeAvailable, &dacFixedArgCount,
-                (delegate* unmanaged<NativeVarInfo*, void*, void>)&CollectNativeVarInfoCallback,
-                (delegate* unmanaged<DbiOffsetMapping*, void*, void>)&CollectOffsetMappingCallback,
+                vmMethodDesc, startAddress, fCodeAvailable, new(ref dacFixedArgCount),
+                (nint)(delegate* unmanaged<NativeVarInfo*, void*, void>)&CollectNativeVarInfoCallback,
+                (nint)(delegate* unmanaged<DbiOffsetMapping*, void*, void>)&CollectOffsetMappingCallback,
                 GCHandle.ToIntPtr(dacHandle));
         }
         finally
@@ -150,10 +150,10 @@ public sealed unsafe partial class DacDbiImpl
         Debug.ValidateHResult(hr, hrLocal);
         if (hr == HResults.S_OK)
         {
-            if (pFixedArgCount != null)
+            if (!pFixedArgCount.IsNullRef)
             {
-                Debug.Assert(*pFixedArgCount == dacFixedArgCount,
-                    $"fixedArgCount mismatch - cDAC: {*pFixedArgCount}, DAC: {dacFixedArgCount}");
+                Debug.Assert(pFixedArgCount.Value == dacFixedArgCount,
+                    $"fixedArgCount mismatch - cDAC: {pFixedArgCount.Value}, DAC: {dacFixedArgCount}");
             }
 
             // Only compare lists whose callback was supplied.

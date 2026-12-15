@@ -389,7 +389,7 @@ public struct DacpGcHeapAnalyzeData
 
 [GeneratedComInterface]
 [Guid("286CA186-E763-4F61-9760-487D43AE4341")]
-public unsafe partial interface ISOSEnum
+public partial interface ISOSEnum
 {
     [PreserveSig]
     int Skip(uint count);
@@ -398,7 +398,7 @@ public unsafe partial interface ISOSEnum
     int Reset();
 
     [PreserveSig]
-    int GetCount(uint* pCount);
+    int GetCount(DacNullableByRef<uint> pCount);
 }
 
 public enum JitTypes
@@ -502,10 +502,10 @@ public struct SOSHandleData
 
 [GeneratedComInterface]
 [Guid("3E269830-4A2B-4301-8EE2-D6805B29B2FA")]
-public unsafe partial interface ISOSHandleEnum : ISOSEnum
+public partial interface ISOSHandleEnum : ISOSEnum
 {
     [PreserveSig]
-    int Next(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSHandleData[] handles, uint* pNeeded);
+    int Next(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSHandleData[] handles, DacNullableByRef<uint> pNeeded);
 }
 
 public struct DACEHInfo
@@ -560,18 +560,18 @@ public struct SOSStackRefError
 
 [GeneratedComInterface]
 [Guid("774F4E1B-FB7B-491B-976D-A8130FE355E9")]
-public unsafe partial interface ISOSStackRefErrorEnum : ISOSEnum
+public partial interface ISOSStackRefErrorEnum : ISOSEnum
 {
     [PreserveSig]
-    int Next(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSStackRefError[] refs, uint* pFetched);
+    int Next(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSStackRefError[] refs, DacNullableByRef<uint> pFetched);
 }
 
 [GeneratedComInterface]
 [Guid("8FA642BD-9F10-4799-9AA3-512AE78C77EE")]
-public unsafe partial interface ISOSStackRefEnum : ISOSEnum
+public partial interface ISOSStackRefEnum : ISOSEnum
 {
     [PreserveSig]
-    int Next(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSStackRefData[] refs, uint* pFetched);
+    int Next(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSStackRefData[] refs, DacNullableByRef<uint> pFetched);
 
     [PreserveSig]
     int EnumerateErrors(DacComNullableByRef<ISOSStackRefErrorEnum> ppEnum);
@@ -587,10 +587,10 @@ public struct SOSMemoryRegion
 
 [GeneratedComInterface]
 [Guid("E4B860EC-337A-40C0-A591-F09A9680690F")]
-public unsafe partial interface ISOSMemoryEnum : ISOSEnum
+public partial interface ISOSMemoryEnum : ISOSEnum
 {
     [PreserveSig]
-    int Next(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSMemoryRegion[] memRegions, uint* pNeeded);
+    int Next(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSMemoryRegion[] memRegions, DacNullableByRef<uint> pNeeded);
 }
 
 public struct DacpCCWData
@@ -646,164 +646,164 @@ public enum VCSHeapType : int
     VtableHeap = 5
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("436f00f2-b42a-4b9f-870c-e73db66ae930")]
-public unsafe partial interface ISOSDacInterface
+public partial interface ISOSDacInterface
 {
     // All functions are explicitly PreserveSig so that we can just return E_NOTIMPL instead of throwing
     // as the cDAC slowly replaces parts of the DAC.
 
     // ThreadStore
     [PreserveSig]
-    int GetThreadStoreData(DacpThreadStoreData* data);
+    int GetThreadStoreData(DacNullableByRef<DacpThreadStoreData> data);
 
     // AppDomains
     [PreserveSig]
-    int GetAppDomainStoreData(/*struct DacpAppDomainStoreData*/ void* data);
+    int GetAppDomainStoreData(DacNullableByRef<DacpAppDomainStoreData> data);
     [PreserveSig]
-    int GetAppDomainList(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] ClrDataAddress[] values, uint* pNeeded);
+    int GetAppDomainList(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] ClrDataAddress[] values, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetAppDomainData(ClrDataAddress addr, DacpAppDomainData* data);
+    int GetAppDomainData(ClrDataAddress addr, DacNullableByRef<DacpAppDomainData> data);
     [PreserveSig]
-    int GetAppDomainName(ClrDataAddress addr, uint count, char* name, uint* pNeeded);
+    int GetAppDomainName(ClrDataAddress addr, uint count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> name, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetDomainFromContext(ClrDataAddress context, ClrDataAddress* domain);
+    int GetDomainFromContext(ClrDataAddress context, DacNullableByRef<ClrDataAddress> domain);
 
     // Assemblies
     [PreserveSig]
-    int GetAssemblyList(ClrDataAddress appDomain, int count, [In, Out, MarshalUsing(CountElementName = nameof(count))] ClrDataAddress[]? values, int* pNeeded);
+    int GetAssemblyList(ClrDataAddress appDomain, int count, [In, Out, MarshalUsing(CountElementName = nameof(count))] ClrDataAddress[]? values, DacNullableByRef<int> pNeeded);
     [PreserveSig]
-    int GetAssemblyData(ClrDataAddress domain, ClrDataAddress assembly, DacpAssemblyData* data);
+    int GetAssemblyData(ClrDataAddress domain, ClrDataAddress assembly, DacNullableByRef<DacpAssemblyData> data);
     [PreserveSig]
-    int GetAssemblyName(ClrDataAddress assembly, uint count, char* name, uint* pNeeded);
+    int GetAssemblyName(ClrDataAddress assembly, uint count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> name, DacNullableByRef<uint> pNeeded);
 
     // Modules
     [PreserveSig]
     int GetModule(ClrDataAddress addr, DacComNullableByRef<IXCLRDataModule> mod);
     [PreserveSig]
-    int GetModuleData(ClrDataAddress moduleAddr, DacpModuleData* data);
+    int GetModuleData(ClrDataAddress moduleAddr, DacNullableByRef<DacpModuleData> data);
     [PreserveSig]
-    int TraverseModuleMap(ModuleMapType mmt, ClrDataAddress moduleAddr, delegate* unmanaged<uint, /*ClrDataAddress*/ ulong, void*, void> pCallback, void* token);
+    int TraverseModuleMap(ModuleMapType mmt, ClrDataAddress moduleAddr, nint pCallback, nint token);
     [PreserveSig]
-    int GetAssemblyModuleList(ClrDataAddress assembly, uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] ClrDataAddress[] modules, uint* pNeeded);
+    int GetAssemblyModuleList(ClrDataAddress assembly, uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] ClrDataAddress[] modules, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetILForModule(ClrDataAddress moduleAddr, int rva, ClrDataAddress* il);
+    int GetILForModule(ClrDataAddress moduleAddr, int rva, DacNullableByRef<ClrDataAddress> il);
 
     // Threads
     [PreserveSig]
-    int GetThreadData(ClrDataAddress thread, DacpThreadData* data);
+    int GetThreadData(ClrDataAddress thread, DacNullableByRef<DacpThreadData> data);
     [PreserveSig]
-    int GetThreadFromThinlockID(uint thinLockId, ClrDataAddress* pThread);
+    int GetThreadFromThinlockID(uint thinLockId, DacNullableByRef<ClrDataAddress> pThread);
     [PreserveSig]
-    int GetStackLimits(ClrDataAddress threadPtr, ClrDataAddress* lower, ClrDataAddress* upper, ClrDataAddress* fp);
+    int GetStackLimits(ClrDataAddress threadPtr, DacNullableByRef<ClrDataAddress> lower, DacNullableByRef<ClrDataAddress> upper, DacNullableByRef<ClrDataAddress> fp);
 
     // MethodDescs
     [PreserveSig]
-    int GetMethodDescData(ClrDataAddress methodDesc, ClrDataAddress ip, DacpMethodDescData* data, uint cRevertedRejitVersions, DacpReJitData* rgRevertedRejitData, uint* pcNeededRevertedRejitData);
+    int GetMethodDescData(ClrDataAddress methodDesc, ClrDataAddress ip, DacNullableByRef<DacpMethodDescData> data, uint cRevertedRejitVersions, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cRevertedRejitVersions))] Span<DacpReJitData> rgRevertedRejitData, DacNullableByRef<uint> pcNeededRevertedRejitData);
     [PreserveSig]
-    int GetMethodDescPtrFromIP(ClrDataAddress ip, ClrDataAddress* ppMD);
+    int GetMethodDescPtrFromIP(ClrDataAddress ip, DacNullableByRef<ClrDataAddress> ppMD);
     [PreserveSig]
-    int GetMethodDescName(ClrDataAddress methodDesc, uint count, char* name, uint* pNeeded);
+    int GetMethodDescName(ClrDataAddress methodDesc, uint count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> name, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetMethodDescPtrFromFrame(ClrDataAddress frameAddr, ClrDataAddress* ppMD);
+    int GetMethodDescPtrFromFrame(ClrDataAddress frameAddr, DacNullableByRef<ClrDataAddress> ppMD);
     [PreserveSig]
-    int GetMethodDescFromToken(ClrDataAddress moduleAddr, /*mdToken*/ uint token, ClrDataAddress* methodDesc);
+    int GetMethodDescFromToken(ClrDataAddress moduleAddr, /*mdToken*/ uint token, DacNullableByRef<ClrDataAddress> methodDesc);
     [PreserveSig]
-    int GetMethodDescTransparencyData(ClrDataAddress methodDesc, DacpMethodDescTransparencyData* data);
+    int GetMethodDescTransparencyData(ClrDataAddress methodDesc, DacNullableByRef<DacpMethodDescTransparencyData> data);
 
     // JIT Data
     [PreserveSig]
-    int GetCodeHeaderData(ClrDataAddress ip, DacpCodeHeaderData* data);
+    int GetCodeHeaderData(ClrDataAddress ip, DacNullableByRef<DacpCodeHeaderData> data);
     [PreserveSig]
-    int GetJitManagerList(uint count, DacpJitManagerInfo* managers, uint* pNeeded);
+    int GetJitManagerList(uint count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<DacpJitManagerInfo> managers, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetJitHelperFunctionName(ClrDataAddress ip, uint count, byte* name, uint* pNeeded);
+    int GetJitHelperFunctionName(ClrDataAddress ip, uint count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<byte> name, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetJumpThunkTarget(/*T_CONTEXT*/void* ctx, ClrDataAddress* targetIP, ClrDataAddress* targetMD);
+    int GetJumpThunkTarget(/*T_CONTEXT*/ nint ctx, DacNullableByRef<ClrDataAddress> targetIP, DacNullableByRef<ClrDataAddress> targetMD);
 
     // ThreadPool
     [PreserveSig]
-    int GetThreadpoolData(/*struct DacpThreadpoolData*/ void* data);
+    int GetThreadpoolData(/*struct DacpThreadpoolData*/ nint data);
     [PreserveSig]
-    int GetWorkRequestData(ClrDataAddress addrWorkRequest, /*struct DacpWorkRequestData*/ void* data);
+    int GetWorkRequestData(ClrDataAddress addrWorkRequest, /*struct DacpWorkRequestData*/ nint data);
     [PreserveSig]
-    int GetHillClimbingLogEntry(ClrDataAddress addr, /*struct DacpHillClimbingLogEntry*/ void* data);
+    int GetHillClimbingLogEntry(ClrDataAddress addr, /*struct DacpHillClimbingLogEntry*/ nint data);
 
     // Objects
     [PreserveSig]
-    int GetObjectData(ClrDataAddress objAddr, DacpObjectData* data);
+    int GetObjectData(ClrDataAddress objAddr, DacNullableByRef<DacpObjectData> data);
     [PreserveSig]
-    int GetObjectStringData(ClrDataAddress obj, uint count, char* stringData, uint* pNeeded);
+    int GetObjectStringData(ClrDataAddress obj, uint count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> stringData, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetObjectClassName(ClrDataAddress obj, uint count, char* className, uint* pNeeded);
+    int GetObjectClassName(ClrDataAddress obj, uint count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> className, DacNullableByRef<uint> pNeeded);
 
     // MethodTable
     [PreserveSig]
-    int GetMethodTableName(ClrDataAddress mt, uint count, char* mtName, uint* pNeeded);
+    int GetMethodTableName(ClrDataAddress mt, uint count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> mtName, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetMethodTableData(ClrDataAddress mt, DacpMethodTableData* data);
+    int GetMethodTableData(ClrDataAddress mt, DacNullableByRef<DacpMethodTableData> data);
     [PreserveSig]
-    int GetMethodTableSlot(ClrDataAddress mt, uint slot, ClrDataAddress* value);
+    int GetMethodTableSlot(ClrDataAddress mt, uint slot, DacNullableByRef<ClrDataAddress> value);
     [PreserveSig]
-    int GetMethodTableFieldData(ClrDataAddress mt, DacpMethodTableFieldData* data);
+    int GetMethodTableFieldData(ClrDataAddress mt, DacNullableByRef<DacpMethodTableFieldData> data);
     [PreserveSig]
-    int GetMethodTableTransparencyData(ClrDataAddress mt, DacpMethodTableTransparencyData* data);
+    int GetMethodTableTransparencyData(ClrDataAddress mt, DacNullableByRef<DacpMethodTableTransparencyData> data);
 
     // EEClass
     [PreserveSig]
-    int GetMethodTableForEEClass(ClrDataAddress eeClass, ClrDataAddress* value);
+    int GetMethodTableForEEClass(ClrDataAddress eeClass, DacNullableByRef<ClrDataAddress> value);
 
     // FieldDesc
     [PreserveSig]
-    int GetFieldDescData(ClrDataAddress fieldDesc, DacpFieldDescData* data);
+    int GetFieldDescData(ClrDataAddress fieldDesc, DacNullableByRef<DacpFieldDescData> data);
 
     // Frames
     [PreserveSig]
-    int GetFrameName(ClrDataAddress vtableAddress, uint count, char* frameName, uint* pNeeded);
+    int GetFrameName(ClrDataAddress vtableAddress, uint count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> frameName, DacNullableByRef<uint> pNeeded);
 
     // PEFiles
     [PreserveSig]
-    int GetPEFileBase(ClrDataAddress addr, ClrDataAddress* peBase);
+    int GetPEFileBase(ClrDataAddress addr, DacNullableByRef<ClrDataAddress> peBase);
     [PreserveSig]
-    int GetPEFileName(ClrDataAddress addr, uint count, char* fileName, uint* pNeeded);
+    int GetPEFileName(ClrDataAddress addr, uint count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> fileName, DacNullableByRef<uint> pNeeded);
 
     // GC
     [PreserveSig]
-    int GetGCHeapData(DacpGcHeapData* data);
+    int GetGCHeapData(DacNullableByRef<DacpGcHeapData> data);
     [PreserveSig]
-    int GetGCHeapList(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] ClrDataAddress[] heaps, uint* pNeeded); // svr only
+    int GetGCHeapList(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] ClrDataAddress[] heaps, DacNullableByRef<uint> pNeeded); // svr only
     [PreserveSig]
-    int GetGCHeapDetails(ClrDataAddress heap, DacpGcHeapDetails* details);
+    int GetGCHeapDetails(ClrDataAddress heap, DacNullableByRef<DacpGcHeapDetails> details);
     [PreserveSig]
-    int GetGCHeapStaticData(DacpGcHeapDetails* details);
+    int GetGCHeapStaticData(DacNullableByRef<DacpGcHeapDetails> details);
     [PreserveSig]
-    int GetHeapSegmentData(ClrDataAddress seg, DacpHeapSegmentData* data);
+    int GetHeapSegmentData(ClrDataAddress seg, DacNullableByRef<DacpHeapSegmentData> data);
     [PreserveSig]
-    int GetOOMData(ClrDataAddress oomAddr, DacpOomData* data);
+    int GetOOMData(ClrDataAddress oomAddr, DacNullableByRef<DacpOomData> data);
     [PreserveSig]
-    int GetOOMStaticData(DacpOomData* data);
+    int GetOOMStaticData(DacNullableByRef<DacpOomData> data);
     [PreserveSig]
-    int GetHeapAnalyzeData(ClrDataAddress addr, DacpGcHeapAnalyzeData* data);
+    int GetHeapAnalyzeData(ClrDataAddress addr, DacNullableByRef<DacpGcHeapAnalyzeData> data);
     [PreserveSig]
-    int GetHeapAnalyzeStaticData(DacpGcHeapAnalyzeData* data);
+    int GetHeapAnalyzeStaticData(DacNullableByRef<DacpGcHeapAnalyzeData> data);
 
     // DomainLocal
     [PreserveSig]
-    int GetDomainLocalModuleData(ClrDataAddress addr, /*struct DacpDomainLocalModuleData */ void* data);
+    int GetDomainLocalModuleData(ClrDataAddress addr, /*struct DacpDomainLocalModuleData */ nint data);
     [PreserveSig]
-    int GetDomainLocalModuleDataFromAppDomain(ClrDataAddress appDomainAddr, int moduleID, /*struct DacpDomainLocalModuleData */ void* data);
+    int GetDomainLocalModuleDataFromAppDomain(ClrDataAddress appDomainAddr, int moduleID, /*struct DacpDomainLocalModuleData */ nint data);
     [PreserveSig]
-    int GetDomainLocalModuleDataFromModule(ClrDataAddress moduleAddr, /*struct DacpDomainLocalModuleData */ void* data);
+    int GetDomainLocalModuleDataFromModule(ClrDataAddress moduleAddr, /*struct DacpDomainLocalModuleData */ nint data);
 
     // ThreadLocal
     [PreserveSig]
-    int GetThreadLocalModuleData(ClrDataAddress thread, uint index, /*struct DacpThreadLocalModuleData */ void* data);
+    int GetThreadLocalModuleData(ClrDataAddress thread, uint index, /*struct DacpThreadLocalModuleData */ nint data);
 
     // SyncBlock
     [PreserveSig]
-    int GetSyncBlockData(uint number, DacpSyncBlockData* data);
+    int GetSyncBlockData(uint number, DacNullableByRef<DacpSyncBlockData> data);
     [PreserveSig]
-    int GetSyncBlockCleanupData(ClrDataAddress addr, DacpSyncBlockCleanupData* data);
+    int GetSyncBlockCleanupData(ClrDataAddress addr, DacNullableByRef<DacpSyncBlockCleanupData> data);
 
     // Handles
     [PreserveSig]
@@ -815,43 +815,43 @@ public unsafe partial interface ISOSDacInterface
 
     // EH
     [PreserveSig]
-    int TraverseEHInfo(ClrDataAddress ip, /*DUMPEHINFO*/ delegate* unmanaged<uint, uint, DACEHInfo*, void*, int> pCallback, void* token);
+    int TraverseEHInfo(ClrDataAddress ip, /*DUMPEHINFO*/ nint pCallback, nint token);
     [PreserveSig]
-    int GetNestedExceptionData(ClrDataAddress exception, ClrDataAddress* exceptionObject, ClrDataAddress* nextNestedException);
+    int GetNestedExceptionData(ClrDataAddress exception, DacNullableByRef<ClrDataAddress> exceptionObject, DacNullableByRef<ClrDataAddress> nextNestedException);
 
     // StressLog
     [PreserveSig]
-    int GetStressLogAddress(ClrDataAddress* stressLog);
+    int GetStressLogAddress(DacNullableByRef<ClrDataAddress> stressLog);
 
     // Heaps
     [PreserveSig]
-    int TraverseLoaderHeap(ClrDataAddress loaderHeapAddr, /*VISITHEAP*/ delegate* unmanaged</*ClrDataAddress*/ ulong, nuint, Interop.BOOL, void> pCallback);
+    int TraverseLoaderHeap(ClrDataAddress loaderHeapAddr, /*VISITHEAP*/ nint pCallback);
     [PreserveSig]
-    int GetCodeHeapList(ClrDataAddress jitManager, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpJitCodeHeapInfo[]? codeHeaps, uint* pNeeded);
+    int GetCodeHeapList(ClrDataAddress jitManager, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpJitCodeHeapInfo[]? codeHeaps, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int TraverseVirtCallStubHeap(ClrDataAddress pAppDomain, VCSHeapType heaptype, /*VISITHEAP*/ delegate* unmanaged<ulong, nuint, Interop.BOOL, void> pCallback);
+    int TraverseVirtCallStubHeap(ClrDataAddress pAppDomain, VCSHeapType heaptype, /*VISITHEAP*/ nint pCallback);
 
     // Other
     [PreserveSig]
-    int GetUsefulGlobals(DacpUsefulGlobalsData* data);
+    int GetUsefulGlobals(DacNullableByRef<DacpUsefulGlobalsData> data);
     [PreserveSig]
-    int GetClrWatsonBuckets(ClrDataAddress thread, void* pGenericModeBlock);
+    int GetClrWatsonBuckets(ClrDataAddress thread, nint pGenericModeBlock);
     [PreserveSig]
-    int GetTLSIndex(uint* pIndex);
+    int GetTLSIndex(DacNullableByRef<uint> pIndex);
     [PreserveSig]
-    int GetDacModuleHandle(/*HMODULE*/ void* phModule);
+    int GetDacModuleHandle(/*HMODULE*/ nint phModule);
 
     // COM
     [PreserveSig]
-    int GetRCWData(ClrDataAddress addr, DacpRCWData* data);
+    int GetRCWData(ClrDataAddress addr, DacNullableByRef<DacpRCWData> data);
     [PreserveSig]
-    int GetRCWInterfaces(ClrDataAddress rcw, uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] DacpCOMInterfacePointerData[]? interfaces, uint* pNeeded);
+    int GetRCWInterfaces(ClrDataAddress rcw, uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] DacpCOMInterfacePointerData[]? interfaces, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetCCWData(ClrDataAddress ccw, DacpCCWData* data);
+    int GetCCWData(ClrDataAddress ccw, DacNullableByRef<DacpCCWData> data);
     [PreserveSig]
-    int GetCCWInterfaces(ClrDataAddress ccw, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpCOMInterfacePointerData[]? interfaces, uint* pNeeded);
+    int GetCCWInterfaces(ClrDataAddress ccw, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpCOMInterfacePointerData[]? interfaces, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int TraverseRCWCleanupList(ClrDataAddress cleanupListPtr, /*VISITRCWFORCLEANUP*/ delegate* unmanaged</*ClrDataAddress*/ ulong, /*ClrDataAddress*/ ulong, /*ClrDataAddress*/ ulong, Interop.BOOL, void*, Interop.BOOL> pCallback, void* token);
+    int TraverseRCWCleanupList(ClrDataAddress cleanupListPtr, /*VISITRCWFORCLEANUP*/ nint pCallback, nint token);
 
     // GC Reference Functions
 
@@ -861,30 +861,30 @@ public unsafe partial interface ISOSDacInterface
     [PreserveSig]
     int GetStackReferences(int osThreadID, DacComNullableByRef<ISOSStackRefEnum> ppEnum);
     [PreserveSig]
-    int GetRegisterName(int regName, uint count, char* buffer, uint* pNeeded);
+    int GetRegisterName(int regName, uint count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> buffer, DacNullableByRef<uint> pNeeded);
 
     [PreserveSig]
-    int GetThreadAllocData(ClrDataAddress thread, DacpAllocData* data);
+    int GetThreadAllocData(ClrDataAddress thread, DacNullableByRef<DacpAllocData> data);
     [PreserveSig]
-    int GetHeapAllocData(uint count, /*struct DacpGenerationAllocData */ void* data, uint* pNeeded);
+    int GetHeapAllocData(uint count, /*struct DacpGenerationAllocData */ nint data, DacNullableByRef<uint> pNeeded);
 
     // For BindingDisplay plugin
     [PreserveSig]
-    int GetFailedAssemblyList(ClrDataAddress appDomain, int count, [In, Out, MarshalUsing(CountElementName = nameof(count))] ClrDataAddress[] values, uint* pNeeded);
+    int GetFailedAssemblyList(ClrDataAddress appDomain, int count, [In, Out, MarshalUsing(CountElementName = nameof(count))] ClrDataAddress[] values, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetPrivateBinPaths(ClrDataAddress appDomain, int count, char* paths, uint* pNeeded);
+    int GetPrivateBinPaths(ClrDataAddress appDomain, int count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> paths, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetAssemblyLocation(ClrDataAddress assembly, int count, char* location, uint* pNeeded);
+    int GetAssemblyLocation(ClrDataAddress assembly, int count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> location, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetAppDomainConfigFile(ClrDataAddress appDomain, int count, char* configFile, uint* pNeeded);
+    int GetAppDomainConfigFile(ClrDataAddress appDomain, int count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> configFile, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetApplicationBase(ClrDataAddress appDomain, int count, char* appBase, uint* pNeeded);
+    int GetApplicationBase(ClrDataAddress appDomain, int count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> appBase, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetFailedAssemblyData(ClrDataAddress assembly, uint* pContext, int* pResult);
+    int GetFailedAssemblyData(ClrDataAddress assembly, DacNullableByRef<uint> pContext, DacNullableByRef<int> pResult);
     [PreserveSig]
-    int GetFailedAssemblyLocation(ClrDataAddress assesmbly, uint count, char* location, uint* pNeeded);
+    int GetFailedAssemblyLocation(ClrDataAddress assesmbly, uint count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> location, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetFailedAssemblyDisplayName(ClrDataAddress assembly, uint count, char* name, uint* pNeeded);
+    int GetFailedAssemblyDisplayName(ClrDataAddress assembly, uint count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> name, DacNullableByRef<uint> pNeeded);
 };
 
 #pragma warning disable CS0649 // Field is never assigned to, and will always have its default value
@@ -903,12 +903,12 @@ public struct DacpExceptionObjectData
 
 [GeneratedComInterface]
 [Guid("A16026EC-96F4-40BA-87FB-5575986FB7AF")]
-public unsafe partial interface ISOSDacInterface2
+public partial interface ISOSDacInterface2
 {
     [PreserveSig]
-    int GetObjectExceptionData(ClrDataAddress objectAddress, DacpExceptionObjectData* data);
+    int GetObjectExceptionData(ClrDataAddress objectAddress, DacNullableByRef<DacpExceptionObjectData> data);
     [PreserveSig]
-    int IsRCWDCOMProxy(ClrDataAddress rcwAddress, int* inDCOMProxy);
+    int IsRCWDCOMProxy(ClrDataAddress rcwAddress, DacNullableByRef<int> inDCOMProxy);
 }
 
 public struct DacpGCInterestingInfoData
@@ -952,22 +952,22 @@ public struct DacpGCInterestingInfoData
 
 [GeneratedComInterface]
 [Guid("B08C5CDC-FD8A-49C5-AB38-5FEEF35235B4")]
-public unsafe partial interface ISOSDacInterface3
+public partial interface ISOSDacInterface3
 {
     [PreserveSig]
-    int GetGCInterestingInfoData(ClrDataAddress interestingInfoAddr, DacpGCInterestingInfoData* data);
+    int GetGCInterestingInfoData(ClrDataAddress interestingInfoAddr, DacNullableByRef<DacpGCInterestingInfoData> data);
     [PreserveSig]
-    int GetGCInterestingInfoStaticData(DacpGCInterestingInfoData* data);
+    int GetGCInterestingInfoStaticData(DacNullableByRef<DacpGCInterestingInfoData> data);
     [PreserveSig]
-    int GetGCGlobalMechanisms(nuint* globalMechanisms);
+    int GetGCGlobalMechanisms(DacNullableByRef<DacpGCInterestingInfoData.GlobalMechanismsArray> globalMechanisms);
 };
 
 [GeneratedComInterface]
 [Guid("74B9D34C-A612-4B07-93DD-5462178FCE11")]
-public unsafe partial interface ISOSDacInterface4
+public partial interface ISOSDacInterface4
 {
     [PreserveSig]
-    int GetClrNotification([In, Out, MarshalUsing(CountElementName = nameof(count))] ClrDataAddress[] arguments, int count, int* pNeeded);
+    int GetClrNotification([In, Out, MarshalUsing(CountElementName = nameof(count))] ClrDataAddress[] arguments, int count, DacNullableByRef<int> pNeeded);
 };
 
 public struct DacpTieredVersionData
@@ -992,7 +992,7 @@ public struct DacpTieredVersionData
 
 [GeneratedComInterface]
 [Guid("127d6abe-6c86-4e48-8e7b-220781c58101")]
-public unsafe partial interface ISOSDacInterface5
+public partial interface ISOSDacInterface5
 {
     [PreserveSig]
     int GetTieredVersions(
@@ -1000,7 +1000,7 @@ public unsafe partial interface ISOSDacInterface5
         int rejitId,
         [In, Out, MarshalUsing(CountElementName = nameof(cNativeCodeAddrs))] DacpTieredVersionData[]? nativeCodeAddrs,
         int cNativeCodeAddrs,
-        int* pcNativeCodeAddrs);
+        DacNullableByRef<int> pcNativeCodeAddrs);
 };
 
 public struct DacpMethodTableCollectibleData
@@ -1011,10 +1011,10 @@ public struct DacpMethodTableCollectibleData
 
 [GeneratedComInterface]
 [Guid("11206399-4B66-4EDB-98EA-85654E59AD45")]
-public unsafe partial interface ISOSDacInterface6
+public partial interface ISOSDacInterface6
 {
     [PreserveSig]
-    int GetMethodTableCollectibleData(ClrDataAddress mt, DacpMethodTableCollectibleData* data);
+    int GetMethodTableCollectibleData(ClrDataAddress mt, DacNullableByRef<DacpMethodTableCollectibleData> data);
 };
 
 public struct DacpReJitData2
@@ -1049,39 +1049,39 @@ public struct DacpProfilerILData
 
 [GeneratedComInterface]
 [Guid("c1020dde-fe98-4536-a53b-f35a74c327eb")]
-public unsafe partial interface ISOSDacInterface7
+public partial interface ISOSDacInterface7
 {
     [PreserveSig]
-    int GetPendingReJITID(ClrDataAddress methodDesc, int* pRejitId);
+    int GetPendingReJITID(ClrDataAddress methodDesc, DacNullableByRef<int> pRejitId);
     [PreserveSig]
-    int GetReJITInformation(ClrDataAddress methodDesc, int rejitId, DacpReJitData2* pRejitData);
+    int GetReJITInformation(ClrDataAddress methodDesc, int rejitId, DacNullableByRef<DacpReJitData2> pRejitData);
     [PreserveSig]
-    int GetProfilerModifiedILInformation(ClrDataAddress methodDesc, DacpProfilerILData* pILData);
+    int GetProfilerModifiedILInformation(ClrDataAddress methodDesc, DacNullableByRef<DacpProfilerILData> pILData);
     [PreserveSig]
-    int GetMethodsWithProfilerModifiedIL(ClrDataAddress mod, ClrDataAddress* methodDescs, int cMethodDescs, int* pcMethodDescs);
+    int GetMethodsWithProfilerModifiedIL(ClrDataAddress mod, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMethodDescs))] Span<ClrDataAddress> methodDescs, int cMethodDescs, DacNullableByRef<int> pcMethodDescs);
 };
 
 [GeneratedComInterface]
 [Guid("c12f35a9-e55c-4520-a894-b3dc5165dfce")]
-public unsafe partial interface ISOSDacInterface8
+public partial interface ISOSDacInterface8
 {
     [PreserveSig]
-    int GetNumberGenerations(uint* pGenerations);
+    int GetNumberGenerations(DacNullableByRef<uint> pGenerations);
 
     // WKS
     [PreserveSig]
-    int GetGenerationTable(uint cGenerations, DacpGenerationData* pGenerationData, uint* pNeeded);
+    int GetGenerationTable(uint cGenerations, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cGenerations))] Span<DacpGenerationData> pGenerationData, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetFinalizationFillPointers(uint cFillPointers, ClrDataAddress* pFinalizationFillPointers, uint* pNeeded);
+    int GetFinalizationFillPointers(uint cFillPointers, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cFillPointers))] Span<ClrDataAddress> pFinalizationFillPointers, DacNullableByRef<uint> pNeeded);
 
     // SVR
     [PreserveSig]
-    int GetGenerationTableSvr(ClrDataAddress heapAddr, uint cGenerations, DacpGenerationData* pGenerationData, uint* pNeeded);
+    int GetGenerationTableSvr(ClrDataAddress heapAddr, uint cGenerations, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cGenerations))] Span<DacpGenerationData> pGenerationData, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int GetFinalizationFillPointersSvr(ClrDataAddress heapAddr, uint cFillPointers, ClrDataAddress* pFinalizationFillPointers, uint* pNeeded);
+    int GetFinalizationFillPointersSvr(ClrDataAddress heapAddr, uint cFillPointers, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cFillPointers))] Span<ClrDataAddress> pFinalizationFillPointers, DacNullableByRef<uint> pNeeded);
 
     [PreserveSig]
-    int GetAssemblyLoadContext(ClrDataAddress methodTable, ClrDataAddress* assemblyLoadContext);
+    int GetAssemblyLoadContext(ClrDataAddress methodTable, DacNullableByRef<ClrDataAddress> assemblyLoadContext);
 }
 
 [GeneratedComInterface]
@@ -1093,50 +1093,50 @@ public partial interface ISOSDacInterface9
 
 [GeneratedComInterface]
 [Guid("90B8FCC3-7251-4B0A-AE3D-5C13A67EC9AA")]
-public unsafe partial interface ISOSDacInterface10
+public partial interface ISOSDacInterface10
 {
     [PreserveSig]
-    int GetObjectComWrappersData(ClrDataAddress objAddr, ClrDataAddress* rcw, uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] ClrDataAddress[]? mowList, uint* pNeeded);
+    int GetObjectComWrappersData(ClrDataAddress objAddr, DacNullableByRef<ClrDataAddress> rcw, uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] ClrDataAddress[]? mowList, DacNullableByRef<uint> pNeeded);
     [PreserveSig]
-    int IsComWrappersCCW(ClrDataAddress ccw, Interop.BOOL* isComWrappersCCW);
+    int IsComWrappersCCW(ClrDataAddress ccw, DacNullableByRef<Interop.BOOL> isComWrappersCCW);
     [PreserveSig]
-    int GetComWrappersCCWData(ClrDataAddress ccw, ClrDataAddress* managedObject, int* refCount);
+    int GetComWrappersCCWData(ClrDataAddress ccw, DacNullableByRef<ClrDataAddress> managedObject, DacNullableByRef<int> refCount);
     [PreserveSig]
-    int IsComWrappersRCW(ClrDataAddress rcw, Interop.BOOL* isComWrappersRCW);
+    int IsComWrappersRCW(ClrDataAddress rcw, DacNullableByRef<Interop.BOOL> isComWrappersRCW);
     [PreserveSig]
-    int GetComWrappersRCWData(ClrDataAddress rcw, ClrDataAddress* identity);
+    int GetComWrappersRCWData(ClrDataAddress rcw, DacNullableByRef<ClrDataAddress> identity);
 }
 
 [GeneratedComInterface]
 [Guid("96BA1DB9-14CD-4492-8065-1CAAECF6E5CF")]
-public unsafe partial interface ISOSDacInterface11
+public partial interface ISOSDacInterface11
 {
     [PreserveSig]
-    int IsTrackedType(ClrDataAddress objAddr, Interop.BOOL* isTrackedType, Interop.BOOL* hasTaggedMemory);
+    int IsTrackedType(ClrDataAddress objAddr, DacNullableByRef<Interop.BOOL> isTrackedType, DacNullableByRef<Interop.BOOL> hasTaggedMemory);
     [PreserveSig]
-    int GetTaggedMemory(ClrDataAddress objAddr, ClrDataAddress* taggedMemory, nuint* taggedMemorySizeInBytes);
+    int GetTaggedMemory(ClrDataAddress objAddr, DacNullableByRef<ClrDataAddress> taggedMemory, DacNullableByRef<nuint> taggedMemorySizeInBytes);
 }
 
 [GeneratedComInterface]
 [Guid("1b93bacc-8ca4-432d-943a-3e6e7ec0b0a3")]
-public unsafe partial interface ISOSDacInterface12
+public partial interface ISOSDacInterface12
 {
     [PreserveSig]
-    int GetGlobalAllocationContext(ClrDataAddress* allocPtr, ClrDataAddress* allocLimit);
+    int GetGlobalAllocationContext(DacNullableByRef<ClrDataAddress> allocPtr, DacNullableByRef<ClrDataAddress> allocLimit);
 }
 
 [GeneratedComInterface]
 [Guid("3176a8ed-597b-4f54-a71f-83695c6a8c5e")]
-public unsafe partial interface ISOSDacInterface13
+public partial interface ISOSDacInterface13
 {
     [PreserveSig]
-    int TraverseLoaderHeap(ClrDataAddress loaderHeapAddr, /*LoaderHeapKind*/ int kind, /*VISITHEAP*/ delegate* unmanaged< /*ClrDataAddress*/ ulong, nuint, Interop.BOOL, void> pCallback);
+    int TraverseLoaderHeap(ClrDataAddress loaderHeapAddr, /*LoaderHeapKind*/ int kind, /*VISITHEAP*/ nint pCallback);
     [PreserveSig]
-    int GetDomainLoaderAllocator(ClrDataAddress domainAddress, ClrDataAddress* pLoaderAllocator);
+    int GetDomainLoaderAllocator(ClrDataAddress domainAddress, DacNullableByRef<ClrDataAddress> pLoaderAllocator);
     [PreserveSig]
-    int GetLoaderAllocatorHeapNames(int count, char** ppNames, int* pNeeded);
+    int GetLoaderAllocatorHeapNames(int count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<nint> ppNames, DacNullableByRef<int> pNeeded);
     [PreserveSig]
-    int GetLoaderAllocatorHeaps(ClrDataAddress loaderAllocator, int count, ClrDataAddress* pLoaderHeaps, /*LoaderHeapKind*/ int* pKinds, int* pNeeded);
+    int GetLoaderAllocatorHeaps(ClrDataAddress loaderAllocator, int count, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<ClrDataAddress> pLoaderHeaps, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<int> pKinds, DacNullableByRef<int> pNeeded);
     [PreserveSig]
     int GetHandleTableMemoryRegions(DacComNullableByRef<ISOSMemoryEnum> ppEnum);
     [PreserveSig]
@@ -1149,14 +1149,14 @@ public unsafe partial interface ISOSDacInterface13
 
 [GeneratedComInterface]
 [Guid("9aa22aca-6dc6-4a0c-b4e0-70d2416b9837")]
-public unsafe partial interface ISOSDacInterface14
+public partial interface ISOSDacInterface14
 {
     [PreserveSig]
-    int GetStaticBaseAddress(ClrDataAddress methodTable, ClrDataAddress* nonGCStaticsAddress, ClrDataAddress* GCStaticsAddress);
+    int GetStaticBaseAddress(ClrDataAddress methodTable, DacNullableByRef<ClrDataAddress> nonGCStaticsAddress, DacNullableByRef<ClrDataAddress> GCStaticsAddress);
     [PreserveSig]
-    int GetThreadStaticBaseAddress(ClrDataAddress methodTable, ClrDataAddress thread, ClrDataAddress* nonGCStaticsAddress, ClrDataAddress* GCStaticsAddress);
+    int GetThreadStaticBaseAddress(ClrDataAddress methodTable, ClrDataAddress thread, DacNullableByRef<ClrDataAddress> nonGCStaticsAddress, DacNullableByRef<ClrDataAddress> GCStaticsAddress);
     [PreserveSig]
-    int GetMethodTableInitializationFlags(ClrDataAddress methodTable, MethodTableInitializationFlags* initializationStatus);
+    int GetMethodTableInitializationFlags(ClrDataAddress methodTable, DacNullableByRef<MethodTableInitializationFlags> initializationStatus);
 }
 
 public struct SOSMethodData
@@ -1171,15 +1171,15 @@ public struct SOSMethodData
 
 [GeneratedComInterface]
 [Guid("3c0fe725-c324-4a4f-8100-d399588a662e")]
-public unsafe partial interface ISOSMethodEnum : ISOSEnum
+public partial interface ISOSMethodEnum : ISOSEnum
 {
     [PreserveSig]
-    int Next(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSMethodData[] values, uint* pNeeded);
+    int Next(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSMethodData[] values, DacNullableByRef<uint> pNeeded);
 }
 
 [GeneratedComInterface]
 [Guid("7ed81261-52a9-4a23-a358-c3313dea30a8")]
-public unsafe partial interface ISOSDacInterface15
+public partial interface ISOSDacInterface15
 {
     [PreserveSig]
     int GetMethodTableSlotEnumerator(ClrDataAddress mt, DacComNullableByRef<ISOSMethodEnum> enumerator);
@@ -1187,10 +1187,10 @@ public unsafe partial interface ISOSDacInterface15
 
 [GeneratedComInterface]
 [Guid("4ba12ff8-daac-4e43-ac56-98cf8d5c595d")]
-public unsafe partial interface ISOSDacInterface16
+public partial interface ISOSDacInterface16
 {
     [PreserveSig]
-    int GetGCDynamicAdaptationMode(int* pDynamicAdaptationMode);
+    int GetGCDynamicAdaptationMode(DacNullableByRef<int> pDynamicAdaptationMode);
 }
 
 // StressLog data structures for ISOSDacInterface17
@@ -1223,39 +1223,39 @@ public struct SOSStressMsgData
 
 [GeneratedComInterface]
 [Guid("94a2bd3d-ab3d-43bf-81d8-3ae96b8e33cd")]
-public unsafe partial interface ISOSStressLogThreadEnum : ISOSEnum
+public partial interface ISOSStressLogThreadEnum : ISOSEnum
 {
     [PreserveSig]
     int Next(uint count,
              [In, Out, MarshalUsing(CountElementName = nameof(count))]
              SOSThreadStressLogData[] values,
-             uint* pFetched);
+             DacNullableByRef<uint> pFetched);
 }
 
 [GeneratedComInterface]
 [Guid("437cb033-afe7-4c0f-a4a7-82c891bc049e")]
-public unsafe partial interface ISOSStressLogMsgEnum : ISOSEnum
+public partial interface ISOSStressLogMsgEnum : ISOSEnum
 {
     [PreserveSig]
     int Next(uint count,
              [In, Out, MarshalUsing(CountElementName = nameof(count))]
              SOSStressMsgData[] values,
-             uint* pFetched);
+             DacNullableByRef<uint> pFetched);
 
     [PreserveSig]
     int GetArguments(uint messageIndex,
                      uint argCount,
                      [In, Out, MarshalUsing(CountElementName = nameof(argCount))]
                      ClrDataAddress[] args,
-                     uint* pFetched);
+                     DacNullableByRef<uint> pFetched);
 }
 
 [GeneratedComInterface]
 [Guid("2f4bb585-ed50-479e-bbe0-10a95a5da3bb")]
-public unsafe partial interface ISOSDacInterface17
+public partial interface ISOSDacInterface17
 {
     [PreserveSig]
-    int GetStressLogData(SOSStressLogData* data);
+    int GetStressLogData(DacNullableByRef<SOSStressLogData> data);
 
     [PreserveSig]
     int GetStressLogThreadEnumerator(
@@ -1320,31 +1320,31 @@ public struct SOSGCSlotLifetime
 
 [GeneratedComInterface]
 [Guid("3dccf95b-bca2-40ee-8b83-d8d7574a1df0")]
-public unsafe partial interface ISOSDacInterface18
+public partial interface ISOSDacInterface18
 {
     [PreserveSig]
-    int GetGCInfoHeader(ClrDataAddress ip, SOSGCInfoHeader* header);
+    int GetGCInfoHeader(ClrDataAddress ip, DacNullableByRef<SOSGCInfoHeader> header);
 
     [PreserveSig]
     int GetGCInfoInterruptibleRanges(
         ClrDataAddress ip,
         uint count,
         [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSCodeRange[]? ranges,
-        uint* pNeeded);
+        DacNullableByRef<uint> pNeeded);
 
     [PreserveSig]
     int GetGCInfoSafePoints(
         ClrDataAddress ip,
         uint count,
         [In, Out, MarshalUsing(CountElementName = nameof(count))] uint[]? offsets,
-        uint* pNeeded);
+        DacNullableByRef<uint> pNeeded);
 
     [PreserveSig]
     int GetGCInfoSlotLifetimes(
         ClrDataAddress ip,
         uint count,
         [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSGCSlotLifetime[]? lifetimes,
-        uint* pNeeded);
+        DacNullableByRef<uint> pNeeded);
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -1386,16 +1386,16 @@ public struct SOSGCInfoX86Transition
 
 [GeneratedComInterface]
 [Guid("b53e2d4c-1b12-4d57-9959-ef05a873678a")]
-public unsafe partial interface ISOSDacInterface19
+public partial interface ISOSDacInterface19
 {
     [PreserveSig]
-    int GetGCInfoX86Header(ClrDataAddress ip, SOSGCInfoX86Header* header);
+    int GetGCInfoX86Header(ClrDataAddress ip, DacNullableByRef<SOSGCInfoX86Header> header);
 
     [PreserveSig]
     int GetGCInfoX86Epilogs(ClrDataAddress ip, uint count,
-        [In, Out, MarshalUsing(CountElementName = nameof(count))] uint[]? offsets, uint* pNeeded);
+        [In, Out, MarshalUsing(CountElementName = nameof(count))] uint[]? offsets, DacNullableByRef<uint> pNeeded);
 
     [PreserveSig]
     int GetGCInfoX86Transitions(ClrDataAddress ip, uint count,
-        [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSGCInfoX86Transition[]? transitions, uint* pNeeded);
+        [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSGCInfoX86Transition[]? transitions, DacNullableByRef<uint> pNeeded);
 }

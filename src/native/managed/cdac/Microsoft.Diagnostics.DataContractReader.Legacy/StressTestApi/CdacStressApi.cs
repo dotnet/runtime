@@ -13,7 +13,7 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy.StressTestApi;
 // through IXCLRDataProcess::Request. Kept out of SOSDacImpl so the
 // stress-only surface is grouped in one place; SOSDacImpl just
 // delegates when it sees one of these reqCodes.
-internal static unsafe class CdacStressApi
+internal static class CdacStressApi
 {
     public const uint RequestFlushTargetState   = 0xf2000000;
     public const uint RequestComputeArgGCRefMap = 0xf2000001;
@@ -22,7 +22,7 @@ internal static unsafe class CdacStressApi
         => reqCode == RequestFlushTargetState
         || reqCode == RequestComputeArgGCRefMap;
 
-    public static int HandleRequest(Target target, uint reqCode, uint inSize, byte* inBuffer, uint outSize, byte* outBuffer)
+    public static int HandleRequest(Target target, uint reqCode, uint inSize, Span<byte> inBuffer, uint outSize, Span<byte> outBuffer)
     {
         return reqCode switch
         {
@@ -32,9 +32,9 @@ internal static unsafe class CdacStressApi
         };
     }
 
-    private static int HandleFlushTargetState(Target target, uint inSize, byte* inBuffer, uint outSize, byte* outBuffer)
+    private static int HandleFlushTargetState(Target target, uint inSize, Span<byte> inBuffer, uint outSize, Span<byte> outBuffer)
     {
-        if (inSize != 0 || inBuffer is not null || outSize != 0 || outBuffer is not null)
+        if (inSize != 0 || !inBuffer.IsNull() || outSize != 0 || !outBuffer.IsNull())
             return HResults.E_INVALIDARG;
         target.Flush(FlushScope.ForwardExecution);
         return HResults.S_OK;
@@ -54,17 +54,17 @@ internal static unsafe class CdacStressApi
         public uint  cbNeeded;
     }
 
-    private static int HandleComputeArgGCRefMap(Target target, uint inSize, byte* inBuffer, uint outSize, byte* outBuffer)
+    private static unsafe int HandleComputeArgGCRefMap(Target target, uint inSize, Span<byte> inBuffer, uint outSize, Span<byte> outBuffer)
     {
         _ = outSize;
         _ = outBuffer;
 
-        if (inBuffer is null || inSize < (uint)sizeof(DacStressArgGCRefMapRequest))
+        if (inBuffer.IsNull() || inSize < (uint)Unsafe.SizeOf<DacStressArgGCRefMapRequest>())
             return HResults.E_INVALIDARG;
 
         // Alignment-safe view of the [in,out] descriptor. The cDAC ABI hands
-        // us a `byte*` from a COM marshaller with no guaranteed alignment.
-        DacStressArgGCRefMapRequest req = Unsafe.ReadUnaligned<DacStressArgGCRefMapRequest>(inBuffer);
+        // us a buffer from a COM marshaller with no guaranteed alignment.
+        DacStressArgGCRefMapRequest req = MemoryMarshal.Read<DacStressArgGCRefMapRequest>(inBuffer);
 
         byte[] blob;
         bool encoded;
@@ -79,7 +79,7 @@ internal static unsafe class CdacStressApi
         {
             req.cbFilled = 0;
             req.cbNeeded = 0;
-            Unsafe.WriteUnaligned(inBuffer, req);
+            MemoryMarshal.Write(inBuffer, in req);
             return HResults.E_FAIL;
         }
 
@@ -87,7 +87,7 @@ internal static unsafe class CdacStressApi
         {
             req.cbFilled = 0;
             req.cbNeeded = 0;
-            Unsafe.WriteUnaligned(inBuffer, req);
+            MemoryMarshal.Write(inBuffer, in req);
             return HResults.E_NOTIMPL;
         }
 
@@ -97,14 +97,14 @@ internal static unsafe class CdacStressApi
         if (req.BlobBuffer == 0 || req.BlobBufferLen < needed)
         {
             req.cbFilled = 0;
-            Unsafe.WriteUnaligned(inBuffer, req);
+            MemoryMarshal.Write(inBuffer, in req);
             return CorDbgHResults.ERROR_INSUFFICIENT_BUFFER;
         }
 
         byte* dest = (byte*)(nuint)req.BlobBuffer;
         blob.AsSpan().CopyTo(new Span<byte>(dest, (int)req.BlobBufferLen));
         req.cbFilled = needed;
-        Unsafe.WriteUnaligned(inBuffer, req);
+        MemoryMarshal.Write(inBuffer, in req);
         return HResults.S_OK;
     }
 }

@@ -15,7 +15,7 @@ namespace Microsoft.Diagnostics.DataContractReader.DumpTests;
 /// Dump-based integration tests for IXCLRDataAppDomain methods.
 /// Obtains an AppDomain via ClrDataFrame.GetAppDomain from the StackWalk dump.
 /// </summary>
-public unsafe class IXCLRDataAppDomainDumpTests : DumpTestBase
+public class IXCLRDataAppDomainDumpTests : DumpTestBase
 {
     protected override string DebuggeeName => "StackWalk";
 
@@ -29,8 +29,8 @@ public unsafe class IXCLRDataAppDomainDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataAppDomain appDomain = GetAppDomain();
 
-        uint nameLen;
-        int hr = appDomain.GetName(0, &nameLen, null);
+        uint nameLen = 0;
+        int hr = appDomain.GetName(0, new(ref nameLen), default);
 
         AssertHResult(HResults.S_OK, hr);
         Assert.True(nameLen > 1, "Expected nameLen > 1 (name + null terminator)");
@@ -44,17 +44,14 @@ public unsafe class IXCLRDataAppDomainDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataAppDomain appDomain = GetAppDomain();
 
-        uint nameLen;
-        int hr = appDomain.GetName(0, &nameLen, null);
+        uint nameLen = 0;
+        int hr = appDomain.GetName(0, new(ref nameLen), default);
         AssertHResult(HResults.S_OK, hr);
         Assert.True(nameLen <= 1024, "AppDomain name unexpectedly long");
 
         char[] nameBuf = new char[nameLen];
-        uint nameLen2;
-        fixed (char* pName = nameBuf)
-        {
-            hr = appDomain.GetName(nameLen, &nameLen2, pName);
-        }
+        uint nameLen2 = 0;
+        hr = appDomain.GetName(nameLen, new(ref nameLen2), nameBuf);
 
         AssertHResult(HResults.S_OK, hr);
         string name = new string(nameBuf, 0, (int)nameLen2 - 1);
@@ -69,17 +66,14 @@ public unsafe class IXCLRDataAppDomainDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataAppDomain appDomain = GetAppDomain();
 
-        uint nameLen;
-        int hr = appDomain.GetName(0, &nameLen, null);
+        uint nameLen = 0;
+        int hr = appDomain.GetName(0, new(ref nameLen), default);
         AssertHResult(HResults.S_OK, hr);
 
         char[] nameBuf = new char[nameLen];
-        fixed (char* pName = nameBuf)
-        {
-            hr = appDomain.GetName(nameLen, null, pName);
-            AssertHResult(HResults.S_OK, hr);
-            Assert.Equal('\0', pName[nameLen - 1]);
-        }
+        hr = appDomain.GetName(nameLen, DacNullableByRef<uint>.Null, nameBuf);
+        AssertHResult(HResults.S_OK, hr);
+        Assert.Equal('\0', nameBuf[nameLen - 1]);
     }
 
     [ConditionalTheory]
@@ -90,19 +84,16 @@ public unsafe class IXCLRDataAppDomainDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataAppDomain appDomain = GetAppDomain();
 
-        uint fullLen;
-        int hr = appDomain.GetName(0, &fullLen, null);
+        uint fullLen = 0;
+        int hr = appDomain.GetName(0, new(ref fullLen), default);
         AssertHResult(HResults.S_OK, hr);
         Assert.True(fullLen > 2, "Need a name long enough to truncate");
 
         uint truncLen = fullLen - 1;
         char[] nameBuf = new char[truncLen];
-        uint reportedLen;
-        fixed (char* pName = nameBuf)
-        {
-            hr = appDomain.GetName(truncLen, &reportedLen, pName);
-            AssertHResult(HResults.S_FALSE, hr);
-        }
+        uint reportedLen = 0;
+        hr = appDomain.GetName(truncLen, new(ref reportedLen), nameBuf);
+        AssertHResult(HResults.S_FALSE, hr);
 
         // neededLen is always the full size, even on truncation.
         Assert.Equal(fullLen, reportedLen);
@@ -116,18 +107,15 @@ public unsafe class IXCLRDataAppDomainDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataAppDomain appDomain = GetAppDomain();
 
-        uint fullLen;
-        int hr = appDomain.GetName(0, &fullLen, null);
+        uint fullLen = 0;
+        int hr = appDomain.GetName(0, new(ref fullLen), default);
         AssertHResult(HResults.S_OK, hr);
         Assert.True(fullLen > 2, "Need a name long enough to truncate");
 
         uint truncLen = fullLen - 1;
         char[] nameBuf = new char[truncLen];
-        fixed (char* pName = nameBuf)
-        {
-            appDomain.GetName(truncLen, null, pName);
-            Assert.Equal('\0', pName[truncLen - 1]);
-        }
+        appDomain.GetName(truncLen, DacNullableByRef<uint>.Null, nameBuf);
+        Assert.Equal('\0', nameBuf[truncLen - 1]);
     }
 
     [ConditionalTheory]
@@ -138,17 +126,14 @@ public unsafe class IXCLRDataAppDomainDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataAppDomain appDomain = GetAppDomain();
 
-        uint len1;
-        int hr = appDomain.GetName(0, &len1, null);
+        uint len1 = 0;
+        int hr = appDomain.GetName(0, new(ref len1), default);
         AssertHResult(HResults.S_OK, hr);
 
-        uint len2;
+        uint len2 = 0;
         char[] nameBuf = new char[len1];
-        fixed (char* pName = nameBuf)
-        {
-            hr = appDomain.GetName(len1, &len2, pName);
-            AssertHResult(HResults.S_OK, hr);
-        }
+        hr = appDomain.GetName(len1, new(ref len2), nameBuf);
+        AssertHResult(HResults.S_OK, hr);
 
         Assert.Equal(len1, len2);
     }
@@ -163,8 +148,8 @@ public unsafe class IXCLRDataAppDomainDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataAppDomain appDomain = GetAppDomain();
 
-        ulong id;
-        int hr = appDomain.GetUniqueID(&id);
+        ulong id = 0;
+        int hr = appDomain.GetUniqueID(new(ref id));
 
         AssertHResult(HResults.S_OK, hr);
         Assert.Equal(1ul, id);
@@ -180,8 +165,8 @@ public unsafe class IXCLRDataAppDomainDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataAppDomain appDomain = GetAppDomain();
 
-        uint flags;
-        int hr = appDomain.GetFlags(&flags);
+        uint flags = 0;
+        int hr = appDomain.GetFlags(new(ref flags));
 
         AssertHResult(HResults.S_OK, hr);
         Assert.Equal(0u, flags);

@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Microsoft.Diagnostics.DataContractReader.Tests;
 
-public unsafe class ClrDataTaskTests
+public class ClrDataTaskTests
 {
     [Theory]
     [ClassData(typeof(MockTarget.StdArch))]

@@ -35,7 +35,7 @@ public class DacDbiThreadDumpTests : DumpTestBase
 
         int dbiCount = 0;
         delegate* unmanaged<ulong, nint, void> callback = &CountThreadCallback;
-        int hr = dbi.EnumerateThreads(callback, (nint)(&dbiCount));
+        int hr = dbi.EnumerateThreads((nint)callback, (nint)(&dbiCount));
         Assert.Equal(System.HResults.S_OK, hr);
 
         int expectedCount = 0;
@@ -69,8 +69,8 @@ public class DacDbiThreadDumpTests : DumpTestBase
         TargetPointer current = storeData.FirstThread;
         while (current != TargetPointer.Null)
         {
-            Interop.BOOL isDead;
-            int hr = dbi.IsThreadMarkedDead(current, &isDead);
+            Interop.BOOL isDead = default;
+            int hr = dbi.IsThreadMarkedDead(current, new(ref isDead));
             Assert.Equal(System.HResults.S_OK, hr);
 
             ThreadData data = threadContract.GetThreadData(current);
@@ -94,8 +94,8 @@ public class DacDbiThreadDumpTests : DumpTestBase
         TargetPointer current = storeData.FirstThread;
         while (current != TargetPointer.Null)
         {
-            Interop.BOOL isSuspendedOrHijacked;
-            int hr = dbi.IsThreadSuspendedOrHijacked(current, &isSuspendedOrHijacked);
+            Interop.BOOL isSuspendedOrHijacked = default;
+            int hr = dbi.IsThreadSuspendedOrHijacked(current, new(ref isSuspendedOrHijacked));
             Assert.Equal(System.HResults.S_OK, hr);
 
             ThreadData data = threadContract.GetThreadData(current);
@@ -119,8 +119,8 @@ public class DacDbiThreadDumpTests : DumpTestBase
         TargetPointer current = storeData.FirstThread;
         while (current != TargetPointer.Null)
         {
-            uint osId;
-            int hr = dbi.TryGetVolatileOSThreadID(current, &osId);
+            uint osId = default;
+            int hr = dbi.TryGetVolatileOSThreadID(current, new(ref osId));
             Assert.Equal(System.HResults.S_OK, hr);
 
             ThreadData data = threadContract.GetThreadData(current);
@@ -150,8 +150,8 @@ public class DacDbiThreadDumpTests : DumpTestBase
         {
             ThreadData data = threadContract.GetThreadData(current);
 
-            ulong threadObject;
-            int hr = dbi.GetThreadObject(current, &threadObject);
+            ulong threadObject = default;
+            int hr = dbi.GetThreadObject(current, new(ref threadObject));
 
             bool shouldReturnBadThreadState = (data.State & (Contracts.ThreadState.Stopped | Contracts.ThreadState.Unstarted | Contracts.ThreadState.Detached)) != 0;
             if (shouldReturnBadThreadState)
@@ -181,8 +181,8 @@ public class DacDbiThreadDumpTests : DumpTestBase
         TargetPointer current = storeData.FirstThread;
         while (current != TargetPointer.Null)
         {
-            Interop.BOOL hasUnhandled;
-            int hr = dbi.HasUnhandledException(current, &hasUnhandled);
+            Interop.BOOL hasUnhandled = default;
+            int hr = dbi.HasUnhandledException(current, new(ref hasUnhandled));
             Assert.Equal(System.HResults.S_OK, hr);
 
             ThreadData data = threadContract.GetThreadData(current);
@@ -205,8 +205,8 @@ public class DacDbiThreadDumpTests : DumpTestBase
         TargetPointer current = storeData.FirstThread;
         while (current != TargetPointer.Null)
         {
-            ulong notificationHandle;
-            int hr = dbi.GetCurrentCustomDebuggerNotification(current, &notificationHandle);
+            ulong notificationHandle = default;
+            int hr = dbi.GetCurrentCustomDebuggerNotification(current, new(ref notificationHandle));
             Assert.Equal(System.HResults.S_OK, hr);
 
             ThreadData data = threadContract.GetThreadData(current);
@@ -231,8 +231,8 @@ public class DacDbiThreadDumpTests : DumpTestBase
 
         while (current != TargetPointer.Null)
         {
-            uint uniqueId;
-            int hr = dbi.GetUniqueThreadID(current, &uniqueId);
+            uint uniqueId = default;
+            int hr = dbi.GetUniqueThreadID(current, new(ref uniqueId));
             Assert.Equal(System.HResults.S_OK, hr);
 
             ThreadData data = threadContract.GetThreadData(current);
@@ -259,8 +259,8 @@ public class DacDbiThreadDumpTests : DumpTestBase
         bool foundException = false;
         while (current != TargetPointer.Null)
         {
-            ulong exception;
-            int hr = dbi.GetCurrentException(current, &exception);
+            ulong exception = default;
+            int hr = dbi.GetCurrentException(current, new(ref exception));
             Assert.Equal(System.HResults.S_OK, hr);
             if (exception != 0ul)
                 foundException = true;
@@ -285,8 +285,8 @@ public class DacDbiThreadDumpTests : DumpTestBase
         TargetPointer current = storeData.FirstThread;
         while (current != TargetPointer.Null)
         {
-            CorDebugUserState userState;
-            int hr = dbi.GetPartialUserState(current, &userState);
+            CorDebugUserState userState = default;
+            int hr = dbi.GetPartialUserState(current, new(ref userState));
             Assert.Equal(System.HResults.S_OK, hr);
 
             ThreadData data = threadContract.GetThreadData(current);
@@ -316,12 +316,12 @@ public class DacDbiThreadDumpTests : DumpTestBase
         TargetPointer current = storeData.FirstThread;
         while (current != TargetPointer.Null)
         {
-            int userState;
-            int hr = dbi.GetUserState(current, &userState);
+            int userState = default;
+            int hr = dbi.GetUserState(current, new(ref userState));
             Assert.Equal(System.HResults.S_OK, hr);
 
-            CorDebugUserState partialState;
-            int partialHr = dbi.GetPartialUserState(current, &partialState);
+            CorDebugUserState partialState = default;
+            int partialHr = dbi.GetPartialUserState(current, new(ref partialState));
             Assert.Equal(System.HResults.S_OK, partialHr);
 
             // The full user state is the partial user state plus the GC-safe-point bit.

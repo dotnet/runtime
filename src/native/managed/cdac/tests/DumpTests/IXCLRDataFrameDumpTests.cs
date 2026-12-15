@@ -14,7 +14,7 @@ namespace Microsoft.Diagnostics.DataContractReader.DumpTests;
 /// <summary>
 /// Dump-based integration tests for IXCLRDataFrame methods.
 /// </summary>
-public unsafe class IXCLRDataFrameDumpTests : DumpTestBase
+public class IXCLRDataFrameDumpTests : DumpTestBase
 {
     protected override string DebuggeeName => "StackWalk";
 
@@ -29,8 +29,8 @@ public unsafe class IXCLRDataFrameDumpTests : DumpTestBase
         IXCLRDataFrame frame = CreateFrameForFirstManagedFrame();
 
         byte[] contextBuf = new byte[4096];
-        uint contextSize;
-        int hr = frame.GetContext(0, (uint)contextBuf.Length, &contextSize, contextBuf);
+        uint contextSize = 0;
+        int hr = frame.GetContext(0, (uint)contextBuf.Length, new(ref contextSize), contextBuf);
 
         AssertHResult(HResults.S_OK, hr);
         Assert.True(contextSize > 0, "Expected non-zero context size");
@@ -47,8 +47,8 @@ public unsafe class IXCLRDataFrameDumpTests : DumpTestBase
         IXCLRDataFrame frame = CreateFrame(dataFrame);
 
         byte[] contextBuf = new byte[4096];
-        uint contextSize;
-        int hr = frame.GetContext(0, (uint)contextBuf.Length, &contextSize, contextBuf);
+        uint contextSize = 0;
+        int hr = frame.GetContext(0, (uint)contextBuf.Length, new(ref contextSize), contextBuf);
 
         AssertHResult(HResults.S_OK, hr);
 
@@ -67,8 +67,8 @@ public unsafe class IXCLRDataFrameDumpTests : DumpTestBase
 
         ReadOnlySpan<byte> rawContext = Target.Contracts.StackWalk.GetRawContext(dataFrame);
         byte[] contextBuf = new byte[rawContext.Length];
-        uint contextSize;
-        int hr = frame.GetContext(0, (uint)contextBuf.Length, &contextSize, contextBuf);
+        uint contextSize = 0;
+        int hr = frame.GetContext(0, (uint)contextBuf.Length, new(ref contextSize), contextBuf);
 
         AssertHResult(HResults.S_OK, hr);
         Assert.Equal((uint)rawContext.Length, contextSize);
@@ -88,8 +88,8 @@ public unsafe class IXCLRDataFrameDumpTests : DumpTestBase
         Assert.True(rawContext.Length > 0, "Raw context should not be empty for this test.");
 
         byte[] tinyBuf = new byte[rawContext.Length - 1];
-        uint contextSize;
-        int hr = frame.GetContext(0, (uint)tinyBuf.Length, &contextSize, tinyBuf);
+        uint contextSize = 0;
+        int hr = frame.GetContext(0, (uint)tinyBuf.Length, new(ref contextSize), tinyBuf);
 
         AssertHResult(HResults.E_INVALIDARG, hr);
         Assert.Equal((uint)rawContext.Length, contextSize);
@@ -112,8 +112,8 @@ public unsafe class IXCLRDataFrameDumpTests : DumpTestBase
         for (int i = rawContext.Length; i < oversized; i++)
             contextBuf[i] = sentinel;
 
-        uint contextSize;
-        int hr = frame.GetContext(0, (uint)oversized, &contextSize, contextBuf);
+        uint contextSize = 0;
+        int hr = frame.GetContext(0, (uint)oversized, new(ref contextSize), contextBuf);
 
         AssertHResult(HResults.S_OK, hr);
         Assert.Equal((uint)rawContext.Length, contextSize);
@@ -198,8 +198,8 @@ public unsafe class IXCLRDataFrameDumpTests : DumpTestBase
 
             ClrDataFrame frame = CreateFrame(dataFrame);
             IXCLRDataFrame xclrFrame = frame;
-            uint numArgs;
-            int hr = xclrFrame.GetNumArguments(&numArgs);
+            uint numArgs = 0;
+            int hr = xclrFrame.GetNumArguments(new(ref numArgs));
 
             // MethodA(int depth) is static with 1 parameter -> numArgs == 1.
             AssertHResult(HResults.S_OK, hr);
@@ -238,8 +238,8 @@ public unsafe class IXCLRDataFrameDumpTests : DumpTestBase
 
             ClrDataFrame frame = CreateFrame(dataFrame);
             IXCLRDataFrame xclrFrame = frame;
-            uint numLocals;
-            int hr = xclrFrame.GetNumLocalVariables(&numLocals);
+            uint numLocals = 0;
+            int hr = xclrFrame.GetNumLocalVariables(new(ref numLocals));
 
             AssertHResult(HResults.S_OK, hr);
             Assert.True(numLocals >= 1, $"MethodB should have at least 1 local variable, got {numLocals}");
@@ -308,7 +308,7 @@ public unsafe class IXCLRDataFrameDumpTests : DumpTestBase
 
             // MethodA(int depth) is static with 1 argument
             DacComNullableByRef<IXCLRDataValue> argOut = new(isNullRef: false);
-            int hr = xclrFrame.GetArgumentByIndex(0, argOut, 0, null, null);
+            int hr = xclrFrame.GetArgumentByIndex(0, argOut, 0, DacNullableByRef<uint>.Null, default);
 
             AssertHResult(HResults.S_OK, hr);
             Assert.NotNull(argOut.Interface);
@@ -342,13 +342,13 @@ public unsafe class IXCLRDataFrameDumpTests : DumpTestBase
             IXCLRDataFrame xclrFrame = frame;
 
             // Get the name of the first (and only) argument: "depth"
-            char* nameBuf = stackalloc char[256];
-            uint nameLen;
+            Span<char> nameBuf = stackalloc char[256];
+            uint nameLen = 0;
             DacComNullableByRef<IXCLRDataValue> argOut = new(isNullRef: false);
-            int hr = xclrFrame.GetArgumentByIndex(0, argOut, 256, &nameLen, nameBuf);
+            int hr = xclrFrame.GetArgumentByIndex(0, argOut, 256, new(ref nameLen), nameBuf);
 
             AssertHResult(HResults.S_OK, hr);
-            string argName = new string(nameBuf);
+            string argName = new string(nameBuf[..nameBuf.IndexOf('\0')]);
             Assert.Equal("depth", argName);
 
             return;
@@ -381,7 +381,7 @@ public unsafe class IXCLRDataFrameDumpTests : DumpTestBase
 
             // MethodA has 1 argument, so index 1 should be out of range
             DacComNullableByRef<IXCLRDataValue> argOut = new(isNullRef: false);
-            int hr = xclrFrame.GetArgumentByIndex(1, argOut, 0, null, null);
+            int hr = xclrFrame.GetArgumentByIndex(1, argOut, 0, DacNullableByRef<uint>.Null, default);
 
             Assert.True(hr < 0, $"Expected failure HRESULT for out-of-range index, got 0x{hr:X8}");
 
@@ -417,7 +417,7 @@ public unsafe class IXCLRDataFrameDumpTests : DumpTestBase
 
             // MethodB has at least 1 local variable (localObj)
             DacComNullableByRef<IXCLRDataValue> localOut = new(isNullRef: false);
-            int hr = xclrFrame.GetLocalVariableByIndex(0, localOut, 0, null, null);
+            int hr = xclrFrame.GetLocalVariableByIndex(0, localOut, 0, DacNullableByRef<uint>.Null, default);
 
             AssertHResult(HResults.S_OK, hr);
             Assert.NotNull(localOut.Interface);
@@ -451,12 +451,12 @@ public unsafe class IXCLRDataFrameDumpTests : DumpTestBase
             IXCLRDataFrame xclrFrame = frame;
 
             // Get actual local count, then use an out-of-range index
-            uint numLocals;
-            int countHr = xclrFrame.GetNumLocalVariables(&numLocals);
+            uint numLocals = 0;
+            int countHr = xclrFrame.GetNumLocalVariables(new(ref numLocals));
             AssertHResult(HResults.S_OK, countHr);
 
             DacComNullableByRef<IXCLRDataValue> localOut = new(isNullRef: false);
-            int hr = xclrFrame.GetLocalVariableByIndex(numLocals, localOut, 0, null, null);
+            int hr = xclrFrame.GetLocalVariableByIndex(numLocals, localOut, 0, DacNullableByRef<uint>.Null, default);
 
             Assert.True(hr < 0, $"Expected failure HRESULT for out-of-range index, got 0x{hr:X8}");
 
@@ -489,10 +489,10 @@ public unsafe class IXCLRDataFrameDumpTests : DumpTestBase
             IXCLRDataFrame xclrFrame = frame;
 
             // Local variable names are not available - name should be empty
-            char* nameBuf = stackalloc char[256];
-            uint nameLen;
+            Span<char> nameBuf = stackalloc char[256];
+            uint nameLen = 0;
             DacComNullableByRef<IXCLRDataValue> localOut = new(isNullRef: false);
-            int hr = xclrFrame.GetLocalVariableByIndex(0, localOut, 256, &nameLen, nameBuf);
+            int hr = xclrFrame.GetLocalVariableByIndex(0, localOut, 256, new(ref nameLen), nameBuf);
 
             AssertHResult(HResults.S_OK, hr);
             Assert.Equal('\0', nameBuf[0]);

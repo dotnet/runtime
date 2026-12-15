@@ -16,7 +16,7 @@ using Microsoft.Diagnostics.DataContractReader.Contracts;
 namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 
 [GeneratedComClass]
-public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModule, IXCLRDataModule2
+public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModule, IXCLRDataModule2
 {
     private readonly Lock _apiLock;
     private readonly TargetPointer _address;
@@ -57,7 +57,7 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
     private const uint CORDEBUG_JIT_DEFAULT = 0x1;
     private const uint CORDEBUG_JIT_DISABLE_OPTIMIZATION = 0x3;
 
-    CustomQueryInterfaceResult ICustomQueryInterface.GetInterface(ref Guid iid, out nint ppv)
+    unsafe CustomQueryInterfaceResult ICustomQueryInterface.GetInterface(ref Guid iid, out nint ppv)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         ppv = default;
@@ -241,16 +241,15 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         }
     }
 
-    int IXCLRDataModule.StartEnumAssemblies(ulong* handle)
+    int IXCLRDataModule.StartEnumAssemblies(DacNullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        if (handle is not null)
-            *handle = 0;
+        handle.TrySet(0);
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumAssembly(ulong* handle, DacComNullableByRef<IXCLRDataAssembly> assembly)
+    int IXCLRDataModule.EnumAssembly(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataAssembly> assembly)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -263,16 +262,15 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.StartEnumTypeDefinitions(ulong* handle)
+    int IXCLRDataModule.StartEnumTypeDefinitions(DacNullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        if (handle is not null)
-            *handle = 0;
+        handle.TrySet(0);
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumTypeDefinition(ulong* handle, DacComNullableByRef<IXCLRDataTypeDefinition> typeDefinition)
+    int IXCLRDataModule.EnumTypeDefinition(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTypeDefinition> typeDefinition)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -285,16 +283,15 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.StartEnumTypeInstances(IXCLRDataAppDomain? appDomain, ulong* handle)
+    int IXCLRDataModule.StartEnumTypeInstances(IXCLRDataAppDomain? appDomain, DacNullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        if (handle is not null)
-            *handle = 0;
+        handle.TrySet(0);
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumTypeInstance(ulong* handle, DacComNullableByRef<IXCLRDataTypeInstance> typeInstance)
+    int IXCLRDataModule.EnumTypeInstance(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTypeInstance> typeInstance)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -307,16 +304,15 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.StartEnumTypeDefinitionsByName(char* name, uint flags, ulong* handle)
+    int IXCLRDataModule.StartEnumTypeDefinitionsByName(string? name, uint flags, DacNullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        if (handle is not null)
-            *handle = 0;
+        handle.TrySet(0);
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumTypeDefinitionByName(ulong* handle, DacComNullableByRef<IXCLRDataTypeDefinition> type)
+    int IXCLRDataModule.EnumTypeDefinitionByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTypeDefinition> type)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -329,16 +325,15 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.StartEnumTypeInstancesByName(char* name, uint flags, IXCLRDataAppDomain? appDomain, ulong* handle)
+    int IXCLRDataModule.StartEnumTypeInstancesByName(string? name, uint flags, IXCLRDataAppDomain? appDomain, DacNullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        if (handle is not null)
-            *handle = 0;
+        handle.TrySet(0);
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumTypeInstanceByName(ulong* handle, DacComNullableByRef<IXCLRDataTypeInstance> type)
+    int IXCLRDataModule.EnumTypeInstanceByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTypeInstance> type)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -358,11 +353,11 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.StartEnumMethodDefinitionsByName(char* name, uint flags, ulong* handle)
+    int IXCLRDataModule.StartEnumMethodDefinitionsByName(string? name, uint flags, DacNullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
-        *handle = 0;
+        handle.Value = 0;
 
         // Start the legacy enumeration to keep it in sync with the cDAC enumeration.
         ulong handleLocal = default;
@@ -371,13 +366,12 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         {
             if (_legacyModule is not null)
             {
-                hrLocal = _legacyModule.StartEnumMethodDefinitionsByName(name, flags, &handleLocal);
+                hrLocal = _legacyModule.StartEnumMethodDefinitionsByName(name, flags, new(ref handleLocal));
             }
-            if (name == null || *name == '\0')
+            if (string.IsNullOrEmpty(name))
                 throw new ArgumentException();
             if ((flags & ~((uint)CLRDataByNameFlag.CLRDATA_BYNAME_CASE_SENSITIVE | (uint)CLRDataByNameFlag.CLRDATA_BYNAME_CASE_INSENSITIVE)) != 0)
                 throw new ArgumentException();
-            string fullName = new string(name);
 
             // start: find the type.
             ILoader loader = _target.Contracts.Loader;
@@ -385,8 +379,8 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
             MetadataReader reader = _target.Contracts.EcmaMetadata.GetMetadata(moduleHandle)!;
 
             EnumMethodDefinitions emd = new(reader, flags, (nuint)handleLocal);
-            emd.Start(fullName);
-            *handle = (ulong)((IEnum<uint>)emd).GetHandle();
+            emd.Start(name);
+            handle.Value = (ulong)((IEnum<uint>)emd).GetHandle();
         }
         catch (System.Exception ex)
         {
@@ -402,7 +396,7 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         return hr;
     }
 
-    int IXCLRDataModule.EnumMethodDefinitionByName(ulong* handle, DacComNullableByRef<IXCLRDataMethodDefinition> method)
+    int IXCLRDataModule.EnumMethodDefinitionByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodDefinition> method)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -411,7 +405,7 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         {
             if (method.IsNullRef)
                 throw new NullReferenceException();
-            GCHandle gcHandle = GCHandle.FromIntPtr((IntPtr)(*handle));
+            GCHandle gcHandle = GCHandle.FromIntPtr((IntPtr)handle.Value);
             if (gcHandle.Target is not EnumMethodDefinitions emdLocal)
                 throw new ArgumentException();
 
@@ -429,7 +423,7 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         {
             ulong legacyHandle = emd.LegacyHandle;
             DacComNullableByRef<IXCLRDataMethodDefinition> legacyMethodOut = new(isNullRef: false);
-            hrLocal = _legacyModule.EnumMethodDefinitionByName(&legacyHandle, legacyMethodOut);
+            hrLocal = _legacyModule.EnumMethodDefinitionByName(new(ref legacyHandle), legacyMethodOut);
             legacyMethod = legacyMethodOut.Interface;
             emd.LegacyHandle = (nuint)legacyHandle;
         }
@@ -489,16 +483,15 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
 
         return hr;
     }
-    int IXCLRDataModule.StartEnumMethodInstancesByName(char* name, uint flags, IXCLRDataAppDomain? appDomain, ulong* handle)
+    int IXCLRDataModule.StartEnumMethodInstancesByName(string? name, uint flags, IXCLRDataAppDomain? appDomain, DacNullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        if (handle is not null)
-            *handle = 0;
+        handle.TrySet(0);
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumMethodInstanceByName(ulong* handle, DacComNullableByRef<IXCLRDataMethodInstance> method)
+    int IXCLRDataModule.EnumMethodInstanceByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodInstance> method)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -546,16 +539,15 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         return hr;
     }
 
-    int IXCLRDataModule.StartEnumDataByName(char* name, uint flags, IXCLRDataAppDomain? appDomain, IXCLRDataTask? tlsTask, ulong* handle)
+    int IXCLRDataModule.StartEnumDataByName(string? name, uint flags, IXCLRDataAppDomain? appDomain, IXCLRDataTask? tlsTask, DacNullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        if (handle is not null)
-            *handle = 0;
+        handle.TrySet(0);
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumDataByName(ulong* handle, DacComNullableByRef<IXCLRDataValue> value)
+    int IXCLRDataModule.EnumDataByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataValue> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -568,22 +560,20 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.GetName(uint bufLen, uint* nameLen, char* name)
+    int IXCLRDataModule.GetName(uint bufLen, DacNullableByRef<uint> nameLen, Span<char> name)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (nameLen != null)
-                *nameLen = 0;
+            nameLen.TrySet(0);
             Contracts.ILoader loader = _target.Contracts.Loader;
             Contracts.ModuleHandle handle = loader.GetModuleHandleFromModulePtr(_address);
             string result = loader.GetSimpleName(handle);
 
             uint nameLenLocal = 0;
-            OutputBufferHelpers.CopyStringToBuffer(name, bufLen, &nameLenLocal, result);
-            if (nameLen != null)
-                *nameLen = nameLenLocal;
+            OutputBufferHelpers.CopyStringToBuffer(name, new(ref nameLenLocal), result);
+            nameLen.TrySet(nameLenLocal);
             // throw on insufficient buffer
             if (nameLenLocal > bufLen)
                 throw Marshal.GetExceptionForHR(CorDbgHResults.ERROR_INSUFFICIENT_BUFFER)!;
@@ -597,23 +587,19 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         if (_legacyModule is not null)
         {
             char[] nameLocal = new char[bufLen];
-            uint nameLenLocal;
-            int hrLocal;
-            fixed (char* ptr = nameLocal)
-            {
-                hrLocal = _legacyModule.GetName(bufLen, &nameLenLocal, ptr);
-            }
+            uint nameLenLocal = 0;
+            int hrLocal = _legacyModule.GetName(bufLen, new(ref nameLenLocal), nameLocal);
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
             {
-                Debug.Assert(nameLen == null || *nameLen == nameLenLocal);
-                Debug.Assert(name == null || new ReadOnlySpan<char>(nameLocal, 0, (int)nameLenLocal - 1).SequenceEqual(new string(name)));
+                Debug.Assert(nameLen.IsNullRef || nameLen.Value == nameLenLocal);
+                Debug.Assert(name.IsEmpty || nameLocal.AsSpan(0, (int)nameLenLocal - 1).SequenceEqual(name[..name.IndexOf('\0')]));
             }
         }
 #endif
         return hr;
     }
-    int IXCLRDataModule.GetFileName(uint bufLen, uint* nameLen, char* name)
+    int IXCLRDataModule.GetFileName(uint bufLen, DacNullableByRef<uint> nameLen, Span<char> name)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         try
@@ -638,7 +624,7 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
             if (string.IsNullOrEmpty(result))
                 return HResults.E_FAIL;
 
-            OutputBufferHelpers.CopyStringToBuffer(name, bufLen, nameLen, result);
+            OutputBufferHelpers.CopyStringToBuffer(name, nameLen, result);
         }
         catch (System.Exception ex)
         {
@@ -649,24 +635,20 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         if (_legacyModule is not null)
         {
             char[] nameLocal = new char[bufLen];
-            uint nameLenLocal;
-            int hrLocal;
-            fixed (char* ptr = nameLocal)
-            {
-                hrLocal = _legacyModule.GetFileName(bufLen, &nameLenLocal, ptr);
-            }
+            uint nameLenLocal = 0;
+            int hrLocal = _legacyModule.GetFileName(bufLen, new(ref nameLenLocal), nameLocal);
             Debug.Assert(hrLocal == HResults.S_OK);
-            Debug.Assert(nameLen == null || *nameLen == nameLenLocal);
-            Debug.Assert(name == null || new ReadOnlySpan<char>(nameLocal, 0, (int)nameLenLocal - 1).SequenceEqual(new string(name)));
+            Debug.Assert(nameLen.IsNullRef || nameLen.Value == nameLenLocal);
+            Debug.Assert(name.IsEmpty || nameLocal.AsSpan(0, (int)nameLenLocal - 1).SequenceEqual(name[..name.IndexOf('\0')]));
         }
 #endif
         return HResults.S_OK;
     }
 
-    int IXCLRDataModule.GetFlags(uint* flags)
+    int IXCLRDataModule.GetFlags(DacNullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
-        *flags = 0;
+        flags.Value = 0;
         try
         {
             Contracts.ILoader contract = _target.Contracts.Loader;
@@ -675,12 +657,12 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
             ModuleFlags moduleFlags = contract.GetFlags(handle);
             if ((moduleFlags & ModuleFlags.ReflectionEmit) != 0)
             {
-                *flags |= 0x1; // CLRDATA_MODULE_IS_DYNAMIC
+                flags.Value |= 0x1; // CLRDATA_MODULE_IS_DYNAMIC
             }
 
             if (contract.GetAssembly(handle) == contract.GetRootAssembly())
             {
-                *flags |= 0x4; // CLRDATA_MODULE_FLAGS_ROOT_ASSEMBLY
+                flags.Value |= 0x4; // CLRDATA_MODULE_FLAGS_ROOT_ASSEMBLY
             }
         }
         catch (System.Exception ex)
@@ -691,24 +673,24 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
 #if DEBUG
         if (_legacyModule is not null)
         {
-            uint flagsLocal;
-            int hrLocal = _legacyModule.GetFlags(&flagsLocal);
+            uint flagsLocal = 0;
+            int hrLocal = _legacyModule.GetFlags(new(ref flagsLocal));
             Debug.Assert(hrLocal == HResults.S_OK, $"cDAC: {HResults.S_OK}, DAC: {hrLocal}");
-            Debug.Assert(flagsLocal == *flags, $"cDAC: {*flags}, DAC: {flagsLocal}");
+            Debug.Assert(flagsLocal == flags.Value, $"cDAC: {flags.Value}, DAC: {flagsLocal}");
         }
 #endif
 
         return HResults.S_OK;
     }
 
-    int IXCLRDataModule.IsSameObject(IXCLRDataModule* mod)
+    int IXCLRDataModule.IsSameObject(IXCLRDataModule? mod)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.StartEnumExtents(ulong* handle)
+    int IXCLRDataModule.StartEnumExtents(DacNullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -722,7 +704,7 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
                 TargetPointer peAssembly = contract.GetPEAssembly(moduleHandle);
                 if (peAssembly == 0)
                 {
-                    *handle = 0;
+                    handle.Value = 0;
                     hr = HResults.E_INVALIDARG;
                 }
                 else
@@ -737,7 +719,7 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
                 }
             }
 
-            *handle = 1;
+            handle.Value = 1;
             hr = _extents[0].baseAddress != 0 ? HResults.S_OK : HResults.S_FALSE;
         }
         catch (System.Exception ex)
@@ -749,7 +731,7 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         if (_legacyModule is not null)
         {
             ulong handleLocal = 0;
-            int hrLocal = _legacyModule.StartEnumExtents(&handleLocal);
+            int hrLocal = _legacyModule.StartEnumExtents(new(ref handleLocal));
             legacyExtentHandle = handleLocal;
             Debug.Assert(hrLocal == HResults.S_OK, $"cDAC: {HResults.S_OK}, DAC: {hrLocal}");
         }
@@ -757,7 +739,7 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
 
         return hr;
     }
-    int IXCLRDataModule.EnumExtent(ulong* handle, /*CLRDATA_MODULE_EXTENT*/ void* extent)
+    int IXCLRDataModule.EnumExtent(DacNullableByRef<ulong> handle, DacNullableByRef<CLRDataModuleExtent> extent)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -770,13 +752,13 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
             {
                 hr = HResults.E_INVALIDARG;
             }
-            else if (*handle == 1)
+            else if (handle.Value == 1)
             {
-                *handle += 1;
-                CLRDataModuleExtent* dataModuleExtent = (CLRDataModuleExtent*)extent;
-                dataModuleExtent->baseAddress = _extents[0].baseAddress;
-                dataModuleExtent->length = _extents[0].length;
-                dataModuleExtent->type = _extents[0].type;
+                handle.Value += 1;
+                ref CLRDataModuleExtent dataModuleExtent = ref extent.Value;
+                dataModuleExtent.baseAddress = _extents[0].baseAddress;
+                dataModuleExtent.length = _extents[0].length;
+                dataModuleExtent.type = _extents[0].type;
             }
             else
             {
@@ -793,15 +775,15 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         {
             ulong handleLocal = legacyExtentHandle;
             CLRDataModuleExtent dataModuleExtentLocal = default;
-            int hrLocal = _legacyModule.EnumExtent(&handleLocal, &dataModuleExtentLocal);
+            int hrLocal = _legacyModule.EnumExtent(new(ref handleLocal), new(ref dataModuleExtentLocal));
             legacyExtentHandle = handleLocal;
             Debug.Assert(hr == hrLocal, $"cDAC: {hr}, DAC: {hrLocal}");
             if (hr == HResults.S_OK)
             {
-                CLRDataModuleExtent* dataModuleExtent = (CLRDataModuleExtent*)extent;
-                Debug.Assert(dataModuleExtent->baseAddress == dataModuleExtentLocal.baseAddress, $"cDAC: {dataModuleExtent->baseAddress}, DAC: {dataModuleExtentLocal.baseAddress}");
-                Debug.Assert(dataModuleExtent->length == dataModuleExtentLocal.length, $"cDAC: {dataModuleExtent->length}, DAC: {dataModuleExtentLocal.length}");
-                Debug.Assert(dataModuleExtent->type == dataModuleExtentLocal.type, $"cDAC: {dataModuleExtent->type}, DAC: {dataModuleExtentLocal.type}");
+                ref CLRDataModuleExtent dataModuleExtent = ref extent.Value;
+                Debug.Assert(dataModuleExtent.baseAddress == dataModuleExtentLocal.baseAddress, $"cDAC: {dataModuleExtent.baseAddress}, DAC: {dataModuleExtentLocal.baseAddress}");
+                Debug.Assert(dataModuleExtent.length == dataModuleExtentLocal.length, $"cDAC: {dataModuleExtent.length}, DAC: {dataModuleExtentLocal.length}");
+                Debug.Assert(dataModuleExtent.type == dataModuleExtentLocal.type, $"cDAC: {dataModuleExtent.type}, DAC: {dataModuleExtentLocal.type}");
             }
         }
 #endif
@@ -822,13 +804,13 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         return HResults.S_OK;
     }
 
-    int IXCLRDataModule.Request(uint reqCode, uint inBufferSize, byte* inBuffer, uint outBufferSize, byte* outBuffer)
+    int IXCLRDataModule.Request(uint reqCode, uint inBufferSize, ReadOnlySpan<byte> inBuffer, uint outBufferSize, Span<byte> outBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (inBufferSize != 0 || inBuffer is not null || outBuffer is null)
+            if (inBufferSize != 0 || !inBuffer.IsNull() || outBuffer.IsNull())
                 throw new ArgumentException();
 
             switch (reqCode)
@@ -836,19 +818,19 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
                 case (uint)CLRDataGeneralRequest.CLRDATA_REQUEST_REVISION:
                     if (outBufferSize != sizeof(uint))
                         throw new ArgumentException();
-                    *(uint*)outBuffer = 3;
+                    MemoryMarshal.Write(outBuffer, 3u);
                     break;
 
                 case 0xf0000000 /*DACDATAMODULEPRIV_REQUEST_GET_MODULEPTR*/:
-                    if (outBufferSize != sizeof(DacpGetModuleAddress))
+                    if (outBufferSize != Unsafe.SizeOf<DacpGetModuleAddress>())
                         throw new ArgumentException();
-                    ((DacpGetModuleAddress*)outBuffer)->ModulePtr = _address.ToClrDataAddress(_target);
+                    MemoryMarshal.Write(outBuffer, new DacpGetModuleAddress { ModulePtr = _address.ToClrDataAddress(_target) });
                     break;
 
                 case 0xf0000001 /*DACDATAMODULEPRIV_REQUEST_GET_MODULEDATA*/:
-                    if (outBufferSize != sizeof(DacpGetModuleData))
+                    if (outBufferSize != Unsafe.SizeOf<DacpGetModuleData>())
                         throw new ArgumentException();
-                    PopulateModuleData((DacpGetModuleData*)outBuffer);
+                    PopulateModuleData(out MemoryMarshal.Cast<byte, DacpGetModuleData>(outBuffer)[0]);
                     break;
 
                 default:
@@ -864,22 +846,19 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         if (_legacyModule is not null)
         {
             byte[] localBuffer = new byte[(int)outBufferSize];
-            fixed (byte* localOutBuffer = localBuffer)
-            {
-                int hrLocal = _legacyModule.Request(reqCode, inBufferSize, inBuffer, outBufferSize, localOutBuffer);
-                Debug.ValidateHResult(hr, hrLocal);
-                if (hr == HResults.S_OK)
-                    Debug.Assert(new ReadOnlySpan<byte>(outBuffer, (int)outBufferSize).SequenceEqual(localBuffer));
-            }
+            int hrLocal = _legacyModule.Request(reqCode, inBufferSize, inBuffer, outBufferSize, localBuffer);
+            Debug.ValidateHResult(hr, hrLocal);
+            if (hr == HResults.S_OK)
+                Debug.Assert(outBuffer.SequenceEqual(localBuffer));
         }
 #endif
 
         return hr;
     }
 
-    private void PopulateModuleData(DacpGetModuleData* getModuleData)
+    private void PopulateModuleData(out DacpGetModuleData getModuleData)
     {
-        *getModuleData = default;
+        getModuleData = default;
 
         Contracts.ILoader contract = _target.Contracts.Loader;
         Contracts.ModuleHandle moduleHandle = contract.GetModuleHandleFromModulePtr(_address);
@@ -887,58 +866,57 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
 
         bool isReflectionEmit = (contract.GetFlags(moduleHandle) & ModuleFlags.ReflectionEmit) != 0;
 
-        getModuleData->PEAssembly = _address.ToClrDataAddress(_target);
-        getModuleData->IsDynamic = isReflectionEmit ? 1u : 0u;
+        getModuleData.PEAssembly = _address.ToClrDataAddress(_target);
+        getModuleData.IsDynamic = isReflectionEmit ? 1u : 0u;
 
         if (peAssembly != TargetPointer.Null)
         {
             // If isReflectionEmit or ProbeExtension is valid, the path is not valid.
             if (isReflectionEmit || contract.IsProbeExtensionResultValid(moduleHandle))
             {
-                getModuleData->IsInMemory = 1u;
+                getModuleData.IsInMemory = 1u;
             }
             else
             {
                 try
                 {
-                    getModuleData->IsInMemory = contract.GetPath(moduleHandle).Length == 0 ? 1u : 0u;
+                    getModuleData.IsInMemory = contract.GetPath(moduleHandle).Length == 0 ? 1u : 0u;
                 }
                 catch (VirtualReadException)
                 {
                     // In triage dumps, heap-allocated module path buffers for on-disk modules are omitted
                     // to avoid PII, while empty paths point to CoreCLR's static empty buffer and succeed.
-                    getModuleData->IsInMemory = 0u;
+                    getModuleData.IsInMemory = 0u;
                 }
             }
 
             contract.TryGetLoadedImageContents(moduleHandle, out TargetPointer baseAddress, out uint size, out uint flags);
-            getModuleData->LoadedPEAddress = baseAddress.ToClrDataAddress(_target);
-            getModuleData->LoadedPESize = size;
+            getModuleData.LoadedPEAddress = baseAddress.ToClrDataAddress(_target);
+            getModuleData.LoadedPESize = size;
 
             // Can not get the assembly layout for a dynamic module
-            if (getModuleData->IsDynamic == 0u)
+            if (getModuleData.IsDynamic == 0u)
             {
-                getModuleData->IsFileLayout = ((flags & /*FLAG_CONTENTS*/0x2) != 0) && !((flags & /*FLAG_MAPPED*/0x1) != 0) ? 1u : 0u; // HasContents && !IsMapped
+                getModuleData.IsFileLayout = ((flags & /*FLAG_CONTENTS*/0x2) != 0) && !((flags & /*FLAG_MAPPED*/0x1) != 0) ? 1u : 0u; // HasContents && !IsMapped
             }
         }
 
         if (contract.TryGetSymbolStream(moduleHandle, out TargetPointer symbolBuffer, out uint symbolBufferSize))
         {
-            getModuleData->InMemoryPdbAddress = symbolBuffer.ToClrDataAddress(_target);
-            getModuleData->InMemoryPdbSize = symbolBufferSize;
+            getModuleData.InMemoryPdbAddress = symbolBuffer.ToClrDataAddress(_target);
+            getModuleData.InMemoryPdbSize = symbolBufferSize;
         }
     }
 
-    int IXCLRDataModule.StartEnumAppDomains(ulong* handle)
+    int IXCLRDataModule.StartEnumAppDomains(DacNullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
-        if (handle is not null)
-            *handle = 0;
+        handle.TrySet(0);
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumAppDomain(ulong* handle, /*IXCLRDataAppDomain*/ void** appDomain)
+    int IXCLRDataModule.EnumAppDomain(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataAppDomain> appDomain)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -951,13 +929,13 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.GetVersionId(Guid* vid)
+    int IXCLRDataModule.GetVersionId(DacNullableByRef<Guid> vid)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
         try
         {
-            if (vid is null)
+            if (vid.IsNullRef)
                 throw new NullReferenceException();
 
             Contracts.ILoader loader = _target.Contracts.Loader;
@@ -965,7 +943,7 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
             MetadataReader reader = _target.Contracts.EcmaMetadata.GetMetadata(handle)
                 ?? throw new NotImplementedException();
             ModuleDefinition module = reader.GetModuleDefinition();
-            *vid = reader.GetGuid(module.Mvid);
+            vid.Value = reader.GetGuid(module.Mvid);
         }
         catch (System.Exception ex)
         {
@@ -977,14 +955,14 @@ public sealed unsafe partial class ClrDataModule : ICustomQueryInterface, IXCLRD
         {
             Guid vidLocal = default;
             int hrLocal;
-            if (vid is null)
-                hrLocal = _legacyModule.GetVersionId(null);
+            if (vid.IsNullRef)
+                hrLocal = _legacyModule.GetVersionId(DacNullableByRef<Guid>.Null);
             else
-                hrLocal = _legacyModule.GetVersionId(&vidLocal);
+                hrLocal = _legacyModule.GetVersionId(new(ref vidLocal));
 
             Debug.ValidateHResult(hr, hrLocal);
             if (hr >= 0)
-                Debug.Assert(*vid == vidLocal);
+                Debug.Assert(vid.Value == vidLocal);
         }
 #endif
 

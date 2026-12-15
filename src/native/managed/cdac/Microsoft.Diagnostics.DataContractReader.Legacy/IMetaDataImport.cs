@@ -11,238 +11,245 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 // See src/coreclr/inc/cor.h
 // Vtable ordering must exactly match the native interface.
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("7DAC8207-D3AE-4c75-9B67-92801A497D44")]
-public unsafe partial interface IMetaDataImport
+public partial interface IMetaDataImport
 {
     [PreserveSig]
     void CloseEnum(nint hEnum);
 
     [PreserveSig]
-    int CountEnum(nint hEnum, uint* pulCount);
+    int CountEnum(nint hEnum, DacNullableByRef<uint> pulCount);
 
     [PreserveSig]
     int ResetEnum(nint hEnum, uint ulPos);
 
     [PreserveSig]
-    int EnumTypeDefs(nint* phEnum, uint* rTypeDefs, uint cMax, uint* pcTypeDefs);
+    int EnumTypeDefs(DacNullableByRef<nint> phEnum, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rTypeDefs, uint cMax, DacNullableByRef<uint> pcTypeDefs);
 
     [PreserveSig]
-    int EnumInterfaceImpls(nint* phEnum, uint td, uint* rImpls, uint cMax, uint* pcImpls);
+    int EnumInterfaceImpls(DacNullableByRef<nint> phEnum, uint td, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rImpls, uint cMax, DacNullableByRef<uint> pcImpls);
 
     [PreserveSig]
-    int EnumTypeRefs(nint* phEnum, uint* rTypeRefs, uint cMax, uint* pcTypeRefs);
+    int EnumTypeRefs(DacNullableByRef<nint> phEnum, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rTypeRefs, uint cMax, DacNullableByRef<uint> pcTypeRefs);
 
     [PreserveSig]
-    int FindTypeDefByName(char* szTypeDef, uint tkEnclosingClass, uint* ptd);
+    int FindTypeDefByName(string? szTypeDef, uint tkEnclosingClass, DacNullableByRef<uint> ptd);
 
     [PreserveSig]
-    int GetScopeProps(char* szName, uint cchName, uint* pchName, Guid* pmvid);
+    int GetScopeProps([MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchName))] Span<char> szName, uint cchName, DacNullableByRef<uint> pchName, DacNullableByRef<Guid> pmvid);
 
     [PreserveSig]
-    int GetModuleFromScope(uint* pmd);
+    int GetModuleFromScope(DacNullableByRef<uint> pmd);
 
     [PreserveSig]
-    int GetTypeDefProps(uint td, char* szTypeDef, uint cchTypeDef, uint* pchTypeDef, uint* pdwTypeDefFlags, uint* ptkExtends);
+    int GetTypeDefProps(uint td, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchTypeDef))] Span<char> szTypeDef, uint cchTypeDef, DacNullableByRef<uint> pchTypeDef, DacNullableByRef<uint> pdwTypeDefFlags, DacNullableByRef<uint> ptkExtends);
 
     [PreserveSig]
-    int GetInterfaceImplProps(uint iiImpl, uint* pClass, uint* ptkIface);
+    int GetInterfaceImplProps(uint iiImpl, DacNullableByRef<uint> pClass, DacNullableByRef<uint> ptkIface);
 
     [PreserveSig]
-    int GetTypeRefProps(uint tr, uint* ptkResolutionScope, char* szName, uint cchName, uint* pchName);
+    int GetTypeRefProps(uint tr, DacNullableByRef<uint> ptkResolutionScope, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchName))] Span<char> szName, uint cchName, DacNullableByRef<uint> pchName);
 
     [PreserveSig]
-    int ResolveTypeRef(uint tr, Guid* riid, void** ppIScope, uint* ptd);
+    int ResolveTypeRef(uint tr, DacNullableByRef<Guid> riid, DacNullableByRef<nint> ppIScope, DacNullableByRef<uint> ptd);
 
     [PreserveSig]
-    int EnumMembers(nint* phEnum, uint cl, uint* rMembers, uint cMax, uint* pcTokens);
+    int EnumMembers(DacNullableByRef<nint> phEnum, uint cl, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rMembers, uint cMax, DacNullableByRef<uint> pcTokens);
 
     [PreserveSig]
-    int EnumMembersWithName(nint* phEnum, uint cl, char* szName, uint* rMembers, uint cMax, uint* pcTokens);
+    int EnumMembersWithName(DacNullableByRef<nint> phEnum, uint cl, string? szName, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rMembers, uint cMax, DacNullableByRef<uint> pcTokens);
 
     [PreserveSig]
-    int EnumMethods(nint* phEnum, uint cl, uint* rMethods, uint cMax, uint* pcTokens);
+    int EnumMethods(DacNullableByRef<nint> phEnum, uint cl, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rMethods, uint cMax, DacNullableByRef<uint> pcTokens);
 
     [PreserveSig]
-    int EnumMethodsWithName(nint* phEnum, uint cl, char* szName, uint* rMethods, uint cMax, uint* pcTokens);
+    int EnumMethodsWithName(DacNullableByRef<nint> phEnum, uint cl, string? szName, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rMethods, uint cMax, DacNullableByRef<uint> pcTokens);
 
     [PreserveSig]
-    int EnumFields(nint* phEnum, uint cl, uint* rFields, uint cMax, uint* pcTokens);
+    int EnumFields(DacNullableByRef<nint> phEnum, uint cl, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rFields, uint cMax, DacNullableByRef<uint> pcTokens);
 
     [PreserveSig]
-    int EnumFieldsWithName(nint* phEnum, uint cl, char* szName, uint* rFields, uint cMax, uint* pcTokens);
+    int EnumFieldsWithName(DacNullableByRef<nint> phEnum, uint cl, string? szName, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rFields, uint cMax, DacNullableByRef<uint> pcTokens);
 
     [PreserveSig]
-    int EnumParams(nint* phEnum, uint mb, uint* rParams, uint cMax, uint* pcTokens);
+    int EnumParams(DacNullableByRef<nint> phEnum, uint mb, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rParams, uint cMax, DacNullableByRef<uint> pcTokens);
 
     [PreserveSig]
-    int EnumMemberRefs(nint* phEnum, uint tkParent, uint* rMemberRefs, uint cMax, uint* pcTokens);
+    int EnumMemberRefs(DacNullableByRef<nint> phEnum, uint tkParent, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rMemberRefs, uint cMax, DacNullableByRef<uint> pcTokens);
 
     [PreserveSig]
-    int EnumMethodImpls(nint* phEnum, uint td, uint* rMethodBody, uint* rMethodDecl, uint cMax, uint* pcTokens);
+    int EnumMethodImpls(DacNullableByRef<nint> phEnum, uint td, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rMethodBody, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rMethodDecl, uint cMax, DacNullableByRef<uint> pcTokens);
 
     [PreserveSig]
-    int EnumPermissionSets(nint* phEnum, uint tk, uint dwActions, uint* rPermission, uint cMax, uint* pcTokens);
+    int EnumPermissionSets(DacNullableByRef<nint> phEnum, uint tk, uint dwActions, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rPermission, uint cMax, DacNullableByRef<uint> pcTokens);
 
     [PreserveSig]
-    int FindMember(uint td, char* szName, byte* pvSigBlob, uint cbSigBlob, uint* pmb);
+    int FindMember(uint td, string? szName, [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(cbSigBlob))] ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, DacNullableByRef<uint> pmb);
 
     [PreserveSig]
-    int FindMethod(uint td, char* szName, byte* pvSigBlob, uint cbSigBlob, uint* pmb);
+    int FindMethod(uint td, string? szName, [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(cbSigBlob))] ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, DacNullableByRef<uint> pmb);
 
     [PreserveSig]
-    int FindField(uint td, char* szName, byte* pvSigBlob, uint cbSigBlob, uint* pmb);
+    int FindField(uint td, string? szName, [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(cbSigBlob))] ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, DacNullableByRef<uint> pmb);
 
     [PreserveSig]
-    int FindMemberRef(uint td, char* szName, byte* pvSigBlob, uint cbSigBlob, uint* pmr);
+    int FindMemberRef(uint td, string? szName, [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(cbSigBlob))] ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, DacNullableByRef<uint> pmr);
 
     [PreserveSig]
-    int GetMethodProps(uint mb, uint* pClass, char* szMethod, uint cchMethod, uint* pchMethod,
-        uint* pdwAttr, byte** ppvSigBlob, uint* pcbSigBlob, uint* pulCodeRVA, uint* pdwImplFlags);
+    int GetMethodProps(uint mb, DacNullableByRef<uint> pClass, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchMethod))] Span<char> szMethod, uint cchMethod, DacNullableByRef<uint> pchMethod,
+        DacNullableByRef<uint> pdwAttr, DacNullableByRef<nint> ppvSigBlob, DacNullableByRef<uint> pcbSigBlob, DacNullableByRef<uint> pulCodeRVA, DacNullableByRef<uint> pdwImplFlags);
 
     [PreserveSig]
-    int GetMemberRefProps(uint mr, uint* ptk, char* szMember, uint cchMember, uint* pchMember,
-        byte** ppvSigBlob, uint* pbSig);
+    int GetMemberRefProps(uint mr, DacNullableByRef<uint> ptk, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchMember))] Span<char> szMember, uint cchMember, DacNullableByRef<uint> pchMember,
+        DacNullableByRef<nint> ppvSigBlob, DacNullableByRef<uint> pbSig);
 
     [PreserveSig]
-    int EnumProperties(nint* phEnum, uint td, uint* rProperties, uint cMax, uint* pcProperties);
+    int EnumProperties(DacNullableByRef<nint> phEnum, uint td, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rProperties, uint cMax, DacNullableByRef<uint> pcProperties);
 
     [PreserveSig]
-    int EnumEvents(nint* phEnum, uint td, uint* rEvents, uint cMax, uint* pcEvents);
+    int EnumEvents(DacNullableByRef<nint> phEnum, uint td, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rEvents, uint cMax, DacNullableByRef<uint> pcEvents);
 
     [PreserveSig]
-    int GetEventProps(uint ev, uint* pClass, char* szEvent, uint cchEvent, uint* pchEvent,
-        uint* pdwEventFlags, uint* ptkEventType, uint* pmdAddOn, uint* pmdRemoveOn, uint* pmdFire,
-        uint* rmdOtherMethod, uint cMax, uint* pcOtherMethod);
+    int GetEventProps(uint ev, DacNullableByRef<uint> pClass, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchEvent))] Span<char> szEvent, uint cchEvent, DacNullableByRef<uint> pchEvent,
+        DacNullableByRef<uint> pdwEventFlags, DacNullableByRef<uint> ptkEventType, DacNullableByRef<uint> pmdAddOn, DacNullableByRef<uint> pmdRemoveOn, DacNullableByRef<uint> pmdFire,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rmdOtherMethod, uint cMax, DacNullableByRef<uint> pcOtherMethod);
 
     [PreserveSig]
-    int EnumMethodSemantics(nint* phEnum, uint mb, uint* rEventProp, uint cMax, uint* pcEventProp);
+    int EnumMethodSemantics(DacNullableByRef<nint> phEnum, uint mb, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rEventProp, uint cMax, DacNullableByRef<uint> pcEventProp);
 
     [PreserveSig]
-    int GetMethodSemantics(uint mb, uint tkEventProp, uint* pdwSemanticsFlags);
+    int GetMethodSemantics(uint mb, uint tkEventProp, DacNullableByRef<uint> pdwSemanticsFlags);
 
     [PreserveSig]
-    int GetClassLayout(uint td, uint* pdwPackSize, void* rFieldOffset, uint cMax, uint* pcFieldOffset, uint* pulClassSize);
+    int GetClassLayout(uint td, DacNullableByRef<uint> pdwPackSize, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<COR_FIELD_OFFSET> rFieldOffset, uint cMax, DacNullableByRef<uint> pcFieldOffset, DacNullableByRef<uint> pulClassSize);
 
     [PreserveSig]
-    int GetFieldMarshal(uint tk, byte** ppvNativeType, uint* pcbNativeType);
+    int GetFieldMarshal(uint tk, DacNullableByRef<nint> ppvNativeType, DacNullableByRef<uint> pcbNativeType);
 
     [PreserveSig]
-    int GetRVA(uint tk, uint* pulCodeRVA, uint* pdwImplFlags);
+    int GetRVA(uint tk, DacNullableByRef<uint> pulCodeRVA, DacNullableByRef<uint> pdwImplFlags);
 
     [PreserveSig]
-    int GetPermissionSetProps(uint pm, uint* pdwAction, void** ppvPermission, uint* pcbPermission);
+    int GetPermissionSetProps(uint pm, DacNullableByRef<uint> pdwAction, DacNullableByRef<nint> ppvPermission, DacNullableByRef<uint> pcbPermission);
 
     [PreserveSig]
-    int GetSigFromToken(uint mdSig, byte** ppvSig, uint* pcbSig);
+    int GetSigFromToken(uint mdSig, DacNullableByRef<nint> ppvSig, DacNullableByRef<uint> pcbSig);
 
     [PreserveSig]
-    int GetModuleRefProps(uint mur, char* szName, uint cchName, uint* pchName);
+    int GetModuleRefProps(uint mur, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchName))] Span<char> szName, uint cchName, DacNullableByRef<uint> pchName);
 
     [PreserveSig]
-    int EnumModuleRefs(nint* phEnum, uint* rModuleRefs, uint cmax, uint* pcModuleRefs);
+    int EnumModuleRefs(DacNullableByRef<nint> phEnum, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cmax))] Span<uint> rModuleRefs, uint cmax, DacNullableByRef<uint> pcModuleRefs);
 
     [PreserveSig]
-    int GetTypeSpecFromToken(uint typespec, byte** ppvSig, uint* pcbSig);
+    int GetTypeSpecFromToken(uint typespec, DacNullableByRef<nint> ppvSig, DacNullableByRef<uint> pcbSig);
 
     [PreserveSig]
-    int GetNameFromToken(uint tk, byte** pszUtf8NamePtr);
+    int GetNameFromToken(uint tk, DacNullableByRef<nint> pszUtf8NamePtr);
 
     [PreserveSig]
-    int EnumUnresolvedMethods(nint* phEnum, uint* rMethods, uint cMax, uint* pcTokens);
+    int EnumUnresolvedMethods(DacNullableByRef<nint> phEnum, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rMethods, uint cMax, DacNullableByRef<uint> pcTokens);
 
     [PreserveSig]
-    int GetUserString(uint stk, char* szString, uint cchString, uint* pchString);
+    int GetUserString(uint stk, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchString))] Span<char> szString, uint cchString, DacNullableByRef<uint> pchString);
 
     [PreserveSig]
-    int GetPinvokeMap(uint tk, uint* pdwMappingFlags, char* szImportName, uint cchImportName,
-        uint* pchImportName, uint* pmrImportDLL);
+    int GetPinvokeMap(uint tk, DacNullableByRef<uint> pdwMappingFlags, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchImportName))] Span<char> szImportName, uint cchImportName,
+        DacNullableByRef<uint> pchImportName, DacNullableByRef<uint> pmrImportDLL);
 
     [PreserveSig]
-    int EnumSignatures(nint* phEnum, uint* rSignatures, uint cmax, uint* pcSignatures);
+    int EnumSignatures(DacNullableByRef<nint> phEnum, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cmax))] Span<uint> rSignatures, uint cmax, DacNullableByRef<uint> pcSignatures);
 
     [PreserveSig]
-    int EnumTypeSpecs(nint* phEnum, uint* rTypeSpecs, uint cmax, uint* pcTypeSpecs);
+    int EnumTypeSpecs(DacNullableByRef<nint> phEnum, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cmax))] Span<uint> rTypeSpecs, uint cmax, DacNullableByRef<uint> pcTypeSpecs);
 
     [PreserveSig]
-    int EnumUserStrings(nint* phEnum, uint* rStrings, uint cmax, uint* pcStrings);
+    int EnumUserStrings(DacNullableByRef<nint> phEnum, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cmax))] Span<uint> rStrings, uint cmax, DacNullableByRef<uint> pcStrings);
 
     [PreserveSig]
-    int GetParamForMethodIndex(uint md, uint ulParamSeq, uint* ppd);
+    int GetParamForMethodIndex(uint md, uint ulParamSeq, DacNullableByRef<uint> ppd);
 
     [PreserveSig]
-    int EnumCustomAttributes(nint* phEnum, uint tk, uint tkType, uint* rCustomAttributes, uint cMax, uint* pcCustomAttributes);
+    int EnumCustomAttributes(DacNullableByRef<nint> phEnum, uint tk, uint tkType, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rCustomAttributes, uint cMax, DacNullableByRef<uint> pcCustomAttributes);
 
     [PreserveSig]
-    int GetCustomAttributeProps(uint cv, uint* ptkObj, uint* ptkType, void** ppBlob, uint* pcbSize);
+    int GetCustomAttributeProps(uint cv, DacNullableByRef<uint> ptkObj, DacNullableByRef<uint> ptkType, DacNullableByRef<nint> ppBlob, DacNullableByRef<uint> pcbSize);
 
     [PreserveSig]
-    int FindTypeRef(uint tkResolutionScope, char* szName, uint* ptr);
+    int FindTypeRef(uint tkResolutionScope, string? szName, DacNullableByRef<uint> ptr);
 
     [PreserveSig]
-    int GetMemberProps(uint mb, uint* pClass, char* szMember, uint cchMember, uint* pchMember,
-        uint* pdwAttr, byte** ppvSigBlob, uint* pcbSigBlob, uint* pulCodeRVA, uint* pdwImplFlags,
-        uint* pdwCPlusTypeFlag, void** ppValue, uint* pcchValue);
+    int GetMemberProps(uint mb, DacNullableByRef<uint> pClass, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchMember))] Span<char> szMember, uint cchMember, DacNullableByRef<uint> pchMember,
+        DacNullableByRef<uint> pdwAttr, DacNullableByRef<nint> ppvSigBlob, DacNullableByRef<uint> pcbSigBlob, DacNullableByRef<uint> pulCodeRVA, DacNullableByRef<uint> pdwImplFlags,
+        DacNullableByRef<uint> pdwCPlusTypeFlag, DacNullableByRef<nint> ppValue, DacNullableByRef<uint> pcchValue);
 
     [PreserveSig]
-    int GetFieldProps(uint mb, uint* pClass, char* szField, uint cchField, uint* pchField,
-        uint* pdwAttr, byte** ppvSigBlob, uint* pcbSigBlob, uint* pdwCPlusTypeFlag,
-        void** ppValue, uint* pcchValue);
+    int GetFieldProps(uint mb, DacNullableByRef<uint> pClass, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchField))] Span<char> szField, uint cchField, DacNullableByRef<uint> pchField,
+        DacNullableByRef<uint> pdwAttr, DacNullableByRef<nint> ppvSigBlob, DacNullableByRef<uint> pcbSigBlob, DacNullableByRef<uint> pdwCPlusTypeFlag,
+        DacNullableByRef<nint> ppValue, DacNullableByRef<uint> pcchValue);
 
     [PreserveSig]
-    int GetPropertyProps(uint prop, uint* pClass, char* szProperty, uint cchProperty, uint* pchProperty,
-        uint* pdwPropFlags, byte** ppvSig, uint* pbSig, uint* pdwCPlusTypeFlag,
-        void** ppDefaultValue, uint* pcchDefaultValue, uint* pmdSetter, uint* pmdGetter,
-        uint* rmdOtherMethod, uint cMax, uint* pcOtherMethod);
+    int GetPropertyProps(uint prop, DacNullableByRef<uint> pClass, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchProperty))] Span<char> szProperty, uint cchProperty, DacNullableByRef<uint> pchProperty,
+        DacNullableByRef<uint> pdwPropFlags, DacNullableByRef<nint> ppvSig, DacNullableByRef<uint> pbSig, DacNullableByRef<uint> pdwCPlusTypeFlag,
+        DacNullableByRef<nint> ppDefaultValue, DacNullableByRef<uint> pcchDefaultValue, DacNullableByRef<uint> pmdSetter, DacNullableByRef<uint> pmdGetter,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rmdOtherMethod, uint cMax, DacNullableByRef<uint> pcOtherMethod);
 
     [PreserveSig]
-    int GetParamProps(uint tk, uint* pmd, uint* pulSequence, char* szName, uint cchName, uint* pchName,
-        uint* pdwAttr, uint* pdwCPlusTypeFlag, void** ppValue, uint* pcchValue);
+    int GetParamProps(uint tk, DacNullableByRef<uint> pmd, DacNullableByRef<uint> pulSequence, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchName))] Span<char> szName, uint cchName, DacNullableByRef<uint> pchName,
+        DacNullableByRef<uint> pdwAttr, DacNullableByRef<uint> pdwCPlusTypeFlag, DacNullableByRef<nint> ppValue, DacNullableByRef<uint> pcchValue);
 
     [PreserveSig]
-    int GetCustomAttributeByName(uint tkObj, char* szName, void** ppData, uint* pcbData);
+    int GetCustomAttributeByName(uint tkObj, string? szName, DacNullableByRef<nint> ppData, DacNullableByRef<uint> pcbData);
 
     [PreserveSig]
     int IsValidToken(uint tk);
 
     [PreserveSig]
-    int GetNestedClassProps(uint tdNestedClass, uint* ptdEnclosingClass);
+    int GetNestedClassProps(uint tdNestedClass, DacNullableByRef<uint> ptdEnclosingClass);
 
     [PreserveSig]
-    int GetNativeCallConvFromSig(void* pvSig, uint cbSig, uint* pCallConv);
+    int GetNativeCallConvFromSig([MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(cbSig))] ReadOnlySpan<byte> pvSig, uint cbSig, DacNullableByRef<uint> pCallConv);
 
     [PreserveSig]
-    int IsGlobal(uint pd, int* pbGlobal);
+    int IsGlobal(uint pd, DacNullableByRef<int> pbGlobal);
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("FCE5EFA0-8BBA-4f8e-A036-8F2022B08466")]
-public unsafe partial interface IMetaDataImport2 : IMetaDataImport
+public partial interface IMetaDataImport2 : IMetaDataImport
 {
     [PreserveSig]
-    int EnumGenericParams(nint* phEnum, uint tk, uint* rGenericParams, uint cMax, uint* pcGenericParams);
+    int EnumGenericParams(DacNullableByRef<nint> phEnum, uint tk, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rGenericParams, uint cMax, DacNullableByRef<uint> pcGenericParams);
 
     [PreserveSig]
-    int GetGenericParamProps(uint gp, uint* pulParamSeq, uint* pdwParamFlags, uint* ptOwner,
-        uint* reserved, char* wzname, uint cchName, uint* pchName);
+    int GetGenericParamProps(uint gp, DacNullableByRef<uint> pulParamSeq, DacNullableByRef<uint> pdwParamFlags, DacNullableByRef<uint> ptOwner,
+        DacNullableByRef<uint> reserved, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchName))] Span<char> wzname, uint cchName, DacNullableByRef<uint> pchName);
 
     [PreserveSig]
-    int GetMethodSpecProps(uint mi, uint* tkParent, byte** ppvSigBlob, uint* pcbSigBlob);
+    int GetMethodSpecProps(uint mi, DacNullableByRef<uint> tkParent, DacNullableByRef<nint> ppvSigBlob, DacNullableByRef<uint> pcbSigBlob);
 
     [PreserveSig]
-    int EnumGenericParamConstraints(nint* phEnum, uint tk, uint* rGenericParamConstraints, uint cMax, uint* pcGenericParamConstraints);
+    int EnumGenericParamConstraints(DacNullableByRef<nint> phEnum, uint tk, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rGenericParamConstraints, uint cMax, DacNullableByRef<uint> pcGenericParamConstraints);
 
     [PreserveSig]
-    int GetGenericParamConstraintProps(uint gpc, uint* ptGenericParam, uint* ptkConstraintType);
+    int GetGenericParamConstraintProps(uint gpc, DacNullableByRef<uint> ptGenericParam, DacNullableByRef<uint> ptkConstraintType);
 
     [PreserveSig]
-    int GetPEKind(uint* pdwPEKind, uint* pdwMachine);
+    int GetPEKind(DacNullableByRef<uint> pdwPEKind, DacNullableByRef<uint> pdwMachine);
 
     [PreserveSig]
-    int GetVersionString(char* pwzBuf, uint ccBufSize, uint* pccBufSize);
+    int GetVersionString([MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(ccBufSize))] Span<char> pwzBuf, uint ccBufSize, DacNullableByRef<uint> pccBufSize);
 
     [PreserveSig]
-    int EnumMethodSpecs(nint* phEnum, uint tk, uint* rMethodSpecs, uint cMax, uint* pcMethodSpecs);
+    int EnumMethodSpecs(DacNullableByRef<nint> phEnum, uint tk, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rMethodSpecs, uint cMax, DacNullableByRef<uint> pcMethodSpecs);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct COR_FIELD_OFFSET
+{
+    public uint ridOfField;
+    public uint ulOffset;
 }
 
 // ASSEMBLYMETADATA from cor.h — version + locale info for assemblies.
@@ -250,72 +257,72 @@ public unsafe partial interface IMetaDataImport2 : IMetaDataImport
 // This struct contains pointer-sized fields (szLocale, rProcessor, rOS) which is safe because
 // it is only used in same-process COM interop where bitness always matches the caller.
 [StructLayout(LayoutKind.Sequential)]
-public unsafe struct ASSEMBLYMETADATA
+public struct ASSEMBLYMETADATA
 {
     public ushort usMajorVersion;
     public ushort usMinorVersion;
     public ushort usBuildNumber;
     public ushort usRevisionNumber;
-    public char* szLocale;
+    public nint szLocale;
     public uint cbLocale;
-    public uint* rProcessor;
+    public nint rProcessor;
     public uint ulProcessor;
     public nint rOS;
     public uint ulOS;
 }
 
-[GeneratedComInterface]
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
 [Guid("EE62470B-E94B-424E-9B7C-2F00C9249F93")]
-public unsafe partial interface IMetaDataAssemblyImport
+public partial interface IMetaDataAssemblyImport
 {
     [PreserveSig]
-    int GetAssemblyProps(uint mda, byte** ppbPublicKey, uint* pcbPublicKey, uint* pulHashAlgId,
-        char* szName, uint cchName, uint* pchName, ASSEMBLYMETADATA* pMetaData, uint* pdwAssemblyFlags);
+    int GetAssemblyProps(uint mda, DacNullableByRef<nint> ppbPublicKey, DacNullableByRef<uint> pcbPublicKey, DacNullableByRef<uint> pulHashAlgId,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchName))] Span<char> szName, uint cchName, DacNullableByRef<uint> pchName, DacNullableByRef<ASSEMBLYMETADATA> pMetaData, DacNullableByRef<uint> pdwAssemblyFlags);
 
     [PreserveSig]
-    int GetAssemblyRefProps(uint mdar, byte** ppbPublicKeyOrToken, uint* pcbPublicKeyOrToken,
-        char* szName, uint cchName, uint* pchName, ASSEMBLYMETADATA* pMetaData,
-        byte** ppbHashValue, uint* pcbHashValue, uint* pdwAssemblyRefFlags);
+    int GetAssemblyRefProps(uint mdar, DacNullableByRef<nint> ppbPublicKeyOrToken, DacNullableByRef<uint> pcbPublicKeyOrToken,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchName))] Span<char> szName, uint cchName, DacNullableByRef<uint> pchName, DacNullableByRef<ASSEMBLYMETADATA> pMetaData,
+        DacNullableByRef<nint> ppbHashValue, DacNullableByRef<uint> pcbHashValue, DacNullableByRef<uint> pdwAssemblyRefFlags);
 
     [PreserveSig]
-    int GetFileProps(uint mdf, char* szName, uint cchName, uint* pchName,
-        byte** ppbHashValue, uint* pcbHashValue, uint* pdwFileFlags);
+    int GetFileProps(uint mdf, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchName))] Span<char> szName, uint cchName, DacNullableByRef<uint> pchName,
+        DacNullableByRef<nint> ppbHashValue, DacNullableByRef<uint> pcbHashValue, DacNullableByRef<uint> pdwFileFlags);
 
     [PreserveSig]
-    int GetExportedTypeProps(uint mdct, char* szName, uint cchName, uint* pchName,
-        uint* ptkImplementation, uint* ptkTypeDef, uint* pdwExportedTypeFlags);
+    int GetExportedTypeProps(uint mdct, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchName))] Span<char> szName, uint cchName, DacNullableByRef<uint> pchName,
+        DacNullableByRef<uint> ptkImplementation, DacNullableByRef<uint> ptkTypeDef, DacNullableByRef<uint> pdwExportedTypeFlags);
 
     [PreserveSig]
-    int GetManifestResourceProps(uint mdmr, char* szName, uint cchName, uint* pchName,
-        uint* ptkImplementation, uint* pdwOffset, uint* pdwResourceFlags);
+    int GetManifestResourceProps(uint mdmr, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cchName))] Span<char> szName, uint cchName, DacNullableByRef<uint> pchName,
+        DacNullableByRef<uint> ptkImplementation, DacNullableByRef<uint> pdwOffset, DacNullableByRef<uint> pdwResourceFlags);
 
     [PreserveSig]
-    int EnumAssemblyRefs(nint* phEnum, uint* rAssemblyRefs, uint cMax, uint* pcTokens);
+    int EnumAssemblyRefs(DacNullableByRef<nint> phEnum, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rAssemblyRefs, uint cMax, DacNullableByRef<uint> pcTokens);
 
     [PreserveSig]
-    int EnumFiles(nint* phEnum, uint* rFiles, uint cMax, uint* pcTokens);
+    int EnumFiles(DacNullableByRef<nint> phEnum, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rFiles, uint cMax, DacNullableByRef<uint> pcTokens);
 
     [PreserveSig]
-    int EnumExportedTypes(nint* phEnum, uint* rExportedTypes, uint cMax, uint* pcTokens);
+    int EnumExportedTypes(DacNullableByRef<nint> phEnum, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rExportedTypes, uint cMax, DacNullableByRef<uint> pcTokens);
 
     [PreserveSig]
-    int EnumManifestResources(nint* phEnum, uint* rManifestResources, uint cMax, uint* pcTokens);
+    int EnumManifestResources(DacNullableByRef<nint> phEnum, [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<uint> rManifestResources, uint cMax, DacNullableByRef<uint> pcTokens);
 
     [PreserveSig]
-    int GetAssemblyFromScope(uint* ptkAssembly);
+    int GetAssemblyFromScope(DacNullableByRef<uint> ptkAssembly);
 
     [PreserveSig]
-    int FindExportedTypeByName(char* szName, uint mdtExportedType, uint* ptkExportedType);
+    int FindExportedTypeByName(string? szName, uint mdtExportedType, DacNullableByRef<uint> ptkExportedType);
 
     [PreserveSig]
-    int FindManifestResourceByName(char* szName, uint* ptkManifestResource);
+    int FindManifestResourceByName(string? szName, DacNullableByRef<uint> ptkManifestResource);
 
     [PreserveSig]
     void CloseEnum(nint hEnum);
 
     [PreserveSig]
-    int FindAssembliesByName(char* szAppBase, char* szPrivateBin, char* szAssemblyName,
-        nint* ppIUnk, uint cMax, uint* pcAssemblies);
+    int FindAssembliesByName(string? szAppBase, string? szPrivateBin, string? szAssemblyName,
+        [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(cMax))] Span<nint> ppIUnk, uint cMax, DacNullableByRef<uint> pcAssemblies);
 }
 
 internal static class CldbHResults

@@ -59,10 +59,10 @@ public static unsafe class EntrypointHelpers
         address = TargetPointer.Null;
         ulong imageBase = 0;
         int hr = HResults.S_OK;
-        if (dataTarget is not ICLRRuntimeLocator runtimeLocator || runtimeLocator.GetRuntimeBase(&imageBase) != HResults.S_OK)
+        if (dataTarget is not ICLRRuntimeLocator runtimeLocator || runtimeLocator.GetRuntimeBase(new(ref imageBase)) != HResults.S_OK)
         {
             imageBase = 0;
-            hr = dataTarget.GetImageBase(RuntimeModuleName, &imageBase);
+            hr = dataTarget.GetImageBase(RuntimeModuleName, new(ref imageBase));
         }
         if (hr != HResults.S_OK || imageBase == 0)
             return false;
@@ -82,7 +82,7 @@ public static unsafe class EntrypointHelpers
         address = TargetPointer.Null;
         ulong contractAddress = 0;
         if (dataTarget is not ICLRContractLocator contractLocator
-            || contractLocator.GetContractDescriptor(&contractAddress) != HResults.S_OK
+            || contractLocator.GetContractDescriptor(new(ref contractAddress)) != HResults.S_OK
             || contractAddress == 0)
         {
             return false;
@@ -107,8 +107,8 @@ public static unsafe class EntrypointHelpers
 
             allocVirtual = (ulong size, out ulong allocatedAddress) =>
             {
-                ClrDataAddress address;
-                int result = dataTarget2.AllocVirtual(0, (uint)size, MemCommit, PageReadWrite, &address);
+                ClrDataAddress address = default;
+                int result = dataTarget2.AllocVirtual(0, (uint)size, MemCommit, PageReadWrite, new(ref address));
                 allocatedAddress = address.Value;
                 return result;
             };
@@ -118,20 +118,14 @@ public static unsafe class EntrypointHelpers
             contractAddress,
             (address, buffer) =>
             {
-                fixed (byte* bufferPointer = buffer)
-                {
-                    uint bytesRead;
-                    int hr = dataTarget.ReadVirtual(address, bufferPointer, (uint)buffer.Length, &bytesRead);
-                    return hr < 0 || bytesRead == (uint)buffer.Length ? hr : HResults.E_FAIL;
-                }
+                uint bytesRead = 0;
+                int hr = dataTarget.ReadVirtual(address, buffer, (uint)buffer.Length, new(ref bytesRead));
+                return hr < 0 || bytesRead == (uint)buffer.Length ? hr : HResults.E_FAIL;
             },
             (address, buffer) =>
             {
-                fixed (byte* bufferPointer = buffer)
-                {
-                    uint bytesWritten;
-                    return dataTarget.WriteVirtual(address, bufferPointer, (uint)buffer.Length, &bytesWritten);
-                }
+                uint bytesWritten = 0;
+                return dataTarget.WriteVirtual(address, buffer, (uint)buffer.Length, new(ref bytesWritten));
             },
             dataTarget.GetThreadContext,
             (threadId, context) => SetThreadContext(dataTarget, threadId, context),
@@ -146,13 +140,14 @@ public static unsafe class EntrypointHelpers
         fixed (byte* contextPointer = context)
         {
             if (((nuint)contextPointer & (ContextAlignment - 1)) == 0)
-                return dataTarget.SetThreadContext(threadId, (uint)context.Length, contextPointer);
+                return dataTarget.SetThreadContext(threadId, (uint)context.Length, context);
 
             byte* alignedBuffer = (byte*)NativeMemory.AlignedAlloc((nuint)context.Length, ContextAlignment);
             try
             {
-                context.CopyTo(new Span<byte>(alignedBuffer, context.Length));
-                return dataTarget.SetThreadContext(threadId, (uint)context.Length, alignedBuffer);
+                Span<byte> alignedSpan = new Span<byte>(alignedBuffer, context.Length);
+                context.CopyTo(alignedSpan);
+                return dataTarget.SetThreadContext(threadId, (uint)context.Length, alignedSpan);
             }
             finally
             {

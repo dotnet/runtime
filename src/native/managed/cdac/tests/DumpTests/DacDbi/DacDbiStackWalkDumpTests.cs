@@ -37,7 +37,7 @@ public class DacDbiStackWalkDumpTests : DumpTestBase
 
         fixed (byte* pContext = contextBuffer)
         {
-            ContextBuffer buffer = new() { pContextBytes = pContext, contextSize = contextSize };
+            ContextBuffer buffer = new() { pContextBytes = (nint)pContext, contextSize = contextSize };
             int hr = dbi.GetContext(crashingThread.ThreadAddress, buffer);
             Assert.Equal(System.HResults.S_OK, hr);
         }
@@ -61,7 +61,7 @@ public class DacDbiStackWalkDumpTests : DumpTestBase
         byte[] dbiContextBuffer = new byte[contextSize];
         fixed (byte* pContext = dbiContextBuffer)
         {
-            ContextBuffer buffer = new() { pContextBytes = pContext, contextSize = contextSize };
+            ContextBuffer buffer = new() { pContextBytes = (nint)pContext, contextSize = contextSize };
             int hr = dbi.GetContext(crashingThread.ThreadAddress, buffer);
             Assert.Equal(System.HResults.S_OK, hr);
         }
@@ -91,11 +91,11 @@ public class DacDbiStackWalkDumpTests : DumpTestBase
         uint allFlags = IPlatformAgnosticContext.GetContextForPlatform(Target).AllContextFlags;
         byte[] leafContext = Target.Contracts.StackWalk.GetContext(crashingThread, ThreadContextSource.None, allFlags);
 
-        Interop.BOOL result;
+        Interop.BOOL result = default;
         fixed (byte* pContext = leafContext)
         {
-            ContextBuffer contextBuffer = new() { pContextBytes = pContext, contextSize = (uint)leafContext.Length };
-            int hr = dbi.IsLeafFrame(crashingThread.ThreadAddress, contextBuffer, &result);
+            ContextBuffer contextBuffer = new() { pContextBytes = (nint)pContext, contextSize = (uint)leafContext.Length };
+            int hr = dbi.IsLeafFrame(crashingThread.ThreadAddress, contextBuffer, new(ref result));
             Assert.Equal(System.HResults.S_OK, hr);
         }
 
@@ -132,11 +132,11 @@ public class DacDbiStackWalkDumpTests : DumpTestBase
 
         Assert.NotNull(nonLeafContext);
 
-        Interop.BOOL result;
+        Interop.BOOL result = default;
         fixed (byte* pContext = nonLeafContext)
         {
-            ContextBuffer contextBuffer = new() { pContextBytes = pContext, contextSize = (uint)nonLeafContext.Length };
-            int hr = dbi.IsLeafFrame(crashingThread.ThreadAddress, contextBuffer, &result);
+            ContextBuffer contextBuffer = new() { pContextBytes = (nint)pContext, contextSize = (uint)nonLeafContext.Length };
+            int hr = dbi.IsLeafFrame(crashingThread.ThreadAddress, contextBuffer, new(ref result));
             Assert.Equal(System.HResults.S_OK, hr);
         }
 
@@ -163,8 +163,8 @@ public class DacDbiStackWalkDumpTests : DumpTestBase
 
         fixed (byte* pContext = contextBuffer)
         {
-            ContextBuffer buffer = new() { pContextBytes = pContext, contextSize = contextSize };
-            int hr = dbi.CreateStackWalk(crashingThread.ThreadAddress, buffer, &stackWalkHandle);
+            ContextBuffer buffer = new() { pContextBytes = (nint)pContext, contextSize = contextSize };
+            int hr = dbi.CreateStackWalk(crashingThread.ThreadAddress, buffer, new(ref stackWalkHandle));
             Assert.Equal(System.HResults.S_OK, hr);
         }
 
@@ -173,11 +173,11 @@ public class DacDbiStackWalkDumpTests : DumpTestBase
             while (true)
             {
                 Debugger_STRData data = default;
-                FrameType frameType;
+                FrameType frameType = default;
                 fixed (byte* pContext = contextBuffer)
                 {
-                    data.ctx = new ContextBuffer { pContextBytes = pContext, contextSize = contextSize };
-                    int hr = dbi.GetStackWalkCurrentFrameInfo(stackWalkHandle, (nint)(&data), &frameType);
+                    data.ctx = new ContextBuffer { pContextBytes = (nint)pContext, contextSize = contextSize };
+                    int hr = dbi.GetStackWalkCurrentFrameInfo(stackWalkHandle, (nint)(&data), new(ref frameType));
                     Assert.Equal(System.HResults.S_OK, hr);
                 }
 
@@ -208,8 +208,8 @@ public class DacDbiStackWalkDumpTests : DumpTestBase
                     return;
                 }
 
-                Interop.BOOL hasMoreFrames;
-                int unwindHr = dbi.UnwindStackWalkFrame(stackWalkHandle, &hasMoreFrames);
+                Interop.BOOL hasMoreFrames = default;
+                int unwindHr = dbi.UnwindStackWalkFrame(stackWalkHandle, new(ref hasMoreFrames));
                 Assert.Equal(System.HResults.S_OK, unwindHr);
                 if (hasMoreFrames == Interop.BOOL.FALSE)
                     break;

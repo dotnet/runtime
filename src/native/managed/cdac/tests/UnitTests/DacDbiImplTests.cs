@@ -37,7 +37,7 @@ public unsafe class DacDbiImplTests
         DacDbiImpl dacDbi = new(target, legacyObj: null, new());
         COR_VERSION version = new() { dwMajor = uint.MaxValue, dwMinor = uint.MaxValue, dwBuild = uint.MaxValue, dwSubBuild = uint.MaxValue };
 
-        int hr = dacDbi.GetRuntimeVersion(&version);
+        int hr = dacDbi.GetRuntimeVersion(new(ref version));
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(42u, version.dwMajor);
@@ -68,7 +68,7 @@ public unsafe class DacDbiImplTests
         DacDbiImpl dacDbi = new(target, legacyObj: null, new());
         COR_VERSION version = new() { dwMajor = uint.MaxValue, dwMinor = uint.MaxValue, dwBuild = uint.MaxValue, dwSubBuild = uint.MaxValue };
 
-        int hr = dacDbi.GetRuntimeVersion(&version);
+        int hr = dacDbi.GetRuntimeVersion(new(ref version));
 
         Assert.Equal(new FormatException().HResult, hr);
         Assert.Equal(0u, version.dwMajor);
@@ -88,7 +88,7 @@ public unsafe class DacDbiImplTests
         DacDbiImpl dacDbi = new(target, legacyObj: null, new());
         COR_VERSION version = new() { dwMajor = uint.MaxValue, dwMinor = uint.MaxValue, dwBuild = uint.MaxValue, dwSubBuild = uint.MaxValue };
 
-        int hr = dacDbi.GetRuntimeVersion(&version);
+        int hr = dacDbi.GetRuntimeVersion(new(ref version));
 
         Assert.Equal(exception.HResult, hr);
         Assert.Equal(0u, version.dwMajor);
@@ -104,7 +104,7 @@ public unsafe class DacDbiImplTests
         Target target = RuntimeInfoTests.CreateTarget(arch, []);
         DacDbiImpl dacDbi = new(target, legacyObj: null, new());
 
-        Assert.Equal(System.HResults.E_INVALIDARG, dacDbi.GetRuntimeVersion(null));
+        Assert.Equal(System.HResults.E_INVALIDARG, dacDbi.GetRuntimeVersion(default));
     }
 
     [Theory]
@@ -125,7 +125,7 @@ public unsafe class DacDbiImplTests
         DacDbiImpl dacDbi = new(target, legacyObj: null, new());
         TargetInfo targetInfo = default;
 
-        int hr = dacDbi.GetTargetInfo(&targetInfo);
+        int hr = dacDbi.GetTargetInfo(new(ref targetInfo));
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(expectedArchitecture, targetInfo.Arch);
@@ -156,7 +156,7 @@ public unsafe class DacDbiImplTests
             .Build();
         DacDbiImpl dacDbi = new(target, legacyObj: null, new());
 
-        int hr = dacDbi.IsThreadSuspendedOrHijacked(0, null);
+        int hr = dacDbi.IsThreadSuspendedOrHijacked(0, default);
 
         Assert.Equal(System.HResults.E_POINTER, hr);
     }
@@ -177,7 +177,7 @@ public unsafe class DacDbiImplTests
         DacDbiImpl dacDbi = new(target, legacyObj: null, new());
         Interop.BOOL result = Interop.BOOL.TRUE;
 
-        int hr = dacDbi.IsThreadSuspendedOrHijacked(ThreadAddress, &result);
+        int hr = dacDbi.IsThreadSuspendedOrHijacked(ThreadAddress, new(ref result));
 
         Assert.Equal(exception.HResult, hr);
         Assert.Equal(Interop.BOOL.FALSE, result);
@@ -505,8 +505,8 @@ public unsafe class DacDbiImplTests
 
         var (dacDbi, _) = CreateDacDbiWithExceptionMT(arch, mockObject, mockRts);
 
-        Interop.BOOL result;
-        int hr = dacDbi.IsExceptionObject(objectAddr.Value, &result);
+        Interop.BOOL result = default;
+        int hr = dacDbi.IsExceptionObject(objectAddr.Value, new(ref result));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(isException ? Interop.BOOL.TRUE : Interop.BOOL.FALSE, result);
     }
@@ -527,7 +527,7 @@ public unsafe class DacDbiImplTests
 
         List<ulong> assemblies = new();
         GCHandle gcHandle = GCHandle.Alloc(assemblies);
-        int hr = dacDbi.EnumerateAssembliesInAppDomain(0, &CollectAssemblyCallback, GCHandle.ToIntPtr(gcHandle));
+        int hr = dacDbi.EnumerateAssembliesInAppDomain(0, (nint)(delegate* unmanaged<ulong, nint, void>)&CollectAssemblyCallback, GCHandle.ToIntPtr(gcHandle));
         gcHandle.Free();
 
         Assert.Equal(System.HResults.S_OK, hr);
@@ -544,7 +544,7 @@ public unsafe class DacDbiImplTests
         var mockLoader = new Mock<ILoader>();
         DacDbiImpl dacDbi = CreateDacDbiWithMockLoader(arch, mockLoader);
 
-        int hr = dacDbi.EnumerateAssembliesInAppDomain(0x1000, null, nint.Zero);
+        int hr = dacDbi.EnumerateAssembliesInAppDomain(0x1000, 0, nint.Zero);
 
         Assert.NotEqual(System.HResults.S_OK, hr);
     }
@@ -571,7 +571,7 @@ public unsafe class DacDbiImplTests
 
         List<ulong> assemblies = new();
         GCHandle gcHandle = GCHandle.Alloc(assemblies);
-        int hr = dacDbi.EnumerateAssembliesInAppDomain(appDomainAddr, &CollectAssemblyCallback, GCHandle.ToIntPtr(gcHandle));
+        int hr = dacDbi.EnumerateAssembliesInAppDomain(appDomainAddr, (nint)(delegate* unmanaged<ulong, nint, void>)&CollectAssemblyCallback, GCHandle.ToIntPtr(gcHandle));
         gcHandle.Free();
 
         Assert.Equal(System.HResults.S_OK, hr);
@@ -611,7 +611,7 @@ public unsafe class DacDbiImplTests
 
         List<ulong> assemblies = new();
         GCHandle gcHandle = GCHandle.Alloc(assemblies);
-        int hr = dacDbi.EnumerateAssembliesInAppDomain(appDomainAddr, &CollectAssemblyCallback, GCHandle.ToIntPtr(gcHandle));
+        int hr = dacDbi.EnumerateAssembliesInAppDomain(appDomainAddr, (nint)(delegate* unmanaged<ulong, nint, void>)&CollectAssemblyCallback, GCHandle.ToIntPtr(gcHandle));
         gcHandle.Free();
 
         Assert.Equal(System.HResults.S_OK, hr);
@@ -635,7 +635,7 @@ public unsafe class DacDbiImplTests
 
         List<ulong> assemblies = new();
         GCHandle gcHandle = GCHandle.Alloc(assemblies);
-        int hr = dacDbi.EnumerateAssembliesInAppDomain(appDomainAddr, &CollectAssemblyCallback, GCHandle.ToIntPtr(gcHandle));
+        int hr = dacDbi.EnumerateAssembliesInAppDomain(appDomainAddr, (nint)(delegate* unmanaged<ulong, nint, void>)&CollectAssemblyCallback, GCHandle.ToIntPtr(gcHandle));
         gcHandle.Free();
 
         Assert.Equal(System.HResults.S_OK, hr);
@@ -652,9 +652,9 @@ public unsafe class DacDbiImplTests
             moduleAddr = new TargetPointer(loader.AddModule().Address);
         });
 
-        DacDbiTargetBuffer targetBuffer;
-        SymbolFormat symbolFormat;
-        int hr = dacDbi.GetSymbolsBuffer(moduleAddr, &targetBuffer, &symbolFormat);
+        DacDbiTargetBuffer targetBuffer = default;
+        SymbolFormat symbolFormat = default;
+        int hr = dacDbi.GetSymbolsBuffer(moduleAddr, new(ref targetBuffer), new(ref symbolFormat));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(0UL, targetBuffer.pAddress);
         Assert.Equal(0u, targetBuffer.cbSize);
@@ -676,9 +676,9 @@ public unsafe class DacDbiImplTests
             expectedBufferAddr = stream.Buffer;
         });
 
-        DacDbiTargetBuffer targetBuffer;
-        SymbolFormat symbolFormat;
-        int hr = dacDbi.GetSymbolsBuffer(moduleAddr, &targetBuffer, &symbolFormat);
+        DacDbiTargetBuffer targetBuffer = default;
+        SymbolFormat symbolFormat = default;
+        int hr = dacDbi.GetSymbolsBuffer(moduleAddr, new(ref targetBuffer), new(ref symbolFormat));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(expectedBufferAddr, targetBuffer.pAddress);
         Assert.Equal((uint)symbolBytes.Length, targetBuffer.cbSize);
@@ -698,9 +698,9 @@ public unsafe class DacDbiImplTests
             moduleAddr = new TargetPointer(module.Address);
         });
 
-        DacDbiTargetBuffer targetBuffer;
-        SymbolFormat symbolFormat;
-        int hr = dacDbi.GetSymbolsBuffer(moduleAddr, &targetBuffer, &symbolFormat);
+        DacDbiTargetBuffer targetBuffer = default;
+        SymbolFormat symbolFormat = default;
+        int hr = dacDbi.GetSymbolsBuffer(moduleAddr, new(ref targetBuffer), new(ref symbolFormat));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(0UL, targetBuffer.pAddress);
         Assert.Equal(0u, targetBuffer.cbSize);
@@ -722,7 +722,7 @@ public unsafe class DacDbiImplTests
         uint typeDefToken = (uint)EcmaMetadataUtils.TokenType.mdtTypeDef | 0x000002;
         DacDbiTypeRefData input = new() { vmAssembly = assemblyAddr, typeToken = typeDefToken };
         DacDbiTypeRefData output = default;
-        int hr = dacDbi.ResolveTypeReference(&input, &output);
+        int hr = dacDbi.ResolveTypeReference(new(ref input), new(ref output));
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(assemblyAddr, output.vmAssembly);
@@ -747,7 +747,7 @@ public unsafe class DacDbiImplTests
 
         DacDbiTypeRefData input = new() { vmAssembly = refAsmPtr, typeToken = MdtTypeRef | 3 };
         DacDbiTypeRefData output = default;
-        int hr = dacDbi.ResolveTypeReference(&input, &output);
+        int hr = dacDbi.ResolveTypeReference(new(ref input), new(ref output));
 
         Assert.Equal(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED, hr);
     }
@@ -845,7 +845,7 @@ public unsafe class DacDbiImplTests
 
         DacDbiTypeRefData input = new() { vmAssembly = refAsmPtr, typeToken = MdtTypeRef | 1 };
         DacDbiTypeRefData output = default;
-        int hr = dacDbi.ResolveTypeReference(&input, &output);
+        int hr = dacDbi.ResolveTypeReference(new(ref input), new(ref output));
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(targetAsmPtr, output.vmAssembly);
@@ -898,7 +898,7 @@ public unsafe class DacDbiImplTests
 
         DacDbiTypeRefData input = new() { vmAssembly = refAsmPtr, typeToken = MdtTypeRef | 1 };
         DacDbiTypeRefData output = default;
-        int hr = dacDbi.ResolveTypeReference(&input, &output);
+        int hr = dacDbi.ResolveTypeReference(new(ref input), new(ref output));
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(asmBPtr, output.vmAssembly);
@@ -952,7 +952,7 @@ public unsafe class DacDbiImplTests
 
         DacDbiTypeRefData input = new() { vmAssembly = refAsmPtr, typeToken = innerToken };
         DacDbiTypeRefData output = default;
-        int hr = dacDbi.ResolveTypeReference(&input, &output);
+        int hr = dacDbi.ResolveTypeReference(new(ref input), new(ref output));
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(targetAsmPtr, output.vmAssembly);
@@ -993,11 +993,11 @@ public unsafe class DacDbiImplTests
             [(Constants.Globals.Architecture, targetArch)]);
         DacDbiImpl dacDbi = new(target, legacyObj: null, new());
         IPlatformAgnosticContext context = IPlatformAgnosticContext.GetContextForPlatform(target);
-        uint size;
+        uint size = default;
 
-        Assert.Equal(System.HResults.S_OK, dacDbi.GetTargetContextSize(context.FullContextFlags, &size));
+        Assert.Equal(System.HResults.S_OK, dacDbi.GetTargetContextSize(context.FullContextFlags, new(ref size)));
         Assert.Equal(expectedBaseSize, size);
-        Assert.Equal(System.HResults.S_OK, dacDbi.GetTargetContextSize(context.AllContextFlags, &size));
+        Assert.Equal(System.HResults.S_OK, dacDbi.GetTargetContextSize(context.AllContextFlags, new(ref size)));
         Assert.Equal(context.Size, size);
     }
 
@@ -1016,7 +1016,7 @@ public unsafe class DacDbiImplTests
             CorDebugRegister register = default;
             Interop.BOOL isAmbientSP = Interop.BOOL.TRUE;
 
-            int hr = dacDbi.ConvertJitRegNumToCorDebugRegister(jitRegister, &register, &isAmbientSP);
+            int hr = dacDbi.ConvertJitRegNumToCorDebugRegister(jitRegister, new(ref register), new(ref isAmbientSP));
 
             Assert.Equal(System.HResults.S_OK, hr);
             Assert.Equal((CorDebugRegister)((uint)firstRegister + jitRegister - firstJitRegister), register);
@@ -1026,7 +1026,7 @@ public unsafe class DacDbiImplTests
         CorDebugRegister invalidRegister = firstRegister;
         Interop.BOOL invalidIsAmbientSP = Interop.BOOL.TRUE;
         Assert.Equal(System.HResults.E_INVALIDARG,
-            dacDbi.ConvertJitRegNumToCorDebugRegister(lastJitRegister + 1, &invalidRegister, &invalidIsAmbientSP));
+            dacDbi.ConvertJitRegNumToCorDebugRegister(lastJitRegister + 1, new(ref invalidRegister), new(ref invalidIsAmbientSP)));
         Assert.Equal(default, invalidRegister);
         Assert.Equal(Interop.BOOL.FALSE, invalidIsAmbientSP);
     }
@@ -1064,8 +1064,8 @@ public unsafe class DacDbiImplTests
         fixed (byte* pDestination = destinationBytes)
         fixed (byte* pSource = sourceBytes)
         {
-            ContextBuffer destinationBuffer = new() { pContextBytes = pDestination, contextSize = (uint)destinationBytes.Length };
-            ContextBuffer sourceBuffer = new() { pContextBytes = pSource, contextSize = (uint)sourceBytes.Length };
+            ContextBuffer destinationBuffer = new() { pContextBytes = (nint)pDestination, contextSize = (uint)destinationBytes.Length };
+            ContextBuffer sourceBuffer = new() { pContextBytes = (nint)pSource, contextSize = (uint)sourceBytes.Length };
             int hr = dacDbi.CopyContext(destinationBuffer, sourceBuffer, ContextCopyMode.PreserveDestinationFlags, flags: 0);
             Assert.Equal(System.HResults.S_OK, hr);
         }
@@ -1078,8 +1078,8 @@ public unsafe class DacDbiImplTests
         fixed (byte* pDestination = destinationBytes)
         fixed (byte* pSource = sourceBytes)
         {
-            ContextBuffer destinationBuffer = new() { pContextBytes = pDestination, contextSize = (uint)destinationBytes.Length };
-            ContextBuffer sourceBuffer = new() { pContextBytes = pSource, contextSize = (uint)sourceBytes.Length };
+            ContextBuffer destinationBuffer = new() { pContextBytes = (nint)pDestination, contextSize = (uint)destinationBytes.Length };
+            ContextBuffer sourceBuffer = new() { pContextBytes = (nint)pSource, contextSize = (uint)sourceBytes.Length };
             int hr = dacDbi.CopyContext(destinationBuffer, sourceBuffer, ContextCopyMode.MergeSourceFlags, flags: 0);
             Assert.Equal(System.HResults.S_OK, hr);
         }
@@ -1097,8 +1097,8 @@ public unsafe class DacDbiImplTests
         fixed (byte* pDestination = destinationBytes)
         fixed (byte* pSource = sourceBytes)
         {
-            ContextBuffer destinationBuffer = new() { pContextBytes = pDestination, contextSize = (uint)destinationBytes.Length };
-            ContextBuffer sourceBuffer = new() { pContextBytes = pSource, contextSize = (uint)sourceBytes.Length };
+            ContextBuffer destinationBuffer = new() { pContextBytes = (nint)pDestination, contextSize = (uint)destinationBytes.Length };
+            ContextBuffer sourceBuffer = new() { pContextBytes = (nint)pSource, contextSize = (uint)sourceBytes.Length };
             int hr = dacDbi.CopyContext(
                 destinationBuffer,
                 sourceBuffer,
@@ -1127,7 +1127,7 @@ public unsafe class DacDbiImplTests
 
         fixed (byte* pCtx = bytes)
         {
-            ContextBuffer contextBuffer = new() { pContextBytes = pCtx, contextSize = (uint)bytes.Length };
+            ContextBuffer contextBuffer = new() { pContextBytes = (nint)pCtx, contextSize = (uint)bytes.Length };
             int hr = dacDbi.CheckContext(ThreadAddr, contextBuffer);
             Assert.Equal(expectedHr, hr);
         }
@@ -1144,7 +1144,7 @@ public unsafe class DacDbiImplTests
 
         fixed (byte* pCtx = bytes)
         {
-            ContextBuffer contextBuffer = new() { pContextBytes = pCtx, contextSize = (uint)bytes.Length };
+            ContextBuffer contextBuffer = new() { pContextBytes = (nint)pCtx, contextSize = (uint)bytes.Length };
             int hr = dacDbi.CheckContext(ThreadAddr, contextBuffer);
             Assert.Equal(System.HResults.E_INVALIDARG, hr);
         }
@@ -1172,7 +1172,7 @@ public unsafe class DacDbiImplTests
 
         fixed (byte* pCtx = bytes)
         {
-            ContextBuffer contextBuffer = new() { pContextBytes = pCtx, contextSize = (uint)bytes.Length };
+            ContextBuffer contextBuffer = new() { pContextBytes = (nint)pCtx, contextSize = (uint)bytes.Length };
             int hr = dacDbi.CheckContext(ThreadAddr, contextBuffer);
             Assert.Equal(System.HResults.S_OK, hr);
         }
@@ -1295,7 +1295,7 @@ public unsafe class DacDbiImplTests
                 methodDesc.Value,
                 useCodeAddress ? CodeAddress : 0,
                 state: 0,
-                &CollectAsyncLocalCallback,
+                (nint)(delegate* unmanaged<AsyncLocalData*, nint, void>)&CollectAsyncLocalCallback,
                 GCHandle.ToIntPtr(gcHandle));
 
             Assert.Equal(System.HResults.S_OK, hr);
@@ -1335,7 +1335,7 @@ public unsafe class DacDbiImplTests
             DacDbiImpl dacDbi = new(target, legacyObj: null, new());
             int result = -1;
 
-            int hr = dacDbi.IsDiagnosticsHiddenOrLCGMethod(methodDesc.Address.Value, &result);
+            int hr = dacDbi.IsDiagnosticsHiddenOrLCGMethod(methodDesc.Address.Value, new(ref result));
 
             Assert.Equal(System.HResults.S_OK, hr);
             Assert.Equal((int)testCase.Expected, result);
@@ -1396,8 +1396,8 @@ public unsafe class DacDbiImplTests
         codeVersions.Setup(c => c.GetEnCVersion(ilCodeVersion)).Returns(new TargetNUInt(4));
 
         DacDbiImpl dacDbi = CreateNativeCodeDacDbi(arch, loader, rts, executionManager, precodeStubs, codeVersions);
-        NativeCodeFunctionData result;
-        int hr = dacDbi.GetNativeCodeInfo(Assembly, MethodToken, &result);
+        NativeCodeFunctionData result = default;
+        int hr = dacDbi.GetNativeCodeInfo(Assembly, MethodToken, new(ref result));
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(AsClrDataAddress(arch, nativeCode.Value), result.hotRegion.pAddress);
@@ -1436,8 +1436,8 @@ public unsafe class DacDbiImplTests
 
         DacDbiImpl dacDbi = CreateNativeCodeDacDbi(
             arch, loader, rts, new Mock<IExecutionManager>(), new Mock<IPrecodeStubs>(), new Mock<ICodeVersions>(), DefaultEnCVersion);
-        NativeCodeFunctionData result;
-        int hr = dacDbi.GetNativeCodeInfo(Assembly, MethodToken, &result);
+        NativeCodeFunctionData result = default;
+        int hr = dacDbi.GetNativeCodeInfo(Assembly, MethodToken, new(ref result));
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(methodDesc.Value, result.vmNativeCodeMethodDescToken);
@@ -1493,10 +1493,10 @@ public unsafe class DacDbiImplTests
         codeVersions.Setup(c => c.GetEnCVersion(ilCodeVersion)).Returns(new TargetNUInt(7));
 
         DacDbiImpl dacDbi = CreateNativeCodeDacDbi(arch, new Mock<ILoader>(), rts, executionManager, precodeStubs, codeVersions);
-        NativeCodeFunctionData result;
-        ulong vmModule;
-        uint functionToken;
-        int hr = dacDbi.GetNativeCodeInfoForAddr(AsClrDataAddress(arch, CodeAddress), &result, &vmModule, &functionToken);
+        NativeCodeFunctionData result = default;
+        ulong vmModule = default;
+        uint functionToken = default;
+        int hr = dacDbi.GetNativeCodeInfoForAddr(AsClrDataAddress(arch, CodeAddress), new(ref result), new(ref vmModule), new(ref functionToken));
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(AsClrDataAddress(arch, codeStart.Value), result.hotRegion.pAddress);
@@ -1544,8 +1544,8 @@ public unsafe class DacDbiImplTests
 
         DacDbiImpl dacDbi = CreateNativeCodeDacDbi(
             arch, new Mock<ILoader>(), rts, executionManager, precodeStubs, new Mock<ICodeVersions>());
-        NativeCodeFunctionData result;
-        int hr = dacDbi.GetNativeCodeInfoForAddr(CodeAddress, &result, null, null);
+        NativeCodeFunctionData result = default;
+        int hr = dacDbi.GetNativeCodeInfoForAddr(CodeAddress, new(ref result), default, default);
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(codeStart.Value, result.hotRegion.pAddress);
@@ -1572,7 +1572,7 @@ public unsafe class DacDbiImplTests
         ulong vmModule = 1;
         uint functionToken = 1;
 
-        int hr = dacDbi.GetNativeCodeInfoForAddr(0, &result, &vmModule, &functionToken);
+        int hr = dacDbi.GetNativeCodeInfoForAddr(0, new(ref result), new(ref vmModule), new(ref functionToken));
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(0ul, result.hotRegion.pAddress);
@@ -1617,7 +1617,7 @@ public unsafe class DacDbiImplTests
     {
         var dacDbi = CreateDacDbiWithMockContracts(
             arch, new Mock<ILoader>(), new Mock<ICodeVersions>(), new Mock<IReJIT>());
-        int hr = dacDbi.AreOptimizationsDisabled(0x1000, MdtMethodDef | 1, null);
+        int hr = dacDbi.AreOptimizationsDisabled(0x1000, MdtMethodDef | 1, default);
         Assert.NotEqual(System.HResults.S_OK, hr);
     }
 
@@ -1627,8 +1627,8 @@ public unsafe class DacDbiImplTests
     {
         var dacDbi = CreateDacDbiWithMockContracts(
             arch, new Mock<ILoader>(), new Mock<ICodeVersions>(), new Mock<IReJIT>());
-        Interop.BOOL result;
-        int hr = dacDbi.AreOptimizationsDisabled(0x1000, 0x01000001, &result);
+        Interop.BOOL result = default;
+        int hr = dacDbi.AreOptimizationsDisabled(0x1000, 0x01000001, new(ref result));
         Assert.NotEqual(System.HResults.S_OK, hr);
     }
 
@@ -1659,8 +1659,8 @@ public unsafe class DacDbiImplTests
         mockReJIT.Setup(r => r.IsDeoptimized(ilCodeVersion)).Returns(deoptimized);
 
         var dacDbi = CreateDacDbiWithMockContracts(arch, mockLoader, mockCodeVersions, mockReJIT);
-        Interop.BOOL result;
-        int hr = dacDbi.AreOptimizationsDisabled(modulePtr.Value, methodTk, &result);
+        Interop.BOOL result = default;
+        int hr = dacDbi.AreOptimizationsDisabled(modulePtr.Value, methodTk, new(ref result));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(deoptimized ? Interop.BOOL.TRUE : Interop.BOOL.FALSE, result);
     }
@@ -1697,8 +1697,8 @@ public unsafe class DacDbiImplTests
 
         var dacDbi = CreateDacDbiWithMockContracts(arch, new Mock<ILoader>(), mockCodeVersions, new Mock<IReJIT>());
 
-        DacDbiSharedReJitInfo data;
-        int hr = dacDbi.GetILCodeVersionNodeData(ilCodeVersionNode.Value, &data);
+        DacDbiSharedReJitInfo data = default;
+        int hr = dacDbi.GetILCodeVersionNodeData(ilCodeVersionNode.Value, new(ref data));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(pbIL, data.pbIL);
         Assert.Equal(mapCount, data.cInstrumentedMapEntries);
@@ -1767,8 +1767,8 @@ public unsafe class DacDbiImplTests
 
         var dacDbi = new DacDbiImpl(builder.Build(), legacyObj: null, new());
 
-        DacDbiMonitorLockInfo result;
-        int hr = dacDbi.GetThreadOwningMonitorLock(ObjectAddr, &result);
+        DacDbiMonitorLockInfo result = default;
+        int hr = dacDbi.GetThreadOwningMonitorLock(ObjectAddr, new(ref result));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(expectedOwner, result.lockOwner);
         Assert.Equal(expectedAcquisitionCount, result.acquisitionCount);
@@ -1784,8 +1784,8 @@ public unsafe class DacDbiImplTests
         Mock<ILoader> mockLoader = SetupMockLoader(modulePtr, methodTk, TargetPointer.Null);
 
         var dacDbi = CreateDacDbiWithMockContracts(arch, mockLoader, new Mock<ICodeVersions>(), new Mock<IReJIT>());
-        Interop.BOOL result;
-        int hr = dacDbi.AreOptimizationsDisabled(modulePtr.Value, methodTk, &result);
+        Interop.BOOL result = default;
+        int hr = dacDbi.AreOptimizationsDisabled(modulePtr.Value, methodTk, new(ref result));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(Interop.BOOL.FALSE, result);
     }
@@ -1837,8 +1837,8 @@ public unsafe class DacDbiImplTests
         var (dacDbi, thread, _) = CreateManagedStoppedContextDacDbi(arch);
         thread.InteropDebuggingHijacked = 1;
 
-        ulong retVal;
-        int hr = dacDbi.GetManagedStoppedContext(thread.Address, &retVal);
+        ulong retVal = default;
+        int hr = dacDbi.GetManagedStoppedContext(thread.Address, new(ref retVal));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(0UL, retVal);
     }
@@ -1851,8 +1851,8 @@ public unsafe class DacDbiImplTests
         var (dacDbi, thread, _) = CreateManagedStoppedContextDacDbi(arch);
         thread.DebuggerFilterContext = filterContextAddr;
 
-        ulong retVal;
-        int hr = dacDbi.GetManagedStoppedContext(thread.Address, &retVal);
+        ulong retVal = default;
+        int hr = dacDbi.GetManagedStoppedContext(thread.Address, new(ref retVal));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(filterContextAddr, retVal);
     }
@@ -1870,8 +1870,8 @@ public unsafe class DacDbiImplTests
 
         thread.Frame = redirectedFrame!.Address;
 
-        ulong retVal;
-        int hr = dacDbi.GetManagedStoppedContext(thread.Address, &retVal);
+        ulong retVal = default;
+        int hr = dacDbi.GetManagedStoppedContext(thread.Address, new(ref retVal));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(contextAddr, retVal);
     }
@@ -1882,8 +1882,8 @@ public unsafe class DacDbiImplTests
     {
         var (dacDbi, thread, _) = CreateManagedStoppedContextDacDbi(arch);
 
-        ulong retVal;
-        int hr = dacDbi.GetManagedStoppedContext(thread.Address, &retVal);
+        ulong retVal = default;
+        int hr = dacDbi.GetManagedStoppedContext(thread.Address, new(ref retVal));
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(0UL, retVal);
     }
@@ -1958,8 +1958,8 @@ public unsafe class DacDbiImplTests
         try
         {
             Debugger_STRData data = default;
-            Legacy.FrameType frameType;
-            int hr = dacDbi.GetStackWalkCurrentFrameInfo(stackWalkHandle, (nint)(&data), &frameType);
+            Legacy.FrameType frameType = default;
+            int hr = dacDbi.GetStackWalkCurrentFrameInfo(stackWalkHandle, (nint)(&data), new(ref frameType));
 
             Assert.Equal(System.HResults.S_OK, hr);
             Assert.Equal(Legacy.FrameType.ManagedStackFrame, frameType);
@@ -2206,8 +2206,8 @@ public unsafe class DacDbiImplTests
 
         DacDbiImpl dacDbi = CreateDacDbiForModule(arch, vmModule, handle, (ModuleFlags)0, mockEcmaMetadata);
 
-        DacDbiTargetBuffer buffer;
-        int hr = dacDbi.GetMetadata(vmModule, &buffer);
+        DacDbiTargetBuffer buffer = default;
+        int hr = dacDbi.GetMetadata(vmModule, new(ref buffer));
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(metadataAddr.Value, buffer.pAddress);
@@ -2230,8 +2230,8 @@ public unsafe class DacDbiImplTests
 
         DacDbiImpl dacDbi = CreateDacDbiForModule(arch, vmModule, handle, ModuleFlags.ReflectionEmit, mockEcmaMetadata);
 
-        DacDbiTargetBuffer buffer;
-        int hr = dacDbi.GetMetadata(vmModule, &buffer);
+        DacDbiTargetBuffer buffer = default;
+        int hr = dacDbi.GetMetadata(vmModule, new(ref buffer));
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(metadataAddr.Value, buffer.pAddress);
@@ -2252,8 +2252,8 @@ public unsafe class DacDbiImplTests
 
         DacDbiImpl dacDbi = CreateDacDbiForModule(arch, vmModule, handle, (ModuleFlags)0, mockEcmaMetadata);
 
-        DacDbiTargetBuffer buffer;
-        int hr = dacDbi.GetMetadata(vmModule, &buffer);
+        DacDbiTargetBuffer buffer = default;
+        int hr = dacDbi.GetMetadata(vmModule, new(ref buffer));
 
         Assert.Equal(CorDbgHResults.CORDBG_E_MISSING_METADATA, hr);
     }
@@ -2267,7 +2267,7 @@ public unsafe class DacDbiImplTests
         var mockEcmaMetadata = new Mock<IEcmaMetadata>();
         DacDbiImpl dacDbi = CreateDacDbiForModule(arch, vmModule, handle, (ModuleFlags)0, mockEcmaMetadata);
 
-        int hr = dacDbi.GetMetadata(vmModule, null);
+        int hr = dacDbi.GetMetadata(vmModule, default);
         Assert.Equal(System.HResults.E_POINTER, hr);
     }
 
@@ -2277,7 +2277,7 @@ public unsafe class DacDbiImplTests
     {
         DacDbiImpl dacDbi = new(new TestPlaceholderTarget.Builder(arch).Build(), legacyObj: null, new());
 
-        int hr = dacDbi.HasReadWriteMetadata(0x1000, null);
+        int hr = dacDbi.HasReadWriteMetadata(0x1000, default);
 
         Assert.Equal(System.HResults.E_INVALIDARG, hr);
     }
@@ -2317,12 +2317,12 @@ public unsafe class DacDbiImplTests
         DacDbiImpl dacDbi = new(target, legacyObj: null, new());
         Interop.BOOL result = Interop.BOOL.TRUE;
 
-        int hr = dacDbi.HasReadWriteMetadata(readOnlyPEAssembly.Address, &result);
+        int hr = dacDbi.HasReadWriteMetadata(readOnlyPEAssembly.Address, new(ref result));
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(Interop.BOOL.FALSE, result);
 
-        hr = dacDbi.HasReadWriteMetadata(readWritePEAssembly.Address, &result);
+        hr = dacDbi.HasReadWriteMetadata(readWritePEAssembly.Address, new(ref result));
 
         Assert.Equal(System.HResults.S_OK, hr);
         Assert.Equal(Interop.BOOL.TRUE, result);
