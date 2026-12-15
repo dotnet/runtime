@@ -8,15 +8,14 @@ reporoot="$(cd "$scriptroot"/../..; pwd -P)"
 
 if [[ "$#" -lt 4 ]]; then
   echo "Usage..."
-  echo "gen-buildsys.sh <path to top level CMakeLists.txt> <path to intermediate directory> <Architecture> <Os> <compiler> [build flavor] [ninja] [scan-build] [cmakeargs]"
+  echo "gen-buildsys.sh <path to top level CMakeLists.txt> <path to intermediate directory> <Architecture> <Os> <compiler> [ninja] [scan-build] [cmakeargs]"
   echo "Specify the path to the top level CMake file."
   echo "Specify the path that the build system files are generated in."
   echo "Specify the host architecture (the architecture the built tools should run on)."
   echo "Specify the name of compiler (clang or gcc)."
-  echo "Optionally specify the build configuration (flavor.) Defaults to DEBUG."
   echo "Optionally specify 'scan-build' to enable build with clang static analyzer."
   echo "Use the Ninja generator instead of the Unix Makefiles generator."
-  echo "Pass additional arguments to CMake call."
+  echo "Pass additional arguments to CMake, such as -DCMAKE_BUILD_TYPE=Debug."
   exit 1
 fi
 
@@ -34,7 +33,6 @@ fi
 
 export CCC_CC CCC_CXX
 
-buildtype=DEBUG
 code_coverage=OFF
 build_tests=OFF
 scan_build=OFF
@@ -44,10 +42,6 @@ __UnprocessedCMakeArgs=()
 for i in "${@:6}"; do
     upperI="$(echo "$i" | tr "[:lower:]" "[:upper:]")"
     case "$upperI" in
-      # Possible build types are DEBUG, CHECKED, RELEASE, RELWITHDEBINFO.
-      DEBUG | CHECKED | RELEASE | RELWITHDEBINFO)
-      buildtype="$upperI"
-      ;;
       NINJA)
       generator=Ninja
       ;;
@@ -98,7 +92,7 @@ if [[ "$host_arch" == "wasm" ]]; then
     . "$scriptroot"/../wasm/wasm-tool-cache.sh
     if [[ "$target_os" == "browser" ]]; then
         if [[ -z "$EMSDK_PATH" ]]; then
-            if EMSDK_PATH="$(wasm_tool_cache_dir emscripten "$reporoot"/src/mono/browser/emscripten-version.txt "$reporoot")"; then
+            if EMSDK_PATH="$(wasm_tool_cache_dir emscripten "$reporoot"/src/wasm/browser/emscripten-version.txt "$reporoot")"; then
                 export EMSDK_PATH
             else
                 echo "Error: You need to set the EMSDK_PATH environment variable pointing to the emscripten SDK root."
@@ -176,7 +170,6 @@ $cmake_command \
   "${cmake_fresh[@]}" \
   --no-warn-unused-cli \
   -G "$generator" \
-  "-DCMAKE_BUILD_TYPE=$buildtype" \
   "-DCMAKE_INSTALL_PREFIX=$__CMakeBinDir" \
   $cmake_extra_defines \
   "${__UnprocessedCMakeArgs[@]}" \

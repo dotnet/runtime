@@ -89,7 +89,6 @@ namespace System.Runtime.InteropServices.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/mono/mono/issues/15103", TestRuntimes.Mono)]
         public void StructureToPtr_ByValDateArray_Success()
         {
             var structure = new StructWithDateArray()

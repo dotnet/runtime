@@ -1064,7 +1064,7 @@ void CodeGen::genCodeForLclVar(GenTreeLclVar* tree)
     // If this is a register candidate that has been spilled, genConsumeReg() will
     // reload it at the point of use.  Otherwise, if it's not in a register, we load it here.
 
-    if (!isRegCandidate && !tree->IsMultiReg() && !(tree->gtFlags & GTF_SPILLED))
+    if (!isRegCandidate && !(tree->gtFlags & GTF_SPILLED))
     {
         var_types targetType = varDsc->GetRegisterType(tree);
         // targetType must be a normal scalar type and not a TYP_STRUCT
@@ -1166,7 +1166,7 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
     }
 
     LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNode);
-    if (lclNode->IsMultiReg())
+    if (lclNode->IsMultiRegStore())
     {
         // This is the case of storing to a multi-reg local, currently supported
         // only in ARM64 CodeGen. It may require HFA and SIMD features enabled.
@@ -1264,6 +1264,7 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* lclNode)
                 inst_Mov(targetType, targetReg, dataReg, true);
             }
             genProduceReg(lclNode);
+            genReportSameRegGCStore(targetType, data, dataReg, targetReg);
         }
     }
 }
@@ -4900,8 +4901,8 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
     //
     if (isPow2(node->GetElemSize()))
     {
-        DWORD scale;
-        BitScanForward(&scale, node->GetElemSize());
+        uint32_t scale;
+        minipal_bit_scan_forward(&scale, node->GetElemSize());
 
         // dest = base + (index << scale)
         if (node->GetElemSize() <= 64)
@@ -5446,20 +5447,21 @@ void CodeGen::genCallInstruction(GenTreeCall* call)
 
         if (target->isContainedIntOrIImmed())
         {
+            // A direct call: auipc + jalr with a relocation. No register is needed for the target, and ireg is
+            // left unset because the emitter chooses the auipc and jalr registers itself.
             params.callType = EC_FUNC_TOKEN;
-            params.ireg     = internalRegisters.GetSingle(call);
             params.addr     = (void*)target->AsIntCon()->IconValue();
         }
         else
         {
             params.callType = EC_INDIR_R;
             params.ireg     = target->GetRegNum();
-        }
 
-        // We have already generated code for gtControlExpr evaluating it into a register.
-        // We just need to emit "call reg" in this case.
-        //
-        assert(genIsValidIntReg(params.ireg));
+            // We have already generated code for gtControlExpr evaluating it into a register.
+            // We just need to emit "call reg" in this case.
+            //
+            assert(genIsValidIntReg(params.ireg));
+        }
 
         genEmitCallWithCurrentGC(params);
     }

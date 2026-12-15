@@ -8,8 +8,16 @@
 //*****************************************************************************
 
 #include "stdafx.h"
+#include <minipal/debugger.h>
 #include "CLREventBase.h"
 #include <minipal/time.h>
+#include <minipal/thread.h>
+#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
+#include <fcntl.h>
+#include <semaphore.h>
+#include <minipal/transportname.h>
+#include "processdescriptor.h"
+#endif
 #include <minipal.h>
 #include "debugdebugger.h"
 #include "../inc/common.h"
@@ -371,8 +379,8 @@ void Debugger::DoNotCallDirectlyPrivateLock(void)
 {
     WRAPPER_NO_CONTRACT;
 
-    LOG((LF_CORDB,LL_INFO10000, "D::Lock acquire attempt by 0x%x\n",
-        GetCurrentThreadId()));
+    LOG((LF_CORDB,LL_INFO10000, "D::Lock acquire attempt by 0x%zx\n",
+        minipal_get_current_thread_id()));
 
     // Debugger lock is larger than both Controller & debugger-data locks.
     // So we should never try to take the D lock if we hold either of the others.
@@ -451,7 +459,7 @@ void Debugger::DoNotCallDirectlyPrivateLock(void)
         else
         {
             // unmanaged thread
-            _ASSERTE(m_mutexOwner == GetCurrentThreadId());
+            _ASSERTE(m_mutexOwner == minipal_get_current_thread_id());
         }
     }
 
@@ -463,12 +471,12 @@ void Debugger::DoNotCallDirectlyPrivateLock(void)
     else
     {
         // unmanaged thread
-        m_mutexOwner = GetCurrentThreadId();
+        m_mutexOwner = minipal_get_current_thread_id();
     }
 
     if (m_mutexCount == 1)
     {
-        LOG((LF_CORDB,LL_INFO10000, "D::Lock acquired by 0x%x\n", m_mutexOwner));
+        LOG((LF_CORDB,LL_INFO10000, "D::Lock acquired by 0x%zx\n", m_mutexOwner));
     }
 #endif
 
@@ -487,7 +495,7 @@ void Debugger::DoNotCallDirectlyPrivateUnlock(void)
     {
 #ifdef _DEBUG
         if (m_mutexCount == 1)
-            LOG((LF_CORDB,LL_INFO10000, "D::Unlock released by 0x%x\n",
+            LOG((LF_CORDB,LL_INFO10000, "D::Unlock released by 0x%zx\n",
                 m_mutexOwner));
 
         if(0 == --m_mutexCount)
@@ -796,8 +804,6 @@ Debugger::Debugger()
     m_jitAttachInProgress(FALSE),
     m_launchingDebugger(FALSE),
     m_LoggingEnabled(TRUE),
-    m_dClassLoadCallbackCount(0),
-    m_pModules(NULL),
     m_RSRequestedSync(FALSE),
     m_sendExceptionsOutsideOfJMC(TRUE),
     m_forceNonInterceptable(FALSE),
@@ -823,7 +829,7 @@ Debugger::Debugger()
     InitDebugEventCounting();
 #endif
 
-    m_processId = GetCurrentProcessId();
+    m_processId = minipal_get_current_process_id();
 
     m_pForceCatchHandlerFoundEventsTable = new ForceCatchHandlerFoundTable();
     m_pCustomNotificationTable = new CustomNotificationTable();
@@ -1020,35 +1026,6 @@ HRESULT Debugger::CheckInitMethodInfoTable()
     return S_OK;
 }
 
-// Checks if the m_pModules table has been allocated, and if not does so.
-HRESULT Debugger::CheckInitModuleTable()
-{
-    CONTRACTL
-    {
-        NOTHROW;
-        GC_NOTRIGGER;
-    }
-    CONTRACTL_END;
-
-    if (m_pModules == NULL)
-    {
-        DebuggerModuleTable *pModules = new (interopsafe, nothrow) DebuggerModuleTable();
-
-        if (pModules == NULL)
-        {
-            return E_OUTOFMEMORY;
-        }
-
-        if (InterlockedCompareExchangeT(&m_pModules, pModules, NULL) != NULL)
-        {
-            DeleteInteropSafe(pModules);
-        }
-    }
-
-    _ASSERTE(m_pModules != NULL);
-    return S_OK;
-}
-
 #ifndef DACCESS_COMPILE
 HRESULT DebuggerPendingFuncEvalTable::AddPendingEval(Thread *pThread, DebuggerEval *pDE)
 {
@@ -1210,11 +1187,6 @@ DebuggerEval::DebuggerEval(CONTEXT * pContext, DebuggerIPCE_FuncEvalInfo * pEval
     m_methodToken = pEvalInfo->funcMetadataToken;
     m_classToken = pEvalInfo->funcClassMetadataToken;
 
-    // Note: we can't rely on just the DebuggerModule* or AppDomain* because the AppDomain
-    // could get unloaded between now and when the funceval actually starts.  So we stash an
-    // AppDomain ID which is safe to use after the AD is unloaded.  It's only safe to
-    // use the DebuggerModule* after we've verified the ADID is still valid (i.e. by entering that domain).
-    m_debuggerModule = g_pDebugger->LookupOrCreateModule(pEvalInfo->vmAssembly);
     m_pAssembly = pEvalInfo->vmAssembly.GetRawPtr();
     m_funcEvalKey = pEvalInfo->funcEvalKey;
     m_argCount = pEvalInfo->argCount;
@@ -1755,6 +1727,343 @@ void DebuggerStartUp::RaiseStartupNotification()
 #endif // !FEATURE_DBGIPC_TRANSPORT_VM
 }
 
+#ifdef TARGET_UNIX
+
+#ifdef __APPLE__
+// On macOS 26, sem_open fails if debugger and debugee are signed with different team ids.
+// Use fifos instead of semaphores to avoid this issue, https://github.com/dotnet/runtime/issues/116545
+#define ENABLE_RUNTIME_EVENTS_OVER_PIPES
+#endif // __APPLE__
+
+// The lowest common supported semaphore length, including null character
+// NetBSD-7.99.25: 15 characters
+// MacOSX 10.11: 31 -- Core 1.0 RC2 compatibility
+#if defined(__NetBSD__)
+#define CLR_SEM_MAX_NAMELEN 15
+#elif defined(__APPLE__)
+#define CLR_SEM_MAX_NAMELEN 31
+#elif defined(NAME_MAX)
+#define CLR_SEM_MAX_NAMELEN (NAME_MAX - 4)
+#else
+// On Solaris, MAXNAMLEN is 512, which is higher than MAX_PATH defined by pal.h
+#define CLR_SEM_MAX_NAMELEN MAX_PATH
+#endif
+
+static_assert(CLR_SEM_MAX_NAMELEN <= MAX_PATH);
+
+// Build the semaphore names using the PID and a value that can be used for distinguishing
+// between processes with the same PID (which ran at different times). This is to avoid
+// cases where a prior process with the same PID exited abnormally without having a chance
+// to clean up its semaphore. These names must match the ones dbgshim creates.
+// Note to anyone modifying these names in the future: Semaphore names on OS X are limited
+// to SEM_NAME_LEN characters, including null. SEM_NAME_LEN is 31 (at least on OS X 10.11).
+// NetBSD limits semaphore names to 15 characters, including null (at least up to 7.99.25).
+// Keep 31 length for Core 1.0 RC2 compatibility
+static const char* RuntimeStartupSemaphoreName = "st";
+static const char* RuntimeContinueSemaphoreName = "co";
+
+static void CreateSemaphoreName(char semName[CLR_SEM_MAX_NAMELEN], const char *semaphoreName,
+                                 DWORD pid, UINT64 disambiguationKey, const char *applicationGroupId)
+{
+#ifdef __APPLE__
+    if (applicationGroupId != nullptr)
+    {
+        unsigned char processId[sizeof(disambiguationKey) + sizeof(pid)];
+        memcpy(processId, &disambiguationKey, sizeof(disambiguationKey));
+        memcpy(processId + sizeof(disambiguationKey), &pid, sizeof(pid));
+
+        constexpr size_t extraLength = (sizeof(processId) + 6) / 7;
+        static_assert(MINIPAL_MAX_APPLICATION_GROUP_ID_LENGTH + 1 + 2 + sizeof(processId) + extraLength + 1 <= CLR_SEM_MAX_NAMELEN);
+        int length = snprintf(semName, CLR_SEM_MAX_NAMELEN, "%s/%s", applicationGroupId, semaphoreName);
+        _ASSERTE(length > 0 && length < CLR_SEM_MAX_NAMELEN);
+        char *encoded = semName + length;
+        unsigned char *extra = reinterpret_cast<unsigned char *>(encoded + sizeof(processId));
+        memset(extra, 0x80, extraLength);
+
+        // Match dbgshim's compact encoding: replace zero bytes and record them in seven-bit groups.
+        for (size_t i = 0; i < sizeof(processId); i++)
+        {
+            encoded[i] = processId[i] != 0 ? processId[i] : 1;
+            extra[i / 7] |= (processId[i] == 0 ? 1 : 0) << (i % 7);
+        }
+        encoded[sizeof(processId) + extraLength] = '\0';
+        return;
+    }
+#endif // __APPLE__
+#if defined(__NetBSD__)
+    int length = snprintf(semName, CLR_SEM_MAX_NAMELEN, "/clr%s%08llx", semaphoreName, (unsigned long long)((pid ^ disambiguationKey) & 0xffffffff));
+#else
+    int length = snprintf(semName, CLR_SEM_MAX_NAMELEN, "/clr%s%08x%016llx", semaphoreName, pid, (unsigned long long)disambiguationKey);
+#endif
+    _ASSERTE(length > 0 && length < CLR_SEM_MAX_NAMELEN);
+}
+
+#ifdef ENABLE_RUNTIME_EVENTS_OVER_PIPES
+static const char* RuntimeStartupPipeName = "st";
+static const char* RuntimeContinuePipeName = "co";
+
+#define PIPE_OPEN_RETRY_DELAY_MS 500
+
+typedef enum
+{
+    RuntimeEventsOverPipes_Disabled = 0,
+    RuntimeEventsOverPipes_Succeeded = 1,
+    RuntimeEventsOverPipes_Failed = 2,
+} RuntimeEventsOverPipes;
+
+typedef enum
+{
+    RuntimeEvent_Unknown = 0,
+    RuntimeEvent_Started = 1,
+    RuntimeEvent_Continue = 2,
+} RuntimeEvent;
+
+static int OpenPipe(const char* name, int mode)
+{
+    int fd = -1;
+    int flags = mode | O_NONBLOCK;
+
+#if defined(FD_CLOEXEC)
+    flags |= O_CLOEXEC;
+#endif
+
+    while (fd == -1)
+    {
+        fd = open(name, flags);
+        if (fd == -1)
+        {
+            if (mode == O_WRONLY && errno == ENXIO)
+            {
+                minipal_sleep(PIPE_OPEN_RETRY_DELAY_MS);
+                continue;
+            }
+            else if (errno == EINTR)
+            {
+                continue;
+            }
+            else
+            {
+                break;
+            }
+        }
+    }
+
+    if (fd != -1)
+    {
+        flags = fcntl(fd, F_GETFL);
+        if (flags != -1)
+        {
+            flags &= ~O_NONBLOCK;
+            if (fcntl(fd, F_SETFL, flags) == -1)
+            {
+                close(fd);
+                fd = -1;
+            }
+        }
+        else
+        {
+            close(fd);
+            fd = -1;
+        }
+    }
+
+    return fd;
+}
+
+static void ClosePipe(int fd)
+{
+    if (fd != -1)
+    {
+        while (close(fd) < 0 && errno == EINTR);
+    }
+}
+
+static RuntimeEventsOverPipes NotifyRuntimeUsingPipes()
+{
+    RuntimeEventsOverPipes result = RuntimeEventsOverPipes_Disabled;
+    char startupPipeName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
+    char continuePipeName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];
+    int startupPipeFd = -1;
+    int continuePipeFd = -1;
+    size_t offset = 0;
+    ProcessDescriptor process = ProcessDescriptor::FromCurrentProcess();
+
+    GetTransportPipeName(continuePipeName, process.m_Pid, process.m_ApplicationGroupId, RuntimeContinuePipeName);
+
+    continuePipeFd = OpenPipe(continuePipeName, O_RDONLY);
+    if (continuePipeFd == -1)
+    {
+        // ENOENT or EACCES means that no debugger is waiting, so runtime events over pipes are disabled.
+        if (errno != ENOENT && errno != EACCES)
+        {
+            result = RuntimeEventsOverPipes_Failed;
+        }
+
+        goto exit;
+    }
+
+    GetTransportPipeName(startupPipeName, process.m_Pid, process.m_ApplicationGroupId, RuntimeStartupPipeName);
+
+    startupPipeFd = OpenPipe(startupPipeName, O_WRONLY);
+    if (startupPipeFd == -1)
+    {
+        if (errno != ENOENT && errno != EACCES)
+        {
+            result = RuntimeEventsOverPipes_Failed;
+        }
+
+        goto exit;
+    }
+
+    {
+        unsigned char event = (unsigned char)RuntimeEvent_Started;
+        unsigned char *buffer = &event;
+        int bytesToWrite = sizeof(event);
+        int bytesWritten = 0;
+
+        do
+        {
+            bytesWritten = write(startupPipeFd, buffer + offset, bytesToWrite - offset);
+            if (bytesWritten > 0)
+            {
+                offset += bytesWritten;
+            }
+        }
+        while ((bytesWritten > 0 && offset < bytesToWrite) || (bytesWritten == -1 && errno == EINTR));
+
+        if (offset != bytesToWrite)
+        {
+            goto exit;
+        }
+    }
+
+    {
+        unsigned char event = (unsigned char)RuntimeEvent_Unknown;
+        unsigned char *buffer = &event;
+        int bytesToRead = sizeof(event);
+        int bytesRead = 0;
+
+        offset = 0;
+        do
+        {
+            bytesRead = read(continuePipeFd, buffer + offset, bytesToRead - offset);
+            if (bytesRead > 0)
+            {
+                offset += bytesRead;
+            }
+        }
+        while ((bytesRead > 0 && offset < bytesToRead) || (bytesRead == -1 && errno == EINTR));
+
+        if (offset != bytesToRead || event != (unsigned char)RuntimeEvent_Continue)
+        {
+            goto exit;
+        }
+    }
+
+    result = RuntimeEventsOverPipes_Succeeded;
+
+exit:
+
+    if (startupPipeFd != -1)
+    {
+        ClosePipe(startupPipeFd);
+    }
+
+    if (continuePipeFd != -1)
+    {
+        ClosePipe(continuePipeFd);
+    }
+
+    return result;
+}
+#endif // ENABLE_RUNTIME_EVENTS_OVER_PIPES
+
+static bool NotifyRuntimeUsingSemaphores()
+{
+    char startupSemName[CLR_SEM_MAX_NAMELEN];
+    char continueSemName[CLR_SEM_MAX_NAMELEN];
+    sem_t *startupSem = SEM_FAILED;
+    sem_t *continueSem = SEM_FAILED;
+    bool launched = false;
+    ProcessDescriptor process = ProcessDescriptor::FromCurrentProcess();
+
+    // On failure the key is 0. Anyone else making the semaphore name is expected to fail too and use 0.
+    uint64_t processIdDisambiguationKey;
+    minipal_get_process_id_disambiguation_key(process.m_Pid, &processIdDisambiguationKey);
+
+    CreateSemaphoreName(startupSemName, RuntimeStartupSemaphoreName, process.m_Pid,
+                        processIdDisambiguationKey, process.m_ApplicationGroupId);
+    CreateSemaphoreName(continueSemName, RuntimeContinueSemaphoreName, process.m_Pid,
+                        processIdDisambiguationKey, process.m_ApplicationGroupId);
+
+    // Open the debugger startup semaphore. If it doesn't exists, then we do nothing and return
+    startupSem = sem_open(startupSemName, 0);
+    if (startupSem == SEM_FAILED)
+    {
+        goto exit;
+    }
+
+    continueSem = sem_open(continueSemName, 0);
+    if (continueSem == SEM_FAILED)
+    {
+        _ASSERTE(!"sem_open(continueSemName) failed");
+        goto exit;
+    }
+
+    // Wake up the debugger waiting for startup
+    if (sem_post(startupSem) != 0)
+    {
+        _ASSERTE(!"sem_post(startupSem) failed");
+        goto exit;
+    }
+
+    // Now wait until the debugger's runtime startup notification is finished
+    while (sem_wait(continueSem) != 0)
+    {
+        if (EINTR == errno)
+        {
+            continue;
+        }
+        _ASSERTE(!"sem_wait(continueSem) failed");
+        goto exit;
+    }
+
+    // Returns that the runtime was successfully launched for debugging
+    launched = true;
+
+exit:
+    if (startupSem != SEM_FAILED)
+    {
+        sem_close(startupSem);
+    }
+    if (continueSem != SEM_FAILED)
+    {
+        sem_close(continueSem);
+    }
+    return launched;
+}
+
+static bool NotifyRuntimeStarted()
+{
+#ifdef ENABLE_RUNTIME_EVENTS_OVER_PIPES
+    // Test pipes as runtime event transport.
+    switch (NotifyRuntimeUsingPipes())
+    {
+    case RuntimeEventsOverPipes_Disabled:
+        return NotifyRuntimeUsingSemaphores();
+    case RuntimeEventsOverPipes_Succeeded:
+        return true;
+    case RuntimeEventsOverPipes_Failed:
+    default:
+        return false;
+    }
+#else
+    return NotifyRuntimeUsingSemaphores();
+#endif // ENABLE_RUNTIME_EVENTS_OVER_PIPES
+}
+
+#endif // TARGET_UNIX
+
 void DebuggerStartUp::WaitForContinueNotification()
 {
     STANDARD_VM_CONTRACT;
@@ -1763,7 +2072,7 @@ void DebuggerStartUp::WaitForContinueNotification()
     // Signal the debugger (via dbgshim) and wait until it is ready for us to
     // continue. This needs to be outside the lock and after the transport is
     // initialized.
-    if (PAL_NotifyRuntimeStarted())
+    if (NotifyRuntimeStarted())
     {
         // The runtime was successfully launched and attached so mark it now
         // so no notifications are missed especially the initial module load
@@ -2217,7 +2526,7 @@ HRESULT Debugger::RequestFavor(FAVORCALLBACK fp, void * pData)
     CONTRACTL_END;
 
     if (m_pRCThread == NULL ||
-        m_pRCThread->GetRCThreadId() == GetCurrentThreadId())
+        m_pRCThread->GetRCThreadId() == (DWORD)minipal_get_current_thread_id())
     {
         // Since favors are only used internally, we know that the helper should always be up and ready
         // to handle them. Also, since favors can be used in low-stack scenarios, there's not any
@@ -2653,7 +2962,7 @@ DebuggerMethodInfo *Debugger::GetOrCreateMethodInfo(Module *pModule, mdMethodDef
     // nor would it be useful for anything.
     ALLOW_DATATARGET_MISSING_MEMORY(
         // In case we don't have already, take it now.
-        DebuggerDataLockHolder debuggerDataLockHolder(this);
+        DebuggerDataLockHolder debuggerDataLockHolder = TakeDebuggerDataLock(this);
     );
 
     if (m_pMethodInfos != NULL)
@@ -4980,117 +5289,6 @@ void Debugger::SendSyncCompleteIPCEvent(bool isEESuspendedForGC)
     }
 }
 
-// Wrapper around VMPTR_Assembly to LookupOrCreateModule(Module*).
-//
-// Arguments:
-//    vmAssembly - VMPTR cookie for an assembly. This can be NullPtr().
-//
-// Returns:
-//    Debugger Module instance for the given assembly. May be lazily created.
-//
-// Notes:
-//    VMPTR comes from IPC events
-DebuggerModule * Debugger::LookupOrCreateModule(VMPTR_Assembly vmAssembly)
-{
-    Assembly * pAssembly = vmAssembly.GetRawPtr();
-    if (pAssembly == NULL)
-    {
-        return NULL;
-    }
-    return LookupOrCreateModule(pAssembly->GetModule());
-}
-
-// Lookup or create a DebuggerModule for the given (Module, AppDomain) pair.
-//
-// Arguments:
-//    pModule - required runtime module. May be domain netural.
-//
-// Returns:
-//    Debugger Module isntance for the given assembly. May be lazily created.
-//
-DebuggerModule* Debugger::LookupOrCreateModule(Module* pModule)
-{
-    CONTRACTL
-    {
-        NOTHROW;
-        GC_NOTRIGGER;
-    }
-    CONTRACTL_END;
-
-    _ASSERTE( pModule != NULL );
-    LOG((LF_CORDB, LL_INFO1000, "D::LOCM m=%p\n", pModule));
-
-    // This is called from all over. We just need to lock in order to lookup. We don't need
-    // the lock when actually using the DebuggerModule (since it won't be unloaded as long as there is a thread
-    // in that appdomain). Many of our callers already have this lock, many don't.
-    // We can take the lock anyways because it's reentrant.
-    DebuggerDataLockHolder ch(g_pDebugger); // need to traverse module list
-
-    DebuggerModule* dmod = NULL;
-
-    if (m_pModules != NULL)
-    {
-        dmod = m_pModules->GetModule(pModule);
-    }
-
-    // If it doesn't exist, create it.
-    if (dmod == NULL)
-    {
-        LOG((LF_CORDB, LL_INFO1000, "D::LOCM dmod for m=%p not found, creating.\n", pModule));
-        HRESULT hr = S_OK;
-        EX_TRY
-        {
-            Assembly * pAssembly = pModule->GetAssembly();
-            SIMPLIFYING_ASSUMPTION(pAssembly != NULL);
-            dmod = AddDebuggerModule(pAssembly); // throws
-        }
-        EX_CATCH_HRESULT(hr);
-        SIMPLIFYING_ASSUMPTION(dmod != NULL); // may not be true in OOM cases; but LS doesn't handle OOM.
-    }
-
-    LOG((LF_CORDB, LL_INFO1000, "D::LOCM m=%p -> dm=%p(Mod=%p, Asm=%p)\n",
-        pModule, dmod, dmod->GetRuntimeModule(), dmod->GetAssembly()));
-    return dmod;
-}
-
-// Create a new DebuggerModule object
-//
-// Arguments:
-//    pAssembly - runtime assembly to create debugger module object around
-//
-// Returns:
-//    New instance of a DebuggerModule. Throws on failure.
-//
-DebuggerModule* Debugger::AddDebuggerModule(Assembly * pAssembly)
-{
-    CONTRACTL
-    {
-        THROWS;
-        GC_NOTRIGGER;
-    }
-    CONTRACTL_END;
-
-    LOG((LF_CORDB, LL_INFO1000, "D::ADM asm=0x%p\n", pAssembly));
-    DebuggerDataLockHolder chInfo(this);
-
-    Module *     pRuntimeModule = pAssembly->GetModule();
-
-    HRESULT hr = CheckInitModuleTable();
-    IfFailThrow(hr);
-
-    DebuggerModule* pModule = new (interopsafe) DebuggerModule(pRuntimeModule, pAssembly);
-    _ASSERTE(pModule != NULL); // throws on oom
-
-    TRACE_ALLOC(pModule);
-
-    m_pModules->AddModule(pModule); // throws
-    // @dbgtodo  inspection/exceptions - this may leak module in OOM case. LS is not OOM resilient; and we
-    // expect to get rid of DebuggerModule anyways.
-
-    LOG((LF_CORDB, LL_INFO1000, "D::ADM asm=0x%p -> dm=0x%p\n", pAssembly, pModule));
-    return pModule;
-}
-
 //
 // TrapAllRuntimeThreads causes every Runtime thread that is executing
 // in the EE to trap and send the at safe point event to the RC thread as
@@ -5408,7 +5606,7 @@ void Debugger::TraceCall(const BYTE *code)
     // One threat is that our helper thread may be forced to execute a managed DLL main.
     // In that case, it's before the helper thread proc is even executed, so our conventional
     // IsHelperThread() checks are inadequate.
-    _ASSERTE((GetCurrentThreadId() != g_pRCThread->m_DbgHelperThreadOSTid) || !"You're running managed code on the helper thread");
+    _ASSERTE(((DWORD)minipal_get_current_thread_id() != g_pRCThread->m_DbgHelperThreadOSTid) || !"You're running managed code on the helper thread");
 
     _ASSERTE((g_pEEInterface->GetThreadFilterContext(pCurThread) == NULL) || !"Shouldn't run managed code w/ Filter-Context set");
 
@@ -5493,6 +5691,30 @@ DWORD* Debugger::GetJMCFlagAddr(Module * pModule)
     return &(pModule->m_dwDebuggerJMCProbeCount);
 }
 
+template <typename Callback>
+static void ForEachRuntimeModule(Callback callback)
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
+    }
+    CONTRACTL_END;
+
+    AppDomain *pDomain = GetAppDomain();
+    CrstHolder assemblyListLock(pDomain->GetAssemblyListLock());
+    AppDomain::AssemblyIterator iterator = pDomain->IterateAssembliesEx(
+        (AssemblyIterationFlags)(kIncludeExecution | kIncludeLoaded | kIncludeLoading | kIncludeFailedToLoad | kIncludeCollected));
+    CollectibleAssemblyHolder assembly;
+
+    // The list lock protects these assemblies without taking a temporary
+    // collectible-allocator reference that could become the last reference.
+    while (iterator.Next_Unlocked(&assembly, true))
+    {
+        callback(assembly->GetModule());
+    }
+}
+
 /******************************************************************************
  * Updates the JMC flag on all the EE modules.
  * We can do this as often as we'd like - though it's a perf hit.
@@ -5510,20 +5732,33 @@ void Debugger::UpdateAllModuleJMCFlag(bool fStatus)
 
     _ASSERTE(HasDebuggerDataLock());
 
-    // Loop through each module.
-    // The module table is lazily allocated. As soon as we set JMC status on any module, that will cause an
-    // allocation of the module table. So if the table isn't allocated no module has JMC set,
-    // and so there is nothing to update.
-    if (m_pModules != NULL)
+    ForEachRuntimeModule([this, fStatus](Module *pModule)
     {
-        for (DebuggerModuleTable::Iterator iterator = m_pModules->Begin(), end = m_pModules->End();
-             iterator != end; iterator++)
-        {
-            DebuggerModule *m = iterator->module;
-            // the primary module may get called multiple times, but that's ok.
-            UpdateModuleJMCFlag(m->GetRuntimeModule(), fStatus);
-        } // end for all modules.
+        UpdateModuleJMCFlag(pModule, fStatus);
+    });
+}
+
+void Debugger::ClearModuleDebuggerState()
+{
+    CONTRACTL
+    {
+        NOTHROW;
+        GC_NOTRIGGER;
     }
+    CONTRACTL_END;
+
+    _ASSERTE(ThreadHoldsLock());
+    _ASSERTE(HasDebuggerDataLock());
+
+    // Explicitly clear the class-load callbacks flag and the JMC status flags. This isn't
+    // necessarily required, but doing so ensures that the class loader and the JIT don't
+    // do a bunch of work to then determine halfway through that there's no debugger session.
+    ForEachRuntimeModule([this](Module *pModule)
+    {
+        pModule->EnableClassLoadCallbacks(false, m_debuggerSessionGeneration);
+        pModule->SetJMCStatus(false, m_debuggerSessionGeneration);
+        UpdateModuleJMCFlag(pModule, false);
+    });
 }
 
 /******************************************************************************
@@ -5548,7 +5783,7 @@ void Debugger::UpdateModuleJMCFlag(Module * pRuntimeModule, bool fStatus)
     DWORD * pFlag = &(pRuntimeModule->m_dwDebuggerJMCProbeCount);
     _ASSERTE(pFlag != NULL);
 
-    if (pRuntimeModule->HasAnyJMCFunctions())
+    if (pRuntimeModule->HasAnyJMCFunctions(GetDebuggerSessionGeneration()))
     {
         // If this is a user-code module, then update the JMC flag
         // the probes look at so that we get MethodEnter callbacks.
@@ -5560,7 +5795,7 @@ void Debugger::UpdateModuleJMCFlag(Module * pRuntimeModule, bool fStatus)
 
         // if non-user code, flag should be 0 so that we don't waste
         // cycles in the callbacks.
-        _ASSERTE(*pFlag == 0);
+        *pFlag = 0;
     }
 }
 
@@ -5581,11 +5816,12 @@ void Debugger::SetModuleDefaultJMCStatus(Module * pRuntimeModule, bool fStatus)
     // Ensure that all active DMIs have our status.
     // All new DMIs can lookup their status from us.
     // This should also update the module count of active JMC DMI's.
+    _ASSERTE(ThreadHoldsLock());
+    DebuggerDataLockHolder debuggerDataLockHolder = TakeDebuggerDataLock(g_pDebugger);
     DebuggerMethodInfoTable * pTable = g_pDebugger->GetMethodInfoTable();
 
     if (pTable != NULL)
     {
-        Debugger::DebuggerDataLockHolder debuggerDataLockHolder(g_pDebugger);
         for (DebuggerMethodInfoTable::Iterator iterator = pTable->Begin(), end = pTable->End();
              iterator != end; iterator++)
         {
@@ -5598,14 +5834,15 @@ void Debugger::SetModuleDefaultJMCStatus(Module * pRuntimeModule, bool fStatus)
         }
     }
 
-    pRuntimeModule->SetJMCStatus(fStatus);
+    pRuntimeModule->SetJMCStatus(fStatus, m_debuggerSessionGeneration);
+    UpdateModuleJMCFlag(pRuntimeModule, DebuggerController::GetTotalMethodEnter() != 0);
 
 #ifdef _DEBUG
     // If we're disabling JMC in this module, then we shouldn't
     // have any active JMC functions.
     if (!fStatus)
     {
-        _ASSERTE(!pRuntimeModule->HasAnyJMCFunctions());
+        _ASSERTE(!pRuntimeModule->HasAnyJMCFunctions(m_debuggerSessionGeneration));
     }
 #endif
 }
@@ -5998,12 +6235,10 @@ void Debugger::LockAndSendEnCRemapEvent(DebuggerJitInfo * dji, SIZE_T currentIP,
         static_cast<unsigned long long>(ipce->EnCRemap.resumeVersionNumber)));
 
     Module *pRuntimeModule = pMD->GetModule();
+    ipce->EnCRemap.vmAssembly.SetRawPtr(pRuntimeModule->GetAssembly());
 
-    DebuggerModule * pDModule = LookupOrCreateModule(pRuntimeModule);
-    ipce->EnCRemap.vmAssembly.SetRawPtr((pDModule ? pDModule->GetAssembly() : NULL));
-
-    LOG((LF_CORDB, LL_INFO10000, "D::LASEnCRE: %s::%s dmod:%p\n",
-        pMD->m_pszDebugClassName, pMD->m_pszDebugMethodName, pDModule));
+    LOG((LF_CORDB, LL_INFO10000, "D::LASEnCRE: %s::%s module:%p\n",
+        pMD->m_pszDebugClassName, pMD->m_pszDebugMethodName, pRuntimeModule));
 
     // IPC event is now initialized, so we can send it over.
     SendSimpleIPCEventAndBlock();
@@ -6042,13 +6277,11 @@ void Debugger::LockAndSendEnCRemapCompleteEvent(MethodDesc *pMD)
     ipce->EnCRemapComplete.funcMetadataToken = pMD->GetMemberDef();
 
     Module *pRuntimeModule = pMD->GetModule();
+    ipce->EnCRemapComplete.vmAssembly.SetRawPtr(pRuntimeModule->GetAssembly());
 
-    DebuggerModule * pDModule = LookupOrCreateModule(pRuntimeModule);
-    ipce->EnCRemapComplete.vmAssembly.SetRawPtr((pDModule ? pDModule->GetAssembly() : NULL));
-
-    LOG((LF_CORDB, LL_INFO10000, "D::LASEnCRE: %s::%s dmod:%p, methodDef:0x%08x \n",
+    LOG((LF_CORDB, LL_INFO10000, "D::LASEnCRE: %s::%s module:%p, methodDef:0x%08x \n",
         pMD->m_pszDebugClassName, pMD->m_pszDebugMethodName,
-        pDModule,
+        pRuntimeModule,
         static_cast<mdMethodDef>(ipce->EnCRemapComplete.funcMetadataToken)));
 
     // IPC event is now initialized, so we can send it over.
@@ -6105,8 +6338,7 @@ void Debugger::SendEnCUpdateEvent(DebuggerIPCEventType eventType,
 
     _ASSERTE(pModule);
 
-    DebuggerModule * pDModule = LookupOrCreateModule(pModule);
-    event->EnCUpdate.vmAssembly.SetRawPtr((pDModule ? pDModule->GetAssembly() : NULL));
+    event->EnCUpdate.vmAssembly.SetRawPtr(pModule->GetAssembly());
 
     m_pRCThread->SendIPCEvent();
 
@@ -6205,7 +6437,7 @@ void Debugger::LockForEventSending(DebuggerLockHolder *dbgLockHolder)
 #ifdef _DEBUG
      // Track our TID. We're not re-entrant.
     //_ASSERTE(m_tidLockedForEventSending == 0);
-    m_tidLockedForEventSending = GetCurrentThreadId();
+    m_tidLockedForEventSending = minipal_get_current_thread_id();
 #endif
 
 }
@@ -6226,7 +6458,7 @@ void Debugger::UnlockFromEventSending(DebuggerLockHolder *dbgLockHolder)
     CONTRACTL_END;
 
 #ifdef _DEBUG
-    //_ASSERTE(m_tidLockedForEventSending == GetCurrentThreadId());
+    //_ASSERTE(m_tidLockedForEventSending == minipal_get_current_thread_id());
     m_tidLockedForEventSending = 0;
 #endif
     if (dbgLockHolder != NULL)
@@ -6369,7 +6601,7 @@ void Debugger::InitDebuggerLaunchJitInfo(Thread * pThread, EXCEPTION_POINTERS * 
     s_DebuggerLaunchJitInfoContext = *pExceptionInfo->ContextRecord;
 
     s_DebuggerLaunchJitInfo.dwSize = sizeof(s_DebuggerLaunchJitInfo);
-    s_DebuggerLaunchJitInfo.dwThreadID = pThread == NULL ? GetCurrentThreadId() : pThread->GetOSThreadId();
+    s_DebuggerLaunchJitInfo.dwThreadID = pThread == NULL ? (DWORD)minipal_get_current_thread_id() : pThread->GetOSThreadId();
     s_DebuggerLaunchJitInfo.lpExceptionRecord = reinterpret_cast<ULONG64>(&s_DebuggerLaunchJitInfoExceptionRecord);
     s_DebuggerLaunchJitInfo.lpContextRecord = reinterpret_cast<ULONG64>(&s_DebuggerLaunchJitInfoContext);
     s_DebuggerLaunchJitInfo.lpExceptionAddress = s_DebuggerLaunchJitInfoExceptionRecord.ExceptionAddress != NULL ?
@@ -6607,7 +6839,7 @@ HRESULT Debugger::EDAHelper(PROCESS_INFORMATION *pProcessInfo)
     CONTRACTL_END;
 
 #ifndef TARGET_UNIX
-    LOG((LF_CORDB, LL_INFO10000, "D::EDA: thread 0x%x is launching the debugger.\n", GetCurrentThreadId()));
+    LOG((LF_CORDB, LL_INFO10000, "D::EDA: thread 0x%zx is launching the debugger.\n", minipal_get_current_thread_id()));
 
     _ASSERTE(HasLazyData());
 
@@ -7616,7 +7848,7 @@ bool Debugger::FirstChanceManagedException(Thread *pThread, SIZE_T currentIP, SI
     }
     CONTRACTL_END;
 
-    LOG((LF_CORDB, LL_INFO10000, "D::FCE: First chance exception, TID:0x%x, \n", GetThreadIdHelper(pThread)));
+    LOG((LF_CORDB, LL_INFO10000, "D::FCE: First chance exception, TID:0x%zx, \n", GetThreadIdHelper(pThread)));
 
     _ASSERTE(GetThreadNULLOk() != NULL);
 
@@ -8465,24 +8697,24 @@ int Debugger::NotifyUserOfFault(bool userBreakpoint, DebuggerLaunchSetting dls)
     if (!CORDebuggerAttached())
     {
         DWORD pid;
-        DWORD tid;
+        size_t tid;
 
-        pid = GetCurrentProcessId();
-        tid = GetCurrentThreadId();
+        pid = minipal_get_current_process_id();
+        tid = minipal_get_current_thread_id();
 
         DWORD flags = 0;
 
         CHAR const* msg;
         if (userBreakpoint)
         {
-            msg = "Application has encountered a user-defined breakpoint.\n\nProcess ID=0x%x (%d), Thread ID=0x%x (%d).\n\nClick ABORT to terminate the application.\nClick RETRY to debug the application.\nClick IGNORE to ignore the breakpoint.";
+            msg = "Application has encountered a user-defined breakpoint.\n\nProcess ID=0x%x (%d), Thread ID=0x%zx (%zu).\n\nClick ABORT to terminate the application.\nClick RETRY to debug the application.\nClick IGNORE to ignore the breakpoint.";
 #ifdef HOST_WINDOWS
             flags |= MB_ABORTRETRYIGNORE | MB_ICONEXCLAMATION;
 #endif
         }
         else
         {
-            msg = "Application has generated an exception that could not be handled.\n\nProcess ID=0x%x (%d), Thread ID=0x%x (%d).\n\nClick OK to terminate the application.\nClick CANCEL to debug the application.";
+            msg = "Application has generated an exception that could not be handled.\n\nProcess ID=0x%x (%d), Thread ID=0x%zx (%zu).\n\nClick OK to terminate the application.\nClick CANCEL to debug the application.";
 #ifdef HOST_WINDOWS
             flags |= MB_OKCANCEL | MB_ICONEXCLAMATION;
 #endif
@@ -8770,7 +9002,7 @@ void Debugger::ThreadCreated(Thread* pRuntimeThread)
     if (CORDBUnrecoverableError(this))
         return;
 
-    LOG((LF_CORDB, LL_INFO100, "D::TC: thread created for 0x%x. ******\n",
+    LOG((LF_CORDB, LL_INFO100, "D::TC: thread created for 0x%zx. ******\n",
          GetThreadIdHelper(pRuntimeThread)));
 
     // Sanity check the thread.
@@ -8818,13 +9050,13 @@ void Debugger::ThreadStarted(Thread* pRuntimeThread)
 
     if (pRuntimeThread->HasThreadStateNC(Thread::TSNC_DebuggerThreadStartSent))
     {
-        LOG((LF_CORDB, LL_INFO100, "D::TS: thread attach already sent, skipping : ID=%#x\n",
+        LOG((LF_CORDB, LL_INFO100, "D::TS: thread attach already sent, skipping : ID=%#zx\n",
              GetThreadIdHelper(pRuntimeThread)));
         return;
     }
     pRuntimeThread->SetThreadStateNC(Thread::TSNC_DebuggerThreadStartSent);
 
-    LOG((LF_CORDB, LL_INFO100, "D::TS: thread attach : ID=%#x AD:%p\n",
+    LOG((LF_CORDB, LL_INFO100, "D::TS: thread attach : ID=%#zx AD:%p\n",
          GetThreadIdHelper(pRuntimeThread), static_cast<void*>(AppDomain::GetCurrentDomain())));
 
     // We just need to send a VMPTR_Thread. The RS will get everything else it needs from DAC.
@@ -8929,7 +9161,7 @@ void Debugger::DetachThread(Thread *pRuntimeThread)
     _ASSERTE (pRuntimeThread != NULL);
 
 
-    LOG((LF_CORDB, LL_INFO100, "D::DT: thread detach : ID=%#x AD:%p.\n",
+    LOG((LF_CORDB, LL_INFO100, "D::DT: thread detach : ID=%#zx AD:%p.\n",
          GetThreadIdHelper(pRuntimeThread), AppDomain::GetCurrentDomain()));
 
 
@@ -9037,7 +9269,7 @@ BOOL Debugger::SuspendComplete(bool isEESuspendedForGC)
     // We do the EEH part when we get the Continue event.
     {
 #ifdef _DEBUG
-        //_ASSERTE(m_tidLockedForEventSending == GetCurrentThreadId());
+        //_ASSERTE(m_tidLockedForEventSending == minipal_get_current_thread_id());
         m_tidLockedForEventSending = 0;
 #endif
 
@@ -9183,29 +9415,15 @@ void Debugger::LoadModule(Module* pRuntimeModule,
     if (CORDBUnrecoverableError(this))
         return;
 
-    DebuggerModule * module = NULL;
-
     Thread *pThread = g_pEEInterface->GetThread();
     SENDIPCEVENT_BEGIN(this, pThread);
 
     DebuggerIPCEvent* ipce = NULL;
 
-    // Don't create new record if already loaded. We do still want to send the ModuleLoad event, however.
     // The RS has logic to ignore duplicate ModuleLoad events. We have to send what could possibly be a dup, though,
     // due to some really nasty issues with getting proper assembly and module load events from the loader when dealing
     // with shared assemblies.
-    module = LookupOrCreateModule(pAssembly->GetModule());
-    _ASSERTE(module != NULL);
-
-
-    // During a real LoadModule event, debugger can change jit flags.
-    // Can't do this during a fake event sent on attach.
-    // This is cleared after we send the LoadModule event.
-    module->SetCanChangeJitFlags(true);
-
-
-    _ASSERTE(module->GetAssembly()    == pAssembly);
-    _ASSERTE(module->GetRuntimeModule() == pAssembly->GetModule());
+    _ASSERTE(pRuntimeModule == pAssembly->GetModule());
 
     // Send a load module event to the Right Side.
     ipce = m_pRCThread->GetIPCEventSendBuffer();
@@ -9227,9 +9445,6 @@ void Debugger::LoadModule(Module* pRuntimeModule,
     }
 
     SENDIPCEVENT_END;
-
-    // Now that we're done with the load module event, can no longer change Jit flags.
-    module->SetCanChangeJitFlags(false);
 }
 
 // Send the raw event for Updating symbols. Debugger must query for contents from out-of-process
@@ -9269,15 +9484,12 @@ void Debugger::SendRawUpdateModuleSymsEvent(Module *pRuntimeModule)
     if (pRuntimeModule->GetInMemorySymbolStream() == NULL)
         return; // Non-PDB symbols
 
-    DebuggerModule* module = LookupOrCreateModule(pRuntimeModule);
-    _ASSERTE(module != NULL);
-
     DebuggerIPCEvent* ipce = NULL;
     ipce = m_pRCThread->GetIPCEventSendBuffer();
     InitIPCEvent(ipce, DB_IPCE_UPDATE_MODULE_SYMS,
                  g_pEEInterface->GetThread());
 
-    ipce->UpdateModuleSymsData.vmAssembly.SetRawPtr((module ? module->GetAssembly() : NULL));
+    ipce->UpdateModuleSymsData.vmAssembly.SetRawPtr(pRuntimeModule->GetAssembly());
 
     m_pRCThread->SendIPCEvent();
 }
@@ -9352,32 +9564,21 @@ void Debugger::UnloadModule(Module* pRuntimeModule)
     if (CORDBUnrecoverableError(this))
         return;
 
-    LOG((LF_CORDB, LL_INFO100, "D::UM: unload module Mod:%p runtimeMod:%p modName:%s\n",
-         LookupOrCreateModule(pRuntimeModule), pRuntimeModule, pRuntimeModule->GetDebugName()));
+    LOG((LF_CORDB, LL_INFO100, "D::UM: unload module runtimeMod:%p modName:%s\n",
+         pRuntimeModule, pRuntimeModule->GetDebugName()));
 
     Thread *thread = g_pEEInterface->GetThread();
     SENDIPCEVENT_BEGIN(this, thread);
 
     if (CORDebuggerAttached())
     {
-        DebuggerModule* module = LookupOrCreateModule(pRuntimeModule);
-        if (module == NULL)
-        {
-            LOG((LF_CORDB, LL_INFO100, "D::UM: module already unloaded runtimeMod:%p modName:%s\n",
-                 pRuntimeModule, pRuntimeModule->GetDebugName()));
-            goto LExit;
-        }
-        _ASSERTE(module != NULL);
-
-        STRESS_LOG6(LF_CORDB, LL_INFO10000,
-            "D::UM: Unloading RTMod:%p (DomFile: %p, IsISStream:%#08x); DMod:%p(RTMod:%p DomFile: %p)\n",
-            pRuntimeModule, pRuntimeModule->GetAssembly(), false,
-            module, module->GetRuntimeModule(), module->GetAssembly());
+        STRESS_LOG2(LF_CORDB, LL_INFO10000, "D::UM: Unloading module %p, assembly %p\n",
+            pRuntimeModule, pRuntimeModule->GetAssembly());
 
         // Send the unload module event to the Right Side.
         DebuggerIPCEvent* ipce = m_pRCThread->GetIPCEventSendBuffer();
         InitIPCEvent(ipce, DB_IPCE_UNLOAD_MODULE, thread);
-        ipce->UnloadModuleData.vmAssembly.SetRawPtr((module ? module->GetAssembly() : NULL));
+        ipce->UnloadModuleData.vmAssembly.SetRawPtr(pRuntimeModule->GetAssembly());
         ipce->UnloadModuleData.debuggerAssemblyToken.Set(pRuntimeModule->GetClassLoader()->GetAssembly());
         m_pRCThread->SendIPCEvent();
 
@@ -9396,28 +9597,23 @@ void Debugger::UnloadModule(Module* pRuntimeModule)
         // because JMC status is not maintained on a per-AppDomain basis and we don't
         // want to change the JMC behavior of the module in other domains.
         LOG((LF_CORDB, LL_EVERYTHING, "Setting all JMC methods to false:\n"));
-        DebuggerDataLockHolder debuggerDataLockHolder(this);
-        DebuggerMethodInfoTable * pTable = GetMethodInfoTable();
-        if (pTable != NULL)
         {
-            for (DebuggerMethodInfoTable::Iterator iterator = pTable->Begin(), end = pTable->End();
-                 iterator != end; iterator++)
+            DebuggerDataLockHolder debuggerDataLockHolder = TakeDebuggerDataLock(this);
+            DebuggerMethodInfoTable * pTable = GetMethodInfoTable();
+            if (pTable != NULL)
             {
-                DebuggerMethodInfo *dmi = iterator->mi;
-                if (dmi != nullptr && dmi->m_module == pRuntimeModule)
+                for (DebuggerMethodInfoTable::Iterator iterator = pTable->Begin(), end = pTable->End();
+                     iterator != end; iterator++)
                 {
-                    dmi->SetJMCStatus(false);
+                    DebuggerMethodInfo *dmi = iterator->mi;
+                    if (dmi != nullptr && dmi->m_module == pRuntimeModule)
+                    {
+                        dmi->SetJMCStatus(false);
+                    }
                 }
             }
         }
         LOG((LF_CORDB, LL_EVERYTHING, "Done clearing JMC methods!\n"));
-
-        // Delete the Left Side representation of the module.
-        if (m_pModules != NULL)
-        {
-            DebuggerDataLockHolder chInfo(this);
-            m_pModules->RemoveModule(pRuntimeModule);
-        }
 
         // Stop all Runtime threads
         TrapAllRuntimeThreads();
@@ -9427,7 +9623,6 @@ void Debugger::UnloadModule(Module* pRuntimeModule)
         LOG((LF_CORDB,LL_INFO1000, "D::UM: Skipping SendIPCEvent because RS detached."));
     }
 
-LExit:
     SENDIPCEVENT_END;
 }
 
@@ -9489,7 +9684,7 @@ void Debugger::RemoveModuleReferences( Module* pModule )
 
         if (SUCCEEDED(hr))
         {
-            DebuggerDataLockHolder debuggerDataLockHolder(this);
+            DebuggerDataLockHolder debuggerDataLockHolder = TakeDebuggerDataLock(this);
 
             m_pMethodInfos->ClearMethodsOfModule(pModule);
 
@@ -9504,14 +9699,14 @@ void Debugger::RemoveModuleReferences( Module* pModule )
 //
 // Arguments:
 //
-//    fAttaching - true if a debugger is in the process of attaching
+//    classModule - runtime module containing the class
 //
 // Return Value:
 //    None
 //
 //---------------------------------------------------------------------------------------
 void Debugger::SendClassLoadUnloadEvent (mdTypeDef classMetadataToken,
-                                         DebuggerModule * pClassDebuggerModule,
+                                         Module *classModule,
                                          Assembly *pAssembly,
                                          BOOL fIsLoadEvent)
 {
@@ -9524,11 +9719,11 @@ void Debugger::SendClassLoadUnloadEvent (mdTypeDef classMetadataToken,
 
 
     LOG((LF_CORDB,LL_INFO10000, "D::SCLUE: Tok:0x%08x isLoad:0x%x Mod:%p\n",
-        classMetadataToken, fIsLoadEvent, pClassDebuggerModule));
+        classMetadataToken, fIsLoadEvent, classModule));
 
     DebuggerIPCEvent * pEvent = m_pRCThread->GetIPCEventSendBuffer();
 
-    BOOL fIsReflection = pClassDebuggerModule->GetRuntimeModule()->IsReflectionEmit();
+    BOOL fIsReflection = classModule->IsReflectionEmit();
 
     if (fIsLoadEvent == TRUE)
     {
@@ -9540,7 +9735,7 @@ void Debugger::SendClassLoadUnloadEvent (mdTypeDef classMetadataToken,
         InitIPCEvent(pEvent, DB_IPCE_LOAD_CLASS, g_pEEInterface->GetThread());
 
         pEvent->LoadClass.classMetadataToken = classMetadataToken;
-        pEvent->LoadClass.vmAssembly.SetRawPtr((pClassDebuggerModule ? pClassDebuggerModule->GetAssembly() : NULL));
+        pEvent->LoadClass.vmAssembly.SetRawPtr(classModule->GetAssembly());
         pEvent->LoadClass.classDebuggerAssemblyToken.Set(pAssembly);
 
 
@@ -9552,7 +9747,7 @@ void Debugger::SendClassLoadUnloadEvent (mdTypeDef classMetadataToken,
         InitIPCEvent(pEvent, DB_IPCE_UNLOAD_CLASS, g_pEEInterface->GetThread());
 
         pEvent->UnloadClass.classMetadataToken = classMetadataToken;
-        pEvent->UnloadClass.vmAssembly.SetRawPtr((pClassDebuggerModule ? pClassDebuggerModule->GetAssembly() : NULL));
+        pEvent->UnloadClass.vmAssembly.SetRawPtr(classModule->GetAssembly());
         pEvent->UnloadClass.classDebuggerAssemblyToken.Set(pAssembly);
     }
 
@@ -9561,7 +9756,7 @@ void Debugger::SendClassLoadUnloadEvent (mdTypeDef classMetadataToken,
     if (fIsLoadEvent && fIsReflection)
     {
         // Send the raw event, but don't actually sync and block the runtime.
-        SendRawUpdateModuleSymsEvent(pClassDebuggerModule->GetRuntimeModule());
+        SendRawUpdateModuleSymsEvent(classModule);
     }
 
 }
@@ -9582,7 +9777,7 @@ BOOL Debugger::SendSystemClassLoadUnloadEvent(mdTypeDef classMetadataToken,
     }
     CONTRACTL_END;
 
-    if (!m_dClassLoadCallbackCount)
+    if (!classModule->ClassLoadCallbacksEnabled(GetDebuggerSessionGeneration()))
     {
         return FALSE;
     }
@@ -9595,21 +9790,10 @@ BOOL Debugger::SendSystemClassLoadUnloadEvent(mdTypeDef classMetadataToken,
     _ASSERTE(pAppDomain != NULL);
 
     // Only notify for app domains where the module has been fully loaded already.
-    if (classModule->GetAssembly() != NULL )
+    if (pAssembly != NULL)
     {
-        // Find the Left Side module that this class belongs in.
-        DebuggerModule* pModule = LookupOrCreateModule(classModule);
-        _ASSERTE(pModule != NULL);
-
-        // Only send a class load event if they're enabled for this module.
-        if (pModule && pModule->ClassLoadCallbacksEnabled())
-        {
-            SendClassLoadUnloadEvent(classMetadataToken,
-                                        pModule,
-                                        pAssembly,
-                                        fIsLoadEvent);
-            fRetVal = TRUE;
-        }
+        SendClassLoadUnloadEvent(classMetadataToken, classModule, pAssembly, fIsLoadEvent);
+        fRetVal = TRUE;
     }
 
     return fRetVal;
@@ -9640,9 +9824,8 @@ BOOL  Debugger::LoadClass(TypeHandle th,
     if (CORDBUnrecoverableError(this))
         return FALSE;
 
-    LOG((LF_CORDB, LL_INFO10000, "D::LC: load class Tok:%#08x Mod:%p classMod:%p modName:%s\n",
-         classMetadataToken, LookupOrCreateModule(classModule),
-         classModule, classModule->GetDebugName()));
+    LOG((LF_CORDB, LL_INFO10000, "D::LC: load class Tok:%#08x classMod:%p modName:%s\n",
+         classMetadataToken, classModule, classModule->GetDebugName()));
 
     //
     // If we're attaching, then we only need to send the event. We
@@ -9694,13 +9877,12 @@ void Debugger::UnloadClass(mdTypeDef classMetadataToken,
         return;
     }
 
-    LOG((LF_CORDB, LL_INFO10000, "D::UC: unload class Tok:0x%08x Mod:%p runtimeMod:%p modName:%s\n",
-         classMetadataToken, LookupOrCreateModule(classModule), classModule, classModule->GetDebugName()));
+    LOG((LF_CORDB, LL_INFO10000, "D::UC: unload class Tok:0x%08x runtimeMod:%p modName:%s\n",
+         classMetadataToken, classModule, classModule->GetDebugName()));
 
     Assembly *pAssembly = classModule->GetClassLoader()->GetAssembly();
-    DebuggerModule *pModule = LookupOrCreateModule(classModule);
 
-    if ((pModule == NULL) || !pModule->ClassLoadCallbacksEnabled())
+    if (!classModule->MayHaveClassLoadCallbacks())
     {
         return;
     }
@@ -9709,12 +9891,15 @@ void Debugger::UnloadClass(mdTypeDef classMetadataToken,
 
     if (CORDebuggerAttached())
     {
-        _ASSERTE((pAssembly != NULL) && (pModule != NULL));
+        if (classModule->ClassLoadCallbacksEnabled(GetDebuggerSessionGeneration()))
+        {
+            _ASSERTE(pAssembly != NULL);
 
-        SendClassLoadUnloadEvent(classMetadataToken, pModule, pAssembly, FALSE);
+            SendClassLoadUnloadEvent(classMetadataToken, classModule, pAssembly, FALSE);
 
-        // Stop all Runtime threads
-        TrapAllRuntimeThreads();
+            // Stop all Runtime threads
+            TrapAllRuntimeThreads();
+        }
     }
     else
     {
@@ -10238,8 +10423,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
             _ASSERTE(hr == S_OK);
             DebuggerBreakpoint * pDebuggerBP = NULL;
 
-            DebuggerModule * pDebuggerModule = LookupOrCreateModule(pEvent->BreakpointData.vmAssembly);
-            Module * pModule = pDebuggerModule->GetRuntimeModule();
+            Module * pModule = pEvent->BreakpointData.vmAssembly.GetRawPtr()->GetModule();
             DebuggerMethodInfo * pDMI = GetOrCreateMethodInfo(pModule, pEvent->BreakpointData.funcMetadataToken);
             MethodDesc * pMethodDesc = pEvent->BreakpointData.nativeCodeMethodDescToken.UnWrap();
 
@@ -10281,12 +10465,11 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
             }
 
             LOG((LF_CORDB,LL_INFO10000,"\tBP Add: BPTOK:"
-                "0x%p, tok=0x%08x, offset=0x%x, isIL=%d dm=0x%p m=0x%p\n",
+                "0x%p, tok=0x%08x, offset=0x%x, isIL=%d m=0x%p\n",
                  pDebuggerBP,
                  static_cast<mdMethodDef>(pEvent->BreakpointData.funcMetadataToken),
                  static_cast<UINT>(pEvent->BreakpointData.offset),
                  static_cast<bool>(pEvent->BreakpointData.isIL),
-                 pDebuggerModule,
                  pModule));
 
             //
@@ -10479,9 +10662,9 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
             Thread * pThread = pEvent->SetAllDebugState.vmThreadToken.GetRawPtr();
             CorDebugThreadState debugState = pEvent->SetAllDebugState.debugState;
 
-            LOG((LF_CORDB,LL_INFO10000,"HandleIPCE: SetAllDebugState: except thread 0x%p (ID:0x%x) to state 0x%x\n",
+            LOG((LF_CORDB,LL_INFO10000,"HandleIPCE: SetAllDebugState: except thread 0x%p (ID:0x%zx) to state 0x%x\n",
                  pThread,
-                 (pThread != NULL) ? GetThreadIdHelper(pThread) : 0,
+                 (pThread != NULL) ? GetThreadIdHelper(pThread) : (SIZE_T)0,
                  debugState));
 
             if (!IsAtProcessExit())
@@ -10520,11 +10703,11 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
         {
             LOG((LF_ENC, LL_INFO100, "D::HIPCE: DB_IPCE_APPLY_CHANGES 1\n"));
 
-            DebuggerModule * pDebuggerModule = LookupOrCreateModule(pEvent->ApplyChanges.vmAssembly);
+            Module *pModule = pEvent->ApplyChanges.vmAssembly.GetRawPtr()->GetModule();
             //
             // @todo handle error.
             //
-            hr = ApplyChangesAndSendResult(pDebuggerModule,
+            hr = ApplyChangesAndSendResult(pModule,
                                            pEvent->ApplyChanges.cbDeltaMetadata,
                                            (BYTE*) CORDB_ADDRESS_TO_PTR(pEvent->ApplyChanges.pDeltaMetadata),
                                            pEvent->ApplyChanges.cbDeltaIL,
@@ -10537,16 +10720,17 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
 
     case DB_IPCE_SET_CLASS_LOAD_FLAG:
         {
-            DebuggerModule *pDebuggerModule = LookupOrCreateModule(pEvent->SetClassLoad.vmAssembly);
+            Module *pModule = pEvent->SetClassLoad.vmAssembly.GetRawPtr()->GetModule();
 
-            _ASSERTE(pDebuggerModule != NULL);
+            _ASSERTE(pModule != NULL);
 
             LOG((LF_CORDB, LL_INFO10000,
                  "D::HIPCE: class load flag is %s for module %p\n",
                  (pEvent->SetClassLoad.flag ? "true" : "false"),
-                 pDebuggerModule));
+                 pModule));
 
-            pDebuggerModule->EnableClassLoadCallbacks((BOOL)pEvent->SetClassLoad.flag);
+            DebuggerDataLockHolder debuggerDataLockHolder = TakeDebuggerDataLock(this);
+            pModule->EnableClassLoadCallbacks(pEvent->SetClassLoad.flag, m_debuggerSessionGeneration);
         }
         break;
 
@@ -10641,20 +10825,18 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
         m_pRCThread->RightSideDetach();
 
 
-        // Clear JMC status
+        // Clear debugger-session state before another debugger can attach.
         {
             LOG((LF_CORDB, LL_EVERYTHING, "Setting all JMC methods to false:\n"));
-            // On detach, set all DMI's JMC status to false.
-            // We have to do this b/c we clear the DebuggerModules and allocated
-            // new ones on re-attach; and the DMI & DM need to be in sync
-            // (in this case, agreeing that JMC-status = false).
-            // This also syncs the EE modules and disables all JMC probes.
+            DebuggerDataLockHolder debuggerDataLockHolder = TakeDebuggerDataLock(this);
+            if (++m_debuggerSessionGeneration == 0)
+            {
+                ++m_debuggerSessionGeneration;
+            }
             DebuggerMethodInfoTable * pMethodInfoTable = g_pDebugger->GetMethodInfoTable();
 
             if (pMethodInfoTable != NULL)
             {
-                DebuggerDataLockHolder debuggerDataLockHolder(this);
-
                 for (DebuggerMethodInfoTable::Iterator iterator = pMethodInfoTable->Begin(), end = pMethodInfoTable->End();
                      iterator != end; iterator++)
                 {
@@ -10663,18 +10845,8 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
                         pMethodInfo->SetJMCStatus(false);
                 }
             }
+            ClearModuleDebuggerState();
             LOG((LF_CORDB, LL_EVERYTHING, "Done clearing JMC methods!\n"));
-        }
-
-        // Clean up the hash of DebuggerModules
-        // This method is overridden to also free all DebuggerModule objects
-        if (m_pModules != NULL)
-        {
-
-            // Removes all DebuggerModules
-            DebuggerDataLockHolder ch(this);
-            m_pModules->Clear();
-
         }
 
         // Reply to the detach message before we release any Runtime threads. This ensures that the debugger will get
@@ -10904,8 +11076,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
     case DB_IPCE_SET_METHOD_JMC_STATUS:
         {
             // Get the info out of the event
-            DebuggerModule * pDebuggerModule = LookupOrCreateModule(pEvent->SetJMCFunctionStatus.vmAssembly);
-            Module * pModule = pDebuggerModule->GetRuntimeModule();
+            Module * pModule = pEvent->SetJMCFunctionStatus.vmAssembly.GetRawPtr()->GetModule();
 
             bool fStatus = (pEvent->SetJMCFunctionStatus.dwStatus != (DWORD)0);
 
@@ -10918,7 +11089,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
 
             pEvent->hr = S_OK;
 
-            if (pDebuggerModule->HasAnyOptimizedCode() && fStatus)
+            if (!pModule->AreJITOptimizationsDisabled() && fStatus)
             {
                 // If there's optimized code, then we can't be set JMC status to true.
                 // That's because JMC probes are not injected in optimized code, and we
@@ -10927,7 +11098,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
             }
             else
             {
-                DebuggerDataLockHolder debuggerDataLockHolder(this);
+                DebuggerDataLockHolder debuggerDataLockHolder = TakeDebuggerDataLock(this);
                 // This may be called on an unjitted method, so we may
                 // have to create the MethodInfo.
                 DebuggerMethodInfo * pMethodInfo = GetOrCreateMethodInfo(pModule, token);
@@ -10952,9 +11123,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
     case DB_IPCE_GET_METHOD_JMC_STATUS:
         {
             // Get the method
-            DebuggerModule * pDebuggerModule = LookupOrCreateModule(pEvent->SetJMCFunctionStatus.vmAssembly);
-
-            Module * pModule = pDebuggerModule->GetRuntimeModule();
+            Module * pModule = pEvent->SetJMCFunctionStatus.vmAssembly.GetRawPtr()->GetModule();
 
             mdMethodDef token = pEvent->SetJMCFunctionStatus.funcMetadataToken;
 
@@ -10986,7 +11155,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
     case DB_IPCE_SET_MODULE_JMC_STATUS:
         {
             // Get data out of event
-            DebuggerModule * pDebuggerModule = LookupOrCreateModule(pEvent->SetJMCFunctionStatus.vmAssembly);
+            Module * pModule = pEvent->SetJMCFunctionStatus.vmAssembly.GetRawPtr()->GetModule();
 
             bool fStatus = (pEvent->SetJMCFunctionStatus.dwStatus != (DWORD)0);
 
@@ -10997,7 +11166,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
 
             pEvent->hr = S_OK;
 
-            if (pDebuggerModule->HasAnyOptimizedCode() && fStatus)
+            if (!pModule->AreJITOptimizationsDisabled() && fStatus)
             {
                 // If there's optimized code, then we can't be set JMC status to true.
                 // That's because JMC probes are not injected in optimized code, and we
@@ -11006,7 +11175,7 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
             }
             else
             {
-                g_pDebugger->SetModuleDefaultJMCStatus(pDebuggerModule->GetRuntimeModule(), fStatus);
+                g_pDebugger->SetModuleDefaultJMCStatus(pModule, fStatus);
             }
 
 
@@ -11474,8 +11643,7 @@ void Debugger::TypeHandleToBasicTypeInfo(AppDomain *pAppDomain, TypeHandle th, D
             res->vmTypeHandle = th.HasInstantiation() ? WrapTypeHandle(th) : VMPTR_TypeHandle::NullPtr();
                                                                              // only set if instantiated
             res->metadataToken = th.GetCl();
-            DebuggerModule * pDModule = LookupOrCreateModule(th.GetModule());
-            res->vmAssembly.SetRawPtr((pDModule ? pDModule->GetAssembly() : NULL));
+            res->vmAssembly.SetRawPtr(th.GetModule()->GetAssembly());
                         break;
         }
 
@@ -11553,8 +11721,7 @@ treatAllValuesAsBoxed:
             th = th.UpCastTypeIfNeeded();
             res->ClassTypeData.typeHandle = th.HasInstantiation() ? WrapTypeHandle(th) : VMPTR_TypeHandle::NullPtr(); // only set if instantiated
             res->ClassTypeData.metadataToken = th.GetCl();
-            DebuggerModule * pModule = LookupOrCreateModule(th.GetModule());
-            res->ClassTypeData.vmAssembly.SetRawPtr((pModule ? pModule->GetAssembly() : NULL));
+            res->ClassTypeData.vmAssembly.SetRawPtr(th.GetModule()->GetAssembly());
             _ASSERTE(!res->ClassTypeData.vmAssembly.IsNull());
             break;
         }
@@ -11616,9 +11783,8 @@ HRESULT Debugger::BasicTypeInfoToTypeHandle(DebuggerIPCE_BasicTypeData *data, Ty
             }
             else
             {
-                DebuggerModule *pDebuggerModule = g_pDebugger->LookupOrCreateModule(data->vmAssembly);
-
-                th = g_pEEInterface->FindLoadedClass(pDebuggerModule->GetRuntimeModule(), data->metadataToken);
+                Module *pModule = data->vmAssembly.GetRawPtr()->GetModule();
+                th = g_pEEInterface->FindLoadedClass(pModule, data->metadataToken);
             if (th.IsNull())
             {
                 LOG((LF_CORDB, LL_INFO10000, "D::ETITTH: class isn't loaded.\n"));
@@ -11645,110 +11811,6 @@ HRESULT Debugger::BasicTypeInfoToTypeHandle(DebuggerIPCE_BasicTypeData *data, Ty
         return CORDBG_E_CLASS_NOT_LOADED;
     *pRes = th;
     return S_OK;
-}
-
-// Iterate through the type argument data, creating type handles as we go.
-void Debugger::TypeDataWalk::ReadTypeHandles(unsigned int nTypeArgs, TypeHandle *ppResults)
-{
-    WRAPPER_NO_CONTRACT;
-
-    for (unsigned int i = 0; i < nTypeArgs; i++)
-        ppResults[i] = ReadTypeHandle();
-    }
-
-TypeHandle Debugger::TypeDataWalk::ReadInstantiation(Module *pModule, mdTypeDef tok, unsigned int nTypeArgs)
-{
-    WRAPPER_NO_CONTRACT;
-
-    DWORD dwAllocSize;
-    if (!ClrSafeInt<DWORD>::multiply(nTypeArgs, sizeof(TypeHandle), dwAllocSize))
-    {
-        ThrowHR(COR_E_OVERFLOW);
-    }
-    TypeHandle * inst = (TypeHandle *) _alloca(dwAllocSize);
-    ReadTypeHandles(nTypeArgs, inst) ;
-    TypeHandle th = g_pEEInterface->LoadInstantiation(pModule, tok, nTypeArgs, inst);
-    if (th.IsNull())
-      COMPlusThrow(kArgumentException, W("Argument_InvalidGenericArg"));
-    return th;
-}
-
-TypeHandle Debugger::TypeDataWalk::ReadTypeHandle()
-{
-    CONTRACTL
-    {
-        THROWS;
-        GC_TRIGGERS;
-        MODE_ANY;
-    }
-    CONTRACTL_END;
-
-    DebuggerIPCE_TypeArgData * data = ReadOne();
-    if (!data)
-      COMPlusThrow(kArgumentException, W("Argument_InvalidGenericArg"));
-
-    LOG((LF_CORDB, LL_INFO10000,
-         "D::ETITTH: expanding right-side type to left-side type, ELEMENT_TYPE: %d.\n",
-         static_cast<CorElementType>(data->data.elementType)));
-
-    TypeHandle th;
-    CorElementType et = data->data.elementType;
-    switch (et)
-    {
-    case ELEMENT_TYPE_ARRAY:
-    case ELEMENT_TYPE_SZARRAY:
-    case ELEMENT_TYPE_PTR:
-    case ELEMENT_TYPE_BYREF:
-        if(data->numTypeArgs == (UINT)1)
-        {
-            TypeHandle typar = ReadTypeHandle();
-            switch (et)
-            {
-            case ELEMENT_TYPE_ARRAY:
-            case ELEMENT_TYPE_SZARRAY:
-                th = g_pEEInterface->LoadArrayType(data->data.elementType, typar, data->data.ArrayTypeData.arrayRank);
-                break;
-            case ELEMENT_TYPE_PTR:
-            case ELEMENT_TYPE_BYREF:
-                th = g_pEEInterface->LoadPointerOrByrefType(data->data.elementType, typar);
-                break;
-            default:
-                _ASSERTE(0);
-        }
-        }
-        break;
-
-    case ELEMENT_TYPE_CLASS:
-    case ELEMENT_TYPE_VALUETYPE:
-        {
-            DebuggerModule *pDebuggerModule = g_pDebugger->LookupOrCreateModule(data->data.ClassTypeData.vmAssembly);
-            th = ReadInstantiation(pDebuggerModule->GetRuntimeModule(), data->data.ClassTypeData.metadataToken, data->numTypeArgs);
-            break;
-        }
-
-    case ELEMENT_TYPE_FNPTR:
-        {
-            SIZE_T cbAllocSize;
-            if ((!ClrSafeInt<SIZE_T>::multiply(data->numTypeArgs, sizeof(TypeHandle), cbAllocSize)) ||
-                (cbAllocSize != (size_t)(cbAllocSize)))
-            {
-                _ASSERTE(COR_E_OVERFLOW);
-                cbAllocSize = UINT_MAX;
-            }
-            TypeHandle * inst = (TypeHandle *) _alloca(cbAllocSize);
-            ReadTypeHandles(data->numTypeArgs, inst) ;
-            th = g_pEEInterface->LoadFnptrType(inst, data->numTypeArgs);
-            break;
-        }
-
-    default:
-        th = g_pEEInterface->LoadElementType(data->data.elementType);
-        break;
-    }
-    if (th.IsNull())
-      COMPlusThrow(kArgumentNullException, W("ArgumentNull_Type"));
-    return th;
-
 }
 
 //
@@ -12262,7 +12324,7 @@ bool Debugger::IsThreadAtSafePlaceWorker(Thread *thread)
 #ifdef LOGGING
     if (!atSafePlace)
         LOG((LF_CORDB | LF_GC, LL_INFO1000,
-             "Thread 0x%x is not at a safe place.\n",
+             "Thread 0x%zx is not at a safe place.\n",
              GetThreadIdHelper(thread)));
 #endif
 
@@ -12307,11 +12369,11 @@ bool Debugger::IsThreadAtSafePlace(Thread *thread)
  * Helper for debugger to get an unique thread id
  *
  ******************************************************************************/
-DWORD Debugger::GetThreadIdHelper(Thread *pThread)
+SIZE_T Debugger::GetThreadIdHelper(Thread *pThread)
 {
     WRAPPER_NO_CONTRACT;
 
-    return pThread->GetOSThreadId();
+    return pThread->GetOSThreadId64();
 }
 
 //-----------------------------------------------------------------------------
@@ -12360,7 +12422,7 @@ void Debugger::GetVarInfo(MethodDesc *       fd,   // [IN] method of interest
 // debugger right-side.
 //
 // Arguments:
-//    pDebuggerModule  - the module in which the edit should occur
+//    pModule          - the module in which the edit should occur
 //    cbMetadata       - the number of bytes in pMetadata
 //    pMetadata        - pointer to the delta metadata
 //    cbIL             - the number of bytes in pIL
@@ -12381,7 +12443,7 @@ void Debugger::GetVarInfo(MethodDesc *       fd,   // [IN] method of interest
 // chance to remap the execution to the new version of the method.
 //
 
-HRESULT Debugger::ApplyChangesAndSendResult(DebuggerModule * pDebuggerModule,
+HRESULT Debugger::ApplyChangesAndSendResult(Module *pModule,
                                             DWORD cbMetadata,
                                             BYTE *pMetadata,
                                             DWORD cbIL,
@@ -12401,7 +12463,6 @@ HRESULT Debugger::ApplyChangesAndSendResult(DebuggerModule * pDebuggerModule,
 
     LOG((LF_ENC, LL_INFO100, "Debugger::ApplyChangesAndSendResult\n"));
 
-    Module *pModule = pDebuggerModule->GetRuntimeModule();
     if (! pModule->IsEditAndContinueEnabled())
     {
         hr =  CORDBG_E_ENC_MODULE_NOT_ENC_ENABLED;
@@ -12775,7 +12836,7 @@ HRESULT Debugger::AddFunction(MethodDesc* pMD, SIZE_T encVersion)
     }
     CONTRACTL_END;
 
-    DebuggerDataLockHolder debuggerDataLockHolder(this);
+    DebuggerDataLockHolder debuggerDataLockHolder = TakeDebuggerDataLock(this);
 
     LOG((LF_CORDB, LL_INFO10000, "D::AF: adding "
          "%s::%s to version %zu\n", pMD->m_pszDebugClassName, pMD->m_pszDebugMethodName, encVersion));
@@ -13332,26 +13393,26 @@ LONG Debugger::FirstChanceSuspendHijackWorker(CONTEXT *pContext,
     // at this point we know that there is an interop debugger attached. This makes it safe to send
     // flares
 #if DOSPEW
-    DWORD tid = GetCurrentThreadId();
+    size_t tid = minipal_get_current_thread_id();
 #endif
 
-    SPEW(fprintf(stderr, "0x%x D::FCHF: in first chance hijack filter.\n", tid));
-    SPEW(fprintf(stderr, "0x%x D::FCHF: pExceptionRecord=0x%p (%d), pContext=0x%p (%d)\n", tid, pExceptionRecord, sizeof(EXCEPTION_RECORD),
+    SPEW(fprintf(stderr, "0x%zx D::FCHF: in first chance hijack filter.\n", tid));
+    SPEW(fprintf(stderr, "0x%zx D::FCHF: pExceptionRecord=0x%p (%d), pContext=0x%p (%d)\n", tid, pExceptionRecord, sizeof(EXCEPTION_RECORD),
         pContext, sizeof(CONTEXT)));
 #if defined(TARGET_AMD64)
-    SPEW(fprintf(stderr, "0x%x D::FCHF: code=0x%08x, addr=0x%p, Rip=0x%p, Rsp=0x%p, EFlags=0x%08x\n",
+    SPEW(fprintf(stderr, "0x%zx D::FCHF: code=0x%08x, addr=0x%p, Rip=0x%p, Rsp=0x%p, EFlags=0x%08x\n",
         tid, pExceptionRecord->ExceptionCode, pExceptionRecord->ExceptionAddress, pContext->Rip, pContext->Rsp,
         pContext->EFlags));
 #elif defined(TARGET_X86)
-    SPEW(fprintf(stderr, "0x%x D::FCHF: code=0x%08x, addr=0x%08x, Eip=0x%08x, Esp=0x%08x, EFlags=0x%08x\n",
+    SPEW(fprintf(stderr, "0x%zx D::FCHF: code=0x%08x, addr=0x%08x, Eip=0x%08x, Esp=0x%08x, EFlags=0x%08x\n",
         tid, pExceptionRecord->ExceptionCode, pExceptionRecord->ExceptionAddress, pContext->Eip, pContext->Esp,
         pContext->EFlags));
 #elif defined(TARGET_ARM64)
-    SPEW(fprintf(stderr, "0x%x D::FCHF: code=0x%08x, addr=0x%08x, Pc=0x%p, Sp=0x%p, EFlags=0x%08x\n",
+    SPEW(fprintf(stderr, "0x%zx D::FCHF: code=0x%08x, addr=0x%08x, Pc=0x%p, Sp=0x%p, EFlags=0x%08x\n",
         tid, pExceptionRecord->ExceptionCode, pExceptionRecord->ExceptionAddress, pContext->Pc, pContext->Sp,
         pContext->EFlags));
 #elif defined(TARGET_LOONGARCH64)
-    SPEW(fprintf(stderr, "0x%x D::FCHF: code=0x%08x, addr=0x%08x, Pc=0x%p, Sp=0x%p\n",
+    SPEW(fprintf(stderr, "0x%zx D::FCHF: code=0x%08x, addr=0x%08x, Pc=0x%p, Sp=0x%p\n",
         tid, pExceptionRecord->ExceptionCode, pExceptionRecord->ExceptionAddress, pContext->Pc, pContext->Sp));
 #endif
 
@@ -13381,13 +13442,13 @@ LONG Debugger::FirstChanceSuspendHijackWorker(CONTEXT *pContext,
         fcd.action = HIJACK_ACTION_EXIT_UNHANDLED;
         fcd.debugCounter = 0;
 
-        SPEW(fprintf(stderr, "0x%x D::FCHF: Set debugger word to 0x%p.\n", tid, pFcd));
+        SPEW(fprintf(stderr, "0x%zx D::FCHF: Set debugger word to 0x%p.\n", tid, pFcd));
         g_pEEInterface->SetThreadDebuggerWord((VOID*)pFcd);
 
         // Signal the RS to tell us what to do
-        SPEW(fprintf(stderr, "0x%x D::FCHF: Signaling hijack started.\n", tid));
+        SPEW(fprintf(stderr, "0x%zx D::FCHF: Signaling hijack started.\n", tid));
         SignalHijackStarted();
-        SPEW(fprintf(stderr, "0x%x D::FCHF: Signaling hijack started complete. DebugCounter=0x%x\n", tid, (UINT)pFcd->debugCounter));
+        SPEW(fprintf(stderr, "0x%zx D::FCHF: Signaling hijack started complete. DebugCounter=0x%x\n", tid, (UINT)pFcd->debugCounter));
 
         if ((HijackAction)pFcd->action == HIJACK_ACTION_WAIT)
         {
@@ -13395,7 +13456,7 @@ LONG Debugger::FirstChanceSuspendHijackWorker(CONTEXT *pContext,
             // If we belong to the CLR, then we either:
             // - were a  M2U transition, in which case we should be in a different Hijack
             // - were a CLR exception in CLR code, in which case we should have continued and let the inproc handlers get it.
-            SPEW(fprintf(stderr, "0x%x D::FCHF: exception does not belong to the Runtime, pEEThread=0x%p, pContext=0x%p\n",
+            SPEW(fprintf(stderr, "0x%zx D::FCHF: exception does not belong to the Runtime, pEEThread=0x%p, pContext=0x%p\n",
                          tid, pEEThread, pContext));
 
             if (pEEThread != NULL)
@@ -13414,13 +13475,13 @@ LONG Debugger::FirstChanceSuspendHijackWorker(CONTEXT *pContext,
 
             // Wait for the continue. We may / may not have an EE Thread for this, (and we're definitely
             // not doing fiber-mode debugging), so just use a raw win32 API, and not some fancy fiber-safe call.
-            SPEW(fprintf(stderr, "0x%x D::FCHF: waiting for continue.\n", tid));
+            SPEW(fprintf(stderr, "0x%zx D::FCHF: waiting for continue.\n", tid));
             DWORD ret = g_pDebugger->m_pRCThread->GetLeftSideUnmanagedWaitEvent().Wait(INFINITE);
-            SPEW(fprintf(stderr, "0x%x D::FCHF: waiting for continue complete.\n", tid));
+            SPEW(fprintf(stderr, "0x%zx D::FCHF: waiting for continue complete.\n", tid));
 
             if (ret != WAIT_OBJECT_0)
             {
-                SPEW(fprintf(stderr, "0x%x D::FCHF: wait failed!\n", tid));
+                SPEW(fprintf(stderr, "0x%zx D::FCHF: wait failed!\n", tid));
             }
 
             if (pEEThread != NULL)
@@ -13436,22 +13497,22 @@ LONG Debugger::FirstChanceSuspendHijackWorker(CONTEXT *pContext,
             }
         }
 
-        SPEW(fprintf(stderr, "0x%x D::FCHF: signaling HijackComplete.\n", tid));
+        SPEW(fprintf(stderr, "0x%zx D::FCHF: signaling HijackComplete.\n", tid));
         SignalHijackComplete();
-        SPEW(fprintf(stderr, "0x%x D::FCHF: done signaling HijackComplete. DebugCounter=0x%x\n", tid, (UINT)pFcd->debugCounter));
+        SPEW(fprintf(stderr, "0x%zx D::FCHF: done signaling HijackComplete. DebugCounter=0x%x\n", tid, (UINT)pFcd->debugCounter));
 
         // we should know what we are about to do now
         _ASSERTE((HijackAction)pFcd->action != HIJACK_ACTION_WAIT);
 
         // cleanup from above
-        SPEW(fprintf(stderr, "0x%x D::FCHF: set debugger word = NULL.\n", tid));
+        SPEW(fprintf(stderr, "0x%zx D::FCHF: set debugger word = NULL.\n", tid));
         g_pEEInterface->SetThreadDebuggerWord(NULL);
 
     } // end can't stop region
 
     if ((HijackAction)pFcd->action == HIJACK_ACTION_EXIT_HANDLED)
     {
-        SPEW(fprintf(stderr, "0x%x D::FCHF: exiting with CONTINUE_EXECUTION\n", tid));
+        SPEW(fprintf(stderr, "0x%zx D::FCHF: exiting with CONTINUE_EXECUTION\n", tid));
 #if defined(OUT_OF_PROCESS_SETTHREADCONTEXT) && !defined(DACCESS_COMPILE)
         if (fIsVEH)
         {
@@ -13462,7 +13523,7 @@ LONG Debugger::FirstChanceSuspendHijackWorker(CONTEXT *pContext,
     }
     else
     {
-        SPEW(fprintf(stderr, "0x%x D::FCHF: exiting with CONTINUE_SEARCH\n", tid));
+        SPEW(fprintf(stderr, "0x%zx D::FCHF: exiting with CONTINUE_SEARCH\n", tid));
         _ASSERTE((HijackAction)pFcd->action == HIJACK_ACTION_EXIT_UNHANDLED);
         return EXCEPTION_CONTINUE_SEARCH;
     }
@@ -13472,7 +13533,7 @@ LONG Debugger::FirstChanceSuspendHijackWorker(CONTEXT *pContext,
 void GenericHijackFuncHelper()
 {
 #if DOSPEW
-    DWORD tid = GetCurrentThreadId();
+    size_t tid = minipal_get_current_thread_id();
 #endif
 
     // The Windows native break in thread does not have TLS storage allocated.
@@ -13484,11 +13545,11 @@ void GenericHijackFuncHelper()
     // (This makes places where we assert that we're in a CS region happy).
     CantStopHolder hCantStop(!debuggerBreakInThread);
 
-    SPEW(fprintf(stderr, "0x%x D::GHF: in generic hijack.\n", tid));
+    SPEW(fprintf(stderr, "0x%zx D::GHF: in generic hijack.\n", tid));
 
     // There is no need to setup any context pointer or interact with the Right Side in anyway. We simply wait for
     // the continue event to be set.
-    SPEW(fprintf(stderr, "0x%x D::GHF: waiting for continue.\n", tid));
+    SPEW(fprintf(stderr, "0x%zx D::GHF: waiting for continue.\n", tid));
 
     // If this thread has an EE thread and that EE thread has preemptive gc disabled, then mark that there is a
     // thread at an unsafe place and enable pgc. This will allow us to sync even with this thread hijacked.
@@ -13509,7 +13570,7 @@ void GenericHijackFuncHelper()
 
     if (ret != WAIT_OBJECT_0)
     {
-        SPEW(fprintf(stderr, "0x%x D::GHF: wait failed!\n", tid));
+        SPEW(fprintf(stderr, "0x%zx D::GHF: wait failed!\n", tid));
     }
 
     // Get the continue type. Non-zero means that the exception was not cleared by the Right Side and therefore has
@@ -13533,11 +13594,11 @@ void GenericHijackFuncHelper()
         g_pEEInterface->SetThreadDebuggerWord(NULL);
     }
 
-    SPEW(fprintf(stderr, "0x%x D::GHF: continued with %d.\n", tid, continueType));
+    SPEW(fprintf(stderr, "0x%zx D::GHF: continued with %d.\n", tid, continueType));
 
     if (continueType)
     {
-        SPEW(fprintf(stderr, "0x%x D::GHF: calling ExitProcess\n", tid));
+        SPEW(fprintf(stderr, "0x%zx D::GHF: calling ExitProcess\n", tid));
 
         // Continuing from a second chance exception without clearing the exception causes the process to
         // exit. Note: the continue type will only be non-zero if this hijack was setup for a second chance
@@ -14009,6 +14070,13 @@ HRESULT Debugger::FuncEvalSetup(DebuggerIPCE_FuncEvalInfo *pEvalInfo,
     }
     CONTRACTL_END;
 
+    // Startup may execute managed code before binding paths and other runtime state are ready.
+    if (!g_fDefaultDomainInitialized.Load())
+    {
+        LOG((LF_CORDB, LL_INFO1000, "D::FES startup has not completed\n"));
+        return CORDBG_E_FUNC_EVAL_BAD_START_POINT;
+    }
+
     Thread *pThread = pEvalInfo->vmThreadToken.GetRawPtr();
 
 
@@ -14218,7 +14286,7 @@ HRESULT Debugger::FuncEvalSetup(DebuggerIPCE_FuncEvalInfo *pEvalInfo,
     *argDataArea = pDE->m_argData;
     *debuggerEvalKey = pDE;
 
-    LOG((LF_CORDB, LL_INFO100000, "D:FES for pDE:%p evalType:%d on thread %p, id=0x%x\n",
+    LOG((LF_CORDB, LL_INFO100000, "D:FES for pDE:%p evalType:%d on thread %p, id=0x%zx\n",
         pDE, pDE->m_evalType, pThread, GetThreadIdHelper(pThread)));
 
     return S_OK;
@@ -14262,7 +14330,7 @@ Debugger::FuncEvalAbort(
         pDE->m_aborting = DebuggerEval::FE_ABORT_NORMAL;
 
         LOG((LF_CORDB, LL_INFO1000,
-             "D::FEA: performing UserAbort on thread %p, id=0x%x\n",
+             "D::FEA: performing UserAbort on thread %p, id=0x%zx\n",
              pDE->m_thread, GetThreadIdHelper(pDE->m_thread)));
 
         if (!IsAtProcessExit() && !pDE->m_completed)
@@ -14329,7 +14397,7 @@ Debugger::FuncEvalRudeAbort(
         pDE->m_aborting = (DebuggerEval::FUNC_EVAL_ABORT_TYPE)(pDE->m_aborting | DebuggerEval::FE_ABORT_RUDE);
 
         LOG((LF_CORDB, LL_INFO1000,
-             "D::FEA: performing RudeAbort on thread %p, id=0x%x\n",
+             "D::FEA: performing RudeAbort on thread %p, id=0x%zx\n",
              pDE->m_thread, Debugger::GetThreadIdHelper(pDE->m_thread)));
 
         if (!IsAtProcessExit() && !pDE->m_completed)
@@ -14372,7 +14440,7 @@ HRESULT Debugger::FuncEvalCleanup(DebuggerEval *debuggerEvalKey)
 
     _ASSERTE(pDE->m_completed);
 
-    LOG((LF_CORDB, LL_INFO1000, "D::FEC: pDE:%p 0x%p, id=0x%x\n",
+    LOG((LF_CORDB, LL_INFO1000, "D::FEC: pDE:%p 0x%p, id=0x%zx\n",
          pDE, pDE->m_thread, GetThreadIdHelper(pDE->m_thread)));
 
     DeleteInteropSafeExecutable(pDE->m_bpInfoSegment);
@@ -14662,7 +14730,7 @@ void Debugger::DoHelperThreadDuty()
          "thread duty...\n"));
 
     // We're the temporary helper thread now.
-    DWORD dwMyTID = GetCurrentThreadId();
+    DWORD dwMyTID = (DWORD)minipal_get_current_thread_id();
     m_pRCThread->GetDCB()->m_temporaryHelperThreadId = dwMyTID;
 
     // Make sure the helper thread has something to wait on while
@@ -14751,7 +14819,15 @@ HRESULT Debugger::NameChangeEvent(AppDomain *pAppDomain, Thread *pThread)
     Thread *curThread = g_pEEInterface->GetThread();
     SENDIPCEVENT_BEGIN(this, curThread);
 
-    if (CORDebuggerAttached())
+    // A stopped thread may already have sent DB_IPCE_THREAD_DETACH, after which the right side
+    // removes its CordbThread. TS_Stopped is set before Debugger::DetachThread sends that event
+    // under this lock, so checking here prevents a later rename from recreating the thread on
+    // the right side. This matches IsThreadMarkedDead, which also tests TS_Stopped.
+    if (pThread != NULL && pThread->HasThreadState(Thread::TS_Stopped))
+    {
+        LOG((LF_CORDB, LL_INFO1000, "D::NCE: Skipping NameChangeEvent for stopped thread 0x%p\n", pThread));
+    }
+    else if (CORDebuggerAttached())
     {
 
             DebuggerIPCEvent* ipce = m_pRCThread->GetIPCEventSendBuffer();
@@ -14975,7 +15051,7 @@ bool ThisIsHelperThreadWorker(void)
 
     // Even if we're not on the real helper thread, we may still be on a thread
     // pretending to be the helper. (Helper Duty, etc).
-    DWORD id = GetCurrentThreadId();
+    size_t id = minipal_get_current_thread_id();
 
     // Check for temporary helper thread.
     if (ThisIsTempHelperThread(id))
@@ -14999,16 +15075,16 @@ bool Debugger::ThisIsHelperThread(void)
 }
 
 // Check if we're the temporary helper thread. Have 2 forms of this, 1 that assumes the current
-// thread (but has the overhead of an extra call to GetCurrentThreadId() if we laready know the tid.
+// thread (but has the overhead of an extra call to minipal_get_current_thread_id() if we laready know the tid.
 bool ThisIsTempHelperThread()
 {
     WRAPPER_NO_CONTRACT;
 
-    DWORD id = GetCurrentThreadId();
+    size_t id = minipal_get_current_thread_id();
     return ThisIsTempHelperThread(id);
 }
 
-bool ThisIsTempHelperThread(DWORD tid)
+bool ThisIsTempHelperThread(size_t tid)
 {
     WRAPPER_NO_CONTRACT;
 
@@ -15024,7 +15100,7 @@ bool ThisIsTempHelperThread(DWORD tid)
         {
             DWORD idTemp = pBlock->m_temporaryHelperThreadId;
 
-            if (tid == idTemp)
+            if ((DWORD)tid == idTemp)
             {
                 return true;
             }
@@ -15605,9 +15681,6 @@ Debugger::EnumMemoryRegionsIfFuncEvalFrame(CLRDataEnumMemoryFlags flags, Frame *
         if (pDE != NULL)
         {
             DacEnumMemoryRegion(dac_cast<TADDR>(pDE), sizeof(DebuggerEval), true);
-
-            if (pDE->m_debuggerModule != NULL)
-                DacEnumMemoryRegion(dac_cast<TADDR>(pDE->m_debuggerModule), sizeof(DebuggerModule), true);
         }
     }
 }

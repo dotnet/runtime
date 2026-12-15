@@ -295,7 +295,10 @@
     <value>Generate the portable entry point call helper sources into the given directory instead of compiling</value>
   </data>
   <data name="DirectPInvokeOption" xml:space="preserve">
-    <value>Name of a statically linked native module P/Invokes may resolve against</value>
+    <value>PInvoke to call directly</value>
+  </data>
+  <data name="DirectPInvokeListOption" xml:space="preserve">
+    <value>File with list of PInvokes to call directly</value>
   </data>
   <data name="GeneratePortableCallHelpersRequiresWasmTarget" xml:space="preserve">
     <value>--generate-portable-callhelpers requires --targetarch wasm together with --targetos browser or --targetos wasi</value>
@@ -477,10 +480,19 @@
   <data name="DisableDeferredWasmCallsOption" xml:space="preserve">
     <value>Disable deferred WebAssembly calls while retaining the selected optimization mode.</value>
   </data>
+  <data name="AuxiliaryModulesOption" xml:space="preserve">
+    <value>Partition composite-mode WebAssembly output into primary and auxiliary modules.</value>
+  </data>
   <data name="StripDebugInfoOption" xml:space="preserve">
     <value>Strip debug info from the R2R image.</value>
   </data>
   <data name="StripILBodiesOption" xml:space="preserve">
     <value>Replace IL method bodies of compiled methods with a throwing stub in composite R2R output assemblies.</value>
+  </data>
+  <data name="PgoInstrumentationOption" xml:space="preserve">
+    <value>Instrument compiled methods for profile-guided optimization.</value>
+  </data>
+  <data name="ErrorPgoInstrumentationRequiresBrowserWasm" xml:space="preserve">
+    <value>--pgo-instrumentation requires a single-threaded browser-wasm target.</value>
   </data>
 </root>

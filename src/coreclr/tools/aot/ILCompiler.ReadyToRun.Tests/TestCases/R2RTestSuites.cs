@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using System.Text;
 using ILCompiler.ReadyToRun.Tests.TestCasesRunner;
 using ILCompiler.Reflection.ReadyToRun;
 using Internal.ReadyToRunConstants;
@@ -125,6 +126,52 @@ public class R2RTestSuites
             }
             Assert.NotEmpty(globalizationTargets);
             Assert.Equal(directModule, globalizationTargets.Contains(true));
+        }
+    }
+
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions(bool? auxiliaryModules)
+    {
+        List<string> additionalArgs = ["--unrooted-input-file-paths", TestPaths.SystemPrivateCoreLibPath];
+        if (auxiliaryModules.HasValue)
+        {
+            additionalArgs.Add("--auxiliary-modules");
+            if (auxiliaryModules is false)
+            {
+                additionalArgs.Add("false");
+            }
+        }
+
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions),
+            SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
+        };
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions),
+            [
+                new(nameof(AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    AdditionalArgs = additionalArgs,
+                    OutputFileExtension = ".wasm",
+                    Validate = Validate,
+                },
+            ]));
+
+        void Validate(ReadyToRunReader reader)
+        {
+            if (auxiliaryModules is true)
+            {
+                WasmR2RAssert.AssertPrimaryOnlyAuxiliaryMetadata(reader);
+            }
+            else
+            {
+                Assert.False(reader.ReadyToRunHeader.Sections.ContainsKey(ReadyToRunSectionType.AuxiliaryModuleMetadata));
+            }
         }
     }
 
@@ -1413,6 +1460,127 @@ public class R2RTestSuites
     }
 
     [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WasmRuntimeFunctionPaddingPreservesTableSlots(bool composite)
+    {
+        string directory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(directory);
+        try
+        {
+            StringBuilder source = new("public static class PaddingMethods { public static int Step(int value) => (value * 3) ^ (value >> 1);");
+            for (int method = 0; method < 4; method++)
+            {
+                source.Append($"public static int M{method}(int value) {{");
+                // Disjoint EH regions force a virtual-IP span that requires interior padding.
+                for (int statement = 0; statement < 64; statement++)
+                {
+                    source.Append("try { value = Step(value); } finally { value = Step(value); }");
+                }
+                source.Append("return value; }");
+            }
+            source.Append('}');
+
+            string input = Path.Combine(directory, "PaddingMethods.dll");
+            string output = Path.Combine(directory, "composite-r2r.wasm");
+            R2RTestCaseCompiler compiler = new([TestPaths.SystemPrivateCoreLibPath]);
+            compiler.CompileAssembly("PaddingMethods", [source.ToString()], input);
+            List<string> args =
+            [
+                input, "-r", Path.Combine(TestPaths.LibrariesDir, "*.dll"),
+                "--targetos", TestPaths.TargetOS, "--targetarch", TestPaths.TargetArchitecture,
+                "--out", output, "--optimize-disabled",
+            ];
+            if (composite)
+            {
+                args.Add("--composite");
+            }
+
+            R2RCompilationResult result = new R2RDriver(_output).Compile(args);
+            Assert.True(result.Success, result.StandardError + result.StandardOutput);
+            ReadyToRunReader reader = new(new SimpleAssemblyResolver([TestPaths.SystemPrivateCoreLibPath, input]), output);
+            List<ReadyToRunMethod> methods = R2RAssert.GetAllMethods(reader)
+                .Where(method => method.Name.StartsWith("M", StringComparison.Ordinal))
+                .ToList();
+            Assert.Equal(4, methods.Count);
+            int[] ordinals = methods.SelectMany(method => method.RuntimeFunctions)
+                .Select(function => function.Id)
+                .Order()
+                .ToArray();
+            Assert.Contains(Enumerable.Range(1, ordinals.Length - 1), index => ordinals[index] > ordinals[index - 1] + 1);
+            WasmR2RAssert.AssertRuntimeFunctionGroups(reader);
+            WasmR2RAssert.AssertRuntimeFunctionDump(reader);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void WasmSectionContentsDump(bool composite, bool noMethods)
+    {
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(WasmSectionContentsDump),
+            SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(WasmSectionContentsDump),
+            [
+                new(nameof(WasmSectionContentsDump), [new CrossgenAssembly(input)])
+                {
+                    Options = composite ? [Crossgen2Option.Composite] : [],
+                    AdditionalArgs = noMethods ? ["--compile-no-methods"] : [],
+                    OutputFileExtension = ".wasm",
+                    Validate = noMethods ? WasmR2RAssert.AssertEmptyRuntimeFunctionDump : WasmR2RAssert.AssertGCInfoDump,
+                },
+            ]));
+    }
+
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WasmStructGCFieldsArePinned(bool optimize)
+    {
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(WasmStructGCFieldsArePinned),
+            SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(WasmStructGCFieldsArePinned),
+            [
+                new(nameof(WasmStructGCFieldsArePinned), [new CrossgenAssembly(input)])
+                {
+                    Options = optimize ? [Crossgen2Option.Optimize] : [],
+                    AdditionalArgs = optimize ? [] : ["--optimize-disabled"],
+                    OutputFileExtension = ".wasm",
+                    Validate = reader =>
+                    {
+                        ReadyToRunMethod method = Assert.Single(R2RAssert.GetAllMethods(reader),
+                            method => method.SignatureString.Contains(".StructGCFields(", StringComparison.Ordinal));
+                        ILCompiler.Reflection.ReadyToRun.Cdac.CdacGcInfo gcInfo =
+                            Assert.IsType<ILCompiler.Reflection.ReadyToRun.Cdac.CdacGcInfo>(method.GcInfo);
+                        Assert.True(gcInfo.NumUntrackedSlots >= 2);
+                        Assert.Contains(gcInfo.Slots,
+                            slot => (slot.Flags & GcSlotFlags.GC_SLOT_INTERIOR) != 0);
+                        Assert.Contains(gcInfo.Slots,
+                            slot => (slot.Flags & GcSlotFlags.GC_SLOT_INTERIOR) == 0);
+                        Assert.All(gcInfo.Slots, slot =>
+                            Assert.Equal(GcSlotFlags.GC_SLOT_PINNED, slot.Flags & GcSlotFlags.GC_SLOT_PINNED));
+                    },
+                },
+            ]));
+    }
+
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsWasmTarget))]
     [InlineData("StoreReference", 1)]
     [InlineData("CopyReferences", 2)]
     public void WasmHelperCellLoadsFoldOffsets(string methodName, int expectedLoads)
@@ -1545,6 +1713,7 @@ public class R2RTestSuites
             const int WasmEncodedFrameBase = 2;
             const int WasmLocalRegisterBase = 3;
 
+            WasmR2RAssert.AssertRuntimeFunctionGroups(reader);
             var webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
             WasmR2RAssert.AssertFrameIdentityPrologs(webcilReader);
             Assert.True(webcilReader.IsWasmWrapped);
@@ -1874,11 +2043,11 @@ public class R2RTestSuites
 
             static void AssertFrameGcSlot(ReadyToRunMethod method, NativeVarInfo record)
             {
-                ILCompiler.Reflection.ReadyToRun.Amd64.GcInfo gcInfo =
-                    Assert.IsType<ILCompiler.Reflection.ReadyToRun.Amd64.GcInfo>(method.GcInfo);
-                Assert.Equal(0u, gcInfo.SlotTable.NumRegisters);
-                ILCompiler.Reflection.ReadyToRun.Amd64.GcSlotTable.GcSlot slot = Assert.Single(
-                    gcInfo.SlotTable.GcSlots,
+                ILCompiler.Reflection.ReadyToRun.Cdac.CdacGcInfo gcInfo =
+                    Assert.IsType<ILCompiler.Reflection.ReadyToRun.Cdac.CdacGcInfo>(method.GcInfo);
+                Assert.Equal(0u, gcInfo.NumRegisters);
+                ILCompiler.Reflection.ReadyToRun.Cdac.CdacGcSlot slot = Assert.Single(
+                    gcInfo.Slots,
                     candidate => candidate.StackSlot?.SpOffset == record.VariableLocation.Data2);
                 Assert.Equal(GcStackSlotBase.GC_FRAMEREG_REL, slot.StackSlot.Base);
             }
@@ -2606,6 +2775,54 @@ public class R2RTestSuites
             string diag;
             Assert.True(R2RAssert.HasManifestRef(reader, "AsyncInlineableLib", out diag), diag);
             Assert.True(R2RAssert.HasCrossModuleInlinedMethod(reader, "TestAsyncInline", "GetValueAsync", out diag), diag);
+        }
+    }
+
+    /// <summary>
+    /// Tests inlining the async variant of a synchronous task-returning method from an --opt-cross-module
+    /// library into runtime-async code. The variant's IL is rewritten so that its tokens refer to the
+    /// mutable module, so they must be resolved there rather than in the library's own metadata.
+    /// </summary>
+    [Fact]
+    public void AsyncVariantCrossModuleInlining()
+    {
+        var asyncVariantInlineeLib = new CompiledAssembly
+        {
+            AssemblyName = "AsyncVariantInlineeLib",
+            SourceResourceNames = ["CrossModuleInlining/Dependencies/AsyncVariantInlineeLib.cs"],
+            Features = { RuntimeAsyncFeature },
+        };
+        var consumer = new CompiledAssembly
+        {
+            AssemblyName = "AsyncVariantInlineeConsumer",
+            SourceResourceNames = ["CrossModuleInlining/AsyncVariantInlineeConsumer.cs"],
+            References = [asyncVariantInlineeLib],
+            Features = { RuntimeAsyncFeature },
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(AsyncVariantCrossModuleInlining),
+            [
+                new(consumer.AssemblyName,
+                [
+                    new CrossgenAssembly(consumer),
+                    new CrossgenAssembly(asyncVariantInlineeLib)
+                    {
+                        Kind = Crossgen2InputKind.Reference,
+                        Options = [Crossgen2AssemblyOption.CrossModuleOptimization],
+                    },
+                ])
+                {
+                    Validate = Validate,
+                },
+            ]));
+
+        static void Validate(ReadyToRunReader reader)
+        {
+            string diag;
+            Assert.True(R2RAssert.HasManifestRef(reader, "AsyncVariantInlineeLib", out diag), diag);
+            Assert.True(R2RAssert.HasCrossModuleInlinedMethod(reader, "AwaitInlined", "GetValueTask", out diag), diag);
+            Assert.True(R2RAssert.HasCrossModuleInlinedMethod(reader, "AwaitInlined", "GetCanceledOrValue", out diag), diag);
         }
     }
 
@@ -4435,6 +4652,39 @@ public class R2RTestSuites
         {
             Assert.True(R2RAssert.HasCompiledMethod(reader, "EntryPoints", "CompilableMethod", out string diag), diag);
             Assert.False(R2RAssert.HasCompiledMethod(reader, "IMissingSignature`1<__Canon>", "GetMissingType", out diag), diag);
+        }
+    }
+
+    [Fact]
+    public void ForeignGenericCycle()
+    {
+        var dependency = new CompiledAssembly
+        {
+            AssemblyName = nameof(ForeignGenericCycle) + "Dependency",
+            SourceResourceNames = ["ForeignGenericCycle/Dependency.cs"],
+        };
+        var input = new CompiledAssembly
+        {
+            AssemblyName = nameof(ForeignGenericCycle),
+            SourceResourceNames = ["ForeignGenericCycle/Input.cs"],
+            References = [dependency],
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(ForeignGenericCycle),
+            [
+                new(nameof(ForeignGenericCycle),
+                    [new CrossgenAssembly(input), new CrossgenAssembly(dependency) { Kind = Crossgen2InputKind.Reference }])
+                {
+                    Validate = Validate,
+                },
+            ]));
+
+        static void Validate(ReadyToRunReader reader)
+        {
+            Assert.True(R2RAssert.HasCompiledMethod(reader, "EntryPoints", "Run", out string diag), diag);
+            Assert.True(R2RAssert.HasCompiledMethod(reader, "Inner", "Register", out diag, ["__Canon"]), diag);
+            Assert.True(R2RAssert.HasCompiledMethod(reader, "Decorator", "Register", out diag, ["__Canon"]), diag);
         }
     }
 
