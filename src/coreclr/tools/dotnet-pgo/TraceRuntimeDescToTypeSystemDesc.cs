@@ -1,29 +1,29 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using Microsoft.Diagnostics.Tracing.Etlx;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using Internal.TypeSystem;
-using Internal.TypeSystem.Ecma;
-using Microsoft.Diagnostics.Tracing.Parsers.Clr;
+using System.IO;
+using System.Net;
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
-using System.Reflection;
-using System.IO;
 using System.Text;
-using System.Net;
+using Internal.TypeSystem;
+using Internal.TypeSystem.Ecma;
+using Microsoft.Diagnostics.Tracing.Etlx;
+using Microsoft.Diagnostics.Tracing.Parsers.Clr;
 
 namespace Microsoft.Diagnostics.Tools.Pgo
 {
-    class TraceRuntimeDescToTypeSystemDesc
+    internal class TraceRuntimeDescToTypeSystemDesc
     {
-        TraceProcess _traceProcess;
-        TypeSystemContext _context;
-        int _clrInstanceID;
+        private TraceProcess _traceProcess;
+        private TypeSystemContext _context;
+        private int _clrInstanceID;
 
-        struct TraceMethodData
+        private struct TraceMethodData
         {
             public TraceMethodData(long loaderModuleID, long typeID, int methodToken, long[] typeParameters)
             {
@@ -40,7 +40,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             public readonly long TypeID;
         }
 
-        class MethodDescInfo
+        private class MethodDescInfo
         {
             public MethodDescInfo(long id, TraceMethodData methodIDDetailsTraceData)
             {
@@ -53,7 +53,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             public readonly TraceMethodData MethodDetailsTraceData;
         }
 
-        struct TraceTypeData
+        private struct TraceTypeData
         {
             public TraceTypeData(long moduleID, int typeNameID, Microsoft.Diagnostics.Tracing.Parsers.Clr.TypeFlags flags, byte corElementType, long[] typeParameters, string name)
             {
@@ -73,7 +73,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             public readonly string Name;
         }
 
-        class TypeHandleInfo
+        private class TypeHandleInfo
         {
             public TypeHandleInfo(long id, TraceTypeData traceData)
             {
@@ -91,7 +91,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
             }
         }
 
-        class ModuleDescInfo
+        private class ModuleDescInfo
         {
             public ModuleDescInfo(long id, string assemblyName, bool isDynamic)
             {
@@ -110,8 +110,8 @@ namespace Microsoft.Diagnostics.Tools.Pgo
         private readonly Dictionary<long, TypeHandleInfo> _types = new Dictionary<long, TypeHandleInfo>();
         private readonly Dictionary<long, ModuleDescInfo> _modules = new Dictionary<long, ModuleDescInfo>();
         private readonly object _lock = new object();
-        private readonly int s_bulkTypeEvents = 0;
-        private readonly int s_bulkTypeTypes = 0;
+        private readonly int s_bulkTypeEvents;
+        private readonly int s_bulkTypeTypes;
 
         public TraceRuntimeDescToTypeSystemDesc(TraceProcess traceProcess, TypeSystemContext context, int clrInstanceID)
         {
@@ -141,7 +141,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                     continue;
                 }
 
-                long[] typeParameters = Array.Empty<long>();
+                long[] typeParameters;
                 if (methodIDDetailsData.TypeParameterCount != 0)
                 {
                     typeParameters = new long[methodIDDetailsData.TypeParameterCount];
@@ -248,8 +248,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                         continue;
 
                     var currentInfo = new ModuleDescInfo(managedModule.ModuleID, assemblyToFullyQualifiedAssemblyName[managedModule.AssemblyID], assemblyToIsDynamic[managedModule.AssemblyID]);
-                    if (!_modules.ContainsKey(managedModule.ModuleID))
-                        _modules.Add(managedModule.ModuleID, currentInfo);
+                    _modules.TryAdd(managedModule.ModuleID, currentInfo);
                 }
             }
         }
@@ -321,7 +320,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
 
         public TypeDesc ResolveTypeHandle(long handle, ref bool dependsOnKnownNonLoadableType, bool throwIfNotFound = true)
         {
-            lock(_lock)
+            lock (_lock)
             {
                 TypeHandleInfo tinfo;
                 if (_types.TryGetValue(handle, out tinfo))
@@ -417,7 +416,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                             return null;
                         }
                         TypeDefinitionHandle typedef = MetadataTokens.TypeDefinitionHandle(typedefRow);
-                        MetadataType uninstantiatedType = (MetadataType)ecmaModule.GetType(typedef);
+                        EcmaType uninstantiatedType = (EcmaType)ecmaModule.GetType(typedef);
                         // Instantiate the type if requested
                         if ((tinfo.TypeValue.TypeParameters.Length != 0) && uninstantiatedType != null)
                         {
@@ -511,7 +510,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo
                         if (throwIfNotFound)
                         {
                             EcmaType ecmaType = owningMDType.GetTypeDefinition() as EcmaType;
-                            
+
                             throw new Exception($"Unknown MethodID value finding MethodDef {minfo.MethodDetailsTraceData.MethodToken:x} on type {owningMDType} from module {ecmaType.Module.Assembly.GetName().Name}");
                         }
                         return null;

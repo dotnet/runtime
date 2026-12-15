@@ -5,24 +5,23 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using System.Text;
 using System.Threading.Tasks;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
 
-using System.Reflection.PortableExecutable;
-using System.Reflection.Metadata.Ecma335;
-using System.Reflection;
-
 namespace Microsoft.Diagnostics.Tools.Pgo.TypeRefTypeSystem
 {
-    partial class TypeRefTypeSystemContext : MetadataTypeSystemContext, IMetadataStringDecoderProvider
+    internal partial class TypeRefTypeSystemContext : MetadataTypeSystemContext, IMetadataStringDecoderProvider
     {
-        PEReader[] _refReaders;
-        Dictionary<string, TypeRefTypeSystemModule> _typeRefModules = new Dictionary<string, TypeRefTypeSystemModule>();
+        private PEReader[] _refReaders;
+        private Dictionary<string, TypeRefTypeSystemModule> _typeRefModules = new Dictionary<string, TypeRefTypeSystemModule>();
 
-        class PEInfo
+        private class PEInfo
         {
             public PEInfo(PEReader pe)
             {
@@ -203,7 +202,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo.TypeRefTypeSystem
                     }
                     peInfo.assemblyLookup.Add(asmRefHandle, module);
                 }
-                
+
                 type = module.GetOrAddType(!typeReference.Namespace.IsNil ? peInfo.reader.GetString(typeReference.Namespace) : null, peInfo.reader.GetString(typeReference.Name));
             }
             else
@@ -229,7 +228,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo.TypeRefTypeSystem
             return base.ResolveAssembly(name, throwIfNotFound);
         }
 
-        MetadataStringDecoder _metadataStringDecoder;
+        private MetadataStringDecoder _metadataStringDecoder;
 
         public override bool SupportsCanon => true;
 
@@ -237,9 +236,7 @@ namespace Microsoft.Diagnostics.Tools.Pgo.TypeRefTypeSystem
 
         public MetadataStringDecoder GetMetadataStringDecoder()
         {
-            if (_metadataStringDecoder == null)
-                _metadataStringDecoder = new CachingMetadataStringDecoder(0x10000); // TODO: Tune the size
-            return _metadataStringDecoder;
+            return _metadataStringDecoder ??= new CachingMetadataStringDecoder(0x10000); // TODO: Tune the size
         }
     }
 }
