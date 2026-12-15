@@ -10,6 +10,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.Build.Framework;
 using Microsoft.Build.Utilities;
+using Microsoft.NET.WebAssembly.Webcil;
 
 namespace Microsoft.WebAssembly.Build.Tasks;
 
@@ -24,11 +25,13 @@ public sealed class WasmRegenerateBuildId : Task
 
     public string WasmOptArguments { get; set; } = string.Empty;
 
+    public bool MakeMemoryShared { get; set; }
+
     public override bool Execute()
     {
         try
         {
-            byte[] buildId = RegenerateBuildId(WasmPath);
+            byte[] buildId = RegenerateBuildId();
             if (GetSourceMapPath(WasmOptArguments) is string sourceMapPath)
             {
                 string path = Path.Combine(WorkingDirectory, sourceMapPath);
@@ -48,9 +51,11 @@ public sealed class WasmRegenerateBuildId : Task
         }
     }
 
-    private static byte[] RegenerateBuildId(string path)
+    private byte[] RegenerateBuildId()
     {
-        byte[] module = File.ReadAllBytes(path);
+        byte[] module = File.ReadAllBytes(WasmPath);
+        if (MakeMemoryShared)
+            module = WasmMemory.MakeShared(module);
         ReadOnlySpan<byte> header = "\0asm\u0001\0\0\0"u8;
         byte[] sectionName = "build_id"u8.ToArray();
         if (!module.AsSpan().StartsWith(header))
@@ -98,8 +103,11 @@ public sealed class WasmRegenerateBuildId : Task
         hash.AppendData(module, buildIdEnd, trailingLength);
         byte[] buildId = hash.GetHashAndReset();
 
-        using FileStream output = File.OpenWrite(path);
-        output.Position = buildIdStart;
+        using FileStream output = File.OpenWrite(WasmPath);
+        if (MakeMemoryShared)
+            output.Write(module, 0, buildIdStart);
+        else
+            output.Position = buildIdStart;
         output.Write(module, buildIdEnd, trailingLength);
         output.WriteByte(0); // custom section
         // All lengths fit into a single ULEB128 byte.

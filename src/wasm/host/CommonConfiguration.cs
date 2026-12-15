@@ -59,7 +59,7 @@ internal sealed class CommonConfiguration
         };
         var applyCopHeadersOption = new Option<bool>("--apply-cop-headers")
         {
-            Description = "Apply COOP/COEP headers, required for multi-threaded apps"
+            Description = "Apply COOP/COEP headers, required for multi-threaded and dedicated-worker apps"
         };
         var command = new Command("wasm-app-host")
         {

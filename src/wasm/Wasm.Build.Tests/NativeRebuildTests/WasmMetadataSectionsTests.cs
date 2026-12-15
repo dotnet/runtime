@@ -32,9 +32,10 @@ namespace Wasm.Build.NativeRebuild.Tests
         }
 
         [Theory]
-        [InlineData(Configuration.Release, false)]
-        [InlineData(Configuration.Debug, true)]
-        public void NativeWasm_Relink_EmitsProducersAndBuildId(Configuration config, bool runWasmOpt)
+        [InlineData(Configuration.Release, false, true)]
+        [InlineData(Configuration.Debug, true, true)]
+        [InlineData(Configuration.Debug, true, false)]
+        public void NativeWasm_Relink_EmitsProducersAndBuildId(Configuration config, bool runWasmOpt, bool runInWorker)
         {
             ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.WasmBasicTestApp, "meta_relink_id",
                 extraItems: runWasmOpt
@@ -44,7 +45,7 @@ namespace Wasm.Build.NativeRebuild.Tests
                       <WasmOptConfigurationFlags Include="-osm &quot;native source.map&quot;" Condition="'$(TestWasmOptLevel)' == 'z'" />
                       """
                     : "");
-            string extraArgs = $"-p:_WasmDevel=true -p:WasmBuildNative=true -p:WasmRunWasmOpt={runWasmOpt} -p:WasmEmitSymbolMap={runWasmOpt}";
+            string extraArgs = $"-p:_WasmDevel=true -p:WasmBuildNative=true -p:WasmRunWasmOpt={runWasmOpt} -p:WasmEmitSymbolMap={runWasmOpt} -p:WasmRunInWorker={runInWorker}";
             string frameworkDir = Publish("-p:TestWasmOptLevel=2");
             if (runWasmOpt)
             {
@@ -104,7 +105,10 @@ namespace Wasm.Build.NativeRebuild.Tests
             else
             {
                 BuildProject(info, Config, new BuildOptions(ExtraMSBuildArgs: ExtraArgs), isNativeBuild: false);
-                frameworkDir = WasmSdkBasedProjectProvider.GetMaterializedFrameworkDir(GetObjDir(Config));
+                string objDir = GetObjDir(Config);
+                frameworkDir = ProjectProviderBase.ParseBootData(Path.Combine(objDir, "dotnet.js")).runInWorker == true
+                    ? Path.Combine(objDir, "wasm-shared", "build")
+                    : WasmSdkBasedProjectProvider.GetMaterializedFrameworkDir(objDir);
                 Assert.Empty(Directory.EnumerateFiles(frameworkDir, "dotnet-producers.s"));
             }
 

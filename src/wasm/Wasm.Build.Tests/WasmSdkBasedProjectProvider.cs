@@ -5,6 +5,7 @@ using System;
 using System.IO;
 using System.Collections.Generic;
 using Microsoft.NET.Sdk.WebAssembly;
+using Microsoft.NET.WebAssembly.Webcil;
 using Xunit;
 using Xunit.Abstractions;
 using Xunit.Sdk;
@@ -144,6 +145,7 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
             BuildTestBase.s_buildEnv.GetRuntimePackDir(assertOptions.BuildOptions.TargetFramework, assertOptions.BuildOptions.RuntimeType));
         bool fromRuntimePack = assertOptions.ExpectedFileType == NativeFilesType.FromRuntimePack;
         string buildType = assertOptions.BuildOptions.IsPublish ? "publish" : "build";
+        bool runInWorker = GetBootJson(GetBootConfigPath(assertOptions.BinFrameworkDir)).runInWorker == true;
         string[] nativeFilesToCheck = ["dotnet.native.wasm", "dotnet.native.js"];
 
         foreach (string nativeFilename in nativeFilesToCheck)
@@ -153,7 +155,14 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
                 throw new XunitException($"Could not find {nativeFilename}. Actual files on disk: {string.Join($"{Environment.NewLine}  ", actualDotnetFiles.Values.Select(a => a.ActualPath).Order())}");
             }
             string packPath = RuntimePackAssets.GetNativePath(nativeFilename);
-            if (fromRuntimePack)
+            if (runInWorker && nativeFilename == "dotnet.native.wasm")
+            {
+                byte[] source = fromRuntimePack
+                    ? runtimePack.ReadBytes(packPath)
+                    : File.ReadAllBytes(Path.Combine(objBuildDir, nativeFilename));
+                AssertSharedNativeImage(source, dotnetFile.ActualPath);
+            }
+            else if (fromRuntimePack)
                 runtimePack.AssertFileSize(packPath, dotnetFile.ActualPath, buildType);
             else
                 TestUtils.AssertSameFile(Path.Combine(objBuildDir, nativeFilename), dotnetFile.ActualPath, buildType);
@@ -209,6 +218,7 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
     ///   obj/{config}/{tfm}/fx/{name}/_framework/     → all materialized framework files: dotnet.runtime.js, dotnet.native.*, ICU, maps
     ///   obj/{config}/{tfm}/webcil/                   → assembly .wasm files (webcil-converted)
     ///   obj/{config}/{tfm}/wasm/for-build/           → native assets only when native build (AOT/relink)
+    ///   obj/{config}/{tfm}/wasm-shared/build/       → app-owned shared native image for worker hosting
     /// </summary>
     private void AssertBuildBundle(Configuration config, MSBuildOptions buildOptions, bool isUsingWorkloads, bool? isNativeBuild, string? runtimePackDir)
     {
@@ -217,6 +227,7 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
         string tfm = buildOptions.TargetFramework;
         string objDir = Path.Combine(ProjectDir!, "obj", config.ToString(), tfm);
         string webcilDir = Path.Combine(objDir, "webcil");
+        bool runInWorker = GetBootJson(GetBootConfigPath(objDir, "dotnet.js")).runInWorker == true;
 
         // Discover the materialized framework directory: obj/{config}/{tfm}/fx/{source-id}/_framework/
         string fxFrameworkDir = GetMaterializedFrameworkDir(objDir);
@@ -236,6 +247,7 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
         // --- Native assets: dotnet.native.* ---
         // For non-native builds, native files are materialized in fx/_framework/ from runtime pack.
         // For native builds (AOT/relink), they are rebuilt and placed in wasm/for-build/.
+        // Worker hosting stages a shared native image separately from either source.
         // WBT runs in NoWorkload mode but still performs per-app native relink via
         // BrowserWasmApp.CoreCLR.targets (imported by data/Local.Directory.Build.targets).
         string[] nativeFiles = ["dotnet.native.js", "dotnet.native.wasm"];
@@ -247,7 +259,10 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
 
         foreach (string file in nativeFiles)
         {
-            AssertFileExists(nativeDir, file);
+            string expectedDir = runInWorker && file == "dotnet.native.wasm"
+                ? Path.Combine(objDir, "wasm-shared", "build")
+                : nativeDir;
+            AssertFileExists(expectedDir, file);
             AssertFileNotExists(objDir, file, "obj root");
             if (!isNativeRebuild)
                 AssertFileNotExists(Path.Combine(objDir, "wasm", "for-build"), file, "wasm/for-build");
@@ -287,9 +302,18 @@ public class WasmSdkBasedProjectProvider : ProjectProviderBase
         {
             var runtimePack = new RuntimePackAssets(runtimePackDir ?? BuildTestBase.s_buildEnv.GetRuntimePackDir(tfm, buildOptions.RuntimeType));
             foreach (string nativeFilename in nativeFiles)
-                runtimePack.AssertFileSize(RuntimePackAssets.GetNativePath(nativeFilename), Path.Combine(nativeDir, nativeFilename), "build");
+            {
+                string packPath = RuntimePackAssets.GetNativePath(nativeFilename);
+                if (runInWorker && nativeFilename == "dotnet.native.wasm")
+                    AssertSharedNativeImage(runtimePack.ReadBytes(packPath), Path.Combine(objDir, "wasm-shared", "build", nativeFilename));
+                else
+                    runtimePack.AssertFileSize(packPath, Path.Combine(nativeDir, nativeFilename), "build");
+            }
         }
     }
+
+    private static void AssertSharedNativeImage(byte[] source, string actual)
+        => Assert.Equal(WasmMemory.MakeShared(source), File.ReadAllBytes(actual));
 
     private static void AssertFileExists(string dir, string filename)
     {

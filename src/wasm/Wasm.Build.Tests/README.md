@@ -87,6 +87,9 @@ on CoreCLR, including legacy manifest handling:
   `Uint8Array` retained in JavaScript memory, or `undefined` for an unloaded file.
   The returned array must be treated as read-only. Managed interop copies it into
   a managed byte array. Later VFS writes do not change the retained bytes.
+- Dedicated-worker hosting retains the bytes in the worker and copies a snapshot
+  to UI before preload completion and ready callbacks, so the synchronous APIs
+  work in both realms. Appsettings buffer/Response providers stay on UI.
 
 For CoreCLR applications targeting .NET 12 or later, the manifest contains
 `resources.appsettings` assets with a `loadIntoVfs` flag.

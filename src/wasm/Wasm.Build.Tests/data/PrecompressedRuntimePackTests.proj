@@ -1,6 +1,7 @@
 <Project DefaultTargets="_ComputeWasmBuildCandidates">
   <PropertyGroup>
     <UseMonoRuntime>false</UseMonoRuntime>
+    <WasmRunInWorker Condition="'$(WasmRunInWorker)' == ''">false</WasmRunInWorker>
     <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
     <TargetFrameworkIdentifier>.NETCoreApp</TargetFrameworkIdentifier>
     <TargetFrameworkVersion>v12.0</TargetFrameworkVersion>

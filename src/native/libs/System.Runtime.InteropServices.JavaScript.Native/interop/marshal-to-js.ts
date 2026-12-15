@@ -3,7 +3,8 @@
 
 import BuildConfiguration from "consts:configuration";
 
-import { dotnetBrowserUtilsExports, dotnetLoaderExports, dotnetApi, dotnetAssert, dotnetLogger, Module } from "./cross-module";
+import { dotnetBrowserUtilsExports, dotnetLoaderExports, dotnetApi, dotnetAssert, dotnetLogger, dotnetInternals, Module } from "./cross-module";
+import { InternalExchangeIndex } from "../types";
 
 import type { BoundMarshalerToJs, JSHandle, JSMarshalerArgument, JSMarshalerArguments, JSMarshalerType, MarshalerToCs, MarshalerToJs, TypedArray } from "./types";
 import { GCHandleNull, JavaScriptMarshalerArgSize, MarshalerKind } from "./types";
@@ -211,6 +212,13 @@ function _marshalDelegateToJs(arg: JSMarshalerArgument, _?: MarshalerKind, resCo
 export class TaskHolder {
     constructor(public promise: Promise<any>, public resolveOrReject: (kind: MarshalerKind, jsHandle: JSHandle, argInner: JSMarshalerArgument) => void) {
     }
+
+    dispose(): void {
+        const promise = this.promise;
+        dotnetAssert.check(dotnetLoaderExports.isControllablePromise(promise), "Expected a controllable Task promise");
+        const reason = dotnetInternals[InternalExchangeIndex.WorkerRuntimeContext]?.exitError ?? new Error("Process is being terminated.");
+        dotnetLoaderExports.getPromiseCompletionSource(promise).reject(reason);
+    }
 }
 
 export function marshalTaskToJs(arg: JSMarshalerArgument, _?: MarshalerKind, resConverter?: MarshalerToJs): Promise<any> | null {
@@ -284,26 +292,30 @@ function tryMarshalSyncTaskToJs(arg: JSMarshalerArgument, kind: MarshalerKind, r
     if (kind === MarshalerKind.None) {
         return null;
     }
-    if (kind === MarshalerKind.TaskRejected) {
-        // the completed-Task shortcut moved the exception kind into ElementKind
-        setArgKind(arg, getArgElementKind(arg));
-        return Promise.reject(marshalExceptionToJs(arg));
-    }
-    if (kind === MarshalerKind.TaskResolved) {
-        const elementKind = getArgElementKind(arg);
-        if (elementKind === MarshalerKind.Void) {
-            return Promise.resolve();
+    try {
+        if (kind === MarshalerKind.TaskRejected) {
+            // the completed-Task shortcut moved the exception kind into ElementKind
+            setArgKind(arg, getArgElementKind(arg));
+            return Promise.reject(marshalExceptionToJs(arg));
         }
-        // this will change the type to the actual type of the result
-        setArgKind(arg, elementKind);
-        if (!resConverter) {
-            // when we arrived here from _marshalCsObjectToJs
-            resConverter = csToJsMarshalers.get(elementKind);
-        }
-        dotnetAssert.fastCheck(resConverter, () => `Unknown subConverter for type ${elementKind}. ${jsinteropDoc}`);
+        if (kind === MarshalerKind.TaskResolved) {
+            const elementKind = getArgElementKind(arg);
+            if (elementKind === MarshalerKind.Void) {
+                return Promise.resolve();
+            }
+            // this will change the type to the actual type of the result
+            setArgKind(arg, elementKind);
+            if (!resConverter) {
+                // when we arrived here from _marshalCsObjectToJs
+                resConverter = csToJsMarshalers.get(elementKind);
+            }
+            dotnetAssert.fastCheck(resConverter, () => `Unknown subConverter for type ${elementKind}. ${jsinteropDoc}`);
 
-        const val = resConverter(arg);
-        return Promise.resolve(val);
+            const val = resConverter(arg);
+            return Promise.resolve(val);
+        }
+    } catch (error) {
+        return Promise.reject(error);
     }
     return false;
 }
@@ -311,27 +323,32 @@ function tryMarshalSyncTaskToJs(arg: JSMarshalerArgument, kind: MarshalerKind, r
 function createTaskHolder(resConverter?: MarshalerToJs) {
     const pcs = dotnetLoaderExports.createPromiseCompletionSource<any>();
     const holder = new TaskHolder(pcs.promise, (kind, jsHandle, argInner) => {
-        if (kind === MarshalerKind.TaskRejected) {
-            const reason = marshalExceptionToJs(argInner);
-            pcs.reject(reason);
-        } else if (kind === MarshalerKind.TaskResolved) {
-            const kind = getArgKind(argInner);
-            if (kind === MarshalerKind.Void) {
-                pcs.resolve(undefined);
-            } else {
-                if (!resConverter) {
-                    // when we arrived here from _marshalCsObjectToJs
-                    resConverter = csToJsMarshalers.get(kind);
-                }
-                dotnetAssert.fastCheck(resConverter, () => `Unknown subConverter for type ${kind}. ${jsinteropDoc}`);
+        try {
+            if (kind === MarshalerKind.TaskRejected) {
+                const reason = marshalExceptionToJs(argInner);
+                pcs.reject(reason);
+            } else if (kind === MarshalerKind.TaskResolved) {
+                const elementKind = getArgKind(argInner);
+                if (elementKind === MarshalerKind.Void) {
+                    pcs.resolve(undefined);
+                } else {
+                    if (!resConverter) {
+                        // when we arrived here from _marshalCsObjectToJs
+                        resConverter = csToJsMarshalers.get(elementKind);
+                    }
+                    dotnetAssert.fastCheck(resConverter, () => `Unknown subConverter for type ${elementKind}. ${jsinteropDoc}`);
 
-                const jsValue = resConverter!(argInner);
-                pcs.resolve(jsValue);
+                    const jsValue = resConverter!(argInner);
+                    pcs.resolve(jsValue);
+                }
+            } else {
+                dotnetAssert.fastCheck(false, () => `Unexpected type ${kind}`);
             }
-        } else {
-            dotnetAssert.fastCheck(false, () => `Unexpected type ${kind}`);
+        } catch (error) {
+            pcs.reject(error);
+        } finally {
+            releaseCSOwnedObject(jsHandle);
         }
-        releaseCSOwnedObject(jsHandle);
     });
     return holder;
 }
@@ -357,7 +374,10 @@ export function marshalExceptionToJs(arg: JSMarshalerArgument): Error | null {
         // this is JSException roundtrip
         const jsHandle = getArgJsHandle(arg);
         const jsObj = getJSObjectFromJSHandle(jsHandle);
-        return jsObj;
+        if (jsObj !== undefined) return jsObj;
+        const context = dotnetInternals[InternalExchangeIndex.WorkerRuntimeContext];
+        if (context?.getRemoteError) return context.getRemoteError(Number(jsHandle));
+        throw new Error(`JS exception handle ${jsHandle} was not found`);
     }
 
     const gcHandle = getArgGcHandle(arg);
@@ -376,13 +396,21 @@ export function marshalExceptionToJs(arg: JSMarshalerArgument): Error | null {
     return result;
 }
 
+function getJSObjectForMarshaling(jsHandle: JSHandle): any {
+    const jsObj = getJSObjectFromJSHandle(jsHandle);
+    if (jsObj === undefined && dotnetInternals[InternalExchangeIndex.WorkerRuntimeContext]) {
+        throw new Error(`JS object JSHandle ${jsHandle} is not available in this realm; cross-realm JSObject marshaling is not supported.`);
+    }
+    return jsObj;
+}
+
 function _marshalJsObjectToJs(arg: JSMarshalerArgument): any {
     const kind = getArgKind(arg);
     if (kind == MarshalerKind.None) {
         return null;
     }
     const jsHandle = getArgJsHandle(arg);
-    const jsObj = getJSObjectFromJSHandle(jsHandle);
+    const jsObj = getJSObjectForMarshaling(jsHandle);
     dotnetAssert.fastCheck(jsObj !== undefined, () => `JS object JSHandle ${jsHandle} was not found`);
     return jsObj;
 }
@@ -394,8 +422,7 @@ function _marshalCsObjectToJs(arg: JSMarshalerArgument): any {
     }
     if (marshalerKind == MarshalerKind.JSObject) {
         const jsHandle = getArgJsHandle(arg);
-        const jsObj = getJSObjectFromJSHandle(jsHandle);
-        return jsObj;
+        return getJSObjectForMarshaling(jsHandle);
     }
 
     if (marshalerKind == MarshalerKind.Array) {

@@ -21,18 +21,21 @@ namespace Wasm.Build.Tests
         }
 
         [Theory]
-        [InlineData(Configuration.Release)]
+        [InlineData(false)]
+        [InlineData(true)]
         [TestCategory("native"), TestCategory("workload")]
-        public async Task NativeRelinkWithoutManagedTimers(Configuration config)
+        public async Task NativeRelinkWithoutManagedTimers(bool runInWorker)
         {
+            Configuration config = Configuration.Release;
             ProjectInfo info = CreateWasmTemplateProject(
                 Template.WasmBrowser, config, "native_relink_without_timers",
-                extraProperties: "<WasmBuildNative>true</WasmBuildNative><PublishTrimmed>true</PublishTrimmed><WasmRunInWorker>false</WasmRunInWorker>");
+                extraProperties: $"<WasmBuildNative>true</WasmBuildNative><PublishTrimmed>true</PublishTrimmed><WasmRunInWorker>{runInWorker.ToString().ToLowerInvariant()}</WasmRunInWorker>");
             ReplaceFile("Program.cs", Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "SimpleSourceChange.cs"));
             ReplaceMainJsWithMinimalRunMain();
 
             PublishProject(info, config, new PublishOptions(AssertAppBundle: false), isNativeBuild: true);
-            await RunForPublishWithWebServer(new BrowserRunOptions(config, ExpectedExitCode: 55));
+            await RunForPublishWithWebServer(new BrowserRunOptions(config, ExpectedExitCode: 55,
+                ExtraArgs: runInWorker ? "--web-server-use-cop" : ""));
         }
 
         [Theory]

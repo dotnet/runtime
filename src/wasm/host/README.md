@@ -9,7 +9,10 @@ WasmAppHost is used when `dotnet run` executes for projects targeting wasm.
 - **--extra-host-arg**: An additional argument to pass to the selected host. May be specified multiple times.
 - **--no-silent**: Print host process output.
 - **--use-staticwebassets**: Serve the application's static web assets.
-- **--apply-cop-headers**: Apply COOP/COEP headers required by multi-threaded browser applications.
+- **--apply-cop-headers**: Send `Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: require-corp` on browser responses, including
+  directly served HTML and devserver endpoints. Required for multithreaded
+  and dedicated-worker apps.
 
 ## Runtime config
 
