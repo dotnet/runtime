@@ -117,25 +117,30 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
     [Theory, TestCategory("no-workload")]
     [InlineData(Configuration.Release, "CheckBuild;CheckPublish", "", "", "", "true", "false")]
     [InlineData(Configuration.Debug, "CheckBuild;CheckPublish", "Development", "false", "", "false", "false")]
+    [InlineData(Configuration.Debug, "CheckBuild;CheckPublish", "Production", "true", "", "true", "true")]
     [InlineData(Configuration.Debug, "CheckPublish", "", "", "all", null, null)]
     public void CoreClrNativeFlavorFollowsBuildAndPublish(
         Configuration config, string targets, string nativeFlavor, string enableDiagnostics, string instrumentation, string? expectedBuild, string? expectedPublish)
     {
+        const string diagnosticPorts = "ws://localhost:9000,connect,nosuspend";
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "coreclr_native_defaults",
             extraProperties: $"""
                 <WasmNativeFlavor>{nativeFlavor}</WasmNativeFlavor>
                 <EnableDiagnostics>{enableDiagnostics}</EnableDiagnostics>
                 <WasmPerformanceInstrumentation>{instrumentation}</WasmPerformanceInstrumentation>
+                <DiagnosticPorts>{diagnosticPorts}</DiagnosticPorts>
                 """,
             insertAtEnd: """
-                <Target Name="CheckBuild" DependsOnTargets="_ResolveWasmConfiguration">
+                <Target Name="CheckBuild" DependsOnTargets="_ResolveWasmConfiguration;_ResolveWasmDiagnosticPorts">
                     <PropertyGroup>
-                        <BuildDiagnostics>$(EnableDiagnostics)</BuildDiagnostics>
+                        <BuildDiagnostics>$(_WasmBuildEnableDiagnostics)</BuildDiagnostics>
+                        <BuildDiagnosticPorts>@(_WasmBuildDiagnosticPorts->'%(Value)')</BuildDiagnosticPorts>
                     </PropertyGroup>
                 </Target>
-                <Target Name="CheckPublish" DependsOnTargets="_ResolveWasmPublishConfiguration">
+                <Target Name="CheckPublish" DependsOnTargets="_ResolveWasmPublishConfiguration;_ResolveWasmDiagnosticPorts">
                     <PropertyGroup>
-                        <PublishDiagnostics>$(EnableDiagnostics)</PublishDiagnostics>
+                        <PublishDiagnostics>$(_WasmPublishEnableDiagnostics)</PublishDiagnostics>
+                        <PublishDiagnosticPorts>@(_WasmPublishDiagnosticPorts->'%(Value)')</PublishDiagnosticPorts>
                     </PropertyGroup>
                 </Target>
                 """);
@@ -146,7 +151,8 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
             .WithEnvironmentVariable("NUGET_PACKAGES", _nugetPackagesDir)
             .WithOutputDataReceived(line => stdout.AppendLine(line))
             .ExecuteWithCapturedOutput("msbuild", "-restore", $"-p:Configuration={config}", $"-t:\"{targets}\"",
-                "-getProperty:BuildDiagnostics,PublishDiagnostics", $"-bl:{Path.Combine(info.LogPath, "native-flavor.binlog")}");
+                "-getProperty:EnableDiagnostics,BuildDiagnostics,PublishDiagnostics,BuildDiagnosticPorts,PublishDiagnosticPorts",
+                $"-bl:{Path.Combine(info.LogPath, "native-flavor.binlog")}");
 
         if (expectedPublish is null)
         {
@@ -158,8 +164,11 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         result.EnsureSuccessful();
         using JsonDocument document = JsonDocument.Parse(stdout.ToString());
         JsonElement properties = document.RootElement.GetProperty("Properties");
+        Assert.Equal(enableDiagnostics, properties.GetProperty("EnableDiagnostics").GetString());
         Assert.Equal(expectedBuild, properties.GetProperty("BuildDiagnostics").GetString(), ignoreCase: true);
         Assert.Equal(expectedPublish, properties.GetProperty("PublishDiagnostics").GetString(), ignoreCase: true);
+        Assert.Equal(expectedBuild == "true" ? diagnosticPorts : "", properties.GetProperty("BuildDiagnosticPorts").GetString());
+        Assert.Equal(expectedPublish == "true" ? diagnosticPorts : "", properties.GetProperty("PublishDiagnosticPorts").GetString());
     }
 
     [Theory, TestCategory("no-workload")]

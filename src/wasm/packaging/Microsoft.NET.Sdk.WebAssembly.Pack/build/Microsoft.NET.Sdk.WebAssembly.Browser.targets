@@ -140,12 +140,12 @@ Copyright (c) .NET Foundation. All rights reserved.
       GenerateBuildRuntimeConfigurationFiles;
       ComputeWasmVfs;
       ResolveWasmOutputs;
-      _AddWasmDiagnosticPortsEnvironmentVariable;
+      _ResolveWasmDiagnosticPorts;
       _AddWasmPerformanceInstrumentationEnvironmentVariables;
     </GenerateBuildWasmBootJsonDependsOn>
     <GeneratePublishWasmBootJsonDependsOn>
       $(GeneratePublishWasmBootJsonDependsOn);
-      _AddWasmDiagnosticPortsEnvironmentVariable;
+      _ResolveWasmDiagnosticPorts;
       _AddWasmPerformanceInstrumentationEnvironmentVariables;
     </GeneratePublishWasmBootJsonDependsOn>
   </PropertyGroup>
@@ -209,7 +209,14 @@ Copyright (c) .NET Foundation. All rights reserved.
     </ItemGroup>
   </Target>
 
-  <Target Name="_ResolveWasmConfiguration" DependsOnTargets="_ResolveGlobalizationConfiguration;_ResolveWasmFeatureSwitches">
+  <Target Name="_ResolveWasmDiagnostics">
+    <PropertyGroup>
+      <_WasmBuildEnableDiagnostics Condition="'$(_WasmBuildEnableDiagnostics)' == ''">$(EnableDiagnostics)</_WasmBuildEnableDiagnostics>
+      <_WasmPublishEnableDiagnostics Condition="'$(_WasmPublishEnableDiagnostics)' == ''">$(EnableDiagnostics)</_WasmPublishEnableDiagnostics>
+    </PropertyGroup>
+  </Target>
+
+  <Target Name="_ResolveWasmConfiguration" DependsOnTargets="_ResolveWasmDiagnostics;_ResolveGlobalizationConfiguration;_ResolveWasmFeatureSwitches">
     <PropertyGroup>
       <_BlazorCacheBootResources>$(BlazorCacheBootResources)</_BlazorCacheBootResources>
       <_BlazorCacheBootResources Condition="'$(_BlazorCacheBootResources)' == '' and '$(_TargetingNET100OrLater)' != 'true'">true</_BlazorCacheBootResources>
@@ -353,7 +360,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     <PropertyGroup>
       <_WasmEmitSourceMapBuild>$(WasmEmitSourceMap)</_WasmEmitSourceMapBuild>
       <_WasmEmitSourceMapBuild Condition="'$(_WasmEmitSourceMapBuild)' == ''">true</_WasmEmitSourceMapBuild>
-      <_WasmEmitDiagnosticModuleBuild Condition="'$(EnableDiagnostics)' == 'true' or '$(WasmEmitSymbolMap)' == 'true' or '$(WasmTestSupport)' == 'true'">true</_WasmEmitDiagnosticModuleBuild>
+      <_WasmEmitDiagnosticModuleBuild Condition="'$(_WasmBuildEnableDiagnostics)' == 'true' or '$(WasmEmitSymbolMap)' == 'true' or '$(WasmTestSupport)' == 'true'">true</_WasmEmitDiagnosticModuleBuild>
       <_WasmEmitDiagnosticModuleBuild Condition="'$(_WasmEmitDiagnosticModuleBuild)' == ''">false</_WasmEmitDiagnosticModuleBuild>
     </PropertyGroup>
 
@@ -594,7 +601,7 @@ Copyright (c) .NET Foundation. All rights reserved.
          directory for Production native assets so a flavor switch can't reuse the other bytes. -->
     <ItemGroup>
       <_WasmFrameworkAssets Update="@(_WasmFrameworkAssets)" MaterializationPath="$(IntermediateOutputPath)" />
-      <_WasmFrameworkAssets Update="@(_WasmPrelinkedNativeAsset)" Condition="'$(EnableDiagnostics)' != 'true'"
+      <_WasmFrameworkAssets Update="@(_WasmPrelinkedNativeAsset)" Condition="'$(_WasmBuildEnableDiagnostics)' != 'true'"
                             MaterializationPath="$([MSBuild]::NormalizeDirectory('$(IntermediateOutputPath)', 'wasm', 'production'))" />
     </ItemGroup>
 
@@ -693,13 +700,11 @@ Copyright (c) .NET Foundation. All rights reserved.
            Text="The interval option is no longer supported in WasmPerformanceInstrumentation. Set DOTNET_EventPipeThreadSamplingRate using a WasmEnvironmentVariable item instead." />
   </Target>
 
-  <Target Name="_AddWasmDiagnosticPortsEnvironmentVariable"
-          Condition="'$(EnableDiagnostics)' == 'true'"
-          DependsOnTargets="_ValidateWasmPerformanceInstrumentation">
-    <ItemGroup>
-      <WasmEnvironmentVariable Include="DOTNET_DiagnosticPorts" Value="$(DiagnosticPorts)" Condition="'$(DiagnosticPorts)' != ''">
-        <_WasmFromDiagnosticPorts>true</_WasmFromDiagnosticPorts>
-      </WasmEnvironmentVariable>
+  <Target Name="_ResolveWasmDiagnosticPorts"
+          DependsOnTargets="_ResolveWasmDiagnostics;_ValidateWasmPerformanceInstrumentation">
+    <ItemGroup Condition="'$(DiagnosticPorts)' != ''">
+      <_WasmBuildDiagnosticPorts Include="DOTNET_DiagnosticPorts" Value="$(DiagnosticPorts)" Condition="'$(_WasmBuildEnableDiagnostics)' == 'true'" />
+      <_WasmPublishDiagnosticPorts Include="DOTNET_DiagnosticPorts" Value="$(DiagnosticPorts)" Condition="'$(_WasmPublishEnableDiagnostics)' == 'true'" />
     </ItemGroup>
   </Target>
 
@@ -799,7 +804,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     </PropertyGroup>
     <WriteLinesToFile
       File="$(IntermediateOutputPath)wasm-bootjson-build.stamp"
-      Lines="$(_WasmBootJsonBuildStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck)|$(EnableDiagnostics)"
+      Lines="$(_WasmBootJsonBuildStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck)|$(_WasmBuildEnableDiagnostics)"
       Overwrite="true"
       WriteOnlyWhenDifferent="true" />
     <ItemGroup>
@@ -839,7 +844,7 @@ Copyright (c) .NET Foundation. All rights reserved.
       Jiterpreter="$(_BlazorWebAssemblyJiterpreter)"
       RuntimeOptions="$(_BlazorWebAssemblyRuntimeOptions)"
       Extensions="@(WasmBootConfigExtension)"
-      EnvVariables="@(WasmEnvironmentVariable)"
+      EnvVariables="@(WasmEnvironmentVariable);@(_WasmBuildDiagnosticPorts)"
       Profilers="$(WasmProfilers)"
       RuntimeConfigJsonPath="$(ProjectRuntimeConfigFilePath)"
       RuntimeConfigDevJsonPath="$(ProjectRuntimeConfigDevFilePath)"
@@ -1082,7 +1087,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     <PropertyGroup>
       <_WasmEmitSourceMapPublish>$(WasmEmitSourceMap)</_WasmEmitSourceMapPublish>
       <_WasmEmitSourceMapPublish Condition="'$(_WasmEmitSourceMapPublish)' == ''">false</_WasmEmitSourceMapPublish>
-      <_WasmEmitDiagnosticModulePublish Condition="'$(EnableDiagnostics)' == 'true' or '$(WasmEmitSymbolMap)' == 'true' or '$(WasmTestSupport)' == 'true'">true</_WasmEmitDiagnosticModulePublish>
+      <_WasmEmitDiagnosticModulePublish Condition="'$(_WasmPublishEnableDiagnostics)' == 'true' or '$(WasmEmitSymbolMap)' == 'true' or '$(WasmTestSupport)' == 'true'">true</_WasmEmitDiagnosticModulePublish>
       <_WasmEmitDiagnosticModulePublish Condition="'$(_WasmEmitDiagnosticModulePublish)' == ''">false</_WasmEmitDiagnosticModulePublish>
     </PropertyGroup>
 
@@ -1422,7 +1427,7 @@ Copyright (c) .NET Foundation. All rights reserved.
     </PropertyGroup>
     <WriteLinesToFile
       File="$(IntermediateOutputPath)wasm-bootjson-publish.stamp"
-      Lines="$(_WasmBootJsonPublishStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck)|$(EnableDiagnostics);@(RuntimeHostConfigurationOption->'%(Identity)=%(Value)')"
+      Lines="$(_WasmBootJsonPublishStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck)|$(_WasmPublishEnableDiagnostics);@(RuntimeHostConfigurationOption->'%(Identity)=%(Value)')"
       Overwrite="true"
       WriteOnlyWhenDifferent="true" />
     <ItemGroup>
@@ -1456,7 +1461,7 @@ Copyright (c) .NET Foundation. All rights reserved.
       LoadFullICUData="$(_BlazorWebAssemblyLoadAllGlobalizationData)"
       Jiterpreter="$(_BlazorWebAssemblyJiterpreter)"
       RuntimeOptions="$(_BlazorWebAssemblyRuntimeOptions)"
-      EnvVariables="@(WasmEnvironmentVariable)"
+      EnvVariables="@(WasmEnvironmentVariable);@(_WasmPublishDiagnosticPorts)"
       Profilers="$(WasmProfilers)"
       RuntimeConfigJsonPath="$(ProjectRuntimeConfigFilePath)"
       HostConfigurationOptions="@(RuntimeHostConfigurationOption)"
