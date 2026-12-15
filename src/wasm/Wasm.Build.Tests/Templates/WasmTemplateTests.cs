@@ -171,6 +171,25 @@ namespace Wasm.Build.Tests
         public async Task RunWithDifferentAppBundleLocations(bool runOutsideProjectDirectory, string extraProperties)
             => await BrowserRunTwiceWithAndThenWithoutBuildAsync(Configuration.Release, extraProperties, runOutsideProjectDirectory);
 
+        [Theory]
+        [InlineData(null)]
+        [InlineData("""{"configProperties": {"UserSetting": "value"}}""")]
+        [InlineData("""{"wasmHostProperties": {"webServerPort": 0}}""")]
+        [InlineData("""{"wasmHostProperties": {"perHostConfig": []}}""")]
+        public async Task BrowserRunWithoutHostConfiguration(string? runtimeConfig)
+        {
+            Configuration config = Configuration.Debug;
+            ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.WasmBasicTestApp, "default_browser_host");
+            string runtimeConfigPath = Path.Combine(_projectDir, "runtimeconfig.template.json");
+            if (runtimeConfig is null)
+                File.Delete(runtimeConfigPath);
+            else
+                File.WriteAllText(runtimeConfigPath, runtimeConfig);
+
+            BuildProject(info, config);
+            await RunForBuildWithDotnetRun(new BrowserRunOptions(config, TestScenario: "DotnetRun"));
+        }
+
         private async Task BrowserRunTwiceWithAndThenWithoutBuildAsync(Configuration config, string extraProperties = "", bool runOutsideProjectDirectory = false)
         {
             ProjectInfo info = CreateWasmTemplateProject(Template.WasmBrowser, config, "browser", extraProperties: extraProperties);

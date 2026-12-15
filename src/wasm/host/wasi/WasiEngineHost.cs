@@ -59,15 +59,18 @@ internal sealed class WasiEngineHost
 
         args.Add("--");
 
+        string mainAssemblyName = Path.GetFileNameWithoutExtension(_args.CommonConfig.HostProperties.MainAssembly)
+            ?? throw new CommandLineException("Missing mainAssembly in wasmHostProperties");
+
         if (_args.IsSingleFileBundle)
         {
-            args.Add($"{Path.GetFileNameWithoutExtension(_args.CommonConfig.HostProperties.MainAssembly)}.wasm");
+            args.Add($"{mainAssemblyName}.wasm");
         }
         else
         {
             // FIXME: maybe move the assembly name to a config file
             args.Add("dotnet.wasm");
-            args.Add(Path.GetFileNameWithoutExtension(_args.CommonConfig.HostProperties.MainAssembly));
+            args.Add(mainAssemblyName);
         }
 
         args.AddRange(_args.AppArgs);

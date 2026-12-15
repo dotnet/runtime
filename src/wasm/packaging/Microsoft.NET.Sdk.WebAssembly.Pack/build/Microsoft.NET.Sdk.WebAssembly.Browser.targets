@@ -1007,12 +1007,6 @@ Copyright (c) .NET Foundation. All rights reserved.
     </ItemGroup>
   </Target>
 
-  <Target Name="ProvideDefaultUserRuntimeConfig" BeforeTargets="_GenerateRuntimeConfigurationFilesInputCache" Condition="'$(GenerateRuntimeConfigurationFiles)' == 'true'">
-    <PropertyGroup Condition="!Exists('$(UserRuntimeConfig)')">
-      <UserRuntimeConfig>$(MSBuildThisFileDirectory)browser.runtimeconfig.template.json</UserRuntimeConfig>
-    </PropertyGroup>
-  </Target>
-
   <!-- Publish targets and output directory messages start here -->
 
   <!-- Resolve satellite assemblies and runtime feature switches before trimming, including publishing without a build. -->
