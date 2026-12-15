@@ -1201,6 +1201,16 @@ struct TargetIntegerConversion<false>
         return static_cast<target_ssize_type>(value);
     }
 
+    static target_size_type UnsignedToTargetSizeT(unsigned value)
+    {
+        return static_cast<target_size_type>(value);
+    }
+
+    static target_ssize_type UnsignedToTargetSSizeT(unsigned value)
+    {
+        return static_cast<target_ssize_type>(value);
+    }
+
     static target_ssize_type Int64BitsToTargetSSizeT(uint64_t value)
     {
         return static_cast<target_ssize_type>(value);
@@ -1248,6 +1258,16 @@ struct TargetIntegerConversion<true>
         return HostToTargetIntegerSigned(value);
     }
 
+    static target_size_type UnsignedToTargetSizeT(unsigned value)
+    {
+        return HostToTargetIntegerUnsigned(static_cast<uint64_t>(value));
+    }
+
+    static target_ssize_type UnsignedToTargetSSizeT(unsigned value)
+    {
+        return HostBitsToTargetIntegerSigned(static_cast<uint64_t>(value));
+    }
+
     static target_ssize_type Int64BitsToTargetSSizeT(uint64_t value)
     {
         return HostBitsToTargetIntegerSigned(value);
@@ -1282,6 +1302,16 @@ inline target_size_t HostToTargetSizeT(size_t value)
 inline target_ssize_t HostToTargetSSizeT(ssize_t value)
 {
     return TargetIntegerConversion<TargetArchitecture::UseTargetInteger>::HostToTargetSSizeT(value);
+}
+
+inline target_size_t UnsignedToTargetSizeT(unsigned value)
+{
+    return TargetIntegerConversion<TargetArchitecture::UseTargetInteger>::UnsignedToTargetSizeT(value);
+}
+
+inline target_ssize_t UnsignedToTargetSSizeT(unsigned value)
+{
+    return TargetIntegerConversion<TargetArchitecture::UseTargetInteger>::UnsignedToTargetSSizeT(value);
 }
 
 inline target_ssize_t Int64BitsToTargetSSizeT(uint64_t value)
@@ -1320,6 +1350,18 @@ inline INT32 TargetToInt32(target_ssize_t value)
 {
     return TargetIntegerConversion<TargetArchitecture::UseTargetInteger>::TargetToInt32(value);
 }
+
+#if TARGET_POINTER_SIZE == 8
+#define TARGET_SIZE_T_MIN  UINT64_MIN
+#define TARGET_SIZE_T_MAX  UINT64_MAX
+#define TARGET_SSIZE_T_MIN INT64_MIN
+#define TARGET_SSIZE_T_MAX INT64_MAX
+#else
+#define TARGET_SIZE_T_MIN  UINT32_MIN
+#define TARGET_SIZE_T_MAX  UINT32_MAX
+#define TARGET_SSIZE_T_MIN INT32_MIN
+#define TARGET_SSIZE_T_MAX INT32_MAX
+#endif // TARGET_POINTER_SIZE == 8
 
 #define HOST_SIGN_BIT (static_cast<size_t>(1) << ((sizeof(size_t) * CHAR_BIT) - 1))
 

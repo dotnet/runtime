@@ -22442,7 +22442,7 @@ void GenTreeArrAddr::ParseArrayAddress(Compiler* comp, GenTree** pArr, ValueNum*
     }
 
     assert(TargetArchitecture::Is64Bit || FitsIn<int32_t>(elemValueSize.GetExact()));
-    target_ssize_t elemSize = HostToTargetSSizeT(elemValueSize.GetExact());
+    target_ssize_t elemSize = UnsignedToTargetSSizeT(elemValueSize.GetExact());
 
     // This should be divisible by the element size...
     assert((constIndexOffset % elemSize) == 0);

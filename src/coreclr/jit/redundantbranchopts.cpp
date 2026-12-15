@@ -217,8 +217,8 @@ RelopResult IsCmp2ImpliedByCmp1(genTreeOps oper1, target_ssize_t bound1, genTree
         }
     };
 
-    target_ssize_t minValue = HostToTargetSSizeT(TARGET_POINTER_SIZE == 4 ? INT32_MIN : INT64_MIN);
-    target_ssize_t maxValue = HostToTargetSSizeT(TARGET_POINTER_SIZE == 4 ? INT32_MAX : INT64_MAX);
+    const target_ssize_t minValue = Int64BitsToTargetSSizeT(static_cast<uint64_t>(TARGET_SSIZE_T_MIN));
+    const target_ssize_t maxValue = Int64BitsToTargetSSizeT(static_cast<uint64_t>(TARGET_SSIZE_T_MAX));
 
     // Start with the widest possible ranges
     IntegralRange range1 = {minValue, maxValue};
@@ -309,8 +309,8 @@ RelopResult IsCmp2ImpliedByCmp1(genTreeOps oper1, target_ssize_t bound1, genTree
         {
             // E.g.:
             //
-            // range1: [100 .. SSIZE_T_MAX]
-            // range2: [SSIZE_T_MIN ..  10]
+            // range1: [100 .. TARGET_SSIZE_T_MAX]
+            // range2: [TARGET_SSIZE_T_MIN ..  10]
             //
             // or in other words:
             //
@@ -325,8 +325,8 @@ RelopResult IsCmp2ImpliedByCmp1(genTreeOps oper1, target_ssize_t bound1, genTree
         {
             // E.g.:
             //
-            // range1: [100 .. SSIZE_T_MAX]
-            // range2: [10  .. SSIZE_T_MAX]
+            // range1: [100 .. TARGET_SSIZE_T_MAX]
+            // range2: [10  .. TARGET_SSIZE_T_MAX]
             //
             // or in other words:
             //

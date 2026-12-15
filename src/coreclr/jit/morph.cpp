@@ -2738,13 +2738,13 @@ void Compiler::fgMakeOutgoingStructArgCopy(GenTreeCall* call, CallArg* arg)
                 {
                     unsigned       retBufferSize  = typGetObjLayout(call->gtRetClsHnd)->GetSize();
                     target_ssize_t retBufferStart = retBuffer->GetLclOffs();
-                    target_ssize_t retBufferEnd   = retBufferStart + static_cast<target_ssize_t>(retBufferSize);
+                    target_ssize_t retBufferEnd   = retBufferStart + UnsignedToTargetSSizeT(retBufferSize);
 
                     unsigned       argSize        = arg->GetSignatureType() == TYP_STRUCT
                                                         ? typGetObjLayout(arg->GetSignatureClassHandle())->GetSize()
                                                         : genTypeSize(arg->GetSignatureType());
                     target_ssize_t implByrefStart = implicitByRefLclOffs;
-                    target_ssize_t implByrefEnd   = implByrefStart + static_cast<target_ssize_t>(argSize);
+                    target_ssize_t implByrefEnd   = implByrefStart + UnsignedToTargetSSizeT(argSize);
 
                     bool disjoint = (retBufferEnd <= implByrefStart) || (implByrefEnd <= retBufferStart);
                     omitCopy      = disjoint;

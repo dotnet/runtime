@@ -2937,19 +2937,19 @@ void CodeGen::genLclHeap(GenTree* tree)
             lastTouchDelta =
                 genStackPointerConstantAdjustmentLoopWithProbe(-(ssize_t)amount, /* trackSpAdjustments */ true);
             stackAdjustment     = 0;
-            locAllocStackOffset = HostToTargetSizeT(m_compiler->lvaOutgoingArgSpaceSize);
+            locAllocStackOffset = UnsignedToTargetSizeT(m_compiler->lvaOutgoingArgSpaceSize);
             goto ALLOC_DONE;
         }
 
         if (size->IsCnsIntOrI() && size->isContained())
         {
             stackAdjustment     = 0;
-            locAllocStackOffset = HostToTargetSizeT(m_compiler->lvaOutgoingArgSpaceSize);
+            locAllocStackOffset = UnsignedToTargetSizeT(m_compiler->lvaOutgoingArgSpaceSize);
         }
         else
         {
-            inst_RV_IV(INS_add, REG_SPBASE, HostToTargetSSizeT(m_compiler->lvaOutgoingArgSpaceSize), EA_PTRSIZE);
-            stackAdjustment += HostToTargetSizeT(m_compiler->lvaOutgoingArgSpaceSize);
+            inst_RV_IV(INS_add, REG_SPBASE, UnsignedToTargetSSizeT(m_compiler->lvaOutgoingArgSpaceSize), EA_PTRSIZE);
+            stackAdjustment += UnsignedToTargetSizeT(m_compiler->lvaOutgoingArgSpaceSize);
             locAllocStackOffset = stackAdjustment;
         }
     }

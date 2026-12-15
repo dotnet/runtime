@@ -1810,19 +1810,19 @@ void Lowering::SplitArgumentBetweenRegistersAndStack(GenTreeCall* call, CallArg*
             addrLcl = addrUse.ReplaceWithLclVar(m_compiler);
         }
 
-        auto createAddr = [=](unsigned offs) {
-            GenTree*       addr        = m_compiler->gtNewLclVarNode(addrLcl);
-            target_ssize_t totalOffset = Int64BitsToTargetSSizeT(static_cast<uint64_t>(TargetToInt64(offset)) + offs);
-            if (totalOffset != 0)
+        auto createAddr = [=](target_ssize_t offs) {
+            GenTree* addr = m_compiler->gtNewLclVarNode(addrLcl);
+            offs += offset;
+            if (offs != 0)
             {
-                GenTree* addrOffs = m_compiler->gtNewTargetIconNode(totalOffset, TYP_I_IMPL);
+                GenTree* addrOffs = m_compiler->gtNewTargetIconNode(offs, TYP_I_IMPL);
                 addr = m_compiler->gtNewOperNode(GT_ADD, varTypeIsGC(addr) ? TYP_BYREF : TYP_I_IMPL, addr, addrOffs);
             }
 
             return addr;
         };
 
-        GenTree* addr = createAddr(stackSeg.Offset);
+        GenTree* addr = createAddr(UnsignedToTargetSSizeT(stackSeg.Offset));
         stackNode     = m_compiler->gtNewBlkIndir(stackLayout, addr, arg->gtFlags & GTF_IND_COPYABLE_FLAGS);
         BlockRange().InsertBefore(arg, LIR::SeqTree(m_compiler, stackNode));
         LowerRange(addr, stackNode);
@@ -1834,7 +1834,7 @@ void Lowering::SplitArgumentBetweenRegistersAndStack(GenTreeCall* call, CallArg*
         {
             const ABIPassingSegment& seg = abiInfo.Segment(i);
 
-            GenTree* addr  = createAddr(seg.Offset);
+            GenTree* addr  = createAddr(UnsignedToTargetSSizeT(seg.Offset));
             GenTree* indir = m_compiler->gtNewIndir(seg.GetRegisterType(callArg->GetSignatureLayout()), addr,
                                                     arg->gtFlags & GTF_IND_COPYABLE_FLAGS);
             registersNode->AsFieldList()->AddFieldLIR(m_compiler, indir, seg.Offset, indir->TypeGet());
@@ -11765,8 +11765,8 @@ bool Lowering::TryMakeIndirsAdjacent(GenTreeIndir* prevIndir, GenTreeIndir* indi
                 target_ssize_t storeOffs = 0;
                 m_compiler->gtPeelOffsets(&storeAddr, &storeOffs);
 
-                bool distinct = (storeOffs + (target_ssize_t)store->Size() <= offs) ||
-                                (offs + (target_ssize_t)indir->Size() <= storeOffs);
+                bool distinct = (storeOffs + UnsignedToTargetSSizeT(store->Size()) <= offs) ||
+                                (offs + UnsignedToTargetSSizeT(indir->Size()) <= storeOffs);
 
                 if (checkLocal && GenTree::Compare(indirAddr, storeAddr) && distinct)
                 {
