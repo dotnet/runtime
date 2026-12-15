@@ -17340,35 +17340,24 @@ emitter::insExecutionCharacteristics emitter::getInsExecutionCharacteristics(ins
 //
 bool emitter::emitInsZeroesUpper32Bits(instrDesc* id, regNumber reg)
 {
-    if (!isGeneralRegister(reg) || (id->idReg1() != reg) || !emitInsMayWriteToGCReg(id))
+    if (!isGeneralRegister(reg) ||   // Only GPRs (excludes SP, ZR, and vector regs)
+        (id->idReg1() != reg) ||     // Only check instructions with reg as reg1
+        !emitInsMayWriteToGCReg(id)) // Excludes stores, compares, branches, and vector-dest ops
     {
         return false;
     }
 
-    switch (id->idInsFmt())
+    insFormat fmt = id->idInsFmt();
+    if ((fmt >= IF_INVALID) || // Conservatively exclude SVE formats (declared after IF_INVALID in emit.h)
+        (fmt == IF_DI_1E) ||   // adr/adrp always write Xd (idOpSize is ignored)
+        (fmt == IF_DV_2B) ||   // smov sign-extends into Xd (idOpSize is element size)
+        (fmt == IF_LS_3E))     // LSE atomics: reg1 may be a source; cas* is not in emitInsTargetRegSize
     {
-        case IF_DI_1E: // adr/adrp always write Xd
-        case IF_DV_2B: // smov sign-extends into Xd
-        case IF_LS_3E: // atomics: reg1 may be a source
-        case IF_SVE_BB_2A:
-        case IF_SVE_BC_1A:
-        case IF_SVE_BL_1A:
-        case IF_SVE_BM_1A:
-        case IF_SVE_BO_1A:
-        case IF_SVE_CO_3A:
-        case IF_SVE_CS_3A:
-        case IF_SVE_DK_3A:
-        case IF_SVE_DL_2A:
-        case IF_SVE_DM_2A:
-        case IF_SVE_DO_2A:
-        case IF_SVE_DS_2A:
-            return false;
-
-        default:
-            break;
+        return false;
     }
 
-    // emitInsTargetRegSize returns EA_8BYTE for ldrsw/ldpsw
+    // For loads, emitInsTargetRegSize handles ldrsw/ldursw/ldpsw (EA_8BYTE) and sub-word loads (EA_4BYTE);
+    // for the remaining formats, idOpSize directly determines the 32/64-bit destination width.
     instruction ins     = id->idIns();
     emitAttr    dstSize = emitInsIsLoad(ins) ? emitInsTargetRegSize(id) : id->idOpSize();
     return dstSize == EA_4BYTE;
