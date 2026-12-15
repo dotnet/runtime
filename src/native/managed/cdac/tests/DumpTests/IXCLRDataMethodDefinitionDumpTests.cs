@@ -96,7 +96,7 @@ public class IXCLRDataMethodDefinitionDumpTests : DumpTestBase
         AssertHResult(HResults.S_OK, hr);
 
         char[] nameBuf = new char[nameLen];
-        hr = methodDef.GetName(0, nameLen, DacNullableByRef<uint>.Null, nameBuf);
+        hr = methodDef.GetName(0, nameLen, NullableByRef<uint>.Null, nameBuf);
         AssertHResult(HResults.S_OK, hr);
         Assert.Equal('\0', nameBuf[nameLen - 1]);
     }
@@ -150,12 +150,12 @@ public class IXCLRDataMethodDefinitionDumpTests : DumpTestBase
 
         try
         {
-            DacComNullableByRef<IXCLRDataMethodInstance> instanceOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataMethodInstance> instanceOut = new(isNullRef: false);
             hr = methodDef.EnumInstance(new(ref handle), instanceOut);
             AssertHResult(HResults.S_OK, hr);
             Assert.NotNull(instanceOut.Interface);
 
-            DacComNullableByRef<IXCLRDataMethodInstance> instanceOut2 = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataMethodInstance> instanceOut2 = new(isNullRef: false);
             hr = methodDef.EnumInstance(new(ref handle), instanceOut2);
             AssertHResult(HResults.S_FALSE, hr);
         }

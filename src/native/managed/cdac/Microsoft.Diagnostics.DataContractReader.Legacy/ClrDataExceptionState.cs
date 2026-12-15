@@ -42,7 +42,7 @@ public sealed partial class ClrDataExceptionState : IXCLRDataExceptionState
         _legacyImpl = legacyImpl;
     }
 
-    int IXCLRDataExceptionState.GetFlags(DacNullableByRef<uint> flags)
+    int IXCLRDataExceptionState.GetFlags(NullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -73,7 +73,7 @@ public sealed partial class ClrDataExceptionState : IXCLRDataExceptionState
         return hr;
     }
 
-    int IXCLRDataExceptionState.GetPrevious(DacComNullableByRef<IXCLRDataExceptionState> exState)
+    int IXCLRDataExceptionState.GetPrevious(ComNullableByRef<IXCLRDataExceptionState> exState)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK, hrLocal = HResults.S_OK;
@@ -81,7 +81,7 @@ public sealed partial class ClrDataExceptionState : IXCLRDataExceptionState
 
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataExceptionState> legacyPreviousOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataExceptionState> legacyPreviousOut = new(isNullRef: false);
             hrLocal = _legacyImpl.GetPrevious(legacyPreviousOut);
             legacyPrevious = legacyPreviousOut.Interface;
         }
@@ -123,7 +123,7 @@ public sealed partial class ClrDataExceptionState : IXCLRDataExceptionState
         return hr;
     }
 
-    int IXCLRDataExceptionState.GetManagedObject(DacComNullableByRef<IXCLRDataValue> value)
+    int IXCLRDataExceptionState.GetManagedObject(ComNullableByRef<IXCLRDataValue> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK, hrLocal = HResults.S_OK;
@@ -131,7 +131,7 @@ public sealed partial class ClrDataExceptionState : IXCLRDataExceptionState
 
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataValue> legacyValueOut = new(value.IsNullRef);
+            ComNullableByRef<IXCLRDataValue> legacyValueOut = new(value.IsNullRef);
             hrLocal = _legacyImpl.GetManagedObject(legacyValueOut);
             legacyValue = legacyValueOut.Interface;
         }
@@ -186,21 +186,21 @@ public sealed partial class ClrDataExceptionState : IXCLRDataExceptionState
         return hr;
     }
 
-    int IXCLRDataExceptionState.GetBaseType(/*CLRDataBaseExceptionType*/ DacNullableByRef<uint> type)
+    int IXCLRDataExceptionState.GetBaseType(/*CLRDataBaseExceptionType*/ NullableByRef<uint> type)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataExceptionState.GetCode(DacNullableByRef<uint> code)
+    int IXCLRDataExceptionState.GetCode(NullableByRef<uint> code)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataExceptionState.GetString(uint bufLen, DacNullableByRef<uint> strLen, Span<char> str)
+    int IXCLRDataExceptionState.GetString(uint bufLen, NullableByRef<uint> strLen, Span<char> str)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -282,7 +282,7 @@ public sealed partial class ClrDataExceptionState : IXCLRDataExceptionState
         return hr;
     }
 
-    int IXCLRDataExceptionState.IsSameState(DacNullableByRef<EXCEPTION_RECORD64> exRecord, uint contextSize, ReadOnlySpan<byte> cxRecord)
+    int IXCLRDataExceptionState.IsSameState(NullableByRef<EXCEPTION_RECORD64> exRecord, uint contextSize, ReadOnlySpan<byte> cxRecord)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = IsSameState2((uint)CLRDataExceptionSameFlag.CLRDATA_EXSAME_SECOND_CHANCE, exRecord);
@@ -296,7 +296,7 @@ public sealed partial class ClrDataExceptionState : IXCLRDataExceptionState
         return hr;
     }
 
-    int IXCLRDataExceptionState.IsSameState2(uint flags, DacNullableByRef<EXCEPTION_RECORD64> exRecord, uint contextSize, ReadOnlySpan<byte> cxRecord)
+    int IXCLRDataExceptionState.IsSameState2(uint flags, NullableByRef<EXCEPTION_RECORD64> exRecord, uint contextSize, ReadOnlySpan<byte> cxRecord)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = IsSameState2(flags, exRecord);
@@ -310,7 +310,7 @@ public sealed partial class ClrDataExceptionState : IXCLRDataExceptionState
         return hr;
     }
 
-    private int IsSameState2(uint flags, DacNullableByRef<EXCEPTION_RECORD64> exRecord)
+    private int IsSameState2(uint flags, NullableByRef<EXCEPTION_RECORD64> exRecord)
     {
         int hr = HResults.S_FALSE;
         try
@@ -360,7 +360,7 @@ public sealed partial class ClrDataExceptionState : IXCLRDataExceptionState
         return hr;
     }
 
-    int IXCLRDataExceptionState.GetTask(DacComNullableByRef<IXCLRDataTask> task)
+    int IXCLRDataExceptionState.GetTask(ComNullableByRef<IXCLRDataTask> task)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK, hrLocal = HResults.S_OK;
@@ -368,7 +368,7 @@ public sealed partial class ClrDataExceptionState : IXCLRDataExceptionState
 
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataTask> legacyTaskOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataTask> legacyTaskOut = new(isNullRef: false);
             hrLocal = _legacyImpl.GetTask(legacyTaskOut);
             legacyTask = legacyTaskOut.Interface;
         }

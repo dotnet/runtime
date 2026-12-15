@@ -241,7 +241,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         }
     }
 
-    int IXCLRDataModule.StartEnumAssemblies(DacNullableByRef<ulong> handle)
+    int IXCLRDataModule.StartEnumAssemblies(NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -249,7 +249,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumAssembly(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataAssembly> assembly)
+    int IXCLRDataModule.EnumAssembly(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataAssembly> assembly)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -262,7 +262,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.StartEnumTypeDefinitions(DacNullableByRef<ulong> handle)
+    int IXCLRDataModule.StartEnumTypeDefinitions(NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -270,7 +270,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumTypeDefinition(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTypeDefinition> typeDefinition)
+    int IXCLRDataModule.EnumTypeDefinition(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataTypeDefinition> typeDefinition)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -283,7 +283,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.StartEnumTypeInstances(IXCLRDataAppDomain? appDomain, DacNullableByRef<ulong> handle)
+    int IXCLRDataModule.StartEnumTypeInstances(IXCLRDataAppDomain? appDomain, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -291,7 +291,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumTypeInstance(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTypeInstance> typeInstance)
+    int IXCLRDataModule.EnumTypeInstance(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataTypeInstance> typeInstance)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -304,7 +304,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.StartEnumTypeDefinitionsByName(string? name, uint flags, DacNullableByRef<ulong> handle)
+    int IXCLRDataModule.StartEnumTypeDefinitionsByName(string? name, uint flags, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -312,7 +312,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumTypeDefinitionByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTypeDefinition> type)
+    int IXCLRDataModule.EnumTypeDefinitionByName(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataTypeDefinition> type)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -325,7 +325,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.StartEnumTypeInstancesByName(string? name, uint flags, IXCLRDataAppDomain? appDomain, DacNullableByRef<ulong> handle)
+    int IXCLRDataModule.StartEnumTypeInstancesByName(string? name, uint flags, IXCLRDataAppDomain? appDomain, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -333,7 +333,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumTypeInstanceByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTypeInstance> type)
+    int IXCLRDataModule.EnumTypeInstanceByName(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataTypeInstance> type)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -346,14 +346,14 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.GetTypeDefinitionByToken(/*mdTypeDef*/ uint token, DacComNullableByRef<IXCLRDataTypeDefinition> typeDefinition)
+    int IXCLRDataModule.GetTypeDefinitionByToken(/*mdTypeDef*/ uint token, ComNullableByRef<IXCLRDataTypeDefinition> typeDefinition)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.StartEnumMethodDefinitionsByName(string? name, uint flags, DacNullableByRef<ulong> handle)
+    int IXCLRDataModule.StartEnumMethodDefinitionsByName(string? name, uint flags, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -396,7 +396,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         return hr;
     }
 
-    int IXCLRDataModule.EnumMethodDefinitionByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodDefinition> method)
+    int IXCLRDataModule.EnumMethodDefinitionByName(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataMethodDefinition> method)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -422,7 +422,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         if (_legacyModule is not null)
         {
             ulong legacyHandle = emd.LegacyHandle;
-            DacComNullableByRef<IXCLRDataMethodDefinition> legacyMethodOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataMethodDefinition> legacyMethodOut = new(isNullRef: false);
             hrLocal = _legacyModule.EnumMethodDefinitionByName(new(ref legacyHandle), legacyMethodOut);
             legacyMethod = legacyMethodOut.Interface;
             emd.LegacyHandle = (nuint)legacyHandle;
@@ -483,7 +483,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
 
         return hr;
     }
-    int IXCLRDataModule.StartEnumMethodInstancesByName(string? name, uint flags, IXCLRDataAppDomain? appDomain, DacNullableByRef<ulong> handle)
+    int IXCLRDataModule.StartEnumMethodInstancesByName(string? name, uint flags, IXCLRDataAppDomain? appDomain, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -491,7 +491,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumMethodInstanceByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodInstance> method)
+    int IXCLRDataModule.EnumMethodInstanceByName(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataMethodInstance> method)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -504,7 +504,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.GetMethodDefinitionByToken(/*mdMethodDef*/ uint token, DacComNullableByRef<IXCLRDataMethodDefinition> methodDefinition)
+    int IXCLRDataModule.GetMethodDefinitionByToken(/*mdMethodDef*/ uint token, ComNullableByRef<IXCLRDataMethodDefinition> methodDefinition)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -514,7 +514,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         {
             if (_legacyModule is not null)
             {
-                DacComNullableByRef<IXCLRDataMethodDefinition> legacyMethodOut = new(isNullRef: false);
+                ComNullableByRef<IXCLRDataMethodDefinition> legacyMethodOut = new(isNullRef: false);
                 hrLocal = _legacyModule.GetMethodDefinitionByToken(token, legacyMethodOut);
                 legacyMethod = legacyMethodOut.Interface;
             }
@@ -539,7 +539,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         return hr;
     }
 
-    int IXCLRDataModule.StartEnumDataByName(string? name, uint flags, IXCLRDataAppDomain? appDomain, IXCLRDataTask? tlsTask, DacNullableByRef<ulong> handle)
+    int IXCLRDataModule.StartEnumDataByName(string? name, uint flags, IXCLRDataAppDomain? appDomain, IXCLRDataTask? tlsTask, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -547,7 +547,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumDataByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataValue> value)
+    int IXCLRDataModule.EnumDataByName(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataValue> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -560,7 +560,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.GetName(uint bufLen, DacNullableByRef<uint> nameLen, Span<char> name)
+    int IXCLRDataModule.GetName(uint bufLen, NullableByRef<uint> nameLen, Span<char> name)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -599,7 +599,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
 #endif
         return hr;
     }
-    int IXCLRDataModule.GetFileName(uint bufLen, DacNullableByRef<uint> nameLen, Span<char> name)
+    int IXCLRDataModule.GetFileName(uint bufLen, NullableByRef<uint> nameLen, Span<char> name)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         try
@@ -645,7 +645,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         return HResults.S_OK;
     }
 
-    int IXCLRDataModule.GetFlags(DacNullableByRef<uint> flags)
+    int IXCLRDataModule.GetFlags(NullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         flags.Value = 0;
@@ -690,7 +690,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.StartEnumExtents(DacNullableByRef<ulong> handle)
+    int IXCLRDataModule.StartEnumExtents(NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -739,7 +739,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
 
         return hr;
     }
-    int IXCLRDataModule.EnumExtent(DacNullableByRef<ulong> handle, DacNullableByRef<CLRDataModuleExtent> extent)
+    int IXCLRDataModule.EnumExtent(NullableByRef<ulong> handle, NullableByRef<CLRDataModuleExtent> extent)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -908,7 +908,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         }
     }
 
-    int IXCLRDataModule.StartEnumAppDomains(DacNullableByRef<ulong> handle)
+    int IXCLRDataModule.StartEnumAppDomains(NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -916,7 +916,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataModule.EnumAppDomain(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataAppDomain> appDomain)
+    int IXCLRDataModule.EnumAppDomain(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataAppDomain> appDomain)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -929,7 +929,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataModule.GetVersionId(DacNullableByRef<Guid> vid)
+    int IXCLRDataModule.GetVersionId(NullableByRef<Guid> vid)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -956,7 +956,7 @@ public sealed partial class ClrDataModule : ICustomQueryInterface, IXCLRDataModu
             Guid vidLocal = default;
             int hrLocal;
             if (vid.IsNullRef)
-                hrLocal = _legacyModule.GetVersionId(DacNullableByRef<Guid>.Null);
+                hrLocal = _legacyModule.GetVersionId(NullableByRef<Guid>.Null);
             else
                 hrLocal = _legacyModule.GetVersionId(new(ref vidLocal));
 

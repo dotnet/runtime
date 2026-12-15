@@ -16,25 +16,25 @@ public partial class DacMarshallingTests
     internal partial interface ITestMarshalling
     {
         [PreserveSig]
-        int IncrementNullable(DacNullableByRef<uint> value);
+        int IncrementNullable(NullableByRef<uint> value);
 
         [PreserveSig]
         int WriteBuffer(
             uint bufferSize,
-            DacNullableByRef<uint> written,
-            [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(bufferSize))] Span<byte> buffer);
+            NullableByRef<uint> written,
+            [MarshalUsing(typeof(NullableSpanMarshaller<,>), CountElementName = nameof(bufferSize))] Span<byte> buffer);
 
         [PreserveSig]
         int SumReadOnly(
             uint count,
-            [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(count))] ReadOnlySpan<byte> input,
-            DacNullableByRef<uint> sum);
+            [MarshalUsing(typeof(NullableReadOnlySpanMarshaller<,>), CountElementName = nameof(count))] ReadOnlySpan<byte> input,
+            NullableByRef<uint> sum);
 
         [PreserveSig]
         int BuiltInReadOnlyAddresses(
             uint count,
-            [MarshalUsing(typeof(DacReadOnlySpanMarshaller<,>), CountElementName = nameof(count))] ReadOnlySpan<ClrDataAddress> addresses,
-            DacNullableByRef<ulong> sum);
+            [MarshalUsing(typeof(NullableReadOnlySpanMarshaller<,>), CountElementName = nameof(count))] ReadOnlySpan<ClrDataAddress> addresses,
+            NullableByRef<ulong> sum);
 
         [PreserveSig]
         int BuiltInWriteAddresses(
@@ -44,8 +44,8 @@ public partial class DacMarshallingTests
         [PreserveSig]
         int WriteString(
             uint count,
-            [MarshalUsing(typeof(DacSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> name,
-            DacNullableByRef<uint> needed);
+            [MarshalUsing(typeof(NullableSpanMarshaller<,>), CountElementName = nameof(count))] Span<char> name,
+            NullableByRef<uint> needed);
     }
 
     [GeneratedComClass]
@@ -54,7 +54,7 @@ public partial class DacMarshallingTests
         public bool LastWasNull { get; private set; }
         public int LastSpanLength { get; private set; }
 
-        public int IncrementNullable(DacNullableByRef<uint> value)
+        public int IncrementNullable(NullableByRef<uint> value)
         {
             LastWasNull = value.IsNullRef;
             if (!value.IsNullRef)
@@ -63,7 +63,7 @@ public partial class DacMarshallingTests
             return 0;
         }
 
-        public int WriteBuffer(uint bufferSize, DacNullableByRef<uint> written, Span<byte> buffer)
+        public int WriteBuffer(uint bufferSize, NullableByRef<uint> written, Span<byte> buffer)
         {
             LastSpanLength = buffer.Length;
             for (int i = 0; i < buffer.Length; i++)
@@ -73,7 +73,7 @@ public partial class DacMarshallingTests
             return 0;
         }
 
-        public int SumReadOnly(uint count, ReadOnlySpan<byte> input, DacNullableByRef<uint> sum)
+        public int SumReadOnly(uint count, ReadOnlySpan<byte> input, NullableByRef<uint> sum)
         {
             LastSpanLength = input.Length;
             uint total = 0;
@@ -84,7 +84,7 @@ public partial class DacMarshallingTests
             return 0;
         }
 
-        public int BuiltInReadOnlyAddresses(uint count, ReadOnlySpan<ClrDataAddress> addresses, DacNullableByRef<ulong> sum)
+        public int BuiltInReadOnlyAddresses(uint count, ReadOnlySpan<ClrDataAddress> addresses, NullableByRef<ulong> sum)
         {
             LastSpanLength = addresses.Length;
             ulong total = 0;
@@ -107,7 +107,7 @@ public partial class DacMarshallingTests
             return 0;
         }
 
-        public int WriteString(uint count, Span<char> name, DacNullableByRef<uint> needed)
+        public int WriteString(uint count, Span<char> name, NullableByRef<uint> needed)
         {
             OutputBufferHelpers.CopyStringToBuffer(name, needed, "hello");
             return 0;
@@ -124,7 +124,7 @@ public partial class DacMarshallingTests
     }
 
     [Fact]
-    public void DacNullableByRef_NonNullAndNull_RoundTripAcrossCom()
+    public void NullableByRef_NonNullAndNull_RoundTripAcrossCom()
     {
         var (proxy, impl, comPtr) = CreateComRoundTrip();
         try
@@ -134,7 +134,7 @@ public partial class DacMarshallingTests
             Assert.False(impl.LastWasNull);
             Assert.Equal(42u, val);
 
-            Assert.Equal(0, proxy.IncrementNullable(DacNullableByRef<uint>.Null));
+            Assert.Equal(0, proxy.IncrementNullable(NullableByRef<uint>.Null));
             Assert.True(impl.LastWasNull);
         }
         finally
@@ -144,7 +144,7 @@ public partial class DacMarshallingTests
     }
 
     [Fact]
-    public void DacSpanMarshaller_WritesInPlaceAndHandlesEmpty_AcrossCom()
+    public void NullableSpanMarshaller_WritesInPlaceAndHandlesEmpty_AcrossCom()
     {
         var (proxy, impl, comPtr) = CreateComRoundTrip();
         try
@@ -156,7 +156,7 @@ public partial class DacMarshallingTests
             Assert.Equal(4u, written);
             Assert.Equal(new byte[] { 1, 2, 3, 4 }, buffer);
 
-            Assert.Equal(0, proxy.WriteBuffer(0, DacNullableByRef<uint>.Null, Span<byte>.Empty));
+            Assert.Equal(0, proxy.WriteBuffer(0, NullableByRef<uint>.Null, Span<byte>.Empty));
             Assert.Equal(0, impl.LastSpanLength);
         }
         finally
@@ -166,7 +166,7 @@ public partial class DacMarshallingTests
     }
 
     [Fact]
-    public void DacReadOnlySpanMarshaller_ReadsAndHandlesEmpty_AcrossCom()
+    public void NullableReadOnlySpanMarshaller_ReadsAndHandlesEmpty_AcrossCom()
     {
         var (proxy, impl, comPtr) = CreateComRoundTrip();
         try

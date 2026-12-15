@@ -524,12 +524,12 @@ public unsafe partial class EnumMemoryTests
 
     private sealed class CorDebugDataTarget(MockMemorySpace.MemoryContext memory) : ICorDebugDataTarget
     {
-        public int GetPlatform(DacNullableByRef<int> platform) => throw new NotImplementedException();
+        public int GetPlatform(NullableByRef<int> platform) => throw new NotImplementedException();
 
         public int GetThreadContext(uint threadId, uint contextFlags, uint contextSize, Span<byte> context)
             => throw new NotImplementedException();
 
-        public int ReadVirtual(ulong address, Span<byte> buffer, uint bytesRequested, DacNullableByRef<uint> bytesRead)
+        public int ReadVirtual(ulong address, Span<byte> buffer, uint bytesRequested, NullableByRef<uint> bytesRead)
         {
             int hr = memory.ReadFromTarget(address, buffer);
             bytesRead.TrySet(hr >= 0 ? bytesRequested : 0);
@@ -1041,7 +1041,7 @@ public unsafe partial class EnumMemoryTests
         ContractDescriptorTarget target = builder.CreateTarget(new(builder));
         SOSDacImpl impl = new(target, legacyObj: null, apiLock);
         Assert.Equal(HResults.E_INVALIDARG, ((ICLRDataEnumMemoryRegions)impl).EnumMemoryRegions(0, 0, CLRDataEnumMemoryFlags.CLRDATA_ENUM_MEM_DEFAULT));
-        Assert.Equal(HResults.E_POINTER, ((IXCLRDataProcess3)impl).GetFunctionTable(default, 0, default, DacNullableByRef<uint>.Null, DacNullableByRef<uint>.Null));
+        Assert.Equal(HResults.E_POINTER, ((IXCLRDataProcess3)impl).GetFunctionTable(default, 0, default, NullableByRef<uint>.Null, NullableByRef<uint>.Null));
 
         void* entry = enumerateFirst
             ? ComInterfaceMarshaller<ICLRDataEnumMemoryRegions>.ConvertToUnmanaged(impl)
@@ -2423,7 +2423,7 @@ public unsafe partial class EnumMemoryTests
         public int RuntimeBaseLookups { get; protected set; }
         public int ReadCount { get; private set; }
 
-        public int GetImageBase(string imagePath, DacNullableByRef<ulong> baseAddress)
+        public int GetImageBase(string imagePath, NullableByRef<ulong> baseAddress)
         {
             Assert.Equal("coreclr.dll", imagePath);
             ImageBaseLookups++;
@@ -2431,7 +2431,7 @@ public unsafe partial class EnumMemoryTests
             return LookupResult;
         }
 
-        public int ReadVirtual(ulong address, Span<byte> buffer, uint bytesRequested, DacNullableByRef<uint> bytesRead)
+        public int ReadVirtual(ulong address, Span<byte> buffer, uint bytesRequested, NullableByRef<uint> bytesRead)
         {
             ReadCount++;
             bytesRead.Value = 0;
@@ -2454,12 +2454,12 @@ public unsafe partial class EnumMemoryTests
             return HResults.S_OK;
         }
 
-        public int GetMachineType(DacNullableByRef<uint> machineType) => throw new NotImplementedException();
-        public int GetPointerSize(DacNullableByRef<uint> pointerSize) => throw new NotImplementedException();
-        public int WriteVirtual(ulong address, ReadOnlySpan<byte> buffer, uint bytesRequested, DacNullableByRef<uint> bytesWritten) => throw new NotImplementedException();
-        public int GetTLSValue(uint threadID, uint index, DacNullableByRef<ulong> value) => throw new NotImplementedException();
+        public int GetMachineType(NullableByRef<uint> machineType) => throw new NotImplementedException();
+        public int GetPointerSize(NullableByRef<uint> pointerSize) => throw new NotImplementedException();
+        public int WriteVirtual(ulong address, ReadOnlySpan<byte> buffer, uint bytesRequested, NullableByRef<uint> bytesWritten) => throw new NotImplementedException();
+        public int GetTLSValue(uint threadID, uint index, NullableByRef<ulong> value) => throw new NotImplementedException();
         public int SetTLSValue(uint threadID, uint index, ulong value) => throw new NotImplementedException();
-        public int GetCurrentThreadID(DacNullableByRef<uint> threadID) => throw new NotImplementedException();
+        public int GetCurrentThreadID(NullableByRef<uint> threadID) => throw new NotImplementedException();
         public int GetThreadContext(uint threadID, uint contextFlags, uint contextSize, Span<byte> context)
             => throw new NotImplementedException();
         public int SetThreadContext(uint threadID, uint contextSize, ReadOnlySpan<byte> context) => throw new NotImplementedException();
@@ -2470,7 +2470,7 @@ public unsafe partial class EnumMemoryTests
     {
         public int RuntimeLookupResult { get; init; }
 
-        public int GetRuntimeBase(DacNullableByRef<ulong> baseAddress)
+        public int GetRuntimeBase(NullableByRef<ulong> baseAddress)
         {
             RuntimeBaseLookups++;
             baseAddress.Value = ImageBase;
@@ -2485,7 +2485,7 @@ public unsafe partial class EnumMemoryTests
         public int ContractResult { get; init; }
         public int ContractLookups { get; private set; }
 
-        public int GetContractDescriptor(DacNullableByRef<ulong> contractAddress)
+        public int GetContractDescriptor(NullableByRef<ulong> contractAddress)
         {
             ContractLookups++;
             contractAddress.Value = ContractAddress;
@@ -2498,7 +2498,7 @@ public unsafe partial class EnumMemoryTests
     {
         public int RuntimeLookupResult { get; init; }
 
-        public int GetRuntimeBase(DacNullableByRef<ulong> baseAddress)
+        public int GetRuntimeBase(NullableByRef<ulong> baseAddress)
         {
             RuntimeBaseLookups++;
             baseAddress.Value = ImageBase;

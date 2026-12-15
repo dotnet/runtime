@@ -530,15 +530,15 @@ public class IXCLRDataValueDumpTests : DumpTestBase
         InitializeDumpTest(config);
         Dictionary<string, IXCLRDataValue> arguments = GetArgumentValues("ReferenceTypeVars");
 
-        DacComNullableByRef<IXCLRDataTypeInstance> referenceType = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataTypeInstance> referenceType = new(isNullRef: false);
         AssertHResult(HResults.S_FALSE, arguments["classArg"].GetType(referenceType));
 
-        DacComNullableByRef<IXCLRDataTypeInstance> associatedType = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataTypeInstance> associatedType = new(isNullRef: false);
         AssertHResult(HResults.S_OK, arguments["classArg"].GetAssociatedType(associatedType));
         Assert.NotNull(associatedType.Interface);
 
         IXCLRDataValue classValue = GetAssociatedValue(arguments["classArg"]);
-        DacComNullableByRef<IXCLRDataTypeInstance> classType = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataTypeInstance> classType = new(isNullRef: false);
         AssertHResult(HResults.S_OK, classValue.GetType(classType));
         Assert.NotNull(classType.Interface);
 
@@ -557,7 +557,7 @@ public class IXCLRDataValueDumpTests : DumpTestBase
             {
                 uint nameLength = 0;
                 uint token = 0;
-                DacComNullableByRef<IXCLRDataValue> field = new(isNullRef: false);
+                ComNullableByRef<IXCLRDataValue> field = new(isNullRef: false);
                 int hr = classValue.EnumField(new(ref handle), field, 32, new(ref nameLength), name, new(ref token));
                 if (hr == HResults.S_FALSE)
                     break;
@@ -590,7 +590,7 @@ public class IXCLRDataValueDumpTests : DumpTestBase
         try
         {
             uint token = 0;
-            DacComNullableByRef<IXCLRDataValue> field = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataValue> field = new(isNullRef: false);
             AssertHResult(HResults.S_OK, classValue.EnumFieldByName(new(ref nameHandle), field, new(ref token)));
             AssertBytes(field.Interface!, BitConverter.GetBytes(99), "SimpleClass.Value by name");
             AssertHResult(HResults.S_FALSE, classValue.EnumFieldByName(new(ref nameHandle), field, new(ref token)));
@@ -617,7 +617,7 @@ public class IXCLRDataValueDumpTests : DumpTestBase
             Span<char> name = stackalloc char[32];
             uint nameLength = 0;
             uint token = 0;
-            DacComNullableByRef<IXCLRDataValue> field = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataValue> field = new(isNullRef: false);
             AssertHResult(HResults.S_OK, classValue.EnumField(new(ref handle), field, 32, new(ref nameLength), name, new(ref token)));
             Assert.Equal("ThreadValue", new string(name[..(int)(nameLength - 1)]));
             AssertBytes(field.Interface!, BitConverter.GetBytes(1234), "SimpleClass.ThreadValue");
@@ -651,11 +651,11 @@ public class IXCLRDataValueDumpTests : DumpTestBase
         Assert.Equal(3u, dimensions[0]);
         Assert.Equal(0, lowerBounds[0]);
 
-        DacComNullableByRef<IXCLRDataValue> element = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataValue> element = new(isNullRef: false);
         AssertHResult(HResults.S_OK, singleDimension.GetArrayElement(1, [1], element));
         AssertBytes(element.Interface!, BitConverter.GetBytes(20), "arrayArg[1]");
 
-        DacComNullableByRef<IXCLRDataTypeInstance> elementType = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataTypeInstance> elementType = new(isNullRef: false);
         AssertHResult(HResults.S_OK, singleDimension.GetAssociatedType(elementType));
         Assert.NotNull(elementType.Interface);
 
@@ -702,8 +702,8 @@ public class IXCLRDataValueDumpTests : DumpTestBase
             {
                 for (uint i = 0; i < numArgs; i++)
                 {
-                    DacComNullableByRef<IXCLRDataValue> argOut = new(isNullRef: false);
-                    if (xclrFrame.GetArgumentByIndex(i, argOut, 0, DacNullableByRef<uint>.Null, default) >= 0 && argOut.Interface is not null)
+                    ComNullableByRef<IXCLRDataValue> argOut = new(isNullRef: false);
+                    if (xclrFrame.GetArgumentByIndex(i, argOut, 0, NullableByRef<uint>.Null, default) >= 0 && argOut.Interface is not null)
                     {
                         totalValues++;
                         uint flags = 0;
@@ -719,8 +719,8 @@ public class IXCLRDataValueDumpTests : DumpTestBase
             {
                 for (uint i = 0; i < numLocals; i++)
                 {
-                    DacComNullableByRef<IXCLRDataValue> localOut = new(isNullRef: false);
-                    if (xclrFrame.GetLocalVariableByIndex(i, localOut, 0, DacNullableByRef<uint>.Null, default) >= 0 && localOut.Interface is not null)
+                    ComNullableByRef<IXCLRDataValue> localOut = new(isNullRef: false);
+                    if (xclrFrame.GetLocalVariableByIndex(i, localOut, 0, NullableByRef<uint>.Null, default) >= 0 && localOut.Interface is not null)
                     {
                         totalValues++;
                         uint flags = 0;
@@ -754,7 +754,7 @@ public class IXCLRDataValueDumpTests : DumpTestBase
         for (uint i = 0; i < numArgs; i++)
         {
             uint nameLen = 0;
-            DacComNullableByRef<IXCLRDataValue> argOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataValue> argOut = new(isNullRef: false);
             hr = xclrFrame.GetArgumentByIndex(i, argOut, 256, new(ref nameLen), nameBuf);
             if (hr >= 0 && argOut.Interface is not null)
             {
@@ -782,8 +782,8 @@ public class IXCLRDataValueDumpTests : DumpTestBase
         Dictionary<uint, IXCLRDataValue> result = new();
         for (uint i = 0; i < numLocals; i++)
         {
-            DacComNullableByRef<IXCLRDataValue> localOut = new(isNullRef: false);
-            hr = xclrFrame.GetLocalVariableByIndex(i, localOut, 0, DacNullableByRef<uint>.Null, default);
+            ComNullableByRef<IXCLRDataValue> localOut = new(isNullRef: false);
+            hr = xclrFrame.GetLocalVariableByIndex(i, localOut, 0, NullableByRef<uint>.Null, default);
             if (hr >= 0 && localOut.Interface is not null)
             {
                 result[i] = localOut.Interface;
@@ -827,7 +827,7 @@ public class IXCLRDataValueDumpTests : DumpTestBase
 
     private static IXCLRDataValue GetAssociatedValue(IXCLRDataValue value)
     {
-        DacComNullableByRef<IXCLRDataValue> associatedValue = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataValue> associatedValue = new(isNullRef: false);
         AssertHResult(HResults.S_OK, value.GetAssociatedValue(associatedValue));
         return Assert.IsAssignableFrom<IXCLRDataValue>(associatedValue.Interface);
     }

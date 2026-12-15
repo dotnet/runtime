@@ -71,7 +71,7 @@ public class IXCLRDataAppDomainDumpTests : DumpTestBase
         AssertHResult(HResults.S_OK, hr);
 
         char[] nameBuf = new char[nameLen];
-        hr = appDomain.GetName(nameLen, DacNullableByRef<uint>.Null, nameBuf);
+        hr = appDomain.GetName(nameLen, NullableByRef<uint>.Null, nameBuf);
         AssertHResult(HResults.S_OK, hr);
         Assert.Equal('\0', nameBuf[nameLen - 1]);
     }
@@ -114,7 +114,7 @@ public class IXCLRDataAppDomainDumpTests : DumpTestBase
 
         uint truncLen = fullLen - 1;
         char[] nameBuf = new char[truncLen];
-        appDomain.GetName(truncLen, DacNullableByRef<uint>.Null, nameBuf);
+        appDomain.GetName(truncLen, NullableByRef<uint>.Null, nameBuf);
         Assert.Equal('\0', nameBuf[truncLen - 1]);
     }
 
@@ -195,7 +195,7 @@ public class IXCLRDataAppDomainDumpTests : DumpTestBase
         ClrDataFrame frame = new ClrDataFrame(Target, crashingThread.ThreadAddress, managedFrame, legacyImpl: null, new());
         IXCLRDataFrame xclrFrame = frame;
 
-        DacComNullableByRef<IXCLRDataAppDomain> appDomainOut = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataAppDomain> appDomainOut = new(isNullRef: false);
         int hr = xclrFrame.GetAppDomain(appDomainOut);
         AssertHResult(HResults.S_OK, hr);
 

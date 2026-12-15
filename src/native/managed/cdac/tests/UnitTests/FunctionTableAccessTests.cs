@@ -155,14 +155,14 @@ public unsafe class FunctionTableAccessTests
         uint bytesNeeded = uint.MaxValue;
         uint entries = uint.MaxValue;
 
-        Assert.Equal(HResults.E_POINTER, process3.GetFunctionTable(new ClrDataAddress(0), 0, default, DacNullableByRef<uint>.Null, new(ref entries)));
+        Assert.Equal(HResults.E_POINTER, process3.GetFunctionTable(new ClrDataAddress(0), 0, default, NullableByRef<uint>.Null, new(ref entries)));
         Assert.Equal(0u, entries);
 
         entries = uint.MaxValue;
-        Assert.Equal(HResults.E_POINTER, process3.GetFunctionTable(new ClrDataAddress(0), 0, default, new(ref bytesNeeded), DacNullableByRef<uint>.Null));
+        Assert.Equal(HResults.E_POINTER, process3.GetFunctionTable(new ClrDataAddress(0), 0, default, new(ref bytesNeeded), NullableByRef<uint>.Null));
         Assert.Equal(0u, bytesNeeded);
 
-        Assert.Equal(HResults.E_POINTER, process3.GetFunctionTable(new ClrDataAddress(0), 0, default, DacNullableByRef<uint>.Null, DacNullableByRef<uint>.Null));
+        Assert.Equal(HResults.E_POINTER, process3.GetFunctionTable(new ClrDataAddress(0), 0, default, NullableByRef<uint>.Null, NullableByRef<uint>.Null));
     }
 
     [Theory]

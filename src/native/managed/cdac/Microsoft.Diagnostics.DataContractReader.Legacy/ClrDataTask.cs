@@ -26,13 +26,13 @@ public sealed partial class ClrDataTask : IXCLRDataTask
         _legacyImpl = legacyImpl;
     }
 
-    int IXCLRDataTask.GetProcess(DacComNullableByRef<IXCLRDataProcess> process)
+    int IXCLRDataTask.GetProcess(ComNullableByRef<IXCLRDataProcess> process)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataTask.GetCurrentAppDomain(DacComNullableByRef<IXCLRDataAppDomain> appDomain)
+    int IXCLRDataTask.GetCurrentAppDomain(ComNullableByRef<IXCLRDataAppDomain> appDomain)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK, hrLocal = HResults.S_OK;
@@ -40,7 +40,7 @@ public sealed partial class ClrDataTask : IXCLRDataTask
 
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataAppDomain> legacyOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataAppDomain> legacyOut = new(isNullRef: false);
             hrLocal = _legacyImpl.GetCurrentAppDomain(legacyOut);
             legacyAppDomain = legacyOut.Interface;
         }
@@ -61,13 +61,13 @@ public sealed partial class ClrDataTask : IXCLRDataTask
 #endif
         return hr;
     }
-    int IXCLRDataTask.GetUniqueID(DacNullableByRef<ulong> id)
+    int IXCLRDataTask.GetUniqueID(NullableByRef<ulong> id)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataTask.GetFlags(DacNullableByRef<uint> flags)
+    int IXCLRDataTask.GetFlags(NullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -79,13 +79,13 @@ public sealed partial class ClrDataTask : IXCLRDataTask
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataTask.GetManagedObject(DacComNullableByRef<IXCLRDataValue> value)
+    int IXCLRDataTask.GetManagedObject(ComNullableByRef<IXCLRDataValue> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataTask.GetDesiredExecutionState(DacNullableByRef<uint> state)
+    int IXCLRDataTask.GetDesiredExecutionState(NullableByRef<uint> state)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -98,7 +98,7 @@ public sealed partial class ClrDataTask : IXCLRDataTask
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTask.CreateStackWalk(CLRDataStackWalkFlag flags, DacComNullableByRef<IXCLRDataStackWalk> stackWalk)
+    int IXCLRDataTask.CreateStackWalk(CLRDataStackWalkFlag flags, ComNullableByRef<IXCLRDataStackWalk> stackWalk)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         Contracts.ThreadData threadData = _target.Contracts.Thread.GetThreadData(_address);
@@ -109,7 +109,7 @@ public sealed partial class ClrDataTask : IXCLRDataTask
         IXCLRDataStackWalk? legacyStackWalk = null;
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataStackWalk> legacyStackWalkOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataStackWalk> legacyStackWalkOut = new(isNullRef: false);
             hrLocal = _legacyImpl.CreateStackWalk(flags, legacyStackWalkOut);
             if (hrLocal >= 0)
                 legacyStackWalk = legacyStackWalkOut.Interface;
@@ -123,13 +123,13 @@ public sealed partial class ClrDataTask : IXCLRDataTask
         return HResults.S_OK;
     }
 
-    int IXCLRDataTask.GetOSThreadID(DacNullableByRef<uint> id)
+    int IXCLRDataTask.GetOSThreadID(NullableByRef<uint> id)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataTask.GetContext(uint contextFlags, uint contextBufSize, DacNullableByRef<uint> contextSize, Span<byte> contextBuffer)
+    int IXCLRDataTask.GetContext(uint contextFlags, uint contextBufSize, NullableByRef<uint> contextSize, Span<byte> contextBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -142,7 +142,7 @@ public sealed partial class ClrDataTask : IXCLRDataTask
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTask.GetCurrentExceptionState(DacComNullableByRef<IXCLRDataExceptionState> exception)
+    int IXCLRDataTask.GetCurrentExceptionState(ComNullableByRef<IXCLRDataExceptionState> exception)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK, hrLocal = HResults.S_OK;
@@ -150,7 +150,7 @@ public sealed partial class ClrDataTask : IXCLRDataTask
 
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataExceptionState> legacyExceptionStateOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataExceptionState> legacyExceptionStateOut = new(isNullRef: false);
             hrLocal = _legacyImpl.GetCurrentExceptionState(legacyExceptionStateOut);
             legacyExceptionState = legacyExceptionStateOut.Interface;
         }
@@ -223,13 +223,13 @@ public sealed partial class ClrDataTask : IXCLRDataTask
 
         return hr;
     }
-    int IXCLRDataTask.GetName(uint bufLen, DacNullableByRef<uint> nameLen, Span<char> nameBuffer)
+    int IXCLRDataTask.GetName(uint bufLen, NullableByRef<uint> nameLen, Span<char> nameBuffer)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int IXCLRDataTask.GetLastExceptionState(DacComNullableByRef<IXCLRDataExceptionState> exception)
+    int IXCLRDataTask.GetLastExceptionState(ComNullableByRef<IXCLRDataExceptionState> exception)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK, hrLocal = HResults.S_OK;
@@ -237,7 +237,7 @@ public sealed partial class ClrDataTask : IXCLRDataTask
 
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataExceptionState> legacyExceptionStateOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataExceptionState> legacyExceptionStateOut = new(isNullRef: false);
             hrLocal = _legacyImpl.GetLastExceptionState(legacyExceptionStateOut);
             legacyExceptionState = legacyExceptionStateOut.Interface;
         }

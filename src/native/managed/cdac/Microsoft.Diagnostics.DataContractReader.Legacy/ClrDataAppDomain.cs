@@ -31,14 +31,14 @@ public sealed partial class ClrDataAppDomain : IXCLRDataAppDomain
         _legacyImpl = legacyImpl;
     }
 
-    int IXCLRDataAppDomain.GetProcess(DacComNullableByRef<IXCLRDataProcess> process)
+    int IXCLRDataAppDomain.GetProcess(ComNullableByRef<IXCLRDataProcess> process)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataAppDomain.GetName(uint bufLen, DacNullableByRef<uint> nameLen, Span<char> name)
+    int IXCLRDataAppDomain.GetName(uint bufLen, NullableByRef<uint> nameLen, Span<char> name)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -102,7 +102,7 @@ public sealed partial class ClrDataAppDomain : IXCLRDataAppDomain
         return hr;
     }
 
-    int IXCLRDataAppDomain.GetUniqueID(DacNullableByRef<ulong> id)
+    int IXCLRDataAppDomain.GetUniqueID(NullableByRef<ulong> id)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -131,7 +131,7 @@ public sealed partial class ClrDataAppDomain : IXCLRDataAppDomain
         return hr;
     }
 
-    int IXCLRDataAppDomain.GetFlags(DacNullableByRef<uint> flags)
+    int IXCLRDataAppDomain.GetFlags(NullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -186,7 +186,7 @@ public sealed partial class ClrDataAppDomain : IXCLRDataAppDomain
         return hr;
     }
 
-    int IXCLRDataAppDomain.GetManagedObject(DacComNullableByRef<IXCLRDataValue> value)
+    int IXCLRDataAppDomain.GetManagedObject(ComNullableByRef<IXCLRDataValue> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 

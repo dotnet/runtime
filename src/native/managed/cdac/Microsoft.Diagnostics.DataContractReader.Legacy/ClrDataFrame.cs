@@ -37,7 +37,7 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
     }
 
     // IXCLRDataFrame implementation
-    int IXCLRDataFrame.GetFrameType(DacNullableByRef<uint> simpleType, DacNullableByRef<uint> detailedType)
+    int IXCLRDataFrame.GetFrameType(NullableByRef<uint> simpleType, NullableByRef<uint> detailedType)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -47,7 +47,7 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
     int IXCLRDataFrame.GetContext(
         uint contextFlags,
         uint contextBufSize,
-        DacNullableByRef<uint> contextSize,
+        NullableByRef<uint> contextSize,
         Span<byte> contextBuf)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -80,7 +80,7 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
         if (_legacyImpl is not null)
         {
             byte[] localContextBuf = new byte[contextBufSize];
-            int hrLocal = _legacyImpl.GetContext(contextFlags, contextBufSize, DacNullableByRef<uint>.Null, localContextBuf);
+            int hrLocal = _legacyImpl.GetContext(contextFlags, contextBufSize, NullableByRef<uint>.Null, localContextBuf);
             Debug.ValidateHResult(hr, hrLocal);
 
             if (hr == HResults.S_OK)
@@ -98,7 +98,7 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
         return hr;
     }
 
-    int IXCLRDataFrame.GetAppDomain(DacComNullableByRef<IXCLRDataAppDomain> appDomain)
+    int IXCLRDataFrame.GetAppDomain(ComNullableByRef<IXCLRDataAppDomain> appDomain)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -107,7 +107,7 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
         IXCLRDataAppDomain? legacyAppDomain = null;
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataAppDomain> legacyAppDomainOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataAppDomain> legacyAppDomainOut = new(isNullRef: false);
             hrLegacy = _legacyImpl.GetAppDomain(legacyAppDomainOut);
             if (hrLegacy >= 0)
             {
@@ -143,7 +143,7 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
         return hr;
     }
 
-    int IXCLRDataFrame.GetNumArguments(DacNullableByRef<uint> numArgs)
+    int IXCLRDataFrame.GetNumArguments(NullableByRef<uint> numArgs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -179,9 +179,9 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
 
     int IXCLRDataFrame.GetArgumentByIndex(
         uint index,
-        DacComNullableByRef<IXCLRDataValue> arg,
+        ComNullableByRef<IXCLRDataValue> arg,
         uint bufLen,
-        DacNullableByRef<uint> nameLen,
+        NullableByRef<uint> nameLen,
         Span<char> name)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -191,8 +191,8 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
         IXCLRDataValue? legacyValue = null;
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataValue> legacyArgOut = new(isNullRef: false);
-            hrLegacy = _legacyImpl.GetArgumentByIndex(index, legacyArgOut, bufLen, DacNullableByRef<uint>.Null, default);
+            ComNullableByRef<IXCLRDataValue> legacyArgOut = new(isNullRef: false);
+            hrLegacy = _legacyImpl.GetArgumentByIndex(index, legacyArgOut, bufLen, NullableByRef<uint>.Null, default);
             if (hrLegacy >= 0)
             {
                 legacyValue = legacyArgOut.Interface;
@@ -273,7 +273,7 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
         return hr;
     }
 
-    int IXCLRDataFrame.GetNumLocalVariables(DacNullableByRef<uint> numLocals)
+    int IXCLRDataFrame.GetNumLocalVariables(NullableByRef<uint> numLocals)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -302,9 +302,9 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
 
     int IXCLRDataFrame.GetLocalVariableByIndex(
         uint index,
-        DacComNullableByRef<IXCLRDataValue> localVariable,
+        ComNullableByRef<IXCLRDataValue> localVariable,
         uint bufLen,
-        DacNullableByRef<uint> nameLen,
+        NullableByRef<uint> nameLen,
         Span<char> name)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -314,8 +314,8 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
         IXCLRDataValue? legacyValue = null;
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataValue> legacyLocalOut = new(isNullRef: false);
-            hrLegacy = _legacyImpl.GetLocalVariableByIndex(index, legacyLocalOut, bufLen, DacNullableByRef<uint>.Null, default);
+            ComNullableByRef<IXCLRDataValue> legacyLocalOut = new(isNullRef: false);
+            hrLegacy = _legacyImpl.GetLocalVariableByIndex(index, legacyLocalOut, bufLen, NullableByRef<uint>.Null, default);
             if (hrLegacy >= 0)
             {
                 legacyValue = legacyLocalOut.Interface;
@@ -368,7 +368,7 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
     int IXCLRDataFrame.GetCodeName(
         uint flags,
         uint bufLen,
-        DacNullableByRef<uint> nameLen,
+        NullableByRef<uint> nameLen,
         Span<char> nameBuf)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -376,7 +376,7 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataFrame.GetMethodInstance(DacComNullableByRef<IXCLRDataMethodInstance> method)
+    int IXCLRDataFrame.GetMethodInstance(ComNullableByRef<IXCLRDataMethodInstance> method)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -385,7 +385,7 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
         IXCLRDataMethodInstance? legacyMethod = null;
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataMethodInstance> legacyMethodOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataMethodInstance> legacyMethodOut = new(isNullRef: false);
             hrLocal = _legacyImpl.GetMethodInstance(legacyMethodOut);
             legacyMethod = legacyMethodOut.Interface;
         }
@@ -425,14 +425,14 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataFrame.GetNumTypeArguments(DacNullableByRef<uint> numTypeArgs)
+    int IXCLRDataFrame.GetNumTypeArguments(NullableByRef<uint> numTypeArgs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataFrame.GetTypeArgumentByIndex(uint index, DacComNullableByRef<IXCLRDataTypeInstance> typeArg)
+    int IXCLRDataFrame.GetTypeArgumentByIndex(uint index, ComNullableByRef<IXCLRDataTypeInstance> typeArg)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -440,7 +440,7 @@ public sealed partial class ClrDataFrame : IXCLRDataFrame, IXCLRDataFrame2
     }
 
     // IXCLRDataFrame2 implementation
-    int IXCLRDataFrame2.GetExactGenericArgsToken(DacComNullableByRef<IXCLRDataValue> genericToken)
+    int IXCLRDataFrame2.GetExactGenericArgsToken(ComNullableByRef<IXCLRDataValue> genericToken)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 

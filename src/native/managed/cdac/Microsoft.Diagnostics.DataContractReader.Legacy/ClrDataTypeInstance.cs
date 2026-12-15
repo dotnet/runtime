@@ -28,7 +28,7 @@ public sealed partial class ClrDataTypeInstance : IXCLRDataTypeInstance
         _legacyImpl = legacyImpl;
     }
 
-    int IXCLRDataTypeInstance.StartEnumMethodInstances(DacNullableByRef<ulong> handle)
+    int IXCLRDataTypeInstance.StartEnumMethodInstances(NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -37,7 +37,7 @@ public sealed partial class ClrDataTypeInstance : IXCLRDataTypeInstance
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.EnumMethodInstance(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodInstance> methodInstance)
+    int IXCLRDataTypeInstance.EnumMethodInstance(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataMethodInstance> methodInstance)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -51,7 +51,7 @@ public sealed partial class ClrDataTypeInstance : IXCLRDataTypeInstance
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.StartEnumMethodInstancesByName(string? name, uint flags, DacNullableByRef<ulong> handle)
+    int IXCLRDataTypeInstance.StartEnumMethodInstancesByName(string? name, uint flags, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -60,7 +60,7 @@ public sealed partial class ClrDataTypeInstance : IXCLRDataTypeInstance
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.EnumMethodInstanceByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodInstance> method)
+    int IXCLRDataTypeInstance.EnumMethodInstanceByName(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataMethodInstance> method)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -74,21 +74,21 @@ public sealed partial class ClrDataTypeInstance : IXCLRDataTypeInstance
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.GetNumStaticFields(DacNullableByRef<uint> numFields)
+    int IXCLRDataTypeInstance.GetNumStaticFields(NullableByRef<uint> numFields)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.GetStaticFieldByIndex(uint index, IXCLRDataTask? tlsTask, DacComNullableByRef<IXCLRDataValue> field, uint bufLen, DacNullableByRef<uint> nameLen, Span<char> nameBuf, DacNullableByRef<uint> token)
+    int IXCLRDataTypeInstance.GetStaticFieldByIndex(uint index, IXCLRDataTask? tlsTask, ComNullableByRef<IXCLRDataValue> field, uint bufLen, NullableByRef<uint> nameLen, Span<char> nameBuf, NullableByRef<uint> token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.StartEnumStaticFieldsByName(string? name, uint flags, IXCLRDataTask? tlsTask, DacNullableByRef<ulong> handle)
+    int IXCLRDataTypeInstance.StartEnumStaticFieldsByName(string? name, uint flags, IXCLRDataTask? tlsTask, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -97,7 +97,7 @@ public sealed partial class ClrDataTypeInstance : IXCLRDataTypeInstance
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.EnumStaticFieldByName(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataValue> value)
+    int IXCLRDataTypeInstance.EnumStaticFieldByName(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataValue> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -111,21 +111,21 @@ public sealed partial class ClrDataTypeInstance : IXCLRDataTypeInstance
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.GetNumTypeArguments(DacNullableByRef<uint> numTypeArgs)
+    int IXCLRDataTypeInstance.GetNumTypeArguments(NullableByRef<uint> numTypeArgs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.GetTypeArgumentByIndex(uint index, DacComNullableByRef<IXCLRDataTypeInstance> typeArg)
+    int IXCLRDataTypeInstance.GetTypeArgumentByIndex(uint index, ComNullableByRef<IXCLRDataTypeInstance> typeArg)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.GetName(uint flags, uint bufLen, DacNullableByRef<uint> nameLen, Span<char> nameBuf)
+    int IXCLRDataTypeInstance.GetName(uint flags, uint bufLen, NullableByRef<uint> nameLen, Span<char> nameBuf)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -173,14 +173,14 @@ public sealed partial class ClrDataTypeInstance : IXCLRDataTypeInstance
         return hr;
     }
 
-    int IXCLRDataTypeInstance.GetModule(DacComNullableByRef<IXCLRDataModule> mod)
+    int IXCLRDataTypeInstance.GetModule(ComNullableByRef<IXCLRDataModule> mod)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.GetDefinition(DacComNullableByRef<IXCLRDataTypeDefinition> typeDefinition)
+    int IXCLRDataTypeInstance.GetDefinition(ComNullableByRef<IXCLRDataTypeDefinition> typeDefinition)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -188,7 +188,7 @@ public sealed partial class ClrDataTypeInstance : IXCLRDataTypeInstance
         IXCLRDataTypeDefinition? legacyDefinition = null;
         if (_legacyImpl is not null && !typeDefinition.IsNullRef)
         {
-            DacComNullableByRef<IXCLRDataTypeDefinition> legacyDefinitionOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataTypeDefinition> legacyDefinitionOut = new(isNullRef: false);
             hrLocal = _legacyImpl.GetDefinition(legacyDefinitionOut);
             legacyDefinition = legacyDefinitionOut.Interface;
         }
@@ -249,7 +249,7 @@ public sealed partial class ClrDataTypeInstance : IXCLRDataTypeInstance
         return hr;
     }
 
-    int IXCLRDataTypeInstance.GetFlags(DacNullableByRef<uint> flags)
+    int IXCLRDataTypeInstance.GetFlags(NullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -270,14 +270,14 @@ public sealed partial class ClrDataTypeInstance : IXCLRDataTypeInstance
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.GetNumStaticFields2(uint flags, DacNullableByRef<uint> numFields)
+    int IXCLRDataTypeInstance.GetNumStaticFields2(uint flags, NullableByRef<uint> numFields)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.StartEnumStaticFields(uint flags, IXCLRDataTask? tlsTask, DacNullableByRef<ulong> handle)
+    int IXCLRDataTypeInstance.StartEnumStaticFields(uint flags, IXCLRDataTask? tlsTask, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -286,7 +286,7 @@ public sealed partial class ClrDataTypeInstance : IXCLRDataTypeInstance
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.EnumStaticField(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataValue> value)
+    int IXCLRDataTypeInstance.EnumStaticField(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataValue> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -300,7 +300,7 @@ public sealed partial class ClrDataTypeInstance : IXCLRDataTypeInstance
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.StartEnumStaticFieldsByName2(string? name, uint nameFlags, uint fieldFlags, IXCLRDataTask? tlsTask, DacNullableByRef<ulong> handle)
+    int IXCLRDataTypeInstance.StartEnumStaticFieldsByName2(string? name, uint nameFlags, uint fieldFlags, IXCLRDataTask? tlsTask, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -309,7 +309,7 @@ public sealed partial class ClrDataTypeInstance : IXCLRDataTypeInstance
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.EnumStaticFieldByName2(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataValue> value)
+    int IXCLRDataTypeInstance.EnumStaticFieldByName2(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataValue> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -323,35 +323,35 @@ public sealed partial class ClrDataTypeInstance : IXCLRDataTypeInstance
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.GetStaticFieldByToken(uint token, IXCLRDataTask? tlsTask, DacComNullableByRef<IXCLRDataValue> field, uint bufLen, DacNullableByRef<uint> nameLen, Span<char> nameBuf)
+    int IXCLRDataTypeInstance.GetStaticFieldByToken(uint token, IXCLRDataTask? tlsTask, ComNullableByRef<IXCLRDataValue> field, uint bufLen, NullableByRef<uint> nameLen, Span<char> nameBuf)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.GetBase(DacComNullableByRef<IXCLRDataTypeInstance> @base)
+    int IXCLRDataTypeInstance.GetBase(ComNullableByRef<IXCLRDataTypeInstance> @base)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.EnumStaticField2(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataValue> value, uint bufLen, DacNullableByRef<uint> nameLen, Span<char> nameBuf, DacComNullableByRef<IXCLRDataModule> tokenScope, DacNullableByRef<uint> token)
+    int IXCLRDataTypeInstance.EnumStaticField2(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataValue> value, uint bufLen, NullableByRef<uint> nameLen, Span<char> nameBuf, ComNullableByRef<IXCLRDataModule> tokenScope, NullableByRef<uint> token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.EnumStaticFieldByName3(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataValue> value, DacComNullableByRef<IXCLRDataModule> tokenScope, DacNullableByRef<uint> token)
+    int IXCLRDataTypeInstance.EnumStaticFieldByName3(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataValue> value, ComNullableByRef<IXCLRDataModule> tokenScope, NullableByRef<uint> token)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataTypeInstance.GetStaticFieldByToken2(IXCLRDataModule? tokenScope, uint token, IXCLRDataTask? tlsTask, DacComNullableByRef<IXCLRDataValue> field, uint bufLen, DacNullableByRef<uint> nameLen, Span<char> nameBuf)
+    int IXCLRDataTypeInstance.GetStaticFieldByToken2(IXCLRDataModule? tokenScope, uint token, IXCLRDataTask? tlsTask, ComNullableByRef<IXCLRDataValue> field, uint bufLen, NullableByRef<uint> nameLen, Span<char> nameBuf)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 

@@ -26,8 +26,8 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         ClrDataAddress tableAddress,
         uint bufferSize,
         Span<byte> buffer,
-        DacNullableByRef<uint> bytesNeeded,
-        DacNullableByRef<uint> entries)
+        NullableByRef<uint> bytesNeeded,
+        NullableByRef<uint> entries)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         if (bytesNeeded.IsNullRef || entries.IsNullRef)
@@ -96,7 +96,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return HResults.S_OK;
     }
 
-    int IXCLRDataProcess.StartEnumTasks(DacNullableByRef<ulong> handle)
+    int IXCLRDataProcess.StartEnumTasks(NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -106,7 +106,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataProcess.EnumTask(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataTask> task)
+    int IXCLRDataProcess.EnumTask(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataTask> task)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -120,7 +120,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataProcess.GetTaskByOSThreadID(uint osThreadID, DacComNullableByRef<IXCLRDataTask> task)
+    int IXCLRDataProcess.GetTaskByOSThreadID(uint osThreadID, ComNullableByRef<IXCLRDataTask> task)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // Find the thread corresponding to the OS thread ID
@@ -146,7 +146,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         int hrLocal = HResults.S_OK;
         if (_legacyProcess is not null)
         {
-            DacComNullableByRef<IXCLRDataTask> legacyTaskOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataTask> legacyTaskOut = new(isNullRef: false);
             hrLocal = _legacyProcess.GetTaskByOSThreadID(osThreadID, legacyTaskOut);
             if (hrLocal >= 0)
                 legacyTask = legacyTaskOut.Interface;
@@ -160,7 +160,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return HResults.S_OK;
     }
 
-    int IXCLRDataProcess.GetTaskByUniqueID(ulong taskID, DacComNullableByRef<IXCLRDataTask> task)
+    int IXCLRDataProcess.GetTaskByUniqueID(ulong taskID, ComNullableByRef<IXCLRDataTask> task)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -169,7 +169,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
 
         if (_legacyProcess is not null)
         {
-            DacComNullableByRef<IXCLRDataTask> legacyTaskOut = new(isNullRef: task.IsNullRef);
+            ComNullableByRef<IXCLRDataTask> legacyTaskOut = new(isNullRef: task.IsNullRef);
             hrLocal = _legacyProcess.GetTaskByUniqueID(taskID, legacyTaskOut);
             legacyTask = legacyTaskOut.Interface;
         }
@@ -197,7 +197,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return hr;
     }
 
-    int IXCLRDataProcess.GetFlags(DacNullableByRef<uint> flags)
+    int IXCLRDataProcess.GetFlags(NullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -211,14 +211,14 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataProcess.GetManagedObject(DacComNullableByRef<IXCLRDataValue> value)
+    int IXCLRDataProcess.GetManagedObject(ComNullableByRef<IXCLRDataValue> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataProcess.GetDesiredExecutionState(DacNullableByRef<uint> state)
+    int IXCLRDataProcess.GetDesiredExecutionState(NullableByRef<uint> state)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -232,7 +232,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataProcess.GetAddressType(ClrDataAddress address, DacNullableByRef<CLRDataAddressType> type)
+    int IXCLRDataProcess.GetAddressType(ClrDataAddress address, NullableByRef<CLRDataAddressType> type)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -262,7 +262,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         if (_legacyProcess is not null)
         {
             CLRDataAddressType typeLocal = default;
-            int hrLocal = _legacyProcess.GetAddressType(address, type.IsNullRef ? DacNullableByRef<CLRDataAddressType>.Null : new(ref typeLocal));
+            int hrLocal = _legacyProcess.GetAddressType(address, type.IsNullRef ? NullableByRef<CLRDataAddressType>.Null : new(ref typeLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr >= 0)
             {
@@ -278,9 +278,9 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         ClrDataAddress address,
         uint flags,
         uint bufLen,
-        DacNullableByRef<uint> nameLen,
+        NullableByRef<uint> nameLen,
         Span<char> nameBuf,
-        DacNullableByRef<ClrDataAddress> displacement)
+        NullableByRef<ClrDataAddress> displacement)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -363,9 +363,9 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
             ClrDataAddress displacementLocal = default;
             int hrLocal = _legacyProcess.GetRuntimeNameByAddress(
                 address, flags, bufLen,
-                nameLen.IsNullRef ? DacNullableByRef<uint>.Null : new(ref nameLenLocal),
+                nameLen.IsNullRef ? NullableByRef<uint>.Null : new(ref nameLenLocal),
                 nameBuf.IsNull() ? default : nameBufLocal.AsSpan(0, (int)bufLen),
-                displacement.IsNullRef ? DacNullableByRef<ClrDataAddress>.Null : new(ref displacementLocal));
+                displacement.IsNullRef ? NullableByRef<ClrDataAddress>.Null : new(ref displacementLocal));
 
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK || hr == HResults.S_FALSE)
@@ -426,7 +426,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
 
     private readonly record struct MethodDefinitionInfo(TargetPointer Module, uint Token);
 
-    int IXCLRDataProcess.StartEnumAppDomains(DacNullableByRef<ulong> handle)
+    int IXCLRDataProcess.StartEnumAppDomains(NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -471,7 +471,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return hr;
     }
 
-    int IXCLRDataProcess.EnumAppDomain(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataAppDomain> appDomain)
+    int IXCLRDataProcess.EnumAppDomain(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataAppDomain> appDomain)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -493,7 +493,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
             if (_legacyProcess is not null)
             {
                 ulong legacyHandle = (ulong)domains.LegacyHandle;
-                DacComNullableByRef<IXCLRDataAppDomain> legacyAppDomainOut = new(isNullRef: false);
+                ComNullableByRef<IXCLRDataAppDomain> legacyAppDomainOut = new(isNullRef: false);
                 hrLocal = _legacyProcess.EnumAppDomain(new(ref legacyHandle), legacyAppDomainOut);
                 legacyAppDomain = legacyAppDomainOut.Interface;
                 domains.LegacyHandle = (nuint)legacyHandle;
@@ -555,7 +555,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return hr;
     }
 
-    int IXCLRDataProcess.GetAppDomainByUniqueID(ulong id, DacComNullableByRef<IXCLRDataAppDomain> appDomain)
+    int IXCLRDataProcess.GetAppDomainByUniqueID(ulong id, ComNullableByRef<IXCLRDataAppDomain> appDomain)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -564,7 +564,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
 
         if (_legacyProcess is not null)
         {
-            DacComNullableByRef<IXCLRDataAppDomain> legacyAppDomainOut = new(isNullRef: appDomain.IsNullRef);
+            ComNullableByRef<IXCLRDataAppDomain> legacyAppDomainOut = new(isNullRef: appDomain.IsNullRef);
             hrLocal = _legacyProcess.GetAppDomainByUniqueID(id, legacyAppDomainOut);
             legacyAppDomain = legacyAppDomainOut.Interface;
         }
@@ -592,7 +592,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return hr;
     }
 
-    int IXCLRDataProcess.StartEnumAssemblies(DacNullableByRef<ulong> handle)
+    int IXCLRDataProcess.StartEnumAssemblies(NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -602,7 +602,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataProcess.EnumAssembly(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataAssembly> assembly)
+    int IXCLRDataProcess.EnumAssembly(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataAssembly> assembly)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -616,7 +616,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataProcess.StartEnumModules(DacNullableByRef<ulong> handle)
+    int IXCLRDataProcess.StartEnumModules(NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -664,7 +664,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return hr;
     }
 
-    int IXCLRDataProcess.EnumModule(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataModule> mod)
+    int IXCLRDataProcess.EnumModule(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataModule> mod)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -685,7 +685,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
             if (_legacyProcess is not null)
             {
                 ulong legacyHandle = (ulong)modules.LegacyHandle;
-                DacComNullableByRef<IXCLRDataModule> legacyModuleOut = new(isNullRef: false);
+                ComNullableByRef<IXCLRDataModule> legacyModuleOut = new(isNullRef: false);
                 hrLocal = _legacyProcess.EnumModule(new(ref legacyHandle), legacyModuleOut);
                 legacyModule = legacyModuleOut.Interface;
                 modules.LegacyHandle = (nuint)legacyHandle;
@@ -747,7 +747,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return hr;
     }
 
-    int IXCLRDataProcess.GetModuleByAddress(ClrDataAddress address, DacComNullableByRef<IXCLRDataModule> mod)
+    int IXCLRDataProcess.GetModuleByAddress(ClrDataAddress address, ComNullableByRef<IXCLRDataModule> mod)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_FALSE;
@@ -756,7 +756,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
 
         if (_legacyProcess is not null)
         {
-            DacComNullableByRef<IXCLRDataModule> legacyModuleOut = new(isNullRef: mod.IsNullRef);
+            ComNullableByRef<IXCLRDataModule> legacyModuleOut = new(isNullRef: mod.IsNullRef);
             hrLocal = _legacyProcess.GetModuleByAddress(address, legacyModuleOut);
             legacyModule = legacyModuleOut.Interface;
         }
@@ -991,7 +991,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         }
     }
 
-    int IXCLRDataProcess.StartEnumMethodInstancesByAddress(ClrDataAddress address, IXCLRDataAppDomain? appDomain, DacNullableByRef<ulong> handle)
+    int IXCLRDataProcess.StartEnumMethodInstancesByAddress(ClrDataAddress address, IXCLRDataAppDomain? appDomain, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_FALSE;
@@ -1063,7 +1063,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return hr;
     }
 
-    int IXCLRDataProcess.EnumMethodInstanceByAddress(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodInstance> method)
+    int IXCLRDataProcess.EnumMethodInstanceByAddress(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataMethodInstance> method)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1077,7 +1077,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         if (_legacyProcess is not null)
         {
             ulong legacyHandle = emi.LegacyHandle;
-            DacComNullableByRef<IXCLRDataMethodInstance> legacyMethodOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataMethodInstance> legacyMethodOut = new(isNullRef: false);
             hrLocal = _legacyProcess.EnumMethodInstanceByAddress(new(ref legacyHandle), legacyMethodOut);
             legacyMethod = legacyMethodOut.Interface;
             emi.LegacyHandle = (nuint)legacyHandle;
@@ -1134,10 +1134,10 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         IXCLRDataAppDomain? appDomain,
         IXCLRDataTask? tlsTask,
         uint bufLen,
-        DacNullableByRef<uint> nameLen,
+        NullableByRef<uint> nameLen,
         Span<char> nameBuf,
-        DacComNullableByRef<IXCLRDataValue> value,
-        DacNullableByRef<ClrDataAddress> displacement)
+        ComNullableByRef<IXCLRDataValue> value,
+        NullableByRef<ClrDataAddress> displacement)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = flags == 0 ? HResults.E_NOTIMPL : HResults.E_INVALIDARG;
@@ -1153,14 +1153,14 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return hr;
     }
 
-    int IXCLRDataProcess.GetExceptionStateByExceptionRecord(DacNullableByRef<EXCEPTION_RECORD64> record, DacComNullableByRef<IXCLRDataExceptionState> exState)
+    int IXCLRDataProcess.GetExceptionStateByExceptionRecord(NullableByRef<EXCEPTION_RECORD64> record, ComNullableByRef<IXCLRDataExceptionState> exState)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataProcess.TranslateExceptionRecordToNotification(DacNullableByRef<EXCEPTION_RECORD64> record, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IXCLRDataExceptionNotification>))] IXCLRDataExceptionNotification notify)
+    int IXCLRDataProcess.TranslateExceptionRecordToNotification(NullableByRef<EXCEPTION_RECORD64> record, [MarshalUsing(typeof(UniqueComInterfaceMarshaller<IXCLRDataExceptionNotification>))] IXCLRDataExceptionNotification notify)
     {
         // notify must be unique so that we can cast it to ComObject, call FinalRelease on it, and deterministically release.
         // This is required because notify is a stack allocated object created by the caller.
@@ -1191,7 +1191,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
                         IXCLRDataModule? legacyModule = null;
                         if (_legacyImpl is not null)
                         {
-                            DacComNullableByRef<IXCLRDataModule> legacyModuleOut = new(isNullRef: false);
+                            ComNullableByRef<IXCLRDataModule> legacyModuleOut = new(isNullRef: false);
                             _legacyImpl.GetModule(moduleLoad.ModuleAddress.ToClrDataAddress(_target), legacyModuleOut);
                             legacyModule = legacyModuleOut.Interface;
                         }
@@ -1206,7 +1206,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
                         IXCLRDataModule? legacyModule = null;
                         if (_legacyImpl is not null)
                         {
-                            DacComNullableByRef<IXCLRDataModule> legacyModuleOut = new(isNullRef: false);
+                            ComNullableByRef<IXCLRDataModule> legacyModuleOut = new(isNullRef: false);
                             _legacyImpl.GetModule(moduleUnload.ModuleAddress.ToClrDataAddress(_target), legacyModuleOut);
                             legacyModule = legacyModuleOut.Interface;
                         }
@@ -1368,7 +1368,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         IXCLRDataTask? tlsTask,
         IXCLRDataTypeInstance? type,
         ClrDataAddress addr,
-        DacComNullableByRef<IXCLRDataValue> value)
+        ComNullableByRef<IXCLRDataValue> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -1553,7 +1553,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return hr;
     }
 
-    int IXCLRDataProcess.GetOtherNotificationFlags(DacNullableByRef<uint> flags)
+    int IXCLRDataProcess.GetOtherNotificationFlags(NullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1628,7 +1628,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return hr;
     }
 
-    int IXCLRDataProcess.StartEnumMethodDefinitionsByAddress(ClrDataAddress address, DacNullableByRef<ulong> handle)
+    int IXCLRDataProcess.StartEnumMethodDefinitionsByAddress(ClrDataAddress address, NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_FALSE;
@@ -1691,7 +1691,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return hr;
     }
 
-    int IXCLRDataProcess.EnumMethodDefinitionByAddress(DacNullableByRef<ulong> handle, DacComNullableByRef<IXCLRDataMethodDefinition> method)
+    int IXCLRDataProcess.EnumMethodDefinitionByAddress(NullableByRef<ulong> handle, ComNullableByRef<IXCLRDataMethodDefinition> method)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         ProcessEnum<MethodDefinitionInfo> methodDefinitions;
@@ -1720,7 +1720,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         if (_legacyProcess is not null)
         {
             ulong legacyHandle = (ulong)methodDefinitions.LegacyHandle;
-            DacComNullableByRef<IXCLRDataMethodDefinition> legacyMethodOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataMethodDefinition> legacyMethodOut = new(isNullRef: false);
             hrLocal = _legacyProcess.EnumMethodDefinitionByAddress(new(ref legacyHandle), legacyMethodOut);
             legacyMethod = legacyMethodOut.Interface;
             methodDefinitions.LegacyHandle = (nuint)legacyHandle;
@@ -1823,9 +1823,9 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         uint inFlags,
         ClrDataAddress inAddr,
         /*struct CLRDATA_FOLLOW_STUB_BUFFER*/ nint inBuffer,
-        DacNullableByRef<ClrDataAddress> outAddr,
+        NullableByRef<ClrDataAddress> outAddr,
         /*struct CLRDATA_FOLLOW_STUB_BUFFER*/ nint outBuffer,
-        DacNullableByRef<uint> outFlags)
+        NullableByRef<uint> outFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -1837,9 +1837,9 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         uint inFlags,
         ClrDataAddress inAddr,
         /*struct CLRDATA_FOLLOW_STUB_BUFFER*/ nint inBuffer,
-        DacNullableByRef<ClrDataAddress> outAddr,
+        NullableByRef<ClrDataAddress> outAddr,
         /*struct CLRDATA_FOLLOW_STUB_BUFFER*/ nint outBuffer,
-        DacNullableByRef<uint> outFlags)
+        NullableByRef<uint> outFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -1858,7 +1858,7 @@ public sealed partial class SOSDacImpl : IXCLRDataProcess, IXCLRDataProcess2, IX
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataProcess2.GetGcNotification(DacNullableByRef<GcEvtArgs> gcEvtArgs)
+    int IXCLRDataProcess2.GetGcNotification(NullableByRef<GcEvtArgs> gcEvtArgs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.E_NOTIMPL;

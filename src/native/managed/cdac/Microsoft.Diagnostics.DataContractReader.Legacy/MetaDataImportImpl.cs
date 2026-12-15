@@ -86,7 +86,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return (MetadataEnum)(handle.Target ?? throw new ArgumentException("Enum handle target is null.", nameof(hEnum)));
     }
 
-    private int FillEnum(DacNullableByRef<nint> phEnum, List<uint> tokens, Span<uint> rTokens, uint cMax, DacNullableByRef<uint> pcTokens)
+    private int FillEnum(NullableByRef<nint> phEnum, List<uint> tokens, Span<uint> rTokens, uint cMax, NullableByRef<uint> pcTokens)
     {
         if (phEnum.IsNullRef)
             return HResults.E_INVALIDARG;
@@ -122,7 +122,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         }
     }
 
-    int IMetaDataImport.CountEnum(nint hEnum, DacNullableByRef<uint> pulCount)
+    int IMetaDataImport.CountEnum(nint hEnum, NullableByRef<uint> pulCount)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         if (hEnum == 0)
@@ -158,7 +158,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return HResults.E_INVALIDARG;
     }
 
-    int IMetaDataImport.EnumTypeDefs(DacNullableByRef<nint> phEnum, Span<uint> rTypeDefs, uint cMax, DacNullableByRef<uint> pcTypeDefs)
+    int IMetaDataImport.EnumTypeDefs(NullableByRef<nint> phEnum, Span<uint> rTypeDefs, uint cMax, NullableByRef<uint> pcTypeDefs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -205,7 +205,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.EnumInterfaceImpls(DacNullableByRef<nint> phEnum, uint td, Span<uint> rImpls, uint cMax, DacNullableByRef<uint> pcImpls)
+    int IMetaDataImport.EnumInterfaceImpls(NullableByRef<nint> phEnum, uint td, Span<uint> rImpls, uint cMax, NullableByRef<uint> pcImpls)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -254,21 +254,21 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.EnumTypeRefs(DacNullableByRef<nint> phEnum, Span<uint> rTypeRefs, uint cMax, DacNullableByRef<uint> pcTypeRefs)
+    int IMetaDataImport.EnumTypeRefs(NullableByRef<nint> phEnum, Span<uint> rTypeRefs, uint cMax, NullableByRef<uint> pcTypeRefs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumMembers(DacNullableByRef<nint> phEnum, uint cl, Span<uint> rMembers, uint cMax, DacNullableByRef<uint> pcTokens)
+    int IMetaDataImport.EnumMembers(NullableByRef<nint> phEnum, uint cl, Span<uint> rMembers, uint cMax, NullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumMethods(DacNullableByRef<nint> phEnum, uint cl, Span<uint> rMethods, uint cMax, DacNullableByRef<uint> pcTokens)
+    int IMetaDataImport.EnumMethods(NullableByRef<nint> phEnum, uint cl, Span<uint> rMethods, uint cMax, NullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -317,7 +317,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.EnumFields(DacNullableByRef<nint> phEnum, uint cl, Span<uint> rFields, uint cMax, DacNullableByRef<uint> pcTokens)
+    int IMetaDataImport.EnumFields(NullableByRef<nint> phEnum, uint cl, Span<uint> rFields, uint cMax, NullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -366,14 +366,14 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.EnumCustomAttributes(DacNullableByRef<nint> phEnum, uint tk, uint tkType, Span<uint> rCustomAttributes, uint cMax, DacNullableByRef<uint> pcCustomAttributes)
+    int IMetaDataImport.EnumCustomAttributes(NullableByRef<nint> phEnum, uint tk, uint tkType, Span<uint> rCustomAttributes, uint cMax, NullableByRef<uint> pcCustomAttributes)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport2.EnumGenericParams(DacNullableByRef<nint> phEnum, uint tk, Span<uint> rGenericParams, uint cMax, DacNullableByRef<uint> pcGenericParams)
+    int IMetaDataImport2.EnumGenericParams(NullableByRef<nint> phEnum, uint tk, Span<uint> rGenericParams, uint cMax, NullableByRef<uint> pcGenericParams)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -430,7 +430,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.GetTypeDefProps(uint td, Span<char> szTypeDef, uint cchTypeDef, DacNullableByRef<uint> pchTypeDef, DacNullableByRef<uint> pdwTypeDefFlags, DacNullableByRef<uint> ptkExtends)
+    int IMetaDataImport.GetTypeDefProps(uint td, Span<char> szTypeDef, uint cchTypeDef, NullableByRef<uint> pchTypeDef, NullableByRef<uint> pdwTypeDefFlags, NullableByRef<uint> ptkExtends)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -484,7 +484,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.GetTypeRefProps(uint tr, DacNullableByRef<uint> ptkResolutionScope, Span<char> szName, uint cchName, DacNullableByRef<uint> pchName)
+    int IMetaDataImport.GetTypeRefProps(uint tr, NullableByRef<uint> ptkResolutionScope, Span<char> szName, uint cchName, NullableByRef<uint> pchName)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -534,8 +534,8 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.GetMethodProps(uint mb, DacNullableByRef<uint> pClass, Span<char> szMethod, uint cchMethod, DacNullableByRef<uint> pchMethod,
-        DacNullableByRef<uint> pdwAttr, DacNullableByRef<nint> ppvSigBlob, DacNullableByRef<uint> pcbSigBlob, DacNullableByRef<uint> pulCodeRVA, DacNullableByRef<uint> pdwImplFlags)
+    int IMetaDataImport.GetMethodProps(uint mb, NullableByRef<uint> pClass, Span<char> szMethod, uint cchMethod, NullableByRef<uint> pchMethod,
+        NullableByRef<uint> pdwAttr, NullableByRef<nint> ppvSigBlob, NullableByRef<uint> pcbSigBlob, NullableByRef<uint> pulCodeRVA, NullableByRef<uint> pdwImplFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -607,9 +607,9 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.GetFieldProps(uint mb, DacNullableByRef<uint> pClass, Span<char> szField, uint cchField, DacNullableByRef<uint> pchField,
-        DacNullableByRef<uint> pdwAttr, DacNullableByRef<nint> ppvSigBlob, DacNullableByRef<uint> pcbSigBlob, DacNullableByRef<uint> pdwCPlusTypeFlag,
-        DacNullableByRef<nint> ppValue, DacNullableByRef<uint> pcchValue)
+    int IMetaDataImport.GetFieldProps(uint mb, NullableByRef<uint> pClass, Span<char> szField, uint cchField, NullableByRef<uint> pchField,
+        NullableByRef<uint> pdwAttr, NullableByRef<nint> ppvSigBlob, NullableByRef<uint> pcbSigBlob, NullableByRef<uint> pdwCPlusTypeFlag,
+        NullableByRef<nint> ppValue, NullableByRef<uint> pcchValue)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -699,9 +699,9 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.GetMemberProps(uint mb, DacNullableByRef<uint> pClass, Span<char> szMember, uint cchMember, DacNullableByRef<uint> pchMember,
-        DacNullableByRef<uint> pdwAttr, DacNullableByRef<nint> ppvSigBlob, DacNullableByRef<uint> pcbSigBlob, DacNullableByRef<uint> pulCodeRVA, DacNullableByRef<uint> pdwImplFlags,
-        DacNullableByRef<uint> pdwCPlusTypeFlag, DacNullableByRef<nint> ppValue, DacNullableByRef<uint> pcchValue)
+    int IMetaDataImport.GetMemberProps(uint mb, NullableByRef<uint> pClass, Span<char> szMember, uint cchMember, NullableByRef<uint> pchMember,
+        NullableByRef<uint> pdwAttr, NullableByRef<nint> ppvSigBlob, NullableByRef<uint> pcbSigBlob, NullableByRef<uint> pulCodeRVA, NullableByRef<uint> pdwImplFlags,
+        NullableByRef<uint> pdwCPlusTypeFlag, NullableByRef<nint> ppValue, NullableByRef<uint> pcchValue)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         uint tableIndex = mb >> 24;
@@ -725,7 +725,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return HResults.E_INVALIDARG;
     }
 
-    int IMetaDataImport.GetInterfaceImplProps(uint iiImpl, DacNullableByRef<uint> pClass, DacNullableByRef<uint> ptkIface)
+    int IMetaDataImport.GetInterfaceImplProps(uint iiImpl, NullableByRef<uint> pClass, NullableByRef<uint> ptkIface)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -769,7 +769,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.GetNestedClassProps(uint tdNestedClass, DacNullableByRef<uint> ptdEnclosingClass)
+    int IMetaDataImport.GetNestedClassProps(uint tdNestedClass, NullableByRef<uint> ptdEnclosingClass)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -802,8 +802,8 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport2.GetGenericParamProps(uint gp, DacNullableByRef<uint> pulParamSeq, DacNullableByRef<uint> pdwParamFlags, DacNullableByRef<uint> ptOwner,
-        DacNullableByRef<uint> reserved, Span<char> wzname, uint cchName, DacNullableByRef<uint> pchName)
+    int IMetaDataImport2.GetGenericParamProps(uint gp, NullableByRef<uint> pulParamSeq, NullableByRef<uint> pdwParamFlags, NullableByRef<uint> ptOwner,
+        NullableByRef<uint> reserved, Span<char> wzname, uint cchName, NullableByRef<uint> pchName)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -857,7 +857,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.GetRVA(uint tk, DacNullableByRef<uint> pulCodeRVA, DacNullableByRef<uint> pdwImplFlags)
+    int IMetaDataImport.GetRVA(uint tk, NullableByRef<uint> pulCodeRVA, NullableByRef<uint> pdwImplFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -906,7 +906,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.GetSigFromToken(uint mdSig, DacNullableByRef<nint> ppvSig, DacNullableByRef<uint> pcbSig)
+    int IMetaDataImport.GetSigFromToken(uint mdSig, NullableByRef<nint> ppvSig, NullableByRef<uint> pcbSig)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -945,7 +945,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.GetCustomAttributeByName(uint tkObj, string? szName, DacNullableByRef<nint> ppData, DacNullableByRef<uint> pcbData)
+    int IMetaDataImport.GetCustomAttributeByName(uint tkObj, string? szName, NullableByRef<nint> ppData, NullableByRef<uint> pcbData)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1048,7 +1048,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return string.Empty;
     }
 
-    int IMetaDataImport.FindTypeDefByName(string? szTypeDef, uint tkEnclosingClass, DacNullableByRef<uint> ptd)
+    int IMetaDataImport.FindTypeDefByName(string? szTypeDef, uint tkEnclosingClass, NullableByRef<uint> ptd)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1101,106 +1101,106 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.GetScopeProps(Span<char> szName, uint cchName, DacNullableByRef<uint> pchName, DacNullableByRef<Guid> pmvid)
+    int IMetaDataImport.GetScopeProps(Span<char> szName, uint cchName, NullableByRef<uint> pchName, NullableByRef<Guid> pmvid)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetModuleFromScope(DacNullableByRef<uint> pmd)
+    int IMetaDataImport.GetModuleFromScope(NullableByRef<uint> pmd)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.ResolveTypeRef(uint tr, DacNullableByRef<Guid> riid, DacNullableByRef<nint> ppIScope, DacNullableByRef<uint> ptd)
+    int IMetaDataImport.ResolveTypeRef(uint tr, NullableByRef<Guid> riid, NullableByRef<nint> ppIScope, NullableByRef<uint> ptd)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumMembersWithName(DacNullableByRef<nint> phEnum, uint cl, string? szName, Span<uint> rMembers, uint cMax, DacNullableByRef<uint> pcTokens)
+    int IMetaDataImport.EnumMembersWithName(NullableByRef<nint> phEnum, uint cl, string? szName, Span<uint> rMembers, uint cMax, NullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumMethodsWithName(DacNullableByRef<nint> phEnum, uint cl, string? szName, Span<uint> rMethods, uint cMax, DacNullableByRef<uint> pcTokens)
+    int IMetaDataImport.EnumMethodsWithName(NullableByRef<nint> phEnum, uint cl, string? szName, Span<uint> rMethods, uint cMax, NullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumFieldsWithName(DacNullableByRef<nint> phEnum, uint cl, string? szName, Span<uint> rFields, uint cMax, DacNullableByRef<uint> pcTokens)
+    int IMetaDataImport.EnumFieldsWithName(NullableByRef<nint> phEnum, uint cl, string? szName, Span<uint> rFields, uint cMax, NullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumParams(DacNullableByRef<nint> phEnum, uint mb, Span<uint> rParams, uint cMax, DacNullableByRef<uint> pcTokens)
+    int IMetaDataImport.EnumParams(NullableByRef<nint> phEnum, uint mb, Span<uint> rParams, uint cMax, NullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumMemberRefs(DacNullableByRef<nint> phEnum, uint tkParent, Span<uint> rMemberRefs, uint cMax, DacNullableByRef<uint> pcTokens)
+    int IMetaDataImport.EnumMemberRefs(NullableByRef<nint> phEnum, uint tkParent, Span<uint> rMemberRefs, uint cMax, NullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumMethodImpls(DacNullableByRef<nint> phEnum, uint td, Span<uint> rMethodBody, Span<uint> rMethodDecl, uint cMax, DacNullableByRef<uint> pcTokens)
+    int IMetaDataImport.EnumMethodImpls(NullableByRef<nint> phEnum, uint td, Span<uint> rMethodBody, Span<uint> rMethodDecl, uint cMax, NullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumPermissionSets(DacNullableByRef<nint> phEnum, uint tk, uint dwActions, Span<uint> rPermission, uint cMax, DacNullableByRef<uint> pcTokens)
+    int IMetaDataImport.EnumPermissionSets(NullableByRef<nint> phEnum, uint tk, uint dwActions, Span<uint> rPermission, uint cMax, NullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.FindMember(uint td, string? szName, ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, DacNullableByRef<uint> pmb)
+    int IMetaDataImport.FindMember(uint td, string? szName, ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, NullableByRef<uint> pmb)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.FindMethod(uint td, string? szName, ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, DacNullableByRef<uint> pmb)
+    int IMetaDataImport.FindMethod(uint td, string? szName, ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, NullableByRef<uint> pmb)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.FindField(uint td, string? szName, ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, DacNullableByRef<uint> pmb)
+    int IMetaDataImport.FindField(uint td, string? szName, ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, NullableByRef<uint> pmb)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.FindMemberRef(uint td, string? szName, ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, DacNullableByRef<uint> pmr)
+    int IMetaDataImport.FindMemberRef(uint td, string? szName, ReadOnlySpan<byte> pvSigBlob, uint cbSigBlob, NullableByRef<uint> pmr)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetMemberRefProps(uint mr, DacNullableByRef<uint> ptk, Span<char> szMember, uint cchMember, DacNullableByRef<uint> pchMember,
-        DacNullableByRef<nint> ppvSigBlob, DacNullableByRef<uint> pbSig)
+    int IMetaDataImport.GetMemberRefProps(uint mr, NullableByRef<uint> ptk, Span<char> szMember, uint cchMember, NullableByRef<uint> pchMember,
+        NullableByRef<nint> ppvSigBlob, NullableByRef<uint> pbSig)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1259,44 +1259,44 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.EnumProperties(DacNullableByRef<nint> phEnum, uint td, Span<uint> rProperties, uint cMax, DacNullableByRef<uint> pcProperties)
+    int IMetaDataImport.EnumProperties(NullableByRef<nint> phEnum, uint td, Span<uint> rProperties, uint cMax, NullableByRef<uint> pcProperties)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumEvents(DacNullableByRef<nint> phEnum, uint td, Span<uint> rEvents, uint cMax, DacNullableByRef<uint> pcEvents)
+    int IMetaDataImport.EnumEvents(NullableByRef<nint> phEnum, uint td, Span<uint> rEvents, uint cMax, NullableByRef<uint> pcEvents)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetEventProps(uint ev, DacNullableByRef<uint> pClass, Span<char> szEvent, uint cchEvent, DacNullableByRef<uint> pchEvent,
-        DacNullableByRef<uint> pdwEventFlags, DacNullableByRef<uint> ptkEventType, DacNullableByRef<uint> pmdAddOn, DacNullableByRef<uint> pmdRemoveOn, DacNullableByRef<uint> pmdFire,
-        Span<uint> rmdOtherMethod, uint cMax, DacNullableByRef<uint> pcOtherMethod)
+    int IMetaDataImport.GetEventProps(uint ev, NullableByRef<uint> pClass, Span<char> szEvent, uint cchEvent, NullableByRef<uint> pchEvent,
+        NullableByRef<uint> pdwEventFlags, NullableByRef<uint> ptkEventType, NullableByRef<uint> pmdAddOn, NullableByRef<uint> pmdRemoveOn, NullableByRef<uint> pmdFire,
+        Span<uint> rmdOtherMethod, uint cMax, NullableByRef<uint> pcOtherMethod)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumMethodSemantics(DacNullableByRef<nint> phEnum, uint mb, Span<uint> rEventProp, uint cMax, DacNullableByRef<uint> pcEventProp)
+    int IMetaDataImport.EnumMethodSemantics(NullableByRef<nint> phEnum, uint mb, Span<uint> rEventProp, uint cMax, NullableByRef<uint> pcEventProp)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetMethodSemantics(uint mb, uint tkEventProp, DacNullableByRef<uint> pdwSemanticsFlags)
+    int IMetaDataImport.GetMethodSemantics(uint mb, uint tkEventProp, NullableByRef<uint> pdwSemanticsFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetClassLayout(uint td, DacNullableByRef<uint> pdwPackSize, Span<COR_FIELD_OFFSET> rFieldOffset, uint cMax, DacNullableByRef<uint> pcFieldOffset, DacNullableByRef<uint> pulClassSize)
+    int IMetaDataImport.GetClassLayout(uint td, NullableByRef<uint> pdwPackSize, Span<COR_FIELD_OFFSET> rFieldOffset, uint cMax, NullableByRef<uint> pcFieldOffset, NullableByRef<uint> pulClassSize)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1362,21 +1362,21 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.GetFieldMarshal(uint tk, DacNullableByRef<nint> ppvNativeType, DacNullableByRef<uint> pcbNativeType)
+    int IMetaDataImport.GetFieldMarshal(uint tk, NullableByRef<nint> ppvNativeType, NullableByRef<uint> pcbNativeType)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetPermissionSetProps(uint pm, DacNullableByRef<uint> pdwAction, DacNullableByRef<nint> ppvPermission, DacNullableByRef<uint> pcbPermission)
+    int IMetaDataImport.GetPermissionSetProps(uint pm, NullableByRef<uint> pdwAction, NullableByRef<nint> ppvPermission, NullableByRef<uint> pcbPermission)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetModuleRefProps(uint mur, Span<char> szName, uint cchName, DacNullableByRef<uint> pchName)
+    int IMetaDataImport.GetModuleRefProps(uint mur, Span<char> szName, uint cchName, NullableByRef<uint> pchName)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1418,14 +1418,14 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.EnumModuleRefs(DacNullableByRef<nint> phEnum, Span<uint> rModuleRefs, uint cmax, DacNullableByRef<uint> pcModuleRefs)
+    int IMetaDataImport.EnumModuleRefs(NullableByRef<nint> phEnum, Span<uint> rModuleRefs, uint cmax, NullableByRef<uint> pcModuleRefs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetTypeSpecFromToken(uint typespec, DacNullableByRef<nint> ppvSig, DacNullableByRef<uint> pcbSig)
+    int IMetaDataImport.GetTypeSpecFromToken(uint typespec, NullableByRef<nint> ppvSig, NullableByRef<uint> pcbSig)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1464,21 +1464,21 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.GetNameFromToken(uint tk, DacNullableByRef<nint> pszUtf8NamePtr)
+    int IMetaDataImport.GetNameFromToken(uint tk, NullableByRef<nint> pszUtf8NamePtr)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumUnresolvedMethods(DacNullableByRef<nint> phEnum, Span<uint> rMethods, uint cMax, DacNullableByRef<uint> pcTokens)
+    int IMetaDataImport.EnumUnresolvedMethods(NullableByRef<nint> phEnum, Span<uint> rMethods, uint cMax, NullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetUserString(uint stk, Span<char> szString, uint cchString, DacNullableByRef<uint> pchString)
+    int IMetaDataImport.GetUserString(uint stk, Span<char> szString, uint cchString, NullableByRef<uint> pchString)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1558,36 +1558,36 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.GetPinvokeMap(uint tk, DacNullableByRef<uint> pdwMappingFlags, Span<char> szImportName, uint cchImportName,
-        DacNullableByRef<uint> pchImportName, DacNullableByRef<uint> pmrImportDLL)
+    int IMetaDataImport.GetPinvokeMap(uint tk, NullableByRef<uint> pdwMappingFlags, Span<char> szImportName, uint cchImportName,
+        NullableByRef<uint> pchImportName, NullableByRef<uint> pmrImportDLL)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumSignatures(DacNullableByRef<nint> phEnum, Span<uint> rSignatures, uint cmax, DacNullableByRef<uint> pcSignatures)
+    int IMetaDataImport.EnumSignatures(NullableByRef<nint> phEnum, Span<uint> rSignatures, uint cmax, NullableByRef<uint> pcSignatures)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumTypeSpecs(DacNullableByRef<nint> phEnum, Span<uint> rTypeSpecs, uint cmax, DacNullableByRef<uint> pcTypeSpecs)
+    int IMetaDataImport.EnumTypeSpecs(NullableByRef<nint> phEnum, Span<uint> rTypeSpecs, uint cmax, NullableByRef<uint> pcTypeSpecs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.EnumUserStrings(DacNullableByRef<nint> phEnum, Span<uint> rStrings, uint cmax, DacNullableByRef<uint> pcStrings)
+    int IMetaDataImport.EnumUserStrings(NullableByRef<nint> phEnum, Span<uint> rStrings, uint cmax, NullableByRef<uint> pcStrings)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetParamForMethodIndex(uint md, uint ulParamSeq, DacNullableByRef<uint> ppd)
+    int IMetaDataImport.GetParamForMethodIndex(uint md, uint ulParamSeq, NullableByRef<uint> ppd)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1631,32 +1631,32 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.GetCustomAttributeProps(uint cv, DacNullableByRef<uint> ptkObj, DacNullableByRef<uint> ptkType, DacNullableByRef<nint> ppBlob, DacNullableByRef<uint> pcbSize)
+    int IMetaDataImport.GetCustomAttributeProps(uint cv, NullableByRef<uint> ptkObj, NullableByRef<uint> ptkType, NullableByRef<nint> ppBlob, NullableByRef<uint> pcbSize)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.FindTypeRef(uint tkResolutionScope, string? szName, DacNullableByRef<uint> ptr)
+    int IMetaDataImport.FindTypeRef(uint tkResolutionScope, string? szName, NullableByRef<uint> ptr)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetPropertyProps(uint prop, DacNullableByRef<uint> pClass, Span<char> szProperty, uint cchProperty, DacNullableByRef<uint> pchProperty,
-        DacNullableByRef<uint> pdwPropFlags, DacNullableByRef<nint> ppvSig, DacNullableByRef<uint> pbSig, DacNullableByRef<uint> pdwCPlusTypeFlag,
-        DacNullableByRef<nint> ppDefaultValue, DacNullableByRef<uint> pcchDefaultValue, DacNullableByRef<uint> pmdSetter, DacNullableByRef<uint> pmdGetter,
-        Span<uint> rmdOtherMethod, uint cMax, DacNullableByRef<uint> pcOtherMethod)
+    int IMetaDataImport.GetPropertyProps(uint prop, NullableByRef<uint> pClass, Span<char> szProperty, uint cchProperty, NullableByRef<uint> pchProperty,
+        NullableByRef<uint> pdwPropFlags, NullableByRef<nint> ppvSig, NullableByRef<uint> pbSig, NullableByRef<uint> pdwCPlusTypeFlag,
+        NullableByRef<nint> ppDefaultValue, NullableByRef<uint> pcchDefaultValue, NullableByRef<uint> pmdSetter, NullableByRef<uint> pmdGetter,
+        Span<uint> rmdOtherMethod, uint cMax, NullableByRef<uint> pcOtherMethod)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.GetParamProps(uint tk, DacNullableByRef<uint> pmd, DacNullableByRef<uint> pulSequence, Span<char> szName, uint cchName, DacNullableByRef<uint> pchName,
-        DacNullableByRef<uint> pdwAttr, DacNullableByRef<uint> pdwCPlusTypeFlag, DacNullableByRef<nint> ppValue, DacNullableByRef<uint> pcchValue)
+    int IMetaDataImport.GetParamProps(uint tk, NullableByRef<uint> pmd, NullableByRef<uint> pulSequence, Span<char> szName, uint cchName, NullableByRef<uint> pchName,
+        NullableByRef<uint> pdwAttr, NullableByRef<uint> pdwCPlusTypeFlag, NullableByRef<nint> ppValue, NullableByRef<uint> pcchValue)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1730,14 +1730,14 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataImport.GetNativeCallConvFromSig(ReadOnlySpan<byte> pvSig, uint cbSig, DacNullableByRef<uint> pCallConv)
+    int IMetaDataImport.GetNativeCallConvFromSig(ReadOnlySpan<byte> pvSig, uint cbSig, NullableByRef<uint> pCallConv)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport.IsGlobal(uint pd, DacNullableByRef<int> pbGlobal)
+    int IMetaDataImport.IsGlobal(uint pd, NullableByRef<int> pbGlobal)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -1745,42 +1745,42 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
     }
 
     // IMetaDataImport2 methods
-    int IMetaDataImport2.GetMethodSpecProps(uint mi, DacNullableByRef<uint> tkParent, DacNullableByRef<nint> ppvSigBlob, DacNullableByRef<uint> pcbSigBlob)
+    int IMetaDataImport2.GetMethodSpecProps(uint mi, NullableByRef<uint> tkParent, NullableByRef<nint> ppvSigBlob, NullableByRef<uint> pcbSigBlob)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport2.EnumGenericParamConstraints(DacNullableByRef<nint> phEnum, uint tk, Span<uint> rGenericParamConstraints, uint cMax, DacNullableByRef<uint> pcGenericParamConstraints)
+    int IMetaDataImport2.EnumGenericParamConstraints(NullableByRef<nint> phEnum, uint tk, Span<uint> rGenericParamConstraints, uint cMax, NullableByRef<uint> pcGenericParamConstraints)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport2.GetGenericParamConstraintProps(uint gpc, DacNullableByRef<uint> ptGenericParam, DacNullableByRef<uint> ptkConstraintType)
+    int IMetaDataImport2.GetGenericParamConstraintProps(uint gpc, NullableByRef<uint> ptGenericParam, NullableByRef<uint> ptkConstraintType)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport2.GetPEKind(DacNullableByRef<uint> pdwPEKind, DacNullableByRef<uint> pdwMachine)
+    int IMetaDataImport2.GetPEKind(NullableByRef<uint> pdwPEKind, NullableByRef<uint> pdwMachine)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport2.GetVersionString(Span<char> pwzBuf, uint ccBufSize, DacNullableByRef<uint> pccBufSize)
+    int IMetaDataImport2.GetVersionString(Span<char> pwzBuf, uint ccBufSize, NullableByRef<uint> pccBufSize)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataImport2.EnumMethodSpecs(DacNullableByRef<nint> phEnum, uint tk, Span<uint> rMethodSpecs, uint cMax, DacNullableByRef<uint> pcMethodSpecs)
+    int IMetaDataImport2.EnumMethodSpecs(NullableByRef<nint> phEnum, uint tk, Span<uint> rMethodSpecs, uint cMax, NullableByRef<uint> pcMethodSpecs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -1791,9 +1791,9 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
     // IMetaDataAssemblyImport
     // =============================================
 
-    int IMetaDataAssemblyImport.GetAssemblyProps(uint mda, DacNullableByRef<nint> ppbPublicKey, DacNullableByRef<uint> pcbPublicKey,
-        DacNullableByRef<uint> pulHashAlgId, Span<char> szName, uint cchName, DacNullableByRef<uint> pchName,
-        DacNullableByRef<ASSEMBLYMETADATA> pMetaData, DacNullableByRef<uint> pdwAssemblyFlags)
+    int IMetaDataAssemblyImport.GetAssemblyProps(uint mda, NullableByRef<nint> ppbPublicKey, NullableByRef<uint> pcbPublicKey,
+        NullableByRef<uint> pulHashAlgId, Span<char> szName, uint cchName, NullableByRef<uint> pchName,
+        NullableByRef<ASSEMBLYMETADATA> pMetaData, NullableByRef<uint> pdwAssemblyFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1895,9 +1895,9 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataAssemblyImport.GetAssemblyRefProps(uint mdar, DacNullableByRef<nint> ppbPublicKeyOrToken, DacNullableByRef<uint> pcbPublicKeyOrToken,
-        Span<char> szName, uint cchName, DacNullableByRef<uint> pchName, DacNullableByRef<ASSEMBLYMETADATA> pMetaData,
-        DacNullableByRef<nint> ppbHashValue, DacNullableByRef<uint> pcbHashValue, DacNullableByRef<uint> pdwAssemblyRefFlags)
+    int IMetaDataAssemblyImport.GetAssemblyRefProps(uint mdar, NullableByRef<nint> ppbPublicKeyOrToken, NullableByRef<uint> pcbPublicKeyOrToken,
+        Span<char> szName, uint cchName, NullableByRef<uint> pchName, NullableByRef<ASSEMBLYMETADATA> pMetaData,
+        NullableByRef<nint> ppbHashValue, NullableByRef<uint> pcbHashValue, NullableByRef<uint> pdwAssemblyRefFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2003,16 +2003,16 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataAssemblyImport.GetFileProps(uint mdf, Span<char> szName, uint cchName, DacNullableByRef<uint> pchName,
-        DacNullableByRef<nint> ppbHashValue, DacNullableByRef<uint> pcbHashValue, DacNullableByRef<uint> pdwFileFlags)
+    int IMetaDataAssemblyImport.GetFileProps(uint mdf, Span<char> szName, uint cchName, NullableByRef<uint> pchName,
+        NullableByRef<nint> ppbHashValue, NullableByRef<uint> pcbHashValue, NullableByRef<uint> pdwFileFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataAssemblyImport.GetExportedTypeProps(uint mdct, Span<char> szName, uint cchName, DacNullableByRef<uint> pchName,
-        DacNullableByRef<uint> ptkImplementation, DacNullableByRef<uint> ptkTypeDef, DacNullableByRef<uint> pdwExportedTypeFlags)
+    int IMetaDataAssemblyImport.GetExportedTypeProps(uint mdct, Span<char> szName, uint cchName, NullableByRef<uint> pchName,
+        NullableByRef<uint> ptkImplementation, NullableByRef<uint> ptkTypeDef, NullableByRef<uint> pdwExportedTypeFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2075,43 +2075,43 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataAssemblyImport.GetManifestResourceProps(uint mdmr, Span<char> szName, uint cchName, DacNullableByRef<uint> pchName,
-        DacNullableByRef<uint> ptkImplementation, DacNullableByRef<uint> pdwOffset, DacNullableByRef<uint> pdwResourceFlags)
+    int IMetaDataAssemblyImport.GetManifestResourceProps(uint mdmr, Span<char> szName, uint cchName, NullableByRef<uint> pchName,
+        NullableByRef<uint> ptkImplementation, NullableByRef<uint> pdwOffset, NullableByRef<uint> pdwResourceFlags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataAssemblyImport.EnumAssemblyRefs(DacNullableByRef<nint> phEnum, Span<uint> rAssemblyRefs, uint cMax, DacNullableByRef<uint> pcTokens)
+    int IMetaDataAssemblyImport.EnumAssemblyRefs(NullableByRef<nint> phEnum, Span<uint> rAssemblyRefs, uint cMax, NullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataAssemblyImport.EnumFiles(DacNullableByRef<nint> phEnum, Span<uint> rFiles, uint cMax, DacNullableByRef<uint> pcTokens)
+    int IMetaDataAssemblyImport.EnumFiles(NullableByRef<nint> phEnum, Span<uint> rFiles, uint cMax, NullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataAssemblyImport.EnumExportedTypes(DacNullableByRef<nint> phEnum, Span<uint> rExportedTypes, uint cMax, DacNullableByRef<uint> pcTokens)
+    int IMetaDataAssemblyImport.EnumExportedTypes(NullableByRef<nint> phEnum, Span<uint> rExportedTypes, uint cMax, NullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataAssemblyImport.EnumManifestResources(DacNullableByRef<nint> phEnum, Span<uint> rManifestResources, uint cMax, DacNullableByRef<uint> pcTokens)
+    int IMetaDataAssemblyImport.EnumManifestResources(NullableByRef<nint> phEnum, Span<uint> rManifestResources, uint cMax, NullableByRef<uint> pcTokens)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IMetaDataAssemblyImport.GetAssemblyFromScope(DacNullableByRef<uint> ptkAssembly)
+    int IMetaDataAssemblyImport.GetAssemblyFromScope(NullableByRef<uint> ptkAssembly)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         ptkAssembly.TrySet(0x20000001); // TokenFromRid(1, mdtAssembly)
@@ -2130,7 +2130,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataAssemblyImport.FindExportedTypeByName(string? szName, uint mdtExportedType, DacNullableByRef<uint> ptkExportedType)
+    int IMetaDataAssemblyImport.FindExportedTypeByName(string? szName, uint mdtExportedType, NullableByRef<uint> ptkExportedType)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2185,7 +2185,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
         return hr;
     }
 
-    int IMetaDataAssemblyImport.FindManifestResourceByName(string? szName, DacNullableByRef<uint> ptkManifestResource)
+    int IMetaDataAssemblyImport.FindManifestResourceByName(string? szName, NullableByRef<uint> ptkManifestResource)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -2200,7 +2200,7 @@ internal sealed partial class MetaDataImportImpl : ICustomQueryInterface, IMetaD
     }
 
     int IMetaDataAssemblyImport.FindAssembliesByName(string? szAppBase, string? szPrivateBin, string? szAssemblyName,
-        Span<nint> ppIUnk, uint cMax, DacNullableByRef<uint> pcAssemblies)
+        Span<nint> ppIUnk, uint cMax, NullableByRef<uint> pcAssemblies)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 

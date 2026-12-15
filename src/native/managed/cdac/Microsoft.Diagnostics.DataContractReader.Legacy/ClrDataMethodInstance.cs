@@ -47,14 +47,14 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
         _legacyImpl = legacyImpl;
     }
 
-    int IXCLRDataMethodInstance.GetTypeInstance(DacComNullableByRef<IXCLRDataTypeInstance> typeInstance)
+    int IXCLRDataMethodInstance.GetTypeInstance(ComNullableByRef<IXCLRDataTypeInstance> typeInstance)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataMethodInstance.GetDefinition(DacComNullableByRef<IXCLRDataMethodDefinition> methodDefinition)
+    int IXCLRDataMethodInstance.GetDefinition(ComNullableByRef<IXCLRDataMethodDefinition> methodDefinition)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -65,7 +65,7 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
         {
             if (_legacyImpl is not null)
             {
-                DacComNullableByRef<IXCLRDataMethodDefinition> legacyMethodDefinitionOut = new(isNullRef: methodDefinition.IsNullRef);
+                ComNullableByRef<IXCLRDataMethodDefinition> legacyMethodDefinitionOut = new(isNullRef: methodDefinition.IsNullRef);
                 hrLocal = _legacyImpl.GetDefinition(legacyMethodDefinitionOut);
                 legacyMethodDefinition = legacyMethodDefinitionOut.Interface;
             }
@@ -91,7 +91,7 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
         return hr;
     }
 
-    int IXCLRDataMethodInstance.GetTokenAndScope(DacNullableByRef<uint> token, DacComNullableByRef<IXCLRDataModule> mod)
+    int IXCLRDataMethodInstance.GetTokenAndScope(NullableByRef<uint> token, ComNullableByRef<IXCLRDataModule> mod)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -106,8 +106,8 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
                 IXCLRDataModule? legacyMod = null;
                 if (_legacyImpl is not null)
                 {
-                    DacComNullableByRef<IXCLRDataModule> legacyModOut = new(isNullRef: false);
-                    int hrLegacy = _legacyImpl.GetTokenAndScope(DacNullableByRef<uint>.Null, legacyModOut);
+                    ComNullableByRef<IXCLRDataModule> legacyModOut = new(isNullRef: false);
+                    int hrLegacy = _legacyImpl.GetTokenAndScope(NullableByRef<uint>.Null, legacyModOut);
                     if (hrLegacy >= 0)
                         legacyMod = legacyModOut.Interface;
                 }
@@ -130,8 +130,8 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
             bool validateMod = !mod.IsNullRef;
 
             uint tokenLocal = 0;
-            DacComNullableByRef<IXCLRDataModule> legacyModOutLocal = new(isNullRef: !validateMod);
-            int hrLocal = _legacyImpl.GetTokenAndScope(validateToken ? new(ref tokenLocal) : DacNullableByRef<uint>.Null, legacyModOutLocal);
+            ComNullableByRef<IXCLRDataModule> legacyModOutLocal = new(isNullRef: !validateMod);
+            int hrLocal = _legacyImpl.GetTokenAndScope(validateToken ? new(ref tokenLocal) : NullableByRef<uint>.Null, legacyModOutLocal);
 
             Debug.ValidateHResult(hr, hrLocal);
 
@@ -143,7 +143,7 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
         return hr;
     }
 
-    int IXCLRDataMethodInstance.GetName(uint flags, uint bufLen, DacNullableByRef<uint> nameLen, Span<char> nameBuf)
+    int IXCLRDataMethodInstance.GetName(uint flags, uint bufLen, NullableByRef<uint> nameLen, Span<char> nameBuf)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -217,7 +217,7 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
         return hr;
     }
 
-    int IXCLRDataMethodInstance.GetFlags(DacNullableByRef<uint> flags)
+    int IXCLRDataMethodInstance.GetFlags(NullableByRef<uint> flags)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
@@ -231,28 +231,28 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataMethodInstance.GetEnCVersion(DacNullableByRef<uint> version)
+    int IXCLRDataMethodInstance.GetEnCVersion(NullableByRef<uint> version)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataMethodInstance.GetNumTypeArguments(DacNullableByRef<uint> numTypeArgs)
+    int IXCLRDataMethodInstance.GetNumTypeArguments(NullableByRef<uint> numTypeArgs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataMethodInstance.GetTypeArgumentByIndex(uint index, DacComNullableByRef<IXCLRDataTypeInstance> typeArg)
+    int IXCLRDataMethodInstance.GetTypeArgumentByIndex(uint index, ComNullableByRef<IXCLRDataTypeInstance> typeArg)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
 
-    int IXCLRDataMethodInstance.GetILOffsetsByAddress(ClrDataAddress address, uint offsetsLen, DacNullableByRef<uint> offsetsNeeded, Span<uint> ilOffsets)
+    int IXCLRDataMethodInstance.GetILOffsetsByAddress(ClrDataAddress address, uint offsetsLen, NullableByRef<uint> offsetsNeeded, Span<uint> ilOffsets)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -307,7 +307,7 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
             int hrLocal = _legacyImpl.GetILOffsetsByAddress(
                 address,
                 offsetsLen,
-                validateOffsetsNeeded ? new(ref localOffsetsNeeded) : DacNullableByRef<uint>.Null,
+                validateOffsetsNeeded ? new(ref localOffsetsNeeded) : NullableByRef<uint>.Null,
                 validateIlOffsets ? localIlOffsets : default);
 
             // AllowCdacSuccess: the DAC fails on interpreted code.
@@ -333,7 +333,7 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
     int IXCLRDataMethodInstance.GetAddressRangesByILOffset(
         uint ilOffset,
         uint rangesLen,
-        DacNullableByRef<uint> rangesNeeded,
+        NullableByRef<uint> rangesNeeded,
         Span<ClrDataAddressRange> addressRanges)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -395,7 +395,7 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
             int hrLocal = _legacyImpl.GetAddressRangesByILOffset(
                 ilOffset,
                 rangesLen,
-                validateRangesNeeded ? new(ref rangesNeededLocal) : DacNullableByRef<uint>.Null,
+                validateRangesNeeded ? new(ref rangesNeededLocal) : NullableByRef<uint>.Null,
                 addressRangesLocal);
 
             Debug.ValidateHResult(hr, hrLocal);
@@ -421,7 +421,7 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
         return hr;
     }
 
-    int IXCLRDataMethodInstance.GetILAddressMap(uint mapLen, DacNullableByRef<uint> mapNeeded, Span<ClrDataILAddressMap> maps)
+    int IXCLRDataMethodInstance.GetILAddressMap(uint mapLen, NullableByRef<uint> mapNeeded, Span<ClrDataILAddressMap> maps)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -547,7 +547,7 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
         };
     }
 
-    int IXCLRDataMethodInstance.StartEnumExtents(DacNullableByRef<ulong> handle)
+    int IXCLRDataMethodInstance.StartEnumExtents(NullableByRef<ulong> handle)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -568,7 +568,7 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
         if (_legacyImpl is not null)
         {
             ulong legacyHandle = 0;
-            int hrLocal = _legacyImpl.StartEnumExtents(handle.IsNullRef ? DacNullableByRef<ulong>.Null : new(ref legacyHandle));
+            int hrLocal = _legacyImpl.StartEnumExtents(handle.IsNullRef ? NullableByRef<ulong>.Null : new(ref legacyHandle));
             Debug.ValidateHResult(hr, hrLocal);
 
             if (hr == HResults.S_OK && hrLocal == HResults.S_OK)
@@ -586,7 +586,7 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
         return hr;
     }
 
-    int IXCLRDataMethodInstance.EnumExtent(DacNullableByRef<ulong> handle, DacNullableByRef<ClrDataAddressRange> extent)
+    int IXCLRDataMethodInstance.EnumExtent(NullableByRef<ulong> handle, NullableByRef<ClrDataAddressRange> extent)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -712,7 +712,7 @@ public sealed partial class ClrDataMethodInstance : IXCLRDataMethodInstance
         return hr;
     }
 
-    int IXCLRDataMethodInstance.GetRepresentativeEntryAddress(DacNullableByRef<ClrDataAddress> addr)
+    int IXCLRDataMethodInstance.GetRepresentativeEntryAddress(NullableByRef<ClrDataAddress> addr)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;

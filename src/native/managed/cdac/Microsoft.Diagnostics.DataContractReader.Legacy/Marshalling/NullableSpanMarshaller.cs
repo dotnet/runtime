@@ -18,9 +18,9 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 /// which pins blittable spans directly via <c>GetPinnableReference</c>.
 /// </remarks>
 [ContiguousCollectionMarshaller]
-[CustomMarshaller(typeof(Span<>), MarshalMode.UnmanagedToManagedIn, typeof(DacSpanMarshaller<,>.UnmanagedToManaged))]
+[CustomMarshaller(typeof(Span<>), MarshalMode.UnmanagedToManagedIn, typeof(NullableSpanMarshaller<,>.UnmanagedToManaged))]
 [CustomMarshaller(typeof(Span<>), MarshalMode.ManagedToUnmanagedIn, typeof(SpanMarshaller<,>.ManagedToUnmanagedIn))]
-public static unsafe class DacSpanMarshaller<T, TUnmanagedElement>
+public static unsafe class NullableSpanMarshaller<T, TUnmanagedElement>
     where T : unmanaged
     where TUnmanagedElement : unmanaged
 {
@@ -42,7 +42,7 @@ public static unsafe class DacSpanMarshaller<T, TUnmanagedElement>
         public Span<T> ToManaged()
         {
             if (typeof(T) != typeof(TUnmanagedElement))
-                throw new NotSupportedException($"{nameof(DacSpanMarshaller<,>)} requires identical managed and unmanaged element types; use [In, Out] T[] for custom-marshalled elements.");
+                throw new NotSupportedException($"{nameof(NullableSpanMarshaller<,>)} requires identical managed and unmanaged element types; use [In, Out] T[] for custom-marshalled elements.");
 
             if (_nativePtr is null || _numElements < 0)
                 return default;
@@ -60,9 +60,9 @@ public static unsafe class DacSpanMarshaller<T, TUnmanagedElement>
 /// otherwise allocates a managed buffer so the source generator invokes the inner element marshaller for each element.
 /// </remarks>
 [ContiguousCollectionMarshaller]
-[CustomMarshaller(typeof(ReadOnlySpan<>), MarshalMode.UnmanagedToManagedIn, typeof(DacReadOnlySpanMarshaller<,>.UnmanagedToManaged))]
+[CustomMarshaller(typeof(ReadOnlySpan<>), MarshalMode.UnmanagedToManagedIn, typeof(NullableReadOnlySpanMarshaller<,>.UnmanagedToManaged))]
 [CustomMarshaller(typeof(ReadOnlySpan<>), MarshalMode.ManagedToUnmanagedIn, typeof(ReadOnlySpanMarshaller<,>.ManagedToUnmanagedIn))]
-public static unsafe class DacReadOnlySpanMarshaller<T, TUnmanagedElement>
+public static unsafe class NullableReadOnlySpanMarshaller<T, TUnmanagedElement>
     where T : unmanaged
     where TUnmanagedElement : unmanaged
 {

@@ -8,12 +8,12 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 
 public static class OutputBufferHelpers
 {
-    public static void CopyStringToBuffer(Span<char> stringBuf, DacNullableByRef<uint> neededBufferSize, string str)
+    public static void CopyStringToBuffer(Span<char> stringBuf, NullableByRef<uint> neededBufferSize, string str)
     {
         CopyStringToBuffer(stringBuf, neededBufferSize, str, out _);
     }
 
-    public static void CopyStringToBuffer(Span<char> stringBuf, DacNullableByRef<uint> neededBufferSize, string str, out bool truncated)
+    public static void CopyStringToBuffer(Span<char> stringBuf, NullableByRef<uint> neededBufferSize, string str, out bool truncated)
     {
         ReadOnlySpan<char> strSpan = str.AsSpan();
         neededBufferSize.TrySet(checked((uint)(strSpan.Length + 1)));
@@ -28,7 +28,7 @@ public static class OutputBufferHelpers
         }
     }
 
-    public static void CopyUtf8StringToBuffer(Span<byte> stringBuf, DacNullableByRef<uint> neededBufferSize, string str)
+    public static void CopyUtf8StringToBuffer(Span<byte> stringBuf, NullableByRef<uint> neededBufferSize, string str)
     {
         int byteCount = Encoding.UTF8.GetByteCount(str);
         neededBufferSize.TrySet(checked((uint)(byteCount + 1)));

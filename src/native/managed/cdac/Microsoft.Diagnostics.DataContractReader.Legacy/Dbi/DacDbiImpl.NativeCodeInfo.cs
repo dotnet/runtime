@@ -123,7 +123,7 @@ public sealed unsafe partial class DacDbiImpl
         ulong vmMethodDesc,
         ulong startAddress,
         Interop.BOOL fCodeAvailable,
-        DacNullableByRef<uint> pFixedArgCount,
+        NullableByRef<uint> pFixedArgCount,
         List<NativeVarInfo> cdacVarInfos,
         List<DbiOffsetMapping> cdacSeqPoints,
         int hr,

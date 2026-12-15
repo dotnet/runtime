@@ -82,7 +82,7 @@ public sealed partial class ClrDataStackWalk : IXCLRDataStackWalk
         _currentFrameIsValid = MoveNextLegacyVisible();
     }
 
-    int IXCLRDataStackWalk.GetContext(uint contextFlags, uint contextBufSize, DacNullableByRef<uint> contextSize, [MarshalUsing(CountElementName = "contextBufSize"), Out] byte[] contextBuf)
+    int IXCLRDataStackWalk.GetContext(uint contextFlags, uint contextBufSize, NullableByRef<uint> contextSize, [MarshalUsing(CountElementName = "contextBufSize"), Out] byte[] contextBuf)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -109,7 +109,7 @@ public sealed partial class ClrDataStackWalk : IXCLRDataStackWalk
         if (_legacyImpl is not null)
         {
             byte[] localContextBuf = new byte[contextBufSize];
-            int hrLocal = _legacyImpl.GetContext(contextFlags, contextBufSize, DacNullableByRef<uint>.Null, localContextBuf);
+            int hrLocal = _legacyImpl.GetContext(contextFlags, contextBufSize, NullableByRef<uint>.Null, localContextBuf);
             Debug.ValidateHResult(hr, hrLocal);
 
             if (hr == HResults.S_OK)
@@ -127,7 +127,7 @@ public sealed partial class ClrDataStackWalk : IXCLRDataStackWalk
         return hr;
     }
 
-    int IXCLRDataStackWalk.GetFrame(DacComNullableByRef<IXCLRDataFrame> frame)
+    int IXCLRDataStackWalk.GetFrame(ComNullableByRef<IXCLRDataFrame> frame)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -136,7 +136,7 @@ public sealed partial class ClrDataStackWalk : IXCLRDataStackWalk
         IXCLRDataFrame? legacyFrame = null;
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataFrame> legacyFrameOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataFrame> legacyFrameOut = new(isNullRef: false);
             hrLocal = _legacyImpl.GetFrame(legacyFrameOut);
             if (hrLocal >= 0)
                 legacyFrame = legacyFrameOut.Interface;
@@ -159,7 +159,7 @@ public sealed partial class ClrDataStackWalk : IXCLRDataStackWalk
 
         return hr;
     }
-    int IXCLRDataStackWalk.GetFrameType(DacNullableByRef<CLRDataSimpleFrameType> simpleType, DacNullableByRef<CLRDataDetailedFrameType> detailedType)
+    int IXCLRDataStackWalk.GetFrameType(NullableByRef<CLRDataSimpleFrameType> simpleType, NullableByRef<CLRDataDetailedFrameType> detailedType)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -208,7 +208,7 @@ public sealed partial class ClrDataStackWalk : IXCLRDataStackWalk
 
         return hr;
     }
-    int IXCLRDataStackWalk.GetStackSizeSkipped(DacNullableByRef<ulong> stackSizeSkipped)
+    int IXCLRDataStackWalk.GetStackSizeSkipped(NullableByRef<ulong> stackSizeSkipped)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -225,7 +225,7 @@ public sealed partial class ClrDataStackWalk : IXCLRDataStackWalk
         if (_legacyImpl is not null)
         {
             ulong stackSizeSkippedLocal = 0;
-            int hrLocal = _legacyImpl.GetStackSizeSkipped(stackSizeSkipped.IsNullRef ? DacNullableByRef<ulong>.Null : new(ref stackSizeSkippedLocal));
+            int hrLocal = _legacyImpl.GetStackSizeSkipped(stackSizeSkipped.IsNullRef ? NullableByRef<ulong>.Null : new(ref stackSizeSkippedLocal));
             Debug.ValidateHResult(hr, hrLocal);
             if (hr == HResults.S_OK)
                 Debug.Assert(stackSizeSkipped.Value == stackSizeSkippedLocal, $"cDAC: {stackSizeSkipped.Value:x}, DAC: {stackSizeSkippedLocal:x}");

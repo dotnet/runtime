@@ -106,7 +106,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     #region ISOSDacInterface
-    int ISOSDacInterface.GetAppDomainConfigFile(ClrDataAddress appDomain, int count, Span<char> configFile, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetAppDomainConfigFile(ClrDataAddress appDomain, int count, Span<char> configFile, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // Method is not supported on CoreCLR
@@ -124,7 +124,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     // addr is ignored, only one AppDomain exists in CoreCLR.
-    int ISOSDacInterface.GetAppDomainData(ClrDataAddress addr, DacNullableByRef<DacpAppDomainData> data)
+    int ISOSDacInterface.GetAppDomainData(ClrDataAddress addr, NullableByRef<DacpAppDomainData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -193,7 +193,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
 
     }
-    int ISOSDacInterface.GetAppDomainList(uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[] values, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetAppDomainList(uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[] values, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -231,7 +231,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
     // addr is ignored -- only one AppDomain exists in CoreCLR.
-    int ISOSDacInterface.GetAppDomainName(ClrDataAddress addr, uint count, Span<char> name, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetAppDomainName(ClrDataAddress addr, uint count, Span<char> name, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -291,7 +291,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetAppDomainStoreData(DacNullableByRef<DacpAppDomainStoreData> data)
+    int ISOSDacInterface.GetAppDomainStoreData(NullableByRef<DacpAppDomainStoreData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -326,7 +326,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetApplicationBase(ClrDataAddress appDomain, int count, Span<char> appBase, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetApplicationBase(ClrDataAddress appDomain, int count, Span<char> appBase, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // Method is not supported on CoreCLR
@@ -343,7 +343,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetAssemblyData(ClrDataAddress domain, ClrDataAddress assembly, DacNullableByRef<DacpAssemblyData> data)
+    int ISOSDacInterface.GetAssemblyData(ClrDataAddress domain, ClrDataAddress assembly, NullableByRef<DacpAssemblyData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -404,7 +404,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     // addr is ignored, only one AppDomain exists in CoreCLR.
-    int ISOSDacInterface.GetAssemblyList(ClrDataAddress addr, int count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[]? values, DacNullableByRef<int> pNeeded)
+    int ISOSDacInterface.GetAssemblyList(ClrDataAddress addr, int count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[]? values, NullableByRef<int> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -478,13 +478,13 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetAssemblyLocation(ClrDataAddress assembly, int count, Span<char> location, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetAssemblyLocation(ClrDataAddress assembly, int count, Span<char> location, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int ISOSDacInterface.GetAssemblyModuleList(ClrDataAddress assembly, uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[]? modules, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetAssemblyModuleList(ClrDataAddress assembly, uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[]? modules, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -528,7 +528,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
 
     }
-    int ISOSDacInterface.GetAssemblyName(ClrDataAddress assembly, uint count, Span<char> name, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetAssemblyName(ClrDataAddress assembly, uint count, Span<char> name, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -573,7 +573,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetCCWData(ClrDataAddress ccw, DacNullableByRef<DacpCCWData> data)
+    int ISOSDacInterface.GetCCWData(ClrDataAddress ccw, NullableByRef<DacpCCWData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -645,7 +645,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetCCWInterfaces(ClrDataAddress ccw, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpCOMInterfacePointerData[]? interfaces, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetCCWInterfaces(ClrDataAddress ccw, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpCOMInterfacePointerData[]? interfaces, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -773,7 +773,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetCodeHeaderData(ClrDataAddress ip, DacNullableByRef<DacpCodeHeaderData> data)
+    int ISOSDacInterface.GetCodeHeaderData(ClrDataAddress ip, NullableByRef<DacpCodeHeaderData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -860,7 +860,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetCodeHeapList(ClrDataAddress jitManager, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpJitCodeHeapInfo[]? codeHeaps, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetCodeHeapList(ClrDataAddress jitManager, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpJitCodeHeapInfo[]? codeHeaps, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // returns the code heap list from the single global EEJitManager.
@@ -949,7 +949,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return HResults.E_NOTIMPL;
     }
-    int ISOSDacInterface.GetDomainFromContext(ClrDataAddress context, DacNullableByRef<ClrDataAddress> domain)
+    int ISOSDacInterface.GetDomainFromContext(ClrDataAddress context, NullableByRef<ClrDataAddress> domain)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1026,25 +1026,25 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetFailedAssemblyData(ClrDataAddress assembly, DacNullableByRef<uint> pContext, DacNullableByRef<int> pResult)
+    int ISOSDacInterface.GetFailedAssemblyData(ClrDataAddress assembly, NullableByRef<uint> pContext, NullableByRef<int> pResult)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int ISOSDacInterface.GetFailedAssemblyDisplayName(ClrDataAddress assembly, uint count, Span<char> name, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetFailedAssemblyDisplayName(ClrDataAddress assembly, uint count, Span<char> name, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int ISOSDacInterface.GetFailedAssemblyList(ClrDataAddress appDomain, int count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[] values, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetFailedAssemblyList(ClrDataAddress appDomain, int count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[] values, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int ISOSDacInterface.GetFailedAssemblyLocation(ClrDataAddress assembly, uint count, Span<char> location, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetFailedAssemblyLocation(ClrDataAddress assembly, uint count, Span<char> location, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1078,7 +1078,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetFieldDescData(ClrDataAddress fieldDesc, DacNullableByRef<DacpFieldDescData> data)
+    int ISOSDacInterface.GetFieldDescData(ClrDataAddress fieldDesc, NullableByRef<DacpFieldDescData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1211,7 +1211,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetFrameName(ClrDataAddress vtableAddress, uint count, Span<char> frameName, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetFrameName(ClrDataAddress vtableAddress, uint count, Span<char> frameName, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1257,7 +1257,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetGCHeapData(DacNullableByRef<DacpGcHeapData> data)
+    int ISOSDacInterface.GetGCHeapData(NullableByRef<DacpGcHeapData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1306,7 +1306,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetGCHeapList(uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[] heaps, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetGCHeapList(uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[] heaps, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1366,7 +1366,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetGCHeapDetails(ClrDataAddress heap, DacNullableByRef<DacpGcHeapDetails> details)
+    int ISOSDacInterface.GetGCHeapDetails(ClrDataAddress heap, NullableByRef<DacpGcHeapDetails> details)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1502,7 +1502,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetGCHeapStaticData(DacNullableByRef<DacpGcHeapDetails> details)
+    int ISOSDacInterface.GetGCHeapStaticData(NullableByRef<DacpGcHeapDetails> details)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1683,7 +1683,7 @@ public sealed unsafe partial class SOSDacImpl
             return sosHandles;
         }
 
-        int ISOSHandleEnum.Next(uint count, SOSHandleData[] handles, DacNullableByRef<uint> pNeeded)
+        int ISOSHandleEnum.Next(uint count, SOSHandleData[] handles, NullableByRef<uint> pNeeded)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             int hr = HResults.S_OK;
@@ -1748,7 +1748,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
             return HResults.S_OK;
         }
-        int ISOSEnum.GetCount(DacNullableByRef<uint> pCount)
+        int ISOSEnum.GetCount(NullableByRef<uint> pCount)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             if (pCount.IsNullRef) return HResults.E_POINTER;
@@ -1797,7 +1797,7 @@ public sealed unsafe partial class SOSDacImpl
             _legacyMemoryEnum = legacyMemoryEnum;
         }
 
-        int ISOSMemoryEnum.Next(uint count, SOSMemoryRegion[] memRegions, DacNullableByRef<uint> pNeeded)
+        int ISOSMemoryEnum.Next(uint count, SOSMemoryRegion[] memRegions, NullableByRef<uint> pNeeded)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             int hr = HResults.S_OK;
@@ -1860,7 +1860,7 @@ public sealed unsafe partial class SOSDacImpl
             return HResults.S_OK;
         }
 
-        int ISOSEnum.GetCount(DacNullableByRef<uint> pCount)
+        int ISOSEnum.GetCount(NullableByRef<uint> pCount)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             if (pCount.IsNullRef)
@@ -1878,7 +1878,7 @@ public sealed unsafe partial class SOSDacImpl
         }
     }
 
-    int ISOSDacInterface.GetHandleEnum(DacComNullableByRef<ISOSHandleEnum> ppHandleEnum)
+    int ISOSDacInterface.GetHandleEnum(ComNullableByRef<ISOSHandleEnum> ppHandleEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1890,7 +1890,7 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
             if (_legacyImpl is not null)
             {
-                DacComNullableByRef<ISOSHandleEnum> legacyOut = new(isNullRef: false);
+                ComNullableByRef<ISOSHandleEnum> legacyOut = new(isNullRef: false);
                 int hrLocal = _legacyImpl.GetHandleEnum(legacyOut);
                 Debug.ValidateHResult(hr, hrLocal);
                 legacyHandleEnum = legacyOut.Interface;
@@ -1904,13 +1904,13 @@ public sealed unsafe partial class SOSDacImpl
         }
         return hr;
     }
-    int ISOSDacInterface.GetHandleEnumForGC(uint gen, DacComNullableByRef<ISOSHandleEnum> ppHandleEnum)
+    int ISOSDacInterface.GetHandleEnumForGC(uint gen, ComNullableByRef<ISOSHandleEnum> ppHandleEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int ISOSDacInterface.GetHandleEnumForTypes([In, MarshalUsing(CountElementName = "count")] uint[] types, uint count, DacComNullableByRef<ISOSHandleEnum> ppHandleEnum)
+    int ISOSDacInterface.GetHandleEnumForTypes([In, MarshalUsing(CountElementName = "count")] uint[] types, uint count, ComNullableByRef<ISOSHandleEnum> ppHandleEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1920,7 +1920,7 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
             if (_legacyImpl is not null)
             {
-                DacComNullableByRef<ISOSHandleEnum> legacyOut = new(isNullRef: false);
+                ComNullableByRef<ISOSHandleEnum> legacyOut = new(isNullRef: false);
                 int hrLocal = _legacyImpl.GetHandleEnumForTypes(types, count, legacyOut);
                 Debug.ValidateHResult(hr, hrLocal);
                 legacyHandleEnum = legacyOut.Interface;
@@ -1936,13 +1936,13 @@ public sealed unsafe partial class SOSDacImpl
         }
         return hr;
     }
-    int ISOSDacInterface.GetHeapAllocData(uint count, nint data, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetHeapAllocData(uint count, nint data, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
 
         return HResults.E_NOTIMPL;
     }
-    int ISOSDacInterface.GetHeapAnalyzeData(ClrDataAddress addr, DacNullableByRef<DacpGcHeapAnalyzeData> data)
+    int ISOSDacInterface.GetHeapAnalyzeData(ClrDataAddress addr, NullableByRef<DacpGcHeapAnalyzeData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -1990,7 +1990,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetHeapAnalyzeStaticData(DacNullableByRef<DacpGcHeapAnalyzeData> data)
+    int ISOSDacInterface.GetHeapAnalyzeStaticData(NullableByRef<DacpGcHeapAnalyzeData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2039,7 +2039,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetHeapSegmentData(ClrDataAddress seg, DacNullableByRef<DacpHeapSegmentData> data)
+    int ISOSDacInterface.GetHeapSegmentData(ClrDataAddress seg, NullableByRef<DacpHeapSegmentData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2127,7 +2127,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetILForModule(ClrDataAddress moduleAddr, int rva, DacNullableByRef<ClrDataAddress> il)
+    int ISOSDacInterface.GetILForModule(ClrDataAddress moduleAddr, int rva, NullableByRef<ClrDataAddress> il)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2160,7 +2160,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetJitHelperFunctionName(ClrDataAddress ip, uint count, Span<byte> name, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetJitHelperFunctionName(ClrDataAddress ip, uint count, Span<byte> name, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2196,7 +2196,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetJitManagerList(uint count, Span<DacpJitManagerInfo> managers, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetJitManagerList(uint count, Span<DacpJitManagerInfo> managers, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2276,7 +2276,7 @@ public sealed unsafe partial class SOSDacImpl
             : _target.ReadPointer(pThunk + 2);
     }
 
-    int ISOSDacInterface.GetJumpThunkTarget(nint ctx, DacNullableByRef<ClrDataAddress> targetIP, DacNullableByRef<ClrDataAddress> targetMD)
+    int ISOSDacInterface.GetJumpThunkTarget(nint ctx, NullableByRef<ClrDataAddress> targetIP, NullableByRef<ClrDataAddress> targetMD)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2327,7 +2327,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetMethodDescData(ClrDataAddress addr, ClrDataAddress ip, DacNullableByRef<DacpMethodDescData> data, uint cRevertedRejitVersions, Span<DacpReJitData> rgRevertedRejitData, DacNullableByRef<uint> pcNeededRevertedRejitData)
+    int ISOSDacInterface.GetMethodDescData(ClrDataAddress addr, ClrDataAddress ip, NullableByRef<DacpMethodDescData> data, uint cRevertedRejitVersions, Span<DacpReJitData> rgRevertedRejitData, NullableByRef<uint> pcNeededRevertedRejitData)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2620,7 +2620,7 @@ public sealed unsafe partial class SOSDacImpl
         }
     }
 
-    int ISOSDacInterface.GetMethodDescFromToken(ClrDataAddress moduleAddr, uint token, DacNullableByRef<ClrDataAddress> methodDesc)
+    int ISOSDacInterface.GetMethodDescFromToken(ClrDataAddress moduleAddr, uint token, NullableByRef<ClrDataAddress> methodDesc)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2668,7 +2668,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetMethodDescName(ClrDataAddress addr, uint count, Span<char> name, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetMethodDescName(ClrDataAddress addr, uint count, Span<char> name, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2753,7 +2753,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetMethodDescPtrFromFrame(ClrDataAddress frameAddr, DacNullableByRef<ClrDataAddress> ppMD)
+    int ISOSDacInterface.GetMethodDescPtrFromFrame(ClrDataAddress frameAddr, NullableByRef<ClrDataAddress> ppMD)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2789,7 +2789,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetMethodDescPtrFromIP(ClrDataAddress ip, DacNullableByRef<ClrDataAddress> ppMD)
+    int ISOSDacInterface.GetMethodDescPtrFromIP(ClrDataAddress ip, NullableByRef<ClrDataAddress> ppMD)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.E_NOTIMPL;
@@ -2842,7 +2842,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetMethodDescTransparencyData(ClrDataAddress methodDesc, DacNullableByRef<DacpMethodDescTransparencyData> data)
+    int ISOSDacInterface.GetMethodDescTransparencyData(ClrDataAddress methodDesc, NullableByRef<DacpMethodDescTransparencyData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2865,7 +2865,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetMethodTableData(ClrDataAddress mt, DacNullableByRef<DacpMethodTableData> data)
+    int ISOSDacInterface.GetMethodTableData(ClrDataAddress mt, NullableByRef<DacpMethodTableData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2938,7 +2938,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetMethodTableFieldData(ClrDataAddress mt, DacNullableByRef<DacpMethodTableFieldData> data)
+    int ISOSDacInterface.GetMethodTableFieldData(ClrDataAddress mt, NullableByRef<DacpMethodTableFieldData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -2983,7 +2983,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetMethodTableForEEClass(ClrDataAddress eeClassReallyCanonMT, DacNullableByRef<ClrDataAddress> value)
+    int ISOSDacInterface.GetMethodTableForEEClass(ClrDataAddress eeClassReallyCanonMT, NullableByRef<ClrDataAddress> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3013,7 +3013,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetMethodTableName(ClrDataAddress mt, uint count, Span<char> mtName, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetMethodTableName(ClrDataAddress mt, uint count, Span<char> mtName, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3079,7 +3079,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetMethodTableSlot(ClrDataAddress mt, uint slot, DacNullableByRef<ClrDataAddress> value)
+    int ISOSDacInterface.GetMethodTableSlot(ClrDataAddress mt, uint slot, NullableByRef<ClrDataAddress> value)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3148,7 +3148,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetMethodTableTransparencyData(ClrDataAddress mt, DacNullableByRef<DacpMethodTableTransparencyData> data)
+    int ISOSDacInterface.GetMethodTableTransparencyData(ClrDataAddress mt, NullableByRef<DacpMethodTableTransparencyData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3171,7 +3171,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetModule(ClrDataAddress addr, DacComNullableByRef<IXCLRDataModule> mod)
+    int ISOSDacInterface.GetModule(ClrDataAddress addr, ComNullableByRef<IXCLRDataModule> mod)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         if (addr == 0 || mod.IsNullRef)
@@ -3181,7 +3181,7 @@ public sealed unsafe partial class SOSDacImpl
         IXCLRDataModule? legacyModule = null;
         if (_legacyImpl is not null)
         {
-            DacComNullableByRef<IXCLRDataModule> legacyOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataModule> legacyOut = new(isNullRef: false);
             hrLocal = _legacyImpl.GetModule(addr, legacyOut);
             if (hrLocal >= 0)
                 legacyModule = legacyOut.Interface;
@@ -3195,7 +3195,7 @@ public sealed unsafe partial class SOSDacImpl
         return HResults.S_OK;
     }
 
-    int ISOSDacInterface.GetModuleData(ClrDataAddress moduleAddr, DacNullableByRef<DacpModuleData> data)
+    int ISOSDacInterface.GetModuleData(ClrDataAddress moduleAddr, NullableByRef<DacpModuleData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3288,7 +3288,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetNestedExceptionData(ClrDataAddress exception, DacNullableByRef<ClrDataAddress> exceptionObject, DacNullableByRef<ClrDataAddress> nextNestedException)
+    int ISOSDacInterface.GetNestedExceptionData(ClrDataAddress exception, NullableByRef<ClrDataAddress> exceptionObject, NullableByRef<ClrDataAddress> nextNestedException)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3326,7 +3326,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetObjectClassName(ClrDataAddress obj, uint count, Span<char> className, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetObjectClassName(ClrDataAddress obj, uint count, Span<char> className, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3396,7 +3396,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetObjectData(ClrDataAddress objAddr, DacNullableByRef<DacpObjectData> data)
+    int ISOSDacInterface.GetObjectData(ClrDataAddress objAddr, NullableByRef<DacpObjectData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3509,7 +3509,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetObjectStringData(ClrDataAddress obj, uint count, Span<char> stringData, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetObjectStringData(ClrDataAddress obj, uint count, Span<char> stringData, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3555,7 +3555,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetOOMData(ClrDataAddress oomAddr, DacNullableByRef<DacpOomData> data)
+    int ISOSDacInterface.GetOOMData(ClrDataAddress oomAddr, NullableByRef<DacpOomData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3609,7 +3609,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetOOMStaticData(DacNullableByRef<DacpOomData> data)
+    int ISOSDacInterface.GetOOMStaticData(NullableByRef<DacpOomData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3662,7 +3662,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetPEFileBase(ClrDataAddress addr, DacNullableByRef<ClrDataAddress> peBase)
+    int ISOSDacInterface.GetPEFileBase(ClrDataAddress addr, NullableByRef<ClrDataAddress> peBase)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3701,7 +3701,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetPEFileName(ClrDataAddress addr, uint count, Span<char> fileName, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetPEFileName(ClrDataAddress addr, uint count, Span<char> fileName, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3746,7 +3746,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetPrivateBinPaths(ClrDataAddress appDomain, int count, Span<char> paths, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetPrivateBinPaths(ClrDataAddress appDomain, int count, Span<char> paths, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         // Method is not supported on CoreCLR
@@ -3762,7 +3762,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetRCWData(ClrDataAddress addr, DacNullableByRef<DacpRCWData> data)
+    int ISOSDacInterface.GetRCWData(ClrDataAddress addr, NullableByRef<DacpRCWData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3822,7 +3822,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetRCWInterfaces(ClrDataAddress rcw, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpCOMInterfacePointerData[]? interfaces, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetRCWInterfaces(ClrDataAddress rcw, uint count, [In, MarshalUsing(CountElementName = nameof(count)), Out] DacpCOMInterfacePointerData[]? interfaces, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3908,7 +3908,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface.GetRegisterName(int regName, uint count, Span<char> buffer, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface.GetRegisterName(int regName, uint count, Span<char> buffer, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -3942,7 +3942,7 @@ public sealed unsafe partial class SOSDacImpl
 
             if (!buffer.IsNull())
             {
-                OutputBufferHelpers.CopyStringToBuffer(buffer, DacNullableByRef<uint>.Null, name);
+                OutputBufferHelpers.CopyStringToBuffer(buffer, NullableByRef<uint>.Null, name);
 
                 if (count < needed)
                     hr = HResults.S_FALSE;
@@ -4020,7 +4020,7 @@ public sealed unsafe partial class SOSDacImpl
         "T3", "T4", "T5", "T6",
     ];
 
-    int ISOSDacInterface.GetStackLimits(ClrDataAddress threadPtr, DacNullableByRef<ClrDataAddress> lower, DacNullableByRef<ClrDataAddress> upper, DacNullableByRef<ClrDataAddress> fp)
+    int ISOSDacInterface.GetStackLimits(ClrDataAddress threadPtr, NullableByRef<ClrDataAddress> lower, NullableByRef<ClrDataAddress> upper, NullableByRef<ClrDataAddress> fp)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4072,7 +4072,7 @@ public sealed unsafe partial class SOSDacImpl
             _refs = refs;
         }
 
-        int ISOSStackRefEnum.Next(uint count, SOSStackRefData[] refs, DacNullableByRef<uint> pFetched)
+        int ISOSStackRefEnum.Next(uint count, SOSStackRefData[] refs, NullableByRef<uint> pFetched)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             int hr = HResults.S_OK;
@@ -4100,7 +4100,7 @@ public sealed unsafe partial class SOSDacImpl
             return hr;
         }
 
-        int ISOSStackRefEnum.EnumerateErrors(DacComNullableByRef<ISOSStackRefErrorEnum> ppEnum)
+        int ISOSStackRefEnum.EnumerateErrors(ComNullableByRef<ISOSStackRefErrorEnum> ppEnum)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             return HResults.E_NOTIMPL;
@@ -4120,7 +4120,7 @@ public sealed unsafe partial class SOSDacImpl
             return HResults.S_OK;
         }
 
-        int ISOSEnum.GetCount(DacNullableByRef<uint> pCount)
+        int ISOSEnum.GetCount(NullableByRef<uint> pCount)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             if (pCount.IsNullRef) return HResults.E_POINTER;
@@ -4129,7 +4129,7 @@ public sealed unsafe partial class SOSDacImpl
         }
     }
 
-    int ISOSDacInterface.GetStackReferences(int osThreadID, DacComNullableByRef<ISOSStackRefEnum> ppEnum)
+    int ISOSDacInterface.GetStackReferences(int osThreadID, ComNullableByRef<ISOSStackRefEnum> ppEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4194,14 +4194,14 @@ public sealed unsafe partial class SOSDacImpl
             // Validate that the legacy DAC produces the same HResult.
             // We pass isNullRef: false to request actual enumeration, but we don't
             // compare individual refs — that's done by cdacstress.cpp at runtime.
-            int hrLocal = _legacyImpl.GetStackReferences(osThreadID, new DacComNullableByRef<ISOSStackRefEnum>(isNullRef: false));
+            int hrLocal = _legacyImpl.GetStackReferences(osThreadID, new ComNullableByRef<ISOSStackRefEnum>(isNullRef: false));
             Debug.ValidateHResult(hr, hrLocal);
         }
 #endif
         return hr;
     }
 
-    int ISOSDacInterface.GetStressLogAddress(DacNullableByRef<ClrDataAddress> stressLog)
+    int ISOSDacInterface.GetStressLogAddress(NullableByRef<ClrDataAddress> stressLog)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         ulong stressLogAddress = _target.ReadGlobalPointer(Constants.Globals.StressLog);
@@ -4218,7 +4218,7 @@ public sealed unsafe partial class SOSDacImpl
         return HResults.S_OK;
     }
 
-    int ISOSDacInterface.GetSyncBlockCleanupData(ClrDataAddress addr, DacNullableByRef<DacpSyncBlockCleanupData> data)
+    int ISOSDacInterface.GetSyncBlockCleanupData(ClrDataAddress addr, NullableByRef<DacpSyncBlockCleanupData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4281,7 +4281,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetSyncBlockData(uint number, DacNullableByRef<DacpSyncBlockData> data)
+    int ISOSDacInterface.GetSyncBlockData(uint number, NullableByRef<DacpSyncBlockData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4363,7 +4363,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetThreadAllocData(ClrDataAddress thread, DacNullableByRef<DacpAllocData> data)
+    int ISOSDacInterface.GetThreadAllocData(ClrDataAddress thread, NullableByRef<DacpAllocData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4400,7 +4400,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetThreadData(ClrDataAddress thread, DacNullableByRef<DacpThreadData> data)
+    int ISOSDacInterface.GetThreadData(ClrDataAddress thread, NullableByRef<DacpThreadData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4468,7 +4468,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetThreadFromThinlockID(uint thinLockId, DacNullableByRef<ClrDataAddress> pThread)
+    int ISOSDacInterface.GetThreadFromThinlockID(uint thinLockId, NullableByRef<ClrDataAddress> pThread)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4531,7 +4531,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetThreadStoreData(DacNullableByRef<DacpThreadStoreData> data)
+    int ISOSDacInterface.GetThreadStoreData(NullableByRef<DacpThreadStoreData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4584,7 +4584,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface.GetTLSIndex(DacNullableByRef<uint> pIndex)
+    int ISOSDacInterface.GetTLSIndex(NullableByRef<uint> pIndex)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -4615,7 +4615,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface.GetUsefulGlobals(DacNullableByRef<DacpUsefulGlobalsData> data)
+    int ISOSDacInterface.GetUsefulGlobals(NullableByRef<DacpUsefulGlobalsData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5093,7 +5093,7 @@ public sealed unsafe partial class SOSDacImpl
 #endregion ISOSDacInterface
 
     #region ISOSDacInterface2
-    int ISOSDacInterface2.GetObjectExceptionData(ClrDataAddress objectAddress, DacNullableByRef<DacpExceptionObjectData> data)
+    int ISOSDacInterface2.GetObjectExceptionData(ClrDataAddress objectAddress, NullableByRef<DacpExceptionObjectData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         try
@@ -5118,7 +5118,7 @@ public sealed unsafe partial class SOSDacImpl
         return HResults.S_OK;
     }
 
-    int ISOSDacInterface2.IsRCWDCOMProxy(ClrDataAddress rcwAddress, DacNullableByRef<int> inDCOMProxy)
+    int ISOSDacInterface2.IsRCWDCOMProxy(ClrDataAddress rcwAddress, NullableByRef<int> inDCOMProxy)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5156,7 +5156,7 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface2
 
     #region ISOSDacInterface3
-    int ISOSDacInterface3.GetGCInterestingInfoData(ClrDataAddress interestingInfoAddr, DacNullableByRef<DacpGCInterestingInfoData> data)
+    int ISOSDacInterface3.GetGCInterestingInfoData(ClrDataAddress interestingInfoAddr, NullableByRef<DacpGCInterestingInfoData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5199,7 +5199,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface3.GetGCInterestingInfoStaticData(DacNullableByRef<DacpGCInterestingInfoData> data)
+    int ISOSDacInterface3.GetGCInterestingInfoStaticData(NullableByRef<DacpGCInterestingInfoData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5307,7 +5307,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 #endif
 
-    int ISOSDacInterface3.GetGCGlobalMechanisms(DacNullableByRef<DacpGCInterestingInfoData.GlobalMechanismsArray> globalMechanisms)
+    int ISOSDacInterface3.GetGCGlobalMechanisms(NullableByRef<DacpGCInterestingInfoData.GlobalMechanismsArray> globalMechanisms)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5358,7 +5358,7 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface3
 
     #region ISOSDacInterface4
-    int ISOSDacInterface4.GetClrNotification(ClrDataAddress[] arguments, int count, DacNullableByRef<int> pNeeded)
+    int ISOSDacInterface4.GetClrNotification(ClrDataAddress[] arguments, int count, NullableByRef<int> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5407,7 +5407,7 @@ public sealed unsafe partial class SOSDacImpl
         int rejitId,
         [In, MarshalUsing(CountElementName = nameof(cNativeCodeAddrs)), Out] DacpTieredVersionData[]? nativeCodeAddrs,
         int cNativeCodeAddrs,
-        DacNullableByRef<int> pcNativeCodeAddrs)
+        NullableByRef<int> pcNativeCodeAddrs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5539,7 +5539,7 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface5
 
     #region ISOSDacInterface6
-    int ISOSDacInterface6.GetMethodTableCollectibleData(ClrDataAddress mt, DacNullableByRef<DacpMethodTableCollectibleData> data)
+    int ISOSDacInterface6.GetMethodTableCollectibleData(ClrDataAddress mt, NullableByRef<DacpMethodTableCollectibleData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5585,7 +5585,7 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface6
 
     #region ISOSDacInterface7
-    int ISOSDacInterface7.GetPendingReJITID(ClrDataAddress methodDesc, DacNullableByRef<int> pRejitId)
+    int ISOSDacInterface7.GetPendingReJITID(ClrDataAddress methodDesc, NullableByRef<int> pRejitId)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5630,7 +5630,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface7.GetReJITInformation(ClrDataAddress methodDesc, int rejitId, DacNullableByRef<DacpReJitData2> pRejitData)
+    int ISOSDacInterface7.GetReJITInformation(ClrDataAddress methodDesc, int rejitId, NullableByRef<DacpReJitData2> pRejitData)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5695,7 +5695,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface7.GetProfilerModifiedILInformation(ClrDataAddress methodDesc, DacNullableByRef<DacpProfilerILData> pILData)
+    int ISOSDacInterface7.GetProfilerModifiedILInformation(ClrDataAddress methodDesc, NullableByRef<DacpProfilerILData> pILData)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5757,7 +5757,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface7.GetMethodsWithProfilerModifiedIL(ClrDataAddress mod, Span<ClrDataAddress> methodDescs, int cMethodDescs, DacNullableByRef<int> pcMethodDescs)
+    int ISOSDacInterface7.GetMethodsWithProfilerModifiedIL(ClrDataAddress mod, Span<ClrDataAddress> methodDescs, int cMethodDescs, NullableByRef<int> pcMethodDescs)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5827,7 +5827,7 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface7
 
     #region ISOSDacInterface8
-    int ISOSDacInterface8.GetNumberGenerations(DacNullableByRef<uint> pGenerations)
+    int ISOSDacInterface8.GetNumberGenerations(NullableByRef<uint> pGenerations)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5863,7 +5863,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface8.GetGenerationTable(uint cGenerations, Span<DacpGenerationData> pGenerationData, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface8.GetGenerationTable(uint cGenerations, Span<DacpGenerationData> pGenerationData, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5929,7 +5929,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface8.GetFinalizationFillPointers(uint cFillPointers, Span<ClrDataAddress> pFinalizationFillPointers, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface8.GetFinalizationFillPointers(uint cFillPointers, Span<ClrDataAddress> pFinalizationFillPointers, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -5988,7 +5988,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface8.GetGenerationTableSvr(ClrDataAddress heapAddr, uint cGenerations, Span<DacpGenerationData> pGenerationData, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface8.GetGenerationTableSvr(ClrDataAddress heapAddr, uint cGenerations, Span<DacpGenerationData> pGenerationData, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6054,7 +6054,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface8.GetFinalizationFillPointersSvr(ClrDataAddress heapAddr, uint cFillPointers, Span<ClrDataAddress> pFinalizationFillPointers, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface8.GetFinalizationFillPointersSvr(ClrDataAddress heapAddr, uint cFillPointers, Span<ClrDataAddress> pFinalizationFillPointers, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6114,7 +6114,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface8.GetAssemblyLoadContext(ClrDataAddress methodTable, DacNullableByRef<ClrDataAddress> assemblyLoadContext)
+    int ISOSDacInterface8.GetAssemblyLoadContext(ClrDataAddress methodTable, NullableByRef<ClrDataAddress> assemblyLoadContext)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6167,7 +6167,7 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface9
 
     #region ISOSDacInterface10
-    int ISOSDacInterface10.GetObjectComWrappersData(ClrDataAddress objAddr, DacNullableByRef<ClrDataAddress> rcw, uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[]? mowList, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface10.GetObjectComWrappersData(ClrDataAddress objAddr, NullableByRef<ClrDataAddress> rcw, uint count, [In, MarshalUsing(CountElementName = "count"), Out] ClrDataAddress[]? mowList, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_FALSE;
@@ -6236,7 +6236,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface10.IsComWrappersCCW(ClrDataAddress ccw, DacNullableByRef<Interop.BOOL> isComWrappersCCW)
+    int ISOSDacInterface10.IsComWrappersCCW(ClrDataAddress ccw, NullableByRef<Interop.BOOL> isComWrappersCCW)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6271,7 +6271,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface10.GetComWrappersCCWData(ClrDataAddress ccw, DacNullableByRef<ClrDataAddress> managedObject, DacNullableByRef<int> refCount)
+    int ISOSDacInterface10.GetComWrappersCCWData(ClrDataAddress ccw, NullableByRef<ClrDataAddress> managedObject, NullableByRef<int> refCount)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6316,7 +6316,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface10.IsComWrappersRCW(ClrDataAddress rcw, DacNullableByRef<Interop.BOOL> isComWrappersRCW)
+    int ISOSDacInterface10.IsComWrappersRCW(ClrDataAddress rcw, NullableByRef<Interop.BOOL> isComWrappersRCW)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6355,7 +6355,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface10.GetComWrappersRCWData(ClrDataAddress rcw, DacNullableByRef<ClrDataAddress> identity)
+    int ISOSDacInterface10.GetComWrappersRCWData(ClrDataAddress rcw, NullableByRef<ClrDataAddress> identity)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6393,7 +6393,7 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface10
 
     #region ISOSDacInterface11
-    int ISOSDacInterface11.IsTrackedType(ClrDataAddress objAddr, DacNullableByRef<Interop.BOOL> isTrackedType, DacNullableByRef<Interop.BOOL> hasTaggedMemory)
+    int ISOSDacInterface11.IsTrackedType(ClrDataAddress objAddr, NullableByRef<Interop.BOOL> isTrackedType, NullableByRef<Interop.BOOL> hasTaggedMemory)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6447,7 +6447,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface11.GetTaggedMemory(ClrDataAddress objAddr, DacNullableByRef<ClrDataAddress> taggedMemory, DacNullableByRef<nuint> taggedMemorySizeInBytes)
+    int ISOSDacInterface11.GetTaggedMemory(ClrDataAddress objAddr, NullableByRef<ClrDataAddress> taggedMemory, NullableByRef<nuint> taggedMemorySizeInBytes)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_FALSE;
@@ -6494,7 +6494,7 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface11
 
     #region ISOSDacInterface12
-    int ISOSDacInterface12.GetGlobalAllocationContext(DacNullableByRef<ClrDataAddress> allocPtr, DacNullableByRef<ClrDataAddress> allocLimit)
+    int ISOSDacInterface12.GetGlobalAllocationContext(NullableByRef<ClrDataAddress> allocPtr, NullableByRef<ClrDataAddress> allocLimit)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6555,7 +6555,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface13.GetDomainLoaderAllocator(ClrDataAddress domainAddress, DacNullableByRef<ClrDataAddress> pLoaderAllocator)
+    int ISOSDacInterface13.GetDomainLoaderAllocator(ClrDataAddress domainAddress, NullableByRef<ClrDataAddress> pLoaderAllocator)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6650,7 +6650,7 @@ public sealed unsafe partial class SOSDacImpl
         return _filteredHeapNameEntries;
     }
 
-    int ISOSDacInterface13.GetLoaderAllocatorHeapNames(int count, Span<nint> ppNames, DacNullableByRef<int> pNeeded)
+    int ISOSDacInterface13.GetLoaderAllocatorHeapNames(int count, Span<nint> ppNames, NullableByRef<int> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6699,7 +6699,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface13.GetLoaderAllocatorHeaps(ClrDataAddress loaderAllocator, int count, Span<ClrDataAddress> pLoaderHeaps, Span<int> pKinds, DacNullableByRef<int> pNeeded)
+    int ISOSDacInterface13.GetLoaderAllocatorHeaps(ClrDataAddress loaderAllocator, int count, Span<ClrDataAddress> pLoaderHeaps, Span<int> pKinds, NullableByRef<int> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6760,7 +6760,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface13.GetHandleTableMemoryRegions(DacComNullableByRef<ISOSMemoryEnum> ppEnum)
+    int ISOSDacInterface13.GetHandleTableMemoryRegions(ComNullableByRef<ISOSMemoryEnum> ppEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6771,7 +6771,7 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
             if (_legacyImpl13 is not null)
             {
-                DacComNullableByRef<ISOSMemoryEnum> legacyOut = new(isNullRef: false);
+                ComNullableByRef<ISOSMemoryEnum> legacyOut = new(isNullRef: false);
                 int hrLocal = _legacyImpl13.GetHandleTableMemoryRegions(legacyOut);
                 Debug.ValidateHResult(hr, hrLocal);
                 legacyMemoryEnum = legacyOut.Interface;
@@ -6786,7 +6786,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface13.GetGCBookkeepingMemoryRegions(DacComNullableByRef<ISOSMemoryEnum> ppEnum)
+    int ISOSDacInterface13.GetGCBookkeepingMemoryRegions(ComNullableByRef<ISOSMemoryEnum> ppEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6797,7 +6797,7 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
             if (_legacyImpl13 is not null)
             {
-                DacComNullableByRef<ISOSMemoryEnum> legacyOut = new(isNullRef: false);
+                ComNullableByRef<ISOSMemoryEnum> legacyOut = new(isNullRef: false);
                 int hrLocal = _legacyImpl13.GetGCBookkeepingMemoryRegions(legacyOut);
                 Debug.ValidateHResult(hr, hrLocal);
                 legacyMemoryEnum = legacyOut.Interface;
@@ -6812,7 +6812,7 @@ public sealed unsafe partial class SOSDacImpl
 
         return hr;
     }
-    int ISOSDacInterface13.GetGCFreeRegions(DacComNullableByRef<ISOSMemoryEnum> ppEnum)
+    int ISOSDacInterface13.GetGCFreeRegions(ComNullableByRef<ISOSMemoryEnum> ppEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6823,7 +6823,7 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
             if (_legacyImpl13 is not null)
             {
-                DacComNullableByRef<ISOSMemoryEnum> legacyOut = new(isNullRef: false);
+                ComNullableByRef<ISOSMemoryEnum> legacyOut = new(isNullRef: false);
                 int hrLocal = _legacyImpl13.GetGCFreeRegions(legacyOut);
                 Debug.ValidateHResult(hr, hrLocal);
                 legacyMemoryEnum = legacyOut.Interface;
@@ -6854,7 +6854,7 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface13
 
     #region ISOSDacInterface14
-    int ISOSDacInterface14.GetStaticBaseAddress(ClrDataAddress methodTable, DacNullableByRef<ClrDataAddress> nonGCStaticsAddress, DacNullableByRef<ClrDataAddress> GCStaticsAddress)
+    int ISOSDacInterface14.GetStaticBaseAddress(ClrDataAddress methodTable, NullableByRef<ClrDataAddress> nonGCStaticsAddress, NullableByRef<ClrDataAddress> GCStaticsAddress)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6894,7 +6894,7 @@ public sealed unsafe partial class SOSDacImpl
 #endif
         return hr;
     }
-    int ISOSDacInterface14.GetThreadStaticBaseAddress(ClrDataAddress methodTable, ClrDataAddress thread, DacNullableByRef<ClrDataAddress> nonGCStaticsAddress, DacNullableByRef<ClrDataAddress> GCStaticsAddress)
+    int ISOSDacInterface14.GetThreadStaticBaseAddress(ClrDataAddress methodTable, ClrDataAddress thread, NullableByRef<ClrDataAddress> nonGCStaticsAddress, NullableByRef<ClrDataAddress> GCStaticsAddress)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -6946,7 +6946,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface14.GetMethodTableInitializationFlags(ClrDataAddress methodTable, DacNullableByRef<MethodTableInitializationFlags> initializationStatus)
+    int ISOSDacInterface14.GetMethodTableInitializationFlags(ClrDataAddress methodTable, NullableByRef<MethodTableInitializationFlags> initializationStatus)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7075,7 +7075,7 @@ public sealed unsafe partial class SOSDacImpl
             }
         }
 
-        int ISOSMethodEnum.Next(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSMethodData[] values, DacNullableByRef<uint> pNeeded)
+        int ISOSMethodEnum.Next(uint count, [In, Out, MarshalUsing(CountElementName = nameof(count))] SOSMethodData[] values, NullableByRef<uint> pNeeded)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             int hr = HResults.S_OK;
@@ -7148,7 +7148,7 @@ public sealed unsafe partial class SOSDacImpl
             return HResults.S_OK;
         }
 
-        int ISOSEnum.GetCount(DacNullableByRef<uint> pCount)
+        int ISOSEnum.GetCount(NullableByRef<uint> pCount)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             int hr = HResults.S_OK;
@@ -7174,7 +7174,7 @@ public sealed unsafe partial class SOSDacImpl
         }
     }
 
-    int ISOSDacInterface15.GetMethodTableSlotEnumerator(ClrDataAddress mt, DacComNullableByRef<ISOSMethodEnum> enumerator)
+    int ISOSDacInterface15.GetMethodTableSlotEnumerator(ClrDataAddress mt, ComNullableByRef<ISOSMethodEnum> enumerator)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7191,7 +7191,7 @@ public sealed unsafe partial class SOSDacImpl
 #if DEBUG
             if (_legacyImpl15 is not null)
             {
-                DacComNullableByRef<ISOSMethodEnum> legacyOut = new(isNullRef: false);
+                ComNullableByRef<ISOSMethodEnum> legacyOut = new(isNullRef: false);
                 int hrLocal = _legacyImpl15.GetMethodTableSlotEnumerator(mt, legacyOut);
                 Debug.ValidateHResult(hr, hrLocal);
                 legacyMethodEnum = legacyOut.Interface;
@@ -7210,7 +7210,7 @@ public sealed unsafe partial class SOSDacImpl
     #endregion ISOSDacInterface15
 
     #region ISOSDacInterface16
-    int ISOSDacInterface16.GetGCDynamicAdaptationMode(DacNullableByRef<int> pDynamicAdaptationMode)
+    int ISOSDacInterface16.GetGCDynamicAdaptationMode(NullableByRef<int> pDynamicAdaptationMode)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7267,7 +7267,7 @@ public sealed unsafe partial class SOSDacImpl
             _threads = threads;
         }
 
-        int ISOSStressLogThreadEnum.Next(uint count, SOSThreadStressLogData[] values, DacNullableByRef<uint> pFetched)
+        int ISOSStressLogThreadEnum.Next(uint count, SOSThreadStressLogData[] values, NullableByRef<uint> pFetched)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             int hr = HResults.S_OK;
@@ -7307,7 +7307,7 @@ public sealed unsafe partial class SOSDacImpl
             return HResults.S_OK;
         }
 
-        int ISOSEnum.GetCount(DacNullableByRef<uint> pCount)
+        int ISOSEnum.GetCount(NullableByRef<uint> pCount)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             if (pCount.IsNullRef) return HResults.E_POINTER;
@@ -7333,7 +7333,7 @@ public sealed unsafe partial class SOSDacImpl
             _messages = messages.ToArray();
         }
 
-        int ISOSStressLogMsgEnum.Next(uint count, SOSStressMsgData[] values, DacNullableByRef<uint> pFetched)
+        int ISOSStressLogMsgEnum.Next(uint count, SOSStressMsgData[] values, NullableByRef<uint> pFetched)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             int hr = HResults.S_OK;
@@ -7372,7 +7372,7 @@ public sealed unsafe partial class SOSDacImpl
             return hr;
         }
 
-        int ISOSStressLogMsgEnum.GetArguments(uint messageIndex, uint argCount, ClrDataAddress[] args, DacNullableByRef<uint> pFetched)
+        int ISOSStressLogMsgEnum.GetArguments(uint messageIndex, uint argCount, ClrDataAddress[] args, NullableByRef<uint> pFetched)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             if (pFetched.IsNullRef || args is null)
@@ -7410,7 +7410,7 @@ public sealed unsafe partial class SOSDacImpl
             return HResults.S_OK;
         }
 
-        int ISOSEnum.GetCount(DacNullableByRef<uint> pCount)
+        int ISOSEnum.GetCount(NullableByRef<uint> pCount)
         {
             using Lock.Scope scope = _apiLock.EnterScope();
             if (pCount.IsNullRef) return HResults.E_POINTER;
@@ -7419,7 +7419,7 @@ public sealed unsafe partial class SOSDacImpl
         }
     }
 
-    int ISOSDacInterface17.GetStressLogData(DacNullableByRef<SOSStressLogData> data)
+    int ISOSDacInterface17.GetStressLogData(NullableByRef<SOSStressLogData> data)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7453,7 +7453,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface17.GetStressLogThreadEnumerator(DacComNullableByRef<ISOSStressLogThreadEnum> ppEnum)
+    int ISOSDacInterface17.GetStressLogThreadEnumerator(ComNullableByRef<ISOSStressLogThreadEnum> ppEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7484,7 +7484,7 @@ public sealed unsafe partial class SOSDacImpl
 
     int ISOSDacInterface17.GetStressLogMessageEnumerator(
         ClrDataAddress threadStressLogAddress,
-        DacComNullableByRef<ISOSStressLogMsgEnum> ppEnum)
+        ComNullableByRef<ISOSStressLogMsgEnum> ppEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7506,7 +7506,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface17.GetStressLogMemoryRanges(DacComNullableByRef<ISOSMemoryEnum> ppEnum)
+    int ISOSDacInterface17.GetStressLogMemoryRanges(ComNullableByRef<ISOSMemoryEnum> ppEnum)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7539,7 +7539,7 @@ public sealed unsafe partial class SOSDacImpl
 
     #endregion ISOSDacInterface17
 
-    int ISOSDacInterface18.GetGCInfoHeader(ClrDataAddress ip, DacNullableByRef<SOSGCInfoHeader> header)
+    int ISOSDacInterface18.GetGCInfoHeader(ClrDataAddress ip, NullableByRef<SOSGCInfoHeader> header)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7595,7 +7595,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     int ISOSDacInterface18.GetGCInfoInterruptibleRanges(
-        ClrDataAddress ip, uint count, SOSCodeRange[]? ranges, DacNullableByRef<uint> pNeeded)
+        ClrDataAddress ip, uint count, SOSCodeRange[]? ranges, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7637,7 +7637,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     int ISOSDacInterface18.GetGCInfoSafePoints(
-        ClrDataAddress ip, uint count, uint[]? offsets, DacNullableByRef<uint> pNeeded)
+        ClrDataAddress ip, uint count, uint[]? offsets, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7670,7 +7670,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     int ISOSDacInterface18.GetGCInfoSlotLifetimes(
-        ClrDataAddress ip, uint count, SOSGCSlotLifetime[]? lifetimes, DacNullableByRef<uint> pNeeded)
+        ClrDataAddress ip, uint count, SOSGCSlotLifetime[]? lifetimes, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         int hr = HResults.S_OK;
@@ -7719,7 +7719,7 @@ public sealed unsafe partial class SOSDacImpl
         return hr;
     }
 
-    int ISOSDacInterface19.GetGCInfoX86Header(ClrDataAddress ip, DacNullableByRef<SOSGCInfoX86Header> header)
+    int ISOSDacInterface19.GetGCInfoX86Header(ClrDataAddress ip, NullableByRef<SOSGCInfoX86Header> header)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         try
@@ -7773,7 +7773,7 @@ public sealed unsafe partial class SOSDacImpl
         }
     }
 
-    int ISOSDacInterface19.GetGCInfoX86Epilogs(ClrDataAddress ip, uint count, uint[]? offsets, DacNullableByRef<uint> pNeeded)
+    int ISOSDacInterface19.GetGCInfoX86Epilogs(ClrDataAddress ip, uint count, uint[]? offsets, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         try
@@ -7804,7 +7804,7 @@ public sealed unsafe partial class SOSDacImpl
     }
 
     int ISOSDacInterface19.GetGCInfoX86Transitions(
-        ClrDataAddress ip, uint count, SOSGCInfoX86Transition[]? transitions, DacNullableByRef<uint> pNeeded)
+        ClrDataAddress ip, uint count, SOSGCInfoX86Transition[]? transitions, NullableByRef<uint> pNeeded)
     {
         using Lock.Scope scope = _apiLock.EnterScope();
         try

@@ -16,8 +16,8 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 /// and accessing <see cref="Value"/> throws <see cref="NullReferenceException"/>.
 /// </remarks>
 /// <typeparam name="T">The unmanaged pointee type.</typeparam>
-[NativeMarshalling(typeof(DacNullableByRefMarshaller<>))]
-public ref struct DacNullableByRef<T> where T : unmanaged
+[NativeMarshalling(typeof(NullableByRefMarshaller<>))]
+public ref struct NullableByRef<T> where T : unmanaged
 {
     private ref T _value;
 
@@ -34,12 +34,12 @@ public ref struct DacNullableByRef<T> where T : unmanaged
         }
     }
 
-    public DacNullableByRef(ref T value)
+    public NullableByRef(ref T value)
     {
         _value = ref value;
     }
 
-    public static DacNullableByRef<T> Null => new(ref Unsafe.NullRef<T>());
+    public static NullableByRef<T> Null => new(ref Unsafe.NullRef<T>());
 
     public void TrySet(T value)
     {
@@ -51,12 +51,12 @@ public ref struct DacNullableByRef<T> where T : unmanaged
 }
 
 /// <summary>
-/// Stateful marshallers for <see cref="DacNullableByRef{T}"/>.
+/// Stateful marshallers for <see cref="NullableByRef{T}"/>.
 /// Native type is <c>T*</c>.
 /// </summary>
-[CustomMarshaller(typeof(DacNullableByRef<>), MarshalMode.UnmanagedToManagedIn, typeof(DacNullableByRefMarshaller<>.UnmanagedToManaged))]
-[CustomMarshaller(typeof(DacNullableByRef<>), MarshalMode.ManagedToUnmanagedIn, typeof(DacNullableByRefMarshaller<>.ManagedToUnmanaged))]
-public static unsafe class DacNullableByRefMarshaller<T> where T : unmanaged
+[CustomMarshaller(typeof(NullableByRef<>), MarshalMode.UnmanagedToManagedIn, typeof(NullableByRefMarshaller<>.UnmanagedToManaged))]
+[CustomMarshaller(typeof(NullableByRef<>), MarshalMode.ManagedToUnmanagedIn, typeof(NullableByRefMarshaller<>.ManagedToUnmanaged))]
+public static unsafe class NullableByRefMarshaller<T> where T : unmanaged
 {
     public struct UnmanagedToManaged
     {
@@ -64,16 +64,16 @@ public static unsafe class DacNullableByRefMarshaller<T> where T : unmanaged
 
         public void FromUnmanaged(T* nativePtr) => _nativePtr = nativePtr;
 
-        public DacNullableByRef<T> ToManaged() => _nativePtr is null
-            ? DacNullableByRef<T>.Null
-            : new DacNullableByRef<T>(ref Unsafe.AsRef<T>(_nativePtr));
+        public NullableByRef<T> ToManaged() => _nativePtr is null
+            ? NullableByRef<T>.Null
+            : new NullableByRef<T>(ref Unsafe.AsRef<T>(_nativePtr));
     }
 
     public ref struct ManagedToUnmanaged
     {
-        private DacNullableByRef<T> _managed;
+        private NullableByRef<T> _managed;
 
-        public void FromManaged(DacNullableByRef<T> managed) => _managed = managed;
+        public void FromManaged(NullableByRef<T> managed) => _managed = managed;
 
         public ref T GetPinnableReference() => ref _managed.GetPinnableReference();
 

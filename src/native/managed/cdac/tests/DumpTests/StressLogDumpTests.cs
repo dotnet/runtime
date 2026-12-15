@@ -89,7 +89,7 @@ public class StressLogDumpTests : DumpTestBase
         InitializeDumpTest(config);
         ISOSDacInterface17 sosDac = (ISOSDacInterface17)new SOSDacImpl(Target, legacyObj: null, new());
 
-        DacComNullableByRef<ISOSStressLogThreadEnum> ppEnum = new(isNullRef: false);
+        ComNullableByRef<ISOSStressLogThreadEnum> ppEnum = new(isNullRef: false);
         int hr = sosDac.GetStressLogThreadEnumerator(ppEnum);
         Assert.Equal(System.HResults.S_OK, hr);
 
@@ -116,7 +116,7 @@ public class StressLogDumpTests : DumpTestBase
         InitializeDumpTest(config);
         ISOSDacInterface17 sosDac = (ISOSDacInterface17)new SOSDacImpl(Target, legacyObj: null, new());
 
-        DacComNullableByRef<ISOSStressLogThreadEnum> ppThreadEnum = new(isNullRef: false);
+        ComNullableByRef<ISOSStressLogThreadEnum> ppThreadEnum = new(isNullRef: false);
         int hr = sosDac.GetStressLogThreadEnumerator(ppThreadEnum);
         Assert.Equal(System.HResults.S_OK, hr);
 
@@ -135,7 +135,7 @@ public class StressLogDumpTests : DumpTestBase
         bool foundMessages = false;
         for (uint i = 0; i < fetched; i++)
         {
-            DacComNullableByRef<ISOSStressLogMsgEnum> ppMsgEnum = new(isNullRef: false);
+            ComNullableByRef<ISOSStressLogMsgEnum> ppMsgEnum = new(isNullRef: false);
             hr = sosDac.GetStressLogMessageEnumerator(threads[i].ThreadLogAddress, ppMsgEnum);
             Assert.Equal(System.HResults.S_OK, hr);
 

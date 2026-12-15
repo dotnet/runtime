@@ -201,12 +201,12 @@ public class StackWalkDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataMethodInstance methodInstance = GetMethodInstanceFromStack("MethodC");
 
-        DacComNullableByRef<IXCLRDataMethodDefinition> definitionOut = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataMethodDefinition> definitionOut = new(isNullRef: false);
         int hr = methodInstance.GetDefinition(definitionOut);
         AssertHResult(HResults.S_OK, hr);
 
         IXCLRDataMethodDefinition methodDefinition = Assert.IsAssignableFrom<IXCLRDataMethodDefinition>(definitionOut.Interface);
-        DacComNullableByRef<IXCLRDataModule> nullModule = new(isNullRef: true);
+        ComNullableByRef<IXCLRDataModule> nullModule = new(isNullRef: true);
         uint instanceToken = 0;
         hr = methodInstance.GetTokenAndScope(new(ref instanceToken), nullModule);
         AssertHResult(HResults.S_OK, hr);

@@ -132,7 +132,7 @@ public class IXCLRDataFrameDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataFrame frame = CreateFrameForFirstManagedFrame();
 
-        DacComNullableByRef<IXCLRDataAppDomain> appDomainOut = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataAppDomain> appDomainOut = new(isNullRef: false);
         int hr = frame.GetAppDomain(appDomainOut);
 
         AssertHResult(HResults.S_OK, hr);
@@ -147,7 +147,7 @@ public class IXCLRDataFrameDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataFrame frame = CreateFrameForFirstManagedFrame();
 
-        DacComNullableByRef<IXCLRDataAppDomain> appDomainOut = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataAppDomain> appDomainOut = new(isNullRef: false);
         int hr = frame.GetAppDomain(appDomainOut);
 
         AssertHResult(HResults.S_OK, hr);
@@ -163,8 +163,8 @@ public class IXCLRDataFrameDumpTests : DumpTestBase
         InitializeDumpTest(config);
         IXCLRDataFrame frame = CreateFrameForFirstManagedFrame();
 
-        DacComNullableByRef<IXCLRDataAppDomain> out1 = new(isNullRef: false);
-        DacComNullableByRef<IXCLRDataAppDomain> out2 = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataAppDomain> out1 = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataAppDomain> out2 = new(isNullRef: false);
         int hr1 = frame.GetAppDomain(out1);
         int hr2 = frame.GetAppDomain(out2);
 
@@ -270,7 +270,7 @@ public class IXCLRDataFrameDumpTests : DumpTestBase
             ClrDataFrame frame = CreateFrame(dataFrame);
             IXCLRDataFrame xclrFrame = frame;
 
-            DacComNullableByRef<IXCLRDataMethodInstance> methodOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataMethodInstance> methodOut = new(isNullRef: false);
             int hr = xclrFrame.GetMethodInstance(methodOut);
 
             AssertHResult(HResults.S_OK, hr);
@@ -307,8 +307,8 @@ public class IXCLRDataFrameDumpTests : DumpTestBase
             IXCLRDataFrame xclrFrame = frame;
 
             // MethodA(int depth) is static with 1 argument
-            DacComNullableByRef<IXCLRDataValue> argOut = new(isNullRef: false);
-            int hr = xclrFrame.GetArgumentByIndex(0, argOut, 0, DacNullableByRef<uint>.Null, default);
+            ComNullableByRef<IXCLRDataValue> argOut = new(isNullRef: false);
+            int hr = xclrFrame.GetArgumentByIndex(0, argOut, 0, NullableByRef<uint>.Null, default);
 
             AssertHResult(HResults.S_OK, hr);
             Assert.NotNull(argOut.Interface);
@@ -344,7 +344,7 @@ public class IXCLRDataFrameDumpTests : DumpTestBase
             // Get the name of the first (and only) argument: "depth"
             Span<char> nameBuf = stackalloc char[256];
             uint nameLen = 0;
-            DacComNullableByRef<IXCLRDataValue> argOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataValue> argOut = new(isNullRef: false);
             int hr = xclrFrame.GetArgumentByIndex(0, argOut, 256, new(ref nameLen), nameBuf);
 
             AssertHResult(HResults.S_OK, hr);
@@ -380,8 +380,8 @@ public class IXCLRDataFrameDumpTests : DumpTestBase
             IXCLRDataFrame xclrFrame = frame;
 
             // MethodA has 1 argument, so index 1 should be out of range
-            DacComNullableByRef<IXCLRDataValue> argOut = new(isNullRef: false);
-            int hr = xclrFrame.GetArgumentByIndex(1, argOut, 0, DacNullableByRef<uint>.Null, default);
+            ComNullableByRef<IXCLRDataValue> argOut = new(isNullRef: false);
+            int hr = xclrFrame.GetArgumentByIndex(1, argOut, 0, NullableByRef<uint>.Null, default);
 
             Assert.True(hr < 0, $"Expected failure HRESULT for out-of-range index, got 0x{hr:X8}");
 
@@ -416,8 +416,8 @@ public class IXCLRDataFrameDumpTests : DumpTestBase
             IXCLRDataFrame xclrFrame = frame;
 
             // MethodB has at least 1 local variable (localObj)
-            DacComNullableByRef<IXCLRDataValue> localOut = new(isNullRef: false);
-            int hr = xclrFrame.GetLocalVariableByIndex(0, localOut, 0, DacNullableByRef<uint>.Null, default);
+            ComNullableByRef<IXCLRDataValue> localOut = new(isNullRef: false);
+            int hr = xclrFrame.GetLocalVariableByIndex(0, localOut, 0, NullableByRef<uint>.Null, default);
 
             AssertHResult(HResults.S_OK, hr);
             Assert.NotNull(localOut.Interface);
@@ -455,8 +455,8 @@ public class IXCLRDataFrameDumpTests : DumpTestBase
             int countHr = xclrFrame.GetNumLocalVariables(new(ref numLocals));
             AssertHResult(HResults.S_OK, countHr);
 
-            DacComNullableByRef<IXCLRDataValue> localOut = new(isNullRef: false);
-            int hr = xclrFrame.GetLocalVariableByIndex(numLocals, localOut, 0, DacNullableByRef<uint>.Null, default);
+            ComNullableByRef<IXCLRDataValue> localOut = new(isNullRef: false);
+            int hr = xclrFrame.GetLocalVariableByIndex(numLocals, localOut, 0, NullableByRef<uint>.Null, default);
 
             Assert.True(hr < 0, $"Expected failure HRESULT for out-of-range index, got 0x{hr:X8}");
 
@@ -491,7 +491,7 @@ public class IXCLRDataFrameDumpTests : DumpTestBase
             // Local variable names are not available - name should be empty
             Span<char> nameBuf = stackalloc char[256];
             uint nameLen = 0;
-            DacComNullableByRef<IXCLRDataValue> localOut = new(isNullRef: false);
+            ComNullableByRef<IXCLRDataValue> localOut = new(isNullRef: false);
             int hr = xclrFrame.GetLocalVariableByIndex(0, localOut, 256, new(ref nameLen), nameBuf);
 
             AssertHResult(HResults.S_OK, hr);

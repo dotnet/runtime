@@ -163,7 +163,7 @@ public unsafe class TypeHandleTests
         Assert.Equal(CorDbgHResults.ERROR_INSUFFICIENT_BUFFER, typeInstance.GetName(0, 4, new(ref nameLen), nameBuffer.AsSpan(0, 4)));
         Assert.Equal("Sys", new string(nameBuffer, 0, 3));
 
-        Assert.Equal(HResults.E_INVALIDARG, typeInstance.GetName(1, 0, DacNullableByRef<uint>.Null, default));
+        Assert.Equal(HResults.E_INVALIDARG, typeInstance.GetName(1, 0, NullableByRef<uint>.Null, default));
     }
 
     [Theory]
@@ -205,7 +205,7 @@ public unsafe class TypeHandleTests
         Assert.Equal('\0', truncatedBuffer[3]);
         Assert.Equal((uint)"System.Int32".Length + 1, nameLen);
 
-        Assert.Equal(HResults.E_INVALIDARG, typeDefinition.GetName(1, 0, DacNullableByRef<uint>.Null, default));
+        Assert.Equal(HResults.E_INVALIDARG, typeDefinition.GetName(1, 0, NullableByRef<uint>.Null, default));
     }
 
     [Theory]
@@ -232,7 +232,7 @@ public unsafe class TypeHandleTests
 
         uint elementType = 0;
         Assert.Equal(HResults.E_NOTIMPL, typeDefinition.GetCorElementType(new(ref elementType)));
-        Assert.Equal(HResults.E_POINTER, typeDefinition.GetCorElementType(DacNullableByRef<uint>.Null));
+        Assert.Equal(HResults.E_POINTER, typeDefinition.GetCorElementType(NullableByRef<uint>.Null));
     }
 
     [Theory]
@@ -248,7 +248,7 @@ public unsafe class TypeHandleTests
         uint elementType = 0;
         Assert.Equal(HResults.S_OK, typeDefinition.GetCorElementType(new(ref elementType)));
         Assert.Equal((uint)CorElementType.I4, elementType);
-        Assert.Equal(HResults.E_POINTER, typeDefinition.GetCorElementType(DacNullableByRef<uint>.Null));
+        Assert.Equal(HResults.E_POINTER, typeDefinition.GetCorElementType(NullableByRef<uint>.Null));
     }
 
     [Theory]
@@ -263,14 +263,14 @@ public unsafe class TypeHandleTests
         IXCLRDataTypeDefinition typeDefinition = new ClrDataTypeDefinition(target, ModuleAddress, Token, typeHandle, null, new());
 
         uint token = 0;
-        DacComNullableByRef<IXCLRDataModule> moduleOut = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataModule> moduleOut = new(isNullRef: false);
         Assert.Equal(HResults.S_OK, typeDefinition.GetTokenAndScope(new(ref token), moduleOut));
         Assert.Equal(Token, token);
         Assert.Equal(new TargetPointer(ModuleAddress), Assert.IsType<ClrDataModule>(moduleOut.Interface).Address);
 
         Assert.Equal(
             HResults.S_OK,
-            typeDefinition.GetTokenAndScope(DacNullableByRef<uint>.Null, new DacComNullableByRef<IXCLRDataModule>(isNullRef: true)));
+            typeDefinition.GetTokenAndScope(NullableByRef<uint>.Null, new ComNullableByRef<IXCLRDataModule>(isNullRef: true)));
     }
 
     [Theory]
@@ -305,12 +305,12 @@ public unsafe class TypeHandleTests
             .AddMockContract(loader)
             .Build();
         IXCLRDataTypeInstance typeInstance = new ClrDataTypeInstance(target, typeHandle, null, new());
-        DacComNullableByRef<IXCLRDataTypeDefinition> typeDefinition = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataTypeDefinition> typeDefinition = new(isNullRef: false);
 
         Assert.Equal(HResults.S_OK, typeInstance.GetDefinition(typeDefinition));
         Assert.IsType<ClrDataTypeDefinition>(typeDefinition.Interface);
 
-        DacComNullableByRef<IXCLRDataTypeDefinition> nullTypeDefinition = new(isNullRef: true);
+        ComNullableByRef<IXCLRDataTypeDefinition> nullTypeDefinition = new(isNullRef: true);
         Assert.Equal(HResults.E_POINTER, typeInstance.GetDefinition(nullTypeDefinition));
 
         loader.Setup(l => l.GetModuleLookupMapElement(
@@ -319,7 +319,7 @@ public unsafe class TypeHandleTests
                 TypeDefToken,
                 out lookupFlags))
             .Returns(TargetPointer.Null);
-        DacComNullableByRef<IXCLRDataTypeDefinition> unloadedTypeDefinition = new(isNullRef: false);
+        ComNullableByRef<IXCLRDataTypeDefinition> unloadedTypeDefinition = new(isNullRef: false);
         Assert.Equal(HResults.S_OK, typeInstance.GetDefinition(unloadedTypeDefinition));
         Assert.IsType<ClrDataTypeDefinition>(unloadedTypeDefinition.Interface);
     }

@@ -128,7 +128,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return HResults.S_OK;
     }
 
-    public int IsLeftSideInitialized(DacNullableByRef<Interop.BOOL> pResult)
+    public int IsLeftSideInitialized(NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -157,7 +157,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetAppDomainId(ulong vmAppDomain, DacNullableByRef<uint> pRetVal)
+    public int GetAppDomainId(ulong vmAppDomain, NullableByRef<uint> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -240,7 +240,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetAssemblyPath(ulong vmAssembly, nint pStrFilename, DacNullableByRef<Interop.BOOL> pResult)
+    public int GetAssemblyPath(ulong vmAssembly, nint pStrFilename, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -280,7 +280,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int ResolveTypeReference(DacNullableByRef<DacDbiTypeRefData> pTypeRefInfo, DacNullableByRef<DacDbiTypeRefData> pTargetRefInfo)
+    public int ResolveTypeReference(NullableByRef<DacDbiTypeRefData> pTypeRefInfo, NullableByRef<DacDbiTypeRefData> pTargetRefInfo)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -365,7 +365,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetModulePath(ulong vmModule, nint pStrFilename, DacNullableByRef<Interop.BOOL> pResult)
+    public int GetModulePath(ulong vmModule, nint pStrFilename, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -414,7 +414,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetMetadata(ulong vmModule, DacNullableByRef<DacDbiTargetBuffer> pTargetBuffer)
+    public int GetMetadata(ulong vmModule, NullableByRef<DacDbiTargetBuffer> pTargetBuffer)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -460,7 +460,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetReadWriteMetadataSize(ulong vmModule, DacNullableByRef<uint> pSize)
+    public int GetReadWriteMetadataSize(ulong vmModule, NullableByRef<uint> pSize)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -540,7 +540,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetSymbolsBuffer(ulong vmModule, DacNullableByRef<DacDbiTargetBuffer> pTargetBuffer, DacNullableByRef<SymbolFormat> pSymbolFormat)
+    public int GetSymbolsBuffer(ulong vmModule, NullableByRef<DacDbiTargetBuffer> pTargetBuffer, NullableByRef<SymbolFormat> pSymbolFormat)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -591,7 +591,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetModuleData(ulong vmModule, DacNullableByRef<DacDbiModuleInfo> pData)
+    public int GetModuleData(ulong vmModule, NullableByRef<DacDbiModuleInfo> pData)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -652,7 +652,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
 #endif
         return hr;
     }
-    public int GetModuleForAssembly(ulong vmAssembly, DacNullableByRef<ulong> pModule, DacNullableByRef<Interop.BOOL> pIsModuleLoaded)
+    public int GetModuleForAssembly(ulong vmAssembly, NullableByRef<ulong> pModule, NullableByRef<Interop.BOOL> pIsModuleLoaded)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -696,7 +696,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int IsManagedCode(ulong address, DacNullableByRef<Interop.BOOL> pIsManaged)
+    public int IsManagedCode(ulong address, NullableByRef<Interop.BOOL> pIsManaged)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -731,7 +731,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetCompilerFlags(ulong vmAssembly, DacNullableByRef<Interop.BOOL> pfAllowJITOpts, DacNullableByRef<Interop.BOOL> pfEnableEnC)
+    public int GetCompilerFlags(ulong vmAssembly, NullableByRef<Interop.BOOL> pfAllowJITOpts, NullableByRef<Interop.BOOL> pfEnableEnC)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1003,7 +1003,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return header + (ExceptionMaximumParameters * ptrSize);
     }
 
-    public int Hijack(ulong vmThread, uint dwThreadId, nint pRecord, nint pOriginalContext, uint cbSizeContext, int reason, nint pUserData, DacNullableByRef<ulong> pRemoteContextAddr)
+    public int Hijack(ulong vmThread, uint dwThreadId, nint pRecord, nint pOriginalContext, uint cbSizeContext, int reason, nint pUserData, NullableByRef<ulong> pRemoteContextAddr)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1117,7 +1117,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 #endif
 
-    public int IsThreadMarkedDead(ulong vmThread, DacNullableByRef<Interop.BOOL> pResult)
+    public int IsThreadMarkedDead(ulong vmThread, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1145,7 +1145,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetThreadHandle(ulong vmThread, DacNullableByRef<nint> pRetVal)
+    public int GetThreadHandle(ulong vmThread, NullableByRef<nint> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1172,7 +1172,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetThreadObject(ulong vmThread, DacNullableByRef<ulong> pRetVal)
+    public int GetThreadObject(ulong vmThread, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1203,7 +1203,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetThreadAllocInfo(ulong vmThread, DacNullableByRef<DacDbiThreadAllocInfo> pThreadAllocInfo)
+    public int GetThreadAllocInfo(ulong vmThread, NullableByRef<DacDbiThreadAllocInfo> pThreadAllocInfo)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1274,7 +1274,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int HasUnhandledException(ulong vmThread, DacNullableByRef<Interop.BOOL> pResult)
+    public int HasUnhandledException(ulong vmThread, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1302,7 +1302,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetUserState(ulong vmThread, DacNullableByRef<int> pRetVal)
+    public int GetUserState(ulong vmThread, NullableByRef<int> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1345,7 +1345,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetPartialUserState(ulong vmThread, DacNullableByRef<CorDebugUserState> pRetVal)
+    public int GetPartialUserState(ulong vmThread, NullableByRef<CorDebugUserState> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1392,7 +1392,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetConnectionID(ulong vmThread, DacNullableByRef<uint> pRetVal)
+    public int GetConnectionID(ulong vmThread, NullableByRef<uint> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1411,7 +1411,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetTaskID(ulong vmThread, DacNullableByRef<ulong> pRetVal)
+    public int GetTaskID(ulong vmThread, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1430,7 +1430,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int TryGetVolatileOSThreadID(ulong vmThread, DacNullableByRef<uint> pRetVal)
+    public int TryGetVolatileOSThreadID(ulong vmThread, NullableByRef<uint> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1461,7 +1461,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetUniqueThreadID(ulong vmThread, DacNullableByRef<uint> pRetVal)
+    public int GetUniqueThreadID(ulong vmThread, NullableByRef<uint> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1489,7 +1489,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetCurrentException(ulong vmThread, DacNullableByRef<ulong> pRetVal)
+    public int GetCurrentException(ulong vmThread, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1524,7 +1524,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetObjectForCCW(ulong ccwPtr, DacNullableByRef<ulong> pRetVal)
+    public int GetObjectForCCW(ulong ccwPtr, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1575,7 +1575,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetCurrentCustomDebuggerNotification(ulong vmThread, DacNullableByRef<ulong> pRetVal)
+    public int GetCurrentCustomDebuggerNotification(ulong vmThread, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1603,7 +1603,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetCurrentAppDomain(DacNullableByRef<ulong> pRetVal)
+    public int GetCurrentAppDomain(NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1631,7 +1631,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int ResolveAssembly(ulong vmScope, uint tkAssemblyRef, DacNullableByRef<ulong> pRetVal)
+    public int ResolveAssembly(ulong vmScope, uint tkAssemblyRef, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1669,7 +1669,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetNativeCodeSequencePointsAndVarInfo(ulong vmMethodDesc, ulong startAddress, Interop.BOOL fCodeAvailable, DacNullableByRef<uint> pFixedArgCount, nint fpVarInfoCallback, nint fpSeqPointCallback, nint pUserData)
+    public int GetNativeCodeSequencePointsAndVarInfo(ulong vmMethodDesc, ulong startAddress, Interop.BOOL fCodeAvailable, NullableByRef<uint> pFixedArgCount, nint fpVarInfoCallback, nint fpSeqPointCallback, nint pUserData)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1743,7 +1743,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetManagedStoppedContext(ulong vmThread, DacNullableByRef<ulong> pRetVal)
+    public int GetManagedStoppedContext(ulong vmThread, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -1834,7 +1834,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 #endif
 
-    public int CreateStackWalk(ulong vmThread, ContextBuffer contextBuffer, DacNullableByRef<nuint> ppSFIHandle)
+    public int CreateStackWalk(ulong vmThread, ContextBuffer contextBuffer, NullableByRef<nuint> ppSFIHandle)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -2025,7 +2025,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int UnwindStackWalkFrame(nuint pSFIHandle, DacNullableByRef<Interop.BOOL> pResult)
+    public int UnwindStackWalkFrame(nuint pSFIHandle, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -2119,7 +2119,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetStackWalkCurrentFrameInfo(nuint pSFIHandle, nint pFrameData, DacNullableByRef<FrameType> pRetVal)
+    public int GetStackWalkCurrentFrameInfo(nuint pSFIHandle, nint pFrameData, NullableByRef<FrameType> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -2409,7 +2409,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             && !stackwalk.IsExceptionHandlingHelperInlinedCallFrame(frame.FrameAddress);
     }
 
-    public int GetCountOfInternalFrames(ulong vmThread, DacNullableByRef<uint> pRetVal)
+    public int GetCountOfInternalFrames(ulong vmThread, NullableByRef<uint> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -2588,7 +2588,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             _ => CorDebugInternalFrameType.STUBFRAME_NONE,
         };
 
-    public int GetStackParameterSize(ulong controlPC, DacNullableByRef<uint> pRetVal)
+    public int GetStackParameterSize(ulong controlPC, NullableByRef<uint> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -2635,7 +2635,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         }
     }
 
-    public int IsLeafFrame(ulong vmThread, ContextBuffer contextBuffer, DacNullableByRef<Interop.BOOL> pResult)
+    public int IsLeafFrame(ulong vmThread, ContextBuffer contextBuffer, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -2729,7 +2729,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int IsDiagnosticsHiddenOrLCGMethod(ulong vmMethodDesc, DacNullableByRef<int> pRetVal)
+    public int IsDiagnosticsHiddenOrLCGMethod(ulong vmMethodDesc, NullableByRef<int> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -2769,7 +2769,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetVarArgSig(ulong VASigCookieAddr, DacNullableByRef<ulong> pArgBase, DacNullableByRef<DacDbiTargetBuffer> pRetVal)
+    public int GetVarArgSig(ulong VASigCookieAddr, NullableByRef<ulong> pArgBase, NullableByRef<DacDbiTargetBuffer> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -2807,7 +2807,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int RequiresAlign8(ulong thExact, DacNullableByRef<Interop.BOOL> pResult)
+    public int RequiresAlign8(ulong thExact, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -2845,7 +2845,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int ResolveExactGenericArgsToken(uint dwExactGenericArgsTokenIndex, ulong rawToken, DacNullableByRef<ulong> pRetVal)
+    public int ResolveExactGenericArgsToken(uint dwExactGenericArgsTokenIndex, ulong rawToken, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -2899,7 +2899,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetILCodeAndSig(ulong vmAssembly, uint functionToken, DacNullableByRef<DacDbiTargetBuffer> pTargetBuffer, DacNullableByRef<uint> pLocalSigToken)
+    public int GetILCodeAndSig(ulong vmAssembly, uint functionToken, NullableByRef<DacDbiTargetBuffer> pTargetBuffer, NullableByRef<uint> pLocalSigToken)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -2973,7 +2973,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetNativeCodeInfo(ulong vmAssembly, uint functionToken, DacNullableByRef<NativeCodeFunctionData> pCodeInfo)
+    public int GetNativeCodeInfo(ulong vmAssembly, uint functionToken, NullableByRef<NativeCodeFunctionData> pCodeInfo)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -3040,7 +3040,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetNativeCodeInfoForAddr(ulong codeAddress, DacNullableByRef<NativeCodeFunctionData> pCodeInfo, DacNullableByRef<ulong> pVmModule, DacNullableByRef<uint> pFunctionToken)
+    public int GetNativeCodeInfoForAddr(ulong codeAddress, NullableByRef<NativeCodeFunctionData> pCodeInfo, NullableByRef<ulong> pVmModule, NullableByRef<uint> pFunctionToken)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -3162,7 +3162,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 #endif
 
-    public int IsValueType(ulong vmTypeHandle, DacNullableByRef<Interop.BOOL> pResult)
+    public int IsValueType(ulong vmTypeHandle, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -3191,7 +3191,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int HasTypeParams(ulong vmTypeHandle, DacNullableByRef<Interop.BOOL> pResult)
+    public int HasTypeParams(ulong vmTypeHandle, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -3220,7 +3220,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int EnumerateClassFields(ulong thExact, DacNullableByRef<nuint> pObjectSize, nint fpCallback, nint pUserData)
+    public int EnumerateClassFields(ulong thExact, NullableByRef<nuint> pObjectSize, nint fpCallback, nint pUserData)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -3275,7 +3275,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int EnumerateInstantiationFields(ulong vmAssembly, ulong vmThExact, ulong vmThApprox, DacNullableByRef<nuint> pObjectSize, nint fpCallback, nint pUserData)
+    public int EnumerateInstantiationFields(ulong vmAssembly, ulong vmThExact, ulong vmThApprox, NullableByRef<nuint> pObjectSize, nint fpCallback, nint pUserData)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -3458,7 +3458,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         ((List<FieldData>)handle.Target!).Add(*data);
     }
 
-    private delegate int LegacyEnumerateFieldsFn(DacNullableByRef<nuint> pObjectSize, nint pUserData);
+    private delegate int LegacyEnumerateFieldsFn(NullableByRef<nuint> pObjectSize, nint pUserData);
 
     private static void ValidateEnumerateFieldsAgainstLegacy(string label, nuint cdacObjectSize, List<FieldData>? cdacFields, int hr, LegacyEnumerateFieldsFn legacyEnumerate)
     {
@@ -3497,7 +3497,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 #endif
 
-    public int TypeHandleToExpandedTypeInfo(AreValueTypesBoxed boxed, ulong vmTypeHandle, DacNullableByRef<DebuggerIPCE_ExpandedTypeData> pTypeInfo)
+    public int TypeHandleToExpandedTypeInfo(AreValueTypesBoxed boxed, ulong vmTypeHandle, NullableByRef<DebuggerIPCE_ExpandedTypeData> pTypeInfo)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -3529,7 +3529,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetObjectExpandedTypeInfo(AreValueTypesBoxed boxed, ulong addr, DacNullableByRef<DebuggerIPCE_ExpandedTypeData> pTypeInfo)
+    public int GetObjectExpandedTypeInfo(AreValueTypesBoxed boxed, ulong addr, NullableByRef<DebuggerIPCE_ExpandedTypeData> pTypeInfo)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -3610,7 +3610,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 #endif
 
-    public int GetTypeHandle(ulong vmModule, uint metadataToken, DacNullableByRef<ulong> pRetVal)
+    public int GetTypeHandle(ulong vmModule, uint metadataToken, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -3652,7 +3652,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetApproxTypeHandle(DacNullableByRef<TypeInfoList> pTypeData, DacNullableByRef<ulong> pRetVal)
+    public int GetApproxTypeHandle(NullableByRef<TypeInfoList> pTypeData, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -3693,7 +3693,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 
 
-    public int GetExactTypeHandle(DacNullableByRef<DebuggerIPCE_ExpandedTypeData> pTypeData, DacNullableByRef<ArgInfoList> pArgInfo, DacNullableByRef<ulong> pVmTypeHandle)
+    public int GetExactTypeHandle(NullableByRef<DebuggerIPCE_ExpandedTypeData> pTypeData, NullableByRef<ArgInfoList> pArgInfo, NullableByRef<ulong> pVmTypeHandle)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -3842,7 +3842,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
             ?? throw Marshal.GetExceptionForHR(CorDbgHResults.CORDBG_E_CLASS_NOT_LOADED)!;
     }
 
-    public int EnumerateMethodDescParams(ulong vmMethodDesc, ulong genericsToken, DacNullableByRef<uint> pcGenericClassTypeParams, nint fpCallback, nint pUserData)
+    public int EnumerateMethodDescParams(ulong vmMethodDesc, ulong genericsToken, NullableByRef<uint> pcGenericClassTypeParams, nint fpCallback, nint pUserData)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -3994,7 +3994,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetThreadStaticAddress(ulong vmField, ulong vmRuntimeThread, DacNullableByRef<ulong> pRetVal)
+    public int GetThreadStaticAddress(ulong vmField, ulong vmRuntimeThread, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4029,7 +4029,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetCollectibleTypeStaticAddress(ulong vmField, DacNullableByRef<ulong> pRetVal)
+    public int GetCollectibleTypeStaticAddress(ulong vmField, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4058,7 +4058,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetEnCHangingFieldInfo(DacNullableByRef<EnCHangingFieldInfo> pEnCFieldInfo, DacNullableByRef<FieldData> pFieldData)
+    public int GetEnCHangingFieldInfo(NullableByRef<EnCHangingFieldInfo> pEnCFieldInfo, NullableByRef<FieldData> pFieldData)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4272,7 +4272,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         $"vmTypeHandle=0x{e.ClassTypeData_typeHandle:x}";
 #endif
 
-    public int GetSimpleType(int simpleType, DacNullableByRef<uint> pMetadataToken, DacNullableByRef<ulong> pVmModule)
+    public int GetSimpleType(int simpleType, NullableByRef<uint> pMetadataToken, NullableByRef<ulong> pVmModule)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4314,7 +4314,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int IsExceptionObject(ulong vmObject, DacNullableByRef<Interop.BOOL> pResult)
+    public int IsExceptionObject(ulong vmObject, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4424,7 +4424,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int IsRcw(ulong vmObject, DacNullableByRef<Interop.BOOL> pResult)
+    public int IsRcw(ulong vmObject, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4518,7 +4518,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetTypedByRefInfo(ulong pTypedByRef, DacNullableByRef<ulong> pObjRef, DacNullableByRef<DebuggerIPCE_BasicTypeData> pTypedByRefType)
+    public int GetTypedByRefInfo(ulong pTypedByRef, NullableByRef<ulong> pObjRef, NullableByRef<DebuggerIPCE_BasicTypeData> pTypedByRefType)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4560,7 +4560,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetStringData(ulong objectAddress, DacNullableByRef<uint> pLength, DacNullableByRef<uint> pOffsetToStringBase)
+    public int GetStringData(ulong objectAddress, NullableByRef<uint> pLength, NullableByRef<uint> pOffsetToStringBase)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4598,7 +4598,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetArrayData(ulong objectAddress, DacNullableByRef<Interop.BOOL> pIsValidArray, DacNullableByRef<DacDbiArrayInfo> pArrayInfo)
+    public int GetArrayData(ulong objectAddress, NullableByRef<Interop.BOOL> pIsValidArray, NullableByRef<DacDbiArrayInfo> pArrayInfo)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4662,7 +4662,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetBasicObjectInfo(ulong objectAddress, DacNullableByRef<Interop.BOOL> pIsValidRef, DacNullableByRef<uint> pObjSize, DacNullableByRef<uint> pObjOffsetToVars, DacNullableByRef<DebuggerIPCE_ExpandedTypeData> pObjTypeData)
+    public int GetBasicObjectInfo(ulong objectAddress, NullableByRef<Interop.BOOL> pIsValidRef, NullableByRef<uint> pObjSize, NullableByRef<uint> pObjOffsetToVars, NullableByRef<DebuggerIPCE_ExpandedTypeData> pObjTypeData)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4728,7 +4728,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetDebuggerControlBlockAddress(DacNullableByRef<ulong> pRetVal)
+    public int GetDebuggerControlBlockAddress(NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4755,7 +4755,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetObjectFromRefPtr(ulong ptr, DacNullableByRef<ulong> pRetVal)
+    public int GetObjectFromRefPtr(ulong ptr, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4782,7 +4782,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetObject(ulong ptr, DacNullableByRef<ulong> pRetVal)
+    public int GetObject(ulong ptr, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4802,7 +4802,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetVmObjectHandle(ulong handleAddress, DacNullableByRef<ulong> pRetVal)
+    public int GetVmObjectHandle(ulong handleAddress, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4821,7 +4821,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int IsVmObjectHandleValid(ulong vmHandle, DacNullableByRef<Interop.BOOL> pResult)
+    public int IsVmObjectHandleValid(ulong vmHandle, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4849,7 +4849,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetHandleAddressFromVmHandle(ulong vmHandle, DacNullableByRef<ulong> pRetVal)
+    public int GetHandleAddressFromVmHandle(ulong vmHandle, NullableByRef<ulong> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4868,7 +4868,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetThreadOwningMonitorLock(ulong vmObject, DacNullableByRef<DacDbiMonitorLockInfo> pRetVal)
+    public int GetThreadOwningMonitorLock(ulong vmObject, NullableByRef<DacDbiMonitorLockInfo> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4926,7 +4926,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return HResults.E_NOTIMPL;
     }
 
-    public int GetAttachStateFlags(DacNullableByRef<int> pRetVal)
+    public int GetAttachStateFlags(NullableByRef<int> pRetVal)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -4955,7 +4955,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetModuleMetaDataFileInfo(ulong vmModule, DacNullableByRef<uint> dwTimeStamp, DacNullableByRef<uint> dwImageSize, nint pStrFilename, DacNullableByRef<Interop.BOOL> pResult)
+    public int GetModuleMetaDataFileInfo(ulong vmModule, NullableByRef<uint> dwTimeStamp, NullableByRef<uint> dwImageSize, nint pStrFilename, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -5023,7 +5023,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int IsThreadSuspendedOrHijacked(ulong vmThread, DacNullableByRef<Interop.BOOL> pResult)
+    public int IsThreadSuspendedOrHijacked(ulong vmThread, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -5055,7 +5055,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int CreateHeapWalk(DacNullableByRef<nuint> pHandle)
+    public int CreateHeapWalk(NullableByRef<nuint> pHandle)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -5122,7 +5122,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 
     // Should be called repeatedly until it returns S_FALSE. E_FAIL is not fatal, just indicates partial heap corruption.
-    public int WalkHeap(nuint handle, uint count, Span<COR_HEAPOBJECT> objects, DacNullableByRef<uint> fetched)
+    public int WalkHeap(nuint handle, uint count, Span<COR_HEAPOBJECT> objects, NullableByRef<uint> fetched)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -5324,7 +5324,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         _ => throw new ArgumentOutOfRangeException(nameof(generation), generation, null),
     };
 
-    public int IsValidObject(ulong obj, DacNullableByRef<Interop.BOOL> pResult)
+    public int IsValidObject(ulong obj, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -5367,7 +5367,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int CreateRefWalk(DacNullableByRef<nuint> pHandle, Interop.BOOL walkStacks, CorGCReferenceType handleWalkMask)
+    public int CreateRefWalk(NullableByRef<nuint> pHandle, Interop.BOOL walkStacks, CorGCReferenceType handleWalkMask)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -5433,7 +5433,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
     }
 
     // Should be called repeatedly until it returns S_FALSE.
-    public int WalkRefs(nuint handle, uint count, DacGcReference[] refs, DacNullableByRef<uint> pFetched)
+    public int WalkRefs(nuint handle, uint count, DacGcReference[] refs, NullableByRef<uint> pFetched)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -5510,7 +5510,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetTypeID(ulong obj, DacNullableByRef<COR_TYPEID> pType)
+    public int GetTypeID(ulong obj, NullableByRef<COR_TYPEID> pType)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -5544,7 +5544,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetTypeIDForType(ulong vmTypeHandle, DacNullableByRef<COR_TYPEID> pId)
+    public int GetTypeIDForType(ulong vmTypeHandle, NullableByRef<COR_TYPEID> pId)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -5577,7 +5577,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetObjectFields(ulong id, uint celt, Span<COR_FIELD> layout, DacNullableByRef<uint> pceltFetched)
+    public int GetObjectFields(ulong id, uint celt, Span<COR_FIELD> layout, NullableByRef<uint> pceltFetched)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -5727,7 +5727,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetTypeLayout(ulong id, DacNullableByRef<COR_TYPE_LAYOUT> pLayout)
+    public int GetTypeLayout(ulong id, NullableByRef<COR_TYPE_LAYOUT> pLayout)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -5786,7 +5786,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetArrayLayout(ulong id, DacNullableByRef<COR_ARRAY_LAYOUT> pLayout)
+    public int GetArrayLayout(ulong id, NullableByRef<COR_ARRAY_LAYOUT> pLayout)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -5864,7 +5864,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetGCHeapInformation(DacNullableByRef<COR_HEAPINFO> pHeapInfo)
+    public int GetGCHeapInformation(NullableByRef<COR_HEAPINFO> pHeapInfo)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -5907,7 +5907,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int HasReadWriteMetadata(ulong vmPEAssembly, DacNullableByRef<Interop.BOOL> pHasReadWriteMetadata)
+    public int HasReadWriteMetadata(ulong vmPEAssembly, NullableByRef<Interop.BOOL> pHasReadWriteMetadata)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -5938,7 +5938,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int AreOptimizationsDisabled(ulong vmModule, uint methodTk, DacNullableByRef<Interop.BOOL> pOptimizationsDisabled)
+    public int AreOptimizationsDisabled(ulong vmModule, uint methodTk, NullableByRef<Interop.BOOL> pOptimizationsDisabled)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -5995,7 +5995,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetActiveRejitILCodeVersionNode(ulong vmModule, uint methodTk, DacNullableByRef<ulong> pVmILCodeVersionNode)
+    public int GetActiveRejitILCodeVersionNode(ulong vmModule, uint methodTk, NullableByRef<ulong> pVmILCodeVersionNode)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6054,7 +6054,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetEnCILCodeAndSig(ulong vmModule, uint methodTk, nuint enCVersion, DacNullableByRef<DacDbiTargetBuffer> pCodeInfo, DacNullableByRef<uint> pLocalSigToken)
+    public int GetEnCILCodeAndSig(ulong vmModule, uint methodTk, nuint enCVersion, NullableByRef<DacDbiTargetBuffer> pCodeInfo, NullableByRef<uint> pLocalSigToken)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6127,7 +6127,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetNativeCodeVersionNode(ulong vmMethod, ulong codeStartAddress, DacNullableByRef<ulong> pVmNativeCodeVersionNode)
+    public int GetNativeCodeVersionNode(ulong vmMethod, ulong codeStartAddress, NullableByRef<ulong> pVmNativeCodeVersionNode)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6167,7 +6167,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetILCodeVersionNode(ulong vmNativeCodeVersionNode, DacNullableByRef<ulong> pVmILCodeVersionNode)
+    public int GetILCodeVersionNode(ulong vmNativeCodeVersionNode, NullableByRef<ulong> pVmILCodeVersionNode)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6206,7 +6206,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetILCodeVersionNodeData(ulong ilCodeVersionNode, DacNullableByRef<DacDbiSharedReJitInfo> pData)
+    public int GetILCodeVersionNodeData(ulong ilCodeVersionNode, NullableByRef<DacDbiSharedReJitInfo> pData)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6279,7 +6279,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int IsDelegate(ulong vmObject, DacNullableByRef<Interop.BOOL> pResult)
+    public int IsDelegate(ulong vmObject, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6312,7 +6312,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetDelegateFunctionData(ulong delegateObject, DacNullableByRef<ulong> ppFunctionAssembly, DacNullableByRef<uint> pMethodDef)
+    public int GetDelegateFunctionData(ulong delegateObject, NullableByRef<ulong> ppFunctionAssembly, NullableByRef<uint> pMethodDef)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6374,7 +6374,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetDelegateTargetObject(ulong delegateObject, DacNullableByRef<ulong> ppTargetObj)
+    public int GetDelegateTargetObject(ulong delegateObject, NullableByRef<ulong> ppTargetObj)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6419,7 +6419,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return rts.IsDelegate(typeHandle);
     }
 
-    public int IsModuleMapped(ulong pModule, DacNullableByRef<Interop.BOOL> isModuleMapped)
+    public int IsModuleMapped(ulong pModule, NullableByRef<Interop.BOOL> isModuleMapped)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6458,7 +6458,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int MetadataUpdatesApplied(DacNullableByRef<Interop.BOOL> pResult)
+    public int MetadataUpdatesApplied(NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6487,7 +6487,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetAssemblyFromModule(ulong vmModule, DacNullableByRef<ulong> pVmAssembly)
+    public int GetAssemblyFromModule(ulong vmModule, NullableByRef<ulong> pVmAssembly)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6524,7 +6524,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int ParseContinuation(ulong continuationAddress, DacNullableByRef<ulong> pDiagnosticIP, DacNullableByRef<ulong> pNextContinuation, DacNullableByRef<uint> pState)
+    public int ParseContinuation(ulong continuationAddress, NullableByRef<ulong> pDiagnosticIP, NullableByRef<ulong> pNextContinuation, NullableByRef<uint> pState)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6664,7 +6664,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetGenericArgTokenIndex(ulong vmMethod, DacNullableByRef<uint> pIndex)
+    public int GetGenericArgTokenIndex(ulong vmMethod, NullableByRef<uint> pIndex)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6711,7 +6711,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetFullContextFlags(DacNullableByRef<uint> pFlags)
+    public int GetFullContextFlags(NullableByRef<uint> pFlags)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6740,7 +6740,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetTargetContextSize(uint contextFlags, DacNullableByRef<uint> pSize)
+    public int GetTargetContextSize(uint contextFlags, NullableByRef<uint> pSize)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6772,7 +6772,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int ContextHasExtendedRegisters(ContextBuffer contextBuffer, DacNullableByRef<Interop.BOOL> pResult)
+    public int ContextHasExtendedRegisters(ContextBuffer contextBuffer, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -6810,7 +6810,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int CompareControlRegisters(ContextBuffer contextBuffer1, ContextBuffer contextBuffer2, DacNullableByRef<Interop.BOOL> pResult)
+    public int CompareControlRegisters(ContextBuffer contextBuffer1, ContextBuffer contextBuffer2, NullableByRef<Interop.BOOL> pResult)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -7095,7 +7095,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int ConvertJitRegNumToCorDebugRegister(uint jitRegNum, DacNullableByRef<CorDebugRegister> pReg, DacNullableByRef<Interop.BOOL> pIsAmbientSP)
+    public int ConvertJitRegNumToCorDebugRegister(uint jitRegNum, NullableByRef<CorDebugRegister> pReg, NullableByRef<Interop.BOOL> pIsAmbientSP)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -7471,7 +7471,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         }
     }
 
-    public int GetRuntimeVersion(DacNullableByRef<COR_VERSION> pVersion)
+    public int GetRuntimeVersion(NullableByRef<COR_VERSION> pVersion)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();
@@ -7518,7 +7518,7 @@ public sealed unsafe partial class DacDbiImpl : IDacDbiInterface
         return hr;
     }
 
-    public int GetTargetInfo(DacNullableByRef<TargetInfo> pTargetInfo)
+    public int GetTargetInfo(NullableByRef<TargetInfo> pTargetInfo)
 
     {
         using Lock.Scope scope = _apiLock.EnterScope();

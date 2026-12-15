@@ -18,8 +18,8 @@ namespace Microsoft.Diagnostics.DataContractReader.Legacy;
 /// when native code writes through a null pointer.
 /// </remarks>
 /// <typeparam name="T">The managed COM interface type.</typeparam>
-[NativeMarshalling(typeof(DacComNullableByRefMarshaller<>))]
-public sealed class DacComNullableByRef<T> where T : class
+[NativeMarshalling(typeof(ComNullableByRefMarshaller<>))]
+public sealed class ComNullableByRef<T> where T : class
 {
     private T? _interface;
 
@@ -44,19 +44,19 @@ public sealed class DacComNullableByRef<T> where T : class
         }
     }
 
-    public DacComNullableByRef(bool isNullRef)
+    public ComNullableByRef(bool isNullRef)
     {
         IsNullRef = isNullRef;
     }
 }
 
 /// <summary>
-/// Stateful marshalers for <see cref="DacComNullableByRef{T}"/>.
+/// Stateful marshalers for <see cref="ComNullableByRef{T}"/>.
 /// Native type is <c>void**</c>.
 /// </summary>
-[CustomMarshaller(typeof(DacComNullableByRef<>), MarshalMode.UnmanagedToManagedIn, typeof(DacComNullableByRefMarshaller<>.UnmanagedToManaged))]
-[CustomMarshaller(typeof(DacComNullableByRef<>), MarshalMode.ManagedToUnmanagedIn, typeof(DacComNullableByRefMarshaller<>.ManagedToUnmanaged))]
-public static unsafe class DacComNullableByRefMarshaller<T> where T : class
+[CustomMarshaller(typeof(ComNullableByRef<>), MarshalMode.UnmanagedToManagedIn, typeof(ComNullableByRefMarshaller<>.UnmanagedToManaged))]
+[CustomMarshaller(typeof(ComNullableByRef<>), MarshalMode.ManagedToUnmanagedIn, typeof(ComNullableByRefMarshaller<>.ManagedToUnmanaged))]
+public static unsafe class ComNullableByRefMarshaller<T> where T : class
 {
     /// <summary>
     /// Marshals when native calls into managed: wraps the incoming <c>void**</c>,
@@ -65,13 +65,13 @@ public static unsafe class DacComNullableByRefMarshaller<T> where T : class
     public struct UnmanagedToManaged
     {
         private void** _nativePtr;
-        private DacComNullableByRef<T>? _managed;
+        private ComNullableByRef<T>? _managed;
 
         public void FromUnmanaged(void** nativePtr) => _nativePtr = nativePtr;
 
-        public DacComNullableByRef<T> ToManaged()
+        public ComNullableByRef<T> ToManaged()
         {
-            _managed = new DacComNullableByRef<T>(isNullRef: _nativePtr is null);
+            _managed = new ComNullableByRef<T>(isNullRef: _nativePtr is null);
 
             return _managed;
         }
@@ -100,10 +100,10 @@ public static unsafe class DacComNullableByRefMarshaller<T> where T : class
     /// </summary>
     public struct ManagedToUnmanaged
     {
-        private DacComNullableByRef<T>? _managed;
+        private ComNullableByRef<T>? _managed;
         private nint _nativeResult;
 
-        public void FromManaged(DacComNullableByRef<T>? managed)
+        public void FromManaged(ComNullableByRef<T>? managed)
         {
             _managed = managed;
             _nativeResult = 0;
