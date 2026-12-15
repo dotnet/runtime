@@ -47,33 +47,6 @@ void CLREventBase::CreateManualEvent(bool initialState
     }
 }
 
-static DWORD CLREventWaitHelper2(CLREventBase *event, DWORD dwMilliseconds, BOOL alertable)
-{
-    STATIC_CONTRACT_THROWS;
-
-    return event->Wait(dwMilliseconds, alertable);
-}
-
-static DWORD CLREventWaitHelper(CLREventBase *event, DWORD dwMilliseconds, BOOL alertable)
-{
-    STATIC_CONTRACT_NOTHROW;
-
-    // Can not use EX_TRY/CATCH.  EX_CATCH toggles GC mode.  This function is called
-    // through RareDisablePreemptiveGC.  EX_CATCH breaks profiler callback.
-    DWORD result;
-    try
-    {
-        result = CLREventWaitHelper2(event, dwMilliseconds, alertable);
-    }
-    catch (...)
-    {
-        result = WAIT_FAILED;
-    }
-
-    return result;
-}
-
-
 uint32_t CLREventBase::Wait(uint32_t dwMilliseconds, bool alertable, bool allowReentrantWait)
 {
     WRAPPER_NO_CONTRACT;
@@ -127,7 +100,7 @@ uint32_t CLREventBase::WaitEx(uint32_t dwMilliseconds, uint32_t mode)
 #endif // TARGET_UNIX
         }
         else {
-            return CLREventWaitHelper(this, dwMilliseconds, alertable);
+            return Wait(dwMilliseconds, alertable);
         }
     }
 }
