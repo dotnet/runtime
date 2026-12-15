@@ -63,7 +63,7 @@ namespace System.IO.Compression.Tests
                 }
 
             await DisposeZipArchive(async, archive);
-                }
-                }
+            }
+        }
     }
 }
