@@ -34,11 +34,11 @@ export function SystemJS_TakeAsyncMainFlag(): number {
     return isAsyncMain ? 1 : 0;
 }
 
-export function SystemJS_ResolveMainPromise(exitCode: number): void {
+export function SystemJS_ResolveMainPromise(exitCode: number, useLatchedExitCode: number): void {
     if (_ems_.dotnetLoaderExports.resolveRunMainPromise) {
         _ems_.dotnetLoaderExports.resolveRunMainPromise(exitCode);
     } else if (_ems_.DOTNET.setCorerunMainResult) {
-        _ems_.DOTNET.setCorerunMainResult(exitCode);
+        _ems_.DOTNET.setCorerunMainResult(exitCode, useLatchedExitCode);
     } else {
         // this is for corerun, which does not use the promise
         _ems_.EXITSTATUS = exitCode;
@@ -64,7 +64,7 @@ export function SystemJS_RejectMainPromise(messagePtr: number, messageLength: nu
     } else if (_ems_.DOTNET.setCorerunMainResult) {
         // eslint-disable-next-line no-console
         console.error(stackTrace ? `${message}\n${stackTrace}` : message);
-        _ems_.DOTNET.setCorerunMainResult(-1);
+        _ems_.DOTNET.setCorerunMainResult(-1, 0);
     } else {
         // this is for corerun, which does not use the promise
         _ems_.EXITSTATUS = -1;

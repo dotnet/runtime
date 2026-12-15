@@ -37,7 +37,7 @@ function libCoreRunFactory() {
                 ENV["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "true";
 
 #if PROXY_TO_PTHREAD
-                DOTNET.setCorerunMainResult = (code) => _corerun_set_managed_main_result(code);
+                DOTNET.setCorerunMainResult = (code, useLatchedExitCode) => _corerun_set_managed_main_result(code, useLatchedExitCode);
                 if (ENVIRONMENT_IS_PTHREAD) {
                     return;
                 }

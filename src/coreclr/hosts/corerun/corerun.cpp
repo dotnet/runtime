@@ -31,14 +31,16 @@ static std::mutex s_managed_main_mutex;
 static std::condition_variable s_managed_main_completed;
 static bool s_managed_main_has_result;
 static int s_managed_main_result;
+static bool s_use_latched_exit_code;
 
-extern "C" void CoreCLR_WaitForForegroundThreads();
+extern "C" int CoreCLR_WaitForForegroundThreads();
 
-extern "C" void corerun_set_managed_main_result(int result)
+extern "C" void corerun_set_managed_main_result(int result, int use_latched_exit_code)
 {
     {
         std::lock_guard lock(s_managed_main_mutex);
         s_managed_main_result = result;
+        s_use_latched_exit_code = use_latched_exit_code != 0;
         s_managed_main_has_result = true;
     }
     s_managed_main_completed.notify_one();
@@ -782,13 +784,16 @@ static int run(const configuration& config)
     if (corerun_is_proxied_main())
     {
         // Emscripten exits when this worker returns. Wait for the real result of async Main.
+        bool use_latched_exit_code;
         {
             std::unique_lock lock(s_managed_main_mutex);
             s_managed_main_completed.wait(lock, [] { return s_managed_main_has_result; });
             exit_code = s_managed_main_result;
+            use_latched_exit_code = s_use_latched_exit_code;
         }
-        CoreCLR_WaitForForegroundThreads();
-        return exit_code;
+        // A foreground thread can update Environment.ExitCode after synchronous Main returns.
+        int latched_exit_code = CoreCLR_WaitForForegroundThreads();
+        return use_latched_exit_code ? latched_exit_code : exit_code;
     }
 #endif
 

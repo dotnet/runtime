@@ -58,6 +58,10 @@ const memoryTestImports = {
 
 let memoryTestCallManagedExports = () => "managed exports were not initialized";
 
+const shutdownWorkers = new Set();
+const shutdownTerminatedWorkers = new Set();
+const shutdownExitCodes = [];
+
 // Prepare base runtime parameters
 dotnet.withConfig({ appendElementOnExit: true, exitOnUnhandledError: true, logExitCode: true });
 
@@ -360,6 +364,21 @@ switch (testCase) {
         break;
     case "MultiThreadingTest":
         break;
+    case "MultiThreadingShutdown": {
+        const Worker = globalThis.Worker;
+        globalThis.Worker = class extends Worker {
+            constructor(...args) {
+                super(...args);
+                shutdownWorkers.add(this);
+            }
+            terminate() {
+                shutdownTerminatedWorkers.add(this);
+                return super.terminate();
+            }
+        };
+        dotnet.withModuleConfig({ onExit: code => shutdownExitCodes.push(code) });
+        break;
+    }
     case "BrowserProfilerTest":
         break;
     case "MainWithArgs":
@@ -599,6 +618,29 @@ try {
             document.getElementById("out").innerHTML = retMt;
             exit(retMt == 42 ? 0 : 1);
             break;
+        case "MultiThreadingShutdown": {
+            let status;
+            const mode = params.get("mode");
+            try {
+                if (mode === "latched") {
+                    dotnet.withApplicationArguments("latched-exit");
+                    status = await dotnet.runMainAndExit();
+                } else {
+                    exit(mode === "success" ? 0 : 37);
+                }
+            } catch (error) {
+                if (typeof error?.status !== "number") {
+                    throw error;
+                }
+                status = error.status;
+            }
+            globalThis.shutdownResult = {
+                status,
+                workers: [shutdownWorkers.size, shutdownTerminatedWorkers.size],
+                onExit: shutdownExitCodes,
+            };
+            break;
+        }
         case "EnvVariablesTest":
             console.log("not ready yet")
             const myExportsEnv = await getAssemblyExports(config.mainAssemblyName);

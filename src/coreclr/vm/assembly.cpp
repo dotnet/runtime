@@ -38,6 +38,10 @@
 
 #include "peimagelayout.inl"
 
+#ifdef TARGET_BROWSER
+#include "wasm/entrypoints.h"
+#endif
+
 // Define these macro's to do strict validation for jit lock and class init entry leaks.
 // This defines determine if the asserts that verify for these leaks are defined or not.
 // These asserts can sometimes go off even if no entries have been leaked so this defines
@@ -1141,11 +1145,6 @@ struct Param
     bool captureException;
 } param;
 
-#if defined(TARGET_BROWSER)
-extern "C" int SystemJS_TakeAsyncMainFlag();
-extern "C" void SystemJS_ResolveMainPromise(int exitCode);
-#endif // TARGET_BROWSER
-
 static void RunMainInternal(Param* pParam)
 {
     PTRARRAYREF StrArgArray = NULL;
@@ -1197,7 +1196,7 @@ static void RunMainInternal(Param* pParam)
     // AsyncHelpers reports the result separately, possibly on a worker thread.
     if (!SystemJS_TakeAsyncMainFlag())
     {
-        SystemJS_ResolveMainPromise(*pParam->piRetVal);
+        SystemJS_ResolveMainPromise(GetLatchedExitCode(), 1);
     }
 #endif // TARGET_BROWSER
 
@@ -1307,9 +1306,10 @@ static void RunMainPost()
 }
 
 #if defined(TARGET_BROWSER) && defined(FEATURE_MULTITHREADING)
-extern "C" void CoreCLR_WaitForForegroundThreads()
+extern "C" int CoreCLR_WaitForForegroundThreads()
 {
     RunMainPost();
+    return GetLatchedExitCode();
 }
 #endif
 

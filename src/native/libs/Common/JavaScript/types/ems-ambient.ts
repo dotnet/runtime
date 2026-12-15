@@ -75,7 +75,7 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
         cryptoWarnOnce?: boolean;
         isAborting?: boolean;
         isAsyncMain?: boolean;
-        setCorerunMainResult?: (exitCode: number) => void;
+        setCorerunMainResult?: (exitCode: number, useLatchedExitCode: number) => void;
         completeCorerunAsyncMain?: (exitCode: number) => void;
         wasmEnableThreads: boolean;
         gitHash?: string;
