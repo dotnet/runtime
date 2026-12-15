@@ -7317,8 +7317,8 @@ void CodeGen::genSwiftErrorReturn(GenTree* treeNode)
 // Notes:
 //   A suspension Leave represents the end of a physical execution segment, not
 //   logical method completion. The normal return registers therefore do not
-//   contain a semantic method result. The final completion path continues to
-//   use the normal return codegen and exposes its actual return value.
+//   contain a method result, and the ELT info APIs do not report a return value
+//   for methods using the async calling convention.
 //
 void CodeGen::genProfilingLeaveCallbackForAsyncSuspend(regNumber continuationReg)
 {

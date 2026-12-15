@@ -65,6 +65,29 @@ internal static class RuntimeAsyncELT
         return sum;
     }
 
+    private static async Task<float> WorkFloat(int iterations)
+    {
+        float sum = 0;
+        for (int i = 0; i < iterations; i++)
+        {
+            await Task.Yield();
+            sum += i + 0.5f;
+        }
+        return sum;
+    }
+
+    private static async Task<LargeStruct> WorkStruct(int iterations)
+    {
+        LargeStruct result = default;
+        for (int i = 0; i < iterations; i++)
+        {
+            await Task.Yield();
+            result.A += i;
+            result.D += i * 2;
+        }
+        return result;
+    }
+
     private static async Task<int> RunAsync()
     {
         long total = 0;
@@ -74,10 +97,21 @@ internal static class RuntimeAsyncELT
         }
 
         await WorkVoid(2);
-        double floatingResult = await WorkDouble(2);
+        double doubleResult = await WorkDouble(2);
+        float floatResult = await WorkFloat(2);
+        LargeStruct structResult = await WorkStruct(2);
 
-        return total == 30 && floatingResult == 2.0 ? 100 : 1;
+        return total == 30 && doubleResult == 2.0 && floatResult == 2.0f &&
+            structResult.A == 1 && structResult.B == 0 && structResult.C == 0 && structResult.D == 2 ? 100 : 1;
     }
 
     private static int RunTest() => RunAsync().GetAwaiter().GetResult();
+
+    private struct LargeStruct
+    {
+        public long A;
+        public long B;
+        public long C;
+        public long D;
+    }
 }
