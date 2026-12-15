@@ -22,7 +22,7 @@ internal static class Counter
         ShimEnvironment.SetDefaultPaths();
         ShimEnvironment.SetLogPath();
         ShimInterop.Shim_EnableCallCounting(
-            ShimEnvironment.GetResultFileName(ShimEnvironment.LogPath, ShimEnvironment.GetProcessCommandLine(), ".csv"));
+            ShimEnvironment.GetResultFileName(ShimEnvironment.LogPath, Environment.CommandLine, ".csv"));
     }
 
     [UnmanagedCallersOnly(EntryPoint = "jitStartup")]
