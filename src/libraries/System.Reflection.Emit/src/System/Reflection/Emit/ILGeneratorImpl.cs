@@ -569,7 +569,17 @@ namespace System.Reflection.Emit
             {
                 _il.OpCode((ILOpCode)opcode.Value);
 
-                if (opcode.OperandType == OperandType.ShortInlineVar)
+                if (opcode.OperandType == OperandType.InlineNone)
+                {
+                    UpdateStackSize(opcode);
+                    return;
+                }
+
+                if (!OpCodes.TakesSingleByteArgument(opcode))
+                {
+                    _builder.WriteInt16((short)tempVal);
+                }
+                else
                 {
                     if (tempVal > byte.MaxValue)
                     {
@@ -577,10 +587,6 @@ namespace System.Reflection.Emit
                     }
 
                     _builder.WriteByte((byte)tempVal);
-                }
-                else if (opcode.OperandType == OperandType.InlineVar)
-                {
-                    _builder.WriteInt16((short)tempVal);
                 }
             }
 
