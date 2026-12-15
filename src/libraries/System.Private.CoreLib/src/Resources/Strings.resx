@@ -3314,9 +3314,6 @@
   <data name="Overflow_UInt128" xml:space="preserve">
     <value>Value was either too large or too small for a UInt128.</value>
   </data>
-  <data name="PlatformNotSupported_AppendGatherWrite" xml:space="preserve">
-    <value>Appending multiple non-empty buffers in one operation is not supported on this platform.</value>
-  </data>
   <data name="PlatformNotSupported_ArgIterator" xml:space="preserve">
     <value>ArgIterator is not supported on this platform.</value>
   </data>

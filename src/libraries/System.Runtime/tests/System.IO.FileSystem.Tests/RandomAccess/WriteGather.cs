@@ -121,7 +121,6 @@ namespace System.IO.Tests
 
         [Theory]
         [MemberData(nameof(GetSyncAsyncOptions))]
-        [SkipOnPlatform(TestPlatforms.Windows, "Windows does not support appending multiple buffers.")]
         public void AppendOnly_IgnoresFileOffset(FileOptions options)
         {
             string filePath = GetTestFilePath();
@@ -136,23 +135,5 @@ namespace System.IO.Tests
             Assert.Equal("prefixAB", File.ReadAllText(filePath));
         }
 
-        [Theory]
-        [MemberData(nameof(GetSyncAsyncOptions))]
-        [PlatformSpecific(TestPlatforms.Windows)]
-        public void AppendOnly_RejectsMultipleNonEmptyBuffers(FileOptions options)
-        {
-            string path = GetTestFilePath();
-            File.WriteAllText(path, "prefix");
-
-            using (SafeFileHandle handle = File.OpenHandle(path, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, options))
-            {
-                RandomAccess.Write(handle, new ReadOnlyMemory<byte>[] { ReadOnlyMemory<byte>.Empty, "A"u8.ToArray(), ReadOnlyMemory<byte>.Empty }, 0);
-
-                ReadOnlyMemory<byte>[] buffers = ["B"u8.ToArray(), ReadOnlyMemory<byte>.Empty, "C"u8.ToArray()];
-                Assert.Throws<PlatformNotSupportedException>(() => RandomAccess.Write(handle, buffers, 0));
-            }
-
-            Assert.Equal("prefixA", File.ReadAllText(path));
-        }
     }
 }

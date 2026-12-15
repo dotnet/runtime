@@ -470,10 +470,13 @@ namespace System.IO
             int buffersCount = buffers.Count;
             if (handle.IsAppend)
             {
-                int index = GetSingleAppendBufferIndex(buffers, buffersCount);
-                if (index >= 0)
+                for (int i = 0; i < buffersCount; i++)
                 {
-                    WriteAtOffset(handle, buffers[index].Span, fileOffset: -1);
+                    ReadOnlySpan<byte> span = buffers[i].Span;
+                    if (!span.IsEmpty)
+                    {
+                        WriteAtOffset(handle, span, fileOffset: -1);
+                    }
                 }
                 return;
             }
@@ -486,24 +489,6 @@ namespace System.IO
                 WriteAtOffset(handle, span, fileOffset + bytesWritten);
                 bytesWritten += span.Length;
             }
-        }
-
-        private static int GetSingleAppendBufferIndex(IReadOnlyList<ReadOnlyMemory<byte>> buffers, int buffersCount)
-        {
-            int index = -1;
-            for (int i = 0; i < buffersCount; i++)
-            {
-                if (!buffers[i].IsEmpty)
-                {
-                    if (index >= 0)
-                    {
-                        throw new PlatformNotSupportedException(SR.PlatformNotSupported_AppendGatherWrite);
-                    }
-                    index = i;
-                }
-            }
-
-            return index;
         }
 
         // From https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-readfilescatter:
@@ -779,14 +764,13 @@ namespace System.IO
             int buffersCount = buffers.Count;
             if (handle.IsAppend)
             {
-                int index = GetSingleAppendBufferIndex(buffers, buffersCount);
-                if (index >= 0)
+                for (int i = 0; i < buffersCount; i++)
                 {
-                    await WriteAtOffsetAsync(handle, buffers[index], fileOffset: -1, cancellationToken).ConfigureAwait(false);
-                }
-                else if (buffersCount > 0)
-                {
-                    await WriteAtOffsetAsync(handle, ReadOnlyMemory<byte>.Empty, fileOffset: -1, cancellationToken).ConfigureAwait(false);
+                    ReadOnlyMemory<byte> buffer = buffers[i];
+                    if (!buffer.IsEmpty)
+                    {
+                        await WriteAtOffsetAsync(handle, buffer, fileOffset: -1, cancellationToken).ConfigureAwait(false);
+                    }
                 }
                 return;
             }

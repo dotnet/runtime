@@ -189,10 +189,10 @@ namespace System.IO
         /// <exception cref="T:System.ArgumentOutOfRangeException"><paramref name="fileOffset" /> is negative.</exception>
         /// <exception cref="T:System.UnauthorizedAccessException"><paramref name="handle" /> was not opened for writing.</exception>
         /// <exception cref="T:System.IO.IOException">An I/O error occurred.</exception>
-        /// <exception cref="T:System.PlatformNotSupportedException">On Windows, the handle is opened for append and more than one buffer is non-empty.</exception>
         /// <remarks>
         /// Position of the file is not advanced unless the handle was opened for append-only writes.
-        /// When appending, other writers may interleave data if the buffers require multiple operating system writes.
+        /// When appending, other writers may interleave data if multiple operating system writes are required.
+        /// On Windows, each non-empty buffer is written separately.
         /// </remarks>
         public static void Write(SafeFileHandle handle, IReadOnlyList<ReadOnlyMemory<byte>> buffers, long fileOffset)
         {
@@ -245,10 +245,10 @@ namespace System.IO
         /// <exception cref="T:System.ArgumentOutOfRangeException"><paramref name="fileOffset" /> is negative.</exception>
         /// <exception cref="T:System.UnauthorizedAccessException"><paramref name="handle" /> was not opened for writing.</exception>
         /// <exception cref="T:System.IO.IOException">An I/O error occurred.</exception>
-        /// <exception cref="T:System.PlatformNotSupportedException">On Windows, the handle is opened for append and more than one buffer is non-empty.</exception>
         /// <remarks>
         /// Position of the file is not advanced unless the handle was opened for append-only writes.
-        /// When appending, other writers may interleave data if the buffers require multiple operating system writes.
+        /// When appending, other writers may interleave data if multiple operating system writes are required.
+        /// On Windows, each non-empty buffer is written separately.
         /// </remarks>
         public static ValueTask WriteAsync(SafeFileHandle handle, IReadOnlyList<ReadOnlyMemory<byte>> buffers, long fileOffset, CancellationToken cancellationToken = default)
         {
