@@ -6266,7 +6266,7 @@ HRESULT CordbNativeFrame::GetLocalTwoRegisterValue(DWORD            lowReg,
         // read from a single context source. TwoRegisterValueHome captures the
         // 16-byte snapshot so the value's object copy can be populated and so the home can
         // be cloned for read-only field access (writing back is not supported).
-        EnregisteredValueHomeHolder pRemoteReg = std::make_unique<TwoRegisterValueHome>(this, valueBuffer, sizeof(valueBuffer));
+        EnregisteredValueHomeHolder pRemoteReg = std::make_unique<TwoRegisterValueHome>(this, valueBuffer, static_cast<ULONG32>(sizeof(valueBuffer)));
         EnregisteredValueHomeHolder * pRegHolder = std::addressof(pRemoteReg);
 
         CordbValue::CreateValueByType(GetCurrentAppDomain(),

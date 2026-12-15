@@ -601,7 +601,7 @@ HRESULT CordbStackWalk::GetFrameWorker(ICorDebugFrame ** ppFrame)
 
         // initialize the auxiliary info required for funclets
         CordbMiscFrame miscFrame(pJITFuncData);
-        ContextBuffer contextBuffer = { frameCtx, GetProcess()->GetTargetContextSize() };
+        ContextBuffer contextBuffer = { frameCtx.get(), GetProcess()->GetTargetContextSize() };
 
         // Create the native frame.
         CordbNativeFrame* pNativeFrame = new CordbNativeFrame(m_pCordbThread,
@@ -735,7 +735,7 @@ HRESULT CordbStackWalk::GetFrameWorker(ICorDebugFrame ** ppFrame)
         // to the frame when we create it so we can properly resolve locals in that frame later.
         CordbAppDomain * pCurrentAppDomain = GetProcess()->GetAppDomain();
         _ASSERTE(pCurrentAppDomain != NULL);
-        ContextBuffer contextBuffer = { frameCtx, GetProcess()->GetTargetContextSize() };
+        ContextBuffer contextBuffer = { frameCtx.get(), GetProcess()->GetTargetContextSize() };
 
         CordbRuntimeUnwindableFrame * pRuntimeFrame = new CordbRuntimeUnwindableFrame(m_pCordbThread,
                                                                                       FramePointer::MakeFramePointer(CORDB_ADDRESS_TO_PTR(frameData.fp)),
