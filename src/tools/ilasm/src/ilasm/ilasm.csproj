@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <RuntimeIdentifier>$(PortableTargetRid)</RuntimeIdentifier>
-    <PublishDir>$(CoreclrRuntimeBinDir)managed-ilasm</PublishDir>
+    <PublishDir>$(CoreCLRToolPath)</PublishDir>
     <SelfContained>true</SelfContained>
     <PublishTrimmed>true</PublishTrimmed>
     <AotOrSingleFile>true</AotOrSingleFile>

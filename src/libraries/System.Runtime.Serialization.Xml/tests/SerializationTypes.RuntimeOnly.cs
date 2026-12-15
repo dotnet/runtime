@@ -4729,6 +4729,15 @@ public class Invalid_Class_No_Parameterless_Ctor
     public string ID { get; set; }
 }
 
+// Invalid because its [KnownType] names a method that does not exist
+[DataContract]
+[KnownType("NoSuchMethod")]
+public class Invalid_Class_KnownType_Missing_Method
+{
+    [DataMember]
+    public int Value;
+}
+
 public class NativeJsonTestData
 {
     public static NativeJsonTestData[] Json_InvalidTypes = new NativeJsonTestData[] {

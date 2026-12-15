@@ -1869,7 +1869,6 @@ namespace System.Numerics.Tests
         }
 
         [Fact]
-        [SkipOnMono("Mono's Vector3.Dot intrinsic can include an extra zero lane, changing negative zero to positive zero.")]
         public void SumAndDotNegativeZeroTest()
         {
             SumAndDotTest(-0.0f, -0.0f, -0.0f, -0.0f);

@@ -109,7 +109,7 @@ internal static class Emitter
             EmitMemberProperty(sb, member);
 
         if (hasInstanceMembers)
-            EmitTryReadAllFields(sb, model);
+            EmitReadAllFields(sb, model);
 
         foreach (MemberModel member in model.Members)
         {
@@ -359,20 +359,18 @@ internal static class Emitter
     }
 
     /// <summary>
-    /// Emits <c>TryReadAllFields</c>, which touches every lazily-read member and
-    /// reports whether the entire structure was readable.
+    /// Emits <c>ReadAllFields</c>, which touches every lazily-read member so a
+    /// caller can force an eager read of the entire structure.
     /// </summary>
-    private static void EmitTryReadAllFields(StringBuilder sb, CdacTypeModel model)
+    private static void EmitReadAllFields(StringBuilder sb, CdacTypeModel model)
     {
         // Descriptor attributes short-circuit body analysis in CdacUsageGraph.
         // A custom initializer can also read globals, call helpers, and access
         // other Data properties, so let the analyzer walk this method's body.
         if (!model.Members.Any(member => member.Kind == MemberKind.CustomInit))
-            EmitTryReadAllFieldsDependencyAttributes(sb, model);
-        sb.AppendLine("    internal bool TryReadAllFields()");
+            EmitReadAllFieldsDependencyAttributes(sb, model);
+        sb.AppendLine("    internal void ReadAllFields()");
         sb.AppendLine("    {");
-        sb.AppendLine("        try");
-        sb.AppendLine("        {");
         foreach (MemberModel member in model.Members)
         {
             if (member.Kind == MemberKind.Field
@@ -380,20 +378,14 @@ internal static class Emitter
                 || member.Kind == MemberKind.InstanceDataStart
                 || member.Kind == MemberKind.CustomInit)
             {
-                sb.AppendLine($"            _ = {member.Name};");
+                sb.AppendLine($"        _ = {member.Name};");
             }
         }
-        sb.AppendLine("            return true;");
-        sb.AppendLine("        }");
-        sb.AppendLine("        catch (VirtualReadException)");
-        sb.AppendLine("        {");
-        sb.AppendLine("            return false;");
-        sb.AppendLine("        }");
         sb.AppendLine("    }");
         sb.AppendLine();
     }
 
-    private static void EmitTryReadAllFieldsDependencyAttributes(StringBuilder sb, CdacTypeModel model)
+    private static void EmitReadAllFieldsDependencyAttributes(StringBuilder sb, CdacTypeModel model)
     {
         (string FieldName, string NativeType)[] fields = model.Members
             .Where(member =>
