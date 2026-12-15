@@ -12091,7 +12091,8 @@ namespace BigFrames
         {
         }
 
-        [Fact]
+        // NativeAOT on WASM does not support signatures with more than 1000 parameters after WASM lowering.
+        [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsNotWasmNativeAot))]
             [OuterLoop]
             public static int TestEntryPoint()
         {

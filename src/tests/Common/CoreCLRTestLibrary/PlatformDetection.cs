@@ -84,6 +84,8 @@ namespace TestLibrary
         public static bool IsWasm => IsBrowser || IsWasi;
         public static bool IsReadyToRunCompiled => Environment.GetEnvironmentVariable("TEST_READY_TO_RUN_MODE") == "1";
         public static bool IsWasmReadyToRun => IsWasm && IsReadyToRunCompiled;
+        public static bool IsWasmNativeAot => IsWasm && Utilities.IsNativeAot;
+        public static bool IsNotWasmNativeAot => !IsWasmNativeAot;
         // The test assemblies and CoreLib were compiled into one composite image.
         public static bool IsWholeProgramComposite => IsReadyToRunCompiled && Environment.GetEnvironmentVariable("WholeProgramCompositeBuildMode") is not null;
         public static bool IsNotWholeProgramComposite => !IsWholeProgramComposite;
