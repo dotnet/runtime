@@ -49,7 +49,6 @@ namespace Tracing.Tests.RundownValidation
         private const string LcgJumpStubChildEnvironmentVariable = "RundownValidation_LcgJumpStubChild";
 
         [ActiveIssue("https://github.com/dotnet/runtime/issues/83051: not supported in net8", typeof(Utilities), nameof(Utilities.IsNativeAot))]
-        [ActiveIssue("Can't find file dotnet-diagnostic-{pid}-*-socket", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime), nameof(PlatformDetection.IsRiscv64Process))]
         [SkipOnCoreClr("This test is sensitive to JIT optimizations.", RuntimeTestModes.AnyJitOptimizationStress)]
         [SkipOnCoreClr("Tracing tests routinely time out with JIT stress and GC stress.", RuntimeTestModes.AnyGCStress)]
         [Fact]
@@ -97,7 +96,7 @@ namespace Tracing.Tests.RundownValidation
 
             if (result != 100 ||
                 !PlatformDetection.IsCoreCLR ||
-                Utilities.IsCoreClrInterpreter ||
+                Utilities.IsInterpreter ||
                 !RuntimeFeature.IsDynamicCodeCompiled ||
                 !OperatingSystem.IsWindows() ||
                 !PlatformDetection.Is64BitProcess ||
@@ -170,7 +169,7 @@ namespace Tracing.Tests.RundownValidation
                     !RuntimeFeature.IsDynamicCodeCompiled ||
                     (ValidateHelperEvents(rundownStubBlocks) &&
                         ValidateHelperEvents(rundownWriteBarriers) &&
-                        (Utilities.IsCoreClrInterpreter ||
+                        (Utilities.IsInterpreter ||
                             (ValidateHelperEvents(liveStubBlocks) &&
                                 HaveMatchingStubBlocks(liveStubBlocks, rundownStubBlocks))));
                 return hasRuntimeStart && hasMethodDCStopInit && hasMethodDCStopComplete &&

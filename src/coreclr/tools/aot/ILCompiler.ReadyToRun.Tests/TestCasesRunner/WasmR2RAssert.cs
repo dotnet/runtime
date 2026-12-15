@@ -23,6 +23,31 @@ namespace ILCompiler.ReadyToRun.Tests.TestCasesRunner;
 
 internal static class WasmR2RAssert
 {
+    public static void AssertPrimaryOnlyAuxiliaryMetadata(ReadyToRunReader reader)
+    {
+        const int RuntimeFunctionEntrySize = sizeof(uint);
+
+        Assert.True(reader.ReadyToRunHeader.Sections.ContainsKey(ReadyToRunSectionType.AuxiliaryModuleMetadata));
+        ReadyToRunSection metadataSection =
+            reader.ReadyToRunHeader.Sections[ReadyToRunSectionType.AuxiliaryModuleMetadata];
+        Assert.Equal(AuxiliaryModuleMetadataSection.HeaderSize, metadataSection.Size);
+
+        int metadataOffset = reader.GetOffset(metadataSection.RelativeVirtualAddress);
+        AuxiliaryModuleMetadataSection metadata =
+            new AuxiliaryModuleMetadataSection(reader, metadataOffset, metadataOffset + metadataSection.Size);
+        Assert.Equal(0, metadata.EntryPointsFilenameRva);
+        Assert.Equal(0u, metadata.EntryPointsModuleActivationStatus);
+        Assert.Empty(metadata.Entries);
+        Assert.False(File.Exists(Path.ChangeExtension(reader.Filename, ".entrypoints.wasm")));
+        Assert.False(File.Exists(Path.ChangeExtension(reader.Filename, ".1.wasm")));
+
+        Assert.True(reader.ReadyToRunHeader.Sections.ContainsKey(ReadyToRunSectionType.RuntimeFunctions));
+        ReadyToRunSection runtimeFunctionsSection =
+            reader.ReadyToRunHeader.Sections[ReadyToRunSectionType.RuntimeFunctions];
+        Assert.Equal(0, runtimeFunctionsSection.Size % RuntimeFunctionEntrySize);
+        Assert.Equal(runtimeFunctionsSection.Size / RuntimeFunctionEntrySize, metadata.PrimaryModuleMethodCount);
+    }
+
     public static void AssertRuntimeFunctionDump(ReadyToRunReader reader)
     {
         ReadyToRunSection section = reader.ReadyToRunHeader.Sections[ReadyToRunSectionType.RuntimeFunctions];

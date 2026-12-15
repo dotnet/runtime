@@ -5,7 +5,7 @@ using System;
 
 namespace Microsoft.Diagnostics.DataContractReader.Contracts.GCInfoHelpers;
 
-internal class AMD64GCInfoTraits : IGCInfoTraits
+internal sealed class AMD64GCInfoTraits : IGCInfoTraits
 {
     public static uint DenormalizeStackBaseRegister(uint reg) => reg ^ 0x5u;
     public static uint DenormalizeCodeLength(uint len) => len;

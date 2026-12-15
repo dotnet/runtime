@@ -274,7 +274,7 @@ namespace ILCompiler
             return PickSample(implementers, rand);
         }
 
-        private List<TypeSystemEntityOrUnknown> PickSample<T>(IList<T> list, Random rand) where T : TypeSystemEntity
+        private static List<TypeSystemEntityOrUnknown> PickSample<T>(IList<T> list, Random rand) where T : TypeSystemEntity
         {
             const int sampleSize = 3;
             List<TypeSystemEntityOrUnknown> result = new(sampleSize);
@@ -344,7 +344,7 @@ namespace ILCompiler
             }
 
             public bool Contains(MethodDesc md) => _profileData.ContainsKey(md);
- 
+
             private void AssociateMethodProfileDataWithModule(MethodDesc method, MethodProfileData profileData)
             {
                 // If the method is not excluded from processing
