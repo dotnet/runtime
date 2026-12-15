@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const http = require('node:http');
 const path = require('node:path');
 
 const [metadataPath, mode, rootArgument, band] = process.argv.slice(2);
@@ -46,6 +47,46 @@ const receipt = {
   nodeCommit: expected.nodeCommit,
   nodePackageVersion: expected.nodePackageVersion,
 };
+let validation = Promise.resolve();
+
+async function validateNodeGyp(npmRoot) {
+  const { download } = require(path.join(npmRoot, 'node_modules', 'node-gyp', 'lib', 'download.js'));
+  const builtinFetch = globalThis.fetch;
+  const dispatchers = new Set();
+  let fetchCalls = 0;
+  let requests = 0;
+  const server = http.createServer((request, response) => {
+    if (++requests === 1) {
+      response.writeHead(503, { 'Retry-After': '0' });
+      response.end();
+    } else {
+      response.end('embedded-node-gyp-fetch');
+    }
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  globalThis.fetch = (url, options) => {
+    fetchCalls++;
+    dispatchers.add(options.dispatcher);
+    return builtinFetch(url, options);
+  };
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/headers.tar.gz`;
+    const response = await download({ version: 'validation', opts: { noproxy: '*' } }, url);
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), 'embedded-node-gyp-fetch');
+    assert.equal(fetchCalls, 1, 'node-gyp must call the embedded fetch implementation.');
+    assert.equal(requests, 2, 'The npm retry dispatcher must retry the HTTP 503 response.');
+    return { nodeGypFetchCalls: fetchCalls, nodeGypRequests: requests, nodeGypRetryPassed: true };
+  } finally {
+    globalThis.fetch = builtinFetch;
+    await Promise.all([...dispatchers].map(dispatcher => dispatcher.close()));
+    server.closeAllConnections();
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+}
 
 if (mode === 'transport') {
   sameFile(process.execPath, path.join(root, 'bin', os === 'win' ? 'node.exe' : 'node'));
@@ -60,6 +101,16 @@ if (mode === 'transport') {
                'The provisioned npm fetch implementation differs from the verified fix.');
   receipt.npm = npm.version;
   receipt.npmUndici = undici.version;
+  if (expected.npmNodeGypDownloadSha256) {
+    const downloader = fs.readFileSync(path.join(npmRoot, 'node_modules', 'node-gyp', 'lib', 'download.js'), 'utf8');
+    const downloaderHash = sha256(downloader.replaceAll('\r\n', '\n'));
+    assert.equal(downloaderHash, expected.npmNodeGypDownloadSha256,
+                 'The provisioned node-gyp downloader differs from the verified embedded-fetch change.');
+    assert.ok(downloader.includes('globalThis.fetch(url, requestOpts)'));
+    receipt.npmNodeGypDownloadSha256 = downloaderHash;
+    receipt.nodeGypEmbeddedFetch = true;
+    validation = validateNodeGyp(npmRoot).then(proof => Object.assign(receipt, proof));
+  }
 } else {
   assert.ok(band, 'The installed workload SDK band must be provided.');
   assert.ok(expected.workload, 'No verified VMR workload identity is supplied.');
@@ -95,4 +146,9 @@ if (mode === 'transport') {
   receipt.npmBundled = false;
 }
 
-console.log(`NODE_VALIDATION ${JSON.stringify(receipt)}`);
+validation.then(() => {
+  console.log(`NODE_VALIDATION ${JSON.stringify(receipt)}`);
+}).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
