@@ -426,7 +426,7 @@ enum GenTreeFlags : unsigned
                                           // narrow store (*((byte*)&i) = ...).
 
 // Last-use bits. Also used by GenTreeCopyOrReload.
-// Note that a node marked GTF_VAR_MULTIREG can only be a pure definition of all the fields, or a pure use of all the fields,
+// Note that a node marked GTF_VAR_MULTIREG can only be a pure definition of all the fields,
 // so we don't need the equivalent of GTF_VAR_USEASG.
 
     GTF_VAR_FIELD_DEATH0 = 0x04000000, // The last-use bit for the first field of a promoted local.
@@ -1864,7 +1864,6 @@ public:
         switch (gtOper)
         {
             case GT_LEA:
-            case GT_RETFILT:
             case GT_FIELD_ADDR:
                 return true;
             case GT_RETURN:
@@ -1965,8 +1964,8 @@ public:
     // Returns true if it is a call node returning its value in more than one register
     inline bool IsMultiRegCall() const;
 
-    // Returns true if it is a struct lclVar node residing in multiple registers.
-    inline bool IsMultiRegLclVar() const;
+    // Returns true if it is a struct store lclVar node residing in multiple registers.
+    inline bool IsMultiRegStoreLclVar() const;
 
     // Returns true if it is a node returning its value in more than one register
     bool IsMultiRegNode() const;
@@ -3212,7 +3211,7 @@ struct GenTreeOp : public GenTreeUnOp
         , gtOp2(nullptr)
     {
         // Unary operators with optional arguments:
-        assert(oper == GT_RETURN || oper == GT_RETFILT || OperIsBlk(oper));
+        assert(oper == GT_RETURN || OperIsBlk(oper));
     }
 
     // returns true if we will use the division by constant optimization for this node.
@@ -3948,17 +3947,19 @@ private:
 public:
     INDEBUG(IL_OFFSET gtLclILoffs = BAD_IL_OFFSET;) // instr offset of ref (only for JIT dumps)
 
-    // Multireg support
-    bool IsMultiReg() const
+    // Multireg store support
+    bool IsMultiRegStore() const
     {
+        assert(((gtFlags & GTF_VAR_MULTIREG) == 0) || OperIs(GT_STORE_LCL_VAR));
         return ((gtFlags & GTF_VAR_MULTIREG) != 0);
     }
-    void ClearMultiReg()
+    void ClearMultiRegStore()
     {
         gtFlags &= ~GTF_VAR_MULTIREG;
     }
-    void SetMultiReg()
+    void SetMultiRegStore()
     {
+        assert(OperIs(GT_STORE_LCL_VAR));
         gtFlags |= GTF_VAR_MULTIREG;
         ClearOtherRegFlags();
     }
@@ -3993,7 +3994,6 @@ public:
     }
 
     unsigned int GetFieldCount(Compiler* compiler) const;
-    var_types    GetFieldTypeByIndex(Compiler* compiler, unsigned idx);
 
     bool IsNeverNegative(Compiler* comp) const;
 
@@ -10221,19 +10221,19 @@ inline bool GenTree::IsMultiRegCall() const
 }
 
 //-----------------------------------------------------------------------------------
-// IsMultiRegLclVar: whether a local var node defines multiple registers
+// IsMultiRegStoreLclVar: whether a store local var node defines multiple registers
 //
 // Arguments:
 //     None
 //
 // Return Value:
-//     Returns true if this GenTree is a multi register defining local var
+//     Returns true if this GenTree is a multi register defining store local var
 //
-inline bool GenTree::IsMultiRegLclVar() const
+inline bool GenTree::IsMultiRegStoreLclVar() const
 {
-    if (OperIsScalarLocal())
+    if (OperIs(GT_STORE_LCL_VAR))
     {
-        return AsLclVar()->IsMultiReg();
+        return AsLclVar()->IsMultiRegStore();
     }
     return false;
 }
@@ -10357,11 +10357,6 @@ inline var_types GenTree::GetRegTypeByIndex(int regIndex) const
         {
             return TYP_INT;
         }
-        assert(TypeIs(TYP_STRUCT));
-        assert((gtFlags & GTF_VAR_MULTIREG) != 0);
-        // The register type for a multireg lclVar requires looking at the LclVarDsc,
-        // which requires a Compiler instance. The caller must use the GetFieldTypeByIndex
-        // on GenTreeLclVar.
         assert(!"GetRegTypeByIndex for LclVar");
     }
 

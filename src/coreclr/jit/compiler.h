@@ -7176,6 +7176,7 @@ public:
     void fgDebugCheckBlockLinks();
     void fgDebugCheckInitBB();
     void fgDebugCheckLinks();
+    void fgDebugCheckTerminator(const BasicBlock* block, const GenTree* node, bool isLastNode);
     void fgDebugCheckStmtsList(BasicBlock* block);
     void fgDebugCheckNodeLinks(BasicBlock* block, Statement* stmt);
     void fgDebugCheckLinkedLocals();
@@ -8389,6 +8390,7 @@ public:
                                              unsigned                likelihood,
                                              const CORINFO_LOOKUP*   instParamLookup,
                                              CORINFO_METHOD_HANDLE   originalMethodHandle,
+                                             CORINFO_METHOD_HANDLE   guardedBaseMethodHandle,
                                              CORINFO_RESOLVED_TOKEN* pResolvedToken,
                                              CORINFO_RESOLVED_TOKEN* pUnboxedResolvedToken);
 
@@ -10798,10 +10800,18 @@ private:
 #endif // FEATURE_SIMD
 
 public:
+    // Widest integer type usable for unrolled loads and stores. Some targets (e.g. Wasm)
+    // have native 64-bit integers even though pointers are 32 bits.
+#if !LOWER_DECOMPOSE_LONGS
+    static constexpr unsigned MAX_GPR_SIZE_BYTES = 8;
+#else
+    static constexpr unsigned MAX_GPR_SIZE_BYTES = 4;
+#endif
+
     // Similar to roundUpSIMDSize, but for General Purpose Registers (GPR)
     unsigned roundUpGPRSize(unsigned size)
     {
-        if (size > 4 && (REGSIZE_BYTES == 8))
+        if (size > 4 && (MAX_GPR_SIZE_BYTES == 8))
         {
             return 8;
         }
@@ -10841,7 +10851,7 @@ public:
         }
 #endif
         int nearestPow2 = 1 << BitOperations::Log2((unsigned)size);
-        switch (min(nearestPow2, REGSIZE_BYTES))
+        switch (min((unsigned)nearestPow2, MAX_GPR_SIZE_BYTES))
         {
             case 1:
                 return TYP_UBYTE;
@@ -10850,7 +10860,7 @@ public:
             case 4:
                 return TYP_INT;
             case 8:
-                assert(REGSIZE_BYTES == 8);
+                assert(MAX_GPR_SIZE_BYTES == 8);
                 return TYP_LONG;
             default:
                 unreached();

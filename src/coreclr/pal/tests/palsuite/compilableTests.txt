@@ -47,4 +47,3 @@ threading/GetCurrentProcess/test1/paltest_getcurrentprocess_test1
 threading/ResumeThread/test1/paltest_resumethread_test1
 threading/RuntimeEvent/test1/paltest_runtimeevent_test1
 threading/TerminateProcess/test1/paltest_terminateprocess_test1
-threading/YieldProcessor/test1/paltest_yieldprocessor_test1

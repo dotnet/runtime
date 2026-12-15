@@ -19,36 +19,6 @@ namespace System.Threading
             Aborted = 2
         }
 
-        // In debug builds, this struct guards against:
-        // (1) Unexpected lock reentrancy, which should never happen
-        // (2) Deadlock, by setting a reasonably large timeout
-        private readonly struct LockToken : IDisposable
-        {
-            private readonly object _lockObject;
-
-            public LockToken(object lockObject)
-            {
-                Debug.Assert(lockObject != null);
-
-                _lockObject = lockObject;
-
-                Debug.Assert(!Monitor.IsEntered(_lockObject));
-
-#if DEBUG
-                bool success = Monitor.TryEnter(_lockObject, 10000);
-                Debug.Assert(success, "Timed out waiting for queue lock");
-#else
-                Monitor.Enter(_lockObject);
-#endif
-            }
-
-            public void Dispose()
-            {
-                Debug.Assert(Monitor.IsEntered(_lockObject));
-                Monitor.Exit(_lockObject);
-            }
-        }
-
         private struct OperationQueue
         {
             // Quick overview:
@@ -91,10 +61,21 @@ namespace System.Threading
             // Except during the initial registration, the lock is only ever held briefly,
             // to read and/or update queue state, and never around any external call,
             // e.g. OS call or user code invocation.
-            private object _queueLock;
+            private Lock _queueLock;
 
-            internal LockToken Lock()
-                => new LockToken(_queueLock);
+            // In debug builds, guard against unexpected reentrancy and deadlock (via a large timeout).
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            internal Lock.Scope Lock()
+            {
+#if DEBUG
+                Debug.Assert(!_queueLock.IsHeldByCurrentThread);
+                bool success = _queueLock.TryEnter(10000);
+                Debug.Assert(success, "Timed out waiting for queue lock");
+                return new System.Threading.Lock.Scope(_queueLock, _queueLock.OwningManagedThreadId);
+#else
+                return _queueLock.EnterScope();
+#endif
+            }
 
             public bool NextMayBeInline
                 => _nextMayBeInline;
@@ -107,7 +88,7 @@ namespace System.Threading
             public void Init()
             {
                 Debug.Assert(_queueLock == null);
-                _queueLock = new object();
+                _queueLock = new Lock();
 
                 _state = QueueState.Ready;
                 _sequenceNumber = 0;
