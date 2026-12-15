@@ -90,9 +90,9 @@ namespace TestLibrary
 
         public static bool SupportsNativeLibraryLoad => !IsWasm;
 
-        // CoreCLR on WebAssembly (FEATURE_PORTABLE_ENTRYPOINTS) cannot create native-callable entrypoints at run time,
-        // e.g. for Marshal.GetFunctionPointerForDelegate or a delegate passed to a P/Invoke.
-        public static bool IsDynamicEntrypointSupported => !(IsWasm && IsCoreCLR);
+        // WebAssembly (CoreCLR with FEATURE_PORTABLE_ENTRYPOINTS, and NativeAOT) cannot create native-callable entrypoints
+        // at run time, e.g. for Marshal.GetFunctionPointerForDelegate or a delegate passed to a P/Invoke.
+        public static bool IsDynamicEntrypointSupported => !IsWasm;
         public static bool IsNotMultithreadingSupported => !IsMultithreadingSupported;
         public static bool IsMultithreadingSupported => RuntimeFeature.IsMultithreadingSupported;
 
