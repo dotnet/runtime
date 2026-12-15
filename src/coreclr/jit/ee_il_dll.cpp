@@ -59,14 +59,6 @@ extern "C" DLLEXPORT void jitStartup(ICorJitHost* jitHost)
         return;
     }
 
-#ifdef HOST_UNIX
-    int err = PAL_InitializeDLL();
-    if (err != 0)
-    {
-        return;
-    }
-#endif
-
     g_jitHost = jitHost;
 
     assert(!JitConfig.isInitialized());

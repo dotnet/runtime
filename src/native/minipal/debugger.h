@@ -24,6 +24,11 @@ bool minipal_can_check_for_native_debugger(void);
  */
 bool minipal_is_native_debugger_present(void);
 
+/**
+ * Stop in the attached native debugger, or terminate the process if there is none.
+ */
+void minipal_debugbreak(void);
+
 #ifdef __cplusplus
 }
 #endif

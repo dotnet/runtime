@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #include <minipal/debugger.h>
+#include <minipal/utils.h>
 
 #include <fcntl.h>
 #include <string.h>
@@ -158,5 +159,20 @@ bool minipal_is_native_debugger_present(void)
 
 #else
     return false;
+#endif
+}
+
+#if !defined(_WIN32) && !__has_builtin(__builtin_debugtrap)
+#include <signal.h>
+#endif
+
+void minipal_debugbreak(void)
+{
+#if defined(_WIN32)
+    __debugbreak();
+#elif __has_builtin(__builtin_debugtrap)
+    __builtin_debugtrap();
+#else
+    raise(SIGTRAP);
 #endif
 }

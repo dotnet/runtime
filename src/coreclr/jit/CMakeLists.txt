@@ -609,7 +609,6 @@ endif()
 add_custom_target(jit_exports DEPENDS ${JIT_EXPORTS_FILE})
 
 set(JIT_LINK_LIBRARIES
-   utilcodestaticnohost
    minipal
 )
 
@@ -620,7 +619,6 @@ set(JIT_ARCH_LINK_LIBRARIES
 if(CLR_CMAKE_HOST_UNIX)
     list(APPEND JIT_LINK_LIBRARIES
        mscorrc
-       coreclrpal
        coreclrminipal
     )
 else()

@@ -25,8 +25,77 @@ struct ErrorTrapParam
     }
 };
 
+#ifdef HOST_UNIX
+// On Unix, the JIT raises its internal errors as C++ exceptions of this type.
+struct JitFatalException
+{
+    int errorCode;
+};
+
+// Only catch JIT internal errors (will not catch EE generated Errors)
+inline void __JITcatch(const JitFatalException& exception, ErrorTrapParam* pParam)
+{
+    pParam->errc = exception.errorCode;
+
+    ICorJitInfo* jitInfo = pParam->jitInfo;
+
+    if (jitInfo != nullptr)
+    {
+        jitInfo->reportFatalError((CorJitResult)pParam->errc);
+    }
+}
+
+// These work like PAL_TRY/PAL_EXCEPT/PAL_FINALLY/PAL_ENDTRY, but catch JitFatalException
+#define JIT_TRY(__ParamType, __paramDef, __paramRef)                                                                   \
+    {                                                                                                                  \
+        __ParamType __param  = __paramRef;                                                                             \
+        auto        tryBlock = [](__ParamType __paramDef) {
+
+#define JIT_EXCEPT_FATAL                                                                                               \
+    }                                                                                                                  \
+    ;                                                                                                                  \
+    const bool isFinally    = false;                                                                                   \
+    auto       finallyBlock = []() {};                                                                                 \
+    try                                                                                                                \
+    {                                                                                                                  \
+        tryBlock(__param);                                                                                             \
+    }                                                                                                                  \
+    catch (const JitFatalException& __exception)                                                                       \
+    {                                                                                                                  \
+        __JITcatch(__exception, __param);
+
+#define JIT_FINALLY                                                                                                    \
+    }                                                                                                                  \
+    ;                                                                                                                  \
+    const bool isFinally    = true;                                                                                    \
+    auto       finallyBlock = [&]() {
+
+#define JIT_ENDTRY                                                                                                     \
+    }                                                                                                                  \
+    ;                                                                                                                  \
+    if (isFinally)                                                                                                     \
+    {                                                                                                                  \
+        try                                                                                                            \
+        {                                                                                                              \
+            tryBlock(__param);                                                                                         \
+        }                                                                                                              \
+        catch (...)                                                                                                    \
+        {                                                                                                              \
+            finallyBlock();                                                                                            \
+            throw;                                                                                                     \
+        }                                                                                                              \
+        finallyBlock();                                                                                                \
+    }                                                                                                                  \
+    }
+#else // !HOST_UNIX
 // Only catch JIT internal errors (will not catch EE generated Errors)
 extern LONG __JITfilter(PEXCEPTION_POINTERS pExceptionPointers, LPVOID lpvParam);
+
+#define JIT_TRY(__ParamType, __paramDef, __paramRef) PAL_TRY(__ParamType, __paramDef, __paramRef)
+#define JIT_EXCEPT_FATAL                             PAL_EXCEPT_FILTER(__JITfilter)
+#define JIT_FINALLY                                  PAL_FINALLY
+#define JIT_ENDTRY                                   PAL_ENDTRY
+#endif // !HOST_UNIX
 
 #define setErrorTrap(compHnd, ParamType, paramDef, paramRef)                                                           \
     struct __JITParam : ErrorTrapParam                                                                                 \
@@ -36,25 +105,25 @@ extern LONG __JITfilter(PEXCEPTION_POINTERS pExceptionPointers, LPVOID lpvParam)
     __JITparam.errc    = CORJIT_INTERNALERROR;                                                                         \
     __JITparam.jitInfo = compHnd;                                                                                      \
     __JITparam.param   = paramRef;                                                                                     \
-    PAL_TRY(__JITParam*, __JITpParam, &__JITparam)                                                                     \
+    JIT_TRY(__JITParam*, __JITpParam, &__JITparam)                                                                     \
     {                                                                                                                  \
         ParamType paramDef = __JITpParam->param;
 
 // Only catch JIT internal errors (will not catch EE generated Errors)
 #define impJitErrorTrap()                                                                                              \
     }                                                                                                                  \
-    PAL_EXCEPT_FILTER(__JITfilter)                                                                                     \
+    JIT_EXCEPT_FATAL                                                                                                   \
     {                                                                                                                  \
         int __errc = __JITparam.errc;                                                                                  \
         (void)__errc;
 
 #define endErrorTrap()                                                                                                 \
     }                                                                                                                  \
-    PAL_ENDTRY
+    JIT_ENDTRY
 
 #define finallyErrorTrap()                                                                                             \
     }                                                                                                                  \
-    PAL_FINALLY                                                                                                        \
+    JIT_FINALLY                                                                                                        \
     {
 
 /*****************************************************************************/
@@ -266,7 +335,7 @@ extern void notYetImplemented(const char* msg, const char* file, unsigned line);
     do                                                                                                                 \
     {                                                                                                                  \
         if (minipal_is_native_debugger_present())                                                                      \
-            DebugBreak();                                                                                              \
+            minipal_debugbreak();                                                                                      \
     } while (0)
 #endif
 
