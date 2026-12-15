@@ -11,10 +11,6 @@
 
 #include <minipal/debugger.h>
 
-#ifdef HOST_UNIX
-#include <exception>
-#endif
-
 #define FATAL_JIT_EXCEPTION 0x02345678
 class Compiler;
 
@@ -25,7 +21,7 @@ struct ErrorTrapParam
 };
 
 // The error traps only catch the JIT's internal errors, not the EE's exceptions, which pass through them.
-// setErrorTrap is followed by impJitErrorTrap (a handler) or finallyErrorTrap (a cleanup block), then by endErrorTrap.
+// setErrorTrap is followed by impJitErrorTrap (the handler), then by endErrorTrap.
 #ifdef HOST_UNIX
 // On Unix, the JIT raises its internal errors as C++ exceptions of this type.
 struct JitFatalException
@@ -46,10 +42,9 @@ inline void __JITcatch(const JitFatalException& exception, ErrorTrapParam* pPara
 #define setErrorTrap(compHnd, ParamType, paramDef, paramRef)                                                           \
     {                                                                                                                  \
         ErrorTrapParam __JITparam;                                                                                     \
-        __JITparam.errc             = CORJIT_INTERNALERROR;                                                            \
-        __JITparam.jitInfo          = compHnd;                                                                         \
-        ParamType          paramDef = paramRef;                                                                        \
-        std::exception_ptr __JITexception;                                                                             \
+        __JITparam.errc    = CORJIT_INTERNALERROR;                                                                     \
+        __JITparam.jitInfo = compHnd;                                                                                  \
+        ParamType paramDef = paramRef;                                                                                 \
         try                                                                                                            \
         {
 
@@ -61,20 +56,7 @@ inline void __JITcatch(const JitFatalException& exception, ErrorTrapParam* pPara
         int __errc = __JITparam.errc;                                                                                  \
         (void)__errc;
 
-// The cleanup block runs after the exception is caught, and the exception is then thrown again.
-#define finallyErrorTrap()                                                                                             \
-    }                                                                                                                  \
-    catch (...)                                                                                                        \
-    {                                                                                                                  \
-        __JITexception = std::current_exception();                                                                     \
-    }                                                                                                                  \
-    {
-
 #define endErrorTrap()                                                                                                 \
-    }                                                                                                                  \
-    if (__JITexception)                                                                                                \
-    {                                                                                                                  \
-        std::rethrow_exception(__JITexception);                                                                        \
     }                                                                                                                  \
     }
 #else // !HOST_UNIX
@@ -95,11 +77,6 @@ extern LONG __JITfilter(PEXCEPTION_POINTERS pExceptionPointers, LPVOID lpvParam)
     {                                                                                                                  \
         int __errc = __JITparam.errc;                                                                                  \
         (void)__errc;
-
-#define finallyErrorTrap()                                                                                             \
-    }                                                                                                                  \
-    __finally                                                                                                          \
-    {
 
 #define endErrorTrap()                                                                                                 \
     }                                                                                                                  \
