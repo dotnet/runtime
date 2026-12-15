@@ -4983,53 +4983,6 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
 
     fgValidateIRForTailCall(call);
 
-    // If this block has a flow successor, make suitable updates.
-    //
-    if (compCurBB->KindIs(BBJ_ALWAYS))
-    {
-        BasicBlock* const curBlock    = compCurBB;
-        BasicBlock* const targetBlock = curBlock->GetTarget();
-
-        // Flow no longer reaches the target from here.
-        //
-        fgRemoveRefPred(curBlock->GetTargetEdge());
-
-        // Adjust profile weights of the successor block.
-        //
-        // Note if this is a tail call to loop, further updates
-        // are needed once we install the loop edge.
-        //
-        if (curBlock->hasProfileWeight() && targetBlock->hasProfileWeight())
-        {
-            targetBlock->decreaseBBProfileWeight(curBlock->bbWeight);
-
-            if (targetBlock->NumSucc() > 0)
-            {
-                JITDUMP("Flow removal out of " FMT_BB " needs to be propagated. Data %s inconsistent.\n",
-                        curBlock->bbNum, fgPgoConsistent ? "is now" : "was already");
-                fgPgoConsistent = false;
-            }
-        }
-    }
-    else
-    {
-        // No unique successor. compCurBB should be a return.
-        //
-        assert(compCurBB->KindIs(BBJ_RETURN));
-    }
-
-#if !FEATURE_TAILCALL_OPT_SHARED_RETURN
-    // We enable shared-ret tail call optimization for recursive calls even if
-    // FEATURE_TAILCALL_OPT_SHARED_RETURN is not defined.
-    if (gtIsRecursiveCall(call))
-#endif
-    {
-        // Many tailcalls will have call and ret in the same block, and thus be
-        // BBJ_RETURN, but if the call falls through to a ret, and we are doing a
-        // tailcall, change it here.
-        compCurBB->SetKindAndTargetEdge(BBJ_RETURN);
-    }
-
     GenTree* stmtExpr = fgMorphStmt->GetRootNode();
 
 #ifdef DEBUG
@@ -5089,8 +5042,47 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
     {
         // Otherwise we will transform into something that does not return. For
         // fast tailcalls a "jump" and for tailcall via JIT helper a call to a
-        // JIT helper that does not return. So peel off everything after the
-        // call.
+        // JIT helper that does not return. If this block has a flow successor,
+        // remove it and convert the block to BBJ_RETURN, and peel off everything
+        // after the call.
+        if (compCurBB->KindIs(BBJ_ALWAYS))
+        {
+            BasicBlock* const curBlock    = compCurBB;
+            BasicBlock* const targetBlock = curBlock->GetTarget();
+
+            // Flow no longer reaches the target from here.
+            //
+            fgRemoveRefPred(curBlock->GetTargetEdge());
+
+            // Adjust profile weights of the successor block.
+            //
+            // Note if this is a tail call to loop, further updates
+            // are needed once we install the loop edge.
+            //
+            if (curBlock->hasProfileWeight() && targetBlock->hasProfileWeight())
+            {
+                targetBlock->decreaseBBProfileWeight(curBlock->bbWeight);
+
+                if (targetBlock->NumSucc() > 0)
+                {
+                    JITDUMP("Flow removal out of " FMT_BB " needs to be propagated. Data %s inconsistent.\n",
+                            curBlock->bbNum, fgPgoConsistent ? "is now" : "was already");
+                    fgPgoConsistent = false;
+                }
+            }
+
+            // Many tailcalls will have call and ret in the same block, and thus be
+            // BBJ_RETURN, but if the call falls through to a ret, and we are doing a
+            // tailcall, change it here.
+            compCurBB->SetKindAndTargetEdge(BBJ_RETURN);
+        }
+        else
+        {
+            // No unique successor. compCurBB should be a return.
+            //
+            assert(compCurBB->KindIs(BBJ_RETURN));
+        }
+
         Statement* nextMorphStmt = fgMorphStmt->GetNextStmt();
         JITDUMP("Remove all stmts after the call.\n");
         while (nextMorphStmt != nullptr)
