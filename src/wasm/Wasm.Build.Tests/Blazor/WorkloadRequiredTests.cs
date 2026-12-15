@@ -80,7 +80,12 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
     {
         const Configuration config = Configuration.Debug;
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, "blz_no_workload");
-        AddManagedListenerProbe();
+        File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "BlazorProbes", "ManagedListenerProbe.cs"),
+            Path.Combine(_projectDir, "ManagedListenerProbe.cs"));
+        UpdateFile("Program.cs", new Dictionary<string, string>
+        {
+            ["var builder"] = "ManagedListenerProbe.Run();\n\nvar builder"
+        });
 
         (_, string buildOutput) = BlazorBuild(info, config);
         AssertPrelinkedNativeAssets(
@@ -107,71 +112,6 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         Assert.True(received, "The production flavor did not deliver the manifest event to the managed listener.");
         Assert.True(receivedDynamic, "The production flavor did not deliver the dynamic event to the managed listener.");
         Assert.True(preservedActivityId, "The production flavor did not preserve the managed event's activity ID.");
-    }
-
-    private void AddManagedListenerProbe()
-    {
-        UpdateFile("Program.cs", new Dictionary<string, string>
-        {
-            ["var builder"] = """
-                using System.Diagnostics.Tracing;
-
-                using (var listener = new TestListener())
-                using (var source = new TestEventSource())
-                {
-                    listener.EnableEvents(source, EventLevel.Informational);
-                    Guid activityId = Guid.Parse("47cb5016-3247-4e16-a3c8-40852ab54809");
-                    EventSource.SetCurrentThreadActivityId(activityId, out Guid previousActivityId);
-                    try
-                    {
-                        source.Message(42);
-                    }
-                    finally
-                    {
-                        EventSource.SetCurrentThreadActivityId(previousActivityId);
-                    }
-                    Console.WriteLine($"Managed listener received: {listener.Received}");
-                    Console.WriteLine($"Managed listener preserved activity ID: {listener.ActivityId == activityId}");
-                }
-
-                using (var listener = new TestListener())
-                using (var source = new EventSource("BrowserTestDynamic"))
-                {
-                    listener.EnableEvents(source, EventLevel.Informational);
-                    source.Write("Message", new EventSourceOptions { Level = EventLevel.Informational });
-                    Console.WriteLine($"Managed listener received dynamic event: {listener.ReceivedDynamic}");
-                }
-
-                var builder
-                """,
-            ["await builder.Build().RunAsync();"] = """
-                await builder.Build().RunAsync();
-
-                sealed class TestEventSource : EventSource
-                {
-                    [Event(1)]
-                    public void Message(int value) => WriteEvent(1, value);
-                }
-
-                sealed class TestListener : EventListener
-                {
-                    public int? Received { get; private set; }
-                    public Guid ActivityId { get; private set; }
-                    public bool ReceivedDynamic { get; private set; }
-
-                    protected override void OnEventWritten(EventWrittenEventArgs eventData)
-                    {
-                        if (eventData.EventId == 1 && eventData.EventSource is TestEventSource)
-                        {
-                            Received = (int)eventData.Payload![0]!;
-                            ActivityId = eventData.ActivityId;
-                        }
-                        if (eventData.EventSource.Name == "BrowserTestDynamic" && eventData.EventName == "Message")
-                            ReceivedDynamic = true;
-                    }
-                }
-                """
-        });
     }
 
     [Theory, TestCategory("no-workload")]
@@ -306,15 +246,14 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         string prefix = $"props_req_workload_{(publish ? "publish" : "build")}";
         string extraProperties = invariant ? $"<InvariantGlobalization>true</InvariantGlobalization>" : "";
         ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.BlazorBasicTestApp, prefix, extraProperties: extraProperties);
-        string ccText = "currentCount++;";
-        // UpdateFile throws if code that is to be replaced does not exist
-        UpdateFile(Path.Combine("Pages", "Counter.razor"), new Dictionary<string, string>
+        File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "BlazorProbes", "InvariantCultureProbe.cs"),
+            Path.Combine(_projectDir, "InvariantCultureProbe.cs"));
+        string counterPath = Path.Combine("Pages", "Counter.razor");
+        UpdateFile(counterPath, new Dictionary<string, string>
         {
-            { ccText, $"{ccText}\nTestInvariantCulture();" },
-            { "private int currentCount = 0;", $"{s_invariantCultureMethodForBlazor}" }
+            ["currentCount++;"] = "currentCount++;\n        InvariantCultureProbe.Run();"
         });
-        string counterPath = Path.Combine(_projectDir, "Pages", "Counter.razor");
-        string allText = File.ReadAllText(counterPath);
+        string allText = File.ReadAllText(Path.Combine(_projectDir, counterPath));
         _testOutput.WriteLine($"Updated counter.razor: {allText}");
 
         var globalizationMode = invariant ? GlobalizationMode.Invariant : GlobalizationMode.Sharded;
@@ -384,24 +323,4 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
             Assert.Contains("error : Stopping the build", output);
         }
     }
-
-    private static string s_invariantCultureMethodForBlazor = """
-        private int currentCount = 0;
-        public int TestInvariantCulture()
-        {
-            // https://github.com/dotnet/runtime/blob/main/docs/design/features/globalization-invariant-mode.md#cultures-and-culture-data
-            try
-            {
-                System.Globalization.CultureInfo culture = new ("es-ES", false);
-                System.Console.WriteLine($"TestOutput -> es-ES: Is-LCID-InvariantCulture: {culture.LCID == System.Globalization.CultureInfo.InvariantCulture.LCID}, NativeName: {culture.NativeName}");
-            }
-            catch (System.Globalization.CultureNotFoundException cnfe)
-            {
-                System.Console.WriteLine($"TestOutput -> Could not create es-ES culture: {cnfe.Message}");
-            }
-
-            System.Console.WriteLine($"TestOutput -> CurrentCulture.NativeName: {System.Globalization.CultureInfo.CurrentCulture.NativeName}");
-            return 42;
-        }
-    """;
 }
