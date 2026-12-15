@@ -125,7 +125,7 @@ The deterministic scanner tests need Node, but no credentials or network access:
 node --test .github/workflows/evals/kbe-search.test.mjs
 ```
 
-The deterministic fixer tests need Python 3, Bash, jq, and Node with the eval
+The deterministic fixer tests need Bash, jq, and Node with the eval
 dependencies installed (`npm ci --prefix .github/workflows/evals`), but no
 credentials or network access during testing. They exercise the shared intake
 script and grader, including author filtering, pagination, empty results, API
@@ -133,7 +133,7 @@ failures, repository/job conditions, trusted candidate metadata, and
 candidate/read/comments/decision identity:
 
 ```bash
-python3 .github/workflows/evals/test_ci_failure_fix_candidates.py
+node --test .github/workflows/evals/ci-failure-fix-candidates.test.mjs
 ```
 
 You need Node 22.12 or newer, Docker, a Copilot token for the agent and judges,

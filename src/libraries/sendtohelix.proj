@@ -226,7 +226,6 @@
   <Target Name="IncludeDumpDocsInTesthost">
     <ItemGroup>
       <DebugDocsFiles Include="$(RepositoryEngineeringDir)testing\debug-dump-template.md" />
-      <DebugDocsFiles Include="$(RepositoryEngineeringDir)testing\gen-debug-dump-docs.py" />
 
       <_RuntimeInputs Include="@(DebugDocsFiles)" />
     </ItemGroup>

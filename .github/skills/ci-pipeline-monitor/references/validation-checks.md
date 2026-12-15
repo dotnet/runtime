@@ -1,7 +1,7 @@
 # Validation Checks
 
 ```bash
-python scripts/validate_results.py --db scripts/monitor.db [--pipelines pipelines.md] [--report logs/test-report-<timestamp>.md] [--log logs/ci-pipeline-monitor-<timestamp>.log]
+../../../dotnet.sh scripts/CiPipelineMonitor.cs validate --db scripts/monitor.db [--pipelines pipelines.md] [--report logs/test-report-<timestamp>.md] [--log logs/ci-pipeline-monitor-<timestamp>.log]
 ```
 
 Runs 24 checks before the report is considered done:

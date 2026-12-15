@@ -7,13 +7,9 @@
 ├── log-template.md       # Template for debug logs
 ├── SKILL.md              # Skill instructions for the agent
 ├── README.md             # Human-facing documentation
-├── scripts/              # Python scripts + monitor.db
-│   ├── setup_and_fetch_builds.py
-│   ├── extract_failed_tests.py
-│   ├── fetch_helix_logs.py
-│   ├── generate_report.py
-│   ├── validate_results.py
-│   └── monitor.db        # SQLite database (created by scripts)
+├── scripts/
+│   ├── CiPipelineMonitor.cs  # setup, extract, fetch-logs, validate, report, update-github, query
+│   └── monitor.db        # SQLite database (created by `setup`)
 ├── references/           # Detailed instructions (loaded on demand)
 │   ├── triage-workflow.md
 │   ├── verbatim-rules.md
