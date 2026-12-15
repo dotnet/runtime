@@ -114,11 +114,6 @@ RegMeta::ResolveTypeRef(
             *ptd = mdTypeDefNil;
         }
 
-        if (ppIScope != NULL)
-        {
-            *ppIScope = NULL;
-        }
-
         hr = E_INVALIDARG;
         goto ErrExit;
     }
