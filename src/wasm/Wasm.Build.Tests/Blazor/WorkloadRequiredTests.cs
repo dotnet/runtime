@@ -207,6 +207,17 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
         Assert.Empty(Directory.GetFiles(Path.Combine(frameworkDir, "..", ".."), "dotnet.native*.js.symbols"));
         Assert.Equal(publishWithDiagnostics ? 1 : 0, Directory.GetFiles(frameworkDir, "dotnet.diagnostics*.js").Length);
 
+        if (publishWithDiagnostics)
+        {
+            using JsonDocument publishManifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(objDir, "staticwebassets.publish.json")));
+            string[] identities = publishManifest.RootElement.GetProperty("Assets").EnumerateArray()
+                .Select(asset => asset.GetProperty("Identity").GetString()!).ToArray();
+            string symbolMap = Assert.Single(identities.Where(path => Path.GetFileName(path) == "dotnet.native.js.symbols"));
+            string diagnosticsModule = Assert.Single(identities.Where(path => Path.GetFileName(path) == "dotnet.diagnostics.js"));
+            Assert.Equal(Path.GetFullPath(Path.Combine(objDir, "wasm", "prelinked", "diagnostics", "dotnet.native.js.symbols")), symbolMap);
+            Assert.Equal(Path.GetFullPath(Path.Combine(objDir, "wasm", "publish-native", "dotnet.diagnostics.js")), diagnosticsModule);
+        }
+
         var bootConfig = _provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir));
         var resources = Assert.IsType<AssetsData>(bootConfig.resources);
         Assert.Equal(publishWithDiagnostics, resources.jsModuleDiagnostics?.Count > 0);

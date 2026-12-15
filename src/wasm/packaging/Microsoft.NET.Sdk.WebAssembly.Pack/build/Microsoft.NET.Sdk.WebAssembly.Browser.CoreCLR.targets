@@ -134,9 +134,12 @@ Copyright (c) .NET Foundation. All rights reserved.
           DestinationFiles="@(_WasmCoreClrPrelinkedPublishAsset->'$(_WasmCoreClrPrelinkedPublishDir)%(Filename)%(Extension)')"
           SkipUnchangedFiles="true"
           Condition="'@(_WasmCoreClrRelinkedWasm)' == ''">
-      <Output TaskParameter="DestinationFiles" ItemName="WasmNativeAsset" />
+      <Output TaskParameter="DestinationFiles" ItemName="_WasmCoreClrStagedPrelinkedPublishAsset" />
       <Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
     </Copy>
+    <ItemGroup>
+      <WasmNativeAsset Include="@(_WasmCoreClrStagedPrelinkedPublishAsset)" WasmProjectLocal="true" />
+    </ItemGroup>
   </Target>
 
   <!-- Prebuilt R2R probe directory for ConvertDllsToWebcil. PublishTrimmed is deliberately not consulted:

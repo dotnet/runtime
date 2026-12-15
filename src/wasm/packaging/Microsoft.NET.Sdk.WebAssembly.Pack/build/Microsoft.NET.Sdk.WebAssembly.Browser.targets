@@ -1146,10 +1146,14 @@ Copyright (c) .NET Foundation. All rights reserved.
     </ComputeWasmPublishAssets>
 
     <!-- Use per-project identities so multiple clients can publish assets from the same runtime pack. -->
-    <Copy SourceFiles="@(_WasmPublishOnlyNativeAsset)"
-          DestinationFiles="@(_WasmPublishOnlyNativeAsset->'$(IntermediateOutputPath)wasm/publish-native/%(FileName)%(Extension)')"
+    <ItemGroup>
+      <_WasmStagedPublishOnlyNativeAsset Include="@(_WasmPublishOnlyNativeAsset->WithMetadataValue('WasmProjectLocal', 'true'))" />
+      <_WasmSharedPublishOnlyNativeAsset Include="@(_WasmPublishOnlyNativeAsset)" Exclude="@(_WasmStagedPublishOnlyNativeAsset)" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_WasmSharedPublishOnlyNativeAsset)"
+          DestinationFiles="@(_WasmSharedPublishOnlyNativeAsset->'$(IntermediateOutputPath)wasm/publish-native/%(FileName)%(Extension)')"
           SkipUnchangedFiles="true"
-          Condition="'@(_WasmPublishOnlyNativeAsset)' != ''">
+          Condition="'@(_WasmSharedPublishOnlyNativeAsset)' != ''">
       <Output TaskParameter="DestinationFiles" ItemName="_WasmStagedPublishOnlyNativeAsset" />
       <Output TaskParameter="DestinationFiles" ItemName="FileWrites" />
     </Copy>

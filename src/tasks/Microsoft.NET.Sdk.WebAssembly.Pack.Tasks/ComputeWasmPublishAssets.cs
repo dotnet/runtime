@@ -282,6 +282,8 @@ public class ComputeWasmPublishAssets : Task
                 continue;
 
             var candidate = new TaskItem(source.ItemSpec);
+            if (source.GetMetadata("WasmProjectLocal").Equals("true", StringComparison.OrdinalIgnoreCase))
+                candidate.SetMetadata("WasmProjectLocal", "true");
             candidate.SetMetadata("OriginalItemSpec", source.ItemSpec);
             candidate.SetMetadata("RelativePath", AssetsComputingHelper.GetCandidateRelativePath(source, FingerprintAssets, fingerprintDotNetJs: false));
             publishOnlyNativeAssets.Add(candidate);
