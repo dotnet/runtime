@@ -58,13 +58,13 @@ namespace System.IO.Tests
 
         [Theory]
         [MemberData(nameof(GetSyncAsyncOptions))]
-        public void AppendAtomic_GetLengthAndSetLength(FileOptions options)
+        public void AppendOnly_GetLengthAndSetLength(FileOptions options)
         {
             string filePath = GetTestFilePath();
             File.WriteAllBytes(filePath, new byte[10]);
 
             SafeFileHandle disposedHandle;
-            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options))
+            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, options))
             {
                 disposedHandle = handle;
                 Assert.Equal(10, RandomAccess.GetLength(handle));

@@ -73,7 +73,7 @@ namespace System.IO.Tests
             }
         }
 
-        public static TheoryData<string, bool> AppendAtomicData
+        public static TheoryData<string, bool> AppendOnlyData
         {
             get
             {
@@ -283,8 +283,8 @@ namespace System.IO.Tests
             Assert.Equal(initialContents + "axyze", File.ReadAllText(fileName));
         }
 
-        [Theory, MemberData(nameof(AppendAtomicData))]
-        public virtual void FileModeAppendAtomic(string streamSpecifier, bool fileExists)
+        [Theory, MemberData(nameof(AppendOnlyData))]
+        public virtual void FileModeAppendOnly(string streamSpecifier, bool fileExists)
         {
             string fileName = GetTestFilePath() + streamSpecifier;
             string initialContents = fileExists ? "initial" : string.Empty;
@@ -293,7 +293,7 @@ namespace System.IO.Tests
                 File.WriteAllText(fileName, initialContents);
             }
 
-            using (FileStream fs = CreateFileStream(fileName, FileMode.AppendAtomic))
+            using (FileStream fs = CreateFileStream(fileName, FileMode.AppendOnly))
             {
                 fs.Write("suffix"u8);
             }

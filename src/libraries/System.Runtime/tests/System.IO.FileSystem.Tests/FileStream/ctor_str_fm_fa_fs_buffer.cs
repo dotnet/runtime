@@ -12,7 +12,7 @@ namespace System.IO.Tests
 
         protected sealed override FileStream CreateFileStream(string path, FileMode mode, FileAccess access, FileShare share)
         {
-            return CreateFileStream(path, mode, access, share, mode == FileMode.AppendAtomic ? 0 : c_DefaultBufferSize);
+            return CreateFileStream(path, mode, access, share, mode == FileMode.AppendOnly ? 0 : c_DefaultBufferSize);
         }
 
         protected virtual FileStream CreateFileStream(string path, FileMode mode, FileAccess access, FileShare share, int bufferSize)
@@ -46,10 +46,10 @@ namespace System.IO.Tests
         [Theory]
         [InlineData(0)]
         [InlineData(1)]
-        public void AppendAtomicUnbufferedBufferSizeWritesImmediately(int bufferSize)
+        public void AppendOnlyUnbufferedBufferSizeWritesImmediately(int bufferSize)
         {
             string filePath = GetTestFilePath();
-            using (FileStream fs = CreateFileStream(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, bufferSize))
+            using (FileStream fs = CreateFileStream(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, bufferSize))
             {
                 fs.Write("unbuffered"u8);
                 Assert.Equal("unbuffered", ReadAllTextWithWriteSharing(filePath));
@@ -57,10 +57,10 @@ namespace System.IO.Tests
         }
 
         [Fact]
-        public void AppendAtomicFlushAppendsAfterAnotherWriter()
+        public void AppendOnlyFlushAppendsAfterAnotherWriter()
         {
             string filePath = GetTestFilePath();
-            using (FileStream fs = CreateFileStream(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, bufferSize: 16))
+            using (FileStream fs = CreateFileStream(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, bufferSize: 16))
             {
                 fs.Write("A"u8);
                 using (FileStream other = File.Open(filePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
@@ -75,10 +75,10 @@ namespace System.IO.Tests
         }
 
         [Fact]
-        public async Task AppendAtomicFlushAsyncAppendsAfterAnotherWriter()
+        public async Task AppendOnlyFlushAsyncAppendsAfterAnotherWriter()
         {
             string filePath = GetTestFilePath();
-            await using (FileStream fs = CreateFileStream(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, bufferSize: 16))
+            await using (FileStream fs = CreateFileStream(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, bufferSize: 16))
             {
                 await fs.WriteAsync("A"u8.ToArray());
                 await using (FileStream other = File.Open(filePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))

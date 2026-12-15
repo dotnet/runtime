@@ -422,7 +422,7 @@ namespace Microsoft.Win32.SafeHandles
                     flags |= Interop.Sys.OpenFlags.O_CREAT;
                     break;
 
-                case FileMode.AppendAtomic:
+                case FileMode.AppendOnly:
                     flags |= Interop.Sys.OpenFlags.O_CREAT | Interop.Sys.OpenFlags.O_APPEND;
                     break;
 
@@ -569,7 +569,7 @@ namespace Microsoft.Win32.SafeHandles
             // Enable DeleteOnClose when we've successfully locked the file.
             // On Windows, the locking happens atomically as part of opening the file.
             _deleteOnClose = (options & FileOptions.DeleteOnClose) != 0;
-            _isAppend = mode == FileMode.AppendAtomic ? NullableBool.True : NullableBool.False;
+            _isAppend = mode == FileMode.AppendOnly ? NullableBool.True : NullableBool.False;
 
             // These provide hints around how the file will be accessed.  Specifying both RandomAccess
             // and Sequential together doesn't make sense as they are two competing options on the same spectrum,

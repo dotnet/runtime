@@ -12,7 +12,7 @@ namespace System.IO.Tests
         protected override string GetExpectedParamName(string paramName) => paramName;
 
         protected override FileStream CreateFileStream(string path, FileMode mode) =>
-            CreateFileStream(path, mode, mode is FileMode.Append or FileMode.AppendAtomic ? FileAccess.Write : FileAccess.ReadWrite);
+            CreateFileStream(path, mode, mode is FileMode.Append or FileMode.AppendOnly ? FileAccess.Write : FileAccess.ReadWrite);
 
         protected override FileStream CreateFileStream(string path, FileMode mode, FileAccess access)
         {
@@ -164,12 +164,12 @@ namespace System.IO.Tests
         [Theory]
         [InlineData(FileOptions.None)]
         [InlineData(FileOptions.Asynchronous)]
-        public void AppendAtomic_RawHandleRejectsReadAccessAndWritesWithoutBuffering(FileOptions options)
+        public void AppendOnly_RawHandleRejectsReadAccessAndWritesWithoutBuffering(FileOptions options)
         {
             string filePath = GetTestFilePath();
             File.WriteAllText(filePath, "prefix_");
 
-            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options))
+            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, options))
             using (SafeFileHandle rawHandle = new SafeFileHandle(handle.DangerousGetHandle(), ownsHandle: false))
             {
                 Assert.Throws<ArgumentException>(() => new FileStream(rawHandle, FileAccess.Read));

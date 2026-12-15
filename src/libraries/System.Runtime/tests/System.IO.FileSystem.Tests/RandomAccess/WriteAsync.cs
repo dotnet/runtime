@@ -94,13 +94,13 @@ namespace System.IO.Tests
 
         [Theory]
         [MemberData(nameof(GetSyncAsyncOptions))]
-        public async Task AppendAtomic_IgnoresFileOffsetAsync(FileOptions options)
+        public async Task AppendOnly_IgnoresFileOffsetAsync(FileOptions options)
         {
             string filePath = GetTestFilePath();
             await File.WriteAllBytesAsync(filePath, "init:"u8.ToArray());
 
-            using (SafeFileHandle handle1 = File.OpenHandle(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options))
-            using (SafeFileHandle handle2 = File.OpenHandle(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options))
+            using (SafeFileHandle handle1 = File.OpenHandle(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, options))
+            using (SafeFileHandle handle2 = File.OpenHandle(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, options))
             {
                 await RandomAccess.WriteAsync(handle1, "first,"u8.ToArray(), fileOffset: 0);
                 await RandomAccess.WriteAsync(handle2, "second"u8.ToArray(), fileOffset: 1000);

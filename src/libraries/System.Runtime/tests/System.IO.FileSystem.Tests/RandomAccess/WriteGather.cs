@@ -122,12 +122,12 @@ namespace System.IO.Tests
         [Theory]
         [MemberData(nameof(GetSyncAsyncOptions))]
         [SkipOnPlatform(TestPlatforms.Windows, "Windows does not support appending multiple buffers.")]
-        public void AppendAtomic_IgnoresFileOffset(FileOptions options)
+        public void AppendOnly_IgnoresFileOffset(FileOptions options)
         {
             string filePath = GetTestFilePath();
             File.WriteAllText(filePath, "prefix");
 
-            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendAtomic, FileAccess.Write, options: options))
+            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendOnly, FileAccess.Write, options: options))
             {
                 ReadOnlyMemory<byte>[] buffers = ["A"u8.ToArray(), ReadOnlyMemory<byte>.Empty, "B"u8.ToArray()];
                 RandomAccess.Write(handle, buffers, fileOffset: 0);
@@ -139,12 +139,12 @@ namespace System.IO.Tests
         [Theory]
         [MemberData(nameof(GetSyncAsyncOptions))]
         [PlatformSpecific(TestPlatforms.Windows)]
-        public void AppendAtomic_RejectsMultipleNonEmptyBuffers(FileOptions options)
+        public void AppendOnly_RejectsMultipleNonEmptyBuffers(FileOptions options)
         {
             string path = GetTestFilePath();
             File.WriteAllText(path, "prefix");
 
-            using (SafeFileHandle handle = File.OpenHandle(path, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options))
+            using (SafeFileHandle handle = File.OpenHandle(path, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, options))
             {
                 RandomAccess.Write(handle, new ReadOnlyMemory<byte>[] { ReadOnlyMemory<byte>.Empty, "A"u8.ToArray(), ReadOnlyMemory<byte>.Empty }, 0);
 

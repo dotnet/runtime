@@ -121,12 +121,12 @@ namespace System.IO.Tests
 
         [Theory]
         [MemberData(nameof(GetSyncAsyncOptions))]
-        public void CanFlushFileOpenedForAppendAtomic(FileOptions options)
+        public void CanFlushFileOpenedForAppendOnly(FileOptions options)
         {
             string testFilePath = GetTestFilePath();
-            byte[] data = "append-atomic-flush"u8.ToArray();
+            byte[] data = "append-only-flush"u8.ToArray();
 
-            using (SafeFileHandle handle = File.OpenHandle(testFilePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, options))
+            using (SafeFileHandle handle = File.OpenHandle(testFilePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, options))
             {
                 RandomAccess.Write(handle, data, fileOffset: 0);
                 RandomAccess.FlushToDisk(handle);

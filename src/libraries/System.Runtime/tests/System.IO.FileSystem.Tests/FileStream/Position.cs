@@ -44,12 +44,12 @@ namespace System.IO.Tests
         }
 
         [Fact]
-        public void PositionAppendAtomic()
+        public void PositionAppendOnly()
         {
             string fileName = GetTestFilePath();
             File.WriteAllBytes(fileName, TestBuffer);
 
-            using (FileStream fs = new FileStream(fileName, FileMode.AppendAtomic))
+            using (FileStream fs = new FileStream(fileName, FileMode.AppendOnly))
             {
                 long initialLength = TestBuffer.Length;
                 Assert.Equal(initialLength, fs.Position);

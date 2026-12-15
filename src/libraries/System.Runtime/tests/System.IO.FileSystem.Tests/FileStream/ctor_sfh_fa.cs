@@ -69,7 +69,7 @@ namespace System.IO.Tests
         [Theory]
         [InlineData(FileMode.Create, true)]
         [InlineData(FileMode.Append, true)]
-        [InlineData(FileMode.AppendAtomic, false)]
+        [InlineData(FileMode.AppendOnly, false)]
         public void FileAccessWrite(FileMode mode, bool canSeek)
         {
             using (FileStream fs = new FileStream(GetTestFilePath(), mode, FileAccess.Write))
@@ -161,12 +161,12 @@ namespace System.IO.Tests
         }
 
         [Fact]
-        public void DerivedFileStream_AppendAtomic_SupportsLengthAndPositionGetter()
+        public void DerivedFileStream_AppendOnly_SupportsLengthAndPositionGetter()
         {
             string filePath = GetTestFilePath();
             File.WriteAllText(filePath, "hello");
 
-            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite))
+            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite))
             using (DerivedFileStream dfs = new DerivedFileStream(handle, FileAccess.Write))
             {
                 Assert.False(dfs.CanSeek);
@@ -181,7 +181,7 @@ namespace System.IO.Tests
         }
 
         [Fact]
-        public void DerivedFileStream_AppendAtomic_CannotSeekOrTruncateEvenWithCanSeekOverride()
+        public void DerivedFileStream_AppendOnly_CannotSeekOrTruncateEvenWithCanSeekOverride()
         {
             string path = GetTestFilePath();
             using (FileStream stream = new SeekableFileStream(path))
@@ -198,7 +198,7 @@ namespace System.IO.Tests
         }
 
         private sealed class SeekableFileStream(string path)
-            : FileStream(path, FileMode.AppendAtomic, FileAccess.Write, FileShare.None, bufferSize: 16)
+            : FileStream(path, FileMode.AppendOnly, FileAccess.Write, FileShare.None, bufferSize: 16)
         {
             public override bool CanSeek => true;
         }

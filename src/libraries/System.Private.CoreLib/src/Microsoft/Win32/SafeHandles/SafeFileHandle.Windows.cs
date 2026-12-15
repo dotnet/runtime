@@ -148,11 +148,11 @@ namespace Microsoft.Win32.SafeHandles
             Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs = Interop.Kernel32.SECURITY_ATTRIBUTES.Create((share & FileShare.Inheritable) != 0);
 
             // GENERIC_WRITE includes FILE_WRITE_DATA, which would allow writes at arbitrary offsets.
-            bool isAppendAtomic = mode == FileMode.AppendAtomic;
+            bool isAppendOnly = mode == FileMode.AppendOnly;
             int fAccess =
                 ((access & FileAccess.Read) == FileAccess.Read ? Interop.Kernel32.GenericOperations.GENERIC_READ : 0) |
                 ((access & FileAccess.Write) == FileAccess.Write
-                    ? (isAppendAtomic ? (int)Interop.NtDll.DesiredAccess.FILE_APPEND_DATA : Interop.Kernel32.GenericOperations.GENERIC_WRITE)
+                    ? (isAppendOnly ? (int)Interop.NtDll.DesiredAccess.FILE_APPEND_DATA : Interop.Kernel32.GenericOperations.GENERIC_WRITE)
                     : 0);
 
             // Our Inheritable bit was stolen from Windows, but should be set in
@@ -160,7 +160,7 @@ namespace Microsoft.Win32.SafeHandles
             share &= ~FileShare.Inheritable;
 
             // Must use a valid Win32 constant here...
-            if (mode is FileMode.Append or FileMode.AppendAtomic)
+            if (mode is FileMode.Append or FileMode.AppendOnly)
             {
                 mode = FileMode.OpenOrCreate;
             }
@@ -194,7 +194,7 @@ namespace Microsoft.Win32.SafeHandles
 
             fileHandle._path = fullPath;
             fileHandle._fileOptions = options;
-            fileHandle._isAppend = isAppendAtomic ? NullableBool.True : NullableBool.False;
+            fileHandle._isAppend = isAppendOnly ? NullableBool.True : NullableBool.False;
             fileHandle._lengthCanBeCached = (share & FileShare.Write) == 0 && (access & FileAccess.Write) == 0;
             return fileHandle;
         }

@@ -26,7 +26,7 @@ namespace System.IO
             get => _mode;
             set
             {
-                if (value < FileMode.CreateNew || value > FileMode.AppendAtomic)
+                if (value < FileMode.CreateNew || value > FileMode.AppendOnly)
                 {
                     ThrowHelper.ArgumentOutOfRangeException_Enum_Value();
                 }
@@ -109,13 +109,13 @@ namespace System.IO
 
         /// <summary>
         /// The size of the buffer used by <see cref="FileStream" /> for buffering. The default buffer size is 4096
-        /// (or 0 when <see cref="Mode" /> is <see cref="FileMode.AppendAtomic" />).
+        /// (or 0 when <see cref="Mode" /> is <see cref="FileMode.AppendOnly" />).
         /// 0 or 1 means that buffering should be disabled. Negative values are not allowed.
         /// </summary>
         /// <exception cref="T:System.ArgumentOutOfRangeException">When <paramref name="value" /> is negative.</exception>
         public int BufferSize
         {
-            get => _mode == FileMode.AppendAtomic && !_bufferSizeWasSet ? 0 : _bufferSize;
+            get => _mode == FileMode.AppendOnly && !_bufferSizeWasSet ? 0 : _bufferSize;
             set
             {
                 ArgumentOutOfRangeException.ThrowIfNegative(value);

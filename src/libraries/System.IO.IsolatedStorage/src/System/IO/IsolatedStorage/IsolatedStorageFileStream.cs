@@ -19,12 +19,12 @@ namespace System.IO.IsolatedStorage
         private readonly string _fullPath;
 
         public IsolatedStorageFileStream(string path, FileMode mode)
-            : this(path, mode, (mode is FileMode.Append or FileMode.AppendAtomic ? FileAccess.Write : FileAccess.ReadWrite), FileShare.None, null)
+            : this(path, mode, (mode is FileMode.Append or FileMode.AppendOnly ? FileAccess.Write : FileAccess.ReadWrite), FileShare.None, null)
         {
         }
 
         public IsolatedStorageFileStream(string path, FileMode mode, IsolatedStorageFile? isf)
-            : this(path, mode, (mode is FileMode.Append or FileMode.AppendAtomic ? FileAccess.Write : FileAccess.ReadWrite), FileShare.None, isf)
+            : this(path, mode, (mode is FileMode.Append or FileMode.AppendOnly ? FileAccess.Write : FileAccess.ReadWrite), FileShare.None, isf)
         {
         }
 
@@ -49,7 +49,7 @@ namespace System.IO.IsolatedStorage
         }
 
         private static int GetDefaultBufferSize(FileMode mode) =>
-            mode == FileMode.AppendAtomic ? 0 : DefaultBufferSize;
+            mode == FileMode.AppendOnly ? 0 : DefaultBufferSize;
 
         public IsolatedStorageFileStream(string path, FileMode mode, FileAccess access, FileShare share, int bufferSize)
             : this(path, mode, access, share, bufferSize, null)
@@ -109,7 +109,7 @@ namespace System.IO.IsolatedStorage
                 case FileMode.OpenOrCreate:     // Check for new file
                 case FileMode.Truncate:         // Unreserve old file size
                 case FileMode.Append:           // Check for new file
-                case FileMode.AppendAtomic:     // Check for new file
+                case FileMode.AppendOnly:     // Check for new file
                 case FileMode.Open:             // Open existing, else exception
                     break;
 

@@ -127,7 +127,7 @@ namespace System.IO
         }
 
         public FileStream(string path, FileMode mode)
-            : this(path, mode, mode is FileMode.Append or FileMode.AppendAtomic ? FileAccess.Write : FileAccess.ReadWrite, DefaultShare, GetDefaultBufferSize(mode), DefaultIsAsync)
+            : this(path, mode, mode is FileMode.Append or FileMode.AppendOnly ? FileAccess.Write : FileAccess.ReadWrite, DefaultShare, GetDefaultBufferSize(mode), DefaultIsAsync)
         {
         }
 
@@ -143,7 +143,7 @@ namespace System.IO
 
         // Send append writes to the OS immediately so another writer can't overtake data waiting in our buffer.
         private static int GetDefaultBufferSize(FileMode mode) =>
-            mode == FileMode.AppendAtomic ? 0 : DefaultBufferSize;
+            mode == FileMode.AppendOnly ? 0 : DefaultBufferSize;
 
         public FileStream(string path, FileMode mode, FileAccess access, FileShare share, int bufferSize)
             : this(path, mode, access, share, bufferSize, DefaultIsAsync)
@@ -196,13 +196,13 @@ namespace System.IO
         {
             ArgumentException.ThrowIfNullOrEmpty(path);
             ArgumentNullException.ThrowIfNull(options);
-            if ((options.Access & FileAccess.Read) != 0 && options.Mode is FileMode.Append or FileMode.AppendAtomic)
+            if ((options.Access & FileAccess.Read) != 0 && options.Mode is FileMode.Append or FileMode.AppendOnly)
             {
                 throw new ArgumentException(SR.Argument_InvalidAppendMode, nameof(options));
             }
             else if ((options.Access & FileAccess.Write) == 0)
             {
-                if (options.Mode is FileMode.Truncate or FileMode.CreateNew or FileMode.Create or FileMode.Append or FileMode.AppendAtomic)
+                if (options.Mode is FileMode.Truncate or FileMode.CreateNew or FileMode.Create or FileMode.Append or FileMode.AppendOnly)
                 {
                     throw new ArgumentException(SR.Format(SR.Argument_InvalidFileModeAndAccessCombo, options.Mode, options.Access), nameof(options));
                 }

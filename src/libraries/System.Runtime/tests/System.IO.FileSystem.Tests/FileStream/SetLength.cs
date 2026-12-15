@@ -53,12 +53,12 @@ namespace System.IO.Tests
         }
 
         [Fact]
-        public void SetLengthAppendAtomicThrowsWhileGetLengthWorks()
+        public void SetLengthAppendOnlyThrowsWhileGetLengthWorks()
         {
             string fileName = GetTestFilePath();
             File.WriteAllBytes(fileName, TestBuffer);
 
-            using (FileStream fs = new FileStream(fileName, FileMode.AppendAtomic))
+            using (FileStream fs = new FileStream(fileName, FileMode.AppendOnly))
             {
                 Assert.Equal(TestBuffer.Length, fs.Length);
                 Assert.Throws<ArgumentOutOfRangeException>(() => fs.SetLength(-1));

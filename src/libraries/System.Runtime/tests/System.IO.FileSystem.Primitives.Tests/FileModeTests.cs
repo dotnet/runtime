@@ -17,7 +17,7 @@ namespace System.IO.Tests
             Assert.Equal(4, (int)FileMode.OpenOrCreate);
             Assert.Equal(5, (int)FileMode.Truncate);
             Assert.Equal(6, (int)FileMode.Append);
-            Assert.Equal(7, (int)FileMode.AppendAtomic);
+            Assert.Equal(7, (int)FileMode.AppendOnly);
         }
     }
 }

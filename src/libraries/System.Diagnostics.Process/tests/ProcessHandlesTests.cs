@@ -618,7 +618,7 @@ namespace System.Diagnostics.Tests
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         [InlineData(false)]
         [InlineData(true)]
-        public void StandardOutputHandle_AppendAtomic_ChildAndGrandchildInheritAndAppend(bool prepopulateFile)
+        public void StandardOutputHandle_AppendOnly_ChildAndGrandchildInheritAndAppend(bool prepopulateFile)
         {
             string testPath = GetTestFilePath();
             if (prepopulateFile)
@@ -626,7 +626,7 @@ namespace System.Diagnostics.Tests
                 File.WriteAllText(testPath, "prefix ");
             }
 
-            using (SafeFileHandle outputHandle = File.OpenHandle(testPath, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite))
+            using (SafeFileHandle outputHandle = File.OpenHandle(testPath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite))
             {
                 RemoteInvokeOptions options = new();
                 options.StartInfo.StandardOutputHandle = outputHandle;

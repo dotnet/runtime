@@ -127,10 +127,10 @@ namespace System.IO.IsolatedStorage
         }
 
         [Fact]
-        public void OpenFile_AppendAtomic_AppendsToExistingFile()
+        public void OpenFile_AppendOnly_AppendsToExistingFile()
         {
             using IsolatedStorageFile store = IsolatedStorageFile.GetUserStoreForAssembly();
-            string path = $"{nameof(OpenFile_AppendAtomic_AppendsToExistingFile)}_{Guid.NewGuid():N}";
+            string path = $"{nameof(OpenFile_AppendOnly_AppendsToExistingFile)}_{Guid.NewGuid():N}";
             try
             {
                 using (IsolatedStorageFileStream stream = store.OpenFile(path, FileMode.CreateNew))
@@ -138,7 +138,7 @@ namespace System.IO.IsolatedStorage
                     stream.WriteByte(1);
                 }
 
-                using (IsolatedStorageFileStream stream = store.OpenFile(path, FileMode.AppendAtomic))
+                using (IsolatedStorageFileStream stream = store.OpenFile(path, FileMode.AppendOnly))
                 {
                     Assert.False(stream.CanSeek);
                     Assert.Equal(1, stream.Position);

@@ -20,7 +20,7 @@ namespace System.IO.Tests
         [InlineData(FileMode.Create)]
         [InlineData(FileMode.CreateNew)]
         [InlineData(FileMode.Append)]
-        [InlineData(FileMode.AppendAtomic)]
+        [InlineData(FileMode.AppendOnly)]
         [InlineData(FileMode.Truncate)]
         public void ModesThatRequireWriteAccessThrowWhenReadAccessIsProvided(FileMode fileMode)
         {
@@ -33,7 +33,7 @@ namespace System.IO.Tests
 
         [Theory]
         [InlineData(FileMode.Append)]
-        [InlineData(FileMode.AppendAtomic)]
+        [InlineData(FileMode.AppendOnly)]
         public void AppendRejectsReadWriteAccess(FileMode mode)
         {
             Assert.Throws<ArgumentException>(() => new FileStream(GetTestFilePath(), new FileStreamOptions
@@ -44,11 +44,11 @@ namespace System.IO.Tests
         }
 
         [Fact]
-        public void AppendAtomicBufferSizeDisabledByDefaultAndEnabledWhenSpecified()
+        public void AppendOnlyBufferSizeDisabledByDefaultAndEnabledWhenSpecified()
         {
             FileStreamOptions defaultOptions = new FileStreamOptions
             {
-                Mode = FileMode.AppendAtomic,
+                Mode = FileMode.AppendOnly,
                 Access = FileAccess.Write,
                 Share = FileShare.ReadWrite
             };
@@ -57,13 +57,13 @@ namespace System.IO.Tests
             string filePath = GetTestFilePath();
             using (FileStream fs = new FileStream(filePath, defaultOptions))
             {
-                fs.Write("atomic"u8);
-                Assert.Equal("atomic", ReadAllTextWithWriteSharing(filePath));
+                fs.Write("append"u8);
+                Assert.Equal("append", ReadAllTextWithWriteSharing(filePath));
             }
 
             FileStreamOptions bufferedOptions = new FileStreamOptions
             {
-                Mode = FileMode.AppendAtomic,
+                Mode = FileMode.AppendOnly,
                 Access = FileAccess.Write,
                 Share = FileShare.ReadWrite,
                 BufferSize = 4096
@@ -73,10 +73,10 @@ namespace System.IO.Tests
             using (FileStream fs = new FileStream(filePath, bufferedOptions))
             {
                 fs.Write("_buffered"u8);
-                Assert.Equal("atomic", ReadAllTextWithWriteSharing(filePath));
+                Assert.Equal("append", ReadAllTextWithWriteSharing(filePath));
             }
 
-            Assert.Equal("atomic_buffered", File.ReadAllText(filePath));
+            Assert.Equal("append_buffered", File.ReadAllText(filePath));
         }
 
         [Fact]

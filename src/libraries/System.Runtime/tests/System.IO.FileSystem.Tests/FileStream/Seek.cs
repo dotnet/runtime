@@ -47,12 +47,12 @@ namespace System.IO.Tests
         [InlineData(0)]
         [InlineData(1)]
         [InlineData(4096)]
-        public void SeekAppendAtomicThrows(int bufferSize)
+        public void SeekAppendOnlyThrows(int bufferSize)
         {
             string fileName = GetTestFilePath();
             File.WriteAllBytes(fileName, TestBuffer);
 
-            using (FileStream fs = new FileStream(fileName, FileMode.AppendAtomic, FileAccess.Write, FileShare.ReadWrite, bufferSize))
+            using (FileStream fs = new FileStream(fileName, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, bufferSize))
             {
                 Assert.False(fs.CanSeek);
                 fs.WriteByte((byte)'x');
