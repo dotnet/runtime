@@ -1,6 +1,5 @@
-<Project TreatAsLocalProperty="RuntimeFlavor;BuildNativeAOTRuntimePack">
+<Project TreatAsLocalProperty="BuildNativeAOTRuntimePack">
   <PropertyGroup>
-    <RuntimeFlavor>CoreCLR</RuntimeFlavor>
     <BuildNativeAOTRuntimePack>false</BuildNativeAOTRuntimePack>
     <OutDirName>coreclr-pack</OutDirName>
   </PropertyGroup>
@@ -24,6 +23,10 @@
     <LinuxPackageDependency Include="dotnet-hostfxr-$(MajorVersion).$(MinorVersion);dotnet-runtime-deps-$(MajorVersion).$(MinorVersion)" Version="$(InstallerPackageVersion)" />
     <ProjectReference Include="$(SharedNativeRoot)corehost\browserhost\browserhost.proj"
                       Condition="'$(TargetOS)' == 'browser' and '$(MSBuildRestoreSessionId)' != ''" />
+    <ProjectReference Include="$(RepoTasksDir)Microsoft.NET.Sdk.WebAssembly.Pack.Tasks\Microsoft.NET.Sdk.WebAssembly.Pack.Tasks.csproj"
+                      ReferenceOutputAssembly="false"
+                      SetConfiguration="Configuration=$(TasksConfiguration)"
+                      Condition="'$(TargetOS)' == 'browser'" />
   </ItemGroup>
 
   <PropertyGroup>
@@ -53,7 +56,6 @@
 
   <PropertyGroup>
     <CoreLibConfiguration>$(CoreCLRConfiguration)</CoreLibConfiguration>
-    <LibrariesRuntimeFlavor Condition="'$(LibrariesRuntimeFlavor)' == ''">CoreCLR</LibrariesRuntimeFlavor>
     <UseRuntimeCoreLibProjectReference>false</UseRuntimeCoreLibProjectReference>
     <UseRuntimeManagedProjectReferences>true</UseRuntimeManagedProjectReferences>
   </PropertyGroup>
@@ -61,7 +63,7 @@
   <ItemGroup>
     <PublishReadyToRunExclude Include="System.Private.CoreLib.dll" />
     <ProjectReference Include="$(CoreClrProjectRoot)crossgen-corelib.proj"
-                      GlobalPropertiesToRemove="LibrariesRuntimeFlavor;RuntimeFlavor;RuntimeIdentifier;TargetFramework"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
                       OutputItemType="_RuntimeCoreLibFile"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(CoreCLRConfiguration)"
@@ -70,7 +72,7 @@
     <ProjectReference Include="$(CoreLibProject)"
                       Condition="'$(TargetOS)' == 'browser'"
                       AdditionalProperties="BuildAllProjects=true"
-                      GlobalPropertiesToRemove="LibrariesRuntimeFlavor;RuntimeFlavor;RuntimeIdentifier;TargetFramework"
+                      GlobalPropertiesToRemove="RuntimeIdentifier;TargetFramework"
                       OutputItemType="_WasmCoreLibIL"
                       ReferenceOutputAssembly="false"
                       SetConfiguration="Configuration=$(CoreCLRConfiguration)"
@@ -93,6 +95,7 @@
   </Target>
 
   <Import Project="Microsoft.NETCore.App.Runtime.props" />
+  <Import Project="$(RepositoryEngineeringDir)WasmRuntimePack.targets" Condition="'$(TargetOS)' == 'browser'" />
 
   <Target Name="BuildBrowserHost"
           BeforeTargets="ResolveLibrariesNativeRuntimeFilesFromLocalBuild"

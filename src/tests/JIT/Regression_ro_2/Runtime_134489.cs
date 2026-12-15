@@ -9,6 +9,7 @@ using Xunit;
 
 public class Runtime_134489
 {
+    [SkipOnCoreClr("This test runs too long under GC stress.", RuntimeTestModes.AnyGCStress)]
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
     public static void TestEntryPoint()
     {

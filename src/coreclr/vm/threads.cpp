@@ -59,7 +59,7 @@
 #ifndef DACCESS_COMPILE
 Thread* GetThreadAsyncSafe()
 {
-#if defined(TARGET_UNIX) && !defined(TARGET_WASM)
+#if defined(TARGET_UNIX) && !defined(TARGET_WASMARCH)
     return (Thread*)FindThreadInSignalSafeMap(minipal_get_current_thread_id_no_cache());
 #else
     return GetThreadNULLOk();
@@ -386,7 +386,7 @@ void SetThread(Thread* t)
     if (t != NULL)
     {
         t_CurrentThreadInfo.m_pAppDomain = AppDomain::GetCurrentDomain();
-#if defined(TARGET_UNIX) && !defined(TARGET_WASM)
+#if defined(TARGET_UNIX) && !defined(TARGET_WASMARCH)
         if (!InsertThreadIntoSignalSafeMap(t->GetOSThreadId64(), t))
         {
             EEPOLICY_HANDLE_FATAL_ERROR_WITH_MESSAGE(COR_E_EXECUTIONENGINE, W("Failed to insert thread into signal-safe map due to out of memory."));
@@ -395,17 +395,17 @@ void SetThread(Thread* t)
         // Native threads may enter with the GC activation signal blocked.
         // Unmask it on CLR attachment so GC can interrupt managed execution.
         PAL_UnmaskActivationSignal();
-#endif // TARGET_UNIX && !TARGET_WASM
+#endif // TARGET_UNIX && !TARGET_WASMARCH
     }
     else
     {
         t_CurrentThreadInfo.m_pAppDomain = NULL;
-#if defined(TARGET_UNIX) && !defined(TARGET_WASM)
+#if defined(TARGET_UNIX) && !defined(TARGET_WASMARCH)
         if (origThread != NULL)
         {
             RemoveThreadFromSignalSafeMap(origThread->GetOSThreadId64(), origThread);
         }
-#endif // TARGET_UNIX && !TARGET_WASM
+#endif // TARGET_UNIX && !TARGET_WASMARCH
     }
 }
 
@@ -928,6 +928,9 @@ HRESULT Thread::DetachThread(BOOL inTerminationCallback)
 
     HANDLE hThread = GetThreadHandle();
     SetThreadHandle (INVALID_HANDLE_VALUE);
+#ifdef TARGET_UNIX
+    m_pthread = (pthread_t)0;
+#endif // TARGET_UNIX
     while (m_dwThreadHandleBeingUsed > 0)
     {
         // Another thread is using the handle now.
@@ -1558,6 +1561,10 @@ Thread::Thread()
     m_isInForbidSuspendForDebuggerRegion = false;
     m_hasPendingActivation = false;
 
+#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
+    m_pthread = (pthread_t)0;
+#endif // TARGET_UNIX && !DACCESS_COMPILE
+
 #ifdef FEATURE_MULTITHREADING
     m_ThreadLocalDataPtr = NULL;
 #endif // FEATURE_MULTITHREADING
@@ -1592,6 +1599,10 @@ void Thread::InitThread()
         // all memory allocations).  By sending a message now, we ensure that the stress
         // log will not allocate memory at these critical times an avoid deadlock.
     STRESS_LOG2(LF_ALWAYS, LL_ALWAYS, "SetupThread  managed Thread %p Thread Id = %x\n", this, GetThreadId());
+
+#ifdef TARGET_UNIX
+    m_pthread = pthread_self();
+#endif // TARGET_UNIX
 
 #ifndef TARGET_UNIX
     // workaround: Remove this when we flow impersonation token to host.
@@ -2929,6 +2940,10 @@ void Thread::OnThreadTerminate(BOOL holdingLock)
             }
             SetThreadHandle (INVALID_HANDLE_VALUE);
         }
+
+#ifdef TARGET_UNIX
+        m_pthread = (pthread_t)0;
+#endif // TARGET_UNIX
 
         m_OSThreadId = 0;
 
@@ -5077,7 +5092,7 @@ void * Thread::GetStackLowerBound()
         return NULL;
     }
 #else // !TARGET_UNIX
-    return PAL_GetStackLimit();
+    return ClrTeb::GetStackLimit();
 #endif // !TARGET_UNIX
 }
 
@@ -5778,7 +5793,7 @@ void CheckRegDisplaySP (REGDISPLAY *pRD)
 {
 // on wasm the SP is address to interpreter stack, which is located on heap and not on C runtime stack
 // WASM-TODO: update this when we will have codegen
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
     if (pRD->SP && pRD->_pThread)
     {
 #ifndef NO_FIXED_STACK_LIMIT
@@ -5786,7 +5801,7 @@ void CheckRegDisplaySP (REGDISPLAY *pRD)
 #endif // NO_FIXED_STACK_LIMIT
         _ASSERTE(pRD->_pThread->IsExecutingOnAltStack() || PTR_VOID(pRD->SP) <  pRD->_pThread->GetCachedStackBase());
     }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 }
 
 #endif // DEBUG_REGDISPLAY
@@ -7075,8 +7090,8 @@ Thread::EnumMemoryRegionsWorker(CLRDataEnumMemoryFlags flags)
         PCODE callEnd = GetControlPC(&regDisp);
         DacEnumCodeForStackwalk(callEnd);
 
-        // To stackwalk through funceval frames, we need to be sure to preserve the
-        // DebuggerModule's m_pRuntimeAssembly.  This is the only case that doesn't use the current
+        // To stackwalk through funceval frames, preserve the assembly pointer in
+        // the DebuggerEval. This is the only case that doesn't use the current
         // vmAssembly in code:DacDbiInterfaceImpl::EnumerateInternalFrames.  The following
         // code mimics that function.
         // Allow failure, since we want to continue attempting to walk the stack regardless of the outcome.

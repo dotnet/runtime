@@ -9,6 +9,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Security.Cryptography;
 using System.Text;
 using ILCompiler.DependencyAnalysis;
 using ILCompiler.DependencyAnalysis.Wasm;
@@ -31,10 +32,11 @@ namespace ILCompiler.ObjectWriter
 
         protected override CodeDataLayout LayoutMode => CodeDataLayout.Separate;
         private protected override bool ShouldDeduplicateFunctionBodies => true;
+        private protected override string WasmProducerName => "WebCIL";
 
         // We use 2 Wasm data segments for webcil,
         // 1 for the payload size, and the second for the payload itself.
-        const int NumDataSegments = 2;
+        private const int NumDataSegments = 2;
 
         private readonly bool _emitNameSection;
 
@@ -88,16 +90,7 @@ namespace ILCompiler.ObjectWriter
         }
 
 #if READYTORUN
-        WasmInstructionGroup GetImageFunctionPointerBaseOffset(int offset)
-        {
-            return new WasmInstructionGroup([
-                Global.Get(TableBaseGlobalIndex),
-                I32.Const(offset),
-                I32.Add,
-            ]);
-        }
-
-        static WasmFunctionBody GetWebcilSize = new WasmFunctionBody(
+        private static WasmFunctionBody GetWebcilSize = new WasmFunctionBody(
             new WasmFuncType(new([WasmValueType.I32]), new([])), // (func (destPtr i32) (result))
                 [
                     Local.Get(0), // (local.get $destPtr)
@@ -116,7 +109,7 @@ namespace ILCompiler.ObjectWriter
         /// silently shifting every R2R function index by <c>tableBase</c>. Hosts must call this after
         /// instantiation.
         /// </summary>
-        static WasmFunctionBody PatchWebcilHeader = new WasmFunctionBody(
+        private static WasmFunctionBody PatchWebcilHeader = new WasmFunctionBody(
             new WasmFuncType(new([WasmValueType.I32, WasmValueType.I32]), new([])), // (func ($d i32) ($n i32))
                 [
                     Local.Get(1),
@@ -130,7 +123,7 @@ namespace ILCompiler.ObjectWriter
                 ]
         );
 
-        private long ResolveSymbolRVA(WebcilSection[] sections, SymbolDefinition definition)
+        private static long ResolveSymbolRVA(WebcilSection[] sections, SymbolDefinition definition)
         {
             for (int i = 0; i < sections.Length; i++)
             {
@@ -243,7 +236,7 @@ namespace ILCompiler.ObjectWriter
 
         private void WriteDataCountSection()
         {
-            SectionDataEmitter section = GetOrCreateSection(WasmObjectNodeSection.DataCountSection, out SectionWriter writer);
+            _ = GetOrCreateSection(WasmObjectNodeSection.DataCountSection, out SectionWriter writer);
             writer.WriteULEB128(NumDataSegments); // number of data segments
         }
 
@@ -258,20 +251,20 @@ namespace ILCompiler.ObjectWriter
         private protected override void EmitSectionsAndLayout()
         {
 #if READYTORUN
-            int expectedTableSlot = -1;
+            int firstTableSlot = -1;
             foreach (ILCompiler.DependencyAnalysis.ReadyToRun.MethodWithGCInfo method in _nodeFactory.EnumerateCompiledMethods())
             {
                 Utf8String methodName = new(method.GetMangledName(_nodeFactory.NameMangler));
                 int tableSlot = GetTableSlot(methodName);
 
-                if (expectedTableSlot == -1)
+                if (firstTableSlot == -1)
                 {
-                    expectedTableSlot = tableSlot;
+                    firstTableSlot = tableSlot;
                 }
 
+                int expectedTableSlot = firstTableSlot + _nodeFactory.RuntimeFunctionsTable.GetIndex(method);
                 Debug.Assert(tableSlot == expectedTableSlot,
                     $"R2R method {method.Method} has wasm table slot {tableSlot}, expected {expectedTableSlot}");
-                expectedTableSlot += method.FrameInfos.Length;
             }
 #endif
 
@@ -449,19 +442,6 @@ namespace ILCompiler.ObjectWriter
                 return value;
             }
 
-            static void WriteULEB128(Stream stream, uint value)
-            {
-                do
-                {
-                    byte current = (byte)(value & 0x7F);
-                    value >>= 7;
-                    if (value != 0)
-                    {
-                        current |= 0x80;
-                    }
-                    stream.WriteByte(current);
-                } while (value != 0);
-            }
         }
 
         private protected override void EmitObjectFile(Stream outputFileStream)
@@ -564,6 +544,11 @@ namespace ILCompiler.ObjectWriter
                 nameSection.EmitToStream(outputFileStream);
             }
 
+            Span<byte> webcilBuildId = stackalloc byte[SHA256.HashSizeInBytes];
+            ComputeModuleHash(outputFileStream, webcilBuildId);
+            EmitProducersSection(outputFileStream);
+            EmitBuildIdSection(outputFileStream, webcilBuildId);
+
             if (_outputInfoBuilder is not null)
             {
                 // Populate the output section layout so OutputInfoBuilder.EnumerateMethods can resolve each
@@ -584,6 +569,24 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
+        private static void ComputeModuleHash(Stream outputFileStream, Span<byte> hash)
+        {
+            long end = outputFileStream.Position;
+            outputFileStream.Position = 0;
+            SHA256.HashData(outputFileStream, hash);
+            outputFileStream.Position = end;
+        }
+
+        private static void EmitBuildIdSection(Stream outputFileStream, ReadOnlySpan<byte> buildId)
+        {
+            using var payload = new MemoryStream();
+            WriteULEB128(payload, checked((ulong)buildId.Length));
+            payload.Write(buildId);
+
+            var section = new WasmCustomSection(payload, new Utf8String("build_id"), sectionIndex: -1);
+            section.EmitToStream(outputFileStream);
+        }
+
         public void EmitSymbolMap(string path)
         {
             Console.WriteLine($"Emitting WebAssembly symbol map: {path}");
@@ -601,10 +604,10 @@ namespace ILCompiler.ObjectWriter
         // corrected for the R2R perfmap.
         private readonly Dictionary<ulong, ulong> _codeOffsetMap = new();
 
-        Dictionary<int, List<SymbolicRelocation>> _resolvableRelocations = new();
-        SortedDictionary<uint, List<ushort>> _baseRelocMap = new();
+        private Dictionary<int, List<SymbolicRelocation>> _resolvableRelocations = new();
+        private SortedDictionary<uint, List<ushort>> _baseRelocMap = new();
         // We group webcil relocs into 4kb blocks, similar to PE
-        const uint WebcilRelocPageSize = 0x1000;
+        private const uint WebcilRelocPageSize = 0x1000;
 
         // File-level relocations whose RVA computation is deferred until webcil section
         // VirtualAddresses have been assigned.
@@ -667,13 +670,13 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
-        private bool IsWithinSection(long rva, WebcilSection section)
+        private static bool IsWithinSection(long rva, WebcilSection section)
         {
             return rva >= section.Header.VirtualAddress && rva < section.Header.VirtualAddress + section.Header.VirtualSize;
         }
 
 #nullable enable
-        static void CopyOnly(MemoryStream src, long srcPos, MemoryStream dest, long destPos, long count)
+        private static void CopyOnly(MemoryStream src, long srcPos, MemoryStream dest, long destPos, long count)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(count);
             src.GetBuffer().AsSpan((int)srcPos, (int)count).CopyTo(dest.GetBuffer().AsSpan((int)destPos, (int)count));
@@ -681,7 +684,7 @@ namespace ILCompiler.ObjectWriter
 
         private readonly record struct CodeBlob(long Size, long Start, long End);
 
-        private List<CodeBlob> ParseCodeBlobs(Stream sectionStream)
+        private static List<CodeBlob> ParseCodeBlobs(Stream sectionStream)
         {
             List<CodeBlob> blobs = new();
             while (true)
