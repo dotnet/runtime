@@ -1882,7 +1882,19 @@ namespace Internal.JitInterface
             if (method != null)
             {
                 MethodDesc methodDesc = HandleToObject(method);
-                CorInfoCallConvExtension callConv = GetUnmanagedCallConv(HandleToObject(method), out pSuppressGCTransition);
+                CorInfoCallConvExtension callConv = GetUnmanagedCallConv(methodDesc, out pSuppressGCTransition);
+#if !READYTORUN
+                // A fallback body only throws, and the Swift-only checks of the
+                // original signature (an unsupported SIMD parameter or a signature
+                // that can't be lowered) may be what failed, so don't run them again. On ARM64
+                // the C convention prolog never writes to incoming argument slots;
+                // other targets (for example Vector3 on Unix x64) may.
+                if (_isFallbackBodyCompilation && callConv == CorInfoCallConvExtension.Swift && methodDesc == MethodBeingCompiled
+                    && _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.ARM64)
+                {
+                    callConv = CorInfoCallConvExtension.C;
+                }
+#endif
                 return callConv;
             }
             else
