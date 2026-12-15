@@ -85,6 +85,9 @@ namespace ILLink.UnsafeMigration
                 ["BuildProjectReferences"] = "false",
                 ["SkipCompilerExecution"] = "true",
                 ["ProvideCommandLineArgs"] = "true",
+                // A CoreCompile input that never exists, so the target runs (and reports its command line) even when the
+                // project is up to date. MSBuildWorkspace passes the same value.
+                ["NonExistentFile"] = @"__NonExistentSubDir__\__NonExistentFile__",
             };
 
             JsonElement result = await RunMSBuildAsync(projectPath, designTimeProperties, ["-t:Compile", "-getItem:CscCommandLineArgs"], cancellationToken).ConfigureAwait(false);
