@@ -22,6 +22,29 @@ namespace ILCompiler
         {
             return ((ReadyToRunCompilerContext)type.Context).CalculateFieldBaseOffset(type);
         }
+
+        /// <summary>
+        /// Returns true if the offsets of the type's instance fields relative to <see cref="FieldBaseOffset"/>
+        /// depend on the size of the base type. This happens when a field requires more alignment than the
+        /// field base offset provides, such as 8-byte fields on x86 where the field base offset is only 4-byte aligned.
+        /// </summary>
+        public static bool FieldOffsetsDependOnBaseTypeSize(this MetadataType type)
+        {
+            TargetDetails target = type.Context.Target;
+            int maxSupportedAlignment = target.SupportsAlign8 ? 8 : target.PointerSize;
+
+            foreach (FieldDesc field in type.GetFields())
+            {
+                if (field.IsStatic || !field.FieldType.IsValueType)
+                    continue;
+
+                LayoutInt fieldAlignment = ((DefType)field.FieldType.UnderlyingType).InstanceFieldAlignment;
+                if (fieldAlignment.IsIndeterminate || fieldAlignment.AsInt > maxSupportedAlignment)
+                    return true;
+            }
+
+            return false;
+        }
     }
 
     internal class ReadyToRunMetadataFieldLayoutAlgorithm : MetadataFieldLayoutAlgorithm
