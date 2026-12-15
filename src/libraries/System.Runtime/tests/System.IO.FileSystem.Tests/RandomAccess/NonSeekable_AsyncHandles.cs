@@ -238,15 +238,21 @@ namespace System.IO.Tests
         [InlineData(FileAccess.Read, true)]
         [InlineData(FileAccess.Write, false)]
         [InlineData(FileAccess.Write, true)]
-        public void CanceledOperationDoesNotRetainBuffer(FileAccess access, bool multipleBuffers)
+        public async Task CanceledOperationDoesNotRetainBuffer(FileAccess access, bool multipleBuffers)
         {
             SafeFileHandle.CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle,
                 asyncRead: true, asyncWrite: true);
 
             using (readHandle)
             using (writeHandle)
+            using (CancellationTokenSource cancellation = new())
             {
-                WeakReference buffer = StartAndCancel(access == FileAccess.Read ? readHandle : writeHandle, access, multipleBuffers);
+                (Task operation, WeakReference buffer) = StartOperation(
+                    access == FileAccess.Read ? readHandle : writeHandle, access, multipleBuffers, cancellation.Token);
+                Assert.False(operation.IsCompleted);
+                cancellation.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => operation.WaitAsync(TimeSpan.FromSeconds(3)));
+
                 GC.Collect();
                 GC.WaitForPendingFinalizers();
                 GC.Collect();
@@ -256,23 +262,18 @@ namespace System.IO.Tests
             }
 
             [MethodImpl(MethodImplOptions.NoInlining)]
-            static WeakReference StartAndCancel(SafeFileHandle handle, FileAccess access, bool multipleBuffers)
+            static (Task, WeakReference) StartOperation(SafeFileHandle handle, FileAccess access, bool multipleBuffers, CancellationToken token)
             {
                 byte[] buffer = new byte[1024 * 1024]; // Large enough to keep writes pending on an empty pipe.
-                WeakReference reference = new(buffer);
-                using CancellationTokenSource cancellation = new();
-                Task task = access switch
+                Task operation = access switch
                 {
-                    FileAccess.Read when multipleBuffers => RandomAccess.ReadAsync(handle, new Memory<byte>[] { buffer }, 0, cancellation.Token).AsTask(),
-                    FileAccess.Read => RandomAccess.ReadAsync(handle, buffer, 0, cancellation.Token).AsTask(),
-                    FileAccess.Write when multipleBuffers => RandomAccess.WriteAsync(handle, new ReadOnlyMemory<byte>[] { buffer }, 0, cancellation.Token).AsTask(),
-                    _ => RandomAccess.WriteAsync(handle, buffer, 0, cancellation.Token).AsTask()
+                    FileAccess.Read when multipleBuffers => RandomAccess.ReadAsync(handle, new Memory<byte>[] { buffer }, 0, token).AsTask(),
+                    FileAccess.Read => RandomAccess.ReadAsync(handle, buffer, 0, token).AsTask(),
+                    FileAccess.Write when multipleBuffers => RandomAccess.WriteAsync(handle, new ReadOnlyMemory<byte>[] { buffer }, 0, token).AsTask(),
+                    _ => RandomAccess.WriteAsync(handle, buffer, 0, token).AsTask()
                 };
 
-                Assert.False(task.IsCompleted);
-                cancellation.Cancel();
-                Assert.ThrowsAny<OperationCanceledException>(() => task.WaitAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult());
-                return reference;
+                return (operation, new WeakReference(buffer));
             }
         }
 
