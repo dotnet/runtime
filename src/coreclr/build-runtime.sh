@@ -145,7 +145,7 @@ check_prereqs
 # when this script is run directly, use the repo's .NET SDK unless -skipdotnet was passed.
 if [[ "$__SkipConfigure" == 0 && "$__SkipDotNet" == 0 && "$__CMakeArgs" != *"-DCLR_DOTNET_HOST_PATH="* ]]; then
     if [[ -x "$__RepoRootDir/.dotnet/dotnet" ]]; then
-        __CMakeArgs="-DCLR_DOTNET_HOST_PATH=$__RepoRootDir/.dotnet/dotnet $__CMakeArgs"
+        __CMakeArgs="-DCLR_DOTNET_HOST_PATH=\"$__RepoRootDir/.dotnet/dotnet\" $__CMakeArgs"
     else
         echo "ERROR: No .NET SDK found in $__RepoRootDir/.dotnet. Restore it by running ./dotnet.sh --version, or pass -skipdotnet to skip the components that need it." 1>&2
         exit 1
