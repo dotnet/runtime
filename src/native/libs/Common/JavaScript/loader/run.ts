@@ -119,7 +119,6 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
 
         const coreAssembliesPromise = forEachResource(resources.coreAssembly, fetchStartupAssembly);
 
-        initTimeZone();
         const icuResourceName = getIcuResourceName();
         const icuDataPromise = forEachResource(resources.icu, fetchIcu, asset => asset.name === icuResourceName);
 
@@ -140,6 +139,10 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         // Signal that all first-attempt asset fetches queued above via forEachResource/fetch* have been queued.
         // Retry logic waits on this before attempting second downloads for those asset fetches.
         resolveAllDownloadsQueued();
+
+        // Intl is relatively expensive, so detect the time zone only after the downloads are queued.
+        // It has to run before the native module is initialized, because the host then copies the environment variables.
+        initTimeZone();
 
         // In download-only mode, just add prefetch hints for runtime-ready modules so create() loads them from cache.
         // In create mode, load them now so onRuntimeReady can be called later.
