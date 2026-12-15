@@ -602,12 +602,12 @@ namespace System
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "QCall_FreeGCHandleForTypeHandle")]
-        private static partial IntPtr FreeGCHandle(QCallTypeHandle typeHandle, IntPtr objHandle);
+        private static partial void FreeGCHandle(QCallTypeHandle typeHandle, IntPtr objHandle);
 
-        internal IntPtr FreeGCHandle(IntPtr objHandle)
+        internal void FreeGCHandle(IntPtr objHandle)
         {
             RuntimeTypeHandle nativeHandle = GetNativeHandle();
-            return FreeGCHandle(new QCallTypeHandle(ref nativeHandle), objHandle);
+            FreeGCHandle(new QCallTypeHandle(ref nativeHandle), objHandle);
         }
 
         [MethodImpl(MethodImplOptions.InternalCall)]
