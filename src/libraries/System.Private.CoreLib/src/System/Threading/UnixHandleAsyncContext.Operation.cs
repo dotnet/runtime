@@ -131,7 +131,7 @@ namespace System.Threading
                 // Try to perform the I/O.
                 try
                 {
-                    if (TryCompleteOperation(_owner!.Handle))
+                    if (TryCompleteOperation())
                     {
                         Debug.Assert(_state is State.Running or State.RunningWithPendingCancellation or State.RunningWithPendingAbort, $"Unexpected operation state: {_state}");
 
@@ -238,7 +238,7 @@ namespace System.Threading
             /// <summary>
             /// Performs the operation. Returns <see langword="true"/> if it completed, returns <see langword="false"/> if it is pending on the handle to become ready again.
             /// </summary>
-            protected internal abstract bool TryCompleteOperation(SafeHandle handle);
+            protected internal abstract bool TryCompleteOperation();
 
             /// <summary>
             /// Called when the operation completes asynchronously.

@@ -19,6 +19,7 @@ internal static class Counter
             return;
 
         s_started = true;
+        ShimEnvironment.SetDefaultPaths();
         ShimEnvironment.SetLogPath();
         ShimInterop.Shim_EnableCallCounting(
             ShimEnvironment.GetResultFileName(ShimEnvironment.LogPath, ShimEnvironment.GetProcessCommandLine(), ".csv"));

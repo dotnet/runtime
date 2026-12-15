@@ -104,7 +104,10 @@ namespace ILCompiler
             switch (algorithmId)
             {
                 case SourceHashAlgorithm.Sha1:
+                    // SHA1 is used for content identity required by file formats, not for security.
+#pragma warning disable CA5350 // Do Not Use Weak Cryptographic Algorithms
                     return SHA1.Create();
+#pragma warning restore CA5350
 
                 case SourceHashAlgorithm.Sha256:
                     return SHA256.Create();
@@ -135,7 +138,11 @@ namespace ILCompiler
             {
                 case AssemblyHashAlgorithm.None:
                 case AssemblyHashAlgorithm.Sha1:
+                    // The ECMA-335 assembly hash algorithm is dictated by the input metadata; this hash is
+                    // used for identity, not security.
+#pragma warning disable CA5350 // Do Not Use Weak Cryptographic Algorithms
                     return SHA1.Create();
+#pragma warning restore CA5350
 
                 case AssemblyHashAlgorithm.Sha256:
                     return SHA256.Create();
@@ -147,7 +154,11 @@ namespace ILCompiler
                     return SHA512.Create();
 
                 case AssemblyHashAlgorithm.MD5:
+                    // The ECMA-335 assembly hash algorithm is dictated by the input metadata; this hash is
+                    // used for identity, not security.
+#pragma warning disable CA5351 // Do Not Use Broken Cryptographic Algorithms
                     return MD5.Create();
+#pragma warning restore CA5351
 
                 default:
                     return null;
@@ -179,35 +190,6 @@ namespace ILCompiler
             }
 
             return lazyHash;
-        }
-
-        internal const int Sha1HashSize = 20;
-
-        internal static ImmutableArray<byte> ComputeSha1(Stream stream)
-        {
-            if (stream != null)
-            {
-                stream.Seek(0, SeekOrigin.Begin);
-                using (var hashProvider = SHA1.Create())
-                {
-                    return ImmutableArray.Create(hashProvider.ComputeHash(stream));
-                }
-            }
-
-            return ImmutableArray<byte>.Empty;
-        }
-
-        internal static ImmutableArray<byte> ComputeSha1(ImmutableArray<byte> bytes)
-        {
-            return ComputeSha1(bytes.ToArray());
-        }
-
-        internal static ImmutableArray<byte> ComputeSha1(byte[] bytes)
-        {
-            using (var hashProvider = SHA1.Create())
-            {
-                return ImmutableArray.Create(hashProvider.ComputeHash(bytes));
-            }
         }
 
         internal static ImmutableArray<byte> ComputeHash(HashAlgorithmName algorithmName, IEnumerable<Blob> bytes)

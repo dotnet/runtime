@@ -1095,7 +1095,7 @@ template <typename TResult, typename TSource> static void ConvOvfFpHelper(int8_t
     LOCAL_VAR(ip[1], int32_t) = (int32_t)truncated;
 }
 
-// I64 and U64 versions based on mono_math.h
+// I64 and U64 floating-point overflow conversion helpers.
 
 template <typename TSource> static void ConvOvfFpHelperI64(int8_t *stack, const int32_t *ip, InterpMethodContextFrame *pFrame)
 {
@@ -1686,7 +1686,7 @@ SWITCH_OPCODE:
                     ip += 3;
                     INTOP_NEXT;
                 INTOP_CASE(INTOP_MEMBAR)
-                    MemoryBarrier();
+                    minipal_memory_barrier();
                     ip++;
                     INTOP_NEXT;
 #ifndef FEATURE_PORTABLE_ENTRYPOINTS

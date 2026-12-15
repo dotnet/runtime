@@ -26,6 +26,13 @@
   <ItemGroup>
     <DirectPInvoke Include="superpmi-jitinterface" />
     <NativeLibrary Include="$(RuntimeBinDir)superpmi-lib\$(LibPrefix)superpmi-jitinterface$(StaticLibSuffix)" />
+    <ProjectReference Include="$(CoreClrProjectRoot)runtime.proj"
+                      Condition="'$(ClrRuntimeBuildSubsets)' != ''"
+                      ReferenceOutputAssembly="false"
+                      Private="false"
+                      SkipGetTargetFrameworkProperties="true"
+                      Targets="Build"
+                      AdditionalProperties="$(ClrRuntimeBuildSubsets);$(TargetCxxLibraryProperties);Configuration=$(CoreCLRConfiguration)" />
   </ItemGroup>
 
   <!-- PIN finds the instruction counter of the throughput measurements by its name, so it must be exported (which

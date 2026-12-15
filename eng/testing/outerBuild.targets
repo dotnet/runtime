@@ -12,7 +12,7 @@
   </Target>
   <Target Name="RemoveNetFrameworkProjectsOnNonWindows" Condition="'$(TargetOS)' != 'windows'">
     <PropertyGroup>
-      <!-- we'd try to run tests with Mono for netfx projects which doesn't work so filter them out -->
+      <!-- .NET Framework tests cannot run on non-Windows platforms, so filter them out. -->
       <IncludeNetFrameworkTfms>false</IncludeNetFrameworkTfms>
     </PropertyGroup>
   </Target>

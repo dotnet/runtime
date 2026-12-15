@@ -80,7 +80,7 @@ namespace System
         // Creates a new WeakReference that keeps track of target.
         private void Create(T target, bool trackResurrection)
         {
-            nint h = GCHandle.InternalAlloc(target, trackResurrection ? GCHandleType.WeakTrackResurrection : GCHandleType.Weak);
+            nint h = GCHandle.AllocHandle(target, trackResurrection ? GCHandleType.WeakTrackResurrection : GCHandleType.Weak);
             _taggedHandle = trackResurrection ?
                 h | TracksResurrectionBit :
                 h;
@@ -117,7 +117,7 @@ namespace System
             }
 #endif
 
-            GCHandle.InternalSet(th, target);
+            GCHandle.SetTarget(th, target);
 
             // must keep the instance alive as long as we use the handle.
             GC.KeepAlive(this);
@@ -154,9 +154,9 @@ namespace System
 
                 // unsafe cast is ok as the handle cannot be destroyed and recycled while we keep the instance alive
 #if FEATURE_JAVAMARSHAL
-                target = Unsafe.As<T>(GCHandle.InternalGetBridgeWait(th));
+                target = Unsafe.As<T>(GCHandle.GetTargetWithBridgeWait(th));
 #else
-                target = Unsafe.As<T>(GCHandle.InternalGet(th));
+                target = Unsafe.As<T>(GCHandle.GetTarget(th));
 #endif
 
                 // must keep the instance alive as long as we use the handle.
