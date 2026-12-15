@@ -10,6 +10,8 @@
 
 #ifdef FEATURE_PERFTRACING
 
+void EventPipe_ThreadShutdown() {}
+
 struct EventPipeEventInstanceData;
 
 struct EventPipeSessionInfo;

@@ -99,17 +99,20 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
             expectDiagnostics: false, expectSymbolMap: false);
         bool received = false;
         bool receivedDynamic = false;
+        bool preservedActivityId = false;
         await RunForPublishWithWebServer(new BlazorRunOptions(config,
             OnConsoleMessage: checkManagedListener ? (_, message) =>
             {
                 received |= message.Contains("Managed listener received: 42");
                 receivedDynamic |= message.Contains("Managed listener received dynamic event: True");
+                preservedActivityId |= message.Contains("Managed listener preserved activity ID: True");
             } : null));
 
         if (checkManagedListener)
         {
             Assert.True(received, "The production flavor did not deliver the manifest event to the managed listener.");
             Assert.True(receivedDynamic, "The production flavor did not deliver the dynamic event to the managed listener.");
+            Assert.True(preservedActivityId, "The production flavor did not preserve the managed event's activity ID.");
         }
     }
 
@@ -124,8 +127,18 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
                 using (var source = new TestEventSource())
                 {
                     listener.EnableEvents(source, EventLevel.Informational);
-                    source.Message(42);
+                    Guid activityId = Guid.Parse("47cb5016-3247-4e16-a3c8-40852ab54809");
+                    EventSource.SetCurrentThreadActivityId(activityId, out Guid previousActivityId);
+                    try
+                    {
+                        source.Message(42);
+                    }
+                    finally
+                    {
+                        EventSource.SetCurrentThreadActivityId(previousActivityId);
+                    }
                     Console.WriteLine($"Managed listener received: {listener.Received}");
+                    Console.WriteLine($"Managed listener preserved activity ID: {listener.ActivityId == activityId}");
                 }
 
                 using (var listener = new TestListener())
@@ -150,12 +163,16 @@ public class WorkloadRequiredTests : BlazorWasmTestBase
                 sealed class TestListener : EventListener
                 {
                     public int? Received { get; private set; }
+                    public Guid ActivityId { get; private set; }
                     public bool ReceivedDynamic { get; private set; }
 
                     protected override void OnEventWritten(EventWrittenEventArgs eventData)
                     {
                         if (eventData.EventId == 1 && eventData.EventSource is TestEventSource)
+                        {
                             Received = (int)eventData.Payload![0]!;
+                            ActivityId = eventData.ActivityId;
+                        }
                         if (eventData.EventSource.Name == "BrowserTestDynamic" && eventData.EventName == "Message")
                             ReceivedDynamic = true;
                     }

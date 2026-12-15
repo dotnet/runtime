@@ -18,21 +18,6 @@ EventPipeProviderConfigurationAdapter::~EventPipeProviderConfigurationAdapter()
     STATIC_CONTRACT_NOTHROW;
 }
 
-void EventPipeAdapter::Initialize()
-{
-    STATIC_CONTRACT_NOTHROW;
-}
-
-void EventPipeAdapter::FinishInitialize()
-{
-    STATIC_CONTRACT_NOTHROW;
-}
-
-void EventPipeAdapter::Shutdown()
-{
-    STATIC_CONTRACT_NOTHROW;
-}
-
 bool EventPipeAdapter::Enabled()
 {
     STATIC_CONTRACT_NOTHROW;

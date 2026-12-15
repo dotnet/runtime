@@ -343,6 +343,7 @@ set(VM_SOURCES_WKS
     eecontract.cpp
     eepolicy.cpp
     eetoprofinterfaceimpl.cpp
+    eventpipeactivityid.cpp
     eventpipeinternal.cpp
     fcall.cpp
     fieldmarshaler.cpp
@@ -454,7 +455,6 @@ set(VM_HEADERS_WKS
     comutilnative.h
     customattribute.h
     custommarshalerinfo.h
-    diagnosticserveradapter.h
     dllimport.h
     dllimportcallback.h
     eeconfig.h
@@ -464,6 +464,7 @@ set(VM_HEADERS_WKS
     eetoprofinterfaceimpl.h
     eetoprofinterfaceimpl.inl
     eventpipeadapter.h
+    eventpipeadapter.inc
     eventpipeadaptertypes.h
     eventpipeinternal.h
     fcall.h

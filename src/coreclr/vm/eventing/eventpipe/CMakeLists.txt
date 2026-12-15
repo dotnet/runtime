@@ -59,12 +59,12 @@ endif()
 
 if (CLR_CMAKE_TARGET_BROWSER)
   list(APPEND CORECLR_EVENTPIPE_SHIM_SOURCES
-    diagnosticserveradapter.cpp
     eventpipeadapter.cpp
   )
 endif()
 
 list(APPEND CORECLR_EVENTPIPE_SHIM_SOURCES
+  eventpipeinterface.cpp
   ep-rt-coreclr.cpp
   ep-rt-coreclr-wasm-sampling.cpp
 )
@@ -126,7 +126,7 @@ if (CLR_CMAKE_TARGET_BROWSER)
   add_dependencies(coreclr-eventpipe-enabled eventing_headers)
 
   add_library_clr(coreclr-eventpipe-disabled STATIC
-    diagnosticserveradapter-stub.cpp
+    ${SHARED_EVENTPIPE_SOURCE_PATH}/eventpipe-interface-disabled.cpp
     ep-rt-coreclr-wasm-sampling-stub.cpp
     eventpipeadapter-stub.cpp
     eventpipeinternal-stub.cpp

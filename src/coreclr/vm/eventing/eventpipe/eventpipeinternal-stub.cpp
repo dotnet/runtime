@@ -5,8 +5,6 @@
 #include "eventpipeadapter.h"
 #include "eventpipeinternal.h"
 
-#include <minipal/guid.h>
-
 #ifdef FEATURE_PERFTRACING
 
 extern "C" UINT64 QCALLTYPE EventPipeInternal_Enable(
@@ -76,54 +74,6 @@ extern "C" void QCALLTYPE EventPipeInternal_DeleteProvider(INT_PTR, QCallExcepti
 {
     QCALL_CONTRACT;
     *qcallError = 0;
-}
-
-extern "C" int QCALLTYPE EventPipeInternal_EventActivityIdControl(
-    uint32_t controlCode,
-    GUID *activityId,
-    QCallExceptionStatus *qcallError)
-{
-    QCALL_CONTRACT;
-    *qcallError = 0;
-
-    Thread *thread = GetThreadNULLOk();
-    if (thread == nullptr || activityId == nullptr)
-    {
-        return 1;
-    }
-
-    GUID currentActivityId;
-    switch (static_cast<ActivityControlCode>(controlCode))
-    {
-        case ActivityControlCode::EVENT_ACTIVITY_CONTROL_GET_ID:
-            *activityId = *thread->GetActivityId();
-            break;
-
-        case ActivityControlCode::EVENT_ACTIVITY_CONTROL_SET_ID:
-            thread->SetActivityId(activityId);
-            break;
-
-        case ActivityControlCode::EVENT_ACTIVITY_CONTROL_CREATE_ID:
-            minipal_guid_v4_create(activityId);
-            break;
-
-        case ActivityControlCode::EVENT_ACTIVITY_CONTROL_GET_SET_ID:
-            currentActivityId = *thread->GetActivityId();
-            thread->SetActivityId(activityId);
-            *activityId = currentActivityId;
-            break;
-
-        case ActivityControlCode::EVENT_ACTIVITY_CONTROL_CREATE_SET_ID:
-            *activityId = *thread->GetActivityId();
-            minipal_guid_v4_create(&currentActivityId);
-            thread->SetActivityId(&currentActivityId);
-            break;
-
-        default:
-            return 1;
-    }
-
-    return 0;
 }
 
 extern "C" void QCALLTYPE EventPipeInternal_WriteEventData(
