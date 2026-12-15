@@ -27,7 +27,7 @@
 
 #ifdef HOST_WINDOWS
 extern "C" _CRTIMP int __cdecl _flushall(void);
-void CreateCrashDumpIfEnabled(bool stackoverflow = false);
+void CreateCrashDumpIfEnabled(bool stackoverflow = false, PEXCEPTION_POINTERS pExceptionInfo = nullptr);
 #endif
 
 // Global state counter to implement SUPPRESS_ALLOCATION_ASSERTS_IN_THIS_SCOPE.

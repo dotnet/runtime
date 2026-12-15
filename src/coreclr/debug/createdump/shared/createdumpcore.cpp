@@ -21,10 +21,13 @@ const char* g_help = "createdump [options]\n"
 "-d, --diag - enable diagnostic messages.\n"
 "-v, --verbose - enable verbose diagnostic messages.\n"
 "-l, --logtofile - file path and name to log diagnostic messages.\n"
+"--crashthread <id> - the thread id of the crashing thread.\n"
+#ifdef HOST_WINDOWS
+"--exception-pointers <address> - the address of the EXCEPTION_POINTERS structure in the crashing process.\n"
+#endif
 #ifdef HOST_UNIX
 "--crashreport - write crash report file (dump file path + .crashreport.json).\n"
 "--crashreportonly - write crash report file only (no dump).\n"
-"--crashthread <id> - the thread id of the crashing thread.\n"
 "--signal <code> - the signal code of the crash.\n"
 "--singlefile - single-file app model.\n"
 "--nativeaot - native AOT app model.\n"
@@ -75,6 +78,7 @@ int ParseCreateDumpOptions(int argc, char* argv[], CreateDumpOptions* options)
     options->SignalErrno = 0;
     options->SignalAddress = 0;
     options->ExceptionRecord = 0;
+    options->ExceptionPointers = 0;
 
     bool help = false;
     // Parse the command line options
@@ -101,6 +105,16 @@ int ParseCreateDumpOptions(int argc, char* argv[], CreateDumpOptions* options)
         {
             options->DumpType = DumpType::Full;
         }
+        else if (strcmp(*argv, "--crashthread") == 0)
+        {
+            options->CrashThread = (int)strtoul(*++argv, nullptr, 10);
+        }
+#ifdef HOST_WINDOWS
+        else if (strcmp(*argv, "--exception-pointers") == 0)
+        {
+            options->ExceptionPointers = strtoull(*++argv, nullptr, 0);
+        }
+#endif
 #ifdef HOST_UNIX
         else if (strcmp(*argv, "--crashreport") == 0)
         {
@@ -110,10 +124,6 @@ int ParseCreateDumpOptions(int argc, char* argv[], CreateDumpOptions* options)
         {
             options->CrashReport = true;
             options->CreateDump = false;
-        }
-        else if (strcmp(*argv, "--crashthread") == 0)
-        {
-            options->CrashThread = atoi(*++argv);
         }
         else if (strcmp(*argv, "--signal") == 0)
         {
