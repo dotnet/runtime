@@ -23,7 +23,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 return;
             }
             var ctx = ToManagedContext;
-            value = ctx.CreateCSOwnedProxy(slot.Value.Handle.Value);
+            value = ctx.CreateCSOwnedProxy(slot.Value.JSHandle.Value);
         }
 
         /// <summary>
@@ -59,7 +59,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 }
 #endif
                 slot.Kind = MarshalerKind.JSObject;
-                slot.Value.Handle.Value = value.JSHandle;
+                slot.Value.JSHandle.Value = value.JSHandle;
             }
         }
 

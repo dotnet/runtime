@@ -57,13 +57,15 @@ function libBrowserHostFactory() {
     for (const exportName of Reflect.ownKeys(exports)) {
         const name = String(exportName);
         if (name === "dotnetInitializeModule") continue;
-        // On memory64 the native caller passes BigInt pointers, which only a library function with a
-        // __sig converts, so keep a stable wrapper and forward to the implementation.
+        // On memory64 Emscripten converts the BigInt pointer arguments inside the library function it
+        // generates for a __sig, so replacing that function at runtime would drop the conversion. Keep
+        // the generated function and forward to the implementation instead. The property is quoted so
+        // that no minifier renames it, because assignExports is built from a string.
         if (name === "BrowserHost_ExternalAssemblyProbe" && MEMORY64) {
             mergeBrowserHost[name] = function (path, data, size) {
-                return BROWSER_HOST.externalAssemblyProbe(path, data, size);
+                return BROWSER_HOST["externalAssemblyProbe"](path, data, size);
             };
-            assignExportsBuilder += `BROWSER_HOST.externalAssemblyProbe = exports.${name};\n`;
+            assignExportsBuilder += `BROWSER_HOST["externalAssemblyProbe"] = exports.${name};\n`;
         } else {
             mergeBrowserHost[name] = () => "dummy";
             assignExportsBuilder += `_${String(name)} = exports.${String(name)};\n`;

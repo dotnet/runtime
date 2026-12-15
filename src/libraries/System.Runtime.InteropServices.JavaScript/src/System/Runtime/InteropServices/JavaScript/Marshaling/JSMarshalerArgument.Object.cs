@@ -29,7 +29,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
             else if (slot.Kind == MarshalerKind.Object)
             {
-                value = ((GCHandle)slot.Value.Handle.Value).Target;
+                value = ((GCHandle)slot.Value.GCHandle.Value).Target;
             }
             else if (slot.Kind == MarshalerKind.Boolean)
             {
@@ -337,7 +337,7 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 slot.Kind = MarshalerKind.Object;
                 var ctx = ToJSContext;
-                slot.Value.Handle.Value = ctx.GetJSOwnedObjectGCHandle(value);
+                slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(value);
             }
         }
 

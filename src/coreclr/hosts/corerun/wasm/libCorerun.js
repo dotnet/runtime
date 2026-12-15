@@ -272,6 +272,7 @@ function libCoreRunFactory() {
                 if (typeof (wasmExports.__async_continuation) === "undefined") {
                     throw new Error("__async_continuation was not preserved by the linker or optimizer");
                 }
+                // "*" reads a pointer-sized value: i32 on wasm32 and i64, returned as a Number, on wasm64.
                 payloadPtr = getValue(ptrPtr, "*");
                 wasmInstance = new WebAssembly.Instance(wasmModule, {
                     webcil: {
@@ -309,6 +310,7 @@ function libCoreRunFactory() {
                 wasmInstance.exports.patchWebcilHeader(toAddress(payloadPtr), payloadSize);
             }
 
+            // "*" writes a pointer-sized value.
             setValue(outDataStartPtr, payloadPtr, "*");
             // payloadSize is a uint32; store the int64_t in two halves so it also works without WASM_BIGINT.
             setValue(outSize, payloadSize, "i32");

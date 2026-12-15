@@ -68,8 +68,11 @@ namespace System.Runtime.InteropServices.JavaScript
             internal IntPtr IntPtrValue;
 
             // The JS or GC handle follows the first pointer-sized slot, so its offset depends on the pointer size.
+            // Both names map to the same storage.
             [FieldOffset(0)]
-            internal JSMarshalerArgumentHandle Handle;
+            internal JSMarshalerArgumentHandle JSHandle;
+            [FieldOffset(0)]
+            internal JSMarshalerArgumentHandle GCHandle;
         }
 
         [StructLayout(LayoutKind.Sequential)]

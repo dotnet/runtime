@@ -127,7 +127,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value = default;
                 return;
             }
-            var array = (byte[])((GCHandle)slot.Value.Handle.Value).Target!;
+            var array = (byte[])((GCHandle)slot.Value.GCHandle.Value).Target!;
             var refPtr = (IntPtr)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(array));
             int byteOffset = (int)(slot.Value.IntPtrValue - (nint)refPtr);
             value = new ArraySegment<byte>(array, byteOffset, slot.Length);
@@ -147,7 +147,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
             slot.Kind = MarshalerKind.ArraySegment;
             var ctx = ToJSContext;
-            slot.Value.Handle.Value = ctx.GetJSOwnedObjectGCHandle(value.Array, GCHandleType.Pinned);
+            slot.Value.GCHandle.Value = ctx.GetJSOwnedObjectGCHandle(value.Array, GCHandleType.Pinned);
             var refPtr = (IntPtr)Unsafe.AsPointer(ref MemoryMarshal.GetArrayDataReference(value.Array));
             slot.Value.IntPtrValue = refPtr + value.Offset;
             slot.Length = value.Count;
