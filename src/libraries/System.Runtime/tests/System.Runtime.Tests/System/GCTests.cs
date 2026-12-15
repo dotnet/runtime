@@ -1224,18 +1224,11 @@ namespace System.Tests
             GC.KeepAlive(scribble);
         }
 
-        // Regression test for https://github.com/dotnet/runtime/issues/130592. On the Mono wasm
-        // LLVM-AOT backend a ref OP_MOVE alias of an address-taken local is not reported as a
-        // precise root, so when the GC relocates the object the alias keeps the pre-move address
-        // and silently reads whatever later reuses that memory. The invariant -- every live
-        // reference to an object denotes the same object after a collection -- holds on every
-        // runtime, so this only has teeth on wasm AOT (it must be in the browser Mono smoke set
-        // to run there).
+        // Verify that an alias of an address-taken local remains valid when the GC relocates its object.
         [Fact]
         public static async Task MovedAliasOfAddressTakenLocalIsRootedAcrossGC()
         {
-            // Resume on a shallow stack: under a deep caller frame a stale copy of the reference
-            // is often found by the conservative stack scan, which pins the object and hides the bug.
+            // Resume on a shallow stack so unrelated references do not pin the object and mask relocation.
             await Task.Yield();
             RunMovedAliasLoop();
         }
@@ -1252,7 +1245,7 @@ namespace System.Tests
 
             for (int i = 1; i <= 128; i++)
             {
-                GcRootBox alias = cur;      // ref MOVE; sole remaining stack reference to box (i - 1)
+                GcRootBox alias = cur;      // sole remaining stack reference to box (i - 1)
                 witness[0] = cur;
                 cur = MakeGcRootBox(i);     // overwrites cur's stack slot
                 TouchGcRootBox(ref cur);

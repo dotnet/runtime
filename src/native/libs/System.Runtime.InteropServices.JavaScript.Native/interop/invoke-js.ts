@@ -256,7 +256,7 @@ function bindFn(closure: BindingClosureJS) {
         } catch (ex) {
             // TODO-MT: once threads are enabled, an async import posted to another thread leaves the
             // caller awaiting the pre-created Task and it never reads this slot, so the failure has
-            // to be delivered through the Task instead. See bind_fn in src/mono/browser/runtime.
+            // to be delivered through the Task instead.
             marshalExceptionToCs(<any>args, ex);
         } finally {
             if (receiverShouldFree) {

@@ -853,8 +853,7 @@ void CallArgs::ArgsComplete(Compiler* comp, GenTreeCall* call)
 #if defined(TARGET_WASM)
                 // Wasm pushes arguments onto the operand stack in order, so an argument containing a call
                 // can be evaluated in place, after the preceding arguments. Values on the operand stack are
-                // not reported to the GC, so this is only safe if none of the preceding arguments can be a
-                // GC reference.
+                // not reported to the GC, so preceding GC references must be cheap to protect across the call.
                 if (m_hasStackArgs || !CanEvaluateWasmCallArgInPlace(&arg))
                 {
                     SetNeedsTemp(&arg);
@@ -1660,8 +1659,9 @@ bool CallArgs::IsArgEvaluatedBefore(CallArg& prevArg, CallArg& arg)
 //    arg - The argument containing a call
 //
 // Return Value:
-//    True if no preceding argument can leave a GC reference on the Wasm
-//    operand stack while the call in "arg" executes.
+//    True if every preceding argument is a non-GC value, a local address, or a
+//    read of a GC-typed local, so any GC reference left on the Wasm operand
+//    stack can be protected cheaply while the call in "arg" executes.
 //
 bool CallArgs::CanEvaluateWasmCallArgInPlace(CallArg* arg)
 {
@@ -1679,8 +1679,12 @@ bool CallArgs::CanEvaluateWasmCallArgInPlace(CallArg* arg)
             return false;
         }
 
-        // Addresses of locals refer to the shadow stack frame and need not be reported.
-        if (!varTypeIsArithmetic(prevNode) && !prevNode->OperIs(GT_LCL_ADDR))
+        // Addresses of locals refer to the shadow stack frame and need not be reported. A GC ref
+        // read from a local is protected across the call by fgWasmSpillRefs, which gives the
+        // local a pinned shadow-stack home or spills the value to a pinned slot. Other GC refs
+        // would always need such a spill, which is more expensive than evaluating the call first.
+        if (!varTypeIsArithmetic(prevNode) && !prevNode->OperIs(GT_LCL_ADDR) &&
+            !(prevNode->OperIs(GT_LCL_VAR) && varTypeIsGC(prevNode)))
         {
             return false;
         }
@@ -6252,6 +6256,15 @@ void Compiler::fgMorphRecursiveFastTailCallIntoLoop(BasicBlock* block, GenTreeCa
         }
     }
 
+    // Materialize the call's receiver null check before removing the call node.
+    if (recursiveTailCall->NeedsNullCheck())
+    {
+        assert(!info.compIsStatic && recursiveTailCall->gtArgs.HasThisPointer());
+        GenTree* const   nullCheckTarget = gtNewLclVarNode(info.compThisArg);
+        Statement* const nullCheckStmt   = gtNewStmt(gtNewNullCheck(nullCheckTarget), callDI);
+        fgInsertStmtBefore(block, lastStmt, nullCheckStmt);
+    }
+
     // If the method has starg.s 0 or ldarga.s 0 a special local (lvaArg0Var) is created so that
     // compThisArg stays immutable. Normally it's assigned in fgFirstBBScratch block. Since that
     // block won't be in the loop (it's assumed to have no predecessors), we need to update the special local here.
@@ -9123,7 +9136,8 @@ SKIP:
     // Note that we filter out negative values here so that the transformations
     // below are correct. E. g. "EQ(-1L, CAST_UN(int))" is always "false", but were
     // we to make it into "EQ(-1, int)", "true" becomes possible for negative inputs.
-    if (!op2->TypeIs(TYP_LONG) || ((op2->LngValue() >> 31) != 0))
+    // The AND case below only needs the constant to fit into 32 bits (unsigned).
+    if (!op2->TypeIs(TYP_LONG) || ((op2->LngValue() >> 32) != 0))
     {
         return cmp;
     }
@@ -9131,7 +9145,8 @@ SKIP:
     if (!op1->OperIs(GT_AND))
     {
         // Another interesting case: cast from int.
-        if (op1->OperIs(GT_CAST) && op1->AsCast()->CastOp()->TypeIs(TYP_INT) && !op1->gtOverflow())
+        if (op1->OperIs(GT_CAST) && op1->AsCast()->CastOp()->TypeIs(TYP_INT) && !op1->gtOverflow() &&
+            ((op2->LngValue() >> 31) == 0))
         {
             // Simply make this into an integer comparison.
             cmp->gtOp1 = op1->AsCast()->CastOp();
@@ -11292,8 +11307,13 @@ GenTree* Compiler::fgMorphRetInd(GenTreeOp* ret)
         // int<-SIMD16` etc. Note this will also require the offset of the field to be zero.
         assert(indSize <= lclVarSize);
 
-        // 32-bit targets do not support BITCAST long<->double.
-        bool canFold = (indSize == lclVarSize) && (TargetArchitecture::Is64Bit || (lclVarSize <= REGSIZE_BYTES));
+        bool canFold = (indSize == lclVarSize);
+        if (canFold && !TargetArchitecture::Is64Bit)
+        {
+            // Wasm codegen does not support bitcasts between SIMD and scalar values. Other 32-bit
+            // targets do not support bitcasts between long and double.
+            canFold = TargetArchitecture::IsWasm ? !varTypeIsSIMD(varDsc) : (lclVarSize <= REGSIZE_BYTES);
+        }
 
         if (canFold)
         {

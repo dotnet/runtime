@@ -1333,7 +1333,7 @@ UINT FixedBitVect::bitVectGetNext(UINT bitNumPrev)
 
         if (bitChunk != 0)
         {
-            BitScanForward((ULONG*)&bitNum, bitChunk);
+            minipal_bit_scan_forward(&bitNum, bitChunk);
             break;
         }
 
@@ -1366,7 +1366,7 @@ UINT FixedBitVect::bitVectGetNextAndClear()
     {
         if (bitVect[i] != 0)
         {
-            BitScanForward((ULONG*)&bitNum, bitVect[i]);
+            minipal_bit_scan_forward(&bitNum, bitVect[i]);
             break;
         }
     }

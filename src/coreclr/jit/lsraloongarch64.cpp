@@ -175,16 +175,9 @@ int LinearScan::BuildNode(GenTree* tree)
 
         case GT_RETFILT:
             assert(dstCount == 0);
-            if (tree->TypeIs(TYP_VOID))
-            {
-                srcCount = 0;
-            }
-            else
-            {
-                assert(tree->TypeIs(TYP_INT));
-                srcCount = 1;
-                BuildUse(tree->gtGetOp1(), RBM_INTRET.GetIntRegSet());
-            }
+            assert(tree->TypeIs(TYP_INT));
+            srcCount = 1;
+            BuildUse(tree->gtGetOp1(), RBM_INTRET.GetIntRegSet());
             break;
 
         case GT_NOP:

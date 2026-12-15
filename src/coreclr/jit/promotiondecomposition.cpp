@@ -368,7 +368,7 @@ private:
                         primitiveType = TYP_INT;
                         break;
                     case 8:
-                        if (TargetArchitecture::Is64Bit)
+                        if (TargetArchitecture::Is64Bit || TargetArchitecture::IsWasm)
                         {
                             primitiveType = TYP_LONG;
                         }
