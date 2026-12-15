@@ -38,6 +38,15 @@ public class NativeLibraryTests : IDisposable
     }
 
     [Fact]
+    public void LoadLibraryEmptyOrNullCharName_NameOnly()
+    {
+        EXPECT(LoadLibrary_NameOnly(string.Empty), TestResult.ArgumentBad);
+        EXPECT(TryLoadLibrary_NameOnly(string.Empty), TestResult.ArgumentBad);
+        EXPECT(LoadLibrary_NameOnly("\0notfound"), TestResult.ArgumentBad);
+        EXPECT(TryLoadLibrary_NameOnly("\0notfound"), TestResult.ArgumentBad);
+    }
+
+    [Fact]
     public void LoadLibraryOnInvalidFile_NameOnly()
     {
         string libName = Path.Combine(testBinDir, "NativeLibrary.cpp");
