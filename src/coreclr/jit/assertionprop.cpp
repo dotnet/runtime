@@ -5755,7 +5755,7 @@ GenTree* Compiler::optAssertionProp_BndsChk(ASSERT_VALARG_TP assertions,
     int        curCns      = 0;
     if (curIdxIsInt)
     {
-        vnStore->IsVNBinFuncWithConst<int>(vnCurIdx, VNF_ADD, &curBase, &curCns);
+        vnStore->PeelOffsetsI32(&curBase, &curCns);
     }
 
     BitVecOps::Iter iter(apTraits, assertions);
@@ -5788,15 +5788,15 @@ GenTree* Compiler::optAssertionProp_BndsChk(ASSERT_VALARG_TP assertions,
                 {
                     ValueNum prevBase = vnPrevIdx;
                     int      prevCns  = 0;
-                    vnStore->IsVNBinFuncWithConst<int>(vnPrevIdx, VNF_ADD, &prevBase, &prevCns);
+                    vnStore->PeelOffsetsI32(&prevBase, &prevCns);
 
-                    int64_t diff = (prevBase == curBase)    ? static_cast<int64_t>(prevCns) - curCns
-                                   : (prevBase == vnCurIdx) ? prevCns
-                                   : (curBase == vnPrevIdx) ? -static_cast<int64_t>(curCns)
-                                                            : 0;
-                    if ((diff > 0) && (diff <= INT32_MAX))
+                    if (prevBase == curBase)
                     {
-                        return dropBoundsCheck(INDEBUG("a[i + c1] followed by a[i + c2] with c2 < c1"));
+                        const uint32_t delta = static_cast<uint32_t>(prevCns) - static_cast<uint32_t>(curCns);
+                        if ((delta > 0) && (delta <= static_cast<uint32_t>(INT32_MAX)))
+                        {
+                            return dropBoundsCheck(INDEBUG("a[i + c1] followed by a[i + c2] with c2 < c1"));
+                        }
                     }
                 }
 
