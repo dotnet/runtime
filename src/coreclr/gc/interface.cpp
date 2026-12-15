@@ -1308,7 +1308,7 @@ bool GCHeap::StressHeap(gc_alloc_context * context)
 #if !defined(TARGET_AMD64) && !defined(TARGET_X86)
                 // ensure that the write to the new free object is seen by
                 // background GC *before* the write to the string length below
-                MemoryBarrier();
+                minipal_memory_barrier();
 #endif
 
                 str->SetStringLength(str->GetStringLength() - (sizeOfNewObj / sizeof(WCHAR)));

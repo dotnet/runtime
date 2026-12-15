@@ -481,7 +481,7 @@ private:
 #endif
 
     void     WidenSIMD12IfNecessary(GenTreeLclVarCommon* node);
-    bool     CheckMultiRegLclVar(GenTreeLclVar* lclNode, int registerCount);
+    bool     CheckMultiRegStoreLclVar(GenTreeLclVar* lclNode, int registerCount);
     GenTree* LowerStoreLoc(GenTreeLclVarCommon* tree);
     void     LowerRotate(GenTree* tree);
     void     LowerShift(GenTreeOp* shift);

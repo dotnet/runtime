@@ -247,23 +247,37 @@ namespace System.Runtime.InteropServices.Marshalling
                     return ConvertToUnmanaged(_managed);
                 }
 
+#pragma warning disable CA1416 // Validate platform compatibility
                 if (_managed is null
                     && (_unmanaged.VarType & ~VarEnum.VT_BYREF) is
                         VarEnum.VT_BSTR
                         or VarEnum.VT_DISPATCH
                         or VarEnum.VT_UNKNOWN)
                 {
-                    *(IntPtr*)_unmanaged.GetRawDataRef<nint>() = default;
+                    ref IntPtr storage = ref *(IntPtr*)_unmanaged.GetRawDataRef<nint>();
+                    if ((_unmanaged.VarType & ~VarEnum.VT_BYREF) == VarEnum.VT_BSTR)
+                    {
+                        Marshal.FreeBSTR(storage);
+                    }
+                    else if (storage != IntPtr.Zero)
+                    {
+                        Marshal.Release(storage);
+                    }
+                    storage = default;
                     return _unmanaged;
                 }
 
 #pragma warning disable CS0618 // Type or member is obsolete
-#pragma warning disable CA1416 // Validate platform compatibility
                 switch ((_unmanaged.VarType & ~VarEnum.VT_BYREF, _managed))
                 {
                     case (VarEnum.VT_VARIANT, _):
-                        *(ComVariant*)_unmanaged.GetRawDataRef<nint>() = ConvertToUnmanaged(_managed);
-                        break;
+                        {
+                            ComVariant variant = ConvertToUnmanaged(_managed);
+                            ref ComVariant storage = ref *(ComVariant*)_unmanaged.GetRawDataRef<nint>();
+                            storage.Dispose();
+                            storage = variant;
+                            break;
+                        }
                     case (VarEnum.VT_I1 or VarEnum.VT_UI1, sbyte s):
                         *(sbyte*)_unmanaged.GetRawDataRef<nint>() = s;
                         break;
@@ -324,8 +338,16 @@ namespace System.Runtime.InteropServices.Marshalling
                         *(long*)_unmanaged.GetRawDataRef<nint>() = decimal.ToOACurrency(cy.WrappedObject);
                         break;
                     case (VarEnum.VT_UNKNOWN, object unkObj):
-                        *(IntPtr*)_unmanaged.GetRawDataRef<nint>() = StrategyBasedComWrappers.DefaultMarshallingInstance.GetOrCreateComInterfaceForObject(unkObj, CreateComInterfaceFlags.None);
-                        break;
+                        {
+                            IntPtr unknown = StrategyBasedComWrappers.DefaultMarshallingInstance.GetOrCreateComInterfaceForObject(unkObj, CreateComInterfaceFlags.None);
+                            ref IntPtr storage = ref *(IntPtr*)_unmanaged.GetRawDataRef<nint>();
+                            if (storage != IntPtr.Zero)
+                            {
+                                Marshal.Release(storage);
+                            }
+                            storage = unknown;
+                            break;
+                        }
                     default:
                         throw new ArgumentException("Invalid combination of unmanaged variant type and managed object type.", nameof(_managed));
                 }

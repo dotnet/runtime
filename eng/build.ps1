@@ -250,6 +250,11 @@ if ($vs) {
       $vs = Split-Path $PSScriptRoot -Parent | Join-Path -ChildPath "src\coreclr\tools\aot\$solution.slnx"
     }
 
+    # Also, search for the solution in its own directory under coreclr\tools
+    if (-Not (Test-Path $vs)) {
+      $vs = Split-Path $PSScriptRoot -Parent | Join-Path -ChildPath "src\coreclr\tools\$solution\$solution.slnx"
+    }
+
     if (-Not (Test-Path $vs)) {
       $vs = $solution
 
