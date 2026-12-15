@@ -115,7 +115,7 @@ namespace ILCompiler
                 return new ModuleFieldLayout(module);
             }
 
-            private void GetElementTypeInfoGeneric(
+            private static void GetElementTypeInfoGeneric(
                 EcmaModule module,
                 FieldDesc fieldDesc,
                 EntityHandle valueTypeHandle,
@@ -173,7 +173,7 @@ namespace ILCompiler
                 }
             }
 
-            private void GetElementTypeInfo(
+            private static void GetElementTypeInfo(
                 EcmaModule module,
                 FieldDesc fieldDesc,
                 EntityHandle valueTypeHandle,
