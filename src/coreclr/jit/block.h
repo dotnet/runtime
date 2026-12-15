@@ -1335,9 +1335,18 @@ public:
         return KindIs(kind) || KindIs(rest...);
     }
 
+    //------------------------------------------------------------------------
+    // HasTerminator: Check whether this block kind ends with an explicit terminator statement.
+    //
+    // Return Value:
+    //    true for BBJ_EHFILTERRET, BBJ_COND, BBJ_SWITCH, and BBJ_RETURN; false otherwise.
+    //
+    // Notes:
+    //    BBJ_RETURN blocks in inlinees are an exception: impReturnInstruction does not emit GT_RETURN.
+    //
     bool HasTerminator() const
     {
-        return KindIs(BBJ_EHFINALLYRET, BBJ_EHFAULTRET, BBJ_EHFILTERRET, BBJ_COND, BBJ_SWITCH, BBJ_RETURN);
+        return KindIs(BBJ_EHFILTERRET, BBJ_COND, BBJ_SWITCH, BBJ_RETURN);
     }
 
     // NumSucc() gives the number of successors, and GetSucc() returns a given numbered successor.
