@@ -28,7 +28,6 @@
     <Compile Include="genEventPipe.py" />
     <Compile Include="genLttngProvider.py" />
     <Compile Include="genRuntimeEventSources.py" />
-    <Compile Include="pgocheck.py" />
     <Compile Include="utilities.py" />
   </ItemGroup>
   <ItemGroup>
