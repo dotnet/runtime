@@ -34,4 +34,4 @@ for arg in "$@"; do
     args+=("$arg")
 done
 
-exec sccache "${args[@]}"
+exec "${SCCACHE_EXECUTABLE:-sccache}" "${args[@]}"

@@ -87,6 +87,19 @@ if /i "%__Arch%" == "wasm" (
     set __ExtraCmakeParams=%__ExtraCmakeParams%  "-DCMAKE_SYSTEM_VERSION=10.0"
 )
 
+if "%USE_SCCACHE%" == "true" (
+    if not "!__CmakeGenerator!" == "Ninja" (
+        echo Error: USE_SCCACHE requires the Ninja generator on Windows.
+        exit /B 1
+    )
+    set "__SccacheExecutable=!SCCACHE_EXECUTABLE!"
+    if not defined __SccacheExecutable set "__SccacheExecutable=sccache"
+    set __ExtraCmakeParams=!__ExtraCmakeParams! -DCLR_CMAKE_USE_SCCACHE:BOOL=ON "-DCMAKE_C_COMPILER_LAUNCHER=!__SccacheExecutable!" "-DCMAKE_CXX_COMPILER_LAUNCHER=!__SccacheExecutable!"
+) else if exist "!__IntermediatesDirPath!\CMakeCache.txt" (
+    findstr /x /c:"CLR_CMAKE_USE_SCCACHE:BOOL=ON" "!__IntermediatesDirPath!\CMakeCache.txt" >nul
+    if not errorlevel 1 set __ExtraCmakeParams=!__ExtraCmakeParams! -DCLR_CMAKE_USE_SCCACHE:BOOL=OFF "-DCMAKE_C_COMPILER_LAUNCHER=" "-DCMAKE_CXX_COMPILER_LAUNCHER="
+)
+
 if /i "%__Os%" == "android" (
     :: Keep in sync with $(AndroidApiLevelMin) in Directory.Build.props in the repository rooot
     set __ANDROID_API_LEVEL=24
