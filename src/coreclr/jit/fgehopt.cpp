@@ -105,21 +105,7 @@ PhaseStatus Compiler::fgRemoveEmptyFinally()
             continue;
         }
 
-        // Limit for now to finallys that contain only a GT_RETFILT.
-        bool isEmpty = true;
-
-        for (Statement* const stmt : firstBlock->Statements())
-        {
-            GenTree* stmtExpr = stmt->GetRootNode();
-
-            if (!stmtExpr->OperIs(GT_RETFILT))
-            {
-                isEmpty = false;
-                break;
-            }
-        }
-
-        if (!isEmpty)
+        if (!firstBlock->isEmpty())
         {
             JITDUMP("EH#%u handler is not empty; skipping.\n", XTnum);
             XTnum++;
@@ -686,10 +672,6 @@ PhaseStatus Compiler::fgRemoveEmptyTry()
 
                 if (block->KindIs(BBJ_EHFINALLYRET))
                 {
-                    Statement* finallyRet     = block->lastStmt();
-                    GenTree*   finallyRetExpr = finallyRet->GetRootNode();
-                    assert(finallyRetExpr->OperIs(GT_RETFILT));
-                    fgRemoveStmt(block, finallyRet);
                     FlowEdge* const newEdge = fgAddRefPred(continuation, block);
                     block->SetKindAndTargetEdge(BBJ_ALWAYS, newEdge);
 
@@ -1201,10 +1183,10 @@ PhaseStatus Compiler::fgCloneFinally()
         }
 
         // Empirical studies from CoreCLR and CoreFX show that less
-        // that 1% of finally regions have more than 15
+        // than 1% of finally regions have more than 14
         // statements. So, to avoid potentially excessive code growth,
-        // only clone finallys that have 15 or fewer statements.
-        const unsigned stmtCountLimit = 15;
+        // only clone finallys that have 14 or fewer statements.
+        const unsigned stmtCountLimit = 14;
         if (regionStmtCount > stmtCountLimit)
         {
             JITDUMP("Finally in EH#%u has %u statements, limit is %u; skipping.\n", XTnum, regionStmtCount,
@@ -1474,11 +1456,6 @@ PhaseStatus Compiler::fgCloneFinally()
 
             if (block->KindIs(BBJ_EHFINALLYRET))
             {
-                Statement* finallyRet     = newBlock->lastStmt();
-                GenTree*   finallyRetExpr = finallyRet->GetRootNode();
-                assert(finallyRetExpr->OperIs(GT_RETFILT));
-                fgRemoveStmt(newBlock, finallyRet);
-
                 FlowEdge* const newEdge = fgAddRefPred(normalCallFinallyReturn, newBlock);
                 newBlock->SetKindAndTargetEdge(BBJ_ALWAYS, newEdge);
             }

@@ -259,7 +259,7 @@ FORCEINLINE void InlinedBulkWriteBarrier(void* pMemStart, size_t cbMemSize)
                 uintptr_t realValue = *realSlot;
                 *shadowSlot = realValue;
                 // Memory barrier to ensure the next read is ordered wrt to the shadow heap write we just made.
-                PalMemoryBarrier();
+                minipal_memory_barrier();
 
                 // Read the real slot contents again. If they don't agree with what we just wrote then someone just raced
                 // with us and updated the heap again. In such cases we invalidate the shadow slot.
