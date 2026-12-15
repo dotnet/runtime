@@ -331,10 +331,8 @@ endif (NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
 convert_to_absolute_path(ARCH_SOURCES_DIR ${ARCH_SOURCES_DIR})
 include_directories(${ARCH_SOURCES_DIR})
 
-if(NOT CLR_CMAKE_SKIP_DOTNET)
-  set(FEATURE_PERFTRACING 1)
-  set(FEATURE_EVENT_TRACE 1)
-endif()
+set(FEATURE_PERFTRACING 1)
+set(FEATURE_EVENT_TRACE 1)
 
 if(FEATURE_PERFTRACING)
   add_definitions(-DFEATURE_PERFTRACING)
@@ -418,7 +416,9 @@ convert_to_absolute_path(RUNTIME_SOURCES_ARCH_ASM ${RUNTIME_SOURCES_ARCH_ASM})
 convert_to_absolute_path(VXSORT_SOURCES ${VXSORT_SOURCES})
 convert_to_absolute_path(DUMMY_VXSORT_SOURCES ${DUMMY_VXSORT_SOURCES})
 
-add_subdirectory(eventpipe)
+if(FEATURE_PERFTRACING)
+  add_subdirectory(eventpipe)
+endif()
 
 # Create an interface library that captures the Runtime's include directories
 # for use by the datadescriptor intermediary compilation.

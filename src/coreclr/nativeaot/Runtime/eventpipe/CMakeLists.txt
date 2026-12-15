@@ -4,28 +4,6 @@ set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
 set(GENERATED_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/inc)
 
-list(APPEND AOT_EVENTPIPE_DISABLED_SOURCES
-  ${NATIVEAOT_RUNTIME_DIR}/DisabledEventPipeInterface.cpp
-  ${NATIVEAOT_RUNTIME_DIR}/disabledeventpipeinternal.cpp
-  ${NATIVEAOT_RUNTIME_DIR}/disabledeventtrace.cpp
-  ${NATIVEAOT_RUNTIME_DIR}/disabledruntimeeventinternal.cpp
-)
-
-if(CLR_CMAKE_SKIP_DOTNET)
-  # Built without eventing, so both libraries are the disabled implementation.
-  set(EP_GENERATED_HEADER_PATH "${GENERATED_INCLUDE_DIR}")
-  include(${CLR_SRC_NATIVE_DIR}/eventpipe/configure.cmake)
-  include_directories(${EP_GENERATED_HEADER_PATH})
-
-  add_custom_target(aot_eventing_headers)
-  foreach(library eventpipe-enabled eventpipe-disabled)
-    add_library(${library} STATIC ${AOT_EVENTPIPE_DISABLED_SOURCES})
-    target_compile_definitions(${library} PRIVATE FEATURE_PERFTRACING FEATURE_EVENT_TRACE)
-    install_static_library(${library} aotsdk nativeaot)
-  endforeach()
-  return()
-endif()
-
 add_event_data_target(aot_eventing_headers
   FLAVOR nativeaot
   OUTPUT_DIR ${GENERATED_INCLUDE_DIR}
@@ -122,7 +100,13 @@ list(APPEND EVENTPIPE_SOURCES
   ${GEN_EVENTPIPE_PLAT_AGNOSTIC_SOURCES}
 )
 
-list(APPEND AOT_EVENTPIPE_DISABLED_SOURCES ${GEN_EVENTPIPE_PLAT_AGNOSTIC_DISABLED_SOURCES})
+list(APPEND AOT_EVENTPIPE_DISABLED_SOURCES
+  ${NATIVEAOT_RUNTIME_DIR}/DisabledEventPipeInterface.cpp
+  ${NATIVEAOT_RUNTIME_DIR}/disabledeventpipeinternal.cpp
+  ${NATIVEAOT_RUNTIME_DIR}/disabledeventtrace.cpp
+  ${NATIVEAOT_RUNTIME_DIR}/disabledruntimeeventinternal.cpp
+  ${GEN_EVENTPIPE_PLAT_AGNOSTIC_DISABLED_SOURCES}
+)
 
 add_library(eventpipe-enabled STATIC ${EVENTPIPE_SOURCES})
 
