@@ -268,6 +268,70 @@ namespace System.Net.WebSockets.Tests
             Assert.Equal(WebSocketState.Aborted, websocket.State);
         }
 
+        public enum CanceledIOOperation
+        {
+            SendWrite,
+            SendFlush,
+            ReceiveRead,
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [InlineData(CanceledIOOperation.SendWrite)]
+        [InlineData(CanceledIOOperation.SendFlush)]
+        [InlineData(CanceledIOOperation.ReceiveRead)]
+        public async Task CanceledIOBeforeAbortCallback_AbortsConnection(CanceledIOOperation operation)
+        {
+            using var stream = new CanceledIOStream(operation);
+            using var websocket = WebSocket.CreateFromStream(stream, new WebSocketCreationOptions());
+            using var cts = new CancellationTokenSource();
+            using var releaseCallback = new ManualResetEventSlim();
+
+            Task pending = operation == CanceledIOOperation.ReceiveRead ?
+                websocket.ReceiveAsync(new ArraySegment<byte>(new byte[1]), cts.Token) :
+                websocket.SendAsync(new ArraySegment<byte>(new byte[] { 1 }), WebSocketMessageType.Binary, endOfMessage: true, cts.Token);
+            Assert.False(pending.IsCompleted);
+
+            // Keep the older WebSocket abort callback pending until the canceled operation completes.
+            using CancellationTokenRegistration registration = cts.Token.Register(() =>
+            {
+                stream.CancelPendingOperation(cts.Token);
+                Assert.True(releaseCallback.Wait(TestHelper.PassingTestTimeout));
+            });
+
+            Task cancel = Task.Run(() => cts.Cancel());
+            try
+            {
+                OperationCanceledException exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                    () => pending.WaitAsync(TestHelper.PassingTestTimeout));
+                Assert.Equal(cts.Token, exception.CancellationToken);
+                Assert.Equal(WebSocketState.Aborted, websocket.State);
+            }
+            finally
+            {
+                releaseCallback.Set();
+                await cancel.WaitAsync(TestHelper.PassingTestTimeout);
+            }
+
+            Assert.Equal(WebSocketState.Aborted, websocket.State);
+        }
+
+        private sealed class CanceledIOStream(CanceledIOOperation operation) : WebSocketTestStream
+        {
+            private readonly TaskCompletionSource<int> _pendingOperation = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public void CancelPendingOperation(CancellationToken cancellationToken) =>
+                _pendingOperation.SetCanceled(cancellationToken);
+
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken) =>
+                operation == CanceledIOOperation.ReceiveRead ? new ValueTask<int>(_pendingOperation.Task) : base.ReadAsync(buffer, cancellationToken);
+
+            public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken) =>
+                operation == CanceledIOOperation.SendWrite ? new ValueTask(_pendingOperation.Task) : base.WriteAsync(buffer, cancellationToken);
+
+            public override Task FlushAsync(CancellationToken cancellationToken) =>
+                operation == CanceledIOOperation.SendFlush ? _pendingOperation.Task : base.FlushAsync(cancellationToken);
+        }
+
         [Fact]
         public async Task SendAsync_CancelWhileWaitingForSendMutex_AbortsConnectionAndThrowsOperationCanceledException()
         {

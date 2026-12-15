@@ -612,6 +612,12 @@ namespace System.Net.WebSockets
                 catch (Exception exc)
                 {
                     if (NetEventSource.Log.IsEnabled()) NetEventSource.TraceException(this, exc);
+
+                    if (exc is OperationCanceledException && cancellationToken.IsCancellationRequested)
+                    {
+                        Abort();
+                    }
+
                     throw;
                 }
 
@@ -629,6 +635,12 @@ namespace System.Net.WebSockets
 
                     if (exc is OperationCanceledException)
                     {
+                        // The I/O may complete before our cancellation callback runs.
+                        if (cancellationToken.IsCancellationRequested)
+                        {
+                            Abort();
+                        }
+
                         throw;
                     }
 
@@ -1020,6 +1032,12 @@ namespace System.Net.WebSockets
 
                 if (exc is OperationCanceledException)
                 {
+                    // The I/O may complete before our cancellation callback runs.
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        Abort();
+                    }
+
                     throw;
                 }
 
