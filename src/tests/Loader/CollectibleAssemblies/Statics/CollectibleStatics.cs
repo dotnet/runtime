@@ -29,7 +29,6 @@ public class Program
     }
 
     [ActiveIssue("https://github.com/dotnet/runtimelab/issues/155: Collectible assemblies", typeof(Utilities), nameof(Utilities.IsNativeAot))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/40394", TestRuntimes.Mono)]
     [Fact]
     public static int TestEntryPoint()
     {

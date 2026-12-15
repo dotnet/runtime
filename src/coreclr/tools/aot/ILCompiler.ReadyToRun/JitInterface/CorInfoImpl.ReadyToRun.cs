@@ -33,13 +33,18 @@ using DependencyList = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore
 
 namespace Internal.JitInterface
 {
-    class InfiniteCompileStress
+    internal static class InfiniteCompileStress
     {
         public static bool Enabled;
+
+        // The explicit static constructor keeps initialization lazy (not beforefieldinit) so that
+        // JitConfigProvider.Instance is only read after the JIT has been initialized.
+#pragma warning disable CA1810 // Initialize reference type static fields inline
         static InfiniteCompileStress()
         {
             Enabled = JitConfigProvider.Instance.GetIntConfigValue("InfiniteCompileStress", 0) != 0;
         }
+#pragma warning restore CA1810
     }
 
     internal class RequiresRuntimeJitIfUsedSymbol
@@ -213,7 +218,7 @@ namespace Internal.JitInterface
                 else
                 {
                     Instantiation typeInstantiation;
-                    Instantiation methodInstantiation = new Instantiation();
+                    Instantiation methodInstantiation = default(Instantiation);
 
                     if (genericContextObject is MethodDesc methodContext)
                     {
@@ -232,7 +237,7 @@ namespace Internal.JitInterface
                     {
                         // We might be in a situation where we use the passed in type (devirtualization scenario)
                         // Check to see if devirtualizedMethodOwner actually is a type derived from the type definition in some way.
-                        bool derivesFromTypeDefinition = false;
+                        bool derivesFromTypeDefinition;
                         TypeDesc currentType = devirtualizedMethodOwner;
                         do
                         {
@@ -266,7 +271,7 @@ namespace Internal.JitInterface
                         actualOwningType = ComputeActualOwningType(methodTargetOwner, instantiatedOwningType, canonicalizedOwningType);
 
                         // Implement via a helper function, so that managing the loop escape behavior is easier to read
-                        TypeDesc ComputeActualOwningType(TypeDesc methodTargetOwner, TypeDesc instantiatedOwningType, TypeDesc canonicalizedOwningType)
+                        static TypeDesc ComputeActualOwningType(TypeDesc methodTargetOwner, TypeDesc instantiatedOwningType, TypeDesc canonicalizedOwningType)
                         {
                             // Pick between Canonical and Exact OwningTypes.
                             //
@@ -471,7 +476,7 @@ namespace Internal.JitInterface
         }
     }
 
-    unsafe partial class CorInfoImpl
+    internal unsafe partial class CorInfoImpl
     {
         internal readonly struct ManagedHelperProbeResult(
             bool compilationSucceeded,
@@ -513,7 +518,7 @@ namespace Internal.JitInterface
 
         private void AddPrecodeFixup(ISymbolNode node)
         {
-            _precodeFixups = _precodeFixups ?? new List<ISymbolNode>();
+            _precodeFixups ??= new List<ISymbolNode>();
             _precodeFixups.Add(node);
         }
 
@@ -535,7 +540,10 @@ namespace Internal.JitInterface
 
         private CORINFO_METHOD_STRUCT_* getAsyncResumptionStub(ref void* entryPoint)
         {
-            MethodDesc asyncResumptionStub = _compilation.TypeSystemContext.GetAsyncResumptionStub(MethodBeingCompiled, MethodBeingCompiled.OwningType);
+            // Like the runtime, which registers R2R resumption stubs on the module's IL stub MethodTable,
+            // own the stub by a non-generic module-level type rather than the target's (possibly shared) type.
+            EcmaModule module = ((EcmaMethod)MethodBeingCompiled.GetPrimaryMethodDesc().GetTypicalMethodDefinition()).Module;
+            MethodDesc asyncResumptionStub = _compilation.TypeSystemContext.GetAsyncResumptionStub(MethodBeingCompiled, module.GetGlobalModuleType());
             AddResumptionStubFixup(_compilation.NodeFactory.CompiledMethodNode(asyncResumptionStub));
 
             entryPoint = (void*)ObjectToHandle(_compilation.NodeFactory.CompiledMethodNode(asyncResumptionStub));
@@ -567,7 +575,7 @@ namespace Internal.JitInterface
             throw new NotSupportedException();
         }
 
-        public static bool ShouldSkipCompilation(InstructionSetSupport instructionSetSupport, MethodDesc methodNeedingCode, ReadyToRunCodegenCompilation compilation = null)
+        public static bool ShouldSkipCompilation(InstructionSetSupport instructionSetSupport, MethodDesc methodNeedingCode)
         {
             bool targetAllowsRuntimeCodeGeneration = ((ReadyToRunCompilerContext)methodNeedingCode.Context).TargetAllowsRuntimeCodeGeneration;
             if (methodNeedingCode.IsAggressiveOptimization && targetAllowsRuntimeCodeGeneration)
@@ -614,7 +622,6 @@ namespace Internal.JitInterface
         {
             EcmaMethod ecmaMethod = (EcmaMethod)(method.GetPrimaryMethodDesc().GetTypicalMethodDefinition());
             var metadataReader = ecmaMethod.MetadataReader;
-            var stringComparer = metadataReader.StringComparer;
 
             var handle = ecmaMethod.Handle;
 
@@ -647,8 +654,7 @@ namespace Internal.JitInterface
                         TypeDesc typeForBypass = fixedArguments[0].Value as TypeDesc;
                         if (typeForBypass != null)
                         {
-                            if (compExactlyDependsOnList == null)
-                                compExactlyDependsOnList = new List<TypeDesc>();
+                            compExactlyDependsOnList ??= new List<TypeDesc>();
 
                             compExactlyDependsOnList.Add(typeForBypass);
                         }
@@ -719,10 +725,10 @@ namespace Internal.JitInterface
             return false;
         }
 
-        class DeterminismData
+        private class DeterminismData
         {
-            public int Iterations = 0;
-            public int HashCode = 0;
+            public int Iterations;
+            public int HashCode;
         }
 
         private static ConditionalWeakTable<MethodDesc, DeterminismData> _determinismTable = new ConditionalWeakTable<MethodDesc, DeterminismData>();
@@ -777,7 +783,7 @@ namespace Internal.JitInterface
 
         // At the moment, cross module code embedding does not support embedding cross module references within the EH clauses of a method
         // Obviously this could be fixed, but it is not necessary to demonstrate significant value from the feature as written now.
-        private static bool FunctionHasNonReferenceableTypedILCatchClause(MethodIL methodIL, CompilationModuleGroup compilationGroup)
+        private static bool FunctionHasNonReferenceableTypedILCatchClause(MethodIL methodIL, ReadyToRunCompilationModuleGroupBase compilationGroup)
         {
             if (!compilationGroup.VersionsWithMethodBody(methodIL.OwningMethod.GetTypicalMethodDefinition()))
             {
@@ -833,7 +839,7 @@ namespace Internal.JitInterface
 
             try
             {
-                if (ShouldSkipCompilation(_compilation.InstructionSetSupport, MethodBeingCompiled, _compilation))
+                if (ShouldSkipCompilation(_compilation.InstructionSetSupport, MethodBeingCompiled))
                 {
                     if (logger.IsVerbose)
                         logger.Writer.WriteLine($"Info: Method `{MethodBeingCompiled}` was not compiled because it is skipped.");
@@ -899,7 +905,7 @@ namespace Internal.JitInterface
                         }
                         else
                         {
-                            _ilBodiesNeeded = _ilBodiesNeeded ?? new List<MethodDesc>();
+                            _ilBodiesNeeded ??= new List<MethodDesc>();
                             _ilBodiesNeeded.Add(typicalDef);
                         }
                     }
@@ -979,7 +985,9 @@ namespace Internal.JitInterface
             }
         }
 
+#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
         private bool getReadyToRunHelper(ref CORINFO_RESOLVED_TOKEN pResolvedToken, CorInfoHelpFunc id, CORINFO_METHOD_STRUCT_* callerHandle, ref CORINFO_CONST_LOOKUP pLookup)
+#pragma warning restore IDE0060
         {
             if (_compilation.NodeFactory.Target.IsWasm)
             {
@@ -1489,7 +1497,9 @@ namespace Internal.JitInterface
             return _compilation.NodeFactory.GetReadyToRunHelperCell(id);
         }
 
+#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
         private void getFunctionEntryPoint(CORINFO_METHOD_STRUCT_* ftn, ref CORINFO_CONST_LOOKUP pResult, CORINFO_ACCESS_FLAGS accessFlags)
+#pragma warning restore IDE0060
         {
             var method = HandleToObject(ftn);
 
@@ -1506,7 +1516,34 @@ namespace Internal.JitInterface
             pResult = CreateConstLookupToSymbol(entrypoint);
         }
 
+        private bool CanReferenceDelegateProfileTarget(MethodDesc method)
+        {
+            return method is EcmaMethod && !method.Signature.IsStatic && !method.IsAbstract &&
+                !method.OwningType.IsValueType && !method.OwningType.HasInstantiation &&
+                !method.HasInstantiation && !method.IsPInvoke && !method.IsUnmanagedCallersOnly &&
+                !MethodSignatureIsUnstable(method.Signature, out _) &&
+                !_compilation.NodeFactory.Resolver.GetModuleTokenForMethod(method, allowDynamicallyCreatedReference: false, throwIfNotFound: false).IsNull;
+        }
+
+        private void getFunctionFixedEntryPoint(CORINFO_METHOD_STRUCT_* ftn, bool isUnsafeFunctionPointer, ref CORINFO_CONST_LOOKUP pResult)
+        {
+            if (!_compilation.NodeFactory.Target.IsWasm || isUnsafeFunctionPointer)
+                throw new NotImplementedException(nameof(getFunctionFixedEntryPoint));
+
+            MethodDesc method = HandleToObject(ftn);
+            Debug.Assert(CanReferenceDelegateProfileTarget(method));
+            ModuleToken token = _compilation.NodeFactory.Resolver.GetModuleTokenForMethod(
+                method, allowDynamicallyCreatedReference: false, throwIfNotFound: true);
+
+            // A delegate holds the target's portable entrypoint, not a delayed-call stub.
+            pResult = CreateConstLookupToSymbol(_compilation.NodeFactory.MethodEntrypoint(
+                new MethodWithToken(method, token, constrainedType: null, unboxing: false, genericContextObject: null),
+                isInstantiatingStub: false, isPrecodeImportRequired: true, isJumpableImportRequired: false));
+        }
+
+#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
         private CORINFO_METHOD_STRUCT_* GetDelegateCtor(CORINFO_METHOD_STRUCT_* methHnd, CORINFO_CLASS_STRUCT_* clsHnd, CORINFO_METHOD_STRUCT_* targetMethodHnd, ref DelegateCtorArgs pCtorData)
+#pragma warning restore IDE0060
         {
             // Only Wasm calls this; other targets use the dynamically composed delegate constructor helpers.
             Debug.Assert(_compilation.NodeFactory.Target.IsWasm);
@@ -1708,7 +1745,7 @@ namespace Internal.JitInterface
             return InfoAccessType.IAT_PPVALUE;
         }
 
-        enum EHInfoFields
+        private enum EHInfoFields
         {
             Flags = 0,
             TryOffset = 1,
@@ -1796,7 +1833,9 @@ namespace Internal.JitInterface
             _methodCodeNode.InitializeColdFrameInfos(Array.Empty<FrameInfo>());
         }
 
+#pragma warning disable CA1822, IDE0060 // The signature is shared with the generated JIT callback.
         private CorInfoHelpFunc getCastingHelper(ref CORINFO_RESOLVED_TOKEN pResolvedToken, bool fThrowing)
+#pragma warning restore CA1822, IDE0060
         {
             return fThrowing ? CorInfoHelpFunc.CORINFO_HELP_CHKCASTANY : CorInfoHelpFunc.CORINFO_HELP_ISINSTANCEOFANY;
         }
@@ -1829,15 +1868,14 @@ namespace Internal.JitInterface
             return CorInfoHelpFunc.CORINFO_HELP_NEWFAST;
         }
 
+#pragma warning disable CA1822, IDE0060 // The signature is shared with the generated JIT callback.
         private CorInfoHelpFunc getNewArrHelper(CORINFO_CLASS_STRUCT_* arrayCls)
+#pragma warning restore CA1822, IDE0060
         {
             return CorInfoHelpFunc.CORINFO_HELP_NEWARR_1_DIRECT;
         }
 
-        private static bool IsThreadStaticForTarget(FieldDesc field)
-            => ((ReadyToRunCompilerContext)field.Context).IsThreadStaticForTarget(field);
-
-        private bool IsClassPreInited(TypeDesc type)
+        private bool IsClassPreInited(MetadataType type)
         {
             if (type.IsGenericDefinition)
             {
@@ -1885,7 +1923,7 @@ namespace Internal.JitInterface
                         return true; // Dynamic statics
 
                     if (!field.HasRva &&
-                        !IsThreadStaticForTarget(field) &&
+                        !field.StaticBase.IsThreadLocal() &&
                         field.FieldType.IsValueType &&
                         !field.FieldType.UnderlyingType.IsPrimitive)
                     {
@@ -1897,7 +1935,7 @@ namespace Internal.JitInterface
             }
         }
 
-        private bool IsGenericTooDeeplyNested(Instantiation instantiation, int nestingLevel)
+        private static bool IsGenericTooDeeplyNested(Instantiation instantiation, int nestingLevel)
         {
             const int MaxInstatiationNesting = 10;
 
@@ -1917,7 +1955,7 @@ namespace Internal.JitInterface
             return false;
         }
 
-        private bool IsGenericTooDeeplyNested(Instantiation instantiation)
+        private static bool IsGenericTooDeeplyNested(Instantiation instantiation)
         {
             return IsGenericTooDeeplyNested(instantiation, 0);
         }
@@ -1950,7 +1988,7 @@ namespace Internal.JitInterface
                 fieldFlags |= CORINFO_FIELD_FLAGS.CORINFO_FLG_FIELD_STATIC;
                 CORINFO_FIELD_ACCESSOR intrinsicAccessor;
 
-                if (field.FieldType.IsValueType && field.HasGCStaticBase && !field.HasRva)
+                if (field.FieldType.IsValueType && field.StaticBase.HasGCBase() && !field.HasRva)
                 {
                     // statics of struct types are stored as implicitly boxed in CoreCLR i.e.
                     // we need to modify field access flags appropriately
@@ -1983,18 +2021,13 @@ namespace Internal.JitInterface
                 {
                     // The JIT wants to know how to access a static field on a generic type. We need a runtime lookup.
                     fieldAccessor = CORINFO_FIELD_ACCESSOR.CORINFO_FIELD_STATIC_GENERICS_STATIC_HELPER;
-                    if (IsThreadStaticForTarget(field))
+                    pResult->helper = field.StaticBase switch
                     {
-                        pResult->helper = (field.HasGCStaticBase ?
-                            CorInfoHelpFunc.CORINFO_HELP_GET_GCTHREADSTATIC_BASE :
-                            CorInfoHelpFunc.CORINFO_HELP_GET_NONGCTHREADSTATIC_BASE);
-                    }
-                    else
-                    {
-                        pResult->helper = (field.HasGCStaticBase ?
-                            CorInfoHelpFunc.CORINFO_HELP_GET_GCSTATIC_BASE :
-                            CorInfoHelpFunc.CORINFO_HELP_GET_NONGCSTATIC_BASE);
-                    }
+                        StaticBaseKind.ThreadGC => CorInfoHelpFunc.CORINFO_HELP_GET_GCTHREADSTATIC_BASE,
+                        StaticBaseKind.ThreadNonGC => CorInfoHelpFunc.CORINFO_HELP_GET_NONGCTHREADSTATIC_BASE,
+                        StaticBaseKind.GC => CorInfoHelpFunc.CORINFO_HELP_GET_GCSTATIC_BASE,
+                        _ => CorInfoHelpFunc.CORINFO_HELP_GET_NONGCSTATIC_BASE,
+                    };
 
                     if (_compilation.SymbolNodeFactory.VerifyTypeAndFieldLayout && (fieldOffset <= FieldFixupSignature.MaxCheckableOffset))
                     {
@@ -2007,32 +2040,25 @@ namespace Internal.JitInterface
                     fieldAccessor = CORINFO_FIELD_ACCESSOR.CORINFO_FIELD_STATIC_SHARED_STATIC_HELPER;
                     pResult->helper = CorInfoHelpFunc.CORINFO_HELP_UNDEF;
 
-                    ReadyToRunHelperId helperId = ReadyToRunHelperId.Invalid;
-                    if (IsThreadStaticForTarget(field))
+                    ReadyToRunHelperId helperId;
+                    switch (field.StaticBase)
                     {
-                        if (field.HasGCStaticBase)
-                        {
+                        case StaticBaseKind.ThreadGC:
                             pResult->helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_THREADSTATIC_BASE;
                             helperId = ReadyToRunHelperId.GetThreadStaticBase;
-                        }
-                        else
-                        {
+                            break;
+                        case StaticBaseKind.ThreadNonGC:
                             pResult->helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_NONGCTHREADSTATIC_BASE;
                             helperId = ReadyToRunHelperId.GetThreadNonGcStaticBase;
-                        }
-                    }
-                    else
-                    {
-                        if (field.HasGCStaticBase)
-                        {
+                            break;
+                        case StaticBaseKind.GC:
                             pResult->helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_GCSTATIC_BASE;
                             helperId = ReadyToRunHelperId.GetGCStaticBase;
-                        }
-                        else
-                        {
+                            break;
+                        default:
                             pResult->helper = CorInfoHelpFunc.CORINFO_HELP_READYTORUN_NONGCSTATIC_BASE;
                             helperId = ReadyToRunHelperId.GetNonGCStaticBase;
-                        }
+                            break;
                     }
 
                     if (!_compilation.NodeFactory.CompilationModuleGroup.VersionsWithType(field.OwningType) &&
@@ -2653,7 +2679,7 @@ namespace Internal.JitInterface
             }
         }
 
-        private void VerifyMethodSignatureIsStable(MethodSignature methodSig)
+        private static void VerifyMethodSignatureIsStable(MethodSignature methodSig)
         {
             if (MethodSignatureIsUnstable(methodSig, out var unstableMessage))
             {
@@ -3316,12 +3342,14 @@ namespace Internal.JitInterface
             }
         }
 
-        private MethodDesc getUnboxingThunk(MethodDesc method)
+        private UnboxingMethodDesc getUnboxingThunk(MethodDesc method)
         {
             return _unboxingThunkFactory.GetUnboxingMethod(method);
         }
 
+#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
         private CORINFO_METHOD_STRUCT_* embedMethodHandle(CORINFO_METHOD_STRUCT_* handle, ref void* ppIndirection)
+#pragma warning restore IDE0060
         {
             // TODO: READYTORUN FUTURE: Handle this case correctly
             MethodDesc methodDesc = HandleToObject(handle);
@@ -3355,7 +3383,7 @@ namespace Internal.JitInterface
 
         private void EncodeFieldBaseOffset(FieldDesc field, ref CORINFO_RESOLVED_TOKEN pResolvedToken, CORINFO_FIELD_INFO* pResult, MethodDesc callerMethod)
         {
-            TypeDesc pMT = field.OwningType;
+            MetadataType pMT = field.OwningType;
 
             if (pResult->fieldAccessor != CORINFO_FIELD_ACCESSOR.CORINFO_FIELD_INSTANCE)
             {
@@ -3427,6 +3455,20 @@ namespace Internal.JitInterface
                 AddPrecodeFixup(_compilation.SymbolNodeFactory.CheckFieldOffset(ComputeFieldWithToken(field, ref pResolvedToken)));
                 // No-op other than generating the check field offset fixup
             }
+            else if (((MetadataType)pMT).FieldOffsetsDependOnBaseTypeSize())
+            {
+                PreventRecursiveFieldInlinesOutsideVersionBubble(field, callerMethod);
+
+                // A field of this type requires more alignment than the field base offset provides (for example,
+                // 8-byte fields on x86). The padding before such fields depends on the size of the base type,
+                // which can differ at runtime, so an offset relative to the field base offset is not reliable.
+                // See https://github.com/dotnet/runtime/issues/139032.
+
+                // ENCODE_FIELD_OFFSET
+                pResult->offset = 0;
+                pResult->fieldAccessor = CORINFO_FIELD_ACCESSOR.CORINFO_FIELD_INSTANCE_WITH_BASE;
+                pResult->fieldLookup = CreateConstLookupToSymbol(_compilation.SymbolNodeFactory.FieldOffset(ComputeFieldWithToken(field, ref pResolvedToken)));
+            }
             else
             {
                 PreventRecursiveFieldInlinesOutsideVersionBubble(field, callerMethod);
@@ -3447,7 +3489,7 @@ namespace Internal.JitInterface
             }
         }
 
-        private bool TypeCannotUseBasePlusOffsetEncoding(MetadataType type)
+        private static bool TypeCannotUseBasePlusOffsetEncoding(MetadataType type)
         {
             if (type == null)
                 return true;
@@ -3823,7 +3865,9 @@ namespace Internal.JitInterface
         private readonly Stack<List<ISymbolNode>> _stashedPrecodeFixups = new Stack<List<ISymbolNode>>();
         private readonly Stack<HashSet<MethodDesc>> _stashedInlinedMethods = new Stack<HashSet<MethodDesc>>();
 
+#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
         private void beginInlining(CORINFO_METHOD_STRUCT_* inlinerHnd, CORINFO_METHOD_STRUCT_* inlineeHnd)
+#pragma warning restore IDE0060
         {
             _stashedPrecodeFixups.Push(_precodeFixups);
             _precodeFixups = null;
@@ -3834,7 +3878,9 @@ namespace Internal.JitInterface
             }
         }
 
+#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
         private void reportInliningDecision(CORINFO_METHOD_STRUCT_* inlinerHnd, CORINFO_METHOD_STRUCT_* inlineeHnd, CorInfoInline inlineResult, byte* reason)
+#pragma warning restore IDE0060
         {
             if (inlineResult == CorInfoInline.INLINE_PASS)
             {
@@ -3847,7 +3893,7 @@ namespace Internal.JitInterface
 
                 if (_precodeFixups != null)
                 {
-                    previouslyStashedFixups = previouslyStashedFixups ?? new List<ISymbolNode>();
+                    previouslyStashedFixups ??= new List<ISymbolNode>();
                     previouslyStashedFixups.AddRange(_precodeFixups);
                 }
                 _precodeFixups = previouslyStashedFixups;
@@ -3872,13 +3918,13 @@ namespace Internal.JitInterface
                     HashSet<MethodDesc> previouslyStashedInlinees = _stashedInlinedMethods.Pop();
                     if (_inlinedMethods != null)
                     {
-                        previouslyStashedInlinees = previouslyStashedInlinees ?? new HashSet<MethodDesc>();
+                        previouslyStashedInlinees ??= new HashSet<MethodDesc>();
                         foreach (var inlineeInHashSet in _inlinedMethods)
                             previouslyStashedInlinees.Add(inlineeInHashSet);
                     }
                     _inlinedMethods = previouslyStashedInlinees;
 
-                    _inlinedMethods = _inlinedMethods ?? new HashSet<MethodDesc>();
+                    _inlinedMethods ??= new HashSet<MethodDesc>();
                     _inlinedMethods.Add(inlinee);
                 }
 
@@ -3889,7 +3935,7 @@ namespace Internal.JitInterface
                 {
                     // If a method is implemented by an IL Stub, then we may need to defer creation of the IL body that
                     // we can really emit into the final file.
-                    _ilBodiesNeeded = _ilBodiesNeeded ?? new List<MethodDesc>();
+                    _ilBodiesNeeded ??= new List<MethodDesc>();
                     Debug.Assert(typicalMethod.IsMethodDefinition);
                     _ilBodiesNeeded.Add(typicalMethod);
                 }
@@ -3922,7 +3968,7 @@ namespace Internal.JitInterface
                         // We may have already acquired the right type of MethodIL here, or be working with a method that is an IL Intrinsic.
                         // Add the typicalMethod (which may be an AsyncMethodVariant) so that
                         // CreateCrossModuleInlineableTokensForILBody stores under the correct key.
-                        _ilBodiesNeeded = _ilBodiesNeeded ?? new List<MethodDesc>();
+                        _ilBodiesNeeded ??= new List<MethodDesc>();
                         Debug.Assert(typicalMethod.IsMethodDefinition);
                         _ilBodiesNeeded.Add(typicalMethod);
                     }
@@ -3961,13 +4007,18 @@ namespace Internal.JitInterface
             entryPoint = CreateConstLookupToSymbol(newEntryPoint);
         }
 
+        // These signatures are shared with the generated JIT callbacks.
+#pragma warning disable CA1822, IDE0060
         private int getExactClasses(CORINFO_CLASS_STRUCT_* baseType, int maxExactClasses, CORINFO_CLASS_STRUCT_** exactClsRet)
+#pragma warning restore CA1822, IDE0060
         {
             // Not implemented for R2R yet
             return -1;
         }
 
+#pragma warning disable IDE0060
         private bool getStaticFieldContent(CORINFO_FIELD_STRUCT_* fieldHandle, byte* buffer, int bufferSize, int valueOffset, bool ignoreMovableObjects)
+#pragma warning restore IDE0060
         {
             Debug.Assert(fieldHandle != null);
             FieldDesc field = HandleToObject(fieldHandle);
@@ -3980,43 +4031,59 @@ namespace Internal.JitInterface
             return false;
         }
 
+#pragma warning disable IDE0060
         private bool getObjectContent(CORINFO_OBJECT_STRUCT_* obj, byte* buffer, int bufferSize, int valueOffset)
+#pragma warning restore IDE0060
         {
             throw new NotSupportedException();
         }
 
+#pragma warning disable IDE0060
         private CORINFO_CLASS_STRUCT_* getObjectType(CORINFO_OBJECT_STRUCT_* objPtr)
+#pragma warning restore IDE0060
         {
             throw new NotSupportedException();
         }
 
+#pragma warning disable IDE0060
         private bool isObjectImmutable(CORINFO_OBJECT_STRUCT_* objPtr)
+#pragma warning restore IDE0060
         {
             throw new NotSupportedException();
         }
 
+#pragma warning disable CA1822, IDE0060
         private bool getStringChar(CORINFO_OBJECT_STRUCT_* strObj, int index, ushort* value)
+#pragma warning restore CA1822, IDE0060
         {
             return false;
         }
 
+#pragma warning disable CA1822, IDE0060
         private CORINFO_OBJECT_STRUCT_* getRuntimeTypePointer(CORINFO_CLASS_STRUCT_* cls)
+#pragma warning restore CA1822, IDE0060
         {
             return null;
         }
 
+#pragma warning disable CA1822, IDE0060
         private int getArrayOrStringLength(CORINFO_OBJECT_STRUCT_* objHnd)
+#pragma warning restore CA1822, IDE0060
         {
             return -1;
         }
 
+#pragma warning disable CA1822, IDE0060
         private bool getIsClassInitedFlagAddress(CORINFO_CLASS_STRUCT_* cls, ref CORINFO_CONST_LOOKUP addr, ref int offset)
+#pragma warning restore CA1822, IDE0060
         {
             // Implemented for JIT and NativeAOT only for now.
             return false;
         }
 
+#pragma warning disable CA1822, IDE0060
         private bool getStaticBaseAddress(CORINFO_CLASS_STRUCT_* cls, bool isGc, ref CORINFO_CONST_LOOKUP addr)
+#pragma warning restore CA1822, IDE0060
         {
             // Implemented for JIT and NativeAOT only for now.
             return false;
@@ -4034,7 +4101,7 @@ namespace Internal.JitInterface
             }
         }
 
-        void ValidateSafetyOfUsingTypeEquivalenceOfType(TypeDesc type)
+        private void ValidateSafetyOfUsingTypeEquivalenceOfType(TypeDesc type)
         {
             if (type.IsValueType && type.IsTypeDefEquivalent && !_compilation.CompilationModuleGroup.VersionsWithTypeReference(type))
             {
@@ -4063,7 +4130,7 @@ namespace Internal.JitInterface
             if (fromType is not DefType || toType is not DefType || toType.HasVariance)
                 return false;
 
-            CompilationModuleGroup moduleGroup = _compilation.CompilationModuleGroup;
+            ReadyToRunCompilationModuleGroupBase moduleGroup = _compilation.CompilationModuleGroup;
             if (!moduleGroup.VersionsWithType(toType))
                 return false;
 
@@ -4091,12 +4158,12 @@ namespace Internal.JitInterface
             return _compilation.NodeFactory.CompilationModuleGroup.VersionsWithMethodBody(method);
         }
 
-#pragma warning disable CA1822 // Mark members as static
+#pragma warning disable CA1822, IDE0060 // The signature is shared with the generated JIT callback.
         private void getThreadLocalStaticInfo_NativeAOT(CORINFO_THREAD_STATIC_INFO_NATIVEAOT* pInfo)
+#pragma warning restore CA1822, IDE0060
         {
             // Implemented for NativeAOT only for now.
         }
-#pragma warning restore CA1822 // Mark members as static
 
 #pragma warning disable CA1822 // Mark members as static
         private void recordCallSite(uint instrOffset, CORINFO_SIG_INFO* callSig, CORINFO_METHOD_STRUCT_* methodHandle)

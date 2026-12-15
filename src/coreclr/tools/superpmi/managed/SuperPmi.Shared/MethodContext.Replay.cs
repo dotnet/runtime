@@ -1237,7 +1237,7 @@ public sealed unsafe partial class MethodContext
         PgoInstrumentationKind.None => 0,
         PgoInstrumentationKind.FourByte => 4,
         PgoInstrumentationKind.EightByte => 8,
-        PgoInstrumentationKind.TypeHandle or PgoInstrumentationKind.MethodHandle => (uint)sizeof(nint),
+        PgoInstrumentationKind.TypeHandle or PgoInstrumentationKind.MethodHandle => SpmiUtil.SpmiTargetPointerSize(),
         _ => 0,
     };
 
@@ -1245,7 +1245,7 @@ public sealed unsafe partial class MethodContext
     {
         PgoInstrumentationKind.Align4Byte => 4,
         PgoInstrumentationKind.Align8Byte => 8,
-        PgoInstrumentationKind.AlignPointer => (uint)sizeof(nint),
+        PgoInstrumentationKind.AlignPointer => SpmiUtil.SpmiTargetPointerSize(),
         _ => InstrumentationKindToSize(kind),
     };
 
