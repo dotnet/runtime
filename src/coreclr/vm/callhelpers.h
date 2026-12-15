@@ -48,17 +48,24 @@ public:
     // Controls whether the reverse P/Invoke into the target is reported to the
     // debugger as a possible step-in destination (see DebuggerTraceCall).
     //
+    // InheritDebuggerVisibility (the default) leaves the current visibility unchanged:
+    // the call is visible unless it is nested inside a HiddenFromDebugger callback.
+    //
     // HiddenFromDebugger is for runtime-internal callbacks. Nested reverse
     // P/Invokes, including class constructors, are also hidden unless they
-    // explicitly restore visibility. Callbacks that may run user code may need
-    // VisibleEvenIfNested, but callers should account for internal-only paths.
+    // explicitly restore visibility.
+    //
     // VisibleEvenIfNested restores visibility for the duration of the call; nested
     // callbacks inherit it, including runtime-internal ones, unless they use
-    // HiddenFromDebugger. Only InvokeThrowing and InvokeThrowing_Ret apply non-default
-    // visibility; InvokeDirect and InvokeDirect_Ret ignore it (checked builds assert).
+    // HiddenFromDebugger. Use VisibleEvenIfNested for callbacks that dispatch to user
+    // code (for example events, resolvers, or virtual methods such as ToString) and
+    // may be reached from a hidden callback, so that they remain steppable.
+    //
+    // Only InvokeThrowing and InvokeThrowing_Ret apply non-default visibility;
+    // InvokeDirect and InvokeDirect_Ret ignore it (checked builds assert).
     enum DebuggerVisibility
     {
-        VisibleToDebugger,
+        InheritDebuggerVisibility,
         HiddenFromDebugger,
         VisibleEvenIfNested,
     };
@@ -71,28 +78,38 @@ private:
     // True while a HiddenFromDebugger invocation is in progress on this thread.
     static thread_local bool t_fDebuggerTraceCallsHidden;
 
+    // Applies a non-default visibility for the duration of a call. The default
+    // (InheritDebuggerVisibility) leaves the thread-local state untouched.
     class DebuggerHiddenHolder final
     {
+        bool _fApplied;
         bool _fPrevious;
     public:
         explicit DebuggerHiddenHolder(DebuggerVisibility visibility)
-            : _fPrevious{ t_fDebuggerTraceCallsHidden }
+            : _fApplied{ visibility != InheritDebuggerVisibility }
+            , _fPrevious{ false }
         {
             LIMITED_METHOD_CONTRACT;
-            t_fDebuggerTraceCallsHidden = visibility == HiddenFromDebugger ||
-                (visibility == VisibleToDebugger && _fPrevious);
+            if (_fApplied)
+            {
+                _fPrevious = t_fDebuggerTraceCallsHidden;
+                t_fDebuggerTraceCallsHidden = visibility == HiddenFromDebugger;
+            }
         }
 
         ~DebuggerHiddenHolder()
         {
             LIMITED_METHOD_CONTRACT;
-            t_fDebuggerTraceCallsHidden = _fPrevious;
+            if (_fApplied)
+            {
+                t_fDebuggerTraceCallsHidden = _fPrevious;
+            }
         }
     };
 #endif // DEBUGGING_SUPPORTED
 
 public:
-    explicit UnmanagedCallersOnlyCaller(BinderMethodID id, DebuggerVisibility debuggerVisibility = VisibleToDebugger)
+    explicit UnmanagedCallersOnlyCaller(BinderMethodID id, DebuggerVisibility debuggerVisibility = InheritDebuggerVisibility)
         : _pMD{}
         , _debuggerVisibility{ debuggerVisibility }
     {
@@ -240,7 +257,7 @@ public:
 
         _ASSERTE(_pMD->GetModule()->IsSystem());
         // The callee may unwind through this frame, so non-default debugger visibility is not supported here.
-        _ASSERTE(_debuggerVisibility == VisibleToDebugger);
+        _ASSERTE(_debuggerVisibility == InheritDebuggerVisibility);
 
         OVERRIDE_TYPE_LOAD_LEVEL_LIMIT(CLASS_LOADED);
 
@@ -271,7 +288,7 @@ public:
         CONTRACTL_END;
 
         _ASSERTE(_pMD->GetModule()->IsSystem());
-        _ASSERTE(_debuggerVisibility == VisibleToDebugger);
+        _ASSERTE(_debuggerVisibility == InheritDebuggerVisibility);
 
         OVERRIDE_TYPE_LOAD_LEVEL_LIMIT(CLASS_LOADED);
 
