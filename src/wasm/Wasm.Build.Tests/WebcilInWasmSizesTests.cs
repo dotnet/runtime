@@ -195,32 +195,28 @@ public class WebcilInWasmSizesTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void CompositeLazyValidation_RejectsDirectReferences(bool directReference)
+    public void CompositeLazyValidation_RequiresSeparateReadyToRunImage(bool compiledSeparately)
     {
-        string buildFramework = typeof(ITaskItem).Assembly.Location;
-        string packTasks = typeof(GetCompositeLazyExclusions).Assembly.Location;
-        string lazy = directReference ? buildFramework : packTasks;
-        string composite = directReference ? packTasks : buildFramework;
+        string lazy = typeof(GetCompositeLazyExclusions).Assembly.Location;
         var separate = new TaskItem(lazy);
-        separate.SetMetadata("OutputR2RImage", "separate.wasm");
+        separate.SetMetadata("OutputR2RImage", compiledSeparately ? "separate.wasm" : "");
         var engine = new TestBuildEngine(failOnError: false);
         var task = new ValidateCompositeLazyReferences
         {
             BuildEngine = engine,
             LazyAssemblies = [new TaskItem(Path.GetFileName(lazy))],
             CompileList = [separate],
-            AssemblyCandidates = [new TaskItem(lazy), new TaskItem(Path.ChangeExtension(lazy, ".pdb"))],
-            CompositeInputs = [new TaskItem(composite)],
+            AssemblyCandidates = [new TaskItem(lazy)],
         };
 
-        Assert.Equal(!directReference, task.Execute());
-        if (directReference)
+        Assert.Equal(compiledSeparately, task.Execute());
+        if (compiledSeparately)
         {
-            Assert.Contains(engine.Errors, error => error.Contains("directly references lazy-loaded assembly"));
+            Assert.Empty(engine.Errors);
         }
         else
         {
-            Assert.Empty(engine.Errors);
+            Assert.Contains(engine.Errors, error => error.Contains("has no separate ReadyToRun output"));
         }
     }
 

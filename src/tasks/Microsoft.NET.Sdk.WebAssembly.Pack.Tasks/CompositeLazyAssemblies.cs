@@ -34,7 +34,6 @@ public sealed class GetCompositeLazyExclusions : Task
 public sealed class ValidateCompositeLazyReferences : Task
 {
     public ITaskItem[] LazyAssemblies { get; set; } = Array.Empty<ITaskItem>();
-    public ITaskItem[] CompositeInputs { get; set; } = Array.Empty<ITaskItem>();
     public ITaskItem[] CompileList { get; set; } = Array.Empty<ITaskItem>();
     public ITaskItem[] AssemblyCandidates { get; set; } = Array.Empty<ITaskItem>();
 
@@ -53,7 +52,6 @@ public sealed class ValidateCompositeLazyReferences : Task
 
         var available = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var assembliesWithIL = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var lazyAssemblyNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (ITaskItem input in AssemblyCandidates)
         {
             if (!string.Equals(Path.GetExtension(input.ItemSpec), ".dll", StringComparison.OrdinalIgnoreCase))
@@ -72,7 +70,6 @@ public sealed class ValidateCompositeLazyReferences : Task
                 using PEReader pe = new(stream);
                 MetadataReader metadata = pe.GetMetadataReader();
                 string assemblyName = metadata.GetString(metadata.GetAssemblyDefinition().Name);
-                lazyAssemblyNames.Add(assemblyName);
                 available.Add(assemblyName);
                 if (ConvertDllsToWebcil.AssemblyHasILCode(input.ItemSpec, out _))
                 {
@@ -112,28 +109,6 @@ public sealed class ValidateCompositeLazyReferences : Task
             else if (assembliesWithIL.Contains(name) && !compiled.Contains(name))
             {
                 Log.LogError($"Lazy-loaded assembly '{name}' is not scheduled for a separate ReadyToRun compilation.");
-            }
-        }
-
-        foreach (ITaskItem input in CompositeInputs)
-        {
-            try
-            {
-                using FileStream stream = File.OpenRead(input.ItemSpec);
-                using PEReader pe = new(stream);
-                MetadataReader metadata = pe.GetMetadataReader();
-                foreach (AssemblyReferenceHandle handle in metadata.AssemblyReferences)
-                {
-                    string reference = metadata.GetString(metadata.GetAssemblyReference(handle).Name);
-                    if (lazyAssemblyNames.Contains(reference))
-                    {
-                        Log.LogError($"Composite assembly '{input.ItemSpec}' directly references lazy-loaded assembly '{reference}'. Remove the direct reference or do not mark '{reference}' for lazy loading.");
-                    }
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException)
-            {
-                Log.LogError($"Cannot inspect composite assembly '{input.ItemSpec}': {ex.Message}");
             }
         }
 

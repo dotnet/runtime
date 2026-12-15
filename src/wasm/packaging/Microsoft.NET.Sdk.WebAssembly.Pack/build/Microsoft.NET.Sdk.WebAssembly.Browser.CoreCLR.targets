@@ -120,7 +120,6 @@ Copyright (c) .NET Foundation. All rights reserved.
           Condition="'$(PublishReadyToRun)' == 'true' and '$(PublishReadyToRunComposite)' == 'true' and '@(BlazorWebAssemblyLazyLoad)' != ''"
           BeforeTargets="_CreateR2RImages">
     <ValidateCompositeLazyReferences LazyAssemblies="@(BlazorWebAssemblyLazyLoad)"
-                                     CompositeInputs="@(_ReadyToRunCompositeBuildInput);@(_ReadyToRunCompositeUnrootedBuildInput)"
                                      CompileList="@(_ReadyToRunCompileList)"
                                      AssemblyCandidates="@(ReferenceCopyLocalPaths);@(IntermediateAssembly)" />
   </Target>

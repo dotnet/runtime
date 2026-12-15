@@ -183,15 +183,33 @@ public class LazyLoadingTests : WasmTemplateTestsBase
         }
     }
 
-    [Fact]
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
     [TestCategory("no-workload")]
-    public void CompositeReadyToRunRejectsDirectLazyReference()
+    public async Task CompositeReadyToRunUsesDirectlyReferencedLazyTypes(bool bundle, bool loadLazyAssembly)
     {
         Configuration config = Configuration.Release;
-        ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "r2r_lazy_reference");
-        string args = $"{GetR2RBuildArgs(config, composite: true)} -p:TestLazyLoading=true -p:PublishReadyToRun=true -p:PublishReadyToRunComposite=true -p:PublishTrimmed=false -p:WasmBuildNative=false";
-        (_, string output) = PublishProject(info, config, new PublishOptions(ExpectSuccess: false, ExtraMSBuildArgs: args));
-        Assert.Contains("directly references lazy-loaded assembly 'Json'", output);
+        ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, $"r2r_lazy_reference_{bundle}_{loadLazyAssembly}");
+        ReplaceFile("LazyLoadingTest.cs", Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "CompositeLazyLayoutTest.cs"));
+        string args = $"{GetR2RBuildArgs(config, composite: true)} -p:TestLazyLoading=true -p:PublishReadyToRun=true -p:PublishReadyToRunComposite=true -p:PublishTrimmed=false -p:WasmBundleCompositeComponents={bundle.ToString().ToLowerInvariant()} -p:WasmBuildNative=false";
+        PublishProject(info, config, new PublishOptions(UseCache: false, ExtraMSBuildArgs: args));
+
+        string frameworkDir = GetBinFrameworkDir(config, forPublish: true);
+        WasmSdkBasedProjectProvider provider = GetProvider<WasmSdkBasedProjectProvider>();
+        AssetsData assets = (AssetsData)provider.GetBootJson(provider.GetBootConfigPath(frameworkDir)).resources;
+        Assert.Single(assets.lazyAssembly, asset => asset.virtualPath == "Json.wasm");
+        Assert.Equal(bundle, assets.coreAssembly.Any(asset => asset.isBundle == true));
+
+        NameValueCollection query = loadLazyAssembly
+            ? new NameValueCollection()
+            : new NameValueCollection { { "loadRequiredAssembly", "false" } };
+        RunResult result = await RunForPublishWithWebServer(new BrowserRunOptions(config, TestScenario: "LazyLoadingTest", BrowserQueryString: query));
+        Assert.DoesNotContain(result.TestOutput, output => output.Contains("=FAIL"));
+        string expected = loadLazyAssembly ? "passed=8 failed=0 missing=0" : "passed=0 failed=0 missing=8";
+        Assert.Contains(result.TestOutput, output => output.Contains($"LazyLayoutTest {expected}"));
     }
 
     [Fact]
@@ -199,9 +217,8 @@ public class LazyLoadingTests : WasmTemplateTestsBase
     {
         Configuration config = Configuration.Debug;
         ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "LazyLoadingTests");
-        ReplaceFile("LazyLoadingTest.cs", Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "CompositeLazyLoadingTest.cs"));
 
-        PublishProject(info, config, new PublishOptions(ExtraMSBuildArgs: "-p:TestLazyLoading=true -p:PublishReadyToRun=true"));
+        PublishProject(info, config, new PublishOptions(ExtraMSBuildArgs: "-p:TestLazyLoading=true"));
         BrowserRunOptions options = new(
             config,
             TestScenario: "LazyLoadingTest",

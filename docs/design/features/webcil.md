@@ -276,8 +276,8 @@ keeps that memory alive for the lifetime of those views. Composite code remains 
 ReadyToRun module. Bundling is enabled by default for browser composite publishing; set
 `WasmBundleCompositeComponents=false` to emit separate component wrappers if the bundle is too
 large for a browser's per-entry HTTP cache limit. Lazy-loaded assemblies are excluded from the
-composite and are compiled separately. Publishing rejects direct references from a composite
-component to a lazy-loaded assembly.
+composite and are compiled separately. The composite is compiled without references to lazy-loaded
+assemblies, so composite methods that use them are not precompiled and run in the interpreter.
 The CoreCLR browser host exposes `getDotnetRuntime(id).INTERNAL.getLoadedAssemblyBytes(path)` for
 consumers that need the individual image bytes. It returns a copy of the registered assembly or PDB
 view, or `undefined` if the asset has not been loaded; it does not fetch lazy assets.
