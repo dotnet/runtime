@@ -17327,6 +17327,54 @@ emitter::insExecutionCharacteristics emitter::getInsExecutionCharacteristics(ins
 #endif // defined(DEBUG) || defined(LATE_DISASM)
 
 //------------------------------------------------------------------------
+// emitInsZeroesUpper32Bits: Determines whether the given instruction wrote
+//    the given register as a 32-bit W register, i.e. zeroed its upper 32 bits.
+//
+// Arguments:
+//    id  -- The instruction descriptor to check
+//    reg -- The general purpose register of interest
+//
+// Return Value:
+//    true if 'id' is known to have written 'reg' as a 32-bit W register;
+//    false otherwise (conservative).
+//
+bool emitter::emitInsZeroesUpper32Bits(instrDesc* id, regNumber reg)
+{
+    if (!isGeneralRegister(reg) || (id->idReg1() != reg) || !emitInsMayWriteToGCReg(id))
+    {
+        return false;
+    }
+
+    switch (id->idInsFmt())
+    {
+        case IF_DI_1E: // adr/adrp always write Xd
+        case IF_DV_2B: // smov sign-extends into Xd
+        case IF_LS_3E: // atomics: reg1 may be a source
+        case IF_SVE_BB_2A:
+        case IF_SVE_BC_1A:
+        case IF_SVE_BL_1A:
+        case IF_SVE_BM_1A:
+        case IF_SVE_BO_1A:
+        case IF_SVE_CO_3A:
+        case IF_SVE_CS_3A:
+        case IF_SVE_DK_3A:
+        case IF_SVE_DL_2A:
+        case IF_SVE_DM_2A:
+        case IF_SVE_DO_2A:
+        case IF_SVE_DS_2A:
+            return false;
+
+        default:
+            break;
+    }
+
+    // emitInsTargetRegSize returns EA_8BYTE for ldrsw/ldpsw
+    instruction ins     = id->idIns();
+    emitAttr    dstSize = emitInsIsLoad(ins) ? emitInsTargetRegSize(id) : id->idOpSize();
+    return dstSize == EA_4BYTE;
+}
+
+//------------------------------------------------------------------------
 // IsMovInstruction: Determines whether a give instruction is a move instruction
 //
 // Arguments:
@@ -17433,14 +17481,7 @@ bool emitter::IsRedundantMov(instruction ins, emitAttr size, regNumber dst, regN
         else if (isGeneralRegisterOrSP(dst) && (size == EA_4BYTE))
         {
             // See if the previous instruction already cleared upper 4 bytes for us unintentionally
-            if (canOptimize && (emitLastIns->idReg1() == dst) && (emitLastIns->idOpSize() == size) &&
-                emitLastIns->idInsIs(INS_ldr, INS_ldrh, INS_ldrb, INS_ldur, INS_ldurh, INS_ldurb, INS_ldar, INS_ldarh,
-                                     INS_ldarb, INS_add, INS_adds, INS_sub, INS_subs, INS_and, INS_ands, INS_orr,
-                                     INS_orn, INS_eor, INS_eon, INS_bic, INS_bics, INS_lsl, INS_lsr, INS_asr, INS_ror,
-                                     INS_extr, INS_mul, INS_mneg, INS_madd, INS_msub, INS_sdiv, INS_udiv, INS_neg,
-                                     INS_mvn, INS_clz, INS_rbit, INS_rev, INS_csel, INS_csinc, INS_csinv, INS_csneg,
-                                     INS_cinc, INS_cinv, INS_cneg, INS_cset, INS_csetm, INS_ubfx, INS_ubfiz, INS_uxtb,
-                                     INS_uxth, INS_sxtb, INS_sxth))
+            if (canOptimize && emitInsZeroesUpper32Bits(emitLastIns, dst))
             {
                 JITDUMP("\n -- suppressing mov because previous instruction already cleared upper 4 bytes\n");
                 return true;
