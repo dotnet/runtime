@@ -181,8 +181,8 @@ public class CriticalHandleStructTest
     }
 
     [ActiveIssue("https://github.com/dotnet/runtimelab/issues/173", typeof(Utilities), nameof(Utilities.IsNativeAot))]
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [Fact]
+    [ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsCoreCLR), nameof(TestLibrary.PlatformDetection.IsWasm))]
     public static int TestEntryPoint()
     {
         try

@@ -14,11 +14,12 @@ using TestLibrary;
 using Xunit;
 
 [ActiveIssue("https://github.com/dotnet/runtime/issues/123946", typeof(PlatformDetection), nameof(PlatformDetection.PlatformDoesNotSupportNativeTestAssets))]
+[ActiveIssue("https://github.com/dotnet/runtime/issues/131811", typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsWasm))]
 public static class Program
 {
 	public static bool IsSystemV =>
 		(RuntimeInformation.ProcessArchitecture == Architecture.X64) &&
-		!RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+		!OperatingSystem.IsWindows();
 	public static bool IsRiscV64 => RuntimeInformation.ProcessArchitecture is Architecture.RiscV64;
 	public static bool IsArm32 => RuntimeInformation.ProcessArchitecture is Architecture.Arm;
 	public static bool IsArm64Or32 =>
