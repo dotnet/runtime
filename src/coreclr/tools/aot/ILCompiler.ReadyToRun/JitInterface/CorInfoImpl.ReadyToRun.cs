@@ -781,6 +781,67 @@ namespace Internal.JitInterface
             }
         }
 
+        // The Swift lowering of a type is baked into generated code, but the runtime type layout
+        // check doesn't cover it, so only rely on lowerings that can't change outside the version bubble.
+        private bool IsSwiftLoweringFixedInCurrentVersionBubble(TypeDesc type)
+        {
+            if (type.IsPrimitive || type.IsEnum)
+            {
+                return true;
+            }
+
+            if (type is not MetadataType metadataType)
+            {
+                return false;
+            }
+
+            // Shared or optimistically sized layouts are only known at runtime.
+            if (metadataType.IsCanonicalSubtype(CanonicalFormKind.Any) || metadataType.InstanceFieldSize.IsIndeterminate)
+            {
+                return false;
+            }
+
+            if (VectorOfTFieldLayoutAlgorithm.IsVectorOfTType(metadataType))
+            {
+                return !_compilation.InstructionSetSupport.IsVectorTOptimistic;
+            }
+
+            // Hardware vector layouts are fixed by the architecture.
+            if (VectorFieldLayoutAlgorithm.IsVectorType(metadataType))
+            {
+                return true;
+            }
+
+            if (!IsSwiftSpecialType(metadataType)
+                && !_compilation.NodeFactory.CompilationModuleGroup.VersionsWithModule(metadataType.Module)
+                && !metadataType.IsNonVersionable())
+            {
+                return false;
+            }
+
+            foreach (FieldDesc field in metadataType.GetFields())
+            {
+                if (!field.IsStatic && field.FieldType.IsValueType && !IsSwiftLoweringFixedInCurrentVersionBubble(field.FieldType))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // The Swift special parameter types have a fixed layout; SwiftSelf<T> still
+        // depends on T, which the field check covers.
+        private static bool IsSwiftSpecialType(MetadataType type)
+        {
+            return type.Module == type.Context.SystemModule
+                && type.Namespace == "System.Runtime.InteropServices.Swift"u8
+                && (type.Name == "SwiftSelf"u8
+                    || type.Name == "SwiftSelf`1"u8
+                    || type.Name == "SwiftError"u8
+                    || type.Name == "SwiftIndirectResult"u8);
+        }
+
         // At the moment, cross module code embedding does not support embedding cross module references within the EH clauses of a method
         // Obviously this could be fixed, but it is not necessary to demonstrate significant value from the feature as written now.
         private static bool FunctionHasNonReferenceableTypedILCatchClause(MethodIL methodIL, ReadyToRunCompilationModuleGroupBase compilationGroup)
