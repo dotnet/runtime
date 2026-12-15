@@ -1222,7 +1222,10 @@ Dictionary::PopulateEntry(
             if (kind == MethodEntrySlot)
             {
                 if (isReadyToRunModule)
+                {
                     pMethod->PrepareForUseAsACallTargetOfANativeImage();
+                    pMethod->EnsureActive();
+                }
 
                 result = (CORINFO_GENERIC_HANDLE)pMethod->GetMultiCallableAddrOfCode();
             }
