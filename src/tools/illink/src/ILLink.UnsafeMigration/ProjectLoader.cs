@@ -3,10 +3,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,129 +14,105 @@ using Microsoft.CodeAnalysis;
 
 namespace ILLink.UnsafeMigration
 {
+    /// <summary>A target framework of the migrated project and the Roslyn project it loaded as.</summary>
+    internal readonly record struct TargetProject(string Framework, ProjectId Id);
+
+    /// <summary>The migrated project: one Roslyn project per target framework, in the order they were requested.</summary>
+    internal sealed record LoadedProject(AdhocWorkspace Workspace, ImmutableArray<TargetProject> Targets) : IDisposable
+    {
+        public void Dispose() => Workspace.Dispose();
+    }
+
     /// <summary>
-    /// Loads a project into an <see cref="AdhocWorkspace"/> from the compiler command line of a design-time build, one
-    /// Roslyn project per target framework. References are taken as built binaries, so unlike MSBuildWorkspace this
-    /// never evaluates or design-time-builds the referenced projects, and target frameworks load in parallel.
+    /// Loads a project from the compiler command line of a design-time build, the way <see cref="CommandLineProject"/>
+    /// sees a <c>csc</c> invocation. References are built binaries, so unlike MSBuildWorkspace this never evaluates or
+    /// design-time-builds the referenced projects, and the target frameworks load in parallel.
     /// </summary>
     internal static class ProjectLoader
     {
-        public static async Task<(AdhocWorkspace Workspace, List<ProjectId> Projects)> LoadAsync(
+        // The dotnet host running this tool, so MSBuild comes from the same SDK.
+        private static readonly string s_dotnetHost =
+            Path.GetFileNameWithoutExtension(Environment.ProcessPath) is "dotnet" ? Environment.ProcessPath!
+            : Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
+
+        public static async Task<LoadedProject> LoadAsync(
             string projectPath,
             IReadOnlyList<string> frameworks,
             IReadOnlyDictionary<string, string> properties,
             bool verbose,
             CancellationToken cancellationToken)
         {
-            if (frameworks.Count == 0)
+            if (frameworks is [])
                 frameworks = await GetTargetFrameworksAsync(projectPath, properties, cancellationToken).ConfigureAwait(false);
 
+            // Each target framework builds into its own intermediate directory, so the design-time builds can run concurrently.
             string[][] commandLines = await Task.WhenAll(frameworks.Select(framework =>
                 GetCompilerCommandLineAsync(projectPath, framework, properties, verbose, cancellationToken))).ConfigureAwait(false);
 
-            var workspace = new AdhocWorkspace();
-            var projects = new List<ProjectId>();
-            string projectName = Path.GetFileNameWithoutExtension(projectPath);
-            for (int i = 0; i < frameworks.Count; i++)
+            AdhocWorkspace workspace = new();
+            string name = Path.GetFileNameWithoutExtension(projectPath);
+            ImmutableArray<TargetProject> targets = [.. frameworks.Zip(commandLines, (framework, commandLine) =>
             {
-                ProjectInfo info = CommandLineProject.CreateProjectInfo(
-                    frameworks.Count == 1 && frameworks[i].Length == 0 ? projectName : $"{projectName}({frameworks[i]})",
-                    LanguageNames.CSharp,
-                    commandLines[i],
-                    Path.GetDirectoryName(projectPath)!,
-                    workspace);
-                projects.Add(workspace.AddProject(info.WithFilePath(projectPath)).Id);
-            }
-
-            return (workspace, projects);
+                ProjectInfo info = CommandLineProject.CreateProjectInfo($"{name}({framework})", LanguageNames.CSharp, commandLine, Path.GetDirectoryName(projectPath)!, workspace);
+                return new TargetProject(framework, workspace.AddProject(info.WithFilePath(projectPath)).Id);
+            })];
+            return new LoadedProject(workspace, targets);
         }
 
-        private static async Task<List<string>> GetTargetFrameworksAsync(string projectPath, IReadOnlyDictionary<string, string> properties, CancellationToken cancellationToken)
+        private static async Task<IReadOnlyList<string>> GetTargetFrameworksAsync(string projectPath, IReadOnlyDictionary<string, string> properties, CancellationToken cancellationToken)
         {
-            JsonElement result = await RunMSBuildAsync(
-                projectPath,
-                properties,
-                ["-getProperty:TargetFrameworks", "-getProperty:TargetFramework"],
-                cancellationToken).ConfigureAwait(false);
-
+            JsonElement result = await RunMSBuildAsync(projectPath, properties, ["-getProperty:TargetFrameworks", "-getProperty:TargetFramework"], cancellationToken).ConfigureAwait(false);
             JsonElement values = result.GetProperty("Properties");
-            string targetFrameworks = values.GetProperty("TargetFrameworks").GetString() ?? "";
-            List<string> frameworks = targetFrameworks.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
-            return frameworks.Count > 0 ? frameworks : [values.GetProperty("TargetFramework").GetString() ?? ""];
+
+            string[] frameworks = values.GetProperty("TargetFrameworks").GetString()!.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (frameworks is not [])
+                return [.. frameworks.Distinct()];
+
+            return values.GetProperty("TargetFramework").GetString() is { Length: > 0 } framework
+                ? [framework]
+                : throw new MigrationException($"'{projectPath}' has no target framework.");
         }
 
-        // The same design-time build MSBuildWorkspace runs: compute the compiler command line without compiling.
+        // The design-time build MSBuildWorkspace runs: it computes the compiler command line without compiling or building references.
         private static async Task<string[]> GetCompilerCommandLineAsync(string projectPath, string framework, IReadOnlyDictionary<string, string> properties, bool verbose, CancellationToken cancellationToken)
         {
             Stopwatch stopwatch = Stopwatch.StartNew();
-            var designTimeProperties = new Dictionary<string, string>(properties, StringComparer.OrdinalIgnoreCase)
+            Dictionary<string, string> designTimeProperties = new(properties, StringComparer.OrdinalIgnoreCase)
             {
+                ["TargetFramework"] = framework,
                 ["DesignTimeBuild"] = "true",
                 ["BuildingProject"] = "false",
                 ["BuildProjectReferences"] = "false",
                 ["SkipCompilerExecution"] = "true",
                 ["ProvideCommandLineArgs"] = "true",
             };
-            if (framework.Length > 0)
-                designTimeProperties["TargetFramework"] = framework;
 
-            JsonElement result = await RunMSBuildAsync(
-                projectPath,
-                designTimeProperties,
-                ["-t:Compile", "-getItem:CscCommandLineArgs"],
-                cancellationToken).ConfigureAwait(false);
-
-            string[] args = result.GetProperty("Items").GetProperty("CscCommandLineArgs")
-                .EnumerateArray()
-                .Select(item => item.GetProperty("Identity").GetString()!)
-                .ToArray();
-            if (args.Length == 0)
+            JsonElement result = await RunMSBuildAsync(projectPath, designTimeProperties, ["-t:Compile", "-getItem:CscCommandLineArgs"], cancellationToken).ConfigureAwait(false);
+            string[] commandLine = [.. result.GetProperty("Items").GetProperty("CscCommandLineArgs").EnumerateArray().Select(item => item.GetProperty("Identity").GetString()!)];
+            if (commandLine is [])
                 throw new MigrationException($"The design-time build of '{projectPath}' ({framework}) produced no compiler command line.");
 
             if (verbose)
                 Console.WriteLine($"  design-time build {framework}: {stopwatch.Elapsed.TotalSeconds:F1}s");
-            return args;
+            return commandLine;
         }
 
-        private static async Task<JsonElement> RunMSBuildAsync(string projectPath, IReadOnlyDictionary<string, string> properties, IEnumerable<string> extraArgs, CancellationToken cancellationToken)
+        // Runs 'dotnet msbuild' with -getProperty/-getItem, which print the requested values as JSON.
+        private static async Task<JsonElement> RunMSBuildAsync(string projectPath, IReadOnlyDictionary<string, string> properties, IEnumerable<string> arguments, CancellationToken cancellationToken)
         {
-            var startInfo = new ProcessStartInfo(GetDotNetPath())
+            ProcessStartInfo startInfo = new(s_dotnetHost, ["msbuild", projectPath, "-nologo", "-nodeReuse:false", .. properties.Select(p => $"-p:{p.Key}={p.Value}"), .. arguments])
             {
+                WorkingDirectory = Path.GetDirectoryName(projectPath)!,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
-                UseShellExecute = false,
-                WorkingDirectory = Path.GetDirectoryName(projectPath)!,
             };
-            startInfo.ArgumentList.Add("msbuild");
-            startInfo.ArgumentList.Add(projectPath);
-            startInfo.ArgumentList.Add("-nologo");
-            startInfo.ArgumentList.Add("-nodeReuse:false");
-            foreach ((string name, string value) in properties)
-                startInfo.ArgumentList.Add($"-p:{name}={value}");
-            foreach (string arg in extraArgs)
-                startInfo.ArgumentList.Add(arg);
 
-            using Process process = Process.Start(startInfo) ?? throw new MigrationException("Failed to start MSBuild.");
-            Task<string> stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
-            Task<string> stderr = process.StandardError.ReadToEndAsync(cancellationToken);
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-            string output = await stdout.ConfigureAwait(false);
+            ProcessTextOutput output = await Process.RunAndCaptureTextAsync(startInfo, cancellationToken).ConfigureAwait(false);
+            if (output.ExitStatus.ExitCode != 0)
+                throw new MigrationException($"'dotnet {string.Join(' ', startInfo.ArgumentList)}' failed:{Environment.NewLine}{output.StandardOutput}{output.StandardError}");
 
-            // -getProperty/-getItem print JSON on success; anything else is the build log.
-            int json = output.IndexOf('{');
-            if (process.ExitCode != 0 || json < 0)
-                throw new MigrationException($"MSBuild failed for '{projectPath}' ({string.Join(' ', startInfo.ArgumentList.Skip(2))}):{Environment.NewLine}{output}{await stderr.ConfigureAwait(false)}");
-
-            using JsonDocument document = JsonDocument.Parse(output.AsMemory(json));
+            using JsonDocument document = JsonDocument.Parse(output.StandardOutput);
             return document.RootElement.Clone();
-        }
-
-        // The dotnet host running this tool: <dotnet root>/shared/Microsoft.NETCore.App/<version>/.
-        private static string GetDotNetPath()
-        {
-            string root = Path.GetFullPath(Path.Combine(RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", ".."));
-            string host = Path.Combine(root, OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet");
-            return File.Exists(host) ? host : "dotnet";
         }
     }
 }

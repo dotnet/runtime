@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -25,9 +26,12 @@ namespace ILLink.UnsafeMigration
     /// solution scope, keyed by the first action registered for the first diagnostic), so the output matches the
     /// <c>dotnet format</c> based driver.
     /// </summary>
-    internal sealed class Migrator
+    internal sealed class Migrator(Solution solution, ImmutableArray<TargetProject> targets, int maxRounds, TextWriter log)
     {
         private sealed record Step(string Name, ImmutableArray<string> Ids);
+
+        /// <summary>The diagnostics of every step for one version of a project's documents.</summary>
+        private sealed record Analysis(VersionStamp Version, ImmutableArray<Diagnostic> Diagnostics);
 
         // The order matters: see the workflow in https://github.com/dotnet/runtime/issues/131451.
         private static readonly ImmutableArray<Step> s_steps =
@@ -40,104 +44,94 @@ namespace ILLink.UnsafeMigration
             new("Document unsafe regions", ["IL5009"]),
         ];
 
-        private static readonly ImmutableHashSet<string> s_allIds = s_steps.SelectMany(s => s.Ids).ToImmutableHashSet();
+        private static readonly FrozenSet<string> s_allIds = s_steps.SelectMany(s => s.Ids).ToFrozenSet();
 
-        private readonly ImmutableArray<ProjectId> _projects;
-        private readonly int _maxRounds;
-        private readonly TextWriter _log;
-        private readonly ConcurrentDictionary<ProjectId, Task<(VersionStamp Version, ImmutableArray<Diagnostic> Diagnostics)>> _diagnostics = new();
-        private ImmutableDictionary<string, ImmutableArray<CodeFixProvider>>? _fixers;
-        private Solution _solution;
+        private readonly ConcurrentDictionary<ProjectId, Task<Analysis>> _analyses = new();
+        private Solution _solution = solution;
 
-        public Migrator(Solution solution, ImmutableArray<ProjectId> projects, int maxRounds, TextWriter log)
-        {
-            _solution = solution;
-            _projects = projects;
-            _maxRounds = maxRounds;
-            _log = log;
-        }
+        // Every target framework references the same migration fixers.
+        private FrozenDictionary<string, ImmutableArray<CodeFixProvider>> Fixers => field ??= LoadFixers(_solution.GetProject(targets[0].Id)!);
 
         public async Task<Solution> RunAsync(CancellationToken cancellationToken)
         {
-            // Analyze every target framework up front, concurrently. A target framework whose documents are not changed
-            // by the ones migrated before it reuses this result, which makes reruns and no-op frameworks cheap.
-            foreach (ProjectId id in _projects)
-                _ = StartDiagnostics(_solution.GetProject(id)!, cancellationToken);
+            // Analyze every target framework concurrently up front. A framework whose documents aren't changed by the
+            // ones migrated before it reuses this analysis, which makes reruns and no-op frameworks nearly free.
+            foreach (TargetProject target in targets)
+                _ = GetOrStartAnalysisAsync(_solution.GetProject(target.Id)!, cancellationToken);
 
-            foreach (ProjectId id in _projects)
+            foreach (TargetProject target in targets)
             {
-                string framework = Program.GetTargetFramework(_solution.GetProject(id)!);
-                bool converged = false;
-                for (int round = 1; round <= _maxRounds && !converged; round++)
+                bool changed = true;
+                for (int round = 1; changed; round++)
                 {
-                    Solution roundStart = _solution;
+                    if (round > maxRounds)
+                        throw new MigrationException($"[{target.Framework}] the migration did not converge after {maxRounds} rounds.");
+
+                    changed = false;
                     foreach (Step step in s_steps)
                     {
                         Stopwatch stopwatch = Stopwatch.StartNew();
-                        Solution before = _solution;
-                        await RunStepAsync(id, step, cancellationToken).ConfigureAwait(false);
-                        bool changed = (await GetChangedDocumentsAsync(before, _solution, cancellationToken).ConfigureAwait(false)).Count > 0;
-                        _log.WriteLine($"[{framework}] round {round}: {step.Name}: {(changed ? "changed" : "no change")} ({stopwatch.Elapsed.TotalSeconds:F1}s)");
+                        bool stepChanged = await RunStepAsync(target.Id, step, cancellationToken).ConfigureAwait(false);
+                        log.WriteLine($"[{target.Framework}] round {round}: {step.Name}: {(stepChanged ? "changed" : "no change")} ({stopwatch.Elapsed.TotalSeconds:F1}s)");
+                        changed |= stepChanged;
                     }
-                    converged = (await GetChangedDocumentsAsync(roundStart, _solution, cancellationToken).ConfigureAwait(false)).Count == 0;
                 }
-
-                if (!converged)
-                    throw new MigrationException($"[{framework}] the migration did not converge after {_maxRounds} rounds.");
             }
 
             return _solution;
         }
 
-        private async Task RunStepAsync(ProjectId projectId, Step step, CancellationToken cancellationToken)
+        // Like one 'dotnet format analyzers --diagnostics <ids>' run: fixes each id of the step in turn.
+        private async Task<bool> RunStepAsync(ProjectId projectId, Step step, CancellationToken cancellationToken)
         {
+            bool changed = false;
             foreach (string id in step.Ids)
             {
                 Project project = _solution.GetProject(projectId)!;
-                ImmutableArray<Diagnostic> diagnostics = (await GetDiagnosticsAsync(project, cancellationToken).ConfigureAwait(false))
-                    .Where(d => d.Id == id)
-                    .ToImmutableArray();
-                if (diagnostics.IsEmpty)
+                ImmutableArray<Diagnostic> diagnostics = [.. (await GetDiagnosticsAsync(project, cancellationToken).ConfigureAwait(false)).Where(d => d.Id == id)];
+                if (diagnostics is [])
                     continue;
 
-                ImmutableDictionary<string, ImmutableArray<CodeFixProvider>> fixers = GetFixers(project);
-                if (!fixers.TryGetValue(id, out ImmutableArray<CodeFixProvider> fixersForId) || fixersForId.IsEmpty)
+                if (Fixers[id] is [])
                     throw new MigrationException($"{project.Name}: no code fix for {id}, first at {Describe(diagnostics[0])}");
 
-                // Like dotnet format, every fixer for the id gets the diagnostics computed before the first one ran.
-                foreach (CodeFixProvider fixer in fixersForId)
+                // Like dotnet format, every fixer of the id gets the diagnostics computed before the first one ran.
+                foreach (CodeFixProvider fixer in Fixers[id])
                 {
-                    Solution? changed = await ApplyFixAsync(fixer, id, project, diagnostics, cancellationToken).ConfigureAwait(false);
-                    if (changed is not null)
-                        _solution = await SyncLinkedDocumentsAsync(_solution, changed, cancellationToken).ConfigureAwait(false);
+                    if (await ApplyFixAsync(fixer, id, diagnostics, cancellationToken).ConfigureAwait(false) is { } fixedSolution)
+                        changed |= await AcceptAsync(fixedSolution, cancellationToken).ConfigureAwait(false);
                 }
             }
+            return changed;
         }
 
-        private async Task<Solution?> ApplyFixAsync(CodeFixProvider fixer, string id, Project project, ImmutableArray<Diagnostic> diagnostics, CancellationToken cancellationToken)
+        // Fix-all in solution scope, with the equivalence key of the first action registered for the first diagnostic.
+        private async Task<Solution?> ApplyFixAsync(CodeFixProvider fixer, string id, ImmutableArray<Diagnostic> diagnostics, CancellationToken cancellationToken)
         {
             string fixerName = fixer.GetType().Name;
-            FixAllProvider? fixAllProvider = fixer.GetFixAllProvider();
-            if (fixAllProvider?.GetSupportedFixAllScopes().Contains(FixAllScope.Solution) != true)
+            if (fixer.GetFixAllProvider() is not { } fixAllProvider || !fixAllProvider.GetSupportedFixAllScopes().Contains(FixAllScope.Solution))
                 throw new MigrationException($"{fixerName} doesn't support fix-all in solution scope for {id}.");
 
-            Diagnostic first = diagnostics.First(d => d.Location.SourceTree is not null);
-            Document document = project.GetDocument(first.Location.SourceTree)!;
+            // Null when a previous fixer of the same id already changed the document.
+            Diagnostic first = diagnostics[0];
+            if (_solution.GetDocument(first.Location.SourceTree) is not { } document)
+                return null;
+
             try
             {
                 CodeAction? action = null;
                 await fixer.RegisterCodeFixesAsync(new CodeFixContext(document, first, (a, _) => action ??= a, cancellationToken)).ConfigureAwait(false);
 
-                var context = new FixAllContext(
+                FixAllContext context = new(
                     document,
                     fixer,
                     FixAllScope.Solution,
                     action?.EquivalenceKey!,
                     [id],
-                    new DiagnosticProvider(project.Id, diagnostics),
+                    new DiagnosticProvider(document.Project.Id, diagnostics),
                     cancellationToken);
 
-                // No fix-all action means every remaining diagnostic is deliberately left alone (e.g. IL5005 on a pointer signature).
+                // No fix-all action means every diagnostic is deliberately left alone (e.g. IL5005 on a pointer signature).
                 if (await fixAllProvider.GetFixAsync(context).ConfigureAwait(false) is not { } fixAll)
                     return null;
 
@@ -145,35 +139,55 @@ namespace ILLink.UnsafeMigration
                 return operations.OfType<ApplyChangesOperation>().SingleOrDefault()?.ChangedSolution
                     ?? throw new MigrationException($"{fixerName} returned an unexpected operation for {id}.");
             }
-            catch (Exception ex) when (ex is not MigrationException and not OperationCanceledException)
+            catch (Exception ex) when (ex is not (MigrationException or OperationCanceledException))
             {
                 throw new MigrationException($"{fixerName} failed to fix {id}: {ex}");
             }
         }
 
-        // The cached result is reused as long as none of the project's documents changed since it was computed.
+        /// <summary>
+        /// Makes <paramref name="fixedSolution"/> current and returns whether it changed any text. Each target framework has
+        /// its own linked copy of a source file and fix-all only edits the one it analyzed, so the edits are copied to the
+        /// other copies: the next target framework sees them as it would after a reload from disk.
+        /// </summary>
+        private async Task<bool> AcceptAsync(Solution fixedSolution, CancellationToken cancellationToken)
+        {
+            List<DocumentId> changed = await GetChangedDocumentsAsync(_solution, fixedSolution, cancellationToken).ConfigureAwait(false);
+            if (changed is [])
+                return false;
+
+            Solution result = fixedSolution;
+            foreach (DocumentId id in changed)
+            {
+                Document document = fixedSolution.GetDocument(id)!;
+                SourceText text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
+                foreach (DocumentId linked in document.GetLinkedDocumentIds())
+                    result = result.WithDocumentText(linked, text, PreservationMode.PreserveIdentity);
+            }
+
+            _solution = result;
+            return true;
+        }
+
+        // The diagnostics of every step, reusing the cached analysis while the project's documents are unchanged.
         private async Task<ImmutableArray<Diagnostic>> GetDiagnosticsAsync(Project project, CancellationToken cancellationToken)
         {
             VersionStamp version = await project.GetDependentVersionAsync(cancellationToken).ConfigureAwait(false);
-            (VersionStamp cachedVersion, ImmutableArray<Diagnostic> diagnostics) = await StartDiagnostics(project, cancellationToken).ConfigureAwait(false);
-            if (cachedVersion == version)
-                return diagnostics;
-
-            _diagnostics.TryRemove(project.Id, out _);
-            return (await StartDiagnostics(project, cancellationToken).ConfigureAwait(false)).Diagnostics;
+            Analysis analysis = await GetOrStartAnalysisAsync(project, cancellationToken).ConfigureAwait(false);
+            if (analysis.Version != version)
+            {
+                _analyses.TryRemove(project.Id, out _);
+                analysis = await GetOrStartAnalysisAsync(project, cancellationToken).ConfigureAwait(false);
+            }
+            return analysis.Diagnostics;
         }
 
-        private Task<(VersionStamp Version, ImmutableArray<Diagnostic> Diagnostics)> StartDiagnostics(Project project, CancellationToken cancellationToken) =>
-            _diagnostics.GetOrAdd(project.Id, _ => Task.Run(async () =>
-            {
-                VersionStamp version = await project.GetDependentVersionAsync(cancellationToken).ConfigureAwait(false);
-                return (version, await ComputeDiagnosticsAsync(project, cancellationToken).ConfigureAwait(false));
-            }, cancellationToken));
+        private Task<Analysis> GetOrStartAnalysisAsync(Project project, CancellationToken cancellationToken) =>
+            _analyses.GetOrAdd(project.Id, _ => Task.Run(async () => new Analysis(
+                await project.GetDependentVersionAsync(cancellationToken).ConfigureAwait(false),
+                await ComputeDiagnosticsAsync(project, cancellationToken).ConfigureAwait(false)), cancellationToken));
 
-        /// <summary>
-        /// Computes the diagnostics of every step at once (compiler diagnostics and the analyzers that report them).
-        /// Steps that don't change anything reuse the result instead of analyzing the project again.
-        /// </summary>
+        // Compiler diagnostics and the analyzers that report the step ids, in one pass over the compilation.
         private static async Task<ImmutableArray<Diagnostic>> ComputeDiagnosticsAsync(Project project, CancellationToken cancellationToken)
         {
             Compilation compilation = (await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))
@@ -181,125 +195,93 @@ namespace ILLink.UnsafeMigration
             if (compilation.ObjectType.TypeKind == TypeKind.Error)
                 throw new MigrationException($"{project.Name}: required references did not load. Build the project first.");
 
-            ImmutableArray<DiagnosticAnalyzer> analyzers = project.AnalyzerReferences
+            // Like dotnet format, keep the suppressors: they can suppress the diagnostics of the selected analyzers.
+            ImmutableArray<DiagnosticAnalyzer> analyzers = [.. project.AnalyzerReferences
                 .SelectMany(r => r.GetAnalyzers(project.Language))
-                .Where(a => a is DiagnosticSuppressor || a.SupportedDiagnostics.Any(d => s_allIds.Contains(d.Id)))
-                .ToImmutableArray();
+                .Where(a => a is DiagnosticSuppressor || a.SupportedDiagnostics.Any(d => s_allIds.Contains(d.Id)))];
             if (!analyzers.Any(a => a.SupportedDiagnostics.Any(d => d.Id.StartsWith("IL", StringComparison.Ordinal))))
                 throw new MigrationException($"{project.Name}: the ILLink migration analyzers are not referenced (is the ILLink analyzer built in Debug?).");
 
-            var options = new CompilationWithAnalyzersOptions(project.AnalyzerOptions, onAnalyzerException: null, concurrentAnalysis: true, logAnalyzerExecutionTime: false, reportSuppressedDiagnostics: false);
+            CompilationWithAnalyzersOptions options = new(project.AnalyzerOptions, onAnalyzerException: null, concurrentAnalysis: true, logAnalyzerExecutionTime: false, reportSuppressedDiagnostics: false);
             ImmutableArray<Diagnostic> diagnostics = await compilation.WithAnalyzers(analyzers, options).GetAllDiagnosticsAsync(cancellationToken).ConfigureAwait(false);
 
             HashSet<SyntaxTree> migratable = await GetMigratableTreesAsync(project, cancellationToken).ConfigureAwait(false);
-            return diagnostics
-                .Where(d => s_allIds.Contains(d.Id)
-                    && !d.IsSuppressed
-                    && d.Severity >= DiagnosticSeverity.Info
-                    && d.Location.IsInSource
-                    && d.Location.SourceTree is { } tree
-                    && migratable.Contains(tree))
-                .ToImmutableArray();
+            return [.. diagnostics.Where(d => s_allIds.Contains(d.Id)
+                && !d.IsSuppressed
+                && d.Severity >= DiagnosticSeverity.Info
+                && d.Location is { IsInSource: true, SourceTree: { } tree }
+                && migratable.Contains(tree))];
         }
 
-        // Like dotnet format, generated code is not migrated.
+        // The project's own documents, without generated code: dotnet format doesn't format it by default either.
         private static async Task<HashSet<SyntaxTree>> GetMigratableTreesAsync(Project project, CancellationToken cancellationToken)
         {
-            var trees = new HashSet<SyntaxTree>();
+            HashSet<SyntaxTree> trees = [];
             foreach (Document document in project.Documents)
             {
-                if (document.FilePath is null || await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false) is not { } tree)
-                    continue;
-                if (!IsGeneratedCode(tree, cancellationToken))
+                if (document.FilePath is not null
+                    && await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false) is { } tree
+                    && !IsGeneratedCode(tree, cancellationToken))
                     trees.Add(tree);
             }
             return trees;
         }
 
+        // The heuristics of Roslyn's (internal) GeneratedCodeUtilities: well-known file names or an <auto-generated> header.
         private static bool IsGeneratedCode(SyntaxTree tree, CancellationToken cancellationToken)
         {
-            string name = Path.GetFileName(tree.FilePath);
-            if (name.StartsWith("TemporaryGeneratedFile_", StringComparison.OrdinalIgnoreCase))
-                return true;
-
-            string stem = Path.GetFileNameWithoutExtension(name);
-            if (stem.EndsWith(".designer", StringComparison.OrdinalIgnoreCase)
+            string fileName = Path.GetFileName(tree.FilePath);
+            string stem = Path.GetFileNameWithoutExtension(fileName);
+            return fileName.StartsWith("TemporaryGeneratedFile_", StringComparison.OrdinalIgnoreCase)
+                || stem.EndsWith(".designer", StringComparison.OrdinalIgnoreCase)
                 || stem.EndsWith(".generated", StringComparison.OrdinalIgnoreCase)
                 || stem.EndsWith(".g", StringComparison.OrdinalIgnoreCase)
-                || stem.EndsWith(".g.i", StringComparison.OrdinalIgnoreCase))
-                return true;
-
-            foreach (SyntaxTrivia trivia in tree.GetRoot(cancellationToken).GetLeadingTrivia())
-            {
-                string text = trivia.ToString();
-                if (text.Contains("<autogenerated", StringComparison.OrdinalIgnoreCase) || text.Contains("<auto-generated", StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-            return false;
+                || stem.EndsWith(".g.i", StringComparison.OrdinalIgnoreCase)
+                || tree.GetRoot(cancellationToken).GetLeadingTrivia().Any(static trivia => trivia.ToString() is var text
+                    && (text.Contains("<autogenerated", StringComparison.OrdinalIgnoreCase) || text.Contains("<auto-generated", StringComparison.OrdinalIgnoreCase)));
         }
 
-        private ImmutableDictionary<string, ImmutableArray<CodeFixProvider>> GetFixers(Project project)
+        // Like dotnet format: the [ExportCodeFixProvider] types of the project's analyzer assemblies.
+        private static FrozenDictionary<string, ImmutableArray<CodeFixProvider>> LoadFixers(Project project)
         {
-            if (_fixers is not null)
-                return _fixers;
-
-            var fixers = new List<CodeFixProvider>();
-            foreach (AnalyzerReference reference in project.AnalyzerReferences)
+            List<CodeFixProvider> fixers = [];
+            foreach (AnalyzerFileReference reference in project.AnalyzerReferences.OfType<AnalyzerFileReference>())
             {
-                if (reference is not AnalyzerFileReference fileReference || !File.Exists(fileReference.FullPath))
+                if (!File.Exists(reference.FullPath))
                     continue;
 
-                Type[] types;
+                foreach (Type type in GetLoadableTypes(reference.GetAssembly()))
+                {
+                    if (type is { IsAbstract: false } && type.IsAssignableTo(typeof(CodeFixProvider))
+                        && type.GetCustomAttribute<ExportCodeFixProviderAttribute>(inherit: false) is { } export
+                        && export.Languages.Contains(project.Language)
+                        && type.GetConstructor(Type.EmptyTypes) is not null)
+                        fixers.Add((CodeFixProvider)Activator.CreateInstance(type)!);
+                }
+            }
+
+            return s_allIds.ToFrozenDictionary(id => id, id => fixers.Where(f => f.FixableDiagnosticIds.Contains(id)).ToImmutableArray());
+
+            static IEnumerable<Type> GetLoadableTypes(Assembly assembly)
+            {
                 try
                 {
-                    types = fileReference.GetAssembly().GetTypes();
+                    return assembly.GetTypes();
                 }
                 catch (ReflectionTypeLoadException ex)
                 {
-                    types = ex.Types.OfType<Type>().ToArray();
-                }
-
-                foreach (Type type in types)
-                {
-                    if (!type.IsAbstract && typeof(CodeFixProvider).IsAssignableFrom(type)
-                        && type.GetCustomAttribute<ExportCodeFixProviderAttribute>(inherit: false) is { } export
-                        && export.Languages.Contains(project.Language)
-                        && Activator.CreateInstance(type) is CodeFixProvider fixer)
-                        fixers.Add(fixer);
+                    return ex.Types.OfType<Type>();
                 }
             }
-
-            return _fixers = s_allIds.ToImmutableDictionary(
-                id => id,
-                id => fixers.Where(f => f.FixableDiagnosticIds.Contains(id)).ToImmutableArray());
         }
 
         /// <summary>
-        /// Every target framework has its own copy of a shared source file. Propagates each edit to the other copies, so
-        /// the next target framework sees it, as it would after a reload from disk.
+        /// The documents whose text differs between the two solutions. <c>GetChangedDocuments</c> compares text sources,
+        /// not content, so a fix that rewrites a document to the same text would otherwise count as a change.
         /// </summary>
-        private static async Task<Solution> SyncLinkedDocumentsAsync(Solution before, Solution after, CancellationToken cancellationToken)
-        {
-            Solution result = after;
-            foreach (DocumentId id in await GetChangedDocumentsAsync(before, after, cancellationToken).ConfigureAwait(false))
-            {
-                Document document = after.GetDocument(id)!;
-                if (document.FilePath is null)
-                    continue;
-
-                SourceText text = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
-                foreach (DocumentId linked in after.GetDocumentIdsWithFilePath(document.FilePath))
-                {
-                    if (linked != id)
-                        result = result.WithDocumentText(linked, text, PreservationMode.PreserveIdentity);
-                }
-            }
-            return result;
-        }
-
         internal static async Task<List<DocumentId>> GetChangedDocumentsAsync(Solution before, Solution after, CancellationToken cancellationToken)
         {
-            var changed = new List<DocumentId>();
+            List<DocumentId> changed = [];
             if (before == after)
                 return changed;
 
@@ -322,6 +304,7 @@ namespace ILLink.UnsafeMigration
             return $"{span.Path}({span.StartLinePosition.Line + 1}): {diagnostic.GetMessage()}";
         }
 
+        /// <summary>Serves the diagnostics computed for one project to a fix-all, like dotnet format's provider.</summary>
         private sealed class DiagnosticProvider(ProjectId projectId, ImmutableArray<Diagnostic> diagnostics) : FixAllContext.DiagnosticProvider
         {
             public override Task<IEnumerable<Diagnostic>> GetAllDiagnosticsAsync(Project project, CancellationToken cancellationToken) =>
@@ -329,11 +312,11 @@ namespace ILLink.UnsafeMigration
 
             public override Task<IEnumerable<Diagnostic>> GetDocumentDiagnosticsAsync(Document document, CancellationToken cancellationToken) =>
                 Task.FromResult<IEnumerable<Diagnostic>>(document.Project.Id == projectId
-                    ? diagnostics.Where(d => d.Location.SourceTree?.FilePath == document.FilePath).ToImmutableArray()
-                    : ImmutableArray<Diagnostic>.Empty);
+                    ? [.. diagnostics.Where(d => d.Location.SourceTree?.FilePath == document.FilePath)]
+                    : []);
 
             public override Task<IEnumerable<Diagnostic>> GetProjectDiagnosticsAsync(Project project, CancellationToken cancellationToken) =>
-                Task.FromResult<IEnumerable<Diagnostic>>(project.Id == projectId ? diagnostics : ImmutableArray<Diagnostic>.Empty);
+                Task.FromResult<IEnumerable<Diagnostic>>(project.Id == projectId ? diagnostics : []);
         }
     }
 }

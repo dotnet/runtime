@@ -3,7 +3,7 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
+using System.CommandLine;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -18,156 +18,104 @@ using Microsoft.CodeAnalysis.Text;
 namespace ILLink.UnsafeMigration
 {
     /// <summary>
-    /// Migrates a project to the updated memory safety rules (unsafe-v2): loads it once with every target framework,
-    /// runs the migration fixers in memory until they converge, and writes the result to disk.
+    /// Migrates a project to the updated memory safety rules (unsafe-v2): loads every target framework once, runs the
+    /// migration fixers in memory until they converge, and writes the result to disk.
     /// See https://github.com/dotnet/runtime/issues/131451 for the workflow.
     /// </summary>
     internal static class Program
     {
-        private const string Usage = """
-            Usage: ILLink.UnsafeMigration <project> [options]
+        private sealed record Options(string ProjectPath, string[] Frameworks, string Configuration, int MaxRounds, bool VerifyNoChanges, bool Verbose);
 
-            Enroll the project first (MemorySafetyRulesVersion=2) and build it once so its references exist.
-
-            Options:
-              -f, --framework <tfm>      Target framework to migrate; repeatable. Default: all of the project's.
-              -c, --configuration <cfg>  Configuration of the built references. Default: Release.
-              --max-rounds <n>           Rounds per target framework before giving up. Default: 3.
-              --verify-no-changes        Don't write; exit with 2 if the migration would change files.
-              -v, --verbose              Print design-time build timings.
-            """;
-
-        private static async Task<int> Main(string[] args)
+        private static Task<int> Main(string[] args)
         {
-            string? projectPath = null;
-            var frameworks = new List<string>();
-            string configuration = "Release";
-            int maxRounds = 3;
-            bool verifyOnly = false;
-            bool verbose = false;
-
-            for (int i = 0; i < args.Length; i++)
+            Argument<FileInfo> project = new Argument<FileInfo>("project")
             {
-                switch (args[i])
+                Description = "The project to migrate. Enroll it first (MemorySafetyRulesVersion=2) and build it so its references exist.",
+            }.AcceptExistingOnly();
+            Option<string[]> frameworks = new("--framework", "-f") { Description = "Target framework to migrate; repeatable. Default: all of the project's." };
+            Option<string> configuration = new("--configuration", "-c") { Description = "Configuration of the built references.", DefaultValueFactory = _ => "Release" };
+            Option<int> maxRounds = new("--max-rounds") { Description = "Rounds per target framework before giving up.", DefaultValueFactory = _ => 3 };
+            Option<bool> verifyNoChanges = new("--verify-no-changes") { Description = "Don't write; exit with 2 if the migration would change files." };
+            Option<bool> verbose = new("--verbose", "-v") { Description = "Print design-time build timings." };
+
+            RootCommand command = new("Migrates a project to the updated memory safety rules (unsafe-v2) with the ILLink migration code fixers.")
+            {
+                project, frameworks, configuration, maxRounds, verifyNoChanges, verbose,
+            };
+            command.SetAction(async (result, cancellationToken) =>
+            {
+                Options options = new(
+                    result.GetValue(project)!.FullName,
+                    result.GetValue(frameworks) ?? [],
+                    result.GetValue(configuration)!,
+                    result.GetValue(maxRounds),
+                    result.GetValue(verifyNoChanges),
+                    result.GetValue(verbose));
+                try
                 {
-                    case "-f" or "--framework" when i + 1 < args.Length:
-                        frameworks.Add(args[++i]);
-                        break;
-                    case "-c" or "--configuration" when i + 1 < args.Length:
-                        configuration = args[++i];
-                        break;
-                    case "--max-rounds" when i + 1 < args.Length && int.TryParse(args[i + 1], out int rounds) && rounds > 0:
-                        maxRounds = rounds;
-                        i++;
-                        break;
-                    case "--verify-no-changes":
-                        verifyOnly = true;
-                        break;
-                    case "-v" or "--verbose":
-                        verbose = true;
-                        break;
-                    case "-h" or "--help" or "-?":
-                        Console.WriteLine(Usage);
-                        return 0;
-                    default:
-                        if (projectPath is null && !args[i].StartsWith('-'))
-                        {
-                            projectPath = args[i];
-                            break;
-                        }
-                        Console.Error.WriteLine($"Unexpected argument '{args[i]}'.");
-                        Console.Error.WriteLine(Usage);
-                        return 1;
+                    return await RunAsync(options, cancellationToken).ConfigureAwait(false);
                 }
-            }
+                catch (MigrationException ex)
+                {
+                    Console.Error.WriteLine($"error: {ex.Message}");
+                    return 1;
+                }
+            });
 
-            if (projectPath is null || !File.Exists(projectPath))
-            {
-                Console.Error.WriteLine(projectPath is null ? Usage : $"Project '{projectPath}' doesn't exist.");
-                return 1;
-            }
-
-            try
-            {
-                return await RunAsync(Path.GetFullPath(projectPath), frameworks, configuration, maxRounds, verifyOnly, verbose, CancellationToken.None);
-            }
-            catch (MigrationException ex)
-            {
-                Console.Error.WriteLine($"error: {ex.Message}");
-                return 1;
-            }
+            return command.Parse(args).InvokeAsync();
         }
 
-        private static async Task<int> RunAsync(string projectPath, List<string> frameworks, string configuration, int maxRounds, bool verifyOnly, bool verbose, CancellationToken cancellationToken)
+        private static async Task<int> RunAsync(Options options, CancellationToken cancellationToken)
         {
-            Stopwatch total = Stopwatch.StartNew();
-            var properties = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            Stopwatch stopwatch = Stopwatch.StartNew();
+            Dictionary<string, string> properties = new(StringComparer.OrdinalIgnoreCase)
             {
-                ["Configuration"] = configuration,
+                ["Configuration"] = options.Configuration,
                 // The migration analyzers and fixers are only compiled outside Release.
                 ["ToolsConfiguration"] = "Debug",
                 ["EnableUnsafeMigrationAnalyzers"] = "true",
             };
 
-            Console.WriteLine($"Loading {projectPath}");
-            (AdhocWorkspace workspace, List<ProjectId> projectIds) = await ProjectLoader.LoadAsync(projectPath, frameworks, properties, verbose, cancellationToken).ConfigureAwait(false);
-            using (workspace)
-            {
-                return await MigrateAsync(workspace, projectPath, projectIds, maxRounds, verifyOnly, total, cancellationToken).ConfigureAwait(false);
-            }
-        }
+            Console.WriteLine($"Loading {options.ProjectPath}");
+            using LoadedProject loaded = await ProjectLoader.LoadAsync(options.ProjectPath, options.Frameworks, properties, options.Verbose, cancellationToken).ConfigureAwait(false);
+            Solution solution = loaded.Workspace.CurrentSolution;
+            Console.WriteLine($"Loaded {string.Join(", ", loaded.Targets.Select(t => t.Framework))} in {stopwatch.Elapsed.TotalSeconds:F1}s");
 
-        private static async Task<int> MigrateAsync(AdhocWorkspace workspace, string projectPath, List<ProjectId> projectIds, int maxRounds, bool verifyOnly, Stopwatch total, CancellationToken cancellationToken)
-        {
-            Solution solution = workspace.CurrentSolution;
-            List<Project> projects = projectIds.Select(id => solution.GetProject(id)!).ToList();
-            Console.WriteLine($"Loaded {string.Join(", ", projects.Select(GetTargetFramework))} in {total.Elapsed.TotalSeconds:F1}s");
+            if (loaded.Targets.Any(t => solution.GetProject(t.Id)!.CompilationOptions is CSharpCompilationOptions { AllowUnsafe: false }))
+                Console.WriteLine("warning: the project doesn't set AllowUnsafeBlocks: the fixers can't add unsafe contexts or safe/unsafe modifiers.");
 
-            foreach (Project project in projects)
-            {
-                if (project.CompilationOptions is CSharpCompilationOptions { AllowUnsafe: false })
-                    Console.WriteLine($"warning: {project.Name} doesn't set AllowUnsafeBlocks: the fixers can't add unsafe contexts or safe/unsafe modifiers.");
-            }
-
-            var migrator = new Migrator(solution, projects.Select(p => p.Id).ToImmutableArray(), maxRounds, Console.Out);
-            Solution migrated = await migrator.RunAsync(cancellationToken).ConfigureAwait(false);
+            Solution migrated = await new Migrator(solution, loaded.Targets, options.MaxRounds, Console.Out).RunAsync(cancellationToken).ConfigureAwait(false);
 
             List<(string Path, SourceText Text)> changedFiles = await GetChangedFilesAsync(solution, migrated, cancellationToken).ConfigureAwait(false);
-            Console.WriteLine($"{changedFiles.Count} file(s) {(verifyOnly ? "would change" : "changed")} in {total.Elapsed.TotalSeconds:F1}s");
-            if (verifyOnly)
+            Console.WriteLine($"{changedFiles.Count} file(s) {(options.VerifyNoChanges ? "would change" : "changed")} in {stopwatch.Elapsed.TotalSeconds:F1}s");
+            if (options.VerifyNoChanges)
             {
                 foreach ((string path, _) in changedFiles)
                     Console.WriteLine($"  {path}");
-                return changedFiles.Count == 0 ? 0 : 2;
+                return changedFiles is [] ? 0 : 2;
             }
 
+            // Keep each file's encoding, including whether it has a BOM.
             foreach ((string path, SourceText text) in changedFiles)
-            {
-                using var writer = new StreamWriter(path, append: false, text.Encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-                text.Write(writer, cancellationToken);
-            }
+                File.WriteAllText(path, text.ToString(), text.Encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-            ReportSharedFiles(projectPath, changedFiles.Select(f => f.Path));
+            ReportSharedFiles(options.ProjectPath, changedFiles.Select(f => f.Path));
             return 0;
         }
 
-        // Multi-targeted projects load as one project per target framework, named "Name(tfm)".
-        internal static string GetTargetFramework(Project project)
-        {
-            Match match = Regex.Match(project.Name, @"\(([^()]+)\)$");
-            return match.Success ? match.Groups[1].Value : project.Name;
-        }
-
+        // Every target framework has its own (linked) copy of a file, all with the same text: write each file once.
         private static async Task<List<(string Path, SourceText Text)>> GetChangedFilesAsync(Solution original, Solution migrated, CancellationToken cancellationToken)
         {
-            var files = new Dictionary<string, SourceText>(StringComparer.OrdinalIgnoreCase);
-            foreach (DocumentId id in await Migrator.GetChangedDocumentsAsync(original, migrated, cancellationToken).ConfigureAwait(false))
-            {
-                Document document = migrated.GetDocument(id)!;
-                if (document.FilePath is { } path)
-                    files[path] = await document.GetTextAsync(cancellationToken).ConfigureAwait(false);
-            }
-            return files.Select(pair => (pair.Key, pair.Value)).OrderBy(f => f.Key, StringComparer.OrdinalIgnoreCase).ToList();
+            IEnumerable<Document> documents = (await Migrator.GetChangedDocumentsAsync(original, migrated, cancellationToken).ConfigureAwait(false))
+                .Select(id => migrated.GetDocument(id)!)
+                .Where(document => document.FilePath is not null)
+                .DistinctBy(document => document.FilePath, StringComparer.OrdinalIgnoreCase)
+                .OrderBy(document => document.FilePath, StringComparer.OrdinalIgnoreCase);
+
+            List<(string Path, SourceText Text)> files = [];
+            foreach (Document document in documents)
+                files.Add((document.FilePath!, await document.GetTextAsync(cancellationToken).ConfigureAwait(false)));
+            return files;
         }
 
         /// <summary>
@@ -177,32 +125,37 @@ namespace ILLink.UnsafeMigration
         private static void ReportSharedFiles(string projectPath, IEnumerable<string> changedFiles)
         {
             string projectDir = Path.GetDirectoryName(projectPath)! + Path.DirectorySeparatorChar;
-            List<string> shared = changedFiles.Where(f => !f.StartsWith(projectDir, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (shared.Count == 0 || FindRepoRoot(projectDir) is not { } repoRoot)
+            List<string> shared = [.. changedFiles.Where(f => !f.StartsWith(projectDir, StringComparison.OrdinalIgnoreCase))];
+            if (shared is [] || FindRepoRoot(projectDir) is not { } repoRoot)
                 return;
 
-            string[] candidates = new[] { "*.csproj", "*.projitems", "*.props", "*.targets" }
+            string[] patterns = ["*.csproj", "*.projitems", "*.props", "*.targets"];
+            Dictionary<string, string> projectFiles = patterns
                 .SelectMany(pattern => Directory.EnumerateFiles(Path.Combine(repoRoot, "src"), pattern, SearchOption.AllDirectories))
                 .Where(f => !string.Equals(f, projectPath, StringComparison.OrdinalIgnoreCase))
-                .ToArray();
-            var contents = candidates.ToDictionary(f => f, File.ReadAllText);
+                .ToDictionary(f => f, File.ReadAllText);
 
             Console.WriteLine("warning: edited files outside the project directory; build their other consumers:");
             foreach (string file in shared)
             {
                 Console.WriteLine($"warning:   {file}");
-                string pattern = @"[\\/]" + Regex.Escape(Path.GetFileName(Path.GetDirectoryName(file))!) + @"[\\/]" + Regex.Escape(Path.GetFileName(file)) + "\"";
-                foreach ((string consumer, string text) in contents)
+
+                // Consumers include a shared file as "...\<directory>\<file>".
+                string reference = @"[\\/]" + Regex.Escape(Path.GetFileName(Path.GetDirectoryName(file))!) + @"[\\/]" + Regex.Escape(Path.GetFileName(file)) + "\"";
+                foreach ((string consumer, string text) in projectFiles)
                 {
-                    if (Regex.IsMatch(text, pattern))
-                        Console.WriteLine($"warning:     {consumer}{(text.Contains("<AllowUnsafeBlocks>true", StringComparison.Ordinal) ? "" : " (no AllowUnsafeBlocks in project file)")}");
+                    if (Regex.IsMatch(text, reference))
+                    {
+                        string note = text.Contains("<AllowUnsafeBlocks>true", StringComparison.Ordinal) ? "" : " (no AllowUnsafeBlocks in project file)";
+                        Console.WriteLine($"warning:     {consumer}{note}");
+                    }
                 }
             }
         }
 
         private static string? FindRepoRoot(string start)
         {
-            for (DirectoryInfo? dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)
+            for (DirectoryInfo? dir = new(start); dir is not null; dir = dir.Parent)
             {
                 if (File.Exists(Path.Combine(dir.FullName, "eng", "memorySafetyRules.targets")))
                     return dir.FullName;
@@ -211,5 +164,6 @@ namespace ILLink.UnsafeMigration
         }
     }
 
+    /// <summary>A migration failure to report without a stack trace.</summary>
     internal sealed class MigrationException(string message) : Exception(message);
 }
