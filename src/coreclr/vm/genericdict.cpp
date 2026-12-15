@@ -1054,6 +1054,9 @@ Dictionary::PopulateEntry(
 
             if (fRequiresDispatchStub)
             {
+                if (isReadyToRunModule)
+                    pOwnerMT->EnsureInstanceActive();
+
                 LoaderAllocator * pDictLoaderAllocator = (pMT != NULL) ? pMT->GetLoaderAllocator() : pMD->GetLoaderAllocator();
                 // Generate a dispatch stub and gather a slot.
                 //
@@ -1234,7 +1237,10 @@ Dictionary::PopulateEntry(
             {
                 _ASSERTE((methodFlags & ENCODE_METHOD_SIG_SlotInsteadOfToken) == 0);
                 if (isReadyToRunModule)
+                {
                     pMethod->PrepareForUseAsACallTargetOfANativeImage();
+                    pMethod->EnsureActive();
+                }
 
                 PCODE *ppCode = (PCODE*)(void*)pMethod->GetLoaderAllocator()->GetHighFrequencyHeap()->AllocMem(S_SIZE_T(sizeof(PCODE)));
                 *ppCode = pMethod->GetMultiCallableAddrOfCode();

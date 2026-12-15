@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="UnsafeAccessorModuleInitializer.cs" />
     <Compile Include="GenericDelegateModuleInitializer.cs" />
+    <Compile Include="DefaultInterfaceModuleInitializer.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="FieldLibrary.csproj" />
@@ -16,5 +17,6 @@
     <ProjectReference Include="ValueTypeLibrary.csproj" />
     <ProjectReference Include="GenericMethodLibrary.csproj" />
     <ProjectReference Include="GenericOwnerLibrary.csproj" />
+    <ProjectReference Include="DefaultInterfaceLibrary.csproj" />
   </ItemGroup>
 </Project>
