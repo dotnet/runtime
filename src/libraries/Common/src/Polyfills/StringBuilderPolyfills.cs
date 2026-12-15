@@ -11,15 +11,11 @@ internal static class StringBuilderPolyfills
     extension(StringBuilder stringBuilder)
     {
         /// <summary>Polyfill for StringBuilder.Append(ReadOnlySpan&lt;char&gt;) which is not available on .NET Standard 2.0.</summary>
-        public StringBuilder Append(ReadOnlySpan<char> span)
+        public unsafe StringBuilder Append(ReadOnlySpan<char> span)
         {
             fixed (char* ptr = &MemoryMarshal.GetReference(span))
             {
-                // SAFETY: To be audited
-                unsafe
-                {
-                    return stringBuilder.Append(ptr, span.Length);
-                }
+                return stringBuilder.Append(ptr, span.Length);
             }
         }
     }
