@@ -417,15 +417,17 @@ if %__BuildNative% EQU 1 (
     set __ExtraCmakeArgs=!__ExtraCmakeArgs! "-DCLI_CMAKE_FALLBACK_OS=%__HostFallbackOS%" "-DCLR_CMAKE_PGO_INSTRUMENT=%__PgoInstrument%" "-DCLR_CMAKE_OPTDATA_PATH=%__PgoOptDataPath%" "-DCLR_CMAKE_PGO_OPTIMIZE=%__PgoOptimize%"
 
     REM Some components, such as eventing, generate sources with .NET while building. build.cmd passes its .NET host;
-    REM when this script is run directly, use the repo's .NET SDK.
+    REM when this script is run directly, restore (or update) the repo's .NET SDK with dotnet.cmd and use it.
+    REM dotnet.cmd runs in a child cmd because it changes environment variables (e.g. Platform).
     echo !__CMakeArgs! | findstr /i /c:"-DCLR_DOTNET_HOST_PATH=" >nul
     if errorlevel 1 (
-        if exist "%__RepoRootDir%\.dotnet\dotnet.exe" (
-            set __ExtraCmakeArgs=!__ExtraCmakeArgs! "-DCLR_DOTNET_HOST_PATH=%__RepoRootDir%\.dotnet\dotnet.exe"
-        ) else (
-            echo %__ErrMsgPrefix%%__MsgPrefix%Error: No .NET SDK found in %__RepoRootDir%\.dotnet. Restore it by running dotnet.cmd --version.
+        cmd /c ""%__RepoRootDir%\dotnet.cmd" --version" >nul
+        if errorlevel 1 (
+            echo %__ErrMsgPrefix%%__MsgPrefix%Error: Failed to restore the repo's .NET SDK.
             exit /b 1
         )
+        set /p __DotNetDir=<"%__RepoRootDir%\artifacts\toolset\sdk.txt"
+        set __ExtraCmakeArgs=!__ExtraCmakeArgs! "-DCLR_DOTNET_HOST_PATH=!__DotNetDir!\dotnet.exe"
     )
 
     if "%__HostOS%" == "" (

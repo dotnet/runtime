@@ -136,14 +136,14 @@ export MSBUILDDEBUGPATH
 check_prereqs
 
 # Some components, such as eventing, generate sources with .NET while building. build.sh passes its .NET host;
-# when this script is run directly, use the repo's .NET SDK.
+# when this script is run directly, restore (or update) the repo's .NET SDK the way dotnet.sh does and use it.
 if [[ "$__SkipConfigure" == 0 && "$__CMakeArgs" != *"-DCLR_DOTNET_HOST_PATH="* ]]; then
-    if [[ -x "$__RepoRootDir/.dotnet/dotnet" ]]; then
-        __CMakeArgs="-DCLR_DOTNET_HOST_PATH=\"$__RepoRootDir/.dotnet/dotnet\" $__CMakeArgs"
-    else
-        echo "ERROR: No .NET SDK found in $__RepoRootDir/.dotnet. Restore it by running ./dotnet.sh --version." 1>&2
+    __DotNetDir="$(source "$__RepoRootDir/eng/common/tools.sh" && InitializeDotNetCli true 1>&2 && echo "$_InitializeDotNetCli")"
+    if [[ ! -x "$__DotNetDir/dotnet" ]]; then
+        echo "ERROR: Failed to restore the repo's .NET SDK." 1>&2
         exit 1
     fi
+    __CMakeArgs="-DCLR_DOTNET_HOST_PATH=\"$__DotNetDir/dotnet\" $__CMakeArgs"
 fi
 
 # Build the coreclr (native) components.
