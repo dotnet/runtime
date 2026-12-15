@@ -1644,8 +1644,8 @@ BOOL Disassemble(IMDInternalImport *pImport, BYTE *ILHeader, void *GUICookie, md
                 DWORD PC_nextInstr = PC + 4 * cases;
                 for (i = 0; i < cases; i++)
                 {
-                    long offset = pCode[PC] + (pCode[PC+1] << 8) + (pCode[PC+2] << 16) + (pCode[PC+3] << 24);
-                    long dest = PC_nextInstr + (long) offset;
+                    DWORD offset = pCode[PC] + (pCode[PC+1] << 8) + (pCode[PC+2] << 16) + (pCode[PC+3] << 24);
+                    DWORD dest = PC_nextInstr + offset;
                     szptr = &szString[0];
                     szptr+=sprintf_s(szptr,SZSTRING_REMAINING_SIZE(szptr),"%s          ",g_szAsmCodeIndent); //indent+label
                     if(g_fShowBytes)
