@@ -37,6 +37,7 @@ endif(CORECLR_SET_RPATH)
 # Include directories
 
 include_directories(include)
+include_directories(${RUNTIME_DIR})
 
 # Compile options
 
@@ -160,6 +161,7 @@ set(SOURCES
   objmgr/listedobject.cpp
   objmgr/listedobjectmanager.cpp
   thread/process.cpp
+  ${RUNTIME_DIR}/unix/CreateDumpLauncher.cpp
   thread/thread.cpp
   thread/threadsusp.cpp
 )
@@ -251,11 +253,11 @@ if(CLR_CMAKE_TARGET_LINUX)
       pthread
       rt
     )
-  else(NOT CLR_CMAKE_TARGET_ANDROID)
+  else()
     target_link_libraries(coreclrpal
       PUBLIC
       ${ANDROID_GLOB})
-  endif(NOT CLR_CMAKE_TARGET_ANDROID)
+  endif()
 
   target_link_libraries(coreclrpal
     PUBLIC

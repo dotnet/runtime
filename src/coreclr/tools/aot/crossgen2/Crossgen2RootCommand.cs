@@ -140,6 +140,8 @@ namespace ILCompiler
             new("--wasm-debug-info") { CustomParser = MakeWasmDebugInfo, DefaultValueFactory = MakeWasmDebugInfo, Description = SR.WasmDebugInfoOption, HelpName = "formats" };
         public Option<bool> DisableDeferredWasmCalls { get; } =
             new("--disable-deferred-wasm-calls") { Description = SR.DisableDeferredWasmCallsOption };
+        public Option<bool> AuxiliaryModules { get; } =
+            new("--auxiliary-modules") { Description = SR.AuxiliaryModulesOption };
         public Option<string[]> CrossModuleInlining { get; } =
             new("--opt-cross-module") { Description = SR.CrossModuleInlining };
         public Option<bool> AsyncMethodOptimization { get; } =
@@ -168,6 +170,8 @@ namespace ILCompiler
             new("--strip-debug-info") { Description = SR.StripDebugInfoOption };
         public Option<bool> StripILBodies { get; } =
             new("--strip-il-bodies") { Description = SR.StripILBodiesOption };
+        public Option<bool> PgoInstrumentation { get; } =
+            new("--pgo-instrumentation") { Description = SR.PgoInstrumentationOption };
         public Option<bool> SynthesizeRandomMibc { get; } =
             new("--synthesize-random-mibc");
 
@@ -194,6 +198,7 @@ namespace ILCompiler
             Options.Add(OptimizeSpace);
             Options.Add(OptimizeTime);
             Options.Add(DisableDeferredWasmCalls);
+            Options.Add(AuxiliaryModules);
             Options.Add(EnableCachedInterfaceDispatchSupport);
             Options.Add(GenerateUnboxingStubs);
             Options.Add(TypeValidation);
@@ -255,6 +260,7 @@ namespace ILCompiler
             Options.Add(StripInliningInfo);
             Options.Add(StripDebugInfo);
             Options.Add(StripILBodies);
+            Options.Add(PgoInstrumentation);
             Options.Add(SynthesizeRandomMibc);
             Options.Add(DeterminismStress);
 

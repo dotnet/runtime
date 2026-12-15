@@ -1294,7 +1294,7 @@ Dictionary::PopulateEntry(
             IfFailThrow(ptr.GetData(&slotIndex));
         }
 
-        MemoryBarrier();
+        minipal_memory_barrier();
 
         _ASSERTE(slotIndex != 0); // Technically this assert is invalid, but it will only happen if growing the dictionary layout attempts to grow beyond the capacity
                                   // of a 16 bit unsigned integer. This is highly unlikely to happen in practice, but possible, and will result in extremely degraded performance.

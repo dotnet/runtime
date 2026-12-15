@@ -33,7 +33,7 @@
     <MacOSPackageDescription>The .NET Shared Framework</MacOSPackageDescription>
   </PropertyGroup>
 
-  <Import Project="$(RepoRoot)src\mono\browser\build\WasmProducersSource.targets" />
+  <Import Project="$(BrowserProjectRoot)build\WasmProducersSource.targets" />
 
   <Target Name="_ConfigureBrowserWasmProducersSource"
           Condition="'$(TargetOS)' == 'browser'">

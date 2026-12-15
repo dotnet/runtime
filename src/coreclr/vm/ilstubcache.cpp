@@ -744,7 +744,7 @@ ILStubCache::ILStubCacheTraits::count_t ILStubCache::ILStubCacheTraits::Hash(_In
 
     for (size_t i = 0; i < cb; i++)
     {
-        hash = _rotl(hash, 1) + key->m_rgbBlobData[i];
+        hash = minipal_rotate_left32(hash, 1) + key->m_rgbBlobData[i];
     }
 
     return hash;
