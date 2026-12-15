@@ -3759,7 +3759,7 @@ extern var_types JITtype2varType(CorInfoType type);
 
 inline CORINFO_METHOD_HANDLE Compiler::eeFindHelper(unsigned helper)
 {
-    assert(helper < CORINFO_HELP_COUNT);
+    assert(helper < JIT_HELP_COUNT);
 
     /* Helpers are marked by the fact that they are odd numbers
      * force this to be an odd number (will shift it back to extract) */
@@ -4959,6 +4959,15 @@ GenTree::VisitResult GenTree::VisitLogicalLocalDefsInternal(Compiler* comp, TVis
                                           ValueSize(TARGET_POINTER_SIZE), visitor));
         }
 
+        GenTreeLclVarCommon* asyncReadyLclAddr = comp->gtCallGetDefinedAsyncReadyLclAddr(call);
+        if (asyncReadyLclAddr != nullptr)
+        {
+            bool isEntire = comp->lvaLclExactSize(asyncReadyLclAddr->GetLclNum()) == sizeof(int);
+
+            RETURN_IF_ABORT(VisitLocalDef(comp, asyncReadyLclAddr, isEntire, asyncReadyLclAddr->GetLclOffs(),
+                                          ValueSize(sizeof(int)), visitor));
+        }
+
         GenTreeLclVarCommon* retBufLclAddr = comp->gtCallGetDefinedRetBufLclAddr(call);
         if (retBufLclAddr != nullptr)
         {
@@ -4992,6 +5001,12 @@ GenTree::VisitResult GenTreeCall::VisitCallLocalDefNodes(Compiler* comp, TVisito
     if (asyncResumedLclAddr != nullptr)
     {
         RETURN_IF_ABORT(visitor(asyncResumedLclAddr));
+    }
+
+    GenTreeLclVarCommon* asyncReadyLclAddr = comp->gtCallGetDefinedAsyncReadyLclAddr(this);
+    if (asyncReadyLclAddr != nullptr)
+    {
+        RETURN_IF_ABORT(visitor(asyncReadyLclAddr));
     }
 
     GenTreeLclVarCommon* retBufLclAddr = comp->gtCallGetDefinedRetBufLclAddr(this);

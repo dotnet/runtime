@@ -1514,6 +1514,14 @@ private:
                     callUser->GetAsyncInfo().DefinesResumedIndicator = true;
                     defSize                                          = TARGET_POINTER_SIZE;
                 }
+                else if (callUser->IsHelperCall(JIT_HELP_ASYNC_RESULT_AVAILABLE))
+                {
+                    CallArg* asyncReadyDef = callUser->gtArgs.FindWellKnownArg(WellKnownArg::AsyncReadyDef);
+                    if ((asyncReadyDef != nullptr) && (val.Node() == asyncReadyDef->GetNode()))
+                    {
+                        defSize = sizeof(int);
+                    }
+                }
             }
 
             if (defSize != UINT_MAX)
