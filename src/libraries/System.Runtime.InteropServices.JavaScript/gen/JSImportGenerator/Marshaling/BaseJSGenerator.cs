@@ -39,14 +39,14 @@ namespace Microsoft.Interop.JavaScript
             }
         }
 
-        protected static string GetToManagedMethod(MarshalerType marshalerType)
+        protected static string GetToManagedMethod(MarshalerKind marshalerKind)
         {
-            return marshalerType == MarshalerType.BigInt64 ? Constants.ToManagedBigMethod : Constants.ToManagedMethod;
+            return marshalerKind == MarshalerKind.BigInt64 ? Constants.ToManagedBigMethod : Constants.ToManagedMethod;
         }
 
-        protected static string GetToJSMethod(MarshalerType marshalerType)
+        protected static string GetToJSMethod(MarshalerKind marshalerKind)
         {
-            return marshalerType == MarshalerType.BigInt64 ? Constants.ToJSBigMethod : Constants.ToJSMethod;
+            return marshalerKind == MarshalerKind.BigInt64 ? Constants.ToJSBigMethod : Constants.ToJSMethod;
         }
 
         protected static void WriteMarshallingLambda(
@@ -54,11 +54,11 @@ namespace Microsoft.Interop.JavaScript
             string sourceType,
             string argumentIdentifier,
             string managedIdentifier,
-            MarshalerType marshalerType,
+            MarshalerKind marshalerKind,
             bool toManaged)
         {
             string modifier = toManaged ? "out " : "";
-            string method = toManaged ? GetToManagedMethod(marshalerType) : GetToJSMethod(marshalerType);
+            string method = toManaged ? GetToManagedMethod(marshalerKind) : GetToJSMethod(marshalerKind);
             writer.WriteLine($"static (ref {Constants.JSMarshalerArgumentGlobal} {argumentIdentifier}, {modifier}{sourceType} {managedIdentifier}) =>");
             writer.WriteLine('{');
             writer.Indent++;

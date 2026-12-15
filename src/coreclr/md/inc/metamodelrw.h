@@ -226,7 +226,7 @@ public:
     __checkReturn
     HRESULT InitNew();
     __checkReturn
-    HRESULT InitOnMem(const void *pBuf, ULONG ulBufLen, int bReadOnly);
+    HRESULT InitOnMem(const void *pBuf, ULONG ulBufLen, int bReadOnly, bool fIsDelta = false);
     __checkReturn
     HRESULT PostInit(int iLevel);
     __checkReturn
@@ -297,8 +297,6 @@ public:
     HRESULT PutStringW(ULONG ixTbl, ULONG ixCol, void *pRecord, LPCWSTR wszString);
     __checkReturn
     HRESULT PutGuid(ULONG ixTbl, ULONG ixCol, void *pRecord, REFGUID guid);
-    __checkReturn
-    HRESULT ChangeMvid(REFGUID newMvid);
     __checkReturn
     HRESULT PutToken(ULONG ixTbl, ULONG ixCol, void *pRecord, mdToken tk);
     __checkReturn
@@ -375,17 +373,6 @@ public:
     AddTblRecord(MethodSpec)
     AddTblRecord(GenericParamConstraint)
 
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    AddTblRecord(Document)
-    AddTblRecord(MethodDebugInformation)
-    AddTblRecord(LocalScope)
-    AddTblRecord(LocalVariable)
-    AddTblRecord(LocalConstant)
-    AddTblRecord(ImportScope)
-    // TODO:
-    // AddTblRecord(StateMachineMethod)
-    // AddTblRecord(CustomDebugInformation)
-#endif // FEATURE_METADATA_EMIT_PORTABLE_PDB
 
     // Specialized AddXxxToYyy() functions.
     __checkReturn HRESULT AddMethodToTypeDef(RID td, RID md);
@@ -980,7 +967,6 @@ public:
 
     FORCEINLINE int IsSorted(ULONG ixTbl) { return m_Schema.IsSorted(ixTbl);}
     FORCEINLINE int IsSortable(ULONG ixTbl) { return m_bSortable[ixTbl];}
-    FORCEINLINE bool HasDelete() { return ((m_Schema.m_heaps & CMiniMdSchema::HAS_DELETE) ? true : false); }
     FORCEINLINE int IsPreSaveDone() { return m_bPreSaveDone; }
 
 protected:

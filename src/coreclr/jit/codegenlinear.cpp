@@ -17,7 +17,7 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include "emit.h"
 #include "codegen.h"
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
 class WasmInterval;
 #endif
 
@@ -113,7 +113,7 @@ void CodeGen::genInitialize()
     // variable needs home and so its stack offset.
     SetStackLevel(0);
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     // Wasm control flow is stack based.
     //
     // We have pre computed the set of intervals that require control flow
@@ -465,14 +465,14 @@ void CodeGen::genCodeForBlock(BasicBlock* block)
     }
 #endif
 
-#ifndef TARGET_WASM // TODO-WASM: enable genPoisonFrame
+#ifndef TARGET_WASMARCH // TODO-WASM: enable genPoisonFrame
     // Emit poisoning into the init BB that comes right after prolog.
     // We cannot emit this code in the prolog as it might use a helper call that kills argument regs.
     if (m_compiler->compShouldPoisonFrame() && block->IsFirst())
     {
         genPoisonFrame(newLiveRegSet);
     }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
     // Traverse the block in linear order, generating code for each node as we
     // as we encounter it.
@@ -804,7 +804,7 @@ void CodeGen::genEmitEndBlock(BasicBlock* block)
 
         case BBJ_THROW:
         {
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
             // Wasm validator needs an `unreachable` after the throw so the
             // fall-through stack is polymorphic.
             //
@@ -817,7 +817,7 @@ void CodeGen::genEmitEndBlock(BasicBlock* block)
             {
                 genEmitFunctionEnd(/* emitTerminalUnreachable */ false);
             }
-#else  // !TARGET_WASM
+#else  // !TARGET_WASMARCH
 
             // If we have a throw at the end of a function or funclet, we need to emit another instruction
             // afterwards to help the OS unwinder determine the correct context during unwind.
@@ -850,7 +850,7 @@ void CodeGen::genEmitEndBlock(BasicBlock* block)
                     }
                 }
             }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
             break;
         }
@@ -918,7 +918,7 @@ void CodeGen::genEmitEndBlock(BasicBlock* block)
             SetLoopAlignBackEdge(block, block->GetTarget());
 #endif // FEATURE_LOOP_ALIGN
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
             // If this BBJ_ALWAYS is the last block of the function or funclet
             // (e.g., backedge of an infinite loop), close any still-open
             // wasm intervals and emit the function-body terminator.
@@ -927,7 +927,7 @@ void CodeGen::genEmitEndBlock(BasicBlock* block)
             {
                 genEmitFunctionEnd();
             }
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
             break;
 
@@ -1025,7 +1025,7 @@ bool CodeGen::genIsCatchRetTargetWithoutCode(BasicBlock* block)
 // 2. Everything else stays here.
 // 3. codegenlinear.cpp gets renamed to codegennative.cpp.
 //
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 
 //------------------------------------------------------------------------
 // genEmitStartBlock: prepare for codegen in a block
@@ -1037,7 +1037,7 @@ void CodeGen::genEmitStartBlock(BasicBlock* block)
 {
 }
 
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 //------------------------------------------------------------------------
 // genRecordAsyncResume:
@@ -1182,11 +1182,11 @@ void CodeGen::genSpillVar(GenTree* tree)
 void CodeGenInterface::genUpdateVarReg(LclVarDsc* varDsc, GenTree* tree)
 {
     // This should not be called for multireg lclVars.
-    assert((tree->OperIsScalarLocal() && !tree->IsMultiRegLclVar()) || tree->OperIs(GT_COPY));
+    assert((tree->OperIsScalarLocal() && !tree->IsMultiRegStoreLclVar()) || tree->OperIs(GT_COPY));
     varDsc->SetRegNum(tree->GetRegNum());
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 //------------------------------------------------------------------------
 // genUnspillLocal: Reload a register candidate local into a register, if needed.
 //
@@ -1306,25 +1306,14 @@ void CodeGen::genUnspillRegIfNeeded(GenTree* tree, unsigned multiRegIndex)
         assert(tree->IsCopyOrReload());
         dstReg = unspillTree->GetRegByIndex(multiRegIndex);
     }
-    if (tree->IsMultiRegLclVar())
-    {
-        GenTreeLclVar* lclNode     = tree->AsLclVar();
-        unsigned       fieldVarNum = m_compiler->lvaGetDesc(lclNode)->lvFieldLclStart + multiRegIndex;
-        bool           reSpill     = ((spillFlags & GTF_SPILL) != 0);
-        bool           isLastUse   = lclNode->IsLastUse(multiRegIndex);
-        genUnspillLocal(fieldVarNum, m_compiler->lvaGetDesc(fieldVarNum)->TypeGet(), lclNode, dstReg, reSpill,
-                        isLastUse);
-    }
-    else
-    {
-        var_types dstType        = unspillTree->GetRegTypeByIndex(multiRegIndex);
-        regNumber unspillTreeReg = unspillTree->GetRegByIndex(multiRegIndex);
-        TempDsc*  t              = regSet.rsUnspillInPlace(unspillTree, unspillTreeReg, multiRegIndex);
-        emitAttr  emitType       = emitActualTypeSize(dstType);
-        GetEmitter()->emitIns_R_S(ins_Load(dstType), emitType, dstReg, t->tdTempNum(), 0);
-        regSet.tmpRlsTemp(t);
-        gcInfo.gcMarkRegPtrVal(dstReg, dstType);
-    }
+
+    var_types dstType        = unspillTree->GetRegTypeByIndex(multiRegIndex);
+    regNumber unspillTreeReg = unspillTree->GetRegByIndex(multiRegIndex);
+    TempDsc*  t              = regSet.rsUnspillInPlace(unspillTree, unspillTreeReg, multiRegIndex);
+    emitAttr  emitType       = emitActualTypeSize(dstType);
+    GetEmitter()->emitIns_R_S(ins_Load(dstType), emitType, dstReg, t->tdTempNum(), 0);
+    regSet.tmpRlsTemp(t);
+    gcInfo.gcMarkRegPtrVal(dstReg, dstType);
 }
 
 //------------------------------------------------------------------------
@@ -1398,29 +1387,6 @@ void CodeGen::genUnspillRegIfNeeded(GenTree* tree)
             bool isLastUse = lcl->IsLastUse(0);
             genUnspillLocal(lcl->GetLclNum(), unspillType, lcl->AsLclVar(), tree->GetRegNum(), reSpill, isLastUse);
         }
-        else if (unspillTree->IsMultiRegLclVar())
-        {
-            // We never have a GT_RELOAD for this case.
-            assert(tree == unspillTree);
-
-            GenTreeLclVar* lclNode  = unspillTree->AsLclVar();
-            LclVarDsc*     varDsc   = m_compiler->lvaGetDesc(lclNode);
-            unsigned       regCount = varDsc->lvFieldCnt;
-
-            for (unsigned i = 0; i < regCount; ++i)
-            {
-                GenTreeFlags spillFlags = lclNode->GetRegSpillFlagByIdx(i);
-                if ((spillFlags & GTF_SPILLED) != 0)
-                {
-                    regNumber reg         = lclNode->GetRegNumByIdx(i);
-                    unsigned  fieldVarNum = varDsc->lvFieldLclStart + i;
-                    bool      reSpill     = ((spillFlags & GTF_SPILL) != 0);
-                    bool      isLastUse   = lclNode->IsLastUse(i);
-                    genUnspillLocal(fieldVarNum, m_compiler->lvaGetDesc(fieldVarNum)->TypeGet(), lclNode, reg, reSpill,
-                                    isLastUse);
-                }
-            }
-        }
         else if (unspillTree->IsMultiRegNode())
         {
             // Here we may have a GT_RELOAD, and we will need to use that node ('tree') to
@@ -1481,7 +1447,7 @@ void CodeGen::genConsumeRegAndCopy(GenTree* node, regNumber needReg)
     genConsumeReg(node);
     genCopyRegIfNeeded(node, needReg);
 }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 // Check that registers are consumed in the right order for the current node being generated.
 #ifdef DEBUG
@@ -1535,7 +1501,7 @@ void CodeGen::genCheckConsumeNode(GenTree* const node)
 }
 #endif // DEBUG
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 //--------------------------------------------------------------------
 // genConsumeReg: Do liveness update for a single register of a multireg child node
 //                that is being consumed by codegen.
@@ -1562,49 +1528,14 @@ regNumber CodeGen::genConsumeReg(GenTree* tree, unsigned multiRegIndex)
     }
     genUnspillRegIfNeeded(tree, multiRegIndex);
 
-    // UpdateLifeFieldVar() will return true if local var should be spilled.
-    if (tree->IsMultiRegLclVar() && treeLifeUpdater->UpdateLifeFieldVar(tree->AsLclVar(), multiRegIndex))
+    regNumber regAtIndex = tree->GetRegByIndex(multiRegIndex);
+    if (regAtIndex != REG_NA)
     {
-        GenTreeLclVar* lcl = tree->AsLclVar();
-        genSpillLocal(lcl->GetLclNum(), lcl->GetFieldTypeByIndex(m_compiler, multiRegIndex), lcl,
-                      lcl->GetRegByIndex(multiRegIndex));
-    }
-
-    if (tree->gtSkipReloadOrCopy()->OperIs(GT_LCL_VAR))
-    {
-        assert(m_compiler->lvaEnregMultiRegVars);
-
-        GenTreeLclVar* lcl = tree->gtSkipReloadOrCopy()->AsLclVar();
-        assert(lcl->IsMultiReg());
-
-        LclVarDsc* varDsc = m_compiler->lvaGetDesc(lcl);
-        assert(varDsc->lvPromoted);
-        assert(multiRegIndex < varDsc->lvFieldCnt);
-        unsigned   fieldVarNum = varDsc->lvFieldLclStart + multiRegIndex;
-        LclVarDsc* fldVarDsc   = m_compiler->lvaGetDesc(fieldVarNum);
-        assert(fldVarDsc->lvLRACandidate);
-
-        if (fldVarDsc->GetRegNum() == REG_STK)
-        {
-            // We have loaded this into a register only temporarily
-            gcInfo.gcMarkRegSetNpt(genRegMask(reg));
-        }
-        else if (lcl->IsLastUse(multiRegIndex))
-        {
-            gcInfo.gcMarkRegSetNpt(genRegMask(fldVarDsc->GetRegNum()));
-        }
-    }
-    else
-    {
-        regNumber regAtIndex = tree->GetRegByIndex(multiRegIndex);
-        if (regAtIndex != REG_NA)
-        {
-            gcInfo.gcMarkRegSetNpt(genRegMask(regAtIndex));
-        }
+        gcInfo.gcMarkRegSetNpt(genRegMask(regAtIndex));
     }
     return reg;
 }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 //--------------------------------------------------------------------
 // genConsumeReg: Do liveness update for a subnode that is being
@@ -1674,37 +1605,6 @@ regNumber CodeGen::genConsumeReg(GenTree* tree)
         else if ((tree->gtFlags & GTF_VAR_DEATH) != 0)
         {
             gcInfo.gcMarkRegSetNpt(genRegMask(varDsc->GetRegNum()));
-        }
-    }
-    else if (tree->gtSkipReloadOrCopy()->IsMultiRegLclVar())
-    {
-        assert(m_compiler->lvaEnregMultiRegVars);
-        GenTreeLclVar* lcl              = tree->gtSkipReloadOrCopy()->AsLclVar();
-        LclVarDsc*     varDsc           = m_compiler->lvaGetDesc(lcl);
-        unsigned       firstFieldVarNum = varDsc->lvFieldLclStart;
-        for (unsigned i = 0; i < varDsc->lvFieldCnt; ++i)
-        {
-            LclVarDsc* fldVarDsc = m_compiler->lvaGetDesc(firstFieldVarNum + i);
-            assert(fldVarDsc->lvLRACandidate);
-            regNumber reg;
-            if (tree->OperIs(GT_COPY, GT_RELOAD) && (tree->AsCopyOrReload()->GetRegByIndex(i) != REG_NA))
-            {
-                reg = tree->AsCopyOrReload()->GetRegByIndex(i);
-            }
-            else
-            {
-                reg = lcl->AsLclVar()->GetRegNumByIdx(i);
-            }
-
-            if (fldVarDsc->GetRegNum() == REG_STK)
-            {
-                // We have loaded this into a register only temporarily
-                gcInfo.gcMarkRegSetNpt(genRegMask(reg));
-            }
-            else if (lcl->IsLastUse(i))
-            {
-                gcInfo.gcMarkRegSetNpt(genRegMask(fldVarDsc->GetRegNum()));
-            }
         }
     }
     else
@@ -1889,7 +1789,7 @@ void CodeGen::genConsumeMultiOpOperands(GenTreeMultiOp* tree)
 }
 #endif // defined(FEATURE_SIMD) || defined(FEATURE_HW_INTRINSICS)
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 //------------------------------------------------------------------------
 // genConsumePutStructArgStk: Do liveness update for the operands of a PutArgStk node.
 //                      Also loads in the right register the addresses of the
@@ -2063,11 +1963,20 @@ void CodeGen::genSpillLocal(unsigned varNum, var_types type, GenTreeLclVar* lclN
     {
         // Store local variable to its home location.
         // Ensure that lclVar stores are typed correctly.
-        GetEmitter()->emitIns_S_R(ins_Store(type, m_compiler->isSIMDTypeLocalAligned(varNum)), emitTypeSize(type),
-                                  regNum, varNum, 0);
+#if defined(FEATURE_SIMD)
+        if (type == TYP_SIMD12)
+        {
+            GetEmitter()->emitStoreSimd12ToLclOffset(varNum, 0, regNum, nullptr);
+        }
+        else
+#endif
+        {
+            GetEmitter()->emitIns_S_R(ins_Store(type, m_compiler->isSIMDTypeLocalAligned(varNum)), emitTypeSize(type),
+                                      regNum, varNum, 0);
+        }
     }
 }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 //-------------------------------------------------------------------------
 // genProduceReg: do liveness update for register produced by the current
@@ -2105,7 +2014,7 @@ void CodeGen::genProduceReg(GenTree* tree)
             const var_types  spillType = varDsc->GetRegisterType(lclNode);
             genSpillLocal(varNum, spillType, lclNode, tree->GetRegNum());
         }
-        else if (tree->IsMultiRegLclVar())
+        else if (tree->IsMultiRegStoreLclVar())
         {
             assert(m_compiler->lvaEnregMultiRegVars);
 
@@ -2213,7 +2122,7 @@ void CodeGen::genProduceReg(GenTree* tree)
                     }
                 }
             }
-            else if (tree->IsMultiRegLclVar())
+            else if (tree->IsMultiRegStoreLclVar())
             {
                 assert(m_compiler->lvaEnregMultiRegVars);
                 const GenTreeLclVar* lclNode  = tree->AsLclVar();
@@ -2241,7 +2150,7 @@ void CodeGen::genProduceReg(GenTree* tree)
 #endif // EMIT_GENERATE_GCINFO
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 // transfer gc/byref status of src reg to dst reg
 void CodeGen::genTransferRegGCState(regNumber dst, regNumber src)
 {
@@ -2319,12 +2228,12 @@ void CodeGen::genCodeForCast(GenTreeOp* tree)
         // Casts int32/uint32/int64/uint64 --> float/double
         genIntToFloatCast(tree);
     }
-#if !defined(TARGET_64BIT) && !defined(TARGET_WASM)
+#if !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
     else if (varTypeIsLong(tree->gtOp1))
     {
         genLongToIntCast(tree);
     }
-#endif // !TARGET_64BIT && !TARGET_WASM
+#endif // !TARGET_64BIT && !TARGET_WASMARCH
     else
     {
         // Casts int <--> int
@@ -2348,7 +2257,7 @@ CodeGen::GenIntCastDesc::GenIntCastDesc(GenTreeCast* cast)
     const bool      castIsLoad   = !src->isUsedFromReg();
 
     assert(castIsLoad == src->isUsedFromMemory());
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
     assert((srcSize == 4) || (srcSize == genTypeSize(TYP_I_IMPL)));
     assert((dstSize == 4) || (dstSize == genTypeSize(TYP_I_IMPL)));
 #else
@@ -2382,7 +2291,7 @@ CodeGen::GenIntCastDesc::GenIntCastDesc(GenTreeCast* cast)
             m_extendSrcSize = castSize;
         }
     }
-#if defined(TARGET_64BIT) || defined(TARGET_WASM)
+#if defined(TARGET_64BIT) || defined(TARGET_WASMARCH)
     // castType cannot be (U)LONG on 32 bit targets, such casts should have been decomposed.
     // srcType cannot be a small int type since it's the "actual type" of the cast operand.
     // This means that widening casts do not occur on 32 bit targets.
@@ -2514,7 +2423,7 @@ CodeGen::GenIntCastDesc::GenIntCastDesc(GenTreeCast* cast)
     }
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 #if !defined(TARGET_64BIT)
 //------------------------------------------------------------------------
 // genStoreLongLclVar: Generate code to store a non-enregistered long lclVar
@@ -2620,7 +2529,7 @@ void CodeGen::genCodeForSetcc(GenTreeCC* setcc)
     genProduceReg(setcc);
 }
 #endif // !TARGET_LOONGARCH64 && !TARGET_RISCV64
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 /*****************************************************************************
  * Unit testing of the emitter: If JitEmitUnitTests is set for this function, generate
@@ -2657,7 +2566,7 @@ void CodeGen::genEmitterUnitTests()
 
     // Jump over the generated tests as they are not intended to be run.
     BasicBlock* skipLabel = genCreateTempLabel();
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
     inst_JMP(EJ_jmp, skipLabel);
 #else
     // On Wasm, we skip over the generated emitter test code by nesting it in a block where the
@@ -2723,7 +2632,7 @@ void CodeGen::genEmitterUnitTests()
         genArm64EmitterUnitTestsPac();
     }
 
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     if (unitTestSectionAll || (strstr(unitTestSection, "simd") != nullptr))
     {
         genWasmEmitterUnitTestsSimd();

@@ -24,6 +24,18 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override int ClassCode => 892356612;
 
+        public int GetWasmDataSize()
+        {
+            Debug.Assert(_methodNode.ColdCodeNode is null);
+            int size = _methodNode.GCInfo?.Length ?? 0;
+            foreach (FrameInfo frame in _methodNode.FrameInfos)
+            {
+                size = checked(size + frame.BlobData.Length);
+            }
+
+            return size;
+        }
+
         public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
         {
             sb.Append("MethodGCInfoNode->"u8);
@@ -32,10 +44,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         protected override void OnMarked(NodeFactory factory)
         {
-            if (factory.RuntimeFunctionsGCInfo.Deduplicator == null)
-            {
-                factory.RuntimeFunctionsGCInfo.Deduplicator = new HashSet<MethodGCInfoNode>(new MethodGCInfoNodeDeduplicatingComparer(factory));
-            }
+            factory.RuntimeFunctionsGCInfo.Deduplicator ??= new HashSet<MethodGCInfoNode>(new MethodGCInfoNodeDeduplicatingComparer(factory));
             factory.RuntimeFunctionsGCInfo.AddEmbeddedObject(this);
         }
 
@@ -118,7 +127,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return offsets;
         }
 
-        struct GCInfoComponent : IEquatable<GCInfoComponent>
+        private struct GCInfoComponent : IEquatable<GCInfoComponent>
         {
             public GCInfoComponent(byte[] bytes)
             {
@@ -142,7 +151,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             public override int GetHashCode()
             {
-                HashCode hashCode = new HashCode();
+                HashCode hashCode = default(HashCode);
                 if (Bytes != null)
                 {
                     foreach (byte b in Bytes)
@@ -246,21 +255,21 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
         }
 
-        class MethodGCInfoNodeDeduplicatingComparer : IEqualityComparer<MethodGCInfoNode>
+        private class MethodGCInfoNodeDeduplicatingComparer : IEqualityComparer<MethodGCInfoNode>
         {
             public MethodGCInfoNodeDeduplicatingComparer(NodeFactory factory)
             {
                 _factory = factory;
             }
 
-            NodeFactory _factory;
+            private NodeFactory _factory;
             public bool Equals(MethodGCInfoNode a, MethodGCInfoNode b)
             {
                 return a.EncodeDataCore(_factory).SequenceEqual(b.EncodeDataCore(_factory));
             }
             public int GetHashCode(MethodGCInfoNode node)
             {
-                HashCode hashcode = new HashCode();
+                HashCode hashcode = default(HashCode);
                 foreach (var item in node.EncodeDataCore(_factory))
                 {
                     hashcode.Add(item);
