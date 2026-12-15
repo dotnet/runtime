@@ -2044,7 +2044,7 @@ namespace System.Net.Http
 
             // If the last request already completed (because the response had no content), return the connection to the pool now.
             // Otherwise, it will be returned when the response has been consumed and CompleteResponse below is called.
-            if (_currentRequest == null)
+            if (_currentRequest == null && !_disposed)
             {
                 ReturnConnectionToPool();
             }

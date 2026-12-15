@@ -450,6 +450,9 @@
   <data name="net_http_authvalidationfailure" xml:space="preserve">
     <value>Authentication validation failed with error - {0}.</value>
   </data>
+  <data name="net_http_mutualauthfailure" xml:space="preserve">
+    <value>The requirement for mutual authentication was not met by the remote server.</value>
+  </data>
   <data name="net_http_hpack_huffman_decode_failed" xml:space="preserve">
     <value>Huffman-coded literal string failed to decode.</value>
   </data>

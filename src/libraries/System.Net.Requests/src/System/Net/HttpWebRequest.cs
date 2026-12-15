@@ -127,6 +127,7 @@ namespace System.Net
             public readonly ServicePoint? ServicePoint;
             public readonly TimeSpan ContinueTimeout;
             public readonly TokenImpersonationLevel ImpersonationLevel;
+            public readonly bool RequireMutualAuthentication;
 
             public HttpClientParameters(HttpWebRequest webRequest, bool async)
             {
@@ -150,6 +151,7 @@ namespace System.Net
                 ServicePoint = webRequest._servicePoint;
                 ContinueTimeout = TimeSpan.FromMilliseconds(webRequest.ContinueTimeout);
                 ImpersonationLevel = webRequest.ImpersonationLevel;
+                RequireMutualAuthentication = webRequest.AuthenticationLevel == AuthenticationLevel.MutualAuthRequired;
             }
 
             public bool Matches(HttpClientParameters requestParameters)
@@ -171,7 +173,8 @@ namespace System.Net
                     && ReferenceEquals(ClientCertificates, requestParameters.ClientCertificates)
                     && ReferenceEquals(CookieContainer, requestParameters.CookieContainer)
                     && ReferenceEquals(ServicePoint, requestParameters.ServicePoint)
-                    && ImpersonationLevel == requestParameters.ImpersonationLevel;
+                    && ImpersonationLevel == requestParameters.ImpersonationLevel
+                    && RequireMutualAuthentication == requestParameters.RequireMutualAuthentication;
             }
 
             public bool AreParametersAcceptableForCaching()
@@ -1707,20 +1710,26 @@ namespace System.Net
                 handler.Expect100ContinueTimeout = parameters.ContinueTimeout;
                 client.Timeout = parameters.Timeout;
 
-                if (request != null && request.ImpersonationLevel != TokenImpersonationLevel.None)
+                const string HttpConnectionSettingsTypeName = "System.Net.Http.HttpConnectionSettings, System.Net.Http";
+
+                [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_Settings")]
+                [return: UnsafeAccessorType(HttpConnectionSettingsTypeName)]
+                static extern object GetSettings(SocketsHttpHandler handler);
+
+                [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_impersonationLevel")]
+                static extern ref TokenImpersonationLevel GetImpersonationLevel([UnsafeAccessorType(HttpConnectionSettingsTypeName)] object settings);
+
+                [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_requireMutualAuthentication")]
+                static extern ref bool GetRequireMutualAuthentication([UnsafeAccessorType(HttpConnectionSettingsTypeName)] object settings);
+
+                if (request is not null && parameters.ImpersonationLevel != TokenImpersonationLevel.None)
                 {
-                    // This is legacy feature and we don't have public API at the moment.
-                    // So we want to process it only if explicitly set.
-                    GetImpersonationLevel(GetSettings(handler)) = request.ImpersonationLevel;
+                    GetImpersonationLevel(GetSettings(handler)) = parameters.ImpersonationLevel;
+                }
 
-                    const string HttpConnectionSettingsTypeName = "System.Net.Http.HttpConnectionSettings, System.Net.Http";
-
-                    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "get_Settings")]
-                    [return: UnsafeAccessorType(HttpConnectionSettingsTypeName)]
-                    static extern object GetSettings(SocketsHttpHandler handler);
-
-                    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_impersonationLevel")]
-                    static extern ref TokenImpersonationLevel GetImpersonationLevel([UnsafeAccessorType(HttpConnectionSettingsTypeName)] object settings);
+                if (parameters.RequireMutualAuthentication)
+                {
+                    GetRequireMutualAuthentication(GetSettings(handler)) = true;
                 }
 
                 if (parameters.CookieContainer != null)
