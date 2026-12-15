@@ -393,16 +393,12 @@ void CrossLoaderAllocatorHash<TRAITS>::Add(TKey key, TValue value, LoaderAllocat
             hashKeyToTrackersHolder = std::make_unique<LAHashKeyToTrackers>(keyValueStore);
             hashKeyToTrackers = hashKeyToTrackersHolder.get();
             keyValueStoreHolder.release();
-            hashKeyEntry = hashKeyToTrackers;
+            keyToTrackersHash.Add(std::move(hashKeyToTrackersHolder));
         }
         else
         {
-            hashKeyEntry = keyValueStore;
+            keyToTrackersHash.Add(std::move(keyValueStoreHolder));
         }
-
-        keyToTrackersHash.Add(hashKeyEntry);
-        keyValueStoreHolder.release();
-        hashKeyToTrackersHolder.release();
     }
     else
     {
@@ -433,7 +429,7 @@ void CrossLoaderAllocatorHash<TRAITS>::Add(TKey key, TValue value, LoaderAllocat
                     hashKeyEntry = keyValueStore;
                     bool updated = keyToTrackersHash.Update(key, [&](KeyValueStoreOrLAHashKeyToTrackers *&entry)
                     {
-                        KeyToValuesHashTraits::OnRemovePerEntryCleanupAction(entry);
+                        KeyToValuesHashTraits::OnEntryCleanupAction(entry);
                         entry = hashKeyEntry;
                     });
                     _ASSERTE(updated);
@@ -476,7 +472,7 @@ void CrossLoaderAllocatorHash<TRAITS>::Add(TKey key, TValue value, LoaderAllocat
             {
                 bool updated = keyToValuePerLAHash->Update(key, [&](KeyValueStoreOrLAHashKeyToTrackers *&entry)
                 {
-                    KeyToValuesHashTraits::OnRemovePerEntryCleanupAction(entry);
+                    KeyToValuesHashTraits::OnEntryCleanupAction(entry);
                     entry = keyValueStore;
                 });
                 _ASSERTE(updated);
@@ -488,8 +484,7 @@ void CrossLoaderAllocatorHash<TRAITS>::Add(TKey key, TValue value, LoaderAllocat
             keyValueStore = NULL;
             KeyToValuesHashTraits::AddToValuesInHeapMemory(&keyValueStore, keyValueStoreHolder, key, value);
 
-            keyToValuePerLAHash->Add(keyValueStore);
-            keyValueStoreHolder.release();
+            keyToValuePerLAHash->Add(std::move(keyValueStoreHolder));
         }
     }
 }

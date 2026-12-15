@@ -232,7 +232,7 @@ private:
         virtual bool IsLAHashKeyToTrackers() const override { return true; }
     };
 
-    class EMPTY_BASES KeyToValuesHashTraits : public DefaultSHashTraits<KeyValueStoreOrLAHashKeyToTrackers *>
+    class EMPTY_BASES KeyToValuesHashTraits : public DeleteElementsSHashTraits<DefaultSHashTraits<KeyValueStoreOrLAHashKeyToTrackers *>, SHashEntryCleanupMode::OnRemoveAndDestruct>
     {
     private:
         typedef DefaultSHashTraits<KeyValueStoreOrLAHashKeyToTrackers *> Base;
@@ -242,7 +242,6 @@ private:
         typedef TKey key_t;
 
         static const bool s_supports_remove = TRAITS::s_supports_remove;
-        static const bool s_RemovePerEntryCleanupAction = true;
 
         static KeyValueStoreOrLAHashKeyToTrackers *Deleted()
         {
@@ -255,7 +254,6 @@ private:
         }
 
         static bool IsDeleted(KeyValueStoreOrLAHashKeyToTrackers *e) { return s_supports_remove && Base::IsDeleted(e); }
-        static void OnRemovePerEntryCleanupAction(KeyValueStoreOrLAHashKeyToTrackers *hashKeyEntry) { delete hashKeyEntry; }
         static TKey GetKey(KeyValueStoreOrLAHashKeyToTrackers *hashKeyEntry);
         static BOOL Equals(const TKey &k1, const TKey &k2) { return TRAITS::KeyEquals(k1, k2); }
         static TCount Hash(const TKey &k) { return TRAITS::Hash(k); }
@@ -369,14 +367,14 @@ private:
         typedef LoaderAllocator *key_t;
 
         static const bool s_supports_autoremove = true;
-        static const bool s_RemovePerEntryCleanupAction = true;
+        static constexpr SHashEntryCleanupMode s_EntryCleanupMode = SHashEntryCleanupMode::OnRemoveAndDestruct;
 
         static bool ShouldDelete(LAHashDependentHashTracker *dependentTracker)
         {
         #ifndef DACCESS_COMPILE
             // This is a tricky bit of logic used which detects freed loader allocators lazily
             // and deletes them from the hash table while looking up or otherwise walking the hashtable
-            // for any purpose. OnRemovePerEntryCleanupAction() is invoked for removed elements to
+            // for any purpose. OnEntryCleanupAction() is invoked for removed elements to
             // handle cleanup of the actual data.
             return !dependentTracker->IsLoaderAllocatorLive();
         #else
@@ -384,7 +382,7 @@ private:
         #endif
         }
 
-        static void OnRemovePerEntryCleanupAction(LAHashDependentHashTracker *dependentTracker)
+        static void OnEntryCleanupAction(LAHashDependentHashTracker *dependentTracker)
         {
         #ifndef DACCESS_COMPILE
             // Dependent trackers may be stored in multiple hash tables and are ref-counted when added/removed from a hash

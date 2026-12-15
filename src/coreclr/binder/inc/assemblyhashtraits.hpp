@@ -41,8 +41,8 @@ namespace BINDER_SPACE
             return pAssemblyName->Hash(AssemblyName::INCLUDE_DEFAULT);
         }
 
-        static const bool s_DestructPerEntryCleanupAction = true;
-        static void OnDestructPerEntryCleanupAction(element_t elem)
+        static constexpr SHashEntryCleanupMode s_EntryCleanupMode = SHashEntryCleanupMode::OnDestruct;
+        static void OnEntryCleanupAction(element_t elem)
         {
             elem->Release();
         }

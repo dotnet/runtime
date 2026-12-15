@@ -1780,8 +1780,8 @@ class EMPTY_BASES CordbHashTraits : public NonDacAwareSHashTraits<DefaultSHashTr
 {
 public:
     typedef ULONG_PTR key_t;
-    static const bool s_DestructPerEntryCleanupAction = true;
-    static void OnDestructPerEntryCleanupAction(CordbBase *element) { element->InternalRelease(); }
+    static constexpr SHashEntryCleanupMode s_EntryCleanupMode = SHashEntryCleanupMode::OnDestruct;
+    static void OnEntryCleanupAction(CordbBase *element) { element->InternalRelease(); }
     static key_t GetKey(CordbBase *const &element) { return element->m_id; }
     static BOOL Equals(key_t left, key_t right) { return left == right; }
     static count_t Hash(key_t key)

@@ -23,13 +23,6 @@ namespace BINDER_SPACE
 
     FailureCache::~FailureCache()
     {
-        // Delete entries and contents array
-        for (Hash::Iterator i = Hash::Begin(), end = Hash::End(); i != end; i++)
-        {
-            const FailureCacheEntry *pFailureCacheEntry = *i;
-            delete pFailureCacheEntry;
-        }
-        RemoveAll();
     }
 
     HRESULT FailureCache::Add(SString &assemblyNameorPath,
@@ -55,8 +48,7 @@ namespace BINDER_SPACE
             pFailureCacheEntry->SetDiagnosticInfo(diagnosticInfo);
         }
 
-        Hash::Add(pFailureCacheEntry.get());
-        (void)pFailureCacheEntry.release();
+        Hash::Add(std::move(pFailureCacheEntry));
 
     Exit:
         return hr;
@@ -84,10 +76,6 @@ namespace BINDER_SPACE
 
     void FailureCache::Remove(SString &assemblyName)
     {
-        FailureCacheEntry *pFailureCachEntry = Hash::Lookup(assemblyName);
-
-        // Hash::Remove does not clean up entries
         Hash::Remove(assemblyName);
-        SAFE_DELETE(pFailureCachEntry);
     }
 };

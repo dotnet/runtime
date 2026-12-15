@@ -358,11 +358,11 @@ public:
     class DeleteValuesOnDestructSHashTraits : public PARENT_TRAITS
     {
     public:
-        static inline void OnDestructPerEntryCleanupAction(typename PARENT_TRAITS::element_t e)
+        static inline void OnEntryCleanupAction(typename PARENT_TRAITS::element_t e)
         {
             delete e.Value();
         }
-        static const bool s_DestructPerEntryCleanupAction = true;
+        static constexpr SHashEntryCleanupMode s_EntryCleanupMode = SHashEntryCleanupMode::OnDestruct;
     };
 
     template <typename VALUE>
