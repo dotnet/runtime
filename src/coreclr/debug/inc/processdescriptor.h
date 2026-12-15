@@ -19,6 +19,10 @@ struct ProcessDescriptor
     }
 
     static ProcessDescriptor FromCurrentProcess();
+#ifdef HOST_UNIX
+    // Called during runtime startup, before the diagnostic server or debugger transport names its IPC files.
+    static DWORD InitializeApplicationGroupId();
+#endif // HOST_UNIX
     static ProcessDescriptor FromPid(DWORD pid)
     {
         return Create(pid, nullptr);
@@ -33,5 +37,14 @@ struct ProcessDescriptor
     DWORD m_Pid;
     LPCSTR m_ApplicationGroupId;
 };
+
+#ifdef HOST_UNIX
+
+static const unsigned int MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH = MAX_PATH;
+
+// Builds a debugger transport pipe name from the process id.
+void GetTransportPipeName(char *name, DWORD id, const char *applicationGroupId, const char *suffix);
+
+#endif // HOST_UNIX
 
 #endif // _PROCESSDESCRIPTOR_H_

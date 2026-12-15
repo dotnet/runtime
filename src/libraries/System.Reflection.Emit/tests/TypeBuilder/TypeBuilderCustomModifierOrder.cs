@@ -19,7 +19,6 @@ namespace System.Reflection.Emit.Tests
             [(false, typeof(IsVolatile)), (false, typeof(IsConst)), (true, typeof(IsBoxed)), (true, typeof(IsLong))];
 
         [Fact]
-        [SkipOnMono("Mono's AssemblyBuilder writes each custom modifier array in the order given.")]
         public void RuntimeAssemblyBuilder_CustomModifierOrder()
         {
             AssemblyBuilder ab = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("CustomModifierOrderRuntime"), AssemblyBuilderAccess.Run);
@@ -29,7 +28,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [SkipOnMono("Mono's Module.ResolveSignature resolves only standalone signature tokens.")]
         public void PersistedAssemblyBuilder_CustomModifierOrder()
         {
             PersistedAssemblyBuilder ab = AssemblySaveTools.PopulateAssemblyBuilder(new AssemblyName("CustomModifierOrderPersisted"));

@@ -203,11 +203,11 @@ namespace ILCompiler
             }
             protected override bool CompareKeyToValue(MethodDesc key, MethodILData value)
             {
-                return Object.ReferenceEquals(key, value.Method);
+                return object.ReferenceEquals(key, value.Method);
             }
             protected override bool CompareValueToValue(MethodILData value1, MethodILData value2)
             {
-                return Object.ReferenceEquals(value1.Method, value2.Method);
+                return object.ReferenceEquals(value1.Method, value2.Method);
             }
             protected override MethodILData CreateValueFromKey(MethodDesc key)
             {
@@ -312,6 +312,7 @@ namespace ILCompiler
         private readonly ProfileDataManager _profileData;
         private readonly FileLayoutOptimizer _fileLayoutOptimizer;
         private readonly HashSet<MethodDesc> _methodsWhichNeedMutableILBodies = new HashSet<MethodDesc>();
+        private readonly HashSet<MethodDesc> _pgoTokensNeeded = new();
         private readonly HashSet<MethodWithGCInfo> _methodsToRecompile = new HashSet<MethodWithGCInfo>();
         private HashSet<MethodDesc> _directManagedHelpers;
         private HashSet<MethodDesc> _deniedManagedHelpers;
@@ -430,7 +431,7 @@ namespace ILCompiler
             _fileLayoutOptimizer = new FileLayoutOptimizer(logger, methodLayoutAlgorithm, fileLayoutAlgorithm, profileData, _nodeFactory);
         }
 
-        private readonly static string s_folderUpPrefix = ".." + Path.DirectorySeparatorChar;
+        private static readonly string s_folderUpPrefix = ".." + Path.DirectorySeparatorChar;
 
         public override void Compile(string outputFile)
         {
@@ -465,7 +466,7 @@ namespace ILCompiler
                     _customPESectionAlignment,
                     _wasmDebugInfo,
                     _logger);
-                CompilationModuleGroup moduleGroup = _nodeFactory.CompilationModuleGroup;
+                ReadyToRunCompilationModuleGroupBase moduleGroup = _nodeFactory.CompilationModuleGroup;
 
                 if (moduleGroup.IsCompositeBuildMode)
                 {
@@ -725,7 +726,7 @@ namespace ILCompiler
         // Phase 1: A helper phase which works in tandem with the DeferredTillPhaseNode to gather work to be done in phase 2
         // Phase 2: A phase where all compilations are not allowed to add dependencies that can trigger further compilations.
         // The _finishedFirstCompilationRunInPhase2 variable works in concert some checking to ensure that we don't violate any of this model
-        private bool _finishedFirstCompilationRunInPhase2 = false;
+        private bool _finishedFirstCompilationRunInPhase2;
 
         public void PrepareForCompilationRetry(MethodWithGCInfo methodToBeRecompiled, IEnumerable<MethodDesc> methodsThatNeedILBodies)
         {
@@ -749,12 +750,20 @@ namespace ILCompiler
             public int MethodsCompiled;
         }
 
+        public void RequestPgoInstrumentationToken(MethodDesc method)
+        {
+            lock (_methodsToRecompile)
+            {
+                _pgoTokensNeeded.Add(method.GetTypicalMethodDefinition());
+            }
+        }
+
         // SuperPMI collection runs crossgen2 with parallelism 1 and requires ObjectToHandle
         // handles to remain stable across compilation waves, so retain this state between calls.
         private WorkerState _singleThreadedWorkerState;
         private int _compilationSessionGeneratedColdCode;
-        private bool _hasAddedAsyncReferences = false;
-        private bool _hasAddedDelegateCtorReferences = false;
+        private bool _hasAddedAsyncReferences;
+        private bool _hasAddedDelegateCtorReferences;
 
         protected override void ComputeDependencyNodeDependencies(List<DependencyNodeCore<NodeFactory>> obj)
         {
@@ -917,11 +926,18 @@ namespace ILCompiler
 
         private void ProcessMutableMethodBodiesList()
         {
+            MethodDesc[] methods = new MethodDesc[_pgoTokensNeeded.Count];
+            _pgoTokensNeeded.CopyTo(methods);
+            _pgoTokensNeeded.Clear();
+            Array.Sort(methods, TypeSystemComparer.Instance);
+            foreach (MethodDesc method in methods)
+                _tokenManager.EnsureDefTokensAreAvailable(method, ((EcmaMethod)method).Module, false);
+
             MethodDesc[] mutableMethodBodyNeedList = new MethodDesc[_methodsWhichNeedMutableILBodies.Count];
             _methodsWhichNeedMutableILBodies.CopyTo(mutableMethodBodyNeedList);
             _methodsWhichNeedMutableILBodies.Clear();
             TypeSystemComparer comparer = TypeSystemComparer.Instance;
-            Comparison<MethodDesc> comparison = (MethodDesc a, MethodDesc b) => comparer.Compare(a, b);
+            Comparison<MethodDesc> comparison = comparer.Compare;
             Array.Sort(mutableMethodBodyNeedList, comparison);
             var ilProvider = (ReadyToRunILProvider)_methodILCache.ILProvider;
 
@@ -958,10 +974,7 @@ namespace ILCompiler
                 CorInfoImpl corInfoImpl;
                 if (_parallelism == 1)
                 {
-                    if (_singleThreadedWorkerState.CorInfoImpl is null)
-                    {
-                        _singleThreadedWorkerState.CorInfoImpl = new CorInfoImpl(this);
-                    }
+                    _singleThreadedWorkerState.CorInfoImpl ??= new CorInfoImpl(this);
                     corInfoImpl = _singleThreadedWorkerState.CorInfoImpl;
                 }
                 else

@@ -56,9 +56,8 @@ inline ReadyToRunCrossModuleInlineFlags operator &( const ReadyToRunCrossModuleI
     return static_cast<ReadyToRunCrossModuleInlineFlags>(static_cast<uint32_t>(left) & static_cast<uint32_t>(right));
 }
 
-#ifdef TARGET_WASM
-// why was it defined only for x86 before?
-typedef DPTR(RUNTIME_FUNCTION) PTR_RUNTIME_FUNCTION;
+#ifdef TARGET_WASMARCH
+typedef DPTR(T_RUNTIME_FUNCTION) PTR_RUNTIME_FUNCTION;
 #endif
 
 #ifdef TARGET_X86

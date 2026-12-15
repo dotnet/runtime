@@ -298,38 +298,6 @@ PAL_GenerateCoreDump(
     INT cbErrorMessageBuffer);
 
 PALIMPORT
-BOOL
-PALAPI
-PAL_NotifyRuntimeStarted();
-
-PALIMPORT
-LPCSTR
-PALAPI
-PAL_GetApplicationGroupId();
-
-static const unsigned int MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH = MAX_PATH;
-
-PALIMPORT
-VOID
-PALAPI
-PAL_GetTransportName(
-    const unsigned int MAX_TRANSPORT_NAME_LENGTH,
-    OUT char *name,
-    IN const char *prefix,
-    IN DWORD id,
-    IN const char *applicationGroupId,
-    IN const char *suffix);
-
-PALIMPORT
-VOID
-PALAPI
-PAL_GetTransportPipeName(
-    OUT char *name,
-    IN DWORD id,
-    IN const char *applicationGroupId,
-    IN const char *suffix);
-
-PALIMPORT
 void
 PALAPI
 PAL_IgnoreProfileSignal(int signalNum);
@@ -345,14 +313,6 @@ VOID
 PALAPI
 PAL_UnregisterModule(
     IN HINSTANCE hInstance);
-
-PALIMPORT
-BOOL
-PALAPI
-PAL_ProbeMemory(
-    PVOID pBuffer,
-    DWORD cbBuffer,
-    BOOL fWriteAccess);
 
 /******************* winuser.h Entrypoints *******************************/
 
@@ -410,24 +370,9 @@ typedef struct _OVERLAPPED {
 #define STD_ERROR_HANDLE         ((DWORD)-12)
 
 PALIMPORT
-DWORD
-PALAPI
-GetCurrentProcessId();
-
-PALIMPORT
 HANDLE
 PALAPI
 GetCurrentProcess();
-
-PALIMPORT
-DWORD
-PALAPI
-GetCurrentThreadId();
-
-PALIMPORT
-size_t
-PALAPI
-PAL_GetCurrentOSThreadId();
 
 // To work around multiply-defined symbols in the Carbon framework.
 #define GetCurrentThread PAL_GetCurrentThread
@@ -479,11 +424,6 @@ DuplicateHandle(
         IN DWORD dwDesiredAccess,
         IN BOOL bInheritHandle,
         IN DWORD dwOptions);
-
-PALIMPORT
-BOOL
-PALAPI
-SwitchToThread();
 
 #define CREATE_SUSPENDED                  0x00000004
 #define STACK_SIZE_PARAM_IS_A_RESERVATION 0x00010000
@@ -1727,7 +1667,7 @@ typedef struct _KNONVOLATILE_CONTEXT_POINTERS {
     //
 
 } KNONVOLATILE_CONTEXT_POINTERS, *PKNONVOLATILE_CONTEXT_POINTERS;
-#elif defined(HOST_WASM)
+#elif defined(HOST_WASMARCH)
 #define CONTEXT_CONTROL 0
 #define CONTEXT_INTEGER 0
 #define CONTEXT_FLOATING_POINT 0
@@ -1812,16 +1752,6 @@ SetThreadDescription(
 
 #define TLS_OUT_OF_INDEXES ((DWORD)0xFFFFFFFF)
 
-PALIMPORT
-PVOID
-PALAPI
-PAL_GetStackBase();
-
-PALIMPORT
-PVOID
-PALAPI
-PAL_GetStackLimit();
-
 PALIMPORT BOOL PALAPI PAL_VirtualUnwind(CONTEXT *context);
 
 #define PAGE_NOACCESS                   0x01
@@ -1859,28 +1789,9 @@ LoadLibraryExW(
         IN DWORD dwFlags = 0);
 
 PALIMPORT
-NATIVE_LIBRARY_HANDLE
-PALAPI
-PAL_LoadLibraryDirect(
-        IN LPCWSTR lpLibFileName);
-
-PALIMPORT
-BOOL
-PALAPI
-PAL_FreeLibraryDirect(
-        IN NATIVE_LIBRARY_HANDLE dl_handle);
-
-PALIMPORT
 HMODULE
 PALAPI
 PAL_GetPalHostModule();
-
-PALIMPORT
-FARPROC
-PALAPI
-PAL_GetProcAddressDirect(
-        IN NATIVE_LIBRARY_HANDLE dl_handle,
-        IN LPCSTR lpProcName);
 
 PALIMPORT
 FARPROC
@@ -1909,40 +1820,12 @@ GetModuleFileNameW(
     OUT LPWSTR lpFileName,
     IN DWORD nSize);
 
-#ifdef UNICODE
 #define GetModuleFileName GetModuleFileNameW
-#else
-#define GetModuleFileName GetModuleFileNameA
-#endif
-
-// Get base address of the module containing a given symbol
-PALIMPORT
-LPCVOID
-PALAPI
-PAL_GetSymbolModuleBase(PVOID symbol);
-
-PALIMPORT
-int
-PALAPI
-PAL_CopyModuleData(PVOID moduleBase, PVOID destinationBufferStart, PVOID destinationBufferEnd);;
-
-PALIMPORT
-LPCSTR
-PALAPI
-PAL_GetLoadLibraryError();
 
 #define MoveMemory memmove
 #define CopyMemory memcpy
 #define FillMemory(Destination,Length,Fill) memset((Destination),(Fill),(Length))
 #define ZeroMemory(Destination,Length) memset((Destination),0,(Length))
-
-PALIMPORT
-BOOL
-PALAPI
-FlushInstructionCache(
-              IN HANDLE hProcess,
-              IN LPCVOID lpBaseAddress,
-              IN SIZE_T dwSize);
 
 #define EXCEPTION_NONCONTINUABLE 0x1
 #define EXCEPTION_UNWINDING 0x2
@@ -1989,33 +1872,20 @@ enum {
 typedef IMAGE_ARM64_RUNTIME_FUNCTION_ENTRY RUNTIME_FUNCTION, *PRUNTIME_FUNCTION;
 #else // HOST_ARM64
 typedef struct _RUNTIME_FUNCTION {
+#ifdef HOST_WASMARCH
+    DWORD Opaque;
+#else // HOST_WASMARCH
     DWORD BeginAddress;
 #ifdef HOST_AMD64
     DWORD EndAddress;
 #endif
     DWORD UnwindData;
+#endif // HOST_WASMARCH
 } RUNTIME_FUNCTION, *PRUNTIME_FUNCTION;
 #endif // HOST_ARM64
 
 #define SYNCHRONIZE               (0x00100000L)
 
-PALIMPORT
-VOID
-PALAPI
-OutputDebugStringA(
-    IN LPCSTR lpOutputString);
-
-PALIMPORT
-VOID
-PALAPI
-OutputDebugStringW(
-    IN LPCWSTR lpOutputStrig);
-
-#ifdef UNICODE
-#define OutputDebugString OutputDebugStringW
-#else
-#define OutputDebugString OutputDebugStringA
-#endif
 
 PALIMPORT
 VOID
@@ -2049,98 +1919,6 @@ RaiseFailFastException(
 
 typedef EXCEPTION_DISPOSITION (PALAPI_NOEXPORT *PVECTORED_EXCEPTION_HANDLER)(
                            struct _EXCEPTION_POINTERS *ExceptionPointers);
-
-// Define BitScanForward64 and BitScanForward
-// Per MSDN, BitScanForward64 will search the mask data from LSB to MSB for a set bit.
-// If one is found, its bit position is stored in the out PDWORD argument and 1 is returned;
-// otherwise, an undefined value is stored in the out PDWORD argument and 0 is returned.
-//
-// On GCC, the equivalent function is __builtin_ffsll. It returns 1+index of the least
-// significant set bit, or 0 if if mask is zero.
-//
-// The same is true for BitScanForward, except that the GCC function is __builtin_ffs.
-EXTERN_C
-PALIMPORT
-inline
-unsigned char
-PALAPI
-BitScanForward(
-    IN OUT PDWORD Index,
-    IN UINT qwMask)
-{
-    int iIndex = __builtin_ffs(qwMask);
-    // Set the Index after deducting unity
-    *Index = (DWORD)(iIndex - 1);
-    // Both GCC and Clang generate better, smaller code if we check whether the
-    // mask was/is zero rather than the equivalent check that iIndex is zero.
-    return qwMask != 0 ? TRUE : FALSE;
-}
-
-EXTERN_C
-PALIMPORT
-inline
-unsigned char
-PALAPI
-BitScanForward64(
-    IN OUT PDWORD Index,
-    IN UINT64 qwMask)
-{
-    int iIndex = __builtin_ffsll(qwMask);
-    // Set the Index after deducting unity
-    *Index = (DWORD)(iIndex - 1);
-    // Both GCC and Clang generate better, smaller code if we check whether the
-    // mask was/is zero rather than the equivalent check that iIndex is zero.
-    return qwMask != 0 ? TRUE : FALSE;
-}
-
-// Define BitScanReverse64 and BitScanReverse
-// Per MSDN, BitScanReverse64 will search the mask data from MSB to LSB for a set bit.
-// If one is found, its bit position is stored in the out PDWORD argument and 1 is returned.
-// Otherwise, an undefined value is stored in the out PDWORD argument and 0 is returned.
-//
-// GCC/clang don't have a directly equivalent intrinsic; they do provide the __builtin_clzll
-// intrinsic, which returns the number of leading 0-bits in x starting at the most significant
-// bit position (the result is undefined when x = 0).
-//
-// The same is true for BitScanReverse, except that the GCC function is __builtin_clz.
-
-EXTERN_C
-PALIMPORT
-inline
-unsigned char
-PALAPI
-BitScanReverse(
-    IN OUT PDWORD Index,
-    IN UINT qwMask)
-{
-    // The result of __builtin_clz is undefined when qwMask is zero,
-    // but it's still OK to call the intrinsic in that case (just don't use the output).
-    // Unconditionally calling the intrinsic in this way allows the compiler to
-    // emit branchless code for this function when possible (depending on how the
-    // intrinsic is implemented for the target platform).
-    int lzcount = __builtin_clz(qwMask);
-    *Index = (DWORD)(31 - lzcount);
-    return qwMask != 0;
-}
-
-EXTERN_C
-PALIMPORT
-inline
-unsigned char
-PALAPI
-BitScanReverse64(
-    IN OUT PDWORD Index,
-    IN UINT64 qwMask)
-{
-    // The result of __builtin_clzll is undefined when qwMask is zero,
-    // but it's still OK to call the intrinsic in that case (just don't use the output).
-    // Unconditionally calling the intrinsic in this way allows the compiler to
-    // emit branchless code for this function when possible (depending on how the
-    // intrinsic is implemented for the target platform).
-    int lzcount = __builtin_clzll(qwMask);
-    *Index = (DWORD)(63 - lzcount);
-    return qwMask != 0;
-}
 
 FORCEINLINE void PAL_InterlockedOperationBarrier()
 {
@@ -2471,46 +2249,6 @@ FORCEINLINE uint8_t _InterlockedCompareExchange128(int64_t volatile *pDst, int64
 }
 #endif
 
-/*++
-Function:
-MemoryBarrier
-
-The MemoryBarrier function creates a full memory barrier.
-
---*/
-EXTERN_C
-PALIMPORT
-inline
-VOID
-PALAPI
-MemoryBarrier()
-{
-    __sync_synchronize();
-}
-
-EXTERN_C
-PALIMPORT
-inline
-VOID
-PALAPI
-YieldProcessor()
-{
-#if defined(HOST_AMD64)
-    __asm__ __volatile__(
-        "rep\n"
-        "nop");
-#elif defined(HOST_ARM) || defined(HOST_ARM64)
-    __asm__ __volatile__( "yield");
-#elif defined(HOST_LOONGARCH64)
-    __asm__ volatile( "dbar 0;  \n");
-#elif defined(HOST_RISCV64)
-    // TODO-RISCV64-CQ: When Zihintpause is supported, replace with `pause` instruction.
-    __asm__ __volatile__(".word 0x0100000f");
-#else
-    return;
-#endif
-}
-
 #define FORMAT_MESSAGE_FROM_STRING     0x00000400
 #define FORMAT_MESSAGE_FROM_SYSTEM     0x00001000
 #define FORMAT_MESSAGE_MAX_WIDTH_MASK  0x000000FF
@@ -2558,13 +2296,6 @@ VOID
 PALAPI
 PAL_UnmaskActivationSignal(VOID);
 
-PALIMPORT
-BOOL
-PALAPI
-PAL_InjectActivation(
-    IN HANDLE hThread
-);
-
 typedef struct _SYSTEM_INFO {
     DWORD dwNumberOfProcessors;
     DWORD dwAllocationGranularity;
@@ -2601,15 +2332,7 @@ typedef struct _SYSTEM_INFO {
 // errno_t is only defined when the Secure CRT Extensions library is available (which no standard library that we build with implements anyway)
 typedef int errno_t;
 
-PALIMPORT DLLEXPORT errno_t __cdecl memcpy_s(void *, size_t, const void *, size_t);
-PALIMPORT errno_t __cdecl memmove_s(void *, size_t, const void *, size_t);
-PALIMPORT DLLEXPORT int __cdecl _vsnprintf_s(char *, size_t, size_t, const char *, va_list);
-PALIMPORT DLLEXPORT int __cdecl _snprintf_s(char *, size_t, size_t, const char *, ...);
-PALIMPORT DLLEXPORT int __cdecl vsprintf_s(char *, size_t, const char *, va_list);
-PALIMPORT DLLEXPORT int __cdecl sprintf_s(char *, size_t, const char *, ... );
-PALIMPORT DLLEXPORT int __cdecl sscanf_s(const char *, const char *, ...);
 
-PALIMPORT errno_t __cdecl _wcslwr_s(WCHAR *, size_t sz);
 
 inline int _stricmp(const char* a, const char* b)
 {
@@ -2629,48 +2352,6 @@ inline char* _strdup(const char* a)
 // Define the MSVC implementation of the alloca concept.
 // As this allocates on the current stack frame, use a macro instead of an inline function.
 #define _alloca(x) alloca(x)
-
-#if !__has_builtin(_rotl) && !defined(_rotl)
-/*++
-Function:
-_rotl
-
-See MSDN doc.
---*/
-EXTERN_C
-PALIMPORT
-inline
-unsigned int __cdecl _rotl(unsigned int value, int shift)
-{
-    unsigned int retval = 0;
-
-    shift &= 0x1f;
-    retval = (value << shift) | (value >> (sizeof(int) * CHAR_BIT - shift));
-    return retval;
-}
-#endif // !__has_builtin(_rotl)
-
-#if !__has_builtin(_rotr) && !defined(_rotr)
-
-/*++
-Function:
-_rotr
-
-See MSDN doc.
---*/
-EXTERN_C
-PALIMPORT
-inline
-unsigned int __cdecl _rotr(unsigned int value, int shift)
-{
-    unsigned int retval;
-
-    shift &= 0x1f;
-    retval = (value >> shift) | (value << (sizeof(int) * CHAR_BIT - shift));
-    return retval;
-}
-
-#endif // !__has_builtin(_rotr)
 
 #ifndef ERANGE
 #define ERANGE          34
@@ -3009,25 +2690,7 @@ public:
 
 #define WAIT_IO_COMPLETION                  STATUS_USER_APC
 
-#define EXCEPTION_ACCESS_VIOLATION          STATUS_ACCESS_VIOLATION
-#define EXCEPTION_DATATYPE_MISALIGNMENT     STATUS_DATATYPE_MISALIGNMENT
-#define EXCEPTION_BREAKPOINT                STATUS_BREAKPOINT
-#define EXCEPTION_SINGLE_STEP               STATUS_SINGLE_STEP
-#define EXCEPTION_ARRAY_BOUNDS_EXCEEDED     STATUS_ARRAY_BOUNDS_EXCEEDED
-#define EXCEPTION_FLT_DENORMAL_OPERAND      STATUS_FLOAT_DENORMAL_OPERAND
-#define EXCEPTION_FLT_DIVIDE_BY_ZERO        STATUS_FLOAT_DIVIDE_BY_ZERO
-#define EXCEPTION_FLT_INEXACT_RESULT        STATUS_FLOAT_INEXACT_RESULT
-#define EXCEPTION_FLT_INVALID_OPERATION     STATUS_FLOAT_INVALID_OPERATION
-#define EXCEPTION_FLT_OVERFLOW              STATUS_FLOAT_OVERFLOW
-#define EXCEPTION_FLT_UNDERFLOW             STATUS_FLOAT_UNDERFLOW
-#define EXCEPTION_INT_DIVIDE_BY_ZERO        STATUS_INTEGER_DIVIDE_BY_ZERO
-#define EXCEPTION_INT_OVERFLOW              STATUS_INTEGER_OVERFLOW
-#define EXCEPTION_PRIV_INSTRUCTION          STATUS_PRIVILEGED_INSTRUCTION
-#define EXCEPTION_IN_PAGE_ERROR             STATUS_IN_PAGE_ERROR
-#define EXCEPTION_ILLEGAL_INSTRUCTION       STATUS_ILLEGAL_INSTRUCTION
-#define EXCEPTION_NONCONTINUABLE_EXCEPTION  STATUS_NONCONTINUABLE_EXCEPTION
-#define EXCEPTION_STACK_OVERFLOW            STATUS_STACK_OVERFLOW
-#define EXCEPTION_INVALID_DISPOSITION       STATUS_INVALID_DISPOSITION
+#include "../../runtime/unix/ExceptionCodes.h"
 
 /******************* HRESULT types ****************************************/
 
@@ -3058,7 +2721,7 @@ public:
 
 #define HRESULT_FROM_NT(x)      ((HRESULT) ((x) | FACILITY_NT_BIT))
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 #define _ReturnAddress() __builtin_return_address(0)
 #else
 #define _ReturnAddress() 0

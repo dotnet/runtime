@@ -270,12 +270,10 @@
       <!-- Don't copy out-of-process test components to the merged wrapper output folder -->
       <MergedWrapperReferenceFolders Remove="@(OutOfProcessTestFolders)" />
       <!-- For merged project wrappers, include native libraries in all project references -->
-      <!-- Dynamic libraries only. On browser a static archive in a wrapper's output directory has
-           no consumer: only a corerun links one, and a merged wrapper never builds a corerun,
-           because the hook in Common/CLRTest.WasmCorerun.targets needs the project's own
-           @(CMakeProjectReference). Tests merged into a wrapper keep their native code unlinked and
-           gate on PlatformDetection.PlatformDoesNotSupportNativeTestAssets instead. -->
       <MergedWrapperReferenceFiles Include="%(MergedWrapperReferenceFolders.Identity)/*$(LibSuffix)" Condition="'@(MergedWrapperReferenceFolders)' != ''" />
+      <!-- WebAssembly links native test code statically, so the wrapper links the archives of the
+           tests merged into it (see Common/CLRTest.WasmNativeLibraries.targets). -->
+      <MergedWrapperReferenceFiles Include="%(MergedWrapperReferenceFolders.Identity)/*$(StaticLibSuffix)" Condition="'@(MergedWrapperReferenceFolders)' != '' and '$(TargetArchitecture)' == 'wasm'" />
     </ItemGroup>
     <Copy SourceFiles="@(MergedWrapperReferenceFiles)"
         DestinationFiles="@(MergedWrapperReferenceFiles->'$(OutDir)/%(FileName)%(Extension)')"
@@ -594,15 +592,14 @@
           DependsOnTargets="CopyAllNativeProjectReferenceBinaries;_WasmResolveNativeTestLibraries"
           Condition="'$(TestBuildMode)' == 'nativeaot' and '$(TargetArchitecture)' == 'wasm'">
     <ItemGroup Condition="'$(InMergedTestDirectory)' != 'true' or '$(_WasmNativeTestRunsFromOutDir)' == 'true'">
-      <_NativeAotWasmTestLibrary Include="@(_WasmNativeTestLib)" />
-      <_NativeAotWasmTestLibrary Include="@(NativeFileReference)" Condition="'%(Extension)' == '$(StaticLibSuffix)'" />
-      <_NativeAotWasmTestLibrary Update="@(_NativeAotWasmTestLibrary)">
-        <ModuleName>%(Filename)</ModuleName>
-        <ModuleName Condition="$([System.String]::Copy('%(Filename)').StartsWith('$(StaticLibPrefix)'))">$([System.String]::Copy('%(Filename)').Substring($(StaticLibPrefix.Length)))</ModuleName>
-      </_NativeAotWasmTestLibrary>
-      <NativeLibrary Include="@(_NativeAotWasmTestLibrary)" KeepDuplicates="false" />
+      <NativeLibrary Include="@(_WasmNativeTestArchive)" KeepDuplicates="false" />
       <NativeLibrary Include="@(_WasmNativeCommonLib)" KeepDuplicates="false" />
-      <DirectPInvoke Include="@(_NativeAotWasmTestLibrary->'%(ModuleName)')" KeepDuplicates="false" />
+    </ItemGroup>
+    <!-- The C++ library the product links has no exception support. Tests whose native code
+         throws C++ exceptions opt into the wasi-sdk variant that has it, instead of changing the
+         shipping configuration for every test. -->
+    <ItemGroup Condition="'$(WasmNativeTestUsesCxxExceptions)' == 'true' and '$(TargetOS)' == 'wasi'">
+      <LinkerArg Include="-fwasm-exceptions;-lc++;-lc++abi;-lunwind" />
     </ItemGroup>
   </Target>
 

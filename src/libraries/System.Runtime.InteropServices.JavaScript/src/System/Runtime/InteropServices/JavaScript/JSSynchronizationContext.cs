@@ -15,7 +15,7 @@ namespace System.Runtime.InteropServices.JavaScript
     ///  route callbacks to the original browser thread where they can interact with the DOM and other
     ///  thread-affinity-having APIs like WebSockets, fetch, WebGL, etc.
     /// Callbacks are processed during event loop turns via the runtime's background job system.
-    /// See also https://github.com/dotnet/runtime/blob/main/src/mono/wasm/threads.md#JS-interop-on-dedicated-threads
+    /// See also https://github.com/dotnet/runtime/blob/main/docs/design/features/wasm-threads.md#js-interop-on-dedicated-threads
     /// </summary>
     internal sealed class JSSynchronizationContext : SynchronizationContext
     {
@@ -251,7 +251,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #pragma warning disable CS3016 // Arrays as attribute arguments is not CLS-compliant
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
 #pragma warning restore CS3016
-        // this callback will arrive on the target thread, called from mono_background_exec
+        // This callback arrives on the target thread through the registered pump handler.
         private static void PumpHandler()
         {
             var ctx = JSProxyContext.AssertIsInteropThread();

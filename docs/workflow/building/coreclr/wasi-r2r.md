@@ -6,7 +6,7 @@ does not yet select the CoreCLR app builder.
 WASI requires the compiled composite to be composed into the host component before execution.
 Copying the composite beside an unmodified host is not sufficient. Composition is
 implemented by the in-tree `ComposeWasiReadyToRun` MSBuild task.
-The [WebCIL design document](../../../design/mono/webcil.md#wasi-host-composition) describes
+The [WebCIL design document](../../../design/features/webcil.md#wasi-host-composition) describes
 the image layout and host contract.
 
 ## Prerequisites
@@ -27,7 +27,7 @@ Build the runtime, libraries, and packs, then publish an in-tree WASI project:
 ```bash
 ./build.sh -s clr+libs+packs -os wasi -arch wasm -c Release
 ./dotnet.sh publish <project> -c Release -p:TargetOS=wasi \
-  -p:RuntimeFlavor=CoreCLR -p:PublishReadyToRun=true
+  -p:PublishReadyToRun=true
 ```
 
 The app builder enables composite R2R, compiles the app/framework closure, sizes the host's image
@@ -71,8 +71,8 @@ A WASI guest cannot start processes, so a merged runner does not launch its out-
 itself. As on browser, its wrapper first runs the runner to write a plan of those tests, then runs
 each test's own wrapper, and finally runs the runner again to import the results into its report.
 Each test still composes its own ReadyToRun host. A test that calls into its own native code also
-gets a test-specific `corerun.wasm`, linked from the `corerun-link` kit that the `clr.hosts` build
-exports (see `src/tests/Common/CLRTest.WasmCorerun.targets`), and its composite is composed into
+gets a test-specific `corerun.wasm`, relinked by `src/coreclr/hosts/corerun/wasm/corerun.proj`
+(see `src/tests/Common/CLRTest.WasmCorerun.targets`), and its composite is composed into
 that host.
 
 ## Composer diagnostics
