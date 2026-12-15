@@ -1335,16 +1335,5 @@ BOOL IsComPlusException(const EXCEPTION_RECORD *pcER)
     return WasThrownByUs(pcER, EXCEPTION_COMPLUS);
 }
 
-VOID RaiseComPlusException()
-{
-    STATIC_CONTRACT_THROWS;
-    STATIC_CONTRACT_GC_NOTRIGGER;
-
-
-    ULONG_PTR exceptionArgs[INSTANCE_TAGGED_SEH_PARAM_ARRAY_SIZE];
-    DWORD     numParams = MarkAsThrownByUs(exceptionArgs);
-    RaiseException(EXCEPTION_COMPLUS, 0, numParams, exceptionArgs);
-}
-
 //===========================================================================================
 //===========================================================================================
