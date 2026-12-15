@@ -1444,7 +1444,7 @@ bool GCToEEInterface::GetStringConfigValue(const char* privateKey, const char* p
         return false;
     }
 
-    if (minipal_convert_utf16_to_utf8((const CHAR16_T*)out, cchOut, configResult, charCount, 0) == 0)
+    if (minipal_convert_utf16_to_utf8((const CHAR16_T*)out, cchOut, configResult.get(), charCount, 0) == 0)
     {
         // this should never happen, the previous call that computed the charCount should
         // have caught all issues.
@@ -1456,7 +1456,7 @@ bool GCToEEInterface::GetStringConfigValue(const char* privateKey, const char* p
         return false;
     }
 
-    *value = configResult.Detach();
+    *value = configResult.release();
     if (fromClrConfig)
     {
         CLRConfig::FreeConfigString(fromClrConfig);

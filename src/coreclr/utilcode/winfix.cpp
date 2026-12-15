@@ -30,16 +30,16 @@ WszCreateProcess(
     {
         size_t commandLineLength = u16_strlen(lpCommandLine) + 1;
         WStringHolder nonConstCommandLine{ new (nothrow) WCHAR[commandLineLength] };
-        if (nonConstCommandLine == NULL)
+        if (nonConstCommandLine == nullptr)
         {
             SetLastError(ERROR_OUTOFMEMORY);
             return 0;
         }
 
-        memcpy(nonConstCommandLine, lpCommandLine, commandLineLength * sizeof(WCHAR));
+        memcpy(nonConstCommandLine.get(), lpCommandLine, commandLineLength * sizeof(WCHAR));
 
         fResult = CreateProcessW(lpApplicationName,
-                                   nonConstCommandLine,
+                                   nonConstCommandLine.get(),
                                    lpProcessAttributes,
                                    lpThreadAttributes,
                                    bInheritHandles,

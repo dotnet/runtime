@@ -323,7 +323,7 @@ HeapList* HostCodeHeap::CreateCodeHeap(CodeHeapRequestInfo *pInfo, EECodeGenMana
     }
     CONTRACTL_END;
 
-    NewHolder<HostCodeHeap> pCodeHeap{ new HostCodeHeap(pJitManager, !pInfo->IsInterpreted()) };
+    std::unique_ptr<HostCodeHeap> pCodeHeap(new HostCodeHeap(pJitManager, !pInfo->IsInterpreted()));
 
     HeapList *pHp = pCodeHeap->InitializeHeapList(pInfo);
     if (pHp == NULL)
@@ -333,11 +333,11 @@ HeapList* HostCodeHeap::CreateCodeHeap(CodeHeapRequestInfo *pInfo, EECodeGenMana
     }
 
     LOG((LF_BCL, LL_INFO100, "Level2 - CodeHeap creation {0x%p} - base addr 0x%p, size available 0x%zx, nibble map ptr 0x%p\n",
-                            (HostCodeHeap*)pCodeHeap, pCodeHeap->m_pBaseAddr, pCodeHeap->m_TotalBytesAvailable, pCodeHeap->m_pHeapList->pHdrMap));
+                            pCodeHeap.get(), pCodeHeap->m_pBaseAddr, pCodeHeap->m_TotalBytesAvailable, pCodeHeap->m_pHeapList->pHdrMap));
 
-    LOG((LF_BCL, LL_INFO10, "Level1 - CodeHeap created {0x%p}\n", (HostCodeHeap*)pCodeHeap));
+    LOG((LF_BCL, LL_INFO10, "Level1 - CodeHeap created {0x%p}\n", pCodeHeap.get()));
     _ASSERTE((pHp != NULL) || pInfo->IsSpecificMemoryRangeRequested());
-    pCodeHeap.Detach();
+    pCodeHeap.release();
     return pHp;
 }
 
@@ -1184,15 +1184,15 @@ BYTE* LCGMethodResolver::GetCodeInfo(unsigned *pCodeSize, unsigned *pStackSize, 
         getCodeInfo.InvokeThrowing(&gc.Resolver, &stackSize, &initLocals, &EHSize, &gc.DataArray);
 
         DWORD codeSize = gc.DataArray->GetNumComponents();
-        NewArrayHolder<BYTE> code{ new BYTE[codeSize] };
-        memcpy(code, gc.DataArray->GetDataPtr(), codeSize);
+        std::unique_ptr<BYTE[]> code = std::make_unique<BYTE[]>(codeSize);
+        memcpy(code.get(), gc.DataArray->GetDataPtr(), codeSize);
         m_CodeSize = codeSize;
         _ASSERTE(FitsIn<unsigned short>(stackSize));
         m_StackSize = static_cast<unsigned short>(stackSize);
         m_Options = (initLocals) ? CORINFO_OPT_INIT_LOCALS : (CorInfoOptions)0;
         _ASSERTE(FitsIn<unsigned short>(EHSize));
         m_EHSize = static_cast<unsigned short>(EHSize);
-        m_Code = code.Detach();
+        m_Code = code.release();
         LOG((LF_BCL, LL_INFO100000, "Level5 - DM-JIT: CodeInfo {0x%p} on resolver %p\n", m_Code, this));
 
         GCPROTECT_END();
@@ -1236,11 +1236,11 @@ LCGMethodResolver::GetLocalSig()
         getLocalsSignature.InvokeThrowing(&gc.Resolver, &gc.DataArray);
 
         DWORD localSigSize = gc.DataArray->GetNumComponents();
-        NewArrayHolder<COR_SIGNATURE> localSig{ new COR_SIGNATURE[localSigSize] };
-        memcpy((void *)localSig, gc.DataArray->GetDataPtr(), localSigSize);
+        std::unique_ptr<COR_SIGNATURE[]> localSig = std::make_unique<COR_SIGNATURE[]>(localSigSize);
+        memcpy((void *)localSig.get(), gc.DataArray->GetDataPtr(), localSigSize);
 
-        m_LocalSig = SigPointer((PCCOR_SIGNATURE)localSig, localSigSize);
-        localSig.Detach();
+        m_LocalSig = SigPointer((PCCOR_SIGNATURE)localSig.get(), localSigSize);
+        localSig.release();
         LOG((LF_BCL, LL_INFO100000, "Level5 - DM-JIT: LocalSig {0x%p} on resolver %p\n", m_LocalSig.GetPtr(), this));
 
         GCPROTECT_END();
@@ -1639,20 +1639,20 @@ void* ChunkAllocator::New(size_t size)
     if (size + (sizeof(void*) * 2) < CHUNK_SIZE)
     {
         // make the allocation
-        NewArrayHolder<BYTE> newBlock{ new BYTE[CHUNK_SIZE] };
-        pNewBlock = (BYTE*)newBlock;
+        std::unique_ptr<BYTE[]> newBlock = std::make_unique<BYTE[]>(CHUNK_SIZE);
+        pNewBlock = newBlock.get();
         ((size_t*)pNewBlock)[1] = CHUNK_SIZE - size - (sizeof(void*) * 2);
         LOG((LF_BCL, LL_INFO10, "Level1 - DM - Allocator [0x%p] - new block {0x%p}\n", this, pNewBlock));
-        newBlock.Detach();
+        newBlock.release();
     }
     else
     {
         // request bigger than default size this is going to be a single block
-        NewArrayHolder<BYTE> newBlock{ new BYTE[size + (sizeof(void*) * 2)] };
-        pNewBlock = (BYTE*)newBlock;
+        std::unique_ptr<BYTE[]> newBlock = std::make_unique<BYTE[]>(size + (sizeof(void*) * 2));
+        pNewBlock = newBlock.get();
         ((size_t*)pNewBlock)[1] = 0; // no available bytes left
         LOG((LF_BCL, LL_INFO10, "Level1 - DM - Allocator [0x%p] - new BIG block {0x%p}\n", this, pNewBlock));
-        newBlock.Detach();
+        newBlock.release();
     }
 
     // all we have left to do is to link the block.

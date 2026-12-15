@@ -430,15 +430,16 @@ HRESULT EEConfig::sync()
     fStressLog        =  CLRConfig::GetConfigValue(CLRConfig::UNSUPPORTED_StressLog, fStressLog) != 0;
 
     {
-        WStringHolder wszModifiableAssemblies;
-        IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_DOTNET_MODIFIABLE_ASSEMBLIES, &wszModifiableAssemblies));
+        LPWSTR wszModifiableAssembliesRaw = nullptr;
+        IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_DOTNET_MODIFIABLE_ASSEMBLIES, &wszModifiableAssembliesRaw));
+        WStringHolder wszModifiableAssemblies(wszModifiableAssembliesRaw);
         if (wszModifiableAssemblies)
         {
-            if (u16_stricmp(wszModifiableAssemblies, W("debug")) == 0)
+            if (u16_stricmp(wszModifiableAssemblies.get(), W("debug")) == 0)
             {
                 modifiableAssemblies = MODIFIABLE_ASSM_DEBUG;
             }
-            else if (u16_stricmp(wszModifiableAssemblies, W("none")) == 0)
+            else if (u16_stricmp(wszModifiableAssemblies.get(), W("none")) == 0)
             {
                 modifiableAssemblies = MODIFIABLE_ASSM_NONE;
             }
@@ -489,10 +490,11 @@ HRESULT EEConfig::sync()
 
     if (fReadyToRun)
     {
-        WStringHolder wszReadyToRunExcludeList;
-        IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_ReadyToRunExcludeList, &wszReadyToRunExcludeList));
+        LPWSTR wszReadyToRunExcludeListRaw = nullptr;
+        IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_ReadyToRunExcludeList, &wszReadyToRunExcludeListRaw));
+        WStringHolder wszReadyToRunExcludeList(wszReadyToRunExcludeListRaw);
         if (wszReadyToRunExcludeList)
-            pReadyToRunExcludeList = new AssemblyNamesList(wszReadyToRunExcludeList);
+            pReadyToRunExcludeList = new AssemblyNamesList(wszReadyToRunExcludeList.get());
     }
 #endif // defined(FEATURE_READYTORUN)
 
@@ -949,11 +951,11 @@ HRESULT EEConfig::ParseTypeList(_In_z_ LPWSTR str, TypeNamesList** out)
         return S_OK;
 
     WStringHolder typeNames(str);
-    NewHolder<TypeNamesList> newTypeNameList(new (nothrow) TypeNamesList());
+    std::unique_ptr<TypeNamesList> newTypeNameList(new (nothrow) TypeNamesList());
     if (newTypeNameList != NULL)
         IfFailRet(newTypeNameList->Init(str));
 
-    *out = newTypeNameList.Detach();
+    *out = newTypeNameList.release();
 
     return (*out != NULL)?S_OK:E_OUTOFMEMORY;
 }
@@ -1076,11 +1078,11 @@ HRESULT TypeNamesList::Init(_In_z_ LPCWSTR str)
                 if (!typeFound)
                     break;
 
-                NewHolder<TypeName> tn(new (nothrow) TypeName());
+                std::unique_ptr<TypeName> tn(new (nothrow) TypeName());
                 if (tn == NULL)
                     return E_OUTOFMEMORY;
 
-                tn->typeName = new (nothrow) char[length + 1];
+                tn->typeName.reset(new (nothrow) char[length + 1]);
                 if (tn->typeName == NULL)
                     return E_OUTOFMEMORY;
 
@@ -1088,11 +1090,11 @@ HRESULT TypeNamesList::Init(_In_z_ LPCWSTR str)
                 if (temp == NULL)
                     return E_OUTOFMEMORY;
 
-                memcpy(tn->typeName, temp, length * sizeof(char));
+                memcpy(tn->typeName.get(), temp, length * sizeof(char));
                 tn->typeName[length] = '\0';
 
                 tn->next = pNames;
-                pNames = tn.Detach();
+                pNames = tn.release();
 
                 typeFound = false;
                 length = 0;
@@ -1112,11 +1114,11 @@ HRESULT TypeNamesList::Init(_In_z_ LPCWSTR str)
 
     if (typeFound)
     {
-        NewHolder<TypeName> tn(new (nothrow) TypeName());
+        std::unique_ptr<TypeName> tn(new (nothrow) TypeName());
         if (tn == NULL)
             return E_OUTOFMEMORY;
 
-        tn->typeName = new (nothrow) char[length + 1];
+        tn->typeName.reset(new (nothrow) char[length + 1]);
 
         if (tn->typeName == NULL)
             return E_OUTOFMEMORY;
@@ -1125,11 +1127,11 @@ HRESULT TypeNamesList::Init(_In_z_ LPCWSTR str)
         if (temp == NULL)
             return E_OUTOFMEMORY;
 
-        memcpy(tn->typeName, temp, length * sizeof(char));
+        memcpy(tn->typeName.get(), temp, length * sizeof(char));
         tn->typeName[length] = '\0';
 
         tn->next = pNames;
-        pNames = tn.Detach();
+        pNames = tn.release();
     }
     return S_OK;
 }
@@ -1165,7 +1167,7 @@ bool TypeNamesList::IsInList(LPCUTF8 typeName)
     TypeName *tnTemp = pNames;
     while (tnTemp)
     {
-        if (strstr(typeName, tnTemp->typeName) != typeName)
+        if (strstr(typeName, tnTemp->typeName.get()) != typeName)
             tnTemp = tnTemp->next;
         else
             return true;

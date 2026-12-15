@@ -71,7 +71,7 @@ public:
 };
 
 // Connection cookie holder used to ensure the cookies are deleted when required.
-using ConnectionCookieHolder = NewHolder<ConnectionCookie>;
+using ConnectionCookieHolder = std::unique_ptr<ConnectionCookie>;
 
 // List of connection cookies.
 typedef SList<ConnectionCookie> CONNECTIONCOOKIELIST;

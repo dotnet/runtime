@@ -762,11 +762,11 @@ FlatImageLayout::FlatImageLayout(PEImage* pOwner)
         BOOL isCompressed = pOwner->IsCompressed(&uncompressedSize);
 
 #ifdef TARGET_WASMARCH
-        m_wasmData = new BYTE[static_cast<COUNT_T>(size)];
-        if (!VMToOSInterface::ReadFile(hFile, static_cast<uint64_t>(offset), m_wasmData,
+        m_wasmData = std::make_unique<BYTE[]>(static_cast<COUNT_T>(size));
+        if (!VMToOSInterface::ReadFile(hFile, static_cast<uint64_t>(offset), m_wasmData.get(),
                 static_cast<size_t>(size)))
             ThrowHR(VMToOSInterface::GetLastMemoryMappingError());
-        addr = m_wasmData;
+        addr = m_wasmData.get();
 #else
         VMToOSInterface::MemoryProtection mapProtection = isCompressed
             ? VMToOSInterface::MemoryProtection::ReadOnly
@@ -803,8 +803,8 @@ FlatImageLayout::FlatImageLayout(PEImage* pOwner)
             if (uncompressedSize <= 0 || static_cast<UINT64>(uncompressedSize) > COUNT_T_MAX)
                 EEFileLoadException::Throw(pOwner->GetPathForErrorMessages(), COR_E_BADIMAGEFORMAT);
 #ifdef TARGET_WASMARCH
-            NewArrayHolder<BYTE> anonView(new BYTE[static_cast<COUNT_T>(uncompressedSize)]);
-            void* uncompressed = anonView;
+            std::unique_ptr<BYTE[]> anonView = std::make_unique<BYTE[]>(static_cast<COUNT_T>(uncompressedSize));
+            void* uncompressed = anonView.get();
 #else
             void* uncompressed = VMToOSInterface::MapAnonymousMemory(static_cast<SIZE_T>(uncompressedSize),
                 VMToOSInterface::MemoryProtection::ReadWrite);
@@ -842,7 +842,7 @@ FlatImageLayout::FlatImageLayout(PEImage* pOwner)
 
             addr = uncompressed;
 #ifdef TARGET_WASMARCH
-            m_wasmData = anonView.Detach();
+            m_wasmData = std::move(anonView);
 #else
             m_fileView = std::move(anonView);
             m_fileMapping.Reset();
@@ -884,9 +884,9 @@ FlatImageLayout::FlatImageLayout(PEImage* pOwner, const BYTE* array, COUNT_T siz
         }
 #endif // TARGET_WINDOWS
 #ifdef TARGET_WASMARCH
-        m_wasmData = new BYTE[size];
-        memcpy(m_wasmData, array, size);
-        InitDecoders(m_wasmData, size);
+        m_wasmData = std::make_unique<BYTE[]>(size);
+        memcpy(m_wasmData.get(), array, size);
+        InitDecoders(m_wasmData.get(), size);
 #else
         void* view = VMToOSInterface::MapAnonymousMemory(size, VMToOSInterface::MemoryProtection::ReadWrite,
             /* executableBacking */ true);

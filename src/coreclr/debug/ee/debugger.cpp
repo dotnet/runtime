@@ -3213,12 +3213,12 @@ HRESULT Debugger::GetILToNativeMappingIntoArrays(
     ULONG32 cMap = min((ULONG32)cMapMax, pDJI->GetSequenceMapCount());
     DebuggerILToNativeMap * rgMapInt = pDJI->GetSequenceMap();
 
-    NewArrayHolder<UINT> rguiILOffsetTemp(new (nothrow) UINT[cMap]);
-    if (rguiILOffsetTemp == NULL)
+    std::unique_ptr<UINT[]> rguiILOffsetTemp(new (nothrow) UINT[cMap]);
+    if (rguiILOffsetTemp == nullptr)
         return E_OUTOFMEMORY;
 
-    NewArrayHolder<UINT> rguiNativeOffsetTemp(new (nothrow) UINT[cMap]);
-    if (rguiNativeOffsetTemp == NULL)
+    std::unique_ptr<UINT[]> rguiNativeOffsetTemp(new (nothrow) UINT[cMap]);
+    if (rguiNativeOffsetTemp == nullptr)
         return E_OUTOFMEMORY;
 
     for (ULONG32 iMap=0; iMap < cMap; iMap++)
@@ -3231,8 +3231,8 @@ HRESULT Debugger::GetILToNativeMappingIntoArrays(
     // then cMap must fit in a USHORT as well
     _ASSERTE(FitsIn<USHORT>(cMap));
     *pcMap = (USHORT) cMap;
-    *prguiILOffset = rguiILOffsetTemp.Detach();
-    *prguiNativeOffset = rguiNativeOffsetTemp.Detach();
+    *prguiILOffset = rguiILOffsetTemp.release();
+    *prguiNativeOffset = rguiNativeOffsetTemp.release();
 
     return S_OK;
 }

@@ -1550,7 +1550,7 @@ HRESULT CordbType::InitInstantiationTypeHandle(BOOL fForceInit)
         {
             ThrowHR(E_INVALIDARG);
         }
-        NewArrayHolder<DebuggerIPCE_BasicTypeData> pArgTypeData(new DebuggerIPCE_BasicTypeData[bufferSize.Value()]);
+        std::unique_ptr<DebuggerIPCE_BasicTypeData[]> pArgTypeData = std::make_unique<DebuggerIPCE_BasicTypeData[]>(bufferSize.Value());
 
         // We will have already called Init on each of the type parameters further above. Now we build a
         // list of type information for each type parameter.
@@ -1566,7 +1566,7 @@ HRESULT CordbType::InitInstantiationTypeHandle(BOOL fForceInit)
         // get the top-level type information
         TypeToExpandedTypeData(&typeData);
 
-        ArgInfoList argInfo(pArgTypeData, m_inst.m_cClassTyPars);
+        ArgInfoList argInfo(pArgTypeData.get(), m_inst.m_cClassTyPars);
 
         {
             // Get the TypeHandle based on the type data

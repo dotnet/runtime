@@ -31,10 +31,10 @@ inline void StringArrayList::Append(const SString& string)
         GC_NOTRIGGER;
     }
     CONTRACTL_END;
-    NewHolder<SString> pAdd{ new SString(string) };
+    std::unique_ptr<SString> pAdd = std::make_unique<SString>(string);
     pAdd->Normalize();
-    IfFailThrow(m_Elements.Append(pAdd));
-    pAdd.Detach();
+    IfFailThrow(m_Elements.Append(pAdd.get()));
+    (void)pAdd.release();
 }
 
 inline void StringArrayList::AppendIfNotThere(const SString& string)

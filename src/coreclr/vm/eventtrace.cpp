@@ -831,17 +831,18 @@ void ETW::TypeSystemLog::PostRegistrationInit()
         // Config value intentionally typed as string, b/c DWORD interpretation is hard-coded
         // to hex, which is not what the user would expect.  This way I can force the
         // conversion to use decimal.
-        WStringHolder wszCustomObjectAllocationEventsPerTypePerSec;
-        if (FAILED(CLRConfig::GetConfigValue(
+        LPWSTR wszCustomObjectAllocationEventsPerTypePerSecRaw = nullptr;
+        HRESULT hr = CLRConfig::GetConfigValue(
             CLRConfig::UNSUPPORTED_ETW_ObjectAllocationEventsPerTypePerSec,
-            &wszCustomObjectAllocationEventsPerTypePerSec)) ||
-            (wszCustomObjectAllocationEventsPerTypePerSec == NULL))
+            &wszCustomObjectAllocationEventsPerTypePerSecRaw);
+        WStringHolder wszCustomObjectAllocationEventsPerTypePerSec(wszCustomObjectAllocationEventsPerTypePerSecRaw);
+        if (FAILED(hr) || (wszCustomObjectAllocationEventsPerTypePerSec == NULL))
         {
             return;
         }
         LPWSTR endPtr;
         DWORD dwCustomObjectAllocationEventsPerTypePerSec = u16_strtoul(
-            wszCustomObjectAllocationEventsPerTypePerSec,
+            wszCustomObjectAllocationEventsPerTypePerSec.get(),
             &endPtr,
             10          // Base 10 conversion
             );
@@ -2242,9 +2243,9 @@ void InitializeEventTracing()
     // Register CLR providers with the OS
     if (g_pEtwTracer == NULL)
     {
-        NewHolder<ETW::CEtwTracer> tempEtwTracer (new (nothrow) ETW::CEtwTracer());
+        std::unique_ptr<ETW::CEtwTracer> tempEtwTracer (new (nothrow) ETW::CEtwTracer());
         if (tempEtwTracer != NULL && tempEtwTracer->Register () == ERROR_SUCCESS)
-            g_pEtwTracer = tempEtwTracer.Detach();
+            g_pEtwTracer = tempEtwTracer.release();
     }
 #endif
 
@@ -3184,19 +3185,19 @@ VOID ETW::CodeSymbolLog::EmitCodeSymbols(Module* pModule)
                     {
                         // If there are trailing bits in the last chunk, then increment totalChunks by 1
                         UINT16 totalChunks = (UINT16)(qr.quot + ((qr.rem != 0) ? 1 : 0));
-                        NewArrayHolder<BYTE> chunk(new BYTE[maxDataSize]);
+                        std::unique_ptr<BYTE[]> chunk = std::make_unique<BYTE[]>(maxDataSize);
                         DWORD offset = 0;
                         for (UINT16 chunkNum = 0; offset < length; chunkNum++)
                         {
                             DWORD lengthRead = 0;
                             // We expect ReadInMemorySymbols to always return maxDataSize sized chunks
                             // Or it is the last chunk and it is less than maxDataSize.
-                            CodeSymbolLog::ReadInMemorySymbols(pModule, offset, chunk, maxDataSize, &lengthRead);
+                            CodeSymbolLog::ReadInMemorySymbols(pModule, offset, chunk.get(), maxDataSize, &lengthRead);
 
                             _ASSERTE(lengthRead == maxDataSize || // Either we are in the first to (n-1)th chunk
                                 (lengthRead < maxDataSize && chunkNum + 1 == totalChunks)); // Or we are in the last chunk
 
-                            FireEtwCodeSymbols(moduleID, totalChunks, chunkNum, lengthRead, chunk, clrInstanceID);
+                            FireEtwCodeSymbols(moduleID, totalChunks, chunkNum, lengthRead, chunk.get(), clrInstanceID);
                             offset += lengthRead;
                         }
                     }

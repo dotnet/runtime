@@ -126,13 +126,13 @@ Exception *Exception::Clone()
     }
     CONTRACTL_END;
 
-    NewHolder<Exception> retExcep{ CloneHelper() };
+    std::unique_ptr<Exception> retExcep(CloneHelper());
     if (m_innerException)
     {
         retExcep->m_innerException = m_innerException->Clone();
     }
 
-    return retExcep.Detach();
+    return retExcep.release();
 }
 
 Exception *Exception::CloneHelper()
@@ -146,13 +146,13 @@ Exception *Exception::DomainBoundClone()
 {
     STANDARD_VM_CONTRACT;
 
-    NewHolder<Exception> retExcep{ DomainBoundCloneHelper() };
+    std::unique_ptr<Exception> retExcep(DomainBoundCloneHelper());
     if (m_innerException)
     {
         retExcep->m_innerException = m_innerException->DomainBoundClone();
     }
 
-    return retExcep.Detach();
+    return retExcep.release();
 }
 
 BOOL Exception::IsTerminal()
@@ -934,7 +934,7 @@ Exception *DelegatingException::Clone()
 
     // Clone the base exception, this will also take care of cloning the inner
     // exception if there is one.
-    NewHolder<DelegatingException> retExcep{ static_cast<DelegatingException*>(Exception::Clone()) };
+    std::unique_ptr<DelegatingException> retExcep(static_cast<DelegatingException*>(Exception::Clone()));
 
     // If there is a valid delegating exception...
     if (IsDelegateValid())
@@ -946,7 +946,7 @@ Exception *DelegatingException::Clone()
         retExcep->m_delegatedException = m_delegatedException;
     }
 
-    return retExcep.Detach();
+    return retExcep.release();
 } // virtual Exception *DelegatingException::Clone()
 
 //==============================================================================

@@ -59,9 +59,9 @@ void MethodDesc::GenerateFunctionPointerCall(DynamicResolver** resolver, COR_ILM
     pCode->EmitRET();
 
     // Generate all IL associated data for JIT.
-    NewHolder<ILStubResolver> ilResolver(new ILStubResolver());
+    std::unique_ptr<ILStubResolver> ilResolver = std::make_unique<ILStubResolver>();
     ilResolver->SetStubMethodDesc(this);
 
     *methodILDecoder = ilResolver->FinalizeILStub(&sl);
-    *resolver = ilResolver.Detach();
+    *resolver = ilResolver.release();
 }

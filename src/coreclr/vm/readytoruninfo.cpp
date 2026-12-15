@@ -420,12 +420,14 @@ static void LogR2r(const char *msg, PEAssembly *pPEAssembly)
     if (r2rLogFile == (FILE *)(-1))
     {
         // Initialize Ready to Run logging. Any errors cause logging to be disabled.
-        WStringHolder wszReadyToRunLogFile;
-        if (SUCCEEDED(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_ReadyToRunLogFile, &wszReadyToRunLogFile)) && wszReadyToRunLogFile)
+        LPWSTR wszReadyToRunLogFileRaw = nullptr;
+        HRESULT hr = CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_ReadyToRunLogFile, &wszReadyToRunLogFileRaw);
+        WStringHolder wszReadyToRunLogFile(wszReadyToRunLogFileRaw);
+        if (SUCCEEDED(hr) && wszReadyToRunLogFile)
         {
             // Append process ID to the log file name, so multiple processes can log at the same time.
             StackSString fullname;
-            fullname.Append(wszReadyToRunLogFile);
+            fullname.Append(wszReadyToRunLogFile.get());
 
             WCHAR pidSuffix[ARRAY_SIZE(".") + MaxUnsigned32BitDecString] = W(".");
             DWORD pid = minipal_get_current_process_id();

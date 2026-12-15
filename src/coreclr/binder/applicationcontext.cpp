@@ -51,12 +51,17 @@ namespace BINDER_SPACE
     {
         HRESULT hr = S_OK;
 
-        NewHolder<ExecutionContext> pExecutionContext;
+        std::unique_ptr<ExecutionContext> pExecutionContext;
 
         FailureCache *pFailureCache = NULL;
 
         // Allocate context objects
-        SAFE_NEW(pExecutionContext, ExecutionContext);
+        pExecutionContext.reset(new (nothrow) ExecutionContext());
+        if (pExecutionContext == nullptr)
+        {
+            hr = E_OUTOFMEMORY;
+            goto Exit;
+        }
 
         SAFE_NEW(pFailureCache, FailureCache);
 
@@ -70,7 +75,7 @@ namespace BINDER_SPACE
         }
         else
         {
-            m_pExecutionContext = pExecutionContext.Detach();
+            m_pExecutionContext = pExecutionContext.release();
 
             m_pFailureCache = pFailureCache;
         }

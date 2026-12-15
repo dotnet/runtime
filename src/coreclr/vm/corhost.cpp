@@ -310,9 +310,9 @@ HRESULT CorHost2::ExecuteAssembly(DWORD dwAppDomainId,
     {
         // Store the entry assembly path for diagnostic purposes (for example, dumps)
         size_t len = u16_strlen(pwzAssemblyPath) + 1;
-        WStringHolder path { new WCHAR[len] };
-        wcscpy_s(path, len, pwzAssemblyPath);
-        g_EntryAssemblyPath = path.Detach();
+        WStringHolder path = std::make_unique<WCHAR[]>(len);
+        wcscpy_s(path.get(), len, pwzAssemblyPath);
+        g_EntryAssemblyPath = path.release();
     }
 
     Assembly *pAssembly = AssemblySpec::LoadAssembly(pwzAssemblyPath);

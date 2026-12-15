@@ -1039,7 +1039,7 @@ HRESULT MulticoreJitRecorder::StartProfile(const WCHAR * pRoot, const WCHAR * pF
             m_fullFileName.Append(W(".prof"));
         }
 
-        NewHolder<MulticoreJitProfilePlayer> player(new (nothrow) MulticoreJitProfilePlayer(
+        std::unique_ptr<MulticoreJitProfilePlayer> player(new (nothrow) MulticoreJitProfilePlayer(
             m_pBinder,
             nSession));
 
@@ -1067,7 +1067,7 @@ HRESULT MulticoreJitRecorder::StartProfile(const WCHAR * pRoot, const WCHAR * pF
                     minipal_sleep(g_MulticoreJitDelay);
                 }
 
-                player.Detach();
+                player.release();
             }
 
             MulticoreJitTrace(("ProcessProfile('%s') returns %x", m_fullFileName.GetUTF8(), hr1));

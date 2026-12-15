@@ -712,28 +712,28 @@ extern "C" void QCALLTYPE StackTrace_GetStackFrames(
                                 if (SUCCEEDED(hr) && SeqPointCount > 0)
                                 {
                                     // allocate memory for the objects to be fetched
-                                    NewArrayHolder<ULONG32> offsets    (new (nothrow) ULONG32 [SeqPointCount]);
-                                    NewArrayHolder<ULONG32> lines      (new (nothrow) ULONG32 [SeqPointCount]);
-                                    NewArrayHolder<ULONG32> columns    (new (nothrow) ULONG32 [SeqPointCount]);
-                                    NewArrayHolder<ULONG32> endlines   (new (nothrow) ULONG32 [SeqPointCount]);
-                                    NewArrayHolder<ULONG32> endcolumns (new (nothrow) ULONG32 [SeqPointCount]);
+                                    std::unique_ptr<ULONG32[]> offsets    (new (nothrow) ULONG32 [SeqPointCount]);
+                                    std::unique_ptr<ULONG32[]> lines      (new (nothrow) ULONG32 [SeqPointCount]);
+                                    std::unique_ptr<ULONG32[]> columns    (new (nothrow) ULONG32 [SeqPointCount]);
+                                    std::unique_ptr<ULONG32[]> endlines   (new (nothrow) ULONG32 [SeqPointCount]);
+                                    std::unique_ptr<ULONG32[]> endcolumns (new (nothrow) ULONG32 [SeqPointCount]);
 
                                     // we free the array automatically, but we have to manually call release
                                     // on each element in the array when we're done with it.
-                                    NewArrayHolder<ISymUnmanagedDocument*> documents (
-                                        (ISymUnmanagedDocument **)new PVOID [SeqPointCount]);
+                                    std::unique_ptr<ISymUnmanagedDocument*[]> documents =
+                                        std::make_unique<ISymUnmanagedDocument*[]>(SeqPointCount);
 
                                     if ((offsets && lines && columns && documents && endlines && endcolumns))
                                     {
                                         hr = pISymUnmanagedMethod->GetSequencePoints (
                                                             SeqPointCount,
                                                             &RealSeqPointCount,
-                                                            offsets,
-                                                            (ISymUnmanagedDocument **)documents,
-                                                            lines,
-                                                            columns,
-                                                            endlines,
-                                                            endcolumns);
+                                                            offsets.get(),
+                                                            documents.get(),
+                                                            lines.get(),
+                                                            columns.get(),
+                                                            endlines.get(),
+                                                            endcolumns.get());
 
                                         _ASSERTE(SUCCEEDED(hr) || (hr == E_OUTOFMEMORY) );
 
@@ -1043,10 +1043,10 @@ extern "C" void QCALLTYPE DebugDebugger_PrepareFuncEvalResult(
             MethodTable* pMT = resultType.GetMethodTable();
             pMT->EnsureInstanceActive();
             SIZE_T size = pMT->GetNumInstanceFieldBytes();
-            NewArrayHolder<BYTE> memory(new BYTE[size]);
-            memset(memory, 0, size);
-            ExternalMemoryHandle* handle = ExternalMemoryHandle::Add(resultType, memory);
-            pContext->pResultData = memory.Detach();
+            std::unique_ptr<BYTE[]> memory = std::make_unique<BYTE[]>(size);
+            memset(memory.get(), 0, size);
+            ExternalMemoryHandle* handle = ExternalMemoryHandle::Add(resultType, memory.get());
+            pContext->pResultData = memory.release();
             pContext->pTemporaryResult = handle;
             pContext->flags |= FuncEvalValueTypeResult;
         }
@@ -1648,8 +1648,8 @@ void ValidateILOffsets(MethodDesc *pFunc, uint8_t* ipColdStart, size_t coldLen, 
     LIMITED_METHOD_CONTRACT;
     {
         USHORT cMap;
-        NewArrayHolder<UINT> rguiILOffset;
-        NewArrayHolder<UINT> rguiNativeOffset;
+        std::unique_ptr<UINT[]> rguiILOffset;
+        std::unique_ptr<UINT[]> rguiNativeOffset;
 
         if (pFunc->IsWrapperStub() || pFunc->IsDynamicMethod())
         {
@@ -1662,13 +1662,18 @@ void ValidateILOffsets(MethodDesc *pFunc, uint8_t* ipColdStart, size_t coldLen, 
         // of 64K
         const USHORT kMapEntriesMax = 7000;
 
+        UINT* pILOffset = nullptr;
+        UINT* pNativeOffset = nullptr;
         HRESULT hr = g_pDebugInterface->GetILToNativeMappingIntoArrays(
         pFunc,
         PINSTRToPCODE((TADDR)ipHotStart),
         kMapEntriesMax,
         &cMap,
-        &rguiILOffset,
-        &rguiNativeOffset);
+        &pILOffset,
+        &pNativeOffset);
+
+        rguiILOffset.reset(pILOffset);
+        rguiNativeOffset.reset(pNativeOffset);
 
         if (FAILED(hr))
         {

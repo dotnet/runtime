@@ -2927,7 +2927,7 @@ void IUInvokeDispMethod(
     ReleaseHolderAnyMode<IDispatch> pDisp;
     ReleaseHolderAnyMode<IDispatchEx> pDispEx;
     VariantPtrHolder    pVarResult;
-    NewArrayHolder<DispParamHolder> params;
+    std::unique_ptr<DispParamHolder[]> params;
 
     //
     // Function initialization.
@@ -2978,7 +2978,7 @@ void IUInvokeDispMethod(
 
         DispParams.cArgs = cArgs;
         DispParams.rgvarg = (VARIANTARG *)_alloca(cArgs * sizeof(VARIANTARG));
-        params = new DispParamHolder[cArgs];
+        params = std::make_unique<DispParamHolder[]>(cArgs);
 
         // Initialize all the variants.
         GCX_PREEMP();
@@ -3158,7 +3158,7 @@ void IUInvokeDispMethod(
 
                 if (!fGotIt)
                 {
-                    NewArrayHolder<PinningHandleHolder> ahndPinnedObjs{ new PinningHandleHolder[cNamesToConvert] };
+                    std::unique_ptr<PinningHandleHolder[]> ahndPinnedObjs = std::make_unique<PinningHandleHolder[]>(cNamesToConvert);
                     ahndPinnedObjs[0] = GetAppDomain()->CreatePinningHandle((OBJECTREF)*pStrName);
 
                     // Copy the named arguments into the array of names to convert.
@@ -3446,19 +3446,19 @@ static void GetComClassHelper(
         // represent it.
         //
 
-        NewHolder<ComClassFactory> pComClsFac{ new ComClassFactory(pClassFactInfo->m_clsid) };
+        std::unique_ptr<ComClassFactory> pComClsFac = std::make_unique<ComClassFactory>(pClassFactInfo->m_clsid);
         pComClsFac->SetManagedVersion();
 
         WStringHolder wszRefServer;
         if (pClassFactInfo->m_strServerName)
         {
             size_t len = u16_strlen(pClassFactInfo->m_strServerName)+1;
-            wszRefServer = new WCHAR[len];
-            wcscpy_s(wszRefServer, len, pClassFactInfo->m_strServerName);
+            wszRefServer = std::make_unique<WCHAR[]>(len);
+            wcscpy_s(wszRefServer.get(), len, pClassFactInfo->m_strServerName);
         }
 
-        pComClsFac->Init(wszRefServer, NULL);
-        AllocateComClassObject(pComClsFac, pRef);
+        pComClsFac->Init(wszRefServer.get(), NULL);
+        AllocateComClassObject(pComClsFac.get(), pRef);
 
         // Insert to hash.
         hRef = pDomain->CreateHandle(*pRef);
@@ -3467,8 +3467,8 @@ static void GetComClassHelper(
         // Make sure the hash code is working.
         _ASSERTE (pClassFactHash->GetValue(pClassFactInfo, (HashDatum *)&hRef));
 
-        wszRefServer.Detach();
-        pComClsFac.Detach();
+        wszRefServer.release();
+        pComClsFac.release();
     }
 }
 
@@ -3542,25 +3542,23 @@ ClassFactoryBase *GetComClassFactory(MethodTable* pClassMT)
 
     if (pClsFac == NULL)
     {
-        NewHolder<ClassFactoryBase> pNewFactory;
-
         GUID guid;
         pClassMT->GetGuid(&guid, TRUE);
 
-        ComClassFactory *pComClsFac = new ComClassFactory(guid);
-
-        pNewFactory = pComClsFac;
+        std::unique_ptr<ComClassFactory> pComClsFac = std::make_unique<ComClassFactory>(guid);
 
         pComClsFac->Init(NULL, pClassMT);
 
         // store the class factory in EE Class
-        if (!pClassMT->SetComClassFactory(pNewFactory))
+        if (pClassMT->SetComClassFactory(pComClsFac.get()))
+        {
+            pClsFac = pComClsFac.release();
+        }
+        else
         {
             // another thread beat us to it
-            pNewFactory = pClassMT->GetComClassFactory();
+            pClsFac = pClassMT->GetComClassFactory();
         }
-
-        pClsFac = pNewFactory.Detach();
     }
 
     return pClsFac;

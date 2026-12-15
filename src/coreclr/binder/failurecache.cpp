@@ -38,8 +38,12 @@ namespace BINDER_SPACE
     {
         HRESULT hr = S_OK;
 
-        NewHolder<FailureCacheEntry> pFailureCacheEntry;
-        SAFE_NEW(pFailureCacheEntry, FailureCacheEntry);
+        std::unique_ptr<FailureCacheEntry> pFailureCacheEntry(new (nothrow) FailureCacheEntry());
+        if (pFailureCacheEntry == nullptr)
+        {
+            hr = E_OUTOFMEMORY;
+            goto Exit;
+        }
 
         // No error occurred; report the original error
         hr = hrBindingResult;
@@ -51,8 +55,8 @@ namespace BINDER_SPACE
             pFailureCacheEntry->SetDiagnosticInfo(diagnosticInfo);
         }
 
-        Hash::Add(pFailureCacheEntry);
-        pFailureCacheEntry.Detach();
+        Hash::Add(pFailureCacheEntry.get());
+        (void)pFailureCacheEntry.release();
 
     Exit:
         return hr;

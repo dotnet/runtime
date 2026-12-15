@@ -2513,19 +2513,19 @@ extern "C" void QCALLTYPE ModuleHandle_GetDynamicMethod(QCall::ModuleHandle pMod
 
     // Make a copy of the name
     size_t nameLen = strlen(name) + 1;
-    AStringHolder pName(new char[nameLen]);
-    memcpy(pName, name, nameLen * sizeof(char));
+    AStringHolder pName = std::make_unique<char[]>(nameLen);
+    memcpy(pName.get(), name, nameLen * sizeof(char));
 
     // Make a copy of the signature
-    NewArrayHolder<BYTE> pSig(new BYTE[sigLen]);
-    memcpy(pSig, sig, sigLen);
+    std::unique_ptr<BYTE[]> pSig = std::make_unique<BYTE[]>(sigLen);
+    memcpy(pSig.get(), sig, sigLen);
 
     DynamicMethodTable *pMTForDynamicMethods = pModule->GetDynamicMethodTable();
-    DynamicMethodDesc* pNewMD = pMTForDynamicMethods->GetDynamicMethod(pSig, sigLen, pName);
+    DynamicMethodDesc* pNewMD = pMTForDynamicMethods->GetDynamicMethod(pSig.get(), sigLen, pName.get());
     _ASSERTE(pNewMD != NULL);
     // pNewMD now owns pSig and pName.
-    pSig.Detach();
-    pName.Detach();
+    pSig.release();
+    pName.release();
 
     if (isDiagnosticsHidden)
     {

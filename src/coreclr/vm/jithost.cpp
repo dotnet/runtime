@@ -67,8 +67,8 @@ const char* JitHost::getStringConfigValue(const char* name)
         return nullptr;
     }
 
-    AStringHolder utf8Result(new char[length]);
-    size_t converted = minipal_convert_utf16_to_utf8((const CHAR16_T*)allocatedStr, sourceLength, utf8Result, length, 0);
+    AStringHolder utf8Result = std::make_unique<char[]>(length);
+    size_t converted = minipal_convert_utf16_to_utf8((const CHAR16_T*)allocatedStr, sourceLength, utf8Result.get(), length, 0);
 
     CLRConfig::FreeConfigString(allocatedStr);
 
@@ -77,7 +77,7 @@ const char* JitHost::getStringConfigValue(const char* name)
         return nullptr;
     }
 
-    return utf8Result.Detach();
+    return utf8Result.release();
 }
 
 void JitHost::freeStringConfigValue(const char* value)

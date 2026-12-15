@@ -171,9 +171,12 @@ HRESULT CustomAssemblyBinder::SetupContext(DefaultAssemblyBinder *pDefaultBinder
     {
         if(ppBindContext != NULL)
         {
-            NewHolder<CustomAssemblyBinder> pBinder;
-
-            SAFE_NEW(pBinder, CustomAssemblyBinder);
+            std::unique_ptr<CustomAssemblyBinder> pBinder(new (nothrow) CustomAssemblyBinder());
+            if (pBinder == nullptr)
+            {
+                hr = E_OUTOFMEMORY;
+                goto Exit;
+            }
             hr = pBinder->GetAppContext()->Init();
             if(SUCCEEDED(hr))
             {
@@ -196,11 +199,11 @@ HRESULT CustomAssemblyBinder::SetupContext(DefaultAssemblyBinder *pDefaultBinder
 #if !defined(DACCESS_COMPILE)
                 if (pLoaderAllocator != NULL)
                 {
-                    ((AssemblyLoaderAllocator*)pLoaderAllocator)->RegisterBinder(pBinder);
+                    ((AssemblyLoaderAllocator*)pLoaderAllocator)->RegisterBinder(pBinder.get());
                 }
 #endif
                 // Return reference to the allocated Binder instance
-                *ppBindContext = pBinder.Detach();
+                *ppBindContext = pBinder.release();
             }
         }
     }

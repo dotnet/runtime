@@ -3405,20 +3405,20 @@ ILCodeStream* ILStubLinker::NewCodeStream(CodeStreamType codeStreamType)
 {
     STANDARD_VM_CONTRACT;
 
-    NewHolder<ILCodeStream> pNewCodeStream(new ILCodeStream(this, codeStreamType));
+    std::unique_ptr<ILCodeStream> pNewCodeStream = std::make_unique<ILCodeStream>(this, codeStreamType);
 
     if (NULL == m_pCodeStreamList)
     {
-        m_pCodeStreamList = pNewCodeStream;
+        m_pCodeStreamList = pNewCodeStream.get();
     }
     else
     {
         ILCodeStream* pTail = FindLastCodeStream(m_pCodeStreamList);
         CONSISTENCY_CHECK(NULL == pTail->m_pNextStream);
-        pTail->m_pNextStream = pNewCodeStream;
+        pTail->m_pNextStream = pNewCodeStream.get();
     }
 
-    return pNewCodeStream.Detach();
+    return pNewCodeStream.release();
 }
 
 int ILCodeStream::GetToken(MethodDesc* pMD)

@@ -1191,13 +1191,13 @@ static int CompareFrames(
 
             int cC = gC.Count;
             int cR = gR.Count;
-            NewArrayHolder<bool> cUsed(new bool[cC]());
-            NewArrayHolder<bool> rUsed(new bool[cR]());
+            std::unique_ptr<bool[]> cUsed = std::make_unique<bool[]>(cC);
+            std::unique_ptr<bool[]> rUsed = std::make_unique<bool[]>(cR);
 
             int unmatchedA = 0, unmatchedB = 0;
             CompareFrameRefs(&refsCdac[gC.StartIdx], cC,
                              &refsRt[gR.StartIdx],   cR,
-                             &unmatchedA, &unmatchedB, cUsed, rUsed);
+                             &unmatchedA, &unmatchedB, cUsed.get(), rUsed.get());
 
             fr->Source     = gC.Source;
             fr->SourceType = gC.SourceType;
@@ -1210,8 +1210,8 @@ static int CompareFrames(
             fr->Outcome    = (unmatchedA > 0 || unmatchedB > 0)
                              ? FRAME_OUTCOME_MISMATCH
                              : FRAME_OUTCOME_MATCH;
-            fr->CdacDispStart = AppendDispositions(dispBuf, cUsed, cC, /*isNie=*/false);
-            fr->RtDispStart   = AppendDispositions(dispBuf, rUsed, cR, /*isNie=*/false);
+            fr->CdacDispStart = AppendDispositions(dispBuf, cUsed.get(), cC, /*isNie=*/false);
+            fr->RtDispStart   = AppendDispositions(dispBuf, rUsed.get(), cR, /*isNie=*/false);
             idxCdac++;
             idxRt++;
         }
@@ -1718,11 +1718,11 @@ static void VerifyArgIteratorForMD(MethodDesc* pMD, FrameIdentifier frameId, Cra
         0, nullptr);
 
     const BYTE* cdacBlob = stackBuf;
-    NewArrayHolder<BYTE> heapBuf;
+    std::unique_ptr<BYTE[]> heapBuf;
     if (cdacHr == HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER))
     {
         ULONG32 need = req.cbNeeded;
-        heapBuf = new (nothrow) BYTE[need];
+        heapBuf.reset(new (nothrow) BYTE[need]);
         if (heapBuf == nullptr)
         {
             InterlockedIncrement(&s_argIterSkip);
@@ -1730,13 +1730,13 @@ static void VerifyArgIteratorForMD(MethodDesc* pMD, FrameIdentifier frameId, Cra
                 (unsigned long long)req.MethodDesc, frameName, rtLen, methodName);
             return;
         }
-        req.BlobBuffer    = (CLRDATA_ADDRESS)(LONG_PTR)(BYTE*)heapBuf;
+        req.BlobBuffer    = (CLRDATA_ADDRESS)(LONG_PTR)heapBuf.get();
         req.BlobBufferLen = need;
         cdacHr = s_cdacProcess->Request(
             DACSTRESSPRIV_REQUEST_COMPUTE_ARG_GCREFMAP,
             sizeof(req), (BYTE*)&req,
             0, nullptr);
-        cdacBlob = heapBuf;
+        cdacBlob = heapBuf.get();
     }
 
     if (cdacHr == E_NOTIMPL)

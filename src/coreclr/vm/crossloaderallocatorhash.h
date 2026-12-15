@@ -264,7 +264,7 @@ private:
         static void SetUsedEntries(KeyValueStore *keyValueStore, TCount entriesInArrayTotal, TCount usedEntries);
         static bool AddToValuesInHeapMemory(
             KeyValueStore **pKeyValueStore,
-            NewHolder<KeyValueStore> &keyValueStoreHolder,
+            std::unique_ptr<KeyValueStore> &keyValueStoreHolder,
             const TKey& key,
             const TValue& value);
     #endif // !DACCESS_COMPILE

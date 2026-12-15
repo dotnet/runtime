@@ -82,9 +82,8 @@ bool gcGenAnalysisDump = false;
     WCHAR outputPath[MAX_PATH];
     ReplacePid(GENAWARE_TRACE_FILE_NAME, outputPath, MAX_PATH);
 
-    NewArrayHolder<COR_PRF_EVENTPIPE_PROVIDER_CONFIG> pProviders;
     int providerCnt = 1;
-    pProviders = new COR_PRF_EVENTPIPE_PROVIDER_CONFIG[providerCnt];
+    std::unique_ptr<COR_PRF_EVENTPIPE_PROVIDER_CONFIG[]> pProviders = std::make_unique<COR_PRF_EVENTPIPE_PROVIDER_CONFIG[]>(providerCnt);
     const uint64_t GCHeapAndTypeNamesKeyword        = 0x00001000000; // This keyword is necessary for the type names
     const uint64_t GCHeapSurvivalAndMovementKeyword = 0x00000400000; // This keyword is necessary for the generation range data.
     const uint64_t GCHeapDumpKeyword                = 0x00000100000; // This keyword is necessary for enabling walking the heap
@@ -95,7 +94,7 @@ bool gcGenAnalysisDump = false;
     pProviders[0].loggingLevel = (uint32_t)EP_EVENT_LEVEL_INFORMATIONAL;
     pProviders[0].filterData = nullptr;
 
-    EventPipeProviderConfigurationAdapter configAdapter(pProviders, providerCnt);
+    EventPipeProviderConfigurationAdapter configAdapter(pProviders.get(), providerCnt);
     gcGenAnalysisEventPipeSessionId = EventPipeAdapter::Enable(
         outputPath,
         gcGenAnalysisBufferMB,

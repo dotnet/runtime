@@ -346,13 +346,13 @@ Assembly * Assembly::Create(
     // Validate the assembly about to be created is suitable for execution.
     pPEAssembly->ValidateForExecution();
 
-    NewHolder<Assembly> pAssembly{ new Assembly(pPEAssembly, pLoaderAllocator) };
+    std::unique_ptr<Assembly> pAssembly(new Assembly(pPEAssembly, pLoaderAllocator));
 
 #ifdef PROFILING_SUPPORTED
     {
         BEGIN_PROFILER_CALLBACK(CORProfilerTrackAssemblyLoads());
         GCX_COOP();
-        (&g_profControlBlock)->AssemblyLoadStarted((AssemblyID)(Assembly *) pAssembly);
+        (&g_profControlBlock)->AssemblyLoadStarted((AssemblyID) pAssembly.get());
         END_PROFILER_CALLBACK();
     }
 
@@ -368,14 +368,14 @@ Assembly * Assembly::Create(
         {
             BEGIN_PROFILER_CALLBACK(CORProfilerTrackAssemblyLoads());
             GCX_COOP();
-            (&g_profControlBlock)->AssemblyLoadFinished((AssemblyID)(Assembly *) pAssembly,
+            (&g_profControlBlock)->AssemblyLoadFinished((AssemblyID) pAssembly.get(),
                                                                     GET_EXCEPTION()->GetHR());
             END_PROFILER_CALLBACK();
         }
     }
     EX_END_HOOK;
 #endif
-    return pAssembly.Detach();
+    return pAssembly.release();
 } // Assembly::Create
 
 Assembly *Assembly::CreateDynamic(AssemblyBinder* pBinder, NativeAssemblyNameParts* pAssemblyNameParts, INT32 hashAlgorithm, INT32 access, LOADERALLOCATORREF* pKeepAlive)
@@ -392,7 +392,7 @@ Assembly *Assembly::CreateDynamic(AssemblyBinder* pBinder, NativeAssemblyNamePar
     // This must be before creation of the AllocMemTracker so that the destructor for the AllocMemTracker happens before the destructor for loaderAllocatorHolder.
     // That is necessary as the allocation of Assembly objects and other related details is done on top of heaps located in
     // the loader allocator objects.
-    NewHolder<LoaderAllocator> loaderAllocatorHolder;
+    std::unique_ptr<LoaderAllocator> loaderAllocatorHolder;
     LoaderAllocator* pLoaderAllocator = NULL;
 
     AllocMemTracker amTracker;
@@ -465,8 +465,9 @@ Assembly *Assembly::CreateDynamic(AssemblyBinder* pBinder, NativeAssemblyNamePar
         // Create a new LoaderAllocator if appropriate
         if ((access & ASSEMBLY_ACCESS_COLLECT) != 0)
         {
-            AssemblyLoaderAllocator *pCollectibleLoaderAllocator = new AssemblyLoaderAllocator();
-            loaderAllocatorHolder = pCollectibleLoaderAllocator;
+            std::unique_ptr<AssemblyLoaderAllocator> collectibleLoaderAllocator = std::make_unique<AssemblyLoaderAllocator>();
+            AssemblyLoaderAllocator *pCollectibleLoaderAllocator = collectibleLoaderAllocator.get();
+            loaderAllocatorHolder = std::move(collectibleLoaderAllocator);
             pLoaderAllocator = pCollectibleLoaderAllocator;
 
             // Some of the initialization functions are not virtual. Call through the derived class
@@ -537,7 +538,7 @@ Assembly *Assembly::CreateDynamic(AssemblyBinder* pBinder, NativeAssemblyNamePar
         {
             // Atomically transfer ownership to the managed heap
             pLoaderAllocator->ActivateManagedTracking();
-            loaderAllocatorHolder.Detach();
+            loaderAllocatorHolder.release();
         }
 
         // Set the assembly module to be tenured now that we know it won't be deleted
@@ -2547,8 +2548,7 @@ ReleaseHolder<FriendAssemblyDescriptor> FriendAssemblyDescriptor::CreateFriendAs
             StackSString displayName(SString::Utf8, szString, cbString);
 
             // Create an AssemblyNameObject from the string.
-            FriendAssemblyNameHolder pFriendAssemblyName;
-            pFriendAssemblyName = new FriendAssemblyName_t;
+            FriendAssemblyNameHolder pFriendAssemblyName = std::make_unique<FriendAssemblyName_t>();
             EX_TRY
             {
                 pFriendAssemblyName->Init(displayName);
@@ -2573,8 +2573,8 @@ ReleaseHolder<FriendAssemblyDescriptor> FriendAssemblyDescriptor::CreateFriendAs
 
             if (count == 1)
             {
-                pFriendAssemblies->AddSubjectAssembly(pFriendAssemblyName);
-                pFriendAssemblyName.Detach();
+                pFriendAssemblies->AddSubjectAssembly(pFriendAssemblyName.get());
+                pFriendAssemblyName.release();
                 // Below checks are unnecessary for IgnoresAccessChecks
                 continue;
             }
@@ -2582,9 +2582,9 @@ ReleaseHolder<FriendAssemblyDescriptor> FriendAssemblyDescriptor::CreateFriendAs
             // CoreCLR does not have a valid scenario for strong-named assemblies requiring their dependencies
             // to be strong-named as well.
 
-            pFriendAssemblies->AddFriendAssembly(pFriendAssemblyName);
+            pFriendAssemblies->AddFriendAssembly(pFriendAssemblyName.get());
 
-            pFriendAssemblyName.Detach();
+            pFriendAssemblyName.release();
         }
     }
 

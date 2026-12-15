@@ -1478,8 +1478,8 @@ Thread::Thread()
     m_dwAbortPoint = 0;
 #endif
 
-    m_OSContext = new CONTEXT();
-    NewHolder<CONTEXT> contextHolder(m_OSContext);
+    std::unique_ptr<CONTEXT> contextHolder = std::make_unique<CONTEXT>();
+    m_OSContext = contextHolder.get();
 
     m_pSavedRedirectContext = NULL;
     m_pOSContextBuffer = NULL;
@@ -1532,7 +1532,7 @@ Thread::Thread()
 
     exposedObjectHolder.Detach();
     strongHndToExposedObjectHolder.Detach();
-    contextHolder.Detach();
+    contextHolder.release();
 
 #ifdef FEATURE_COMINTEROP
     m_uliInitializeSpyCookie.QuadPart = 0ul;
@@ -3662,10 +3662,10 @@ void Thread::PrepareApartmentAndContext()
     // only if the internal config switch is on.
     if (g_pConfig->EnableRCWCleanupOnSTAShutdown())
     {
-        NewHolder<ApartmentSpyImpl> pSpyImpl(new ApartmentSpyImpl());
+        std::unique_ptr<ApartmentSpyImpl> pSpyImpl = std::make_unique<ApartmentSpyImpl>();
 
-        IfFailThrow(CoRegisterInitializeSpy(pSpyImpl, &m_uliInitializeSpyCookie));
-        pSpyImpl.Detach();
+        IfFailThrow(CoRegisterInitializeSpy(pSpyImpl.get(), &m_uliInitializeSpyCookie));
+        pSpyImpl.release();
 
         m_fInitializeSpyRegistered = true;
     }

@@ -88,9 +88,9 @@ VOID InstallEEFunctionTable (
         WStringHolder wzTempName(ssTempName.GetCopyOfUnicodeString());
 
         // publish result
-        if (InterlockedCompareExchangeT(&wszModuleName, (LPWSTR)wzTempName, nullptr) == nullptr)
+        if (InterlockedCompareExchangeT(&wszModuleName, wzTempName.get(), nullptr) == nullptr)
         {
-            wzTempName.Detach();
+            wzTempName.release();
         }
     }
 

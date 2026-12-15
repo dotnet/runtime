@@ -808,16 +808,18 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetNativeCodeSequencePointsAndVar
         request.InitFromStartingAddr(pMD, CORDB_ADDRESS_TO_TADDR(startAddress));
 
         // Retrieve sequence points and native variable info in a single request
-        NewArrayHolder<ICorDebugInfo::OffsetMapping> mapCopy;
-        NewArrayHolder<ICorDebugInfo::NativeVarInfo> nativeVars;
+        ICorDebugInfo::OffsetMapping* pMapCopy = nullptr;
+        ICorDebugInfo::NativeVarInfo* pNativeVars = nullptr;
         ULONG32 seqEntryCount = 0;
         ULONG32 varEntryCount = 0;
 
         BOOL success = DebugInfoManager::GetBoundariesAndVars(request,
                                                     InfoStoreNew, NULL,
                                                     BoundsType::Uninstrumented,
-                                                    &seqEntryCount, &mapCopy,
-                                                    &varEntryCount, &nativeVars);
+                                                    &seqEntryCount, &pMapCopy,
+                                                    &varEntryCount, &pNativeVars);
+        std::unique_ptr<ICorDebugInfo::OffsetMapping[]> mapCopy(pMapCopy);
+        std::unique_ptr<ICorDebugInfo::NativeVarInfo[]> nativeVars(pNativeVars);
         if (!success)
             ThrowHR(E_FAIL);
 
@@ -1748,17 +1750,17 @@ TypeHandle DacDbiInterfaceImpl::TypeDataWalk::ReadLoadedInstantiation(TypeHandle
 {
     WRAPPER_NO_CONTRACT;
 
-    NewArrayHolder<TypeHandle> pInst(new TypeHandle[nTypeArgs]);
+    std::unique_ptr<TypeHandle[]> pInst = std::make_unique<TypeHandle[]>(nTypeArgs);
 
     // get the type handle for each of the type parameters
-    if (!ReadLoadedTypeHandles(retrieveWhich, nTypeArgs, pInst))
+    if (!ReadLoadedTypeHandles(retrieveWhich, nTypeArgs, pInst.get()))
     {
         return TypeHandle();
     }
 
     // get the type handle for the particular instantiation that corresponds to
     // the given type parameters
-    return FindLoadedInstantiation(pModule, mdToken, nTypeArgs, pInst);
+    return FindLoadedInstantiation(pModule, mdToken, nTypeArgs, pInst.get());
 
 } // DacDbiInterfaceImpl::TypeDataWalk::ReadLoadedInstantiation
 
@@ -1997,11 +1999,11 @@ TypeHandle DacDbiInterfaceImpl::TypeDataWalk::FnPtrTypeArg(DebuggerIPCE_TypeArgD
 {
     // allocate space to store a list of type handles, one for the return type and one for each
     // of the parameter types of the function to which the FnPtr type refers.
-    NewArrayHolder<TypeHandle> pInst(new TypeHandle[sizeof(TypeHandle) * pFnPtrTypeInfo->numTypeArgs]);
+    std::unique_ptr<TypeHandle[]> pInst = std::make_unique<TypeHandle[]>(sizeof(TypeHandle) * pFnPtrTypeInfo->numTypeArgs);
 
-    if (ReadLoadedTypeHandles(retrieveWhich, pFnPtrTypeInfo->numTypeArgs, pInst))
+    if (ReadLoadedTypeHandles(retrieveWhich, pFnPtrTypeInfo->numTypeArgs, pInst.get()))
     {
-        return FindLoadedFnptrType(pFnPtrTypeInfo->numTypeArgs, pInst);
+        return FindLoadedFnptrType(pFnPtrTypeInfo->numTypeArgs, pInst.get());
     }
 
     return TypeHandle();
@@ -2778,7 +2780,7 @@ TypeHandle DacDbiInterfaceImpl::GetExactClassTypeHandle(DebuggerIPCE_ExpandedTyp
         ThrowHR(E_OUTOFMEMORY);
     }
 
-    NewArrayHolder<TypeHandle> pInst(new TypeHandle[allocSize.Value()]);
+    std::unique_ptr<TypeHandle[]> pInst = std::make_unique<TypeHandle[]>(allocSize.Value());
 
     // convert the type information for each parameter to its corresponding type handle
     // and store it in the list
@@ -2791,7 +2793,7 @@ TypeHandle DacDbiInterfaceImpl::GetExactClassTypeHandle(DebuggerIPCE_ExpandedTyp
     return FindLoadedInstantiation(typeConstructor.GetModule(),
                                    typeConstructor.GetCl(),
                                    argCount,
-                                   pInst);
+                                   pInst.get());
 
 } // DacDbiInterfaceImpl::GetExactClassTypeHandle
 
@@ -2813,7 +2815,7 @@ TypeHandle DacDbiInterfaceImpl::GetExactFnPtrTypeHandle(ArgInfoList * pArgInfo)
     {
         ThrowHR(E_OUTOFMEMORY);
     }
-    NewArrayHolder<TypeHandle> pInst(new TypeHandle[allocSize.Value()]);
+    std::unique_ptr<TypeHandle[]> pInst = std::make_unique<TypeHandle[]>(allocSize.Value());
 
     // convert the type information for each parameter to its corresponding type handle
     // and store it in the list
@@ -2823,7 +2825,7 @@ TypeHandle DacDbiInterfaceImpl::GetExactFnPtrTypeHandle(ArgInfoList * pArgInfo)
     }
 
     // find the type handle corresponding to this particular FNPTR
-    return FindLoadedFnptrType(pArgInfo->Count(), pInst);
+    return FindLoadedFnptrType(pArgInfo->Count(), pInst.get());
 } // DacDbiInterfaceImpl::GetExactFnPtrTypeHandle
 
 //-----------------------------------------------------------------------------
@@ -3934,7 +3936,7 @@ namespace
     // Owns a copy of a coalesced storage pool.
     struct PoolData
     {
-        NewArrayHolder<BYTE> Data;
+        std::unique_ptr<BYTE[]> Data;
         ULONG32 Size;
 
         PoolData() : Data{}, Size(0) {}
@@ -3975,11 +3977,11 @@ namespace
         }
 
         result.Size = (ULONG32)totalSize;
-        result.Data = new BYTE[result.Size == 0 ? 1 : result.Size];
+        result.Data = std::make_unique<BYTE[]>(result.Size == 0 ? 1 : result.Size);
         ULONG32 offset = 0;
         for (ULONG32 i = 0; i < segCount; i++)
         {
-            DacReadAll(segData[i], result.Data + offset, segSize[i], true);
+            DacReadAll(segData[i], result.Data.get() + offset, segSize[i], true);
             offset += segSize[i];
         }
     }
@@ -4133,7 +4135,7 @@ void DacDbiInterfaceImpl::SerializeReadWriteMetadata(Module * pModule, BYTE ** p
     ReadStoragePool(PTR_HOST_MEMBER_TADDR(CMiniMdRW, pMiniMd, m_GuidHeap), guidHeap);
 
     // Coalesce the record data for each table.
-    NewArrayHolder<PoolData> tables(new PoolData[tableCount == 0 ? 1 : tableCount]);
+    std::unique_ptr<PoolData[]> tables = std::make_unique<PoolData[]>(tableCount == 0 ? 1 : tableCount);
     TADDR tablesBase = PTR_HOST_MEMBER_TADDR(CMiniMdRW, pMiniMd, m_Tables);
     ULONG32 tableStride = (ULONG32)sizeof(MetaData::TableRW);
     for (ULONG32 i = 0; i < tableCount; i++)
@@ -4215,16 +4217,16 @@ void DacDbiInterfaceImpl::SerializeReadWriteMetadata(Module * pModule, BYTE ** p
 
     // Write the heap-style streams
     builder.PatchUInt32(stringsOffset, builder.Count());
-    builder.WriteAlignedHeap(stringHeap.Data, stringHeap.Size);
+    builder.WriteAlignedHeap(stringHeap.Data.get(), stringHeap.Size);
 
     builder.PatchUInt32(blobOffset, builder.Count());
-    builder.WriteAlignedHeap(blobHeap.Data, blobHeap.Size);
+    builder.WriteAlignedHeap(blobHeap.Data.get(), blobHeap.Size);
 
     builder.PatchUInt32(guidOffset, builder.Count());
-    builder.WriteAlignedHeap(guidHeap.Data, guidHeap.Size);
+    builder.WriteAlignedHeap(guidHeap.Data.get(), guidHeap.Size);
 
     builder.PatchUInt32(userStringOffset, builder.Count());
-    builder.WriteAlignedHeap(userStringHeap.Data, userStringHeap.Size);
+    builder.WriteAlignedHeap(userStringHeap.Data.get(), userStringHeap.Size);
 
     // Write tables stream
     ULONG32 tableStreamStart = builder.Count();
@@ -4274,7 +4276,7 @@ void DacDbiInterfaceImpl::SerializeReadWriteMetadata(Module * pModule, BYTE ** p
     // Write the tables
     for (ULONG32 i = 0; i < tableCount; i++)
     {
-        builder.WriteBytes(tables[i].Data, tables[i].Size);
+        builder.WriteBytes(tables[i].Data.get(), tables[i].Size);
     }
 
     // Patch the #- stream size now that the full table stream has been written.
@@ -4306,7 +4308,7 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetReadWriteMetadataSize(VMPTR_Mo
         BYTE * pRawBlob = NULL;
         ULONG32 blobSize = 0;
         SerializeReadWriteMetadata(pModule, &pRawBlob, &blobSize);
-        NewArrayHolder<BYTE> blob(pRawBlob);
+        std::unique_ptr<BYTE[]> blob(pRawBlob);
         *pSize = blobSize;
     }
     EX_CATCH_HRESULT(hr);
@@ -4330,7 +4332,7 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::FillReadWriteMetadata(VMPTR_Modul
         BYTE * pRawBlob = NULL;
         ULONG32 blobSize = 0;
         SerializeReadWriteMetadata(pModule, &pRawBlob, &blobSize);
-        NewArrayHolder<BYTE> blob(pRawBlob);
+        std::unique_ptr<BYTE[]> blob(pRawBlob);
 
         if (cbBuffer < blobSize)
         {
@@ -7772,7 +7774,7 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::EnumerateHeapSegments(
     HRESULT hr = DacHeapWalker::InitHeapDataWks(heaps, heapCount);
 #endif
 
-    NewArrayHolder<HeapData> _heapHolder(heaps);
+    std::unique_ptr<HeapData[]> _heapHolder(heaps);
 
     if (FAILED(hr))
         return hr;
@@ -8480,8 +8482,8 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::EnumerateAsyncLocals(VMPTR_Method
         request.InitFromStartingAddr(pMethodDesc, nativeCodeStartAddr);
 
         ICorDebugInfo::AsyncInfo asyncInfo = {};
-        NewArrayHolder<ICorDebugInfo::AsyncSuspensionPoint> asyncSuspensionPoints;
-        NewArrayHolder<ICorDebugInfo::AsyncContinuationVarInfo> asyncVars;
+        ICorDebugInfo::AsyncSuspensionPoint* pAsyncSuspensionPoints = nullptr;
+        ICorDebugInfo::AsyncContinuationVarInfo* pAsyncVars = nullptr;
         ULONG32 cAsyncVars = 0;
 
         BOOL success = DebugInfoManager::GetAsyncDebugInfo(
@@ -8489,9 +8491,11 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::EnumerateAsyncLocals(VMPTR_Method
             DebugInfoStoreNew,
             nullptr,
             &asyncInfo,
-            &asyncSuspensionPoints,
-            &asyncVars,
+            &pAsyncSuspensionPoints,
+            &pAsyncVars,
             &cAsyncVars);
+        std::unique_ptr<ICorDebugInfo::AsyncSuspensionPoint[]> asyncSuspensionPoints(pAsyncSuspensionPoints);
+        std::unique_ptr<ICorDebugInfo::AsyncContinuationVarInfo[]> asyncVars(pAsyncVars);
 
         if (!success) return hr;
         if (state >= asyncInfo.NumSuspensionPoints) return hr;

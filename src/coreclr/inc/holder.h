@@ -151,43 +151,8 @@ public:
     }
 };
 
-template <typename TYPE>
-struct NewHolderTraits final
-{
-    using Type = TYPE*;
-    static constexpr Type Default() { return NULL; }
-    static void Free(Type value) noexcept
-    {
-        STATIC_CONTRACT_WRAPPER;
-        static_assert(!std::is_same<typename std::remove_cv<TYPE>::type, WCHAR>::value,
-                    "Use WStringHolder (not NewHolder) for strings.");
-        static_assert(!std::is_same<typename std::remove_cv<TYPE>::type, CHAR>::value,
-                    "Use AStringHolder (not NewHolder) for strings.");
-
-        delete value;
-    }
-};
-
-template <typename TYPE>
-using NewHolder = LifetimeHolder<NewHolderTraits<TYPE>>;
-
-template <typename TYPE>
-struct NewArrayHolderTraits final
-{
-    using Type = TYPE*;
-    static constexpr Type Default() { return NULL; }
-    static void Free(Type value) noexcept
-    {
-        STATIC_CONTRACT_WRAPPER;
-        delete[] value;
-    }
-};
-
-template <typename TYPE>
-using NewArrayHolder = LifetimeHolder<NewArrayHolderTraits<TYPE>>;
-
-using AStringHolder = NewArrayHolder<CHAR>;
-using WStringHolder = NewArrayHolder<WCHAR>;
+using AStringHolder = std::unique_ptr<CHAR[]>;
+using WStringHolder = std::unique_ptr<WCHAR[]>;
 
 //-----------------------------------------------------------------------------
 // A special array holder that expects its contents are interface pointers,

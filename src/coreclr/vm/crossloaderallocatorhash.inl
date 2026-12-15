@@ -142,7 +142,7 @@ CrossLoaderAllocatorHash<TRAITS>::LAHashKeyToTrackers::~LAHashKeyToTrackers()
 template<class TRAITS>
 /*static*/ bool CrossLoaderAllocatorHash<TRAITS>::KeyToValuesHashTraits::AddToValuesInHeapMemory(
     KeyValueStore **pKeyValueStore,
-    NewHolder<KeyValueStore> &keyValueStoreHolder,
+    std::unique_ptr<KeyValueStore> &keyValueStoreHolder,
     const TKey& key,
     const TValue& value)
 {
@@ -159,8 +159,9 @@ template<class TRAITS>
 
     if (keyValueStore == NULL)
     {
-        keyValueStoreHolder = *pKeyValueStore = keyValueStore =
-            KeyValueStore::Create(TRAITS::IsNullValue(value) ? 0 : 1, key);
+        keyValueStore = KeyValueStore::Create(TRAITS::IsNullValue(value) ? 0 : 1, key);
+        *pKeyValueStore = keyValueStore;
+        keyValueStoreHolder.reset(keyValueStore);
         updatedKeyValueStore = true;
         if (!TRAITS::IsNullValue(value))
         {
@@ -190,7 +191,8 @@ template<class TRAITS>
             KeyValueStore *newKeyValueStore = KeyValueStore::Create(newSize, key);
             memcpyNoGCRefs(newKeyValueStore->GetValues(), keyValueStore->GetValues(), entriesInArrayTotal * sizeof(TValue));
 
-            keyValueStoreHolder = *pKeyValueStore = keyValueStore = newKeyValueStore;
+            *pKeyValueStore = keyValueStore = newKeyValueStore;
+            keyValueStoreHolder.reset(newKeyValueStore);
             updatedKeyValueStore = true;
 
             entriesInArrayTotal = newSize;
@@ -275,10 +277,10 @@ template <class TRAITS>
     }
     CONTRACTL_END;
 
-    NewHolder<LADependentHandleToNativeObject> dependentHandleHolder(
-        new LADependentHandleToNativeObject(dependentKeyValueStoreHash));
-    loaderAllocator->RegisterDependentHandleToNativeObjectForCleanup(dependentHandleHolder);
-    return dependentHandleHolder.Detach();
+    std::unique_ptr<LADependentHandleToNativeObject> dependentHandleHolder =
+        std::make_unique<LADependentHandleToNativeObject>(dependentKeyValueStoreHash);
+    loaderAllocator->RegisterDependentHandleToNativeObjectForCleanup(dependentHandleHolder.get());
+    return dependentHandleHolder.release();
 }
 
 template <class TRAITS>
@@ -369,8 +371,8 @@ void CrossLoaderAllocatorHash<TRAITS>::Add(TKey key, TValue value, LoaderAllocat
     // the data structure remains in a valid state. Holders are used to clean up memory that was allocated and not yet inserted
     // into the data structure. Once inserted into the data structure, it takes over the lifetime of the memory.
 
-    NewHolder<KeyValueStore> keyValueStoreHolder;
-    NewHolder<LAHashKeyToTrackers> hashKeyToTrackersHolder;
+    std::unique_ptr<KeyValueStore> keyValueStoreHolder;
+    std::unique_ptr<LAHashKeyToTrackers> hashKeyToTrackersHolder;
     KeyValueStore *keyValueStore = NULL;
     LAHashKeyToTrackers *hashKeyToTrackers = NULL;
 
@@ -388,8 +390,9 @@ void CrossLoaderAllocatorHash<TRAITS>::Add(TKey key, TValue value, LoaderAllocat
 
         if (pLoaderAllocatorOfValue != m_pLoaderAllocator)
         {
-            hashKeyToTrackersHolder = hashKeyToTrackers = new LAHashKeyToTrackers(keyValueStore);
-            keyValueStoreHolder.Detach();
+            hashKeyToTrackersHolder = std::make_unique<LAHashKeyToTrackers>(keyValueStore);
+            hashKeyToTrackers = hashKeyToTrackersHolder.get();
+            keyValueStoreHolder.release();
             hashKeyEntry = hashKeyToTrackers;
         }
         else
@@ -398,8 +401,8 @@ void CrossLoaderAllocatorHash<TRAITS>::Add(TKey key, TValue value, LoaderAllocat
         }
 
         keyToTrackersHash.Add(hashKeyEntry);
-        keyValueStoreHolder.Detach();
-        hashKeyToTrackersHolder.Detach();
+        keyValueStoreHolder.release();
+        hashKeyToTrackersHolder.release();
     }
     else
     {
@@ -436,7 +439,7 @@ void CrossLoaderAllocatorHash<TRAITS>::Add(TKey key, TValue value, LoaderAllocat
                     _ASSERTE(updated);
                 }
 
-                keyValueStoreHolder.Detach();
+                keyValueStoreHolder.release();
             }
         }
     }
@@ -477,7 +480,7 @@ void CrossLoaderAllocatorHash<TRAITS>::Add(TKey key, TValue value, LoaderAllocat
                     entry = keyValueStore;
                 });
                 _ASSERTE(updated);
-                keyValueStoreHolder.Detach();
+                keyValueStoreHolder.release();
             }
         }
         else
@@ -486,7 +489,7 @@ void CrossLoaderAllocatorHash<TRAITS>::Add(TKey key, TValue value, LoaderAllocat
             KeyToValuesHashTraits::AddToValuesInHeapMemory(&keyValueStore, keyValueStoreHolder, key, value);
 
             keyToValuePerLAHash->Add(keyValueStore);
-            keyValueStoreHolder.Detach();
+            keyValueStoreHolder.release();
         }
     }
 }
@@ -844,10 +847,10 @@ CrossLoaderAllocatorHash<TRAITS>::GetDependentTrackerForLoaderAllocator(LoaderAl
         return dependentTracker;
     }
 
-    NewHolder<LADependentKeyToValuesHash> laDependentKeyToValuesHashHolder(new LADependentKeyToValuesHash());
+    std::unique_ptr<LADependentKeyToValuesHash> laDependentKeyToValuesHashHolder = std::make_unique<LADependentKeyToValuesHash>();
     LifetimeHolder<typename CrossLoaderAllocatorHash<TRAITS>::LAHashDependentHashTracker::HolderTraits> dependentTrackerHolder{
-        new LAHashDependentHashTracker(pLoaderAllocator, laDependentKeyToValuesHashHolder) };
-    laDependentKeyToValuesHashHolder.Detach();
+        new LAHashDependentHashTracker(pLoaderAllocator, laDependentKeyToValuesHashHolder.get()) };
+    laDependentKeyToValuesHashHolder.release();
 
     dependentTrackerHash.Add(dependentTrackerHolder);
     return dependentTrackerHolder.Detach();
@@ -900,13 +903,13 @@ CrossLoaderAllocatorHash<TRAITS>::GetKeyToValueCrossLAHashForHashkeyToTrackers(
             {
                 // Allocate the dependent tracker hash
                 // Fill with the existing dependentTrackerMaybe, and DependentTracker
-                NewHolder<LAHashDependentHashTrackerSetWrapper> dependentTrackerHashWrapperHolder(
-                    new LAHashDependentHashTrackerSetWrapper());
+                std::unique_ptr<LAHashDependentHashTrackerSetWrapper> dependentTrackerHashWrapperHolder =
+                    std::make_unique<LAHashDependentHashTrackerSetWrapper>();
                 LAHashDependentHashTrackerHash *dependentTrackerHash = dependentTrackerHashWrapperHolder->GetTrackerSet();
                 dependentTrackerHash->Add(dependentTracker);
                 dependentTracker->AddRef();
                 dependentTrackerHash->Add(dependentTrackerMaybe);
-                hashKeyToTrackers->_trackerOrTrackerSet = dependentTrackerHashWrapperHolder.Detach();
+                hashKeyToTrackers->_trackerOrTrackerSet = dependentTrackerHashWrapperHolder.release();
             }
         }
     }

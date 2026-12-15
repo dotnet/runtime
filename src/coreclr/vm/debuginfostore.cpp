@@ -945,15 +945,15 @@ PTR_BYTE CompressDebugInfo::Compress(
     PVOID pUninstrumentedBounds = NULL;
     if (pInstrumentedILBounds != NULL)
     {
-        NewArrayHolder<ICorDebugInfo::OffsetMapping> pInstrumentedILBoundsArray(
-            new ICorDebugInfo::OffsetMapping[iOffsetMapping]);
+        std::unique_ptr<ICorDebugInfo::OffsetMapping[]> pInstrumentedILBoundsArray =
+            std::make_unique<ICorDebugInfo::OffsetMapping[]>(iOffsetMapping);
 
-        memcpy(pInstrumentedILBoundsArray, pOffsetMapping, iOffsetMapping * sizeof(ICorDebugInfo::OffsetMapping));
+        memcpy(pInstrumentedILBoundsArray.get(), pOffsetMapping, iOffsetMapping * sizeof(ICorDebugInfo::OffsetMapping));
 
         uint32_t instrumentedEntryCount = iOffsetMapping;
-        ComposeMapping(pInstrumentedILBounds, pInstrumentedILBoundsArray, &instrumentedEntryCount);
+        ComposeMapping(pInstrumentedILBounds, pInstrumentedILBoundsArray.get(), &instrumentedEntryCount);
 
-        CompressDebugInfo::CompressBoundaries(instrumentedEntryCount, pInstrumentedILBoundsArray, &instrumentedILBoundsBuffer);
+        CompressDebugInfo::CompressBoundaries(instrumentedEntryCount, pInstrumentedILBoundsArray.get(), &instrumentedILBoundsBuffer);
         pUninstrumentedBounds = instrumentedILBoundsBuffer.GetBlob(&cbUninstrumentedBounds);
     }
 

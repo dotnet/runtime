@@ -47,7 +47,7 @@ public:
 #endif // TARGET_UNIX
 
 // Holder for const wide strings
-typedef NewArrayHolder<const WCHAR> ConstWStringHolder;
+typedef std::unique_ptr<const WCHAR[]> ConstWStringHolder;
 
 // Holder for array of wide strings
 class ConstWStringArrayHolder final
@@ -402,7 +402,7 @@ int coreclr_initialize(
 
     ConstWStringHolder appDomainFriendlyNameW(StringToUnicode(appDomainFriendlyName));
     hr = host->CreateAppDomainWithManager(
-        appDomainFriendlyNameW,
+        appDomainFriendlyNameW.get(),
         0,
         NULL,                    // Name of the assembly that contains the AppDomainManager implementation
         NULL,                    // The AppDomainManager implementation type name
@@ -531,9 +531,9 @@ int coreclr_create_delegate(
 
     HRESULT hr = host->CreateDelegate(
                             domainId,
-                            entryPointAssemblyNameW,
-                            entryPointTypeNameW,
-                            entryPointMethodNameW,
+                            entryPointAssemblyNameW.get(),
+                            entryPointTypeNameW.get(),
+                            entryPointMethodNameW.get(),
                             (INT_PTR*)delegate);
 
     return hr;
@@ -581,7 +581,7 @@ int coreclr_execute_assembly(
 
     ConstWStringHolder managedAssemblyPathW(StringToUnicode(managedAssemblyPath));
 
-    HRESULT hr = host->ExecuteAssembly(domainId, managedAssemblyPathW, argc, argvW, (DWORD *)exitCode);
+    HRESULT hr = host->ExecuteAssembly(domainId, managedAssemblyPathW.get(), argc, argvW, (DWORD *)exitCode);
     IfFailRet(hr);
 
     return hr;

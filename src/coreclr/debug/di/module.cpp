@@ -172,12 +172,12 @@ void GetStreamFromTargetBuffer(CordbProcess * pProcess, TargetBuffer buffer, ISt
     _ASSERTE(*ppStream == NULL);
 
     int cbSize = buffer.cbSize;
-    NewArrayHolder<BYTE> localBuffer(new BYTE[cbSize]);
+    std::unique_ptr<BYTE[]> localBuffer = std::make_unique<BYTE[]>(cbSize);
 
-    pProcess->SafeReadBuffer(buffer, localBuffer);
+    pProcess->SafeReadBuffer(buffer, localBuffer.get());
 
     HRESULT hr = E_FAIL;
-    hr = CInMemoryStream::CreateStreamOnMemoryCopy(localBuffer, cbSize, ppStream);
+    hr = CInMemoryStream::CreateStreamOnMemoryCopy(localBuffer.get(), cbSize, ppStream);
     IfFailThrow(hr);
     _ASSERTE(*ppStream != NULL);
 }
@@ -3256,9 +3256,9 @@ HRESULT CordbReJitILCode::Init(DacSharedReJitInfo* pSharedReJitInfo)
         if (pSharedReJitInfo->m_cInstrumentedMapEntries > 100000)
             return CORDBG_E_TARGET_INCONSISTENT;
         m_cILMap = pSharedReJitInfo->m_cInstrumentedMapEntries;
-        m_pILMap = new (nothrow)COR_IL_MAP[m_cILMap];
+        m_pILMap.reset(new (nothrow) COR_IL_MAP[m_cILMap]);
         TargetBuffer mapBuffer(pSharedReJitInfo->m_rgInstrumentedMapEntries, m_cILMap*sizeof(COR_IL_MAP));
-        IfFailRet(GetProcess()->SafeReadBuffer(mapBuffer, reinterpret_cast<BYTE*>(static_cast<COR_IL_MAP*>(m_pILMap)), FALSE /* bThrowOnError */));
+        IfFailRet(GetProcess()->SafeReadBuffer(mapBuffer, reinterpret_cast<BYTE*>(m_pILMap.get()), FALSE /* bThrowOnError */));
     }
 
     // Read the method's IL header
@@ -3303,11 +3303,11 @@ HRESULT CordbReJitILCode::Init(DacSharedReJitInfo* pSharedReJitInfo)
     }
 
     m_codeRegionInfo.Init(pIlHeader + headerSize, ilCodeSize);
-    m_pLocalIL = new (nothrow) BYTE[ilCodeSize];
-    if (m_pLocalIL == NULL)
+    m_pLocalIL.reset(new (nothrow) BYTE[ilCodeSize]);
+    if (m_pLocalIL == nullptr)
         return E_OUTOFMEMORY;
     m_cbLocalIL = ilCodeSize;
-    IfFailRet(GetProcess()->SafeReadBuffer(m_codeRegionInfo, m_pLocalIL, FALSE /*throwOnError*/));
+    IfFailRet(GetProcess()->SafeReadBuffer(m_codeRegionInfo, m_pLocalIL.get(), FALSE /*throwOnError*/));
 
     // Check if this il code has exception clauses. A tiny header has no flags for extra sections:
     // its upper bits are the code size, so CorILMethod_MoreSects only applies to a fat header.
@@ -3337,15 +3337,15 @@ HRESULT CordbReJitILCode::Init(DacSharedReJitInfo* pSharedReJitInfo)
 
         // Read in the clauses
         TargetBuffer buffer(ehClauseHeader + sizeof(IMAGE_COR_ILMETHOD_SECT_FAT), m_cClauses*sizeof(IMAGE_COR_ILMETHOD_SECT_EH_CLAUSE_FAT));
-        NewArrayHolder<IMAGE_COR_ILMETHOD_SECT_EH_CLAUSE_FAT> pClauses(new (nothrow)IMAGE_COR_ILMETHOD_SECT_EH_CLAUSE_FAT[m_cClauses]);
-        if (pClauses == NULL)
+        std::unique_ptr<IMAGE_COR_ILMETHOD_SECT_EH_CLAUSE_FAT[]> pClauses(new (nothrow) IMAGE_COR_ILMETHOD_SECT_EH_CLAUSE_FAT[m_cClauses]);
+        if (pClauses == nullptr)
             return E_OUTOFMEMORY;
         IfFailRet(GetProcess()->SafeReadBuffer(buffer,
-            reinterpret_cast<BYTE*>(static_cast<IMAGE_COR_ILMETHOD_SECT_EH_CLAUSE_FAT*>(pClauses)), FALSE /*throwOnError*/));
+            reinterpret_cast<BYTE*>(pClauses.get()), FALSE /*throwOnError*/));
 
         // convert clauses
-        m_pClauses = new (nothrow)CorDebugEHClause[m_cClauses];
-        if (m_pClauses == NULL)
+        m_pClauses.reset(new (nothrow) CorDebugEHClause[m_cClauses]);
+        if (m_pClauses == nullptr)
             return E_OUTOFMEMORY;
         for (ULONG32 i = 0; i < m_cClauses; i++)
         {
@@ -3375,15 +3375,15 @@ HRESULT CordbReJitILCode::Init(DacSharedReJitInfo* pSharedReJitInfo)
 
         // Read in the clauses
         TargetBuffer buffer(ehClauseHeader + cbSmallSectionHeader, m_cClauses*sizeof(IMAGE_COR_ILMETHOD_SECT_EH_CLAUSE_SMALL));
-        NewArrayHolder<IMAGE_COR_ILMETHOD_SECT_EH_CLAUSE_SMALL> pClauses(new (nothrow)IMAGE_COR_ILMETHOD_SECT_EH_CLAUSE_SMALL[m_cClauses]);
-        if (pClauses == NULL)
+        std::unique_ptr<IMAGE_COR_ILMETHOD_SECT_EH_CLAUSE_SMALL[]> pClauses(new (nothrow) IMAGE_COR_ILMETHOD_SECT_EH_CLAUSE_SMALL[m_cClauses]);
+        if (pClauses == nullptr)
             return E_OUTOFMEMORY;
         IfFailRet(GetProcess()->SafeReadBuffer(buffer,
-            reinterpret_cast<BYTE*>(static_cast<IMAGE_COR_ILMETHOD_SECT_EH_CLAUSE_SMALL*>(pClauses)), FALSE /*throwOnError*/));
+            reinterpret_cast<BYTE*>(pClauses.get()), FALSE /*throwOnError*/));
 
         // convert clauses
-        m_pClauses = new (nothrow)CorDebugEHClause[m_cClauses];
-        if (m_pClauses == NULL)
+        m_pClauses.reset(new (nothrow) CorDebugEHClause[m_cClauses]);
+        if (m_pClauses == nullptr)
             return E_OUTOFMEMORY;
         for (ULONG32 i = 0; i < m_cClauses; i++)
         {
@@ -3444,7 +3444,7 @@ HRESULT CordbReJitILCode::GetEHClauses(ULONG32 cClauses, ULONG32 * pcClauses, Co
 
     if (clauses != NULL)
     {
-        memcpy_s(clauses, sizeof(CorDebugEHClause)*cClauses, m_pClauses, sizeof(CorDebugEHClause)*MIN(cClauses, m_cClauses));
+        memcpy_s(clauses, sizeof(CorDebugEHClause)*cClauses, m_pClauses.get(), sizeof(CorDebugEHClause)*MIN(cClauses, m_cClauses));
     }
     return S_OK;
 }
@@ -3515,7 +3515,7 @@ HRESULT CordbReJitILCode::GetInstrumentedILMap(ULONG32 cMap, ULONG32 *pcMap, COR
 
     if (map != NULL)
     {
-        memcpy_s(map, sizeof(COR_IL_MAP)*cMap, m_pILMap, sizeof(COR_IL_MAP)*MIN(cMap, m_cILMap));
+        memcpy_s(map, sizeof(COR_IL_MAP)*cMap, m_pILMap.get(), sizeof(COR_IL_MAP)*MIN(cMap, m_cILMap));
     }
     return S_OK;
 }
@@ -4216,12 +4216,12 @@ HRESULT CordbNativeCode::GetReturnValueLiveOffset(ULONG32 ILoffset, ULONG32 buff
     {
         LoadNativeInfo();
 
-        NewArrayHolder<const ICorDebugInfo::NativeVarInfo *> varInfos;
+        std::unique_ptr<const ICorDebugInfo::NativeVarInfo *[]> varInfos;
         const ICorDebugInfo::NativeVarInfo **pVarInfosBuffer = NULL;
         if (pOffsets != NULL && bufferSize > 0)
         {
-            varInfos = new const ICorDebugInfo::NativeVarInfo *[bufferSize];
-            pVarInfosBuffer = varInfos;
+            varInfos = std::make_unique<const ICorDebugInfo::NativeVarInfo *[]>(bufferSize);
+            pVarInfosBuffer = varInfos.get();
         }
 
         hr = GetReturnValueVariableHomes(NULL, ILoffset, bufferSize, pFetched, pVarInfosBuffer);
@@ -4428,7 +4428,7 @@ HRESULT CordbNativeCode::EnsureReturnValueAllowedWorker(Instantiation *currentIn
         if (currentInstantiation == NULL)
             return S_OK;  // We will check again when we have the instantiation.
 
-        NewArrayHolder<CordbType*> types;
+        std::unique_ptr<CordbType *[]> types;
         Instantiation inst;
         IfFailRet(CordbJITILFrame::BuildInstantiationForCallsite(GetModule(), types, inst, currentInstantiation, targetClass, SigParser(methodGenerics)));
 

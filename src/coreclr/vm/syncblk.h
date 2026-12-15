@@ -419,10 +419,10 @@ class SyncBlock
 
         if (!m_pInteropInfo)
         {
-            NewHolder<InteropSyncBlockInfo> pInteropInfo(new InteropSyncBlockInfo());
+            std::unique_ptr<InteropSyncBlockInfo> pInteropInfo = std::make_unique<InteropSyncBlockInfo>();
 
-            if (SetInteropInfo(pInteropInfo))
-                pInteropInfo.Detach();
+            if (SetInteropInfo(pInteropInfo.get()))
+                pInteropInfo.release();
         }
 
         _ASSERTE(m_pInteropInfo != NULL);

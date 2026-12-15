@@ -27,7 +27,7 @@ CreateDump(const CreateDumpOptions& options)
     _ASSERTE(options.CreateDump);
     _ASSERTE(!options.CrashReport);
 
-    AStringHolder pszName(new char[MAX_LONGPATH + 1]);
+    AStringHolder pszName = std::make_unique<char[]>(MAX_LONGPATH + 1);
     char pathName[MAX_DUMP_PATH];
     std::string dumpPath;
 
@@ -47,12 +47,12 @@ CreateDump(const CreateDumpOptions& options)
         printf_error("Invalid process id '%d' - %s\n", pid, GetLastErrorString().c_str());
         goto exit;
     }
-    if (GetModuleBaseNameA(hProcess, NULL, pszName, MAX_LONGPATH) <= 0)
+    if (GetModuleBaseNameA(hProcess, NULL, pszName.get(), MAX_LONGPATH) <= 0)
     {
         printf_error("Get process name FAILED - %s\n", GetLastErrorString().c_str());
         goto exit;
     }
-    if (!FormatDumpName(pathName, sizeof(pathName), options.DumpPathTemplate, pszName, pid))
+    if (!FormatDumpName(pathName, sizeof(pathName), options.DumpPathTemplate, pszName.get(), pid))
     {
         goto exit;
     }

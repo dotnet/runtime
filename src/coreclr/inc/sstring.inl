@@ -1542,12 +1542,10 @@ inline WCHAR *SString::GetCopyOfUnicodeString()
         THROWS;
     }
     SS_CONTRACT_END;
-    WStringHolder buffer;
+    WStringHolder buffer = std::make_unique<WCHAR[]>(GetCount() + 1);
+    wcscpy_s(buffer.get(), GetCount() + 1, GetUnicode());
 
-    buffer = new WCHAR[GetCount() +1];
-    wcscpy_s(buffer, GetCount() + 1, GetUnicode());
-
-    return buffer.Detach();
+    return buffer.release();
 }
 
 //----------------------------------------------------------------------------
@@ -1563,12 +1561,10 @@ inline UTF8 *SString::GetCopyOfUTF8String()
         THROWS;
     }
     SS_CONTRACT_END;
-    NewArrayHolder<UTF8> buffer;
+    std::unique_ptr<UTF8[]> buffer = std::make_unique<UTF8[]>(GetSize());
+    strncpy(buffer.get(), GetUTF8(), GetSize());
 
-    buffer = new UTF8[GetSize()];
-    strncpy(buffer, GetUTF8(), GetSize());
-
-    return buffer.Detach();
+    return buffer.release();
 }
 
 //----------------------------------------------------------------------------

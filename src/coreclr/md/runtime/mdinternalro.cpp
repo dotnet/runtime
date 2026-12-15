@@ -1872,7 +1872,7 @@ HRESULT MDInternalRO::GetPropertyInfoForMethodDef(  // Result.
     // Lazy initialization of m_pMethodSemanticsMap
     if ((ridMax > 10) && (m_pMethodSemanticsMap == NULL))
     {
-        NewArrayHolder<CMethodSemanticsMap> pMethodSemanticsMap(new (nothrow) CMethodSemanticsMap[ridMax]);
+        std::unique_ptr<CMethodSemanticsMap[]> pMethodSemanticsMap(new (nothrow) CMethodSemanticsMap[ridMax]);
         if (pMethodSemanticsMap != NULL)
         {
             // Fill the table in MethodSemantics order.
@@ -1884,7 +1884,7 @@ HRESULT MDInternalRO::GetPropertyInfoForMethodDef(  // Result.
                 pMethodSemanticsMap[ridCur-1].m_ridSemantics = ridCur;
             }
             // Sort to MethodDef order.
-            CMethodSemanticsMap *pMap = pMethodSemanticsMap;
+            CMethodSemanticsMap *pMap = pMethodSemanticsMap.get();
             std::sort(pMap, pMap + ridMax,
                 [](const CMethodSemanticsMap& first, const CMethodSemanticsMap& second)
                 {
@@ -1892,9 +1892,9 @@ HRESULT MDInternalRO::GetPropertyInfoForMethodDef(  // Result.
                 });
 
             if (InterlockedCompareExchangeT<CMethodSemanticsMap *>(
-                &m_pMethodSemanticsMap, pMethodSemanticsMap, NULL) == NULL)
+                &m_pMethodSemanticsMap, pMethodSemanticsMap.get(), NULL) == NULL)
             {   // The exchange did happen, suppress of the allocated map
-                pMethodSemanticsMap.Detach();
+                (void)pMethodSemanticsMap.release();
             }
         }
     }

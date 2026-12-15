@@ -347,12 +347,12 @@ void ConnectionPoint::AdviseWorker(IUnknown *pUnk, DWORD *pdwCookie)
         ConnectionCookieHolder pConCookie(ConnectionCookie::CreateConnectionCookie(std::move(phndEventItfObj)));
 
         // Add the connection cookie to the list.
-        InsertWithLock(pConCookie);
+        InsertWithLock(pConCookie.get());
 
         // Everything went ok so hand back the cookie id.
         *pdwCookie = pConCookie->m_id;
 
-        pConCookie.Detach();
+        pConCookie.release();
     }
     GCPROTECT_END();
     GCPROTECT_END();
@@ -395,7 +395,7 @@ void ConnectionPoint::UnadviseWorker(DWORD dwCookie)
         }
 
         // Remove the connection cookie from the list.
-        FindAndRemoveWithLock(pConCookie);
+        FindAndRemoveWithLock(pConCookie.get());
     }
     GCPROTECT_END();
     GCPROTECT_END();
@@ -422,7 +422,7 @@ void ConnectionPoint::SetupEventMethods()
         return;
 
     // Allocate the event method tables.
-    NewArrayHolder<EventMethodInfo> EventMethodInfos(new EventMethodInfo[cMaxNumEventMethods]);
+    std::unique_ptr<EventMethodInfo[]> EventMethodInfos = std::make_unique<EventMethodInfo[]>(cMaxNumEventMethods);
 
     // Find all the real event methods needed to be able to advise on the current connection point.
     int NumEventMethods = 0;
@@ -458,7 +458,7 @@ void ConnectionPoint::SetupEventMethods()
 
     // Now that the struct is totally setup, we'll set the members.
     m_NumEventMethods = NumEventMethods;
-    m_apEventMethods = EventMethodInfos.Detach();
+    m_apEventMethods = EventMethodInfos.release();
 }
 
 MethodDesc *ConnectionPoint::FindProviderMethodDesc( MethodDesc *pEventMethodDesc, EnumEventMethods Method )

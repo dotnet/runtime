@@ -521,9 +521,9 @@ void AppDomain::SetNativeDllSearchDirectories(LPCWSTR wszNativeDllSearchDirector
                     qualifiedPath.Append(DIRECTORY_SEPARATOR_CHAR_W);
                 }
 
-                NewHolder<SString> stringHolder{ new SString(qualifiedPath) };
-                IfFailThrow(m_NativeDllSearchDirectories.Append(stringHolder));
-                stringHolder.Detach();
+                std::unique_ptr<SString> stringHolder = std::make_unique<SString>(qualifiedPath);
+                IfFailThrow(m_NativeDllSearchDirectories.Append(stringHolder.get()));
+                stringHolder.release();
             }
         }
     }
@@ -875,14 +875,14 @@ void SystemDomain::LazyInitGlobalStringLiteralMap()
     CONTRACTL_END;
 
     // Allocate the global string literal map.
-    NewHolder<GlobalStringLiteralMap> pGlobalStringLiteralMap{ new GlobalStringLiteralMap() };
+    std::unique_ptr<GlobalStringLiteralMap> pGlobalStringLiteralMap = std::make_unique<GlobalStringLiteralMap>();
 
     // Initialize the global string literal map.
     pGlobalStringLiteralMap->Init();
 
-    if (InterlockedCompareExchangeT<GlobalStringLiteralMap *>(&m_pGlobalStringLiteralMap, pGlobalStringLiteralMap, NULL) == NULL)
+    if (InterlockedCompareExchangeT<GlobalStringLiteralMap *>(&m_pGlobalStringLiteralMap, pGlobalStringLiteralMap.get(), NULL) == NULL)
     {
-        pGlobalStringLiteralMap.Detach();
+        pGlobalStringLiteralMap.release();
     }
 }
 
@@ -896,10 +896,10 @@ void SystemDomain::LazyInitFrozenObjectsHeap()
     }
     CONTRACTL_END;
 
-    NewHolder<FrozenObjectHeapManager> pFoh{ new FrozenObjectHeapManager() };
-    if (InterlockedCompareExchangeT<FrozenObjectHeapManager*>(&m_FrozenObjectHeapManager, pFoh, nullptr) == nullptr)
+    std::unique_ptr<FrozenObjectHeapManager> pFoh = std::make_unique<FrozenObjectHeapManager>();
+    if (InterlockedCompareExchangeT<FrozenObjectHeapManager*>(&m_FrozenObjectHeapManager, pFoh.get(), nullptr) == nullptr)
     {
-        pFoh.Detach();
+        pFoh.release();
     }
 }
 
@@ -1416,11 +1416,11 @@ void AppDomain::Create()
 
     _ASSERTE(m_pTheAppDomain == NULL);
 
-    NewHolder<AppDomain> pDomain{ new AppDomain() };
+    std::unique_ptr<AppDomain> pDomain = std::make_unique<AppDomain>();
     pDomain->Init();
     pDomain->CreateDefaultBinder();
 
-    m_pTheAppDomain = pDomain.Detach();
+    m_pTheAppDomain = pDomain.release();
 
     LOG((LF_CLASSLOADER | LF_CORDB,
          LL_INFO10,
@@ -1781,11 +1781,11 @@ FileLoadLock* FileLoadLock::Create(PEFileListLock* pLock, PEAssembly* pPEAssembl
     }
     CONTRACTL_END;
 
-    NewHolder<FileLoadLock> result{ new FileLoadLock(pLock, pPEAssembly) };
+    std::unique_ptr<FileLoadLock> result(new FileLoadLock(pLock, pPEAssembly));
 
-    pLock->AddElement(result);
+    pLock->AddElement(result.get());
     result->AddRef(); // Add one ref on behalf of the ListLock's reference. The corresponding Release() happens in FileLoadLock::CompleteLoadLevel.
-    return result.Detach();
+    return result.release();
 }
 
 FileLoadLock::~FileLoadLock()
@@ -3406,10 +3406,10 @@ RCWRefCache *AppDomain::GetRCWRefCache()
     CONTRACTL_END;
 
     if (!m_pRCWRefCache) {
-        NewHolder<RCWRefCache> pRCWRefCache{ new RCWRefCache(this) };
-        if (InterlockedCompareExchangeT(&m_pRCWRefCache, (RCWRefCache *)pRCWRefCache, NULL) == NULL)
+        std::unique_ptr<RCWRefCache> pRCWRefCache = std::make_unique<RCWRefCache>(this);
+        if (InterlockedCompareExchangeT(&m_pRCWRefCache, pRCWRefCache.get(), NULL) == NULL)
         {
-            pRCWRefCache.Detach();
+            pRCWRefCache.release();
         }
     }
     return m_pRCWRefCache;
@@ -3442,10 +3442,10 @@ RCWCache *AppDomain::CreateRCWCache()
 
     if (!m_pRCWCache)
     {
-        NewHolder<RCWCache> pRCWCache{ new RCWCache(this) };
-        if (InterlockedCompareExchangeT(&m_pRCWCache, (RCWCache *)pRCWCache, NULL) == NULL)
+        std::unique_ptr<RCWCache> pRCWCache = std::make_unique<RCWCache>(this);
+        if (InterlockedCompareExchangeT(&m_pRCWCache, pRCWCache.get(), NULL) == NULL)
         {
-            pRCWCache.Detach();
+            pRCWCache.release();
         }
     }
 

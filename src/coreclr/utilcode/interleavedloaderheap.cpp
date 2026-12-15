@@ -200,7 +200,7 @@ BOOL UnlockedInterleavedLoaderHeap::UnlockedReservePages(size_t dwSizeToCommit)
         return FALSE;
     }
 
-    NewHolder<LoaderHeapBlock> pNewBlock{ new (nothrow) LoaderHeapBlock };
+    std::unique_ptr<LoaderHeapBlock> pNewBlock(new (nothrow) LoaderHeapBlock);
     if (pNewBlock == NULL)
     {
         return FALSE;
@@ -228,7 +228,7 @@ BOOL UnlockedInterleavedLoaderHeap::UnlockedReservePages(size_t dwSizeToCommit)
     pNewBlock->m_fReleaseMemory = TRUE;
 
     // Add to the linked list
-    m_pFirstBlock = pNewBlock.Detach();
+    m_pFirstBlock = pNewBlock.release();
 
     dwSizeToCommit /= 2;
 
@@ -283,7 +283,7 @@ BOOL UnlockedInterleavedLoaderHeap::GetMoreCommittedPages(size_t dwMinSize)
         // Own the allocated thunks for automatic cleanup on the error paths below.
         ThunkMemoryHolder thunksHolder(newAllocatedThunks);
 
-        NewHolder<LoaderHeapBlock> pNewBlock{ new (nothrow) LoaderHeapBlock };
+        std::unique_ptr<LoaderHeapBlock> pNewBlock(new (nothrow) LoaderHeapBlock);
         if (pNewBlock == NULL)
         {
             return FALSE;
@@ -313,7 +313,7 @@ BOOL UnlockedInterleavedLoaderHeap::GetMoreCommittedPages(size_t dwMinSize)
         pNewBlock->m_fReleaseMemory = TRUE;
 
         // Add to the linked list
-        m_pFirstBlock = pNewBlock.Detach();
+        m_pFirstBlock = pNewBlock.release();
 
         m_pAllocPtr = (BYTE*)newAllocatedThunks;
         m_pPtrToEndOfCommittedRegion = m_pAllocPtr + GetStubCodePageSize();

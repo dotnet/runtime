@@ -505,9 +505,9 @@ HRESULT EEToProfInterfaceImpl::Init(
     // with COOPERATIVE_OR_PREEMPTIVE.  It is safe to so do because FunctionIDHashTable,
     // synchronized by m_pFunctionIDHashTableRWLock runs only native code and uses
     // only native heap.
-    NewHolder<SimpleRWLock> pFunctionIDHashTableRWLock(new (nothrow) SimpleRWLock(COOPERATIVE_OR_PREEMPTIVE, LOCK_TYPE_DEFAULT));
+    std::unique_ptr<SimpleRWLock> pFunctionIDHashTableRWLock(new (nothrow) SimpleRWLock(COOPERATIVE_OR_PREEMPTIVE, LOCK_TYPE_DEFAULT));
 
-    NewHolder<FunctionIDHashTable> pFunctionIDHashTable(new (nothrow) FunctionIDHashTable());
+    std::unique_ptr<FunctionIDHashTable> pFunctionIDHashTable(new (nothrow) FunctionIDHashTable());
 
     if ((pFunctionIDHashTable == NULL) || (pFunctionIDHashTableRWLock == NULL))
     {
@@ -555,9 +555,9 @@ HRESULT EEToProfInterfaceImpl::Init(
 
     m_csGCRefDataFreeList = csGCRefDataFreeList.Detach();
 
-    m_pFunctionIDHashTable = pFunctionIDHashTable.Detach();
+    m_pFunctionIDHashTable = pFunctionIDHashTable.release();
 
-    m_pFunctionIDHashTableRWLock = pFunctionIDHashTableRWLock.Detach();
+    m_pFunctionIDHashTableRWLock = pFunctionIDHashTableRWLock.release();
 
     return S_OK;
 }

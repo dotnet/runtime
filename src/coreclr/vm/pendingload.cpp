@@ -305,9 +305,9 @@ PendingTypeLoadTable::Entry* PendingTypeLoadTable::Shard::InsertPendingTypeLoadE
     }
     if (result == NULL)
     {
-        NewHolder<DynamicallyAllocatedEntry> dynamicResult(new DynamicallyAllocatedEntry(typeKey));
+        std::unique_ptr<DynamicallyAllocatedEntry> dynamicResult = std::make_unique<DynamicallyAllocatedEntry>(typeKey);
         dynamicResult->Init(m_pLinkedListOfActiveEntries, hash, typeHnd);
-        result = dynamicResult.Detach();
+        result = dynamicResult.release();
     }
 
     m_pLinkedListOfActiveEntries = result;

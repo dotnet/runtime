@@ -69,7 +69,7 @@ CordbThread::CordbThread(CordbProcess * pProcess, VMPTR_Thread vmThread) :
     CordbBase(pProcess,
               VmPtrToCookie(vmThread),
               enumCordbThread),
-    m_pContext(NULL),
+    m_pContext(nullptr),
     m_fContextFresh(false),
     m_pAppDomain(NULL),
     m_debugState(THREAD_RUN),
@@ -141,8 +141,8 @@ void CordbThread::Neuter()
     }
 
     // Free the RS context cache buffer now (Neuter), so the destructor's
-    // m_pContext == NULL invariant holds. Free() releases and resets to NULL.
-    m_pContext.Free();
+    // m_pContext == NULL invariant holds. reset() releases and resets to nullptr.
+    m_pContext.reset();
 
     ClearStackFrameCache();
 
@@ -319,17 +319,17 @@ void CordbThread::CreateCordbRegisterSet(ContextBuffer           contextBuffer,
 
     // Allocate and populate a CONTEXT buffer that the CordbRegisterSet will own.
     // The caller passes the target's CONTEXT size (queried from the DAC).
-    NewArrayHolder<BYTE> pContextBuffer(new BYTE[expectedContextSize]);
-    memcpy(pContextBuffer, contextBuffer.pContextBytes, expectedContextSize);
+    std::unique_ptr<BYTE[]> pContextBuffer = std::make_unique<BYTE[]>(expectedContextSize);
+    memcpy(pContextBuffer.get(), contextBuffer.pContextBytes, expectedContextSize);
 
     // create the CordbRegisterSet
-    ContextBuffer registerContext = { pContextBuffer, expectedContextSize };
+    ContextBuffer registerContext = { pContextBuffer.get(), expectedContextSize };
     RSInitHolder<CordbRegisterSet> pRS(new CordbRegisterSet(registerContext,
                                                             this,
                                                             (fLeaf == TRUE),
                                                             (reason == CHAIN_ENTER_MANAGED),
                                                             true));
-    pContextBuffer.Detach();
+    pContextBuffer.release();
 
     pRS.TransferOwnershipExternal(ppRegSet);
 }
@@ -1148,20 +1148,20 @@ HRESULT CordbThread::GetRegisterSet(ICorDebugRegisterSet ** ppRegisters)
                 // Allocate and populate a CONTEXT buffer that the CordbRegisterSet will own.
                 // The buffer is sized to the target's CONTEXT layout.
                 ULONG32 contextSize = GetProcess()->GetTargetContextSize();
-                NewArrayHolder<BYTE> pContextBuffer(new BYTE[contextSize]);
+                std::unique_ptr<BYTE[]> pContextBuffer = std::make_unique<BYTE[]>(contextSize);
 
                 ULONG32 contextFlags;
                 IfFailThrow(GetProcess()->GetDAC()->GetFullContextFlags(&contextFlags));
-                IfFailThrow(pSW->GetContext(contextFlags, contextSize, NULL, pContextBuffer));
+                IfFailThrow(pSW->GetContext(contextFlags, contextSize, NULL, pContextBuffer.get()));
 
                 // create the CordbRegisterSet
-                ContextBuffer contextBuffer = { pContextBuffer, contextSize };
+                ContextBuffer contextBuffer = { pContextBuffer.get(), contextSize };
                 RSInitHolder<CordbRegisterSet> pRS(new CordbRegisterSet(contextBuffer,
                                                                         this,
                                                                         true,   // active
                                                                         false,  // !fQuickUnwind
                                                                         true)); // own context buffer
-                pContextBuffer.Detach();
+                pContextBuffer.release();
 
                 pRS.TransferOwnershipExternal(ppRegisters);
             }
@@ -1518,10 +1518,10 @@ HRESULT CordbThread::GetManagedContext(ContextBuffer * pContextBuffer)
     // Each CordbThread object allocates m_pContext only once, the first time
     // GetContext is invoked. The buffer is sized to the target's CONTEXT
     // (queried from the DAC); callers treat it as opaque target bytes.
-    if (m_pContext == NULL)
+    if (m_pContext == nullptr)
     {
         // Throw if the allocation fails.
-        m_pContext = new BYTE[GetProcess()->GetTargetContextSize()];
+        m_pContext = std::make_unique<BYTE[]>(GetProcess()->GetTargetContextSize());
     }
 
     HRESULT hr = S_OK;
@@ -1542,7 +1542,7 @@ HRESULT CordbThread::GetManagedContext(ContextBuffer * pContextBuffer)
 
             // The thread we're examining IS handling an exception, So grab the CONTEXT of the exception, NOT the
             // currently executing thread's CONTEXT (which would be the context of the exception handler.)
-            ContextBuffer managedContext = { m_pContext, GetProcess()->GetTargetContextSize() };
+            ContextBuffer managedContext = { m_pContext.get(), GetProcess()->GetTargetContextSize() };
             hr = GetProcess()->SafeReadThreadContext(m_vmLeftSideContext, managedContext);
             IfFailThrow(hr);
         }
@@ -1552,7 +1552,7 @@ HRESULT CordbThread::GetManagedContext(ContextBuffer * pContextBuffer)
     }
 
     _ASSERTE(SUCCEEDED(hr));
-    pContextBuffer->pContextBytes = m_pContext;
+    pContextBuffer->pContextBytes = m_pContext.get();
     pContextBuffer->contextSize = GetProcess()->GetTargetContextSize();
 
     return hr;
@@ -1587,8 +1587,8 @@ HRESULT CordbThread::SetManagedContext(ContextBuffer contextBuffer)
         //
         // Note: we read the remote context and merge the new one in, then write it back. This ensures that we don't
         // write too much information into the remote process.
-        NewArrayHolder<BYTE> tempContext(new BYTE[contextSize]);
-        ContextBuffer temporaryContext = { tempContext, contextSize };
+        std::unique_ptr<BYTE[]> tempContext = std::make_unique<BYTE[]>(contextSize);
+        ContextBuffer temporaryContext = { tempContext.get(), contextSize };
         hr = GetProcess()->SafeReadThreadContext(m_vmLeftSideContext, temporaryContext);
         IfFailThrow(hr);
 
@@ -1605,9 +1605,9 @@ HRESULT CordbThread::SetManagedContext(ContextBuffer contextBuffer)
     }
 
     _ASSERTE(SUCCEEDED(hr));
-    if (m_fContextFresh && (m_pContext != NULL))
+    if (m_fContextFresh && (m_pContext != nullptr))
     {
-        memcpy(m_pContext, contextBuffer.pContextBytes, contextSize);
+        memcpy(m_pContext.get(), contextBuffer.pContextBytes, contextSize);
     }
 
     return hr;
@@ -4936,8 +4936,8 @@ CordbRuntimeUnwindableFrame::CordbRuntimeUnwindableFrame(CordbThread *    pThrea
         ThrowHR(E_INVALIDARG);
     }
 
-    m_pContextBuffer = new BYTE[expectedContextSize];
-    memcpy(m_pContextBuffer, contextBuffer.pContextBytes, expectedContextSize);
+    m_pContextBuffer = std::make_unique<BYTE[]>(expectedContextSize);
+    memcpy(m_pContextBuffer.get(), contextBuffer.pContextBytes, expectedContextSize);
 }
 
 void CordbRuntimeUnwindableFrame::Neuter()
@@ -4979,7 +4979,7 @@ HRESULT CordbRuntimeUnwindableFrame::QueryInterface(REFIID id, void ** ppInterfa
 
 const ContextBuffer CordbRuntimeUnwindableFrame::GetContext() const
 {
-    return { m_pContextBuffer, GetProcess()->GetTargetContextSize() };
+    return { m_pContextBuffer.get(), GetProcess()->GetTargetContextSize() };
 }
 
 
@@ -5026,8 +5026,8 @@ CordbNativeFrame::CordbNativeFrame(CordbThread *        pThread,
         ThrowHR(E_INVALIDARG);
     }
 
-    m_pContextBuffer = new BYTE[expectedContextSize];
-    memcpy(m_pContextBuffer, contextBuffer.pContextBytes, expectedContextSize);
+    m_pContextBuffer = std::make_unique<BYTE[]>(expectedContextSize);
+    memcpy(m_pContextBuffer.get(), contextBuffer.pContextBytes, expectedContextSize);
 }
 
 /*
@@ -5146,7 +5146,7 @@ HRESULT CordbNativeFrame::GetCode(ICorDebugCode **ppCode)
 
 const ContextBuffer CordbNativeFrame::GetContext() const
 {
-    return ContextBuffer{ m_pContextBuffer, GetProcess()->GetTargetContextSize() };
+    return ContextBuffer{ m_pContextBuffer.get(), GetProcess()->GetTargetContextSize() };
 }
 
 //---------------------------------------------------------------------------------------
@@ -5894,7 +5894,7 @@ HRESULT CordbNativeFrame::GetLocalRegisterValue(CorDebugRegister reg,
     {
         // Provide the register info as we create the value. CreateValueByType will transfer ownership of this to
         // the new instance of CordbValue.
-        EnregisteredValueHomeHolder pRemoteReg(new RegValueHome(this, reg));
+        EnregisteredValueHomeHolder pRemoteReg = std::make_unique<RegValueHome>(this, reg);
         EnregisteredValueHomeHolder * pRegHolder = std::addressof(pRemoteReg);
 
         ICorDebugValue *pValue;
@@ -5929,7 +5929,7 @@ HRESULT CordbNativeFrame::GetLocalDoubleRegisterValue(
     {
         // Provide the register info as we create the value. CreateValueByType will transfer ownership of this to
         // the new instance of CordbValue.
-        EnregisteredValueHomeHolder pRemoteReg(new RegRegValueHome(this, highWordReg, lowWordReg));
+        EnregisteredValueHomeHolder pRemoteReg = std::make_unique<RegRegValueHome>(this, highWordReg, lowWordReg);
         EnregisteredValueHomeHolder * pRegHolder = std::addressof(pRemoteReg);
 
         CordbValue::CreateValueByType(GetCurrentAppDomain(),
@@ -6033,9 +6033,9 @@ CordbNativeFrame::GetLocalRegisterMemoryValue(CorDebugRegister highWordReg,
     {
         // Provide the register info as we create the value. CreateValueByType will transfer ownership of this to
         // the new instance of CordbValue.
-        EnregisteredValueHomeHolder pRemoteReg(new RegMemValueHome(this,
-                                                                   highWordReg,
-                                                                   lowWordAddress));
+        EnregisteredValueHomeHolder pRemoteReg = std::make_unique<RegMemValueHome>(this,
+                                                                                   highWordReg,
+                                                                                   lowWordAddress);
         EnregisteredValueHomeHolder * pRegHolder = std::addressof(pRemoteReg);
 
         CordbValue::CreateValueByType(GetCurrentAppDomain(),
@@ -6081,9 +6081,9 @@ CordbNativeFrame::GetLocalMemoryRegisterValue(CORDB_ADDRESS highWordAddress,
     {
         // Provide the register info as we create the value. CreateValueByType will transfer ownership of this to
         // the new instance of CordbValue.
-        EnregisteredValueHomeHolder pRemoteReg(new MemRegValueHome(this,
-                                                                   lowWordRegister,
-                                                                   highWordAddress));
+        EnregisteredValueHomeHolder pRemoteReg = std::make_unique<MemRegValueHome>(this,
+                                                                                   lowWordRegister,
+                                                                                   highWordAddress);
         EnregisteredValueHomeHolder * pRegHolder = std::addressof(pRemoteReg);
 
         CordbValue::CreateValueByType(GetCurrentAppDomain(),
@@ -6181,7 +6181,7 @@ HRESULT CordbNativeFrame::GetLocalFloatingPointValue(DWORD index,
 
         // Provide the register info as we create the value. CreateValueByType will transfer ownership of this to
         // the new instance of CordbValue.
-        EnregisteredValueHomeHolder pRemoteReg(new FloatRegValueHome(this, index, regNum));
+        EnregisteredValueHomeHolder pRemoteReg = std::make_unique<FloatRegValueHome>(this, index, regNum);
         EnregisteredValueHomeHolder * pRegHolder = std::addressof(pRemoteReg);
 
         CordbValue::CreateValueByType(GetCurrentAppDomain(),
@@ -6266,7 +6266,7 @@ HRESULT CordbNativeFrame::GetLocalTwoRegisterValue(DWORD            lowReg,
         // read from a single context source. TwoRegisterValueHome captures the
         // 16-byte snapshot so the value's object copy can be populated and so the home can
         // be cloned for read-only field access (writing back is not supported).
-        EnregisteredValueHomeHolder pRemoteReg(new TwoRegisterValueHome(this, valueBuffer, sizeof(valueBuffer)));
+        EnregisteredValueHomeHolder pRemoteReg = std::make_unique<TwoRegisterValueHome>(this, valueBuffer, sizeof(valueBuffer));
         EnregisteredValueHomeHolder * pRegHolder = std::addressof(pRemoteReg);
 
         CordbValue::CreateValueByType(GetCurrentAppDomain(),
@@ -7863,7 +7863,7 @@ HRESULT CordbJITILFrame::GetReturnValueForILOffset(ULONG32 ILoffset, ICorDebugVa
 }
 
 
-HRESULT CordbJITILFrame::BuildInstantiationForCallsite(CordbModule * pModule, NewArrayHolder<CordbType*> &types, Instantiation &inst, Instantiation *currentInstantiation, mdToken targetClass, SigParser genericSig)
+HRESULT CordbJITILFrame::BuildInstantiationForCallsite(CordbModule * pModule, std::unique_ptr<CordbType *[]> &types, Instantiation &inst, Instantiation *currentInstantiation, mdToken targetClass, SigParser genericSig)
 {
     // This function builds an Instantiation object (and backing "types" array) for a given
     // class and method signature.
@@ -7913,7 +7913,7 @@ HRESULT CordbJITILFrame::BuildInstantiationForCallsite(CordbModule * pModule, Ne
 
     // Now build "types" and "inst".
     CordbType *pType = 0;
-    types = new CordbType*[methodGenerics+classGenerics];
+    types = std::make_unique<CordbType *[]>(methodGenerics+classGenerics);
     ULONG i = 0;
     for (;i < classGenerics; ++i)
     {
@@ -7939,7 +7939,7 @@ HRESULT CordbJITILFrame::BuildInstantiationForCallsite(CordbModule * pModule, Ne
         genericSig.SkipExactlyOne();
     }
 
-    inst = Instantiation(methodGenerics+classGenerics, types, classGenerics);
+    inst = Instantiation(methodGenerics+classGenerics, types.get(), classGenerics);
     return S_OK;
 }
 
@@ -7961,8 +7961,8 @@ HRESULT CordbJITILFrame::GetReturnValueForILOffsetImpl(ULONG32 ILoffset, ICorDeb
     ULONG32 count = 0;
     IfFailRet(pCode->GetReturnValueVariableHomes(&m_genericArgs, ILoffset, 0, &count, NULL));
 
-    NewArrayHolder<const ICorDebugInfo::NativeVarInfo *> varInfos(new const ICorDebugInfo::NativeVarInfo *[count]);
-    IfFailRet(pCode->GetReturnValueVariableHomes(&m_genericArgs, ILoffset, count, &count, varInfos));
+    std::unique_ptr<const ICorDebugInfo::NativeVarInfo *[]> varInfos = std::make_unique<const ICorDebugInfo::NativeVarInfo *[]>(count);
+    IfFailRet(pCode->GetReturnValueVariableHomes(&m_genericArgs, ILoffset, count, &count, varInfos.get()));
 
     const ICorDebugInfo::NativeVarInfo *pReturnVarInfo = NULL;
     ULONG32 currentOffset = m_nativeFrame->GetIPOffset();
@@ -7985,7 +7985,7 @@ HRESULT CordbJITILFrame::GetReturnValueForILOffsetImpl(ULONG32 ILoffset, ICorDeb
     IfFailRet(CordbNativeCode::SkipToReturn(methodSig));
 
     // Create the Instantiation, type and then return value
-    NewArrayHolder<CordbType*> types;
+    std::unique_ptr<CordbType *[]> types;
     Instantiation inst;
     CordbType *pType = 0;
     IfFailRet(BuildInstantiationForCallsite(GetModule(), types, inst, &m_genericArgs, targetClass, genericSig));

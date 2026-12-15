@@ -1579,20 +1579,20 @@ DispatchToken LoaderAllocator::GetDispatchToken(
         //
         if (m_pFatTokenSetLock == NULL)
         {
-            NewHolder<SimpleRWLock> pFatTokenSetLock{ new SimpleRWLock(COOPERATIVE_OR_PREEMPTIVE, LOCK_TYPE_DEFAULT) };
-            SimpleWriteLockHolder lock = SimpleRWLock::TakeWriteLock(pFatTokenSetLock);
-            NewHolder<FatTokenSet> pFatTokenSet{ new FatTokenSet };
+            std::unique_ptr<SimpleRWLock> pFatTokenSetLock = std::make_unique<SimpleRWLock>(COOPERATIVE_OR_PREEMPTIVE, LOCK_TYPE_DEFAULT);
+            SimpleWriteLockHolder lock = SimpleRWLock::TakeWriteLock(pFatTokenSetLock.get());
+            std::unique_ptr<FatTokenSet> pFatTokenSet = std::make_unique<FatTokenSet>();
 
             if (InterlockedCompareExchangeT(
-                    &m_pFatTokenSetLock, static_cast<SimpleRWLock*>(pFatTokenSetLock), NULL) != NULL)
+                    &m_pFatTokenSetLock, pFatTokenSetLock.get(), NULL) != NULL)
             {   // Someone beat us to it
                 lock.Free();
                 // The holder will delete the lock.
             }
             else
             {   // Make sure the second allocation succeeds before transferring ownership.
-                pFatTokenSetLock.Detach();
-                m_pFatTokenSet = pFatTokenSet.Detach();
+                pFatTokenSetLock.release();
+                m_pFatTokenSet = pFatTokenSet.release();
             }
         }
 
@@ -1638,13 +1638,13 @@ void LoaderAllocator::InitVirtualCallStubManager()
 {
     STANDARD_VM_CONTRACT;
 
-    NewHolder<VirtualCallStubManager> pMgr{ new VirtualCallStubManager() };
+    std::unique_ptr<VirtualCallStubManager> pMgr = std::make_unique<VirtualCallStubManager>();
 
     // Init the manager, including all heaps and such.
     pMgr->Init(this);
 
     // Successfully created the manager.
-    m_pVirtualCallStubManager = pMgr.Detach();
+    m_pVirtualCallStubManager = pMgr.release();
 }
 
 void LoaderAllocator::UninitVirtualCallStubManager()
@@ -1805,13 +1805,13 @@ void LoaderAllocator::LazyInitStringLiteralMap()
     }
     CONTRACTL_END;
 
-    NewHolder<StringLiteralMap> pStringLiteralMap{ new StringLiteralMap() };
+    std::unique_ptr<StringLiteralMap> pStringLiteralMap = std::make_unique<StringLiteralMap>();
 
     pStringLiteralMap->Init();
 
-    if (InterlockedCompareExchangeT<StringLiteralMap *>(&m_pStringLiteralMap, pStringLiteralMap, NULL) == NULL)
+    if (InterlockedCompareExchangeT<StringLiteralMap *>(&m_pStringLiteralMap, pStringLiteralMap.get(), NULL) == NULL)
     {
-        pStringLiteralMap.Detach();
+        pStringLiteralMap.release();
     }
 }
 

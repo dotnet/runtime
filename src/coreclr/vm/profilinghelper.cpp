@@ -642,23 +642,30 @@ HRESULT ProfilingAPIUtility::AttemptLoadProfilerForStartup()
 
     LOG((LF_CORPROF, LL_INFO10, "**PROF: Initializing Profiling Services.\n"));
 
-    IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_CORECLR_PROFILER, &wszClsid));
+    LPWSTR wszClsidRaw = nullptr;
+    IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_CORECLR_PROFILER, &wszClsidRaw));
+    wszClsid.reset(wszClsidRaw);
 
+    LPWSTR wszProfilerDLLRaw = nullptr;
 #if defined(TARGET_ARM64)
-    IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_CORECLR_PROFILER_PATH_ARM64, &wszProfilerDLL));
+    IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_CORECLR_PROFILER_PATH_ARM64, &wszProfilerDLLRaw));
+    wszProfilerDLL.reset(wszProfilerDLLRaw);
 #elif defined(TARGET_ARM)
-    IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_CORECLR_PROFILER_PATH_ARM32, &wszProfilerDLL));
+    IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_CORECLR_PROFILER_PATH_ARM32, &wszProfilerDLLRaw));
+    wszProfilerDLL.reset(wszProfilerDLLRaw);
 #endif
     if(wszProfilerDLL == NULL)
     {
 #ifdef TARGET_64BIT
-        IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_CORECLR_PROFILER_PATH_64, &wszProfilerDLL));
+        IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_CORECLR_PROFILER_PATH_64, &wszProfilerDLLRaw));
 #else
-        IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_CORECLR_PROFILER_PATH_32, &wszProfilerDLL));
+        IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_CORECLR_PROFILER_PATH_32, &wszProfilerDLLRaw));
 #endif
+        wszProfilerDLL.reset(wszProfilerDLLRaw);
         if(wszProfilerDLL == NULL)
         {
-            IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_CORECLR_PROFILER_PATH, &wszProfilerDLL));
+            IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_CORECLR_PROFILER_PATH, &wszProfilerDLLRaw));
+            wszProfilerDLL.reset(wszProfilerDLLRaw);
         }
     }
 
@@ -673,7 +680,7 @@ HRESULT ProfilingAPIUtility::AttemptLoadProfilerForStartup()
         return S_FALSE;
     }
 
-    if ((wszProfilerDLL != NULL) && (u16_strlen(wszProfilerDLL) >= MAX_LONGPATH))
+    if ((wszProfilerDLL != NULL) && (u16_strlen(wszProfilerDLL.get()) >= MAX_LONGPATH))
     {
         LOG((LF_CORPROF, LL_INFO10, "**PROF: Profiling flag set, but CORECLR_PROFILER_PATH was not set properly.\n"));
 
@@ -695,7 +702,7 @@ HRESULT ProfilingAPIUtility::AttemptLoadProfilerForStartup()
     }
 #endif // TARGET_UNIX
 
-    hr = ProfilingAPIUtility::ProfilerCLSIDFromString(wszClsid, &clsid);
+    hr = ProfilingAPIUtility::ProfilerCLSIDFromString(wszClsid.get(), &clsid);
     if (FAILED(hr))
     {
         // ProfilerCLSIDFromString already logged an event if there was a failure
@@ -708,7 +715,7 @@ HRESULT ProfilingAPIUtility::AttemptLoadProfilerForStartup()
         kStartupLoad,
         &clsid,
         (LPCSTR)clsidUtf8,
-        wszProfilerDLL,
+        wszProfilerDLL.get(),
         NULL,               // No client data for startup load
         0);                 // No client data for startup load
     if (FAILED(hr))
@@ -941,14 +948,16 @@ HRESULT ProfilingAPIUtility::DoPreInitialization(
 
     if (loadType == kStartupLoad)
     {
-        CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_ProfAPI_ProfilerCompatibilitySetting, &wszProfilerCompatibilitySetting);
+        LPWSTR wszProfilerCompatibilitySettingRaw = nullptr;
+        CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_ProfAPI_ProfilerCompatibilitySetting, &wszProfilerCompatibilitySettingRaw);
+        wszProfilerCompatibilitySetting.reset(wszProfilerCompatibilitySettingRaw);
         if (wszProfilerCompatibilitySetting != NULL)
         {
-            if (SString::_wcsicmp(wszProfilerCompatibilitySetting, W("EnableV2Profiler")) == 0)
+            if (SString::_wcsicmp(wszProfilerCompatibilitySetting.get(), W("EnableV2Profiler")) == 0)
             {
                 profilerCompatibilityFlag = kEnableV2Profiler;
             }
-            else if (SString::_wcsicmp(wszProfilerCompatibilitySetting, W("PreventLoad")) == 0)
+            else if (SString::_wcsicmp(wszProfilerCompatibilitySetting.get(), W("PreventLoad")) == 0)
             {
                 profilerCompatibilityFlag = kPreventLoad;
             }
@@ -960,7 +969,7 @@ HRESULT ProfilingAPIUtility::DoPreInitialization(
                  "Profiler will not be loaded.\n"));
 
             MAKE_UTF8PTR_FROMWIDE(szEnvVarName, CLRConfig::EXTERNAL_ProfAPI_ProfilerCompatibilitySetting.name);
-            MAKE_UTF8PTR_FROMWIDE(szEnvVarValue, static_cast<WCHAR*>(wszProfilerCompatibilitySetting));
+            MAKE_UTF8PTR_FROMWIDE(szEnvVarValue, wszProfilerCompatibilitySetting.get());
             LogProfInfo(IDS_PROF_PROFILER_DISABLED,
                         szEnvVarName,
                         szEnvVarValue,
@@ -972,7 +981,7 @@ HRESULT ProfilingAPIUtility::DoPreInitialization(
 
     HRESULT hr = S_OK;
 
-    NewHolder<ProfToEEInterfaceImpl> pProfEE(new (nothrow) ProfToEEInterfaceImpl());
+    std::unique_ptr<ProfToEEInterfaceImpl> pProfEE(new (nothrow) ProfToEEInterfaceImpl());
     if (pProfEE == NULL)
     {
         LOG((LF_CORPROF, LL_ERROR, "**PROF: Unable to allocate ProfToEEInterfaceImpl.\n"));
@@ -1011,7 +1020,7 @@ HRESULT ProfilingAPIUtility::DoPreInitialization(
 
     // Initialize internal state of our EEToProfInterfaceImpl.  This also loads the
     // profiler itself, but does not yet call its Initialize() callback
-    hr = pEEProf->Init(pProfEE, pClsid, szClsid, wszProfilerDLL, (loadType == kAttachLoad), dwConcurrentGCWaitTimeoutInMs);
+    hr = pEEProf->Init(pProfEE.get(), pClsid, szClsid, wszProfilerDLL, (loadType == kAttachLoad), dwConcurrentGCWaitTimeoutInMs);
     if (FAILED(hr))
     {
         LOG((LF_CORPROF, LL_ERROR, "**PROF: EEToProfInterfaceImpl::Init failed.\n"));
@@ -1020,7 +1029,7 @@ HRESULT ProfilingAPIUtility::DoPreInitialization(
     }
 
     // EEToProfInterfaceImpl owns pProfEE after successful initialization.
-    pProfEE.Detach();
+    pProfEE.release();
 
     if (loadType == kAttachLoad)  // V4 profiler from attach
     {
@@ -1048,7 +1057,7 @@ HRESULT ProfilingAPIUtility::DoPreInitialization(
              "The configured V2 profiler is going to be initialized.\n"));
 
         MAKE_UTF8PTR_FROMWIDE(szEnvVarName, CLRConfig::EXTERNAL_ProfAPI_ProfilerCompatibilitySetting.name);
-        MAKE_UTF8PTR_FROMWIDE(szEnvVarValue, static_cast<WCHAR*>(wszProfilerCompatibilitySetting));
+        MAKE_UTF8PTR_FROMWIDE(szEnvVarValue, wszProfilerCompatibilitySetting.get());
         LogProfInfo(IDS_PROF_V2PROFILER_ENABLED,
                     szEnvVarName,
                     szEnvVarValue,
@@ -1142,7 +1151,7 @@ HRESULT ProfilingAPIUtility::LoadProfiler(
         profilerInfo.curProfStatus.Set(kProfStatusPreInitialize);
     }
 
-    NewHolder<EEToProfInterfaceImpl> pEEProf(new (nothrow) EEToProfInterfaceImpl());
+    std::unique_ptr<EEToProfInterfaceImpl> pEEProf(new (nothrow) EEToProfInterfaceImpl());
     if (pEEProf == NULL)
     {
         LOG((LF_CORPROF, LL_ERROR, "**PROF: Unable to allocate EEToProfInterfaceImpl.\n"));
@@ -1151,7 +1160,7 @@ HRESULT ProfilingAPIUtility::LoadProfiler(
     }
 
     // Create the ProfToEE interface to provide to the profiling services
-    hr = DoPreInitialization(pEEProf, pClsid, szClsid, wszProfilerDLL, loadType, dwConcurrentGCWaitTimeoutInMs);
+    hr = DoPreInitialization(pEEProf.get(), pClsid, szClsid, wszProfilerDLL, loadType, dwConcurrentGCWaitTimeoutInMs);
     if (FAILED(hr))
     {
         return hr;
@@ -1172,7 +1181,7 @@ HRESULT ProfilingAPIUtility::LoadProfiler(
         // callback (which we do immediately below), and have it successfully call
         // back into us via the Info interface (ProfToEEInterfaceImpl) to perform its
         // initialization.
-        profilerInfo.pProfInterface = pEEProf.Detach();
+        profilerInfo.pProfInterface = pEEProf.release();
 
         // Set global status to reflect the proper type of Init we're doing (attach vs
         // startup)
