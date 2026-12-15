@@ -181,15 +181,13 @@ void WasmRegAlloc::IdentifyCandidates()
             m_compiler->lvaSetVarDoNotEnregister(lclNum DEBUGARG(DoNotEnregisterReason::LiveInOutOfHandler));
             varIsRegCandidate = false;
         }
-        // We also need to ensure that any GC refs are not stored in wasm locals until we have support for
-        // spilling them to the stack before calls.
-        // TODO-WASM: Add support for spilling GC refs in order to relax this second restriction.
-        if (varTypeIsGC(varDsc->lvType))
+        // GC-exposed candidates also need an up-to-date pinned shadow-stack home.
+        if (varIsRegCandidate && varTypeIsGC(varDsc->lvType))
         {
-            m_compiler->lvaSetVarDoNotEnregister(lclNum DEBUGARG(DoNotEnregisterReason::WasmGCVisibility));
-            varIsRegCandidate = false;
+            varDsc->lvWasmGCWriteThru =
+                !VarSetOps::IsMember(m_compiler, *m_compiler->m_wasmGCRefCandidates, varDsc->lvVarIndex);
+            anyFrameLocals |= varDsc->lvWasmGCWriteThru;
         }
-
         if (varIsRegCandidate)
         {
             JITDUMP("RA candidate: V%02u\n", lclNum);
@@ -431,22 +429,10 @@ void WasmRegAlloc::CollectReferencesForBlock(BasicBlock* block)
 //
 void WasmRegAlloc::CollectReferencesForNode(GenTree* node)
 {
-    // Track how many times this funclet will materialize the image base, so we can
-    // decide below whether to cache it in a wasm local.
-    //
-    if (node->IsCnsIntOrI() && node->IsIconHandle() && node->AsIntConCommon()->ImmedValNeedsReloc(m_compiler))
-    {
-        m_perFuncletData[m_currentFunclet]->m_imageBaseUses++;
-    }
-
     switch (node->OperGet())
     {
         case GT_NULLCHECK:
-            if (node->gtGetOp1()->gtLIRFlags & LIR::Flags::MultiplyUsed)
-            {
-                ConsumeTemporaryRegForOperand(node->gtGetOp1()
-                                                  DEBUGARG("Orphaned GT_NULLCHECK with multiply-used flag"));
-            }
+            CollectReferencesForNullCheck(node->AsIndir());
             break;
 
         case GT_LCL_VAR:
@@ -461,6 +447,10 @@ void WasmRegAlloc::CollectReferencesForNode(GenTree* node)
             {
                 assert(node->OperIs(GT_STORE_LCL_VAR));
                 CollectReference(node->AsLclVarCommon());
+                if (varDsc->lvWasmGCWriteThru)
+                {
+                    RewriteLocalStackStore(node->AsLclVarCommon());
+                }
             }
             else
             {
@@ -591,16 +581,12 @@ void WasmRegAlloc::CollectReferencesForCall(GenTreeCall* callNode)
 
     // For a fast tail call, wrap the SP arg with ADD(SP, FRAME_SIZE) so codegen
     // undoes the prolog's SP adjustment and the callee sees the incoming SP.
-    // The arg has been rewritten to GT_PHYSREG above (args are visited before the call).
     if (callNode->IsFastTailCall())
     {
         CallArg* const spArg = callNode->gtArgs.FindWellKnownArg(WellKnownArg::WasmShadowStackPointer);
         if (spArg != nullptr)
         {
             GenTree* const physReg = spArg->GetNode();
-            assert(physReg != nullptr);
-            assert(physReg->OperIs(GT_PHYSREG));
-            assert(physReg->AsPhysReg()->gtSrcReg == m_perFuncletData[m_currentFunclet]->m_spReg);
             // Fast tail calls from funclets are not supported.
             assert(m_currentFunclet == ROOT_FUNC_IDX);
 
@@ -661,6 +647,24 @@ void WasmRegAlloc::CollectReferencesForBinop(GenTreeOp* binopNode)
 }
 
 //------------------------------------------------------------------------
+// CollectReferencesForNullCheck: Collect virtual register references for a null check.
+//
+// Arguments:
+//    node - The GT_NULLCHECK node.
+//
+void WasmRegAlloc::CollectReferencesForNullCheck(GenTreeIndir* node)
+{
+    // "Base" is the address itself unless it is a contained address mode, which is never materialized.
+    //
+    GenTree* const base = node->Base();
+
+    if (base->gtLIRFlags & LIR::Flags::MultiplyUsed)
+    {
+        ConsumeTemporaryRegForOperand(base DEBUGARG("Orphaned GT_NULLCHECK with multiply-used flag"));
+    }
+}
+
+//------------------------------------------------------------------------
 // CollectReferencesForIndir: Collect virtual register references for an indirection.
 //
 // Arguments:
@@ -668,8 +672,9 @@ void WasmRegAlloc::CollectReferencesForBinop(GenTreeOp* binopNode)
 //
 void WasmRegAlloc::CollectReferencesForIndir(GenTreeIndir* node)
 {
-    GenTree* const addr = node->Addr();
-    ConsumeTemporaryRegForOperand(addr DEBUGARG("indirection address"));
+    // "Base" is the address itself unless it is a contained address mode, which is never materialized.
+    //
+    ConsumeTemporaryRegForOperand(node->Base() DEBUGARG("indirection address"));
 
     if (node->OperIs(GT_STOREIND) && node->TypeIs(TYP_SIMD12))
     {
@@ -775,7 +780,8 @@ void WasmRegAlloc::CollectReferencesForHardwareIntrinsic(GenTreeHWIntrinsic* nod
 }
 
 //------------------------------------------------------------------------
-// RewriteLocalStackStore: rewrite a store to the stack to STOREIND(LCL_ADDR, ...).
+// RewriteLocalStackStore: rewrite a stack store to STOREIND(LCL_ADDR, ...),
+//   retaining the local definition for a write-through candidate.
 //
 // This is needed to obey WASM stack ordering constraints: as in IR, the
 // address operands comes first and we can't insert that into the middle
@@ -790,9 +796,6 @@ void WasmRegAlloc::RewriteLocalStackStore(GenTreeLclVarCommon* lclNode)
     // TODO-WASM-TP: this is nice and simple, but can we do this more efficiently?
     GenTree* value          = lclNode->Data();
     GenTree* insertionPoint = value->gtFirstNodeInOperandOrder();
-
-    // TODO-WASM-RA: figure out the address mode story here. Right now this will produce an address not folded
-    // into the store's address mode. We can utilize a contained LEA, but that will require some liveness work.
 
     var_types storeType = lclNode->TypeGet();
     // We can end up with a block copy operation storing a non-STRUCT into a STRUCT due to type erasure.
@@ -809,23 +812,53 @@ void WasmRegAlloc::RewriteLocalStackStore(GenTreeLclVarCommon* lclNode)
     bool         isStruct = storeType == TYP_STRUCT;
     uint16_t     offset   = lclNode->GetLclOffs();
     ClassLayout* layout   = isStruct ? lclNode->GetLayout(m_compiler) : nullptr;
-    lclNode->SetOper(GT_LCL_ADDR);
-    lclNode->ChangeType(TYP_I_IMPL);
-    lclNode->AsLclFld()->SetLclOffs(offset);
+    GenTree*     addr;
+    GenTree*     storeAfter;
+    if (m_compiler->lvaGetDesc(lclNode)->lvWasmGCWriteThru)
+    {
+        assert(lclNode->OperIs(GT_STORE_LCL_VAR) && varTypeIsGC(storeType));
+        // Before:                         After:
+        //
+        //                                 addr = LCL_ADDR dst
+        // ... RHS evaluation ...          ... RHS evaluation ...
+        // rhs = ...                       rhs = ...
+        // STORE_LCL_VAR dst(rhs)           STORE_LCL_VAR dst(rhs)
+        //                                 cached = LCL_VAR dst
+        //                                 STOREIND(addr, cached)
+        //
+        // The address precedes the first RHS node so it sits below the value on the Wasm stack.
+        // The retained local definition updates the cache; the final store updates its pinned home.
+        // The adjacent local.set/get folds to local.tee.
+        addr  = m_compiler->gtNewLclAddrNode(lclNode->GetLclNum(), 0);
+        value = m_compiler->gtNewLclVarNode(lclNode->GetLclNum(), storeType);
+        CurrentRange().InsertAfter(lclNode, value);
+        storeAfter = value;
+    }
+    else
+    {
+        lclNode->SetOper(GT_LCL_ADDR);
+        lclNode->ChangeType(TYP_I_IMPL);
+        lclNode->AsLclFld()->SetLclOffs(offset);
+        addr       = lclNode;
+        storeAfter = lclNode;
+    }
 
     GenTree*     store;
     GenTreeFlags indFlags = GTF_IND_NONFAULTING | GTF_IND_TGT_NOT_HEAP;
     if (isStruct)
     {
-        store = m_compiler->gtNewStoreBlkNode(layout, lclNode, value, indFlags);
+        store = m_compiler->gtNewStoreBlkNode(layout, addr, value, indFlags);
     }
     else
     {
-        store = m_compiler->gtNewStoreIndNode(storeType, lclNode, value, indFlags);
+        store = m_compiler->gtNewStoreIndNode(storeType, addr, value, indFlags);
     }
-    CurrentRange().InsertAfter(lclNode, store);
-    CurrentRange().Remove(lclNode);
-    CurrentRange().InsertBefore(insertionPoint, lclNode);
+    CurrentRange().InsertAfter(storeAfter, store);
+    if (addr == lclNode)
+    {
+        CurrentRange().Remove(lclNode);
+    }
+    CurrentRange().InsertBefore(insertionPoint, addr);
 
     LIR::ReadOnlyRange storeRange(store, store);
     m_compiler->GetLowering()->LowerRange(m_currentBlock, storeRange);
@@ -911,8 +944,7 @@ void WasmRegAlloc::RequestTemporaryRegisterForMultiplyUsedNode(GenTree* node)
 
     if (node->OperIs(GT_LCL_VAR) && m_compiler->lvaGetDesc(node->AsLclVar())->lvIsRegCandidate())
     {
-        // Will be allocated into its own register, no need for a temporary.
-        node->gtLIRFlags &= ~LIR::Flags::MultiplyUsed;
+        // No temporary is needed, but codegen must know this IR use emits multiple reads.
         return;
     }
 
@@ -939,6 +971,11 @@ void WasmRegAlloc::RequestTemporaryRegisterForMultiplyUsedNode(GenTree* node)
 void WasmRegAlloc::ConsumeTemporaryRegForOperand(GenTree* operand DEBUGARG(const char* reason))
 {
     if ((operand->gtLIRFlags & LIR::Flags::MultiplyUsed) == LIR::Flags::None)
+    {
+        return;
+    }
+
+    if (operand->OperIs(GT_LCL_VAR) && m_compiler->lvaGetDesc(operand->AsLclVar())->lvIsRegCandidate())
     {
         return;
     }
@@ -1012,6 +1049,10 @@ void WasmRegAlloc::ResolveReferences()
         unsigned Index;
     };
 
+    auto canReuseAbiReg = [](regNumber virtReg, regNumber abiReg) {
+        return genIsValidReg(virtReg) && (WasmRegToType(virtReg) == WasmRegToType(abiReg));
+    };
+
     // Resolve funclet by funclet, in reverse order, so that we process the main method region last.
     //
     for (FuncInfoDsc* const funcInfo : m_compiler->Funcs().Reverse())
@@ -1051,7 +1092,8 @@ void WasmRegAlloc::ResolveReferences()
                             indexBase              = max(indexBase, argIndex + 1);
 
                             LclVarDsc* argVarDsc = m_compiler->lvaGetDesc(argLclNum);
-                            if ((argVarDsc->GetRegNum() == argReg) || (argLclNum == m_compiler->lvaWasmSpArg))
+                            if (canReuseAbiReg(argVarDsc->GetRegNum(), argReg) ||
+                                (argLclNum == m_compiler->lvaWasmSpArg))
                             {
                                 assert(abiInfo.HasExactlyOneRegisterSegment());
                                 virtToPhysRegMap[static_cast<unsigned>(argType)].DeclaredCount--;
@@ -1060,7 +1102,7 @@ void WasmRegAlloc::ResolveReferences()
                             const ParameterRegisterLocalMapping* mapping =
                                 m_compiler->FindParameterRegisterLocalMappingByRegister(argReg);
                             if ((mapping != nullptr) &&
-                                (m_compiler->lvaGetDesc(mapping->LclNum)->GetRegNum() == argReg))
+                                canReuseAbiReg(m_compiler->lvaGetDesc(mapping->LclNum)->GetRegNum(), argReg))
                             {
                                 virtToPhysRegMap[static_cast<unsigned>(argType)].DeclaredCount--;
                             }
@@ -1097,35 +1139,12 @@ void WasmRegAlloc::ResolveReferences()
                 unreached();
         }
 
-        // Decide up front whether to cache the image base in a wasm local, so the local can be
-        // declared as part of an existing group rather than one of its own.
-        //
-        // Each use costs 6 bytes as a `global.get` (the global index is a padded relocation) and
-        // 2 bytes as a `local.get`, against 8 bytes to initialize the local in the prolog. So
-        // three uses is the first count that wins.
-        //
-        PhysicalRegBank& imageBaseBank  = virtToPhysRegMap[static_cast<unsigned>(TypeToWasmValueType(TYP_I_IMPL))];
-        const bool       cacheImageBase = data->m_imageBaseUses >= 3;
-
-        if (cacheImageBase)
-        {
-            imageBaseBank.DeclaredCount++;
-        }
-
         for (WasmValueType type = WasmValueType::First; type < WasmValueType::Count; ++type)
         {
             PhysicalRegBank& physRegs = virtToPhysRegMap[static_cast<unsigned>(type)];
             physRegs.IndexBase        = indexBase;
             physRegs.Index            = indexBase;
             indexBase += physRegs.DeclaredCount;
-        }
-
-        // Reserve the last slot of the bank for the image base. The allocator below only ever
-        // hands out the slots the virtual registers need, so it never reaches this one.
-        //
-        if (cacheImageBase)
-        {
-            funcInfo->funWasmImageBaseLocalIndex = imageBaseBank.IndexBase + imageBaseBank.DeclaredCount - 1;
         }
 
         // Allocate all our virtual registers to physical ones.
@@ -1142,7 +1161,11 @@ void WasmRegAlloc::ResolveReferences()
                     unsigned                     lclNum  = m_compiler->lvaGetLclNum(varDsc);
                     const ABIPassingInformation& abiInfo = m_compiler->lvaGetParameterABIInfo(lclNum);
                     assert(abiInfo.HasExactlyOneRegisterSegment());
-                    physReg = abiInfo.Segment(0).GetRegister();
+                    regNumber abiReg = abiInfo.Segment(0).GetRegister();
+                    if (canReuseAbiReg(virtReg, abiReg))
+                    {
+                        physReg = abiReg;
+                    }
                 }
                 else if ((varDsc != nullptr) && varDsc->lvIsParamRegTarget)
                 {
@@ -1150,7 +1173,11 @@ void WasmRegAlloc::ResolveReferences()
                     const ParameterRegisterLocalMapping* mapping =
                         m_compiler->FindParameterRegisterLocalMappingByLocal(lclNum, 0);
                     assert(mapping != nullptr);
-                    physReg = mapping->RegisterSegment->GetRegister();
+                    regNumber abiReg = mapping->RegisterSegment->GetRegister();
+                    if (canReuseAbiReg(virtReg, abiReg))
+                    {
+                        physReg = abiReg;
+                    }
                 }
             }
             else
@@ -1300,6 +1327,7 @@ void WasmRegAlloc::ResolveReferences()
         for (WasmValueType type = WasmValueType::First; type < WasmValueType::Count; ++type)
         {
             PhysicalRegBank& physRegs = virtToPhysRegMap[static_cast<unsigned>(type)];
+            assert(physRegs.Index <= physRegs.IndexBase + physRegs.DeclaredCount);
             if (physRegs.DeclaredCount != 0)
             {
                 decls->push_back({type, physRegs.DeclaredCount});
@@ -1332,8 +1360,8 @@ void WasmRegAlloc::ResolveReferences()
             // While register allocations are fixed per-funclet, they are unlikely
             // to agree across all funclets.
             //
-            varDsc->lvRegister = (m_compiler->compFuncCount() == 1);
-            varDsc->lvOnFrame  = false;
+            varDsc->lvRegister = !varDsc->lvWasmGCWriteThru && (m_compiler->compFuncCount() == 1);
+            varDsc->lvOnFrame  = varDsc->lvWasmGCWriteThru;
 
             if (varDsc->lvIsParam || varDsc->lvIsParamRegTarget)
             {

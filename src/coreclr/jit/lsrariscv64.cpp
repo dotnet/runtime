@@ -104,7 +104,7 @@ int LinearScan::BuildNode(GenTree* tree)
         break;
 
         case GT_STORE_LCL_VAR:
-            if (tree->IsMultiRegLclVar() && isCandidateMultiRegLclVar(tree->AsLclVar()))
+            if (tree->IsMultiRegStoreLclVar() && isCandidateMultiRegStoreLclVar(tree->AsLclVar()))
             {
                 dstCount = m_compiler->lvaGetDesc(tree->AsLclVar())->lvFieldCnt;
             }
@@ -179,16 +179,9 @@ int LinearScan::BuildNode(GenTree* tree)
 
         case GT_RETFILT:
             assert(dstCount == 0);
-            if (tree->TypeIs(TYP_VOID))
-            {
-                srcCount = 0;
-            }
-            else
-            {
-                assert(tree->TypeIs(TYP_INT));
-                srcCount = 1;
-                BuildUse(tree->gtGetOp1(), RBM_INTRET.GetIntRegSet());
-            }
+            assert(tree->TypeIs(TYP_INT));
+            srcCount = 1;
+            BuildUse(tree->gtGetOp1(), RBM_INTRET.GetIntRegSet());
             break;
 
         case GT_NOP:
@@ -946,12 +939,6 @@ int LinearScan::BuildCall(GenTreeCall* call)
                 ctrlExprCandidates &= ~m_compiler->codeGen->genGetGSCookieTempRegs(/* tailCall */ true).GetIntRegSet();
             }
             assert(ctrlExprCandidates != RBM_NONE);
-        }
-
-        // In case ctrlExpr is a contained constant, we need a register to store the value.
-        if (ctrlExpr->isContainedIntOrIImmed())
-        {
-            buildInternalIntRegisterDefForNode(call);
         }
     }
     else if (call->IsR2ROrVirtualStubRelativeIndir())

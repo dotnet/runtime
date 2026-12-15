@@ -358,6 +358,10 @@ public:
 private:
     Compiler* m_compiler;
 
+    // Loops computed for the most recent value numbering pass. Loop indices in memory and
+    // opaque VNs refer to these loops.
+    class FlowGraphNaturalLoops* m_loops = nullptr;
+
     // For allocations.  (Other things?)
     CompAllocator m_alloc;
 
@@ -395,6 +399,12 @@ private:
         VCA_BitCount     = 1,    // the number of reserved bits
         VCA_ReservedBits = 0x01, // i.e. (VCA_UnsignedSrc)
     };
+
+#ifdef FEATURE_SIMD
+    static constexpr unsigned SimdTypeBits = 8;
+    static constexpr unsigned SimdTypeMask = (1 << SimdTypeBits) - 1;
+    static_assert(TYP_COUNT <= SimdTypeMask);
+#endif
 
     // Helpers and an array of length GT_COUNT, mapping genTreeOp values to their VNFOpAttrib.
     static constexpr uint8_t GetOpAttribsForArity(genTreeOps oper, GenTreeOperKind kind);
@@ -792,7 +802,7 @@ public:
     ValueNum VNOneForSimdType(var_types simdType, var_types simdBaseType);
 
     // A helper function for constructing VNF_SimdType VNs.
-    ValueNum VNForSimdType(unsigned simdSize, var_types simdBaseType);
+    ValueNum VNForSimdType(unsigned simdSize, var_types simdBaseType, var_types auxiliaryType);
 
     // Returns if a value number represents NaN in all elements
     bool VNIsVectorNaN(var_types simdType, var_types simdBaseType, ValueNum valVN);
@@ -1132,6 +1142,18 @@ public:
     // Returns nullptr if the given value number is not dependent on memory defined in a loop.
     class FlowGraphNaturalLoop* LoopOfVN(ValueNum vn);
 
+    // The loops computed for the most recent value numbering pass; loop indices in memory
+    // and opaque VNs refer to these. Remains usable while value numbers are valid.
+    class FlowGraphNaturalLoops* GetLoops() const
+    {
+        return m_loops;
+    }
+
+    void SetLoops(class FlowGraphNaturalLoops* loops)
+    {
+        m_loops = loops;
+    }
+
     // Returns true iff the VN represents a constant.
     bool IsVNConstant(ValueNum vn);
 
@@ -1153,12 +1175,15 @@ public:
     // of the length argument to a GT_BOUNDS_CHECK node.
     bool IsVNCheckedBound(ValueNum vn);
 
+    // Returns true if the VN appears as the index argument to a GT_BOUNDS_CHECK node.
+    bool IsVNCheckedBoundIndex(ValueNum vn);
+
     // Returns true if the VN is known to be a cast to ulong
     bool IsVNCastToULong(ValueNum vn, ValueNum* castedOp);
 
-    // Record that a VN is known to appear as the conservative value number of the length
-    // argument to a GT_BOUNDS_CHECK node.
-    void SetVNIsCheckedBound(ValueNum vn);
+    // Record that a VN is known to appear as the conservative value number of an argument
+    // to a GT_BOUNDS_CHECK node.
+    void SetVNIsCheckedBound(ValueNum vn, bool isIndex = false);
 
     // Information about the individual components of a value number representing an unsigned
     // comparison of some value against a checked bound VN.
@@ -1362,10 +1387,11 @@ public:
         return ConstantValueInternal<T>(vn DEBUGARG(true));
     }
 
+    // Returns true if vn is a non-handle integral constant that fits in T.
     template <typename T>
     bool IsVNIntegralConstant(ValueNum vn, T* value)
     {
-        if (!IsVNConstant(vn) || !varTypeIsIntegral(TypeOfVN(vn)))
+        if (!IsVNConstantNonHandle(vn) || !varTypeIsIntegral(TypeOfVN(vn)))
         {
             *value = 0;
             return false;
@@ -1397,14 +1423,36 @@ public:
 
     ValueNumPair EvalMathFuncUnary(var_types typ, NamedIntrinsic mthFunc, ValueNumPair arg0VNP)
     {
-        return ValueNumPair(EvalMathFuncUnary(typ, mthFunc, arg0VNP.GetLiberal()),
-                            EvalMathFuncUnary(typ, mthFunc, arg0VNP.GetConservative()));
+        ValueNum liberalFuncVN = EvalMathFuncUnary(typ, mthFunc, arg0VNP.GetLiberal());
+        ValueNum conservativeFuncVN;
+
+        if (arg0VNP.BothEqual())
+        {
+            conservativeFuncVN = liberalFuncVN;
+        }
+        else
+        {
+            conservativeFuncVN = EvalMathFuncUnary(typ, mthFunc, arg0VNP.GetConservative());
+        }
+
+        return ValueNumPair(liberalFuncVN, conservativeFuncVN);
     }
 
     ValueNumPair EvalMathFuncBinary(var_types typ, NamedIntrinsic mthFunc, ValueNumPair arg0VNP, ValueNumPair arg1VNP)
     {
-        return ValueNumPair(EvalMathFuncBinary(typ, mthFunc, arg0VNP.GetLiberal(), arg1VNP.GetLiberal()),
-                            EvalMathFuncBinary(typ, mthFunc, arg0VNP.GetConservative(), arg1VNP.GetConservative()));
+        ValueNum liberalFuncVN = EvalMathFuncBinary(typ, mthFunc, arg0VNP.GetLiberal(), arg1VNP.GetLiberal());
+        ValueNum conservativeFuncVN;
+
+        if (arg0VNP.BothEqual() && arg1VNP.BothEqual())
+        {
+            conservativeFuncVN = liberalFuncVN;
+        }
+        else
+        {
+            conservativeFuncVN = EvalMathFuncBinary(typ, mthFunc, arg0VNP.GetConservative(), arg1VNP.GetConservative());
+        }
+
+        return ValueNumPair(liberalFuncVN, conservativeFuncVN);
     }
 
 #if defined(FEATURE_HW_INTRINSICS)
@@ -1542,6 +1590,11 @@ public:
     static bool isReservedVN(ValueNum);
 
 private:
+#if defined(FEATURE_HW_INTRINSICS)
+    bool IsVectorPerElementMask(
+        ValueNum vn, var_types simdBaseType, unsigned simdSize, SmallValueNumSet& knownMasks, unsigned depth);
+#endif // FEATURE_HW_INTRINSICS
+
     struct VNDefFuncAppFlexible
     {
         VNFunc   m_func;
@@ -1711,8 +1764,9 @@ private:
     // Returns true if "sel(map, ind)" is a member of "m_fixedPointMapSels".
     bool SelectIsBeingEvaluatedRecursively(ValueNum map, ValueNum ind);
 
-    // This is the set of value numbers that have been flagged as arguments to bounds checks, in the length position.
+    // These are the value numbers flagged as length and index arguments to bounds checks.
     CheckedBoundVNSet m_checkedBoundVNs;
+    CheckedBoundVNSet m_checkedBoundIndexVNs;
 
     // This is a map from "chunk number" to the attributes of the chunk.
     JitExpandArrayStack<Chunk*> m_chunks;
@@ -2204,14 +2258,19 @@ private:
     };
 
     typedef JitHashTable<VNDefFuncApp<2>, VNDefFuncAppKeyFuncs<2>, MapSelectWorkCacheEntry> MapSelectWorkCache;
-    MapSelectWorkCache* m_mapSelectWorkCache = nullptr;
-    MapSelectWorkCache* GetMapSelectWorkCache()
+    // The value of a map select through a phi depends on the VN kind used for its arguments.
+    MapSelectWorkCache* m_mapSelectWorkCacheLiberal      = nullptr;
+    MapSelectWorkCache* m_mapSelectWorkCacheConservative = nullptr;
+    MapSelectWorkCache* GetMapSelectWorkCache(ValueNumKind vnk)
     {
-        if (m_mapSelectWorkCache == nullptr)
+        assert((vnk == VNK_Liberal) || (vnk == VNK_Conservative));
+        MapSelectWorkCache*& cache =
+            (vnk == VNK_Liberal) ? m_mapSelectWorkCacheLiberal : m_mapSelectWorkCacheConservative;
+        if (cache == nullptr)
         {
-            m_mapSelectWorkCache = new (m_alloc) MapSelectWorkCache(m_alloc);
+            cache = new (m_alloc) MapSelectWorkCache(m_alloc);
         }
-        return m_mapSelectWorkCache;
+        return cache;
     }
 
     // We reserve Chunk 0 for "special" VNs.

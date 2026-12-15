@@ -98,8 +98,7 @@ public class StackWalkDumpTests : DumpTestBase
         IStackDataFrameHandle? firstFrame = frames.FirstOrDefault();
         Assert.NotNull(firstFrame);
 
-        byte[] context = stackWalk.GetRawContext(firstFrame);
-        Assert.NotNull(context);
+        ReadOnlySpan<byte> context = stackWalk.GetRawContext(firstFrame);
         Assert.True(context.Length > 0, "Expected non-empty raw context for stack frame");
     }
 
@@ -115,7 +114,7 @@ public class StackWalkDumpTests : DumpTestBase
         IStackDataFrameHandle frame = DumpTestStackWalker.LegacyVisibleFrames(stackWalk, crashingThread)
             .First(frame => stackWalk.GetMethodDescPtr(frame) != TargetPointer.Null);
         IPlatformAgnosticContext context = IPlatformAgnosticContext.GetContextForPlatform(Target);
-        context.FillFromBuffer(stackWalk.GetRawContext(frame));
+        context.FillFromBuffer(stackWalk.GetRawContext(frame).ToArray());
 
         Assert.Equal(context.StackPointer, stackWalk.GetStackPointer(frame));
         Assert.Equal(context.FramePointer, stackWalk.GetContextFramePointer(frame));
@@ -159,7 +158,7 @@ public class StackWalkDumpTests : DumpTestBase
                 continue;
 
             IXCLRDataMethodInstance methodInstance = new ClrDataMethodInstance(
-                Target, methodDesc, TargetPointer.Null, legacyImpl: null);
+                Target, methodDesc, TargetPointer.Null, legacyImpl: null, new());
             ulong handle = 0;
             int hr = methodInstance.StartEnumExtents(&handle);
 
@@ -385,7 +384,7 @@ public class StackWalkDumpTests : DumpTestBase
         InitializeDumpTest(config, "VarargPInvoke", "full");
         IStackWalk stackWalk = Target.Contracts.StackWalk;
         IRuntimeTypeSystem rts = Target.Contracts.RuntimeTypeSystem;
-        ISOSDacInterface sosDac = new SOSDacImpl(Target, legacyObj: null);
+        ISOSDacInterface sosDac = new SOSDacImpl(Target, legacyObj: null, new());
 
         ThreadData crashingThread = DumpTestHelpers.FindThreadWithMethod(Target, "Main");
         IEnumerable<IStackDataFrameHandle> frames = DumpTestStackWalker.LegacyVisibleFrames(stackWalk, crashingThread);
@@ -435,7 +434,7 @@ public class StackWalkDumpTests : DumpTestBase
                 continue;
 
             IXCLRDataMethodInstance methodInstance = new ClrDataMethodInstance(
-                Target, mdHandle, TargetPointer.Null, legacyImpl: null);
+                Target, mdHandle, TargetPointer.Null, legacyImpl: null, new());
             uint mapNeeded;
             int hr = methodInstance.GetILAddressMap(0, &mapNeeded, null);
             Assert.True(hr < 0, $"Expected failure HRESULT for ILStub GetILAddressMap, got 0x{hr:X8}");
@@ -455,7 +454,7 @@ public class StackWalkDumpTests : DumpTestBase
         InitializeDumpTest(config, "VarargPInvoke", "full");
         IStackWalk stackWalk = Target.Contracts.StackWalk;
         IRuntimeTypeSystem rts = Target.Contracts.RuntimeTypeSystem;
-        ISOSDacInterface sosDac = new SOSDacImpl(Target, legacyObj: null);
+        ISOSDacInterface sosDac = new SOSDacImpl(Target, legacyObj: null, new());
 
         ThreadData crashingThread = DumpTestHelpers.FindThreadWithMethod(Target, "Main");
         IEnumerable<IStackDataFrameHandle> frames = DumpTestStackWalker.LegacyVisibleFrames(stackWalk, crashingThread);
@@ -504,7 +503,7 @@ public class StackWalkDumpTests : DumpTestBase
         InitializeDumpTest(config, "VarargPInvoke", "full");
         IStackWalk stackWalk = Target.Contracts.StackWalk;
         IRuntimeTypeSystem rts = Target.Contracts.RuntimeTypeSystem;
-        ISOSDacInterface sosDac = new SOSDacImpl(Target, legacyObj: null);
+        ISOSDacInterface sosDac = new SOSDacImpl(Target, legacyObj: null, new());
 
         ThreadData crashingThread = DumpTestHelpers.FindThreadWithMethod(Target, "Main");
         IEnumerable<IStackDataFrameHandle> frames = DumpTestStackWalker.LegacyVisibleFrames(stackWalk, crashingThread);
@@ -578,7 +577,7 @@ public class StackWalkDumpTests : DumpTestBase
 
             MethodDescHandle methodDesc = rts.GetMethodDescHandle(methodDescPtr);
             if (DumpTestHelpers.GetMethodName(Target, methodDesc) == methodName)
-                return new ClrDataMethodInstance(Target, methodDesc, TargetPointer.Null, legacyImpl: null);
+                return new ClrDataMethodInstance(Target, methodDesc, TargetPointer.Null, legacyImpl: null, new());
         }
 
         Assert.Fail($"{methodName} not found on the crashing thread's stack");

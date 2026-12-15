@@ -585,8 +585,7 @@ namespace Microsoft.Extensions.Configuration.Xml.Test
             using (new ThreadCultureChange("en-GB"))
             {
                 var xmlConfigSrc = new XmlConfigurationProvider(new XmlConfigurationSource());
-                var isMono = Type.GetType("Mono.Runtime") != null;
-                var expectedMsg = isMono ? "Document Type Declaration (DTD) is prohibited in this XML.  Line 1, position 10." : "For security reasons DTD is prohibited in this XML document. "
+                var expectedMsg = "For security reasons DTD is prohibited in this XML document. "
                     + "To enable DTD processing set the DtdProcessing property on XmlReaderSettings "
                     + "to Parse and pass the settings into XmlReader.Create method.";
 
@@ -726,9 +725,9 @@ namespace Microsoft.Extensions.Configuration.Xml.Test
             var config = new ConfigurationBuilder().AddXmlFile("NotExistingConfig.xml", optional: true).Build();
         }
 
-        [Fact]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/73432", typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltWithAggressiveTrimming))]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/37669", TestPlatforms.Browser)]
+        [Fact]
         public void LoadKeyValuePairsFromValidEncryptedXml()
         {
             var xml = @"

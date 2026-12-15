@@ -54,6 +54,8 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     DOTNET: {
         lastScheduledTimerId?: number;
         lastScheduledThreadPoolId?: number;
+        backgroundJobChannel?: MessageChannel | null;
+        isBackgroundJobPending?: boolean;
         lastScheduledFinalizationId?: number;
         lastScheduledDiagnosticServerId?: number;
         cryptoWarnOnce?: boolean;
@@ -104,4 +106,9 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
 
     wasmMemory: WebAssembly.Memory;
     wasmTable: WebAssembly.Table;
+    wasmExports: {
+        __stack_pointer: WebAssembly.Global;
+        __coreclr_wasm_rtlrestorecontext_tag: object;
+        [key: string]: unknown;
+    };
 }

@@ -85,14 +85,13 @@ namespace Tracing.Tests.ProcessInfoValidation
 
             // Tests are run out of /tmp on Mac and linux, but on Mac /tmp is actually a symlink that points to /private/tmp.
             // This isn't represented in the output from FileInfo.FullName unfortunately, so we'll fake that completion in that case.
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX) && normalizedCommandLine.StartsWith("/tmp/"))
+            if (OperatingSystem.IsMacOS() && normalizedCommandLine.StartsWith("/tmp/"))
                 normalizedCommandLine = "/private" + normalizedCommandLine;
 
             return normalizedCommandLine;
         }
 
         [ActiveIssue("Could not load legacy Microsoft.Diagnostics.Tools.RuntimeClient and system.diagnostics.process not supported", TestPlatforms.Browser)]
-        [ActiveIssue("Can't find file dotnet-diagnostic-{pid}-*-socket", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime), nameof(PlatformDetection.IsRiscv64Process))]
         [SkipOnCoreClr("This test is sensitive to JIT optimizations.", RuntimeTestModes.AnyJitOptimizationStress)]
         [SkipOnCoreClr("Tracing tests routinely time out with JIT stress and GC stress.", RuntimeTestModes.AnyGCStress)]
         [Fact]
@@ -187,15 +186,15 @@ namespace Tracing.Tests.ProcessInfoValidation
 
             // see eventpipeeventsource.cpp for these values
             string expectedOSValue = null;
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            if (OperatingSystem.IsWindows())
             {
                 expectedOSValue = "Windows";
             }
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            else if (OperatingSystem.IsMacOS())
             {
                 expectedOSValue = "macOS";
             }
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            else if (OperatingSystem.IsLinux())
             {
                 expectedOSValue = "Linux";
             }
@@ -289,15 +288,15 @@ namespace Tracing.Tests.ProcessInfoValidation
             Logger.logger.Log($"PortableRid: \"{portableRid}\"");
 
             string expectedPortableRidOs = null;
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            if (OperatingSystem.IsWindows())
             {
                 expectedPortableRidOs = "win";
             }
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            else if (OperatingSystem.IsMacOS())
             {
                 expectedPortableRidOs = "osx";
             }
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            else if (OperatingSystem.IsLinux())
             {
                 // Check process modules for C library type indication to determine
                 // which linux RID OS is applicable.

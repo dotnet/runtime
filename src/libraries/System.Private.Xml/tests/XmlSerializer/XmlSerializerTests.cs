@@ -183,6 +183,88 @@ public static partial class XmlSerializerTests
         Assert.Null(y.P2);  // Arrays stay null
     }
 
+    // These runtime-only test types are not included in the SerializableAssembly used by the pre-generated serializer tests.
+#if !XMLSERIALIZERGENERATORTESTS
+    [Fact]
+    public static void Xml_PrimitiveArraysAndCollections()
+    {
+        var value = new PrimitiveCollections
+        {
+            Chars = new[] { 'A', '\u03A9' },
+            Dates = new[] { new DateTime(2024, 1, 2, 0, 0, 0, DateTimeKind.Utc) },
+            Times = new[] { new DateTime(1, 1, 1, 3, 4, 5, DateTimeKind.Utc) },
+            DateOnlyValues = new[] { new DateOnly(2024, 1, 2) },
+            TimeOnlyValues = new[] { new TimeOnly(3, 4, 5) },
+            Integers = new List<int> { -1, 0, 42 },
+            EnumerableIntegers = new IntEnumerableCollection { 5, 6 },
+            EmptyIntegers = Array.Empty<int>(),
+            Enums = new[] { PrimitiveCollectionEnum.One, PrimitiveCollectionEnum.Two },
+            NullableIntegers = new int?[] { 7, null, 9 },
+            BoxedIntegers = new ArrayList { 10, 11 },
+        };
+
+        PrimitiveCollections actual = SerializeAndDeserialize(
+            value,
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <PrimitiveCollections xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
+              <Chars>
+                <char>65</char>
+                <char>937</char>
+              </Chars>
+              <Dates>
+                <date>2024-01-02</date>
+              </Dates>
+              <Times>
+                <time>03:04:05.0000000Z</time>
+              </Times>
+              <DateOnlyValues>
+                <dateOnly>2024-01-02</dateOnly>
+              </DateOnlyValues>
+              <TimeOnlyValues>
+                <timeOnly>03:04:05</timeOnly>
+              </TimeOnlyValues>
+              <Integers>
+                <int>-1</int>
+                <int>0</int>
+                <int>42</int>
+              </Integers>
+              <EnumerableIntegers>
+                <int>5</int>
+                <int>6</int>
+              </EnumerableIntegers>
+              <EmptyIntegers />
+              <Enums>
+                <PrimitiveCollectionEnum>One</PrimitiveCollectionEnum>
+                <PrimitiveCollectionEnum>Two</PrimitiveCollectionEnum>
+              </Enums>
+              <NullableIntegers>
+                <int>7</int>
+                <int xsi:nil="true" />
+                <int>9</int>
+              </NullableIntegers>
+              <BoxedIntegers>
+                <int>10</int>
+                <int>11</int>
+              </BoxedIntegers>
+            </PrimitiveCollections>
+            """);
+
+        Assert.Equal(value.Chars, actual.Chars);
+        Assert.Equal(value.Dates, actual.Dates);
+        Assert.Equal(value.Times, actual.Times);
+        Assert.Equal(value.DateOnlyValues, actual.DateOnlyValues);
+        Assert.Equal(value.TimeOnlyValues, actual.TimeOnlyValues);
+        Assert.Equal(value.Integers, actual.Integers);
+        Assert.Equal(value.EnumerableIntegers, actual.EnumerableIntegers);
+        Assert.Empty(actual.EmptyIntegers);
+        Assert.Equal(value.Enums, actual.Enums);
+        Assert.Equal(value.NullableIntegers, actual.NullableIntegers);
+        Assert.Equal(value.BoxedIntegers.Cast<int>(), actual.BoxedIntegers.Cast<int>());
+    }
+
+#endif
+
     [Fact]
     public static void Xml_ArrayAsGetOnly()
     {
@@ -1451,6 +1533,8 @@ public static partial class XmlSerializerTests
     [InlineData("12:34:56.789", DateTimeKind.Unspecified)]      // Obviously fake
     [InlineData("02:38:23.40"/*Z*/, DateTimeKind.Utc)]          // My heart will go on
     [InlineData("08:32:00"/*-07:00*/, DateTimeKind.Local)]      // Helen errupts
+    [InlineData("2000-01-01T12:34:56.789", DateTimeKind.Unspecified)]
+    [InlineData("2000-07-01T08:32:00", DateTimeKind.Local)]
     public static void Xml_XsdTime_With_TimeOnly_And_DateTime(string dateTimeString, DateTimeKind kind)
     {
         var toSerializer = new XmlSerializer(typeof(TimeOnlyWrapper), new XmlRootAttribute("DateAndTimeTest"));
@@ -1466,7 +1550,7 @@ public static partial class XmlSerializerTests
         // Use the latter approach here.
 
         var ignoreUtc = AppContext.TryGetSwitch("Switch.System.Xml.IgnoreKindInUtcTimeSerialization", out bool isEnabled) && isEnabled;
-        DateTime testTime = DateTime.SpecifyKind(DateTime.Parse(dateTimeString), kind);
+        DateTime testTime = DateTime.SpecifyKind(DateTime.Parse(dateTimeString, CultureInfo.InvariantCulture), kind);
         Assert.Equal(kind, testTime.Kind);
 
         // Verify TimeOnly -> DateTime
@@ -1482,7 +1566,6 @@ public static partial class XmlSerializerTests
         Assert.Equal(DateTime.MinValue.Date, dttObj.TestValue.Date);
 
         // Verify DateTime -> TimeOnly
-        // Use an Unspecified kind explicitly; DateTime.Now is Local.
         dttObj = new DateTimeTimeWrapper() { TestValue = testTime };
         xml = Serialize(dttObj, WithXmlHeader($"""
             <DateAndTimeTest xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
@@ -2851,7 +2934,7 @@ WithXmlHeader(@"<SimpleType xmlns:xsi=""http://www.w3.org/2001/XMLSchema-instanc
     // loaded in the default ALC, which causes problems for this test.
     [SkipOnPlatform(TestPlatforms.Browser, "AssemblyDependencyResolver not supported in wasm")]
 #endif
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
+    [SkipOnPlatform(TestPlatforms.Wasi, "AssemblyDependencyResolver is not supported on WASI.")]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/95928", typeof(PlatformDetection), nameof(PlatformDetection.IsReadyToRunCompiled))]
     public static void Xml_TypeInCollectibleALC()
     {
@@ -2871,7 +2954,7 @@ WithXmlHeader(@"<SimpleType xmlns:xsi=""http://www.w3.org/2001/XMLSchema-instanc
     // Since 'List<>' is *not* defined in SerializableAssembly.dll, the pre-generated serializers do not include serializers for List<SerializationType>,
     // Therefore, this test is excluded from the Generator tests.
     [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
+    [SkipOnPlatform(TestPlatforms.Wasi, "AssemblyDependencyResolver is not supported on WASI.")]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/95928", typeof(PlatformDetection), nameof(PlatformDetection.IsReadyToRunCompiled))]
     [ActiveIssue("https://github.com/dotnet/runtime/issues/124344", typeof(PlatformDetection), nameof(PlatformDetection.IsAppleMobile), nameof(PlatformDetection.IsCoreCLR))]
     [InlineData("List")]
@@ -2889,9 +2972,6 @@ WithXmlHeader(@"<SimpleType xmlns:xsi=""http://www.w3.org/2001/XMLSchema-instanc
     }
 
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsReflectionEmitSupported))]
-    // Mono doesn't support collectible assemblies: RuntimeType.IsCollectible always returns false,
-    // so the serializer never engages its collectible weak-caching path. See dotnet/runtime#34072.
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
     public static void Xml_RunAndCollectType_DoesNotRemainCached()
     {
         ExecuteRunAndCollectAndRelease(out WeakReference weakRef);
@@ -3677,8 +3757,9 @@ WithXmlHeader(@"<SimpleType xmlns:xsi=""http://www.w3.org/2001/XMLSchema-instanc
     private static string FormatDateString(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private static string FormatDateString(DateTime date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private static string FormatTimeString(TimeOnly time) => time.ToString($"HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture);
+    // xsd:time discards the date; offset-bearing output uses the current local offset.
     private static string FormatTimeString(DateTime time, bool ignoreUtc)
-        => time.ToString($"HH:mm:ss.fffffff{(!ignoreUtc && time.Kind == DateTimeKind.Utc ? "Z" : "zzzzzz")}", CultureInfo.InvariantCulture);
+        => (DateTime.MinValue + time.TimeOfDay).ToString($"HH:mm:ss.fffffff{(!ignoreUtc && time.Kind == DateTimeKind.Utc ? "Z" : "zzzzzz")}", CultureInfo.InvariantCulture);
 }
 
 internal sealed class BlockingAfterBufferStream : Stream

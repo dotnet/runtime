@@ -33,6 +33,21 @@ namespace System.Formats.Tar
         private const int RootUidGid = 0;
         private const string RootUNameGName = "root";
 
+        private void WriteWithSeekableDataStream(TarEntryFormat format, Stream archiveStream, Span<byte> buffer)
+        {
+            Debug.Assert(format is > TarEntryFormat.Unknown and <= TarEntryFormat.Gnu);
+            Debug.Assert(_dataStream is null || _dataStream.CanSeek);
+
+            _size = GetTotalDataBytesToWrite();
+            WriteFieldsToBuffer(format, buffer);
+            archiveStream.Write(buffer);
+
+            if (_dataStream is not null)
+            {
+                WriteData(archiveStream, _dataStream);
+            }
+        }
+
         // Writes the entry in the order required to be able to obtain the seekable data stream size.
         private async ValueTask WriteWithSeekableDataStreamCoreAsync<TAdapter>(TarEntryFormat format, Stream archiveStream, Memory<byte> buffer, CancellationToken cancellationToken)
             where TAdapter : IReadWriteAdapter
@@ -47,6 +62,44 @@ namespace System.Formats.Tar
             if (_dataStream != null)
             {
                 await WriteDataCoreAsync<TAdapter>(archiveStream, _dataStream, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        private void WriteWithUnseekableDataStream(TarEntryFormat format, Stream destinationStream, Span<byte> buffer, bool shouldAdvanceToEnd)
+        {
+            Debug.Assert(destinationStream.CanSeek);
+            Debug.Assert(_dataStream is not null);
+            Debug.Assert(!_dataStream.CanSeek);
+
+            long headerStartPosition = destinationStream.Position;
+
+            ushort dataLocation = format switch
+            {
+                TarEntryFormat.V7 => FieldLocations.V7Data,
+                TarEntryFormat.Ustar or TarEntryFormat.Pax => FieldLocations.PosixData,
+                TarEntryFormat.Gnu => FieldLocations.GnuData,
+                _ => throw new ArgumentOutOfRangeException(nameof(format))
+            };
+
+            long dataStartPosition = headerStartPosition + dataLocation;
+            _dataOffset = dataStartPosition;
+
+            destinationStream.Seek(dataLocation, SeekOrigin.Current);
+            _dataStream.CopyTo(destinationStream);
+
+            long dataEndPosition = destinationStream.Position;
+            _size = dataEndPosition - dataStartPosition;
+            WriteEmptyPadding(destinationStream);
+
+            long endOfHeaderPosition = destinationStream.Position;
+            destinationStream.Position = headerStartPosition;
+
+            WriteFieldsToBuffer(format, buffer);
+            destinationStream.Write(buffer);
+
+            if (shouldAdvanceToEnd)
+            {
+                destinationStream.Position = endOfHeaderPosition;
             }
         }
 
@@ -127,6 +180,12 @@ namespace System.Formats.Tar
         }
 
         // Writes the current header as a PAX Global Extended Attributes entry into the archive stream.
+        internal void WriteAsPaxGlobalExtendedAttributes(Stream archiveStream, Span<byte> buffer, int globalExtendedAttributesEntryNumber)
+        {
+            VerifyGlobalExtendedAttributesDataIsValid(globalExtendedAttributesEntryNumber);
+            WriteAsPaxExtendedAttributes(archiveStream, buffer, ExtendedAttributes, isGea: true, globalExtendedAttributesEntryNumber);
+        }
+
         internal ValueTask WriteAsPaxGlobalExtendedAttributesCoreAsync<TAdapter>(Stream archiveStream, Memory<byte> buffer, int globalExtendedAttributesEntryNumber, CancellationToken cancellationToken)
             where TAdapter : IReadWriteAdapter
         {
@@ -141,6 +200,20 @@ namespace System.Formats.Tar
             Debug.Assert(globalExtendedAttributesEntryNumber >= 0);
         }
 
+        internal void WriteAsV7(Stream archiveStream, Span<byte> buffer)
+        {
+            Debug.Assert(archiveStream.CanSeek || _dataStream is null || _dataStream.CanSeek);
+
+            if (archiveStream.CanSeek && _dataStream is { CanSeek: false })
+            {
+                WriteWithUnseekableDataStream(TarEntryFormat.V7, archiveStream, buffer, shouldAdvanceToEnd: true);
+            }
+            else
+            {
+                WriteWithSeekableDataStream(TarEntryFormat.V7, archiveStream, buffer);
+            }
+        }
+
         internal ValueTask WriteAsV7CoreAsync<TAdapter>(Stream archiveStream, Memory<byte> buffer, CancellationToken cancellationToken)
             where TAdapter : IReadWriteAdapter
         {
@@ -153,6 +226,20 @@ namespace System.Formats.Tar
 
             // Else: Seek status of archive does not matter
             return WriteWithSeekableDataStreamCoreAsync<TAdapter>(TarEntryFormat.V7, archiveStream, buffer, cancellationToken);
+        }
+
+        internal void WriteAsUstar(Stream archiveStream, Span<byte> buffer)
+        {
+            Debug.Assert(archiveStream.CanSeek || _dataStream is null || _dataStream.CanSeek);
+
+            if (archiveStream.CanSeek && _dataStream is { CanSeek: false })
+            {
+                WriteWithUnseekableDataStream(TarEntryFormat.Ustar, archiveStream, buffer, shouldAdvanceToEnd: true);
+            }
+            else
+            {
+                WriteWithSeekableDataStream(TarEntryFormat.Ustar, archiveStream, buffer);
+            }
         }
 
         internal ValueTask WriteAsUstarCoreAsync<TAdapter>(Stream archiveStream, Memory<byte> buffer, CancellationToken cancellationToken)
@@ -171,6 +258,37 @@ namespace System.Formats.Tar
 
         // Writes the current header as a PAX entry into the archive stream.
         // Makes sure to add the preceding extended attributes entry before the actual entry.
+        internal void WriteAsPax(Stream archiveStream, Span<byte> buffer)
+        {
+            Debug.Assert(archiveStream.CanSeek || _dataStream is null || _dataStream.CanSeek);
+            Debug.Assert(_typeFlag is not TarEntryType.GlobalExtendedAttributes);
+
+            TarHeader extendedAttributesHeader = new(TarEntryFormat.Pax);
+
+            if (archiveStream.CanSeek && _dataStream is { CanSeek: false })
+            {
+                using MemoryStream tempStream = new();
+                WriteWithUnseekableDataStream(TarEntryFormat.Pax, tempStream, buffer, shouldAdvanceToEnd: false);
+                tempStream.Position = 0;
+                buffer.Clear();
+
+                CollectExtendedAttributesFromStandardFieldsIfNeeded();
+                extendedAttributesHeader.WriteAsPaxExtendedAttributes(archiveStream, buffer, GetExtendedAttributesForWriting(), isGea: false, globalExtendedAttributesEntryNumber: -1);
+                buffer.Clear();
+
+                tempStream.CopyTo(archiveStream);
+            }
+            else
+            {
+                _size = GetTotalDataBytesToWrite();
+                CollectExtendedAttributesFromStandardFieldsIfNeeded();
+                extendedAttributesHeader.WriteAsPaxExtendedAttributes(archiveStream, buffer, GetExtendedAttributesForWriting(), isGea: false, globalExtendedAttributesEntryNumber: -1);
+                buffer.Clear();
+
+                WriteWithSeekableDataStream(TarEntryFormat.Pax, archiveStream, buffer);
+            }
+        }
+
         internal async ValueTask WriteAsPaxCoreAsync<TAdapter>(Stream archiveStream, Memory<byte> buffer, CancellationToken cancellationToken)
             where TAdapter : IReadWriteAdapter
         {
@@ -193,7 +311,7 @@ namespace System.Formats.Tar
                 CollectExtendedAttributesFromStandardFieldsIfNeeded();
 
                 // Write the extended attributes entry into the archive first
-                await extendedAttributesHeader.WriteAsPaxExtendedAttributesCoreAsync<TAdapter>(archiveStream, buffer, ExtendedAttributes, isGea: false, globalExtendedAttributesEntryNumber: -1, cancellationToken).ConfigureAwait(false);
+                await extendedAttributesHeader.WriteAsPaxExtendedAttributesCoreAsync<TAdapter>(archiveStream, buffer, GetExtendedAttributesForWriting(), isGea: false, globalExtendedAttributesEntryNumber: -1, cancellationToken).ConfigureAwait(false);
                 buffer.Span.Clear();
 
                 // And then write the stored entry into the archive
@@ -205,13 +323,14 @@ namespace System.Formats.Tar
                 // Fill the current header's dict
                 CollectExtendedAttributesFromStandardFieldsIfNeeded();
                 // And pass the attributes to the preceding extended attributes header for writing
-                await extendedAttributesHeader.WriteAsPaxExtendedAttributesCoreAsync<TAdapter>(archiveStream, buffer, ExtendedAttributes, isGea: false, globalExtendedAttributesEntryNumber: -1, cancellationToken).ConfigureAwait(false);
+                await extendedAttributesHeader.WriteAsPaxExtendedAttributesCoreAsync<TAdapter>(archiveStream, buffer, GetExtendedAttributesForWriting(), isGea: false, globalExtendedAttributesEntryNumber: -1, cancellationToken).ConfigureAwait(false);
                 buffer.Span.Clear(); // Reset it to reuse it
 
                 // Second, we write this header as a normal one
                 await WriteWithSeekableDataStreamCoreAsync<TAdapter>(TarEntryFormat.Pax, archiveStream, buffer, cancellationToken).ConfigureAwait(false);
             }
         }
+
         // Checks if the linkname string is too long to fit in the regular header field.
         // .NET strings do not include a null terminator by default, need to add it manually and also consider it for the length.
         private bool IsLinkNameTooLongForRegularField() => _linkName != null && (Encoding.UTF8.GetByteCount(_linkName) + 1) > FieldLengths.LinkName;
@@ -222,6 +341,36 @@ namespace System.Formats.Tar
 
         // Writes the current header as a Gnu entry into the archive stream.
         // Makes sure to add the preceding LongLink and/or LongPath entries if necessary, before the actual entry.
+        internal void WriteAsGnu(Stream archiveStream, Span<byte> buffer)
+        {
+            Debug.Assert(archiveStream.CanSeek || _dataStream is null || _dataStream.CanSeek);
+
+            if (IsLinkNameTooLongForRegularField())
+            {
+                TarHeader longLinkHeader = GetGnuLongLinkMetadataHeader();
+                Debug.Assert(longLinkHeader._dataStream is not null && longLinkHeader._dataStream.CanSeek);
+                longLinkHeader.WriteWithSeekableDataStream(TarEntryFormat.Gnu, archiveStream, buffer);
+                buffer.Clear();
+            }
+
+            if (IsNameTooLongForRegularField())
+            {
+                TarHeader longPathHeader = GetGnuLongPathMetadataHeader();
+                Debug.Assert(longPathHeader._dataStream is not null && longPathHeader._dataStream.CanSeek);
+                longPathHeader.WriteWithSeekableDataStream(TarEntryFormat.Gnu, archiveStream, buffer);
+                buffer.Clear();
+            }
+
+            if (archiveStream.CanSeek && _dataStream is { CanSeek: false })
+            {
+                WriteWithUnseekableDataStream(TarEntryFormat.Gnu, archiveStream, buffer, shouldAdvanceToEnd: true);
+            }
+            else
+            {
+                WriteWithSeekableDataStream(TarEntryFormat.Gnu, archiveStream, buffer);
+            }
+        }
+
         internal async ValueTask WriteAsGnuCoreAsync<TAdapter>(Stream archiveStream, Memory<byte> buffer, CancellationToken cancellationToken)
             where TAdapter : IReadWriteAdapter
         {
@@ -265,9 +414,16 @@ namespace System.Formats.Tar
 
         private TarHeader GetGnuLongLinkMetadataHeader()
         {
-            Debug.Assert(_linkName != null);
-            MemoryStream dataStream = GetLongMetadataStream(_linkName);
+            MemoryStream dataStream = GetLongMetadataStream(GetLinkNameForWriting());
             return GetGnuLongMetadataHeader(dataStream, TarEntryType.LongLink);
+        }
+
+        private string GetLinkNameForWriting()
+        {
+            Debug.Assert(_linkName is not null);
+            return OperatingSystem.IsWindows() && _typeFlag is TarEntryType.SymbolicLink
+                ? _linkName.Replace('\\', '/')
+                : _linkName;
         }
 
         private TarHeader GetGnuLongPathMetadataHeader()
@@ -310,6 +466,13 @@ namespace System.Formats.Tar
         }
 
         // Writes the current header as a PAX Extended Attributes entry into the archive stream.
+        private void WriteAsPaxExtendedAttributes(Stream archiveStream, Span<byte> buffer, Dictionary<string, string> extendedAttributes, bool isGea, int globalExtendedAttributesEntryNumber)
+        {
+            WriteAsPaxExtendedAttributesShared(isGea, globalExtendedAttributesEntryNumber, extendedAttributes);
+            Debug.Assert(_dataStream is null || (extendedAttributes.Count > 0 && _dataStream.CanSeek));
+            WriteWithSeekableDataStream(TarEntryFormat.Pax, archiveStream, buffer);
+        }
+
         private ValueTask WriteAsPaxExtendedAttributesCoreAsync<TAdapter>(Stream archiveStream, Memory<byte> buffer, Dictionary<string, string> extendedAttributes, bool isGea, int globalExtendedAttributesEntryNumber, CancellationToken cancellationToken)
             where TAdapter : IReadWriteAdapter
         {
@@ -465,15 +628,8 @@ namespace System.Formats.Tar
                 checksum += FormatNumeric(_mode, buffer.Slice(FieldLocations.Mode, FieldLengths.Mode));
             }
 
-            if (_uid >= 0)
-            {
-                checksum += FormatNumeric(_uid, buffer.Slice(FieldLocations.Uid, FieldLengths.Uid));
-            }
-
-            if (_gid >= 0)
-            {
-                checksum += FormatNumeric(_gid, buffer.Slice(FieldLocations.Gid, FieldLengths.Gid));
-            }
+            checksum += FormatUidGid(_uid, buffer.Slice(FieldLocations.Uid, FieldLengths.Uid));
+            checksum += FormatUidGid(_gid, buffer.Slice(FieldLocations.Gid, FieldLengths.Gid));
 
             if (_size >= 0)
             {
@@ -488,7 +644,7 @@ namespace System.Formats.Tar
 
             if (!string.IsNullOrEmpty(_linkName))
             {
-                ReadOnlySpan<char> linkName = _linkName;
+                ReadOnlySpan<char> linkName = GetLinkNameForWriting();
 
                 if (GetUtf8TextLength(linkName) > FieldLengths.LinkName)
                 {
@@ -602,9 +758,22 @@ namespace System.Formats.Tar
             {
                 checksum += WriteAsTimestamp(_aTime, buffer.Slice(FieldLocations.ATime, FieldLengths.ATime));
                 checksum += WriteAsTimestamp(_cTime, buffer.Slice(FieldLocations.CTime, FieldLengths.CTime));
+
+                if (_gnuUnusedBytes is not null)
+                {
+                    checksum += WriteLeftAlignedBytesAndGetChecksum(_gnuUnusedBytes, buffer.Slice(FieldLocations.GnuUnused, FieldLengths.AllGnuUnused));
+                }
             }
 
             return checksum;
+        }
+
+        private void WriteData(Stream archiveStream, Stream dataStream)
+        {
+            SetDataOffset(this, archiveStream);
+
+            dataStream.CopyTo(archiveStream);
+            WriteEmptyPadding(archiveStream);
         }
 
         // Writes the current header's data stream into the archive stream.
@@ -616,6 +785,21 @@ namespace System.Formats.Tar
 
             await TAdapter.CopyToAsync(dataStream, archiveStream, cancellationToken).ConfigureAwait(false); // The data gets copied from the current position
             await WriteEmptyPaddingCoreAsync<TAdapter>(archiveStream, cancellationToken).ConfigureAwait(false);
+        }
+
+        private void WriteEmptyPadding(Stream archiveStream)
+        {
+            int paddingAfterData = TarHelpers.CalculatePadding(_size);
+            if (paddingAfterData != 0)
+            {
+                Debug.Assert(paddingAfterData <= TarHelpers.RecordSize);
+
+                Span<byte> zeros = stackalloc byte[TarHelpers.RecordSize];
+                zeros = zeros.Slice(0, paddingAfterData);
+                zeros.Clear();
+
+                archiveStream.Write(zeros);
+            }
         }
 
         // Calculates the padding for the current entry and writes it after the data.
@@ -736,6 +920,21 @@ namespace System.Formats.Tar
         private void CollectExtendedAttributesFromStandardFieldsIfNeeded(Dictionary<string, string> ea)
         {
             AddOrUpdateStandardFieldExtendedAttributes(ea, removeIfUnneeded: true);
+        }
+
+        private Dictionary<string, string> GetExtendedAttributesForWriting()
+        {
+            if (!OperatingSystem.IsWindows() ||
+                _typeFlag is not TarEntryType.SymbolicLink ||
+                _linkName is null ||
+                !_linkName.Contains('\\'))
+            {
+                return ExtendedAttributes;
+            }
+
+            Dictionary<string, string> extendedAttributes = new(ExtendedAttributes);
+            extendedAttributes[PaxEaLinkName] = GetLinkNameForWriting();
+            return extendedAttributes;
         }
 
         // The checksum accumulator first adds up the byte values of eight space chars, then the final number
@@ -875,6 +1074,26 @@ namespace System.Formats.Tar
             {
                 throw new ArgumentException(SR.Format(SR.TarFieldTooLargeForEntryFormat, _format));
             }
+        }
+
+        // Unix uid_t and gid_t are unsigned: a negative value represents an id larger than int.MaxValue.
+        // Only the GNU format can store those ids in the header field. PAX stores them in the extended attributes,
+        // and for the other formats the field is left empty.
+        private int FormatUidGid(int value, Span<byte> destination)
+        {
+            if (value >= 0)
+            {
+                return FormatNumeric(value, destination);
+            }
+
+            if (_format == TarEntryFormat.Gnu)
+            {
+                // Store in big endian format with leading '0x80' byte.
+                BinaryPrimitives.WriteInt64BigEndian(destination, (long)unchecked((uint)value) | (1L << 63));
+                return Checksum(destination);
+            }
+
+            return 0;
         }
 
         private int FormatNumeric(long value, Span<byte> destination)

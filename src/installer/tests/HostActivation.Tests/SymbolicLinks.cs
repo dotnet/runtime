@@ -5,7 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 
 using FluentAssertions;
 using Microsoft.DotNet.Cli.Build.Framework;
@@ -43,7 +42,8 @@ namespace HostActivation.Tests
                     symlinks.Add(new SymLink(symlinkPath, file));
                 }
 
-                var result = Command.Create(Path.Combine(testDir.Location, symlinkRelativePath, Path.GetFileName(sharedTestState.FrameworkDependentApp.AppExe)))
+                string appHostPath = Path.Combine(testDir.Location, symlinkRelativePath, Path.GetFileName(sharedTestState.FrameworkDependentApp.AppExe));
+                var result = Command.Create(appHostPath, "print_command_line_args")
                     .CaptureStdErr()
                     .CaptureStdOut()
                     .DotNetRoot(HostTestContext.BuiltDotNet.BinPath)
@@ -54,7 +54,9 @@ namespace HostActivation.Tests
                 // * Unix: The apphost will look next to the resolved apphost for the app dll and find the real thing
                 result
                     .Should().Pass()
-                    .And.HaveStdOutContaining("Hello World");
+                    .And.HaveStdOutContaining("Hello World")
+                    .And.HaveStdOutContaining($"Environment.GetCommandLineArgs()[0] = {appHostPath}")
+                    .And.HaveStdOutContaining("Environment.GetCommandLineArgs()[1] = print_command_line_args");
             }
             finally
             {
@@ -116,7 +118,7 @@ namespace HostActivation.Tests
                     .DotNetRoot(HostTestContext.BuiltDotNet.BinPath)
                     .Execute();
 
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                if (OperatingSystem.IsWindows())
                 {
                     // On Windows, the apphost will look next to the symlink for the app dll and find the symlinks
                     result
@@ -199,7 +201,7 @@ namespace HostActivation.Tests
                     .CaptureStdOut()
                     .Execute();
 
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                if (OperatingSystem.IsWindows())
                 {
                     result
                         .Should().Fail()
@@ -240,7 +242,7 @@ namespace HostActivation.Tests
                     .CaptureStdOut()
                     .Execute();
 
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                if (OperatingSystem.IsWindows())
                 {
                     result
                         .Should().Fail()
@@ -275,7 +277,7 @@ namespace HostActivation.Tests
                     .DotNetRoot(HostTestContext.BuiltDotNet.BinPath)
                     .Execute();
 
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                if (OperatingSystem.IsWindows())
                 {
                     result
                         .Should().Fail()
@@ -343,7 +345,7 @@ namespace HostActivation.Tests
                     .CaptureStdOut()
                     .Execute();
 
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                if (OperatingSystem.IsWindows())
                 {
                     result
                         .Should().Fail()

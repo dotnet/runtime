@@ -1273,13 +1273,11 @@ namespace LibraryImportGenerator.UnitTests
                  partial class Test
                  {
                      [LibraryImport("DoesNotExist")]
-                     public static {|CS9388:safe|} partial void {|CS8795:Method|}();
+                     public static safe partial void {|CS8795:Method|}();
                  }
 
                 """;
 
-            // The fixer test does not run the generator, so the `extern` implementing part that makes `safe`
-            // legal on this declaration is missing, the same way the implementation itself is (CS8795).
             await VerifyCodeFixAsync(source, fixedSource, updatedMemorySafetyRules: true);
         }
 
@@ -1353,12 +1351,17 @@ namespace LibraryImportGenerator.UnitTests
 
             public bool UpdatedMemorySafetyRules { get; set; }
 
-            protected override ParseOptions CreateParseOptions()
+            protected override ParseOptions CreateParseOptions() =>
+                ((CSharpParseOptions)base.CreateParseOptions()).WithLanguageVersion(LanguageVersion);
+
+            protected override CompilationOptions CreateCompilationOptions()
             {
-                var parseOptions = ((CSharpParseOptions)base.CreateParseOptions()).WithLanguageVersion(LanguageVersion);
+                var options = (CSharpCompilationOptions)base.CreateCompilationOptions();
+#pragma warning disable RSEXPERIMENTAL006
                 return UpdatedMemorySafetyRules
-                    ? parseOptions.WithFeatures([.. parseOptions.Features, new KeyValuePair<string, string>(Microsoft.Interop.MemorySafetyRules.UpdatedMemorySafetyRulesFeature, "")])
-                    : parseOptions;
+                    ? options.WithMemorySafetyRulesVersion(MemorySafetyRulesVersion.Version2)
+                    : options;
+#pragma warning restore RSEXPERIMENTAL006
             }
         }
     }

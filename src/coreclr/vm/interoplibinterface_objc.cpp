@@ -28,7 +28,8 @@ extern "C" BOOL QCALLTYPE ObjCMarshal_TryInitializeReferenceTracker(
     _In_ ObjCMarshalNative::BeginEndCallback beginEndCallback,
     _In_ ObjCMarshalNative::IsReferencedCallback isReferencedCallback,
     _In_ ObjCMarshalNative::EnteredFinalizationCallback trackedObjectEnteredFinalization,
-    _In_ QCall::ObjectHandleOnStack objectTrackingInfoTable)
+    _In_ QCall::ObjectHandleOnStack objectTrackingInfoTable,
+    QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
     _ASSERTE(beginEndCallback != NULL
@@ -58,24 +59,6 @@ extern "C" BOOL QCALLTYPE ObjCMarshal_TryInitializeReferenceTracker(
     END_QCALL;
 
     return success;
-}
-
-extern "C" void* QCALLTYPE ObjCMarshal_AllocateReferenceTrackingHandle(_In_ QCall::ObjectHandleOnStack obj)
-{
-    QCALL_CONTRACT;
-
-    OBJECTHANDLE instHandle;
-
-    BEGIN_QCALL;
-
-    // Switch to Cooperative mode since object references
-    // are being manipulated.
-    GCX_COOP();
-    instHandle = GetAppDomain()->CreateTypedHandle(obj.Get(), HNDTYPE_REFCOUNTED);
-
-    END_QCALL;
-
-    return (void*)instHandle;
 }
 
 namespace
@@ -121,7 +104,8 @@ namespace
 
 extern "C" BOOL QCALLTYPE ObjCMarshal_TrySetGlobalMessageSendCallback(
     _In_ ObjCMarshalNative::MessageSendFunction msgSendFunction,
-    _In_ void* fptr)
+    _In_ void* fptr,
+    QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 

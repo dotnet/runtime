@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Diagnostics;
 
 using Internal.Text;
 using Internal.TypeSystem;
@@ -12,7 +13,7 @@ using ILCompiler.DependencyAnalysis;
 
 using Debug = System.Diagnostics.Debug;
 using DependencyList = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>.DependencyList;
-using CombinedDependencyList = System.Collections.Generic.List<ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>.CombinedDependencyListEntry>;
+using CombinedDependencyList = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>.CombinedDependencyList;
 using DependencyListEntry = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>.DependencyListEntry;
 
 #pragma warning disable IDE0060
@@ -39,6 +40,7 @@ namespace Internal.IL
 
         private TypeEqualityPatternAnalyzer _typeEqualityPatternAnalyzer;
         private IsInstCheckPatternAnalyzer _isInstCheckPatternAnalyzer;
+        private RvaIntrinsicPatternAnalyzer _rvaIntrinsicPatternAnalyzer;
 
         private sealed class BasicBlock
         {
@@ -204,8 +206,9 @@ namespace Internal.IL
                     conditionalDependencies.Add(new(dep.Node, bb.Condition, dep.Reason));
             }
 
-            CodeBasedDependencyAlgorithm.AddDependenciesDueToMethodCodePresence(ref _unconditionalDependencies, _factory, _canonMethod, _canonMethodIL);
-            CodeBasedDependencyAlgorithm.AddConditionalDependenciesDueToMethodCodePresence(ref conditionalDependencies, _factory, _canonMethod);
+            conditionalDependencies ??= new CombinedDependencyList();
+            CodeBasedDependencyAlgorithm.AddDependenciesDueToMethodCodePresence(_unconditionalDependencies, _factory, _canonMethod, _canonMethodIL);
+            CodeBasedDependencyAlgorithm.AddConditionalDependenciesDueToMethodCodePresence(conditionalDependencies, _factory, _canonMethod);
 
             return (_unconditionalDependencies, conditionalDependencies);
         }
@@ -287,6 +290,7 @@ namespace Internal.IL
 
             _typeEqualityPatternAnalyzer = default;
             _isInstCheckPatternAnalyzer = default;
+            _rvaIntrinsicPatternAnalyzer = default;
             _currentInstructionOffset = 0;
             _previousInstructionOffset = -1;
         }
@@ -298,8 +302,10 @@ namespace Internal.IL
 
         partial void StartImportingInstruction(ILOpcode opcode)
         {
-            _typeEqualityPatternAnalyzer.Advance(opcode, new ILReader(_ilBytes, _currentOffset), _methodIL);
-            _isInstCheckPatternAnalyzer.Advance(opcode, new ILReader(_ilBytes, _currentOffset), _methodIL);
+            ILReader reader = new ILReader(_ilBytes, _currentOffset);
+            _typeEqualityPatternAnalyzer.Advance(opcode, reader, _methodIL);
+            _isInstCheckPatternAnalyzer.Advance(opcode, reader, _methodIL);
+            _rvaIntrinsicPatternAnalyzer.Advance(opcode, reader, _methodIL);
         }
 
         private void EndImportingInstruction()
@@ -530,6 +536,12 @@ namespace Internal.IL
 
         private void ImportCall(ILOpcode opcode, int token)
         {
+            if (_rvaIntrinsicPatternAnalyzer.IsRvaIntrinsicCall)
+            {
+                Debug.Assert(opcode == ILOpcode.call);
+                return;
+            }
+
             // We get both the canonical and runtime determined form - JitInterface mostly operates
             // on the canonical form.
             var runtimeDeterminedMethod = (MethodDesc)_methodIL.GetObject(token);
@@ -539,7 +551,7 @@ namespace Internal.IL
             if ((method.Signature.Flags & MethodSignatureFlags.UnmanagedCallingConventionMask) == MethodSignatureFlags.CallingConventionVarargs)
                 ThrowHelper.ThrowInvalidProgramException();
 
-            _compilation.NodeFactory.MetadataManager.GetDependenciesDueToAccess(ref _dependencies, _compilation.NodeFactory, _canonMethodIL, method);
+            _compilation.NodeFactory.MetadataManager.GetDependenciesDueToAccess(_dependencies, _compilation.NodeFactory, _canonMethodIL, method);
 
             if (method.IsRawPInvoke())
             {
@@ -716,6 +728,7 @@ namespace Internal.IL
             bool resolvedConstraint = false;
             bool forceUseRuntimeLookup = false;
             DefaultInterfaceMethodResolution staticResolution = default;
+            MethodDesc runtimeDeterminedTarget = null;
 
             MethodDesc methodAfterConstraintResolution = method;
             if (_constrained != null)
@@ -743,6 +756,12 @@ namespace Internal.IL
                 }
 
                 MethodDesc directMethod = constrained.GetClosestDefType().TryResolveConstraintMethodApprox(method.OwningType, method, out forceUseRuntimeLookup, ref staticResolution);
+                if (directMethod != null && !forceUseRuntimeLookup && directMethod.IsCanonicalMethod(CanonicalFormKind.Any))
+                {
+                    runtimeDeterminedTarget = _constrained.TryGetRuntimeDeterminedConstrainedMethod(directMethod, runtimeDeterminedMethod.Instantiation);
+                    if (runtimeDeterminedTarget == null)
+                        directMethod = null;
+                }
                 if (directMethod != null)
                 {
                     // Either
@@ -839,24 +858,10 @@ namespace Internal.IL
                 }
                 else
                 {
-                    // We have the canonical version of the method - find the runtime determined version.
-                    Debug.Assert(targetMethod.OwningType.IsValueType || targetMethod.Signature.IsStatic);
+                    Debug.Assert(runtimeDeterminedTarget != null);
+                    _dependencies.Add(GetGenericLookupHelper(ReadyToRunHelperId.MethodEntry, runtimeDeterminedTarget), reason);
 
-                    MethodDesc targetOfLookup;
-                    if (_constrained.IsRuntimeDeterminedType)
-                        targetOfLookup = _compilation.TypeSystemContext.GetMethodForRuntimeDeterminedType(targetMethod.GetTypicalMethodDefinition(), (RuntimeDeterminedType)_constrained);
-                    else if (_constrained.HasInstantiation)
-                        targetOfLookup = _compilation.TypeSystemContext.GetMethodForInstantiatedType(targetMethod.GetTypicalMethodDefinition(), (InstantiatedType)_constrained);
-                    else
-                        targetOfLookup = targetMethod.GetMethodDefinition();
-                    if (targetOfLookup.HasInstantiation)
-                    {
-                        targetOfLookup = targetOfLookup.MakeInstantiatedMethod(runtimeDeterminedMethod.Instantiation);
-                    }
-                    Debug.Assert(targetOfLookup.GetCanonMethodTarget(CanonicalFormKind.Specific) == targetMethod.GetCanonMethodTarget(CanonicalFormKind.Specific));
-                    _dependencies.Add(GetGenericLookupHelper(ReadyToRunHelperId.MethodEntry, targetOfLookup), reason);
-
-                    targetForDelegate = targetOfLookup;
+                    targetForDelegate = runtimeDeterminedTarget;
                 }
             }
             else if (directCall && !allowInstParam && targetMethod.GetCanonMethodTarget(CanonicalFormKind.Specific).RequiresInstArg())
@@ -1002,7 +1007,7 @@ namespace Internal.IL
                         _canonMethod,
                         methodToLookup.GetCanonMethodTarget(CanonicalFormKind.Specific));
 
-                if (exactContextNeedsRuntimeLookup)
+                if (_compilation.NeedsRuntimeLookup(ReadyToRunHelperId.DispatchCell, methodToLookup))
                 {
                     _dependencies.Add(GetGenericLookupHelper(ReadyToRunHelperId.DispatchCell, methodToLookup), reason);
                 }
@@ -1079,6 +1084,13 @@ namespace Internal.IL
             _dependencies.Add(_factory.MethodEntrypoint(asyncHelpers.GetKnownMethod("RestoreContextsOnSuspension"u8, null)), asyncReason);
             _dependencies.Add(_factory.MethodEntrypoint(asyncHelpers.GetKnownMethod("FinishSuspensionNoContinuationContext"u8, null)), asyncReason);
             _dependencies.Add(_factory.MethodEntrypoint(asyncHelpers.GetKnownMethod("FinishSuspensionWithContinuationContext"u8, null)), asyncReason);
+
+            // The JIT synthesizes calls to these when it inlines an async callee that may
+            // suspend, which it can do at any async call site.
+            _dependencies.Add(_factory.MethodEntrypoint(asyncHelpers.GetKnownMethod("RestoreInlinedFrameContexts"u8, null)), asyncReason);
+            _dependencies.Add(_factory.MethodEntrypoint(asyncHelpers.GetKnownMethod("CaptureInlinedFrameTransitionWithContinuationContext"u8, null)), asyncReason);
+            _dependencies.Add(_factory.MethodEntrypoint(asyncHelpers.GetKnownMethod("CaptureInlinedFrameTransitionNoContinuationContext"u8, null)), asyncReason);
+            _dependencies.Add(_factory.MethodEntrypoint(asyncHelpers.GetKnownMethod("CaptureInlinedFrameTransitionContinueOnThreadPool"u8, null)), asyncReason);
         }
 
         // The JIT rewrites calls to AsyncHelpers.AwaitAwaiter/UnsafeAwaitAwaiter with a struct
@@ -1110,7 +1122,7 @@ namespace Internal.IL
                 1,
                 context.GetWellKnownType(WellKnownType.Void),
                 [context.GetWellKnownType(WellKnownType.Int32)]);
-            MethodDesc runtimeDeterminedResult = asyncHelpers
+            InstantiatedMethod runtimeDeterminedResult = asyncHelpers
                 .GetKnownMethod(isUnsafe ? "UnsafeAwaitAwaiterInContinuation"u8 : "AwaitAwaiterInContinuation"u8, signature)
                 .MakeInstantiatedMethod(awaiterType);
 
@@ -1192,7 +1204,9 @@ namespace Internal.IL
             if (opcode == ILOpcode.brfalse && _isInstCheckPatternAnalyzer.IsIsInstBranch)
             {
                 TypeDesc isinstCheckType = (TypeDesc)_canonMethodIL.GetObject(_isInstCheckPatternAnalyzer.Token);
-                if (ConstructedEETypeNode.CreationAllowed(isinstCheckType)
+                // Nullable<T> isinst checks operate on boxed T, not a constructed Nullable<T> MethodTable.
+                if (!isinstCheckType.IsNullable
+                    && ConstructedEETypeNode.CreationAllowed(isinstCheckType)
                     // Below makes sure we don't need to worry about variance
                     && !isinstCheckType.ConvertToCanonForm(CanonicalFormKind.Specific).IsCanonicalSubtype(CanonicalFormKind.Any)
                     // However, we still need to worry about variant-by-size casting with arrays
@@ -1279,7 +1293,7 @@ namespace Internal.IL
         {
             _dependencies.Add(GetHelperEntrypoint(ReadyToRunHelper.TypeHandleToRuntimeType), "mkrefany");
             _dependencies.Add(GetHelperEntrypoint(ReadyToRunHelper.TypeHandleToRuntimeTypeHandle), "mkrefany");
-            _factory.MetadataManager.GetDependenciesDueToAccess(ref _dependencies, _factory, _methodIL, (TypeDesc)_canonMethodIL.GetObject(token));
+            _factory.MetadataManager.GetDependenciesDueToAccess(_dependencies, _factory, _methodIL, (TypeDesc)_canonMethodIL.GetObject(token));
             ImportTypedRefOperationDependencies(token, "mkrefany");
         }
 
@@ -1319,7 +1333,7 @@ namespace Internal.IL
                     }
                 }
 
-                _factory.MetadataManager.GetDependenciesDueToAccess(ref _dependencies, _factory, _methodIL, (TypeDesc)_canonMethodIL.GetObject(token));
+                _factory.MetadataManager.GetDependenciesDueToAccess(_dependencies, _factory, _methodIL, (TypeDesc)_canonMethodIL.GetObject(token));
 
                 _dependencies.Add(GetHelperEntrypoint(ReadyToRunHelper.GetRuntimeTypeHandle), "ldtoken");
                 _dependencies.Add(GetHelperEntrypoint(ReadyToRunHelper.GetRuntimeType), "ldtoken");
@@ -1343,7 +1357,7 @@ namespace Internal.IL
             }
             else if (obj is MethodDesc method)
             {
-                _factory.MetadataManager.GetDependenciesDueToAccess(ref _dependencies, _factory, _methodIL, (MethodDesc)_canonMethodIL.GetObject(token));
+                _factory.MetadataManager.GetDependenciesDueToAccess(_dependencies, _factory, _methodIL, (MethodDesc)_canonMethodIL.GetObject(token));
 
                 if (method.IsRuntimeDeterminedExactMethod)
                 {
@@ -1360,7 +1374,20 @@ namespace Internal.IL
             {
                 var field = (FieldDesc)obj;
 
-                _factory.MetadataManager.GetDependenciesDueToAccess(ref _dependencies, _factory, _methodIL, (FieldDesc)_canonMethodIL.GetObject(token));
+                _factory.MetadataManager.GetDependenciesDueToAccess(_dependencies, _factory, _methodIL, (FieldDesc)_canonMethodIL.GetObject(token));
+
+                RvaIntrinsicPatternAnalyzer analyzer = _rvaIntrinsicPatternAnalyzer;
+                ILReader reader = GetRemainingBlockIL();
+                if (reader.HasNext)
+                {
+                    ILOpcode opcode = reader.ReadILOpcode();
+                    analyzer.Advance(opcode, reader, _methodIL);
+                    if (analyzer.IsRvaIntrinsicCall)
+                    {
+                        _dependencies.Add(_compilation.GetFieldRvaData(field), "InitializeArray/CreateSpan RVA data");
+                        return;
+                    }
+                }
 
                 if (field.OwningType.IsRuntimeDeterminedSubtype)
                 {
@@ -1402,7 +1429,7 @@ namespace Internal.IL
             if (field.IsLiteral)
                 ThrowHelper.ThrowMissingFieldException(field.OwningType, field.GetName());
 
-            _compilation.NodeFactory.MetadataManager.GetDependenciesDueToAccess(ref _dependencies, _compilation.NodeFactory, _canonMethodIL, canonField);
+            _compilation.NodeFactory.MetadataManager.GetDependenciesDueToAccess(_dependencies, _compilation.NodeFactory, _canonMethodIL, canonField);
 
             // `write` will be null for ld(s)flda. Consider address loads write unless they were
             // for initonly static fields. We'll trust the initonly that this is not a write.
@@ -1453,21 +1480,16 @@ namespace Internal.IL
                     return;
                 }
 
-                if (field.IsThreadStatic)
+                helperId = field.StaticBase switch
                 {
-                    helperId = ReadyToRunHelperId.GetThreadStaticBase;
-                }
-                else if (field.HasGCStaticBase)
-                {
-                    helperId = ReadyToRunHelperId.GetGCStaticBase;
-                }
-                else
-                {
-                    helperId = ReadyToRunHelperId.GetNonGCStaticBase;
-                }
+                    StaticBaseKind.ThreadGC => ReadyToRunHelperId.GetThreadStaticBase,
+                    StaticBaseKind.GC => ReadyToRunHelperId.GetGCStaticBase,
+                    StaticBaseKind.NonGC => ReadyToRunHelperId.GetNonGCStaticBase,
+                    _ => throw new UnreachableException(),
+                };
 
             addBase:
-                TypeDesc owningType = field.OwningType;
+                MetadataType owningType = field.OwningType;
                 if (owningType.IsRuntimeDeterminedSubtype)
                 {
                     _dependencies.Add(GetGenericLookupHelper(helperId, owningType), reason);
@@ -1556,7 +1578,7 @@ namespace Internal.IL
                 return;
 
             TypeDesc typeForAccessCheck = type.IsRuntimeDeterminedSubtype ? type.ConvertToCanonForm(CanonicalFormKind.Specific) : type;
-            _factory.MetadataManager.GetDependenciesDueToAccess(ref _dependencies, _factory, _methodIL, typeForAccessCheck);
+            _factory.MetadataManager.GetDependenciesDueToAccess(_dependencies, _factory, _methodIL, typeForAccessCheck);
 
             if (type.IsRuntimeDeterminedSubtype)
             {
@@ -1585,7 +1607,7 @@ namespace Internal.IL
         private void ImportNewArray(int token)
         {
             var elementType = (TypeDesc)_methodIL.GetObject(token);
-            _factory.MetadataManager.GetDependenciesDueToAccess(ref _dependencies, _factory, _methodIL, (TypeDesc)_canonMethodIL.GetObject(token));
+            _factory.MetadataManager.GetDependenciesDueToAccess(_dependencies, _factory, _methodIL, (TypeDesc)_canonMethodIL.GetObject(token));
             if (elementType.IsRuntimeDeterminedSubtype)
             {
                 _dependencies.Add(GetGenericLookupHelper(ReadyToRunHelperId.TypeHandle, elementType.MakeArrayType()), "newarr");

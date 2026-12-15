@@ -85,7 +85,7 @@ NativeCodeVersionNode::NativeCodeVersionNode(
 PCODE NativeCodeVersionNode::GetNativeCode() const
 {
     LIMITED_METHOD_DAC_CONTRACT;
-    return m_pNativeCode;
+    return VolatileLoad(&m_pNativeCode);
 }
 
 ReJITID NativeCodeVersionNode::GetILVersionId() const
@@ -937,7 +937,6 @@ PTR_COR_ILMETHOD ILCodeVersion::GetIL() const
     {
         THROWS; //GetILHeader throws
         GC_NOTRIGGER;
-        FORBID_FAULT;
         MODE_ANY;
     }
     CONTRACTL_END
@@ -1289,7 +1288,7 @@ NativeCodeVersionId MethodDescVersioningState::AllocateVersionId()
 PTR_NativeCodeVersionNode MethodDescVersioningState::GetFirstVersionNode() const
 {
     LIMITED_METHOD_DAC_CONTRACT;
-    return m_pFirstVersionNode;
+    return VolatileLoadWithoutBarrier(&m_pFirstVersionNode);
 }
 
 BOOL MethodDescVersioningState::IsDefaultVersionActiveChild() const
@@ -1364,7 +1363,7 @@ ILCodeVersion ILCodeVersioningState::GetActiveVersion() const
 PTR_ILCodeVersionNode ILCodeVersioningState::GetFirstVersionNode() const
 {
     LIMITED_METHOD_DAC_CONTRACT;
-    return m_pFirstVersionNode;
+    return VolatileLoadWithoutBarrier(&m_pFirstVersionNode);
 }
 
 #ifndef DACCESS_COMPILE
@@ -1525,7 +1524,6 @@ ILCodeVersion CodeVersionManager::GetILCodeVersion(PTR_MethodDesc pMethod, ReJIT
 {
     LIMITED_METHOD_DAC_CONTRACT;
 
-#ifdef FEATURE_REJIT
     ILCodeVersionCollection collection = GetILCodeVersions(pMethod);
     for (ILCodeVersionIterator cur = collection.Begin(), end = collection.End(); cur != end; cur++)
     {
@@ -1535,10 +1533,6 @@ ILCodeVersion CodeVersionManager::GetILCodeVersion(PTR_MethodDesc pMethod, ReJIT
         }
     }
     return ILCodeVersion();
-#else // FEATURE_REJIT
-    _ASSERTE(rejitId == 0);
-    return ILCodeVersion(dac_cast<PTR_Module>(pMethod->GetModule()), pMethod->GetMemberDef());
-#endif // FEATURE_REJIT
 }
 
 NativeCodeVersionCollection CodeVersionManager::GetNativeCodeVersions(PTR_MethodDesc pMethod) const
@@ -1554,7 +1548,14 @@ NativeCodeVersion CodeVersionManager::GetNativeCodeVersion(PTR_MethodDesc pMetho
     NativeCodeVersionCollection nativeCodeVersions = GetNativeCodeVersions(pMethod);
     for (NativeCodeVersionIterator cur = nativeCodeVersions.Begin(), end = nativeCodeVersions.End(); cur != end; cur++)
     {
+#ifndef DACCESS_COMPILE
+        PCODE nativeCode = cur->IsDefaultVersion()
+            ? pMethod->GetNativeCodeVolatile()
+            : cur->GetNativeCode();
+        if (nativeCode == codeStartAddress)
+#else
         if (cur->GetNativeCode() == codeStartAddress)
+#endif
         {
             return *cur;
         }
@@ -1871,7 +1872,11 @@ PCODE CodeVersionManager::PublishVersionableCodeIfNecessary(
                     // - Currently, there is only one call-counted tier in the normal flow of tier transitions for a method. In
                     //   the future there may be more call-counted tiers. Those code versions should be jitted and activated in
                     //   the background and would not reach this path.
-                    if (g_pConfig->TieredCompilation_CallCountingDelayMs() != 0)
+                    // - Running existing precompiled code requires no foreground jitting, so it does not need to activate or
+                    //   extend the tiering delay. Its calls are set up for counting on the next call, which defers to any
+                    //   active delay without extending it.
+                    if (g_pConfig->TieredCompilation_CallCountingDelayMs() != 0 &&
+                        (!config->LoadedPrecompiledCode() || g_pConfig->TieredCompilation_R2RFirstCallDelays()))
                     {
                         handleCallCountingForFirstCall = true;
                     }
@@ -2099,7 +2104,16 @@ HRESULT CodeVersionManager::EnumerateClosedMethodDescs(
 
     if (redirectAsyncThunk && pMD->IsAsyncThunkMethod())
     {
-        pMD = pMD->GetAsyncVariantNoCreate();
+        EX_TRY
+        {
+            pMD = pMD->GetAsyncVariantNoCreate();
+        }
+        EX_CATCH_HRESULT(hr);
+
+        if (FAILED(hr))
+        {
+            return hr;
+        }
     }
     if (pMD == NULL)
     {
@@ -2188,8 +2202,8 @@ HRESULT CodeVersionManager::EnumerateDomainClosedMethodDescs(
     {
         it.Start(pAppDomainToSearch, pModuleContainingMethodDef, methodDef, assemFlags);
     }
-    CollectibleAssemblyHolder<Assembly *> pAssembly;
-    while (it.Next(pAssembly.This()))
+    CollectibleAssemblyHolder pAssembly;
+    while (it.Next(&pAssembly))
     {
         MethodDesc * pLoadedMD = it.Current();
         if (pLoadedMD == NULL)

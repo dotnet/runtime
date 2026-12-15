@@ -16,11 +16,14 @@
 #include "gcprofiler/gcprofiler.h"
 #include "handlesprofiler/handlesprofiler.h"
 #include "ijw/ijwprofiler.h"
+#include "instrumentedilmap/instrumentedilmap.h"
 #include "metadatagetdispenser/metadatagetdispenser.h"
 #include "nullprofiler/nullprofiler.h"
 #include "rejitprofiler/rejitprofiler.h"
 #include "releaseondetach/releaseondetach.h"
+#include "runtimeasyncapis/runtimeasyncapisprofiler.h"
 #include "runtimeasyncelt/runtimeasynceltprofiler.h"
+#include "runtimeasynctypes/runtimeasynctypesprofiler.h"
 #include "transitions/transitions.h"
 #include "multiple/multiple.h"
 #include "inlining/inlining.h"
@@ -128,9 +131,21 @@ HRESULT STDMETHODCALLTYPE ClassFactory::CreateInstance(IUnknown *pUnkOuter, REFI
     {
         profiler = new ReleaseOnDetach();
     }
+    else if (clsid == InstrumentedILMapProfiler::GetClsid())
+    {
+        profiler = new InstrumentedILMapProfiler();
+    }
+    else if (clsid == RuntimeAsyncApisProfiler::GetClsid())
+    {
+        profiler = new RuntimeAsyncApisProfiler();
+    }
     else if (clsid == RuntimeAsyncELTProfiler::GetClsid())
     {
         profiler = new RuntimeAsyncELTProfiler();
+    }
+    else if (clsid == RuntimeAsyncTypesProfiler::GetClsid())
+    {
+        profiler = new RuntimeAsyncTypesProfiler();
     }
     else if (clsid == Transitions::GetClsid())
     {

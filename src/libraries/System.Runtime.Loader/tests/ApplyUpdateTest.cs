@@ -24,7 +24,6 @@ namespace System.Reflection.Metadata
     {
 
         [ConditionalFact(typeof(ApplyUpdateUtil), nameof (ApplyUpdateUtil.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/120547", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoRuntime))]
         void DeleteMemberTest()
         {
             ApplyUpdateUtil.TestCase(static () =>
@@ -136,30 +135,36 @@ namespace System.Reflection.Metadata
         }
 
         [ConditionalFact(typeof(ApplyUpdateUtil), nameof (ApplyUpdateUtil.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/54617", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         void StaticMethodBodyUpdate()
         {
             ApplyUpdateUtil.TestCase(static () =>
             {
                 var assm = typeof (ApplyUpdate.Test.MethodBody1).Assembly;
+                Func<string> method = ApplyUpdate.Test.MethodBody1.StaticMethod1;
+                int initialCallCount = ApplyUpdate.Test.MethodBody1.CallCount;
 
                 var r = ApplyUpdate.Test.MethodBody1.StaticMethod1();
                 Assert.Equal("OLD STRING", r);
+                Assert.Equal("OLD STRING", method());
+                Assert.Equal(initialCallCount + 2, ApplyUpdate.Test.MethodBody1.CallCount);
 
                 ApplyUpdateUtil.ApplyUpdate(assm);
 
                 r = ApplyUpdate.Test.MethodBody1.StaticMethod1();
                 Assert.Equal("NEW STRING", r);
+                Assert.Equal("NEW STRING", method());
+                Assert.Equal(initialCallCount + 4, ApplyUpdate.Test.MethodBody1.CallCount);
 
                 ApplyUpdateUtil.ApplyUpdate(assm);
 
                 r = ApplyUpdate.Test.MethodBody1.StaticMethod1 ();
                 Assert.Equal ("NEWEST STRING", r);
+                Assert.Equal("NEWEST STRING", method());
+                Assert.Equal(initialCallCount + 6, ApplyUpdate.Test.MethodBody1.CallCount);
             });
         }
 
         [ConditionalFact(typeof(ApplyUpdateUtil), nameof (ApplyUpdateUtil.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/54617", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         void LambdaBodyChange()
         {
             ApplyUpdateUtil.TestCase(static () =>
@@ -186,7 +191,6 @@ namespace System.Reflection.Metadata
         }
 
         [ConditionalFact(typeof(ApplyUpdateUtil), nameof (ApplyUpdateUtil.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/54617", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         void LambdaCapturesThis()
         {
             // Tests that changes to the body of a lambda that captures 'this' is supported.
@@ -214,7 +218,6 @@ namespace System.Reflection.Metadata
         }
 
         [ConditionalFact(typeof(ApplyUpdateUtil), nameof (ApplyUpdateUtil.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/54617", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         void FirstCallAfterUpdate()
         {
             /* Tests that updating a method that has not been called before works correctly and that
@@ -439,9 +442,6 @@ namespace System.Reflection.Metadata
             });
         }
 
-        // FieldRVA update tests are not supported on the Mono runtime.
-        //[ConditionalFact(typeof(ApplyUpdateUtil), nameof (ApplyUpdateUtil.IsSupported), nameof (ApplyUpdateUtil.IsNotMonoRuntime))]
-        //[ActiveIssue("https://github.com/dotnet/runtime/issues/54617", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsMonoAOT))]
         void TestAddFieldRVA()
         {
             ApplyUpdateUtil.TestCase(static () =>
@@ -478,7 +478,6 @@ namespace System.Reflection.Metadata
             });
         }
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/116624", TestRuntimes.Mono)]
         [ConditionalFact(typeof(ApplyUpdateUtil), nameof(ApplyUpdateUtil.IsSupported))]
         public static void TestAddInstanceField()
         {
@@ -808,7 +807,6 @@ namespace System.Reflection.Metadata
 
                     var allFields = ty.GetFields(BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public);
 
-                    // Mono doesn't do instance fields yet
 #if false
                     FieldInfo newField = null;
 #endif
@@ -1026,8 +1024,11 @@ namespace System.Reflection.Metadata
 
                 ApplyUpdateUtil.ApplyUpdate(assm);
 
-                // there are two updates - the first adds the fields, the second one updates the
-                // methods to use the new fields
+                x.TestMethod();
+                Assert.Equal("spqr", x.GetField());
+                Assert.Equal(0.0, y.GetField());
+
+                // The second update switches the methods to the newly added field.
                 ApplyUpdateUtil.ApplyUpdate(assm);
 
                 x.TestMethod();
@@ -1159,7 +1160,7 @@ namespace System.Reflection.Metadata
             });
         }
 
-        [ConditionalFact(typeof(ApplyUpdateUtil), nameof(ApplyUpdateUtil.IsRemoteExecutorSupportedAndFeatureCapable), nameof(ApplyUpdateUtil.IsNotMonoRuntime))]
+        [ConditionalFact(typeof(ApplyUpdateUtil), nameof(ApplyUpdateUtil.IsRemoteExecutorSupportedAndFeatureCapable))]
         void TestDisableMetadataUpdate()
         {
             RemoteInvokeOptions options = null;

@@ -2,9 +2,9 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 //*****************************************************************************
-// File: DebuggerModule.cpp
+// File: functioninfo.cpp
 //
-// Stuff for tracking DebuggerModules.
+// Stuff for tracking debugger method information.
 //*****************************************************************************
 
 #include "stdafx.h"
@@ -43,7 +43,7 @@ static void _dumpVarNativeInfo(ICorDebugInfo::NativeVarInfo* vni)
 {
     WRAPPER_NO_CONTRACT;
 
-    LOG((LF_CORDB, LL_INFO1000000, "Var %02d: 0x%04x-0x%04x vlt=",
+    LOG((LF_CORDB, LL_INFO1000000, "Var %02d: 0x%04x-0x%04x vlt=%d, ",
             vni->varNumber,
             vni->startOffset, vni->endOffset,
             vni->loc.vlType));
@@ -517,7 +517,7 @@ SIZE_T DebuggerJitInfo::MapSpecialToNative(CorDebugMappingResult mapping,
     }
     CONTRACTL_END;
 
-    LOG((LF_CORDB, LL_INFO10000, "DJI::MSTN map:0x%x which:0x%x\n", mapping, which));
+    LOG((LF_CORDB, LL_INFO10000, "DJI::MSTN map:0x%x which:0x%zx\n", mapping, which));
 
     bool fFound;
     SIZE_T  cFound = 0;
@@ -645,7 +645,7 @@ void DebuggerJitInfo::MapILRangeToMapEntryRange(SIZE_T startOffset,
     CONTRACTL_END;
 
     LOG((LF_CORDB, LL_INFO1000000,
-         "DJI::MIRTMER: IL 0x%04x-0x%04x\n",
+         "DJI::MIRTMER: IL 0x%04zx-0x%04zx\n",
          startOffset, endOffset));
 
     if (GetSequenceMapCount() == 0)
@@ -683,7 +683,7 @@ void DebuggerJitInfo::MapILRangeToMapEntryRange(SIZE_T startOffset,
 
 
     LOG((LF_CORDB, LL_INFO1000000,
-         "DJI::MIRTMER: IL 0x%04x-0x%04x --> 0x%04x 0x%08x-0x%08x\n"
+         "DJI::MIRTMER: IL 0x%04zx-0x%04zx --> 0x%04x 0x%08x-0x%08x\n"
          "                               --> 0x%04x 0x%08x-0x%08x\n",
          startOffset, endOffset,
          (*start)->ilOffset,
@@ -894,7 +894,7 @@ void DebuggerJitInfo::LazyInitBounds()
         LOG((LF_CORDB,LL_EVERYTHING, "DJI::LazyInitBounds: this=%p GetBoundariesAndVars success=%s\n",
             this, (fSuccess ? "true" : "false")));
 
-        Debugger::DebuggerDataLockHolder debuggerDataLockHolder(g_pDebugger);
+        Debugger::DebuggerDataLockHolder debuggerDataLockHolder = Debugger::TakeDebuggerDataLock(g_pDebugger);
 
         if (!m_fAttemptInit)
         {
@@ -1025,7 +1025,9 @@ void DebuggerJitInfo::SetBoundaries(ULONG32 cMap, ICorDebugInfo::OffsetMapping *
     // Pick a unique initial value (-10) so that the 1st doesn't accidentally match.
     int ilPrevOld = -10;
 
+    // mapping views either the borrowed ReJIT map or the copy that loadTimeMapping owns.
     InstrumentedILOffsetMapping mapping;
+    InstrumentedILOffsetMappingHolder loadTimeMapping;
 
 #ifdef FEATURE_CODE_VERSIONING
     ILCodeVersion ilVersion = m_nativeCodeVersion.GetILCodeVersion();
@@ -1052,7 +1054,8 @@ void DebuggerJitInfo::SetBoundaries(ULONG32 cMap, ICorDebugInfo::OffsetMapping *
     if (m_methodInfo->HasInstrumentedILMap())
     {
         // If a ReJIT hasn't happened, check for a profiler provided map.
-        mapping = m_methodInfo->GetRuntimeModule()->GetInstrumentedILOffsetMapping(m_methodInfo->m_token);
+        loadTimeMapping = m_methodInfo->GetRuntimeModule()->GetInstrumentedILOffsetMapping(m_methodInfo->m_token);
+        mapping = loadTimeMapping.Get();
     }
 
 
@@ -1152,9 +1155,7 @@ void DebuggerJitInfo::SetBoundaries(ULONG32 cMap, ICorDebugInfo::OffsetMapping *
                 (DWORD)ICorDebugInfo::NATIVE_END_OFFSET_UNKNOWN);
 
     // Now resort by IL.
-    MapSortIL isort(m_sequenceMap, m_sequenceMapCount);
-
-    isort.Sort();
+    std::sort(m_sequenceMap, m_sequenceMap + m_sequenceMapCount, DebuggerILToNativeMapLess);
 
     m_sequenceMapSorted = true;
 
@@ -1226,12 +1227,12 @@ void DebuggerJitInfo::Init(TADDR newAddress)
          "Code from %p to %p "
          "varCount=%u  seqCount=%u\n",
          this, this->m_encVersion,
-         this->m_codeRegionInfo.getAddrOfHotCode(),
-         this->m_codeRegionInfo.getAddrOfHotCode() + this->m_codeRegionInfo.getSizeOfHotCode(),
-         this->m_codeRegionInfo.getAddrOfColdCode(),
-         this->m_codeRegionInfo.getAddrOfColdCode() + this->m_codeRegionInfo.getSizeOfColdCode(),
-         this->m_addrOfCode,
-         this->m_addrOfCode+(ULONG)this->m_sizeOfCode,
+         (void*)this->m_codeRegionInfo.getAddrOfHotCode(),
+         (void*)(this->m_codeRegionInfo.getAddrOfHotCode() + this->m_codeRegionInfo.getSizeOfHotCode()),
+         (void*)this->m_codeRegionInfo.getAddrOfColdCode(),
+         (void*)(this->m_codeRegionInfo.getAddrOfColdCode() + this->m_codeRegionInfo.getSizeOfColdCode()),
+         (void*)this->m_addrOfCode,
+         (void*)(this->m_addrOfCode+(ULONG)this->m_sizeOfCode),
          this->GetVarNativeInfoCount(),
          this->GetSequenceMapCount()));
 
@@ -1264,7 +1265,7 @@ ICorDebugInfo::SourceTypes DebuggerJitInfo::GetSrcTypeFromILOffset(SIZE_T ilOffs
     BOOL exact = FALSE;
     DebuggerILToNativeMap *pMap = MapILOffsetToMapEntry(ilOffset, &exact);
 
-    LOG((LF_CORDB, LL_INFO100000, "DJI::GSTFILO: for il 0x%x, got entry 0x%p,"
+    LOG((LF_CORDB, LL_INFO100000, "DJI::GSTFILO: for il 0x%zx, got entry 0x%p,"
         "(il 0x%x) nat 0x%x to 0x%x, SourceTypes 0x%x, exact:%x\n", ilOffset, pMap,
         pMap->ilOffset, pMap->nativeStartOffset, pMap->nativeEndOffset, pMap->source,
         exact));
@@ -1399,54 +1400,10 @@ DebuggerMethodInfo::DebuggerMethodInfo(Module *module, mdMethodDef token) :
 
     _ASSERTE(g_pDebugger->HasDebuggerDataLock());
 
-    DebuggerModule * pModule = GetModule();
-
     m_fJMCStatus = false;
-
-    // If there's no module, then this isn't a JMC function.
-    // This can happen since DMIs are created for debuggable code, and
-    // Modules are only created if a debugger is actually attached.
-    if (pModule != NULL)
-    {
-        // Use the accessor so that we keep the module's count properly updated.
-        SetJMCStatus(pModule->GetRuntimeModule()->GetJMCStatus());
-    }
+    SetJMCStatus(module->GetJMCStatus(g_pDebugger->GetDebuggerSessionGeneration()));
  }
 
-
-/******************************************************************************
- * Get the debugger module for this DMI. This is 1:1 w/ an EE Module.
- ******************************************************************************/
-DebuggerModule* DebuggerMethodInfo::GetModule()
-{
-    CONTRACTL
-    {
-        NOTHROW;
-        GC_NOTRIGGER;
-    }
-    CONTRACTL_END;
-
-    _ASSERTE(g_pDebugger->HasDebuggerDataLock());
-
-    DebuggerModuleTable * pTable = g_pDebugger->GetModuleTable();
-
-    // If we're tracking debug info but no debugger's attached, then
-    // we won't have a table for the modules yet.
-    if (pTable == NULL)
-        return NULL;
-
-    DebuggerModule * pModule = pTable->GetModule(GetRuntimeModule());
-    if (pModule == NULL)
-    {
-        // We may be missing the module even if we have the table.
-        // 1.) If there's no debugger attached (so we're not getting ModuleLoad events).
-        // 2.) If we're asking for this while in DllMain of the module we're currently loading,
-        //     we won't have gotten the ModuleLoad event yet.
-        return NULL;
-    }
-
-    return pModule;
-}
 
 /******************************************************************************
  * Get the runtime module for this DMI
@@ -1642,7 +1599,7 @@ DebuggerJitInfo *DebuggerMethodInfo::CreateInitAndAddJitInfo(NativeCodeVersion n
     //<TODO>@TODO : _ASSERTE(EnC);</TODO>
     //
     {
-        Debugger::DebuggerDataLockHolder debuggerDataLockHolder(g_pDebugger);
+        Debugger::DebuggerDataLockHolder debuggerDataLockHolder = Debugger::TakeDebuggerDataLock(g_pDebugger);
 
         // We need to ensure that another thread didn't go in and add this exact same DJI?
         {
@@ -1672,7 +1629,7 @@ DebuggerJitInfo *DebuggerMethodInfo::CreateInitAndAddJitInfo(NativeCodeVersion n
 
             m_latestJitInfo = dji;
 
-            LOG((LF_CORDB,LL_INFO10000,"DMI:CAAJI: DJI version 0x%04x for %s\n",
+            LOG((LF_CORDB,LL_INFO10000,"DMI:CAAJI: DJI version 0x%04zx for %s\n",
                  GetCurrentEnCVersion(),
                  dji->m_nativeCodeVersion.GetMethodDesc()->m_pszDebugMethodName));
         }
@@ -1713,9 +1670,9 @@ void DebuggerMethodInfo::DeleteJitInfo(DebuggerJitInfo *dji)
     }
     CONTRACTL_END;
 
-    Debugger::DebuggerDataLockHolder debuggerDataLockHolder(g_pDebugger);
+    Debugger::DebuggerDataLockHolder debuggerDataLockHolder = Debugger::TakeDebuggerDataLock(g_pDebugger);
 
-    LOG((LF_CORDB,LL_INFO10000,"DMI:DJI: dji:0x%08x\n", dji));
+    LOG((LF_CORDB,LL_INFO10000,"DMI:DJI: dji:0x%p\n", dji));
 
     DebuggerJitInfo *djiPrev = dji->m_prevJitInfo;
 
@@ -1767,7 +1724,7 @@ void DebuggerMethodInfo::DeleteJitInfoList(void)
     }
     CONTRACTL_END;
 
-    Debugger::DebuggerDataLockHolder debuggerDataLockHolder(g_pDebugger);
+    Debugger::DebuggerDataLockHolder debuggerDataLockHolder = Debugger::TakeDebuggerDataLock(g_pDebugger);
 
     while(m_latestJitInfo != NULL)
     {
@@ -1806,7 +1763,6 @@ void DebuggerMethodInfo::DJIIterator::Next(BOOL fFirst /*=FALSE*/)
     {
         NOTHROW;
         GC_NOTRIGGER;
-        FORBID_FAULT;
         MODE_ANY;
         CANNOT_TAKE_LOCK;
     }
@@ -1827,8 +1783,7 @@ void DebuggerMethodInfo::DJIIterator::Next(BOOL fFirst /*=FALSE*/)
         if ((m_pMethodDescFilter != NULL) && (m_pMethodDescFilter != m_pCurrent->m_nativeCodeVersion.GetMethodDesc()))
             continue;
 
-        // Skip modules that are unloaded, but still hanging around. Note that we can't use DebuggerModule for this check
-        // because of it is deleted pretty early during unloading, and we do not want to recreate it.
+        // Skip modules that are unloaded but still hanging around.
         if (pLoaderModule->GetLoaderAllocator()->IsUnloaded())
             continue;
 
@@ -1894,8 +1849,6 @@ void DebuggerMethodInfo::SetJMCStatus(bool fStatus)
     _ASSERTE(g_pDebugger->HasDebuggerDataLock());
 
     // First check if this is a no-op.
-    // Do this first b/c there may be some cases where we don't have a DebuggerModule
-    // yet but are still calling SetJMCStatus(false), like if we detach before attach is complete.
     bool fOldStatus = IsJMCFunction();
 
     if (fOldStatus == fStatus)
@@ -1915,14 +1868,14 @@ void DebuggerMethodInfo::SetJMCStatus(bool fStatus)
     if (!fStatus)
     {
         LOG((LF_CORDB,LL_EVERYTHING, "DMI::SetJMCStatus: %p, changing to non-user code\n", this));
-        _ASSERTE(pRuntimeModule->HasAnyJMCFunctions());
+        _ASSERTE(pRuntimeModule->HasAnyJMCFunctions(g_pDebugger->GetDebuggerSessionGeneration()));
         pRuntimeModule->DecJMCFuncCount();
     }
     else
     {
         LOG((LF_CORDB,LL_EVERYTHING, "DMI::SetJMCStatus: %p, changing to user code\n", this));
         pRuntimeModule->IncJMCFuncCount();
-        _ASSERTE(pRuntimeModule->HasAnyJMCFunctions());
+        _ASSERTE(pRuntimeModule->HasAnyJMCFunctions(g_pDebugger->GetDebuggerSessionGeneration()));
     }
 
     m_fJMCStatus = fStatus;
@@ -1992,23 +1945,31 @@ void DebuggerMethodInfo::CreateDJIsForNativeBlobs(AppDomain * pAppDomain, Method
         // This also handles the possibility of getting the same methoddesc back from the iterator.
         // It also lets EnC + generics play nice together (including if an generic method was EnC-ed)
         LoadedMethodDescIterator it(pAppDomain, m_module, m_token);
-        CollectibleAssemblyHolder<Assembly *> pAssembly;
-        while (it.Next(pAssembly.This()))
+        CollectibleAssemblyHolder pAssembly;
+        while (it.Next(&pAssembly))
         {
             MethodDesc * pDesc = it.Current();
-            if (!pDesc->HasNativeCode())
-            {
-                continue;
-            }
-
             Module * pLoaderModule = pDesc->GetLoaderModule();
 
-            // Skip modules that are unloaded, but still hanging around. Note that we can't use DebuggerModule for this check
-            // because of it is deleted pretty early during unloading, and we do not want to recreate it.
+            // Skip modules that are unloaded but still hanging around.
             if (pLoaderModule->GetLoaderAllocator()->IsUnloaded())
                 continue;
 
-            CreateDJIsForMethodDesc(pDesc);
+            if (pDesc->HasNativeCode())
+            {
+                CreateDJIsForMethodDesc(pDesc);
+            }
+
+            // A non-generic method's async variant may have been jitted before attach,
+            // even when its ordinary variant has no native code.
+            if (!pDesc->IsAsyncVariantMethod() && pDesc->ReturnsTaskOrValueTask())
+            {
+                MethodDesc * pAsyncVariant = pDesc->GetAsyncVariantNoCreate();
+                if (pAsyncVariant != nullptr && pAsyncVariant->HasNativeCode())
+                {
+                    CreateDJIsForMethodDesc(pAsyncVariant);
+                }
+            }
         }
     }
 }
@@ -2051,7 +2012,7 @@ void DebuggerMethodInfo::CreateDJIsForMethodDesc(MethodDesc * pMethodDesc)
             // Some versions may not be compiled yet - skip those for now
             // if they compile later the JitCompiled callback will add a DJI to our cache at that time
             PCODE codeAddr = GetInterpreterCodeFromEntryPointIfPresent(itr->GetNativeCode());
-            LOG((LF_CORDB, LL_INFO10000, "DMI::CDJIFMD (%d) Native code for DJI - %p\n", ++count, codeAddr));
+            LOG((LF_CORDB, LL_INFO10000, "DMI::CDJIFMD (%d) Native code for DJI - %p\n", ++count, (void*)codeAddr));
             if (codeAddr)
             {
                 // The DJI may already be populated in the cache, if so CreateInitAndAdd is
@@ -2096,25 +2057,6 @@ DebuggerJitInfo* DebuggerMethodInfo::GetLatestJitInfo_NoCreate()
 }
 
 
-DebuggerMethodInfoTable::DebuggerMethodInfoTable() : CHashTableAndData<CNewZeroData>(101)
-{
-    CONTRACTL
-    {
-        WRAPPER(THROWS);
-        GC_NOTRIGGER;
-
-    }
-    CONTRACTL_END;
-
-    SUPPRESS_ALLOCATION_ASSERTS_IN_THIS_SCOPE;
-    HRESULT hr = NewInit(101, sizeof(DebuggerMethodInfoEntry), 101);
-
-    if (FAILED(hr))
-    {
-        ThrowWin32(hr);
-    }
-}
-
 HRESULT DebuggerMethodInfoTable::AddMethodInfo(Module *pModule,
                    mdMethodDef token,
                    DebuggerMethodInfo *mi)
@@ -2145,18 +2087,10 @@ HRESULT DebuggerMethodInfoTable::AddMethodInfo(Module *pModule,
     dmik.pModule = pModule;
     dmik.token = token;
 
-    DebuggerMethodInfoEntry *dmie =
-        (DebuggerMethodInfoEntry *) Add(HASH(&dmik));
-
-    if (dmie == NULL)
-    {
-        ThrowOutOfMemory();
-        return E_OUTOFMEMORY;
-    }
-
-    dmie->key.pModule = pModule;
-    dmie->key.token = token;
-    dmie->mi = mi;
+    DebuggerMethodInfoEntry entry = {};
+    entry.key = dmik;
+    entry.mi = mi;
+    m_table.Add(entry);
 
     LOG((LF_CORDB, LL_INFO1000, "DMIT::AMI: mod:%p tok:0x%08x\n",
         pModule, token));
@@ -2187,22 +2121,18 @@ HRESULT DebuggerMethodInfoTable::OverwriteMethodInfo(Module *pModule,
     dmik.pModule = pModule;
     dmik.token = token;
 
-    DebuggerMethodInfoEntry *entry
-      = (DebuggerMethodInfoEntry *) Find(HASH(&dmik), KEY(&dmik));
-    if (entry != NULL)
+    HRESULT hr = E_FAIL;
+    m_table.Update(dmik, [&](DebuggerMethodInfoEntry &entry)
     {
-        if ( (fOnlyIfNull && entry->mi == NULL)
-            || !fOnlyIfNull)
-        {
-            entry->mi = mi;
+        if (fOnlyIfNull && entry.mi != nullptr)
+            return;
 
-            LOG((LF_CORDB, LL_INFO1000, "DMIT::OMI: mod:%p tok:0x%08x remap nVer:0x%zx\n",
-                pModule, token, entry->nVersionLastRemapped));
-            return S_OK;
-        }
-    }
-
-    return E_FAIL;
+        entry.mi = mi;
+        hr = S_OK;
+        LOG((LF_CORDB, LL_INFO1000, "DMIT::OMI: mod:%p tok:0x%08x remap nVer:0x%zx\n",
+            pModule, token, entry.nVersionLastRemapped));
+    });
+    return hr;
 }
 
 // pModule is being destroyed - remove any entries that belong to it.  Why?
@@ -2216,26 +2146,27 @@ void DebuggerMethodInfoTable::ClearMethodsOfModule(Module *pModule)
 
     _ASSERTE(g_pDebugger->HasDebuggerDataLock());
 
-    LOG((LF_CORDB, LL_INFO1000000, "CMOM:mod:0x%x (%s)\n", pModule
+    LOG((LF_CORDB, LL_INFO1000000, "CMOM:mod:0x%p (%s)\n", pModule
         ,pModule->GetDebugName()));
 
-    HASHFIND info;
-
-    DebuggerMethodInfoEntry *entry
-      = (DebuggerMethodInfoEntry *) FindFirstEntry(&info);
-    while(entry != NULL)
+    for (Iterator iterator = m_table.Begin(), end = m_table.End(); iterator != end; iterator++)
     {
+        const DebuggerMethodInfoEntry *entry = &*iterator;
         Module *pMod = entry->key.pModule ;
         if (pMod == pModule)
         {
-            // This method actually got mitted, at least
+            // This method actually got emitted, at least
             // once - remove all version info.
-            while(entry->mi != NULL)
+            bool updated = m_table.Update(entry->key, [&](DebuggerMethodInfoEntry &current)
             {
-                DeleteEntryDMI(entry);
-            }
+                while (current.mi != NULL)
+                {
+                    DeleteEntryDMI(current);
+                }
+            });
+            _ASSERTE(updated);
 
-            Delete(HASH(&(entry->key)), (HASHENTRY*)entry);
+            m_table.Remove(entry->key);
         }
         else
         {
@@ -2259,12 +2190,10 @@ void DebuggerMethodInfoTable::ClearMethodsOfModule(Module *pModule)
                 dmi = dmi->m_prevMethodInfo;
             }
         }
-
-        entry = (DebuggerMethodInfoEntry *) FindNextEntry(&info);
     }
 }
 
-void DebuggerMethodInfoTable::DeleteEntryDMI(DebuggerMethodInfoEntry *entry)
+void DebuggerMethodInfoTable::DeleteEntryDMI(DebuggerMethodInfoEntry &entry)
 {
     CONTRACTL
     {
@@ -2276,12 +2205,12 @@ void DebuggerMethodInfoTable::DeleteEntryDMI(DebuggerMethodInfoEntry *entry)
     }
     CONTRACTL_END;
 
-    DebuggerMethodInfo *dmiPrev = entry->mi->m_prevMethodInfo;
-    TRACE_FREE(entry->mi);
-    DeleteInteropSafe(entry->mi);
-    entry->mi = dmiPrev;
-    if ( dmiPrev != NULL )
-        dmiPrev->m_nextMethodInfo = NULL;
+    DebuggerMethodInfo *dmiPrev = entry.mi->m_prevMethodInfo;
+    TRACE_FREE(entry.mi);
+    DeleteInteropSafe(entry.mi);
+    entry.mi = dmiPrev;
+    if (dmiPrev != nullptr)
+        dmiPrev->m_nextMethodInfo = nullptr;
 }
 
 #endif // #ifndef DACCESS_COMPILE
@@ -2322,7 +2251,7 @@ DebuggerMethodInfo *DebuggerMethodInfoTable::GetMethodInfo(Module *pModule, mdMe
     dmik.pModule = dac_cast<PTR_Module>(pModule);
     dmik.token = token;
 
-    DebuggerMethodInfoEntry *entry = dac_cast<PTR_DebuggerMethodInfoEntry>(Find(HASH(&dmik), KEY(&dmik)));
+    const DebuggerMethodInfoEntry *entry = m_table.LookupPtr(dmik);
 
     if (entry == NULL )
     {
@@ -2337,74 +2266,43 @@ DebuggerMethodInfo *DebuggerMethodInfoTable::GetMethodInfo(Module *pModule, mdMe
 }
 
 
-DebuggerMethodInfo *DebuggerMethodInfoTable::GetFirstMethodInfo(HASHFIND *info)
+DebuggerMethodInfoTable::Iterator DebuggerMethodInfoTable::Begin()
 {
     CONTRACTL
     {
         NOTHROW;
         GC_NOTRIGGER;
-
-        PRECONDITION(CheckPointer(info));
     }
     CONTRACTL_END;
 
     _ASSERTE(g_pDebugger->HasDebuggerDataLock());
 
-    DebuggerMethodInfoEntry *entry = PTR_DebuggerMethodInfoEntry
-        (PTR_HOST_TO_TADDR(FindFirstEntry(info)));
-    if (entry == NULL)
-        return NULL;
-    else
-        {
-            return entry->mi;
-        }
+    return m_table.Begin();
 }
 
-DebuggerMethodInfo *DebuggerMethodInfoTable::GetNextMethodInfo(HASHFIND *info)
+DebuggerMethodInfoTable::Iterator DebuggerMethodInfoTable::End()
 {
     CONTRACTL
     {
         NOTHROW;
         GC_NOTRIGGER;
-
-        PRECONDITION(CheckPointer(info));
     }
     CONTRACTL_END;
 
     _ASSERTE(g_pDebugger->HasDebuggerDataLock());
 
-    DebuggerMethodInfoEntry *entry = PTR_DebuggerMethodInfoEntry
-        (PTR_HOST_TO_TADDR(FindNextEntry(info)));
-
-    // We may have incremented the version number
-    // for methods that never got JITted, so we should
-    // pretend like they don't exist here.
-    while (entry != NULL &&
-           entry->mi == NULL)
-    {
-        entry = PTR_DebuggerMethodInfoEntry
-            (PTR_HOST_TO_TADDR(FindNextEntry(info)));
-    }
-
-    if (entry == NULL)
-        return NULL;
-    else
-        {
-            return entry->mi;
-        }
+    return m_table.End();
 }
 
 
 
 #ifdef DACCESS_COMPILE
 void
-DebuggerMethodInfoEntry::EnumMemoryRegions(CLRDataEnumMemoryFlags flags)
+DebuggerMethodInfoEntry::EnumMemoryRegions(CLRDataEnumMemoryFlags flags) const
 {
     SUPPORTS_DAC;
 
-    // This structure is in an array in the hash
-    // so the 'this' is implicitly enumerated by the
-    // array enum in CHashTable.
+    // The containing SHash enumerates the entry storage.
 
     // For a MiniDumpNormal, what is needed for modules is already enumerated elsewhere.
     // Don't waste time doing it here an extra time. Also, this will add many MB extra into the dump.
@@ -2413,10 +2311,11 @@ DebuggerMethodInfoEntry::EnumMemoryRegions(CLRDataEnumMemoryFlags flags)
         key.pModule->EnumMemoryRegions(flags, true);
     }
 
-    while (mi.IsValid())
+    PTR_DebuggerMethodInfo methodInfo = mi;
+    while (methodInfo.IsValid())
     {
-        mi->EnumMemoryRegions(flags);
-        mi = mi->m_prevMethodInfo;
+        methodInfo->EnumMemoryRegions(flags);
+        methodInfo = methodInfo->m_prevMethodInfo;
     }
 }
 
@@ -2453,13 +2352,11 @@ void DebuggerMethodInfoTable::EnumMemoryRegions(CLRDataEnumMemoryFlags flags)
     WRAPPER_NO_CONTRACT;
 
     DAC_ENUM_VTHIS();
-    CHashTableAndData<CNewZeroData>::EnumMemoryRegions(flags);
+    m_table.EnumMemoryRegions();
 
-    for (ULONG i = 0; i < m_iEntries; i++)
+    for (Iterator iterator = m_table.Begin(), end = m_table.End(); iterator != end; iterator++)
     {
-        DebuggerMethodInfoEntry* entry =
-            PTR_DebuggerMethodInfoEntry(PTR_HOST_TO_TADDR(EntryPtr(i)));
-        entry->EnumMemoryRegions(flags);
+        iterator->EnumMemoryRegions(flags);
     }
 }
 #endif // #ifdef DACCESS_COMPILE

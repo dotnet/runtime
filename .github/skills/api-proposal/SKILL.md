@@ -177,7 +177,7 @@ This:
 
 2. **All errors and warnings must be fixed** before proceeding to the draft phase.
 
-3. If the API change could affect performance (hot paths, allocations, new collection types), suggest running the **performance-benchmark** skill.
+3. If the API change could affect performance (hot paths, allocations, new collection types), suggest running the **microbenchmark** skill.
 
 4. Re-run tests after any review-driven changes to confirm nothing regressed.
 
@@ -298,7 +298,6 @@ Format as a table or grouped list:
 | File | Description | Why deferred |
 |------|-------------|--------------|
 | `src/coreclr/nativeaot/...` | Same pattern as above | Different area owner |
-| `src/mono/...` | Uses equivalent Mono-specific helper | Needs area-owner review |
 ```
 
 - Every "Updated" and "Candidate" site from the Phase 2 catalog must appear here.

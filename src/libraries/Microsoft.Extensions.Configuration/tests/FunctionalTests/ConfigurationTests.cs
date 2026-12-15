@@ -444,7 +444,6 @@ IniKey1=IniValue2");
         }
 
         [Fact]
-        [ActiveIssue("File watching is flaky (particularly on non windows. https://github.com/dotnet/runtime/issues/42036")]
         public void CanSetValuesAndReloadValues()
         {
             WriteTestFiles();
@@ -498,7 +497,10 @@ IniKey1=IniValue2");
             Assert.Equal("JsonValue1", config["JsonKey1"]);
 
             // Introduce an error and make sure the old key is removed
-            _fileSystem.WriteFile("reload.json", @"{""JsonKey1"": ");
+            await WriteFilesForReload(
+                config,
+                () => _fileSystem.WriteFile("reload.json", @"{""JsonKey1"": "),
+                Path.Combine(_fileSystem.RootPath, "reload.json"));
 
             await WaitForChange(
                 () => config["JsonKey1"] == null,
@@ -507,7 +509,10 @@ IniKey1=IniValue2");
             Assert.Null(config["JsonKey1"]);
 
             // Update the file again to make sure the config is updated
-            _fileSystem.WriteFile("reload.json", @"{""JsonKey1"": ""JsonValue2""}");
+            await WriteFilesForReload(
+                config,
+                () => _fileSystem.WriteFile("reload.json", @"{""JsonKey1"": ""JsonValue2""}"),
+                Path.Combine(_fileSystem.RootPath, "reload.json"));
 
             await WaitForChange(
                 () => config["JsonKey1"] == "JsonValue2",
@@ -639,7 +644,6 @@ IniKey1=IniValue2");
         }
 
         [Fact]
-        [ActiveIssue("File watching is flaky (particularly on non windows. https://github.com/dotnet/runtime/issues/42036")]
         public async Task ReloadDataErrorRaisesOnLoadException()
         {
             const string FileName = $"{nameof(ReloadDataErrorRaisesOnLoadException)}.json";
@@ -672,9 +676,13 @@ IniKey1=IniValue2");
             Assert.Equal("JsonValue1", cfgRoot["JsonKey1"]);
             Assert.False(reloadToken.HasChanged);
 
-            _fileSystem.WriteFile(FileName, @"{""JsonKey1"": ");
+            await WriteFilesForReload(
+                cfgRoot,
+                () => _fileSystem.WriteFile(FileName, @"{""JsonKey1"": "),
+                Path.Combine(_fileSystem.RootPath, FileName));
 
             await WaitForChange(() => failingProvider != null, "File change did not raise OnLoadException event in time.");
+            await WaitForChange(() => reloadToken.HasChanged, "Reload token did not fire in time.");
 
             Assert.IsType<InvalidDataException>(failureException);
 
@@ -685,7 +693,6 @@ IniKey1=IniValue2");
 
         [Fact]
         [PlatformSpecific(TestPlatforms.Windows)]
-        [ActiveIssue("File watching is flaky (particularly on non windows. https://github.com/dotnet/runtime/issues/42036")]
         public async Task ReloadIoErrorRaisesOnLoadException()
         {
             const string FileName = $"{nameof(ReloadIoErrorRaisesOnLoadException)}.json";
@@ -720,8 +727,11 @@ IniKey1=IniValue2");
 
             using (_fileSystem.LockFileReading(FileName))
             {
-                // we need NoWait because Wait reads file under the hood and that is restricted in LockFileReading context
-                _fileSystem.WriteFileNoWait(FileName, @"{""JsonKey1"": ""JsonValue1Updated"" }");
+                await WriteFilesForReload(
+                    cfgRoot,
+                    // we need NoWait because Wait reads file under the hood and that is restricted in LockFileReading context
+                    () => _fileSystem.WriteFileNoWait(FileName, @"{""JsonKey1"": ""JsonValue1Updated"" }"),
+                    Path.Combine(_fileSystem.RootPath, FileName));
 
                 await WaitForChange(() => failingProvider != null, "File change did not raise OnLoadException event in time.");
                 Assert.IsType<IOException>(failureException);
@@ -752,14 +762,23 @@ IniKey1=IniValue2");
             var token = config.GetReloadToken();
 
             // Update files
-            _fileSystem.WriteFile("reload.json", @"{""JsonKey1"": ""JsonValue2""}");
-            _fileSystem.WriteFile("reload.ini", @"IniKey1 = IniValue2");
-            _fileSystem.WriteFile("reload.xml", @"<settings XmlKey1=""XmlValue2""/>");
+            await WriteFilesForReload(
+                config,
+                () =>
+                {
+                    _fileSystem.WriteFile("reload.json", @"{""JsonKey1"": ""JsonValue2""}");
+                    _fileSystem.WriteFile("reload.ini", @"IniKey1 = IniValue2");
+                    _fileSystem.WriteFile("reload.xml", @"<settings XmlKey1=""XmlValue2""/>");
+                },
+                Path.Combine(_fileSystem.RootPath, "reload.json"),
+                Path.Combine(_fileSystem.RootPath, "reload.ini"),
+                Path.Combine(_fileSystem.RootPath, "reload.xml"));
 
             await WaitForChange(
                 () => config["JsonKey1"] == "JsonValue2"
                     && config["IniKey1"] == "IniValue2"
-                    && config["XmlKey1"] == "XmlValue2",
+                    && config["XmlKey1"] == "XmlValue2"
+                    && token.HasChanged,
                 "Reload failed after touching files.");
 
             Assert.Equal("JsonValue2", config["JsonKey1"]);
@@ -769,7 +788,6 @@ IniKey1=IniValue2");
         }
 
         [Fact]
-        [ActiveIssue("File watching is flaky (particularly on non windows. https://github.com/dotnet/runtime/issues/42036")]
         public async Task CreatingOptionalFileInNonExistentDirectoryWillReload()
         {
             var directory = Path.GetRandomFileName();
@@ -794,7 +812,7 @@ IniKey1=IniValue2");
             await Task.Delay(2500);
 
             await WaitForChange(
-                () => config["JsonKey1"] == "JsonValue1",
+                () => config["JsonKey1"] == "JsonValue1" && createToken.HasChanged,
                 "Notification failed for file when it did not previously exist.",
                 multiplier: 4);
 
@@ -803,7 +821,6 @@ IniKey1=IniValue2");
         }
 
         [Theory]
-        [ActiveIssue("File watching is flaky (particularly on non windows. https://github.com/dotnet/runtime/issues/42036")]
         [InlineData(false)]
         [InlineData(true)]
         public async Task DeletingFilesThatRedefineKeysWithReload(bool optional)
@@ -825,7 +842,7 @@ IniKey1=IniValue2");
             _fileSystem.DeleteFile(_iniFile);
 
             await WaitForChange(
-                () => config["Key"] == "JsonValue1",
+                () => config["Key"] == "JsonValue1" && token.HasChanged,
                 "Notification failed for deleting ini file.");
 
             Assert.Equal("JsonValue1", config["Key"]);
@@ -835,7 +852,7 @@ IniKey1=IniValue2");
             _fileSystem.DeleteFile(_jsonFile);
 
             await WaitForChange(
-                () => config["Key"] == "XmlValue1",
+                () => config["Key"] == "XmlValue1" && token.HasChanged,
                 "Notification failed for deleting JSON file.");
 
             Assert.Equal("XmlValue1", config["Key"]);
@@ -845,7 +862,7 @@ IniKey1=IniValue2");
             _fileSystem.DeleteFile(_xmlFile);
 
             await WaitForChange(
-                () => config["Key"] == null,
+                () => config["Key"] is null && token.HasChanged,
                 "Notification failed for deleting XML file.");
 
             Assert.Null(config["Key"]);
@@ -855,7 +872,7 @@ IniKey1=IniValue2");
             _fileSystem.WriteFile(_jsonFile, @"{""Key"": ""JsonValue1""}");
 
             await WaitForChange(
-                () => config["Key"] == "JsonValue1",
+                () => config["Key"] == "JsonValue1" && token.HasChanged,
                 "Notification failed for re-creating JSON file.");
 
             Assert.Equal("JsonValue1", config["Key"]);
@@ -876,7 +893,7 @@ IniKey1=IniValue2");
             _fileSystem.WriteFile(_iniFile, @"Key = IniValue1");
 
             await WaitForChange(
-                () => config["Key"] == "IniValue1",
+                () => config["Key"] == "IniValue1" && token.HasChanged,
                 "Notification failed for re-creating ini file.");
 
             Assert.Equal("IniValue1", config["Key"]);
@@ -884,7 +901,6 @@ IniKey1=IniValue2");
         }
 
         [Theory]
-        [ActiveIssue("File watching is flaky (particularly on non windows. https://github.com/dotnet/runtime/issues/42036")]
         [InlineData(false)]
         [InlineData(true)]
         public async Task DeletingFileWillReload(bool optional)
@@ -913,7 +929,8 @@ IniKey1=IniValue2");
             await WaitForChange(
                 () => config["JsonKey1"] == null
                     && config["IniKey1"] == null
-                    && config["XmlKey1"] == null,
+                    && config["XmlKey1"] == null
+                    && token.HasChanged,
                 "Reload failed after deleting files.");
 
             Assert.Null(config["JsonKey1"]);
@@ -923,7 +940,6 @@ IniKey1=IniValue2");
         }
 
         [Fact]
-        [ActiveIssue("File watching is flaky (particularly on non windows. https://github.com/dotnet/runtime/issues/42036")]
         public async Task CreatingWritingDeletingCreatingFileWillReload()
         {
             var config = CreateBuilder()
@@ -945,7 +961,8 @@ IniKey1=IniValue2");
             await WaitForChange(
                 () => config["JsonKey1"] == "JsonValue1"
                     && config["IniKey1"] == "IniValue1"
-                    && config["XmlKey1"] == "XmlValue1",
+                    && config["XmlKey1"] == "XmlValue1"
+                    && createToken.HasChanged,
                 "Reload failed after files created.");
 
             Assert.Equal("JsonValue1", config["JsonKey1"]);
@@ -955,14 +972,23 @@ IniKey1=IniValue2");
 
             var writeToken = config.GetReloadToken();
 
-            _fileSystem.WriteFile(_jsonFile, @"{""JsonKey1"": ""JsonValue2""}");
-            _fileSystem.WriteFile(_iniFile, @"IniKey1 = IniValue2");
-            _fileSystem.WriteFile(_xmlFile, @"<settings XmlKey1=""XmlValue2""/>");
+            await WriteFilesForReload(
+                config,
+                () =>
+                {
+                    _fileSystem.WriteFile(_jsonFile, @"{""JsonKey1"": ""JsonValue2""}");
+                    _fileSystem.WriteFile(_iniFile, @"IniKey1 = IniValue2");
+                    _fileSystem.WriteFile(_xmlFile, @"<settings XmlKey1=""XmlValue2""/>");
+                },
+                Path.Combine(_fileSystem.RootPath, _jsonFile),
+                Path.Combine(_fileSystem.RootPath, _iniFile),
+                Path.Combine(_fileSystem.RootPath, _xmlFile));
 
             await WaitForChange(
                 () => config["JsonKey1"] == "JsonValue2"
                     && config["IniKey1"] == "IniValue2"
-                    && config["XmlKey1"] == "XmlValue2",
+                    && config["XmlKey1"] == "XmlValue2"
+                    && writeToken.HasChanged,
                 "Reload failed after files changed after creation.");
 
             Assert.Equal("JsonValue2", config["JsonKey1"]);
@@ -980,7 +1006,8 @@ IniKey1=IniValue2");
             await WaitForChange(
                 () => config["JsonKey1"] == null
                     && config["IniKey1"] == null
-                    && config["XmlKey1"] == null,
+                    && config["XmlKey1"] == null
+                    && deleteToken.HasChanged,
                 "Reload failed after deleted after creation.");
 
             Assert.Null(config["JsonKey1"]);
@@ -997,7 +1024,8 @@ IniKey1=IniValue2");
             await WaitForChange(
                 () => config["JsonKey1"] == "JsonValue1"
                     && config["IniKey1"] == "IniValue1"
-                    && config["XmlKey1"] == "XmlValue1",
+                    && config["XmlKey1"] == "XmlValue1"
+                    && createAgainToken.HasChanged,
                 "Reload failed after create-delete-create.");
 
             Assert.Equal("JsonValue1", config["JsonKey1"]);
@@ -1103,6 +1131,7 @@ IniKey1=IniValue2");
         }
 
         [Fact]
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/135225", TestPlatforms.Wasi)]
         public async Task TouchingFileWillReloadForUserSecrets()
         {
             // A unique id keeps concurrently running assemblies from sharing the same secrets folder.
@@ -1128,10 +1157,13 @@ IniKey1=IniValue2");
                 var token = config.GetReloadToken();
 
                 // Update file
-                _fileSystem.WriteFile(userSecretsPath, @"{""UserSecretKey1"": ""UserSecretValue2""}");
+                await WriteFilesForReload(
+                    config,
+                    () => _fileSystem.WriteFile(userSecretsPath, @"{""UserSecretKey1"": ""UserSecretValue2""}"),
+                    userSecretsPath);
 
                 await WaitForChange(
-                    () => config["UserSecretKey1"] == "UserSecretValue2",
+                    () => config["UserSecretKey1"] == "UserSecretValue2" && token.HasChanged,
                     "Reload failed after create-delete-create.");
 
                 Assert.Equal("UserSecretValue2", config["UserSecretKey1"]);
@@ -1216,6 +1248,40 @@ IniKey1=IniValue2");
                 }
 
                 await Task.Delay(_msDelay);
+            }
+        }
+
+        // UseActivePolling is the reliable post-initialization indicator, not UsePollingFileWatcher,
+        // until https://github.com/dotnet/runtime/issues/131871 is fixed.
+        private static bool UsesPolling(IConfigurationRoot config) =>
+            config.Providers
+                .OfType<FileConfigurationProvider>()
+                .Any(provider => provider.Source.FileProvider is PhysicalFileProvider { UseActivePolling: true });
+
+        private async Task WriteFilesForReload(IConfigurationRoot config, Action writeFiles, params string[] filePaths)
+        {
+            DateTime[] previousWriteTimes = null;
+
+            if (UsesPolling(config))
+            {
+                // Polling detects overwrites by timestamp, so ensure the new write gets a different timestamp.
+                previousWriteTimes = filePaths.Select(File.GetLastWriteTimeUtc).ToArray();
+                DateTime latestWriteTime = previousWriteTimes.Max();
+                TimeSpan delay = latestWriteTime.AddSeconds(1) - DateTime.UtcNow;
+                if (delay > TimeSpan.Zero)
+                {
+                    await Task.Delay(delay);
+                }
+            }
+
+            writeFiles();
+
+            if (previousWriteTimes is not null)
+            {
+                for (int i = 0; i < filePaths.Length; i++)
+                {
+                    Assert.NotEqual(previousWriteTimes[i], File.GetLastWriteTimeUtc(filePaths[i]));
+                }
             }
         }
 

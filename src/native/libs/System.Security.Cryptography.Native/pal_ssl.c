@@ -10,6 +10,7 @@
 #include "pal_x509.h"
 
 #include <assert.h>
+#include <errno.h>
 #include <string.h>
 #include <stdbool.h>
 
@@ -402,6 +403,10 @@ int32_t CryptoNative_SslWrite(SSL* ssl, const void* buf, int32_t num, int32_t* e
 
     int32_t result = SSL_write(ssl, buf, num);
 
+    // Capture errno before SSL_get_error so a failing send() inside the BIO stays
+    // diagnosable; on SSL_ERROR_SYSCALL errno is the caller's primary diagnostic.
+    int savedErrno = errno;
+
     if (result > 0)
     {
         *error = SSL_ERROR_NONE;
@@ -411,6 +416,7 @@ int32_t CryptoNative_SslWrite(SSL* ssl, const void* buf, int32_t num, int32_t* e
         *error = CryptoNative_SslGetError(ssl, result);
     }
 
+    errno = savedErrno;
     return result;
 }
 
@@ -420,6 +426,9 @@ int32_t CryptoNative_SslRead(SSL* ssl, void* buf, int32_t num, int32_t* error)
 
     int32_t result = SSL_read(ssl, buf, num);
 
+    // See CryptoNative_SslWrite: preserve errno across SSL_get_error.
+    int savedErrno = errno;
+
     if (result > 0)
     {
         *error = SSL_ERROR_NONE;
@@ -429,6 +438,7 @@ int32_t CryptoNative_SslRead(SSL* ssl, void* buf, int32_t num, int32_t* error)
         *error = CryptoNative_SslGetError(ssl, result);
     }
 
+    errno = savedErrno;
     return result;
 }
 
@@ -436,6 +446,7 @@ int32_t CryptoNative_SslRenegotiate(SSL* ssl, int32_t* error)
 {
     ERR_clear_error();
 
+    // These are not I/O operations; their failure reasons are on the error queue, not in SSL_get_error.
 #if defined NEED_OPENSSL_1_1 || defined NEED_OPENSSL_3_0
     // TLS1.3 uses different API for renegotiation/delayed client cert request
     #ifndef TLS1_3_VERSION
@@ -448,7 +459,7 @@ int32_t CryptoNative_SslRenegotiate(SSL* ssl, int32_t* error)
         int ret = SSL_verify_client_post_handshake(ssl);
         if (ret != 1)
         {
-            *error = CryptoNative_SslGetError(ssl, ret);
+            *error = SSL_ERROR_SSL;
         }
         return ret;
     }
@@ -464,7 +475,7 @@ int32_t CryptoNative_SslRenegotiate(SSL* ssl, int32_t* error)
         int ret = SSL_renegotiate(ssl);
         if(ret != 1)
         {
-            *error = CryptoNative_SslGetError(ssl, ret);
+            *error = SSL_ERROR_SSL;
         }
         return ret;
     }
@@ -504,11 +515,25 @@ void CryptoNative_SslSetAcceptMovingWriteBuffer(SSL* ssl)
     SSL_set_mode(ssl, SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
 }
 
-int32_t CryptoNative_SslDoHandshake(SSL* ssl, int32_t* errorCode)
+int32_t CryptoNative_SslDoHandshake(SSL* ssl, int32_t* errorCode, int32_t processPeer)
 {
     ERR_clear_error();
+    if (processPeer)
+    {
+        // Start processing peer-initiated renegotiation and post-handshake messages.
+        // Skip this when only flushing our initial request, so sending the request
+        // cannot also consume the peer's entire answer.
+        // Preserve errno so the last error reflects SSL_do_handshake rather than SSL_peek.
+        int peekErrno = errno;
+        SSL_peek(ssl, NULL, 0);
+        errno = peekErrno;
+    }
+
     int32_t ret = SSL_do_handshake(ssl);
+    // See CryptoNative_SslWrite: preserve errno across SSL_get_error.
+    int savedErrno = errno;
     *errorCode = (ret <= 0) ? SSL_get_error(ssl, ret) : 0;
+    errno = savedErrno;
     return ret;
 }
 
@@ -543,7 +568,12 @@ int32_t CryptoNative_SslHandshake(
 
     // this peek ensures that the SSL handshake state machine starts processing
     // renegotiation and post-handshake client cert requests
+    // Guard errno the same way CryptoNative_SslDoHandshake does: this shim is also
+    // P/Invoked with SetLastError=true, so save/restore errno around SSL_peek so the
+    // last error reflects the SSL_do_handshake attempt rather than the peek.
+    int peekErrno = errno;
     SSL_peek(ssl, NULL, 0);
+    errno = peekErrno;
 
     int32_t result = SSL_do_handshake(ssl);
     *errorCode = (result == 1) ? SSL_ERROR_NONE : CryptoNative_SslGetError(ssl, result);
@@ -845,6 +875,11 @@ void CryptoNative_SslSessionFree(SSL_SESSION* session)
     SSL_SESSION_free(session);
 }
 
+int32_t CryptoNative_SslSessionUpRef(SSL_SESSION* session)
+{
+    return SSL_SESSION_up_ref(session);
+}
+
 const char* CryptoNative_SslSessionGetHostname(SSL_SESSION* session)
 {
     return SSL_SESSION_get0_hostname(session);
@@ -933,35 +968,6 @@ int32_t CryptoNative_SslCtxSetCiphers(SSL_CTX* ctx, const char* cipherList, cons
     if (CryptoNative_Tls13Supported() && cipherSuites != NULL)
     {
         ret &= SSL_CTX_set_ciphersuites(ctx, cipherSuites);
-    }
-#else
-    (void)cipherSuites;
-#endif
-
-    return ret;
-}
-
-int32_t CryptoNative_SetCiphers(SSL* ssl, const char* cipherList, const char* cipherSuites)
-{
-    ERR_clear_error();
-
-    int32_t ret = true;
-
-    // for < TLS 1.3
-    if (cipherList != NULL)
-    {
-        ret &= SSL_set_cipher_list(ssl, cipherList);
-        if (!ret)
-        {
-            return ret;
-        }
-    }
-
-    // for TLS 1.3
-#if HAVE_OPENSSL_SET_CIPHERSUITES
-    if (CryptoNative_Tls13Supported() && cipherSuites != NULL)
-    {
-        ret &= SSL_set_ciphersuites(ssl, cipherSuites);
     }
 #else
     (void)cipherSuites;

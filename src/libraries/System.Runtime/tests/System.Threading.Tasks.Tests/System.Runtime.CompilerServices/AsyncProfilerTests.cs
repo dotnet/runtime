@@ -100,37 +100,196 @@ namespace System.Threading.Tasks.Tests
     [ActiveIssue("https://github.com/dotnet/runtime/issues/127951", TestPlatforms.Android | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst)]
     public partial class AsyncProfilerTests
     {
-        // The test scenarios drive async work via Task.Run(...).GetAwaiter().GetResult() (see
-        // RunScenarioAndFlush / RunScenario), which requires synchronous blocking waits. On
-        // single-threaded WASM this throws PlatformNotSupportedException from
-        // RuntimeFeature.ThrowIfMultithreadingIsNotSupported(), so gate the tests on both
-        // runtime async support and threading support.
-        public static bool IsRuntimeAsyncAndThreadingSupported =>
-            PlatformDetection.IsRuntimeAsyncSupported && PlatformDetection.IsMultithreadingSupported;
-
-        // Gate for tests that can run without threading (e.g., single-threaded WASM).
-        // These tests use async Task methods with await instead of Task.Run blocking.
-        public static bool IsRuntimeAsyncSupported => PlatformDetection.IsRuntimeAsyncSupported;
-
         // StateMachine (StateMachineAsync_*) async-task instrumentation is the classic compiler-generated
-        // state machine (V1). It does not require runtime-async (V2), so it is supported on every runtime
-        // (CoreCLR and Mono) except NativeAOT, where it is opt-out to avoid ~100KB of per-state-machine
-        // generic instantiation overhead. Tests that depend on StateMachine events must be gated on these
-        // properties so they are skipped on NAOT.
+        // state machine (V1). It is disabled on NativeAOT to avoid ~100KB of per-state-machine generic
+        // instantiation overhead, so tests that depend on StateMachine events must be gated on these properties.
         public static bool IsStateMachineAsyncSupported =>
             !PlatformDetection.IsNativeAot;
 
         public static bool IsStateMachineAsyncAndThreadingSupported =>
             IsStateMachineAsyncSupported && PlatformDetection.IsMultithreadingSupported;
 
-        // Gate for tests that exercise a mixed V1 (StateMachine) + V2 (RuntimeAsync) chain: they need both
-        // instrumentation paths, and V1 is disabled on NativeAOT, so require both conditions.
-        public static bool IsStateMachineAsyncAndRuntimeAsyncAndThreadingSupported =>
-            IsStateMachineAsyncAndThreadingSupported && IsRuntimeAsyncAndThreadingSupported;
+        // Gate for the async dispatch-frame name-contract tests below: they reflect into CoreCLR-specific
+        // internal types, which is only reliable on the CoreCLR JIT (not NativeAOT where reflection is
+        // metadata-trimmed).
+        public static bool IsCoreClrJitRuntime =>
+            !PlatformDetection.IsNativeAot;
 
-        // Alias so tests that additionally require CoreCLR can list the exclusion as an extra ConditionalFact
-        // condition alongside the shared gates.
-        public static bool IsNotMonoRuntime => PlatformDetection.IsNotMonoRuntime;
+        // Async dispatch-frame NAME contract (shared helpers; V1-specific tests live in AsyncProfilerV1Tests.cs
+        // and V2-specific tests in AsyncProfilerV2Tests.cs).
+        private const BindingFlags DeclaredInstanceMethod =
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
+        private static Type GetCoreLibType(string fullName)
+        {
+            Type? type = typeof(object).Assembly.GetType(fullName, throwOnError: false);
+            Assert.True(type is not null, $"Type '{fullName}' was not found in System.Private.CoreLib.");
+            return type!;
+        }
+
+        private static Type GetCoreLibNestedType(string declaringTypeFullName, string nestedTypeName)
+        {
+            Type? nested = GetCoreLibType(declaringTypeFullName).GetNestedType(nestedTypeName, BindingFlags.NonPublic);
+            Assert.True(nested is not null, $"Nested type '{nestedTypeName}' was not found on '{declaringTypeFullName}'.");
+            return nested!;
+        }
+
+        // AsyncProfiler.ContinuationWrapper - the V2 wrapper pool the stitcher keys off by name.
+        private static Type ContinuationWrapperType =>
+            GetCoreLibNestedType("System.Runtime.CompilerServices.AsyncProfiler", "ContinuationWrapper");
+
+        // Asserts the async dispatch method the stitcher recognizes by name still exists under that name.
+        // Keys mirror the string constants in the stitcher's AsyncStitchBoundary classifier.
+        private static MethodInfo AssertAsyncDispatchMethodExists(string key)
+        {
+            MethodInfo? method = key switch
+            {
+                "V1.MoveNextAsDispatcher" =>
+                    GetCoreLibNestedType("System.Runtime.CompilerServices.AsyncTaskMethodBuilder`1", "AsyncProfilerAsyncStateMachineBox`1")
+                        .GetMethod("MoveNextAsDispatcher", DeclaredInstanceMethod),
+                "V1.AsyncStateMachineDispatcher.MoveNext" =>
+                    GetCoreLibType("System.Runtime.CompilerServices.AsyncStateMachineDispatcher")
+                        .GetMethod("MoveNext", DeclaredInstanceMethod),
+                "V2.DispatchContinuations" =>
+                    GetCoreLibNestedType("System.Runtime.CompilerServices.AsyncHelpers", "RuntimeAsyncTask`1")
+                        .GetMethod("DispatchContinuations", DeclaredInstanceMethod),
+                "V2.InstrumentedDispatchContinuations" =>
+                    GetCoreLibNestedType("System.Runtime.CompilerServices.AsyncHelpers", "RuntimeAsyncTask`1")
+                        .GetMethod("InstrumentedDispatchContinuations", DeclaredInstanceMethod),
+                _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Unknown async dispatch method key."),
+            };
+
+            Assert.True(method is not null,
+                $"Async dispatch method for contract key '{key}' was not found; the CPU stitcher recognizes it by name.");
+            return method!;
+        }
+
+        private static void AssertMethodImplementationFlags(
+            MethodInfo method, MethodImplAttributes requiredFlags, string contractKey)
+        {
+            MethodImplAttributes actualFlags = method.GetMethodImplementationFlags();
+            Assert.True((actualFlags & requiredFlags) == requiredFlags,
+                $"Async dispatch method for contract key '{contractKey}' must have implementation flags " +
+                $"'{requiredFlags}' but had '{actualFlags}'.");
+        }
+
+        // ------------------------------------------------------------------------------------------------
+        // Real-callstack boundary layout.
+        //
+        // Beyond asserting the boundary methods exist (name contract above), these helpers capture the actual
+        // physical managed stack from inside a resumed async continuation and verify the stitcher-recognized
+        // boundary frames are present in the expected leaf->root order -- exactly what an unfiltered CPU sample
+        // would contain. StackTrace.GetFrames() does NOT drop [StackTraceHidden] frames on any runtime (only
+        // ToString filters them), so the boundary frames are visible even though they are hidden from managed
+        // stack traces.
+        // ------------------------------------------------------------------------------------------------
+
+        // Maps a captured frame's method identity to its stitcher boundary label, or null if not a boundary.
+        private static string? ClassifyAsyncBoundaryFrame(DiagnosticMethodInfo? info)
+        {
+            if (info is null)
+            {
+                return null;
+            }
+
+            string name = info.Name;
+            string typeName = info.DeclaringTypeName ?? string.Empty;
+
+            return name switch
+            {
+                _ when name.StartsWith("Continuation_Wrapper_", StringComparison.Ordinal) => "Wrapper",
+                "DispatchContinuations" => "V2.DispatchContinuations",
+                "InstrumentedDispatchContinuations" => "V2.InstrumentedDispatchContinuations",
+                "MoveNextAsDispatcher" => "V1.MoveNextAsDispatcher",
+                "MoveNext" when typeName.EndsWith("AsyncStateMachineDispatcher", StringComparison.Ordinal)
+                    => "V1.AsyncStateMachineDispatcher.MoveNext",
+                _ => null,
+            };
+        }
+
+        // Captures the current thread's physical managed stack UNFILTERED and returns the stitcher-recognized
+        // async boundary labels in leaf->root order. Must be called from inside a resumed async continuation
+        // (while the async profiler is active) so the dispatch machinery is on the stack.
+        private static (List<string> Boundaries, List<string> DiagnosticFrames) CaptureAsyncBoundarySequence()
+        {
+            var capture = CaptureAsyncStack();
+            return (capture.Boundaries, capture.DiagnosticFrames);
+        }
+
+        // Captures the physical stack once and returns, all leaf->root: the stitcher boundary labels, the
+        // per-frame declaring type names, and diagnostic frame names. The declaring type names let
+        // inline-completion tests locate a still-completing child's state-machine frame (its method name is the
+        // compiler-generated MoveNext, so it is identified by its declaring state-machine type name) relative
+        // to the resuming parent frame. The diagnostic names preserve every captured frame for failure output.
+        private static (List<string> Boundaries, List<string> DeclaringTypeNames, List<string> DiagnosticFrames) CaptureAsyncStack()
+        {
+            var boundaries = new List<string>();
+            var typeNames = new List<string>();
+            var diagnosticFrames = new List<string>();
+            foreach (StackFrame frame in new StackTrace(fNeedFileInfo: false).GetFrames())
+            {
+                DiagnosticMethodInfo? info = DiagnosticMethodInfo.Create(frame);
+                string typeName = info?.DeclaringTypeName ?? "<unknown-type>";
+                string methodName = info?.Name ?? "<unknown-method>";
+                typeNames.Add(typeName);
+                diagnosticFrames.Add($"{typeName}::{methodName}");
+
+                string? label = ClassifyAsyncBoundaryFrame(info);
+                if (label is not null)
+                {
+                    boundaries.Add(label);
+                }
+            }
+
+            return (boundaries, typeNames, diagnosticFrames);
+        }
+
+        // Asserts that expectedLeafToRoot appears as an ordered subsequence of the captured boundary labels
+        // (leaf->root). Subsequence (not contiguous) matching tolerates unrelated frames between boundaries
+        // and repeated boundaries from nested resumes, while still enforcing the required relative order.
+        private static void AssertBoundarySubsequence(
+            List<string> capturedLeafToRoot,
+            List<string> diagnosticFramesLeafToRoot,
+            params string[] expectedLeafToRoot)
+        {
+            int matched = 0;
+            foreach (string label in capturedLeafToRoot)
+            {
+                if (matched < expectedLeafToRoot.Length && label == expectedLeafToRoot[matched])
+                {
+                    matched++;
+                }
+            }
+
+            Assert.True(matched == expectedLeafToRoot.Length,
+                $"Expected async boundary frames [{string.Join(" -> ", expectedLeafToRoot)}] (leaf->root) were not all " +
+                $"present in order. Captured boundaries (leaf->root): [{string.Join(" -> ", capturedLeafToRoot)}]. " +
+                $"Captured diagnostic frames (leaf->root): [{string.Join(" -> ", diagnosticFramesLeafToRoot)}].");
+        }
+
+        // Asserts each expected fragment appears (as a substring of a declaring type name) as an ordered
+        // subsequence of the captured declaring type names (leaf->root), tolerating unrelated frames between.
+        // Used to locate specific user state-machine frames by the method name embedded in their generated type.
+        private static void AssertFrameOrder(
+            List<string> capturedLeafToRoot,
+            List<string> diagnosticFramesLeafToRoot,
+            params string[] expectedFragmentsLeafToRoot)
+        {
+            int matched = 0;
+            foreach (string typeName in capturedLeafToRoot)
+            {
+                if (matched < expectedFragmentsLeafToRoot.Length &&
+                    typeName.Contains(expectedFragmentsLeafToRoot[matched], StringComparison.Ordinal))
+                {
+                    matched++;
+                }
+            }
+
+            Assert.True(matched == expectedFragmentsLeafToRoot.Length,
+                $"Expected frames [{string.Join(" -> ", expectedFragmentsLeafToRoot)}] (leaf->root) were not all present " +
+                $"in order. Captured declaring types (leaf->root): [{string.Join(" -> ", capturedLeafToRoot)}]. " +
+                $"Captured diagnostic frames (leaf->root): [{string.Join(" -> ", diagnosticFramesLeafToRoot)}].");
+        }
 
         private const string AsyncProfilerEventSourceName = "System.Runtime.CompilerServices.AsyncProfilerEventSource";
         private const string WrapperNameTemplate = "Continuation_Wrapper_{0}";
@@ -266,146 +425,10 @@ namespace System.Threading.Tasks.Tests
                     }
                 }
 
-                // Mono fallback (no managed IP->method API): resolve via the reverse method-id map.
-                return ResolveStateMachineMethodNameFromId(methodId);
-            }
-
-            return null;
-        }
-
-        // Mono has no managed IP->method API, so the reflective resolvers above return null there and a
-        // frame's method id (a native code IP) can't be mapped back to a name. As a fallback we build a
-        // reverse map from method id -> async method name by scanning every compiler-generated async state
-        // machine reachable from the test class and computing the SAME id the runtime emits for a
-        // StateMachine frame, i.e. the native code of MoveNext (see AsyncStateMachineDiagnostics<T>.
-        // ResolveMethodId). This covers frame name resolution and the console dump uniformly on Mono.
-        //
-        // The IntPtr overload of GetNativeCodeInternal only exists on Mono (CoreCLR's takes an
-        // IRuntimeMethodInfo), so this reflection yields null on CoreCLR/NativeAOT and the fallback is a
-        // no-op there, leaving the robust IP->name resolution untouched.
-        private static readonly MethodInfo? s_getNativeCodeInternalMethod =
-            typeof(RuntimeMethodHandle).GetMethod(
-                "GetNativeCodeInternal",
-                BindingFlags.Static | BindingFlags.NonPublic,
-                null,
-                new[] { typeof(IntPtr) },
-                null);
-
-        // Set of (resolved name, state machine MoveNext handle) for every async state machine reachable
-        // from the test class, built once. This includes not just async methods declared on the test class
-        // but also async lambdas and local functions, whose compiler-generated state machines are nested
-        // types (under the test class or its display classes) implementing IAsyncStateMachine. Any of these
-        // can appear as a continuation frame, so all must be covered.
-        private static readonly Lazy<(string Name, IntPtr MoveNextHandle)[]> s_stateMachineMoveNextMethods =
-            new(BuildStateMachineMoveNextMethods);
-
-        // Resolved map: state machine frame method id (native code IP of MoveNext) -> async method name.
-        // Filled lazily on the first resolve miss, and eagerly by tests (SnapshotStateMachineMethodIdFor) that
-        // need to capture a method's tier-0 id before re-tiering; additive and keyed by address.
-        private static readonly ConcurrentDictionary<ulong, string> s_methodIdToName = new();
-
-        private static (string Name, IntPtr MoveNextHandle)[] BuildStateMachineMoveNextMethods()
-        {
-            var result = new List<(string, IntPtr)>();
-            CollectStateMachineMoveNextMethods(typeof(AsyncProfilerTests), result);
-            return result.ToArray();
-        }
-
-        // Recursively walks nested types looking for compiler-generated async state machines (types that
-        // implement IAsyncStateMachine) and records their MoveNext, named the same way IP->name resolution
-        // does on other runtimes (ExtractStateMachineMethodName over the state machine type name) so the
-        // fallback is indistinguishable from the primary resolver.
-        private static void CollectStateMachineMoveNextMethods(Type type, List<(string, IntPtr)> result)
-        {
-            foreach (Type nested in type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
-            {
-                if (!nested.ContainsGenericParameters
-                    && typeof(System.Runtime.CompilerServices.IAsyncStateMachine).IsAssignableFrom(nested))
-                {
-                    MethodInfo? moveNext = nested.GetMethod(
-                        "MoveNext",
-                        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                    if (moveNext is not null)
-                    {
-                        result.Add((ExtractStateMachineMethodName(nested.Name) ?? nested.Name, moveNext.MethodHandle.Value));
-                    }
-                }
-
-                CollectStateMachineMoveNextMethods(nested, result);
-            }
-        }
-
-        // Records the CURRENT native code start of every known state machine MoveNext into the id->name map.
-        // Used by the resolve path, which only has a raw frame address and so must consider every method.
-        // A MoveNext has no native code start until it has actually run, and a resume frame's method id is the
-        // code start of whatever version was current when the runtime first froze that id. The map is additive
-        // and keyed by address. No-op except on Mono.
-        private static void SnapshotStateMachineMethodIds()
-        {
-            if (s_getNativeCodeInternalMethod is null)
-            {
-                return;
-            }
-
-            foreach ((string methodName, IntPtr moveNextHandle) in s_stateMachineMoveNextMethods.Value)
-            {
-                object? nativeCode = s_getNativeCodeInternalMethod.Invoke(null, new object[] { moveNextHandle });
-                if (nativeCode is IntPtr ip && ip != IntPtr.Zero)
-                {
-                    s_methodIdToName.TryAdd((ulong)(nuint)ip, methodName);
-                }
-            }
-        }
-
-        // Records the CURRENT native code start of a single async method's compiler-generated state machine
-        // MoveNext (found via its [AsyncStateMachine] attribute) into the id->name map, keyed to the async
-        // method's name so it matches normal resolution. On Mono the interpreter re-tiers a method after
-        // enough calls, replacing its code start, while the resume frames keep the initial (tier-0) id frozen
-        // at first run; a test that calls a method enough to trigger re-tiering can snapshot its id up front,
-        // while the method is still at its tier-0 version, so the frozen id stays resolvable afterwards.
-        // No-op except on Mono.
-        private static void SnapshotStateMachineMethodIdFor(MethodInfo asyncMethod)
-        {
-            if (s_getNativeCodeInternalMethod is null)
-            {
-                return;
-            }
-
-            Type? stateMachineType = asyncMethod
-                .GetCustomAttribute<System.Runtime.CompilerServices.AsyncStateMachineAttribute>()?.StateMachineType;
-            MethodInfo? moveNext = stateMachineType?.GetMethod(
-                "MoveNext",
-                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-            if (moveNext is null)
-            {
-                return;
-            }
-
-            object? nativeCode = s_getNativeCodeInternalMethod.Invoke(null, new object[] { moveNext.MethodHandle.Value });
-            if (nativeCode is IntPtr ip && ip != IntPtr.Zero)
-            {
-                s_methodIdToName.TryAdd((ulong)(nuint)ip, asyncMethod.Name);
-            }
-        }
-
-        // Mono fallback: resolve a StateMachine frame's method id to the async method name via the reverse
-        // map. On a miss we snapshot the current native code starts and retry, filling the map lazily as
-        // methods run (a MoveNext has no code start until it has first run). No-op except on Mono.
-        private static string? ResolveStateMachineMethodNameFromId(ulong methodId)
-        {
-            if (s_getNativeCodeInternalMethod is null || methodId == 0)
-            {
                 return null;
             }
 
-            if (s_methodIdToName.TryGetValue(methodId, out string? name))
-            {
-                return name;
-            }
-
-            SnapshotStateMachineMethodIds();
-
-            return s_methodIdToName.TryGetValue(methodId, out name) ? name : null;
+            return null;
         }
 
         // The compiler generates a state machine type named "<AsyncMethodName>d__N" (possibly nested
@@ -440,14 +463,168 @@ namespace System.Threading.Tasks.Tests
         private static void SendFlushCommand()
         {
             const int FlushCommand = 1;
+            if (FindAsyncProfilerEventSource() is EventSource source)
+            {
+                EventSource.SendCommand(source, (EventCommand)FlushCommand, null);
+            }
+        }
+
+        private static EventSource? FindAsyncProfilerEventSource()
+        {
             foreach (EventSource source in EventSource.GetSources())
             {
                 if (source.Name == AsyncProfilerEventSourceName)
                 {
-                    EventSource.SendCommand(source, (EventCommand)FlushCommand, null);
-                    return;
+                    return source;
                 }
             }
+
+            return null;
+        }
+
+        private static string? ValidateEventBuffer(ReadOnlySpan<byte> buffer)
+        {
+            EventBufferHeader? header = ParseEventBufferHeader(buffer);
+            if (header is null)
+            {
+                return $"Invalid header, length {buffer.Length}.";
+            }
+
+            if (header.Value.TotalSize != buffer.Length)
+            {
+                return $"Header size {header.Value.TotalSize} doesn't match payload length {buffer.Length}.";
+            }
+
+            int index = HeaderSize;
+            uint eventCount = 0;
+            while (index < buffer.Length)
+            {
+                AsyncEventID eventId = (AsyncEventID)buffer[index++];
+                ReadCompressedUInt64(buffer, ref index);
+                int payloadLength = ReadPayloadLengthPrefix(buffer, eventId, ref index);
+                int payloadStart = index;
+                if (!SkipEventPayload(eventId, buffer, ref index))
+                {
+                    return $"Unknown event id {(byte)eventId} at offset {payloadStart}.";
+                }
+
+                if (index - payloadStart != payloadLength)
+                {
+                    return $"Event {eventId} at offset {payloadStart} declares payload length {payloadLength} but has {index - payloadStart}.";
+                }
+
+                eventCount++;
+            }
+
+            if (index != buffer.Length)
+            {
+                return $"Last event ends at offset {index}, past payload length {buffer.Length}.";
+            }
+
+            if (eventCount != header.Value.EventCount)
+            {
+                return $"Header event count {header.Value.EventCount} doesn't match parsed event count {eventCount}.";
+            }
+
+            return null;
+        }
+
+        // Runs one worker per processor that keeps writing events while two driver threads repeatedly call
+        // driverIteration to flush or reconfigure the profiler, and validates every flushed event buffer.
+        // A flush or reset that touches a buffer while its owning thread is still writing to it shows up
+        // as a corrupt buffer, or as an exception thrown from the writer that faults a worker.
+        private static void RunEventBufferStress(EventKeywords keywords, Func<CancellationToken, Task> worker, Action<EventListener> driverIteration)
+        {
+            int bufferCount = 0;
+            int failureCount = 0;
+            string? firstFailure = null;
+
+            using (var listener = CreateListener(keywords))
+            {
+                listener.RunWithCallback(e =>
+                {
+                    if (e.EventId != AsyncEventsId || e.Payload is not { Count: >= 1 } || e.Payload[0] is not byte[] payload)
+                    {
+                        return;
+                    }
+
+                    Interlocked.Increment(ref bufferCount);
+
+                    string? failure;
+                    try
+                    {
+                        failure = ValidateEventBuffer(payload);
+                    }
+                    catch (Exception ex)
+                    {
+                        failure = ex.ToString();
+                    }
+
+                    if (failure is not null)
+                    {
+                        Interlocked.Increment(ref failureCount);
+                        Interlocked.CompareExchange(ref firstFailure, failure, null);
+                    }
+                }, () =>
+                {
+                    using var stop = new CancellationTokenSource();
+
+                    Task[] workers = new Task[Environment.ProcessorCount];
+                    for (int i = 0; i < workers.Length; i++)
+                    {
+                        workers[i] = Task.Run(() => worker(stop.Token));
+                    }
+
+                    Thread[] drivers = new Thread[2];
+                    for (int i = 0; i < drivers.Length; i++)
+                    {
+                        drivers[i] = new Thread(() =>
+                        {
+                            while (!stop.IsCancellationRequested)
+                            {
+                                driverIteration(listener);
+                            }
+                        })
+                        {
+                            IsBackground = true
+                        };
+                        drivers[i].Start();
+                    }
+
+                    Thread.Sleep(TimeSpan.FromSeconds(3));
+                    stop.Cancel();
+
+                    foreach (Thread driver in drivers)
+                    {
+                        driver.Join();
+                    }
+
+                    Task.WaitAll(workers);
+                });
+            }
+
+            Assert.True(bufferCount > 0, "No event buffers were flushed.");
+            Assert.True(failureCount == 0, $"{failureCount} of {bufferCount} event buffers were corrupt. First failure: {firstFailure}");
+        }
+
+        // Alternates the listener between the given keyword sets and disabled, so every thread resets its
+        // context (flush, metadata, reset event) while workers keep writing events.
+        private static Action<EventListener> ToggleKeywords(params EventKeywords[] keywordSets)
+        {
+            return listener =>
+            {
+                if (FindAsyncProfilerEventSource() is not EventSource source)
+                {
+                    return;
+                }
+
+                foreach (EventKeywords keywords in keywordSets)
+                {
+                    listener.EnableEvents(source, EventLevel.Informational, keywords);
+                }
+
+                listener.DisableEvents(source);
+            };
         }
 
         private static ulong GetCurrentOSThreadId()

@@ -123,7 +123,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                         return EmitTypeReferenceName((TypeReferenceHandle)handle, namespaceQualified, signaturePrefix);
 
                     case HandleKind.TypeSpecification:
-                        return EmitTypeSpecificationName((TypeSpecificationHandle)handle, namespaceQualified, signaturePrefix);
+                        return EmitTypeSpecificationName((TypeSpecificationHandle)handle);
 
                     case HandleKind.TypeDefinition:
                         return EmitTypeDefinitionName((TypeDefinitionHandle)handle, namespaceQualified, signaturePrefix);
@@ -184,16 +184,16 @@ namespace ILCompiler.Reflection.ReadyToRun
                     {
                         string fieldSig = memberRef.DecodeFieldSignature<string, DisassemblingGenericContext>(this, genericContext);
                         builder.Append(fieldSig);
-                        builder.Append(" ");
+                        builder.Append(' ');
                         builder.Append(EmitContainingTypeAndMemberName(memberRef, owningTypeOverride, signaturePrefix));
                         break;
                     }
 
                 case MemberReferenceKind.Method:
                     {
-                        MethodSignature<String> methodSig = memberRef.DecodeMethodSignature<string, DisassemblingGenericContext>(this, genericContext);
+                        MethodSignature<string> methodSig = memberRef.DecodeMethodSignature<string, DisassemblingGenericContext>(this, genericContext);
                         builder.Append(methodSig.ReturnType);
-                        builder.Append(" ");
+                        builder.Append(' ');
                         builder.Append(EmitContainingTypeAndMemberName(memberRef, owningTypeOverride, signaturePrefix));
                         builder.Append(EmitMethodSignature(methodSig));
                         break;
@@ -218,13 +218,10 @@ namespace ILCompiler.Reflection.ReadyToRun
             MethodSignature<string> methodSig = methodDef.DecodeSignature<string, DisassemblingGenericContext>(this, genericContext);
             StringBuilder builder = new StringBuilder();
             builder.Append(methodSig.ReturnType);
-            builder.Append(" ");
-            if (owningTypeOverride == null)
-            {
-                owningTypeOverride = EmitHandleName(methodDef.GetDeclaringType(), namespaceQualified: true, owningTypeOverride: null);
-            }
+            builder.Append(' ');
+            owningTypeOverride ??= EmitHandleName(methodDef.GetDeclaringType(), namespaceQualified: true, owningTypeOverride: null);
             builder.Append(owningTypeOverride);
-            builder.Append(".");
+            builder.Append('.');
             builder.Append(signaturePrefix);
             builder.Append(EmitString(methodDef.Name));
             builder.Append(EmitMethodSignature(methodSig));
@@ -235,12 +232,12 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// Emit method generic arguments and parameter list.
         /// </summary>
         /// <param name="methodSignature">Method signature to format</param>
-        private string EmitMethodSignature(MethodSignature<string> methodSignature)
+        private static string EmitMethodSignature(MethodSignature<string> methodSignature)
         {
             StringBuilder builder = new StringBuilder();
             if (methodSignature.GenericParameterCount != 0)
             {
-                builder.Append("<");
+                builder.Append('<');
                 bool firstTypeArg = true;
                 for (int typeArgIndex = 0; typeArgIndex < methodSignature.GenericParameterCount; typeArgIndex++)
                 {
@@ -255,9 +252,9 @@ namespace ILCompiler.Reflection.ReadyToRun
                     builder.Append("!!");
                     builder.Append(typeArgIndex);
                 }
-                builder.Append(">");
+                builder.Append('>');
             }
-            builder.Append("(");
+            builder.Append('(');
             bool firstMethodArg = true;
             foreach (string paramType in methodSignature.ParameterTypes)
             {
@@ -271,7 +268,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 }
                 builder.Append(paramType);
             }
-            builder.Append(")");
+            builder.Append(')');
             return builder.ToString();
         }
 
@@ -283,10 +280,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// <param name="signaturePrefix">Optional member signature prefix</param>
         private string EmitContainingTypeAndMemberName(MemberReference memberRef, string owningTypeOverride, string signaturePrefix)
         {
-            if (owningTypeOverride == null)
-            {
-                owningTypeOverride = EmitHandleName(memberRef.Parent, namespaceQualified: true, owningTypeOverride: null);
-            }
+            owningTypeOverride ??= EmitHandleName(memberRef.Parent, namespaceQualified: true, owningTypeOverride: null);
             return owningTypeOverride + "." + signaturePrefix + EmitString(memberRef.Name);
         }
 
@@ -356,8 +350,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         /// Emit an arbitrary type specification.
         /// </summary>
         /// <param name="typeSpecHandle">Type specification handle</param>
-        /// <param name="namespaceQualified">When set to true, include namespace information</param>
-        private string EmitTypeSpecificationName(TypeSpecificationHandle typeSpecHandle, bool namespaceQualified, string signaturePrefix)
+        private string EmitTypeSpecificationName(TypeSpecificationHandle typeSpecHandle)
         {
             ValidateHandle(typeSpecHandle, TableIndex.TypeSpec);
             TypeSpecification typeSpec = _metadataReader.GetTypeSpecification(typeSpecHandle);
@@ -940,7 +933,7 @@ namespace ILCompiler.Reflection.ReadyToRun
     /// </summary>
     public class SignatureDecoder : R2RSignatureDecoder<string, string, TextSignatureDecoderContext>
     {
-        private class TextTypeProvider : StringTypeProviderBase<TextSignatureDecoderContext>, IR2RSignatureTypeProvider<string, string, TextSignatureDecoderContext>
+        private sealed class TextTypeProvider : StringTypeProviderBase<TextSignatureDecoderContext>, IR2RSignatureTypeProvider<string, string, TextSignatureDecoderContext>
         {
             private TextTypeProvider()
             {
@@ -992,7 +985,7 @@ namespace ILCompiler.Reflection.ReadyToRun
             {
                 StringBuilder builder = new StringBuilder();
                 builder.Append(uninstantiatedMethod);
-                builder.Append("<");
+                builder.Append('<');
                 for (int typeArgIndex = 0; typeArgIndex < instantiation.Length; typeArgIndex++)
                 {
                     if (typeArgIndex != 0)
@@ -1001,7 +994,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                     }
                     builder.Append(instantiation[typeArgIndex]);
                 }
-                builder.Append(">");
+                builder.Append('>');
                 return builder.ToString();
             }
 
@@ -1112,7 +1105,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         {
             if (Context.Options.InlineSignatureBinary)
             {
-                if (builder.Length > 0 && Char.IsDigit(builder[builder.Length - 1]))
+                if (builder.Length > 0 && char.IsDigit(builder[builder.Length - 1]))
                 {
                     builder.Append('-');
                 }
@@ -1125,7 +1118,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                     }
                     builder.Append(_image[Offset - count + index].ToString("x2"));
                 }
-                builder.Append("-");
+                builder.Append('-');
             }
         }
 
@@ -1146,7 +1139,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                     builder.Append(offset == startOffset ? " [" : "-");
                     builder.Append(_image[offset].ToString("x2"));
                 }
-                builder.Append("]");
+                builder.Append(']');
             }
         }
 
@@ -1159,7 +1152,6 @@ namespace ILCompiler.Reflection.ReadyToRun
             uint fixupType = ReadByte();
             EmitInlineSignatureBinaryBytes(builder, 1);
             bool moduleOverride = (fixupType & (byte)ReadyToRunFixupKind.ModuleOverride) != 0;
-            SignatureDecoder moduleDecoder = this;
 
             // Check first byte for a module override being encoded. The metadata reader for the module
             // override is configured in the R2RSignatureDecoder constructor.
@@ -1211,6 +1203,13 @@ namespace ILCompiler.Reflection.ReadyToRun
                     builder.Append(" (METHOD_HANDLE)");
                     break;
 
+                case ReadyToRunFixupKind.PgoInstrumentationData:
+                    ParseMethod(builder);
+                    builder.Append(" (PGO_INSTRUMENTATION_DATA schema ");
+                    builder.Append(ReadUInt());
+                    builder.Append(')');
+                    break;
+
                 case ReadyToRunFixupKind.FieldHandle:
                     ParseField(builder);
                     builder.Append(" (FIELD_HANDLE)");
@@ -1220,6 +1219,11 @@ namespace ILCompiler.Reflection.ReadyToRun
                 case ReadyToRunFixupKind.MethodEntry:
                     ParseMethod(builder);
                     builder.Append(" (METHOD_ENTRY)");
+                    break;
+
+                case ReadyToRunFixupKind.MethodEntry_ReadyToRun:
+                    ParseMethod(builder);
+                    builder.Append(" (METHOD_ENTRY_READYTORUN)");
                     break;
 
                 case ReadyToRunFixupKind.MethodEntry_DefToken:
@@ -1417,7 +1421,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                         builder.Append("Not Overridden");
                     }
 
-                    if (fixupType == ReadyToRunFixupKind.Check_TypeLayout)
+                    if (fixupType == ReadyToRunFixupKind.Check_VirtualFunctionOverride)
                         builder.Append(" (CHECK_VIRTUAL_FUNCTION_OVERRIDE)");
                     else
                         builder.Append(" (VERIFY_VIRTUAL_FUNCTION_OVERRIDE)");
@@ -1456,7 +1460,18 @@ namespace ILCompiler.Reflection.ReadyToRun
                     break;
 
                 case ReadyToRunFixupKind.DeclaringTypeHandle:
-                    ParseType(builder);
+                    if (_contextReader.DeclaringTypeHandleFixupUsesMethodSignature)
+                    {
+                        ParseMethod(builder);
+                    }
+                    else
+                    {
+                        // Images predating R2R version 27 encode the declaring type followed by the type
+                        // named by the token.
+                        ParseType(builder);
+                        builder.Append(" of ");
+                        ParseType(builder);
+                    }
                     builder.Append(" (DECLARING_TYPE_HANDLE)");
                     break;
 
@@ -1752,6 +1767,10 @@ namespace ILCompiler.Reflection.ReadyToRun
                     builder.Append("BULK_WRITE_BARRIER");
                     break;
 
+                case ReadyToRunHelper.BulkWriteBarrierSmall:
+                    builder.Append("BULK_WRITE_BARRIER_SMALL");
+                    break;
+
                 // Array helpers
                 case ReadyToRunHelper.Stelem_Ref:
                     builder.Append("STELEM_REF");
@@ -1786,8 +1805,25 @@ namespace ILCompiler.Reflection.ReadyToRun
                     builder.Append("PINVOKE_END");
                     break;
 
+                case ReadyToRunHelper.ResumeAfterCatch:
+                    builder.Append("RESUME_AFTER_CATCH");
+                    break;
+
                 case ReadyToRunHelper.GCPoll:
                     builder.Append("GCPOLL");
+                    break;
+
+                case ReadyToRunHelper.WasmProfSamplepoint:
+                    builder.Append("WASM_PROF_SAMPLEPOINT");
+                    break;
+                case ReadyToRunHelper.ValueProfile64:
+                    builder.Append("VALUE_PROFILE64");
+                    break;
+                case ReadyToRunHelper.ClassProfile64:
+                    builder.Append("CLASS_PROFILE64");
+                    break;
+                case ReadyToRunHelper.DelegateProfile64:
+                    builder.Append("DELEGATE_PROFILE64");
                     break;
 
                 case ReadyToRunHelper.GetCurrentManagedThreadId:

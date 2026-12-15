@@ -117,9 +117,6 @@ namespace System.Runtime.InteropServices.ObjectiveC
             return true;
         }
 
-        private static IntPtr AllocateReferenceTrackingHandle(object obj)
-            => RuntimeImports.RhHandleAllocRefCounted(obj);
-
         private static bool IsTrackedReferenceWithFinalizer(object obj)
             => RuntimeHelpers.GetMethodTable(obj)->IsTrackedReferenceWithFinalizer;
     }

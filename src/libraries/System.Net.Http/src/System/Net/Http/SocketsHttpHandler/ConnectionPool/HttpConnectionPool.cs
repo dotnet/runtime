@@ -54,7 +54,10 @@ namespace System.Net.Http
         internal uint _lastSeenHttp3MaxHeaderListSize;
 
         // Same as the above, but for SETTINGS_MAX_CONCURRENT_STREAMS.
-        internal uint _lastSeenHttp2MaxConcurrentStreams = Http2Connection.InitialMaxConcurrentStreams;
+        // Unlike the values above, this one starts out at SocketsHttpHandler.InitialHttp2MaxConcurrentStreams,
+        // and we only ever memorize server-advertised values that are lower than that. That is, the setting
+        // acts as the upper bound for what every new connection starts with.
+        internal uint _lastSeenHttp2MaxConcurrentStreams;
 
         /// <summary>Options specialized and cached for this pool and its key.</summary>
         private readonly SslClientAuthenticationOptions? _sslOptionsHttp11;
@@ -85,6 +88,7 @@ namespace System.Net.Http
             _proxyUri = proxyUri;
             _maxHttp11Connections = Settings._maxConnectionsPerServer;
             _telemetryServerAddress = telemetryServerAddress;
+            _lastSeenHttp2MaxConcurrentStreams = (uint)Settings._initialHttp2MaxConcurrentStreams;
 
             // The only case where 'host' will not be set is if this is a Proxy connection pool. In that case the
             // connection targets the proxy itself, so use the proxy's host and port for the origin authority.
@@ -968,11 +972,11 @@ namespace System.Net.Http
                     _ = connection.EvaluateForEvictionAsync();
                 }
 
-                // HTTP/2: Get the list of available connections under the lock, then evaluate outside of it.
+                // Saturated HTTP/2 connections are not in the available list, but still need eviction evaluation.
                 ReadOnlySpan<Http2Connection> http2Connections = default;
                 lock (SyncObj)
                 {
-                    if (_availableHttp2Connections is { Count: > 0 } http2)
+                    if (_http2ConnectionsForHeartBeat is { Count: > 0 } http2)
                     {
                         http2Connections = CollectionsMarshal.AsSpan(http2);
                     }
@@ -1103,7 +1107,7 @@ namespace System.Net.Http
                 // start out saying they've recently been used, to give them a bit of breathing room and time
                 // for the initial collection to be added to it.
                 if (!_usedSinceLastCleanup && _associatedHttp11ConnectionCount == 0 && _associatedHttp2ConnectionCount == 0 &&
-                    // An HTTP/2 connection may still be draining requests (e.g. after a GOAWAY frame) and need heart beats.
+                    // An HTTP/2 connection may still be draining requests and need monitoring.
                     (_http2ConnectionsForHeartBeat?.Count ?? 0) == 0)
                 {
                     _disposed = true;

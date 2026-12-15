@@ -64,16 +64,25 @@ namespace ILCompiler
     public partial class CompilerTypeSystemContext
     {
         /// <summary>
-        /// For a shared (canonical) default interface method, gets a method that can be used to call the
-        /// method on a specific implementing class.
+        /// Gets the entry point for a canonical default method and the index of the interface supplying its context.
+        /// Static default interface methods receive the context explicitly. Instance defaults use a thunk to recover it from the receiver.
         /// </summary>
-        public MethodDesc GetDefaultInterfaceMethodImplementationThunk(MethodDesc targetMethod, TypeDesc implementingClass, DefType interfaceOnDefinition, out int interfaceIndex)
+        public MethodDesc GetDefaultInterfaceMethodImplementationTarget(MethodDesc targetMethod, TypeDesc implementingClass, DefType interfaceOnDefinition, out int interfaceIndex)
         {
             Debug.Assert(targetMethod.IsSharedByGenericInstantiations);
-            Debug.Assert(!targetMethod.Signature.IsStatic);
             Debug.Assert(!targetMethod.HasInstantiation);
             Debug.Assert(interfaceOnDefinition.GetTypeDefinition() == targetMethod.OwningType.GetTypeDefinition());
             Debug.Assert(targetMethod.OwningType.IsInterface);
+
+            if (targetMethod.Signature.IsStatic)
+            {
+                // For a static default, the provider's index in the definition's interface list identifies the context to pass.
+                // An interface providing its own default supplies the context directly (index -1).
+                TypeDesc definition = implementingClass.GetTypeDefinition();
+                interfaceIndex = Array.IndexOf(definition.RuntimeInterfaces, interfaceOnDefinition);
+                Debug.Assert(interfaceIndex >= 0 || interfaceOnDefinition == definition.InstantiateAsOpen());
+                return targetMethod;
+            }
 
             bool useContextFromRuntime = false;
             if (implementingClass.IsInterface)
@@ -138,8 +147,7 @@ namespace ILCompiler
             }
             protected override DefaultInterfaceMethodImplementationInstantiationThunk CreateValueFromKey(DefaultInterfaceMethodImplementationInstantiationThunkHashtableKey key)
             {
-                TypeDesc owningTypeOfThunks = ((CompilerTypeSystemContext)key.TargetMethod.Context).GeneratedAssembly.GetGlobalModuleType();
-                return new DefaultInterfaceMethodImplementationInstantiationThunk(owningTypeOfThunks, key.TargetMethod, key.InterfaceIndex, key.UseContextFromRuntime);
+                return new DefaultInterfaceMethodImplementationInstantiationThunk(key.TargetMethod, key.InterfaceIndex, key.UseContextFromRuntime);
             }
         }
         private DefaultInterfaceMethodImplementationInstantiationThunkHashtable _dimThunkHashtable = new DefaultInterfaceMethodImplementationInstantiationThunkHashtable();
@@ -166,17 +174,16 @@ namespace ILCompiler
         private sealed partial class DefaultInterfaceMethodImplementationInstantiationThunk : ILStubMethod, IPrefixMangledMethod
         {
             private readonly MethodDesc _targetMethod;
-            private readonly TypeDesc _owningType;
             private readonly int _interfaceIndex;
             private readonly bool _useContextFromRuntime;
             private readonly byte[] _prefix;
+            private MethodSignature _signature;
 
-            public DefaultInterfaceMethodImplementationInstantiationThunk(TypeDesc owningType, MethodDesc targetMethod, int interfaceIndex, bool useContextFromRuntime)
+            public DefaultInterfaceMethodImplementationInstantiationThunk(MethodDesc targetMethod, int interfaceIndex, bool useContextFromRuntime)
             {
                 Debug.Assert(targetMethod.OwningType.IsInterface);
                 Debug.Assert(!targetMethod.Signature.IsStatic);
 
-                _owningType = owningType;
                 _targetMethod = targetMethod;
                 _interfaceIndex = interfaceIndex;
                 _useContextFromRuntime = useContextFromRuntime;
@@ -187,13 +194,29 @@ namespace ILCompiler
 
             public override TypeSystemContext Context => _targetMethod.Context;
 
-            public override TypeDesc OwningType => _owningType;
+            public override TypeDesc OwningType => Context.GetWellKnownType(WellKnownType.Object);
 
             public int InterfaceIndex => _interfaceIndex;
 
             public bool UseContextFromRuntime => _useContextFromRuntime;
 
-            public override MethodSignature Signature => _targetMethod.Signature;
+            public override MethodSignature Signature
+            {
+                get
+                {
+                    if (_signature == null)
+                    {
+                        MethodSignature signature = _targetMethod.Signature;
+                        if (_useContextFromRuntime)
+                        {
+                            signature = CreateSignatureWithSecretStubArgument(signature, signature.Flags);
+                        }
+                        _signature = signature;
+                    }
+
+                    return _signature;
+                }
+            }
 
             public MethodDesc TargetMethod => _targetMethod;
 
@@ -227,7 +250,6 @@ namespace ILCompiler
 
                 FieldDesc eeTypeField = Context.GetWellKnownType(WellKnownType.Object).GetKnownField("m_pEEType"u8);
                 MethodDesc getOrdinalInterfaceMethod = Context.GetHelperEntryPoint("SharedCodeHelpers"u8, "GetOrdinalInterface"u8);
-                MethodDesc getCurrentContext = Context.GetHelperEntryPoint("SharedCodeHelpers"u8, "GetCurrentSharedThunkContext"u8);
 
                 // Load "this"
                 codeStream.EmitLdArg(0);
@@ -235,7 +257,7 @@ namespace ILCompiler
                 // Load the instantiating argument.
                 if (_useContextFromRuntime)
                 {
-                    codeStream.Emit(ILOpcode.call, emit.NewToken(getCurrentContext));
+                    codeStream.EmitLdArg(Signature.Length);
                 }
                 else
                 {

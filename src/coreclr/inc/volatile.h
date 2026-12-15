@@ -58,6 +58,7 @@
 #define _VOLATILE_H_
 
 #include "staticcontract.h"
+#include <minipal/intrinsics.h>
 
 //
 // This code is extremely compiler- and CPU-specific, and will need to be altered to
@@ -68,7 +69,7 @@
 #error The Volatile type is currently only defined for Visual C++ and GNU C++
 #endif
 
-#if defined(__GNUC__) && !defined(HOST_X86) && !defined(HOST_AMD64) && !defined(HOST_ARM) && !defined(HOST_ARM64) && !defined(HOST_LOONGARCH64) && !defined(HOST_RISCV64) && !defined(HOST_S390X) && !defined(HOST_POWERPC64) && !defined(HOST_WASM)
+#if defined(__GNUC__) && !defined(HOST_X86) && !defined(HOST_AMD64) && !defined(HOST_ARM) && !defined(HOST_ARM64) && !defined(HOST_LOONGARCH64) && !defined(HOST_RISCV64) && !defined(HOST_S390X) && !defined(HOST_POWERPC64) && !defined(HOST_WASMARCH)
 #error The Volatile type is currently only defined for GCC when targeting x86, AMD64, ARM, ARM64, LOONGARCH64, RISCV64, PPC64LE, or S390X CPUs
 #endif
 
@@ -109,7 +110,7 @@
 // currently don't have a cheap way to determine the number of CPUs from this header file. Revisit this if it
 // turns out to be a performance issue for the uni-proc case.
 
-#define VOLATILE_MEMORY_BARRIER() MemoryBarrier()
+#define VOLATILE_MEMORY_BARRIER() minipal_memory_barrier()
 #define SFENCE_MEMORY_BARRIER()
 #else
 
@@ -211,6 +212,11 @@ T VolatileLoad(T const * pt)
 template<typename T>
 inline
 T VolatileLoadWithoutBarrier(T const * pt)
+#ifndef DACCESS_COMPILE
+    noexcept(noexcept(T(*(T volatile const*)pt)))
+#else
+    noexcept(noexcept(T(*pt)))
+#endif
 {
     STATIC_CONTRACT_SUPPORTS_DAC_HOST_ONLY;
 
@@ -294,6 +300,11 @@ void VolatileStore(T* pt, T val)
 template<typename T>
 inline
 void VolatileStoreWithoutBarrier(T* pt, T val)
+#ifndef DACCESS_COMPILE
+    noexcept(noexcept(*(T volatile*)pt = val))
+#else
+    noexcept(noexcept(*pt = val))
+#endif
 {
     STATIC_CONTRACT_SUPPORTS_DAC_HOST_ONLY;
 
@@ -385,6 +396,9 @@ public:
     // Loads the value of the volatile variable atomically without erecting the memory barrier.
     //
     inline T LoadWithoutBarrier() const
+#ifndef DACCESS_COMPILE
+        noexcept(noexcept(T((volatile T&)m_val)))
+#endif
     {
         STATIC_CONTRACT_SUPPORTS_DAC;
         return ((volatile T &)m_val);
@@ -405,6 +419,9 @@ public:
     // Stores a new value to the volatile variable atomically without erecting the memory barrier.
     //
     inline void StoreWithoutBarrier(const T& val) const
+#ifndef DACCESS_COMPILE
+        noexcept(noexcept(((volatile T&)m_val) = val))
+#endif
     {
         STATIC_CONTRACT_SUPPORTS_DAC;
         ((volatile T &)m_val) = val;

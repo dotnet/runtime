@@ -57,10 +57,18 @@ namespace System.Net.Sockets
 
         // SocketAddress buffer
         private IntPtr _socketAddressPtr;
+        // Size of the native buffer pointed to by _socketAddressPtr, excluding the leading size header.
+        private int _socketAddressBufferSize;
 
-        // SendPacketsElements property variables.
-        private SafeFileHandle[]? _sendPacketsFileHandles;
+        private SendPacketsState? _sendPacketsState;
         private int[]? _sendPacketsElementsFileHandleIndices;
+
+        private sealed class SendPacketsState
+        {
+            internal SafeFileHandle[]? FileHandles;
+            internal MemoryHandle[]? BufferHandles;
+            internal Interop.Winsock.TransmitPacketsElement[]? Descriptor;
+        }
 
         // Overlapped object related variables.
         private PreAllocatedOverlapped _preAllocatedOverlapped;
@@ -79,8 +87,7 @@ namespace System.Net.Sockets
         private enum PinState : byte
         {
             None = 0,
-            MultipleBuffer,
-            SendPackets
+            MultipleBuffer
         }
 
         [MemberNotNull(nameof(_preAllocatedOverlapped))]
@@ -96,6 +103,7 @@ namespace System.Net.Sockets
         private void FreeInternals()
         {
             FreePinHandles();
+            FreeSendPacketsPins();
             FreeOverlapped();
         }
 
@@ -547,7 +555,9 @@ namespace System.Net.Sockets
                 // Fill in WSAMessageBuffer.
                 Interop.Winsock.WSAMsg* pMessage = (Interop.Winsock.WSAMsg*)Marshal.UnsafeAddrOfPinnedArrayElement(_wsaMessageBufferPinned, 0);
                 pMessage->socketAddress = PtrSocketAddressBuffer();
-                pMessage->addressLength = (uint)SocketAddress.GetMaximumAddressSize(_socketAddress!.Family);
+                // Read back the size AllocateSocketAddressBuffer already declared, rather than recomputing it, so this can never
+                // exceed what was actually allocated for _socketAddressPtr.
+                pMessage->addressLength = (uint)*(int*)PtrSocketAddressSize();
                 fixed (void* ptrWSARecvMsgWSABufferArray = &wsaRecvMsgWSABufferArray[0])
                 {
                     pMessage->buffers = (IntPtr)ptrWSARecvMsgWSABufferArray;
@@ -685,12 +695,14 @@ namespace System.Net.Sockets
                 return SocketError.Success;
             }
 
+            SendPacketsState sendPacketsState = _sendPacketsState ??= new SendPacketsState();
+
             // Attempt to open the files if any were given.
             if (sendPacketsElementsFileCount > 0)
             {
                 // Loop through the elements attempting to open each files and get its handle.
                 int index = 0;
-                _sendPacketsFileHandles = new SafeFileHandle[sendPacketsElementsFileCount];
+                sendPacketsState.FileHandles = new SafeFileHandle[sendPacketsElementsFileCount];
                 try
                 {
                     foreach (SendPacketsElement spe in sendPacketsElementsCopy)
@@ -698,7 +710,7 @@ namespace System.Net.Sockets
                         if (spe?.FilePath != null)
                         {
                             // Open the file and get its handle.
-                            _sendPacketsFileHandles[index] =
+                            sendPacketsState.FileHandles[index] =
                                 File.OpenHandle(spe.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
 
                             index++;
@@ -709,17 +721,17 @@ namespace System.Net.Sockets
                 {
                     // Got an exception opening a file - close any open files, then throw.
                     for (int i = index - 1; i >= 0; i--)
-                        _sendPacketsFileHandles[i].Dispose();
-                    _sendPacketsFileHandles = null;
+                        sendPacketsState.FileHandles[i].Dispose();
+                    sendPacketsState.FileHandles = null;
                     throw;
                 }
 
                 // Check if any files need partitioning due to >2GB size limitation on Windows
                 // This needs to be done after files are opened so we have the actual file size
                 bool needsPartitioning = false;
-                for (int i = 0; i < _sendPacketsFileHandles.Length; i++)
+                for (int i = 0; i < sendPacketsState.FileHandles.Length; i++)
                 {
-                    long fileLength = RandomAccess.GetLength(_sendPacketsFileHandles[i]);
+                    long fileLength = RandomAccess.GetLength(sendPacketsState.FileHandles[i]);
                     if (fileLength > int.MaxValue)
                     {
                         needsPartitioning = true;
@@ -744,7 +756,7 @@ namespace System.Net.Sockets
                         if (spe.FilePath != null)
                         {
                             // This is a file element - check if it needs partitioning
-                            long fileLength = RandomAccess.GetLength(_sendPacketsFileHandles[fileIndex]);
+                            long fileLength = RandomAccess.GetLength(sendPacketsState.FileHandles[fileIndex]);
 
                             if (fileLength > int.MaxValue && spe.Count == 0)
                             {
@@ -980,12 +992,23 @@ namespace System.Net.Sockets
         // Ensures appropriate SocketAddress buffer is allocated.
         private unsafe void AllocateSocketAddressBuffer()
         {
-            //_socketAddress!.Size = SocketAddress.GetMaximumAddressSize(_socketAddress!.Family);
-            int size = SocketAddress.GetMaximumAddressSize(_socketAddress!.Family);
+            // Size off the socket's own family, not _socketAddress!.Family: callers of the SocketAddress-accepting
+            // ReceiveFromAsync overload supply their own SocketAddress, whose Family isn't validated against the socket.
+            int size = SocketAddress.GetMaximumAddressSize(_currentSocket!.AddressFamily);
 
-            if (_socketAddressPtr == IntPtr.Zero)
+            // The buffer may be reused across operations for sockets of different address families (e.g. a
+            // SocketAsyncEventArgs reused across sockets), so grow it if the previously allocated size is too small.
+            if (_socketAddressPtr == IntPtr.Zero || size > _socketAddressBufferSize)
             {
-                _socketAddressPtr = (IntPtr)NativeMemory.Alloc((uint)(_socketAddress!.Size + sizeof(IntPtr)));
+                IntPtr newSocketAddressPtr = (IntPtr)NativeMemory.Alloc((uint)(size + sizeof(IntPtr)));
+
+                if (_socketAddressPtr != IntPtr.Zero)
+                {
+                    NativeMemory.Free((void*)_socketAddressPtr);
+                }
+
+                _socketAddressPtr = newSocketAddressPtr;
+                _socketAddressBufferSize = size;
             }
 
             *((int*)_socketAddressPtr) = size;
@@ -1033,41 +1056,69 @@ namespace System.Net.Sockets
             {
                 NativeMemory.Free((void*)_socketAddressPtr);
                 _socketAddressPtr = IntPtr.Zero;
+                _socketAddressBufferSize = 0;
             }
 
             Debug.Assert(_singleBufferHandle.Equals(default(MemoryHandle)));
+        }
+
+        private void FreeSendPacketsPins()
+        {
+            if (_sendPacketsState is not SendPacketsState sendPacketsState)
+            {
+                return;
+            }
+
+            if (sendPacketsState.BufferHandles is not null)
+            {
+                for (int i = 0; i < sendPacketsState.BufferHandles.Length; i++)
+                {
+                    sendPacketsState.BufferHandles[i].Dispose();
+                    sendPacketsState.BufferHandles[i] = default;
+                }
+            }
+
+            sendPacketsState.Descriptor = null;
         }
 
         // Sets up an Overlapped object for SendPacketsAsync.
         private unsafe Interop.Winsock.TransmitPacketsElement[] SetupPinHandlesSendPackets(
             SendPacketsElement[] sendPacketsElementsCopy, int sendPacketsElementsFileCount, int sendPacketsElementsFileStreamCount, int sendPacketsElementsBufferCount)
         {
-            if (_pinState != PinState.None)
-            {
-                FreePinHandles();
-            }
+            Debug.Assert(_sendPacketsState is not null);
+            SendPacketsState sendPacketsState = _sendPacketsState;
+
+            FreeSendPacketsPins();
 
             // Alloc native descriptor.
             var sendPacketsDescriptorPinned = GC.AllocateUninitializedArray<Interop.Winsock.TransmitPacketsElement>(
                 sendPacketsElementsFileCount + sendPacketsElementsFileStreamCount + sendPacketsElementsBufferCount,
                 pinned: true);
+            sendPacketsState.Descriptor = sendPacketsDescriptorPinned;
 
-            // Number of things to pin is number of buffers + 1 (native descriptor).
             // Ensure we have properly sized object array.
-            if (_multipleBufferMemoryHandles == null || (_multipleBufferMemoryHandles.Length < sendPacketsElementsBufferCount))
+            if (sendPacketsState.BufferHandles is null || sendPacketsState.BufferHandles.Length < sendPacketsElementsBufferCount)
             {
-                _multipleBufferMemoryHandles = new MemoryHandle[sendPacketsElementsBufferCount];
+                sendPacketsState.BufferHandles = new MemoryHandle[sendPacketsElementsBufferCount];
             }
 
             // Pin user specified buffers.
-            int index = 0;
-            foreach (SendPacketsElement spe in sendPacketsElementsCopy)
+            try
             {
-                if (spe?.MemoryBuffer != null && spe.Count > 0)
+                int index = 0;
+                foreach (SendPacketsElement spe in sendPacketsElementsCopy)
                 {
-                    _multipleBufferMemoryHandles[index] = spe.MemoryBuffer.Value.Pin();
-                    index++;
+                    if (spe?.MemoryBuffer != null && spe.Count > 0)
+                    {
+                        sendPacketsState.BufferHandles[index] = spe.MemoryBuffer.Value.Pin();
+                        index++;
+                    }
                 }
+            }
+            catch
+            {
+                FreeSendPacketsPins();
+                throw;
             }
 
             // Fill in native descriptor.
@@ -1082,7 +1133,7 @@ namespace System.Net.Sockets
                     if (spe.MemoryBuffer != null && spe.Count > 0)
                     {
                         // This element is a buffer.
-                        sendPacketsDescriptorPinned[descriptorIndex].buffer = (IntPtr)_multipleBufferMemoryHandles[bufferIndex].Pointer;
+                        sendPacketsDescriptorPinned[descriptorIndex].buffer = (IntPtr)sendPacketsState.BufferHandles[bufferIndex].Pointer;
                         sendPacketsDescriptorPinned[descriptorIndex].length = (uint)spe.Count;
                         sendPacketsDescriptorPinned[descriptorIndex].flags =
                             Interop.Winsock.TransmitPacketsElementFlags.Memory | (spe.EndOfPacket
@@ -1098,7 +1149,7 @@ namespace System.Net.Sockets
                         // Otherwise, use the incrementing fileIndex.
                         int handleIndex = _sendPacketsElementsFileHandleIndices?[elementIndex] ?? fileIndex;
                         Debug.Assert(handleIndex >= 0, "File element should have a valid handle index.");
-                        sendPacketsDescriptorPinned[descriptorIndex].fileHandle = _sendPacketsFileHandles![handleIndex].DangerousGetHandle();
+                        sendPacketsDescriptorPinned[descriptorIndex].fileHandle = sendPacketsState.FileHandles![handleIndex].DangerousGetHandle();
                         sendPacketsDescriptorPinned[descriptorIndex].fileOffset = spe.OffsetLong;
                         sendPacketsDescriptorPinned[descriptorIndex].length = (uint)spe.Count;
                         sendPacketsDescriptorPinned[descriptorIndex].flags =
@@ -1130,7 +1181,6 @@ namespace System.Net.Sockets
                 elementIndex++;
             }
 
-            _pinState = PinState.SendPackets;
             return sendPacketsDescriptorPinned;
         }
 
@@ -1316,15 +1366,17 @@ namespace System.Net.Sockets
 
         private void FinishOperationSendPackets()
         {
+            FreeSendPacketsPins();
+
             // Close the files if open.
-            if (_sendPacketsFileHandles != null)
+            if (_sendPacketsState is SendPacketsState sendPacketsState && sendPacketsState.FileHandles is not null)
             {
-                for (int i = 0; i < _sendPacketsFileHandles.Length; i++)
+                for (int i = 0; i < sendPacketsState.FileHandles.Length; i++)
                 {
-                    _sendPacketsFileHandles[i]?.Dispose();
+                    sendPacketsState.FileHandles[i]?.Dispose();
                 }
 
-                _sendPacketsFileHandles = null;
+                sendPacketsState.FileHandles = null;
             }
 
             // Clear the file handle indices array.

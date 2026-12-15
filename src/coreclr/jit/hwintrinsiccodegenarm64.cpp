@@ -908,6 +908,10 @@ void CodeGen::genHWIntrinsic(GenTreeHWIntrinsic* node)
         {
             assert(m_compiler->compIsaSupportedDebugOnly(InstructionSet_Vector64));
         }
+        else if (node->GetSimdSize() == SIZE_UNKNOWN)
+        {
+            assert(m_compiler->compIsaSupportedDebugOnly(InstructionSet_VectorT));
+        }
         else
         {
             assert((node->GetSimdSize() == 12) || (node->GetSimdSize() == 16));
@@ -1194,26 +1198,24 @@ void CodeGen::genHWIntrinsic(GenTreeHWIntrinsic* node)
         {
             case NI_AdvSimd_AddWideningLower:
                 assert(varTypeIsIntegral(intrin.baseType));
-                if (intrin.op1->TypeIs(TYP_SIMD8))
+                if (node->GetAuxiliaryType() == intrin.baseType)
                 {
                     ins = varTypeIsUnsigned(intrin.baseType) ? INS_uaddl : INS_saddl;
                 }
                 else
                 {
-                    assert(intrin.op1->TypeIs(TYP_SIMD16));
                     ins = varTypeIsUnsigned(intrin.baseType) ? INS_uaddw : INS_saddw;
                 }
                 break;
 
             case NI_AdvSimd_SubtractWideningLower:
                 assert(varTypeIsIntegral(intrin.baseType));
-                if (intrin.op1->TypeIs(TYP_SIMD8))
+                if (node->GetAuxiliaryType() == intrin.baseType)
                 {
                     ins = varTypeIsUnsigned(intrin.baseType) ? INS_usubl : INS_ssubl;
                 }
                 else
                 {
-                    assert(intrin.op1->TypeIs(TYP_SIMD16));
                     ins = varTypeIsUnsigned(intrin.baseType) ? INS_usubw : INS_ssubw;
                 }
                 break;
@@ -1292,6 +1294,97 @@ void CodeGen::genHWIntrinsic(GenTreeHWIntrinsic* node)
                     GetEmitter()->emitIns_R_R_R(INS_bsl, emitSize, targetReg, op2Reg, op3Reg, opt);
                 }
                 break;
+
+            case NI_ArmBase_ConvertToSingle:
+                GetEmitter()->emitIns_R_R(ins, EA_4BYTE, targetReg, op1Reg, INS_OPTS_H_TO_S);
+                break;
+
+            case NI_ArmBase_ConvertToDouble:
+                GetEmitter()->emitIns_R_R(ins, EA_8BYTE, targetReg, op1Reg, INS_OPTS_H_TO_D);
+                break;
+
+            case NI_ArmBase_ConvertToHalf:
+            {
+                // Baseline FCVT precision conversion; the source (base) type selects the width.
+                assert((intrin.baseType == TYP_FLOAT) || (intrin.baseType == TYP_DOUBLE));
+                insOpts cvtOption = (intrin.baseType == TYP_FLOAT) ? INS_OPTS_S_TO_H : INS_OPTS_D_TO_H;
+                GetEmitter()->emitIns_R_R(ins, EA_2BYTE, targetReg, op1Reg, cvtOption);
+                break;
+            }
+
+            case NI_Fp16_ConvertToInt32:
+            case NI_Fp16_ConvertToUInt32:
+                GetEmitter()->emitIns_R_R(ins, EA_4BYTE, targetReg, op1Reg, INS_OPTS_H_TO_4BYTE);
+                break;
+
+            case NI_Fp16_ConvertToInt64:
+            case NI_Fp16_ConvertToUInt64:
+                GetEmitter()->emitIns_R_R(ins, EA_8BYTE, targetReg, op1Reg, INS_OPTS_H_TO_8BYTE);
+                break;
+
+            case NI_Fp16_ConvertToHalf:
+            {
+                // The instruction is already selected by the source (base) type; only the
+                // conversion option needs to distinguish the source width and signedness.
+                insOpts cvtOption = INS_OPTS_NONE;
+
+                switch (intrin.baseType)
+                {
+                    case TYP_INT:
+                    case TYP_UINT:
+                        cvtOption = INS_OPTS_4BYTE_TO_H;
+                        break;
+                    case TYP_LONG:
+                    case TYP_ULONG:
+                        cvtOption = INS_OPTS_8BYTE_TO_H;
+                        break;
+                    default:
+                        unreached();
+                }
+
+                GetEmitter()->emitIns_R_R(ins, EA_2BYTE, targetReg, op1Reg, cvtOption);
+                break;
+            }
+
+            case NI_Fp16_CompareEqual:
+            case NI_Fp16_CompareGreaterThan:
+            case NI_Fp16_CompareGreaterThanOrEqual:
+            case NI_Fp16_CompareLessThan:
+            case NI_Fp16_CompareLessThanOrEqual:
+            case NI_Fp16_CompareNotEqual:
+            {
+                insCond cond = INS_COND_EQ;
+
+                switch (intrin.id)
+                {
+                    case NI_Fp16_CompareEqual:
+                        cond = INS_COND_EQ;
+                        break;
+                    case NI_Fp16_CompareGreaterThan:
+                        cond = INS_COND_GT;
+                        break;
+                    case NI_Fp16_CompareGreaterThanOrEqual:
+                        cond = INS_COND_GE;
+                        break;
+                    case NI_Fp16_CompareLessThan:
+                        // 'mi' rather than 'lt' so an unordered (NaN) comparison yields false.
+                        cond = INS_COND_MI;
+                        break;
+                    case NI_Fp16_CompareLessThanOrEqual:
+                        // 'ls' rather than 'le' so an unordered (NaN) comparison yields false.
+                        cond = INS_COND_LS;
+                        break;
+                    case NI_Fp16_CompareNotEqual:
+                        cond = INS_COND_NE;
+                        break;
+                    default:
+                        unreached();
+                }
+
+                GetEmitter()->emitIns_R_R(INS_fcmp, EA_2BYTE, op1Reg, op2Reg);
+                GetEmitter()->emitIns_R_COND(INS_cset, EA_4BYTE, targetReg, cond);
+                break;
+            }
 
             case NI_Crc32_ComputeCrc32:
             case NI_Crc32_ComputeCrc32C:
@@ -1911,6 +2004,12 @@ void CodeGen::genHWIntrinsic(GenTreeHWIntrinsic* node)
                 GetEmitter()->emitIns_Mov(ins, emitSize, targetReg, op1Reg, /* canSkip */ true);
                 break;
 
+            case NI_Sve_AsVector:
+                // This NEON move performs an implicit zeroing of the upper bytes of the Z register,
+                // if VL > 128. See Arm ARM B1.4.3 (R_WKYLB)
+                GetEmitter()->emitIns_Mov(ins, EA_16BYTE, targetReg, op1Reg, false);
+                break;
+
             case NI_Vector_GetElement:
             {
                 assert(intrin.numOperands == 2);
@@ -2327,6 +2426,7 @@ void CodeGen::genHWIntrinsic(GenTreeHWIntrinsic* node)
             case NI_Sve_GatherVectorUInt16ZeroExtendFirstFaulting:
             case NI_Sve_GatherVectorUInt32WithByteOffsetsZeroExtendFirstFaulting:
             case NI_Sve_GatherVectorUInt32ZeroExtendFirstFaulting:
+            case NI_Sve_GatherVectorWithByteOffsetFirstFaulting:
             {
                 if (node->GetAuxiliaryType() == TYP_UNKNOWN)
                 {
@@ -2365,7 +2465,6 @@ void CodeGen::genHWIntrinsic(GenTreeHWIntrinsic* node)
             case NI_Sve_GatherVectorUInt16ZeroExtend:
             case NI_Sve_GatherVectorUInt32WithByteOffsetsZeroExtend:
             case NI_Sve_GatherVectorUInt32ZeroExtend:
-            case NI_Sve_GatherVectorWithByteOffsetFirstFaulting:
             {
                 if (!varTypeIsSIMD(intrin.op2->gtType))
                 {
@@ -2793,6 +2892,14 @@ void CodeGen::genHWIntrinsic(GenTreeHWIntrinsic* node)
                 break;
             }
 
+            case NI_Sve_And_Predicates:
+            case NI_Sve_BitwiseClear_Predicates:
+            {
+                assert(intrin.numOperands == 2);
+                GetEmitter()->emitInsSve_R_R_R_R(ins, emitSize, targetReg, op1Reg, op1Reg, op2Reg, INS_OPTS_SCALABLE_B);
+                break;
+            }
+
             case NI_Sve_CreateBreakAfterPropagateMask:
             case NI_Sve_CreateBreakBeforePropagateMask:
             {
@@ -3113,6 +3220,14 @@ void CodeGen::genHWIntrinsic(GenTreeHWIntrinsic* node)
                 {
                     ins = varTypeIsUnsigned(intrin.baseType) ? INS_sve_usublt : INS_sve_ssublt;
                 }
+                GetEmitter()->emitInsSve_R_R_R(ins, emitSize, targetReg, op1Reg, op2Reg, opt);
+                break;
+            }
+
+            case NI_SvePmull128_PolynomialMultiplyWideningEven:
+            case NI_SvePmull128_PolynomialMultiplyWideningOdd:
+            {
+                opt = INS_OPTS_SCALABLE_Q;
                 GetEmitter()->emitInsSve_R_R_R(ins, emitSize, targetReg, op1Reg, op2Reg, opt);
                 break;
             }

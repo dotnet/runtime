@@ -66,15 +66,15 @@ namespace System.Runtime.InteropServices.JavaScript
         internal struct JSBindingType
         {
             [FieldOffset(0)]
-            internal MarshalerType Type;
+            internal MarshalerKind Kind;
             [FieldOffset(16)]
-            internal MarshalerType ResultMarshalerType;
+            internal MarshalerKind ResultMarshalerKind;
             [FieldOffset(20)]
-            internal MarshalerType Arg1MarshalerType;
+            internal MarshalerKind Arg1MarshalerKind;
             [FieldOffset(24)]
-            internal MarshalerType Arg2MarshalerType;
+            internal MarshalerKind Arg2MarshalerKind;
             [FieldOffset(28)]
-            internal MarshalerType Arg3MarshalerType;
+            internal MarshalerKind Arg3MarshalerKind;
         }
 
         internal unsafe int ArgumentCount
@@ -133,16 +133,6 @@ namespace System.Runtime.InteropServices.JavaScript
             }
         }
 
-        // one based position of args, not exception, not result
-        internal unsafe JSBindingType this[int position]
-        {
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            get
-            {
-                return Sigs[position - 1];
-            }
-        }
-
         #endregion
 
         /// <summary>
@@ -170,6 +160,8 @@ namespace System.Runtime.InteropServices.JavaScript
         /// <exception cref="PlatformNotSupportedException">The method is executed on an architecture other than WebAssembly.</exception>
         // JavaScriptExports need to be protected from trimming because they are used from C/JS code which IL linker can't see
         [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Runtime.InteropServices.JavaScript.JavaScriptExports", "System.Runtime.InteropServices.JavaScript")]
+        // PromiseHolderCount has no callers here, it is read by the leak tests through UnsafeAccessor
+        [DynamicDependency("get_PromiseHolderCount", typeof(JSFunctionBinding))]
         public static JSFunctionBinding BindJSFunction(string functionName, string moduleName, ReadOnlySpan<JSMarshalerType> signatures)
         {
             if (RuntimeInformation.OSArchitecture != Architecture.Wasm)
@@ -241,7 +233,7 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 Interop.Runtime.InvokeJSFunction(functionHandle, (nint)ptr);
                 ref JSMarshalerArgument exceptionArg = ref arguments[0];
-                if (exceptionArg.slot.Type != MarshalerType.None)
+                if (exceptionArg.slot.Kind != MarshalerKind.None)
                 {
                     JSHostImplementation.ThrowException(ref exceptionArg);
                 }
@@ -273,13 +265,17 @@ namespace System.Runtime.InteropServices.JavaScript
                 Interop.Runtime.InvokeJSFunctionSend(jsFunction.ProxyContext.JSNativeTID, functionHandle, args);
 
                 ref JSMarshalerArgument exceptionArg = ref arguments[0];
-                if (exceptionArg.slot.Type != MarshalerType.None)
+                if (exceptionArg.slot.Kind != MarshalerKind.None)
                 {
                     JSHostImplementation.ThrowException(ref exceptionArg);
                 }
             }
         }
 #endif
+
+        // A pre-created holder has no JS-side proxy until JS adopts it, so a missed release is
+        // invisible to any JS-side census. Read from the leak tests with UnsafeAccessor.
+        private static int PromiseHolderCount => JSProxyContext.AssertIsInteropThread().PromiseHolderCount;
 
 #if !DEBUG
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -297,11 +293,13 @@ namespace System.Runtime.InteropServices.JavaScript
             var targetContext = JSProxyContext.MainThreadContext;
 #endif
 
+            JSHostImplementation.PromiseHolder? preCreatedHolder = null;
             if (signature.IsAsync)
             {
                 // pre-allocate the result handle and Task
                 var holder = targetContext.CreatePromiseHolder();
-                res.slot.Type = MarshalerType.TaskPreCreated;
+                preCreatedHolder = holder;
+                res.slot.Kind = MarshalerKind.TaskPreCreated;
                 res.slot.GCHandle = holder.GCHandle;
 #if FEATURE_WASM_MANAGED_THREADS
                 res.slot.IntPtrValue = (IntPtr)holder.State;
@@ -319,43 +317,69 @@ namespace System.Runtime.InteropServices.JavaScript
 
             if (signature.IsDiscardNoWait)
             {
-                arguments[1].slot.Type = MarshalerType.DiscardNoWait;
+                arguments[1].slot.Kind = MarshalerKind.DiscardNoWait;
             }
 
 #if FEATURE_WASM_MANAGED_THREADS
-            // if we are on correct thread already or this is synchronous call, just call it
-            if (targetContext.IsCurrentThread())
+            try
             {
-                InvokeJSImportCurrent(signature, arguments);
-
-#if DEBUG
-                if (signature.IsAsync && arguments[1].slot.Type == MarshalerType.None)
+                // if we are on correct thread already or this is synchronous call, just call it
+                if (targetContext.IsCurrentThread())
                 {
-                    throw new InvalidOperationException("null Task/Promise return is not supported");
-                }
-#endif
+                    InvokeJSImportCurrent(signature, arguments);
 
+                    // if js synchronously returned null
+                    if (signature.IsAsync && arguments[1].slot.Kind == MarshalerKind.None)
+                    {
+                        targetContext.ReleasePromiseHolder(preCreatedHolder!.GCHandle);
+                        // cleared so the catch below does not release it a second time
+                        preCreatedHolder = null;
+#if DEBUG
+                        throw new InvalidOperationException("null Task/Promise return is not supported");
+#endif
+                    }
+                }
+                else if (signature.IsAsync || signature.IsDiscardNoWait)
+                {
+                    //async
+                    DispatchJSImportAsyncPost(signature, targetContext, arguments);
+                }
+                else
+                {
+                    //sync
+                    DispatchJSImportSyncSend(signature, targetContext, arguments);
+                }
             }
-            else if (signature.IsAsync || signature.IsDiscardNoWait)
+            catch
             {
-                //async
-                DispatchJSImportAsyncPost(signature, targetContext, arguments);
-            }
-            else
-            {
-                //sync
-                DispatchJSImportSyncSend(signature, targetContext, arguments);
+                // JS threw before it could take ownership of the pre-created holder
+                if (preCreatedHolder != null)
+                {
+                    targetContext.ReleasePromiseHolder(preCreatedHolder.GCHandle);
+                }
+                throw;
             }
 #else
-            InvokeJSImportCurrent(signature, arguments);
+            try
+            {
+                InvokeJSImportCurrent(signature, arguments);
+            }
+            catch
+            {
+                // JS threw before it could take ownership of the pre-created holder
+                if (preCreatedHolder != null)
+                {
+                    targetContext.ReleasePromiseHolder(preCreatedHolder.GCHandle);
+                }
+                throw;
+            }
 
             if (signature.IsAsync)
             {
                 // if js synchronously returned null
-                if (arguments[1].slot.Type == MarshalerType.None)
+                if (arguments[1].slot.Kind == MarshalerKind.None)
                 {
-                    var holderHandle = (GCHandle)arguments[1].slot.GCHandle;
-                    holderHandle.Free();
+                    targetContext.ReleasePromiseHolder(preCreatedHolder!.GCHandle);
                 }
             }
 #endif
@@ -376,7 +400,7 @@ namespace System.Runtime.InteropServices.JavaScript
             }
 
             ref JSMarshalerArgument exceptionArg = ref arguments[0];
-            if (exceptionArg.slot.Type != MarshalerType.None)
+            if (exceptionArg.slot.Kind != MarshalerKind.None)
             {
                 JSHostImplementation.ThrowException(ref exceptionArg);
             }
@@ -400,7 +424,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 // this will be blocking until resolved by that thread
                 Interop.Runtime.InvokeJSImportSyncSend(targetContext.JSNativeTID, sig, args);
 
-                if (exc.slot.Type != MarshalerType.None)
+                if (exc.slot.Kind != MarshalerKind.None)
                 {
                     JSHostImplementation.ThrowException(ref exc);
                 }
@@ -466,7 +490,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 fixed (JSMarshalerArgument* ptr = arguments)
                 {
                     Interop.Runtime.ResolveOrRejectPromise((nint)ptr);
-                    if (exc.slot.Type != MarshalerType.None)
+                    if (exc.slot.Kind != MarshalerKind.None)
                     {
                         JSHostImplementation.ThrowException(ref exc);
                     }

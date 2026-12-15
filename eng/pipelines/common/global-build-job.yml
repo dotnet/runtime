@@ -25,7 +25,6 @@ parameters:
   useContinueOnErrorDuringBuild: false
   shouldContinueOnError: false
   isOfficialBuild: false
-  runtimeFlavor: 'coreclr'
   runtimeVariant: ''
   helixQueues: ''
   enablePublishTestResults: false
@@ -148,7 +147,6 @@ jobs:
             osSubgroup: ${{ parameters.osSubgroup }}
             archType: ${{ parameters.archType }}
             buildConfig: ${{ parameters.buildConfig }}
-            runtimeFlavor: ${{ parameters.runtimeFlavor }}
             runtimeVariant: ${{ parameters.runtimeVariant }}
             helixQueues: ${{ parameters.helixQueues }}
             targetRid: ${{ parameters.targetRid }}
@@ -178,6 +176,9 @@ jobs:
 
     - template: /eng/common/${{ parameters.templatePath }}/steps/enable-internal-sources.yml
 
+    - ${{ if or(in(parameters.osGroup, 'osx', 'maccatalyst', 'ios', 'iossimulator', 'tvos', 'tvossimulator'), eq(parameters.hostedOs, 'osx')) }}:
+      - template: /eng/pipelines/common/select-xcode.yml
+
     - ${{ if in(parameters.osGroup, 'osx', 'maccatalyst', 'ios', 'iossimulator', 'tvos', 'tvossimulator') }}:
       - script: $(Build.SourcesDirectory)/eng/common/native/install-dependencies.sh ${{ parameters.osGroup }}
         displayName: Install Build Dependencies
@@ -192,7 +193,7 @@ jobs:
       - task: PowerShell@2
         displayName: Update machine certs
         inputs:
-          filePath: $(Build.SourcesDirectory)/eng/pipelines/mono/update-machine-certs.ps1
+          filePath: $(Build.SourcesDirectory)/eng/pipelines/common/update-machine-certs.ps1
 
     - ${{ if ne(parameters.preBuildSteps,'') }}:
       - ${{ each preBuildStep in parameters.preBuildSteps }}:
@@ -203,7 +204,6 @@ jobs:
               osSubgroup: ${{ parameters.osSubgroup }}
               archType: ${{ parameters.archType }}
               buildConfig: ${{ parameters.buildConfig }}
-              runtimeFlavor: ${{ parameters.runtimeFlavor }}
               runtimeVariant: ${{ parameters.runtimeVariant }}
               helixQueues: ${{ parameters.helixQueues }}
               targetRid: ${{ parameters.targetRid }}
@@ -251,7 +251,6 @@ jobs:
               osSubgroup: ${{ parameters.osSubgroup }}
               archType: ${{ parameters.archType }}
               buildConfig: ${{ parameters.buildConfig }}
-              runtimeFlavor: ${{ parameters.runtimeFlavor }}
               runtimeVariant: ${{ parameters.runtimeVariant }}
               helixQueues: ${{ parameters.helixQueues }}
               targetRid: ${{ parameters.targetRid }}
@@ -270,3 +269,11 @@ jobs:
         - powershell: ./eng/collect_vsinfo.ps1 -ArchiveRunName postbuild_log
           displayName: Collect vslogs on exit
           condition: always()
+
+    - template: /eng/pipelines/coreclr/templates/prune-roslyn-cache.yml
+      parameters:
+        osGroup: ${{ parameters.osGroup }}
+
+    - template: /eng/pipelines/coreclr/templates/purge-illink-cache.yml
+      parameters:
+        osGroup: ${{ parameters.osGroup }}
