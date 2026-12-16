@@ -103,7 +103,6 @@ class Object;
 class IGCHeapInternal;
 
 /* misc defines */
-// Keep in sync with LARGE_OBJECT_SIZE in gcinterface.h, which documents its other mirrors.
 #define LARGE_OBJECT_SIZE ((size_t)(85000))
 
 enum gc_generation_num

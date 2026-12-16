@@ -343,11 +343,13 @@ internal static class WasmR2RAssert
             image.Slice(0, 8) is [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00],
             "Expected wasm magic and version at the start of the image");
 
+        uint importedFunctionCount = CountWasmImports(ReadWasmImports(reader), WasmImportKind.Function);
         uint definedFunctionCount = ReadWasmSectionEntryCount(reader, WasmSectionKind.Function);
         Assert.True(definedFunctionCount > 0, "Expected functions in the Webcil wrapper");
         if (isComponentStub)
         {
             // Component forwarding stubs contain no compiled methods, only the two host-called stubs.
+            Assert.Equal(0u, importedFunctionCount);
             Assert.Equal(2u, definedFunctionCount);
         }
 
@@ -380,8 +382,9 @@ internal static class WasmR2RAssert
         Assert.True(elementCount >= definedFunctionCount);
         for (uint slot = 0; slot < elementCount; slot++)
         {
-            // There are no imported functions. Multiple table slots may reference one definition.
-            Assert.InRange(ReadWasmUleb32(image, ref offset, end), 0u, definedFunctionCount - 1);
+            // Multiple table slots may reference one definition, but never an import.
+            Assert.InRange(ReadWasmUleb32(image, ref offset, end),
+                importedFunctionCount, importedFunctionCount + definedFunctionCount - 1);
         }
         Assert.Equal(end, offset);
 
@@ -658,6 +661,14 @@ internal static class WasmR2RAssert
     public static bool WasmImageHasFunctionNameSection(WebcilImageReader reader) =>
         TryGetWasmFunctionNameSubsection(reader.GetEntireImage().AsSpan(), out _, out _);
 
+    public static uint GetWasmFunctionImportIndex(WebcilImageReader reader, string module, string name)
+    {
+        Assert.True(ReadWasmImports(reader).TryGetValue((module, name), out WasmImportIndex import),
+            $"Expected function import '{module}.{name}'.");
+        Assert.Equal(WasmImportKind.Function, import.Kind);
+        return import.Index;
+    }
+
     public static bool WasmSymbolMapHasExpectedFunctionNames(ReadyToRunReader reader, out string diagnostic)
     {
         var webcilReader = (WebcilImageReader)reader.CompositeReader;
@@ -744,7 +755,6 @@ internal static class WasmR2RAssert
         uint importedGlobalCount = CountWasmImports(imports, WasmImportKind.Global);
         uint importedTagCount = CountWasmImports(imports, WasmImportKind.Tag);
 
-        CheckImportCount(WasmImportKind.Function, importedFunctionCount, 0, failures);
         CheckImportCount(WasmImportKind.Table, importedTableCount, 1, failures);
         CheckImportCount(WasmImportKind.Memory, importedMemoryCount, 1, failures);
         CheckImportCount(WasmImportKind.Global, importedGlobalCount, 4, failures);
@@ -865,7 +875,7 @@ internal static class WasmR2RAssert
     }
 
     /// <summary>
-    /// Verifies the <c>name</c> custom section names every defined function, since it is the only
+    /// Verifies the <c>name</c> custom section names every imported and defined function, since it is the only
     /// record of function names once they are no longer carried by the export table.
     /// </summary>
     private static void CheckFunctionNames(
@@ -882,33 +892,21 @@ internal static class WasmR2RAssert
         }
 
         uint count = ReadWasmUleb32(image, ref offset, subsectionEnd);
-        if (count != definedFunctionCount)
+        uint expectedCount = importedFunctionCount + definedFunctionCount;
+        if (count != expectedCount)
         {
-            failures.Add($"Name section names {count} functions for {definedFunctionCount} function-section entries.");
+            failures.Add($"Name section names {count} functions; expected {expectedCount} ({importedFunctionCount} imports and {definedFunctionCount} definitions).");
             return;
         }
 
-        long previousIndex = -1;
         for (uint i = 0; i < count; i++)
         {
             uint index = ReadWasmUleb32(image, ref offset, subsectionEnd);
             string name = ReadWasmName(image, ref offset, subsectionEnd);
 
-            // Names must cover the defined-function range exactly. Checking only the ordering and
-            // the lower bound would accept a uniformly shifted map, which is precisely the
-            // off-by-one this section has to be trusted not to have.
-            uint expectedIndex = importedFunctionCount + i;
-            if (index != expectedIndex)
+            if (index != i)
             {
-                failures.Add(
-                    $"Name section entry {i} names function index {index}; expected {expectedIndex} " +
-                    $"after {importedFunctionCount} function imports.");
-                return;
-            }
-
-            if (index <= previousIndex)
-            {
-                failures.Add($"Name section entries are not sorted and unique by index ({index} follows {previousIndex}).");
+                failures.Add($"Name section entry {i} names function index {index}; expected {i}.");
                 return;
             }
 
@@ -917,8 +915,6 @@ internal static class WasmR2RAssert
                 failures.Add($"Name section entry for function index {index} has an empty name.");
                 return;
             }
-
-            previousIndex = index;
         }
 
         if (offset != subsectionEnd)
@@ -1011,7 +1007,7 @@ internal static class WasmR2RAssert
         return ReadWasmUleb32(image, ref offset, sectionEnd);
     }
 
-    private static uint[] ReadWasmElementFunctionIndices(WebcilImageReader reader)
+    public static uint[] ReadWasmElementFunctionIndices(WebcilImageReader reader)
     {
         ReadOnlySpan<byte> image = reader.GetEntireImage().AsSpan();
         if (!TryGetWasmSectionBounds(image, WasmSectionKind.Element, out int offset, out int sectionEnd))
