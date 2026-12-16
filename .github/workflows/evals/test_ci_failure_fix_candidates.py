@@ -258,9 +258,9 @@ process.stdout.write(JSON.stringify(spec.stimuli[0]));
             result = subprocess.run(
                 ["node", "--input-type=module", "-e", """
 import fs from 'node:fs';
-import { ProgramGrader } from './node_modules/@microsoft/vally/dist/graders/static/program-grader.js';
+import { createDefaultGraderRegistry } from '@microsoft/vally';
 const input = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
-process.stdout.write(JSON.stringify(await new ProgramGrader().grade(input)));
+process.stdout.write(JSON.stringify(await createDefaultGraderRegistry().get('program').grade(input)));
 """, str(input_path)],
                 cwd=EVAL.parent,
                 capture_output=True, text=True,
@@ -366,7 +366,7 @@ process.stdout.write(JSON.stringify(await new ProgramGrader().grade(input)));
         self.assertTrue(self.grade(events)["passed"])
 
     def test_eval_requires_trusted_candidate_setup_and_comments(self):
-        stimulus_environment = self.stimulus["environment"]
+        stimulus_environment = self.stimulus["agent_environment"]
         self.assertTrue(any(
             file["dest"] == ".github/workflows/shared/filter-scanner-kbes.sh"
             for file in stimulus_environment["files"]
@@ -377,7 +377,7 @@ process.stdout.write(JSON.stringify(await new ProgramGrader().grade(input)));
         self.assertIn("get_comments", self.stimulus["prompt"])
 
     def test_eval_setup_runs_under_posix_shell(self):
-        command = self.stimulus["environment"]["commands"][0]
+        command = self.stimulus["agent_environment"]["commands"][0]
         with tempfile.TemporaryDirectory() as directory:
             temp = Path(directory)
             script = temp / ".github/workflows/shared/filter-scanner-kbes.sh"

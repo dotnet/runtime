@@ -361,7 +361,7 @@ jobs:
                test -f "$RUNNER_TEMP/trusted-evals/kbe-candidate-reads-grader.mjs"; then
               grader_args+=(--grader-plugin "$RUNNER_TEMP/trusted-evals/kbe-candidate-reads-grader.mjs")
             fi
-            if vally eval --eval-spec "$spec" --skill-dir .github/workflows \
+            if vally eval --eval-spec "$spec" --skill-dir .github/workflows --require-pass \
                  --workspace "$workdir/ws-$name" --output-dir "$workdir/out-$name" \
                  "${grader_args[@]}" > "$workdir/log-$name.txt" 2>&1; then
               echo "✅ passed" >> "$report"

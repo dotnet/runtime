@@ -21,7 +21,8 @@ against a live task. The agent discovers real, current data itself and emits the
 safe-output it would produce, which is then graded. Graders mix cheap
 deterministic `file-matches` checks for format with `tool-calls` checks for
 evidence that the agent really engaged live data, and a few `prompt` LLM judges
-for conformance, behavior, and constructiveness. Every grader must pass.
+for conformance, behavior, and constructiveness. Every grader must pass, and
+the workflow uses `vally eval --require-pass` to fail on a rejected verdict.
 
 The workflow preserves the eval specs and installs Vally from the trusted base
 branch before it checks out the PR head. This lets it evaluate PR changes to the
@@ -136,8 +137,8 @@ candidate/read/comments/decision identity:
 python3 .github/workflows/evals/test_ci_failure_fix_candidates.py
 ```
 
-You need Node 22.12 or newer, Docker, a Copilot token for the agent and judges,
-and a GitHub token for the agent's `gh` calls and the GitHub MCP server.
+You need Node.js 22.15.0 or later, Docker, a Copilot token for the agent and
+judges, and a GitHub token for the agent's `gh` calls and the GitHub MCP server.
 
 ```bash
 npm ci --prefix .github/workflows/evals
@@ -148,7 +149,7 @@ export GITHUB_PERSONAL_ACCESS_TOKEN="$(gh auth token)"
 export KBE_SEARCH_HELPER="$PWD/.github/workflows/evals/search-kbe-issues.cjs"
 vally lint --eval-spec .github/workflows/evals/ci-failure-scan.eval.yaml \
   --grader-plugin "$PWD/.github/workflows/evals/kbe-candidate-reads-grader.mjs" --strict
-vally eval --eval-spec .github/workflows/evals/ci-failure-scan.eval.yaml \
+vally eval --eval-spec .github/workflows/evals/ci-failure-scan.eval.yaml --require-pass \
   --grader-plugin "$PWD/.github/workflows/evals/kbe-candidate-reads-grader.mjs" \
   --skill-dir .github/workflows --workspace /tmp/ws --output-dir /tmp/out
 ```

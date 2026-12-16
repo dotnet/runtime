@@ -4,6 +4,9 @@
     "test": "node --test *.test.mjs"
   },
   "dependencies": {
-    "@microsoft/vally-cli": "0.14.0"
+    "@microsoft/vally-cli": "0.22.0"
+  },
+  "devDependencies": {
+    "@microsoft/vally": "0.22.0"
   }
 }
