@@ -9,6 +9,9 @@ using Internal.Pgo;
 using SuperPmi;
 using SuperPmi.Shim;
 
+// Generated callbacks call instance methods and pass arguments the recorder may not use.
+#pragma warning disable CA1822, IDE0060
+
 namespace Internal.JitInterface;
 
 // The recorder of the collector: records the JIT's calls of the EE, with what the EE answered, into the method context.
@@ -40,9 +43,7 @@ internal sealed unsafe partial class CorInfoImpl
 
     public static IntPtr RecorderCallbacks => GetRecorderCallbacks();
 
-#pragma warning disable CA1822 // Generated callbacks call this on the recorder instance.
     private IntPtr AllocException(Exception ex) => ShimInterop.ToNativeException(ex);
-#pragma warning restore CA1822
 
     private void AddCall(string name) => cr.AddCall(name);
 
@@ -151,7 +152,6 @@ internal sealed unsafe partial class CorInfoImpl
     }
 
     // Allocates memory that is handed to the EE; not recorded.
-#pragma warning disable CA1822, IDE0060 // The signatures are shared with the generated recorder callbacks.
     private void allocateArray(nuint cBytes, void* result)
     {
     }
@@ -175,12 +175,9 @@ internal sealed unsafe partial class CorInfoImpl
     private void runWithErrorTrap(void* function, void* parameter, bool result)
     {
     }
-#pragma warning restore CA1822, IDE0060
 
     // Recorded before the EE gets the call, which may not return.
-#pragma warning disable IDE0060 // The signature is shared with the generated recorder callback.
     private void doAssert(byte* szFile, int iLine, byte* szExpr)
-#pragma warning restore IDE0060
     {
         m_compiler.finalizeAndCommitCollection(mc, CorJitResult.CORJIT_INTERNALERROR, null, 0);
         // The following assert may not always fail fast, so make sure we do not
@@ -234,9 +231,7 @@ internal sealed unsafe partial class CorInfoImpl
         mc.recGetTypeDefinition(type, result);
     }
 
-#pragma warning disable CA1822, IDE0060 // The signature is shared with the generated recorder callback.
     private void beginInlining(CORINFO_METHOD_STRUCT_* inlinerHnd, CORINFO_METHOD_STRUCT_* inlineeHnd)
-#pragma warning restore CA1822, IDE0060
     {
     }
 
@@ -410,13 +405,11 @@ internal sealed unsafe partial class CorInfoImpl
         mc.recGetClassAssemblyName(cls, temp);
     }
 
-#pragma warning disable CA1822, IDE0060 // The signatures are shared with the generated recorder callbacks.
     private void LongLifetimeMalloc(nuint sz, void* result)
     {
     }
 
     private void LongLifetimeFree(void* obj)
-#pragma warning restore CA1822, IDE0060
     {
     }
 
@@ -695,7 +688,6 @@ internal sealed unsafe partial class CorInfoImpl
         cr.recSetVars(ftn, cVars, vars);
     }
 
-#pragma warning disable CA1822, IDE0060 // The signatures are shared with the generated recorder callbacks.
     private void reportRichMappings(InlineTreeNode* inlineTreeNodes, uint numInlineTreeNodes, RichOffsetMapping* mappings, uint numMappings)
     {
     }
@@ -705,7 +697,6 @@ internal sealed unsafe partial class CorInfoImpl
     }
 
     private void reportMetadata(byte* key, void* value, nuint length)
-#pragma warning restore CA1822, IDE0060
     {
     }
 
@@ -804,9 +795,7 @@ internal sealed unsafe partial class CorInfoImpl
         mc.recGetFunctionEntryPoint(ftn, ref pResult, accessFlags);
     }
 
-#pragma warning disable IDE0060 // The signature is shared with the generated recorder callback.
     private void getFunctionFixedEntryPoint(CORINFO_METHOD_STRUCT_* ftn, bool isUnsafeFunctionPointer, ref CORINFO_CONST_LOOKUP pResult)
-#pragma warning restore IDE0060
     {
         mc.recGetFunctionFixedEntryPoint(ftn, ref pResult);
     }
@@ -901,9 +890,7 @@ internal sealed unsafe partial class CorInfoImpl
         mc.recGetDelegateCtor(methHnd, clsHnd, targetMethodHnd, ref pCtorData, temp);
     }
 
-#pragma warning disable CA1822, IDE0060 // The signature is shared with the generated recorder callback.
     private void MethodCompileComplete(CORINFO_METHOD_STRUCT_* methHnd)
-#pragma warning restore CA1822, IDE0060
     {
     }
 
@@ -927,9 +914,7 @@ internal sealed unsafe partial class CorInfoImpl
         mc.recNotifyInstructionSetUsage(instructionSet, supported, preserveNegativeDependency, result);
     }
 
-#pragma warning disable CA1822, IDE0060 // The signature is shared with the generated recorder callback.
     private void allocMem(ref AllocMemArgs pArgs)
-#pragma warning restore CA1822, IDE0060
     {
     }
 
@@ -958,9 +943,7 @@ internal sealed unsafe partial class CorInfoImpl
         cr.recSetEHinfo(EHnumber, ref clause);
     }
 
-#pragma warning disable CA1822, IDE0060 // The signature is shared with the generated recorder callback.
     private void logMsg(uint level, byte* fmt, IntPtr args, bool result)
-#pragma warning restore CA1822, IDE0060
     {
     }
 
@@ -979,9 +962,7 @@ internal sealed unsafe partial class CorInfoImpl
         cr.recRecordCallSite(instrOffset, callSig, methodHandle);
     }
 
-#pragma warning disable IDE0060 // The signature is shared with the generated recorder callback.
     private void recordRelocation(void* location, void* locationRW, void* target, CorInfoReloc fRelocType, int addlDelta)
-#pragma warning restore IDE0060
     {
         cr.recRecordRelocation(location, target, fRelocType, addlDelta);
     }

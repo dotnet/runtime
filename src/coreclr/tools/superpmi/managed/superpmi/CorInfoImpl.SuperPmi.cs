@@ -11,6 +11,9 @@ using Internal.Pgo;
 using SuperPmi;
 using SuperPmi.Replay;
 
+// Generated callbacks call instance methods and pass arguments replay may not use.
+#pragma warning disable CA1822, IDE0060
+
 namespace Internal.JitInterface;
 
 // The JIT-EE interface for replay: answers the JIT's queries from the method context being replayed, and
@@ -153,9 +156,7 @@ internal sealed unsafe partial class CorInfoImpl
         return result;
     }
 
-#pragma warning disable CA1822, IDE0060 // The signature is shared with the generated JIT callback.
     private void beginInlining(CORINFO_METHOD_STRUCT_* inlinerHnd, CORINFO_METHOD_STRUCT_* inlineeHnd)
-#pragma warning restore CA1822, IDE0060
     {
     }
 
@@ -373,7 +374,6 @@ internal sealed unsafe partial class CorInfoImpl
         return mc.repGetClassAssemblyName(cls);
     }
 
-#pragma warning disable IDE0060 // The signatures are shared with the generated JIT callbacks.
     private void* LongLifetimeMalloc(nuint sz)
     {
         AddCall("LongLifetimeMalloc");
@@ -383,7 +383,6 @@ internal sealed unsafe partial class CorInfoImpl
     }
 
     private void LongLifetimeFree(void* obj)
-#pragma warning restore IDE0060
     {
         AddCall("LongLifetimeFree");
         Logger.LogError("Hit unimplemented LongLifetimeFree");
@@ -779,18 +778,14 @@ internal sealed unsafe partial class CorInfoImpl
     }
 
     // These compile outputs aren't saved.
-#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
     private void reportRichMappings(InlineTreeNode* inlineTreeNodes, uint numInlineTreeNodes, RichOffsetMapping* mappings, uint numMappings)
-#pragma warning restore IDE0060
     {
         AddCall("reportRichMappings");
         freeArray(inlineTreeNodes);
         freeArray(mappings);
     }
 
-#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
     private void reportAsyncDebugInfo(AsyncInfo* asyncInfo, AsyncSuspensionPoint* suspensionPoints, AsyncContinuationVarInfo* vars, uint numVars)
-#pragma warning restore IDE0060
     {
         AddCall("reportAsyncDebugInfo");
         freeArray(suspensionPoints);
@@ -820,9 +815,8 @@ internal sealed unsafe partial class CorInfoImpl
 
     private void* allocateArray(nuint cBytes) => jitInstance.allocateArray(cBytes);
 
-#pragma warning disable IDE0060 // The generated JIT callback supplies the array, but it lives as long as the compile result.
+    // The array lives as long as the compile result.
     private void freeArray(void* array) => AddCall("freeArray");
-#pragma warning restore IDE0060
 
     private CORINFO_ARG_LIST_STRUCT_* getArgNext(CORINFO_ARG_LIST_STRUCT_* args)
     {
@@ -861,11 +855,9 @@ internal sealed unsafe partial class CorInfoImpl
     }
 
     // The error traps are implemented natively, by the JIT-EE interface wrapper.
-#pragma warning disable IDE0060 // The signatures are shared with the generated JIT callbacks.
     private bool runWithErrorTrap(void* function, void* parameter) => throw new NotSupportedException();
 
     private bool runWithSPMIErrorTrap(void* function, void* parameter) => throw new NotSupportedException();
-#pragma warning restore IDE0060
 
     private void getEEInfo(ref CORINFO_EE_INFO pEEInfoOut)
     {
@@ -1100,9 +1092,7 @@ internal sealed unsafe partial class CorInfoImpl
         return mc.repGetDelegateCtor(methHnd, clsHnd, targetMethodHnd, ref pCtorData);
     }
 
-#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
     private void MethodCompileComplete(CORINFO_METHOD_STRUCT_* methHnd)
-#pragma warning restore IDE0060
     {
         AddCall("MethodCompileComplete");
         Logger.LogError("Hit unimplemented MethodCompileComplete");
@@ -1230,9 +1220,7 @@ internal sealed unsafe partial class CorInfoImpl
         cr.recSetEHinfo(EHnumber, ref clause);
     }
 
-#pragma warning disable IDE0060 // The signature is shared with the generated JIT callback.
     private bool logMsg(uint level, byte* fmt, IntPtr args)
-#pragma warning restore IDE0060
     {
         AddCall("logMsg");
         return false;
@@ -1286,14 +1274,12 @@ internal sealed unsafe partial class CorInfoImpl
     }
 
     // Only meaningful for ReadyToRun Wasm compilation.
-#pragma warning disable IDE0060 // The signatures are shared with the generated JIT callbacks.
     private void recordWasmManagedCallSig(CORINFO_SIG_INFO* callSig) => AddCall("recordWasmManagedCallSig");
 
     // Only meaningful for ReadyToRun Wasm compilation.
     private void recordWasmVirtualFunctionPointerLookup(CORINFO_METHOD_STRUCT_* method) => AddCall("recordWasmVirtualFunctionPointerLookup");
 
     private void recordRelocation(void* location, void* locationRW, void* target, CorInfoReloc fRelocType, int addlDelta)
-#pragma warning restore IDE0060
     {
         AddCall("recordRelocation");
         cr.repRecordRelocation(location, target, fRelocType, addlDelta);
