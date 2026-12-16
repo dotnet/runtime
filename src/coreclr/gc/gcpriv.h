@@ -872,11 +872,11 @@ public:
         // others are mapped to buckets 0, 1, 2 respectively
         size = (size >> first_bucket_bits) | 1;
 
-        DWORD highest_set_bit_index;
+        uint32_t highest_set_bit_index;
     #ifdef HOST_64BIT
-        BitScanReverse64(&highest_set_bit_index, size);
+        minipal_bit_scan_reverse64(&highest_set_bit_index, size);
     #else
-        BitScanReverse(&highest_set_bit_index, size);
+        minipal_bit_scan_reverse(&highest_set_bit_index, size);
     #endif
 
         return min ((unsigned int)highest_set_bit_index, (num_buckets - 1));
@@ -936,7 +936,7 @@ public:
 #if !defined(TARGET_AMD64) && !defined(TARGET_X86)
             // ensure that the write to the tail is seen by
             // the allocating thread *before* the write to the head
-            MemoryBarrier();
+            minipal_memory_barrier();
 #endif
             alloc_list_head_of(i) = al->alloc_list_head();
         }
@@ -2421,6 +2421,8 @@ private:
     PER_HEAP_ISOLATED_METHOD void destroy_semi_shared();
     PER_HEAP_METHOD void repair_allocation_contexts (BOOL repair_p);
     PER_HEAP_METHOD void fix_allocation_contexts (BOOL for_gc_p);
+    PER_HEAP_METHOD void retire_allocation_context (alloc_context* acontext);
+    PER_HEAP_ISOLATED_METHOD void retire_allocation (gc_alloc_context* acontext, void*);
 #ifdef MULTIPLE_HEAPS
     PER_HEAP_ISOLATED_METHOD void fix_allocation_contexts_heaps ();
     PER_HEAP_ISOLATED_METHOD void fix_allocation_context_heaps (gc_alloc_context* acontext, void*);
@@ -5374,7 +5376,11 @@ private:
     // Set unconditionally on WASM and whenever use_large_pages_p is set (large pages
     // are pre-committed and cannot be decommitted). Code that wants to skip a
     // decommit-related path should test this flag rather than use_large_pages_p.
+#ifdef HOST_WASMARCH
+    static constexpr bool never_decommit_p = true;
+#else // HOST_WASMARCH
     PER_HEAP_ISOLATED_FIELD_INIT_ONLY bool never_decommit_p;
+#endif // HOST_WASMARCH
 
 #ifdef MULTIPLE_HEAPS
     // Init-ed in gc_heap::initialize_gc

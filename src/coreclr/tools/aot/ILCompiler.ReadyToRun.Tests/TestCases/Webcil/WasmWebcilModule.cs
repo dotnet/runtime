@@ -14,6 +14,22 @@ public static class WasmWebcilModule
 {
     public static string FixupLeaf() => "transitive-precode-string";
 
+    public static void StoreReference(ref object location, object value)
+    {
+        location = value;
+    }
+
+    public struct ReferencePair
+    {
+        public object First;
+        public object Second;
+    }
+
+    public static void CopyReferences(ref ReferencePair destination, ref ReferencePair source)
+    {
+        destination = source;
+    }
+
     public static int DeferredCallArgumentOrder(DeferredCallReceiver receiver, int value)
     {
         return receiver.Read(AddIntegers(value, value), AddIntegers(value + 1, value)) + 1;
@@ -228,6 +244,30 @@ public static class WasmWebcilModule
     public struct GenericTokenValue
     {
         public int Value;
+    }
+
+    public ref struct GCFields
+    {
+        public object Reference;
+        public Span<int> ByRef;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int StructGCFields()
+    {
+        GCFields fields = new()
+        {
+            Reference = new object(),
+            ByRef = new int[] { 42 },
+        };
+        return ReadStructGCFields(ref fields);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ReadStructGCFields(ref GCFields fields)
+    {
+        GC.Collect();
+        return fields.Reference.GetHashCode() ^ fields.ByRef[0];
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

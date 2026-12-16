@@ -80,7 +80,6 @@ namespace System.CommandLine
                     {
                         // While Unix needs a lower baseline due to things like Raspberry PI
                         instructionSetSupportBuilder.AddSupportedInstructionSet("armv8-a");
-                        instructionSetSupportBuilder.AddSupportedInstructionSet("lse");
                     }
                 }
                 else
@@ -93,6 +92,11 @@ namespace System.CommandLine
             {
                 instructionSetSupportBuilder.AddSupportedInstructionSet("base");
                 instructionSetSupportBuilder.AddSupportedInstructionSet("simd128");
+
+                if (targetOS == TargetOS.Wasi)
+                {
+                    instructionSetSupportBuilder.AddSupportedInstructionSet("relaxed-simd");
+                }
             }
 
             bool throttleAvx512 = false;

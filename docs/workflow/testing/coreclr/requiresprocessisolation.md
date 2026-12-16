@@ -29,7 +29,7 @@ defined in
 Trimming settings change how the test is compiled and linked. A trimmed test cannot
 be merged into a non-trimmed runner.
 
-### 4. Project contains `<CMakeProjectReference>`
+### 4. Project contains `<NativeProjectReference>`
 
 The test depends on a native C/C++ library built from a CMake project. The native
 binary must be discoverable in the test's output directory, which is not guaranteed
@@ -77,11 +77,6 @@ filtering and test execution.
 
 The test cannot be compiled or run under NativeAOT mode. This affects build and
 execution filtering.
-
-### 13. Project sets `<MonoAotIncompatible>true</MonoAotIncompatible>`
-
-The test is incompatible with Mono's AOT compiler. This affects build and execution
-filtering for Mono AOT test runs.
 
 ### 14. Project sets `<IsLongRunningGCTest>true</IsLongRunningGCTest>`
 
@@ -201,7 +196,7 @@ If the project file contains **any** of the following MSBuild properties or item
 | `CLRTestBatchEnvironmentVariable` | Process-wide env vars |
 | `RuntimeHostConfigurationOption` (or shorthand) | Process-wide host config |
 | `TrimMode` | Incompatible build mode |
-| `CMakeProjectReference` | Native binary dependency |
+| `NativeProjectReference` | Native binary dependency |
 | `Content` / `None` with `CopyToOutputDirectory` | Output directory conflicts |
 | `GCStressIncompatible` | Per-process skip check |
 | `JitOptimizationSensitive` | Per-process skip check |
@@ -212,7 +207,6 @@ If the project file contains **any** of the following MSBuild properties or item
 | `CLRTestExecutionArguments` (non-empty) | Per-process invocation arguments |
 | `CLRTestTargetUnsupported` | Build/execution filtering |
 | `NativeAotIncompatible` | Build/execution filtering |
-| `MonoAotIncompatible` | Build/execution filtering |
 | `CrossGenTest` (set to `false`) | Crossgen skip needed |
 | `AppManifest` | Per-process manifest |
 | `IlcMultiModule` | Incompatible build mode |

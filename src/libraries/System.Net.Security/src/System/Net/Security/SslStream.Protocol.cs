@@ -107,7 +107,9 @@ namespace System.Net.Security
             ChannelBinding? result = null;
             if (_securityContext != null)
             {
-                result = SslStreamPal.QueryContextChannelBinding(_securityContext, kind);
+                bool isServer = IsServer;
+                X509Certificate2? serverCertificate = isServer ? _sslAuthenticationOptions.CertificateContext?.TargetCertificate : null;
+                result = SslStreamPal.QueryContextChannelBinding(_securityContext, kind, isServer, serverCertificate);
             }
 
             return result;
@@ -1372,11 +1374,11 @@ namespace System.Net.Security
                 // which may access properties like SslProtocol or CipherAlgorithm.
                 // During inline cert validation the handshake hasn't completed yet, so
                 // connectionInfo may not have been set by ProcessHandshakeSuccess.
-                // Android 8.1's Conscrypt dereferences a null current cipher during this
-                // phase of the handshake. Defer its connection info query until handshake
-                // completion; earlier and later Android versions do not have this bug.
-                if (connectionInfo.Protocol == 0 && securityContext is not null &&
-                    (!OperatingSystem.IsAndroidVersionAtLeast(27) || OperatingSystem.IsAndroidVersionAtLeast(28)))
+                if (connectionInfo.Protocol == 0 && securityContext is not null
+#if TARGET_ANDROID
+                    && CanQueryConnectionInfoDuringCertificateValidation()
+#endif
+                    )
                 {
                     SslStreamPal.QueryContextConnectionInfo(securityContext, ref connectionInfo);
                 }

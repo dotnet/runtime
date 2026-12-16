@@ -4,8 +4,6 @@ build_Tests()
 {
     echo "${__MsgPrefix}Building Tests..."
 
-    __ProjectFilesDir="$__TestDir"
-
     if [[ -f  "${__TestBinDir}/build_info.json" ]]; then
         rm  "${__TestBinDir}/build_info.json"
     fi
@@ -16,9 +14,6 @@ build_Tests()
             rm -rf "$__TestBinDir"
         fi
     fi
-
-    __CMakeBinDir="$__TestBinDir"
-    export __CMakeBinDir
 
     if [[ ! -d "$__TestIntermediatesDir" ]]; then
         mkdir -p "$__TestIntermediatesDir"
@@ -58,14 +53,8 @@ build_Tests()
     MSBUILDDEBUGPATH="${__MsbuildDebugLogsDir}"
     export MSBUILDDEBUGPATH
 
-    if [[ "$__SkipNative" != 1 && "$__GenerateLayoutOnly" != 1 && "$__CopyNativeTestBinaries" != 1 && \
-        "$__TargetOS" != "android" && "$__TargetOS" != "ios" && "$__TargetOS" != "iossimulator" && "$__TargetOS" != "tvos" && "$__TargetOS" != "tvossimulator" ]]; then
-        build_native "$__TargetOS" "$__TargetArch" "$__TestDir" "$__NativeTestIntermediatesDir" "install" "$__CMakeArgs -DCLR_CMAKE_TEST_RUNTIME_FLAVOR=$__RuntimeFlavor -DCLR_CMAKE_TEST_BUILD_MODE=$__TestBuildMode" "CoreCLR test component"
-
-        if [[ "$?" -ne 0 ]]; then
-            echo "${__ErrMsgPrefix}${__MsgPrefix}Error: native test build failed. Refer to the build log files for details (above)"
-            exit 1
-        fi
+    if [[ "$__TargetOS" == "android" || "$__TargetOS" == "ios" || "$__TargetOS" == "iossimulator" || "$__TargetOS" == "tvos" || "$__TargetOS" == "tvossimulator" ]]; then
+        __SkipNative=1
     fi
 
     # Set up directories and file names
@@ -93,17 +82,17 @@ build_Tests()
     export __BuildTestProject
     export __BuildTestDir
     export __BuildTestTree
-    export __RuntimeFlavor
-    export __CopyNativeProjectsAfterCombinedTestBuild
-    export __CopyNativeTestBinaries
+    export __SkipNative
+    export __ConfigureOnly
+    export __SkipConfigure
+    export __UseNinja
+    export __Compiler
+    export __CMakeArgs
     export __Priority
     export __CreatePerfmap
     export __CompositeBuildMode
     export __GenerateLayoutOnly
     export __TestBuildMode
-    export __MonoAot
-    export __MonoFullAot
-    export __MonoBinDir
     export __MsgPrefix
     export __ErrMsgPrefix
     export EnableNativeSanitizers
@@ -120,7 +109,8 @@ build_Tests()
     # Disable warnAsError - https://github.com/dotnet/runtime/issues/11077
     nextCommand="\"$__RepoRootDir/eng/common/msbuild.sh\" $__ArcadeScriptArgs --warnAsError false ${buildArgs[@]}"
     echo "Building tests via $nextCommand"
-    eval $nextCommand
+    # The caller handles failures, so Arcade must not turn CI failures into exit code 0.
+    disable_pipeline_set_result=true eval $nextCommand
 
     # Make sure everything is OK
     if [[ "$?" -ne 0 ]]; then
@@ -150,7 +140,6 @@ usage_list+=("-skipmanaged - Skip the managed tests build.")
 usage_list+=("-skipnative - Skip the native tests build.")
 usage_list+=("-skipgeneratelayout - Skip generating the Core_Root layout.")
 usage_list+=("")
-usage_list+=("-copynativeonly - Only copy the native test binaries to the managed output. Do not build the native or managed tests.")
 usage_list+=("-generatelayoutonly - Only generate the Core_Root layout without building managed or native test components.")
 usage_list+=("")
 usage_list+=("-crossgen2 - Precompiles the framework managed assemblies in coreroot using the Crossgen2 compiler.")
@@ -158,14 +147,10 @@ usage_list+=("-composite - Use Crossgen2 composite mode (all framework gets comp
 usage_list+=("-nativeaot - Builds the tests for Native AOT compilation.")
 usage_list+=("-priority1 - Include priority=1 tests in the build.")
 usage_list+=("-perfmap - Emit perfmap symbol files when compiling the framework assemblies using Crossgen2.")
-usage_list+=("-allTargets - Build managed tests for all target platforms (including test projects in which CLRTestTargetUnsupported resolves to true).")
 usage_list+=("-use-bootstrap - Use artifacts produced by the bootstrap subset for local targeting, runtime, and apphost packs.")
 usage_list+=("")
 usage_list+=("-runtests - Run tests after building them.")
-usage_list+=("-mono, -excludemonofailures - Build the tests for the Mono runtime honoring mono-specific issues.")
-usage_list+=("-coreclr - Build tests targeting the CoreCLR runtime (default; opposite of -mono/-excludemonofailures).")
-usage_list+=("-mono_aot - Use Mono AOT mode.")
-usage_list+=("-mono_fullaot - Use Mono Full AOT mode.")
+usage_list+=("-coreclr - Build tests targeting the CoreCLR runtime (default).")
 usage_list+=("")
 usage_list+=("-test:xxx - Only build the specified test project (relative or absolute project path under src/tests).")
 usage_list+=("-dir:xxx - Build all test projects in the given directory (relative or absolute directory under src/tests).")
@@ -189,14 +174,6 @@ handle_arguments_local() {
 
         skipnative|-skipnative)
             __SkipNative=1
-            __CopyNativeProjectsAfterCombinedTestBuild=false
-            ;;
-
-        copynativeonly|-copynativeonly)
-            __SkipNative=1
-            __CopyNativeTestBinaries=1
-            __CopyNativeProjectsAfterCombinedTestBuild=false
-            __SkipGenerateLayout=1
             ;;
 
         crossgen2|-crossgen2)
@@ -222,10 +199,6 @@ handle_arguments_local() {
 
         priority1|-priority1)
             __Priority=1
-            ;;
-
-        alltargets|-alltargets)
-            __UnprocessedBuildArgs+=("/p:CLRTestBuildAllTargets=allTargets")
             ;;
 
         use-bootstrap|-use-bootstrap)
@@ -281,30 +254,7 @@ handle_arguments_local() {
             __SkipGenerateLayout=1
             ;;
 
-        excludemonofailures|-excludemonofailures)
-            __Mono=1
-            ;;
-
-        mono|-mono)
-            __Mono=1
-            ;;
-
-        mono_aot|-mono_aot)
-            __Mono=1
-            __MonoAot=1
-            __SkipNative=1
-            ;;
-
-        mono_fullaot|-mono_fullaot)
-            __Mono=1
-            __MonoFullAot=1
-            __SkipNative=1
-            ;;
-
         coreclr|-coreclr)
-            __Mono=0
-            __MonoAot=0
-            __MonoFullAot=0
             ;;
 
         browser|-browser)
@@ -344,8 +294,6 @@ export __ProjectDir
 
 __Compiler=clang
 __ConfigureOnly=0
-__CopyNativeProjectsAfterCombinedTestBuild=true
-__CopyNativeTestBinaries=0
 __CrossBuild=0
 __CompositeBuildMode=
 __CreatePerfmap=
@@ -372,9 +320,6 @@ __UnprocessedBuildArgs=()
 __VerboseBuild=0
 __CMakeArgs=""
 __Priority=0
-__Mono=0
-__MonoAot=0
-__MonoFullAot=0
 __BuildLogRootName="TestBuild"
 CORE_ROOT=
 EnableNativeSanitizers=
@@ -387,14 +332,6 @@ fi
 
 if [[ "$__CrossBuild" == 1 && "$__TargetOS" != "android" ]]; then
     __UnprocessedBuildArgs+=("/p:CrossBuild=true")
-fi
-
-if [[ $__Mono -eq 1 ]]; then
-    __RuntimeFlavor="mono"
-    __CMakeArgs="-DCMAKE_BUILD_RUNTIME_FLAVOR=Mono $__CMakeArgs"
-else
-    __RuntimeFlavor="coreclr"
-    __CMakeArgs="-DCMAKE_BUILD_RUNTIME_FLAVOR=CoreCLR $__CMakeArgs"
 fi
 
 # Get the number of processors available to the scheduler
@@ -426,7 +363,6 @@ __TestBinDir="$__RootBinDir/tests/coreclr/$__OSPlatformConfig"
 __IntermediatesDir="$__RootBinDir/obj/coreclr/$__OSPlatformConfig"
 __TestIntermediatesDir="$__RootBinDir/tests/coreclr/obj/$__OSPlatformConfig"
 __CrossCompIntermediatesDir="$__IntermediatesDir/crossgen"
-__MonoBinDir="$__RootBinDir/bin/mono/$__OSPlatformConfig"
 
 # CI_SPECIFIC - On CI machines, $HOME may not be set. In such a case, create a subfolder and set the variable to it.
 # This is needed by CLI to function.

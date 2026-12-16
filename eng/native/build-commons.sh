@@ -60,18 +60,6 @@ build_native()
     cmakeArgs="$6"
     message="$7"
 
-    # When sccache is enabled, use it as the compiler launcher.
-    # On macOS, CMake wraps PCH includes with -Xarch_<arch> which sccache
-    # cannot parse.  Use a thin wrapper that strips -Xarch_<arch> flags
-    # (safe in single-architecture builds) before forwarding to sccache.
-    if [[ "${USE_SCCACHE:-}" == "true" ]]; then
-        local __sccacheLauncher="sccache"
-        if [[ "$targetOS" == osx || "$targetOS" == maccatalyst ]]; then
-            __sccacheLauncher="$__RepoRootDir/eng/native/sccache-xarch-wrapper.sh"
-        fi
-        cmakeArgs="-DCMAKE_C_COMPILER_LAUNCHER=$__sccacheLauncher -DCMAKE_CXX_COMPILER_LAUNCHER=$__sccacheLauncher $cmakeArgs"
-    fi
-
     # All set to commence the build
     echo "Commencing build of \"$target\" target in \"$message\" for $__TargetOS.$__TargetArch.$__BuildType in $intermediatesDir"
 
@@ -236,7 +224,7 @@ build_native()
             scan_build=scan-build
         fi
 
-        nextCommand="\"$__RepoRootDir/eng/native/gen-buildsys.sh\" \"$cmakeDir\" \"$intermediatesDir\" $hostArch $targetOS $__Compiler $__BuildType \"$generator\" $scan_build $cmakeArgs"
+        nextCommand="\"$__RepoRootDir/eng/native/gen-buildsys.sh\" \"$cmakeDir\" \"$intermediatesDir\" $hostArch $targetOS $__Compiler \"$generator\" $scan_build \"-DCMAKE_BUILD_TYPE=$__BuildType\" $cmakeArgs"
         echo "Invoking $nextCommand"
         eval $nextCommand
 
