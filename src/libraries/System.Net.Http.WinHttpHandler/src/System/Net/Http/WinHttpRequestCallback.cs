@@ -241,7 +241,9 @@ namespace System.Net.Http
             // before attaching proxy credentials and marking the HTTP request to be re-submitted.
             // So we need to reset the LastStatusCode remembered. Otherwise, it will see additional 407
             // responses as an indication that proxy auth failed and won't retry the HTTP request.
-            if (state.LastStatusCode == HttpStatusCode.ProxyAuthenticationRequired)
+            // The same applies to 401 server auth demands: the redirect target is a different resource and
+            // credentials that apply to it (CredentialCache) must be attached when it challenges.
+            if (state.LastStatusCode is HttpStatusCode.ProxyAuthenticationRequired or HttpStatusCode.Unauthorized)
             {
                 state.LastStatusCode = 0;
             }
@@ -257,6 +259,17 @@ namespace System.Net.Http
             // Similarly, we need to clear any Auth headers that were added to the request manually or
             // through the default headers.
             ResetAuthRequestHeaders(state);
+
+            // The default credentials policy is per request handle and may have been relaxed to allow default
+            // credentials to be used for the previous URI. WinHTTP would otherwise keep responding to NTLM/Negotiate
+            // challenges from the redirect target with the current user's credentials without consulting the
+            // credentials we have decided to keep. Restore the policy; if the redirect target challenges for
+            // authentication, it is relaxed again only if the credentials apply to the new URI.
+            Debug.Assert(state.RequestHandle != null);
+            WinHttpAuthHelper.ChangeDefaultCredentialsPolicy(
+                state.RequestHandle,
+                Interop.WinHttp.WINHTTP_AUTH_TARGET_SERVER,
+                allowDefaultCredentials: false);
         }
 
         private static void OnRequestSendingRequest(WinHttpRequestState state)
@@ -522,15 +535,21 @@ namespace System.Net.Http
 
         private static void ResetAuthRequestHeaders(WinHttpRequestState state)
         {
-            const string AuthHeaderNameWithColon = "Authorization:";
             SafeWinHttpHandle? requestHandle = state.RequestHandle;
             Debug.Assert(requestHandle != null);
 
-            // Clear auth headers.
+            // Clear auth headers. Proxy credentials must not be forwarded to the redirect target either, since it may
+            // not be reached through the same proxy.
+            ClearRequestHeader(requestHandle, "Authorization:");
+            ClearRequestHeader(requestHandle, "Proxy-Authorization:");
+        }
+
+        private static void ClearRequestHeader(SafeWinHttpHandle requestHandle, string headerNameWithColon)
+        {
             if (!Interop.WinHttp.WinHttpAddRequestHeaders(
                 requestHandle,
-                AuthHeaderNameWithColon,
-                (uint)AuthHeaderNameWithColon.Length,
+                headerNameWithColon,
+                (uint)headerNameWithColon.Length,
                 Interop.WinHttp.WINHTTP_ADDREQ_FLAG_REPLACE))
             {
                 int lastError = Marshal.GetLastWin32Error();
