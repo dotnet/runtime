@@ -19,11 +19,12 @@ namespace ILCompiler
         private readonly TypeDesc _owningType;
         private MethodSignature _signature;
 
-        public AsyncResumptionStub(MethodDesc targetMethod, TypeDesc owningType)
+        public AsyncResumptionStub(MethodDesc targetMethod, TypeDesc owningType, uint contextOffset)
         {
             Debug.Assert(targetMethod.IsAsyncCall());
             _targetMethod = targetMethod;
             _owningType = owningType;
+            ContextOffset = contextOffset;
         }
 
         public override Utf8Span Name => _targetMethod.Name;
@@ -36,6 +37,7 @@ namespace ILCompiler
         public override TypeSystemContext Context => _targetMethod.Context;
 
         public MethodDesc TargetMethod => _targetMethod;
+        public uint ContextOffset { get; }
 
         /// <summary>
         /// The hash of the async variant method is used at runtime to find the bucket of the resumption stub.
@@ -54,6 +56,8 @@ namespace ILCompiler
         {
             ILEmitter ilEmitter = new ILEmitter();
             ILCodeStream ilStream = ilEmitter.NewCodeStream();
+            bool requiresInstArg = _targetMethod.RequiresInstArg();
+            TypeDesc continuation = Context.SystemModule.GetKnownType("System.Runtime.CompilerServices"u8, "Continuation"u8);
 
             // Ported from jitinterface.cpp CEEJitInfo::getAsyncResumptionStub
             if (!_targetMethod.Signature.IsStatic)
@@ -63,16 +67,29 @@ namespace ILCompiler
                     ilStream.EmitLdc(0);
                     ilStream.Emit(ILOpcode.conv_u);
                 }
+                else if (ContextOffset != 0 && !requiresInstArg)
+                {
+                    EmitContextAddress();
+                    ilStream.Emit(ILOpcode.ldind_ref);
+                }
                 else
                 {
                     ilStream.Emit(ILOpcode.ldnull);
                 }
             }
 
-            if (_targetMethod.RequiresInstArg())
+            if (requiresInstArg)
             {
-                ilStream.EmitLdc(0);
-                ilStream.Emit(ILOpcode.conv_i);
+                if (ContextOffset != 0)
+                {
+                    EmitContextAddress();
+                    ilStream.Emit(ILOpcode.ldind_i);
+                }
+                else
+                {
+                    ilStream.EmitLdc(0);
+                    ilStream.Emit(ILOpcode.conv_i);
+                }
                 ilStream.Emit(ILOpcode.call, ilEmitter.NewToken(Context.GetCoreLibEntryPoint("System.Runtime.CompilerServices"u8, "RuntimeHelpers"u8, "SetNextCallGenericContext"u8, null)));
             }
 
@@ -107,7 +124,6 @@ namespace ILCompiler
 
             MethodDesc asyncCallContinuation = Context.SystemModule.GetKnownType("System.Runtime.CompilerServices"u8, "AsyncHelpers"u8)
                 .GetKnownMethod("AsyncCallContinuation"u8, null);
-            TypeDesc continuation = Context.SystemModule.GetKnownType("System.Runtime.CompilerServices"u8, "Continuation"u8);
             var newContinuationLocal = ilEmitter.NewLocal(continuation);
             ilStream.Emit(ILOpcode.call, ilEmitter.NewToken(asyncCallContinuation));
             ilStream.EmitStLoc(newContinuationLocal);
@@ -127,6 +143,19 @@ namespace ILCompiler
             ilEmitter.SetHasGeneratedTokens();
 
             return ilEmitter.Link(this);
+
+            void EmitContextAddress()
+            {
+                // RawData.Data aliases Continuation.Next, the first field of the continuation's data. Unlike
+                // Continuation, RawData's layout is non-versionable, so the address does not need a field
+                // offset fixup, which resumption stubs cannot have since they never go through the prestub.
+                FieldDesc rawData = Context.SystemModule.GetKnownType("System.Runtime.CompilerServices"u8, "RawData"u8).GetKnownField("Data"u8);
+                ilStream.EmitLdArg(0);
+                ilStream.Emit(ILOpcode.ldflda, ilEmitter.NewToken(rawData));
+                ilStream.EmitLdc(unchecked((int)ContextOffset));
+                ilStream.Emit(ILOpcode.conv_u);
+                ilStream.Emit(ILOpcode.add);
+            }
         }
     }
 }

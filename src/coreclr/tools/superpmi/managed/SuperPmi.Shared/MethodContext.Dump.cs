@@ -895,7 +895,7 @@ public sealed partial class MethodContext
     }
 
     public void dmpGetAsyncResumptionStub(uint key, in DLDL value)
-        => Out.Write($"GetAsyncResumptionStub key-{key}, hnd-{value.A:X16}, entrypoint-{value.B:X16}");
+        => Out.Write($"GetAsyncResumptionStub contextOffset-{key}, hnd-{value.A:X16}, entrypoint-{value.B:X16}");
 
     public void dmpGetContinuationType(in Agnostic_GetContinuationTypeIn key, ulong value)
         => Out.Write($"GetContinuationType dataSize-{key.dataSize:X16}, objRefs-{key.objRefs}, handle-{value:X16}");

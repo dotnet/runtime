@@ -12,7 +12,9 @@ namespace ILCompiler
 
         protected override int CompareToImpl(MethodDesc other, TypeSystemComparer comparer)
         {
-            return comparer.Compare(_targetMethod, ((AsyncResumptionStub)other)._targetMethod);
+            AsyncResumptionStub otherStub = (AsyncResumptionStub)other;
+            int result = comparer.Compare(_targetMethod, otherStub._targetMethod);
+            return result != 0 ? result : ContextOffset.CompareTo(otherStub.ContextOffset);
         }
     }
 }

@@ -2276,14 +2276,14 @@ public sealed unsafe partial class MethodContext
         GetTailCallHelpers.Add(key, value);
     }
 
-    public void recGetAsyncResumptionStub(CORINFO_METHOD_STRUCT_* hnd, void* entryPoint)
+    public void recGetAsyncResumptionStub(uint contextOffset, CORINFO_METHOD_STRUCT_* hnd, void* entryPoint)
     {
         GetAsyncResumptionStub ??= new();
     
         DLDL result = default;
         result.A = CastHandle(hnd);
         result.B = CastPointer(entryPoint);
-        GetAsyncResumptionStub.Add(0, result);
+        GetAsyncResumptionStub.Add(contextOffset, result);
     }
 
     public void recGetContinuationType(nuint dataSize, ref bool objRefs, nuint objRefsSize, CORINFO_CLASS_STRUCT_* result)

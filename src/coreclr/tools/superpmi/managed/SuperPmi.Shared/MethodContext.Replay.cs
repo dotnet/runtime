@@ -1566,9 +1566,9 @@ public sealed unsafe partial class MethodContext
         return true;
     }
 
-    public CORINFO_METHOD_STRUCT_* repGetAsyncResumptionStub(ref void* entryPoint)
+    public CORINFO_METHOD_STRUCT_* repGetAsyncResumptionStub(uint contextOffset, ref void* entryPoint)
     {
-        DLDL value = LookupByKeyOrMiss(GetAsyncResumptionStub, 0u);
+        DLDL value = LookupByKeyOrMiss(GetAsyncResumptionStub, contextOffset);
         entryPoint = (void*)value.B;
         return (CORINFO_METHOD_STRUCT_*)value.A;
     }

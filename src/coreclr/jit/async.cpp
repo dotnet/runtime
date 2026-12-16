@@ -996,6 +996,28 @@ void ContinuationLayoutBuilder::AddLocal(unsigned lclNum)
 }
 
 //------------------------------------------------------------------------
+// ContinuationLayoutBuilder::EnsureLocal:
+//   Add a local if absent, preserving the local number order.
+//
+void ContinuationLayoutBuilder::EnsureLocal(unsigned lclNum)
+{
+    for (auto iter = m_locals.begin(); iter != m_locals.end(); ++iter)
+    {
+        if (*iter == lclNum)
+        {
+            return;
+        }
+        if (*iter > lclNum)
+        {
+            m_locals.insert(iter, lclNum);
+            return;
+        }
+    }
+
+    AddLocal(lclNum);
+}
+
+//------------------------------------------------------------------------
 // ContinuationLayoutBuilder::ContainsLocal:
 //   Check if the specified local is in this layout.
 //
@@ -1183,6 +1205,22 @@ PhaseStatus AsyncTransformation::Run()
     }
 
     m_compiler->lvaComputePreciseRefCounts(/* isRecompute */ true, /* setSlotNumbers */ false);
+    if (!m_compiler->IsTargetAbi(CORINFO_NATIVEAOT_ABI))
+    {
+        const unsigned options = m_compiler->info.compMethodInfo->options;
+        if ((options & (CORINFO_GENERICS_CTXT_FROM_METHODDESC | CORINFO_GENERICS_CTXT_FROM_METHODTABLE)) != 0 &&
+            (m_compiler->lvaReportParamTypeArg() || m_compiler->opts.IsOSR()))
+        {
+            m_resumeContextVar = m_compiler->info.compTypeCtxtArg;
+        }
+        else if (((options & CORINFO_GENERICS_CTXT_FROM_THIS) != 0) &&
+                 (m_compiler->lvaGenericsContextInUse || m_compiler->lvaKeepAliveAndReportThis() ||
+                  m_compiler->opts.IsOSR()))
+        {
+            assert(m_compiler->lvaGetDesc(m_compiler->info.compThisArg)->TypeIs(TYP_REF));
+            m_resumeContextVar = m_compiler->info.compThisArg;
+        }
+    }
     m_compiler->fgAsyncLiveness();
     INDEBUG(m_compiler->mostRecentlyActivePhase = PHASE_ASYNC);
     VarSetOps::AssignNoCopy(m_compiler, m_compiler->compCurLife, VarSetOps::MakeEmpty(m_compiler));
@@ -1282,6 +1320,20 @@ PhaseStatus AsyncTransformation::Run()
     GenTreeLclVarCommon* commonAsyncResumedDef = FindAndRemoveCommonAsyncResumedDef();
 
     const ContinuationLayout* continuationLayout = CreateResumptionsAndSuspensions(continuationMemberOffsets);
+
+    if (m_resumeContextVar != BAD_VAR_NUM)
+    {
+        for (const LiveLocalInfo& local : continuationLayout->Locals)
+        {
+            if (local.LclNum == m_resumeContextVar)
+            {
+                m_compiler->compAsyncResumeContextOffset =
+                    OFFSETOF__CORINFO_Continuation__data - SIZEOF__CORINFO_Object + local.Offset;
+                break;
+            }
+        }
+        assert(m_compiler->compAsyncResumeContextOffset != 0);
+    }
 
     // After transforming all async calls we have created resumption blocks;
     // create the resumption switch.
@@ -1641,6 +1693,13 @@ void AsyncTransformation::CreateLiveSetForSuspension(BasicBlock*                
     });
     LiftLIREdges(block, defs, layoutBuilder);
 
+    // The stub uses one shared offset, so every suspension must save the context,
+    // even if the remaining IL at that suspension point no longer uses it.
+    if (m_resumeContextVar != BAD_VAR_NUM)
+    {
+        layoutBuilder->EnsureLocal(m_resumeContextVar);
+    }
+
 #ifdef DEBUG
     if (m_compiler->verbose)
     {
@@ -1767,7 +1826,7 @@ bool AsyncTransformation::ContinuationNeedsKeepAlive(AsyncAnalysis& analyses)
 
     const unsigned GENERICS_CTXT_FROM = CORINFO_GENERICS_CTXT_FROM_METHODDESC | CORINFO_GENERICS_CTXT_FROM_METHODTABLE;
     if (((m_compiler->info.compMethodInfo->options & GENERICS_CTXT_FROM) != 0) &&
-        analyses.IsLive(m_compiler->info.compTypeCtxtArg))
+        ((m_resumeContextVar == m_compiler->info.compTypeCtxtArg) || analyses.IsLive(m_compiler->info.compTypeCtxtArg)))
     {
         return true;
     }
@@ -4012,6 +4071,13 @@ void AsyncTransformation::RestoreFromDataOnResumption(const ContinuationLayout& 
     for (const LiveLocalInfo& inf : layout.Locals)
     {
         if (!subLayout.ContainsLocal(inf.LclNum))
+        {
+            continue;
+        }
+
+        // The stub supplies the original argument. An OSR body is entered by a
+        // jump from Tier0, rather than a call with the original arguments.
+        if ((inf.LclNum == m_resumeContextVar) && !m_compiler->opts.IsOSR())
         {
             continue;
         }

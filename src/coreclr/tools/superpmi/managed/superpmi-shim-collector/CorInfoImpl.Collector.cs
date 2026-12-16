@@ -896,9 +896,9 @@ internal sealed unsafe partial class CorInfoImpl
         mc.recGetContinuationType(dataSize, ref objRefs, objRefsSize, result);
     }
 
-    private void getAsyncResumptionStub(ref void* entryPoint, CORINFO_METHOD_STRUCT_* stub)
+    private void getAsyncResumptionStub(uint contextOffset, ref void* entryPoint, CORINFO_METHOD_STRUCT_* stub)
     {
-        mc.recGetAsyncResumptionStub(stub, entryPoint);
+        mc.recGetAsyncResumptionStub(contextOffset, stub, entryPoint);
     }
 
     private void convertPInvokeCalliToCall(ref CORINFO_RESOLVED_TOKEN pResolvedToken, bool fMustConvert, bool result)

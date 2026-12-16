@@ -1325,12 +1325,12 @@
         return result;
     }
 
-    CORINFO_METHOD_HANDLE getAsyncResumptionStub(void** entryPoint) override
+    CORINFO_METHOD_HANDLE getAsyncResumptionStub(unsigned contextOffset, void** entryPoint) override
     {
         CORINFO_METHOD_HANDLE result{};
         CallThenRecord("getAsyncResumptionStub",
-            [&]() { result = _original->getAsyncResumptionStub(entryPoint); },
-            [&](CorInfoExceptionClass** ppException) { _recorder->getAsyncResumptionStub(_thisHandle, ppException, entryPoint, result); });
+            [&]() { result = _original->getAsyncResumptionStub(contextOffset, entryPoint); },
+            [&](CorInfoExceptionClass** ppException) { _recorder->getAsyncResumptionStub(_thisHandle, ppException, contextOffset, entryPoint, result); });
         return result;
     }
 
