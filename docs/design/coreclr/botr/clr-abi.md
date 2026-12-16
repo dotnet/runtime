@@ -495,15 +495,15 @@ Outside of the prolog (in a GC interruptible location), the JIT injects a call t
 
 After computing the return value and storing it in the correct register, but before any epilog code (including before a possible GS cookie check), the JIT injects a call to `CORINFO_HELP_PROF_FCN_LEAVE`. For AMD64 this call must preserve the return register: `RAX` or `XMM0` on Windows and `RAX` and `RDX` or `XMM0` and `XMM1` on Unix. For ARM, the return value will be moved from `R0` to `R2` (if it was in `R0`), `R1`, `R2`, and `S0/D0` must be preserved by the callee (longs will be `R2`, `R1` - note the unusual ordering of the registers, floats in `S0`, doubles in `D0`, smaller integrals in `R2`).
 
-TODO: describe ARM64 profile leave conventions.
+For ARM64, the JIT leaves register return values in place. The Leave call-out must preserve the integer and floating-point argument registers and the return buffer register, which include the return registers `X0`, `X1` and `V0` through `V3`.
 
 Before the argument setup (but after any argument side-effects) for any tail calls or jump calls, the JIT injects a call to `CORINFO_HELP_PROF_FCN_TAILCALL`. Note that it is NOT called for self-recursive tail calls turned into loops.
 
-For ARM tail calls, the JIT actually loads the outgoing arguments first, and then just before the profiler call-out, spills the argument in `R0` to another non-volatile register, makes the call (passing the callback parameter in `R0`), and then restores `R0`.
+On ARM, the JIT does not make fast tail calls in a method that has profiler hooks; it makes those calls as ordinary calls, directly or through the tail call helpers, so only jump calls get the Tailcall call-out. The JIT spills the register arguments before that call-out, so `R0` is free for the callback parameter.
 
 For AMD64, all probes receive a second parameter, the caller's stack pointer (on Windows, this is also the address of the start of the arguments' home location). It is passed in `RDX` on Windows, and on Unix in `R15` for Enter and `RSI` for Leave and Tailcall (see the table above).
 
-TODO: describe ARM64 tail call convention.
+For ARM64 tail calls and jump calls, the call-out receives its parameter in `X10` and the caller's stack pointer in `X11`, as Enter and Leave do, and may modify the same registers.
 
 ## Registers the call-outs may modify
 
