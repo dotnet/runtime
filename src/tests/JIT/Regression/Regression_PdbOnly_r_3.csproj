@@ -130,5 +130,8 @@
     <Compile Include="VS-ia64-JIT\V2.0-Beta2\b360587\repro.cs" />
     <Compile Include="VS-ia64-JIT\V2.0-RTM\b539509\b539509.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(TestLibraryProjectPath)" />
+  </ItemGroup>
   <Import Project="$(TestSourceDir)MergedTestRunner.targets" />
 </Project>

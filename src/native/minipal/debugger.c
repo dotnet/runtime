@@ -160,3 +160,13 @@ bool minipal_is_native_debugger_present(void)
     return false;
 #endif
 }
+
+#if !defined(_MSC_VER) && !__has_builtin(__builtin_debugtrap)
+#include <signal.h>
+
+// For compilers without __builtin_debugtrap, such as GCC.
+void minipal_raise_sigtrap(void)
+{
+    raise(SIGTRAP);
+}
+#endif

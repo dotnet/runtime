@@ -69,6 +69,9 @@ export function bindArgMarshalToCs(sig: JSMarshalerType, marshalerKind: Marshale
     arg3Marshaler = getMarshalerToJsByKind(getSignatureArg3Kind(sig));
     const marshalerKindRes = getSignatureResKind(sig);
     resMarshaler = getMarshalerToCsByKind(marshalerKindRes);
+    if (marshalerKind === MarshalerKind.Task && !resMarshaler) {
+        resMarshaler = _marshalNullToCs;
+    }
     if (marshalerKind === MarshalerKind.Nullable) {
         // nullable has nested type information, it's stored in res slot of the signature. The marshaler is the same as for non-nullable primitive type.
         marshalerKind = marshalerKindRes;
