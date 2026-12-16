@@ -26,6 +26,8 @@ parameters:
   shouldContinueOnError: false
   isOfficialBuild: false
   runtimeVariant: ''
+  testGroup: ''
+  liveLibrariesBuildConfig: ''
   helixQueues: ''
   enablePublishTestResults: false
   testResultsFormat: ''
