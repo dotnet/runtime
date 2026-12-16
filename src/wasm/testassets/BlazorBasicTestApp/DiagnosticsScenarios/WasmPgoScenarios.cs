@@ -150,15 +150,6 @@ public static partial class WasmPgoScenarios
         if (s_backedgeRemaining > 0)
             goto Repeat;
     }
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    public static int CpuSamplingTarget(int value)
-    {
-        for (int i = 0; i < 100_000; i++)
-            value = unchecked(value * 31 + i);
-
-        return value;
-    }
 }
 
 public static class IntrinsicPgoCalls

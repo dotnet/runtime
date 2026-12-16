@@ -217,14 +217,15 @@ producer/consumer publish pair per composite mode across sparse-edge counts,
 integer value histograms, type and delegate profiles, and profile-guided
 optimizations. Both rows use Release IL for the backedge and inline assertions.
 The non-composite row also collects CPU samples in the existing producer and
-consumer browser sessions; the separate ReadyToRun CPU-sampling test retains
-Debug coverage. Crossgen2 remains single-threaded (`--parallelism:1`) to limit
+consumer browser sessions. The standalone ReadyToRun CPU-sampling test covers
+both Debug and Release publishes. The roundtrip's Crossgen2 invocation stays
+single-threaded (`--parallelism:1`) to limit
 memory consumption on Helix machines without swap.
 
-The scenario sources and replacement Counter pages live in the
-`BlazorBasicTestApp/DiagnosticsScenarios` test asset. Only the ReadyToRun
-diagnostics tests reference its library, so ordinary Blazor tests do not compile
-the profiling workloads or enable unsafe code. Scenario changes must preserve
+The trace script and CPU sampling probes are shared in the `BlazorProbes` test
+asset. The PGO roundtrip's profiling library and Counter page live in
+`BlazorBasicTestApp/DiagnosticsScenarios`; ordinary Blazor tests do not compile
+these workloads or enable unsafe code. Scenario changes must preserve
 the exact training counts and exercise the untrained cast and delegate fallbacks
 on the consumer's sixth iteration. The counter reports completion only after
 the fallback checks and the runtime-async task-returning thunk have succeeded.
