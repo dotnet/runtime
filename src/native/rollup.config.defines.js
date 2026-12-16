@@ -42,7 +42,7 @@ export let gitHash;
 try {
     const gitInfo = gitCommitInfo();
     gitHash = gitInfo.hash;
-} catch (e) {
+} catch {
     gitHash = "unknown";
 }
 
