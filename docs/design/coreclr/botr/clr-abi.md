@@ -497,7 +497,7 @@ After computing the return value and storing it in the correct register, but bef
 
 For ARM64, the JIT leaves register return values in place. The Leave call-out must preserve the integer and floating-point argument registers and the return buffer register, which include the return registers `X0`, `X1` and `V0` through `V3`.
 
-Before the argument setup (but after any argument side-effects) for any tail calls or jump calls, the JIT injects a call to `CORINFO_HELP_PROF_FCN_TAILCALL`. Note that it is NOT called for self-recursive tail calls turned into loops.
+Before the argument setup (but after any argument side-effects) for any tail calls or jump calls (made by the IL `jmp` instruction), the JIT injects a call to `CORINFO_HELP_PROF_FCN_TAILCALL`. Note that it is NOT called for self-recursive tail calls turned into loops.
 
 On ARM, the JIT does not make fast tail calls in a method that has profiler hooks; it makes those calls as ordinary calls, directly or through the tail call helpers, so only jump calls get the Tailcall call-out. The JIT spills the register arguments before that call-out, so `R0` is free for the callback parameter.
 
