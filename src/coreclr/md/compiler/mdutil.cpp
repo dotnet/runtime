@@ -53,15 +53,7 @@ LOADEDMODULES::InitializeStatics()
             std::unique_ptr<LOADEDMODULES> pLoadedModules(new (nothrow) LOADEDMODULES());
             IfNullGo(pLoadedModules);
 
-            {
-                CMDReadWriteLock lockHolder(m_pReadWriteLock COMMA_INDEBUG(NULL));
-                IfFailGo(lockHolder.LockWrite());
-
-                if (VolatileLoad(&s_pLoadedModules) == NULL)
-                {
-                    VolatileStore(&s_pLoadedModules, pLoadedModules.release());
-                }
-            }
+            InterlockedCompareExchangeIfNull(&s_pLoadedModules, pLoadedModules);
         }
     }
 
