@@ -4,9 +4,9 @@
   <ItemGroup>
     <Project Include="Microsoft.DotNet.ILCompiler\Microsoft.DotNet.ILCompiler.pkgproj" />
     <ProjectReference Include="@(Project)" />
-    <!-- ILC is only built for targets that support SDK tools. Other targets package the host ILC instead. -->
     <ProjectReference Condition="'$(SdkToolsSupported)' == 'true'" Include="@(Project)" AdditionalProperties="PackageTargetRuntime=$(TargetRid)" />
-    <ProjectReference Condition="'$(BuildHostTools)' == 'true' or '$(SdkToolsSupported)' != 'true'" Include="@(Project)" AdditionalProperties="PackageTargetRuntime=$(NETCoreSdkRuntimeIdentifier);PackHostILCompiler=true" />
+    <!-- Browser workload tests need the host compiler in the local package feed. -->
+    <ProjectReference Condition="'$(BuildHostTools)' == 'true' or '$(TargetOS)' == 'browser'" Include="@(Project)" AdditionalProperties="PackageTargetRuntime=$(NETCoreSdkRuntimeIdentifier);PackHostILCompiler=true" />
   </ItemGroup>
 
   <Import Sdk="Microsoft.Build.Traversal" Project="Sdk.targets" />

@@ -447,6 +447,12 @@
     <ProjectToBuild Include="$(CoreClrProjectRoot)tools\cdac-build-tool\cdac-build-tool.csproj" Category="clr" />
   </ItemGroup>
 
+  <!-- nativeaot-packages.proj packs the RID-less ILCompiler package on every NativeAOT leg, including NativeAOT-only builds (e.g. Linux Bionic) that don't build clr.tools. -->
+  <ItemGroup Condition="!$(_subset.Contains('+clr.tools+')) and $(_subset.Contains('+clr.packages+')) and '$(NativeAotSupported)' == 'true'">
+    <ProjectToBuild Include="$(CoreClrProjectRoot)nativeaot\BuildIntegration\BuildIntegration.proj" Category="clr" />
+    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\ILCompiler.Build.Tasks\ILCompiler.Build.Tasks.csproj" Category="clr" />
+  </ItemGroup>
+
   <ItemGroup Condition="($(_subset.Contains('+clr.spmi+')) or $(_subset.Contains('+clr.native+'))) and '$(SdkToolsSupported)' == 'true' and '$(UseNativeAotForComponents)' == 'true'">
     <ProjectToBuild Include="$(CoreClrProjectRoot)tools\superpmi\managed\superpmi-tools.proj" Category="clr" />
   </ItemGroup>
@@ -666,8 +672,7 @@
       </PropertyGroup>
 
       <ItemGroup>
-        <!-- Browser builds need the ILCompiler packages in their local feed for NativeAOT wasm workload tests. -->
-        <ProjectToBuild Condition="'$(NativeAotSupported)' == 'true' and ('$(TargetsMobile)' != 'true' or '$(TargetOS)' == 'browser') and '$(TargetsLinuxBionic)' != 'true'" Include="$(InstallerProjectRoot)\pkg\projects\nativeaot-packages.proj" Category="packs" />
+        <ProjectToBuild Condition="'$(NativeAotSupported)' == 'true'" Include="$(InstallerProjectRoot)pkg\projects\nativeaot-packages.proj" Category="packs" />
         <ProjectToBuild Condition="'$(_BuildCdacPack)' == 'true'" Include="$(InstallerProjectRoot)pkg\projects\cdac-packages.proj" Category="packs" />
       </ItemGroup>
       <ItemGroup>
