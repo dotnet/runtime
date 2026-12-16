@@ -501,17 +501,11 @@ private:
             }
         }
 
-        // If the inline was rejected and returns a retbuffer, then mark that
-        // local as DNER now so that promotion knows to leave it up to physical
-        // promotion.
-        if ((*use)->IsCall())
+        if ((*use)->IsCall() && (*use)->AsCall()->ShouldHaveRetBufArg() && (parent != nullptr) &&
+            parent->OperIsLocalStore())
         {
-            CallArg* retBuffer = (*use)->AsCall()->gtArgs.GetRetBufferArg();
-            if ((retBuffer != nullptr) && retBuffer->GetNode()->OperIs(GT_LCL_ADDR))
-            {
-                m_compiler->lvaSetVarDoNotEnregister(retBuffer->GetNode()->AsLclVarCommon()->GetLclNum()
-                                                         DEBUGARG(DoNotEnregisterReason::HiddenBufferStructArg));
-            }
+            assert(parent->Data() == *use);
+            m_compiler->lvaGetDesc(parent->AsLclVarCommon())->lvDefinedByRetBufCall = 1;
         }
 
 #if FEATURE_MULTIREG_RET

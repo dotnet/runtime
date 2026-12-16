@@ -2506,10 +2506,6 @@ void Compiler::impPopArgsForSwiftCall(GenTreeCall* call, CORINFO_SIG_INFO* sig, 
                 }
 
                 swiftIndirectResultIndex = argIndex;
-
-                // We will move this arg to the beginning of the arg list, so
-                // we must spill due to this potential reordering of arguments.
-                spillStack = true;
             }
             // TODO: Handle SwiftAsync
         }
@@ -2582,12 +2578,8 @@ void Compiler::impPopArgsForSwiftCall(GenTreeCall* call, CORINFO_SIG_INFO* sig, 
             }
             else
             {
-                // We move the retbuf to the beginning of the arg list to make
-                // the call follow the same invariant as other calls with
-                // retbufs.
-                newArg = newArg.WellKnown(WellKnownArg::RetBuffer);
-                call->gtArgs.PushFront(this, newArg);
-                call->gtCallMoreFlags |= GTF_CALL_M_RETBUFFARG;
+                newArg      = newArg.WellKnown(WellKnownArg::SwiftIndirectResult);
+                insertAfter = call->gtArgs.InsertAfter(this, insertAfter, newArg);
             }
         }
         else

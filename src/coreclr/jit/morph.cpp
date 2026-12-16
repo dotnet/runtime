@@ -1582,12 +1582,6 @@ void CallArgs::EvalArgsToTemps(Compiler* comp, GenTreeCall* call)
         {
             arg.SetEarlyNode(setupArg);
             call->gtFlags |= setupArg->gtFlags & GTF_SIDE_EFFECT;
-
-            // Make sure we do not break recognition of defs optimization here.
-            // If this is hit it indicates that we are unnecessarily creating
-            // temps for some ret buf addresses, and call defs rely on this not
-            // to happen.
-            noway_assert((arg.GetWellKnownArg() != WellKnownArg::RetBuffer) || !call->IsOptimizingRetBufAsLocal());
         }
 
         arg.SetLateNode(defArg);
@@ -1814,9 +1808,8 @@ void CallArgs::AddFinalArgsAndDetermineABIInfo(Compiler* comp, GenTreeCall* call
         NYI("Morphing Vararg call not yet implemented on non Windows targets.");
     }
 
-    // Insert or mark non-standard args. These are either outside the normal calling convention, or
-    // arguments registers that don't follow the normal progression of argument registers in the calling
-    // convention (such as for the ARM64 fixed return buffer argument x8).
+    // Insert non-standard arguments, such as virtual stub and ReadyToRun indirection cells
+    // passed in dedicated registers.
     //
     // *********** NOTE *************
     // The logic here must remain in sync with GetNonStandardAddedArgCount(), which is used to map arguments
@@ -1835,9 +1828,6 @@ void CallArgs::AddFinalArgsAndDetermineABIInfo(Compiler* comp, GenTreeCall* call
 
     addStubCellArg = comp->IsTargetAbi(CORINFO_NATIVEAOT_ABI);
 #endif
-
-    // We are allowed to have a ret buffer argument combined
-    // with any of the remaining non-standard arguments
 
     if (call->IsVirtualStub() && addStubCellArg)
     {
@@ -1908,73 +1898,7 @@ void CallArgs::AddFinalArgsAndDetermineABIInfo(Compiler* comp, GenTreeCall* call
     }
 #endif // defined(TARGET_WASMARCH)
 
-    ClassifierInfo info;
-    info.CallConv = call->GetUnmanagedCallConv();
-    // X86 tailcall helper is considered varargs, but not for ABI classification purposes.
-    info.IsVarArgs  = call->IsVarargs() && !call->IsTailCallViaJitHelper();
-    info.HasThis    = call->gtArgs.HasThisPointer();
-    info.HasRetBuff = call->gtArgs.HasRetBuffer();
-    PlatformClassifier classifier(info);
-
-    // Morph the user arguments
-    for (CallArg& arg : Args())
-    {
-        assert(arg.GetEarlyNode() != nullptr);
-        GenTree* argx = arg.GetEarlyNode();
-
-        // TODO-Cleanup: this is duplicative with the code in args morphing, however, also kicks in for
-        // "non-standard" (return buffer on ARM64) arguments. Fix args morphing and delete this code.
-        if (argx->OperIs(GT_LCL_ADDR))
-        {
-            argx->gtType = TYP_I_IMPL;
-        }
-
-        // Note we must use the signature types for making ABI decisions. This is especially important for structs,
-        // where the "argx" node can legally have a type that is not ABI-compatible with the one in the signature.
-        const var_types            argSigType  = arg.GetSignatureType();
-        const CORINFO_CLASS_HANDLE argSigClass = arg.GetSignatureClassHandle();
-        ClassLayout* argLayout = argSigClass == NO_CLASS_HANDLE ? nullptr : comp->typGetObjLayout(argSigClass);
-
-        // Some well known args have custom register assignment.
-        // These should not affect the placement of any other args or stack space required.
-        // Example: on AMD64 R10 and R11 are used for indirect VSD (generic interface) and cookie calls.
-        // TODO-Cleanup: Integrate this into the new style ABI classifiers.
-        regNumber nonStdRegNum;
-        if (GetCustomRegister(comp, call->GetUnmanagedCallConv(), arg.GetWellKnownArg(), &nonStdRegNum))
-        {
-            if (nonStdRegNum != REG_NA)
-            {
-                ABIPassingSegment segment = ABIPassingSegment::InRegister(nonStdRegNum, 0, TARGET_POINTER_SIZE);
-                arg.AbiInfo               = ABIPassingInformation::FromSegmentByValue(comp, segment);
-            }
-            else
-            {
-                arg.AbiInfo = ABIPassingInformation(comp, 0);
-            }
-        }
-        else
-        {
-            arg.AbiInfo = classifier.Classify(comp, argSigType, argLayout, arg.GetWellKnownArg());
-        }
-
-        JITDUMP("Argument %u ABI info: ", GetIndex(&arg));
-        DBEXEC(VERBOSE, arg.AbiInfo.Dump());
-
-        for (const ABIPassingSegment& segment : arg.AbiInfo.Segments())
-        {
-            if (segment.IsPassedOnStack())
-            {
-                m_hasStackArgs = true;
-            }
-            else
-            {
-                m_hasRegArgs = true;
-                comp->compFloatingPointUsed |= genIsValidFloatReg(segment.GetRegister());
-            }
-        }
-    }
-
-    m_argsStackSize = classifier.StackSize();
+    ClassifyArgs(comp, call, /* updateFlags */ true);
 
 #ifdef DEBUG
     if (VERBOSE)
@@ -1989,60 +1913,150 @@ void CallArgs::AddFinalArgsAndDetermineABIInfo(Compiler* comp, GenTreeCall* call
     }
 #endif
 
-    m_abiInformationDetermined = true;
-    m_hasAddedFinalArgs        = true;
+    m_hasAddedFinalArgs = true;
 }
 
 //------------------------------------------------------------------------
-// DetermineNewABIInfo:
-//   Determine the new ABI info for all call args without making any IR
-//   changes.
+// ClassifyArgs: Determine argument ABI information, including the implicit return buffer.
 //
 // Parameters:
-//   comp - The compiler object.
-//   call - The call to which the CallArgs belongs.
+//   comp        - The compiler.
+//   call        - The call to which these arguments belong.
+//   updateFlags - True to update register/stack usage flags and normalize local address types.
 //
-void CallArgs::DetermineABIInfo(Compiler* comp, GenTreeCall* call)
+// Remarks:
+//   Classify the return buffer at its eventual argument position so other arguments
+//   receive the correct ABI locations, without materializing the buffer argument in IR.
+//
+void CallArgs::ClassifyArgs(Compiler* comp, GenTreeCall* call, bool updateFlags)
 {
+    assert(!HasRetBuffer());
+
+    if (!call->ShouldHaveRetBufArg())
+    {
+        m_retBufAbiSegment = nullptr;
+    }
+
     ClassifierInfo info;
     info.CallConv = call->GetUnmanagedCallConv();
-    // X86 tailcall helper is considered varargs, but not for ABI classification purposes.
+    // The x86 tailcall helper uses varargs bookkeeping, but the callee's normal argument ABI.
     info.IsVarArgs  = call->IsVarargs() && !call->IsTailCallViaJitHelper();
     info.HasThis    = call->gtArgs.HasThisPointer();
-    info.HasRetBuff = call->gtArgs.HasRetBuffer();
+    info.HasRetBuff = call->ShouldHaveRetBufArg();
     PlatformClassifier classifier(info);
 
-    for (CallArg& arg : Args())
-    {
-        const var_types            argSigType  = arg.GetSignatureType();
-        const CORINFO_CLASS_HANDLE argSigClass = arg.GetSignatureClassHandle();
-        ClassLayout* argLayout = argSigClass == NO_CLASS_HANDLE ? nullptr : comp->typGetObjLayout(argSigClass);
-
-        // Some well known args have custom register assignment.
-        // These should not affect the placement of any other args or stack space required.
-        // Example: on AMD64 R10 and R11 are used for indirect VSD (generic interface) and cookie calls.
-        // TODO-Cleanup: Integrate this into the new style ABI classifiers.
+    auto classifyOne = [&](var_types sigType, ClassLayout* layout, WellKnownArg wellKnown) -> ABIPassingInformation {
+        // Custom-register arguments must not consume normal argument registers or stack slots.
         regNumber nonStdRegNum;
-        if (GetCustomRegister(comp, call->GetUnmanagedCallConv(), arg.GetWellKnownArg(), &nonStdRegNum))
+        if (GetCustomRegister(comp, call->GetUnmanagedCallConv(), wellKnown, &nonStdRegNum))
         {
             if (nonStdRegNum != REG_NA)
             {
                 ABIPassingSegment segment = ABIPassingSegment::InRegister(nonStdRegNum, 0, TARGET_POINTER_SIZE);
-                arg.AbiInfo               = ABIPassingInformation::FromSegmentByValue(comp, segment);
+                return ABIPassingInformation::FromSegmentByValue(comp, segment);
+            }
+
+            return ABIPassingInformation(comp, 0);
+        }
+
+        return classifier.Classify(comp, sigType, layout, wellKnown);
+    };
+
+    auto recordArgFlags = [&](const ABIPassingInformation& abiInfo) {
+        if (!updateFlags)
+        {
+            return;
+        }
+
+        for (const ABIPassingSegment& segment : abiInfo.Segments())
+        {
+            if (segment.IsPassedOnStack())
+            {
+                m_hasStackArgs = true;
             }
             else
             {
-                arg.AbiInfo = ABIPassingInformation(comp, 0);
+                m_hasRegArgs = true;
+                comp->compFloatingPointUsed |= genIsValidFloatReg(segment.GetRegister());
             }
+        }
+    };
+
+    bool     classifyRetBuf    = call->ShouldHaveRetBufArg();
+    CallArg* retBufInsertAfter = classifyRetBuf ? FindRetBufferInsertAfter(call) : nullptr;
+
+    auto classifyRetBufNow = [&]() {
+        ABIPassingInformation retBufAbi = classifyOne(TYP_I_IMPL, nullptr, WellKnownArg::RetBuffer);
+        assert(retBufAbi.NumSegments == 1);
+        if (m_retBufAbiSegment == nullptr)
+        {
+            m_retBufAbiSegment = new (comp, CMK_ABI) ABIPassingSegment(retBufAbi.Segment(0));
         }
         else
         {
-            arg.AbiInfo = classifier.Classify(comp, argSigType, argLayout, arg.GetWellKnownArg());
+            *m_retBufAbiSegment = retBufAbi.Segment(0);
+        }
+        if (updateFlags)
+        {
+            JITDUMP("RetBuffer ABI info: ");
+            DBEXEC(VERBOSE, retBufAbi.Dump());
+        }
+        recordArgFlags(retBufAbi);
+    };
+
+    if (classifyRetBuf && (retBufInsertAfter == nullptr))
+    {
+        classifyRetBufNow();
+    }
+
+    for (CallArg& arg : Args())
+    {
+        if (updateFlags)
+        {
+            assert(arg.GetEarlyNode() != nullptr);
+            GenTree* argx = arg.GetEarlyNode();
+
+            if (argx->OperIs(GT_LCL_ADDR))
+            {
+                argx->gtType = TYP_I_IMPL;
+            }
+        }
+
+        // Use signature types: a struct node's type need not be ABI-compatible with its signature.
+        const var_types            argSigType  = arg.GetSignatureType();
+        const CORINFO_CLASS_HANDLE argSigClass = arg.GetSignatureClassHandle();
+        ClassLayout* argLayout = argSigClass == NO_CLASS_HANDLE ? nullptr : comp->typGetObjLayout(argSigClass);
+
+        arg.AbiInfo = classifyOne(argSigType, argLayout, arg.GetWellKnownArg());
+
+        if (updateFlags)
+        {
+            JITDUMP("Argument %u ABI info: ", GetIndex(&arg));
+            DBEXEC(VERBOSE, arg.AbiInfo.Dump());
+        }
+
+        recordArgFlags(arg.AbiInfo);
+
+        if (classifyRetBuf && (&arg == retBufInsertAfter))
+        {
+            classifyRetBufNow();
         }
     }
 
     m_argsStackSize            = classifier.StackSize();
     m_abiInformationDetermined = true;
+}
+
+//------------------------------------------------------------------------
+// DetermineABIInfo: Determine ABI information for all arguments without changing the IR.
+//
+// Parameters:
+//   comp - The compiler.
+//   call - The call to which these arguments belong.
+//
+void CallArgs::DetermineABIInfo(Compiler* comp, GenTreeCall* call)
+{
+    ClassifyArgs(comp, call, /* updateFlags */ false);
 }
 
 //------------------------------------------------------------------------
@@ -2250,7 +2264,7 @@ GenTreeCall* Compiler::fgMorphArgs(GenTreeCall* call)
     // If we are remorphing or don't have any register arguments or other arguments that need
     // temps, then we don't need to call SortArgs() and EvalArgsToTemps().
     //
-    if (!reMorphing && (call->gtArgs.HasRegArgs() || call->gtArgs.NeedsTemps()))
+    if (!reMorphing && !call->gtArgs.IsEmpty() && (call->gtArgs.HasRegArgs() || call->gtArgs.NeedsTemps()))
     {
         // Do the 'defer or eval to temp' analysis.
         call->gtArgs.EvalArgsToTemps(this, call);
@@ -2735,28 +2749,6 @@ void Compiler::fgMakeOutgoingStructArgCopy(GenTreeCall* call, CallArg* arg)
             {
                 omitCopy = (varDsc->lvIsLastUseCopyOmissionCandidate || (implicitByRefLcl != nullptr)) &&
                            !varDsc->lvPromoted && !varDsc->lvIsStructField && ((lcl->gtFlags & GTF_VAR_DEATH) != 0);
-            }
-
-            // Disallow the argument from potentially aliasing the return
-            // buffer.
-            if (omitCopy)
-            {
-                GenTreeLclVarCommon* retBuffer = gtCallGetDefinedRetBufLclAddr(call);
-                if ((retBuffer != nullptr) && (retBuffer->GetLclNum() == varNum))
-                {
-                    unsigned       retBufferSize  = typGetObjLayout(call->gtRetClsHnd)->GetSize();
-                    target_ssize_t retBufferStart = retBuffer->GetLclOffs();
-                    target_ssize_t retBufferEnd   = retBufferStart + static_cast<target_ssize_t>(retBufferSize);
-
-                    unsigned       argSize        = arg->GetSignatureType() == TYP_STRUCT
-                                                        ? typGetObjLayout(arg->GetSignatureClassHandle())->GetSize()
-                                                        : genTypeSize(arg->GetSignatureType());
-                    target_ssize_t implByrefStart = implicitByRefLclOffs;
-                    target_ssize_t implByrefEnd   = implByrefStart + static_cast<target_ssize_t>(argSize);
-
-                    bool disjoint = (retBufferEnd <= implByrefStart) || (implByrefEnd <= retBufferStart);
-                    omitCopy      = disjoint;
-                }
             }
 
             if (omitCopy)
@@ -4433,7 +4425,7 @@ bool Compiler::fgCanFastTailCall(GenTreeCall* callee, const char** failReason)
         return false;
     }
 
-    if (callee->gtArgs.HasRetBuffer())
+    if (callee->ShouldHaveRetBufArg())
     {
         // If callee has RetBuf param, caller too must have it.
         // Otherwise go the slow route.
@@ -4673,10 +4665,11 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
     // result. TODO-CQ: Fix this.
     if (info.compRetBuffArg != BAD_VAR_NUM)
     {
-        noway_assert(call->TypeIs(TYP_VOID));
-        noway_assert(call->gtArgs.HasRetBuffer());
-        GenTree* retValBuf = call->gtArgs.GetRetBufferArg()->GetNode();
-        if (!retValBuf->OperIs(GT_LCL_VAR) || retValBuf->AsLclVarCommon()->GetLclNum() != info.compRetBuffArg)
+        noway_assert(call->ShouldHaveRetBufArg());
+        GenTree* stmtRoot = fgMorphStmt->GetRootNode();
+        if (!stmtRoot->OperIs(GT_STORE_BLK) || (stmtRoot->Data() != call) ||
+            !stmtRoot->AsIndir()->Addr()->OperIs(GT_LCL_VAR) ||
+            (stmtRoot->AsIndir()->Addr()->AsLclVar()->GetLclNum() != info.compRetBuffArg))
         {
             failTailCall("Need to copy return buffer");
             return nullptr;
@@ -4872,7 +4865,7 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
     //
     if (opts.compTailCallLoopOpt && canFastTailCall && !opts.IsOSR() && gtIsRecursiveCall(call) &&
         !lvaReportParamTypeArg() && !lvaKeepAliveAndReportThis() && !call->IsVirtual() && !hasStructParam &&
-        !varTypeIsStruct(call->TypeGet()))
+        (!varTypeIsStruct(call->TypeGet()) || call->ShouldHaveRetBufArg()))
     {
         fastTailCallToLoop = true;
     }
@@ -5000,7 +4993,8 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
     }
     else
     {
-        assert(stmtOper == GT_RETURN || stmtOper == GT_STORE_LCL_VAR || stmtOper == GT_COMMA);
+        assert(stmtOper == GT_RETURN || stmtOper == GT_STORE_LCL_VAR || stmtOper == GT_STORE_BLK ||
+               stmtOper == GT_COMMA);
         GenTree* treeWithCall;
         if (stmtOper == GT_RETURN)
         {
@@ -5011,6 +5005,10 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
             // Second operation must be nop.
             assert(stmtExpr->gtGetOp2()->IsNothingNode());
             treeWithCall = stmtExpr->gtGetOp1();
+        }
+        else if (stmtOper == GT_STORE_BLK)
+        {
+            treeWithCall = stmtExpr->AsIndir()->Data();
         }
         else
         {
@@ -5036,10 +5034,69 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
         // For tailcall via CORINFO_TAILCALL_HELPERS we transform into regular
         // calls with (to the JIT) regular control flow so we do not need to do
         // much special handling.
-        result = fgMorphTailCallViaHelpers(call, tailCallHelpers);
+        bool isRetBufStoreRoot = call->ShouldHaveRetBufArg() && stmtExpr->OperIs(GT_STORE_BLK);
+        result                 = fgMorphTailCallViaHelpers(call, tailCallHelpers);
+        if (isRetBufStoreRoot)
+        {
+            fgMorphStmt->SetRootNode(result);
+            result = fgMorphTree(gtNewZeroConNode(TYP_INT));
+        }
     }
     else
     {
+        // If this block has a flow successor, make suitable updates.
+        //
+        if (compCurBB->KindIs(BBJ_ALWAYS))
+        {
+            BasicBlock* const curBlock    = compCurBB;
+            BasicBlock* const targetBlock = curBlock->GetTarget();
+
+            // Flow no longer reaches the target from here.
+            //
+            fgRemoveRefPred(curBlock->GetTargetEdge());
+
+            // Adjust profile weights of the successor block.
+            //
+            // Note if this is a tail call to loop, further updates
+            // are needed once we install the loop edge.
+            //
+            if (curBlock->hasProfileWeight() && targetBlock->hasProfileWeight())
+            {
+                targetBlock->decreaseBBProfileWeight(curBlock->bbWeight);
+
+                if (targetBlock->NumSucc() > 0)
+                {
+                    JITDUMP("Flow removal out of " FMT_BB " needs to be propagated. Data %s inconsistent.\n",
+                            curBlock->bbNum, fgPgoConsistent ? "is now" : "was already");
+                    fgPgoConsistent = false;
+                }
+            }
+        }
+        else
+        {
+            // No unique successor. compCurBB should be a return.
+            //
+            assert(compCurBB->KindIs(BBJ_RETURN));
+        }
+
+#if !FEATURE_TAILCALL_OPT_SHARED_RETURN
+        // We enable shared-ret tail call optimization for recursive calls even if
+        // FEATURE_TAILCALL_OPT_SHARED_RETURN is not defined.
+        if (gtIsRecursiveCall(call))
+#endif
+        {
+            // Many tailcalls will have call and ret in the same block, and thus be
+            // BBJ_RETURN, but if the call falls through to a ret, and we are doing a
+            // tailcall, change it here.
+            compCurBB->SetKindAndTargetEdge(BBJ_RETURN);
+        }
+
+        if (call->ShouldHaveRetBufArg() && !fastTailCallToLoop)
+        {
+            assert(info.compRetBuffArg != BAD_VAR_NUM);
+            lvaGetDesc(info.compRetBuffArg)->lvImplicitlyReferenced = 1;
+        }
+
         // Otherwise we will transform into something that does not return. For
         // fast tailcalls a "jump" and for tailcall via JIT helper a call to a
         // JIT helper that does not return. If this block has a flow successor,
@@ -5333,17 +5390,6 @@ void Compiler::fgValidateIRForTailCall(GenTreeCall* call)
                 return true;
             }
 
-            // If we do not use the call value directly we might have passed
-            // this function's ret buffer arg, so verify that is being used.
-            CallArg* retBufferArg = m_tailcall->gtArgs.GetRetBufferArg();
-            if (retBufferArg != nullptr)
-            {
-                GenTree* retBufferNode = retBufferArg->GetNode();
-                return retBufferNode->OperIs(GT_LCL_VAR) &&
-                       (retBufferNode->AsLclVar()->GetLclNum() == m_compiler->info.compRetBuffArg) &&
-                       node->OperIs(GT_LCL_VAR) && (node->AsLclVar()->GetLclNum() == m_compiler->info.compRetBuffArg);
-            }
-
             return false;
         }
     };
@@ -5431,13 +5477,8 @@ GenTree* Compiler::fgMorphTailCallViaHelpers(GenTreeCall* call, CORINFO_TAILCALL
     GenTree* callDispatcherAndGetResult = fgCreateCallDispatcherAndGetResult(call, help.hCallTarget, help.hDispatcher);
 
     // Change the call to a call to the StoreArgs stub.
-    if (call->gtArgs.HasRetBuffer())
-    {
-        JITDUMP("Removing retbuf");
-
-        call->gtArgs.Remove(call->gtArgs.GetRetBufferArg());
-        call->gtCallMoreFlags &= ~GTF_CALL_M_RETBUFFARG;
-    }
+    assert(!call->gtArgs.HasRetBuffer());
+    call->gtCallMoreFlags &= ~GTF_CALL_M_RETBUFFARG;
 
     const bool stubNeedsTargetFnPtr = (help.flags & CORINFO_TAILCALL_STORE_TARGET) != 0;
 
@@ -5594,21 +5635,17 @@ GenTree* Compiler::fgMorphTailCallViaHelpers(GenTreeCall* call, CORINFO_TAILCALL
 }
 
 //------------------------------------------------------------------------
-// fgCreateCallDispatcherAndGetResult: Given a call
-// CALL
-//   {callTarget}
-//   {retbuf}
-//   {this}
-//   {args}
-// create a similarly typed node that calls the tailcall dispatcher and returns
-// the result, as in the following:
+// fgCreateCallDispatcherAndGetResult: Create a call to the tailcall dispatcher.
+//
+// For a value returned in registers, load the result from a temporary:
 // COMMA
 //   CALL TailCallDispatcher
 //     ADDR ReturnAddress
 //     &CallTargetFunc
 //     ADDR RetValue
 //   RetValue
-// If the call has type TYP_VOID, only create the CALL node.
+// For void or retbuf calls, only create the CALL node. Retbuf calls pass this
+// method's incoming return buffer to the dispatcher.
 //
 // Arguments:
 //    origCall - the call
@@ -5617,7 +5654,7 @@ GenTree* Compiler::fgMorphTailCallViaHelpers(GenTreeCall* call, CORINFO_TAILCALL
 //    dispatcherHnd - the handle of the tailcall dispatcher function
 //
 // Return Value:
-//    A node that can be used in place of the original call.
+//    A dispatcher call, optionally wrapped in a COMMA that loads its result.
 //
 GenTree* Compiler::fgCreateCallDispatcherAndGetResult(GenTreeCall*          origCall,
                                                       CORINFO_METHOD_HANDLE callTargetStubHnd,
@@ -5632,21 +5669,10 @@ GenTree* Compiler::fgCreateCallDispatcherAndGetResult(GenTreeCall*          orig
     GenTree*     retVal    = nullptr;
     unsigned int newRetLcl = BAD_VAR_NUM;
 
-    if (origCall->gtArgs.HasRetBuffer())
+    if (origCall->ShouldHaveRetBufArg())
     {
-        JITDUMP("Transferring retbuf\n");
-        GenTree* retBufArg = origCall->gtArgs.GetRetBufferArg()->GetNode();
-
         assert(info.compRetBuffArg != BAD_VAR_NUM);
-        assert(retBufArg->OperIsLocal());
-        assert(retBufArg->AsLclVarCommon()->GetLclNum() == info.compRetBuffArg);
-
-        retValArg = retBufArg;
-
-        if (!origCall->TypeIs(TYP_VOID))
-        {
-            retVal = gtClone(retBufArg);
-        }
+        retValArg = gtNewLclvNode(info.compRetBuffArg, lvaGetDesc(info.compRetBuffArg)->TypeGet());
     }
     else if (!origCall->TypeIs(TYP_VOID))
     {
@@ -5698,7 +5724,7 @@ GenTree* Compiler::fgCreateCallDispatcherAndGetResult(GenTreeCall*          orig
     NewCallArg retValCallArg  = NewCallArg::Primitive(retValArg);
     callDispatcherNode->gtArgs.PushFront(this, retAddrSlotArg, callTargetArg, retValCallArg);
 
-    if (origCall->TypeIs(TYP_VOID))
+    if (origCall->TypeIs(TYP_VOID) || origCall->ShouldHaveRetBufArg())
     {
         return callDispatcherNode;
     }
@@ -5907,8 +5933,8 @@ void Compiler::fgMorphTailCallViaJitHelper(GenTreeCall* call)
     JITDUMP("fgMorphTailCallViaJitHelper (before):\n");
     DISPTREE(call);
 
-    // For the helper-assisted tail calls, we need to push all the arguments
-    // into a single list, and then add a few extra at the beginning or end.
+    // The helper receives the callee's arguments in their ABI locations,
+    // followed by its own bookkeeping arguments.
     //
     // For Windows x86, the tailcall helper is defined as:
     //
@@ -5952,29 +5978,13 @@ void Compiler::fgMorphTailCallViaJitHelper(GenTreeCall* call)
     // can't do that in an assert.
     // assert(!fgCanFastTailCall(call, nullptr));
 
-    // First move the 'this' pointer (if any) onto the regular arg list. We do this because
-    // we are going to prepend special arguments onto the argument list (for non-x86 platforms),
-    // and thus shift where the 'this' pointer will be passed to a later argument slot. In
-    // addition, for all platforms, we are going to change the call into a helper call. Our code
-    // generation code for handling calls to helpers does not handle 'this' pointers. So, when we
-    // do this transformation, we must explicitly create a null 'this' pointer check, if required,
-    // since special 'this' pointer handling will no longer kick in.
+    // Helper calls do not provide implicit receiver null checks, so perform any required
+    // check here. Keep the 'this' designation for ABI classification, return buffer placement,
+    // and virtual call lowering; it is cleared when lowering converts the node to a helper call.
     //
-    // Some call types, such as virtual vtable calls, require creating a call address expression
-    // that involves the "this" pointer. Lowering will sometimes create an embedded statement
-    // to create a temporary that is assigned to the "this" pointer expression, and then use
-    // that temp to create the call address expression. This temp creation embedded statement
-    // will occur immediately before the "this" pointer argument, and then will be used for both
-    // the "this" pointer argument as well as the call address expression. In the normal ordering,
-    // the embedded statement establishing the "this" pointer temp will execute before both uses
-    // of the temp. However, for tail calls via a helper, we move the "this" pointer onto the
-    // normal call argument list, and insert a placeholder which will hold the call address
-    // expression. For non-x86, things are ok, because the order of execution of these is not
-    // altered. However, for x86, the call address expression is inserted as the *last* argument
-    // in the argument list, *after* the "this" pointer. It will be put on the stack, and be
-    // evaluated first. To ensure we don't end up with out-of-order temp definition and use,
-    // for those cases where call lowering creates an embedded form temp of "this", we will
-    // create a temp here, early, that will later get morphed correctly.
+    // Delegate and virtual vtable calls also need the receiver to form the call target.
+    // That target is a stack argument evaluated before register arguments on x86.
+    // Spill a non-local receiver here so its definition precedes both uses.
 
     CallArg* thisArg = call->gtArgs.GetThisArg();
     if (thisArg != nullptr)
@@ -6039,11 +6049,8 @@ void Compiler::fgMorphTailCallViaJitHelper(GenTreeCall* call)
         // use logic in `LowerVirtualStubCall`, clear GTF_CALL_VIRT_KIND_MASK here
         // and change `LowerCall` to recognize it as a direct call.
 
-        // During rationalization tmp="this" and null check will
-        // materialize as embedded stmts in right execution order.
         assert(thisPtr != nullptr);
-        call->gtArgs.PushFront(this, NewCallArg::Primitive(thisPtr, thisArg->GetSignatureType()));
-        call->gtArgs.Remove(thisArg);
+        thisArg->SetEarlyNode(thisPtr);
     }
 
     unsigned nOldStkArgsWords = lvaParameterStackSize / REGSIZE_BYTES;
@@ -6140,6 +6147,11 @@ unsigned Compiler::fgGetArgParameterLclNum(GenTreeCall* call, CallArg* arg)
         {
             num++;
         }
+    }
+
+    if ((info.compRetBuffArg != BAD_VAR_NUM) && (num >= info.compRetBuffArg))
+    {
+        num++;
     }
 
     return num;
@@ -13791,19 +13803,26 @@ void Compiler::fgMorphStmts(BasicBlock* block)
             }
 
             noway_assert(compTailCallUsed);
-            noway_assert(morphedTree->OperIs(GT_CALL));
-            GenTreeCall* call = morphedTree->AsCall();
-            // Could be
-            //   - a fast call made as jmp in which case block will be ending with
-            //   BBJ_RETURN (as we need epilog) and marked as containing a jmp.
-            //   - a tailcall dispatched via JIT helper, on x86, in which case
-            //   block will be ending with BBJ_THROW.
-            //   - a tail call dispatched via runtime help (IL stubs), in which
-            //   case there will not be any tailcall and the block will be ending
-            //   with BBJ_RETURN (as normal control flow)
-            noway_assert((call->IsFastTailCall() && compCurBB->KindIs(BBJ_RETURN) && compCurBB->HasFlag(BBF_HAS_JMP)) ||
-                         (call->IsTailCallViaJitHelper() && compCurBB->KindIs(BBJ_THROW)) ||
-                         (!call->IsTailCall() && compCurBB->KindIs(BBJ_RETURN)));
+            if (morphedTree->OperIs(GT_CALL))
+            {
+                GenTreeCall* call = morphedTree->AsCall();
+                // Could be
+                //   - a fast call made as jmp in which case block will be ending with
+                //   BBJ_RETURN (as we need epilog) and marked as containing a jmp.
+                //   - a tailcall dispatched via JIT helper, on x86, in which case
+                //   block will be ending with BBJ_THROW.
+                //   - a tail call dispatched via runtime help (IL stubs), in which
+                //   case there will not be any tailcall and the block will be ending
+                //   with BBJ_RETURN (as normal control flow)
+                noway_assert(
+                    (call->IsFastTailCall() && compCurBB->KindIs(BBJ_RETURN) && compCurBB->HasFlag(BBF_HAS_JMP)) ||
+                    (call->IsTailCallViaJitHelper() && compCurBB->KindIs(BBJ_THROW)) ||
+                    (!call->IsTailCall() && compCurBB->KindIs(BBJ_RETURN)));
+            }
+            else
+            {
+                noway_assert(morphedTree->OperIs(GT_COMMA) && compCurBB->KindIs(BBJ_RETURN, BBJ_ALWAYS));
+            }
         }
 
 #ifdef DEBUG

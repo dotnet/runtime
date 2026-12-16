@@ -2621,7 +2621,7 @@ bool Liveness<TLiveness>::IsTrackedCallDefinition(LIR::Range& range, GenTree* no
     }
 
     LclVarDsc* dsc = m_compiler->lvaGetDesc(node->AsLclVarCommon());
-    if (!dsc->lvTracked)
+    if (!dsc->lvTracked && !dsc->lvPromoted)
     {
         return false;
     }

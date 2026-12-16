@@ -3404,6 +3404,7 @@ void Compiler::fgDebugCheckFlagsAndTypes(GenTree* tree, BasicBlock* block)
         case GT_CALL:
         {
             GenTreeCall* const call = tree->AsCall();
+            assert(!call->gtArgs.HasRetBuffer());
 
             // Before global morph, if there are recursive tail calls, we should have
             // set the associated block and method flags.

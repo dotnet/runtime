@@ -149,22 +149,6 @@ void Rationalizer::RewriteNodeAsCall(GenTree**             use,
     call->AsCall()->setEntryPoint(entryPoint);
 #endif // FEATURE_READYTORUN
 
-    unsigned tmpNum = BAD_VAR_NUM;
-
-    if (call->ShouldHaveRetBufArg())
-    {
-        assert(call->ShouldHaveRetBufArg());
-
-        tmpNum = m_compiler->lvaGrabTemp(true DEBUGARG("return buffer for hwintrinsic"));
-        m_compiler->lvaSetStruct(tmpNum, sig->retTypeClass, false);
-
-        GenTree*   destAddr = m_compiler->gtNewLclVarAddrNode(tmpNum, TYP_I_IMPL);
-        NewCallArg newArg   = NewCallArg::Primitive(destAddr).WellKnown(WellKnownArg::RetBuffer);
-
-        call->gtArgs.InsertAfterThisOrFirst(m_compiler, newArg);
-        call->gtType = TYP_VOID;
-    }
-
     call = m_compiler->fgMorphArgs(call);
 
     GenTree* result = call;
@@ -172,11 +156,6 @@ void Rationalizer::RewriteNodeAsCall(GenTree**             use,
     // Replace "tree" with "call"
     if (parents.Height() > 1)
     {
-        if (tmpNum != BAD_VAR_NUM)
-        {
-            result = m_compiler->gtNewLclvNode(tmpNum, retType);
-        }
-
         if (varTypeIsMask(tree->TypeGet()))
         {
 #if defined(FEATURE_MASKED_HW_INTRINSICS)
@@ -188,11 +167,8 @@ void Rationalizer::RewriteNodeAsCall(GenTree**             use,
 
             result = m_compiler->gtNewSimdCvtVectorToMaskNode(TYP_MASK, result, simdBaseType, simdSize);
 
-            if (tmpNum == BAD_VAR_NUM)
-            {
-                // Propagate flags of "call" to its parent.
-                result->gtFlags |= (call->gtFlags & GTF_ALL_EFFECT) | GTF_CALL;
-            }
+            // Propagate flags of "call" to its parent.
+            result->gtFlags |= (call->gtFlags & GTF_ALL_EFFECT) | GTF_CALL;
 #else
             unreached();
 #endif // FEATURE_HW_INTRINSICS
@@ -200,26 +176,8 @@ void Rationalizer::RewriteNodeAsCall(GenTree**             use,
 
         parents.Top(1)->ReplaceOperand(use, result);
 
-        if (tmpNum != BAD_VAR_NUM)
-        {
-            // We have a return buffer, so we need to insert both the result and the call
-            // since they are independent trees. If we have a convert node, it will indirectly
-            // insert the local node.
-
-            m_compiler->gtSetEvalOrder(result);
-            BlockRange().InsertAfter(insertionPoint, LIR::Range(m_compiler->fgSetTreeSeq(result), result));
-
-            m_compiler->gtSetEvalOrder(call);
-            BlockRange().InsertAfter(insertionPoint, LIR::Range(m_compiler->fgSetTreeSeq(call), call));
-        }
-        else
-        {
-            // We don't have a return buffer, so we only need to insert the result, which
-            // will indirectly insert the call in the case we have a convert node as well.
-
-            m_compiler->gtSetEvalOrder(result);
-            BlockRange().InsertAfter(insertionPoint, LIR::Range(m_compiler->fgSetTreeSeq(result), result));
-        }
+        m_compiler->gtSetEvalOrder(result);
+        BlockRange().InsertAfter(insertionPoint, LIR::Range(m_compiler->fgSetTreeSeq(result), result));
     }
     else
     {
@@ -231,26 +189,13 @@ void Rationalizer::RewriteNodeAsCall(GenTree**             use,
         BlockRange().InsertAfter(insertionPoint, LIR::Range(m_compiler->fgSetTreeSeq(call), call));
     }
 
-    if (tmpNum == BAD_VAR_NUM)
-    {
-        // Propagate flags of "call" to its parents.
-        GenTreeFlags callFlags = (call->gtFlags & GTF_ALL_EFFECT) | GTF_CALL;
+    // Propagate flags of "call" to its parents.
+    GenTreeFlags callFlags = (call->gtFlags & GTF_ALL_EFFECT) | GTF_CALL;
 
-        // 0 is current node, so start at 1
-        for (int i = 1; i < parents.Height(); i++)
-        {
-            parents.Top(i)->gtFlags |= callFlags;
-        }
-    }
-    else
+    // 0 is current node, so start at 1
+    for (int i = 1; i < parents.Height(); i++)
     {
-        // Normally the call replaces the node in pre-order, so we automatically continue visiting the call.
-        // However, when we have a retbuf the node is replaced by a local with the call inserted before it,
-        // so we need to make sure we visit it here.
-        RationalizeVisitor visitor(*this);
-        GenTree*           node = call;
-        visitor.WalkTree(&node, nullptr);
-        assert(node == call);
+        parents.Top(i)->gtFlags |= callFlags;
     }
 
     // Since "tree" is replaced with "result", pop "tree" node (i.e the current node)

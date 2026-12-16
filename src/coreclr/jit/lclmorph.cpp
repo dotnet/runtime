@@ -1479,35 +1479,7 @@ private:
         if ((callUser != nullptr) && m_compiler->IsValidLclAddr(lclNum, val.Offset()))
         {
             unsigned defSize = UINT_MAX;
-            if (callUser->gtArgs.HasRetBuffer() && (val.Node() == callUser->gtArgs.GetRetBufferArg()->GetNode()))
-            {
-                // We will only attempt this optimization for locals that do not
-                // later turn into indirections.
-                bool isSuitableLocal =
-                    m_compiler->opts.compJitOptimizeStructHiddenBuffer && varTypeIsStruct(varDsc) &&
-                    !m_compiler->lvaIsUnknownSizeLocal(lclNum) && !m_compiler->lvaIsImplicitByRefLocal(lclNum) &&
-                    (!varDsc->lvIsStructField || !m_compiler->lvaIsImplicitByRefLocal(varDsc->lvParentLcl));
-#ifdef TARGET_X86
-                if (m_compiler->lvaIsArgAccessedViaVarArgsCookie(lclNum))
-                {
-                    isSuitableLocal = false;
-                }
-#endif // TARGET_X86
-
-                if (isSuitableLocal)
-                {
-                    // The return buffer may be wider than the local, e.g. if the address
-                    // of a promoted field was reinterpreted as a pointer to a larger struct.
-                    unsigned retSize = m_compiler->typGetObjLayout(callUser->gtRetClsHnd)->GetSize();
-                    if (!m_compiler->IsWideAccess(lclNum, val.Offset(), ValueSize(retSize)))
-                    {
-                        m_compiler->lvaSetHiddenBufferStructArg(lclNum);
-                        callUser->gtCallMoreFlags |= GTF_CALL_M_RETBUFFARG_LCLOPT;
-                        defSize = retSize;
-                    }
-                }
-            }
-            else if (callUser->IsAsync())
+            if (callUser->IsAsync())
             {
                 CallArg* asyncResumedDef = callUser->gtArgs.FindWellKnownArg(WellKnownArg::AsyncResumedDef);
                 if ((asyncResumedDef != nullptr) && (val.Node() == asyncResumedDef->GetNode()))
@@ -2563,7 +2535,7 @@ PhaseStatus Compiler::fgUnpinNonMovableLocals()
                     }
 
                     // Any other def we do not analyze (GT_STORE_LCL_FLD,
-                    // retbuf GT_LCL_ADDR, etc.): mark the destination as
+                    // GT_LCL_ADDR definitions, etc.): mark the destination as
                     // has-GC, plus all fields if it is a promoted parent.
                     //
                     if ((occurrence.GetFlags() & GTF_VAR_DEF) != 0)
@@ -2749,10 +2721,8 @@ bool Compiler::fgExposeUnpropagatedLocals(bool propagatedAny, LocalEqualsLocalAd
             }
         };
 
-        // TODO-CQ: Instead of intersecting here, we should teach the above
-        // logic about retbuf LCL_ADDRs not leading to exposure. This should
-        // allow us to assert that exposedLocals is a subset of
-        // assertions->GetLocalsToExpose().
+        // Remaining addresses can include async resumed indicator definitions, which
+        // do not escape. Restrict exposure to the locals identified by address propagation.
         BitVecOps::IntersectionD(&localsTraits, exposedLocals, assertions->GetLocalsToExpose());
 
         JITDUMP("Old exposed set: ");

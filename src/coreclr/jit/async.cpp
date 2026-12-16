@@ -2280,8 +2280,8 @@ ContinuationLayout* ContinuationLayoutBuilder::Create(ArrayStack<GenTree*>& cont
 //------------------------------------------------------------------------
 // AsyncTransformation::CanonicalizeCallDefinition:
 //   Put the call definition in a canonical form and update analyses for it.
-//   This ensures that either the value is defined by a LCL_ADDR retbuffer or
-//   by a STORE_LCL_VAR/STORE_LCL_FLD that follows the call node.
+//   Ensure any used return value is stored by a STORE_LCL_VAR/STORE_LCL_FLD
+//   immediately following the call node.
 //
 // Parameters:
 //   block    - The block containing the async call
@@ -2299,7 +2299,7 @@ CallDefinitionInfo AsyncTransformation::CanonicalizeCallDefinition(BasicBlock*  
 
     callDefInfo.InsertAfter = call;
 
-    CallArg* retbufArg = call->gtArgs.GetRetBufferArg();
+    assert(!call->gtArgs.HasRetBuffer());
 
     if (analyses != nullptr)
     {
@@ -2308,7 +2308,6 @@ CallDefinitionInfo AsyncTransformation::CanonicalizeCallDefinition(BasicBlock*  
 
     if (!call->TypeIs(TYP_VOID) && !call->IsUnusedValue())
     {
-        assert(retbufArg == nullptr);
         assert(call->gtNext != nullptr);
         // Canonicalize the store. In the common case where we are already
         // storing to a local we can usually reuse it, except if we may need to
@@ -2323,9 +2322,9 @@ CallDefinitionInfo AsyncTransformation::CanonicalizeCallDefinition(BasicBlock*  
 
             unsigned newLclNum = use.ReplaceWithLclVar(m_compiler);
 
-            // In some cases we may have been assigning a multireg promoted local from the call.
-            // That's not supported with a LCL_VAR source. We need to decompose.
-            if (call->IsMultiRegCall() && use.User()->OperIs(GT_STORE_LCL_VAR))
+            // Replacing the call result with a local load requires explicit field stores
+            // for an independently promoted destination.
+            if ((call->IsMultiRegCall() || call->ShouldHaveRetBufArg()) && use.User()->OperIs(GT_STORE_LCL_VAR))
             {
                 LclVarDsc* dsc = m_compiler->lvaGetDesc(use.User()->AsLclVar());
                 if (m_compiler->lvaGetPromotionType(dsc) == Compiler::PROMOTION_TYPE_INDEPENDENT)
@@ -2363,17 +2362,6 @@ CallDefinitionInfo AsyncTransformation::CanonicalizeCallDefinition(BasicBlock*  
         assert(call->gtNext->OperIsLocalStore() && (call->gtNext->Data() == call));
         callDefInfo.DefinitionNode = call->gtNext->AsLclVarCommon();
         callDefInfo.InsertAfter    = call->gtNext;
-    }
-
-    if (retbufArg != nullptr)
-    {
-        assert(call->TypeIs(TYP_VOID));
-
-        // For async methods we always expect retbufs to point to locals. We
-        // ensure this in impStoreStruct.
-        noway_assert(retbufArg->GetNode()->OperIs(GT_LCL_ADDR));
-
-        callDefInfo.DefinitionNode = retbufArg->GetNode()->AsLclVarCommon();
     }
 
     return callDefInfo;
@@ -4266,7 +4254,7 @@ void AsyncTransformation::CopyReturnValueOnResumption(GenTreeCall*              
         }
         else
         {
-            assert(!call->gtArgs.HasRetBuffer()); // Locals defined through retbufs are never independently promoted.
+            assert(!call->gtArgs.HasRetBuffer()); // Return buffer arguments are added during lowering.
 
             if ((resultLcl->lvFieldCnt > 1) && !resultBase->OperIsLocal())
             {

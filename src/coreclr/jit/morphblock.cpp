@@ -55,6 +55,7 @@ protected:
         StructBlock,
         SkipMultiRegSrc,
         SkipSingleRegCallSrc,
+        SkipRetBufCallSrc,
         Nop
     };
 
@@ -673,6 +674,16 @@ void MorphCopyBlockHelper::TrySpecialCases()
 
         JITDUMP("Not morphing a multireg node return\n");
         m_transformationDecision = BlockTransformation::SkipMultiRegSrc;
+        m_result                 = m_store;
+    }
+    else if (m_src->IsCall() && m_src->AsCall()->ShouldHaveRetBufArg())
+    {
+        if (m_store->OperIs(GT_STORE_LCL_FLD))
+        {
+            m_compiler->lvaSetVarDoNotEnregister(m_dstLclNum DEBUGARG(DoNotEnregisterReason::LocalField));
+        }
+        JITDUMP("Not morphing a retbuf call return\n");
+        m_transformationDecision = BlockTransformation::SkipRetBufCallSrc;
         m_result                 = m_store;
     }
     else if (m_src->IsCall() && m_store->OperIs(GT_STORE_LCL_VAR) && m_dstVarDsc->CanBeReplacedWithItsField(m_compiler))

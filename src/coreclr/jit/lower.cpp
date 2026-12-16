@@ -1968,6 +1968,292 @@ void Lowering::InsertPutArgReg(GenTree** argNode, const ABIPassingSegment& regis
 }
 
 //------------------------------------------------------------------------
+// AttachCallRetBuffer: Add a classified return buffer argument and make the call void.
+//
+// Parameters:
+//   call       - The call to which the return buffer is attached.
+//   retBufNode - The return buffer address.
+//   isNewNode  - True if retBufNode must be inserted into LIR; false if it is already present.
+//
+// Remarks:
+//   ABI classification must already have reserved the buffer's location.
+//
+void Lowering::AttachCallRetBuffer(GenTreeCall* call, GenTree* retBufNode, bool isNewNode)
+{
+    assert(call->ShouldHaveRetBufArg());
+    assert(!call->gtArgs.HasRetBuffer());
+
+    call->gtType = TYP_VOID;
+    call->ClearUnusedValue();
+
+    ABIPassingInformation retBufAbi = call->gtArgs.GetRetBufferABIInfo(m_compiler);
+    assert(retBufAbi.NumSegments == 1);
+
+    NewCallArg newArg    = NewCallArg::Primitive(retBufNode).WellKnown(WellKnownArg::RetBuffer);
+    CallArg*   retBufArg = call->gtArgs.InsertRetBufferArg(m_compiler, call, newArg);
+    retBufArg->AbiInfo   = retBufAbi;
+
+    if (retBufAbi.HasAnyRegisterSegment() || FEATURE_FIXED_OUT_ARGS)
+    {
+        if (isNewNode)
+        {
+            BlockRange().InsertBefore(call, retBufNode);
+        }
+
+        retBufArg->SetEarlyNode(nullptr);
+        retBufArg->SetLateNode(retBufNode);
+        call->gtArgs.PushLateBack(retBufArg);
+    }
+    else if (isNewNode)
+    {
+        // On a push-based ABI, preserve stack argument order when inserting the buffer address.
+        CallArg* prevStackArg = nullptr;
+        CallArg* nextStackArg = nullptr;
+        bool     seenRetBuf   = false;
+
+        for (CallArg& arg : call->gtArgs.Args())
+        {
+            if (&arg == retBufArg)
+            {
+                seenRetBuf = true;
+                continue;
+            }
+
+            if (arg.AbiInfo.HasAnyStackSegment() && (arg.GetEarlyNode() != nullptr))
+            {
+                if (!seenRetBuf)
+                {
+                    prevStackArg = &arg;
+                }
+                else if (nextStackArg == nullptr)
+                {
+                    nextStackArg = &arg;
+                    break;
+                }
+            }
+        }
+
+        if (prevStackArg != nullptr)
+        {
+            BlockRange().InsertAfter(prevStackArg->GetEarlyNode(), retBufNode);
+        }
+        else if (nextStackArg != nullptr)
+        {
+            BlockRange().InsertBefore(nextStackArg->GetEarlyNode(), retBufNode);
+        }
+        else
+        {
+            BlockRange().InsertBefore(call, retBufNode);
+        }
+    }
+}
+
+//------------------------------------------------------------------------
+// GetRetBufTemp: Get a stack return buffer temporary, optionally reusing one with the same layout.
+//
+// Parameters:
+//   retClsHnd - The returned struct's class handle.
+//   canReuse  - True if the buffer contents need not survive another retbuf call in this method.
+//
+// Returns:
+//   The temporary's local number. If canReuse is false, the temporary is fresh and is not cached.
+//
+unsigned Lowering::GetRetBufTemp(CORINFO_CLASS_HANDLE retClsHnd, bool canReuse)
+{
+    ClassLayout* layout = m_compiler->typGetObjLayout(retClsHnd);
+
+    if (canReuse)
+    {
+        for (const RetBufTemp& entry : m_retBufTemps.BottomUpOrder())
+        {
+            if (entry.Layout == layout)
+            {
+                return entry.LclNum;
+            }
+        }
+    }
+
+    unsigned tmpNum = m_compiler->lvaGrabTemp(true DEBUGARG("return buffer temp"));
+    m_compiler->lvaSetStruct(tmpNum, layout, false);
+    m_compiler->lvaSetVarDoNotEnregister(tmpNum DEBUGARG(DoNotEnregisterReason::LclAddrNode));
+
+    if (canReuse)
+    {
+        m_retBufTemps.Push({layout, tmpNum});
+    }
+
+    return tmpNum;
+}
+
+//------------------------------------------------------------------------
+// LowerCallRetBuf: Materialize the hidden return buffer argument, reusing an eligible result store to avoid a copy.
+//
+// Parameters:
+//   call - A call that requires a return buffer but has no return buffer argument yet.
+//
+// Remarks:
+//   Tail calls forward the caller's buffer. Other calls use a suitable adjacent
+//   store destination or a temporary, replacing uses of the call result as needed.
+//
+void Lowering::LowerCallRetBuf(GenTreeCall* call)
+{
+    assert(call->ShouldHaveRetBufArg());
+    assert(!call->gtArgs.HasRetBuffer());
+
+    if (call->IsTailCall())
+    {
+        assert(call->TypeIs(TYP_VOID));
+        unsigned retBufParam = m_compiler->info.compRetBuffArg;
+        assert(retBufParam != BAD_VAR_NUM);
+
+        GenTree* retBufNode = m_compiler->gtNewLclvNode(retBufParam, m_compiler->lvaGetDesc(retBufParam)->TypeGet());
+        AttachCallRetBuffer(call, retBufNode, /* isNewNode */ true);
+        return;
+    }
+
+    assert(!call->TypeIs(TYP_VOID));
+    var_types origCallType = call->TypeGet();
+    unsigned  retSize      = m_compiler->typGetObjLayout(call->gtRetClsHnd)->GetSize();
+
+    LIR::Use callUse;
+    bool     hasUse = BlockRange().TryGetUse(call, &callUse);
+
+    bool isAdjacentUser     = hasUse && (callUse.User() == call->gtNext);
+    bool isReversedStoreBlk = hasUse && !isAdjacentUser && callUse.User()->OperIs(GT_STORE_BLK) &&
+                              (callUse.User()->Data() == call) && (call->gtNext == callUse.User()->AsBlk()->Addr()) &&
+                              (call->gtNext->gtNext == callUse.User()) &&
+                              call->gtNext->OperIs(GT_LCL_VAR, GT_LCL_ADDR) &&
+                              !m_compiler->lvaGetDesc(call->gtNext->AsLclVarCommon())->IsAddressExposed();
+
+    // Folding an adjacent store does not move the destination write across other operations.
+    if (isAdjacentUser || isReversedStoreBlk)
+    {
+        GenTree* user = callUse.User();
+
+        if (isAdjacentUser && user->OperIs(GT_STORE_LCL_VAR, GT_STORE_LCL_FLD) && (user->Data() == call))
+        {
+            GenTreeLclVarCommon* lclStore = user->AsLclVarCommon();
+            unsigned             lclNum   = lclStore->GetLclNum();
+            unsigned             lclOffs  = lclStore->GetLclOffs();
+            LclVarDsc*           varDsc   = m_compiler->lvaGetDesc(lclNum);
+
+            if (lclStore->OperIs(GT_STORE_LCL_VAR) &&
+                (m_compiler->lvaGetPromotionType(varDsc) == Compiler::PROMOTION_TYPE_INDEPENDENT))
+            {
+                // Independently promoted fields need individual definitions after the call.
+                unsigned tmpNum = GetRetBufTemp(call->gtRetClsHnd, /* canReuse */ true);
+
+                GenTreeLclFld* retBufAddr = m_compiler->gtNewLclVarAddrNode(tmpNum, TYP_I_IMPL);
+                retBufAddr->gtFlags |= GTF_VAR_DEF;
+                INDEBUG(m_compiler->lvaGetDesc(tmpNum)->SetDefinedViaAddress(true));
+
+                AttachCallRetBuffer(call, retBufAddr, /* isNewNode */ true);
+
+                varDsc = m_compiler->lvaGetDesc(lclNum);
+                for (unsigned i = 0; i < varDsc->lvFieldCnt; i++)
+                {
+                    unsigned   fieldLclNum = varDsc->lvFieldLclStart + i;
+                    LclVarDsc* fieldDsc    = m_compiler->lvaGetDesc(fieldLclNum);
+
+                    GenTree* fldLoad  = m_compiler->gtNewLclFldNode(tmpNum, fieldDsc->TypeGet(), fieldDsc->lvFldOffset);
+                    GenTree* fldStore = m_compiler->gtNewStoreLclVarNode(fieldLclNum, fldLoad);
+                    BlockRange().InsertBefore(lclStore, fldLoad, fldStore);
+                }
+
+                BlockRange().Remove(lclStore);
+                return;
+            }
+
+            // Exposed locals may be observed through aliases while the callee writes the result.
+            if (!varDsc->IsAddressExposed())
+            {
+                m_compiler->lvaSetVarDoNotEnregister(lclNum DEBUGARG(DoNotEnregisterReason::LclAddrNode));
+
+                GenTreeLclFld* retBufAddr = m_compiler->gtNewLclAddrNode(lclNum, lclOffs, TYP_I_IMPL);
+                retBufAddr->gtFlags |= GTF_VAR_DEF;
+                if (!m_compiler->IsEntireAccess(lclNum, lclOffs, ValueSize(retSize)))
+                {
+                    retBufAddr->gtFlags |= GTF_VAR_USEASG;
+                }
+                INDEBUG(varDsc->SetDefinedViaAddress(true));
+
+                AttachCallRetBuffer(call, retBufAddr, /* isNewNode */ true);
+                BlockRange().Remove(lclStore);
+                return;
+            }
+        }
+        else if (user->OperIs(GT_STORE_BLK) && (user->Data() == call) && !call->IsUnmanaged())
+        {
+            GenTreeBlk* storeBlk = user->AsBlk();
+            GenTree*    destAddr = storeBlk->Addr();
+
+            bool legalFlags = (storeBlk->gtFlags & GTF_IND_MUST_PRESERVE_FLAGS) == GTF_EMPTY;
+            bool legalLoc   = !m_compiler->fgAddrCouldBeHeap(destAddr) || m_compiler->eeIsByRefLike(call->gtRetClsHnd);
+
+            if (legalFlags && legalLoc)
+            {
+                GenTree*       baseAddr = destAddr;
+                target_ssize_t offs     = 0;
+                m_compiler->gtPeelOffsets(&baseAddr, &offs);
+                if (baseAddr->OperIs(GT_LEA))
+                {
+                    baseAddr = baseAddr->AsAddrMode()->Base();
+                }
+
+                // Exposed locals and implicit-byref parameters may be visible through other arguments.
+                bool mayAlias = false;
+                if (baseAddr != nullptr)
+                {
+                    if (baseAddr->OperIs(GT_LCL_ADDR))
+                    {
+                        mayAlias = m_compiler->lvaGetDesc(baseAddr->AsLclVarCommon())->IsAddressExposed();
+                    }
+                    else if (baseAddr->OperIs(GT_LCL_VAR))
+                    {
+                        mayAlias = m_compiler->lvaIsImplicitByRefLocal(baseAddr->AsLclVar()->GetLclNum());
+                    }
+                }
+
+                if (!mayAlias)
+                {
+                    if (isReversedStoreBlk)
+                    {
+                        BlockRange().Remove(destAddr);
+                        if (destAddr->OperIs(GT_LCL_ADDR))
+                        {
+                            m_compiler->lvaSetVarDoNotEnregister(destAddr->AsLclVarCommon()->GetLclNum()
+                                                                     DEBUGARG(DoNotEnregisterReason::LclAddrNode));
+                        }
+                    }
+
+                    BlockRange().Remove(storeBlk);
+                    AttachCallRetBuffer(call, destAddr, /* isNewNode */ isReversedStoreBlk);
+                    return;
+                }
+            }
+        }
+    }
+
+    // Unused results still need storage. A call consumer may read this result
+    // while writing its own return buffer, so it must not share the temporary.
+    bool     canReuse = !hasUse || ((isAdjacentUser || isReversedStoreBlk) && !callUse.User()->IsCall());
+    unsigned tmpNum   = GetRetBufTemp(call->gtRetClsHnd, canReuse);
+
+    GenTreeLclFld* retBufAddr = m_compiler->gtNewLclVarAddrNode(tmpNum, TYP_I_IMPL);
+    retBufAddr->gtFlags |= GTF_VAR_DEF;
+    INDEBUG(m_compiler->lvaGetDesc(tmpNum)->SetDefinedViaAddress(true));
+
+    AttachCallRetBuffer(call, retBufAddr, /* isNewNode */ true);
+
+    if (hasUse)
+    {
+        GenTree* tmpLoad = m_compiler->gtNewLclvNode(tmpNum, origCallType);
+        BlockRange().InsertAfter(call, tmpLoad);
+        callUse.ReplaceWith(tmpLoad);
+    }
+}
+
+//------------------------------------------------------------------------
 // LowerArgsForCall:
 //   Lower the arguments of a call node.
 //
@@ -2863,6 +3149,11 @@ GenTree* Lowering::LowerCall(GenTree* node)
     }
 #endif
 
+    if (call->ShouldHaveRetBufArg())
+    {
+        LowerCallRetBuf(call);
+    }
+
     LowerArgsForCall(call);
 
     // note that everything generated from this point might run AFTER the outgoing args are placed
@@ -3615,6 +3906,7 @@ GenTree* Lowering::LowerTailCallViaJitHelper(GenTreeCall* call, GenTree* callTar
     MovePutArgNodesUpToCall(call);
 
     // Transform this call node into a call to Jit tail call helper.
+    call->gtArgs.ClearThisPointer();
     call->gtCallType    = CT_HELPER;
     call->gtControlExpr = nullptr;
     call->gtCallMethHnd = m_compiler->eeFindHelper(CORINFO_HELP_TAILCALL);
