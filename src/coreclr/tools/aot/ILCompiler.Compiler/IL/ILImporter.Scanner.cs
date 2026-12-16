@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Diagnostics;
 
 using Internal.Text;
 using Internal.TypeSystem;
@@ -727,6 +728,7 @@ namespace Internal.IL
             bool resolvedConstraint = false;
             bool forceUseRuntimeLookup = false;
             DefaultInterfaceMethodResolution staticResolution = default;
+            MethodDesc runtimeDeterminedTarget = null;
 
             MethodDesc methodAfterConstraintResolution = method;
             if (_constrained != null)
@@ -754,6 +756,12 @@ namespace Internal.IL
                 }
 
                 MethodDesc directMethod = constrained.GetClosestDefType().TryResolveConstraintMethodApprox(method.OwningType, method, out forceUseRuntimeLookup, ref staticResolution);
+                if (directMethod != null && !forceUseRuntimeLookup && directMethod.IsCanonicalMethod(CanonicalFormKind.Any))
+                {
+                    runtimeDeterminedTarget = _constrained.TryGetRuntimeDeterminedConstrainedMethod(directMethod, runtimeDeterminedMethod.Instantiation);
+                    if (runtimeDeterminedTarget == null)
+                        directMethod = null;
+                }
                 if (directMethod != null)
                 {
                     // Either
@@ -850,24 +858,10 @@ namespace Internal.IL
                 }
                 else
                 {
-                    // We have the canonical version of the method - find the runtime determined version.
-                    Debug.Assert(targetMethod.OwningType.IsValueType || targetMethod.Signature.IsStatic);
+                    Debug.Assert(runtimeDeterminedTarget != null);
+                    _dependencies.Add(GetGenericLookupHelper(ReadyToRunHelperId.MethodEntry, runtimeDeterminedTarget), reason);
 
-                    MethodDesc targetOfLookup;
-                    if (_constrained.IsRuntimeDeterminedType)
-                        targetOfLookup = _compilation.TypeSystemContext.GetMethodForRuntimeDeterminedType(targetMethod.GetTypicalMethodDefinition(), (RuntimeDeterminedType)_constrained);
-                    else if (_constrained.HasInstantiation)
-                        targetOfLookup = _compilation.TypeSystemContext.GetMethodForInstantiatedType(targetMethod.GetTypicalMethodDefinition(), (InstantiatedType)_constrained);
-                    else
-                        targetOfLookup = targetMethod.GetMethodDefinition();
-                    if (targetOfLookup.HasInstantiation)
-                    {
-                        targetOfLookup = targetOfLookup.MakeInstantiatedMethod(runtimeDeterminedMethod.Instantiation);
-                    }
-                    Debug.Assert(targetOfLookup.GetCanonMethodTarget(CanonicalFormKind.Specific) == targetMethod.GetCanonMethodTarget(CanonicalFormKind.Specific));
-                    _dependencies.Add(GetGenericLookupHelper(ReadyToRunHelperId.MethodEntry, targetOfLookup), reason);
-
-                    targetForDelegate = targetOfLookup;
+                    targetForDelegate = runtimeDeterminedTarget;
                 }
             }
             else if (directCall && !allowInstParam && targetMethod.GetCanonMethodTarget(CanonicalFormKind.Specific).RequiresInstArg())
@@ -1013,7 +1007,7 @@ namespace Internal.IL
                         _canonMethod,
                         methodToLookup.GetCanonMethodTarget(CanonicalFormKind.Specific));
 
-                if (exactContextNeedsRuntimeLookup)
+                if (_compilation.NeedsRuntimeLookup(ReadyToRunHelperId.DispatchCell, methodToLookup))
                 {
                     _dependencies.Add(GetGenericLookupHelper(ReadyToRunHelperId.DispatchCell, methodToLookup), reason);
                 }
@@ -1128,7 +1122,7 @@ namespace Internal.IL
                 1,
                 context.GetWellKnownType(WellKnownType.Void),
                 [context.GetWellKnownType(WellKnownType.Int32)]);
-            MethodDesc runtimeDeterminedResult = asyncHelpers
+            InstantiatedMethod runtimeDeterminedResult = asyncHelpers
                 .GetKnownMethod(isUnsafe ? "UnsafeAwaitAwaiterInContinuation"u8 : "AwaitAwaiterInContinuation"u8, signature)
                 .MakeInstantiatedMethod(awaiterType);
 
@@ -1486,21 +1480,16 @@ namespace Internal.IL
                     return;
                 }
 
-                if (field.IsThreadStatic)
+                helperId = field.StaticBase switch
                 {
-                    helperId = ReadyToRunHelperId.GetThreadStaticBase;
-                }
-                else if (field.HasGCStaticBase)
-                {
-                    helperId = ReadyToRunHelperId.GetGCStaticBase;
-                }
-                else
-                {
-                    helperId = ReadyToRunHelperId.GetNonGCStaticBase;
-                }
+                    StaticBaseKind.ThreadGC => ReadyToRunHelperId.GetThreadStaticBase,
+                    StaticBaseKind.GC => ReadyToRunHelperId.GetGCStaticBase,
+                    StaticBaseKind.NonGC => ReadyToRunHelperId.GetNonGCStaticBase,
+                    _ => throw new UnreachableException(),
+                };
 
             addBase:
-                TypeDesc owningType = field.OwningType;
+                MetadataType owningType = field.OwningType;
                 if (owningType.IsRuntimeDeterminedSubtype)
                 {
                     _dependencies.Add(GetGenericLookupHelper(helperId, owningType), reason);

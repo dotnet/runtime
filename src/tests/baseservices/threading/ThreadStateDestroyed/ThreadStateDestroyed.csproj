@@ -9,13 +9,12 @@
     <CLRTestTargetUnsupported Condition="'$(TargetsAppleMobile)' == 'true' or '$(TargetsAndroid)' == 'true' or '$(TargetsBrowser)' == 'true' or '$(TargetsWasi)' == 'true'">true</CLRTestTargetUnsupported>
     <!-- ActiveIssue https://github.com/dotnet/runtime/issues/134571 -->
     <CLRTestTargetUnsupported Condition="'$(TargetsOSX)' == 'true'">true</CLRTestTargetUnsupported>
-    <CLRTestTargetUnsupported Condition="'$(RuntimeFlavor)' != 'coreclr'">true</CLRTestTargetUnsupported>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="ThreadStateDestroyed.cs" />
     <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
   <ItemGroup>
-    <CMakeProjectReference Include="CMakeLists.txt" />
+    <NativeProjectReference Include="CMakeLists.txt" />
   </ItemGroup>
 </Project>

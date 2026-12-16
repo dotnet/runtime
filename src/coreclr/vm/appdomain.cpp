@@ -924,10 +924,10 @@ void SystemDomain::LazyInitFrozenObjectsHeap()
     }
 }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
 extern "C" PCODE g_pPollGC;
 PCODE g_pPollGC;
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 #if defined(TARGET_X86) && defined(TARGET_WINDOWS)
 extern "C" PCODE g_pThrowOverflowException;
 PCODE g_pThrowOverflowException;
@@ -1064,9 +1064,9 @@ void SystemDomain::LoadBaseSystemClasses()
         g_pExceptionServicesInternalCallsClass = CoreLibBinder::GetClass(CLASS__EXCEPTIONSERVICES_INTERNALCALLS);
         g_pStackFrameIteratorClass = CoreLibBinder::GetClass(CLASS__STACKFRAMEITERATOR);
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
         g_pPollGC = CoreLibBinder::GetMethod(METHOD__THREAD__POLLGC)->GetMultiCallableAddrOfCode();
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 #if defined(FEATURE_PERFTRACING) && defined(FEATURE_MULTITHREADING)
         // Bind before managed execution; stack walks cannot load methods.
         CoreLibBinder::GetMethod(METHOD__THREAD__POLLGC_WORKER);
@@ -1703,9 +1703,9 @@ BOOL AppDomain::ContainsAssembly(Assembly * assem)
     WRAPPER_NO_CONTRACT;
     AssemblyIterator i = IterateAssembliesEx((AssemblyIterationFlags)(
         kIncludeLoaded | kIncludeExecution));
-    CollectibleAssemblyHolder<Assembly *> pAssembly;
+    CollectibleAssemblyHolder pAssembly;
 
-    while (i.Next(pAssembly.This()))
+    while (i.Next(&pAssembly))
     {
         if (pAssembly == assem)
             return TRUE;
@@ -2657,9 +2657,9 @@ Assembly * AppDomain::FindAssembly(PEAssembly * pPEAssembly, FindAssemblyOptions
         kIncludeLoaded |
         (includeFailedToLoad ? kIncludeFailedToLoad : 0) |
         kIncludeExecution));
-    CollectibleAssemblyHolder<Assembly *> pAssembly;
+    CollectibleAssemblyHolder pAssembly;
 
-    while (i.Next(pAssembly.This()))
+    while (i.Next(&pAssembly))
     {
         PEAssembly * pManifestFile = pAssembly->GetPEAssembly();
         if (pManifestFile &&
@@ -3361,8 +3361,8 @@ BOOL AppDomain::NotifyDebuggerLoad(int flags, BOOL attaching)
     // Attach to our assemblies
     LOG((LF_CORDB, LL_INFO100, "AD::NDA: Iterating assemblies\n"));
     i = IterateAssembliesEx((AssemblyIterationFlags)(kIncludeLoaded | kIncludeLoading | kIncludeExecution));
-    CollectibleAssemblyHolder<Assembly *> pAssembly;
-    while (i.Next(pAssembly.This()))
+    CollectibleAssemblyHolder pAssembly;
+    while (i.Next(&pAssembly))
     {
         result = (pAssembly->NotifyDebuggerLoad(flags, attaching) ||
                   result);
@@ -3381,10 +3381,10 @@ void AppDomain::NotifyDebuggerUnload()
 
     LOG((LF_CORDB, LL_INFO100, "AD::NDD: Interating domain bound assemblies\n"));
     AssemblyIterator i = IterateAssembliesEx((AssemblyIterationFlags)(kIncludeLoaded |  kIncludeLoading  | kIncludeExecution));
-    CollectibleAssemblyHolder<Assembly *> pAssembly;
+    CollectibleAssemblyHolder pAssembly;
 
     // Detach from our assemblies
-    while (i.Next(pAssembly.This()))
+    while (i.Next(&pAssembly))
     {
         LOG((LF_CORDB, LL_INFO100, "AD::NDD: Iterating assemblies\n"));
         pAssembly->NotifyDebuggerUnload();
@@ -3762,7 +3762,7 @@ void AppDomain::RemoveTypesFromTypeIDMap(LoaderAllocator* pLoaderAllocator)
 //
 BOOL
 AppDomain::AssemblyIterator::Next(
-    CollectibleAssemblyHolder<Assembly *> * pAssemblyHolder)
+    CollectibleAssemblyHolder* pAssemblyHolder)
 {
     CONTRACTL {
         NOTHROW;
@@ -3776,11 +3776,12 @@ AppDomain::AssemblyIterator::Next(
 
 //---------------------------------------------------------------------------------------
 //
-// Note: Does not lock the assembly list, but locks collectible assemblies for adding references.
+// The caller holds the assembly-list lock, including while using any borrowed assembly.
 //
 BOOL
 AppDomain::AssemblyIterator::Next_Unlocked(
-    CollectibleAssemblyHolder<Assembly *> * pAssemblyHolder)
+    CollectibleAssemblyHolder* pAssemblyHolder,
+    bool borrowAssemblies)
 {
     CONTRACTL {
         NOTHROW;
@@ -3805,7 +3806,14 @@ AppDomain::AssemblyIterator::Next_Unlocked(
         {
             if (m_assemblyIterationFlags & kIncludeFailedToLoad)
             {
-                *pAssemblyHolder = pAssembly;
+                if (borrowAssemblies)
+                {
+                    pAssemblyHolder->AssignBorrowed(pAssembly);
+                }
+                else
+                {
+                    *pAssemblyHolder = pAssembly;
+                }
                 return TRUE;
             }
             continue; // reject
@@ -3859,9 +3867,20 @@ AppDomain::AssemblyIterator::Next_Unlocked(
                 continue; // reject
             }
 
-            // Un-tenured collectible assemblies should not be returned. (This can only happen in a brief
-            // window during collectible assembly creation. No thread should need to have a pointer
-            // to the just allocated Assembly at this stage.)
+            if (borrowAssemblies)
+            {
+                if (!pAssembly->GetModule()->IsTenured() ||
+                    pAssembly->GetLoaderAllocator()->IsAlive() ||
+                    (m_assemblyIterationFlags & kIncludeCollected))
+                {
+                    pAssemblyHolder->AssignBorrowed(pAssembly);
+                    return TRUE;
+                }
+
+                continue;
+            }
+
+            // A collectible assembly cannot be AddRef'd until managed tracking is active.
             if (!pAssembly->GetModule()->IsTenured())
             {
                 continue; // reject
@@ -3886,7 +3905,7 @@ AppDomain::AssemblyIterator::Next_Unlocked(
             }
             // Set the holder value to assembly with 0 ref-count without increasing the ref-count (won't
             // call Release either)
-            pAssemblyHolder->Assign(pAssembly, FALSE);
+            pAssemblyHolder->AssignBorrowed(pAssembly);
             return TRUE;
         }
 
@@ -4109,9 +4128,9 @@ AppDomain::EnumMemoryRegions(CLRDataEnumMemoryFlags flags, bool enumThis)
 
     m_Assemblies.EnumMemoryRegions(flags);
     AssemblyIterator assem = IterateAssembliesEx((AssemblyIterationFlags)(kIncludeLoaded | kIncludeExecution));
-    CollectibleAssemblyHolder<Assembly *> pAssembly;
+    CollectibleAssemblyHolder pAssembly;
 
-    while (assem.Next(pAssembly.This()))
+    while (assem.Next(&pAssembly))
     {
         pAssembly->EnumMemoryRegions(flags);
     }

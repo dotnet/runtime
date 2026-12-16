@@ -1,11 +1,16 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+#nullable enable
+
 using System;
 using System.IO;
 using System.Collections.Immutable;
+using System.Reflection;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Microsoft.NET.WebAssembly.Webcil;
 
@@ -57,6 +62,14 @@ public class WebcilWasmWrapper
     private readonly Stream _webcilPayloadStream;
     private readonly uint _webcilPayloadSize;
     private readonly bool _selfInstalling;
+    private static readonly string? s_converterVersion =
+        typeof(WebcilWasmWrapper).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+
+    /// <summary>
+    /// When true, a WebAssembly tool-conventions <c>producers</c> section and a
+    /// <c>build_id</c> section are appended to the wrapped module.
+    /// </summary>
+    public bool EmitMetadataSections { get; set; }
 
     public WebcilWasmWrapper(Stream webcilPayloadStream)
         : this(webcilPayloadStream, selfInstalling: false)
@@ -81,6 +94,87 @@ public class WebcilWasmWrapper
             WriteDataSection(writer);
         }
         WriteWasmSuffix(outputStream);
+
+        if (EmitMetadataSections)
+            WriteMetadataSections(outputStream);
+    }
+
+    // Appends the tool-conventions producers + build_id custom sections. These must come after the
+    // module's name section (which is part of the suffix), which is why this runs last.
+    private void WriteMetadataSections(Stream outputStream)
+    {
+        byte[]? buildId = ComputePayloadHash();
+        WriteProducersSection(outputStream);
+        if (buildId is not null)
+            WriteBuildIdSection(outputStream, buildId);
+    }
+
+    private void WriteProducersSection(Stream outputStream)
+    {
+        string version = s_converterVersion ?? throw new InvalidOperationException("The Webcil converter assembly has no informational version.");
+        using var payload = new MemoryStream();
+        WriteName(payload, "producers");
+        WriteULEB128(payload, 2);
+        WriteProducerField(payload, "processed-by", "WebCIL", version);
+        WriteProducerField(payload, "sdk", ".NET", version);
+        WriteCustomSection(outputStream, payload);
+    }
+
+    private static void WriteBuildIdSection(Stream outputStream, byte[] buildId)
+    {
+        using var payload = new MemoryStream();
+        WriteName(payload, "build_id");
+        WriteULEB128(payload, checked((uint)buildId.Length));
+        payload.Write(buildId, 0, buildId.Length);
+        WriteCustomSection(outputStream, payload);
+    }
+
+    private static void WriteProducerField(Stream output, string field, string name, string version)
+    {
+        WriteName(output, field);
+        WriteULEB128(output, 1);
+        WriteName(output, name);
+        WriteName(output, version);
+    }
+
+    private static void WriteName(Stream output, string value)
+    {
+        byte[] utf8 = Encoding.UTF8.GetBytes(value);
+        WriteULEB128(output, checked((uint)utf8.Length));
+        output.Write(utf8, 0, utf8.Length);
+    }
+
+    private static void WriteCustomSection(Stream outputStream, MemoryStream payload)
+    {
+        outputStream.WriteByte(0);
+        WriteULEB128(outputStream, checked((uint)payload.Length));
+        payload.Position = 0;
+        payload.CopyTo(outputStream);
+    }
+
+    private static void WriteULEB128(Stream output, uint value)
+    {
+        byte[] encoded = ULEB128Encode(value);
+        output.Write(encoded, 0, encoded.Length);
+    }
+
+    // Content hash of the webcil payload, used as the build_id when none was supplied explicitly.
+    private byte[]? ComputePayloadHash()
+    {
+        if (!_webcilPayloadStream.CanSeek)
+            return null;
+
+        long savedPosition = _webcilPayloadStream.Position;
+        try
+        {
+            _webcilPayloadStream.Seek(0, SeekOrigin.Begin);
+            using var sha = SHA256.Create();
+            return sha.ComputeHash(_webcilPayloadStream);
+        }
+        finally
+        {
+            _webcilPayloadStream.Seek(savedPosition, SeekOrigin.Begin);
+        }
     }
 
     private
@@ -199,31 +293,21 @@ public class WebcilWasmWrapper
             dataSectionSize += PayloadSegmentHeaderSize + (uint)ulebWebcilPayloadSize.Length;
         }
 
-        // at this point the data section size includes everything except the data section code, the data section size and the webcil payload itself
-        // and any extra padding that we may want to add to segment 0.
-        // So we can compute the offset of the payload within the wasm module.
-        byte[] putativeULEBDataSectionSize = ULEB128Encode(dataSectionSize + _webcilPayloadSize);
-        uint payloadOffset = (uint)WasmWrapperPrefix.Length + 1 + (uint)putativeULEBDataSectionSize.Length + dataSectionSize ;
-
-        uint paddingSize = PadTo(payloadOffset, WebcilPayloadInternalAlignment);
-
-        if (paddingSize > 0)
+        // The size encoding can grow when padding crosses a ULEB128 boundary. Choose padding
+        // using the final encoding rather than assuming that the unpadded length has the same size.
+        uint unpaddedSectionSize = checked(dataSectionSize + _webcilPayloadSize);
+        uint paddingSize = 0;
+        uint payloadOffset;
+        byte[] ulebSectionSize;
+        while (true)
         {
-            checked
-            {
-                dataSectionSize += paddingSize;
-            }
+            ulebSectionSize = ULEB128Encode(checked(unpaddedSectionSize + paddingSize));
+            payloadOffset = checked((uint)WasmWrapperPrefix.Length + 1 + (uint)ulebSectionSize.Length + dataSectionSize + paddingSize);
+            if (payloadOffset % WebcilPayloadInternalAlignment == 0)
+                break;
+            paddingSize++;
         }
 
-        checked
-        {
-            dataSectionSize += _webcilPayloadSize;
-        }
-
-        byte[] ulebSectionSize = ULEB128Encode(dataSectionSize);
-
-        if (putativeULEBDataSectionSize.Length != ulebSectionSize.Length)
-            throw new InvalidOperationException  ("adding padding would cause data section's encoded length to chane"); // TODO: fixme: there's upto one extra byte to encode the section length - take away a padding byte.
         writer.Write((byte)11); // section Data
         writer.Write(ulebSectionSize, 0, ulebSectionSize.Length);
 
@@ -279,14 +363,4 @@ public class WebcilWasmWrapper
         return arr;
     }
 
-    private static uint PadTo (uint value, uint align)
-    {
-        uint newValue = AlignTo(value, align);
-        return newValue - value;
-    }
-
-    private static uint AlignTo (uint value, uint align)
-    {
-        return (value + (align - 1)) & ~(align - 1);
-    }
 }

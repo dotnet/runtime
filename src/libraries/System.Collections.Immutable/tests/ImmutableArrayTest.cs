@@ -1215,6 +1215,24 @@ namespace System.Collections.Immutable.Tests
             });
         }
 
+        [Fact]
+        public void AddRange_OnEmpty_CopiesSourceArray()
+        {
+            int[] source = new[] { 1, 2, 3 };
+            ImmutableArray<int> result = ImmutableArray<int>.Empty.AddRange(source);
+            source[0] = 42;
+            Assert.Equal(new[] { 1, 2, 3 }, result.ToArray());
+        }
+
+        [Fact]
+        public void InsertRange_OnEmpty_CopiesSourceArray()
+        {
+            int[] source = new[] { 1, 2, 3 };
+            ImmutableArray<int> result = ImmutableArray<int>.Empty.InsertRange(0, source);
+            source[0] = 42;
+            Assert.Equal(new[] { 1, 2, 3 }, result.ToArray());
+        }
+
         [Theory]
         [InlineData(new int[] { }, new int[] { 1, 2, 3 }, 2)]
         [InlineData(new int[] { 1, 2 }, new int[] { 1, 2, 3 }, 2)]

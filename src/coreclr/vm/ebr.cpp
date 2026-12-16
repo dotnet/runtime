@@ -189,7 +189,7 @@ EbrCollector::EnterCriticalRegion()
         // Full fence to ensure the epoch observation is visible before any
         // reads in the critical region. This pairs with the full fence
         // in TryAdvanceEpoch's scan.
-        MemoryBarrier();
+        minipal_memory_barrier();
     }
 }
 
@@ -248,16 +248,19 @@ EbrCollector::ThreadDetach()
 
     CrstHolder lock(&m_threadListLock);
 
-    // Physically prune detached nodes. New nodes are only ever CAS-pushed at
-    // the head, so unlinking interior nodes here is safe without interfering
-    // with concurrent inserts.
-    EbrThreadData** pp = &m_pThreadListHead;
-    while (*pp != nullptr)
+    // Registration CAS-pushes at the head without taking m_threadListLock, so
+    // the head must be removed with a CAS. If that fails, a concurrent push
+    // made pData an interior node, and interior links are only modified under
+    // m_threadListLock.
+    EbrThreadData* pNext = pData->m_pNext;
+    if (InterlockedCompareExchangeT(&m_pThreadListHead, pNext, pData) != pData)
     {
-        if ((*pp) == pData)
-            *pp = (*pp)->m_pNext;
-        else
-            pp = &(*pp)->m_pNext;
+        EbrThreadData* pPrev = VolatileLoad(&m_pThreadListHead);
+        while (pPrev != nullptr && pPrev->m_pNext != pData)
+            pPrev = pPrev->m_pNext;
+
+        _ASSERTE(pPrev != nullptr && "Detaching thread is not on the EBR thread list.");
+        pPrev->m_pNext = pNext;
     }
 
     // Reset and then poison the thread's EBR data.
@@ -318,7 +321,7 @@ EbrCollector::TryAdvanceEpoch()
     CrstHolder lock(&m_threadListLock);
 
     // Full fence to synchronize with EnterCriticalRegion / ExitCriticalRegion.
-    MemoryBarrier();
+    minipal_memory_barrier();
 
     if (!CanAdvanceEpoch())
         return false;

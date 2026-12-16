@@ -2774,7 +2774,7 @@ public:
     // if CheckInstanceActivated(), IsClassInited() are known to be true.
     // A sufficient condition is that another instance of the exact same type already
     // exists in the same ALC. It's currently called only from Delegate.Combine
-    // via RuntimeTypeHandle_InternalAllocNoChecks.
+    // via RuntimeTypeHandle_AllocNoChecks.
     OBJECTREF AllocateNoChecks();
 
     OBJECTREF Box(void* data);
@@ -3710,7 +3710,7 @@ public:
         inline MethodDesc *GetMethodDesc() const;
 
         // Static worker methods of the iterator. These are meant to be used
-        // by RuntimeTypeHandle::GetFirstIntroducedMethod and RuntimeTypeHandle::GetNextIntroducedMethod
+        // by RuntimeTypeHandle_GetFirstIntroducedMethod and RuntimeTypeHandle_GetNextIntroducedMethod
         // only to expose this iterator to managed code.
         static MethodDesc * GetFirst(MethodTable * pMT);
         static MethodDesc * GetNext(MethodDesc * pMD);

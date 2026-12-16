@@ -457,11 +457,7 @@ void BulkStaticsLogger::WriteEntry(AppDomain *domain, Object **address, Object *
         m_domain = domain;
     }
 
-    TypeHandle typeHandle = obj->GetGCSafeTypeHandleIfPossible();
-    if (typeHandle == NULL)
-    {
-        return;
-    }
+    TypeHandle typeHandle = TypeHandle(fieldDesc->GetEnclosingMethodTable());
     ULONGLONG th = (ULONGLONG)typeHandle.AsTAddr();
     ETW::TypeSystemLog::LogTypeAndParametersIfNecessary(m_typeLogger, th, ETW::TypeSystemLog::kTypeLogBehaviorTakeLockAndLogIfFirstTime);
 
@@ -500,8 +496,8 @@ void BulkStaticsLogger::LogAllStatics()
         AppDomain *domain = ::GetAppDomain(); // There is only 1 AppDomain, so no iterator here.
 
         AppDomain::AssemblyIterator assemblyIter = domain->IterateAssembliesEx((AssemblyIterationFlags)(kIncludeLoaded|kIncludeExecution));
-        CollectibleAssemblyHolder<Assembly *> pAssembly;
-        while (assemblyIter.Next(pAssembly.This()))
+        CollectibleAssemblyHolder pAssembly;
+        while (assemblyIter.Next(&pAssembly))
         {
             // Make sure the assembly is loaded.
             if (!pAssembly->IsLoaded())

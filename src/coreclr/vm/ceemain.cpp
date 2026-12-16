@@ -116,6 +116,7 @@
 //     boxing this describes this feature.
 
 #include "common.h"
+#include <minipal/thread.h>
 #include "CLREventBase.h"
 
 #include "vars.hpp"
@@ -164,9 +165,14 @@
 #include "pgo.h"
 #include "pendingload.h"
 #include "cdacplatformmetadata.hpp"
+#include "minipal/cpucount.h"
 #include "minipal/time.h"
 #include "minipal/random.h"
 #include <minipal.h>
+
+#ifdef TARGET_UNIX
+#include "processdescriptor.h"
+#endif // TARGET_UNIX
 
 #ifdef FEATURE_INTERPRETER
 #include "callstubgenerator.h"
@@ -179,7 +185,7 @@
 #include "stringarraylist.h"
 #include "stubhelpers.h"
 #include "pregeneratedstringthunks.h"
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 #include "wasm/helpers.hpp"
 #endif
 
@@ -254,8 +260,10 @@ HRESULT g_EEStartupStatus = S_OK;
 // checking this flag.
 Volatile<BOOL> g_fEEStarted = FALSE;
 
+Volatile<BOOL> g_fDefaultDomainInitialized = FALSE;
+
 // The OS thread ID of the thread currently performing EE startup, or 0 if there is no such thread.
-DWORD   g_dwStartupThreadId = 0;
+size_t  g_startupThreadId = 0;
 
 // Event to synchronize EE shutdown.
 static CLREvent * g_pEEShutDownEvent;
@@ -299,7 +307,7 @@ HRESULT EnsureEEStarted()
         BOOL bStarted=FALSE;
 
         {
-            DangerousNonHostedSpinLockHolder lockHolder(&g_EEStartupLock);
+            DangerousNonHostedSpinLockHolder lockHolder = g_EEStartupLock.TakeLock();
 
             // Now that we've acquired the lock, check again to make sure we aren't in
             // the process of starting the CLR or that it hasn't already been fully started.
@@ -307,13 +315,13 @@ HRESULT EnsureEEStarted()
             // And if EEStartup already failed before, we don't do it again.
             if (!g_fEEStarted && !g_fEEInit && SUCCEEDED (g_EEStartupStatus))
             {
-                g_dwStartupThreadId = GetCurrentThreadId();
+                g_startupThreadId = minipal_get_current_thread_id();
 
                 EEStartup();
                 bStarted=g_fEEStarted;
                 hr = g_EEStartupStatus;
 
-                g_dwStartupThreadId = 0;
+                g_startupThreadId = 0;
             }
             else
             {
@@ -349,9 +357,9 @@ HRESULT EnsureEEStarted()
         // is already affinitized by the code above.  So if we get that particular OS thread ID, we know for sure
         // we are really the startup thread.
         //
-        if (g_EEStartupLock.IsHeld() && g_dwStartupThreadId != GetCurrentThreadId())
+        if (g_EEStartupLock.IsHeld() && g_startupThreadId != minipal_get_current_thread_id())
         {
-            DangerousNonHostedSpinLockHolder lockHolder(&g_EEStartupLock);
+            DangerousNonHostedSpinLockHolder lockHolder = g_EEStartupLock.TakeLock();
         }
 
         hr = g_EEStartupStatus;
@@ -408,6 +416,10 @@ PGETXSTATEFEATURESMASK g_pfnGetXStateFeaturesMask = NULL;
 typedef BOOL(WINAPI* PSETXSTATEFEATURESMASK)(PCONTEXT Context, DWORD64 FeatureMask);
 PSETXSTATEFEATURESMASK g_pfnSetXStateFeaturesMask = NULL;
 #endif // TARGET_ARM64
+
+// See comments at code:EEShutDown for details on how and why this gets set.  Use
+// code:IsAtProcessExit to read this.
+static bool g_fProcessDetach;
 
 static BOOLEAN WINAPI RtlDllShutdownInProgressFallback()
 {
@@ -639,7 +651,12 @@ void EEStartupHelper()
 
 
         // We cache the SystemInfo for anyone to use throughout the life of the EE.
+#ifdef TARGET_UNIX
+        g_SystemInfo.dwNumberOfProcessors = minipal_get_cpu_affinity_count();
+        g_SystemInfo.dwAllocationGranularity = (DWORD)minipal_getpagesize();
+#else
         GetSystemInfo(&g_SystemInfo);
+#endif
         CDacPlatformMetadata::Init();
 
 #ifndef TARGET_UNIX
@@ -688,7 +705,7 @@ void EEStartupHelper()
 
         Thread::StaticInitialize();
 
-#if defined(FEATURE_INTERPRETER) && !defined(TARGET_WASM)
+#if defined(FEATURE_INTERPRETER) && !defined(TARGET_WASMARCH)
         InitCallStubGenerator();
 #endif // FEATURE_INTERPRETER
 
@@ -715,9 +732,9 @@ void EEStartupHelper()
         InitializePendingThunkResolutionLock();
 #endif // FEATURE_PORTABLE_ENTRYPOINTS
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         InitializeWasmThunkCaches();
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #ifdef TARGET_UNIX
         ExecutableAllocator::InitPreferredRange();
@@ -738,6 +755,12 @@ void EEStartupHelper()
 #ifdef TARGET_APPLE
         InitThreadStateKey();
 #endif
+
+#ifdef TARGET_UNIX
+        // The diagnostic server and debugger transport create IPC files in the application group container, if any.
+        // Fail before registering the socket cleanup callback, which requires an initialized diagnostic server.
+        IfFailGo(HRESULT_FROM_WIN32(ProcessDescriptor::InitializeApplicationGroupId()));
+#endif // TARGET_UNIX
 
 #ifdef FEATURE_PERFTRACING
         // Initialize the event pipe.
@@ -903,7 +926,7 @@ void EEStartupHelper()
         // Initialize the debugging services. This must be done before any
         // EE thread objects are created, and before any classes or
         // modules are loaded.
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
         InitializeDebugger(); // throws on error
 #endif
 #endif // DEBUGGING_SUPPORTED
@@ -1001,7 +1024,9 @@ void EEStartupHelper()
         // EventPipe initialization, so this is done after the GC has been fully initialized.
         EventPipeAdapter::FinishInitialize();
 #endif // FEATURE_PERFTRACING
+#ifdef FEATURE_GCGENANALYSIS
         GenAnalysis::Initialize();
+#endif // FEATURE_GCGENANALYSIS
 
         // Now we really have fully initialized the garbage collector
         SetGarbageCollectorFullyInitialized();
@@ -1668,7 +1693,9 @@ BOOL STDMETHODCALLTYPE EEDllMain( // TRUE on success, FALSE on error.
                 // Since nobody should ever be calling FreeLibrary on mscorwks.dll, lpReserved
                 // should always be non NULL.
                 _ASSERTE(pParam->lpReserved || !g_fEEStarted);
+#ifdef TARGET_WINDOWS
                 g_fProcessDetach = TRUE;
+#endif // TARGET_WINDOWS
 
                 if (g_fEEStarted)
                 {

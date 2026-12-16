@@ -13,7 +13,7 @@
         <FeaturePortableTimer>true</FeaturePortableTimer>
     </PropertyGroup>
 
-    <PropertyGroup Condition="'$(TargetsWasm)' == 'true'">
+    <PropertyGroup Condition="'$(TargetsWasmArch)' == 'true'">
         <!--  OR '$(TargetsMobile)' == 'true' OR '$(TargetsLinuxBionic)' == 'true' -->
         <FeatureCorProfiler>false</FeatureCorProfiler>
     </PropertyGroup>
@@ -22,7 +22,7 @@
         <FeatureJavaMarshal>true</FeatureJavaMarshal>
     </PropertyGroup>
 
-    <PropertyGroup Condition="'$(TargetsWasm)' == 'true'">
+    <PropertyGroup Condition="'$(TargetsWasmArch)' == 'true'">
         <FeaturePortableEntryPoints>true</FeaturePortableEntryPoints>
         <FeaturePortableHelpers>true</FeaturePortableHelpers>
         <FeatureInterpreter>true</FeatureInterpreter>
@@ -68,6 +68,7 @@
     </PropertyGroup>
 
     <PropertyGroup>
+        <DefineConstants>$(DefineConstants);DEBUGGING_SUPPORTED</DefineConstants>
         <DefineConstants Condition="'$(FeatureJavaMarshal)' == 'true'">$(DefineConstants);FEATURE_JAVAMARSHAL</DefineConstants>
         <DefineConstants Condition="'$(FeatureComWrappers)' == 'true'">$(DefineConstants);FEATURE_COMWRAPPERS</DefineConstants>
         <DefineConstants Condition="'$(FeatureCominterop)' == 'true'">$(DefineConstants);FEATURE_COMINTEROP</DefineConstants>

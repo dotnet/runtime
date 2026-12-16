@@ -3,6 +3,13 @@
 
 public static class HelperCalls
 {
+    public sealed class ExternalElement { }
+
+    public static void DisposeExternalEnumerator(
+        ref System.Collections.Generic.HashSet<ExternalElement>.Enumerator enumerator) => DisposeValue(ref enumerator);
+
+    private static void DisposeValue<T>(ref T value) where T : System.IDisposable => value.Dispose();
+
     public static System.ArgumentException EagerDepthLeaf() => new System.ArgumentException();
 
     public static System.ArgumentException EagerDepthMiddle() => EagerDepthLeaf();
@@ -31,5 +38,17 @@ public static class HelperCalls
         }
 
         return result;
+    }
+
+    public static int SumWithFinally(int count)
+    {
+        try
+        {
+            return Sum(count);
+        }
+        finally
+        {
+            System.Console.WriteLine(count);
+        }
     }
 }

@@ -5,7 +5,7 @@
     <NativeLib>Shared</NativeLib>
     <UseNativeLibPrefix>false</UseNativeLibPrefix>
     <!-- NativeAOT WebAssembly shared libraries are not supported. -->
-    <CLRTestTargetUnsupported Condition="'$(TargetsWasm)' == 'true'">true</CLRTestTargetUnsupported>
+    <CLRTestTargetUnsupported Condition="'$(TargetsWasmArch)' == 'true'">true</CLRTestTargetUnsupported>
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <ReferenceXUnitWrapperGenerator>false</ReferenceXUnitWrapperGenerator>
   </PropertyGroup>
@@ -31,6 +31,6 @@ cp CustomMainWithStubExeNative native/CustomMainWithStubExe
   </ItemGroup>
 
   <ItemGroup>
-    <CMakeProjectReference Include="CMakeLists.txt" />
+    <NativeProjectReference Include="CMakeLists.txt" />
   </ItemGroup>
 </Project>

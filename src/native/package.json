@@ -12,8 +12,8 @@
   "scripts": {
     "rollup:stub": "node rollup.stub.js",
     "rollup:cmake": "rollup -c --environment ",
-    "rollup:release": "rollup -c --environment Configuration:Release,ProductVersion:12.0,ContinuousIntegrationBuild:false,RuntimeFlavor:CoreCLR",
-    "rollup:debug": "rollup -c --environment Configuration:Debug,ProductVersion:12.0,ContinuousIntegrationBuild:false,RuntimeFlavor:CoreCLR",
+    "rollup:release": "rollup -c --environment Configuration:Release,ProductVersion:12.0,ContinuousIntegrationBuild:false",
+    "rollup:debug": "rollup -c --environment Configuration:Debug,ProductVersion:12.0,ContinuousIntegrationBuild:false",
     "lint": "eslint --no-color --max-warnings=0 \"./**/*.ts\" \"./**/*.js\"",
     "format": "eslint --fix \"./**/*.ts\" \"./*.js\""
   },
@@ -30,9 +30,9 @@
     "@rollup/plugin-typescript": "12.1.4",
     "@rollup/plugin-virtual": "3.0.2",
     "@types/node": "24.5.2",
-    "@typescript-eslint/eslint-plugin": "6.21.0",
-    "@typescript-eslint/parser": "6.21.0",
-    "eslint": "8.57.0",
+    "@typescript-eslint/eslint-plugin": "8.75.1-alpha.0",
+    "@typescript-eslint/parser": "8.75.1-alpha.0",
+    "eslint": "10.16.0",
     "fast-glob": "3.3.3",
     "git-commit-info": "2.0.2",
     "magic-string": "0.30.19",
