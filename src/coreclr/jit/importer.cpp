@@ -7398,6 +7398,14 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                     implReadyToRunUnsupported();
                 }
 
+#ifdef TARGET_WASM
+                if (IsNativeAot())
+                {
+                    // TODO-WASM: Implement jmp. See https://github.com/dotnet/runtime/issues/69919
+                    IMPL_LIMITATION("Jmp not supported on WASM");
+                }
+#endif // TARGET_WASM
+
                 if ((info.compFlags & CORINFO_FLG_SYNCH) || block->hasTryIndex() || block->hasHndIndex())
                 {
                     /* CEE_JMP does not make sense in some "protected" regions. */
