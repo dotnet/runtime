@@ -6256,6 +6256,12 @@ GenTree* Compiler::impSoaFieldAddress(unsigned flags, unsigned fieldOffset, unsi
     impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA field operands"));
     GenTree* index = impPopStack().val;
     GenTree* array = impPopStack().val;
+    return impSoaFieldAddress(flags, fieldOffset, fieldSize, array, index);
+}
+
+GenTree* Compiler::impSoaFieldAddress(unsigned flags, unsigned fieldOffset, unsigned fieldSize,
+                                     GenTree* array, GenTree* index)
+{
     const var_types indexType = genActualType(index);
     unsigned arrayTemp = lvaGrabTemp(true DEBUGARG("SoA field array"));
     unsigned indexTemp = lvaGrabTemp(true DEBUGARG("SoA field index"));
@@ -6297,7 +6303,13 @@ GenTree* Compiler::impSoaArrayAccess(CORINFO_CLASS_HANDLE elementClass, unsigned
     GenTree* value = store ? impPopStack().val : nullptr;
     GenTree* index = impPopStack().val;
     GenTree* array = impPopStack().val;
+    return impSoaArrayAccess(elementClass, flags, array, index, value);
+}
 
+GenTree* Compiler::impSoaArrayAccess(CORINFO_CLASS_HANDLE elementClass, unsigned flags,
+                                    GenTree* array, GenTree* index, GenTree* value)
+{
+    const bool store = value != nullptr;
     unsigned arrayTemp = lvaGrabTemp(true DEBUGARG("SoA array"));
     impStoreToTemp(arrayTemp, array, CHECK_SPILL_ALL);
 
@@ -6405,7 +6417,236 @@ GenTree* Compiler::impSoaArrayAccess(CORINFO_CLASS_HANDLE elementClass, unsigned
 /*****************************************************************************
  *  Import the instr for the given basic block
  */
-void Compiler::impImportBlockCode(BasicBlock* block)
+static unsigned GetSoaRefLocalStore(const BYTE* code, const BYTE* end, unsigned* size)
+{
+    if (code < end)
+    {
+        if (*code >= CEE_STLOC_0 && *code <= CEE_STLOC_3)
+        {
+            *size = 1;
+            return *code - CEE_STLOC_0;
+        }
+        if (*code == CEE_STLOC_S && end - code >= 2)
+        {
+            *size = 2;
+            return getU1LittleEndian(code + 1);
+        }
+        if (*code == CEE_PREFIX1 && end - code >= 4 && code[1] + 256 == CEE_STLOC)
+        {
+            *size = 4;
+            return getU2LittleEndian(code + 2);
+        }
+    }
+    return BAD_VAR_NUM;
+}
+
+// Discover locals whose every assignment captures a SoA array element. The
+// scratch locals are shared by all IL blocks, including joins and backedges.
+Compiler::SoaRefLocal* Compiler::impFindSoaRefLocals()
+{
+    if (compIsForInlining() || opts.IsOSR() || compHndBBtabCount != 0 || !info.compInitMem || IsAot())
+        return nullptr;
+
+    const unsigned localCount = info.compMethodInfo->locals.numArgs;
+    bool hasByrefLocals = false;
+    for (unsigned local = 0; local < localCount; local++)
+        hasByrefLocals |= lvaGetDesc(info.compArgsCount + local)->TypeIs(TYP_BYREF);
+    if (!hasByrefLocals)
+        return nullptr;
+
+    SoaRefLocal* refs = new (this, CMK_ImpStack) SoaRefLocal[localCount];
+    for (BasicBlock* block = fgFirstBB; block != nullptr; block = block->Next())
+    {
+        if (block->HasFlag(BBF_INTERNAL))
+            continue;
+
+        const BYTE* code = info.compCode + block->bbCodeOffs;
+        const BYTE* end  = info.compCode + block->bbCodeOffsEnd;
+        bool readonlyPrefix = false;
+        CORINFO_CLASS_HANDLE candidate = nullptr;
+        while (code < end)
+        {
+            unsigned storeSize = 0;
+            const unsigned local = GetSoaRefLocalStore(code, end, &storeSize);
+            if ((local < localCount) && lvaGetDesc(info.compArgsCount + local)->TypeIs(TYP_BYREF))
+            {
+                if ((candidate == nullptr) ||
+                    ((refs[local].elementClass != nullptr) && (refs[local].elementClass != candidate)))
+                {
+                    refs[local].hasOtherStore = true;
+                }
+                else
+                {
+                    refs[local].elementClass = candidate;
+                }
+            }
+            candidate = nullptr;
+
+            OPCODE opcode = static_cast<OPCODE>(*code++);
+            if (opcode == CEE_PREFIX1)
+            {
+                if (code == end)
+                    return nullptr;
+                opcode = static_cast<OPCODE>(256 + *code++);
+            }
+            const unsigned size = opcodeSizes[opcode];
+            if (end - code < size)
+                return nullptr;
+
+            if (opcode == CEE_SWITCH)
+            {
+                const unsigned count = getU4LittleEndian(code);
+                code += size;
+                if (static_cast<size_t>(end - code) / sizeof(int32_t) < count)
+                    return nullptr;
+                code += count * sizeof(int32_t);
+            }
+            else
+            {
+                if ((opcode == CEE_LDELEMA) && !readonlyPrefix)
+                {
+                    unsigned followingSize = 0;
+                    const unsigned dest = GetSoaRefLocalStore(code + size, end, &followingSize);
+                    if ((dest < localCount) && lvaGetDesc(info.compArgsCount + dest)->TypeIs(TYP_BYREF) &&
+                        !lvaGetDesc(info.compArgsCount + dest)->lvPinned)
+                    {
+                        CORINFO_RESOLVED_TOKEN token;
+                        impResolveToken(code, &token, CORINFO_TOKENKIND_Class);
+                        if ((info.compCompHnd->getClassAttribs(token.hClass) & CORINFO_FLG_SOA_PROTOTYPE) != 0)
+                            candidate = token.hClass;
+                    }
+                }
+                code += size;
+            }
+            readonlyPrefix = opcode == CEE_READONLY;
+        }
+    }
+
+    bool found = false;
+    for (unsigned local = 0; local < localCount; local++)
+    {
+        SoaRefLocal& ref = refs[local];
+        if (ref.hasOtherStore || (ref.elementClass == nullptr))
+            continue;
+
+        ref.flags = info.compCompHnd->getClassAttribs(ref.elementClass);
+        ref.array = lvaGrabTemp(true DEBUGARG("SoA ref local array"));
+        ref.index = lvaGrabTemp(true DEBUGARG("SoA ref local index"));
+        lvaGetDesc(ref.array)->lvType = TYP_REF;
+        lvaGetDesc(ref.index)->lvType = TYP_I_IMPL;
+        found = true;
+    }
+    return found ? refs : nullptr;
+}
+
+// These direct static accessors can be fully lowered at the call site. The
+// logical reference stays a pair, and no byref to a split row crosses an ABI.
+OPCODE Compiler::impMatchSoaRefAccessor(const BYTE* call, const BYTE* end,
+                                      CORINFO_CLASS_HANDLE elementClass, bool setter, CORINFO_FIELD_INFO* field)
+{
+    if ((end - call < 1 + sizeof(mdToken)) || (*call != CEE_CALL) ||
+        opts.jitFlags->IsSet(JitFlags::JIT_FLAG_NO_INLINING))
+        return CEE_NOP;
+
+    CORINFO_RESOLVED_TOKEN methodToken;
+    impResolveToken(call + 1, &methodToken, CORINFO_TOKENKIND_Method);
+    CORINFO_CALL_INFO callInfo;
+    eeGetCallInfo(&methodToken, nullptr, CORINFO_CALLINFO_SECURITYCHECKS, &callInfo);
+    const unsigned unsupported = CORINFO_FLG_SYNCH | CORINFO_FLG_DONT_INLINE | CORINFO_FLG_DONT_INLINE_CALLER |
+                                 CORINFO_FLG_INTRINSIC | CORINFO_FLG_PINVOKE | CORINFO_FLG_CONSTRUCTOR |
+                                 CORINFO_FLG_SHAREDINST;
+    CORINFO_SIG_INFO& sig = callInfo.sig;
+    if ((callInfo.accessAllowed != CORINFO_ACCESS_ALLOWED) || (callInfo.kind != CORINFO_CALL) ||
+        ((callInfo.methodFlags & CORINFO_FLG_STATIC) == 0) || ((callInfo.methodFlags & unsupported) != 0) ||
+        ((callInfo.classFlags & CORINFO_FLG_BEFOREFIELDINIT) == 0) ||
+        (info.compCompHnd->getMethodClass(callInfo.hMethod) != info.compClassHnd) ||
+        (sig.callConv != CORINFO_CALLCONV_DEFAULT) || (sig.numArgs != (setter ? 2u : 1u)) ||
+        (setter && sig.retType != CORINFO_TYPE_VOID) ||
+        (sig.sigInst.classInstCount != 0) || (sig.sigInst.methInstCount != 0) ||
+        (info.compCompHnd->canInline(info.compMethodHnd, callInfo.hMethod) != INLINE_PASS))
+        return CEE_NOP;
+
+    CORINFO_CLASS_HANDLE argument = info.compCompHnd->getArgClass(&sig, sig.args);
+    CORINFO_CLASS_HANDLE pointee = nullptr;
+    if ((argument == nullptr) || (strip(info.compCompHnd->getArgType(&sig, sig.args, nullptr)) != CORINFO_TYPE_BYREF) ||
+        (info.compCompHnd->getChildType(argument, &pointee) != CORINFO_TYPE_VALUECLASS) ||
+        (pointee != elementClass))
+        return CEE_NOP;
+
+    CORINFO_METHOD_INFO method;
+    if (!info.compCompHnd->getMethodInfo(callInfo.hMethod, &method, callInfo.contextHandle) ||
+        (method.EHcount != 0) || (method.locals.numArgs != 0) || (method.ILCodeSize < 2) ||
+        (method.ILCode[0] != CEE_LDARG_0))
+        return CEE_NOP;
+
+    auto recordAccessor = [&](OPCODE operation) {
+        info.compCompHnd->reportInliningDecision(info.compMethodHnd, callInfo.hMethod, INLINE_PASS,
+                                                 "SoA row reference accessor lowered at call site");
+        return operation;
+    };
+
+    if (!setter && (method.ILCodeSize == 2) && (method.ILCode[1] == CEE_RET) && (sig.retType == CORINFO_TYPE_BYREF))
+    {
+        CORINFO_CLASS_HANDLE retPointee = nullptr;
+        if ((sig.retTypeSigClass != nullptr) &&
+            (info.compCompHnd->getChildType(sig.retTypeSigClass, &retPointee) == CORINFO_TYPE_VALUECLASS) &&
+            (retPointee == elementClass))
+            return recordAccessor(CEE_RET);
+    }
+
+    const unsigned operandOffset = setter ? 3 : 2;
+    if ((method.ILCodeSize != operandOffset + 1 + sizeof(mdToken)) ||
+        (method.ILCode[operandOffset + sizeof(mdToken)] != CEE_RET) ||
+        (setter && method.ILCode[1] != CEE_LDARG_1))
+        return CEE_NOP;
+
+    const OPCODE operation = static_cast<OPCODE>(method.ILCode[operandOffset - 1]);
+    CorInfoType valueType = sig.retType;
+    CORINFO_CLASS_HANDLE valueClass = sig.retTypeClass;
+    if (setter)
+    {
+        CORINFO_ARG_LIST_HANDLE arg = info.compCompHnd->getArgNext(sig.args);
+        valueType = strip(info.compCompHnd->getArgType(&sig, arg, &valueClass));
+    }
+    if (operation == (setter ? CEE_STOBJ : CEE_LDOBJ))
+    {
+        CORINFO_RESOLVED_TOKEN rowToken{};
+        rowToken.tokenContext = MAKE_METHODCONTEXT(callInfo.hMethod);
+        rowToken.tokenScope = method.scope;
+        rowToken.token = getU4LittleEndian(method.ILCode + operandOffset);
+        rowToken.tokenType = CORINFO_TOKENKIND_Class;
+        info.compCompHnd->resolveToken(&rowToken);
+        return ((rowToken.hClass == elementClass) && (valueClass == elementClass) &&
+                (valueType == CORINFO_TYPE_VALUECLASS)) ? recordAccessor(operation) : CEE_NOP;
+    }
+    if ((operation != (setter ? CEE_STFLD : CEE_LDFLD)) && (setter || operation != CEE_LDFLDA))
+        return CEE_NOP;
+
+    CORINFO_RESOLVED_TOKEN fieldToken{};
+    fieldToken.tokenContext = MAKE_METHODCONTEXT(callInfo.hMethod);
+    fieldToken.tokenScope = method.scope;
+    fieldToken.token = getU4LittleEndian(method.ILCode + operandOffset);
+    fieldToken.tokenType = CORINFO_TOKENKIND_Field;
+    info.compCompHnd->resolveToken(&fieldToken);
+    const CORINFO_ACCESS_FLAGS access =
+        setter ? CORINFO_ACCESS_SET : (operation == CEE_LDFLDA ? CORINFO_ACCESS_ADDRESS : CORINFO_ACCESS_GET);
+    eeGetFieldInfo(&fieldToken, access, field);
+    if ((field->fieldAccessor != CORINFO_FIELD_INSTANCE) || (field->accessAllowed != CORINFO_ACCESS_ALLOWED) ||
+        ((field->fieldFlags & CORINFO_FLG_FIELD_INITCLASS) != 0) ||
+        (info.compCompHnd->getFieldClass(fieldToken.hField) != elementClass))
+        return CEE_NOP;
+
+    if (operation != CEE_LDFLDA)
+        return ((field->fieldType == valueType) && (field->structType == valueClass)) ? recordAccessor(operation) : CEE_NOP;
+
+    CORINFO_CLASS_HANDLE retPointee = nullptr;
+    return ((sig.retType == CORINFO_TYPE_BYREF) && (sig.retTypeSigClass != nullptr) &&
+            (info.compCompHnd->getChildType(sig.retTypeSigClass, &retPointee) == field->fieldType) &&
+            ((field->fieldType != CORINFO_TYPE_VALUECLASS) || (retPointee == field->structType)))
+               ? recordAccessor(operation) : CEE_NOP;
+}
+
+void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs)
 {
 #define _impResolveToken(kind) impResolveToken(codeAddr, &resolvedToken, kind)
 
@@ -6424,6 +6665,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
     CORINFO_HELPER_DESC          calloutHelper;
     const BYTE*                  lastLoadToken = nullptr;
     const BYTE*                  soaStoreToken = nullptr;
+    const BYTE*                  soaSecondStoreToken = nullptr;
 
     /* Get the tree list started */
 
@@ -6432,7 +6674,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 #ifdef FEATURE_ON_STACK_REPLACEMENT
 
     bool enableOSR =
-        !opts.compDbgCode && opts.jitFlags->IsSet(JitFlags::JIT_FLAG_TIER0) && (JitConfig.TC_OnStackReplacement() > 0);
+        (soaRefs == nullptr) && !opts.compDbgCode && opts.jitFlags->IsSet(JitFlags::JIT_FLAG_TIER0) && (JitConfig.TC_OnStackReplacement() > 0);
     bool enablePartialCompilation =
         opts.jitFlags->IsSet(JitFlags::JIT_FLAG_TIER0) && (JitConfig.TC_PartialCompilation() > 0);
 
@@ -6748,6 +6990,12 @@ void Compiler::impImportBlockCode(BasicBlock* block)
     bool explicitTailCall, constraintCall, readonlyCall;
 
     unsigned numArgs = info.compArgsCount;
+
+    const BYTE* soaRefStoreToken = nullptr;
+    const SoaRefLocal* soaRefStore = nullptr;
+    const BYTE* soaRefSetterToken = nullptr;
+    var_types soaRefSetterType = TYP_UNDEF;
+    ClassLayout* soaRefSetterLayout = nullptr;
 
     /* Now process all the opcodes in the block */
 
@@ -7093,14 +7341,12 @@ void Compiler::impImportBlockCode(BasicBlock* block)
             case CEE_LDLOC:
                 lclNum = getU2LittleEndian(codeAddr);
                 JITDUMP(" %u", lclNum);
-                impLoadLoc(lclNum, opcodeOffs + sz + 1);
-                break;
+                goto LOC_LD;
 
             case CEE_LDLOC_S:
                 lclNum = getU1LittleEndian(codeAddr);
                 JITDUMP(" %u", lclNum);
-                impLoadLoc(lclNum, opcodeOffs + sz + 1);
-                break;
+                goto LOC_LD;
 
             case CEE_LDLOC_0:
             case CEE_LDLOC_1:
@@ -7108,6 +7354,160 @@ void Compiler::impImportBlockCode(BasicBlock* block)
             case CEE_LDLOC_3:
                 lclNum = (opcode - CEE_LDLOC_0);
                 assert(lclNum >= 0 && lclNum < 4);
+            LOC_LD:
+                if ((soaRefs != nullptr) && (lclNum < info.compMethodInfo->locals.numArgs) && soaRefs[lclNum].IsLogical())
+                {
+                    const SoaRefLocal& ref = soaRefs[lclNum];
+                    const BYTE* next = codeAddr + sz;
+                    CORINFO_FIELD_INFO callField;
+                    OPCODE callUse = impMatchSoaRefAccessor(next, codeEndp, ref.elementClass, false, &callField);
+                    while (callUse == CEE_RET)
+                    {
+                        // An identity return forwards the logical reference to its next consumer.
+                        const unsigned size = 1 + sizeof(mdToken);
+                        next += size;
+                        sz += size;
+                        callUse = impMatchSoaRefAccessor(next, codeEndp, ref.elementClass, false, &callField);
+                    }
+                    if (codeEndp - next >= 1 + sizeof(mdToken))
+                    {
+                        const OPCODE use = callUse == CEE_NOP ? static_cast<OPCODE>(*next) : callUse;
+                        if (use == CEE_LDFLD || use == CEE_LDFLDA)
+                        {
+                            const bool addressOnly = use == CEE_LDFLDA;
+                            CORINFO_FIELD_INFO field;
+                            bool compatible = callUse != CEE_NOP;
+                            if (compatible)
+                            {
+                                field = callField;
+                            }
+                            else
+                            {
+                                CORINFO_RESOLVED_TOKEN fieldToken;
+                                impResolveToken(next + 1, &fieldToken, CORINFO_TOKENKIND_Field);
+                                eeGetFieldInfo(&fieldToken, addressOnly ? CORINFO_ACCESS_ADDRESS : CORINFO_ACCESS_GET,
+                                               &field);
+                                compatible = (field.fieldAccessor == CORINFO_FIELD_INSTANCE) &&
+                                             (field.accessAllowed == CORINFO_ACCESS_ALLOWED) &&
+                                             ((field.fieldFlags & CORINFO_FLG_FIELD_INITCLASS) == 0) &&
+                                             (info.compCompHnd->getFieldClass(fieldToken.hField) == ref.elementClass);
+                            }
+                            if (compatible)
+                            {
+                                impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA ref local field access"));
+                                ClassLayout* layout = nullptr;
+                                var_types type = TypeHandleToVarType(field.fieldType, field.structType, &layout);
+                                unsigned size = layout == nullptr ? genTypeSize(type) : layout->GetSize();
+                                GenTree* address = impSoaFieldAddress(
+                                    ref.flags, field.offset, size, gtNewLclvNode(ref.array, TYP_REF),
+                                    gtNewLclvNode(ref.index, TYP_I_IMPL));
+                                GenTree* result = addressOnly ? address
+                                    : type == TYP_STRUCT ? gtNewBlkIndir(layout, address) : gtNewIndir(type, address);
+                                impPushOnStack(result, addressOnly ? typeInfo(TYP_BYREF)
+                                                                  : makeTypeInfo(field.fieldType, field.structType));
+                                sz += 1 + sizeof(mdToken);
+                                break;
+                            }
+                        }
+                        else if (use == CEE_LDOBJ)
+                        {
+                            bool compatible = callUse != CEE_NOP;
+                            if (!compatible)
+                            {
+                                CORINFO_RESOLVED_TOKEN row;
+                                impResolveToken(next + 1, &row, CORINFO_TOKENKIND_Class);
+                                compatible = row.hClass == ref.elementClass;
+                            }
+                            if (compatible)
+                            {
+                                impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA ref local row read"));
+                                GenTree* value = impSoaArrayAccess(
+                                    ref.elementClass, ref.flags, gtNewLclvNode(ref.array, TYP_REF),
+                                    gtNewLclvNode(ref.index, TYP_I_IMPL), nullptr);
+                                impPushOnStack(value, makeTypeInfo(ref.elementClass));
+                                sz += 1 + sizeof(mdToken);
+                                break;
+                            }
+                        }
+
+                        // A single argument/local load cannot consume the placeholder.
+                        // The immediately following stobj/stfld is intercepted in this block.
+                        if ((use >= CEE_LDARG_0 && use <= CEE_LDLOC_3) || use == CEE_LDARG_S || use == CEE_LDLOC_S)
+                        {
+                            const BYTE* store = next + 1 + opcodeSizes[use];
+                            if (codeEndp - store >= 1 + sizeof(mdToken))
+                            {
+                                const OPCODE setter =
+                                    impMatchSoaRefAccessor(store, codeEndp, ref.elementClass, true, &callField);
+                                if ((setter == CEE_STOBJ) || (setter == CEE_STFLD))
+                                {
+                                    soaRefSetterToken = store + 1;
+                                    soaRefStore = &ref;
+                                    soaRefSetterType = TYP_UNDEF;
+                                    if (setter == CEE_STOBJ)
+                                    {
+                                        impPushOnStack(gtNewNull(), typeInfo(TYP_BYREF));
+                                    }
+                                    else
+                                    {
+                                        impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA ref local setter"));
+                                        soaRefSetterType =
+                                            TypeHandleToVarType(callField.fieldType, callField.structType, &soaRefSetterLayout);
+                                        const unsigned size = (soaRefSetterLayout == nullptr) ? genTypeSize(soaRefSetterType)
+                                                                                             : soaRefSetterLayout->GetSize();
+                                        GenTree* address = impSoaFieldAddress(
+                                            ref.flags, callField.offset, size, gtNewLclvNode(ref.array, TYP_REF),
+                                            gtNewLclvNode(ref.index, TYP_I_IMPL));
+                                        impPushOnStack(address, typeInfo(TYP_BYREF));
+                                    }
+                                    break;
+                                }
+                                if (*store == CEE_STOBJ)
+                                {
+                                    CORINFO_RESOLVED_TOKEN row;
+                                    impResolveToken(store + 1, &row, CORINFO_TOKENKIND_Class);
+                                    if (row.hClass == ref.elementClass)
+                                    {
+                                        soaRefStoreToken = store + 1;
+                                        soaRefStore = &ref;
+                                        impPushOnStack(gtNewNull(), typeInfo(TYP_BYREF));
+                                        break;
+                                    }
+                                }
+                                else if (*store == CEE_STFLD)
+                                {
+                                    CORINFO_RESOLVED_TOKEN fieldToken;
+                                    impResolveToken(store + 1, &fieldToken, CORINFO_TOKENKIND_Field);
+                                    CORINFO_FIELD_INFO field;
+                                    eeGetFieldInfo(&fieldToken, CORINFO_ACCESS_SET, &field);
+                                    if (field.fieldAccessor == CORINFO_FIELD_INSTANCE &&
+                                        field.accessAllowed == CORINFO_ACCESS_ALLOWED &&
+                                        (field.fieldFlags & CORINFO_FLG_FIELD_INITCLASS) == 0 &&
+                                        info.compCompHnd->getFieldClass(fieldToken.hField) == ref.elementClass)
+                                    {
+                                        impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA ref local field store"));
+                                        ClassLayout* layout = nullptr;
+                                        var_types type = TypeHandleToVarType(field.fieldType, field.structType, &layout);
+                                        unsigned size = layout == nullptr ? genTypeSize(type) : layout->GetSize();
+                                        GenTree* address = impSoaFieldAddress(
+                                            ref.flags, field.offset, size, gtNewLclvNode(ref.array, TYP_REF),
+                                            gtNewLclvNode(ref.index, TYP_I_IMPL));
+                                        unsigned temp = lvaGrabTemp(true DEBUGARG("SoA ref local field store"));
+                                        impStoreToTemp(temp, address, CHECK_SPILL_ALL);
+                                        impPushOnStack(gtNewLclvNode(temp, TYP_BYREF), typeInfo(TYP_BYREF));
+                                        soaStoreToken = store + 1;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // The reference itself must never be emitted as a managed pointer.
+                    impPushOnStack(gtNewMustThrowException(CORINFO_HELP_THROW_PLATFORM_NOT_SUPPORTED,
+                                                           TYP_BYREF, nullptr),
+                                   typeInfo(TYP_BYREF));
+                    break;
+                }
                 impLoadLoc(lclNum, opcodeOffs + sz + 1);
                 break;
 
@@ -7174,6 +7574,10 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 assert(lclNum >= 0 && lclNum < 4);
 
             LOC_ST:
+                if ((soaRefs != nullptr) && (lclNum < info.compMethodInfo->locals.numArgs) && soaRefs[lclNum].IsLogical())
+                {
+                    BADCODE("Reassignment of a SoA row reference");
+                }
                 if (compIsForInlining())
                 {
                     if (lclNum >= info.compMethodInfo->locals.numArgs)
@@ -7350,6 +7754,10 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 lclNum = getU1LittleEndian(codeAddr);
             LDLOCA:
                 JITDUMP(" %u", lclNum);
+                if ((soaRefs != nullptr) && (lclNum < info.compMethodInfo->locals.numArgs) && soaRefs[lclNum].IsLogical())
+                {
+                    BADCODE("Taking the address of a SoA row reference");
+                }
 
                 if (compIsForInlining())
                 {
@@ -7628,6 +8036,93 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 if ((soaFlags & CORINFO_FLG_SOA_PROTOTYPE) != 0)
                 {
                     const BYTE* next = codeAddr + sz;
+                    if (prefixFlags == 0 && next < codeEndp && *next == CEE_DUP)
+                    {
+                        // Roslyn can keep the row on the evaluation stack for two consecutive field writes.
+                        // Recognize both consumers before emitting any address, and push only real field addresses.
+                        auto findFieldStore = [&](const BYTE* rhs, CORINFO_FIELD_INFO* field) -> const BYTE* {
+                            if (rhs >= codeEndp ||
+                                !((*rhs >= CEE_LDARG_0 && *rhs <= CEE_LDLOC_3) || *rhs == CEE_LDARG_S ||
+                                  *rhs == CEE_LDLOC_S))
+                            {
+                                return nullptr;
+                            }
+                            const unsigned rhsSize = 1 + opcodeSizes[*rhs];
+                            if (static_cast<size_t>(codeEndp - rhs) < rhsSize + 1 + sizeof(mdToken))
+                            {
+                                return nullptr;
+                            }
+                            const BYTE* store = rhs + rhsSize;
+                            if (*store != CEE_STFLD)
+                            {
+                                return nullptr;
+                            }
+                            CORINFO_RESOLVED_TOKEN token;
+                            impResolveToken(store + 1, &token, CORINFO_TOKENKIND_Field);
+                            eeGetFieldInfo(&token, CORINFO_ACCESS_SET, field);
+                            return (field->fieldAccessor == CORINFO_FIELD_INSTANCE &&
+                                    field->accessAllowed == CORINFO_ACCESS_ALLOWED &&
+                                    (field->fieldFlags & CORINFO_FLG_FIELD_INITCLASS) == 0 &&
+                                    info.compCompHnd->getFieldClass(token.hField) == ldelemClsHnd)
+                                       ? store
+                                       : nullptr;
+                        };
+                        CORINFO_FIELD_INFO firstField;
+                        CORINFO_FIELD_INFO secondField;
+                        const BYTE* firstStore = findFieldStore(next + 1, &firstField);
+                        const BYTE* secondStore =
+                            firstStore == nullptr ? nullptr : findFieldStore(firstStore + 1 + sizeof(mdToken), &secondField);
+                        if (secondStore != nullptr)
+                        {
+                            impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA duplicated row operands"));
+                            GenTree* index = impPopStack().val;
+                            GenTree* array = impPopStack().val;
+                            const var_types indexType = genActualType(index);
+                            unsigned arrayTemp = lvaGrabTemp(true DEBUGARG("SoA duplicated row array"));
+                            unsigned indexTemp = lvaGrabTemp(true DEBUGARG("SoA duplicated row index"));
+                            impStoreToTemp(arrayTemp, array, CHECK_SPILL_ALL);
+                            impStoreToTemp(indexTemp, index, CHECK_SPILL_ALL);
+
+                            auto pushFieldAddress = [&](const CORINFO_FIELD_INFO& field) {
+                                ClassLayout* layout = nullptr;
+                                var_types type = TypeHandleToVarType(field.fieldType, field.structType, &layout);
+                                unsigned size = layout == nullptr ? genTypeSize(type) : layout->GetSize();
+                                GenTree* address = impSoaFieldAddress(
+                                    soaFlags, field.offset, size, gtNewLclvNode(arrayTemp, TYP_REF),
+                                    gtNewLclvNode(indexTemp, indexType));
+                                impPushOnStack(address, typeInfo(TYP_BYREF));
+                            };
+                            pushFieldAddress(secondField);
+                            pushFieldAddress(firstField);
+                            soaStoreToken = firstStore + 1;
+                            soaSecondStoreToken = secondStore + 1;
+                            sz++; // Replace dup with the two field addresses.
+                            break;
+                        }
+                    }
+
+                    if ((soaRefs != nullptr) && (prefixFlags == 0))
+                    {
+                        unsigned consumed = 0;
+                        const unsigned local = GetSoaRefLocalStore(next, codeEndp, &consumed);
+                        if ((local < info.compMethodInfo->locals.numArgs) && soaRefs[local].IsLogical())
+                        {
+                            const SoaRefLocal& ref = soaRefs[local];
+                            assert(ref.elementClass == ldelemClsHnd);
+                            impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA ref local creation"));
+                            GenTree* index = impPopStack().val;
+                            GenTree* array = impPopStack().val;
+                            impStoreToTemp(ref.array, array, CHECK_SPILL_ALL);
+                            impStoreToTemp(ref.index, impImplicitIorI4Cast(index, TYP_I_IMPL), CHECK_SPILL_ALL);
+
+                            GenTree* checkedAddress = gtNewArrayIndexAddr(
+                                gtNewLclvNode(ref.array, TYP_REF), gtNewLclvNode(ref.index, TYP_I_IMPL),
+                                TYP_INT, nullptr);
+                            impAppendTree(gtUnusedValNode(checkedAddress), CHECK_SPILL_ALL, impCurStmtDI);
+                            sz += consumed;
+                            break;
+                        }
+                    }
                     if (codeEndp - next >= 1 + sizeof(mdToken) && (*next == CEE_LDFLD || *next == CEE_LDFLDA) &&
                         ((*next == CEE_LDFLD) || (prefixFlags & PREFIX_READONLY) == 0))
                     {
@@ -7735,6 +8230,12 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                         }
                     }
 
+                    if (compIsForInlining())
+                    {
+                        // The standalone importer can lower a SoA row ref local.
+                        compInlineResult->NoteFatal(InlineObservation::CALLSITE_COMPILATION_ERROR);
+                        return;
+                    }
                     impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA ldelema operands"));
                     impPopStack(2);
                     op1 = gtNewMustThrowException(CORINFO_HELP_THROW_PLATFORM_NOT_SUPPORTED, TYP_BYREF, nullptr);
@@ -9629,6 +10130,26 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
             case CEE_CALLVIRT:
             case CEE_CALL:
+                if (codeAddr == soaRefSetterToken)
+                {
+                    assert(opcode == CEE_CALL);
+                    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA ref local setter"));
+                    GenTree* value = impPopStack().val;
+                    GenTree* address = impPopStack().val;
+                    if (soaRefSetterType == TYP_UNDEF)
+                    {
+                        impSoaArrayAccess(soaRefStore->elementClass, soaRefStore->flags,
+                                          gtNewLclvNode(soaRefStore->array, TYP_REF),
+                                          gtNewLclvNode(soaRefStore->index, TYP_I_IMPL), value);
+                    }
+                    else
+                    {
+                        impAppendTree(gtNewStoreValueNode(soaRefSetterType, soaRefSetterLayout, address, value),
+                                      CHECK_SPILL_ALL, impCurStmtDI);
+                    }
+                    soaRefSetterToken = nullptr;
+                    break;
+                }
 
                 // We can't call getCallInfo on the token from a CALLI, but we need it in
                 // many other places.  We unfortunately embed that knowledge here.
@@ -10370,10 +10891,13 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                                                                       FieldSeq::FieldKind::Instance);
                             }
 
-                            if (codeAddr == soaStoreToken)
+                            if (codeAddr == soaStoreToken || codeAddr == soaSecondStoreToken)
                             {
                                 op1 = obj;
-                                soaStoreToken = nullptr;
+                                if (codeAddr == soaStoreToken)
+                                    soaStoreToken = nullptr;
+                                else
+                                    soaSecondStoreToken = nullptr;
                             }
                             else if (fieldInfo.offset != 0)
                             {
@@ -11624,6 +12148,17 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 _impResolveToken(CORINFO_TOKENKIND_Class);
 
                 JITDUMP(" %08X", resolvedToken.token);
+
+                if (codeAddr == soaRefStoreToken)
+                {
+                    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA ref local row store"));
+                    GenTree* value = impPopStack().val;
+                    impPopStack(); // Placeholder for the logical destination.
+                    impSoaArrayAccess(soaRefStore->elementClass, soaRefStore->flags, gtNewLclvNode(soaRefStore->array, TYP_REF),
+                                      gtNewLclvNode(soaRefStore->index, TYP_I_IMPL), value);
+                    soaRefStoreToken = nullptr;
+                    break;
+                }
 
                 ClassLayout* layout;
                 lclTyp = TypeHandleToVarType(resolvedToken.hClass, &layout);
@@ -12940,7 +13475,7 @@ void Compiler::impVerifyEHBlock(BasicBlock* block)
 // Import the instructions for the given basic block.  Perform
 // verification, throwing an exception on failure.  Push any successor blocks that are enabled for the first
 // time, or whose verification pre-state is changed.
-void Compiler::impImportBlock(BasicBlock* block)
+void Compiler::impImportBlock(BasicBlock* block, SoaRefLocal* soaRefs)
 {
     // BBF_INTERNAL blocks only exist during importation due to EH canonicalization. We need to
     // handle them specially. In particular, there is no IL to import for them, but we do need
@@ -12981,7 +13516,7 @@ void Compiler::impImportBlock(BasicBlock* block)
     }
 
     // Now walk the code and import the IL into GenTrees.
-    impImportBlockCode(block);
+    impImportBlockCode(block, soaRefs);
 
     if (compDonotInline())
     {
@@ -13867,6 +14402,8 @@ void Compiler::impImport()
         fgEntryBBExtraRefs++;
     }
 
+    SoaRefLocal* soaRefs = impFindSoaRefLocals();
+
     /* Import blocks in the worker-list until there are no more */
 
     while (impPendingList)
@@ -13891,7 +14428,7 @@ void Compiler::impImport()
         impPendingFree = dsc;
 
         /* Now import the block */
-        impImportBlock(dsc->pdBB);
+        impImportBlock(dsc->pdBB, soaRefs);
 
         if (compDonotInline())
         {
