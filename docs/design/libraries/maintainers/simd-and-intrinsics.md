@@ -106,16 +106,17 @@ and `Plane` describes a plane using a normal and distance term.
 4. **Validate each runtime.** The CoreCLR JIT and
    [NativeAOT's `IsSupported` generation](/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/HardwareIntrinsicILProvider.cs)
    are separate. NativeAOT can use a constant or a runtime check; verify which bodies can run
-   with and without optional instructions. For releases that shipped Mono, consult
-   [Mono's SIMD dispatch](/src/mono/mono/mini/simd-intrinsics.c) on the matching branch.
-   It can recognize names without the intrinsic attribute. Mono product builds and tests
-   are not available on `main`.
+   with and without optional instructions. Diagnose release-specific behavior against the
+   matching branch and runtime, not `main`.
 
 ## Review and investigate changes
 
 - **Portable results:** Compare scalar and vector results for every lane. Include signed
   and unsigned inputs, saturation (clamping) versus wrapping (keeping the bits that fit),
   and [NaN and signed zero](numerics-and-tensors.md#terms-and-definitions) where applicable.
+  For example, portable `Shuffle` zeroes lanes with out-of-range indices; `ShuffleNative`
+  deliberately leaves out-of-range behavior to the selected implementation. A faster
+  instruction is not a valid replacement for `Shuffle` unless it also meets the zeroing rule.
   Use the [library intrinsic tests](/src/libraries/System.Runtime.Intrinsics/tests) or
   [geometry and `Vector<T>` tests](/src/libraries/System.Numerics.Vectors/tests).
 - **Instruction bindings:** Use distinct lane values and control argument limits. Check

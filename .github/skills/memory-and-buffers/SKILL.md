@@ -3,7 +3,7 @@ name: memory-and-buffers
 description: >
   Conventions for Span<T>, Memory<T>, MemoryExtensions, MemoryMarshal, Unsafe,
   SearchValues, ArrayPool, MemoryPool, ReadOnlySequence, SequenceReader,
-  IBufferWriter, BinaryPrimitives, Base64, and UTF-8 span formatting and parsing
+  IBufferWriter, BinaryPrimitives, Base64, Ascii, and UTF-8 span formatting and parsing
   (IUtf8SpanFormattable and IUtf8SpanParsable<TSelf>) in dotnet/runtime.
   USE FOR: reviewing or writing code in area-System.Memory or
   area-System.Buffers, triaging pooled-buffer and span bugs, reviewing any unsafe
@@ -25,7 +25,8 @@ The general guidance for span, memory, and buffer ownership lives in the officia
 Backing docs: [`unsafe-code-guidelines.md`](/docs/coding-guidelines/unsafe-code-guidelines.md) for
 `Unsafe`/`MemoryMarshal`/pointer contracts, and
 [`api-guidelines/System.Memory.md`](/docs/coding-guidelines/api-guidelines/System.Memory.md) for public
-API shape. Load `vectorization` when the change contains a SIMD loop.
+API shape. The [maintainer guide](/docs/design/libraries/maintainers/buffers-and-memory.md) explains
+implementation boundaries and investigation paths. Load `vectorization` when the change contains a SIMD loop.
 
 ## Scope
 
@@ -35,6 +36,7 @@ API shape. Load `vectorization` when the change contains a SIMD loop.
 | `area-System.Buffers` | `System/Buffers/` in CoreLib (`ArrayPool`, `SharedArrayPool`, `ConfigurableArrayPool`, `MemoryManager`, `Binary/BinaryPrimitives`, `Text/Base64*`, legacy `Utf8Formatter` and `Utf8Parser`, `OperationStatus`); `System.Memory/src/System/Buffers/` (`ReadOnlySequence`, `SequenceReader`, `MemoryPool`, `ArrayMemoryPool`); `src/libraries/Common/src/System/Buffers/ArrayBufferWriter.cs` |
 | `Unsafe` | `System/Runtime/CompilerServices/Unsafe.cs` (CoreLib) |
 | Downlevel | `src/libraries/Microsoft.Bcl.Memory/` (ships `Base64Url` and related CoreLib sources to older TFMs; changes to the shared files must compile there) |
+| ASCII | `System/Text/Ascii*.cs` in CoreLib; tests in `src/libraries/System.Runtime/tests/System.Text.Encoding.Tests/Ascii/` |
 
 Tests:
 - `src/libraries/System.Memory/tests/` (`Span/`, `ReadOnlySpan/`, `Memory/`, `MemoryMarshal/`,
@@ -57,8 +59,10 @@ Tests:
 - `MemoryExtensions` often uses names also found on `string`/`Array` (`IndexOf`, `SequenceEqual`,
   `Trim`, `Split`), but overload shapes and semantics are not interchangeable. Character span
   searches are ordinal unless a `StringComparison` is passed: `span.IndexOf(otherSpan)` is ordinal
-  while `string.IndexOf(string)` is culture-sensitive. An empty search sequence has index 0; an
-  empty set matches no elements. Generic `IEquatable<T>` overloads use
+  while `string.IndexOf(string)` is culture-sensitive. An empty search sequence has index 0;
+  `IndexOfAny` with an empty set finds nothing. `IndexOfAnyExcept` with an empty exclusion set
+  matches every element: it returns 0 for nonempty input and -1 for empty input, and
+  `LastIndexOfAnyExcept` returns `Length - 1`. Generic `IEquatable<T>` overloads use
   `IEquatable<T>.Equals`; comparer overloads use the supplied `IEqualityComparer<T>` or
   `EqualityComparer<T>.Default` when it is null. Preserve each overload's empty-input behavior.
 - For new `Try*` APIs, either avoid unreported partial writes on failure or report and document them.
@@ -68,6 +72,13 @@ Tests:
   them to identify valid output.
 - `SearchValues.Create` picks a specialized implementation by analyzing the values; new strategies must
   match the generic implementation's results exactly and be tested for every selection path.
+- `MemoryExtensions.Split` overloads returning a `SpanSplitEnumerator<T>` yield ranges into the
+  original input. The `char` overloads writing `Span<Range>` instead take `StringSplitOptions` and
+  put the remainder in the last slot when the destination limits the result. An empty delimiter span
+  is not uniformly "split on nothing": `SplitAny<char>` with an empty span splits on whitespace,
+  whereas `Split` treating the span as a single delimiter does not split on an empty delimiter.
+  Check the exact overload; cover empty delimiters, adjacent/trailing separators, and destination
+  capacities of zero and one; start with [the split tests](/src/libraries/System.Memory/tests/ReadOnlySpan/Split.T.cs).
 
 ## Implementation rules
 
@@ -114,7 +125,15 @@ Tests:
   padding. The `TryDecode*` wrappers throw `FormatException` for invalid encoded input rather than
   returning `false`.
   Encoders and decoders must produce identical results across scalar and vector paths for every input
-  length.
+  length. In character decoders, reject an out-of-range character before using it as an unchecked
+  byte-table index, including after a helper reports invalid input. A later `InvalidData` result
+  cannot make an earlier out-of-bounds read safe.
+- `System.Text.Ascii` accepts the entire `0x00`–`0x7F` range, including NUL and DEL; it does not
+  validate a protocol's permitted characters. `Equals`/`EqualsIgnoreCase` return false for equal
+  non-ASCII input, not Unicode equality. Transcoding and casing report valid-prefix progress through
+  `OperationStatus` and the written count; they do not replace invalid characters. Two-buffer
+  `ToUpper`/`ToLower` reject overlap; use their explicit in-place variants for in-place casing.
+  Do not replace Unicode whitespace or casing behavior with ASCII-only operations.
 - Prefer the type's UTF-8 span overloads or `IUtf8SpanFormattable` and `IUtf8SpanParsable<TSelf>` in
   generic code. These are the UTF-8 counterparts of the UTF-16 span APIs: preserve the type's
   corresponding format strings, culture, and type-specific parsing styles in both encodings.
@@ -130,13 +149,27 @@ Tests:
   covers only the current segment; use `UnreadSequence` for all remaining data. `TryPeek` does not
   advance, and `TryRead` advances only when it succeeds. Multi-segment paths need tests with segment
   boundaries at every interesting offset.
+- `ReadOnlySequence<T>.GetPosition(offset)` takes a sequence-relative offset but `GetOffset(position)`
+  can return a nonzero offset for `Start`. For a relative offset use
+  `GetOffset(position) - GetOffset(Start)` on that sequence. Test slices with a nonzero origin; tests
+  using only a full array hide this difference. For mixed numeric/position `Slice` overloads,
+  test a foreign backing object with an otherwise in-range index as well as index bounds.
+- For manager-backed memory slices, preserve the origin as well as the length when constructing a
+  sequence: the backing end index is `start + length`, not `length`. A valid empty slice at the
+  manager's end can call `Pin(length)`; do not tighten its boundary check to reject equality.
+  The resulting end pointer is not dereferenceable.
 - `BinaryPrimitives.Read*/Write*LittleEndian` and `Read*/Write*BigEndian` use their named byte order,
   not host endianness.
+- Follow linked source and test compile items into downlevel projects, not just the current CoreLib
+  build. Confirm a regression exercises the packaged implementation rather than a framework
+  forward; a passing result does not itself prove an unchecked access was in bounds.
 
 ## Review checklist
 
 1. Unsafe contracts in [`unsafe-code-guidelines.md`](/docs/coding-guidelines/unsafe-code-guidelines.md)
    hold: in-bounds refs, empty-input handling, valid reinterpretation, alignment, overflow-free sizes.
+   `Memory<T>.Span` keeps bounds checks for torn struct values; see
+   [torn memory](/docs/design/libraries/maintainers/buffers-and-memory.md#preserve-storage-and-ownership-contracts).
 2. Semantics match the existing overload family and the scalar or `string` equivalent.
 3. Reuses `SpanHelpers`, `SearchValues`, or existing `MemoryExtensions` rather than duplicating.
 4. Pooled and pinned resources released exactly once on every path.

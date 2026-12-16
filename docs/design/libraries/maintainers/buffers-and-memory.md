@@ -18,6 +18,7 @@ contracts while improving throughput and reducing allocations across shared code
 - [Implementation boundaries](#implementation-boundaries)
 - [Preserve storage and ownership contracts](#preserve-storage-and-ownership-contracts)
 - [Trace changes through shared fast paths](#trace-changes-through-shared-fast-paths)
+- [Keep ASCII validation separate from protocol policy](#keep-ascii-validation-separate-from-protocol-policy)
 - [Select regression coverage](#select-regression-coverage)
 - [Walk through a copy across segments](#walk-through-a-copy-across-segments)
 - [Investigate a pool retention report](#investigate-a-pool-retention-report)
@@ -101,6 +102,21 @@ preserve invariant culture and distinguish parsing a complete value from consumi
   Keeping a view reachable does not pin the storage.
   `ReadOnlyMemory<T>` blocks writes through that view, not through all views. Trace who
   releases a pin and who disposes the owner through `MemoryHandle` and `MemoryManager<T>`.
+  An empty slice at the end of manager-backed memory is valid: `manager.Memory.Slice(length).Pin()`
+  forwards the end index to the manager. Preserve that boundary without dereferencing the end
+  pointer. The [native test manager](/src/libraries/Common/tests/System/Buffers/NativeMemoryManager.cs)
+  documents the inclusive check; [pin tests](/src/libraries/System.Memory/tests/Memory/Pin.cs)
+  cover the array and manager paths.
+- **Torn memory:** Constructor validation does not make the `Memory<T>.Span` and
+  `ReadOnlyMemory<T>.Span` checks redundant. Concurrent writes can tear the struct, combining
+  object, index, and length from different values; `Slice` over such a value can then store a
+  negative length. A racy read need not return the intended slice, but it must not manufacture an
+  out-of-bounds span. Keep the unsigned start/length checks against the captured backing object, and
+  prove unsigned range and overflow reasoning before simplifying them. This floor does not make
+  concurrent mutation supported. The `TornMemory_*` cases in
+  [`Memory/Span.cs`](/src/libraries/System.Memory/tests/Memory/Span.cs) and
+  [`ReadOnlyMemory/Span.cs`](/src/libraries/System.Memory/tests/ReadOnlyMemory/Span.cs) forge
+  out-of-range values.
 - **Copying:** [`Buffer.Memmove<T>`](/src/libraries/System.Private.CoreLib/src/System/Buffer.cs)
   uses a GC write barrier for values containing references, including structs with reference fields.
   This GC bookkeeping does not replace synchronization between threads.
@@ -119,6 +135,16 @@ preserve invariant culture and distinguish parsing a complete value from consumi
 - **Reading sequences:** `RunningIndex` counts elements in preceding blocks. Preserve empty
   blocks, the exact end position, and whether an operation advances the reader.
   `TryCopyTo` never advances; check other `Try` methods individually.
+  `GetPosition(offset)` measures from the view's start, but `GetOffset(position)` uses the
+  backing coordinate. For example, in an array-backed view starting at array index 5,
+  `GetOffset(GetPosition(2))` returns 7; subtract `GetOffset(Start)` to obtain 2. In
+  [`ReadOnlySequenceTests.Common.cs`](/src/libraries/System.Memory/tests/ReadOnlyBuffer/ReadOnlySequenceTests.Common.cs),
+  see the mixed-argument `Slice` cases: a foreign position can have an in-range numeric index
+  and still be invalid. A sequence constructed from `manager.Memory.Slice(32, 29)` must have
+  length 29, not -3: its backing end is 61, not 29. Exercise nonzero origins for array-, string-,
+  and manager-backed memory, not just linked segments. The
+  [sequence factories](/src/libraries/System.Memory/tests/ReadOnlyBuffer/ReadOnlySequenceFactory.byte.cs)
+  deliberately vary representations and use sliced manager memory in Debug builds.
 
 ## Trace changes through shared fast paths
 
@@ -127,9 +153,53 @@ preserve invariant culture and distinguish parsing a complete value from consumi
   Equal element widths do not guarantee equal comparison semantics.
 - **Binary input and output:** Follow `BinaryPrimitives` through the native-order access and
   any byte reversal. Check both byte orders and what each short-buffer path returns, throws, or writes.
+- **Base64 decoding:** Input validity, reported progress, and room for the kernel's actual store
+  are separate checks. Test tight destination slices for each accelerated kernel, not just a
+  maximum-size destination. Cover both byte and character input, the final remainder, and trailing
+  whitespace. Use the
+  [Base64Url decoder tests](/src/libraries/System.Memory/tests/Base64Url/Base64UrlDecoderUnitTests.cs)
+  and guarded memory when validating short destinations. For UTF-16 input, prove each unchecked
+  lookup index fits the decoding table before the access. In
+  [`DecodeFrom`](/src/libraries/System.Private.CoreLib/src/System/Buffers/Text/Base64Helper/Base64DecoderHelper.cs),
+  `DecodeRemaining` can reject a character above 255 while its output variables still contain
+  the raw character values; the caller must branch on failure before indexing with them.
+  Returning `InvalidData` later does not undo an invalid read.
 - **Shared helpers:** Review writable and read-only overloads together. Reuse a helper only
   when its bounds, equality, and ordering match. Use the
   [SIMD guide](simd-and-intrinsics.md) for vector selection and memory safety.
+- **Downlevel closure:** The
+  [`Microsoft.Bcl.Memory` project](/src/libraries/Microsoft.Bcl.Memory/src/Microsoft.Bcl.Memory.csproj)
+  compiles shared decoder sources on older targets and forwards types on newer ones. Follow its
+  conditions and the [test project's explicit links](/src/libraries/Microsoft.Bcl.Memory/tests/Microsoft.Bcl.Memory.Tests.csproj)
+  when changing shared source or test utilities. Not every `System.Memory` test is linked there.
+  An out-of-bounds table read can land in mapped memory in CoreLib but fault in a smaller package
+  assembly; output assertions alone do not prove safety. Review the bound and reproduce against
+  the implementation and package asset the report actually uses.
+
+## Keep ASCII validation separate from protocol policy
+
+[`System.Text.Ascii`](/src/libraries/System.Private.CoreLib/src/System/Text/Ascii.cs) is a building
+block for ASCII text, not an HTTP, identifier, or printable-text validator. The entire range
+`0x00` through `0x7F` is ASCII, including NUL and DEL. A protocol that excludes controls must
+validate its own narrower set; do not change `Ascii.IsValid` to enforce that policy.
+
+The APIs also differ from general text operations:
+
+- `Ascii.Equals` and `EqualsIgnoreCase` require ASCII input. Even identical non-ASCII inputs
+  compare false; this is not a replacement for ordinal or Unicode case-insensitive equality.
+- [Transcoding](/src/libraries/System.Private.CoreLib/src/System/Text/Ascii.Transcoding.cs)
+  stops on invalid input instead of inserting replacement characters. The written count also
+  identifies how many source elements were consumed, including when a valid prefix was written
+  before `InvalidData` or the destination filled.
+- Two-buffer [casing](/src/libraries/System.Private.CoreLib/src/System/Text/Ascii.CaseConversion.cs)
+  rejects overlap; the explicit `ToUpperInPlace` and `ToLowerInPlace` methods handle in-place casing.
+  Do not generalize that overlap rule to unrelated overloads.
+- Replacing Unicode whitespace detection or casing with ASCII operations narrows behavior.
+  Confirm the caller's existing domain before substituting a faster helper.
+
+Start with the [ASCII tests](/src/libraries/System.Runtime/tests/System.Text.Encoding.Tests/Ascii):
+`FromUtf16Tests` checks valid-prefix counts and untouched trailing output, `EqualsTests`
+checks equal non-ASCII inputs, and `CaseConversionTests` checks overlapping buffers.
 
 ## Select regression coverage
 

@@ -62,7 +62,9 @@ what is specific to implementing and reviewing the tensors library.
   value for maximum. Element-wise `*Number` variants select the number when exactly one operand is NaN.
   NaN-propagating min/max reductions return the first NaN. `IndexOfMin`/`IndexOfMax` and their
   magnitude forms return the first NaN's index, otherwise the first index attaining the result under
-  the operation's signed-zero and magnitude tie rules.
+  the operation's signed-zero and magnitude tie rules. For signed integers, `IndexOfMaxMagnitude`
+  chooses `+x` over `-x` for equal nonzero magnitudes, even when `-x` occurs first. It must also
+  account for the overflowing vector absolute value of `MinValue`, whose magnitude is the largest.
 - **Clamp.** For `Vector128<T>.IsSupported` types and `Half`, every path computes
   `T.Min(T.Max(x, min), max)` without rejecting `min > max`, even when hardware acceleration is off.
   Other types use `T.Clamp`, including its validation. Do not infer this contract from `T.Clamp`
@@ -75,6 +77,12 @@ what is specific to implementing and reviewing the tensors library.
   `TensorPrimitives.Sum` returns zero, while `TensorPrimitives.Average`, `Product`, `Min`, and `Max`
   throw `ArgumentException` via `ThrowArgument_SpansMustBeNonEmpty`. `IndexOf*` returns `-1` for empty
   input. New reductions follow the closest existing method and document the choice with `<exception>`.
+  Permitted reassociation is not permission for address-dependent results: floating-point aggregation
+  loops avoid alignment peeling so GC relocation does not change arithmetic grouping. Test identical
+  logical inputs at different offsets, separately from cross-width accuracy checks.
+- **Index width.** A byte or short element does not imply a byte or short index. Shared index kernels
+  widen comparison masks and track indexes in wider lanes; preserve first-match and tail rules when
+  changing them.
 - **Implementation pattern.** A public method is a thin wrapper that calls an `Invoke*` loop with an
   internal `readonly struct` operator implementing `Invoke` for scalar, `Vector128`, `Vector256`, and
   `Vector512`, plus `Vectorizable`. Do not write a bespoke loop when an existing `Invoke*` shape fits;
@@ -163,9 +171,14 @@ what is specific to implementing and reviewing the tensors library.
   type runs.
 - Lengths `0`, `1`, every value up to a few vector widths, and non-multiples of `Vector512<T>.Count`.
   Inputs at `BoundedMemory` boundaries to catch over-reads.
+- Index reductions also need winners beyond the element-width index range: the existing
+  `IndexOf*_IndexAboveMaxValue` tests use lengths 260 and 65540 for one- and two-byte types.
+  Tiny shared length sweeps alone cannot catch index wraparound.
 - In-place (aliasing) and invalid-overlap cases, mismatched lengths, short destination.
 - Floating-point special values (NaN, ±0, ±infinity, subnormals) and tolerance only where the scalar
-  contract is approximate.
+  contract is approximate. For arithmetic reductions, check that NaN is returned where required,
+  not its sign or payload; still compare non-NaN results according to the operation's order and
+  precision contract. For first-NaN index operations, assert the exact index.
 - `Tensor<T>` tests include non-dense and broadcast inputs, every rank path, default/ranked empties,
   leading singleton padding, native-width lengths, overlap rejection before writes, and
   ordering-sensitive reductions.

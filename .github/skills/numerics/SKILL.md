@@ -70,8 +70,9 @@ Load the `floating-point` skill too when the change touches a floating-point typ
    `sbyte`/`short`), `Abs(MinValue)`, shift-amount masking, signed vs unsigned
    right shift, checked operators.
 5. **BigInteger invariants.** Inline vs array representation normalized; no leading zero limbs;
-   serialized field names unchanged; temporary buffers pooled; no per-limb allocation; algorithm
-   threshold changes backed by measurements across sizes.
+   [serialized field names and types unchanged](/docs/coding-guidelines/numerics-guidelines.md#biginteger);
+   temporary buffers pooled; no per-limb allocation; algorithm threshold changes backed by
+   measurements across sizes.
 6. **Vector/matrix types.** Implemented via `Vector128<float>`; lane-wise semantics match `float`;
    row-vector convention preserved. `Clamp` composes extrema without scalar bound validation;
    `Vector2`/`Vector3` comparisons and reductions ignore padding lanes.
@@ -80,6 +81,9 @@ Load the `floating-point` skill too when the change touches a floating-point typ
 ## Test coverage bar
 
 - Interface members are tested through `GenericMathHelpers` so explicit implementations run.
+- Default implementations also need wrapper-based tests in `DimTests.GenericMath.cs`; primitive
+  overrides do not exercise the default. Include negative `LeadingZeroCount` inputs and NaN in
+  `Min`/`Sign` when changing those defaults.
 - Boundaries: `0`, `±1`, `MinValue`, `MaxValue`, neighbors of each, and the range limits of every
   narrower type.
 - Conversions: each type pair in all three modes, including NaN and out-of-range sources.
@@ -90,6 +94,8 @@ Load the `floating-point` skill too when the change touches a floating-point typ
 - `BigInteger`: both representations and both sides of every algorithm threshold.
 - Parsing: `TryParsePartial` consumed counts (UTF-16 units vs UTF-8 bytes), whitespace after signs
   and parentheses, overlapping custom signs, and valid/malformed UTF-8 separators.
+- Binary integer reads: source signedness, short inputs, redundant sign/zero extension, and overflow
+  in both byte orders; see [binary integer interchange](/docs/coding-guidelines/numerics-guidelines.md#binary-integer-interchange).
 - Missing coverage for any implementing type is a blocking finding.
 
 ## API proposal bar
@@ -121,6 +127,13 @@ Load the `floating-point` skill too when the change touches a floating-point typ
   sections of [`numerics-guidelines.md`](/docs/coding-guidelines/numerics-guidelines.md).
 - Default `decimal.ToString()` preserves the stored scale, while a precision format such as `G29`
   can trim insignificant trailing zeros. Distinguish scale-preserving output from round-trip formatting.
+  A negative-zero `decimal` keeps its sign (`decimal.IsNegative` is true) but formats as `0`, unlike
+  binary and IEEE decimal floating-point types, which format `-0`.
+- `nint`/`nuint` formatting forwards to the underlying `int`/`long`: `ToString()` uses the current
+  culture like other integers. Pass an explicit provider for culture-stable text.
+- `ISpanFormattable.TryFormat` produces the same text as `ToString(format, provider)` and returns
+  `false` only when the destination is too small; callers use `charsWritten`, not the destination
+  length. `IUtf8SpanFormattable.TryFormat` writes the UTF-8 encoding of that same text.
 - Starting in .NET 11, `BigInteger` to binary floating-point rounds to nearest, ties to even, not
   toward zero, and `double`/`float` to `decimal` rounds the exact binary value rather than a 15/7-digit
   decimal approximation. Check the reported release before classifying a conversion discrepancy.
@@ -129,3 +142,7 @@ Load the `floating-point` skill too when the change touches a floating-point typ
   API-specific exceptions in the guidelines, including `Reciprocal(Zero)`.
 - `BigInteger` performance reports need input sizes; compare against the algorithm thresholds before
   treating them as regressions.
+- Color interchange: distinguish A/R/G/B memory order from packed `0xAARRGGBB` significance.
+  `Argb` endian helpers handle the host internally; `Color.FromArgb(int)` always needs the
+  big-endian helper's significance. See [color interchange](/docs/coding-guidelines/numerics-guidelines.md#color-interchange);
+  raw layouts do not imply color-space conversion or native compatibility for every `T`.

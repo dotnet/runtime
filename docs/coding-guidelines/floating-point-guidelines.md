@@ -131,14 +131,24 @@ Implementation paths:
 - Integer to `Half` may go through `float`: every integer below `2^24` in magnitude is exact in
   `float`, and larger magnitudes overflow `Half` on either path. Integer to `BFloat16` can double-round
   through `float` for larger integers and uses `RoundFromSigned`/`RoundFromUnsigned`.
-- `ulong` (and `long` above `2^53`) to `float` rounds at `float` precision directly; check Mono and
-  interpreter paths separately from CoreCLR. Losing bits in an intermediate `double` changes the final
+- `ulong` (and `long` above `2^53`) to `float` rounds at `float` precision directly; check JIT,
+  interpreter, and AOT paths where relevant. Losing bits in an intermediate `double` changes the final
   `float` only near a `float` rounding midpoint: `2^60 + 2^36` is the exact midpoint and rounds to `2^60`
   on both paths, while `2^60 + 2^36 + 1` rounds directly to `2^60 + 2^37` (`0x5D800001`) but through
   `double` to `2^60` (`0x5D800000`). Setting the source integer's low bit is not a sticky-bit fix.
 - Starting in .NET 11, `decimal` to `Half`/`BFloat16` rounds directly to the destination; earlier
   paths could double-round through a binary intermediate. `Number.ComputeFloat` cannot be used when
   `-scale < TFloat.MinExponentRoundToEven`.
+- Prove that rounding the wider intermediate cannot change the final rounding decision. In
+  particular, an exact midpoint is fine; rounding a value just above or below a midpoint to
+  the midpoint can lose the direction needed for rounding. For one basic operation (`+`, `-`,
+  `*`, `/`, `Sqrt`) on target-exact binary inputs with `p` significand bits, `2p + 2` intermediate
+  significand bits suffice with adequate intermediate exponent range. Fused multiply-add has no such precision-only bound:
+  the addend can be far smaller than the product. `Half` uses a `double` FMA with a range-specific
+  proof in its source. The current [`BFloat16.FusedMultiplyAdd`](/src/libraries/System.Private.CoreLib/src/System/Numerics/BFloat16.cs)
+  uses a `float` FMA and can double-round: `1.5 * 1.0234375 + 2^-133` returns `1.53125` rather
+  than the single-rounded `1.5390625`. Justify each intermediate width rather than copying
+  another type's pattern.
 
 When reviewing a conversion, construct an input exactly half an ULP of the target format away from a
 representable value, plus a sticky bit below the intermediate format's precision, and check both paths.
@@ -150,8 +160,8 @@ The public contracts are in
 notes:
 
 - CoreCLR saturation is implemented by `src/coreclr/runtime/MathHelpers.cpp` and JIT codegen; do not emit
-  raw `cvttsd2si`-style instructions without the fix-up. Mono's small-integer cast paths do not all
-  saturate to the destination width; distinguish runtime behavior from generic-math helpers.
+  raw `cvttsd2si`-style instructions without the fix-up. Distinguish runtime cast behavior from
+  generic-math helpers when investigating a release-specific result.
 - `BigInteger` has no finite bounds: binary infinity throws in every `Create*` mode; NaN becomes zero
   only for saturating and truncating.
 
@@ -165,6 +175,13 @@ Implementation rules:
   or Ryu-style code preserve fewest-significant-digit round-trip formatting for binary types,
   quantum-preserving formatting for IEEE decimal types, and correctly rounded parsing for any number of
   input digits.
+- When converting a `NumberBuffer` to binary floating point, distinguish retained digits from a
+  nonzero discarded tail (`HasNonZeroTail`). Discarded zeros do not move an exact midpoint; a
+  discarded nonzero digit can move it above the midpoint even when no fractional digits remain in
+  the buffer. At inputs that construct a temporary buffer for this conversion, remove retained
+  fractional trailing zeros only when there is no nonzero discarded tail. Do not apply this
+  normalization to decimal output that preserves scale or cohort. Compare exact ties with an
+  otherwise identical input that adds a nonzero digit past buffer capacity.
 - Tests that assert strings use `CultureInfo.InvariantCulture`.
 - Binary types support `"X"`/`"x"` formatting and `NumberStyles.HexFloat` parsing; hex floats require
   `0x`/`0X` and a `p`/`P` binary exponent. Signs and the radix separator are culture-sensitive. See the
@@ -195,6 +212,11 @@ Arithmetic is in `Number.DecimalIeee754*.cs`. Implementation rules:
   allow to vary by platform.
 - Reassociating a reduction (`Sum`, `Dot`, `Product`) changes rounding; do not promise sequential-loop
   results or test inexact reductions bit-exactly.
+  This does not justify address-dependent grouping: identical logical inputs under the same execution
+  path must not change results merely because their buffer alignment changes, including after GC
+  relocation. The shared tensor aggregation loops deliberately avoid floating-point alignment peeling.
+  Compare the same cancellation-sensitive data at multiple element offsets when changing those loops;
+  this is distinct from requiring identical results across vector widths or architectures.
 - `VectorMath.cs` hosts the shared vector transcendental kernels used by `Vector64/128/256/512` and
   `TensorPrimitives`. Add new kernels there, generic over the vector type.
 
@@ -204,6 +226,15 @@ Arithmetic is in `Number.DecimalIeee754*.cs`. Implementation rules:
   overload only for functions without a correctly rounded contract, scaled to the expected result's
   magnitude as the `CrossPlatformMachineEpsilon` pattern in
   `System.Runtime.Extensions.Tests/System/Math.cs` does.
+- Validate the oracle as well as the operation. Handle NaN and infinities before subtracting or
+  scaling; `!(difference > tolerance)` can silently accept NaN, and `abs(expected) * tolerance`
+  can become infinity. Use zero or finite positive variance, scaling only finite values and ensuring
+  the computed tolerance remains finite. Exercise
+  NaN versus finite values, opposite infinities, and signed zero where required; an approximate
+  comparison does not automatically enforce zero's sign. Tensor tests use
+  [`Helpers.AssertEqualWithTolerance`](/src/libraries/System.Numerics.Tensors/tests/Helpers.cs),
+  which delegates floating-point special cases to `AssertExtensions.Equal`. Expected values must
+  be independent of the operation under test; do not round with the same API merely to compare it.
 - Cover `NaN` (both signs where relevant), `±Infinity`, `±0`, `±Epsilon`, smallest and largest
   subnormal, smallest normal, `MaxValue`, values adjacent to integer and overflow thresholds, and exact
   half-way cases.

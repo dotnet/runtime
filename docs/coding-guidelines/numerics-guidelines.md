@@ -61,6 +61,12 @@ implementation; an abstract member breaks every external implementer. The defaul
 all plausible implementers, not only the primitives. Primitives override defaults when a direct
 implementation is faster.
 
+Test a changed default through a wrapper that does not override it, as in
+[`DimTests.GenericMath.cs`](/src/libraries/System.Runtime/tests/System.Runtime.Tests/System/Numerics/DimTests.GenericMath.cs).
+Calling a primitive through a generic constraint can still dispatch to its override and miss a broken
+default. Useful counterexamples are `LeadingZeroCount` on negative signed values (zero, not
+`Log2(negative)`), `Min` with a first-operand NaN, and `Sign(NaN)` (`ArithmeticException`).
+
 ## Implementing an interface on a type
 
 - **Implicit (public) implementation** for members that are meaningful on the concrete type:
@@ -130,6 +136,26 @@ implementation is faster.
   for `int`, `long`, `nint`, and `Int128`; `sbyte` and `short` division is performed on promoted `int`
   values, so the C# expression yields the positive promoted result and the generic
   `IDivisionOperators` implementation narrows unchecked to `MinValue`.
+- `BitOperations.RoundUpToPowerOf2` returns 0 for an input of 0 and when the result would overflow;
+  `LeadingZeroCount`/`TrailingZeroCount` of 0 return the operand's bit width. Generic bitwise and
+  shift members behave as if every `IBinaryInteger<TSelf>` value were two's complement.
+
+## Binary integer interchange
+
+`IBinaryInteger<TSelf>.TryReadBigEndian` and `TryReadLittleEndian` decode an integer, not a
+fixed-size bit reinterpretation. `isUnsigned` describes the source encoding, not the destination type.
+For an `int` destination, the single byte `0x80` represents `128` when unsigned and `-128` when signed.
+Short signed inputs are sign-extended. Wider inputs are accepted when the extra bytes are redundant
+sign/zero extension and the value fits; nonredundant high bytes or a retained sign bit inconsistent
+with the source value must not be silently truncated. Empty input represents zero.
+
+The `TryRead*` methods return `false` on overflow; the interface's `Read*` wrappers throw
+`OverflowException`. Keep these rules separate from truncating generic conversions and from
+fixed-size `BinaryPrimitives` reads. Start with
+[`Int32.TryReadBigEndian`](/src/libraries/System.Private.CoreLib/src/System/Int32.cs) and the signed,
+unsigned, short, oversized, and empty cases in
+[`Int32Tests.GenericMath.cs`](/src/libraries/System.Runtime/tests/System.Runtime.Tests/System/Int32Tests.GenericMath.cs);
+cover both byte orders and destination signedness when changing the shared contract.
 
 ## Parsing
 
@@ -139,15 +165,42 @@ implementation is faster.
   `NumberStyles` flag.
 - `AllowLeadingWhite` permits whitespace after an allowed leading sign or opening parenthesis too.
   Custom signs use the longest matching token, preferring the positive sign on equal-length matches.
+  Compare the configured sign strings' lengths, not the encoded byte lengths: compatible spaces can
+  match in both encodings despite differing byte lengths. Check both leading and exponent signs.
+  Test custom `NumberFormatInfo` sign and currency strings that begin with whitespace, in trailing
+  as well as leading positions; no built-in culture exercises them, so CI cultures cannot catch the
+  regression.
 - UTF-8 and UTF-16 parsing match configured symbols consistently, including U+0020/U+00A0/U+202F
   compatibility substitutions. Malformed UTF-8 continuation bytes are not substitute space scalars.
+
+## Color interchange
+
+`System.Numerics.Colors.Argb<T>` and `Rgba<T>` describe component layouts, not a color-management
+policy. Reordering channels does not convert color spaces, transfer functions, or component ranges.
+The `struct` constraint does not guarantee unmanaged components or compatibility with a particular
+native pixel format.
+
+Separate memory order from a packed integer's significance. `Argb<byte>` stores A, R, G, B;
+`Argb.CreateBigEndian` and `ToUInt32BigEndian` use `0xAARRGGBB` on either host byte order,
+while the little-endian helpers use `0xBBGGRRAA`. The helpers already handle host endianness.
+For example, A=`0x11`, R=`0x22`, G=`0x33`, B=`0x44` packs as `0x11223344` with
+`ToUInt32BigEndian`, even on a little-endian machine where a raw four-byte reinterpretation is
+`0x44332211`. `System.Drawing.Color.FromArgb(int)` expects the former significance; do not choose
+the helper based on the host. `Rgba` instead uses `0xRRGGBBAA` and `0xAABBGGRR`.
+
+Start with the [color helpers](/src/libraries/System.Private.CoreLib/src/System/Numerics/Colors)
+and the independent channel-shift expectations in
+[`Argb.Tests.cs`](/src/libraries/System.Numerics.Vectors/tests/Argb.Tests.cs) and
+[`Rgba.Tests.cs`](/src/libraries/System.Numerics.Vectors/tests/Rgba.Tests.cs).
+Use distinct channel bytes: all-zero or all-ones cases cannot detect a channel reversal.
 
 ## BigInteger
 
 - The value is stored inline in `_sign` when it fits in `int` (excluding `int.MinValue`); otherwise
-  `_sign` is `±1` and the magnitude is a `nuint[]` in `_bits`. Both fields are serialized; do not
-  rename them. Invariants (no leading zero limbs, inline form when possible) must hold after every
-  operation; constructors and operations normalize.
+  `_sign` is `±1` and the magnitude is a `nuint[]` in `_bits`. The compatibility serialization
+  fields are `_sign` and `_bits`, but serialized `_bits` is a `uint[]`, not a native-width array.
+  Preserve the names and types in `GetObjectData` and the serialization constructor. Invariants
+  (no leading zero limbs, inline form when possible) must hold after every operation.
 - `LeadingZeroCount`, `PopCount`, `TrailingZeroCount`, and rotations use platform-independent
   32-bit-word semantics, not the native limb width (`PopCount(-1)` and `TrailingZeroCount(0)` are 32).
 - Starting in .NET 11, conversions to `double`, `float`, `Half`, and `BFloat16` round to nearest,
@@ -250,6 +303,14 @@ implementation is faster.
   tests never assume a specific width.
 - Matrix conventions are row-major with row vectors (`v * M`), matching the existing API.
   Do not mix conventions within a type.
+- `Vector2`/`Vector3`/`Vector4` memory layouts (8, 12, and 16 bytes of sequential `float` fields, with
+  `float` alignment) are an interchange contract. Implementations can widen in registers but must
+  never read or write past the struct. Algorithms and scope follow DirectXMath; equality is exact per
+  component, with no tolerance or normalization.
+- `[Intrinsic]` on these types is load-bearing: the JIT uses it for SIMD-type recognition and
+  over-budget inlining. Do not remove it as cosmetic.
+- `new Vector<T>(T[])` intentionally throws `NullReferenceException` for null input (a historical
+  performance choice) and `ArgumentOutOfRangeException` for a short array.
 
 ## Generic code inside the libraries
 
@@ -258,6 +319,9 @@ implementation is faster.
 - Prefer the generic-math interfaces over `IConvertible` or boxing in new generic code.
 - Do not constrain on a broader interface than the algorithm needs; `INumberBase<T>` excludes ordering,
   so do not compare with `<` on it.
+- Keep `Number` and similar hot static helpers free of static constructors. Use RVA-backed
+  `ReadOnlySpan<byte>` data or a nested lazy holder type (such as `SmallNumberCache`) so unused data
+  trims and callers avoid class-initialization checks.
 
 ## API proposal bar
 

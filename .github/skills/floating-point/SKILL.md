@@ -47,7 +47,9 @@ Check in this order; each item is a correctness bug if violated.
    zeros but can consider identical NaN encodings equal. Arithmetic results do not depend on a NaN
    payload or sign without a platform guard; bit casts and `CopySign` are bit-exact. The managed
    `Half`/`BFloat16` negation paths can quiet signaling NaNs; do not infer bit preservation from the
-   operator name.
+   operator name. `CompareTo`/`Equals` also treat `-0.0` and `+0.0` as equal; this is not IEEE
+   totalOrder. Use `TotalOrderIeee754Comparer<T>` when `-0` must order before `+0` or NaNs must
+   order by sign and signaling/quiet class.
 2. **Signed zero.** Identities and fast paths preserve `-0` (`x + 0` is not an identity). Results whose
    IEEE sign depends on zero inputs (`Round`, `Sqrt`, `Atan2`, `CopySign`, `Min`/`Max`) are correct.
 3. **Min/Max family.** The implementation matches its documented IEEE operation (`maximum`,
@@ -84,16 +86,26 @@ Check in this order; each item is a correctness bug if violated.
    Do not infer a universal ULP bound for transcendental functions; check the specific API contract.
    Bitwise cross-platform consistency and correct rounding are separate properties: a shared
    approximation can be consistent without being correctly rounded.
+   JIT value numbering constant-folds several `Math`/`MathF` intrinsics (for example `Round`,
+   `ILogB`, and `Sin`) at compile time. A change to a managed implementation or its special values
+   must keep constant and runtime inputs agreeing, or update the folding in the same change; test
+   both constant and non-constant arguments.
 7. **Parse/format.** Fewest-significant-digit round-trip formatting (binary types), quantum-preserving
    formatting (IEEE decimal types), and correctly rounded parsing are preserved; string assertions use
    `CultureInfo.InvariantCulture`. Cover hex floats, partial-parse consumed counts, overlapping custom
-   signs, and UTF-8/UTF-16 parity.
+   signs, and UTF-8/UTF-16 parity. For `NumberBuffer` changes, check
+   [retained digits versus discarded tails](/docs/coding-guidelines/floating-point-guidelines.md#parsing-and-formatting)
+   before changing midpoint logic.
 8. **Behavioral change.** Any change to an observable result, including the last bit, needs a
    justification against IEEE 754 and breaking-change consideration.
 
 ## Test coverage bar
 
 - Exact operations are asserted bit-exactly with `AssertExtensions.Equal(expected, actual)`.
+- Test oracles handle NaN and infinities before subtraction or relative scaling. Variance is zero
+  or finite and positive; scaling an infinite expected value must not turn it into infinite tolerance.
+  The computed tolerance must also remain finite when scaling finite inputs.
+  Reuse `AssertExtensions.Equal`, and check zero's sign separately when the contract requires it.
 - Each operation covers `NaN`, `±Infinity`, `±0`, `±Epsilon`, subnormal boundaries, the smallest
   normal, `MaxValue`, overflow and integer thresholds, and exact half-way cases.
 - Conversions include a value half an ULP from a target-representable value with and without a

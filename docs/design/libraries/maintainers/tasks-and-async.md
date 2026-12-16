@@ -15,6 +15,7 @@ contracts across those steps, including races between completion and continuatio
 - [Completion and async type relationships](#completion-and-async-type-relationships)
 - [Follow the layers](#follow-the-layers)
 - [Review the races, not just the fast path](#review-the-races-not-just-the-fast-path)
+- [Parallel worker shutdown](#parallel-worker-shutdown)
 - [Investigate and validate](#investigate-and-validate)
 - [Walk through a wait that never finishes](#walk-through-a-wait-that-never-finishes)
 - [Choose the relevant tests](#choose-the-relevant-tests)
@@ -82,6 +83,13 @@ continuations differently; see the [runtime async code generation design](../../
 - **Context:** `ConfigureAwait(false)` opts out of using the captured scheduling context,
   not `ExecutionContext` flow. Check the awaiter, continuation, and builder together.
   `ContinueWith` does not have the same scheduling and exception rules as `await`.
+  In a runtime-async context-dispatch regression, count pool work and actual posts to the
+  captured context separately. Use a pending task with one and multiple awaiters, with and
+  without `RunContinuationsAsynchronously`. A redundant pool hop is a cost; the calling
+  thread of `SynchronizationContext.Post` is not a general API guarantee. Test that the
+  captured context is used once and `ExecutionContext` still flows; drain the posted
+  callbacks without making the captured context current, so duplicate posts are visible.
+  See the [runtime-async synchronization-context tests](/src/tests/async/synchronization-context/synchronization-context.cs).
 - **Cancellation and exceptions:** Canceling `WaitAsync` does not cancel the underlying task.
   `WhenAll` gives faults priority over cancellation, which takes priority over success.
   Awaiting `WhenAny` returns the winning task even if it failed. `Wait` reports task faults
@@ -94,10 +102,47 @@ continuations differently; see the [runtime async code generation design](../../
   [`ManualResetValueTaskSourceCore<T>`](/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Sources/ManualResetValueTaskSourceCore.cs),
   `Reset` advances the token but does not make access by an old operation safe. Check
   retained state and context. Prefer `Task` unless callers can honor the lifetime rule
-  and measurements justify reuse.
+  and measurements justify reuse. A version token is not a producer lock: if cancellation and
+  success compete, reserve ownership before writing either outcome. The core's `SetResult`
+  writes its payload before signaling; a completion exception is not rollback. Once a source
+  signals a consumer or returns itself to a pool, do not read operation-specific fields that
+  another operation can already change.
 - **Parallel loops:** In [`Parallel.ForEachAsync`](/src/libraries/System.Threading.Tasks.Parallel/src/System/Threading/Tasks/Parallel.ForEachAsync.cs),
   workers can execute concurrently but take input from the enumerator one at a time.
   Follow faults and cancellation through disposal and task completion by the last worker.
+
+## Parallel worker shutdown
+
+For changes to `ForEachAsync` or `ForAsync`, trace the
+[worker state](/src/libraries/System.Threading.Tasks.Parallel/src/System/Threading/Tasks/Parallel.ForEachAsync.cs),
+not just the body delegate:
+
+The loop's worker limit comes from `ParallelOptions.EffectiveMaxConcurrencyLevel`, not just the
+requested degree. A positive, finite scheduler limit replaces `-1` or caps an explicit degree;
+if `-1` remains, the async loop uses `Environment.ProcessorCount`. The
+`Dop_WorkersCreatedRespectingLimitAndTaskScheduler_*` cases in the parallel tests exercise this
+boundary with a scheduler that reports a limit without enforcing it itself.
+
+1. Increment the outstanding-worker count before queueing. Do not pass a cancellation token to
+   worker scheduling that could prevent its accounting and cleanup from running.
+2. Serialize enumerator access, including `Current`. Both synchronous and asynchronous
+   enumerables use an asynchronous lock so workers waiting for ownership do not block threads.
+   The internal lock wait deliberately uses `CancellationToken.None`: every lock holder must
+   finish before the overall task can complete. Check cancellation after acquiring the lock;
+   do not mechanically pass tokens to every internal wait.
+3. Keep the last-worker disposal and completion path reachable when disposal or cancellation
+   callbacks throw. `RecordException` stores cancellation-callback failures rather than letting
+   them escape before completion. Cancellation does not mean outstanding bodies have stopped.
+4. Preserve outcome precedence: external-token cancellation wins over recorded exceptions;
+   otherwise recorded exceptions fault the task. This differs from `WhenAll`. A body's
+   `OperationCanceledException` alone is not sufficient to make the loop task canceled.
+
+Use `Cancellation_HasPriorityOverExceptions_*`, `Cancellation_FaultsForOceForNonCancellation*`,
+and `Exception_FromDisposeAndCancellationCallback_*` in the
+[parallel tests](/src/libraries/System.Threading.Tasks.Parallel/tests/ParallelForEachAsyncTests.cs).
+For source reuse, the [value-task-source tests](/src/libraries/System.Runtime/tests/System.Threading.Tasks.Extensions.Tests/ManualResetValueTaskSourceTests.cs)
+cover version checks, repeated completion, and registration before and after completion. These
+checks do not establish that racing multiple producers is supported.
 
 ## Investigate and validate
 

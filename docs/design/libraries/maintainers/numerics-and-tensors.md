@@ -87,6 +87,13 @@ those implementations too; testing only the built-in primitives is insufficient.
   Adding a required static member to a shipped interface breaks existing implementers.
   Use a default only if existing members can supply the operation's contract; see the
   [interface compatibility rules](../../../coding-guidelines/breaking-change-rules.md#members).
+- **Binary integer reads:** Separate the source encoding's signedness from the destination type.
+  A short input can need sign extension; a longer input can fit because of redundant extension.
+  Follow [binary integer interchange](../../../coding-guidelines/numerics-guidelines.md#binary-integer-interchange)
+  before replacing a checked integer decode with a fixed-width read or a truncating conversion.
+- **Color interchange:** Trace [component layout and packed integer significance](../../../coding-guidelines/numerics-guidelines.md#color-interchange)
+  separately. `Argb` helpers already account for host byte order; do not reverse channels again
+  before passing their big-endian packed value to `System.Drawing.Color.FromArgb(int)`.
 - **Large integers:** [`BigInteger`](/src/libraries/System.Runtime.Numerics/src/System/Numerics/BigInteger.cs)
   stores small values compactly and larger ones as a sign and magnitude limbs the size of a
   processor word (32 or 64 bits). Trace the calculator
@@ -196,11 +203,25 @@ they describe the assets built from that release, not every published package.
   copy overlapping chunks safely. A strided or broadcast layout may require staging the input
   or rejecting the operation. See the [tensor library README](/src/libraries/System.Numerics.Tensors/README.md)
   for the rules and differences from NumPy.
+  For span conversions that support same-origin narrowing, prove the loads before any
+  overlapping store. In the
+  [shared two-to-one loop](/src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/Common/TensorPrimitives.IUnaryTwoToOneOperator.cs),
+  compute the final vector result before the main stores: a tail load can otherwise read
+  source elements already overwritten by the first iteration. Exercise lengths just above
+  one full iteration with genuinely aliased storage and differing input values.
 - **Test the shaped entry point separately:** Include dense and strided layouts, empty dimensions,
   repeated values, and views starting partway into storage. For reductions, check empty input,
   intermediate precision, NaN or ties, and ordering: regrouping a floating-point sum can
   change its result. For index results, distinguish the index in the view from the storage
   offset; include equal maxima in different runs.
+- **Investigate reductions in two dimensions:** For a value discrepancy, first validate the
+  [special-value-safe oracle](../../../coding-guidelines/floating-point-guidelines.md#testing), then
+  separate permitted SIMD reassociation from changes caused only by buffer alignment. For a wrong
+  index, inspect
+  [index-lane widening](/src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/Common/TensorPrimitives.IIndexOfMinMaxOperator.cs)
+  and the `IndexOf*_IndexAboveMaxValue` cases in
+  [`TensorPrimitivesTests.cs`](/src/libraries/System.Numerics.Tensors/tests/TensorPrimitivesTests.cs).
+  Inputs longer than 256 or 65536 elements can expose bugs hidden by the ordinary length sweep.
 - **Check package targets:** Compare the [reference project](/src/libraries/System.Numerics.Tensors/ref/System.Numerics.Tensors.csproj)
   with the [implementation project](/src/libraries/System.Numerics.Tensors/src/System.Numerics.Tensors.csproj).
   Compatible .NET targets also get generic and shaped APIs. Run the relevant

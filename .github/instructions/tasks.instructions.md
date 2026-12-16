@@ -7,6 +7,10 @@ applyTo: "src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/**,src
 - Load the `tasks` skill.
 - Every completion path completes a task or value-task source exactly once, including exceptions and
   cancellation; consider inline continuations when completing under a lock.
+- `ManualResetValueTaskSourceCore` does not serialize competing producers. Reserve completion before
+  writing payloads and do not access operation state after making a pooled source available for reuse.
+- Parallel async-loop shutdown must complete even when disposal or cancellation callbacks throw.
+  Preserve external-cancellation precedence rather than applying `WhenAll`'s fault-first rule.
 - Single-threaded platform variants (`*.SingleThreading.cs`) must be updated alongside
   multithreaded ones.
 - Runtime-async support and behavior vary by runtime and compilation mode. Follow the skill's

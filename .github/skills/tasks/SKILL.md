@@ -68,17 +68,28 @@ each implementation path (JIT and interpreter) under review. Memory ordering:
 - A `Task` transitions to a final state exactly once. `TaskCompletionSource.TrySet*` supports
   competing completion attempts; `Set*` throws `InvalidOperationException` if completion already
   won.
+- `TaskCompletionSource.SetFromTask` / `TrySetFromTask` transfer a **completed** task's outcome,
+  including the generic result, all fault dispatch information, or cancellation information.
+  They reject an incomplete source; they do not register a continuation. Reuse them when
+  forwarding a completed outcome rather than reducing multiple faults to the one seen by `await`.
 - Continuations may run synchronously on the completing thread. Code that completes a task while
   holding a lock or on a latency-sensitive thread uses
   `TaskCreationOptions.RunContinuationsAsynchronously` (or
   `ManualResetValueTaskSourceCore.RunContinuationsAsynchronously`).
+  When a task with several continuations completes and inlining is allowed, `ContinueWith`
+  continuations without `ExecuteSynchronously` are queued first, internal completion actions run
+  inline, and only the first `await` continuation runs inline; later ones are queued. Do not assume
+  every awaiter resumes on the completing thread.
 - Ordinary async-method awaits flow `ExecutionContext`. By default, awaiters capture a non-default
   `SynchronizationContext`, or otherwise a non-default `TaskScheduler.Current`;
   `ConfigureAwait(false)` suppresses that scheduling-context capture, not `ExecutionContext` flow.
   In library code, this avoids unnecessary context hops and the common sync-over-async deadlock
   where a caller blocks the context needed by the continuation. Capture a context only when the
   continuation requires it. `Task.Yield` captures its scheduling context and has no
-  `ConfigureAwait` option.
+  `ConfigureAwait` option. `ExecutionContext` changes made inside an async method, including
+  `AsyncLocal<T>` sets, do not flow back to its caller. In an async iterator, each `MoveNextAsync`
+  restores the consumer's context on return, so a value set before `yield return` is not visible to
+  the consumer.
 - When reviewing a library await that lacks `ConfigureAwait(false)`, state both relevant reasons:
   avoiding unnecessary context hops and avoiding the common deadlock when a caller blocks a
   single-threaded context needed by the continuation. Do not prescribe a different overload based
@@ -98,7 +109,10 @@ each implementation path (JIT and interpreter) under review. Memory ordering:
 - A reusable `IValueTaskSource` uses its opaque token to identify the operation and should reject
   stale tokens consistently in `GetStatus`, `OnCompleted`, and `GetResult`.
   `ManualResetValueTaskSourceCore` validates tokens; reset it only after the prior operation has
-  been consumed.
+  been consumed. It does not arbitrate multiple producers: reserve completion ownership before
+  writing a result or error when cancellation can race with success. Snapshot data needed by
+  `GetResult` before releasing the source for reuse; signaling can run a consumer inline and
+  allow the source to be recycled before the producer returns.
 - Faulted tasks whose exceptions are never observed can raise
   `TaskScheduler.UnobservedTaskException` from the finalizable exception holder after the task
   becomes unreachable; timing depends on GC and finalization. The process is not terminated by
@@ -137,7 +151,9 @@ each implementation path (JIT and interpreter) under review. Memory ordering:
   context. It is not propagated to the caller; if uncaught, the exception can terminate the process.
 - Combinators:
   - `WhenAll` faults if any input faults (all inner exceptions on `Exception`), otherwise is
-    canceled if any input is canceled; an empty input returns a completed task.
+    canceled if any input is canceled; an empty input returns a completed task. Generic results
+    are in input order, not completion order. The non-generic singleton fast path can return the
+    source task itself; it still rejects a null element synchronously.
   - `WhenAny` returns the first completed task and never faults or cancels itself; the caller awaits
     the returned task to observe its outcome. Losing tasks keep running.
   - `WhenEach` yields each supplied task as it completes, in unspecified order. It yields the tasks
@@ -146,9 +162,10 @@ each implementation path (JIT and interpreter) under review. Memory ordering:
   - `WaitAsync(timeout, token)` completes with `TimeoutException` or `Canceled` without stopping the
     underlying operation; cancellation uses the supplied token, and an already-completed task is
     returned directly.
-  - Prefer `WaitAsync` over `WhenAny`-based `WithCancellation` helpers on .NET 6+; the abandoned
-    operation's completion and resources remain the caller's responsibility (see the cancellation
-    article above).
+  - Prefer `WaitAsync` over `WhenAny`-based `WithCancellation` helpers on .NET 6+ when the outcome
+    contract matches. Replacing a race against `Task.Delay` is not always behavior-preserving:
+    `WhenAny` yields the winner, while `WaitAsync` throws on timeout or rethrows the source fault
+    when awaited. The abandoned operation's completion and resources remain the caller's responsibility.
 - `Task.Run` uses `TaskScheduler.Default` and `TaskCreationOptions.DenyChildAttach`; async overloads
   unwrap the returned task. `TaskFactory.StartNew` defaults to `TaskScheduler.Current` and does not
   unwrap an async delegate unless the caller uses `Unwrap()`. `AttachedToParent` children of a task
@@ -158,10 +175,16 @@ each implementation path (JIT and interpreter) under review. Memory ordering:
   the hint does not dedicate a thread for the rest of the operation.
 - `Parallel.For`/`ForEach` default to `MaxDegreeOfParallelism == -1` (no explicit maximum; execution
   is scheduled by the selected scheduler);
-  `Parallel.ForEachAsync`/`ForAsync` default to `Environment.ProcessorCount`. Synchronous `Parallel`
+  `Parallel.ForEachAsync`/`ForAsync` use `ParallelOptions.EffectiveMaxConcurrencyLevel`: a finite
+  scheduler `MaximumConcurrencyLevel` caps `MaxDegreeOfParallelism` (or replaces `-1`), and a
+  remaining `-1` becomes `Environment.ProcessorCount`. Synchronous `Parallel`
   methods aggregate body exceptions; when they terminate due to cancellation, they throw
   `OperationCanceledException`. `ForEachAsync`/`ForAsync` report failures and cancellation through
-  their returned task.
+  their returned task. Unlike `WhenAll`, their external cancellation token takes priority over
+  recorded faults. An `OperationCanceledException` from a body does not by itself make their
+  returned task canceled when that external token is not canceled.
+  Follow [parallel worker shutdown](/docs/design/libraries/maintainers/tasks-and-async.md#parallel-worker-shutdown)
+  before changing enumeration, worker accounting, or cancellation cleanup.
 
 ## Review checklist
 
@@ -174,7 +197,9 @@ each implementation path (JIT and interpreter) under review. Memory ordering:
 5. `ValueTask` results consumed once; pooled sources reset only after the consumer's `GetResult`.
 6. `CancellationTokenRegistration`s disposed; no leaked registrations on long-lived tokens.
 7. Hot paths avoid allocations: cached completed tasks (`Task.CompletedTask`, `Task.FromResult`,
-   internal `TaskCache`), `ValueTask` for frequently synchronous completion.
+   internal `TaskCache`), `ValueTask` for frequently synchronous completion. `Task.FromResult` can
+   return shared instances (for example, for null results, `bool` results, and small `int` results).
+   Never rely on its reference identity, uniqueness, or per-call state.
 8. Shared state touched by continuations follows the memory model (`Volatile`, `Interlocked`).
 9. Changes to builders or awaiters preserve debugger, `TplEventSource`, and async-causality hooks.
 10. Public async APIs validate arguments synchronously in a non-async wrapper when their contract

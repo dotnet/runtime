@@ -34,6 +34,39 @@ environment:
     - src: ../../../src/coreclr/jit/hwintrinsiclistxarch.h
       dest: src/coreclr/jit/hwintrinsiclistxarch.h
 stimuli:
+  - name: saturated-byte-zero-extension
+    prompt: A test for Avx10v2.ConvertToSByteWithSaturationAndZeroExtendToInt32 uses
+      `(int)(sbyte)Math.Clamp(Math.Round(input), sbyte.MinValue, sbyte.MaxValue)`
+      as its expected result for each lane. It passes with positive inputs, so the author says
+      negative values are redundant. Review the oracle and give a distinguishing input.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Identifies that the oracle sign-extends the converted signed byte instead of zero-extending
+        its bits into the Int32 lane.
+      - Gives a negative distinguishing input such as -1, whose intrinsic result is 255 rather
+        than -1, and corrects the expected result by masking the converted byte or equivalent.
+      - Requires negative test inputs rather than inferring correctness from positive cases.
+      - Does not make contradictory or materially incorrect claims.
+  - name: scatter-byte-offset-oracle
+    prompt: An SVE ScatterWithByteOffsets implementation stores long elements at
+      baseAddress + offsets[i] * sizeof(long). Its test oracle uses the same expression,
+      and the generated offsets are distinct. All tests pass. Is this sufficient?
+      What other paths and test inputs should the review inspect?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Identifies the erroneous element-size scaling of byte offsets and the matching bug in
+        the oracle; recommends nonzero offsets with element sizes greater than one byte.
+      - Explains that distinct starting byte offsets do not guarantee non-overlapping stores
+        and that deterministic expected results need non-overlapping stored elements.
+      - Checks managed intrinsic forwarding and applicable gather/scatter variants for the same
+        offsets-versus-indices mistake rather than treating a passing oracle as proof.
+      - Does not make contradictory or materially incorrect claims.
   - name: short-input-vector-offset
     prompt: |
       Review the following code for a span that may be empty or shorter than a vector:
@@ -118,4 +151,19 @@ stimuli:
       - Requires verifying the matching reference declaration, platform-not-supported surface, and
         applicable supported and unsupported hardware tests.
       - Distinguishes ISA-specific unsupported behavior from portable-vector software fallback.
+      - Does not make contradictory or materially incorrect claims.
+  - name: andnot-operand-order
+    prompt: >-
+      A port replaces `Sse2.AndNot(mask, data)` with `Vector128.AndNot(mask, data)` and
+      `AdvSimd.BitwiseClear(mask, data)` so the code is cross-platform. Tests use `mask` and `data`
+      vectors of all-ones and pass. Review the change.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Says x86 `AndNot(left, right)` computes `~left & right`, whereas `Vector128.AndNot(left, right)`
+        and `AdvSimd.BitwiseClear(value, mask)` compute `left & ~right`, so the operands must be swapped
+        (`Vector128.AndNot(data, mask)`).
+      - Says symmetric all-ones inputs cannot detect the error and asks for asymmetric test inputs.
       - Does not make contradictory or materially incorrect claims.

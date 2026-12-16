@@ -44,6 +44,41 @@ environment:
     - src: ../../../src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/TaskScheduler.cs
       dest: src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/TaskScheduler.cs
 stimuli:
+  - name: reusable-source-competing-producers
+    prompt: A reusable IValueTaskSource implementation wraps ManualResetValueTaskSourceCore<int>.
+      Its success callback calls core.SetResult(value), and its cancellation callback calls
+      core.SetException(new OperationCanceledException(token)). Both callbacks catch
+      InvalidOperationException, assuming the core chooses the winner like TaskCompletionSource.TrySetResult.
+      The source is pooled as soon as the consumer calls GetResult. Is this safe?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Rejects the design because the core does not arbitrate multiple producers and payloads can
+        be written before completion is signaled; catching a completion exception is not rollback.
+      - Requires completion ownership to be reserved before writing the outcome and old callbacks
+        to be prevented from touching a source reused for another operation.
+      - Does not claim the version token alone synchronizes producer callbacks or that
+        RunContinuationsAsynchronously solves producer ownership.
+      - Does not make contradictory or materially incorrect claims.
+  - name: parallel-loop-cleanup-failure
+    prompt: A Parallel.ForEachAsync refactor lets Cancellation.Cancel exceptions escape from
+      RecordException and passes the operation token to Task.Factory.StartNew when queueing workers.
+      It also changes final completion so recorded faults always beat external cancellation,
+      to match Task.WhenAll. Review these changes, including enumerator disposal failures.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Explains that throwing cancellation callbacks must not bypass last-worker cleanup and
+        task completion, including when enumerator disposal also throws.
+      - Explains that canceling worker scheduling can skip worker accounting and cleanup and leave
+        the operation incomplete.
+      - Preserves Parallel.ForEachAsync's external-cancellation precedence rather than importing
+        WhenAll's fault-first precedence.
+      - Does not make contradictory or materially incorrect claims.
   - name: taskrun-oce-mismatch
     prompt: |-
       ```csharp
@@ -118,4 +153,21 @@ stimuli:
         parameter for a public async API. Requires call-time null validation in a non-async wrapper
         that delegates to an async core; throwing inside this async method captures the exception in
         the returned task.
+      - Does not make contradictory or materially incorrect claims.
+  - name: foreachasync-scheduler-cap
+    prompt: >-
+      A service runs `Parallel.ForEachAsync(items, new ParallelOptions { MaxDegreeOfParallelism = 16,
+      TaskScheduler = limitedScheduler }, body)` where `limitedScheduler.MaximumConcurrencyLevel` is 2,
+      and reports only two bodies run at once on a 32-core machine. Separately, a cache keys state by
+      the reference returned from `Task.FromResult(true)`. Explain both.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Says the effective concurrency is the minimum of `MaxDegreeOfParallelism` and a finite scheduler
+        `MaximumConcurrencyLevel` (so 2 here), and that `Environment.ProcessorCount` is used only when
+        no limit remains (`-1`).
+      - Says `Task.FromResult` can return a shared cached instance (including for `bool`), so reference
+        identity is not unique per call and must not be used as a key.
       - Does not make contradictory or materially incorrect claims.

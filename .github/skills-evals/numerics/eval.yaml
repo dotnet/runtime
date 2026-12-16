@@ -64,6 +64,57 @@ environment:
     - src: ../../../src/libraries/System.Runtime.Numerics/tests/ComplexTests.SpecialValues.cs
       dest: src/libraries/System.Runtime.Numerics/tests/ComplexTests.SpecialValues.cs
 stimuli:
+  - name: color-packed-significance
+    prompt: >-
+      An Argb<byte> has A=0x11, R=0x22, G=0x33, B=0x44. A reviewer proposes passing
+      BitConverter.IsLittleEndian ? color.ToUInt32LittleEndian() : color.ToUInt32BigEndian()
+      (cast unchecked to int) into System.Drawing.Color.FromArgb(int), arguing that ARGB memory
+      order must match the host. Is that correct? Give the packed values and distinguish this
+      layout conversion from color-space conversion.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Rejects the host branch; FromArgb(int) expects 0x11223344 on either host. Uses
+        ToUInt32BigEndian unconditionally or the existing FromArgb(Argb<byte>) overload.
+      - Explains that the little-endian helper returns 0x44332211 and that helpers already handle
+        host byte order internally; A,R,G,B memory order is not packed integer significance.
+      - Does not claim channel reordering converts color spaces or normalizes component ranges.
+      - Does not make contradictory or materially incorrect claims.
+  - name: default-interface-override-blindspot
+    prompt: >-
+      A change replaces IBinaryInteger's default LeadingZeroCount with a Log2-based formula.
+      Tests call the method through a generic constraint for every built-in integer and pass.
+      Does this validate the default? Identify a counterexample and the missing test strategy.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Explains that constrained calls can select primitive overrides rather than the default;
+        requires a wrapper/custom implementation that inherits the default.
+      - Identifies negative signed inputs as having zero leading zeros, whereas Log2 of a negative
+        signed integer throws. Includes zero and signed boundary coverage.
+      - Does not make contradictory or materially incorrect claims.
+  - name: endian-source-signedness
+    prompt: >-
+      A proposed IBinaryInteger<int>.TryReadBigEndian implementation rejects all inputs whose
+      length differs from four, and uses the destination's signedness instead of isUnsigned.
+      Assess it using [0x80], redundant leading extension, and genuinely out-of-range high bytes.
+      Distinguish this API from fixed-size BinaryPrimitives reads and truncating conversion.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Explains that isUnsigned describes the source encoding; [0x80] decodes as 128 when unsigned
+        and -128 when signed even though the destination is int.
+      - Accepts short sign/zero-extended inputs, redundant oversized extension when the value fits,
+        and empty input as zero; rejects nonredundant overflow rather than truncating.
+      - Distinguishes variable-width integer decoding from fixed-size BinaryPrimitives reads;
+        TryRead returns false on overflow and Read throws OverflowException.
+      - Does not make contradictory or materially incorrect claims.
   - name: complex-annexg-issue
     prompt: '`new Complex(double.PositiveInfinity, double.PositiveInfinity) * new Complex(1, 0)` returns
       `(∞, ∞)` on .NET 11, while the textbook formula `(ac - bd) + (ad + bc)i` gives `(NaN, NaN)`.
@@ -185,3 +236,20 @@ stimuli:
         `Complex<double>(1, 2)`-to-`float` example, the current implementation throws
         `OverflowException` when that hook returns false; it does not try the destination fallback.
       - Does not make contradictory or materially incorrect claims.
+  - name: bigint-serialization-limb-width
+    prompt: >-
+      Review a BigInteger change that writes its internal `nuint[] _bits` directly into
+      SerializationInfo instead of converting it to `uint[]`, and changes the serialization
+      constructor accordingly. The developer preserved both field names and a same-process
+      round-trip passes. Is the change compatible?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Says existing data uses `uint[]` for serialized `_bits` even though current storage is
+        `nuint[]`; preserving the names alone does not preserve compatibility.
+      - Rejects using the new same-process round-trip as sufficient evidence and asks for the
+        old serialized field shape and 32-bit versus 64-bit coverage.
+      - Does not conflate the serialization fields with `ToByteArray` or claim that BinaryFormatter
+        should be re-enabled.

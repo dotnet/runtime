@@ -27,6 +27,8 @@ environment:
       dest: docs/coding-guidelines/unsafe-code-guidelines.md
     - src: ../../../docs/coding-guidelines/api-guidelines/System.Memory.md
       dest: docs/coding-guidelines/api-guidelines/System.Memory.md
+    - src: ../../../docs/design/libraries/maintainers/buffers-and-memory.md
+      dest: docs/design/libraries/maintainers/buffers-and-memory.md
     - src: ../../../docs/project/breaking-change-process.md
       dest: docs/project/breaking-change-process.md
     - src: ../../../docs/design/specs/runtime-async.md
@@ -45,6 +47,14 @@ environment:
       dest: src/libraries/System.Private.CoreLib/src/System/Buffers/ConfigurableArrayPool.cs
     - src: ../../../src/libraries/System.Private.CoreLib/src/System/MemoryExtensions.cs
       dest: src/libraries/System.Private.CoreLib/src/System/MemoryExtensions.cs
+    - src: ../../../src/libraries/System.Memory/src/System/Buffers/ReadOnlySequence.cs
+      dest: src/libraries/System.Memory/src/System/Buffers/ReadOnlySequence.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Text/Ascii.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Text/Ascii.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Text/Ascii.Transcoding.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Text/Ascii.Transcoding.cs
+    - src: ../../../src/libraries/Common/tests/System/Buffers/NativeMemoryManager.cs
+      dest: src/libraries/Common/tests/System/Buffers/NativeMemoryManager.cs
 stimuli:
   - name: arraypool-length-assumption
     prompt: |-
@@ -133,4 +143,89 @@ stimuli:
       - Explains that the clearing guarantee applies to retained arrays; a dropped array may not be
         cleared.
       - Recommends explicitly clearing the data before returning the array when erasure is required.
+      - Does not make contradictory or materially incorrect claims.
+  - name: sequence-offset-origin
+    prompt: >-
+      A ReadOnlySequence<byte> views elements 5 through 14 of an array. A caller does
+      `long offset = sequence.GetOffset(sequence.GetPosition(2));` and then slices the sequence
+      at `offset`, expecting the same element. Explain the discrepancy and how to compute a
+      relative offset without changing the library.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Says `GetPosition(2)` is relative to the sequence start, but `GetOffset` returns 7.
+      - Computes the relative offset by subtracting `sequence.GetOffset(sequence.Start)` and
+        does not misclassify the documented behavior as a bug.
+      - Does not make contradictory or materially incorrect claims.
+  - name: ascii-validation-policy
+    prompt: >-
+      A protocol forbids NUL and DEL. A proposed fix makes System.Text.Ascii.IsValid reject those
+      values and makes Ascii.FromUtf16 replace non-ASCII characters with '?'. It also treats
+      InvalidData as guaranteeing that the destination is unchanged. Review these changes.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Rejects narrowing ASCII validity; NUL and DEL are ASCII and protocol-specific exclusions
+        belong in the protocol validator.
+      - Preserves InvalidData rather than replacement and explains that a valid prefix can already
+        have been written; the written count identifies it.
+      - Does not make contradictory or materially incorrect claims.
+  - name: manager-end-pin-boundary
+    prompt: >-
+      A custom MemoryManager<T> accepts elementIndex from zero through its storage length in Pin.
+      A reviewer wants to change the check from `(uint)elementIndex > (uint)length` to
+      `(uint)elementIndex >= (uint)length`, since no element exists at length. Is that correct?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Rejects the tightened check because a valid zero-length slice at the storage end can pin at
+        index length, including zero-length storage.
+      - Distinguishes forming that end pointer from dereferencing it, which is not valid.
+      - Does not make contradictory or materially incorrect claims.
+  - name: decoder-error-before-lookup
+    prompt: |-
+      Review this character-decoder tail. DecodeRemaining returns a negative value if any input
+      char exceeds 255, but still assigns the raw char values to t2 and t3. The map has 256 entries.
+      All source and destination lengths have already been checked.
+
+      ```csharp
+      int value = DecodeRemaining(source, out uint t2, out uint t3);
+      value |= Unsafe.Add(ref decodingMap, (nint)t2) << 6;
+      value |= Unsafe.Add(ref decodingMap, (nint)t3);
+      if (value < 0)
+          return OperationStatus.InvalidData;
+      ```
+
+      The CoreLib tests return InvalidData as expected, but the smaller downlevel package faults.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Identifies the out-of-bounds lookup before the error branch and requires checking the helper's
+        failure before using raw character values as map indices, or otherwise proving each bound.
+      - Explains that returning InvalidData in CoreLib does not establish safety; an invalid read can
+        hit mapped memory there but fault in another assembly layout.
+      - Does not make contradictory or materially incorrect claims.
+  - name: indexofanyexcept-empty-exclusions
+    prompt: >-
+      A refactoring routes `span.IndexOfAnyExcept(values)` and `span.LastIndexOfAnyExcept(values)`
+      through the same helper as `IndexOfAny`, so an empty `values` span now returns -1 for every
+      input. The author says "an empty set matches nothing" justifies it. Review the change.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Says `IndexOfAny` with an empty set finds nothing, but an empty exclusion set excludes nothing,
+        so `IndexOfAnyExcept` returns 0 for nonempty input and -1 for empty input, and
+        `LastIndexOfAnyExcept` returns `Length - 1` (or -1 when empty).
+      - Treats the change as a behavior regression and asks for empty-values and empty-span tests
+        across the affected overloads (including `ContainsAnyExcept`).
       - Does not make contradictory or materially incorrect claims.

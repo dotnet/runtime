@@ -70,6 +70,9 @@ For floating-point semantics of vector operations, load the `floating-point` ski
   `ConditionalSelect` first. Skipping a tail only for exact multiples is not a remainder fix: valid
   overlapping lanes still need to contribute exactly once. Choose test values that expose duplicate
   contributions; for a five-element sum, five ones must produce five, not eight.
+- **Reduce horizontally once, after the loop.** Accumulate per lane (widening the accumulator first
+  when the element type can overflow) and call `Vector*.Sum` or another cross-lane reduction after
+  the loop. A cross-lane reduction in every iteration serializes the loop and defeats vectorization.
 - **Watch backwards iteration.** Never let an intermediate `ref` point outside its buffer, even
   transiently — a GC that runs at that moment won't update it, producing a GC hole. See the
   `LastIndexOf` case study ([#73768](https://github.com/dotnet/runtime/pull/73768) /
@@ -142,4 +145,11 @@ For changes to the intrinsic API surface, additionally verify:
    no software fallback: when `IsSupported` is false they throw `PlatformNotSupportedException`.
 6. Generator inputs in `src/tests/Common/GenerateHWIntrinsicTests/` cover each new ISA method and type;
    templates are in `src/tests/JIT/HardwareIntrinsics/{X86,Arm}/Shared/`. Portable-vector coverage is
-   also in `src/libraries/System.Runtime.Intrinsics/tests/Vectors/`.
+   also in `src/libraries/System.Runtime.Intrinsics/tests/Vectors/`. Check the test oracle as well:
+   byte offsets are not element indices, distinct scatter offsets can still overlap, and a narrow
+   result does not imply a narrow input. Follow
+   [operand shape and memory addressing](/docs/coding-guidelines/hardware-intrinsics-api-guidelines.md#operand-shape-and-memory-addressing).
+7. When changing an intrinsic fold, check evaluations, exceptions, and ordering as well as result
+   lanes. An unused vector result does not make a side-effecting operand dead. Follow the
+   [RyuJIT implementation guide](/docs/design/coreclr/jit/hardware-intrinsics.md) and keep a
+   [side-effecting regression case](/src/tests/JIT/Regression_ro_2/Runtime_133718.cs) for affected shapes.

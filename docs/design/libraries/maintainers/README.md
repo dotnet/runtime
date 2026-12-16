@@ -122,6 +122,10 @@ To trace the version actually used:
   version, platform, and relevant settings. Compare versions in the same environment.
 - **Confirm:** Separate the symptom from your explanation. Check that the reported configuration
   builds the suspected implementation and that the reproduction reaches it.
+- **Use history carefully:** When an older issue or review drives a decision, read its final
+  disposition and follow reverts or successor fixes. Compare the public contract, merged source,
+  and tests on the affected release and current branch. Early API snapshots and review suggestions
+  can be superseded; a closed issue or merged PR is not proof that a fix shipped.
 - **Test the contract:** A `Span<T>.CopyTo` test using two arrays cannot establish correctness
   for copies within one array. Assert results callers can observe, not a choice of temporary buffer.
 - **Route:** Use the [issue guide](../../../project/issue-guide.md) to identify the owner and
@@ -135,7 +139,7 @@ To trace the version actually used:
 | Should we pursue it? | Before queuing review, [weigh impact, capacity, and alternatives](owning-an-area.md#decide-what-to-keep-open). A useful API may belong in a community package rather than the core libraries. |
 | Does the design fit? | Follow the [Framework Design Guidelines](../../../coding-guidelines/framework-design-guidelines-digest.md). Compare the proposed types, names, signatures, overloads, and behavior with related APIs so callers can apply what they already know. Explain any intentional differences. |
 | Is it ready for review? | Require a real scenario, alternatives using existing APIs, declarations, usage examples, and observable edge cases. `api-ready-for-review` queues the proposal for [API review](../../../project/api-review-process.md). |
-| Is it approved? | `api-approved` records approval. A prototype can inform review; submit the new public API upstream only after approval. |
+| Is it approved? | `api-approved` records approval; verify that the addition matches the final approved shape, not just the label or an earlier issue-body snapshot. A prototype can inform review; submit the new public API upstream only after approval. |
 
 - For changes to existing behavior, including correctness fixes, check related types and overloads
   for compatibility and follow the [breaking change rules](../../../coding-guidelines/breaking-change-rules.md).
@@ -154,7 +158,7 @@ API review process approves the public design; a contribution bar only says what
 |---|---|
 | `System.Buffers` | Favor reusable buffering, pooling, and binary data APIs. Fit existing acquire/release and request/advance patterns; define what is written or retained on failure. Keep protocol-specific handling with the protocol. |
 | `System.Memory` | Favor safe views and operations that avoid unnecessary copies. Choose read-only or writable spans for immediate access, and memory for access retained beyond the call. Avoid redundant overloads for values that already convert to the chosen parameter type. |
-| `System.Numerics` | Preserve consistent arithmetic across formats. Compare the relevant primitive types, `Math`/`MathF`, and generic math interfaces. Specify rounding, overflow, and special values. Add to an interface only when the operation belongs on its abstraction. |
+| `System.Numerics` | Preserve consistent arithmetic across formats. Compare the relevant primitive types, `Math`/`MathF`, and generic math interfaces. Specify rounding, overflow, and special values. Interface placement balances the mathematical contract with reach from intended generic contexts; callers still use narrowly sufficient constraints. |
 | `System.Numerics.Tensors` | Use `TensorPrimitives` for operations over flat spans and the tensor types for shape-aware operations. Match the [layout rules](numerics-and-tensors.md#span-kernels-and-shaped-operations), even when another library such as NumPy makes a different choice. |
 | `System.Runtime` | Favor fundamental types and broadly useful contracts. Check the owning area before adding to a type in `System`. Keep implementation details, such as a helper's location in CoreLib, out of the public contract. |
 | `System.Runtime.Intrinsics` | Prefer portable vector APIs when behavior is portable. For an API specific to an instruction set, match the instruction and its support group. Compare relevant vector widths and element types without adding overloads solely for symmetry. |

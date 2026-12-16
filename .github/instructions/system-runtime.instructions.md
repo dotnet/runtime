@@ -7,9 +7,11 @@ applyTo: "src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServic
 - Load the `system-runtime` skill.
 - Verify current behavior against the exact API, source implementation, runtime, target framework, and
   relevant tests before classifying a report as by design. Do not infer parity from shared source.
-- Check relevant CoreCLR, NativeAOT, and Mono partials and runtime support; update affected
+- Check relevant CoreCLR and NativeAOT partials and runtime support; update affected
   implementations together where the contract requires parity.
 - Compiler-consumed attributes and patterns are contracts with Roslyn; do not change their shape without
   language-design agreement.
+- Treat compiler-facing signature changes as separate source, binary, and metadata compatibility
+  questions. Include affected languages and supported toolchains, not just a successful current C# build.
 - Evaluate behavior changes using the current breaking-change process
   ([details](/docs/project/breaking-change-process.md)); it gathers feedback, not approval.

@@ -411,6 +411,10 @@ recurse. Test it through a delegate or reflection when changing this path.
 - **Recover the call when allowed.** An optimized import may retain the method handle while
   waiting for a constant to become known. If expansion still isn't possible,
   [rationalization][rationalize] restores the call and prepares its arguments before LIR.
+  Preserve the declared managed vector ABI across that recovery: convert internal `TYP_MASK`
+  arguments back to the signature's SIMD type, and convert a vector return to a mask only for an
+  internal consumer. Cover a nonconstant immediate that forces recovery as well as direct and
+  indirect invocation.
 
 ### IR and optimization
 
@@ -436,6 +440,11 @@ corresponding managed call.
   inverting the mask or reversing its comparison. This works only if `IsVectorPerElementMask`
   proves every element is all bits set or zero: an arbitrary nonzero element would not
   invert to zero.
+- **Hidden state:** SVE first-faulting loads depend on and update the first-fault register (FFR).
+  Preserve the `SetFfr`/load/`GetFfr` dependency even when the loaded vector is unused, and ensure
+  each codegen family that receives lowering's extra FFR operand restores it before the instruction.
+  Do not model the operation as a pure load. The first-faulting load test template validates both
+  data and post-load FFR over bounded memory.
 
 ### Lowering and containment
 

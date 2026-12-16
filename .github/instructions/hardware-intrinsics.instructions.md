@@ -16,5 +16,7 @@ applyTo: "src/libraries/System.Private.CoreLib/src/System/Runtime/Intrinsics/**,
   conversions permit platform-specific overflow/NaN results.
 - `Native`/`Estimate` variation does not permit direct/indirect or ReadyToRun/JIT-tier disagreement
   within one process. Preserve negative ISA dependencies when ISA absence selects a different result.
-- Verify the actual runtime's `IsSupported` and `IsHardwareAccelerated` results. CoreCLR feature groups,
-  vector-width policy, and Mono's supported surface differ; CPU capability alone is not sufficient.
+- Verify the actual runtime's `IsSupported` and `IsHardwareAccelerated` results. CoreCLR feature groups
+  and vector-width policy affect those results; CPU capability alone is not sufficient.
+- Preserve each operand's width and addressing units. Byte-offset gather/scatter operations must not
+  inherit element-index scaling; check the managed self-call, lowering, and test oracle together.

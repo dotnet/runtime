@@ -16,6 +16,7 @@ ReadyToRun policy, see
 | Cross-platform vector types | `src/libraries/System.Private.CoreLib/src/System/Runtime/Intrinsics/Vector*.cs`, `Vector*_1.cs` |
 | ISA classes | `src/libraries/System.Private.CoreLib/src/System/Runtime/Intrinsics/{X86,Arm,Wasm}/<Isa>.cs` |
 | Not-supported stubs | `<Isa>.PlatformNotSupported.cs` beside each ISA class |
+| Trimming substitutions | `src/libraries/System.Private.CoreLib/src/ILLink/ILLink.Substitutions.No{X86,Arm,Wasm}Intrinsics.xml`: `get_IsSupported` substitutions returning `false` for ISA types where the corresponding architecture support is not built |
 | Build inclusion | `System.Private.CoreLib.Shared.projitems` (`SupportsX86Intrinsics`, `SupportsArmIntrinsics`, `$(NotSupportedOnMono)`) |
 | Reference assembly | `src/libraries/System.Runtime.Intrinsics/ref/System.Runtime.Intrinsics.cs` |
 | JIT intrinsic tables | `src/coreclr/jit/hwintrinsiclist.h` (shared portable operations), `hwintrinsiclistxarch.h`, `hwintrinsiclistarm64.h`, `hwintrinsiclistarm64sve.h`, `hwintrinsiclistwasm.h` |
@@ -66,6 +67,10 @@ public abstract class Avx2 : Avx
   delegates). Managed wrappers such as `X86Base.CpuId` can instead call runtime helpers.
 - 64-bit-only instructions go in a nested `X64` (x86) or `Arm64` (Arm) class deriving from the base
   ISA's nested class.
+- A nested class that hides an inherited nested class of the same name is declared `new` and derives
+  from it (`public new abstract class X64 : Avx.X64`). When the base ISA has no counterpart, omit
+  `new` and follow the existing family's base choice; some `V512` classes derive from another ISA and
+  others declare no base type.
 - AVX-512 width variants use nested classes: `Avx512F.VL` for 128/256-bit forms and `Avx10v1.V512`
   for 512-bit forms. Follow the existing pattern for the ISA family rather than inventing a new nesting.
 - Experimental managed API surfaces carry `[Experimental]` with a diagnostic ID from
@@ -92,8 +97,11 @@ public abstract class Avx2 : Avx
 
 ## Immediate operands
 
-- Parameters that must be constants are `byte` (or the narrowest fitting type) and annotated with
-  `[ConstantExpected]`, with `Min`/`Max` when the valid range is narrower than the type.
+- Immediate-control parameters use `byte` (or the narrowest fitting type) and are annotated with
+  `[ConstantExpected]`, with `Min`/`Max` when the expected range is narrower than the type. The attribute
+  informs tooling; it does not make nonconstant arguments illegal. A value can also become constant
+  after inlining. Preserve the exact overload's nonconstant and out-of-range behavior rather than
+  adding a compile-time-constant requirement.
 - When a non-constant is passed, the JIT emits a jump-table fallback (or a call to a fallback path) and,
   for intrinsics whose valid range is narrower than `imm8`, a bounds check that throws
   `ArgumentOutOfRangeException`. JIT table flags control this:
@@ -103,6 +111,41 @@ public abstract class Avx2 : Avx
   operands. Some IDs that accept a rounding mode also have integer-conversion overloads where the
   trailing integer is data. The JIT distinguishes the rounding form by intrinsic ID and operand
   count; the capability flag and integer operand type alone are insufficient.
+- Check the inclusive lower and upper bounds for the exact overload. Arm shift and selected-lane
+  operations need not accept zero or the whole byte range. Derive a lane selector's range from the
+  vector being indexed, not the result width; test constants at both limits, nonconstant valid
+  values, and invalid values where the API defines validation.
+
+## Operand shape and memory addressing
+
+- Track each input's vector width, element width and signedness independently of the result.
+  Widening adds with two narrow inputs and with one already-wide input need different encodings.
+  A reduction returning `Vector64<T>` can still consume a `Vector128<T>`; selecting its instruction
+  size from the return type silently drops input lanes. Inspect the managed signature, JIT metadata
+  and generated test oracle together.
+- Distinguish numeric widening from zero-extension of a narrow result's bits. AVX10v2's
+  `ConvertToSByteWithSaturationAndZeroExtendToInt32` saturates to an `sbyte` and then zero-extends
+  that byte into each `int` lane: a converted `-1` becomes `255`, not `-1`. Negative test inputs
+  distinguish these contracts; an ordinary signed cast is not an equivalent oracle.
+- Keep byte offsets separate from element indices. For example, `Sve.ScatterWithByteOffsets`
+  must not apply the element-size scaling used by an indexed scatter; signed and unsigned offsets
+  also require the appropriate extension. Check the self-call in the managed intrinsic body as
+  well as codegen: forwarding to a similarly named intrinsic can change indirect-call behavior.
+  Audit the corresponding gather, scatter, narrowing and first-faulting families for the same
+  distinction instead of fixing only one overload.
+- The test oracle must use the same documented units without reproducing the implementation's
+  mistake. Use elements wider than a byte and nonzero offsets to expose accidental scaling.
+  Scatter tests need non-overlapping destinations for deterministic expected values, including
+  the entire stored element, not merely distinct starting offsets. See
+  [`SveScatterVector.template`](/src/tests/JIT/HardwareIntrinsics/Arm/Shared/SveScatterVector.template)
+  and its inputs in
+  [`Arm/SveTests.cs`](/src/tests/Common/GenerateHWIntrinsicTests/Arm/SveTests.cs).
+- For a masked memory API, determine which accesses the predicate suppresses before replacing it
+  with `ConditionalSelect`; selecting values after an unmasked load is not equivalent, because the
+  unmasked load can fault. Test an all-false mask with an otherwise faulting address and mixed
+  active/inactive masks, as
+  [`SveLoad2xVectorAndUnzipTest.template`](/src/tests/JIT/HardwareIntrinsics/Arm/Shared/SveLoad2xVectorAndUnzipTest.template)
+  does, not only all-true masks.
 
 ## JIT table coupling
 
@@ -119,6 +162,10 @@ public abstract class Avx2 : Avx
   AVX-512 groups are `AVX512`, `AVX512v2`, and `AVX512v3`; AVX10 has its own support groups and can
   alias operation IDs from AVX-512. Preserve the declaring ISA's support check when sharing an ID.
   Managed class inheritance and nested `VL`/`V512` names are not separate CPU feature bits.
+- `AvxVnniInt8` and `AvxVnniInt16` share the `AVXVNNIINT` JIT group; its VEX detection requires both
+  CPUID bits. The `AVXVNNIINT_V512` group is separate and depends on AVX10v2. Do not equate an
+  individual CPUID bit with managed support, or API availability with the encoding the emitter may
+  use. Check `cpufeatures.c`, `InstructionSetDesc.txt`, class lookup, and emitter selection together.
 - In instruction metadata, `Input_*Bit` describes the scalar or broadcast memory-operand width, not
   necessarily the arithmetic element width. Check it against the instruction's memory tuple when
   adding EVEX embedded-broadcast support.
@@ -151,6 +198,13 @@ public abstract class Avx2 : Avx
 - `Vector*.Equals` produces per-element comparison masks and `==` requires every lane to compare
   equal, so NaN does not equal itself. The instance `Vector*<T>.Equals` follows scalar `Equals`
   semantics, including NaN equality.
+- And-not operand order differs by API. x86 `AndNot(left, right)` computes `~left & right`;
+  `Vector128.AndNot(left, right)` and Arm `AdvSimd.BitwiseClear(value, mask)` compute
+  `left & ~right`. Swap operands when mapping between them and test with asymmetric inputs.
+- Legacy non-generic `Vector` comparisons over `Vector<float>`/`Vector<double>` (for example
+  `GreaterThan`) return `Vector<int>`/`Vector<long>` and win overload resolution over the generic
+  form; `Vector128/256/512` comparisons return `Vector*<T>`. Do not assume the mask type matches
+  across the families.
 - `Vector*<T>.IsSupported` describes element-type support, not hardware acceleration. Unsupported
   element types throw `NotSupportedException` from vector operations. Supported portable vectors
   remain usable when `IsHardwareAccelerated` is false; lack of an ISA is not a PNSE condition for them.
@@ -185,9 +239,15 @@ public abstract class Avx2 : Avx
   compile-time Wasm features), `InstructionSetDesc.txt` changes, and whether the managed API should
   start `[Experimental]`.
 - Follow the class shape, naming, and immediate conventions above.
+- Propose one ISA per proposal. An extension with its own CPUID/HWCAP bit gets its own class, even
+  when it extends an existing family (for example `SveAes` and `SvePmull128`).
 
 ## Test coverage bar
 
+- For a new ISA class or nested class with `IsSupported`, verify its `false` trimming substitution
+  is present in the applicable manifest. Check the build conditions in
+  [`System.Private.CoreLib.Shared.projitems`](/src/libraries/System.Private.CoreLib/src/System.Private.CoreLib.Shared.projitems).
+  A passing JIT test on supported hardware does not exercise that manifest.
 - Generated JIT tests: x86 inputs are in `GenerateHWIntrinsicTests_X86.cs`; Arm inputs and template
   configuration are in `Arm/*Tests.cs` and `Arm/Templates.cs` under
   `src/tests/Common/GenerateHWIntrinsicTests/`. Templates live under

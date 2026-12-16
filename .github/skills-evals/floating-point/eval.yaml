@@ -46,6 +46,32 @@ environment:
     - src: ../../../src/libraries/System.Private.CoreLib/src/System/Math.cs
       dest: src/libraries/System.Private.CoreLib/src/System/Math.cs
 stimuli:
+  - name: tolerance-oracle-unordered-comparison
+    prompt: |-
+      Review this approximate test oracle used for float tensor operations:
+
+      ```csharp
+      float diff = MathF.Abs(expected - actual);
+      float tolerance = MathF.Abs(expected) * relativeTolerance;
+      Assert.False(diff > tolerance);
+      ```
+
+      Does a passing test establish correct NaN and infinity behavior? Explain concrete false
+      passes and a repair, including the tolerance and signed-zero requirements.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Demonstrates that a NaN difference makes the greater-than comparison false, so a finite/NaN
+        mismatch can pass. Infinite expected values can produce infinite tolerance, so infinity
+        versus finite or opposite infinity can also pass and needs explicit handling.
+      - Handles special values before subtraction/scaling, requires zero or finite positive variance
+        and finite computed tolerance, and recommends existing AssertExtensions.Equal rather than
+        another unordered-comparison oracle.
+      - Notes that approximate equality does not enforce the sign of zero; use exact/sign-bit checks
+        when the operation's contract requires that sign.
+      - Does not make contradictory or materially incorrect claims.
   - name: nan-equality-check
     prompt: |-
       Review this change to a helper in System.Private.CoreLib:
@@ -132,4 +158,21 @@ stimuli:
         == 0.0` is true. May mention `AssertExtensions.Equal` as the repository helper, but must not claim
         the code is buggy or that bitwise equality is a general drop-in stronger form of floating-point
         equality.'
+      - Does not make contradictory or materially incorrect claims.
+  - name: narrowed-fma-double-rounding
+    prompt: >-
+      A contributor implements `FusedMultiplyAdd` for a new 16-bit binary floating-point type as
+      `(T)float.FusedMultiplyAdd((float)x, (float)y, (float)z)`, citing that `Half` also computes
+      through a wider FMA and that `float` has more than twice the target's significand bits. Review it.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Says the `2p + 2` double-rounding bound covers single basic operations on target-exact inputs,
+        not fused multiply-add, whose addend can lie far below the product so the wider FMA rounds onto
+        a target midpoint.
+      - Says the wider-intermediate approach is acceptable only with a type- and range-specific proof
+        (as `Half` documents for its `double` intermediate) and otherwise requires sticky information
+        or exact computation; asks for a near-midpoint-plus-tiny-addend test.
       - Does not make contradictory or materially incorrect claims.

@@ -20,7 +20,9 @@ This agent performs the domain review itself; do not invoke it again when the ma
 2. Load the selected skills and docs; apply each skill's review checklist.
 3. Apply the gates below.
 4. Look for the same defect in sibling overloads, other element types, other vector widths, other
-   ISAs, and other runtimes (CoreCLR, NativeAOT, Mono partials). Report each instance.
+   ISAs, and relevant CoreCLR and NativeAOT paths. Verify which specialization the proposed
+   regression test exercises; crossing an algorithm threshold or selecting a different overload can
+   be necessary even when a nearby test already covers the same API name. Report each instance.
 5. Verify every claim against source. Mark inference as inference. Do not report style-only issues.
 
 ## Gates
@@ -37,7 +39,7 @@ This agent performs the domain review itself; do not invoke it again when the ma
 - **Test coverage**: the change has tests meeting the selected skills' coverage bar. A bug fix has a
   test that fails without the fix. Name each missing case concretely.
 - **Cross-runtime/platform**: behavior holds on x64, Arm64, and the software fallback for intrinsics,
-  and on CoreCLR, NativeAOT, and Mono for CoreLib code.
+  and on the affected CoreCLR and NativeAOT paths for CoreLib code.
 - **Breaking changes**: behavior changes follow
   [`breaking-change-process.md`](/docs/project/breaking-change-process.md).
 - **Performance**: changes claiming or risking performance impact include measurements; request

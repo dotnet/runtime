@@ -74,6 +74,9 @@ The JIT guide explains compiler behavior; it does not replace the managed API gu
   Inspect the exact implementation and relevant tests for the reported overload/path before making
   that classification. Treat issue text as a report, not verified behavior; if source evidence is
   unavailable, state that the behavior remains unverified and identify what evidence is needed.
+  When relying on past issues or PRs, check the final disposition and any reverts or successor
+  fixes. Compare the affected release's implementation and tests with the current branch; a merge
+  does not establish that a fix shipped.
 - **API proposal bar check**: run `api-proposal` (or the agent's proposal mode) and apply the domain
   skill's API proposal bar.
 - **Test coverage**: compare the change's tests against the domain skill's test coverage bar; list

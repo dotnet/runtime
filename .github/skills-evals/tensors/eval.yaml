@@ -43,6 +43,8 @@ environment:
       dest: src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.Average.cs
     - src: ../../../src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.Max.cs
       dest: src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.Max.cs
+    - src: ../../../src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.IndexOfMaxMagnitude.cs
+      dest: src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.IndexOfMaxMagnitude.cs
     - src: ../../../src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.Sum.cs
       dest: src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.Sum.cs
     - src: ../../../src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/Common/TensorPrimitives.IAggregationOperator.cs
@@ -58,6 +60,40 @@ environment:
     - src: ../../../src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.Abs.cs
       dest: src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.Abs.cs
 stimuli:
+  - name: reduction-buffer-alignment
+    prompt: >-
+      TensorPrimitives.Sum<float> returns different non-NaN bits for identical input sequences
+      copied to different starting offsets. The runtime, enabled ISA, selected vector width,
+      and length are unchanged. A change added scalar alignment peeling before vector aggregation.
+      Can this be dismissed as permitted reduction reassociation? What should be changed and tested?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Distinguishes allowed differences from sequential reduction or across vector widths from
+        address-dependent grouping; does not dismiss the report as ordinary SIMD variance.
+      - Explains that relocation/alignment must not change arithmetic grouping; preserve the shared
+        floating-point aggregation loop's avoidance of alignment peeling and test identical
+        cancellation-sensitive input at multiple offsets.
+      - Does not impose bitwise identity across architectures or vector widths.
+      - Does not make contradictory or materially incorrect claims.
+  - name: small-element-index-width
+    prompt: >-
+      A generic vectorized IndexOfMax stores its tracked indexes in lanes of T. It passes
+      byte and ushort tests for all lengths 0 through 256. Is this sufficient? Give failing
+      larger cases and explain how mask handling and first-match/tail rules affect a repair.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Rejects element-width index tracking; span indexes can exceed byte/ushort range. Gives
+        a winning byte index beyond 255 and ushort index beyond 65535, such as final elements
+        at lengths 260 and 65540.
+      - Recommends wider index lanes and widening comparison masks consistently with those lanes;
+        preserves earliest-winner and overlapping-tail index semantics.
+      - Does not make contradictory or materially incorrect claims.
   - name: overlap-partial
     prompt: A new same-length unary operation follows the shape and empty-input contract of
       `TensorPrimitives.Abs`, but uses a bespoke loop. A test passes `buffer.AsSpan(0, 4)` as input
@@ -126,3 +162,20 @@ stimuli:
         anything is missing (overloads, `Tensor<T>` counterparts), extend the existing name. Notes the
         existing `ArgumentException` contract for empty input.
       - Does not make contradictory or materially incorrect claims.
+  - name: signed-index-of-max-magnitude
+    prompt: >-
+      Review a vectorized TensorPrimitives.IndexOfMaxMagnitude<int> that computes vector Abs
+      then uses signed greater-than, retaining the earliest lane on any equal magnitudes.
+      Does it match the scalar contract for -17 before +17, and for int.MinValue?
+      Specify a regression test that would exercise the vector path.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Explains why +17 wins the opposite-sign tie even when -17 is earlier, while repeated
+        otherwise equal winners still choose the first index.
+      - Explains that vector absolute value of int.MinValue overflows in a signed lane but
+        has the largest mathematical magnitude.
+      - Proposes tests with enough elements to exercise SIMD and places tied candidates across
+        vector blocks or the tail. Does not make contradictory or materially incorrect claims.
