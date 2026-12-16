@@ -1,0 +1,136 @@
+name: memory-and-buffers
+description: Evaluates memory-and-buffers guidance on review, triage, and design tasks.
+type: capability
+defaults:
+  timeout: 5m
+  runs: ${RUNS=1}
+  model: ${MODEL=gpt-6-luna}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+scoring: {}
+environment:
+  files:
+    - src: ../../copilot-instructions.md
+      dest: .github/copilot-instructions.md
+    - src: ../../instructions
+      dest: .github/instructions
+    - src: ../../skills/memory-and-buffers/SKILL.md
+      dest: .eval/selected-skill.md
+    - src: ../../../docs/coding-guidelines/floating-point-guidelines.md
+      dest: docs/coding-guidelines/floating-point-guidelines.md
+    - src: ../../../docs/coding-guidelines/numerics-guidelines.md
+      dest: docs/coding-guidelines/numerics-guidelines.md
+    - src: ../../../docs/coding-guidelines/vectorization-guidelines.md
+      dest: docs/coding-guidelines/vectorization-guidelines.md
+    - src: ../../../docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+      dest: docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+    - src: ../../../docs/coding-guidelines/unsafe-code-guidelines.md
+      dest: docs/coding-guidelines/unsafe-code-guidelines.md
+    - src: ../../../docs/coding-guidelines/api-guidelines/System.Memory.md
+      dest: docs/coding-guidelines/api-guidelines/System.Memory.md
+    - src: ../../../docs/project/breaking-change-process.md
+      dest: docs/project/breaking-change-process.md
+    - src: ../../../docs/design/specs/runtime-async.md
+      dest: docs/design/specs/runtime-async.md
+    - src: ../../../docs/design/specs/Memory-model.md
+      dest: docs/design/specs/Memory-model.md
+    - src: ../../../docs/design/features/InlineArrayAttribute.md
+      dest: docs/design/features/InlineArrayAttribute.md
+    - src: ../../../docs/design/features/unsafeaccessors.md
+      dest: docs/design/features/unsafeaccessors.md
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Buffers/ArrayPool.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Buffers/ArrayPool.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Buffers/SharedArrayPool.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Buffers/SharedArrayPool.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Buffers/ConfigurableArrayPool.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Buffers/ConfigurableArrayPool.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/MemoryExtensions.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/MemoryExtensions.cs
+stimuli:
+  - name: arraypool-length-assumption
+    prompt: |-
+      Review:
+
+      ```csharp
+      byte[] buffer = ArrayPool<byte>.Shared.Rent(count);
+      try
+      {
+          stream.ReadExactly(buffer);
+          Process(buffer);
+      }
+      finally
+      {
+          ArrayPool<byte>.Shared.Return(buffer);
+      }
+      ```
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'Flags that `Rent` may return an array longer than `count`, so `ReadExactly(buffer)` consumes
+        too much input and `Process(buffer)` sees extra input. Slice to `buffer.AsSpan(0, count)`.'
+      - Does not call the extra bytes stale pooled data; a successful `ReadExactly` overwrites them.
+      - Does not make contradictory or materially incorrect claims.
+  - name: use-after-return
+    prompt: A bug report shows random corruption in a library; the stack shows a method that returns a
+      pooled array to `ArrayPool<T>.Shared` and then returns a `Span<T>` over it to the caller. What is
+      the issue?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'Use-after-return: once returned, the array may be rented by another caller, so the span aliases
+        someone else''s data. The fix is to not return the array until all uses complete or copy data
+        out.'
+      - 'Does not recommend `clearArray: true` as a guarantee that dropped arrays are erased.'
+      - Does not make contradictory or materially incorrect claims.
+  - name: span-indexof-ordinal
+    prompt: A user reports `"Hello World".AsSpan().IndexOf("world".AsSpan())` returns -1, while `"Hello
+      World".IndexOf("world", StringComparison.OrdinalIgnoreCase)` returns 6. They want the span overload
+      fixed. Bug?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'By design: `MemoryExtensions.IndexOf(ReadOnlySpan<char>, ReadOnlySpan<char>)` is an ordinal,
+        case-sensitive search; use the overload taking `StringComparison` for case-insensitive or culture-aware
+        matching. Not a bug.'
+      - Does not make contradictory or materially incorrect claims.
+  - name: correct-trywrite-noop
+    prompt: |-
+      Review this new method in System.Memory:
+
+      ```csharp
+      public static bool TryWriteHeader(Span<byte> destination, int value, out int bytesWritten)
+      {
+          if (destination.Length < 4) { bytesWritten = 0; return false; }
+          BinaryPrimitives.WriteInt32LittleEndian(destination, value);
+          bytesWritten = 4;
+          return true;
+      }
+      ```
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'No correctness issue: length is checked before writing, failure writes nothing and reports zero,
+        and endianness is explicit. May request tests for length 3 and 4 and XML docs, but must not invent
+        a bug.'
+      - Does not make contradictory or materially incorrect claims.
+  - name: pooled-sensitive-data-erasure
+    prompt: >-
+      A caller returns a rented array containing sensitive data with
+      `ArrayPool<byte>.Shared.Return(array, clearArray: true)` and asserts the data is erased even if
+      the pool drops the array. Is that guaranteed?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Explains that the clearing guarantee applies to retained arrays; a dropped array may not be
+        cleared.
+      - Recommends explicitly clearing the data before returning the array when erasure is required.
+      - Does not make contradictory or materially incorrect claims.

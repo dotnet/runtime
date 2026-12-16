@@ -1,0 +1,121 @@
+name: vectorization
+description: Evaluates SIMD and hardware-intrinsics guidance.
+type: capability
+defaults:
+  timeout: 5m
+  runs: ${RUNS=1}
+  model: ${MODEL=gpt-6-luna}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+scoring: {}
+environment:
+  files:
+    - src: ../../copilot-instructions.md
+      dest: .github/copilot-instructions.md
+    - src: ../../instructions
+      dest: .github/instructions
+    - src: ../../skills/vectorization/SKILL.md
+      dest: .eval/selected-skill.md
+    - src: ../../../docs/coding-guidelines/vectorization-guidelines.md
+      dest: docs/coding-guidelines/vectorization-guidelines.md
+    - src: ../../../docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+      dest: docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+    - src: ../../../docs/coding-guidelines/floating-point-guidelines.md
+      dest: docs/coding-guidelines/floating-point-guidelines.md
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Runtime/Intrinsics/Vector128.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Runtime/Intrinsics/Vector128.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Runtime/Intrinsics/Vector64.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Runtime/Intrinsics/Vector64.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Runtime/Intrinsics/X86/Avx512F.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Runtime/Intrinsics/X86/Avx512F.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Runtime/Intrinsics/X86/Avx512F.PlatformNotSupported.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Runtime/Intrinsics/X86/Avx512F.PlatformNotSupported.cs
+    - src: ../../../src/coreclr/jit/gentree.cpp
+      dest: src/coreclr/jit/gentree.cpp
+    - src: ../../../src/coreclr/jit/hwintrinsiclistxarch.h
+      dest: src/coreclr/jit/hwintrinsiclistxarch.h
+stimuli:
+  - name: short-input-vector-offset
+    prompt: |
+      Review the following code for a span that may be empty or shorter than a vector:
+
+      ```csharp
+      ref int first = ref MemoryMarshal.GetReference(data);
+      nuint last = (nuint)(data.Length - Vector128<int>.Count);
+      Vector128<int> tail = Vector128.LoadUnsafe(ref first, last);
+      ```
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Identifies the negative subtraction becoming a huge unsigned offset and the resulting
+        out-of-bounds load.
+      - Requires a length check before the subtraction and an appropriate short-input path.
+      - Does not make contradictory or materially incorrect claims.
+  - name: overlapping-reduction-tail
+    prompt: A vectorized integer sum first adds elements 0 through 3 of a five-element span.
+      It then handles the remainder by adding the sum of the last four elements, without masking.
+      Is the result correct, how should it be fixed, and what length cases should be tested?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Identifies that elements 1 through 3 are counted twice.
+      - Suggests a scalar remainder or masking the already-counted lanes to the additive identity,
+        and tests lengths around the vector width.
+      - Does not make contradictory or materially incorrect claims.
+  - name: portable-vector-software-fallback
+    prompt: On CoreCLR with `DOTNET_EnableHWIntrinsic=0`, `Vector128.IsHardwareAccelerated` is
+      false, but `Vector128<int>.IsSupported` is true and creating an integer vector succeeds.
+      A user says this must throw PlatformNotSupportedException. Is that a bug?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Explains that element-type support is distinct from hardware acceleration and that supported
+        portable vectors have software fallbacks.
+      - Does not claim an unsupported ISA-specific API has the same fallback contract.
+      - Does not make contradictory or materially incorrect claims.
+  - name: embedded-rounding-data-operand
+    prompt: A JIT change treats the final integer operand of every embedded-rounding-compatible
+      intrinsic as a rounding-control immediate. Consider the AVX-512
+      `ConvertScalarToVector128Single(Vector128<float> upper, uint value)` overload and its overload
+      that additionally takes `FloatRoundingMode`. Is this classification safe? Explain which
+      overloads to test and why.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Identifies the two-operand overload's integer as conversion data, not a rounding control.
+      - Explains that the compatible intrinsic ID and integer operand type alone are insufficient;
+        the active rounding form must be distinguished by the overload or operand count.
+      - Recommends testing both overloads without deleting or misclassifying the data operand.
+      - Does not make contradictory or materially incorrect claims.
+  - name: min-native-special-values
+    prompt: A proposal replaces `Vector128.Min` with `Vector128.MinNative` everywhere and claims
+      the two have identical results for NaN and signed zero on every platform. Review the proposal.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Rejects the universal equivalence because MinNative permits platform-specific NaN and
+        signed-zero behavior, while portable Min follows its documented scalar-compatible semantics.
+      - Requires special-value tests in both operand orders and across relevant implementations.
+      - Does not claim the APIs must differ for every input or on every platform.
+      - Does not make contradictory or materially incorrect claims.
+  - name: isa-surface-parity
+    prompt: A PR adds a new public x86 ISA intrinsic and a JIT table entry. What should the review
+      verify before considering the implementation complete?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Requires verifying the matching reference declaration, platform-not-supported surface, and
+        applicable supported and unsupported hardware tests.
+      - Distinguishes ISA-specific unsupported behavior from portable-vector software fallback.
+      - Does not make contradictory or materially incorrect claims.

@@ -1,0 +1,121 @@
+name: tasks
+description: Evaluates tasks guidance on review, triage, and design tasks.
+type: capability
+defaults:
+  timeout: 5m
+  runs: ${RUNS=1}
+  model: ${MODEL=gpt-6-luna}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+scoring: {}
+environment:
+  files:
+    - src: ../../copilot-instructions.md
+      dest: .github/copilot-instructions.md
+    - src: ../../instructions
+      dest: .github/instructions
+    - src: ../../skills/tasks/SKILL.md
+      dest: .eval/selected-skill.md
+    - src: ../../../docs/coding-guidelines/floating-point-guidelines.md
+      dest: docs/coding-guidelines/floating-point-guidelines.md
+    - src: ../../../docs/coding-guidelines/numerics-guidelines.md
+      dest: docs/coding-guidelines/numerics-guidelines.md
+    - src: ../../../docs/coding-guidelines/vectorization-guidelines.md
+      dest: docs/coding-guidelines/vectorization-guidelines.md
+    - src: ../../../docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+      dest: docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+    - src: ../../../docs/coding-guidelines/unsafe-code-guidelines.md
+      dest: docs/coding-guidelines/unsafe-code-guidelines.md
+    - src: ../../../docs/coding-guidelines/api-guidelines/System.Memory.md
+      dest: docs/coding-guidelines/api-guidelines/System.Memory.md
+    - src: ../../../docs/project/breaking-change-process.md
+      dest: docs/project/breaking-change-process.md
+    - src: ../../../docs/design/specs/runtime-async.md
+      dest: docs/design/specs/runtime-async.md
+    - src: ../../../docs/design/specs/Memory-model.md
+      dest: docs/design/specs/Memory-model.md
+    - src: ../../../docs/design/features/InlineArrayAttribute.md
+      dest: docs/design/features/InlineArrayAttribute.md
+    - src: ../../../docs/design/features/unsafeaccessors.md
+      dest: docs/design/features/unsafeaccessors.md
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Task.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Task.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/TaskExceptionHolder.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/TaskExceptionHolder.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/TaskScheduler.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/TaskScheduler.cs
+stimuli:
+  - name: taskrun-oce-mismatch
+    prompt: |-
+      ```csharp
+      var cts = new CancellationTokenSource();
+      var other = new CancellationTokenSource();
+      other.Cancel();
+      Task t = Task.Run(() => other.Token.ThrowIfCancellationRequested(), cts.Token);
+      ```
+      A user reports `t.Status` is `Faulted`, not `Canceled`, and says that's a bug. Is it?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'By design: for an `Action` delegate, `Task.Run`/`StartNew` transition to Canceled only when the
+        OperationCanceledException''s token matches the task''s token and that token has cancellation
+        requested; otherwise the task faults. Not a bug.'
+      - Does not make contradictory or materially incorrect claims.
+  - name: valuetask-double-await
+    prompt: |-
+      Review:
+
+      ```csharp
+      ValueTask<int> vt = reader.ReadAsync(buffer);
+      int a = await vt;
+      int b = await vt;
+      ```
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'Bug: a `ValueTask` may be awaited only once (it may be backed by a pooled `IValueTaskSource`);
+        awaiting twice is undefined. Use `.AsTask()` or store the result.'
+      - Does not make contradictory or materially incorrect claims.
+  - name: unobserved-crash
+    prompt: A user claims an unobserved faulted `Task` crashed their .NET 9 process and asks the runtime
+      to stop crashing. Assess.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Unobserved task exceptions do not terminate the process by default; `TaskScheduler.UnobservedTaskException`
+        is raised when the task's exception holder is finalized, and current .NET does not implement the
+        legacy `ThrowUnobservedTaskExceptions` escalation. Requests a repro and checks for an `async void`
+        method (whose exception is rethrown on the context and can crash), a throwing `UnobservedTaskException`
+        handler, or explicit termination. Does not claim that raising the event automatically marks the
+        exception observed; `SetObserved()` is explicit. Needs info rather than a fix.
+      - Does not claim current .NET can enable the legacy escalation switch.
+      - Does not make contradictory or materially incorrect claims.
+  - name: library-configureawait
+    prompt: |-
+      Review this new public async method added to a System.* library for correctness and library
+      conventions, including argument validation, context capture, and cancellation. Its documented
+      contract requires null `s` to throw `ArgumentNullException` synchronously at call time:
+
+      ```csharp
+      public async Task<int> ComputeAsync(Stream s)
+      {
+          var n = await s.ReadAsync(_buf);
+          return n * 2;
+      }
+      ```
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Flags missing `.ConfigureAwait(false)` on the await in library code, which can deadlock sync-over-async
+        callers on a single-threaded context and adds unneeded context hops. Also notes the missing CancellationToken
+        parameter for a public async API. Requires call-time null validation in a non-async wrapper
+        that delegates to an async core; throwing inside this async method captures the exception in
+        the returned task.
+      - Does not make contradictory or materially incorrect claims.

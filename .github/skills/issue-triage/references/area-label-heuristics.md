@@ -20,7 +20,7 @@ with the authoritative [`docs/area-owners.md`](../../../../docs/area-owners.md).
 | `System.IO.Pipelines`, Pipe, PipeReader/Writer | `area-System.IO.Pipelines` |
 | `System.Collections`, List, Dictionary, HashSet | `area-System.Collections` |
 | `System.Linq`, LINQ operators, Enumerable | `area-System.Linq` |
-| `System.Threading`, Thread, Task, async, locks | `area-System.Threading` |
+| `System.Threading`, Thread, locks, synchronization primitives | `area-System.Threading` |
 | `System.Threading.Channels`, Channel | `area-System.Threading.Channels` |
 | `System.Threading.Tasks.Dataflow` | `area-System.Threading.Tasks.Dataflow` |
 | `System.Reflection`, MethodInfo, TypeInfo | `area-System.Reflection` |
@@ -35,8 +35,8 @@ with the authoritative [`docs/area-owners.md`](../../../../docs/area-owners.md).
 | `System.Runtime.Intrinsics`, SIMD, AVX, SSE, Arm | `area-System.Runtime.Intrinsics` |
 | `System.Text.RegularExpressions`, Regex | `area-System.Text.RegularExpressions` |
 | `System.Text.Encoding`, Encoding, UTF-8 | `area-System.Text.Encoding` |
-| `System.Memory`, Span, Memory, ArrayPool | `area-System.Memory` |
-| `System.Buffers`, IBufferWriter, ReadOnlySequence | `area-System.Buffers` |
+| `System.Memory`, Span, Memory, MemoryExtensions, SearchValues | `area-System.Memory` |
+| `System.Buffers`, ArrayPool, IBufferWriter, ReadOnlySequence, Base64 | `area-System.Buffers` |
 | `System.Formats.Asn1`, ASN.1 | `area-System.Formats.Asn1` |
 | `System.Formats.Cbor`, CBOR | `area-System.Formats.Cbor` |
 | `System.Formats.Tar`, tar archives | `area-System.Formats.Tar` |

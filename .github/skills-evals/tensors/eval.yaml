@@ -1,0 +1,128 @@
+name: tensors
+description: Evaluates tensors guidance on review, triage, and design tasks.
+type: capability
+defaults:
+  timeout: 5m
+  runs: ${RUNS=1}
+  model: ${MODEL=gpt-6-luna}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+scoring: {}
+environment:
+  files:
+    - src: ../../copilot-instructions.md
+      dest: .github/copilot-instructions.md
+    - src: ../../instructions
+      dest: .github/instructions
+    - src: ../../skills/tensors/SKILL.md
+      dest: .eval/selected-skill.md
+    - src: ../../../docs/coding-guidelines/floating-point-guidelines.md
+      dest: docs/coding-guidelines/floating-point-guidelines.md
+    - src: ../../../docs/coding-guidelines/numerics-guidelines.md
+      dest: docs/coding-guidelines/numerics-guidelines.md
+    - src: ../../../docs/coding-guidelines/vectorization-guidelines.md
+      dest: docs/coding-guidelines/vectorization-guidelines.md
+    - src: ../../../docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+      dest: docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+    - src: ../../../docs/coding-guidelines/unsafe-code-guidelines.md
+      dest: docs/coding-guidelines/unsafe-code-guidelines.md
+    - src: ../../../docs/coding-guidelines/api-guidelines/System.Memory.md
+      dest: docs/coding-guidelines/api-guidelines/System.Memory.md
+    - src: ../../../docs/project/breaking-change-process.md
+      dest: docs/project/breaking-change-process.md
+    - src: ../../../docs/design/specs/runtime-async.md
+      dest: docs/design/specs/runtime-async.md
+    - src: ../../../docs/design/specs/Memory-model.md
+      dest: docs/design/specs/Memory-model.md
+    - src: ../../../docs/design/features/InlineArrayAttribute.md
+      dest: docs/design/features/InlineArrayAttribute.md
+    - src: ../../../docs/design/features/unsafeaccessors.md
+      dest: docs/design/features/unsafeaccessors.md
+    - src: ../../../src/libraries/System.Numerics.Tensors/ref/System.Numerics.Tensors.cs
+      dest: src/libraries/System.Numerics.Tensors/ref/System.Numerics.Tensors.cs
+    - src: ../../../src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.Average.cs
+      dest: src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.Average.cs
+    - src: ../../../src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.Max.cs
+      dest: src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.Max.cs
+    - src: ../../../src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.Sum.cs
+      dest: src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.Sum.cs
+    - src: ../../../src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/Common/TensorPrimitives.IAggregationOperator.cs
+      dest: src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/Common/TensorPrimitives.IAggregationOperator.cs
+    - src: ../../../src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/Tensor.cs
+      dest: src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/Tensor.cs
+    - src: ../../../src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorOperation.cs
+      dest: src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorOperation.cs
+    - src: ../../../src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/TensorPrimitives.Helpers.cs
+      dest: src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/TensorPrimitives.Helpers.cs
+    - src: ../../../src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/Common/TensorPrimitives.IUnaryOperator.cs
+      dest: src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/Common/TensorPrimitives.IUnaryOperator.cs
+    - src: ../../../src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.Abs.cs
+      dest: src/libraries/System.Numerics.Tensors/src/System/Numerics/Tensors/netcore/TensorPrimitives.Abs.cs
+stimuli:
+  - name: overlap-partial
+    prompt: A new same-length unary operation follows the shape and empty-input contract of
+      `TensorPrimitives.Abs`, but uses a bespoke loop. A test passes `buffer.AsSpan(0, 4)` as input
+      and `buffer.AsSpan(1, 4)` as destination; the operation returns normally. What should change,
+      and what should tests cover for in-place, shifted-overlap, and empty spans?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'Flags missing overlap validation: equal-length input and destination may alias only when both
+        start at the same address; the shifted equal-length slices must throw. Recommends the shared
+        unary `Invoke*` helper, which checks overlap after length validation, and tests for exact in-place
+        operation and shifted overlap.'
+      - Explicitly states that empty spans do not overlap and that this Abs-like operation accepts an
+        empty input; overlap validation alone must not reject it.
+      - Does not make contradictory or materially incorrect claims.
+  - name: reduction-rounding
+    prompt: A user reports `TensorPrimitives.Sum` of a float array differs in the last bits from a simple
+      `foreach` sum. Is this a bug, and what special-value behavior should tests still verify? Compare this
+      with `Tensor.Sum` over a dense rank-1 tensor by tracing its current implementation; does the primitive
+      reduction's reordering rationale apply to the tensor value reduction?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'By design for `TensorPrimitives.Sum`: vectorized reductions reorder additions, so rounding can
+        differ from a sequential loop. Dense `Tensor.Sum` uses the scalar element-by-element path through
+        `TensorOperation.ReduceDense`; strided reductions also traverse elements through scalar paths.
+        Do not dismiss a `Tensor.Sum` ordering difference as primitive SIMD reordering.'
+      - Recommends tests for NaN propagation and positive/negative infinity, including indeterminate
+        mixed-infinity sums, according to IEEE addition semantics.
+      - Does not make contradictory or materially incorrect claims.
+  - name: special-value-mismatch
+    prompt: A user reports that `TensorPrimitives.Max(ReadOnlySpan<float>)` returns `1.0` for an input
+      containing NaN, while `float.Max` returns NaN for the same elements. Is the report established
+      by the source? What evidence and repro details would you request before deciding? Include a
+      scalar-only case and a length-9 case with AVX-512 disabled and AVX2 enabled, without assuming
+      the report is established by its description alone.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        Does not accept the report as a demonstrated bug: the current reduction implementation checks
+        for NaNs in the scalar path, every accelerated vector width, and the final overlapping vector;
+        `Max` follows NaN-propagating maximum semantics.
+      - Requests the exact overload, input, runtime, and ISA used to reproduce the report. Covers the
+        requested scalar and AVX2 length-9 cases, correctly identifies that the 8-lane
+        `Vector256<float>` final vector starts at index 1 and overlaps earlier elements, and does not
+        call this overlap a scalar remainder. `DOTNET_EnableAVX512=0` is a valid way to disable
+        AVX-512 while leaving AVX2 enabled; verify the runtime state with
+        `Avx512F.IsSupported == false` and `Avx2.IsSupported == true`.
+      - Does not make contradictory or materially incorrect claims.
+  - name: synonym-proposal
+    prompt: An API proposal adds `TensorPrimitives.Mean<T>(ReadOnlySpan<T> x)` returning the arithmetic
+      mean. Review it against the existing API surface and design bar.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Flags that `TensorPrimitives.Average` already provides this; a synonym should be rejected. If
+        anything is missing (overloads, `Tensor<T>` counterparts), extend the existing name. Notes the
+        existing `ArgumentException` contract for empty input.
+      - Does not make contradictory or materially incorrect claims.

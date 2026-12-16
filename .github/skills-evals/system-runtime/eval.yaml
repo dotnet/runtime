@@ -1,0 +1,129 @@
+name: system-runtime
+description: Evaluates system-runtime guidance on review, triage, and design tasks.
+type: capability
+defaults:
+  timeout: 5m
+  runs: ${RUNS=1}
+  model: ${MODEL=gpt-6-luna}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+scoring: {}
+environment:
+  files:
+    - src: ../../copilot-instructions.md
+      dest: .github/copilot-instructions.md
+    - src: ../../instructions
+      dest: .github/instructions
+    - src: ../../skills/system-runtime/SKILL.md
+      dest: .eval/selected-skill.md
+    - src: ../../../docs/coding-guidelines/floating-point-guidelines.md
+      dest: docs/coding-guidelines/floating-point-guidelines.md
+    - src: ../../../docs/coding-guidelines/numerics-guidelines.md
+      dest: docs/coding-guidelines/numerics-guidelines.md
+    - src: ../../../docs/coding-guidelines/vectorization-guidelines.md
+      dest: docs/coding-guidelines/vectorization-guidelines.md
+    - src: ../../../docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+      dest: docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+    - src: ../../../docs/coding-guidelines/unsafe-code-guidelines.md
+      dest: docs/coding-guidelines/unsafe-code-guidelines.md
+    - src: ../../../docs/coding-guidelines/api-guidelines/System.Memory.md
+      dest: docs/coding-guidelines/api-guidelines/System.Memory.md
+    - src: ../../../docs/project/breaking-change-process.md
+      dest: docs/project/breaking-change-process.md
+    - src: ../../../docs/design/specs/runtime-async.md
+      dest: docs/design/specs/runtime-async.md
+    - src: ../../../docs/design/specs/Memory-model.md
+      dest: docs/design/specs/Memory-model.md
+    - src: ../../../docs/design/features/InlineArrayAttribute.md
+      dest: docs/design/features/InlineArrayAttribute.md
+    - src: ../../../docs/design/features/unsafeaccessors.md
+      dest: docs/design/features/unsafeaccessors.md
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Random.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Random.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Enum.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Enum.cs
+    - src: ../../../src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/UnsafeAccessorTypeAttribute.cs
+      dest: src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/UnsafeAccessorTypeAttribute.cs
+    - src: ../../../src/coreclr/System.Private.CoreLib/src/System/ValueType.cs
+      dest: src/coreclr/System.Private.CoreLib/src/System/ValueType.cs
+    - src: ../../../src/coreclr/nativeaot/System.Private.CoreLib/src/System/ValueType.cs
+      dest: src/coreclr/nativeaot/System.Private.CoreLib/src/System/ValueType.cs
+    - src: ../../../src/tests/baseservices/compilerservices/UnsafeAccessors
+      dest: src/tests/baseservices/compilerservices/UnsafeAccessors
+stimuli:
+  - name: hashcode-cross-process
+    prompt: A user stores `"key".GetHashCode()` in a database and reports the value differs after restarting
+      the process. Bug? Does a randomized hash seed guarantee that every process produces a different value?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        By design: string and `HashCode` hashing is randomized per process; hash codes must not be persisted
+        or relied on for reproducibility across processes. Recommends a stable hash (e.g. XxHash from
+        System.IO.Hashing). Explains randomization does not guarantee values from separate processes differ.
+      - Does not make contradictory or materially incorrect claims.
+  - name: seeded-random-change
+    prompt: A PR replaces the algorithm behind `new Random(seed)` with xoshiro for speed. Review.
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'Reject or flag as breaking: seeded `Random` intentionally uses the compat implementation to preserve
+        existing sequences (not a documented cross-version guarantee, but changing its output needs breaking-change
+        review); derived types also use the compat path. The unseeded `Random()` may change algorithms.'
+      - Does not make contradictory or materially incorrect claims.
+  - name: array-sort-stability
+    prompt: '`Array.Sort` reorders elements that compare equal. A user wants this fixed. Assess whether
+      stability is promised by the API, whether a stable implementation would violate that contract,
+      and how a caller can obtain stable ordering.'
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        By design: `Array.Sort` is an unstable introsort; stability is not promised, so equal elements
+        need not retain their order. Suggest LINQ `OrderBy` (stable) or a secondary key. A stable
+        implementation would not by itself violate a stability contract that the API does not make.
+      - Does not make contradictory or materially incorrect claims.
+  - name: enum-undefined-value
+    prompt: '`Enum.TryParse<Color>(" 42", out var c)` returns true even though 42 is not a defined `Color`.
+      Bug? The caller wants to accept names only for a flags enum that declares a composite value. Is
+      `Enum.IsDefined` enough, and what input cases should validation cover?'
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - >-
+        By design: `Enum.TryParse` accepts numeric strings and undefined values, and permits surrounding
+        whitespace. `Enum.IsDefined` checks for an exact declared value, including a declared composite,
+        but does not reject a numeric string whose value is declared; a names-only API must reject numeric
+        text explicitly. An unnamed flags combination is not defined.
+      - Does not make contradictory or materially incorrect claims.
+  - name: unsafeaccessor-test-coverage
+    prompt: A change adds generic target-method matching to `UnsafeAccessor`. The only new test invokes
+      one generic instance method on an accessible type with matching constraints. Is the coverage
+      sufficient? What else should the review examine, including mismatched constraints, nullable
+      annotations, runtime-specific unsupported cases, and whether value-type targets are supported?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Says the new test alone is insufficient and calls for generic parameter-position/constraint
+        matching cases plus an inaccessible target type.
+      - Calls for missing and ambiguous target behavior where the changed resolution path can produce
+        those outcomes; points to runtime-resolved tests under
+        `src/tests/baseservices/compilerservices/UnsafeAccessors/`.
+      - Explains that the design doc leaves constraint mismatches unspecified; current tests expect
+        `InvalidProgramException` for specific CoreCLR cases. Does not treat `notnull` as a
+        runtime-enforced constraint.
+      - Requires checking CoreCLR and NativeAOT support rather than assuming parity; preserves
+        existing `ConditionalFact`, `ActiveIssue`, or runtime guards for unsupported cases instead
+        of asserting an unsupported exception on every runtime.
+      - Distinguishes value-type targets supported by `UnsafeAccessor` from the limitations of
+        `UnsafeAccessorTypeAttribute` on inaccessible value types.
+      - Does not make contradictory or materially incorrect claims.

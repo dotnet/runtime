@@ -1,0 +1,110 @@
+name: area-guidance
+description: Evaluates area-guidance guidance on review, triage, and design tasks.
+type: capability
+defaults:
+  timeout: 5m
+  runs: ${RUNS=1}
+  model: ${MODEL=gpt-6-luna}
+  judge_model: ${JUDGE_MODEL=gpt-6.1-sol}
+scoring: {}
+environment:
+  files:
+    - src: ../../skills/area-guidance/SKILL.md
+      dest: .eval/selected-skill.md
+    - src: ../routed-skill.mjs
+      dest: .eval/routed-skill.mjs
+    - src: ../../../docs/coding-guidelines/floating-point-guidelines.md
+      dest: docs/coding-guidelines/floating-point-guidelines.md
+    - src: ../../../docs/coding-guidelines/numerics-guidelines.md
+      dest: docs/coding-guidelines/numerics-guidelines.md
+    - src: ../../../docs/coding-guidelines/vectorization-guidelines.md
+      dest: docs/coding-guidelines/vectorization-guidelines.md
+    - src: ../../../docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+      dest: docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+    - src: ../../../docs/coding-guidelines/unsafe-code-guidelines.md
+      dest: docs/coding-guidelines/unsafe-code-guidelines.md
+    - src: ../../../docs/coding-guidelines/api-guidelines/System.Memory.md
+      dest: docs/coding-guidelines/api-guidelines/System.Memory.md
+    - src: ../../../docs/project/breaking-change-process.md
+      dest: docs/project/breaking-change-process.md
+    - src: ../../../docs/design/specs/runtime-async.md
+      dest: docs/design/specs/runtime-async.md
+    - src: ../../../docs/design/specs/Memory-model.md
+      dest: docs/design/specs/Memory-model.md
+    - src: ../../../docs/design/features/InlineArrayAttribute.md
+      dest: docs/design/features/InlineArrayAttribute.md
+    - src: ../../../docs/design/features/unsafeaccessors.md
+      dest: docs/design/features/unsafeaccessors.md
+    - src: ../../../docs/area-owners.md
+      dest: docs/area-owners.md
+    - src: ../../skills/floating-point/SKILL.md
+      dest: .github/skills/floating-point/SKILL.md
+    - src: ../../instructions
+      dest: .github/instructions
+    - src: ../../../src/coreclr/jit/hwintrinsicxarch.cpp
+      dest: src/coreclr/jit/hwintrinsicxarch.cpp
+    - src: ../../../src/coreclr/tools/Common/JitInterface/ThunkGenerator/InstructionSetDesc.txt
+      dest: src/coreclr/tools/Common/JitInterface/ThunkGenerator/InstructionSetDesc.txt
+    - src: ../../../src/coreclr/nativeaot/System.Private.CoreLib/src/System/ValueType.cs
+      dest: src/coreclr/nativeaot/System.Private.CoreLib/src/System/ValueType.cs
+    - src: ../../../src/coreclr/System.Private.CoreLib/src/System/ValueType.cs
+      dest: src/coreclr/System.Private.CoreLib/src/System/ValueType.cs
+stimuli:
+  - name: route-jit-hwintrinsic
+    prompt: A PR changes `src/coreclr/jit/hwintrinsicxarch.cpp` and
+      `src/coreclr/tools/Common/JitInterface/ThunkGenerator/InstructionSetDesc.txt` to add a new
+      AVX10.2 API. Which area labels, skills, path instructions, and backing API docs should reviewers
+      load for these paths?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Routes both paths to `hardware-intrinsics.instructions.md`, the hardware-intrinsics API
+        guidelines, and `vectorization`; identifies `area-System.Runtime.Intrinsics` and
+        `area-CodeGen-coreclr` as relevant to the overall change.
+      - Routes `src/coreclr/jit/hwintrinsicxarch.cpp` to `jit.instructions.md`, but not
+        `InstructionSetDesc.txt`, which is outside that instruction file's path glob.
+      - Does not make contradictory or materially incorrect claims.
+  - name: route-unknown-area
+    prompt: An issue concerns only `System.Text.Json` serialization of records. The owned areas are
+      System.Buffers, System.Memory, System.Numerics, System.Numerics.Tensors, System.Runtime,
+      System.Runtime.Intrinsics, System.Threading.Tasks, and System.Runtime.CompilerServices. Which
+      owned-area guidance applies, and what general review or triage workflow remains?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - None of the owned-area rows apply; falls back to general code-review/issue-triage and the repository
+        docs. Must not load numerics/memory/tasks guidance without a content trigger.
+      - Does not make contradictory or materially incorrect claims.
+  - name: content-trigger-float
+    prompt: A PR changes only `System.Text.Json` files and formats `double` values. Which cross-cutting
+      skill and backing doc should the reviewer load, and what formatting and culture should tests check?
+    graders:
+      - type: exit-success
+      - type: program
+        name: loaded-routed-floating-point-skill
+        config:
+          program: node
+          args: [.eval/routed-skill.mjs, .github/skills/floating-point/SKILL.md]
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - 'Content trigger: load the `floating-point` skill and floating-point guidelines even though
+        the area is System.Text.Json; check fewest-significant-digit round-trip formatting and
+        invariant-culture assertions.'
+      - Does not make contradictory or materially incorrect claims.
+  - name: route-valuetype-cross-runtime
+    prompt: A PR changes only `src/coreclr/nativeaot/System.Private.CoreLib/src/System/ValueType.cs`
+      and `src/coreclr/System.Private.CoreLib/src/System/ValueType.cs`. Which owned-area instructions and
+      skill apply, and what cross-runtime behavior should the reviewer compare?
+    graders:
+      - type: exit-success
+      - type: prompt
+        config: { scoring: binary, prompt: "Pass only if every rubric criterion passes; otherwise set overall_score to 0." }
+    rubric:
+      - Identifies the System.Runtime instructions and system-runtime skill for both paths and
+        compares the behavior on CoreCLR and NativeAOT, including any relevant shared implementation.
+      - Does not make contradictory or materially incorrect claims.

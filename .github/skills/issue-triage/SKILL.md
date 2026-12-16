@@ -244,6 +244,10 @@ Step 2.
 Each guide includes type-specific assessment and recommendation criteria to feed
 into Steps 6 and 7.
 
+For the issue's `area-*` label, load the domain skills and docs listed by the
+`area-guidance` skill; use their contracts to decide whether reported behavior is
+a bug or by design, and their API proposal bar when evaluating proposals.
+
 ### Step 6: Assess and Prioritize
 
 Synthesize the findings from Steps 1-5 into an overall assessment. For
