@@ -29,10 +29,10 @@ This document serves as a guide for contributors to the WebAssembly implementati
 
 ### Libraries Building
 - **[Building Libraries for WebAssembly](building/libraries/webassembly-instructions.md)** - Build .NET libraries for WebAssembly targets
-- **[WebAssembly Build System](../../src/mono/browser/build/README.md)** - WasmApp.targets and build system internals
+- **[WebAssembly Build System](../../src/wasm/browser/build/README.md)** - WasmApp.targets and build system internals
 
 ### WASI Support
-- **[WASI Support](../../src/mono/wasi/README.md)** - Experimental WASI support, building, and configuration
+- **[WASI Support](../../src/wasm/wasi/README.md)** - Experimental WASI support, building, and configuration
 
 ## Testing and Debugging
 
@@ -40,16 +40,16 @@ This document serves as a guide for contributors to the WebAssembly implementati
 - **[Testing Libraries on WebAssembly](testing/libraries/testing-wasm.md)** - Run library tests with different JavaScript engines and browsers
 
 ### Runtime Debugging
-- **[WebAssembly Debugging](debugging/wasm-debugging.md)** - Consolidated debugging reference for WebAssembly applications and native runtime debugging
-- **[VS Code Debugging](debugging/libraries/debugging-vscode.md)** - Set up VS Code for debugging WASM applications
+- **[WebAssembly Native Debugging](debugging/wasm-debugging.md)** - Configure native symbols and Chrome's DWARF debugging support
 
 ### Common Debugging Scenarios
 
-For debugging instructions including VS Code and Chrome DevTools setup, see the [WebAssembly Debugging Reference](debugging/wasm-debugging.md).
+For native debugging instructions, see the [WebAssembly Native Debugging Reference](debugging/wasm-debugging.md).
 
-### Running coreclr callhelpers generator
+### CoreCLR call-helper generation
 
-After building the runtime, use the `generate-coreclr-helpers` script for your platform (`.cmd` or `.sh`) in `src/coreclr/vm/wasm` to [re]generate the call helpers in `src/coreclr/vm/wasm`.
+CoreCLR WebAssembly hosts generate their call helpers during native relinking.
+See [Generating CoreCLR WebAssembly call helpers](../../src/coreclr/vm/wasm/generate-coreclr-helpers.md).
 
 ## Features and Configuration
 
@@ -74,7 +74,7 @@ For testing WebAssembly implementation changes end-to-end, see the
 - **[IL Trimming](wasm-features.md#il-trimming)**: Reduce application size by removing unused code
 
 ### Samples and Examples
-Located in `src/mono/sample/wasm/`:
+Located in `src/samples/wasm/`:
 - **browser-bench**: Performance benchmarking sample
 - **console**: Console application samples
 
@@ -86,7 +86,7 @@ Located in `src/mono/sample/wasm/`:
 
 ### How do I debug a library test failure seen on CI?
 
-See the [WebAssembly Debugging Reference](debugging/wasm-debugging.md#debug-library-tests) for detailed instructions on debugging library tests locally.
+Reproduce the test locally using the commands in [Testing Libraries on WebAssembly](testing/libraries/testing-wasm.md).
 
 ### How do I build for different WebAssembly targets?
 
@@ -94,7 +94,7 @@ See the [Building for WebAssembly](#building-for-webassembly) section above for 
 
 ### How do I test Wasm changes end to end?
 
-Use Wasm.Build.Tests for browser scenarios. For WASI scenarios, validate against a sample app under `src/mono/sample/wasi`.
+Use Wasm.Build.Tests for browser scenarios. For WASI scenarios, validate against a sample app under `src/samples/wasm/wasi`.
 
 ### How do I enable multi-threading?
 
@@ -106,7 +106,7 @@ See the [Testing Libraries on WebAssembly](testing/libraries/testing-wasm.md#pre
 
 ### How do I collect native stack traces with symbols?
 
-See the [WebAssembly Debugging](debugging/wasm-debugging.md#debug-native-code) documentation for symbol configuration.
+See the [WebAssembly Native Debugging](debugging/wasm-debugging.md) documentation for symbol configuration.
 
 ### How do I run tests with different configurations?
 
@@ -119,8 +119,8 @@ See the [WebAssembly Debugging](debugging/wasm-debugging.md#debug-native-code) d
 - [Reviewing WebAssembly Changes](wasm-review.md) - SDK/workload ownership, configuration, incremental assets and Wasm.Build.Tests conventions
 
 ### Code Style
-- Runtime JavaScript code uses ESLint rules in `.eslintrc.js`
-- Run `npm run lint` in `src/mono/browser/runtime`
+- Runtime JavaScript code uses the ESLint rules under `src/native`
+- Run `npm run lint` in `src/native`
 - Install VS Code ESLint plugin for real-time checking
 
 ### Building Changes

@@ -124,11 +124,7 @@ if(CLR_CMAKE_TARGET_WIN32)
     )
 endif(CLR_CMAKE_TARGET_WIN32)
 
-if(CLR_CMAKE_TARGET_LINUX)
-    list(APPEND CORECLR_LIBRARIES
-        tracepointprovider
-    )
-elseif(CLR_CMAKE_TARGET_SUNOS)
+if(CLR_CMAKE_TARGET_SUNOS)
     list(APPEND CORECLR_LIBRARIES
         socket
     )
@@ -136,7 +132,7 @@ elseif(CLR_CMAKE_TARGET_HAIKU)
     list(APPEND CORECLR_LIBRARIES
         network
     )
-endif(CLR_CMAKE_TARGET_LINUX)
+endif(CLR_CMAKE_TARGET_SUNOS)
 
 if(FEATURE_PERFTRACING)
     list(APPEND CORECLR_LIBRARIES
@@ -144,13 +140,12 @@ if(FEATURE_PERFTRACING)
     )
 endif(FEATURE_PERFTRACING)
 
-if(FEATURE_EVENT_TRACE)
-    if(CLR_CMAKE_HOST_UNIX)
-        list(APPEND CORECLR_LIBRARIES
-            eventprovider # On Windows this library contains only macros
-        )
-    endif(CLR_CMAKE_HOST_UNIX)
-endif(FEATURE_EVENT_TRACE)
+if(CLR_CMAKE_HOST_UNIX AND FEATURE_EVENTSOURCE_XPLAT)
+    list(APPEND CORECLR_LIBRARIES
+        eventprovider
+        tracepointprovider
+    )
+endif()
 
 if (FEATURE_STATICALLY_LINKED)
     if (FEATURE_DYNAMIC_CODE_COMPILED)
@@ -197,13 +192,6 @@ if(FEATURE_INPROC_CRASHREPORT AND NOT CLR_CROSS_COMPONENTS_BUILD)
     target_sources(coreclr_static PRIVATE $<TARGET_OBJECTS:inproccrashreport>)
 endif()
 
-if (TARGET cee_wks_gen)
-    add_library_clr(coreclr_gen_static
-        STATIC
-        $<TARGET_OBJECTS:cee_wks_gen>
-    )
-endif()
-
 if (CLR_CMAKE_HOST_ANDROID)
     target_link_libraries(coreclr PUBLIC log)
 endif()
@@ -213,7 +201,6 @@ if (CLR_CMAKE_HOST_ANDROID OR CLR_CMAKE_HOST_IOS OR CLR_CMAKE_HOST_TVOS OR CLR_C
         PRIVATE
         coreclrminipal_objects
         coreclrpal_objects
-        eventprovider_objects
         gcinfo
         libunwind
         log
@@ -282,16 +269,10 @@ if(NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
     install_clr(TARGETS coreclr DESTINATIONS . sharedFramework COMPONENT runtime)
 else()
     install_clr(TARGETS coreclr_static DESTINATIONS . sharedFramework COMPONENT runtime)
-    if (TARGET coreclr_gen_static)
-        install_clr(TARGETS coreclr_gen_static DESTINATIONS . sharedFramework COMPONENT runtime)
-    endif()
 endif(NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
 
 if(CLR_CMAKE_HOST_MACCATALYST OR CLR_CMAKE_HOST_IOS OR CLR_CMAKE_HOST_TVOS OR CLR_CMAKE_HOST_ANDROID OR CLR_CMAKE_HOST_ARCH_WASMARCH)
     install_clr(TARGETS coreclr_static DESTINATIONS . COMPONENT runtime)
-    if (TARGET coreclr_gen_static)
-        install_clr(TARGETS coreclr_gen_static DESTINATIONS . COMPONENT runtime)
-    endif()
 endif(CLR_CMAKE_HOST_MACCATALYST OR CLR_CMAKE_HOST_IOS OR CLR_CMAKE_HOST_TVOS OR CLR_CMAKE_HOST_ANDROID OR CLR_CMAKE_HOST_ARCH_WASMARCH)
 
 # Enable profile guided optimization
