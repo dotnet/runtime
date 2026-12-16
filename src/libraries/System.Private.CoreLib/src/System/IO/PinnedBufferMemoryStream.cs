@@ -9,7 +9,7 @@ namespace System.IO
     /// <summary>
     /// Pins a <see langword="byte[]"/>, exposing it as an unmanaged memory stream.  Used in <see cref="System.Resources.ResourceReader"/> for corner cases.
     /// </summary>
-    internal sealed unsafe class PinnedBufferMemoryStream : UnmanagedMemoryStream
+    internal sealed class PinnedBufferMemoryStream : UnmanagedMemoryStream
     {
         private readonly byte[] _array;
         private GCHandle _pinningHandle;
@@ -23,8 +23,12 @@ namespace System.IO
             // Now the byte[] is pinned for the lifetime of this instance.
             // But I also need to get a pointer to that block of memory...
             int len = array.Length;
-            fixed (byte* ptr = &MemoryMarshal.GetReference((Span<byte>)array))
-                Initialize(ptr, len, len, FileAccess.Read);
+            // SAFETY: To be audited
+            unsafe
+            {
+                fixed (byte* ptr = &MemoryMarshal.GetReference((Span<byte>)array))
+                    Initialize(ptr, len, len, FileAccess.Read);
+            }
         }
 
 #if !RESOURCES_EXTENSIONS
@@ -42,7 +46,11 @@ namespace System.IO
         {
             if (_pinningHandle.IsAllocated)
             {
-                _pinningHandle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _pinningHandle.Free();
+                }
             }
 
             base.Dispose(disposing);
