@@ -209,6 +209,39 @@ public class R2RTestSuites
     }
 
     [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    public void AuxiliaryModuleCanBeEmittedWithComponentBundle()
+    {
+        DirectoryInfo directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            string bundlePath = Path.Combine(directory.FullName, "App.components.wasm");
+            CompiledAssembly input = new()
+            {
+                AssemblyName = nameof(AuxiliaryModuleCanBeEmittedWithComponentBundle),
+                SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
+            };
+            new R2RTestRunner(_output).Run(new R2RTestCase(
+                nameof(AuxiliaryModuleCanBeEmittedWithComponentBundle),
+                [
+                    new(nameof(AuxiliaryModuleCanBeEmittedWithComponentBundle), [new CrossgenAssembly(input)])
+                    {
+                        Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                        AdditionalArgs = ["--auxiliary-modules", "--webcil-component-bundle", bundlePath],
+                        MibcMethods = [new(input.AssemblyName, "Webcil.WasmWebcilModule", "FixupLeaf")],
+                        OutputFileExtension = ".wasm",
+                        Validate = reader => WasmR2RAssert.AssertAuxiliaryModule(reader),
+                    },
+                ]));
+
+            Assert.True(File.Exists(bundlePath), $"Component bundle not found: {bundlePath}");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
     public void AuxiliaryPerfMapsCoverLeafOnlyCode()
     {
         CompiledAssembly input = new()

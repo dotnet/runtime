@@ -83,7 +83,7 @@ namespace ILCompiler.ObjectWriter
         /// </summary>
         private protected int MethodCount => _tableSlotFunctions.Count;
 
-        private int ActualFunctionCount => _wasmSymbolManager.GetDefinitionCount(WasmIndexSpace.Function);
+        private protected int ActualFunctionCount => _wasmSymbolManager.GetDefinitionCount(WasmIndexSpace.Function);
 
         private protected virtual bool ShouldDeduplicateFunctionBodies => false;
         private protected abstract string WasmProducerName { get; }
