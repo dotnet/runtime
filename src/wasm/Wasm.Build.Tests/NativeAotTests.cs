@@ -1,8 +1,6 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Xunit;
@@ -27,17 +25,9 @@ public class NativeAotTests : WasmTemplateTestsBase
     [InlineData(Configuration.Debug)]
     [InlineData(Configuration.Release)]
     [TestCategory("workload")]
-    public async Task BrowserTemplatePublishAndRun(Configuration config)
+    public async Task BrowserPublishAndRun(Configuration config)
     {
-        ProjectInfo info = CreateWasmTemplateProject(Template.WasmBrowser, config, "naot", extraProperties: "<PublishAot>true</PublishAot>");
-        UpdateFile("Program.cs", new Dictionary<string, string>
-        {
-            // Render once to call into JavaScript and resume after an awaited timer.
-            { "while (true)", $"int i = 0;{Environment.NewLine}while (i++ < 1)" },
-            { "partial class StopwatchSample", $"Console.WriteLine($\"TestOutput -> IsDynamicCodeSupported: {{System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported}}\");{Environment.NewLine}return 42;{Environment.NewLine}partial class StopwatchSample" },
-            { "Hello, Browser!", "TestOutput -> Hello, Browser!" }
-        });
-        UpdateBrowserMainJs();
+        ProjectInfo info = CopyTestAsset(config, aot: true, TestAsset.NativeAotBrowser, "naot");
 
         PublishProject(info, config, new PublishOptions(UseCache: false, AssertAppBundle: false));
         AssertNativeAotPublishOutput(config, info.ProjectName);

@@ -127,7 +127,7 @@ Blazor specific tests should be located in `Blazor` directory. New test classes 
 
 Use native relinking or ReadyToRun for CoreCLR precompiled-mode coverage. Incremental rebuild assertions must track CoreCLR's portable call-helper sources and objects.
 
-`NativeAotTests` publishes the browser template with `PublishAot=true` in the
+`NativeAotTests` publishes the `NativeAotBrowser` test asset with `PublishAot=true` in the
 workload lane and runs it through `dotnet.js`. It checks that the ILCompiler
 and NativeAOT runtime packs were restored from the local package feed, which
 browser `packs` builds populate. NativeAOT publish output contains no managed
