@@ -476,6 +476,67 @@ namespace System.Numerics.Tensors.Tests
             y[pos] = T.CreateTruncating(-5);
         }
 
+        public static IEnumerable<object[]> FusedMultiplyAddGenericRoundingData()
+        {
+            // (1 + 2^-m) * (1 + k * 2^-n) with m + n == precision is a midpoint; +/-Epsilon decides the rounding direction.
+            {
+                T ulp = T.BitIncrement(T.One) - T.One;
+                int precision = 1 - T.ILogB(ulp);
+                int m = precision / 2;
+                int n = precision - m;
+                foreach ((int k, int addendSign, bool negate) in new[] { (1, 1, false), (1, -1, false), (3, 1, false), (3, -1, false), (1, 1, true), (3, -1, true) })
+                {
+                    T x = T.One + T.ScaleB(T.One, -m);
+                    T y = T.One + T.CreateTruncating(k) * T.ScaleB(T.One, -n);
+                    T addend = T.CreateTruncating(addendSign) * T.Epsilon;
+                    T expected = x + T.CreateTruncating(k) * T.ScaleB(T.One, -n) + T.CreateTruncating(k / 2 + (addendSign > 0 ? 1 : 0)) * ulp;
+
+                    yield return negate ?
+                        new object[] { -x, y, -addend, -expected } :
+                        new object[] { x, y, addend, expected };
+                }
+            }
+
+            // Subnormal
+            {
+                T ulp = T.BitIncrement(T.One) - T.One;
+                int precision = 1 - T.ILogB(ulp);
+                T epsilon = T.Epsilon;
+                T minNormal = T.ScaleB(epsilon, T.ILogB(ulp) - 1);
+                T half = T.CreateChecked(0.5);
+                T twoEpsilon = epsilon + epsilon;
+
+                yield return new object[] { epsilon, half, epsilon, twoEpsilon };
+                yield return new object[] { -T.CreateChecked(3) * minNormal, T.ScaleB(T.One, -precision), -epsilon, -twoEpsilon };
+                yield return new object[] { epsilon, half, minNormal - epsilon, minNormal };
+            }
+            
+        }
+
+        [Theory]
+        [MemberData(nameof(FusedMultiplyAddGenericRoundingData))]
+        public void FusedMultiplyAdd_GenericRounding(T xValue, T yValue, T addendValue, T expected)
+        {
+            Assert.Equal(expected, T.FusedMultiplyAdd(xValue, yValue, addendValue));
+
+            Assert.All(Helpers.TensorLengths, tensorLength =>
+            {
+                T[] xs = Enumerable.Repeat(xValue, tensorLength).ToArray();
+                T[] ys = Enumerable.Repeat(yValue, tensorLength).ToArray();
+                T[] addends = Enumerable.Repeat(addendValue, tensorLength).ToArray();
+                T[] destination = new T[tensorLength];
+
+                TensorPrimitives.FusedMultiplyAdd(xs, ys, addends, destination);
+                Assert.All(destination, result => Assert.Equal(expected, result));
+
+                TensorPrimitives.FusedMultiplyAdd(xs, ys, addendValue, destination);
+                Assert.All(destination, result => Assert.Equal(expected, result));
+
+                TensorPrimitives.FusedMultiplyAdd(xs, yValue, addends, destination);
+                Assert.All(destination, result => Assert.Equal(expected, result));
+            });
+        }
+
         #region Span -> Destination
         public static IEnumerable<object[]> Tan_RangeReductionInputs()
         {
@@ -1179,7 +1240,7 @@ namespace System.Numerics.Tensors.Tests
         #region Span,Span,Span -> Destination
         public static IEnumerable<object[]> SpanSpanSpanDestinationFunctionsToTest()
         {
-            yield return Create(TensorPrimitives.FusedMultiplyAdd, T.FusedMultiplyAdd);
+            yield return Create(TensorPrimitives.FusedMultiplyAdd, T.FusedMultiplyAdd, T.Zero); // Fused, so must be correctly rounded
             yield return Create(TensorPrimitives.Lerp, T.Lerp);
             yield return Create(TensorPrimitives.MultiplyAddEstimate, T.FusedMultiplyAdd, T.CreateTruncating(Helpers.DefaultToleranceForEstimates)); // TODO: Change T.FusedMultiplyAdd to T.MultiplyAddEstimate when available
 
@@ -1324,7 +1385,7 @@ namespace System.Numerics.Tensors.Tests
         #region Span,Span,Scalar -> Destination
         public static IEnumerable<object[]> SpanSpanScalarDestinationFunctionsToTest()
         {
-            yield return Create(TensorPrimitives.FusedMultiplyAdd, T.FusedMultiplyAdd);
+            yield return Create(TensorPrimitives.FusedMultiplyAdd, T.FusedMultiplyAdd, T.Zero); // Fused, so must be correctly rounded
             yield return Create(TensorPrimitives.Lerp, T.Lerp);
             yield return Create(TensorPrimitives.MultiplyAddEstimate, T.MultiplyAddEstimate, T.CreateTruncating(Helpers.DefaultToleranceForEstimates));
 
@@ -1438,12 +1499,12 @@ namespace System.Numerics.Tensors.Tests
         #region Span,Scalar,Span -> Destination
         public static IEnumerable<object[]> SpanScalarSpanDestinationFunctionsToTest()
         {
-            yield return Create(TensorPrimitives.FusedMultiplyAdd, T.FusedMultiplyAdd);
+            yield return Create(TensorPrimitives.FusedMultiplyAdd, T.FusedMultiplyAdd, T.Zero); // Fused, so must be correctly rounded
             yield return Create(TensorPrimitives.Lerp, T.Lerp);
             yield return Create(TensorPrimitives.MultiplyAddEstimate, T.FusedMultiplyAdd, T.CreateTruncating(Helpers.DefaultToleranceForEstimates)); // TODO: Change T.FusedMultiplyAdd to T.MultiplyAddEstimate when available
 
             static object[] Create(SpanScalarSpanDestinationDelegate tensorPrimitivesMethod, Func<T, T, T, T> expectedMethod, T? tolerance = null)
-                => new object[] { tensorPrimitivesMethod, expectedMethod };
+                => new object[] { tensorPrimitivesMethod, expectedMethod, tolerance };
         }
 
         [Theory]
