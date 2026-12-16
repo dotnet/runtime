@@ -8099,6 +8099,10 @@ TP_RESULT DebuggerStepper::TriggerPatch(DebuggerControllerPatch *patch,
     // the real target.
     // Replica patches do not contain a reference to the original trace so we can not rely
     // on the trace type == TRACE_UNJITTED_METHOD to identify this case.
+    // Only re-trace when stepping into the stub: a patch at the method entry, or in a callee of the
+    // stepping frame (the interpreter's MethodEnter patch is past the entry). A patch in a caller
+    // (e.g. a step-over return address after the async variant suspended) must not be re-traced.
+    if (!patch->offsetIsIL && (offset == 0 || IsCloserToLeaf(info.m_activeFrame.fp, m_fp)))
     {
         PCODE currentPC = GetControlPC(&(info.m_activeFrame.registers));
         LOG((LF_CORDB, LL_INFO10000, "DS::TP: Checking stub at PC %p, IsStub=%d\n", (void*)currentPC, g_pEEInterface->IsStub((const BYTE*)currentPC)));
@@ -8139,9 +8143,10 @@ TP_RESULT DebuggerStepper::TriggerPatch(DebuggerControllerPatch *patch,
                 PatchTrace(&trace, info.m_activeFrame.fp,
                            (m_rgfMappingStop & STOP_UNMANAGED) ? true : false))
             {
-                // Successfully patched the real target, continue execution
+                // Successfully patched the real target, continue execution. Don't enable trace-call:
+                // the thunk may reach managed code through a reverse P/Invoke (e.g. during thread
+                // initialization) and TriggerTraceCall would replace the patch on the real target.
                 m_reason = STEP_CALL;
-                EnableTraceCall(LEAF_MOST_FRAME);
                 EnableUnwind(m_fp);
                 return TPR_IGNORE;
             }
@@ -8575,6 +8580,29 @@ void DebuggerStepper::TriggerTracepoint(DebuggerTracepointArgs *args)
             GetTType(trace.GetTraceType())));
 
         m_reason = STEP_CALL;
+
+        return;
+    }
+
+    // The fixup resolved to code the stepper does not stop in, such as an FCall. The ExternalMethodFrame
+    // is still pushed, so step over the call by patching its return. Otherwise keep the existing traps.
+    if (args->type == DEBUGGER_TRACEPOINT_EXTERNAL_METHOD_FIXUP)
+    {
+        Frame *pFrame = GetThread()->GetFrame();
+
+        if (pFrame != FRAME_TOP && pFrame->GetFrameIdentifier() == FrameIdentifier::ExternalMethodFrame &&
+            TrapManagerPushReturn((PTR_BYTE)pFrame->GetReturnAddress()))
+        {
+            LOG((LF_CORDB, LL_INFO10000, "DS::TriggerTracepoint: %s could not be traced; stepping over the call\n",
+                DebuggerTracepointHelpers::ToString(args->type)));
+
+            m_reason = STEP_NORMAL;
+        }
+        else
+        {
+            LOG((LF_CORDB, LL_INFO10000, "DS::TriggerTracepoint: %s could not be traced; ignored\n",
+                DebuggerTracepointHelpers::ToString(args->type)));
+        }
 
         return;
     }
