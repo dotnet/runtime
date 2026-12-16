@@ -49,11 +49,22 @@ namespace System.Runtime.InteropServices.JavaScript
             }
             else
             {
-                slot.Kind = MarshalerKind.String;
 #if ENABLE_JS_INTEROP_BY_VALUE
+#if !FEATURE_WASM_MANAGED_THREADS
+                if (value.Length <= JSStringCache.MaxLength
+                    && ToJSContext.StringCache.TryLookup(value, out slot.IntPtrValue, out slot.CacheToken))
+                {
+                    // JS reads the characters through the GCHandle, or reuses the string it decoded for this token
+                    slot.Kind = MarshalerKind.StringHandle;
+                    return;
+                }
+#endif
+                // same as ToJSByValue, written out here to save an interpreted call
+                slot.Kind = MarshalerKind.String;
                 slot.IntPtrValue = Marshal.StringToHGlobalUni(value); // alloc, JS side will free
                 slot.Length = value.Length;
 #else
+                slot.Kind = MarshalerKind.String;
                 // here we treat JSMarshalerArgument.IntPtrValue as root, because it's allocated on stack
                 // or we register the buffer with JSFunctionBinding._RegisterGCRoot
                 // We assume that GC would keep updating on GC move
@@ -67,6 +78,16 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
             }
         }
+
+#if ENABLE_JS_INTEROP_BY_VALUE
+        // copies the string to a native buffer that JS decodes and frees; offset 4 of the slot stays free for the caller
+        internal void ToJSByValue(string value)
+        {
+            slot.Kind = MarshalerKind.String;
+            slot.IntPtrValue = Marshal.StringToHGlobalUni(value); // alloc, JS side will free
+            slot.Length = value.Length;
+        }
+#endif
 
         /// <summary>
         /// Implementation of the argument marshaling.

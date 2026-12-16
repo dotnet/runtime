@@ -83,6 +83,7 @@ export const enum MarshalerKind {
     TaskResolved,
     TaskRejected,
     TaskPreCreated,
+    StringHandle,
 }
 
 export type WrappedJSFunction = (args: JSMarshalerArguments) => void;
@@ -133,6 +134,7 @@ export const enum JSMarshalerArgumentOffsets {
     IntPtrValue = 0,
     JSHandle = 4,
     GCHandle = 4,
+    CacheToken = 4,
     Length = 8,
     Kind = 12,
     ElementKind = 13,

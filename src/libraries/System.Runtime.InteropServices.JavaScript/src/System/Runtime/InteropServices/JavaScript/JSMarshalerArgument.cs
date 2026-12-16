@@ -47,6 +47,8 @@ namespace System.Runtime.InteropServices.JavaScript
             internal IntPtr JSHandle;
             [FieldOffset(4)]
             internal IntPtr GCHandle;
+            [FieldOffset(4)]
+            internal int CacheToken; // MarshalerKind.StringHandle, see JSStringCache
 
             [FieldOffset(8)]
             internal int Length;
@@ -86,6 +88,13 @@ namespace System.Runtime.InteropServices.JavaScript
             // also this is called multiple times
             JSProxyContext.JSImportWithUnknownContext();
             slot.ContextHandle = IntPtr.Zero;
+#else
+            // a new call starts, so JS has read every argument of the previous one
+            JSStringCache stringCache = JSProxyContext.MainThreadContext.StringCache;
+            if (stringCache._evictedCount != 0)
+            {
+                stringCache.FreeEvicted();
+            }
 #endif
             slot.ReceiverShouldFree = false;
         }

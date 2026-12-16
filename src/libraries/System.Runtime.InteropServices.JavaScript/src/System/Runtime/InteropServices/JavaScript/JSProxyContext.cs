@@ -29,6 +29,10 @@ namespace System.Runtime.InteropServices.JavaScript
         // into another thread's context via BindingContextOrMain, concurrently with CallJSExport reading it.
         private readonly Dictionary<int, Action<IntPtr>> JSExportByHandle = new Dictionary<int, Action<IntPtr>>();
         private int NextJSExportHandle = 1;
+#if !FEATURE_WASM_MANAGED_THREADS
+        // TODO-MT: concurrent callers can target one context, which breaks freeing evicted handles when the next call starts
+        internal readonly JSStringCache StringCache = new JSStringCache();
+#endif
 
         private readonly struct JSObjectReference
         {
@@ -669,6 +673,9 @@ namespace System.Runtime.InteropServices.JavaScript
                         }
                     }
 
+#if !FEATURE_WASM_MANAGED_THREADS
+                    StringCache.FreeAll();
+#endif
                     ThreadCsOwnedObjects.Clear();
                     ThreadJsOwnedObjects.Clear();
                     ThreadJsOwnedHolders.Clear();
