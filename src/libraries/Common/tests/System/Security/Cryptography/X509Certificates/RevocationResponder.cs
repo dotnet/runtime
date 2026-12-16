@@ -301,26 +301,59 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
 
         private static HttpListener OpenListener(out string uriPrefix)
         {
+            // Starting in macOS 26.7, trustd enforces SSRF port filtering (only ports 80 and 8080
+            // are allowed) and literal IP blocking; it also keys failed OCSP fetch backoff by host,
+            // not port.
+            if (PlatformDetection.IsApplePlatform)
+            {
+                const int AllowedApplePort = 8080;
+
+                for (int attempt = 0; attempt < 5; attempt++)
+                {
+                    if (attempt > 0)
+                    {
+                        Thread.Sleep(100);
+                    }
+
+                    if (TryStartListener($"{Guid.NewGuid():N}.localhost", AllowedApplePort, out uriPrefix, out HttpListener listener))
+                    {
+                        return listener;
+                    }
+                }
+
+                Trace($"Failed to bind port {AllowedApplePort}; falling back to random port.");
+            }
+
             while (true)
             {
                 int port = RandomNumberGenerator.GetInt32(41000, 42000);
-                // trustd keys failed OCSP fetch backoff by host, not port.
                 string host = PlatformDetection.IsApplePlatform ? $"{Guid.NewGuid():N}.localhost" : "127.0.0.1";
-                uriPrefix = $"http://{host}:{port}/";
 
-                HttpListener listener = new HttpListener();
-                listener.Prefixes.Add(uriPrefix);
-                listener.IgnoreWriteExceptions = true;
-
-                try
+                if (TryStartListener(host, port, out uriPrefix, out HttpListener listener))
                 {
-                    listener.Start();
-                    Trace($"Listening at {uriPrefix}");
                     return listener;
                 }
-                catch
-                {
-                }
+            }
+        }
+
+        private static bool TryStartListener(string host, int port, out string uriPrefix, out HttpListener listener)
+        {
+            uriPrefix = $"http://{host}:{port}/";
+            listener = new HttpListener();
+            listener.Prefixes.Add(uriPrefix);
+            listener.IgnoreWriteExceptions = true;
+
+            try
+            {
+                listener.Start();
+                Trace($"Listening at {uriPrefix}");
+                return true;
+            }
+            catch
+            {
+                listener.Close();
+                listener = null;
+                return false;
             }
         }
 
