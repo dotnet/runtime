@@ -210,11 +210,11 @@ namespace Microsoft.NET.Build.Tasks
             // may only have the full target rid and not an OS-only rid for non-portable target rids
             // added by our source-build partners.
             var runtimeGraph = new RuntimeGraphCache(this).GetRuntimeGraph(RuntimeGraphPath);
-            // Keep in sync with Helpers.GetTargetOS in src/coreclr/tools/Common/CommandLineHelpers.cs.
+            // Keep in sync with Helpers.ValidOS in src/coreclr/tools/Common/CommandLineHelpers.cs.
             string portablePlatform = NuGetUtils.GetBestMatchingRid(
                     runtimeGraph,
                     _targetRuntimeIdentifier,
-                    new[] { "linux", "android", "osx", "win", "ios", "iossimulator", "tvos", "tvossimulator", "maccatalyst", "freebsd", "openbsd", "browser", "wasi", "openharmony" },
+                    ["linux", "android", "osx", "win", "ios", "iossimulator", "tvos", "tvossimulator", "maccatalyst", "freebsd", "openbsd", "illumos", "solaris", "haiku", "browser", "wasi", "openharmony"],
                     out _);
 
             // Older versions of crossgen2 do not recognize `win` as a valid OS name.
