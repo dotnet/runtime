@@ -1921,7 +1921,6 @@ struct TlsDestructionMonitor
         if (m_activated)
         {
             RuntimeThreadShutdown(GetThreadNULLOk());
-            NotifyDllMainModulesOfThreadDetach();
         }
 
         SetThreadStateDestroyed();

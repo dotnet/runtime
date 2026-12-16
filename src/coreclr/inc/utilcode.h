@@ -2135,14 +2135,6 @@ class RangeList
 };
 
 
-#ifdef HOST_UNIX
-// Unloads a module that FakeCoCreateInstanceEx loaded, after calling its DllMain(DLL_PROCESS_DETACH).
-BOOL FreeLibraryWithDllMain(HMODULE hModule);
-// Send DllMain(DLL_THREAD_ATTACH/DETACH) to the modules that FakeCoCreateInstanceEx loaded.
-void NotifyDllMainModulesOfThreadAttach();
-void NotifyDllMainModulesOfThreadDetach();
-#endif // HOST_UNIX
-
 //
 // A private function to do the equavilent of a CoCreateInstance in
 // cases where we can't make the real call. Use this when, for

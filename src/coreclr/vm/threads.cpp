@@ -436,7 +436,6 @@ namespace
         delete (UtilityThreadStartInfo*)param;
 
         InitializeCurrentNativeThread();
-        NotifyDllMainModulesOfThreadAttach();
         return info.start(info.args);
     }
 }
@@ -479,7 +478,6 @@ class ThreadStartGate
         void* args = gate->m_args;
         delete gate;
 
-        NotifyDllMainModulesOfThreadAttach();
         start(args);
         return NULL;
     }

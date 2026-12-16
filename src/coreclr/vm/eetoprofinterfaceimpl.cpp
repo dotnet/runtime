@@ -914,11 +914,7 @@ EEToProfInterfaceImpl::~EEToProfInterfaceImpl()
         {
             if (m_hmodProfilerDLL != NULL)
             {
-#ifdef HOST_UNIX
-                FreeLibraryWithDllMain(m_hmodProfilerDLL);
-#else
-                FreeLibrary(m_hmodProfilerDLL);
-#endif
+                CLRFreeLibrary(m_hmodProfilerDLL);
                 m_hmodProfilerDLL = NULL;
             }
 
