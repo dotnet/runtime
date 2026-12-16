@@ -46,6 +46,8 @@ class CalledMethod;
 #include "genericdict.h"
 
 void FlushVirtualFunctionPointerCaches();
+MethodDesc* GetSoaRefStubSource(MethodDesc* method);
+MethodDesc* GetOrCreateSoaRefBridge(MethodDesc* original, bool dispatchDeclaration = false);
 
 inline FieldDesc* GetField(CORINFO_FIELD_HANDLE fieldHandle)
 {

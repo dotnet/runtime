@@ -567,36 +567,83 @@ extern "C" PCODE QCALLTYPE ResolveVirtualFunctionPointer(QCall::ObjectHandleOnSt
 
     // This is the static method descriptor describing the call.
     // It is not the destination of the call, which we must compute.
-    TypeHandle staticTH = TypeHandle::FromPtr(classHnd);
+    MethodDesc* soaStatic = GetSoaRefStubSource(pStaticMD);
+    if (soaStatic != nullptr)
+        pStaticMD = soaStatic;
 
-    if (staticTH.IsNull())
+    // A delegate's binding is not a property of its MethodTable. The managed
+    // helper bypasses the type-based cache for the delegate sentinel.
+    if (soaStatic != nullptr && soaStatic->GetMethodTable()->IsDelegate() && COMDelegate::IsDelegateInvokeMethod(soaStatic))
     {
-        // This may be NULL on input for cases where the methodHnd is not an interface method, or if getting the method table from the
-        // MethodDesc will return an exact type.
-        if (pStaticMD->IsInterface())
+        DELEGATEREF delegate = (DELEGATEREF)objRef;
+        if (reinterpret_cast<UINT_PTR>(TypeHandle::FromPtr(classHnd).AsPtr()) != CORINFO_SOA_REF_UNCACHED_DELEGATE ||
+            objRef->GetMethodTable() != soaStatic->GetMethodTable() ||
+            !COMDelegate::HasSingleTarget(delegate) || delegate->GetHelperObject() != nullptr ||
+            delegate->GetMethodPtrAux() == (PCODE)NULL || delegate->GetTarget() != objRef)
+            COMPlusThrow(kPlatformNotSupportedException);
+
+        MethodDesc* target = COMDelegate::GetMethodDesc(objRef);
+        if (!target->IsStatic() || !target->GetMethodTable()->GetClass()->IsBeforeFieldInit())
+            COMPlusThrow(kPlatformNotSupportedException);
+
+        MetaSig declaration(soaStatic);
+        MetaSig actual(target);
+        if (actual.NumFixedArgs() != declaration.NumFixedArgs() ||
+            actual.GetRetTypeHandleThrowing() != declaration.GetRetTypeHandleThrowing())
+            COMPlusThrow(kPlatformNotSupportedException);
+        while (actual.NextArg() != ELEMENT_TYPE_END)
         {
-            staticTH = pStaticMD->GetMethodTable();
-            _ASSERTE(!staticTH.IsCanonicalSubtype());
+            declaration.NextArg();
+            if (actual.GetLastTypeHandleThrowing() != declaration.GetLastTypeHandleThrowing())
+                COMPlusThrow(kPlatformNotSupportedException);
         }
-    }
 
-    pStaticMD->CheckRestore();
-
-    // ReadyToRun: If the method was compiled using ldvirtftn to reference a non-virtual method
-    // resolve without using the VirtualizedCode call path here.
-    // This can happen if the method was converted from virtual to non-virtual after the R2R image was created.
-    // While this is not a common scenario and is documented as a breaking change, we should still handle it
-    // as we have no good scheme for reporting an actionable error here.
-    MethodTable *pMTObjRef = objRef->GetMethodTable();
-    {
         GCX_PREEMP();
-        MethodDesc* pTargetMD = pStaticMD->IsVtableMethod()
-            ? pStaticMD->GetMethodDescOfVirtualizedCode(&objRef, pMTObjRef, staticTH)
-            : pStaticMD;
-        // A GC in the target's prestub may scan its signature.
-        pTargetMD->PrepareForUseAsACallTargetOfANativeImage();
-        addr = pTargetMD->GetMultiCallableAddrOfCode();
-        _ASSERTE(addr);
+        target = GetOrCreateSoaRefBridge(target);
+        if (target == nullptr)
+            COMPlusThrow(kPlatformNotSupportedException);
+        target->PrepareForUseAsACallTargetOfANativeImage();
+        addr = target->GetMultiCallableAddrOfCode();
+    }
+    else
+    {
+        TypeHandle staticTH = TypeHandle::FromPtr(classHnd);
+
+        if (staticTH.IsNull())
+        {
+            // This may be NULL on input for cases where the methodHnd is not an interface method, or if getting the method table from the
+            // MethodDesc will return an exact type.
+            if (pStaticMD->IsInterface())
+            {
+                staticTH = pStaticMD->GetMethodTable();
+                _ASSERTE(!staticTH.IsCanonicalSubtype());
+            }
+        }
+
+        pStaticMD->CheckRestore();
+
+        // ReadyToRun: If the method was compiled using ldvirtftn to reference a non-virtual method
+        // resolve without using the VirtualizedCode call path here.
+        // This can happen if the method was converted from virtual to non-virtual after the R2R image was created.
+        // While this is not a common scenario and is documented as a breaking change, we should still handle it
+        // as we have no good scheme for reporting an actionable error here.
+        MethodTable *pMTObjRef = objRef->GetMethodTable();
+        {
+            GCX_PREEMP();
+            MethodDesc* pTargetMD = pStaticMD->IsVtableMethod()
+                ? pStaticMD->GetMethodDescOfVirtualizedCode(&objRef, pMTObjRef, staticTH)
+                : pStaticMD;
+            if (soaStatic != nullptr)
+            {
+                pTargetMD = GetOrCreateSoaRefBridge(pTargetMD);
+                if (pTargetMD == nullptr)
+                    COMPlusThrow(kPlatformNotSupportedException);
+            }
+            // A GC in the target's prestub may scan its signature.
+            pTargetMD->PrepareForUseAsACallTargetOfANativeImage();
+            addr = pTargetMD->GetMultiCallableAddrOfCode();
+            _ASSERTE(addr);
+        }
     }
 
     GCPROTECT_END();

@@ -145,6 +145,7 @@ namespace
             case DynamicMethodDesc::StubVirtualStaticMethodDispatch: return "IL_STUB_VirtualStaticMethodDispatch";
             case DynamicMethodDesc::StubDelegateShuffleThunk: return "IL_STUB_DelegateShuffleThunk";
             case DynamicMethodDesc::StubAsyncResume:        return "IL_STUB_AsyncResume";
+            case DynamicMethodDesc::StubSoaRowRef:           return "IL_STUB_SoaRowRef";
             default:
                 UNREACHABLE_MSG("Unknown stub type");
         }
@@ -266,6 +267,11 @@ MethodDesc* ILStubCache::CreateNewMethodDesc(LoaderHeap* pCreationHeap, MethodTa
     if (SF_IsAsyncResumeStub(dwStubFlags))
     {
         pMD->SetILStubType(DynamicMethodDesc::StubAsyncResume);
+    }
+    else
+    if (dwStubFlags == ILSTUB_SOA_ROW_REF)
+    {
+        pMD->SetILStubType(DynamicMethodDesc::StubSoaRowRef);
     }
     else
 #ifdef FEATURE_COMINTEROP

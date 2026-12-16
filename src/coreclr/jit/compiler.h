@@ -5856,11 +5856,18 @@ private:
         unsigned array = BAD_VAR_NUM;
         unsigned index = BAD_VAR_NUM;
         bool hasOtherStore = false;
+        bool hasCapture = false;
 
         bool IsLogical() const { return array != BAD_VAR_NUM; }
     };
 
     SoaRefLocal* impFindSoaRefLocals();
+    bool impGetSoaRefBridge(const BYTE* call, const BYTE* end, CORINFO_CLASS_HANDLE* element,
+                            CORINFO_CALL_INFO* bridge);
+    GenTreeCall* impBuildSoaRefBridgeCall(const CORINFO_CALL_INFO& bridge, unsigned array, unsigned index,
+                                          GenTree* receiver, GenTree* value, bool isCallvirt,
+                                          const SoaRefOperand* second = nullptr);
+    bool impConsumeSoaRefCall(const BYTE* call, const BYTE* end);
     OPCODE impMatchSoaRefAccessor(const BYTE* call, const BYTE* end, CORINFO_CLASS_HANDLE elementClass,
                                   bool setter, CORINFO_FIELD_INFO* field);
     void impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs);

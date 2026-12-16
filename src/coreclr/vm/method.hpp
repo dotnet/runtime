@@ -3084,7 +3084,7 @@ public:
 
         StubAsyncResume = 18,
 
-        // unused           = 19, // was StubCLRToCOMEvent
+        StubSoaRowRef = 19,
         StubLast = 20
     };
 

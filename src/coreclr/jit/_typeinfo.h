@@ -34,6 +34,13 @@ public:
     mdToken                m_tokenConstraint;
 };
 
+struct SoaRefOperand
+{
+    CORINFO_CLASS_HANDLE elementClass;
+    unsigned array;
+    unsigned index;
+};
+
 // Declares the typeInfo class, which represents the type of an entity on the stack.
 //
 class typeInfo
@@ -43,7 +50,7 @@ private:
 
     union
     {
-        CORINFO_CLASS_HANDLE m_cls;               // Valid, but not always available, for TYP_REFs.
+        CORINFO_CLASS_HANDLE m_cls;               // Class of TYP_REF, or importer payload for TYP_BYREF.
         methodPointerInfo*   m_methodPointerInfo; // Valid only for function pointers.
     };
 
@@ -72,6 +79,13 @@ public:
     {
         assert(methodPointerInfo != nullptr);
         assert(methodPointerInfo->m_token.hMethod != nullptr);
+    }
+
+    explicit typeInfo(SoaRefOperand* operand)
+        : m_type(TYP_BYREF)
+        , m_cls(reinterpret_cast<CORINFO_CLASS_HANDLE>(operand))
+    {
+        assert(operand != nullptr);
     }
 
 public:
@@ -107,6 +121,11 @@ public:
     bool IsMethod() const
     {
         return IsType(TYP_I_IMPL) && (m_methodPointerInfo != nullptr);
+    }
+
+    SoaRefOperand* GetSoaRefOperand() const
+    {
+        return IsType(TYP_BYREF) ? reinterpret_cast<SoaRefOperand*>(m_cls) : nullptr;
     }
 };
 #endif // _TYPEINFO_H_
