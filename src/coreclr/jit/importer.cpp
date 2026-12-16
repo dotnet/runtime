@@ -13382,6 +13382,15 @@ void Compiler::impRetypeEntryStateTemps(BasicBlock* blk)
     }
 }
 
+//------------------------------------------------------------------------
+// impAllocSingleSpillCliqueTemp: Allocate a single-slot spill clique mapping for an existing temp.
+//
+// Arguments:
+//    lclNum - Local number of the temp to record
+//
+// Returns:
+//    Base index of the single-slot spill clique mapping.
+//
 unsigned Compiler::impAllocSingleSpillCliqueTemp(unsigned lclNum)
 {
     if (impSpillCliqueTemps == nullptr)
@@ -13394,18 +13403,50 @@ unsigned Compiler::impAllocSingleSpillCliqueTemp(unsigned lclNum)
     return baseIdx;
 }
 
+//------------------------------------------------------------------------
+// impGetSpillCliqueTemp: Get the spill temp for a stack level in a spill clique.
+//
+// Arguments:
+//    baseIdx - Base index of the spill clique mapping
+//    level   - Zero-based stack level within the spill clique
+//
+// Returns:
+//    Local number of the spill temp.
+//
 unsigned Compiler::impGetSpillCliqueTemp(unsigned baseIdx, unsigned level)
 {
     assert(impSpillCliqueTemps != nullptr);
     return impSpillCliqueTemps->Bottom(static_cast<int>(baseIdx + level));
 }
 
+//------------------------------------------------------------------------
+// impSetSpillCliqueTemp: Set the spill temp for a stack level in a spill clique.
+//
+// Arguments:
+//    baseIdx - Base index of the spill clique mapping
+//    level   - Zero-based stack level within the spill clique
+//    lclNum  - Local number of the spill temp to record
+//
 void Compiler::impSetSpillCliqueTemp(unsigned baseIdx, unsigned level, unsigned lclNum)
 {
     assert(impSpillCliqueTemps != nullptr);
     impSpillCliqueTemps->BottomRef(static_cast<int>(baseIdx + level)) = lclNum;
 }
 
+//------------------------------------------------------------------------
+// impWidenSpillCliqueTemp: Replace a spill clique temp with a fresh temp of the widened type.
+//
+// Arguments:
+//    baseIdx     - Base index of the spill clique mapping
+//    level       - Zero-based stack level within the spill clique
+//    widenedType - Type required for the replacement temp
+//
+// Returns:
+//    Local number of the replacement temp.
+//
+// Notes:
+//    A fresh temp preserves the type of the original temp for other spill cliques that share it.
+//
 unsigned Compiler::impWidenSpillCliqueTemp(unsigned baseIdx, unsigned level, var_types widenedType)
 {
     // Use a fresh temp so widening does not change the type seen by other spill cliques.
@@ -13415,6 +13456,18 @@ unsigned Compiler::impWidenSpillCliqueTemp(unsigned baseIdx, unsigned level, var
     return widenedTmp;
 }
 
+//------------------------------------------------------------------------
+// impGetOrCreateStackSpillTemp: Reuse an incoming spill temp for an unchanged stack entry, or allocate a new temp.
+//
+// Arguments:
+//    block   - Block whose stack entry is being spilled
+//    level   - Zero-based stack level being spilled
+//    tree    - Value currently at the stack level
+//    pReused - [out] Whether an incoming spill temp was reused
+//
+// Returns:
+//    Local number of the reused or newly allocated spill temp.
+//
 unsigned Compiler::impGetOrCreateStackSpillTemp(BasicBlock* block, unsigned level, GenTree* tree, bool* pReused)
 {
     // Reuse the incoming temp if this slot still holds its entry value, so unchanged
