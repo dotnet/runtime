@@ -13,6 +13,7 @@
 #define __PAL_ASSERT_H__
 
 #include <unistd.h>
+#include <minipal/debugger.h>
 #include <minipal/thread.h>
 
 #ifdef  __cplusplus
@@ -31,7 +32,7 @@ extern "C" {
                      "\tProcess:    %d\n",                      \
                      #e, __FILE__, __LINE__, __FUNCTION__,      \
                      (int)minipal_get_current_process_id());                            \
-            DebugBreak();                                       \
+            minipal_debugbreak();                               \
         }                                                       \
     }while (0)
 #else // !DEBUG

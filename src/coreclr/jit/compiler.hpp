@@ -1402,7 +1402,7 @@ inline GenTreeUnOp* Compiler::gtNewOperNode(genTreeOps oper, var_types type, Gen
     assert((GenTree::OperKind(oper) & (GTK_UNOP | GTK_BINOP)) != 0);
     assert((GenTree::OperKind(oper) & GTK_EXOP) == 0); // Can't use this to construct any types that extend unary/binary
                                                        // operator.
-    assert(op1 != nullptr || oper == GT_RETFILT || (oper == GT_RETURN && type == TYP_VOID));
+    assert(op1 != nullptr || (oper == GT_RETURN && type == TYP_VOID));
 
     GenTreeUnOp* node = new (this, oper) GenTreeOp(oper, type, op1, nullptr);
 
@@ -1536,7 +1536,7 @@ inline GenTreeCall* Compiler::gtNewHelperCallNode(
 {
     GenTreeCall* const result = gtNewCallNode(CT_HELPER, eeFindHelper(helper), type);
 
-    if (!s_helperCallProperties.NoThrow((CorInfoHelpFunc)helper, IsNativeAot()))
+    if (!s_helperCallProperties.NoThrow((CorInfoHelpFunc)helper))
     {
         result->gtFlags |= GTF_EXCEPT;
 
@@ -1599,7 +1599,7 @@ inline GenTreeCall* Compiler::gtNewVirtualFunctionLookupHelperCallNode(
 {
     GenTreeCall* const result = gtNewCallNode(CT_HELPER, eeFindHelper(helper), type);
 
-    if (!s_helperCallProperties.NoThrow((CorInfoHelpFunc)helper, IsNativeAot()))
+    if (!s_helperCallProperties.NoThrow((CorInfoHelpFunc)helper))
     {
         result->gtFlags |= GTF_EXCEPT;
 

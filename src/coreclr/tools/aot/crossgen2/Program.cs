@@ -40,6 +40,7 @@ namespace ILCompiler
         private readonly bool _outNearInput;
         private readonly string _outputFilePath;
         private readonly string _generatePortableCallHelpers;
+        private readonly bool _pgoInstrumentation;
 
         public Program(Crossgen2RootCommand command)
         {
@@ -49,6 +50,7 @@ namespace ILCompiler
             _outNearInput = Get(command.OutNearInput);
             _outputFilePath = Get(command.OutputFilePath);
             _generatePortableCallHelpers = Get(command.GeneratePortableCallHelpers);
+            _pgoInstrumentation = Get(command.PgoInstrumentation);
 
             if (Get(command.WaitForDebugger))
             {
@@ -91,6 +93,10 @@ namespace ILCompiler
                 ?? GetTargetAllowsRuntimeCodeGeneration(targetOS, targetArchitecture);
             bool targetIsSingleThreaded = Get(_command.TargetSingleThreaded)
                 ?? GetTargetIsSingleThreaded(targetArchitecture);
+
+            if (_pgoInstrumentation &&
+                (targetOS != TargetOS.Browser || targetArchitecture != TargetArchitecture.Wasm32 || !targetIsSingleThreaded))
+                throw new CommandLineException(SR.ErrorPgoInstrumentationRequiresBrowserWasm);
 
             // Crossgen2 is partial AOT and its pre-compiled methods can be thrown away at runtime if
             // they mismatch in required ISAs or computed layouts of structs. On targets that allow
@@ -456,6 +462,41 @@ namespace ILCompiler
                         throw new Exception(string.Format(SR.ErrorContainerFormatRequiresComposite, format));
                     }
 
+                    string webcilComponentBundle = Get(_command.WebcilComponentBundle);
+                    if (webcilComponentBundle is not null)
+                    {
+                        if (!composite || format != ReadyToRunContainerFormat.Wasm || _singleFileCompilation ||
+                            typeSystemContext.Target.Architecture != TargetArchitecture.Wasm32)
+                        {
+                            throw new CommandLineException(SR.ErrorWebcilComponentBundleRequiresWasmComposite);
+                        }
+                        if (string.IsNullOrWhiteSpace(webcilComponentBundle))
+                        {
+                            throw new CommandLineException(SR.ErrorWebcilComponentBundlePathEmpty);
+                        }
+
+                        string bundlePath = Path.GetFullPath(webcilComponentBundle);
+                        StringComparison pathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+                        if (string.Equals(bundlePath, Path.GetFullPath(outFile), pathComparison))
+                        {
+                            throw new CommandLineException(SR.ErrorWebcilComponentBundlePathCollision);
+                        }
+
+                        foreach (string inputFile in _allInputFilePaths.Values)
+                        {
+                            string relativePath = Path.GetRelativePath(compositeRootPath, inputFile);
+                            if (relativePath == inputFile || relativePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                            {
+                                relativePath = Path.GetFileName(inputFile);
+                            }
+                            string componentPath = Path.ChangeExtension(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outFile)), relativePath), ".wasm");
+                            if (string.Equals(bundlePath, Path.GetFullPath(inputFile), pathComparison) ||
+                                string.Equals(bundlePath, componentPath, pathComparison))
+                            {
+                                throw new CommandLineException(SR.ErrorWebcilComponentBundlePathCollision);
+                            }
+                        }
+                    }
                     if (rtrHeaderSymbolName is not null)
                     {
                         if (!composite)
@@ -469,7 +510,8 @@ namespace ILCompiler
                         }
                     }
 
-                    if (!composite && Get(_command.StripILBodies))
+                    bool stripILBodies = Get(_command.StripILBodies);
+                    if (!composite && stripILBodies)
                     {
                         throw new Exception(SR.ErrorStripILBodiesRequiresComposite);
                     }
@@ -691,7 +733,8 @@ namespace ILCompiler
                     nodeFactoryFlags.AuxiliaryModules = Get(_command.AuxiliaryModules);
                     nodeFactoryFlags.StripInliningInfo = Get(_command.StripInliningInfo);
                     nodeFactoryFlags.StripDebugInfo = Get(_command.StripDebugInfo);
-                    nodeFactoryFlags.StripILBodies = Get(_command.StripILBodies);
+                    nodeFactoryFlags.PgoInstrumentation = _pgoInstrumentation;
+                    nodeFactoryFlags.StripILBodies = stripILBodies && !_pgoInstrumentation;
 
                     builder
                         .UseMapFile(Get(_command.Map))
@@ -705,6 +748,7 @@ namespace ILCompiler
                         .UseNodeFactoryOptimizationFlags(nodeFactoryFlags)
                         .FileLayoutAlgorithms(Get(_command.MethodLayout), Get(_command.FileLayout))
                         .UseCompositeImageSettings(compositeImageSettings)
+                        .UseWebcilComponentBundle(webcilComponentBundle)
                         .UseJitPath(Get(_command.JitPath))
                         .UseInstructionSetSupport(instructionSetSupport)
                         .UseCustomPESectionAlignment(Get(_command.CustomPESectionAlignment))
@@ -769,7 +813,7 @@ namespace ILCompiler
             }
         }
 
-        private TypeDesc FindType(CompilerTypeSystemContext context, string typeName)
+        private static TypeDesc FindType(CompilerTypeSystemContext context, string typeName)
         {
             ModuleDesc systemModule = context.SystemModule;
 

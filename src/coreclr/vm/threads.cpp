@@ -5092,7 +5092,7 @@ void * Thread::GetStackLowerBound()
         return NULL;
     }
 #else // !TARGET_UNIX
-    return PAL_GetStackLimit();
+    return ClrTeb::GetStackLimit();
 #endif // !TARGET_UNIX
 }
 
@@ -6068,6 +6068,40 @@ static LONG ThreadBaseRedirectingFilter(PEXCEPTION_POINTERS pExceptionInfo, LPVO
     return ret;
 }
 
+struct ManagedThreadBaseTryArgs
+{
+    TryParam *pTryParam;
+    Thread *pThread;
+    Frame *pFrame;
+};
+
+static void ManagedThreadBase_DispatchWithFilter(ManagedThreadBaseTryArgs *pArgs)
+{
+    STATIC_CONTRACT_GC_TRIGGERS;
+    STATIC_CONTRACT_THROWS;
+    STATIC_CONTRACT_MODE_COOPERATIVE;
+
+    PAL_TRY(TryParam *, pParam, pArgs->pTryParam)
+    {
+        ManagedThreadBase_DispatchMiddle(pParam->m_pCallState);
+    }
+    PAL_EXCEPT_FILTER(ThreadBaseRedirectingFilter)
+    {
+        // Note: one of our C++ exceptions will never reach this filter because they're always caught by
+        // the EX_CATCH in ManagedThreadBase_DispatchMiddle().
+        //
+        // If eCLRDeterminedPolicy, we only swallow for TA, RTA, and ADU exception.
+        // For eHostDeterminedPolicy, we will swallow all the managed exception.
+        // this must be done after the second pass has run, it does not
+        // reference anything on the stack, so it is safe to run in an
+        // SEH __except clause as well as a C++ catch clause.
+        ExInfo::PopTrackers(pArgs->pFrame);
+
+        _ASSERTE(!pArgs->pThread->IsAbortRequested());
+    }
+    PAL_ENDTRY;
+}
+
 static void ManagedThreadBase_DispatchOuter(ManagedThreadCallState *pCallState)
 {
     STATIC_CONTRACT_GC_TRIGGERS;
@@ -6085,56 +6119,18 @@ static void ManagedThreadBase_DispatchOuter(ManagedThreadCallState *pCallState)
     // CatchHandlerFound (CHF) notification.
     DebuggerU2MCatchHandlerFrame catchFrame;
 
+    // Pop the frame on both normal and exceptional exit.
+    struct CatchFramePopper
+    {
+        DebuggerU2MCatchHandlerFrame *m_pFrame;
+        ~CatchFramePopper() { m_pFrame->Pop(); }
+    } catchFramePopper = { &catchFrame };
+
     TryParam param(pCallState);
     param.pFrame = &catchFrame;
 
-    struct TryArgs
-    {
-        TryParam *pTryParam;
-        Thread *pThread;
-
-        BOOL *pfHadException;
-
-        Frame *pFrame;
-    }args;
-
-    args.pTryParam = &param;
-    args.pThread = pThread;
-
-    BOOL fHadException = TRUE;
-    args.pfHadException = &fHadException;
-
-    args.pFrame = pFrame;
-
-    PAL_TRY(TryArgs *, pArgs, &args)
-    {
-        PAL_TRY(TryParam *, pParam, pArgs->pTryParam)
-        {
-            ManagedThreadBase_DispatchMiddle(pParam->m_pCallState);
-        }
-        PAL_EXCEPT_FILTER(ThreadBaseRedirectingFilter)
-        {
-            // Note: one of our C++ exceptions will never reach this filter because they're always caught by
-            // the EX_CATCH in ManagedThreadBase_DispatchMiddle().
-            //
-            // If eCLRDeterminedPolicy, we only swallow for TA, RTA, and ADU exception.
-            // For eHostDeterminedPolicy, we will swallow all the managed exception.
-            // this must be done after the second pass has run, it does not
-            // reference anything on the stack, so it is safe to run in an
-            // SEH __except clause as well as a C++ catch clause.
-            ExInfo::PopTrackers(pArgs->pFrame);
-
-            _ASSERTE(!pArgs->pThread->IsAbortRequested());
-        }
-        PAL_ENDTRY;
-
-        *(pArgs->pfHadException) = FALSE;
-    }
-    PAL_FINALLY
-    {
-        catchFrame.Pop();
-    }
-    PAL_ENDTRY;
+    ManagedThreadBaseTryArgs args = { &param, pThread, pFrame };
+    ManagedThreadBase_DispatchWithFilter(&args);
 }
 
 void ManagedThreadBase::KickOff(ADCallBackFcnType pTarget, LPVOID args)
@@ -7090,8 +7086,8 @@ Thread::EnumMemoryRegionsWorker(CLRDataEnumMemoryFlags flags)
         PCODE callEnd = GetControlPC(&regDisp);
         DacEnumCodeForStackwalk(callEnd);
 
-        // To stackwalk through funceval frames, we need to be sure to preserve the
-        // DebuggerModule's m_pRuntimeAssembly.  This is the only case that doesn't use the current
+        // To stackwalk through funceval frames, preserve the assembly pointer in
+        // the DebuggerEval. This is the only case that doesn't use the current
         // vmAssembly in code:DacDbiInterfaceImpl::EnumerateInternalFrames.  The following
         // code mimics that function.
         // Allow failure, since we want to continue attempting to walk the stack regardless of the outcome.
