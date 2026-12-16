@@ -20,6 +20,8 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace ILLink.UnsafeMigration
 {
+    /// <summary>The migrated solution and the errors (as "[tfm] id location: message") that no fixer could fix.</summary>
+    internal sealed record MigrationResult(Solution Solution, ImmutableArray<string> Unfixed);
     /// <summary>
     /// Runs the unsafe-v2 migration steps on an in-memory solution, one target framework at a time, repeating them until
     /// a round changes nothing. Fixes are applied the way <c>dotnet format analyzers</c> applies them (fix-all in
@@ -40,7 +42,7 @@ namespace ILLink.UnsafeMigration
             new("Remove undocumented unsafe", ["IL5005"]),
             new("Declare contracts", ["IL5006", "SYSLIB1064", "CS9389", "CS9392"]),
             new("Synchronize contracts", ["CS9364", "CS9365", "CS9366", "CS0764", "CS9390"]),
-            new("Introduce unsafe contexts", ["CS9360", "CS9361", "CS9362", "CS9363", "CS9376", "CS9402"]),
+            new("Introduce unsafe contexts", ["CS9360", "CS9361", "CS9362", "CS9363", "CS9376", "CS9403"]),
             new("Document unsafe regions", ["IL5009"]),
         ];
 
@@ -52,13 +54,14 @@ namespace ILLink.UnsafeMigration
         // Every target framework references the same migration fixers.
         private FrozenDictionary<string, ImmutableArray<CodeFixProvider>> Fixers => field ??= LoadFixers(_solution.GetProject(targets[0].Id)!);
 
-        public async Task<Solution> RunAsync(CancellationToken cancellationToken)
+        public async Task<MigrationResult> RunAsync(CancellationToken cancellationToken)
         {
             // Analyze every target framework concurrently up front. A framework whose documents aren't changed by the
             // ones migrated before it reuses this analysis, which makes reruns and no-op frameworks nearly free.
             foreach (TargetProject target in targets)
                 _ = GetOrStartAnalysisAsync(_solution.GetProject(target.Id)!, cancellationToken);
 
+            List<string> unfixed = [];
             foreach (TargetProject target in targets)
             {
                 bool changed = true;
@@ -76,9 +79,16 @@ namespace ILLink.UnsafeMigration
                         changed |= stepChanged;
                     }
                 }
+
+                // Errors no fixer handles. Promoted warnings, like IL5005 on a pointer signature, are left alone on purpose.
+                foreach (Diagnostic diagnostic in await GetDiagnosticsAsync(_solution.GetProject(target.Id)!, cancellationToken).ConfigureAwait(false))
+                {
+                    if (diagnostic is { Severity: DiagnosticSeverity.Error, IsWarningAsError: false })
+                        unfixed.Add($"[{target.Framework}] {diagnostic.Id} {Describe(diagnostic)}");
+                }
             }
 
-            return _solution;
+            return new MigrationResult(_solution, [.. unfixed]);
         }
 
         // Like one 'dotnet format analyzers --diagnostics <ids>' run: fixes each id of the step in turn.

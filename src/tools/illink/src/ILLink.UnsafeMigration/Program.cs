@@ -86,7 +86,7 @@ namespace ILLink.UnsafeMigration
             if (targets.Any(t => solution.GetProject(t.Id)!.CompilationOptions is CSharpCompilationOptions { AllowUnsafe: false }))
                 Console.WriteLine("warning: the project doesn't set AllowUnsafeBlocks: the fixers can't add unsafe contexts or safe/unsafe modifiers.");
 
-            Solution migrated = await new Migrator(solution, targets, options.MaxRounds, Console.Out).RunAsync(cancellationToken).ConfigureAwait(false);
+            (Solution migrated, ImmutableArray<string> unfixed) = await new Migrator(solution, targets, options.MaxRounds, Console.Out).RunAsync(cancellationToken).ConfigureAwait(false);
 
             List<(string Path, SourceText Text)> changedFiles = await GetChangedFilesAsync(solution, migrated, cancellationToken).ConfigureAwait(false);
             Console.WriteLine($"{changedFiles.Count} file(s) {(options.VerifyNoChanges ? "would change" : "changed")} in {stopwatch.Elapsed.TotalSeconds:F1}s");
@@ -94,15 +94,25 @@ namespace ILLink.UnsafeMigration
             {
                 foreach ((string path, _) in changedFiles)
                     Console.WriteLine($"  {path}");
-                return changedFiles is [] ? 0 : 2;
+            }
+            else
+            {
+                // Keep each file's encoding, including whether it has a BOM.
+                foreach ((string path, SourceText text) in changedFiles)
+                    File.WriteAllText(path, text.ToString(), text.Encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+                ReportSharedFiles(options.ProjectPath, changedFiles.Select(f => f.Path));
             }
 
-            // Keep each file's encoding, including whether it has a BOM.
-            foreach ((string path, SourceText text) in changedFiles)
-                File.WriteAllText(path, text.ToString(), text.Encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-
-            ReportSharedFiles(options.ProjectPath, changedFiles.Select(f => f.Path));
-            return 0;
+            // The partial migration is still written: what's left needs a human (or a new fixer).
+            if (unfixed is not [])
+            {
+                Console.Error.WriteLine($"error: {unfixed.Length} error(s) left that no fixer handles:");
+                foreach (string error in unfixed)
+                    Console.Error.WriteLine($"  {error}");
+                return 1;
+            }
+            return options.VerifyNoChanges && changedFiles is not [] ? 2 : 0;
         }
 
         /// <summary>
@@ -171,10 +181,11 @@ namespace ILLink.UnsafeMigration
                 Console.WriteLine($"warning:   {file}");
 
                 // Consumers include a shared file as "...\<directory>\<file>".
-                string reference = @"[\\/]" + Regex.Escape(Path.GetFileName(Path.GetDirectoryName(file))!) + @"[\\/]" + Regex.Escape(Path.GetFileName(file)) + "\"";
+                string fileName = Path.GetFileName(file) + "\"";
+                string reference = @"[\\/]" + Regex.Escape(Path.GetFileName(Path.GetDirectoryName(file))!) + @"[\\/]" + Regex.Escape(fileName);
                 foreach ((string consumer, string text) in projectFiles)
                 {
-                    if (Regex.IsMatch(text, reference))
+                    if (text.Contains(fileName, StringComparison.OrdinalIgnoreCase) && Regex.IsMatch(text, reference))
                     {
                         string note = text.Contains("<AllowUnsafeBlocks>true", StringComparison.Ordinal) ? "" : " (no AllowUnsafeBlocks in project file)";
                         Console.WriteLine($"warning:     {consumer}{note}");
