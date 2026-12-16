@@ -550,6 +550,11 @@ namespace System.Reflection.Emit
 
             int tempVal = local.LocalIndex;
 
+            if (opcode == default(OpCode))
+            {
+                throw new ArgumentException(SR.Argument_InvalidOpCode, nameof(opcode));
+            }
+
             // Only Ldloc, Stloc and Ldloca are special-cased, like in RuntimeILGenerator.
             // Everything else is emitted verbatim, with the local index as the operand
             // for variable opcodes.
@@ -569,7 +574,7 @@ namespace System.Reflection.Emit
             {
                 _il.OpCode((ILOpCode)opcode.Value);
 
-                if (opcode.OperandType == OperandType.InlineNone || opcode == default(OpCode))
+                if (opcode.OperandType == OperandType.InlineNone)
                 {
                     UpdateStackSize(opcode);
                     return;
