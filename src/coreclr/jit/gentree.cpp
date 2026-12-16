@@ -14070,7 +14070,7 @@ void Compiler::gtGetLclVarNameInfo(unsigned lclNum, const char** ilKindOut, cons
             // Currently any new LclVar's introduced after the CSE phase
             // are believed to be created by the "rationalizer" that is what is meant by the "rat" prefix.
             ilKind = "rat";
-            ilNum  = lclNum - (optCSEstart + optCSEcount);
+            ilNum  = lclNum - (optCSEstart + optCSEtempCount);
         }
         else
         {

@@ -8164,7 +8164,7 @@ protected:
     unsigned optCSECandidateCount = 0; // Count of CSE candidates
     unsigned optCSEstart = BAD_VAR_NUM;          // The first local variable number that is a CSE
     unsigned optCSEattempt = 0;        // The number of CSEs attempted so far.
-    unsigned optCSEcount = 0;          // The total count of CSEs introduced.
+    unsigned optCSEtempCount = 0;      // Number of new locals allocated by this CSE pass.
     unsigned optCSEunmarks = 0;        // Number of CSE trees unmarked
     weight_t optCSEweight;         // The weight of the current block when we are doing PerformCSE
     CSE_HeuristicCommon* optCSEheuristic = nullptr; // CSE Heuristic to use for this method
@@ -8175,7 +8175,7 @@ protected:
     //
     bool lclNumIsTrueCSE(unsigned lclNum) const
     {
-        return ((optCSEcount > 0) && (lclNum >= optCSEstart) && (lclNum < optCSEstart + optCSEcount));
+        return (lclNum >= optCSEstart) && (lclNum < optCSEstart + optCSEtempCount);
     }
 
     //  lclNumIsCSE returns true if the LclVar should be treated like a CSE with regards to constant prop.
