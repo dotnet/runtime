@@ -19,6 +19,7 @@ using Internal.Text;
 using Internal.TypeSystem;
 
 using WasmInterpreterToCompiledCodeThunkNode = ILCompiler.DependencyAnalysis.ReadyToRun.WasmInterpreterToCompiledCodeThunkNode;
+using WasmThunkArgLayout = ILCompiler.DependencyAnalysis.ReadyToRun.WasmThunkArgLayout;
 using WasmThunkConstants = ILCompiler.DependencyAnalysis.ReadyToRun.WasmThunkConstants;
 
 namespace ILCompiler.PortableCallHelpers
@@ -36,8 +37,6 @@ namespace ILCompiler.PortableCallHelpers
         private const string PortableCallHelperThunksSymbol = "g_portableCallHelperThunks";
         private const string ReverseThunksSymbol = "g_ReverseThunks";
 
-        private const int InterpStackSlotSize = WasmThunkConstants.InterpStackSlotSize;
-        private const int StackAlignmentMask = WasmThunkConstants.StackAlignment - 1;
         private const int UninitializedR2RCode = -1;
 
         /// <summary>
@@ -219,29 +218,28 @@ namespace ILCompiler.PortableCallHelpers
             int typeName = strings.Add($"{cb.TypeFullName}, {cb.AssemblyName}");
             int methodName = strings.Add(cb.MethodName);
 
-            bool returnsViaBuffer = PInvokeTableGenerator.IsPassedByReference(cb.ReturnType);
-            bool hasResult = !cb.IsVoid && !returnsViaBuffer;
-            string[] parameterCTypes = PInvokeTableGenerator.ParameterTypes(cb.Parameters).Select(PInvokeTableGenerator.MapType).ToArray();
-            int parameterCount = parameterCTypes.Length;
-            int firstParameter = returnsViaBuffer ? 1 : 0;
-
-            List<WasmValueType> parameters = [];
-            if (returnsViaBuffer)
-                parameters.Add(ptr.ValueType);
-            foreach (string cType in parameterCTypes)
-                parameters.Add(PInvokeTableGenerator.CTypeToWasmType(cType, ptr));
-            WasmValueType resultType = hasResult ? PInvokeTableGenerator.CTypeToWasmType(PInvokeTableGenerator.MapType(cb.ReturnType), ptr) : default;
-            var funcType = new WasmFuncType(new WasmResultType(parameters.ToArray()), new WasmResultType(hasResult ? [resultType] : []));
+            // The native signature, laid out the way the interpreter reads its arguments: the same
+            // layout and spill the R2R-to-interpreter thunks use, without their TransitionBlock.
+            WasmSignature signature = WasmLowering.GetSignature(cb.Method);
+            Debug.Assert(cb.Method.IsUnmanagedCallersOnly && WasmThunkArgLayout.IsUnmanagedSignature(signature));
+            var layout = new WasmThunkArgLayout(signature, builder.Context);
+            int argumentOffsetAdjustment = -layout.TransitionBlock.SizeOfTransitionBlock;
+            WasmFuncType funcType = signature.FuncType;
+            WasmValueType[] parameters = funcType.Params.Types.ToArray();
+            bool hasResult = funcType.Returns.Types.Length > 0;
+            WasmValueType resultType = hasResult ? funcType.Returns.Types[0] : default;
             WasmTypeNode thunkType = builder.TypeNode(funcType);
 
-            int locals = parameters.Count;
+            int locals = parameters.Length;
             int savedSp = locals, nativeCode = savedSp + 1, r2r = nativeCode + 1;
             WasmValueType[] extraLocals = cb.IsExport ? [ptr.ValueType, ptr.ValueType, ptr.ValueType] : [ptr.ValueType, ptr.ValueType];
 
-            // The arguments go to ExecuteInterpretedMethodFromUnmanaged as an int64_t array, followed by
-            // the result, on the shadow stack.
-            int argsSize = parameterCount * InterpStackSlotSize;
-            int frameSize = (argsSize + InterpStackSlotSize + StackAlignmentMask) & ~StackAlignmentMask;
+            // The arguments go to ExecuteInterpretedMethodFromUnmanaged on the shadow stack, followed
+            // by the buffer the result comes back in.
+            int argsSize = layout.SizeOfFrameArgumentArray;
+            int resultOffset = AlignmentHelper.AlignUp(argsSize, WasmThunkConstants.StackAlignment);
+            int resultSize = hasResult ? WasmThunkArgLayout.ReturnBufferSize(resultType) : 0;
+            int frameSize = AlignmentHelper.AlignUp(resultOffset + resultSize, WasmThunkConstants.StackAlignment);
 
             FunctionNode thunk = builder.DefineFunction("__callhelpers_reverse_Call_" + cb.EntrySymbol, funcType, extraLocals, thunkType);
             ISymbolNode sp = builder.StackPointer;
@@ -269,36 +267,16 @@ namespace ILCompiler.PortableCallHelpers
                 }
 
                 body.AddRange([Linked.GlobalGet(sp), Local.Tee(savedSp), ptr.Const(frameSize), ptr.Sub, Linked.GlobalSet(sp)]);
-                for (int i = 0; i < parameterCount; i++)
-                {
-                    ulong offset = (ulong)(i * InterpStackSlotSize);
-                    WasmExpr value = Local.Get(firstParameter + i);
-                    WasmValueType valueType = parameters[firstParameter + i];
-                    switch (parameterCTypes[i])
-                    {
-                        case "float" or "double":
-                            // The slot carries the value's bits, not a numeric conversion of it.
-                            body.AddRange([Linked.GlobalGet(sp), I64.Const(0), I64.Store(offset)]);
-                            body.AddRange([Linked.GlobalGet(sp), value, Memory.Store(valueType, offset)]);
-                            break;
-                        case "int32_t":
-                            body.AddRange([Linked.GlobalGet(sp), value, Linked.I64ExtendI32_s, I64.Store(offset)]);
-                            break;
-                        default:
-                            // 64-bit integers and pointers fill the slot; anything narrower is zero-extended.
-                            body.AddRange(valueType == WasmValueType.I64
-                                ? [Linked.GlobalGet(sp), value, I64.Store(offset)]
-                                : [Linked.GlobalGet(sp), value, Linked.I64ExtendI32_u, I64.Store(offset)]);
-                            break;
-                    }
-                }
+                int? retBufParam = layout.EmitArgumentSpill(body, () => Linked.GlobalGet(sp), argumentOffsetAdjustment);
+                if (hasResult)
+                    WasmThunkArgLayout.EmitZeroReturnBuffer(body, () => Linked.GlobalGet(sp), resultOffset, resultSize);
 
                 body.AddRange([ptr.ConstAddress(state), ptr.Load(MethodDescOffset)]);
-                body.AddRange(parameterCount > 0 ? [Linked.GlobalGet(sp), ptr.Const(argsSize)] : [ptr.Const(0), ptr.Const(0)]);
-                if (returnsViaBuffer)
-                    body.Add(Local.Get(0));
+                body.AddRange(argsSize > 0 ? [Linked.GlobalGet(sp), ptr.Const(argsSize)] : [ptr.Const(0), ptr.Const(0)]);
+                if (retBufParam is int retBuf)
+                    body.Add(Local.Get(retBuf));
                 else if (hasResult)
-                    body.AddRange([Linked.GlobalGet(sp), ptr.Const(argsSize), ptr.Add]);
+                    body.AddRange([Linked.GlobalGet(sp), ptr.Const(resultOffset), ptr.Add]);
                 else
                     body.Add(ptr.Const(0));
                 body.AddRange([ptr.ConstTableIndex(self), ControlFlow.Call(execute), Local.Tee(nativeCode)]);
@@ -313,7 +291,7 @@ namespace ILCompiler.PortableCallHelpers
                 body.AddRange([Linked.Return, Block.End]);
 
                 if (hasResult)
-                    body.AddRange([Linked.GlobalGet(sp), Memory.Load(resultType, (ulong)argsSize)]);
+                    body.AddRange([Linked.GlobalGet(sp), Memory.Load(resultType, (ulong)resultOffset)]);
                 body.AddRange([Local.Get(savedSp), Linked.GlobalSet(sp)]);
                 return body;
             };
@@ -324,7 +302,7 @@ namespace ILCompiler.PortableCallHelpers
                 export.Body = _ =>
                 {
                     List<WasmExpr> body = [];
-                    for (int i = 0; i < parameters.Count; i++)
+                    for (int i = 0; i < parameters.Length; i++)
                         body.Add(Local.Get(i));
                     body.Add(ControlFlow.Call(thunk));
                     return body;
@@ -337,7 +315,7 @@ namespace ILCompiler.PortableCallHelpers
 
             void AddForwardedCall(List<WasmExpr> body, WasmExpr target)
             {
-                for (int i = 0; i < parameters.Count; i++)
+                for (int i = 0; i < parameters.Length; i++)
                     body.Add(Local.Get(i));
                 body.AddRange([target, ControlFlow.CallIndirect(thunkType, 0)]);
             }
@@ -365,6 +343,8 @@ namespace ILCompiler.PortableCallHelpers
             }
 
             public WasmPointerType Pointer { get; }
+
+            public ReadyToRunCompilerContext Context => _context;
 
             public ISymbolNode StackPointer => _factory.GetWellKnownWasmGlobalSymbol(new Utf8String(WasmWellKnownGlobalSymbolNode.StackPointerName));
 

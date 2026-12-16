@@ -1,9 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using ILCompiler.DependencyAnalysis.Wasm;
+using ILCompiler.ObjectWriter.WasmInstructions;
 using Internal.CallingConvention;
 using Internal.JitInterface;
 using Internal.TypeSystem;
@@ -199,6 +201,99 @@ internal sealed class WasmThunkArgLayout
 
         Args = args.ToArray();
         PortableEntrypointParamIndex = IsUnmanaged ? -1 : wasmParamIndex;
+    }
+
+    /// <summary>
+    /// Stores the thunk's arguments, as the interpreter reads them, into the argument area. Each argument
+    /// lands at <paramref name="baseAddress"/> plus its ArgIterator offset plus <paramref name="offsetAdjustment"/>.
+    /// </summary>
+    /// <returns>The Wasm parameter of the return buffer, if the signature has one.</returns>
+    public int? EmitArgumentSpill(List<WasmExpr> expressions, Func<WasmExpr> baseAddress, int offsetAdjustment)
+    {
+        int? retBufParamIndex = null;
+        foreach (WasmThunkArg arg in Args)
+        {
+            if (arg.Kind == WasmThunkArgKind.RetBuf)
+            {
+                retBufParamIndex = arg.WasmParamIndex;
+                continue;
+            }
+
+            int currentOffset = arg.Offset + offsetAdjustment;
+            Debug.Assert(currentOffset >= 0);
+
+            if (arg.IsEmptyStruct)
+            {
+                expressions.Add(baseAddress());
+                expressions.Add(I32.Const(0));
+                expressions.Add(I32.Store((ulong)currentOffset));
+            }
+            else if (arg.IsIndirectStruct)
+            {
+                // Indirect struct — copy the exact contents from the incoming pointer
+                int structSize = arg.IndirectStructSize;
+
+                // memory.copy: (dst, src, len) -> ()
+                expressions.Add(baseAddress());
+                I32.AddConst(expressions, currentOffset);
+                expressions.Add(Local.Get(arg.WasmParamIndex));
+                expressions.Add(I32.Const(structSize));
+                expressions.Add(Memory.Copy());
+
+                // Pad remaining bytes to alignment boundary with zeros
+                int alignment = structSize <= 4 ? 4 : 8;
+                int padding = AlignmentHelper.AlignUp(structSize, alignment) - structSize;
+                if (padding > 0)
+                {
+                    // memory.fill: (dst, val, len) -> ()
+                    expressions.Add(baseAddress());
+                    I32.AddConst(expressions, currentOffset + structSize);
+                    expressions.Add(I32.Const(0));
+                    expressions.Add(I32.Const(padding));
+                    expressions.Add(Memory.Fill());
+                }
+            }
+            else
+            {
+                // Scalars, hidden arguments, and each slot of a multi-slot value.
+                int slotSize = arg.IsMultiSlot ? WasmLowering.GetMultiSegmentSlotSize(arg.WasmType) : 0;
+                for (int slot = 0; slot < arg.WasmParamCount; slot++)
+                {
+                    expressions.Add(baseAddress());
+                    expressions.Add(Local.Get(arg.WasmParamIndex + slot));
+                    expressions.Add(Memory.Store(arg.WasmType, (ulong)(currentOffset + (slot * slotSize))));
+                }
+            }
+        }
+
+        return retBufParamIndex;
+    }
+
+    /// <summary>
+    /// The size of the buffer a thunk lends the interpreter for a result of <paramref name="returnType"/>.
+    /// </summary>
+    public static int ReturnBufferSize(WasmValueType returnType) => returnType == WasmValueType.V128 ? 16 : 8;
+
+    /// <summary>
+    /// Zeroes the buffer the interpreter returns a value into, so a result narrower than its Wasm type
+    /// reads back with zeroed upper bytes.
+    /// </summary>
+    public static void EmitZeroReturnBuffer(List<WasmExpr> expressions, Func<WasmExpr> baseAddress, int offset, int size)
+    {
+        if (size <= 8)
+        {
+            expressions.Add(baseAddress());
+            expressions.Add(I64.Const(0));
+            expressions.Add(I64.Store((ulong)offset));
+        }
+        else
+        {
+            expressions.Add(baseAddress());
+            I32.AddConst(expressions, offset);
+            expressions.Add(I32.Const(0));
+            expressions.Add(I32.Const(size));
+            expressions.Add(Memory.Fill());
+        }
     }
 
     /// <summary>

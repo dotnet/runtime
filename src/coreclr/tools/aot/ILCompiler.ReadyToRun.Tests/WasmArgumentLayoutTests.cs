@@ -1837,6 +1837,78 @@ public class WasmArgumentLayoutTests
     /// the interpreter wrapper, so the dispatch is emitted for exports alone. Every wrapper still calls
     /// the native code the runtime reports when the method switches to it after the wrapper was handed out.
     /// </summary>
+    /// <summary>
+    /// The interpreter reads a struct argument by value from its slot, and a narrow result from the low
+    /// bytes of the buffer it returns into. The reverse thunk has to copy the struct the native caller
+    /// passes a pointer to, and zero the result buffer before the interpreter writes into it.
+    /// </summary>
+    [Fact]
+    public void PortableCallHelpersGeneratorSpillsReverseThunkArgumentsAsTheInterpreterReadsThem()
+    {
+        string source = """
+            using System.Runtime.InteropServices;
+
+            public struct Pair
+            {
+                public long A;
+                public long B;
+            }
+
+            public struct Narrow
+            {
+                public byte Value;
+            }
+
+            public static class Callbacks
+            {
+                [UnmanagedCallersOnly]
+                public static Narrow Take(int first, Pair pair) => default;
+            }
+            """;
+
+        string workingDirectory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(workingDirectory);
+
+        try
+        {
+            string inputAssembly = CompileCallbackAssembly(source, Path.Combine(workingDirectory, "Callbacks.dll"));
+            string outputDirectory = Path.Combine(workingDirectory, "generated");
+
+            var options = new PortableCallHelpersGeneratorOptions
+            {
+                OutputDirectory = outputDirectory,
+                TargetOS = "browser",
+                PInvokeModules = new[] { "libSystem.Native" },
+            };
+
+            var log = new StringWriter();
+            int exitCode = PortableCallHelpersGenerator.Run(
+                WasmTestHelpers.CreateContext(inputAssembly), options, new Logger(log, isVerbose: false));
+
+            Assert.True(exitCode == 0, log.ToString());
+
+            WasmObjectSymbols reverse = ReadWasmObjectSymbols(File.ReadAllBytes(
+                Path.Combine(outputDirectory, PortableCallHelpersGenerator.CallHelpersObjectFileName)));
+            KeyValuePair<string, string> thunk = Assert.Single(reverse.DefinedFunctions,
+                function => function.Key.StartsWith("__callhelpers_reverse_Call_Callbacks__Callbacks_Take_", StringComparison.Ordinal));
+            Assert.Equal(Signature([I32, I32], [I32]), thunk.Value);
+
+            byte[] body = reverse.FunctionBodies[thunk.Key];
+            Assert.True(body.AsSpan().IndexOf((ReadOnlySpan<byte>)[0xFC, 0x0A, 0x00, 0x00]) >= 0, "The struct argument is not copied into its slot.");
+            Assert.True(body.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x42, 0x00, 0x37]) >= 0, "The result buffer is not zeroed.");
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(workingDirectory, recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
     [Theory]
     [InlineData("[UnmanagedCallersOnly(EntryPoint = \"cb_export\")]", true)]
     [InlineData("[UnmanagedCallersOnly]", false)]
@@ -2411,11 +2483,12 @@ public class WasmArgumentLayoutTests
         => $"({Convert.ToHexString(parameters)})->({Convert.ToHexString(returns)})";
 
     /// <summary>
-    /// The named symbols of a relocatable wasm object: function signatures (see <see cref="Signature"/>), the
-    /// sizes of the data it defines, and the NUL-terminated strings in its data segments.
+    /// The named symbols of a relocatable wasm object: function signatures (see <see cref="Signature"/>) and
+    /// bodies, the sizes of the data it defines, and the NUL-terminated strings in its data segments.
     /// </summary>
     private sealed record WasmObjectSymbols(
         Dictionary<string, string> DefinedFunctions,
+        Dictionary<string, byte[]> FunctionBodies,
         Dictionary<string, string> ImportedFunctions,
         Dictionary<string, int> DefinedData,
         List<string> Strings);
@@ -2451,7 +2524,15 @@ public class WasmArgumentLayoutTests
                 functions.Add((null, types[reader.Read7BitEncodedInt()]));
         }
 
-        var result = new WasmObjectSymbols([], [], [], []);
+        var bodies = new List<byte[]>();
+        if (sections.TryGetValue(nameof(WasmSectionType.Code), out byte[]? codeSection))
+        {
+            using var reader = new BinaryReader(new MemoryStream(codeSection));
+            for (int count = reader.Read7BitEncodedInt(); count > 0; count--)
+                bodies.Add(reader.ReadBytes(reader.Read7BitEncodedInt()));
+        }
+
+        var result = new WasmObjectSymbols([], [], [], [], []);
         using (var linking = new BinaryReader(new MemoryStream(sections["linking"])))
         {
             Assert.Equal(2, linking.Read7BitEncodedInt());
@@ -2477,6 +2558,8 @@ public class WasmArgumentLayoutTests
                             int index = linking.Read7BitEncodedInt();
                             string name = !undefined || explicitName ? ReadWasmName(linking) : functions[index].ImportName!;
                             (index < importedFunctionCount ? result.ImportedFunctions : result.DefinedFunctions)[name] = functions[index].Type;
+                            if (index >= importedFunctionCount)
+                                result.FunctionBodies[name] = bodies[index - importedFunctionCount];
                             break;
                         }
                         case WasmSymbolKind.Data:
