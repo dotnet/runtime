@@ -5912,6 +5912,14 @@ GenTree* Compiler::optAssertionProp_BndsChk(ASSERT_VALARG_TP assertions,
         return optAssertionProp_Update(nothing, arrBndsChk, stmt);
     };
 
+    const bool curIdxIsInt = (vnCurIdx != ValueNumStore::NoVN) && (vnStore->TypeOfVN(vnCurIdx) == TYP_INT);
+    ValueNum   curBase     = vnCurIdx;
+    int        curCns      = 0;
+    if (curIdxIsInt)
+    {
+        vnStore->PeelOffsetsI32(&curBase, &curCns);
+    }
+
     BitVecOps::Iter iter(apTraits, assertions);
     unsigned        index = 0;
     while (iter.NextElem(&index))
@@ -5928,16 +5936,35 @@ GenTree* Compiler::optAssertionProp_BndsChk(ASSERT_VALARG_TP assertions,
         // Do we have a previous range check involving the same 'vnLen' upper bound?
         if (curAssertion.GetOp2().GetVN() == vnCurLen)
         {
-            if (curAssertion.GetOp1().GetVN() == vnCurIdx)
+            const ValueNum vnPrevIdx = curAssertion.GetOp1().GetVN();
+            if (vnPrevIdx == vnCurIdx)
             {
                 return dropBoundsCheck(INDEBUG("a[i] followed by a[i]"));
             }
             else if (getIdxRng().IsConstantRange() && getIdxRng().LowerLimit().GetConstant() >= 0)
             {
+                // If prevIdx == currIdx + delta (mod 2^32) with 0 < delta <= INT32_MAX, then since
+                // 0 <= currIdx <= INT32_MAX, (uint)currIdx + (uint)delta cannot wrap mod 2^32,
+                // so (uint)currIdx < (uint)prevIdx < (uint)len.
+                if (curIdxIsInt && (vnStore->TypeOfVN(vnPrevIdx) == TYP_INT))
+                {
+                    ValueNum prevBase = vnPrevIdx;
+                    int      prevCns  = 0;
+                    vnStore->PeelOffsetsI32(&prevBase, &prevCns);
+
+                    if (prevBase == curBase)
+                    {
+                        const uint32_t delta = static_cast<uint32_t>(prevCns) - static_cast<uint32_t>(curCns);
+                        if ((delta > 0) && (delta <= static_cast<uint32_t>(INT32_MAX)))
+                        {
+                            return dropBoundsCheck(INDEBUG("a[i + c1] followed by a[i + c2] with c2 < c1"));
+                        }
+                    }
+                }
+
                 // Get the range of the previously checked index for the same array length.
                 // NOTE: we can't re-use 'assertions' since they may not be live at the point of the previous check.
-                Range rngOfPrevIdx =
-                    RangeCheck::GetRangeFromAssertions(this, curAssertion.GetOp1().GetVN(), BitVecOps::UninitVal());
+                Range rngOfPrevIdx = RangeCheck::GetRangeFromAssertions(this, vnPrevIdx, BitVecOps::UninitVal());
 
                 // We know the range of the previous index, we know the range of the current index.
                 //
