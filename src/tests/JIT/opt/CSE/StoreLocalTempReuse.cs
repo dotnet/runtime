@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
 using System.Runtime.CompilerServices;
 using Xunit;
 
@@ -65,6 +66,24 @@ namespace StoreLocalTempReuse
             return a * a + a;
         }
 
+        // Math.Min prevents loop cloning from hiding the CSE across the loop exit.
+        // When CSE reuses i for prior + 1, IV widening must preserve i on exit.
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+        private static int SpanDoWhile(Span<int> span, int start, int limit)
+        {
+            int i = start;
+            int prior;
+            do
+            {
+                Consume(span[i]);
+                prior = i;
+                i++;
+                Consume(prior + 1);
+            } while (i < Math.Min(limit, span.Length));
+
+            return prior + 1;
+        }
+
         [Fact]
         public static void TestEntryPoint()
         {
@@ -74,6 +93,7 @@ namespace StoreLocalTempReuse
             Assert.Equal(expected, NonDominatingDefReachesUse(false, false, 5, 1000));
             Assert.Equal(expected, NonDominatingDefReachesUse(true, false, 5, 1000));
             Assert.Equal(expected, NonDominatingDefReachesUse(true, true, 5, 1000));
+            Assert.Equal(5, SpanDoWhile(new int[8], 1, 5));
         }
     }
 }
