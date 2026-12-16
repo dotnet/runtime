@@ -16,6 +16,7 @@ For integration-test conventions, see
 | SDK-side app processing | [WebAssembly SDK pack](../../src/mono/nuget/Microsoft.NET.Sdk.WebAssembly.Pack) and [tasks](../../src/tasks/Microsoft.NET.Sdk.WebAssembly.Pack.Tasks) | Which SDK imports and packaged tasks does an ordinary application actually use? |
 | Native workload build/relink | [Browser build](../../src/mono/browser/build/README.md) and [shared Wasm build](../../src/mono/wasm/build/README.md) | Does this operation need native tools, or should it also work without the workload? |
 | Runtime repository build | [In-tree targets](../../src/mono/browser/build/WasmApp.InTree.targets) | Is this repository-only setup being kept out of shipped application targets? |
+| Workload selection and defaults | Current-band `WorkloadManifest.targets.in` in runtime's packaging tree and `dotnet/sdk`'s `src/Workloads/Manifests` | Is the changed manifest only constructing WBT's SDK, or does it reach installed SDK users? |
 | Mirrored ReadyToRun logic | [Crossgen2Tasks README](../../src/tasks/Crossgen2Tasks/README.md) | Does the equivalent SDK implementation need the same change, or is the observed behavior confined to a test shim? |
 | Test project setup | [WBT README](../../src/mono/wasm/Wasm.Build.Tests/README.md) | Is the intended runtime/pack selected by the existing helper, rather than an SDK default or duplicate asset-local override? |
 
@@ -31,6 +32,25 @@ For shared native inputs, trace each MSBuild-to-CMake bridge. For example,
 `NativeCMakeArg`, while application relinking is handled by the runtime-specific
 Browser/WASI app targets. Reuse common wasm-opt feature flags without merging
 runtime-specific optimization, debug or stripping policies.
+
+### Carry workload-manifest fixes to the shipping SDK
+
+The runtime repository's current-band workload manifest is used to construct
+the WBT SDK; the production counterpart lives in `dotnet/sdk` under
+`src/Workloads/Manifests/Microsoft.NET.Workload.Mono.Toolchain.Current.Manifest`.
+Changing the runtime copy can make WBT pass without changing installed SDK
+behavior.
+
+For changes to workload selection, package resolution or property defaults,
+compare the relevant production manifest and its import conditions. If the
+behavior must ship there, include a companion `dotnet/sdk` PR and link the two
+changes. Check framework gates, evaluation order and explicit overrides in
+each copy rather than copying the whole test manifest into the SDK. Keep
+deliberate test-only pack/version overrides local.
+
+Validate the shipping path with the SDK-side change as well as the constructed
+WBT SDK. Until that is done, report production validation as pending; green WBT
+with a locally replaced manifest is not proof that the production fix ships.
 
 ## Land Wasm SDK build changes through existing pipelines
 
