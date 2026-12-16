@@ -273,7 +273,7 @@ tables and its native code, and corerun.proj performs the same relink as the pro
 
     <!-- Escape the separators so that each list reaches corerun.proj as a single global property. -->
     <PropertyGroup>
-      <_WasmCorerunGeneratedObjects>@(_WasmCorerunGeneratedObject->'%(FullPath)', '%3B')</_WasmCorerunGeneratedObjects>
+      <_WasmCorerunGeneratedObjectPath>@(_WasmCorerunGeneratedObject->'%(FullPath)')</_WasmCorerunGeneratedObjectPath>
       <_WasmCorerunNativeSources>@(_WasmCorerunNativeSource->'%(FullPath)', '%3B')</_WasmCorerunNativeSources>
       <_WasmCorerunNativeLibs>@(_WasmCorerunNativeLib, '%3B')</_WasmCorerunNativeLibs>
     </PropertyGroup>
@@ -287,7 +287,7 @@ tables and its native code, and corerun.proj performs the same relink as the pro
                          CoreRunSkipStaging=true;
                          CoreRunOutputDir=$(OutDir);
                          CoreRunIntermediateDir=$(_WasmCorerunDir)link/;
-                         CoreRunGeneratedObjects=$(_WasmCorerunGeneratedObjects);
+                         CoreRunGeneratedObject=$(_WasmCorerunGeneratedObjectPath);
                          CoreRunNativeSources=$(_WasmCorerunNativeSources);
                          CoreRunNativeLibs=$(_WasmCorerunNativeLibs)" />
 

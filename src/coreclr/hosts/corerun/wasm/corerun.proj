@@ -7,7 +7,7 @@
     Runtime tests that need their own native code link a private corerun by setting:
       CoreRunOutputDir       - directory to place the linked corerun in.
       CoreRunIntermediateDir - directory for intermediate files.
-      CoreRunGeneratedObjects - test-specific generated callhelpers objects instead of framework-only helpers.
+      CoreRunGeneratedObject - test-specific generated callhelpers.o instead of framework-only helpers.
       CoreRunNativeSources   - additional native sources to compile and link.
       CoreRunNativeLibs      - additional native archives or objects to link.
       CoreRunSkipStaging=true - reuse the runtime archives staged by the product link instead of copying them again.
@@ -24,7 +24,7 @@
     <CoreRunIntermediateDir Condition="'$(CoreRunIntermediateDir)' == ''">$([MSBuild]::NormalizeDirectory('$(ArtifactsObjDir)', 'corerun', '$(TargetOS).$(TargetArchitecture).$(Configuration)'))</CoreRunIntermediateDir>
     <IntermediateOutputPath>$([MSBuild]::NormalizeDirectory('$(CoreRunIntermediateDir)'))</IntermediateOutputPath>
     <MicrosoftNetCoreAppRuntimePackRidNativeDir>$([MSBuild]::NormalizeDirectory('$(CoreRunStagingDir)', 'native'))</MicrosoftNetCoreAppRuntimePackRidNativeDir>
-    <_CoreRunHasGeneratedHelpers Condition="'$(CoreRunGeneratedObjects)' != ''">true</_CoreRunHasGeneratedHelpers>
+    <_CoreRunHasGeneratedHelpers Condition="'$(CoreRunGeneratedObject)' != ''">true</_CoreRunHasGeneratedHelpers>
     <WasmNativeDebugSymbols Condition="'$(WasmNativeDebugSymbols)' == '' and '$(Configuration)' == 'Debug'">true</WasmNativeDebugSymbols>
     <EmccLinkOptimizationFlag Condition="'$(EmccLinkOptimizationFlag)' == '' and '$(Configuration)' == 'Checked'">-O2</EmccLinkOptimizationFlag>
   </PropertyGroup>
@@ -70,7 +70,7 @@
     <_WasmHostJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libCorerun.js" Kind="js-library" />
     <_WasmHostJsLibrary Include="$(MicrosoftNetCoreAppRuntimePackRidNativeDir)libCorerun.extpost.js" Kind="extern-post-js" />
 
-    <NativeFileReference Include="$([MSBuild]::Unescape('$(CoreRunGeneratedObjects);$(CoreRunNativeSources);$(CoreRunNativeLibs)'))" />
+    <NativeFileReference Include="$([MSBuild]::Unescape('$(CoreRunGeneratedObject);$(CoreRunNativeSources);$(CoreRunNativeLibs)'))" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(TargetOS)' == 'wasi'">
@@ -229,12 +229,12 @@
           Condition="'$(_CoreRunHasGeneratedHelpers)' != 'true'"
           DependsOnTargets="_CoreRunResolveCallHelperAssemblies;_WasiCoreCLRGenerateRelinkCallHelpers" />
 
-  <!-- WASI: add test-specific generated callhelpers objects and native code. -->
+  <!-- WASI: add the test-specific generated callhelpers.o and native code. -->
   <Target Name="_CoreRunAddWasiRelinkInputs"
           Condition="'$(TargetOS)' == 'wasi'"
           DependsOnTargets="_WasiCoreCLRInitializeRelink">
     <ItemGroup>
-      <_WasiRelinkObject Include="$([MSBuild]::Unescape('$(CoreRunGeneratedObjects)'))" />
+      <_WasiRelinkObject Include="$(CoreRunGeneratedObject)" />
       <_WasiRelinkNativeSource Include="$([MSBuild]::Unescape('$(CoreRunNativeSources)'))" />
       <_WasiRelinkObject Include="$([MSBuild]::Unescape('$(CoreRunNativeLibs)'))" />
     </ItemGroup>

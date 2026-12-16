@@ -30,7 +30,7 @@ namespace ILCompiler.PortableCallHelpers
     }
 
     /// <summary>
-    /// Generates the interop helpers the wasm interpreter needs as relocatable WebAssembly objects,
+    /// Generates the interop helpers the wasm interpreter needs as a single relocatable WebAssembly object,
     /// including the imports for P/Invokes marked with WasmImportLinkage.
     /// </summary>
     /// <remarks>
@@ -135,7 +135,7 @@ namespace ILCompiler.PortableCallHelpers
 
             NodeFactory factory = CreateWasmObjectFactory(context, compilationGroup);
             WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, CallHelpersObjectFileName), log,
-                s => WasmCallHelperObjects.Emit(s, context, factory, pinvokes, pinvokeTable, callbacks, signatures.Values,
+                s => WasmCallHelpersObject.Emit(s, factory, pinvokes, pinvokeTable, callbacks, signatures.Values,
                     internalCallCollector.Signatures.Values, log, logger));
         }
 

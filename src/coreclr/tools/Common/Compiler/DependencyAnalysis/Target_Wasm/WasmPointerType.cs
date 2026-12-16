@@ -3,17 +3,15 @@
 
 using System;
 
-using ILCompiler.DependencyAnalysis;
-using ILCompiler.DependencyAnalysis.Wasm;
 using ILCompiler.ObjectWriter;
 using ILCompiler.ObjectWriter.WasmInstructions;
 using Internal.TypeSystem;
 
-namespace ILCompiler.PortableCallHelpers
+namespace ILCompiler.DependencyAnalysis.Wasm
 {
     /// <summary>
     /// The wasm value type and instructions for a pointer-sized value (a pointer, <c>size_t</c> or
-    /// <c>PCODE</c>) on the target, so the call helper tables follow its pointer size.
+    /// <c>PCODE</c>) on the target, so that generated code follows its pointer size.
     /// </summary>
     internal sealed class WasmPointerType
     {

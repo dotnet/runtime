@@ -6,6 +6,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading;
 
 using ILCompiler.DependencyAnalysis.Wasm;
 using ILCompiler.DependencyAnalysis.ReadyToRun;
@@ -575,6 +576,12 @@ namespace ILCompiler.DependencyAnalysis
             _wasmTypeNodes = new(key =>
             {
                 return new WasmTypeNode(key);
+            });
+
+            _externFunctionSymbols = new(key =>
+            {
+                return new ExternFunctionSymbolNode(key.Name, key.Signature, isUnmanagedCallersOnly: true,
+                    isAsyncCall: false, hasGenericContextArg: false, new LinkageMetadata(key.Name));
             });
 
             _wasmMethodRelativeVirtualIPs = new(method =>
@@ -1572,6 +1579,47 @@ namespace ILCompiler.DependencyAnalysis
         }
 
         private NodeCache<WasmFuncType, WasmTypeNode> _wasmTypeNodes;
+
+        private readonly struct ExternFunctionSymbolKey : IEquatable<ExternFunctionSymbolKey>
+        {
+            public readonly Utf8String Name;
+            public readonly MethodSignature Signature;
+
+            public ExternFunctionSymbolKey(Utf8String name, MethodSignature signature)
+            {
+                Name = name;
+                Signature = signature;
+            }
+
+            // A symbol is imported once, so the key is the name alone and the first signature wins.
+            public bool Equals(ExternFunctionSymbolKey other) => Name.Equals(other.Name);
+            public override bool Equals(object obj) => obj is ExternFunctionSymbolKey other && Equals(other);
+            public override int GetHashCode() => Name.GetHashCode();
+        }
+
+        private NodeCache<ExternFunctionSymbolKey, ExternFunctionSymbolNode> _externFunctionSymbols;
+
+        /// <summary>
+        /// An unmanaged function defined outside the image and imported by its linker symbol,
+        /// <paramref name="name"/>. A symbol has one node, with the signature it was first requested with.
+        /// </summary>
+        public ExternFunctionSymbolNode ExternFunctionSymbol(Utf8String name, MethodSignature signature)
+        {
+            return _externFunctionSymbols.GetOrAdd(new ExternFunctionSymbolKey(name, signature));
+        }
+
+        private WasmCallHelperEntryLookupNode _wasmCallHelperEntryLookup;
+
+        /// <summary>The entry table search that the call helper object's P/Invoke and QCall resolvers share.</summary>
+        public WasmCallHelperEntryLookupNode WasmCallHelperEntryLookup
+        {
+            get
+            {
+                if (_wasmCallHelperEntryLookup is null)
+                    Interlocked.CompareExchange(ref _wasmCallHelperEntryLookup, new WasmCallHelperEntryLookupNode(this), null);
+                return _wasmCallHelperEntryLookup;
+            }
+        }
 
         private NodeCache<MethodWithGCInfo, WasmMethodRelativeVirtualIPNode> _wasmMethodRelativeVirtualIPs;
         private NodeCache<MethodWithGCInfo, WasmMethodFrameIdentityNode> _wasmMethodFrameIdentities;

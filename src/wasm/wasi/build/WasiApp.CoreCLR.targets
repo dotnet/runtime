@@ -208,7 +208,7 @@
     The relink is split into reusable steps so other CoreCLR-WASI hosts (for example corerun, see
     src/coreclr/hosts/corerun/wasm/corerun.proj) can link with the same toolchain settings:
       _WasiCoreCLRInitializeRelink           - toolchain, paths and compile flags.
-      _WasiCoreCLRGenerateRelinkCallHelpers  - per-app callhelper tables as wasm objects (adds @(_WasiRelinkObject)).
+      _WasiCoreCLRGenerateRelinkCallHelpers  - per-app callhelpers.o wasm object (adds @(_WasiRelinkObject)).
       _WasiCoreCLRCompileRelinkSources       - compiles @(_WasiCallHelperSource) with the runtime ABI flags
                                                and @(_WasiRelinkNativeSource) with the user flags; the objects
                                                are added to @(_WasiRelinkObject).

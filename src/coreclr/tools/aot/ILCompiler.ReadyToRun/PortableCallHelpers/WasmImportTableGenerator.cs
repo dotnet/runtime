@@ -18,7 +18,7 @@ namespace ILCompiler.PortableCallHelpers
         // The layout is shared with WasmPInvokeImport in vm/dllimport.cpp.
         internal const string TableSymbol = "g_WasmPInvokeImports";
 
-        public static void AddImportTable(Action<DependencyNodeCore<NodeFactory>> root, ReadyToRunCompilerContext context,
+        public static void AddImportTable(Action<DependencyNodeCore<NodeFactory>> root, NodeFactory factory,
             List<PInvokeInfo> pinvokes, InteropLogger log)
         {
             var groups = new SortedDictionary<(string Module, string EntryPoint), List<PInvokeInfo>>(
@@ -58,7 +58,7 @@ namespace ILCompiler.PortableCallHelpers
             if (imports.Count == 0)
                 return;
 
-            var table = new ImportTableNode(imports, context);
+            var table = new ImportTableNode(imports, factory.Target);
             foreach (ImportEntryNode import in table.Imports)
                 root(import);
         }
@@ -67,10 +67,10 @@ namespace ILCompiler.PortableCallHelpers
         {
             private readonly List<ImportEntryNode> _imports = [];
 
-            public ImportTableNode(List<PInvokeInfo> imports, ReadyToRunCompilerContext context)
+            public ImportTableNode(List<PInvokeInfo> imports, TargetDetails target)
                 : base(TableSymbol, Comparer<ImportEntryNode>.Create((left, right) => left.Index.CompareTo(right.Index)))
             {
-                int pointerSize = context.Target.PointerSize;
+                int pointerSize = target.PointerSize;
                 int stringOffset = checked((imports.Count + 1) * 3 * pointerSize);
                 for (int i = 0; i < imports.Count; i++)
                 {
