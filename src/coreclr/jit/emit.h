@@ -1203,22 +1203,16 @@ protected:
             switch (idInsFmt())
             {
                 case IF_LARGEADR:
-                // adrp + add
+                    // Two instructions with relocations, four without.
+                    size = idIsReloc() ? 8 : 16;
+                    break;
                 case IF_LARGEJMP:
                     // b<cond> + b<uncond>
                     size = 8;
                     break;
                 case IF_LARGELDC:
-                    if (isVectorRegister(idReg1()))
-                    {
-                        // (adrp + ldr + fmov) or (adrp + add + ld1)
-                        size = 12;
-                    }
-                    else
-                    {
-                        // adrp + ldr
-                        size = 8;
-                    }
+                    // Long address + ldr: three instructions with relocations, five without.
+                    size = idIsReloc() ? 12 : 20;
                     break;
                 case IF_SN_0A:
                     if (idIsEmptyAlign())

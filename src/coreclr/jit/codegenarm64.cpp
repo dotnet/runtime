@@ -1773,8 +1773,7 @@ void CodeGen::genSetRegToConst(regNumber targetReg, var_types targetType, GenTre
                 // We must load the FP constant from the constant pool
                 // Emit a data section constant for the float or double constant.
                 CORINFO_FIELD_HANDLE hnd = emit->emitFltOrDblConst(constValue, size);
-                // For long address (default): `adrp + ldr + fmov` will be emitted.
-                // For short address (proven later), `ldr` will be emitted.
+                // Emit a long address sequence followed by ldr, or a single literal ldr if in range.
                 emit->emitIns_R_C(INS_ldr, size, targetReg, addrReg, hnd, 0);
             }
         }
