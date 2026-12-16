@@ -9,11 +9,11 @@ internal static partial class Interop
     internal static partial class User32
     {
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        public unsafe partial struct HIGHCONTRASTW
+        public partial struct HIGHCONTRASTW
         {
             internal uint cbSize;
             internal HIGHCONTRASTW_FLAGS dwFlags;
-            internal void* lpszDefaultScheme;
+            internal unsafe void* lpszDefaultScheme;
         }
 
         [Flags]
