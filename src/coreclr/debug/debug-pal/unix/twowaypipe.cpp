@@ -782,11 +782,8 @@ int TwoWayPipe::Write(const void *data, DWORD dataSize)
 // true - success, false - failure (use GetLastError() for more details)
 bool TwoWayPipe::Disconnect()
 {
-    // IMPORTANT NOTE: This function must not call any signal unsafe functions
-    // since it is called from signal handlers.
-    // That includes ASSERT and TRACE macros.
-    // The worker can still be using the channel. Leave its state and descriptors alone until destruction.
-    // The server's pipe names belong to the next client and are removed only during server shutdown.
+    // The worker can still be using the channel, so leave its state and descriptors alone until destruction.
+    // The server's pipe names belong to the next client; signal-time cleanup goes through AbortPipeServerImpl().
     return true;
 }
 

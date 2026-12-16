@@ -1721,7 +1721,9 @@ void DbgTransportSession::TransportWorker()
             if (!ReceiveBlock((PBYTE)&sDataBlock, sizeof(SessionRequestData)))
                 HANDLE_TRANSIENT_ERROR();
 
-            // If the RS only understands a lower minor protocol version than us then remember that fact.
+            // If the RS only understands a lower minor protocol version than us then remember that fact. Start
+            // from our own version so a failed earlier attempt doesn't carry its peer's version forward.
+            m_dwMinorVersion = kCurrentMinorVersion;
             if (sReceiveHeader.TypeSpecificData.VersionInfo.m_dwMinorVersion < m_dwMinorVersion)
                 m_dwMinorVersion = sReceiveHeader.TypeSpecificData.VersionInfo.m_dwMinorVersion;
 
