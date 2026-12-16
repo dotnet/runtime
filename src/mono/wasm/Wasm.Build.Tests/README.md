@@ -171,7 +171,16 @@ barrier at that point would deadlock. Optional HTTP failures permit startup,
 while rejected fetches retain their existing fatal-error behavior. Native Wasm
 cache recovery remains covered by `Blazor.AssetCachingTests`.
 
-If you want to test templating mechanism, use `CreateWasmTemplateProject`. Otherwise, use `CopyTestAsset` with either `WasmBasicTestApp` or `BlazorBasicTestApp`, adding your custom `TestScenario` or using a generic `DotnetRun` scenario in case of WASM app and adding a page with test in case of Blazor app. Bigger snippets of code should be saved in `src/mono/wasm/testassets` and placed in the application using methods: `ReplaceFile` or `File.Move`. Replacing existing small parts of code with custom lines is done with `UpdateFile`.
+If you want to test templating mechanism, use `CreateWasmTemplateProject`. Otherwise, use `CopyTestAsset` with either `WasmBasicTestApp` or `BlazorBasicTestApp`, adding your custom `TestScenario` or using a generic `DotnetRun` scenario in case of WASM app and adding a page with test in case of Blazor app.
+
+Keep application source and project fixtures in `src/mono/wasm/testassets`;
+copy the appropriate fixture with `ReplaceFile` or `File.Move`. Do not embed
+source snippets or use inline text replacements to customize fixtures, even
+for small changes. Prefer scenarios, separate asset variants and existing
+project-configuration helpers over `UpdateFile` or string replacement.
+If changing file contents between builds is itself the behavior under test,
+prefer replacing the file with an asset variant; justify any unavoidable
+inline replacement in the test.
 
 ## Reviewing test changes
 
@@ -183,6 +192,10 @@ category conventions above.
   or reproducing the output protocol in a test. Dedicated assets are appropriate
   for substantially different applications. Reuse runtime/pack setup helpers
   before adding properties to a shared client asset.
+- Flag inline source and text-based fixture rewrites, including small
+  `UpdateFile` replacements. Ask for asset files, scenarios or configuration
+  helpers instead; an inline replacement needs a test-specific justification
+  when the file-change behavior cannot be exercised with asset variants.
 - Use `TestCategory` for runtime/workload selection already expressed by that
   category instead of duplicating it in a condition. Check the actual lane
   filters first; keep guards for independent unsupported feature combinations.

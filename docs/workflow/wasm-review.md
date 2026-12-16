@@ -32,6 +32,55 @@ For shared native inputs, trace each MSBuild-to-CMake bridge. For example,
 Browser/WASI app targets. Reuse common wasm-opt feature flags without merging
 runtime-specific optimization, debug or stripping policies.
 
+## Land Wasm SDK build changes through existing pipelines
+
+These rules apply to the WebAssembly SDK's targets and asset-processing tasks,
+not to MSBuild changes throughout the repository.
+
+1. **Start from an observed build, not a proposed target graph.** Inspect
+   representative CI/WBT binlogs for the affected build and publish paths.
+   Trace the actual task inputs, outputs, metadata, ordering and selected pack.
+   Use local probes for gaps; distinguish observed behavior from assumptions.
+2. **Find the existing owner before adding orchestration.** For asset selection,
+   inspect `ComputeWasmBuildAssets` and `ComputeWasmPublishAssets`, including
+   their existing candidate loops and replacement logic. Prefer extending that
+   path over new selector targets, parallel item lists or a second preparation
+   pass. Keep property defaults, conditions and scheduling in targets where
+   they belong; do not mechanically translate XML into a new C# pipeline.
+3. **Preserve the asset contract across each boundary.** Check precedence
+   between pack assets and actual native-build outputs, matching related
+   Wasm/JavaScript/symbol assets, optional files and precompressed inputs.
+   Follow metadata through SWA registration and publish reconciliation; do not
+   assume arbitrary task metadata survives. Reuse an established canonical
+   identity such as `OriginalItemSpec` when the observed contract provides it,
+   rather than reconstructing names from fingerprinted paths. Preserve
+   per-project staging identities for hosted applications.
+4. **Justify the XML that remains.** Selection and materialization can have
+   different owners. Before removing a staging rule, establish the downstream
+   copy/invalidation behavior: a timestamp-based copy can retain stale bytes
+   when a variant switch selects an older source. Compare neighboring SDK
+   mechanisms before adding another cache or cleanup scheme. Retain the
+   smallest necessary ordering or materialization hook when moving it would
+   break metadata, identity or incremental contracts.
+5. **Demonstrate preservation with the packaged SDK.** Rebuild the affected
+   tasks and pack, verify the package contains those outputs, and refresh the
+   constructed SDK before trusting integration results. Cover defaults and
+   explicit overrides, build versus publish, and affected incremental
+   transitions, including round trips and `--no-build` publish where supported.
+   Compare selected output bytes with an independent pack source when testing
+   asset identity; a successful command or boot-config assertion is not enough.
+   Separate task/synthetic checks from actual relinking and browser execution.
+6. **Use CI evidence to simplify again, not just to declare success.** Confirm
+   that existing CI lanes select the relevant tests before adding new jobs.
+   After an initial implementation passes, inspect its WBT binlogs for reusable
+   task logic, redundant passes and unnecessary state. Validate any further
+   simplification at its own revision; earlier green CI does not validate
+   later local edits. Report remaining coverage gaps and distinguish targeted
+   contract evidence from a controlled original-versus-revised comparison.
+
+The goal is fewer independent mechanisms and a clear owner for each decision,
+not a line-count target or a blanket requirement to move MSBuild logic to C#.
+
 ## Check configuration at the point it is consumed
 
 - Treat build/publish and Debug/Release as independent dimensions. A Debug
