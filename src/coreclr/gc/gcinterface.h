@@ -243,6 +243,9 @@ struct segment_info
 #define GC_PROFILING       //Turn on profiling
 #endif // PROFILING_SUPPORTED
 
+// Crossgen2 mirrors this value when it selects Wasm fast allocation helpers at compile time
+// (GetWasmFastNewHelper in src/coreclr/tools/aot/ILCompiler.ReadyToRun/JitInterface/CorInfoImpl.ReadyToRun.cs).
+// Update it there if this changes.
 #define LARGE_OBJECT_SIZE ((size_t)(85000))
 
 // The minimum size of an object is three pointers wide: one for the syncblock,

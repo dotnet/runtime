@@ -268,10 +268,22 @@ function libCoreRunFactory() {
                     throw new Error("__async_continuation was not preserved by the linker or optimizer");
                 }
                 payloadPtr = HEAPU32[ptrPtr >>> 2 >>> 0];
+                // R2R code imports the fast allocation helpers when it can select them statically. Bind them to
+                // the general helpers when the runtime configuration requires it. Keep in sync with
+                // src/native/libs/Common/JavaScript/host/assets.ts.
+                const useFastAllocationHelpers = wasmExports.WasmAllowFastAllocationHelpers() !== 0;
+                const newObjectFast = (name) => useFastAllocationHelpers ? wasmExports[name] : wasmExports.RhpNew;
+                const newArrayFast = (name) => useFastAllocationHelpers ? wasmExports[name] : wasmExports.RhpNewVariableSizeObject;
                 wasmInstance = new WebAssembly.Instance(wasmModule, {
                     webcil: {
                         RhpNew: wasmExports.RhpNew,
                         RhpNewVariableSizeObject: wasmExports.RhpNewVariableSizeObject,
+                        RhpNewFast: newObjectFast("RhpNewFast"),
+                        RhpNewFastAlign8: newObjectFast("RhpNewFastAlign8"),
+                        RhpNewFastMisalign: newObjectFast("RhpNewFastMisalign"),
+                        RhpNewArrayFast: newArrayFast("RhpNewArrayFast"),
+                        RhpNewPtrArrayFast: newArrayFast("RhpNewPtrArrayFast"),
+                        RhpNewArrayFastAlign8: newArrayFast("RhpNewArrayFastAlign8"),
                         RhpNewArrayMaybeFrozen: wasmExports.RhpNewArrayMaybeFrozen,
                         IL_Throw: wasmExports.IL_Throw,
                         IL_ThrowExact: wasmExports.IL_ThrowExact,

@@ -460,6 +460,14 @@ namespace ILCompiler.DependencyAnalysis
                 {
                     ReadyToRunHelper.NewObject => ("RhpNew", 1, true, false),
                     ReadyToRunHelper.NewArray => ("RhpNewVariableSizeObject", 2, true, false),
+                    // Hosts bind the fast allocation helpers to RhpNew/RhpNewVariableSizeObject when the runtime
+                    // configuration requires the general helpers (see WasmAllowFastAllocationHelpers).
+                    ReadyToRunHelper.NewFast => ("RhpNewFast", 1, true, false),
+                    ReadyToRunHelper.NewFastAlign8 => ("RhpNewFastAlign8", 1, true, false),
+                    ReadyToRunHelper.NewFastMisalign => ("RhpNewFastMisalign", 1, true, false),
+                    ReadyToRunHelper.NewArrayFast => ("RhpNewArrayFast", 2, true, false),
+                    ReadyToRunHelper.NewPtrArrayFast => ("RhpNewPtrArrayFast", 2, true, false),
+                    ReadyToRunHelper.NewArrayFastAlign8 => ("RhpNewArrayFastAlign8", 2, true, false),
                     ReadyToRunHelper.NewMaybeFrozenArray => ("RhpNewArrayMaybeFrozen", 2, true, false),
                     ReadyToRunHelper.Throw => ("IL_Throw", 1, false, false),
                     ReadyToRunHelper.ThrowExact => ("IL_ThrowExact", 1, false, false),

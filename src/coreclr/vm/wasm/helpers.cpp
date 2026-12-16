@@ -11,8 +11,81 @@
 #include "cgensys.h"
 #include "readytorun.h"
 
+#include <minipal/environ.h>
+
 #define WASM_STRINGIFY_HELPER(value) #value
 #define WASM_STRINGIFY(value) WASM_STRINGIFY_HELPER(value)
+
+#ifndef FEATURE_MULTITHREADING
+// Returns true if a configuration knob is set to anything other than an empty or all-zero value under any
+// of the prefixes CLRConfig recognizes. Any other value is treated as set, even if CLRConfig would parse it as 0.
+static bool IsAllocationRelevantConfigSet(const char* name)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    static const char* const s_prefixes[] = { "DOTNET_", "CORECLR_", "COMPlus_" };
+    for (const char* prefix : s_prefixes)
+    {
+        char variableName[64];
+        size_t nameLength = 0;
+        for (const char* source = prefix; *source != '\0'; source++)
+            variableName[nameLength++] = *source;
+        for (const char* source = name; *source != '\0'; source++)
+            variableName[nameLength++] = *source;
+        _ASSERTE(nameLength < sizeof(variableName));
+        variableName[nameLength] = '\0';
+
+        char value[16];
+        uint32_t valueLength = minipal_environ_get_variable(variableName, value, sizeof(value));
+        if (valueLength == 0)
+            continue;
+
+        if (valueLength >= sizeof(value))
+            return true;
+
+        for (uint32_t i = 0; i < valueLength; i++)
+        {
+            if (value[i] != '0')
+                return true;
+        }
+    }
+
+    return false;
+}
+#endif // !FEATURE_MULTITHREADING
+
+// Decides once whether the fast allocation helpers may be used. R2R images import the fast helpers
+// directly, so hosts call this before instantiating them to pick which runtime exports to bind, which can be
+// before the runtime has started. This is a cheap, conservative stand-in for the full runtime conditions
+// (GCStress, allocation tracking and allocation logging) that can be evaluated before CLRConfig is available.
+// InitJITAllocationHelpers and the interpreter's allocation helper selection use the same cached result so
+// all code agrees on which helpers are in use.
+//
+// Allocation tracking can only be enabled at startup through a startup EventPipe session. Single-threaded
+// builds cannot process diagnostic IPC commands during startup, so DOTNET_EnableEventPipe is the only knob
+// that can enable it. Multithreaded builds can, so they always use the general helpers.
+extern "C" __attribute__((export_name("WasmAllowFastAllocationHelpers"))) int32_t WasmAllowFastAllocationHelpers()
+{
+    LIMITED_METHOD_CONTRACT;
+
+#ifdef FEATURE_MULTITHREADING
+    return 0;
+#else
+    static int32_t s_allowFastAllocationHelpers = -1;
+    if (s_allowFastAllocationHelpers < 0)
+    {
+        bool useGeneralHelpers = IsAllocationRelevantConfigSet("GCStress")
+            || IsAllocationRelevantConfigSet("EnableEventPipe")
+#ifdef LOGGING
+            || IsAllocationRelevantConfigSet("LogEnable")
+#endif // LOGGING
+            ;
+        s_allowFastAllocationHelpers = useGeneralHelpers ? 0 : 1;
+    }
+
+    return s_allowFastAllocationHelpers;
+#endif // FEATURE_MULTITHREADING
+}
 
 #ifdef TARGET_BROWSER
 // emscripten libc before 6.0.10 implements overlapping memmove and memset with scalar loops.

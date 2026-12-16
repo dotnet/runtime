@@ -87,6 +87,25 @@ function allocWebcilPayload(payloadSize: number): number {
     }
 }
 
+// Fast allocation helpers imported by R2R code, paired with the general helper that replaces each one when the
+// runtime configuration requires it. Keep in sync with libCorerun.js and ReadyToRunCodegenNodeFactory.cs.
+const fastAllocationHelpers: [string, string][] = [
+    ["RhpNewFast", "RhpNew"],
+    ["RhpNewFastAlign8", "RhpNew"],
+    ["RhpNewFastMisalign", "RhpNew"],
+    ["RhpNewArrayFast", "RhpNewVariableSizeObject"],
+    ["RhpNewPtrArrayFast", "RhpNewVariableSizeObject"],
+    ["RhpNewArrayFastAlign8", "RhpNewVariableSizeObject"],
+];
+
+function getRuntimeHelper(name: string): Function {
+    const helper = _ems_.wasmExports?.[name];
+    if (typeof helper !== "function") {
+        throw new Error(`Runtime helper '${name}' was not preserved by the linker or optimizer`);
+    }
+    return helper;
+}
+
 // Builds the `webcil` import object. Every image imports the runtime's memory and the __memory_base
 // global its active payload segment is placed at. R2R images (tableSize > 0) also import the runtime's
 // stack pointer, exception tag, indirect-call table and __table_base; this also grows the table.
@@ -103,11 +122,15 @@ function buildWebcilImports(memory: WebAssembly.Memory, payloadPtr: number, tabl
     };
     if (tableSize > 0) {
         for (const name of ["RhpNew", "RhpNewVariableSizeObject", "RhpNewArrayMaybeFrozen", "IL_Throw", "IL_ThrowExact", "IL_Rethrow", "JIT_PInvokeBegin", "JIT_PInvokeEnd", "RhpAssignRef", "RhpCheckedAssignRef"]) {
-            const helper = _ems_.wasmExports?.[name];
-            if (typeof helper !== "function") {
-                throw new Error(`Runtime helper '${name}' was not preserved by the linker or optimizer`);
-            }
-            webcilImports[name] = helper;
+            webcilImports[name] = getRuntimeHelper(name);
+        }
+        // R2R code imports the fast allocation helpers when it can select them statically. The runtime decides
+        // once, from its startup configuration, whether they may be used; otherwise they are bound to the
+        // general helpers, matching the runtime's own allocation helper selection.
+        const allowFastAllocationHelpers = getRuntimeHelper("WasmAllowFastAllocationHelpers") as () => number;
+        const useFastAllocationHelpers = allowFastAllocationHelpers() !== 0;
+        for (const [name, generalName] of fastAllocationHelpers) {
+            webcilImports[name] = getRuntimeHelper(useFastAllocationHelpers ? name : generalName);
         }
         const stackPointer = _ems_.wasmExports?.__stack_pointer;
         const rtlRestoreContextTag = _ems_.wasmExports?.__coreclr_wasm_rtlrestorecontext_tag;
