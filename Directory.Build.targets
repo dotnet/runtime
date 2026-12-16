@@ -34,11 +34,12 @@
 
   <!-- Build task projects in TasksConfiguration, which the task assembly paths are based on, and strip the cross-subset
        configuration properties, so that references to task projects don't create additional task project instances next
-       to the ones that Build.proj builds via tasks.proj. -->
+       to the ones that Build.proj builds via tasks.proj. Unlike GlobalPropertiesToRemove, UndefineProperties is honored
+       by the MSBuild task itself, so it also applies to Traversal and other direct MSBuild invocations on the references. -->
   <ItemGroup>
     <ProjectReference Update="@(ProjectReference)">
       <SetConfiguration Condition="'%(SetConfiguration)' == '' and $([System.String]::Copy('%(FullPath)').StartsWith('$(RepoTasksDir)', StringComparison.OrdinalIgnoreCase))">Configuration=$(TasksConfiguration)</SetConfiguration>
-      <GlobalPropertiesToRemove Condition="$([System.String]::Copy('%(FullPath)').StartsWith('$(RepoTasksDir)', StringComparison.OrdinalIgnoreCase))">%(GlobalPropertiesToRemove);$(TaskProjectPropertiesToRemove)</GlobalPropertiesToRemove>
+      <UndefineProperties Condition="$([System.String]::Copy('%(FullPath)').StartsWith('$(RepoTasksDir)', StringComparison.OrdinalIgnoreCase))">%(UndefineProperties);$(TaskProjectPropertiesToRemove)</UndefineProperties>
     </ProjectReference>
   </ItemGroup>
 
