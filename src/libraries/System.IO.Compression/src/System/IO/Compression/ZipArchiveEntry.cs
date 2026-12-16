@@ -1126,7 +1126,8 @@ namespace System.IO.Compression
                     uncompressedStream = new DeflateManagedStream(compressedStreamToRead, ZipCompressionMethod.Deflate64, _uncompressedSize);
                     break;
                 case ZipCompressionMethod.Stored:
-                    uncompressedStream = compressedStreamToRead;
+                    // Stored data has no decompressor to enforce the uncompressed size.
+                    uncompressedStream = new SubReadStream(compressedStreamToRead, 0, _uncompressedSize, disposeSuperStream: true);
                     break;
                 default:
                     // We should not get here with Aes as CompressionMethod anymore
