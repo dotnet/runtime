@@ -2398,10 +2398,17 @@ SingleTypeRegSet LinearScan::getOperandCandidates(GenTreeHWIntrinsic* intrinsicT
     {
         opCandidates = RBM_ALLMASK.GetPredicateRegSet();
 
-        // Any low mask operands are always in op1
-        if (opNum == 1 && HWIntrinsicInfo::IsLowMaskedOperation(intrin.id))
+        // ConditionalSelect(mask, embeddedOp, falseValue) uses mask as the embedded operation's governing
+        // predicate, which may be restricted to p0-p7.
+        if (opNum == 1)
         {
-            opCandidates = RBM_LOWMASK.GetPredicateRegSet();
+            GenTreeHWIntrinsic* embeddedOp = getEmbeddedMaskOperand(intrin);
+
+            if (HWIntrinsicInfo::IsLowMaskedOperation(intrin.id) ||
+                ((embeddedOp != nullptr) && HWIntrinsicInfo::IsLowMaskedOperation(embeddedOp->GetHWIntrinsicId())))
+            {
+                opCandidates = RBM_LOWMASK.GetPredicateRegSet();
+            }
         }
     }
 
