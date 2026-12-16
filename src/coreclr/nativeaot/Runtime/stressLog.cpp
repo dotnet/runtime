@@ -372,7 +372,6 @@ void StressLog::LogMsg (unsigned facility, int cArgs, const char* format, ... )
 
     va_list Args;
     va_start(Args, format);
-
     msgs->LogMsg (facility, cArgs, format, Args);
     va_end(Args);
 }
