@@ -21,7 +21,7 @@ parameters:
   wasmNativeDiffCorpusRun: ' '
 
 jobs:
-- template: /eng/common/core-templates/job/job.yml
+- template: /eng/common/templates/job/job.yml
   parameters:
     name: ${{ parameters.jobName }}
     dependsOn: ${{ parameters.dependsOn }}
