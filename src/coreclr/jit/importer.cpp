@@ -12796,17 +12796,26 @@ SPILLSTACK:
 
         /* Do we have a base temp index? */
 
-        bool newTemps = (baseTmp == NO_BASE_TMP);
+        bool newTemps      = (baseTmp == NO_BASE_TMP);
+        bool mayReuseTemps = !newTemps;
 
         if (newTemps)
         {
             // Choose spill temps for the whole stack.
-            baseTmp = impGetSpillTmpBase(block);
+            baseTmp = impGetSpillTmpBase(block, &mayReuseTemps);
+        }
+        else if (((tgtBlock != nullptr) && (tgtBlock->GetEntryState() != nullptr) &&
+                  (tgtBlock->bbStackDepthOnEntry() != stackState.esStackDepth)) ||
+                 ((baseTmp + stackState.esStackDepth) > static_cast<unsigned>(impSpillCliqueTemps->Height())))
+        {
+            // Reject mismatched stack depths before indexing the existing clique's temp slice.
+            BADCODE("Block entered with different stack depths");
         }
 
         // Spill all stack entries into temps
 
         JITDUMP("\nSpilling stack entries into temps\n");
+        bool hasDeferredSpill = false;
         for (unsigned level = 0; level < stackState.esStackDepth; level++)
         {
             unsigned tempNum = impGetSpillCliqueTemp(baseTmp, level);
@@ -12882,66 +12891,71 @@ SPILLSTACK:
                 stackState.esStack[level].val = gtNewCastNode(TYP_DOUBLE, tree, false, TYP_DOUBLE);
             }
 
-            // Preserve branch/switch operands that reference a spill temp before overwriting it.
-            // Even a newly assigned clique can reuse incoming temps.
+            GenTree* curTree     = stackState.esStack[level].val;
+            bool     isSelfStore = curTree->OperIs(GT_LCL_VAR) && (curTree->AsLclVar()->GetLclNum() == tempNum);
+            bool     deferSpill  = false;
 
-            if ((addStmt != nullptr) && gtHasRef(addStmt->GetRootNode(), tempNum))
+            // Only overwriting a reused temp can invalidate references in addStmt or higher stack entries.
+            // Fresh temps and self-stores need no reference checks.
+            if (mayReuseTemps && !isSelfStore)
             {
-                GenTree* addTree = addStmt->GetRootNode();
-
-                if (addTree->OperIs(GT_JTRUE))
+                if ((addStmt != nullptr) && gtHasRef(addStmt->GetRootNode(), tempNum))
                 {
-                    GenTree* relOp = addTree->AsOp()->gtOp1;
-                    assert(relOp->OperIsCompare());
+                    GenTree* addTree = addStmt->GetRootNode();
 
-                    var_types type = genActualType(relOp->AsOp()->gtOp1->TypeGet());
-
-                    if (gtHasRef(relOp->AsOp()->gtOp1, tempNum))
+                    if (addTree->OperIs(GT_JTRUE))
                     {
-                        unsigned temp = lvaGrabTemp(true DEBUGARG("spill addStmt JTRUE ref Op1"));
-                        impStoreToTemp(temp, relOp->AsOp()->gtOp1, level);
-                        type                 = genActualType(lvaTable[temp].TypeGet());
-                        relOp->AsOp()->gtOp1 = gtNewLclvNode(temp, type);
+                        GenTree* relOp = addTree->AsOp()->gtOp1;
+                        assert(relOp->OperIsCompare());
+
+                        var_types type = genActualType(relOp->AsOp()->gtOp1->TypeGet());
+
+                        if (gtHasRef(relOp->AsOp()->gtOp1, tempNum))
+                        {
+                            unsigned temp = lvaGrabTemp(true DEBUGARG("spill addStmt JTRUE ref Op1"));
+                            impStoreToTemp(temp, relOp->AsOp()->gtOp1, level);
+                            type                 = genActualType(lvaTable[temp].TypeGet());
+                            relOp->AsOp()->gtOp1 = gtNewLclvNode(temp, type);
+                        }
+
+                        if (gtHasRef(relOp->AsOp()->gtOp2, tempNum))
+                        {
+                            unsigned temp = lvaGrabTemp(true DEBUGARG("spill addStmt JTRUE ref Op2"));
+                            impStoreToTemp(temp, relOp->AsOp()->gtOp2, level);
+                            type                 = genActualType(lvaTable[temp].TypeGet());
+                            relOp->AsOp()->gtOp2 = gtNewLclvNode(temp, type);
+                        }
                     }
-
-                    if (gtHasRef(relOp->AsOp()->gtOp2, tempNum))
+                    else
                     {
-                        unsigned temp = lvaGrabTemp(true DEBUGARG("spill addStmt JTRUE ref Op2"));
-                        impStoreToTemp(temp, relOp->AsOp()->gtOp2, level);
-                        type                 = genActualType(lvaTable[temp].TypeGet());
-                        relOp->AsOp()->gtOp2 = gtNewLclvNode(temp, type);
+                        assert(addTree->OperIs(GT_SWITCH) && genActualTypeIsIntOrI(addTree->AsOp()->gtOp1->TypeGet()));
+
+                        unsigned temp = lvaGrabTemp(true DEBUGARG("spill addStmt SWITCH"));
+                        impStoreToTemp(temp, addTree->AsOp()->gtOp1, level);
+                        addTree->AsOp()->gtOp1 = gtNewLclvNode(temp, genActualType(addTree->AsOp()->gtOp1->TypeGet()));
                     }
                 }
-                else
-                {
-                    assert(addTree->OperIs(GT_SWITCH) && genActualTypeIsIntOrI(addTree->AsOp()->gtOp1->TypeGet()));
 
-                    unsigned temp = lvaGrabTemp(true DEBUGARG("spill addStmt SWITCH"));
-                    impStoreToTemp(temp, addTree->AsOp()->gtOp1, level);
-                    addTree->AsOp()->gtOp1 = gtNewLclvNode(temp, genActualType(addTree->AsOp()->gtOp1->TypeGet()));
-                }
-            }
-
-#ifdef DEBUG
-            // IL's LIFO stack discipline ensures that overwriting this temp cannot invalidate
-            // higher stack entries. Self-stores leave the value unchanged.
-            if (!tree->OperIs(GT_LCL_VAR) || (tree->AsLclVar()->GetLclNum() != tempNum))
-            {
+                // Higher stack nodes may still reference a lower slot's spill temp,
+                // e.g. after CEE_DUP clones an expression in unoptimized code.
                 for (unsigned higher = level + 1; higher < stackState.esStackDepth; higher++)
                 {
-                    assert(!gtHasRef(stackState.esStack[higher].val, tempNum));
+                    GenTree* higherTree = stackState.esStack[higher].val;
+                    if (!higherTree->OperIsConst() &&
+                        (higherTree->OperIs(GT_LCL_VAR) ? (higherTree->AsLclVar()->GetLclNum() == tempNum)
+                                                        : gtHasRef(higherTree, tempNum)))
+                    {
+                        deferSpill       = true;
+                        hasDeferredSpill = true;
+                        break;
+                    }
                 }
             }
-#endif
 
-            /* Spill the stack entry, and replace with the temp */
+            // Evaluate this entry in stack order, using a fresh temp if the clique temp is still needed above.
 
-            if (!impSpillStackEntry(level, tempNum
-#ifdef DEBUG
-                                    ,
-                                    true, "Spill Stack Entry"
-#endif
-                                    ))
+            if (!impSpillStackEntry(level,
+                                    deferSpill ? BAD_VAR_NUM : tempNum DEBUGARG(true) DEBUGARG("Spill Stack Entry")))
             {
                 if (markImport)
                 {
@@ -12949,6 +12963,29 @@ SPILLSTACK:
                 }
 
                 goto SPILLSTACK;
+            }
+        }
+
+        // All stack entries have been evaluated. Copy deferred spills into their clique temps now,
+        // after higher stack entries have consumed the old values.
+        if (hasDeferredSpill)
+        {
+            for (unsigned level = 0; level < stackState.esStackDepth; level++)
+            {
+                unsigned tempNum = impGetSpillCliqueTemp(baseTmp, level);
+                GenTree* curTree = stackState.esStack[level].val;
+                if (!curTree->OperIs(GT_LCL_VAR) || (curTree->AsLclVar()->GetLclNum() != tempNum))
+                {
+                    if (!impSpillStackEntry(level, tempNum DEBUGARG(true) DEBUGARG("Deferred Spill Stack Entry")))
+                    {
+                        if (markImport)
+                        {
+                            BADCODE("bad stack state");
+                        }
+
+                        goto SPILLSTACK;
+                    }
+                }
             }
         }
 
@@ -13381,23 +13418,26 @@ unsigned Compiler::impWidenSpillCliqueTemp(unsigned baseIdx, unsigned level, var
     return widenedTmp;
 }
 
-unsigned Compiler::impGetOrCreateStackSpillTemp(BasicBlock* block, unsigned level, GenTree* tree)
+unsigned Compiler::impGetOrCreateStackSpillTemp(BasicBlock* block, unsigned level, GenTree* tree, bool* pReused)
 {
     // Reuse the incoming temp if this slot still holds its entry value, so unchanged
     // stack entries need no copies between spill cliques.
     if ((block->bbStkTempsIn != NO_BASE_TMP) && (level < block->bbStackDepthOnEntry()) && tree->OperIs(GT_LCL_VAR) &&
         (tree->AsLclVar()->GetLclNum() == impGetSpillCliqueTemp(block->bbStkTempsIn, level)))
     {
+        *pReused = true;
         return tree->AsLclVar()->GetLclNum();
     }
 
+    *pReused = false;
     return lvaGrabTemp(false DEBUGARG("IL Stack Entries"));
 }
 
-unsigned Compiler::impGetSpillTmpBase(BasicBlock* block)
+unsigned Compiler::impGetSpillTmpBase(BasicBlock* block, bool* pReusedAny)
 {
     if (block->bbStkTempsOut != NO_BASE_TMP)
     {
+        *pReusedAny = true;
         return block->bbStkTempsOut;
     }
 
@@ -13413,13 +13453,18 @@ unsigned Compiler::impGetSpillTmpBase(BasicBlock* block)
         impSpillCliqueTemps = new (this, CMK_ImpStack) ArrayStack<unsigned>(getAllocator(CMK_ImpStack));
     }
 
-    unsigned baseIdx = static_cast<unsigned>(impSpillCliqueTemps->Height());
+    unsigned baseIdx   = static_cast<unsigned>(impSpillCliqueTemps->Height());
+    bool     reusedAny = false;
 
     for (unsigned level = 0; level < stackState.esStackDepth; level++)
     {
-        unsigned tmp = impGetOrCreateStackSpillTemp(block, level, stackState.esStack[level].val);
+        bool     reused = false;
+        unsigned tmp    = impGetOrCreateStackSpillTemp(block, level, stackState.esStack[level].val, &reused);
+        reusedAny |= reused;
         impSpillCliqueTemps->Push(tmp);
     }
+
+    *pReusedAny = reusedAny;
 
     SetSpillTempsBase callback(baseIdx);
 

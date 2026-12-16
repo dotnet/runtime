@@ -5878,7 +5878,8 @@ private:
     // which "block" is a member (asserting, in debug mode, that no block in this clique had its spill temps
     // chosen already. More precisely, that the incoming or outgoing spill temps are not chosen, depending
     // on which kind of member of the clique the block is).
-    unsigned impGetSpillTmpBase(BasicBlock* block);
+    // Sets *pReusedAny if any spill temp may already hold a live stack value.
+    unsigned impGetSpillTmpBase(BasicBlock* block, bool* pReusedAny);
 
     // Assumes that "block" is a basic block that completes with a non-empty stack. We have previously
     // assigned the values on the stack to local variables (the "spill temp" variables). The successor blocks
@@ -5902,13 +5903,14 @@ private:
 
     // bbStkTempsIn/Out index into this table, with one entry per IL stack level in each clique.
     // Local numbers may be shared between cliques.
+    // SPILLSTACK must defer overwrites of temps still referenced by higher stack entries.
     ArrayStack<unsigned>* impSpillCliqueTemps;
 
     unsigned impAllocSingleSpillCliqueTemp(unsigned lclNum);
     unsigned impGetSpillCliqueTemp(unsigned baseIdx, unsigned level);
     void     impSetSpillCliqueTemp(unsigned baseIdx, unsigned level, unsigned lclNum);
     unsigned impWidenSpillCliqueTemp(unsigned baseIdx, unsigned level, var_types widenedType);
-    unsigned impGetOrCreateStackSpillTemp(BasicBlock* block, unsigned level, GenTree* tree);
+    unsigned impGetOrCreateStackSpillTemp(BasicBlock* block, unsigned level, GenTree* tree, bool* pReused);
 
     enum SpillCliqueDir
     {
