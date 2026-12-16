@@ -9,7 +9,7 @@ import { ENVIRONMENT_IS_NODE } from "../per-module";
 import GitHash from "consts:gitHash";
 
 import { runMain, runMainAndExit, initializeCoreCLR } from "./host";
-import { registerPdbBytes, instantiateWebcilModule, registerDllBytes, installVfsFile, loadIcuData } from "./assets";
+import { getLoadedAssemblyBytes, registerPdbBytes, instantiateWebcilModule, registerDllBytes, installVfsFile, loadIcuData } from "./assets";
 
 export function dotnetInitializeModule(internals: InternalExchange): void {
     if (!Array.isArray(internals)) throw new Error("Expected internals to be an array");
@@ -31,6 +31,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
         initializeCoreCLR,
         registerPdbBytes,
         instantiateWebcilModule,
+        getLoadedAssemblyBytes,
     });
     _ems_.dotnetUpdateInternals(internals, _ems_.dotnetUpdateInternalsSubscriber);
 
@@ -45,6 +46,7 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
             map.initializeCoreCLR,
             map.registerPdbBytes,
             map.instantiateWebcilModule,
+            map.getLoadedAssemblyBytes,
         ];
     }
 }

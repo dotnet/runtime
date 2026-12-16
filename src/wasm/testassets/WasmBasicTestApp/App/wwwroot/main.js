@@ -115,15 +115,17 @@ switch (testCase) {
         break;
     case "DownloadResourceProgressTest":
         if (params.get("failAssemblyDownload") === "true") {
+            let bundleName;
             let assemblyCounter = 0;
-            let failAtAssemblyNumbers = [
-                Math.floor(Math.random() * 5),
-                Math.floor(Math.random() * 5) + 5,
-                Math.floor(Math.random() * 5) + 10
-            ];
-            console.log(`Failing test at assembly indexes [${failAtAssemblyNumbers.join(", ")}]`);
-            let alreadyFailed = [];
-            dotnet.withDiagnosticTracing(true).withResourceLoader((type, name, defaultUri, integrity, behavior) => {
+            let failAtAssemblyNumbers = [];
+            const alreadyFailed = new Set();
+            dotnet.withConfigLoaded(config => {
+                bundleName = config.resources.coreAssembly?.find(asset => asset.isBundle)?.name;
+                if (bundleName === undefined) {
+                    failAtAssemblyNumbers = [0, 5, 10].map(offset => offset + Math.floor(Math.random() * 5));
+                    console.log(`Failing test at assembly indexes [${failAtAssemblyNumbers.join(", ")}]`);
+                }
+            }).withDiagnosticTracing(true).withResourceLoader((type, name, defaultUri) => {
                 if (type === "dotnetjs") {
                     // loadBootResource could return string with unqualified name of resource.
                     // It assumes that we resolve it with document.baseURI
@@ -134,12 +136,18 @@ switch (testCase) {
                     return defaultUri;
                 }
 
-                const currentCounter = assemblyCounter++;
-                if (!failAtAssemblyNumbers.includes(currentCounter) || alreadyFailed.includes(defaultUri))
+                const shouldFail = bundleName === undefined
+                    ? failAtAssemblyNumbers.includes(assemblyCounter++)
+                    : name === bundleName;
+                const failureKey = bundleName ?? defaultUri;
+                if (!shouldFail || alreadyFailed.has(failureKey)) {
                     return defaultUri;
+                }
 
-                alreadyFailed.push(defaultUri);
-                testOutput("Throw error instead of downloading resource");
+                alreadyFailed.add(failureKey);
+                testOutput(bundleName === undefined
+                    ? "Throw error instead of downloading resource"
+                    : `Throw error instead of downloading resource: ${name}`);
                 const error = new Error("Simulating a failed fetch");
                 error.silent = true;
                 throw error;
@@ -423,6 +431,10 @@ try {
 
                 const firstJsonLoad = await INTERNAL.loadLazyAssembly(`Json${lazyAssemblyExtension}`);
                 testOutput(`firstJsonLoad=${firstJsonLoad}`);
+                if (params.get("loadNoILLazyAssembly") === "true") {
+                    const noILLoad = await INTERNAL.loadLazyAssembly(`NoILLazyLibrary${lazyAssemblyExtension}`);
+                    testOutput(`noILLoad=${noILLoad}`);
+                }
                 if (params.get("loadLazyAssemblyTwice") === "true") {
                     // Regression test: loading the same lazy assembly a second time must be an
                     // idempotent no-op (returns false) and must not throw
