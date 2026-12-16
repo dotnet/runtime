@@ -282,6 +282,15 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal(expected, await JavaScriptTestHelper.ResolveValue(kind));
         }
 
+        // only a throw or a rejection is wrapped in an Error: a null result stays null
+        [Theory]
+        [InlineData("null")]
+        [InlineData("undefined")]
+        public async Task ResolveNullException(string kind)
+        {
+            Assert.Null(await JavaScriptTestHelper.ResolveValueAsException(kind));
+        }
+
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))]
         public unsafe void OptimizedPaths()
         {

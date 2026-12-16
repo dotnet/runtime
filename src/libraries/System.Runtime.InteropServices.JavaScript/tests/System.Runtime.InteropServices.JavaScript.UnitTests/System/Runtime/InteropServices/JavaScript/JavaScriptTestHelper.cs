@@ -59,6 +59,10 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [return: JSMarshalAs<JSType.Promise<JSType.Any>>]
         internal static partial Task<object> ResolveValue(string kind);
 
+        [JSImport("resolveValue", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Error>>]
+        internal static partial Task<Exception> ResolveValueAsException(string kind);
+
         [JSImport("throwingFunction", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Function<JSType.Number>>]
         internal static partial Func<int> ThrowingFunction(string kind);
