@@ -233,7 +233,7 @@ namespace System.Linq
             // rather than one of them being treated as cold if the other is all that's been seen.
             if (source.TryGetSpan(out ReadOnlySpan<TSource> span))
             {
-                if (SoaSumAccess<TSource>.GetRows(ref span, out int start) is TSource[] rows)
+                if (SoaSpanAccess<TSource>.GetRows(ref span, out int start) is TSource[] rows)
                     return SumSoa<TSource, TResult, TAccumulator>(span, rows, start, selector);
 
                 return Sum<TSource, TResult, TAccumulator>(span, selector);
@@ -338,9 +338,6 @@ namespace System.Linq
 
         private static class SoaSumAccess<T>
         {
-            [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "GetSoaRows")]
-            internal static extern T[]? GetRows(ref ReadOnlySpan<T> span, out int start);
-
             [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "TryGetSoaSelectorColumn")]
             internal static extern bool TryGetColumn<TResult>(ref ReadOnlySpan<T> span, T[] rows, Func<T, TResult> selector,
                                                               int start, out ReadOnlySpan<TResult> column);

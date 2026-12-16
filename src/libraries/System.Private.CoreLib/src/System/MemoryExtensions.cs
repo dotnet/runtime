@@ -2383,13 +2383,10 @@ namespace System
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static unsafe int IndexOf<T>(this ReadOnlySpan<T> span, T value, IEqualityComparer<T>? comparer = null)
         {
-            if (span.IsSoa)
-            {
-                for (int i = 0; i < span.Length; i++)
-                    if ((comparer ?? EqualityComparer<T>.Default).Equals(span[i], value))
-                        return i;
-                return -1;
-            }
+#if CORECLR
+            if (span._soaArray is T[] rows)
+                return IndexOfSoa(rows, span._soaStart, span.Length, value, comparer);
+#endif
 
             if (typeof(T).IsValueType && (comparer is null || comparer == EqualityComparer<T>.Default))
             {
@@ -2452,6 +2449,30 @@ namespace System
                 }
             }
         }
+
+#if CORECLR
+        private static int IndexOfSoa<T>(T[] rows, int start, int length, T value, IEqualityComparer<T>? comparer)
+        {
+            int end = start + length;
+            if (comparer is null || comparer == EqualityComparer<T>.Default)
+            {
+                for (int i = start; i < end; i++)
+                {
+                    if (EqualityComparer<T>.Default.Equals(rows[i], value))
+                        return i - start;
+                }
+            }
+            else
+            {
+                for (int i = start; i < end; i++)
+                {
+                    if (comparer.Equals(rows[i], value))
+                        return i - start;
+                }
+            }
+            return -1;
+        }
+#endif
 
         /// <summary>
         /// Searches for the specified sequence and returns the index of its first occurrence. If not found, returns -1. Values are compared using IEquatable{T}.Equals(T).

@@ -65,6 +65,9 @@ The prototype marker uses `AttributeTargets.Field`. The loader also requires a m
 
 - Support ordinary managed reference fields alongside SoA columns in the prototype. Such structs currently fall back to AoS because the split array layout does not describe managed references to the GC. Cover compaction, write barriers, and row reads, writes, copies and clears with a split array whose ordinary row contains references.
 
+- After the prototype, support `[SoA]` columns of types `byte`, `sbyte`, `short`, `ushort`, `uint`, `ulong`, `nint`, and `nuint`. Use the target pointer width for `nint` and `nuint` columns.
+- After the prototype, evaluate packing `[SoA] bool` columns at one bit per row, with eight values per byte. Define how field aliases such as `ref bool` work with packed storage, and preserve independent writes to different elements that share a byte.
+
 ## Standard spans over SoA arrays
 
 On x64, `Span<T>` and `ReadOnlySpan<T>` both remain 16 bytes. A SoA span stores a managed interior reference immediately after the array method table, its length, and start row plus one in the former padding. An ordinary indexer keeps its intrinsic fast path. For non-SoA element types the JIT folds the layout predicate and keeps the same promotion threshold for incoming spans. The SoA indexer recovers the array from the fixed anchor in a cooperative runtime call without searching the heap. Slicing and the read-only conversion keep the anchor. Use matching CoreLib, VM and JIT binaries. Previously compiled code may ignore the former padding when copying a by-value span.
@@ -78,6 +81,11 @@ CoreCLR uses one introsort for Array.Sort, Span.Sort and List.Sort, including Ao
 Compile `SoaRowRefSmoke.cs` as a standalone executable with the SDK C# compiler and a reference to the experimental build's `System.Private.CoreLib.dll`. Run it with that build's `corerun.exe` with `DOTNET_TieredCompilation` set to 0 and 1. Repeat with `/optimize-` for the local path and `/optimize+ /define:SOA_REF_ACCESSORS` for the local and accessor paths. With experimental SoA disabled, pass `expect-aos` to verify the ordinary array behavior.
 
 ## LINQ correctness and performance
+
+- After the prototype, specialize LINQ delegate calls through JIT inlining when the target is known or can be guarded. Analyze the inlined body to avoid materializing a SoA row for predicates that only read individual fields. Use the existing scalar path for predicates with observable effects and reuse the SIMD kernels when the inlined comparison supports it. Measure code size and AoS performance before changing inlining policy.
+- After the prototype, design and implement SIMD summation for `float` and `double`. Define acceptable rounding error and reproducibility across vector widths and architectures, and evaluate cancellation, intermediate overflow, non-finite values, and the existing `double` accumulator for `float`. Compare accuracy and throughput against sequential LINQ summation.
+
+`Count`, `Any`, `All`, `First`, and `FirstOrDefault` recognize ordered greater-than comparisons against a literal `int`, `long`, `float`, or `double` in predicates over spans of at least 256 elements. Numeric arrays and lists scan the span directly. SoA arrays and lists can scan the marked field's column without gathering complete rows. Predicates that capture a variable or have unsupported IL use the ordinary delegate path.
 
 Compile `SoaLinq.cs` separately with `/optimize+ /nostdlib+` and references from the experimental Core_Root to `System.Private.CoreLib.dll`, `System.Runtime.dll`, `System.Console.dll`, `System.Collections.dll` and `System.Linq.dll`. Run it through that Core_Root's `corerun.exe` with `DOTNET_ReadyToRun=0`. Set `DOTNET_ExperimentalSoa=1` and run without arguments to check the split layouts. With `DOTNET_ExperimentalSoa=0`, pass `expect-aos` to check fallback behavior. Repeat with tiered compilation enabled and disabled.
 

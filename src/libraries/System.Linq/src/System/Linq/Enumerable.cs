@@ -3,6 +3,7 @@
 
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -66,6 +67,97 @@ namespace System.Linq
             }
 
             return result;
+        }
+
+        private enum GreaterThanScan
+        {
+            Count,
+            FirstMatch,
+            FirstFailure,
+        }
+
+        private static bool TryScanGreaterThan<T>(ReadOnlySpan<T> span, Func<T, bool> predicate, GreaterThanScan scan, out int result)
+        {
+            result = 0;
+            // Inspecting the delegate has a fixed cost, as with the Sum column projection.
+            if (!Vector.IsHardwareAccelerated || span.Length < 256)
+                return false;
+
+            T[]? rows = SoaSpanAccess<T>.GetRows(ref span, out int start);
+            return TryScanGreaterThan<T, int>(span, predicate, rows, start, scan, out result) ||
+                   TryScanGreaterThan<T, long>(span, predicate, rows, start, scan, out result) ||
+                   TryScanGreaterThan<T, float>(span, predicate, rows, start, scan, out result) ||
+                   TryScanGreaterThan<T, double>(span, predicate, rows, start, scan, out result);
+        }
+
+        private static bool TryScanGreaterThan<T, TValue>(ReadOnlySpan<T> span, Func<T, bool> predicate, T[]? rows, int start,
+                                                          GreaterThanScan scan, out int result)
+            where TValue : struct, INumber<TValue>
+        {
+            if ((rows != null || typeof(T) == typeof(TValue)) &&
+                SoaSpanAccess<T>.TryGetGreaterThanColumn(ref span, predicate, rows, start, out ReadOnlySpan<TValue> column, out TValue threshold))
+            {
+                result = ScanGreaterThan(column, threshold, scan);
+                return true;
+            }
+
+            result = 0;
+            return false;
+        }
+
+        private static int ScanGreaterThan<T>(ReadOnlySpan<T> values, T threshold, GreaterThanScan scan)
+            where T : struct, INumber<T>
+        {
+            Vector<T> thresholds = new Vector<T>(threshold);
+            int width = Vector<T>.Count;
+            int count = 0;
+            int i = 0;
+            bool match = scan == GreaterThanScan.FirstMatch;
+            for (; i <= values.Length - width; i += width)
+            {
+                Vector<T> mask = Vector.GreaterThan(new Vector<T>(values.Slice(i, width)), thresholds);
+                // A matching lane is all ones, which represents -1 as a signed integer.
+                int matches = Unsafe.SizeOf<T>() == sizeof(int)
+                    ? -Vector.Sum(Vector.AsVectorInt32(mask))
+                    : (int)-Vector.Sum(Vector.AsVectorInt64(mask));
+
+                if (scan == GreaterThanScan.Count)
+                {
+                    count += matches;
+                }
+                else if (match ? matches != 0 : matches != width)
+                {
+                    // The vector established that this block has the requested result.
+                    while ((values[i] > threshold) != match)
+                        i++;
+                    return i;
+                }
+            }
+
+            for (; i < values.Length; i++)
+            {
+                bool greater = values[i] > threshold;
+                if (scan == GreaterThanScan.Count)
+                    count += greater ? 1 : 0;
+                else if (greater == match)
+                    return i;
+            }
+
+            return scan == GreaterThanScan.Count ? count : -1;
+        }
+
+        private static class SoaSpanAccess<T>
+        {
+            [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "GetSoaRows")]
+            internal static extern T[]? GetRows(ref ReadOnlySpan<T> span, out int start);
+
+            [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "TryGetGreaterThanPredicateColumn")]
+            internal static extern bool TryGetGreaterThanColumn<TValue>(ref ReadOnlySpan<T> span, Func<T, bool> predicate,
+                T[]? rows, int start, out ReadOnlySpan<TValue> column, out TValue threshold);
+
+            [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "SequenceEqualPrepared")]
+            internal static extern bool? SequenceEqualPrepared(ref ReadOnlySpan<T> span, T[] first, int firstStart,
+                T[] second, int secondStart, int length, IEqualityComparer<T>? comparer);
         }
     }
 }

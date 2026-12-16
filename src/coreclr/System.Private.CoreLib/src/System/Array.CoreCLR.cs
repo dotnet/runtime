@@ -42,6 +42,53 @@ namespace System
         private static void WriteSoaStrided<T>(ref byte data, int index, int columnScale, int rowMask, T value) =>
             throw new PlatformNotSupportedException();
 
+        [Intrinsic]
+        private static T ReadSoaPrepared<T>(int index, ref byte first, ref byte second, ref byte third, ref byte fourth) =>
+            throw new PlatformNotSupportedException();
+
+        internal static bool? SequenceEqualSoa<T>(T[] first, int firstStart, T[] second, int secondStart, int length,
+                                                  IEqualityComparer<T>? comparer)
+        {
+            Debug.Assert(HasSoaLayout(first) && HasSoaLayout(second));
+            Debug.Assert((uint)firstStart <= first.Length && (uint)length <= first.Length - firstStart);
+            Debug.Assert((uint)secondStart <= second.Length && (uint)length <= second.Length - secondStart);
+            if (length < 128 || (comparer != null && comparer != EqualityComparer<T>.Default))
+                return null;
+
+            // Cache the segment bases across the comparison loop. Larger layouts use
+            // indexed array loads instead of carrying more byrefs through each comparison.
+            SoaPrototypeSegment[] segments = first.GetSoaPrototypeFieldLayout().Segments;
+            if (segments.Length > 4)
+                return null;
+
+            ref byte a0 = ref GetSoaPrototypeSegment(first, segments[0], firstStart);
+            ref byte b0 = ref GetSoaPrototypeSegment(second, segments[0], secondStart);
+            ref byte a1 = ref GetSegmentOrNull(first, segments, 1, firstStart);
+            ref byte b1 = ref GetSegmentOrNull(second, segments, 1, secondStart);
+            ref byte a2 = ref GetSegmentOrNull(first, segments, 2, firstStart);
+            ref byte b2 = ref GetSegmentOrNull(second, segments, 2, secondStart);
+            ref byte a3 = ref GetSegmentOrNull(first, segments, 3, firstStart);
+            ref byte b3 = ref GetSegmentOrNull(second, segments, 3, secondStart);
+            return SequenceEqualPrepared<T>(length, ref a0, ref a1, ref a2, ref a3, ref b0, ref b1, ref b2, ref b3);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool SequenceEqualPrepared<T>(int length, ref byte a0, ref byte a1, ref byte a2, ref byte a3,
+                                                     ref byte b0, ref byte b1, ref byte b2, ref byte b3)
+        {
+            for (int i = 0; i < length; i++)
+            {
+                T left = ReadSoaPrepared<T>(i, ref a0, ref a1, ref a2, ref a3);
+                T right = ReadSoaPrepared<T>(i, ref b0, ref b1, ref b2, ref b3);
+                if (!EqualityComparer<T>.Default.Equals(left, right))
+                    return false;
+            }
+            return true;
+        }
+
+        private static ref byte GetSegmentOrNull(Array array, SoaPrototypeSegment[] segments, int segment, int start) =>
+            ref (segment < segments.Length ? ref GetSoaPrototypeSegment(array, segments[segment], start) : ref Unsafe.NullRef<byte>());
+
         // Describe either layout with the same data reference and two scalar parameters.
         // The JIT uses this mask to split the logical index into an AoS index and a column index.
         internal readonly ref struct SoaStridedView<T>
@@ -711,13 +758,29 @@ namespace System
             return MemoryMarshal.CreateSpan(ref Unsafe.As<byte, T>(ref start), array.Length);
         }
 
-        [UnconditionalSuppressMessage("Trimming", "IL2026",
-            Justification = "The recognizer inspects the actual method body and resolves its field token in the same module after trimming. Unrecognized bodies use the original delegate.")]
         internal static bool TryGetSoaSelectorColumn<T, TResult>(T[] rows, Func<T, TResult> selector,
                                                                  out ReadOnlySpan<TResult> column)
         {
             column = default;
-            if (RuntimeHelpers.IsReferenceOrContainsReferences<TResult>() || !selector.HasSingleTarget ||
+            if (RuntimeHelpers.IsReferenceOrContainsReferences<TResult>() ||
+                !TryReadSelectorArgument<T>(selector, out RuntimeMethodInfo? method, out byte[]? il, out int fieldInstruction) ||
+                il.Length != fieldInstruction + 6 || il[fieldInstruction] != 0x7B || il[^1] != 0x2A)
+                return false;
+
+            return TryGetSelectorFieldColumn(rows, method, il.AsSpan(fieldInstruction + 1), out column);
+        }
+
+        [UnconditionalSuppressMessage("Trimming", "IL2026",
+            Justification = "The recognizer inspects the actual method body after trimming. Unrecognized bodies use the original delegate.")]
+        [UnconditionalSuppressMessage("Trimming", "IL2075",
+            Justification = "Only a type initializer present in the running assembly prevents bypassing the call. The check does not invoke any constructor.")]
+        private static bool TryReadSelectorArgument<T>(Delegate selector, [NotNullWhen(true)] out RuntimeMethodInfo? target,
+                                                       [NotNullWhen(true)] out byte[]? il, out int next)
+        {
+            target = null;
+            il = null;
+            next = 0;
+            if (!selector.HasSingleTarget ||
                 selector.Method is not RuntimeMethodInfo method || method.IsVirtual || method.IsGenericMethod ||
                 (method.MethodImplementationFlags & MethodImplAttributes.Synchronized) != 0)
             {
@@ -730,23 +793,26 @@ namespace System
             if (method.GetParameters() is not { Length: 1 } parameters || parameters[0].ParameterType != typeof(T))
                 return false;
 
-            // Accept only ldarg/ldarga of the row, ldfld, ret. Any call or other IL goes through the delegate.
             MethodBody? body = method.GetMethodBody();
-            byte[]? il = body?.GetILAsByteArray();
-            if (il == null || il.Length < 7 || body!.ExceptionHandlingClauses.Count != 0)
+            il = body?.GetILAsByteArray();
+            if (il == null || il.Length < 2 || body!.ExceptionHandlingClauses.Count != 0)
                 return false;
 
             int argument = method.IsStatic ? 0 : 1;
-            int fieldInstruction = il[0] == 0x02 + argument ? 1 :
+            next = il[0] == 0x02 + argument ? 1 :
                 il.Length > 1 && il[0] == 0x0F && il[1] == argument ? 2 : 0;
-            if (fieldInstruction == 0 || il.Length != fieldInstruction + 6 ||
-                il[fieldInstruction] != 0x7B || il[^1] != 0x2A)
-            {
-                return false;
-            }
+            target = method;
+            return next != 0;
+        }
 
-            int fieldToken = BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(fieldInstruction + 1));
-            FieldInfo? field = method.Module.ResolveField(fieldToken);
+        [UnconditionalSuppressMessage("Trimming", "IL2026",
+            Justification = "The field token is resolved from the actual method body in its own module after trimming.")]
+        private static bool TryGetSelectorFieldColumn<T, TResult>(T[] rows, RuntimeMethodInfo method,
+            ReadOnlySpan<byte> token, out ReadOnlySpan<TResult> column)
+        {
+            column = default;
+            int fieldToken = BinaryPrimitives.ReadInt32LittleEndian(token);
+            FieldInfo? field = method.Module.ResolveField(fieldToken, method.DeclaringType?.GenericTypeArguments, null);
             if (field == null || field.IsStatic || field.DeclaringType != typeof(T) || field.FieldType != typeof(TResult))
                 return false;
 
@@ -761,6 +827,83 @@ namespace System
             }
 
             return false;
+        }
+
+        internal static bool TryGetGreaterThanPredicateColumn<T, TValue>(ReadOnlySpan<T> span, Func<T, bool> predicate,
+            T[]? rows, int start, out ReadOnlySpan<TValue> column, out TValue threshold)
+        {
+            column = default;
+            threshold = default!;
+            if (!TryReadSelectorArgument<T>(predicate, out RuntimeMethodInfo? method, out byte[]? il, out int next))
+                return false;
+
+            int fieldToken = next + 1;
+            if (rows != null)
+            {
+                if (next >= il.Length || il[next] != 0x7B) // ldfld
+                    return false;
+                next += 5;
+            }
+            else if (typeof(T) != typeof(TValue) || il[0] == 0x0F)
+            {
+                return false;
+            }
+
+            // Match only a literal followed by cgt (ordered) and ret.
+            if (next >= il.Length - 3 || il[^3] != 0xFE || il[^2] != 0x02 || il[^1] != 0x2A ||
+                !TryReadComparisonConstant(il.AsSpan(next, il.Length - next - 3), out threshold))
+                return false;
+
+            if (rows == null)
+            {
+                column = Unsafe.BitCast<ReadOnlySpan<T>, ReadOnlySpan<TValue>>(span);
+                return true;
+            }
+
+            if (!TryGetSelectorFieldColumn(rows, method, il.AsSpan(fieldToken), out ReadOnlySpan<TValue> wholeColumn))
+                return false;
+
+            column = wholeColumn.Slice(start, span.Length);
+            return true;
+        }
+
+        private static bool TryReadComparisonConstant<T>(ReadOnlySpan<byte> il, out T value)
+        {
+            value = default!;
+            if (typeof(T) == typeof(float) && il is [0x22, _, _, _, _]) // ldc.r4
+                value = Unsafe.BitCast<float, T>(BinaryPrimitives.ReadSingleLittleEndian(il[1..]));
+            else if (typeof(T) == typeof(double) && il.Length == 9 && il[0] == 0x23) // ldc.r8
+                value = Unsafe.BitCast<double, T>(BinaryPrimitives.ReadDoubleLittleEndian(il[1..]));
+            else if (typeof(T) == typeof(int) && TryReadInt32Constant(il, out int intValue))
+                value = Unsafe.BitCast<int, T>(intValue);
+            else if (typeof(T) == typeof(long) && il.Length == 9 && il[0] == 0x21) // ldc.i8
+                value = Unsafe.BitCast<long, T>(BinaryPrimitives.ReadInt64LittleEndian(il[1..]));
+            else if (typeof(T) == typeof(long) && il.Length > 1 && il[^1] is 0x6A or 0x6E &&
+                     TryReadInt32Constant(il[..^1], out int operand)) // conv.i8 or conv.u8
+                value = Unsafe.BitCast<long, T>(il[^1] == 0x6A ? operand : (long)(uint)operand);
+            else
+                return false;
+
+            return true;
+        }
+
+        private static bool TryReadInt32Constant(ReadOnlySpan<byte> il, out int value)
+        {
+            switch (il)
+            {
+                case [>= 0x15 and <= 0x1E]: // ldc.i4.m1 through ldc.i4.8
+                    value = il[0] - 0x16;
+                    return true;
+                case [0x1F, byte operand]: // ldc.i4.s
+                    value = (sbyte)operand;
+                    return true;
+                case [0x20, _, _, _, _]: // ldc.i4
+                    value = BinaryPrimitives.ReadInt32LittleEndian(il[1..]);
+                    return true;
+                default:
+                    value = 0;
+                    return false;
+            }
         }
 
         internal static unsafe Span<T> GetSoaPrototypeColumnByField<T>(Array array, string fieldName) where T : unmanaged

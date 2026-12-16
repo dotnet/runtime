@@ -3680,6 +3680,7 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
 
             // Lightweight intrinsics
             case NI_System_Array_ReadSoaStrided:
+            case NI_System_Array_ReadSoaPrepared:
             case NI_System_Array_WriteSoaStrided:
             case NI_System_Array_CanSortStrided:
             case NI_System_Array_MayHaveSoaLayout:
@@ -5306,6 +5307,7 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
             }
 
             case NI_System_Array_ReadSoaStrided:
+            case NI_System_Array_ReadSoaPrepared:
             case NI_System_Array_WriteSoaStrided:
                 retNode = impSoaStridedIntrinsic(ni, sig);
                 break;
@@ -11878,6 +11880,10 @@ NamedIntrinsic Compiler::lookupNamedIntrinsic(CORINFO_METHOD_HANDLE method)
                         else if (strcmp(methodName, "ReadSoaStrided") == 0)
                         {
                             result = NI_System_Array_ReadSoaStrided;
+                        }
+                        else if (strcmp(methodName, "ReadSoaPrepared") == 0)
+                        {
+                            result = NI_System_Array_ReadSoaPrepared;
                         }
                         else if (strcmp(methodName, "WriteSoaStrided") == 0)
                         {

@@ -9,7 +9,9 @@
     <type fullname="System.SoaReferenceStorage" preserve="fields" />
     <type fullname="System.ReadOnlySpan`1">
       <method name="GetSoaRows" />
+      <method name="SequenceEqualPrepared" />
       <method name="TryGetSoaSelectorColumn" />
+      <method name="TryGetGreaterThanPredicateColumn" />
     </type>
     <!-- CoreCLR resolves these dispatchers by name or calls them from generated IL. -->
     <type fullname="System.Runtime.CompilerServices.VirtualDispatchHelpers">

@@ -327,6 +327,7 @@ enum NamedIntrinsic : unsigned short
 
     NI_System_Array_MayHaveSoaLayout,
     NI_System_Array_ReadSoaStrided,
+    NI_System_Array_ReadSoaPrepared,
     NI_System_Array_WriteSoaStrided,
     NI_System_Array_CanSortStrided,
     NI_System_Array_HasSoaLayout,

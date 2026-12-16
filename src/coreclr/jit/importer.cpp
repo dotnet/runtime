@@ -6522,7 +6522,7 @@ GenTree* Compiler::impSoaArrayAccess(CORINFO_CLASS_HANDLE elementClass, unsigned
     return store ? nullptr : gtNewLclvNode(rowTemp, TYP_STRUCT);
 }
 
-// Use the same layout-independent arithmetic for every row read or write.
+// Read or write a row through a strided view or precomputed segment bases.
 GenTree* Compiler::impSoaStridedIntrinsic(NamedIntrinsic intrinsic, CORINFO_SIG_INFO* sig)
 {
     assert(sig->sigInst.methInstCount == 1);
@@ -6532,7 +6532,16 @@ GenTree* Compiler::impSoaStridedIntrinsic(NamedIntrinsic intrinsic, CORINFO_SIG_
         return nullptr;
 
     bool store = intrinsic == NI_System_Array_WriteSoaStrided;
-    assert(sig->numArgs == (store ? 5u : 4u));
+    bool prepared = intrinsic == NI_System_Array_ReadSoaPrepared;
+    assert(sig->numArgs == ((prepared || store) ? 5u : 4u));
+
+    unsigned rowSize;
+    unsigned widths[32];
+    uint32_t wideFields;
+    unsigned count = impGetSoaSegments(element, flags, widths, rowSize, wideFields);
+    if (prepared && count >= sig->numArgs)
+        return nullptr;
+
     impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA stride arguments"));
 
     unsigned args[5];
@@ -6544,11 +6553,6 @@ GenTree* Compiler::impSoaStridedIntrinsic(NamedIntrinsic intrinsic, CORINFO_SIG_
             lvaSetStruct(args[i - 1], element, false);
         impStoreToTemp(args[i - 1], value, CHECK_SPILL_ALL);
     }
-
-    unsigned rowSize;
-    unsigned widths[32];
-    uint32_t wideFields;
-    unsigned count = impGetSoaSegments(element, flags, widths, rowSize, wideFields);
 
     auto nativeArg = [&](unsigned i) {
         return gtNewCastNode(TYP_I_IMPL, gtNewLclvNode(args[i], TYP_INT), false, TYP_I_IMPL);
@@ -6565,25 +6569,31 @@ GenTree* Compiler::impSoaStridedIntrinsic(NamedIntrinsic intrinsic, CORINFO_SIG_
         lvaSetStruct(row, element, false);
     }
 
-    GenTree* rowIndex = gtNewOperNode(GT_AND, TYP_I_IMPL, nativeArg(1), nativeArg(3));
-    GenTree* columnMask = gtNewOperNode(GT_NOT, TYP_I_IMPL, nativeArg(3));
-    unsigned columnIndex = lvaGrabTemp(true DEBUGARG("SoA stride column index"));
-    impStoreToTemp(columnIndex, gtNewOperNode(GT_AND, TYP_I_IMPL, nativeArg(1), columnMask), CHECK_SPILL_ALL);
+    unsigned columnIndex = args[1];
+    unsigned rowAddress = args[0];
+    if (!prepared)
+    {
+        GenTree* rowIndex = gtNewOperNode(GT_AND, TYP_I_IMPL, nativeArg(1), nativeArg(3));
+        GenTree* columnMask = gtNewOperNode(GT_NOT, TYP_I_IMPL, nativeArg(3));
+        columnIndex = lvaGrabTemp(true DEBUGARG("SoA stride column index"));
+        impStoreToTemp(columnIndex, gtNewOperNode(GT_AND, TYP_I_IMPL, nativeArg(1), columnMask), CHECK_SPILL_ALL);
 
-    unsigned rowAddress = lvaGrabTemp(true DEBUGARG("SoA stride row address"));
-    GenTree* address =
-        gtNewOperNode(GT_ADD, TYP_BYREF, gtNewLclvNode(args[0], TYP_BYREF), scaled(rowIndex, rowSize));
-    impStoreToTemp(rowAddress, address, CHECK_SPILL_ALL);
+        rowAddress = lvaGrabTemp(true DEBUGARG("SoA stride row address"));
+        GenTree* address =
+            gtNewOperNode(GT_ADD, TYP_BYREF, gtNewLclvNode(args[0], TYP_BYREF), scaled(rowIndex, rowSize));
+        impStoreToTemp(rowAddress, address, CHECK_SPILL_ALL);
+    }
 
     unsigned prefix = 0;
     for (unsigned i = 0; i < count; i++)
     {
         const unsigned width = widths[i];
-        GenTree* indexBytes = scaled(gtNewLclvNode(columnIndex, TYP_I_IMPL), width);
+        GenTree* index = prepared ? static_cast<GenTree*>(nativeArg(0)) : gtNewLclvNode(columnIndex, TYP_I_IMPL);
+        GenTree* indexBytes = scaled(index, width);
         GenTree* delta = indexBytes;
-        if (prefix != 0)
+        if (!prepared && prefix != 0)
             delta = gtNewOperNode(GT_ADD, TYP_I_IMPL, scaled(nativeArg(2), prefix), indexBytes);
-        GenTree* data = gtNewLclvNode(rowAddress, TYP_BYREF);
+        GenTree* data = gtNewLclvNode(prepared ? args[i + 1] : rowAddress, TYP_BYREF);
         GenTree* segmentAddress = gtNewOperNode(GT_ADD, TYP_BYREF, data, delta);
         unsigned segment = lvaGrabTemp(true DEBUGARG("SoA strided segment"));
         impStoreToTemp(segment, segmentAddress, CHECK_SPILL_ALL);
