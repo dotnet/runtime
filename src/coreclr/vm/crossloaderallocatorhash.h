@@ -56,15 +56,14 @@ public:
 class LADependentHandleToNativeObject
 {
 private:
-    LADependentNativeObject *m_dependentObject;
+    std::unique_ptr<LADependentNativeObject> m_dependentObject;
 
 public:
     LADependentHandleToNativeObject(std::unique_ptr<LADependentNativeObject> dependentObject)
-        : m_dependentObject(dependentObject.release()) {}
-    ~LADependentHandleToNativeObject() { delete m_dependentObject; }
+        : m_dependentObject(std::move(dependentObject)) {}
 
     // See notes about synchronization in Clear()
-    LADependentNativeObject *GetDependentObject() const { return m_dependentObject; }
+    LADependentNativeObject *GetDependentObject() const { return m_dependentObject.get(); }
 
     void Clear()
     {
@@ -72,8 +71,7 @@ public:
 
         // The callers of GetDependentObject() and Clear() must ensure that they cannot run concurrently, and that a
         // GetDependentObject() following a Clear() sees a null dependent object in a thread-safe manner
-        delete m_dependentObject;
-        m_dependentObject = nullptr;
+        m_dependentObject.reset();
     }
 
     DISABLE_COPY(LADependentHandleToNativeObject);
