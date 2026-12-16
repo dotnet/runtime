@@ -11,6 +11,12 @@ set -uo pipefail
 android_sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/android-sdk}}"
 adb_binary="$android_sdk_root/platform-tools/adb"
 shutdown_timeout_seconds="${ANDROID_EMULATOR_SHUTDOWN_TIMEOUT:-30}"
+adb_command_timeout_seconds="${ANDROID_ADB_COMMAND_TIMEOUT:-30}"
+
+# Bound adb calls so a wedged adb connection cannot hang the work item after the tests finished.
+adb() {
+    timeout --kill-after=5 "$adb_command_timeout_seconds" "$adb_binary" "$@"
+}
 
 if [ ! -x "$adb_binary" ]; then
     echo "adb not found at '$adb_binary'; nothing to stop."
@@ -30,7 +36,7 @@ if [ -z "$emulator_pid" ]; then
 fi
 
 echo "Stopping Android emulator."
-"$adb_binary" emu kill > /dev/null 2>&1
+adb emu kill > /dev/null 2>&1
 
 if [ -n "$emulator_pid" ]; then
     deadline=$((SECONDS + shutdown_timeout_seconds))
@@ -44,6 +50,6 @@ if [ -n "$emulator_pid" ]; then
     fi
 fi
 
-"$adb_binary" kill-server > /dev/null 2>&1
+adb kill-server > /dev/null 2>&1
 
 exit 0

@@ -21,6 +21,13 @@ android_sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/android-sdk}}"
 
 emulator_binary="$android_sdk_root/emulator/emulator"
 adb_binary="$android_sdk_root/platform-tools/adb"
+adb_command_timeout_seconds="${ANDROID_ADB_COMMAND_TIMEOUT:-30}"
+
+# adb can block indefinitely when its connection to the emulator wedges, even though the device
+# itself is healthy. Bound every call so the boot deadline and retry logic below stay in control.
+adb() {
+    timeout --kill-after=5 "$adb_command_timeout_seconds" "$adb_binary" "$@"
+}
 
 # Helix picks these up to retry the work item on a different machine instead of reporting failures.
 report_infrastructure_failure() {
@@ -38,7 +45,7 @@ die() {
 }
 
 if [ -x "$adb_binary" ]; then
-    "$adb_binary" start-server > /dev/null 2>&1
+    adb start-server > /dev/null 2>&1
 fi
 
 # The legacy Ubuntu.2204.Amd64.Android.<api> queues boot a shared emulator from a systemd unit
@@ -46,9 +53,9 @@ fi
 # Detecting that here lets the very same work item payload run on both the legacy queues and the
 # container queues, so the two can be migrated independently.
 if [ -x "$adb_binary" ] && \
-   [ "$("$adb_binary" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n')" = "1" ]; then
+   [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n')" = "1" ]; then
     echo "A booted Android device is already attached; leaving emulator lifecycle to the host."
-    "$adb_binary" devices -l
+    adb devices -l
     exit 0
 fi
 
@@ -79,7 +86,7 @@ logcat_log="${HELIX_WORKITEM_UPLOAD_ROOT:-/tmp}/emulator-$avd_name-logcat.log"
 wait_for_boot() {
     local deadline=$((SECONDS + boot_timeout_seconds))
 
-    "$adb_binary" start-server > /dev/null 2>&1
+    adb start-server > /dev/null 2>&1
 
     while [ $SECONDS -lt $deadline ]; do
         if [ -n "$emulator_pid" ] && ! kill -0 "$emulator_pid" 2>/dev/null; then
@@ -87,7 +94,7 @@ wait_for_boot() {
             return 1
         fi
 
-        if [ "$("$adb_binary" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n')" = "1" ]; then
+        if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n')" = "1" ]; then
             return 0
         fi
 
@@ -130,10 +137,10 @@ for attempt in $(seq 1 "$boot_attempts"); do
         fi
 
         # XHarness installs unsigned/debug APKs, which the package verifier rejects.
-        "$adb_binary" shell settings put global verifier_verify_adb_installs 0 > /dev/null 2>&1
-        "$adb_binary" shell settings put global package_verifier_enable 0 > /dev/null 2>&1
+        adb shell settings put global verifier_verify_adb_installs 0 > /dev/null 2>&1
+        adb shell settings put global package_verifier_enable 0 > /dev/null 2>&1
 
-        "$adb_binary" devices -l
+        adb devices -l
         exit 0
     fi
 
@@ -142,7 +149,7 @@ for attempt in $(seq 1 "$boot_attempts"); do
 
     kill "$emulator_pid" 2>/dev/null
     wait "$emulator_pid" 2>/dev/null
-    "$adb_binary" kill-server > /dev/null 2>&1
+    adb kill-server > /dev/null 2>&1
     emulator_pid=""
 done
 
