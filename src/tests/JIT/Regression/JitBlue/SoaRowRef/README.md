@@ -89,6 +89,20 @@ Compile `SoaRowRefSmoke.cs` as a standalone executable with the SDK C# compiler 
 
 `Count`, `Any`, `All`, `First`, and `FirstOrDefault` recognize ordered greater-than comparisons against a literal `int`, `long`, `float`, or `double` in predicates over spans of at least 256 elements. Numeric arrays and lists scan the span directly. SoA arrays and lists can scan the marked field's column without gathering complete rows. Predicates that capture a variable or have unsupported IL use the ordinary delegate path.
 
+## Library column experiments
+
+These paths use library-level columns and standard SIMD primitives. They are independent of `DOTNET_ExperimentalSoa`.
+
+- `PriorityQueue<TElement, TPriority>` can use separate element and priority arrays with the default comparer for `int` and `long` priorities. Set `System.Collections.ExperimentalPriorityQueueColumns` through `AppContext` before first using the corresponding queue type. Sift-down uses SIMD on full groups of four children. Default-comparer `Remove` can also search numeric element columns with SIMD.
+
+### PriorityQueue performance matrix
+
+Compile `SoaPriorityQueueBench.cs` with `/optimize+ /nostdlib+` and reference `System.Private.CoreLib`, `System.Runtime`, `System.Console`, `System.Collections`, `System.Diagnostics.Process`, and `System.ComponentModel.Primitives` from the runtime under test. Run it in separate `corerun` processes with `aos <P-core-mask-hex>` and `soa <P-core-mask-hex>`. Discover the mask with `D:\projects\github\XmlSerDe\eng\get-pcore-affinity.ps1`. The runner applies and verifies affinity before constructing the first queue. Set `DOTNET_ReadyToRun=0` and `DOTNET_TieredCompilation=0` and alternate mode order across runs.
+
+The matrix uses 16 through 262,144 elements with numeric elements, reference objects and a 64-byte structure. It includes `int` and `long` priorities and a `double` priority control. Output is CSV with median nanoseconds for a full enqueue/dequeue cycle with reserved capacity, a cycle including growth from an empty queue, and an unsuccessful `Remove` on a full queue. Input generation and correctness checks run outside the timed samples.
+
+Append `crossover` to sample the enqueue/dequeue cases at sizes 16 and 64 and in steps of 128 from 128 to 4,224. Use the reserved-capacity case to compare a fixed layout at each size. The growing case also measures any layout transition caused by capacity growth.
+
 Compile `SoaLinq.cs` separately with `/optimize+ /nostdlib+` and references from the experimental Core_Root to `System.Private.CoreLib.dll`, `System.Runtime.dll`, `System.Console.dll`, `System.Collections.dll` and `System.Linq.dll`. Run it through that Core_Root's `corerun.exe` with `DOTNET_ReadyToRun=0`. Set `DOTNET_ExperimentalSoa=1` and run without arguments to check the split layouts. With `DOTNET_ExperimentalSoa=0`, pass `expect-aos` to check fallback behavior. Repeat with tiered compilation enabled and disabled.
 
 Pass `bench [rows] [samples] [operation-filter]` with SoA enabled to measure arrays and lists containing identical 48-byte rows with zero through three marked columns. The defaults are 262,144 rows and five samples. Set `DOTNET_TieredCompilation=0` for a comparison at a fixed JIT tier. The runner prepares inputs before timing, warms each operation, rotates the layout order and prints median milliseconds. Timings include any allocations made by the queries, and there is no explicit cache eviction. Use the same rows and sample count when comparing results.
