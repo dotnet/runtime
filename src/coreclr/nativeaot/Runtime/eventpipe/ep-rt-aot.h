@@ -902,8 +902,8 @@ ep_rt_processors_get_count (void)
     GetSystemInfo (&sys_info);
     return static_cast<uint32_t>(sys_info.dwNumberOfProcessors);
 #else
-    // PalDebugBreak();
-    return 0xffff;
+    // minipal_debugbreak();
+    return 0xFFFF;
 #endif
 }
 
