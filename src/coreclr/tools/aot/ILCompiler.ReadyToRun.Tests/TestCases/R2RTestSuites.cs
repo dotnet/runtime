@@ -1076,6 +1076,50 @@ public class R2RTestSuites
     }
 
     [Fact]
+    public void NonVersionableInstantiationOverExternalTypeChecksLayout()
+    {
+        CompiledAssembly dependency = new()
+        {
+            AssemblyName = "NonVersionableInstantiationDependency",
+            SourceResourceNames = ["TypeValidation/NonVersionableInstantiationDependency.cs"],
+        };
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(NonVersionableInstantiationOverExternalTypeChecksLayout),
+            SourceResourceNames = ["TypeValidation/NonVersionableInstantiation.cs"],
+            References = [dependency],
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(NonVersionableInstantiationOverExternalTypeChecksLayout),
+            [
+                new(nameof(NonVersionableInstantiationOverExternalTypeChecksLayout),
+                    [new CrossgenAssembly(input), new CrossgenAssembly(dependency) { Kind = Crossgen2InputKind.Reference }])
+                {
+                    Options = [Crossgen2Option.Optimize],
+                    Validate = Validate,
+                },
+            ]));
+
+        static void Validate(ReadyToRunReader reader)
+        {
+            List<ReadyToRunMethod> methods = R2RAssert.GetAllMethods(reader);
+            SignatureFormattingOptions formatting = new();
+
+            // Nullable<T> is [NonVersionable], but its layout still depends on T, which is outside the version bubble.
+            IEnumerable<string> NullableLayoutChecks(string methodName) =>
+                (Assert.Single(methods, method => method.SignatureString.Contains($".{methodName}(", StringComparison.Ordinal)).Fixups ?? Array.Empty<FixupCell>())
+                    .Where(fixup => fixup.Signature.FixupKind == ReadyToRunFixupKind.Check_TypeLayout)
+                    .Select(fixup => fixup.Signature.ToString(formatting))
+                    .Where(signature => signature.Contains("Nullable", StringComparison.Ordinal));
+
+            Assert.Contains(NullableLayoutChecks("ExternalInstantiationSize"),
+                signature => signature.Contains("NonVersionableInstantiationDependency.ExternalStruct", StringComparison.Ordinal));
+            Assert.Empty(NullableLayoutChecks("PrimitiveInstantiationSize"));
+        }
+    }
+
+    [Fact]
     public void GenericTypeConstraintsAllowVariantParameters()
     {
         var genericTypeConstraints = new CompiledAssembly
