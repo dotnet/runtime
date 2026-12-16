@@ -4957,25 +4957,50 @@ static bool IsSoaRefValueArg(TypeHandle type)
 static void AddSoaRefBridgeSigFlags(MethodDesc* original, CORINFO_SIG_INFO* signature)
 {
     MetaSig sig(original);
+    if (sig.NumFixedArgs() > 2)
+    {
+        signature->callConv = static_cast<CorInfoCallConv>(signature->callConv | CORINFO_CALLCONV_SOA_ARG_LIST);
+        if (sig.GetRetTypeHandleThrowing().IsByRef())
+            signature->flags |= CORINFO_SIGFLAG_SOA_REF_RESULT | CORINFO_SIGFLAG_SOA_MIXED_RESULT;
+        return;
+    }
     if (sig.GetRetTypeHandleThrowing().IsByRef())
         signature->flags |= CORINFO_SIGFLAG_SOA_REF_RESULT;
     if (sig.NumFixedArgs() == 2)
     {
         sig.NextArg();
+        if (!sig.GetLastTypeHandleThrowing().IsByRef())
+            signature->callConv = static_cast<CorInfoCallConv>(signature->callConv | CORINFO_CALLCONV_SOA_VALUE_FIRST);
         sig.NextArg();
-        signature->flags |= sig.GetLastTypeHandleThrowing().IsByRef() ? CORINFO_SIGFLAG_SOA_SECOND_REF_ARG
-                                                                    : CORINFO_SIGFLAG_SOA_VALUE_ARG;
+        signature->flags |= (signature->callConv & CORINFO_CALLCONV_SOA_VALUE_FIRST) == 0 &&
+                                    sig.GetLastTypeHandleThrowing().IsByRef()
+                                ? CORINFO_SIGFLAG_SOA_SECOND_REF_ARG
+                                : CORINFO_SIGFLAG_SOA_VALUE_ARG;
     }
 }
 
 static TypeHandle GetSoaRefEntryElement(MethodDesc* method, bool* returnsRef = nullptr, bool dispatchDeclaration = false)
 {
     STANDARD_VM_CONTRACT;
+    if (!SoaRefBridgeEnabled())
+        return TypeHandle();
+    const bool exactSharedEntry = method->IsStatic() && method->IsInstantiatingStub() &&
+                                  !method->GetMethodTable()->HasInstantiation();
+    if (exactSharedEntry)
+    {
+        Instantiation inst = method->GetMethodInstantiation();
+        for (DWORD i = 0; i < inst.GetNumArgs(); i++)
+        {
+            if (inst[i].IsCanonicalSubtype())
+                return TypeHandle();
+        }
+    }
     const bool abstractDeclaration = dispatchDeclaration && method->IsAbstract() && method->IsVtableMethod();
     const bool delegateDeclaration = dispatchDeclaration && IsSoaRefDelegateDeclaration(method);
-    if (!SoaRefBridgeEnabled() || (!method->IsIL() && !abstractDeclaration && !delegateDeclaration) ||
+    if ((!method->IsIL() && !abstractDeclaration && !delegateDeclaration) ||
         method->ContainsGenericVariables() ||
-        method->IsSharedByGenericInstantiations() || method->IsWrapperStub() || method->RequiresInstArg() ||
+        (!exactSharedEntry &&
+         (method->IsSharedByGenericInstantiations() || method->IsWrapperStub() || method->RequiresInstArg())) ||
         method->IsSynchronized() || method->IsClassConstructor() ||
         (!method->IsStatic() && (method->GetMethodTable()->IsValueType() ||
                                 (!dispatchDeclaration && method->GetMethodTable()->IsInterface()))) ||
@@ -4983,12 +5008,58 @@ static TypeHandle GetSoaRefEntryElement(MethodDesc* method, bool* returnsRef = n
         return TypeHandle();
 
     MetaSig sig(method);
-    if (sig.NumFixedArgs() < 1 || sig.NumFixedArgs() > 2 || sig.IsVarArg())
+    if (sig.NumFixedArgs() < 1 || sig.IsVarArg())
         return TypeHandle();
 
     TypeHandle result = sig.GetRetTypeHandleThrowing();
+    if (sig.NumFixedArgs() > 2)
+    {
+        const bool refResult = result.IsByRef();
+        const bool ordinaryResult = sig.IsReturnTypeVoid() || IsSoaRefValueArg(result) ||
+                                    (result.IsValueType() && !result.IsByRefLike());
+        if (!refResult && !ordinaryResult)
+            return TypeHandle();
+        if (IsSoaRefDelegateDeclaration(method) ||
+            ((!dispatchDeclaration || !method->IsVtableMethod()) && method->GetILHeader() == nullptr))
+            return TypeHandle();
+        TypeHandle resultElement = refResult ? result.GetTypeParam() : TypeHandle();
+        if (refResult && (!resultElement.IsValueType() || resultElement.AsMethodTable()->GetSoaPrototypeElementShape() == 0))
+            return TypeHandle();
+        TypeHandle firstElement;
+        unsigned slots = sig.NumFixedArgs() + !method->IsStatic() + (refResult ? 2 : 0);
+        while (sig.NextArg() != ELEMENT_TYPE_END)
+        {
+            TypeHandle arg = sig.GetLastTypeHandleThrowing();
+            if (arg.IsByRef())
+            {
+                TypeHandle element = arg.GetTypeParam();
+                if (!element.IsValueType() || element.AsMethodTable()->GetSoaPrototypeElementShape() == 0)
+                    return TypeHandle();
+                if (firstElement.IsNull())
+                    firstElement = element;
+                slots += 2;
+            }
+            else if (!IsSoaRefValueArg(arg))
+                return TypeHandle();
+        }
+        if (returnsRef != nullptr)
+            *returnsRef = refResult;
+        return slots <= UINT16_MAX && !firstElement.IsNull() ? (refResult ? resultElement : firstElement) : TypeHandle();
+    }
     sig.NextArg();
     TypeHandle argument = sig.GetLastTypeHandleThrowing();
+    TypeHandle extra;
+    if (sig.NumFixedArgs() == 2)
+    {
+        sig.NextArg();
+        extra = sig.GetLastTypeHandleThrowing();
+        if (!argument.IsByRef() && extra.IsByRef())
+        {
+            TypeHandle value = argument;
+            argument = extra;
+            extra = value;
+        }
+    }
     const bool isRefResult = result.IsByRef();
     const bool ordinaryResult = sig.IsReturnTypeVoid() ||
         CorTypeInfo::IsObjRef(result.GetSignatureCorElementType()) ||
@@ -4997,9 +5068,13 @@ static TypeHandle GetSoaRefEntryElement(MethodDesc* method, bool* returnsRef = n
         return TypeHandle();
     if (sig.NumFixedArgs() == 2)
     {
-        sig.NextArg();
-        TypeHandle extra = sig.GetLastTypeHandleThrowing();
-        if (extra.IsByRef() ? extra != argument : !IsSoaRefValueArg(extra))
+        if (extra.IsByRef())
+        {
+            TypeHandle secondElement = extra.GetTypeParam();
+            if (!secondElement.IsValueType() || secondElement.AsMethodTable()->GetSoaPrototypeElementShape() == 0)
+                return TypeHandle();
+        }
+        else if (!IsSoaRefValueArg(extra))
             return TypeHandle();
     }
 
@@ -5029,13 +5104,14 @@ MethodDesc* GetSoaRefStubSource(MethodDesc* method)
     return method->AsDynamicMethodDesc()->GetILStubResolver()->GetStubTargetMethodDesc();
 }
 
-MethodDesc* GetOrCreateSoaRefBridge(MethodDesc* original, bool dispatchDeclaration, bool mixedResult, bool mixedArgs)
+MethodDesc* GetOrCreateSoaRefBridge(MethodDesc* original, bool dispatchDeclaration, bool mixedResult, bool mixedArgs,
+                                  bool delegateReceiver)
 {
     STANDARD_VM_CONTRACT;
     bool returnsRef;
     TypeHandle element = GetSoaRefEntryElement(original, &returnsRef, dispatchDeclaration);
     if (element.IsNull() || (mixedResult && (!returnsRef || !original->IsStatic() || dispatchDeclaration)) ||
-        (mixedArgs && (returnsRef || !original->IsStatic() || dispatchDeclaration)))
+        (mixedArgs && (!original->IsStatic() || dispatchDeclaration)))
         return nullptr;
 
     LoaderAllocator* allocator = original->GetLoaderAllocator();
@@ -5047,7 +5123,8 @@ MethodDesc* GetOrCreateSoaRefBridge(MethodDesc* original, bool dispatchDeclarati
     };
     CacheKey key{};
     key.m_cbSizeOfBlob = sizeof(key);
-    key.tag = static_cast<UINT_PTR>(0x534F415F524F5750ull | (mixedResult ? 1 : 0) | (mixedArgs ? 2 : 0));
+    key.tag = static_cast<UINT_PTR>(0x534F415F524F5750ull | (mixedResult ? 1 : 0) |
+                                   (mixedArgs ? 2 : 0) | (delegateReceiver ? 4 : 0));
     key.original = original;
     ILStubHashBlob* blob = reinterpret_cast<ILStubHashBlob*>(&key);
     if (MethodDesc* found = cache->LookupStubMethodDesc(blob))
@@ -5055,21 +5132,36 @@ MethodDesc* GetOrCreateSoaRefBridge(MethodDesc* original, bool dispatchDeclarati
 
     TypeHandle array = ClassLoader::LoadArrayTypeThrowing(element);
     const bool hasReceiver = !original->IsStatic() && !IsSoaRefDelegateDeclaration(original);
+    const bool trailingReceiver = hasReceiver && delegateReceiver;
     MetaSig sourceSig(original);
+    const bool generalArgs = sourceSig.NumFixedArgs() > 2;
     TypeHandle extraArg;
+    bool boundValue = false;
     if (sourceSig.NumFixedArgs() == 2)
     {
         sourceSig.NextArg();
+        TypeHandle firstArg = sourceSig.GetLastTypeHandleThrowing();
         sourceSig.NextArg();
-        extraArg = sourceSig.GetLastTypeHandleThrowing();
+        extraArg = firstArg.IsByRef() ? sourceSig.GetLastTypeHandleThrowing() : firstArg;
+        boundValue = delegateReceiver && firstArg == TypeHandle(g_pObjectClass);
     }
     const bool hasSecondRef = !extraArg.IsNull() && extraArg.IsByRef();
     if (mixedArgs && !hasSecondRef)
         return nullptr;
-    const unsigned physicalExtraArgs = extraArg.IsNull() ? 0 : (hasSecondRef ? 2 : 1);
+    const unsigned physicalExtraArgs = extraArg.IsNull() || boundValue ? 0 : (hasSecondRef ? 2 : 1);
     SigBuilder sig;
     sig.AppendByte(IMAGE_CEE_CS_CALLCONV_DEFAULT);
-    sig.AppendData((returnsRef ? 3 : 2) + (hasReceiver ? 1 : 0) + physicalExtraArgs + mixedResult + 2 * mixedArgs);
+    unsigned slotCount = (returnsRef ? 3 : 2) + hasReceiver + delegateReceiver + physicalExtraArgs +
+                         mixedResult + 2 * mixedArgs;
+    if (generalArgs)
+    {
+        MetaSig count(original);
+        slotCount = count.NumFixedArgs() + hasReceiver + (returnsRef ? 2 : 0);
+        while (count.NextArg() != ELEMENT_TYPE_END)
+            if (count.GetLastTypeHandleThrowing().IsByRef())
+                slotCount += 2;
+    }
+    sig.AppendData(slotCount);
     if (returnsRef)
     {
         sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
@@ -5087,21 +5179,42 @@ MethodDesc* GetOrCreateSoaRefBridge(MethodDesc* original, bool dispatchDeclarati
             sig.AppendPointer(sourceSig.GetRetTypeHandleThrowing().AsPtr());
         }
     }
-    if (hasReceiver)
+    if (hasReceiver && !trailingReceiver)
     {
         sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
         sig.AppendPointer(TypeHandle(original->GetMethodTable()).AsPtr());
     }
-    sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
-    sig.AppendPointer(array.AsPtr());
-    sig.AppendElementType(ELEMENT_TYPE_I);
-    if (mixedArgs)
+    else if (delegateReceiver)
     {
-        sig.AppendElementType(ELEMENT_TYPE_BYREF);
-        sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
-        sig.AppendPointer(element.AsPtr());
+        sig.AppendElementType(ELEMENT_TYPE_OBJECT);
     }
-    if (hasSecondRef)
+    if (generalArgs)
+    {
+        while (sourceSig.NextArg() != ELEMENT_TYPE_END)
+        {
+            TypeHandle arg = sourceSig.GetLastTypeHandleThrowing();
+            if (arg.IsByRef())
+            {
+                TypeHandle elementType = arg.GetTypeParam();
+                sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
+                sig.AppendPointer(ClassLoader::LoadArrayTypeThrowing(elementType).AsPtr());
+                sig.AppendElementType(ELEMENT_TYPE_I);
+                sig.AppendElementType(ELEMENT_TYPE_BYREF);
+                arg = elementType;
+            }
+            sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
+            sig.AppendPointer(arg.AsPtr());
+        }
+        if (returnsRef)
+        {
+            sig.AppendElementType(ELEMENT_TYPE_BYREF);
+            sig.AppendElementType(ELEMENT_TYPE_I);
+            sig.AppendElementType(ELEMENT_TYPE_BYREF);
+            sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
+            sig.AppendPointer(TypeHandle(CoreLibBinder::GetClass(CLASS__BYREFERENCE)).AsPtr());
+        }
+    }
+    else
     {
         sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
         sig.AppendPointer(array.AsPtr());
@@ -5112,22 +5225,41 @@ MethodDesc* GetOrCreateSoaRefBridge(MethodDesc* original, bool dispatchDeclarati
             sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
             sig.AppendPointer(element.AsPtr());
         }
-    }
-    else if (!extraArg.IsNull())
-    {
-        sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
-        sig.AppendPointer(extraArg.AsPtr());
-    }
-    if (returnsRef)
-    {
-        sig.AppendElementType(ELEMENT_TYPE_BYREF);
-        sig.AppendElementType(ELEMENT_TYPE_I);
-    }
-    if (mixedResult)
-    {
-        sig.AppendElementType(ELEMENT_TYPE_BYREF);
-        sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
-        sig.AppendPointer(TypeHandle(CoreLibBinder::GetClass(CLASS__BYREFERENCE)).AsPtr());
+        if (hasSecondRef)
+        {
+            TypeHandle secondElement = extraArg.GetTypeParam();
+            TypeHandle secondArray = ClassLoader::LoadArrayTypeThrowing(secondElement);
+            sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
+            sig.AppendPointer(secondArray.AsPtr());
+            sig.AppendElementType(ELEMENT_TYPE_I);
+            if (mixedArgs)
+            {
+                sig.AppendElementType(ELEMENT_TYPE_BYREF);
+                sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
+                sig.AppendPointer(secondElement.AsPtr());
+            }
+        }
+        else if (!extraArg.IsNull() && !boundValue)
+        {
+            sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
+            sig.AppendPointer(extraArg.AsPtr());
+        }
+        if (trailingReceiver)
+        {
+            sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
+            sig.AppendPointer(TypeHandle(original->GetMethodTable()).AsPtr());
+        }
+        if (returnsRef)
+        {
+            sig.AppendElementType(ELEMENT_TYPE_BYREF);
+            sig.AppendElementType(ELEMENT_TYPE_I);
+        }
+        if (mixedResult)
+        {
+            sig.AppendElementType(ELEMENT_TYPE_BYREF);
+            sig.AppendElementType(ELEMENT_TYPE_INTERNAL);
+            sig.AppendPointer(TypeHandle(CoreLibBinder::GetClass(CLASS__BYREFERENCE)).AsPtr());
+        }
     }
 
     DWORD size;
@@ -5790,6 +5922,9 @@ void CEEInfo::getCallInfo(
         const bool isDelegate = IsSoaRefDelegateDeclaration(pMD);
         const bool direct = pResult->kind == CORINFO_CALL && !isDelegate;
         MethodDesc* target = direct ? GetMethod(pResult->hMethod) : pMD;
+        MethodDesc* declared = GetMethod(pResolvedToken->hMethod);
+        if (direct && declared->IsStatic() && declared->IsInstantiatingStub())
+            target = declared;
         const bool canDispatch = direct ?
             (GetMethod(callerHandle)->GetMethodTable() == target->GetMethodTable() ||
              (pResult->classFlags & CORINFO_FLG_BEFOREFIELDINIT) != 0) :
@@ -7915,13 +8050,24 @@ COR_ILMETHOD_DECODER* CEEInfo::getMethodInfoWorker(
     {
         CORINFO_SIG_INFO& args = methInfo->args;
         AddSoaRefBridgeSigFlags(source, &args);
-        const unsigned expected = 2 + !source->IsStatic() + ((args.flags & CORINFO_SIGFLAG_SOA_REF_RESULT) != 0) +
-                                  ((args.flags & CORINFO_SIGFLAG_SOA_VALUE_ARG) != 0) +
-                                  2 * ((args.flags & CORINFO_SIGFLAG_SOA_SECOND_REF_ARG) != 0);
-        if (args.numArgs == expected + 1 && (args.flags & CORINFO_SIGFLAG_SOA_REF_RESULT) != 0)
-            args.flags |= CORINFO_SIGFLAG_SOA_MIXED_RESULT;
-        if (args.numArgs == expected + 2 && (args.flags & CORINFO_SIGFLAG_SOA_SECOND_REF_ARG) != 0)
-            args.flags |= CORINFO_SIGFLAG_SOA_MIXED_ARGS;
+        if ((args.callConv & CORINFO_CALLCONV_SOA_ARG_LIST) == 0)
+        {
+            MetaSig physical(ftn);
+            physical.NextArg();
+            const bool dummyReceiver = physical.GetLastTypeHandleThrowing() == TypeHandle(g_pObjectClass);
+            if (dummyReceiver)
+                args.callConv = static_cast<CorInfoCallConv>(args.callConv | CORINFO_CALLCONV_SOA_DELEGATE_RECEIVER);
+            const bool boundValue = dummyReceiver && (args.callConv & CORINFO_CALLCONV_SOA_VALUE_FIRST) != 0;
+            const unsigned expected = 2 + !source->IsStatic() + (dummyReceiver && !boundValue) +
+                                      ((args.flags & CORINFO_SIGFLAG_SOA_REF_RESULT) != 0) +
+                                      ((args.flags & CORINFO_SIGFLAG_SOA_VALUE_ARG) != 0) +
+                                      2 * ((args.flags & CORINFO_SIGFLAG_SOA_SECOND_REF_ARG) != 0);
+            const unsigned extraSlots = args.numArgs - expected;
+            if ((extraSlots & 1) != 0 && (args.flags & CORINFO_SIGFLAG_SOA_REF_RESULT) != 0)
+                args.flags |= CORINFO_SIGFLAG_SOA_MIXED_RESULT;
+            if ((extraSlots & 2) != 0 && (args.flags & CORINFO_SIGFLAG_SOA_SECOND_REF_ARG) != 0)
+                args.flags |= CORINFO_SIGFLAG_SOA_MIXED_ARGS;
+        }
     }
 
     // Shared generic or static per-inst methods and shared methods on generic structs

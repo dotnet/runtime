@@ -29,6 +29,7 @@ internal struct SmallTicket
 internal sealed class TicketHolder
 {
     public Ticket Value;
+    public SmallTicket Small;
 }
 
 internal static class CrossTypeSoaRefCalls
@@ -266,11 +267,59 @@ internal static class SoaRowRefSmoke
 
         OrdinaryMutation first = AddThroughDelegate;
         OrdinaryMutation second = SubtractThroughDelegate;
+        Ticket[] delegateRows = [initial];
+        var delegateHolder = new TicketHolder { Value = initial };
+        if (CallMixedDelegate(delegateRows, delegateHolder, first, false) != initial.Cost + 10 ||
+            CallMixedDelegate(delegateRows, delegateHolder, second, true) != initial.Cost - 3 ||
+            CallMixedDelegate(delegateRows, delegateHolder, first, true) != initial.Cost + 7 ||
+            CallMixedDelegate(delegateRows, delegateHolder, first + second, false) != initial.Cost + 16 ||
+            delegateHolder.Value.Cost != initial.Cost + 16 || delegateRows[0].Cost != initial.Cost + 7)
+            return 74;
         if (CallSoaDelegate(cross, first, second: true) != replacement.Cost + 82 ||
             CallSoaDelegate(cross, second, second: true) != replacement.Cost + 79 ||
             CallSoaDelegate(cross, first, second: true) != replacement.Cost + 89 ||
             cross[1].Cost != replacement.Cost + 89)
             return 32;
+        Ticket[] closedRows = [initial, replacement];
+        var closedA = new FinalRowRefReceiver(17);
+        var closedB = new FinalRowRefReceiver(29);
+        if (CallSoaDelegate(closedRows, closedA.Update, second: true) != replacement.Cost + 18 ||
+            CallSoaDelegate(closedRows, closedB.Update, second: true) != replacement.Cost + 48 ||
+            CallSoaDelegate(closedRows, closedA.Update, second: true) != replacement.Cost + 66 ||
+            closedA.Calls != 2 || closedB.Calls != 1)
+            return 81;
+        OrdinaryMutation closedTarget = closedB.Update;
+        if (CallSoaDelegate(closedRows, first + closedTarget + second, second: true) != replacement.Cost + 101 ||
+            closedB.Calls != 2)
+            return 82;
+        multicastOtherRows = [initial];
+        OrdinaryMutation returnOther = ReturnOtherThroughDelegate;
+        if (CallSoaDelegate(closedRows, first + returnOther, second: true) != initial.Cost + 1 ||
+            closedRows[1].Cost != replacement.Cost + 112 || multicastOtherRows[0].Cost != initial.Cost + 1)
+            return 83;
+        OrdinaryMutation throwFromDelegate = ThrowThroughDelegate;
+        try
+        {
+            CallSoaDelegate(closedRows, first + throwFromDelegate + closedTarget, second: true);
+            return 84;
+        }
+        catch (FormatException)
+        {
+            if (closedRows[1].Cost != replacement.Cost + 121 || closedB.Calls != 2)
+                return 85;
+        }
+        var boundMethod = typeof(SoaRowRefSmoke).GetMethod(nameof(ClosedStaticThroughDelegate))!;
+        var bound = (OrdinaryMutation)Delegate.CreateDelegate(typeof(OrdinaryMutation), closedA, boundMethod);
+        var boundNull = (OrdinaryMutation)Delegate.CreateDelegate(typeof(OrdinaryMutation), null, boundMethod);
+        if (CallSoaDelegate(closedRows, bound + boundNull, second: true) != replacement.Cost + 126 ||
+            closedA.Calls != 3)
+            return 86;
+        var openMethod = typeof(FinalRowRefReceiver).GetMethod(nameof(FinalRowRefReceiver.Update))!;
+        var openInstance = (OpenMutation)openMethod.CreateDelegate(typeof(OpenMutation));
+        if (CallOpenInstance(openInstance, closedA, closedRows) != initial.Cost + 17 ||
+            CallOpenInstance(openInstance, closedB, closedRows) != initial.Cost + 46 ||
+            closedA.Calls != 4 || closedB.Calls != 3)
+            return 87;
         try
         {
             CallSoaDelegate(cross, null!, second: true);
@@ -283,7 +332,8 @@ internal static class SoaRowRefSmoke
         }
         if (args.Length == 0)
         {
-            foreach (OrdinaryMutation rejected in new[] { ordinary, first + second })
+            OrdinaryMutation unsupported = new UnsupportedRowRef().Update;
+            foreach (OrdinaryMutation rejected in new[] { first + unsupported, ordinary + unsupported })
             {
                 try
                 {
@@ -405,6 +455,127 @@ internal static class SoaRowRefSmoke
                 return 57;
         }
 #endif
+        foreach (bool leftArray in new[] { false, true })
+        {
+            foreach (bool rightArray in new[] { false, true })
+            {
+                foreach (bool chooseLeft in new[] { false, true })
+                {
+                    Ticket firstCandidate = initial;
+                    Ticket secondCandidate = replacement;
+                    secondCandidate.Cost = firstCandidate.Cost + (chooseLeft ? 1 : -1);
+                    Ticket secondOriginal = secondCandidate;
+                    Ticket[] a = [firstCandidate];
+                    Ticket[] b = [secondCandidate];
+                    var aHolder = new TicketHolder { Value = firstCandidate };
+                    var bHolder = new TicketHolder { Value = secondCandidate };
+                    try
+                    {
+                        if (ChangeSelectedRow(a, aHolder, leftArray, b, bHolder, rightArray) != (chooseLeft ? firstCandidate.Id : secondCandidate.Id))
+                            return 69;
+                    }
+                    catch (PlatformNotSupportedException)
+                    {
+                        return 71;
+                    }
+                    catch (InvalidProgramException)
+                    {
+                        return 72;
+                    }
+                    if (chooseLeft)
+                        firstCandidate.Cost += 100;
+                    else
+                        secondCandidate.Cost += 100;
+                    if (!Matches(a[0], leftArray ? firstCandidate : initial) ||
+                        !Matches(aHolder.Value, leftArray ? initial : firstCandidate) ||
+                        !Matches(b[0], rightArray ? secondCandidate : secondOriginal) ||
+                        !Matches(bHolder.Value, rightArray ? secondOriginal : secondCandidate))
+                        return 70;
+                }
+            }
+        }
+        Ticket[] pureLeft = [initial];
+        Ticket[] pureRight = [replacement];
+        ChangeSelectedArrayRow(pureLeft, pureRight);
+        if (pureLeft[0].Cost != initial.Cost + 100 || !Matches(pureRight[0], replacement))
+            return 73;
+        Ticket[] sharedGenericRows = [initial];
+        if (CallSharedGeneric(sharedGenericRows) != initial.Cost * 2 + 12 ||
+            sharedGenericRows[0].Cost != initial.Cost + 9)
+            return 88;
+        try
+        {
+            if (CallFromSharedGeneric<string>(sharedGenericRows) != initial.Cost + 12 ||
+                CallFromSharedGeneric<object>(sharedGenericRows) != initial.Cost + 18 ||
+                sharedGenericRows[0].Cost != initial.Cost + 18)
+                return 89;
+        }
+        catch (PlatformNotSupportedException)
+        {
+            return 90;
+        }
+        if (CallSharedRefResult<string>(sharedGenericRows) != initial.Cost + 22 ||
+            CallSharedRefResult<object>(sharedGenericRows) != initial.Cost + 29 ||
+            sharedGenericRows[0].Cost != initial.Cost + 29)
+            return 91;
+        foreach (bool useArray in new[] { false, true })
+        {
+            Ticket[] orderedRows = [initial];
+            var orderedHolder = new TicketHolder { Value = initial };
+            if (CallWithLeadingValue(orderedRows, orderedHolder, useArray) != initial.Cost + 11 ||
+                orderedRows[0].Cost != initial.Cost + (useArray ? 11 : 0) ||
+                orderedHolder.Value.Cost != initial.Cost + (useArray ? 0 : 11))
+                return 76;
+        }
+        Ticket[] leadingValueRows = [initial];
+        int initialLeadingValueCount = leadingValueCount;
+        try
+        {
+            CallArrayWithLeadingValue(leadingValueRows, leadingValueRows.Length);
+            return 77;
+        }
+        catch (IndexOutOfRangeException)
+        {
+            if (leadingValueCount != initialLeadingValueCount + 1 || !Matches(leadingValueRows[0], initial))
+                return 78;
+        }
+        for (int mask = 0; mask < 8; mask++)
+        {
+            Ticket[] fullRows = [initial, replacement];
+            SmallTicket[] smallRows = [new SmallTicket { Cost = 17 }];
+            var leftHolder = new TicketHolder { Value = initial };
+            var rightHolder = new TicketHolder { Value = replacement, Small = new SmallTicket { Cost = 17 } };
+            long total = CallWithArgumentList(fullRows, smallRows, leftHolder, rightHolder, mask);
+            if (total != initial.Cost + replacement.Cost + 17 + 37 ||
+                fullRows[0].Cost != initial.Cost + ((mask & 1) != 0 ? 11 : 0) ||
+                leftHolder.Value.Cost != initial.Cost + ((mask & 1) == 0 ? 11 : 0) ||
+                smallRows[0].Cost != 17 + ((mask & 2) != 0 ? 18 : 0) ||
+                rightHolder.Small.Cost != 17 + ((mask & 2) == 0 ? 18 : 0) ||
+                fullRows[1].Cost != replacement.Cost + ((mask & 4) != 0 ? 13 : 0) ||
+                rightHolder.Value.Cost != replacement.Cost + ((mask & 4) == 0 ? 13 : 0))
+                return 79;
+        }
+        Ticket[] virtualListRows = [initial];
+        SmallTicket[] virtualListSmall = [new SmallTicket { Cost = 30 }];
+        if (CallVirtualArgumentList(new FirstListReceiver(), virtualListRows, virtualListSmall) != initial.Cost + 7 ||
+            CallVirtualArgumentList(new SecondListReceiver(), virtualListRows, virtualListSmall) != 37 ||
+            virtualListRows[0].Cost != initial.Cost + 7 || virtualListSmall[0].Cost != 37)
+            return 80;
+        foreach (bool useLeftArray in new[] { false, true })
+        {
+            foreach (bool useRightArray in new[] { false, true })
+            {
+                Ticket[] full = [initial];
+                SmallTicket[] compactRows = [new SmallTicket { Cost = 17 }];
+                var holder = new TicketHolder { Value = initial, Small = new SmallTicket { Cost = 17 } };
+                ChangeDifferentRows(full, compactRows, holder, useLeftArray, useRightArray);
+                if (full[0].Cost != initial.Cost + (useLeftArray ? 22 : 0) ||
+                    holder.Value.Cost != initial.Cost + (useLeftArray ? 0 : 22) ||
+                    compactRows[0].Cost != (useRightArray ? 20 : 17) ||
+                    holder.Small.Cost != (useRightArray ? 17 : 20))
+                    return 75;
+            }
+        }
 
         foreach (bool selectArray in new[] { false, true })
         {
@@ -463,6 +634,71 @@ internal static class SoaRowRefSmoke
 #endif
         }
 
+#if SOA_REF_ACCESSORS
+        foreach (bool selectArray in new[] { false, true })
+        {
+            Ticket[] conditional = [initial];
+            var holder = new TicketHolder { Value = initial };
+            if (UseConditionalRef(conditional, holder, selectArray, selectArray ? 0 : 10) != initial.Cost + 5 ||
+                UseConditionalRefReverse(conditional, holder, selectArray, selectArray ? 0 : 10) != initial.Cost + 10 ||
+                conditional[0].Cost != initial.Cost + (selectArray ? 10 : 0) ||
+                holder.Value.Cost != initial.Cost + (selectArray ? 0 : 10))
+                return 65;
+            if (UseConditionalRefLocal(conditional, holder, selectArray) != initial.Cost + 11)
+                return 68;
+            try
+            {
+                UseConditionalRef(conditional, holder, true, conditional.Length);
+                return 66;
+            }
+            catch (IndexOutOfRangeException)
+            {
+                if (conditional[0].Cost != initial.Cost + (selectArray ? 11 : 0) ||
+                    holder.Value.Cost != initial.Cost + (selectArray ? 0 : 11))
+                    return 67;
+            }
+        }
+        foreach (bool selectArray in new[] { false, true })
+        {
+            foreach (bool useInterface in new[] { false, true })
+            {
+                Ticket[] mixed = [initial];
+                var holder = new TicketHolder { Value = initial };
+                var adds = new AddingRowRef();
+                var subtracts = new SubtractingRowRef();
+                if (UseMixedVirtual(mixed, holder, selectArray, adds, useInterface) != initial.Cost + 6 ||
+                    UseMixedVirtual(mixed, holder, selectArray, subtracts, useInterface) != initial.Cost + 4 ||
+                    adds.Calls != 1 || subtracts.Calls != 1 ||
+                    mixed[0].Cost != initial.Cost + (selectArray ? 4 : 0) ||
+                    holder.Value.Cost != initial.Cost + (selectArray ? 0 : 4))
+                    return 60;
+
+                if (UseMixedExactGeneric(mixed, holder, selectArray) != initial.Cost + 5)
+                    return 61;
+                try
+                {
+                    UseMixedVirtual(mixed, holder, selectArray, null!, useInterface);
+                    return 62;
+                }
+                catch (NullReferenceException)
+                {
+                }
+                var unsupported = new UnsupportedRowRef();
+                try
+                {
+                    if (UseMixedVirtual(mixed, holder, selectArray, unsupported, useInterface) != 1 ||
+                        unsupported.Calls != 1 || (selectArray && args.Length == 0))
+                        return 63;
+                }
+                catch (PlatformNotSupportedException)
+                {
+                    if (!selectArray || args.Length != 0 || unsupported.Calls != 0)
+                        return 64;
+                }
+            }
+        }
+#endif
+
         WriteTwoFields(rows, 2, 47);
         ReadTwoFields(rows, 2, out long sum);
         if (sum != 94 || rows[2].Id != 47 || rows[2].Cost != 47 || rows[2].Tax != 0)
@@ -506,15 +742,8 @@ internal static class SoaRowRefSmoke
         {
         }
 
-        try
-        {
-            PassRef(rows, 1);
-            return 9;
-        }
-        catch (PlatformNotSupportedException)
-        {
-            return rows[1].Cost == 82 ? 0 : 10;
-        }
+        PassRef(rows, 1);
+        return rows[1].Cost == 83 ? 0 : 10;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -575,6 +804,70 @@ internal static class SoaRowRefSmoke
     private static long NextMixedId(long id) => id + 1;
 
 #if SOA_REF_ACCESSORS
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long UseConditionalRef(Ticket[] rows, TicketHolder holder, bool selectArray, int index)
+        => ChangeAfterCollection(ref (selectArray ? ref rows[index] : ref holder.Value));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long UseConditionalRefReverse(Ticket[] rows, TicketHolder holder, bool selectArray, int index)
+        => ChangeAfterCollection(ref (!selectArray ? ref holder.Value : ref rows[index]));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long UseConditionalRefLocal(Ticket[] rows, TicketHolder holder, bool selectArray)
+    {
+        ref Ticket row = ref (selectArray ? ref rows[0] : ref holder.Value);
+        try
+        {
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            row.Cost++;
+        }
+        finally
+        {
+            ObserveFlow();
+        }
+        return row.Cost;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long ChangeAfterCollection(ref Ticket row)
+    {
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        row.Cost += 5;
+        return row.Cost;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long UseMixedVirtual(Ticket[] rows, TicketHolder holder, bool selectArray,
+                                        PolymorphicRowRef receiver, bool useInterface)
+    {
+        ref Ticket row = ref holder.Value;
+        if (selectArray)
+        {
+            row = ref rows[0];
+            ObserveFlow();
+        }
+        if (useInterface)
+            row = ref ((IVirtualRowRef)receiver).Update(ref row);
+        else
+            row = ref receiver.Update(ref row);
+        row.Cost++;
+        return row.Cost;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long UseMixedExactGeneric(Ticket[] rows, TicketHolder holder, bool selectArray)
+    {
+        ref Ticket row = ref holder.Value;
+        if (selectArray)
+        {
+            row = ref rows[0];
+            ObserveFlow();
+        }
+        row = ref GenericForward(ref row);
+        row.Cost++;
+        return row.Cost;
+    }
+
     private static Ticket[] s_mixedReturnRows = null!;
     private static TicketHolder s_mixedReturnHolder = null!;
 
@@ -926,6 +1219,41 @@ internal static class SoaRowRefSmoke
     }
 
     private delegate ref Ticket OrdinaryMutation(ref Ticket row);
+    private delegate ref Ticket OpenMutation(FinalRowRefReceiver receiver, ref Ticket row);
+
+    private static Ticket[] multicastOtherRows = Array.Empty<Ticket>();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ref Ticket ReturnOtherThroughDelegate(ref Ticket row)
+    {
+        row.Cost += 2;
+        ref Ticket other = ref multicastOtherRows[0];
+        ObserveFlow();
+        return ref other;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ref Ticket ThrowThroughDelegate(ref Ticket row) => throw new FormatException();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ref Ticket ClosedStaticThroughDelegate(object state, ref Ticket row)
+    {
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        if (state is FinalRowRefReceiver receiver)
+        {
+            receiver.Calls++;
+            row.Cost += 3;
+        }
+        else
+        {
+            row.Cost++;
+        }
+        return ref row;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long CallOpenInstance(OpenMutation callback, FinalRowRefReceiver receiver, Ticket[] rows) =>
+        callback(receiver, ref rows[0]).Cost;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static ref Ticket AddThroughDelegate(ref Ticket row)
@@ -954,6 +1282,18 @@ internal static class SoaRowRefSmoke
         }
         row = ref callback(ref row);
         ObserveFlow();
+        row.Cost++;
+        return row.Cost;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long CallMixedDelegate(Ticket[] rows, TicketHolder holder, OrdinaryMutation callback, bool useArray)
+    {
+        ref Ticket row = ref holder.Value;
+        if (useArray)
+            row = ref rows[0];
+        row = ref callback(ref row);
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
         row.Cost++;
         return row.Cost;
     }
@@ -1142,6 +1482,196 @@ internal static class SoaRowRefSmoke
         a = b;
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
         b = snapshot;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ref Ticket SelectRow(ref Ticket a, ref Ticket b)
+    {
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        if (a.Cost < b.Cost)
+            return ref a;
+        return ref b;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long ChangeSelectedRow(Ticket[] a, TicketHolder aHolder, bool leftArray,
+                                          Ticket[] b, TicketHolder bHolder, bool rightArray)
+    {
+        ref Ticket left = ref aHolder.Value;
+        if (leftArray)
+            left = ref a[0];
+        ref Ticket right = ref bHolder.Value;
+        if (rightArray)
+            right = ref b[0];
+        ref Ticket selected = ref SelectRow(ref left, ref right);
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        selected.Cost += 100;
+        return selected.Id;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ChangeSelectedArrayRow(Ticket[] a, Ticket[] b) =>
+        SelectRow(ref a[0], ref b[0]).Cost += 100;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long CallSharedGeneric(Ticket[] rows)
+    {
+        ref Ticket row = ref rows[0];
+        return UpdateSharedGeneric<string>(ref row) + UpdateSharedGeneric<object>(ref row);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long CallFromSharedGeneric<T>(Ticket[] rows) where T : class =>
+        UpdateSharedGeneric<T>(ref rows[0]);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long CallSharedRefResult<T>(Ticket[] rows) where T : class
+    {
+        ref Ticket selected = ref ForwardShared<T>(ref rows[0]);
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        return ++selected.Cost;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ref Ticket ForwardShared<T>(ref Ticket row) where T : class
+    {
+        UpdateSharedGeneric<T>(ref row);
+        return ref row;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long UpdateSharedGeneric<T>(ref Ticket row) where T : class
+    {
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        row.Cost += typeof(T) == typeof(string) ? 3 : 6;
+        return row.Cost;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long CallWithLeadingValue(Ticket[] rows, TicketHolder holder, bool useArray)
+    {
+        ref Ticket row = ref holder.Value;
+        if (useArray)
+            row = ref rows[0];
+        return UpdateWithLeadingValue(GetLeadingValue(), ref row).Cost;
+    }
+
+    private static int leadingValueCount;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long GetLeadingValue()
+    {
+        leadingValueCount++;
+        return 11;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long CallArrayWithLeadingValue(Ticket[] rows, int index) =>
+        UpdateWithLeadingValue(GetLeadingValue(), ref rows[index]).Cost;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ref Ticket UpdateWithLeadingValue(long value, ref Ticket row)
+    {
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        row.Cost += value;
+        return ref row;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long CallWithArgumentList(Ticket[] rows, SmallTicket[] small, TicketHolder leftHolder,
+                                             TicketHolder rightHolder, int mask)
+    {
+        ref Ticket left = ref leftHolder.Value;
+        if ((mask & 1) != 0)
+            left = ref rows[0];
+        ref SmallTicket middle = ref rightHolder.Small;
+        if ((mask & 2) != 0)
+            middle = ref small[0];
+        ref Ticket right = ref rightHolder.Value;
+        if ((mask & 4) != 0)
+            right = ref rows[1];
+        long result = UpdateArgumentList(GetLeadingValue(), ref left, ref middle, 13, ref right);
+        ref SmallTicket selected = ref SelectMiddle(ref left, ref middle, ref right);
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        selected.Cost += 5;
+        return result;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long UpdateArgumentList(long first, ref Ticket left, ref SmallTicket middle, long second,
+                                           ref Ticket right)
+    {
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        left.Cost += first;
+        middle.Cost += second;
+        right.Cost += second;
+        return left.Cost + middle.Cost + right.Cost;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ref SmallTicket SelectMiddle(ref Ticket left, ref SmallTicket middle, ref Ticket right)
+    {
+        GC.KeepAlive(left.Id + right.Id);
+        return ref middle;
+    }
+
+    private abstract class ListReceiver
+    {
+        public abstract long Update(ref Ticket row, long delta, ref SmallTicket small);
+    }
+
+    private sealed class FirstListReceiver : ListReceiver
+    {
+        public override long Update(ref Ticket row, long delta, ref SmallTicket small)
+        {
+            row.Cost += delta;
+            return row.Cost;
+        }
+    }
+
+    private sealed class SecondListReceiver : ListReceiver
+    {
+        public override long Update(ref Ticket row, long delta, ref SmallTicket small)
+        {
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            small.Cost += delta;
+            return small.Cost;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long CallVirtualArgumentList(ListReceiver receiver, Ticket[] rows, SmallTicket[] small) =>
+        receiver.Update(ref rows[0], 7, ref small[0]);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ChangeDifferentRows(Ticket[] full, SmallTicket[] small, TicketHolder holder,
+                                            bool useLeftArray, bool useRightArray)
+    {
+        ref Ticket left = ref holder.Value;
+        if (useLeftArray)
+            left = ref full[0];
+        ref SmallTicket right = ref holder.Small;
+        if (useRightArray)
+            right = ref small[0];
+        AddDifferentRows(ref left, ref right);
+        SelectDifferentRows(ref left, ref right).Cost += 5;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void AddDifferentRows(ref Ticket left, ref SmallTicket right)
+    {
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        left.Cost += right.Cost;
+        right.Cost += 3;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ref TLeft SelectDifferentRows<TLeft, TRight>(ref TLeft left, ref TRight right)
+    {
+        TRight snapshot = right;
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        right = snapshot;
+        return ref left;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

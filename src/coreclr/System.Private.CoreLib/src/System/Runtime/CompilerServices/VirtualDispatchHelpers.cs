@@ -62,6 +62,27 @@ internal static unsafe partial class VirtualDispatchHelpers
     // does not identify its bound target, so this lookup must bypass the cache.
     private const int SoaRowRefUncachedDelegate = 1;
 
+    // This signature matches the one-row, ref-returning delegate bridge.
+    private static T[] InvokeSoaRowMulticast<T>(object receiver, T[] array, nint index, out nint resultIndex)
+    {
+        Delegate[] targets = ((Delegate)receiver).GetInvocationList();
+        var entries = new nint[targets.Length];
+        for (int i = 0; i < targets.Length; i++)
+        {
+            object target = targets[i];
+            entries[i] = ResolveVirtualFunctionPointer(ObjectHandleOnStack.Create(ref target), SoaRowRefUncachedDelegate, 0);
+        }
+
+        T[] result = array;
+        resultIndex = index;
+        for (int i = 0; i < entries.Length; i++)
+        {
+            var call = (delegate* managed<object?, T[], nint, out nint, T[]>)entries[i];
+            result = call(targets[i].SoaRowDelegateReceiver, array, index, out resultIndex);
+        }
+        return result;
+    }
+
     [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
     [LibraryImport(RuntimeHelpers.QCall)]
     private static unsafe partial IntPtr ResolveVirtualFunctionPointer(ObjectHandleOnStack obj, IntPtr classHandle, IntPtr methodHandle);

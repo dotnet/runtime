@@ -689,6 +689,9 @@ enum CorInfoCallConv
     CORINFO_CALLCONV_EXPLICITTHIS=0x40,
     CORINFO_CALLCONV_PARAMTYPE  = 0x80,     // Passed last. Same as CORINFO_GENERICS_CTXT_FROM_PARAMTYPEARG
     CORINFO_CALLCONV_ASYNCCALL  = 0x100,    // Is this a call with async calling convention?
+    CORINFO_CALLCONV_SOA_VALUE_FIRST = 0x200, // Source IL has the ordinary argument before the row ref.
+    CORINFO_CALLCONV_SOA_ARG_LIST = 0x400,   // Physical arguments preserve source order and expand every row ref.
+    CORINFO_CALLCONV_SOA_DELEGATE_RECEIVER = 0x800, // Physical static stub has an unused delegate receiver.
 
 };
 
@@ -1468,6 +1471,7 @@ enum CORINFO_CALLINFO_FLAGS
 
 // Kept in sync with VirtualDispatchHelpers.SoaRowRefUncachedDelegate.
 constexpr unsigned CORINFO_SOA_REF_UNCACHED_DELEGATE = 1;
+constexpr unsigned CORINFO_SOA_REF_SHARED_METHOD = 2;
 
 enum CorInfoIsAccessAllowedResult
 {

@@ -27,6 +27,8 @@ namespace System
         // Keep _target and _methodPtr next to each other for optimal delegate invoke performance
         private object? _target;
 
+        internal object? SoaRowDelegateReceiver => _target;
+
         // _methodPtr is a pointer to the method we will invoke
         // It could be a small thunk if this is a static or UM call
         private IntPtr _methodPtr;

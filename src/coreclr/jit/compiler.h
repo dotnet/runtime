@@ -5859,26 +5859,42 @@ private:
         bool hasOtherStore = false;
         bool hasOrdinaryStore = false;
         bool hasCapture = false;
+        unsigned storeCount = 0;
+        bool addressTaken = false;
+        BasicBlock* ordinaryReadBlock = nullptr;
+        IL_OFFSET firstOrdinaryRead = BAD_IL_OFFSET;
+        bool readInOtherBlock = false;
 
         bool IsLogical() const { return array != BAD_VAR_NUM; }
         bool IsMixed() const { return raw != BAD_VAR_NUM; }
     };
 
-    SoaRefLocal* impFindSoaRefLocals();
+    SoaRefLocal* impFindSoaRefLocals(bool* hasSoaLdelema);
     bool impGetSoaRefBridge(const BYTE* call, const BYTE* end, CORINFO_CLASS_HANDLE* element,
                             CORINFO_CALL_INFO* bridge, bool mixedResult = false, bool mixedArgs = false);
     bool impGetMixedSoaOrdinaryCall(const BYTE* call, const CORINFO_CALL_INFO& bridge, CORINFO_CALL_INFO* ordinary);
     void impRequireLogicalSoaRef(unsigned array);
     GenTreeCall* impBuildSoaRefBridgeCall(const CORINFO_CALL_INFO& bridge, unsigned array, unsigned index,
                                           GenTree* receiver, GenTree* value, bool isCallvirt,
-                                          const SoaRefOperand* second = nullptr, unsigned raw = BAD_VAR_NUM);
+                                          const SoaRefOperand* second = nullptr, unsigned raw = BAD_VAR_NUM,
+                                          bool deferDispatch = false);
+    GenTreeCall* impBuildSoaOrdinaryCall(const CORINFO_CALL_INFO& ordinary, GenTree* receiver, unsigned raw,
+                                        GenTree* value, var_types retType);
     SoaRefOperand impFinishSoaRefCall(const CORINFO_CALL_INFO& bridge, GenTreeCall* call, CORINFO_CLASS_HANDLE element,
                                      unsigned sourceArray, unsigned sourceRaw, const CORINFO_CALL_INFO* ordinary,
-                                     GenTree* ordinaryValue);
+                                     GenTree* ordinaryReceiver, GenTree* ordinaryValue);
     bool impConsumeSoaRefCall(const BYTE* call, const BYTE* end);
+    bool impConsumeSharedSoaRefCall(const BYTE* call, const BYTE* end);
+    struct SoaArgumentSlot
+    {
+        unsigned physical;
+        CORINFO_CLASS_HANDLE element;
+    };
+    unsigned impDecodeSoaArguments(CORINFO_SIG_INFO* sig, SoaArgumentSlot* slots);
+    bool impConsumeSoaArgumentList(const BYTE* call, const BYTE* end);
     OPCODE impMatchSoaRefAccessor(const BYTE* call, const BYTE* end, CORINFO_CLASS_HANDLE elementClass,
                                   bool setter, CORINFO_FIELD_INFO* field);
-    void impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs);
+    void impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool hasSoaLdelema);
     GenTree* impSoaArrayAccess(CORINFO_CLASS_HANDLE elementClass, unsigned flags, bool store);
     GenTree* impSoaArrayAccess(CORINFO_CLASS_HANDLE elementClass, unsigned flags,
                               GenTree* array, GenTree* index, GenTree* value, unsigned raw = BAD_VAR_NUM);
@@ -5900,7 +5916,8 @@ private:
 
     var_types impGetByRefResultType(genTreeOps oper, bool fUnsigned, GenTree** pOp1, GenTree** pOp2);
 
-    void impImportBlock(BasicBlock* block, SoaRefLocal* soaRefs);
+    using SoaSpillMap = JitHashTable<unsigned, JitSmallPrimitiveKeyFuncs<unsigned>, SoaRefOperand*>;
+    void impImportBlock(BasicBlock* block, SoaRefLocal* soaRefs, SoaSpillMap& soaSpills, bool hasSoaLdelema);
 
     // Assumes that "block" is a basic block that completes with a non-empty stack. We will assign the values
     // on the stack to local variables (the "spill temp" variables). The successor blocks will assume that
@@ -8298,6 +8315,7 @@ public:
 #define OMF_HAS_STACK_ARRAY                    0x00100000 // Method contains stack allocated arrays
 #define OMF_HAS_BOUNDS_CHECKS                  0x00200000 // Method contains bounds checks
 #define OMF_HAS_EARLY_QMARKS                   0x00400000 // Method contains early expandable QMARKs
+#define OMF_HAS_SOA_STACK_REF                  0x00800000 // Importer has seen a logical SoA stack reference
 
     // clang-format on
 
