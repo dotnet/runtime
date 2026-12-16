@@ -1551,7 +1551,6 @@ namespace System.Text.RegularExpressions.Tests
 
         [OuterLoop("Takes minutes to generate and compile thousands of expressions")]
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.Is64BitProcess), nameof(PlatformDetection.IsNotMobile), nameof(PlatformDetection.IsNotBrowser))] // consumes a lot of memory, doesn't work on mobile
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/80018", TestRuntimes.Mono)]
         public async Task PatternsDataSet_ConstructRegexForAll_SourceGenerated()
         {
             await Parallel.ForEachAsync(s_patternsDataSet.Value.Chunk(50), async (chunk, ct) =>

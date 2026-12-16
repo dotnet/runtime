@@ -7,7 +7,7 @@ using System.Reflection.PortableExecutable;
 namespace Internal.TypeSystem.Ecma
 {
     // Pluggable file that adds PDB handling functionality to EcmaModule
-    partial class MutableModule
+    public partial class MutableModule
     {
         public PdbSymbolReader PdbReader => null;
     }

@@ -6,7 +6,7 @@ Some of the attributes take arguments to restrict filtering to a subset of confi
 
 `TestPlatforms` is defined [here](https://github.com/dotnet/arcade/blob/master/src/Microsoft.DotNet.XUnitExtensions/src/TestPlatforms.cs).
 
-`TestRuntimes` (CoreCLR, Mono) is defined [here](https://github.com/dotnet/arcade/blob/main/src/Microsoft.DotNet.XUnitExtensions/src/TestRuntimes.cs).
+`TestRuntimes` (CoreCLR) is defined [here](https://github.com/dotnet/arcade/blob/main/src/Microsoft.DotNet.XUnitExtensions/src/TestRuntimes.cs).
 
 `TargetFrameworkMonikers` (Netcoreapp, NetFramework) is defined [here](https://github.com/dotnet/arcade/blob/main/src/Microsoft.DotNet.XUnitExtensions/src/TargetFrameworkMonikers.cs).
 
@@ -86,7 +86,7 @@ Examples:
 ```
 Example:
 ```cs
-[ActiveIssue("https://github.com/dotnet/runtime/issues/2337", TestRuntimes.Mono)]
+[ActiveIssue("https://github.com/dotnet/runtime/issues/87574", TestRuntimes.CoreCLR)]
 ```
 
 **Disable for specific target frameworks:**
@@ -236,7 +236,7 @@ dotnet build <csproj_file> /t:Test /p:TargetOS=osx /p:WithCategories="OuterLoop;
 ```
 
 ## SkipOnCoreClrAttribute
-This attribute is used to disable a test under specific conditions, only when run with CoreCLR (it doesn't affect tests run with Mono). Typically, this is when there is a failure in a particular test run configuration, such as under GCStress or JitStress.
+This attribute is used to disable a test under specific conditions when run with CoreCLR. Typically, this is when there is a failure in a particular test run configuration, such as under GCStress or JitStress.
 
 This attribute can be applied either to a test class (will disable all the tests in that class) or to a test method. It allows multiple usages on the same member.
 
@@ -306,24 +306,6 @@ only Release builds where `DOTNET_JITMinOpts` is not set would run the test.
 ```cs
 [SkipOnCoreClr("https://github.com/dotnet/runtime/issues/67886", ~RuntimeConfiguration.Release)]
 [SkipOnCoreClr("https://github.com/dotnet/runtime/issues/67886", RuntimeTestModes.JitMinOpts)]
-```
-
-## SkipOnMonoAttribute
-
-This attribute is used to disable a test only when run with Mono.
-
-This attribute can be applied either to an assembly, class, or method.
-
-This attribute is defined [here](https://github.com/dotnet/arcade/blob/main/src/Microsoft.DotNet.XUnitExtensions/src/Attributes/SkipOnMonoAttribute.cs).
-
-**Disable for all platforms:**
-
-```cs
-[SkipOnMonoAttribute(string reason, TestPlatforms testPlatforms = TestPlatforms.Any)]
-```
-Example:
-```cs
-[SkipOnMono("No SAPI on Mono")]
 ```
 
 ## CollectionAttribute

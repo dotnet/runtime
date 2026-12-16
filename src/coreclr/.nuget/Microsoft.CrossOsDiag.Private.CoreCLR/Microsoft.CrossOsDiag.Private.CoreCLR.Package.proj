@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+
+  <PropertyGroup>
+    <PackageId>runtime.$(PackageTargetRuntime).Microsoft.CrossOsDiag.Private.CoreCLR</PackageId>
+    <IsShipping>false</IsShipping>
+    <IsPackable>true</IsPackable>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageDescription>Private transport package for .NET Core cross OS diagnostic tooling.</PackageDescription>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <EnablePackageValidation>false</EnablePackageValidation>
+    <IncludeDesignerMarker>false</IncludeDesignerMarker>
+    <!-- IncludeBuildOutput needs to be set to true to make NuGet include the passed in debug symbol files. -->
+    <IncludeBuildOutput>true</IncludeBuildOutput>
+    <TargetsForTfmSpecificDebugSymbolsInPackage>$(TargetsForTfmSpecificDebugSymbolsInPackage);AddCrossDacSymbolsToPackage</TargetsForTfmSpecificDebugSymbolsInPackage>
+    <!-- The project is built once per RID. -->
+    <IntermediateOutputPath>$(IntermediateOutputPath)$(PackageTargetRuntime)\</IntermediateOutputPath>
+    <CrossDacArtifactsDir>$(ArtifactsBinDir)/coreclr/$(CrossDacOutputDir)</CrossDacArtifactsDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Intentional rather than globbing here, even if very manual, to make sure we publish the Cross OS Dac -->
+    <CrossDacBinary Include="$(CrossDacArtifactsDir)/mscordaccore.dll;
+                             $(CrossDacArtifactsDir)/mscordbi.dll" />
+    <None Include="@(CrossDacBinary);$(CoreCLRRuntimePath)/libcoreclr.so"
+          Pack="true"
+          PackagePath="runtimes/$(PackageTargetRuntime)/native" />
+  </ItemGroup>
+
+  <Target Name="AddCrossDacSymbolsToPackage">
+    <ItemGroup>
+      <_CrossDacSymbolFile Include="@(CrossDacBinary->'%(RootDir)%(Directory)%(Filename).pdb')" />
+      <TfmSpecificDebugSymbolsFile Include="@(_CrossDacSymbolFile)"
+                                   TargetPath="/runtimes/$(PackageTargetRuntime)/native/%(Filename)%(Extension)"
+                                   TargetFramework="$(TargetFramework)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

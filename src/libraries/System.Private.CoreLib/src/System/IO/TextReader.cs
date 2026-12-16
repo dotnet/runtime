@@ -19,7 +19,7 @@ namespace System.IO
     // There are methods on the Stream class for reading bytes.
     public abstract partial class TextReader : MarshalByRefObject, IDisposable
     {
-        // Create our own instance to avoid static field initialization order problems on Mono.
+        // Create a dedicated instance to avoid static field initialization order coupling.
         public static readonly TextReader Null = new StreamReader.NullStreamReader();
 
         protected TextReader() { }

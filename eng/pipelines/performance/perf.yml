@@ -60,7 +60,6 @@ extends:
 
       - template: /eng/pipelines/runtime-wasm-perf-jobs.yml@performance
         parameters:
-          runMono: false
           ${{ if eq(variables['System.TeamProject'], 'internal') }}:
             runProfile: 'v8'
           runtimeRepoAlias: self
@@ -74,12 +73,6 @@ extends:
           parameters:
             runtimeRepoAlias: self
             performanceRepoAlias: performance
-            monoMicro:
-              enabled: false
-            monoInterpreter:
-              enabled: false
-            monoAot:
-              enabled: false
             jobParameters:
               ${{ if parameters.onlySanityCheck }}:
                 onlySanityCheck: true

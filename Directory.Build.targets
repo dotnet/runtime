@@ -55,12 +55,16 @@
     <Product>Microsoft%AE .NET</Product>
     <!-- Use the .NET product branding version for informational version description -->
     <InformationalVersion Condition="'$(InformationalVersion)' == '' and '$(VersionSuffix)' == ''">$(ProductVersion)</InformationalVersion>
-    <InformationalVersion Condition="'$(InformationalVersion)' == '' and '$(PreReleaseVersionLabel)' == 'servicing'">$(ProductVersion)</InformationalVersion>
     <InformationalVersion Condition="'$(InformationalVersion)' == '' and '$(VersionSuffix)' != ''">$(ProductVersion)-$(VersionSuffix)</InformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
     <SupportedNETCoreAppTargetFramework Include=".NETCoreApp,Version=v$(NETCoreAppMaximumVersion)" DisplayName=".NET $(NETCoreAppMaximumVersion)" Alias="net$(NETCoreAppMaximumVersion)" />
+  </ItemGroup>
+
+  <!-- coverlet.collector's ReferencedPathMaps target invokes InitializeSourceRootMappedPaths on all ProjectReferences. -->
+  <ItemGroup Condition="'$(IsGraphBuild)' == 'true' and '@(PackageReference->AnyHaveMetadataValue('Identity', 'coverlet.collector'))' == 'true'">
+    <ProjectReferenceTargets Include="Build" Targets="InitializeSourceRootMappedPaths" />
   </ItemGroup>
 
   <!-- The Default behavior in VS is to show files for the first target framework in TargetFrameworks property.

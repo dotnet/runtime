@@ -101,6 +101,8 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [InlineData("delayed", false)]
         [InlineData("rejected", true)]
         [InlineData("rejected", false)]
+        // the value which the promise of a Task without a result resolves to is never read by C#, so it must not get a JSHandle
+        [InlineData("resolvedToObject", true)]
         public Task JSImportReturningPromise_DoesNotLeakProxies(string kind, bool observed)
             => AssertNoLeak(async count =>
             {
@@ -111,6 +113,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
                     {
                         "resolved" => JavaScriptTestHelper.ReturnResolvedPromise(),
                         "delayed" => JavaScriptTestHelper.sleep(1),
+                        "resolvedToObject" => JavaScriptTestHelper.ResolveVoidTaskWith("object"),
                         _ => JavaScriptTestHelper.Reject("intentionally orphaned"),
                     };
 
@@ -185,10 +188,8 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         public Task JSExportWithPromiseArgument_DoesNotLeakProxies(string exportName, bool settled)
             => AssertNoLeak(count => JavaScriptTestHelper.InvokeExportWithPromiseNTimes(exportName, count, settled));
 
-        // CoreCLR only: its BindAssemblyExports marshals the failure back as a managed exception,
-        // while on Mono a missing assembly trips a native assert that aborts the runtime, leaving
-        // managed code nothing to catch.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime))]
+        // BindAssemblyExports marshals the failure back as a managed exception.
+        [Fact]
         public Task FailingGetAssemblyExports_DoesNotLeakProxies()
             => AssertNoLeak(async count =>
             {

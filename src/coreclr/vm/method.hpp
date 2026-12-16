@@ -430,7 +430,8 @@ public:
 #ifdef FEATURE_PORTABLE_ENTRYPOINTS
         return FALSE;
 #else // !FEATURE_PORTABLE_ENTRYPOINTS
-        return (m_wFlags3AndTokenRemainder & enum_flag3_HasPrecode) != 0;
+        // Ensure the HasPrecode flag is read before the entry point slot is read
+        return (VolatileLoad(&m_wFlags3AndTokenRemainder) & enum_flag3_HasPrecode) != 0;
 #endif // FEATURE_PORTABLE_ENTRYPOINTS
     }
 
@@ -2389,6 +2390,11 @@ public:
     bool TryPublishR2RCodeForUnmanagedCallersOnly();
 #endif // FEATURE_PORTABLE_ENTRYPOINTS
 
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+    // Returns the next readiness flag, or nullptr when no further activation checks are needed.
+    uint32_t* TryActivateDelayedR2RCode(CallerGCMode callerGCMode);
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+
 private:
     PCODE GetPrecompiledCode(PrepareCodeConfig* pConfig, bool shouldTier);
     PCODE GetPrecompiledR2RCode(PrepareCodeConfig* pConfig);
@@ -2418,6 +2424,9 @@ private:
 
 public:
     static void Init();
+#ifdef FEATURE_READYTORUN
+    static void SetupGcCoverageForPrecompiledCode(PCODE pCode);
+#endif // FEATURE_READYTORUN
 #endif
 
     friend struct ::cdac_data<MethodDesc>;
@@ -2540,6 +2549,18 @@ public:
 
         m_shouldCountCalls = true;
     }
+
+    bool LoadedPrecompiledCode() const
+    {
+        WRAPPER_NO_CONTRACT;
+        return m_loadedPrecompiledCode;
+    }
+
+    void SetLoadedPrecompiledCode()
+    {
+        WRAPPER_NO_CONTRACT;
+        m_loadedPrecompiledCode = true;
+    }
 #endif
 
 public:
@@ -2598,6 +2619,19 @@ public:
     bool FinalizeOptimizationTierForTier0LoadOrJit();
 #endif
 
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+public:
+    void SetAuxiliaryActivationFlag(uint32_t* flag)
+    {
+        m_auxiliaryActivationFlag = flag;
+    }
+
+    uint32_t* GetAuxiliaryActivationFlag() const
+    {
+        return m_auxiliaryActivationFlag;
+    }
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+
 protected:
     MethodDesc* m_pMethodDesc;
     NativeCodeVersion m_nativeCodeVersion;
@@ -2621,6 +2655,7 @@ private:
 #ifdef FEATURE_TIERED_COMPILATION
 private:
     bool m_shouldCountCalls;
+    bool m_loadedPrecompiledCode;
 #endif
 
 private:
@@ -2628,6 +2663,10 @@ private:
 #ifdef FEATURE_TIERED_COMPILATION
     bool m_jitSwitchedToOptimized; // when a different tier was requested
 #endif
+
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+    uint32_t* m_auxiliaryActivationFlag = nullptr;
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 };
 
 #ifdef FEATURE_CODE_VERSIONING
@@ -2954,22 +2993,39 @@ struct cdac_data<StoredSigMethodDesc>
 
 class FCallMethodDesc : public MethodDesc
 {
-
-    DWORD   m_dwECallID;
-#ifdef TARGET_64BIT
-    DWORD   m_padding;
-#endif
+    // String FCalls cache a dynamic implementation ID instead of an address.
+    union
+    {
+        PCODE m_pFCallImpl;
+        DWORD m_dwECallID;
+    };
 
 public:
+    void SetCachedFCallImpl(PCODE implementation)
+    {
+        LIMITED_METHOD_CONTRACT;
+        _ASSERTE(GetMethodTable() != g_pStringClass);
+        VolatileStore(&m_pFCallImpl, implementation);
+    }
+
+    PCODE GetCachedFCallImpl()
+    {
+        LIMITED_METHOD_CONTRACT;
+        _ASSERTE(GetMethodTable() != g_pStringClass);
+        return VolatileLoad(&m_pFCallImpl);
+    }
+
     void SetECallID(DWORD dwID)
     {
         LIMITED_METHOD_CONTRACT;
+        _ASSERTE(GetMethodTable() == g_pStringClass);
         m_dwECallID = dwID;
     }
 
     DWORD GetECallID()
     {
         LIMITED_METHOD_CONTRACT;
+        _ASSERTE(GetMethodTable() == g_pStringClass);
         return m_dwECallID;
     }
 };

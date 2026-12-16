@@ -426,7 +426,7 @@ enum GenTreeFlags : unsigned
                                           // narrow store (*((byte*)&i) = ...).
 
 // Last-use bits. Also used by GenTreeCopyOrReload.
-// Note that a node marked GTF_VAR_MULTIREG can only be a pure definition of all the fields, or a pure use of all the fields,
+// Note that a node marked GTF_VAR_MULTIREG can only be a pure definition of all the fields,
 // so we don't need the equivalent of GTF_VAR_USEASG.
 
     GTF_VAR_FIELD_DEATH0 = 0x04000000, // The last-use bit for the first field of a promoted local.
@@ -1598,6 +1598,7 @@ public:
     bool isEvexCompatibleHWIntrinsic(Compiler* comp) const;
     bool isEmbeddedBroadcastCompatibleHWIntrinsic(Compiler* comp) const;
     bool isEmbeddedMaskingCompatible(Compiler*  comp,
+                                     unsigned   tgtSimdSize,
                                      unsigned   tgtMaskSize,
                                      var_types& tgtSimdBaseType,
                                      size_t*    broadcastOpIndex = nullptr);
@@ -1796,7 +1797,7 @@ public:
     bool OperIsConvertMaskToVector() const;
     bool OperIsConvertVectorToMask() const;
 #if defined(TARGET_ARM64) && defined(FEATURE_MASKED_HW_INTRINSICS)
-    bool IsSveMaskOperand() const;
+    bool CanBeSveMask() const;
 #endif // TARGET_ARM64 && FEATURE_MASKED_HW_INTRINSICS
     bool OperIsVectorFusedMultiplyOp() const;
 
@@ -1863,7 +1864,6 @@ public:
         switch (gtOper)
         {
             case GT_LEA:
-            case GT_RETFILT:
             case GT_FIELD_ADDR:
                 return true;
             case GT_RETURN:
@@ -1964,8 +1964,8 @@ public:
     // Returns true if it is a call node returning its value in more than one register
     inline bool IsMultiRegCall() const;
 
-    // Returns true if it is a struct lclVar node residing in multiple registers.
-    inline bool IsMultiRegLclVar() const;
+    // Returns true if it is a struct store lclVar node residing in multiple registers.
+    inline bool IsMultiRegStoreLclVar() const;
 
     // Returns true if it is a node returning its value in more than one register
     bool IsMultiRegNode() const;
@@ -2131,8 +2131,6 @@ public:
     // is not the same size as the type of the GT_LCL_VAR.
     bool IsPartialLclFld(Compiler* comp);
 
-    bool IsEntireLocalDef(Compiler* comp, GenTreeLclVarCommon* def);
-
     template <typename TVisitor>
     VisitResult VisitLocalDef(Compiler* comp, GenTreeLclVarCommon* def, TVisitor visitor);
 
@@ -2142,9 +2140,8 @@ public:
 
     template <typename TVisitor>
     VisitResult VisitLogicalLocalDefs(Compiler* comp, TVisitor visitor);
-
     template <typename TVisitor>
-    VisitResult VisitPhysicalLocalDefNodes(Compiler* comp, TVisitor visitor);
+    VisitResult VisitLogicalLocalDefsInternal(Compiler* comp, TVisitor visitor);
 
     bool HasAnyLocalDefs(Compiler* comp);
 
@@ -3041,6 +3038,9 @@ class GenTreeUseEdgeIterator final
     void AdvanceFieldList();
     void AdvancePhi();
     void AdvanceConditional();
+#ifdef TARGET_WASMARCH
+    void AdvanceWasmSelect();
+#endif
 
     template <bool ReverseOperands>
     void AdvanceBinOp();
@@ -3211,7 +3211,7 @@ struct GenTreeOp : public GenTreeUnOp
         , gtOp2(nullptr)
     {
         // Unary operators with optional arguments:
-        assert(oper == GT_RETURN || oper == GT_RETFILT || OperIsBlk(oper));
+        assert(oper == GT_RETURN || OperIsBlk(oper));
     }
 
     // returns true if we will use the division by constant optimization for this node.
@@ -3947,17 +3947,19 @@ private:
 public:
     INDEBUG(IL_OFFSET gtLclILoffs = BAD_IL_OFFSET;) // instr offset of ref (only for JIT dumps)
 
-    // Multireg support
-    bool IsMultiReg() const
+    // Multireg store support
+    bool IsMultiRegStore() const
     {
+        assert(((gtFlags & GTF_VAR_MULTIREG) == 0) || OperIs(GT_STORE_LCL_VAR));
         return ((gtFlags & GTF_VAR_MULTIREG) != 0);
     }
-    void ClearMultiReg()
+    void ClearMultiRegStore()
     {
         gtFlags &= ~GTF_VAR_MULTIREG;
     }
-    void SetMultiReg()
+    void SetMultiRegStore()
     {
+        assert(OperIs(GT_STORE_LCL_VAR));
         gtFlags |= GTF_VAR_MULTIREG;
         ClearOtherRegFlags();
     }
@@ -3992,7 +3994,6 @@ public:
     }
 
     unsigned int GetFieldCount(Compiler* compiler) const;
-    var_types    GetFieldTypeByIndex(Compiler* compiler, unsigned idx);
 
     bool IsNeverNegative(Compiler* comp) const;
 
@@ -4418,6 +4419,7 @@ enum GenTreeCallFlags : unsigned int
     GTF_CALL_M_CAST_CAN_BE_EXPANDED    = 0x02000000, // this cast (helper call) can be expanded if it's profitable. To be removed.
     GTF_CALL_M_CAST_OBJ_NONNULL        = 0x04000000, // if we expand this specific cast we don't need to check the input object for null
                                                      // NOTE: if needed, this flag can be removed, and we can introduce new _NONNUL cast helpers
+    GTF_CALL_M_R2R_INTERFACE_LDVIRTFTN  = 0x08000000, // call via ldvirtftn to a non-generic R2R interface method
 };
 
 inline constexpr GenTreeCallFlags operator ~(GenTreeCallFlags a)
@@ -4526,6 +4528,9 @@ struct AsyncCallInfo
     // these the JIT can skip the check for a null continuation after the call
     // and suspend unconditionally.
     bool AlwaysSuspends = false;
+
+    // This async call defines a 'resumed' indicator local
+    bool DefinesResumedIndicator = false;
 
     bool NeedsToSaveAndRestoreExecutionContext() const
     {
@@ -4938,20 +4943,11 @@ class CallArgs
     CallArg* m_lateHead;
 
     unsigned m_argsStackSize;
-#ifdef UNIX_X86_ABI
-    // Number of stack bytes pushed before we start pushing these arguments.
-    unsigned m_stkSizeBytes;
-    // Stack alignment in bytes required before arguments are pushed for this
-    // call. Computed dynamically during codegen, based on m_stkSizeBytes and the
-    // current stack level (genStackLevel) when the first stack adjustment is
-    // made for this call.
-    unsigned m_padStkAlign;
-#endif
-    bool m_hasThisPointer           : 1;
-    bool m_hasRetBuffer             : 1;
-    bool m_isVarArgs                : 1;
-    bool m_abiInformationDetermined : 1;
-    bool m_hasAddedFinalArgs        : 1;
+    bool     m_hasThisPointer           : 1;
+    bool     m_hasRetBuffer             : 1;
+    bool     m_isVarArgs                : 1;
+    bool     m_abiInformationDetermined : 1;
+    bool     m_hasAddedFinalArgs        : 1;
     // True if we have one or more register arguments.
     bool m_hasRegArgs : 1;
     // True if we have one or more stack arguments.
@@ -4959,10 +4955,6 @@ class CallArgs
     bool m_argsComplete : 1;
     // One or more arguments must be copied to a temp by EvalArgsToTemps.
     bool m_needsTemps : 1;
-#ifdef UNIX_X86_ABI
-    // Updateable flag, set to 'true' after we've done any required alignment.
-    bool m_alignmentDone : 1;
-#endif
 
     void AddedWellKnownArg(WellKnownArg arg);
     void RemovedWellKnownArg(WellKnownArg arg);
@@ -5019,6 +5011,10 @@ public:
     void ArgsComplete(Compiler* comp, GenTreeCall* call);
     void EvalArgsToTemps(Compiler* comp, GenTreeCall* call);
     void SetNeedsTemp(CallArg* arg);
+    bool IsArgEvaluatedBefore(CallArg& prevArg, CallArg& arg);
+#if defined(TARGET_WASM)
+    bool CanEvaluateWasmCallArgInPlace(CallArg* arg);
+#endif
     bool IsNonStandard(Compiler* comp, GenTreeCall* call, CallArg* arg);
 
     // clang-format off
@@ -5040,17 +5036,6 @@ public:
     bool HasStackArgs() const { return m_hasStackArgs; }
     bool NeedsTemps() const { return m_needsTemps; }
 
-#ifdef UNIX_X86_ABI
-    void ComputeStackAlignment(unsigned curStackLevelInBytes)
-    {
-        m_padStkAlign = AlignmentPad(curStackLevelInBytes, STACK_ALIGN);
-    }
-    unsigned GetStkAlign() const { return m_padStkAlign; }
-    unsigned GetStkSizeBytes() { return m_stkSizeBytes; }
-    void SetStkSizeBytes(unsigned bytes) { m_stkSizeBytes = bytes; }
-    bool IsStkAlignmentDone() const { return m_alignmentDone; }
-    void SetStkAlignmentDone() { m_alignmentDone = true; }
-#endif
     // clang-format on
 
     unsigned OutgoingArgsStackSize() const;
@@ -5161,7 +5146,7 @@ struct GenTreeCall final : public GenTree
 {
     CallArgs gtArgs;
 
-#if defined(DEBUG) || defined(TARGET_WASM)
+#if defined(DEBUG) || defined(TARGET_WASMARCH)
     // Used to register callsites with the EE
     CORINFO_SIG_INFO* callSig;
 #endif
@@ -5424,6 +5409,10 @@ struct GenTreeCall final : public GenTree
     bool IsVirtualVtable() const
     {
         return (gtFlags & GTF_CALL_VIRT_KIND_MASK) == GTF_CALL_VIRT_VTABLE;
+    }
+    bool IsR2RInterfaceLdvirtftn() const
+    {
+        return (gtCallMoreFlags & GTF_CALL_M_R2R_INTERFACE_LDVIRTFTN) != 0;
     }
     bool IsGenericVirtual(Compiler* compiler) const
     {
@@ -5734,6 +5723,9 @@ struct GenTreeCall final : public GenTree
     {
         return (gtCallMoreFlags & GTF_CALL_M_RETBUFFARG_LCLOPT) != 0;
     }
+
+    template <typename TVisitor>
+    VisitResult VisitCallLocalDefNodes(Compiler* comp, TVisitor visitor);
 
     InlineCandidateInfo* GetSingleInlineCandidateInfo()
     {
@@ -6786,9 +6778,9 @@ struct GenTreeHWIntrinsic : public GenTreeJitIntrinsic
 
     NamedIntrinsic GetHWIntrinsicId() const;
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     GenTree* GetImmOp() const;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     //---------------------------------------------------------------------------------------
     // ChangeHWIntrinsicId: Change the intrinsic id for this node.
@@ -6901,6 +6893,13 @@ struct GenTreeHWIntrinsic : public GenTreeJitIntrinsic
                                            var_types  simdBaseType,
                                            unsigned   simdSize,
                                            bool       reverseCond = false);
+
+#ifdef TARGET_ARM64
+    static NamedIntrinsic GetSveIntrinsicIdForBinOp(genTreeOps oper,
+                                                    GenTree*   op1,
+                                                    GenTree*   op2,
+                                                    var_types  simdBaseType);
+#endif
 
     static genTreeOps GetOperForHWIntrinsicId(NamedIntrinsic id, var_types simdBaseType, bool* isScalar);
 
@@ -7726,7 +7725,7 @@ struct GenTreeIndexAddr : public GenTreeOp
     CORINFO_CLASS_HANDLE gtStructElemClass; // If the element type is a struct, this is the struct type.
 
     var_types gtElemType;   // The element type of the array.
-    unsigned  gtElemSize;   // size of elements in the array
+    ValueSize gtElemSize;   // size of elements in the array
     unsigned  gtLenOffset;  // The offset from the array's base address to its length.
     unsigned  gtElemOffset; // The offset from the array's base address to its first element.
 
@@ -7734,7 +7733,7 @@ struct GenTreeIndexAddr : public GenTreeOp
                      GenTree*             ind,
                      var_types            elemType,
                      CORINFO_CLASS_HANDLE structElemClass,
-                     unsigned             elemSize,
+                     ValueSize            elemSize,
                      unsigned             lenOffset,
                      unsigned             elemOffset,
                      bool                 boundsCheck)
@@ -7771,6 +7770,11 @@ struct GenTreeIndexAddr : public GenTreeOp
     bool IsNotNull() const
     {
         return IsBoundsChecked() || ((gtFlags & GTF_INX_ADDR_NONNULL) != 0);
+    }
+
+    unsigned GetElemSize()
+    {
+        return gtElemSize.GetExact();
     }
 };
 
@@ -8238,7 +8242,7 @@ public:
         BlkOpKindLoop,
         BlkOpKindUnroll,
         BlkOpKindUnrollMemmove,
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         BlkOpKindNativeOpcode,
 #endif
     } gtBlkOpKind;
@@ -8901,10 +8905,7 @@ private:
     unsigned m_byteSize; // The number of bytes that this argument is occupying on the stack with padding.
 
 public:
-#if defined(UNIX_X86_ABI)
-    unsigned gtPadAlign; // Number of padding slots for stack alignment
-#endif
-#if defined(DEBUG) || defined(UNIX_X86_ABI)
+#ifdef DEBUG
     GenTreeCall* gtCall; // the call node to which this argument belongs
 #endif
 
@@ -8947,10 +8948,7 @@ public:
         : GenTreeUnOp(oper, type, op1 DEBUGARG(/*largeNode*/ false))
         , m_byteOffset(stackByteOffset)
         , m_byteSize(stackByteSize)
-#if defined(UNIX_X86_ABI)
-        , gtPadAlign(0)
-#endif
-#if defined(DEBUG) || defined(UNIX_X86_ABI)
+#ifdef DEBUG
         , gtCall(callNode)
 #endif
 #if FEATURE_FASTTAILCALL
@@ -8987,18 +8985,6 @@ public:
     {
         return m_byteOffset;
     }
-
-#if defined(UNIX_X86_ABI)
-    unsigned getArgPadding() const
-    {
-        return gtPadAlign;
-    }
-
-    void setArgPadding(unsigned padAlign)
-    {
-        gtPadAlign = padAlign;
-    }
-#endif
 
     unsigned GetStackByteSize() const
     {
@@ -10235,19 +10221,19 @@ inline bool GenTree::IsMultiRegCall() const
 }
 
 //-----------------------------------------------------------------------------------
-// IsMultiRegLclVar: whether a local var node defines multiple registers
+// IsMultiRegStoreLclVar: whether a store local var node defines multiple registers
 //
 // Arguments:
 //     None
 //
 // Return Value:
-//     Returns true if this GenTree is a multi register defining local var
+//     Returns true if this GenTree is a multi register defining store local var
 //
-inline bool GenTree::IsMultiRegLclVar() const
+inline bool GenTree::IsMultiRegStoreLclVar() const
 {
-    if (OperIsScalarLocal())
+    if (OperIs(GT_STORE_LCL_VAR))
     {
-        return AsLclVar()->IsMultiReg();
+        return AsLclVar()->IsMultiRegStore();
     }
     return false;
 }
@@ -10371,11 +10357,6 @@ inline var_types GenTree::GetRegTypeByIndex(int regIndex) const
         {
             return TYP_INT;
         }
-        assert(TypeIs(TYP_STRUCT));
-        assert((gtFlags & GTF_VAR_MULTIREG) != 0);
-        // The register type for a multireg lclVar requires looking at the LclVarDsc,
-        // which requires a Compiler instance. The caller must use the GetFieldTypeByIndex
-        // on GenTreeLclVar.
         assert(!"GetRegTypeByIndex for LclVar");
     }
 

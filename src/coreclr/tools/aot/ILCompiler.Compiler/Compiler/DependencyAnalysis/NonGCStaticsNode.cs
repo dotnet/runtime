@@ -178,7 +178,7 @@ namespace ILCompiler.DependencyAnalysis
         }
 
         private static bool IsNonGcStaticField(FieldDesc field)
-            => field.IsStatic && !field.HasRva && !field.IsLiteral && !field.IsThreadStatic && !field.HasGCStaticBase;
+            => field.IsStatic && !field.HasRva && !field.IsLiteral && field.StaticBase == StaticBaseKind.NonGC;
 
         protected override ObjectData GetDehydratableData(NodeFactory factory, bool relocsOnly)
         {

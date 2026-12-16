@@ -82,7 +82,7 @@ void CordbStackWalk::CheckForLegacyHijackCase()
                 {
                     ThrowHR(E_FAIL);
                 }
-                T_CONTEXT * pContext = reinterpret_cast<T_CONTEXT *>(m_pContextBuffer.GetValue());
+                T_CONTEXT * pContext = reinterpret_cast<T_CONTEXT *>(static_cast<BYTE*>(m_pContextBuffer));
                 pContext->ContextFlags = CONTEXT_FULL;
                 pUT->GetThreadContext(pContext);
                 IfFailThrow(pDAC->SetStackWalkCurrentContext(m_pCordbThread->m_vmThreadToken,
@@ -346,11 +346,6 @@ void CordbStackWalk::SetContextWorker(CorDebugSetContextFlag flag, ULONG32 conte
         ThrowHR(E_INVALIDARG);
     }
 
-    if (!CheckContextSizeForBuffer(contextSize, context))
-    {
-        ThrowWin32(ERROR_INSUFFICIENT_BUFFER);
-    }
-
     IDacDbiInterface * pDAC = GetProcess()->GetDAC();
 
     ULONG32 cbCtx = GetProcess()->GetTargetContextSize();
@@ -358,11 +353,16 @@ void CordbStackWalk::SetContextWorker(CorDebugSetContextFlag flag, ULONG32 conte
     memcpy(tmpCtx, m_pContextBuffer, cbCtx);
     ContextBuffer temporaryContext = { tmpCtx, cbCtx };
     ContextBuffer sourceContext = { context, contextSize };
-    IfFailThrow(pDAC->CopyContext(
+    HRESULT hr = pDAC->CopyContext(
         temporaryContext,
         sourceContext,
         IDacDbiInterface::kCopyContextMergeSourceFlags,
-        0));
+        0);
+    if (hr == E_INVALIDARG)
+    {
+        ThrowWin32(ERROR_INSUFFICIENT_BUFFER);
+    }
+    IfFailThrow(hr);
     IfFailThrow(pDAC->CheckContext(m_pCordbThread->m_vmThreadToken, temporaryContext));
 
     memcpy(m_pContextBuffer, tmpCtx, cbCtx);

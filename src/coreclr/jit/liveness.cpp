@@ -864,7 +864,7 @@ void Liveness<TLiveness>::PerNodeLocalVarLiveness(GenTree* tree)
                 MarkUseDef(lcl);
                 return GenTree::VisitResult::Continue;
             };
-            call->VisitPhysicalLocalDefNodes(m_compiler, visitDef);
+            call->VisitCallLocalDefNodes(m_compiler, visitDef);
             break;
         }
 
@@ -1556,13 +1556,13 @@ void Compiler::fgSetThrowHelpBlockLiveness(BasicBlock* block)
         VarSetOps::AddElemD(this, block->bbLiveOut, thisVarIndex);
     }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     LclVarDsc* wasmSpVarDsc = lvaGetDesc(lvaWasmSpArg);
     if (wasmSpVarDsc->lvTracked)
     {
         VarSetOps::AddElemD(this, block->bbLiveOut, wasmSpVarDsc->lvVarIndex);
     }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     if (block->HasPotentialEHSuccs(this))
     {
@@ -1785,7 +1785,7 @@ GenTreeLclVarCommon* Liveness<TLiveness>::ComputeLifeCall(VARSET_TP&       life,
         return GenTree::VisitResult::Continue;
     };
 
-    call->VisitPhysicalLocalDefNodes(m_compiler, visitDef);
+    call->VisitCallLocalDefNodes(m_compiler, visitDef);
 
     return partialDef;
 }
@@ -2396,6 +2396,17 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
                         {
                             GenTreeIndir* const store = addrUse.User()->AsIndir();
 
+                            // Nodes between this address and the store have already been visited.
+                            bool dataVisited = false;
+                            for (GenTree* cur = node->gtNext; cur != store; cur = cur->gtNext)
+                            {
+                                if (cur == store->Data())
+                                {
+                                    dataVisited = true;
+                                    break;
+                                }
+                            }
+
                             if (TryRemoveDeadStoreLIR(store, node->AsLclVarCommon(), block))
                             {
 
@@ -2405,6 +2416,13 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
 
                                 GenTree* data = store->AsIndir()->Data();
                                 data->SetUnusedValue();
+
+                                // If we already visited the data, it was treated as used: it may have kept a local
+                                // alive, or not been removed as an unused value. Rerun liveness to clean this up.
+                                if (dataVisited)
+                                {
+                                    m_livenessChanged = true;
+                                }
 
                                 if (data->isIndir())
                                 {
@@ -2425,6 +2443,7 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
                                         next = data->gtPrev;
                                     }
                                     assert(end != data);
+
                                     blockRange.Delete(m_compiler, block, data);
                                     // fgStmtRemoved was already set by TryRemoveDeadStoreLIR
                                 }
@@ -2624,7 +2643,7 @@ bool Liveness<TLiveness>::IsTrackedCallDefinition(LIR::Range& range, GenTree* no
                 return node == callDef ? GenTree::VisitResult::Abort : GenTree::VisitResult::Continue;
             };
 
-            return curNode->VisitPhysicalLocalDefNodes(m_compiler, visit) == GenTree::VisitResult::Abort;
+            return curNode->AsCall()->VisitCallLocalDefNodes(m_compiler, visit) == GenTree::VisitResult::Abort;
         }
     } while (curNode->OperIs(GT_FIELD_LIST) || curNode->OperIsPutArg());
 
@@ -2696,7 +2715,8 @@ bool Liveness<TLiveness>::TryRemoveNonLocalLIR(GenTree* node, LIR::Range* blockR
         // (as opposed to side effects of their children).
         // This default case should never include calls or stores.
         assert(!node->OperRequiresAsgFlag() && !node->OperIs(GT_CALL));
-        if (!node->gtSetFlags() && !node->OperMayThrow(m_compiler) && CanUncontainOrRemoveOperands(node))
+        if (!node->gtSetFlags() && !m_compiler->gtNodeHasSideEffects(node, GTF_OBS_EFFECT) &&
+            CanUncontainOrRemoveOperands(node))
         {
             JITDUMP("Removing dead node:\n");
             DISPNODE(node);

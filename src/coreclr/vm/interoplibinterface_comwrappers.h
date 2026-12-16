@@ -34,8 +34,6 @@ extern "C" void QCALLTYPE ComWrappers_GetIUnknownImpl(
 
 extern "C" void* QCALLTYPE ComWrappers_GetUntrackedAddRefRelease();
 
-extern "C" void* QCALLTYPE ComWrappers_AllocateRefCountedHandle(_In_ QCall::ObjectHandleOnStack obj, QCallExceptionStatus* qcallError);
-
 extern "C" void const* QCALLTYPE ComWrappers_GetIReferenceTrackerTargetVftbl();
 
 extern "C" void const* QCALLTYPE ComWrappers_GetTaggedImpl();

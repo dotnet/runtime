@@ -174,7 +174,7 @@ namespace System.IO.Compression
             }
         }
 
-        private unsafe void EnsureHeader()
+        private void EnsureHeader()
         {
             if (!_encrypting || _headerWritten)
             {

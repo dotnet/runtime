@@ -15,7 +15,6 @@
 .arch_extension sve
 LEAF_ENTRY CONTEXT_CaptureContext, _TEXT
     PROLOG_STACK_ALLOC 32
-    .cfi_adjust_cfa_offset 32
 
     // save x1, x2 and x3 on stack so we can use them as scratch
     stp x1, x2, [sp]
@@ -157,7 +156,6 @@ LEAF_END CONTEXT_CaptureContext, _TEXT
 
 LEAF_ENTRY RtlCaptureContext, _TEXT
     PROLOG_STACK_ALLOC 16
-    .cfi_adjust_cfa_offset 16
     str x1, [sp]
     // same as above, clang doesn't like mov with #imm32
     // keep this in sync if CONTEXT_FULL changes
