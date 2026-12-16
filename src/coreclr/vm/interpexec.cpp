@@ -1684,9 +1684,11 @@ SWITCH_OPCODE:
 #endif // DEBUGGING_SUPPORTED
                 INTOP_CASE(INTOP_INIT)
                     memset(LOCAL_VAR_ADDR(ip[1], void), 0, ip[2]);
-                    pFrame->ip = ip;
                     if (g_TrapReturningThreads)
+                    {
+                        pFrame->ip = ip;
                         InterpHandleThreadTrap();
+                    }
 #ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
                     ip += 4;
 #else
@@ -2186,9 +2188,11 @@ SWITCH_OPCODE:
                 }
 
                 INTOP_CASE(INTOP_SAFEPOINT)
-                    pFrame->ip = ip;
                     if (g_TrapReturningThreads)
+                    {
+                        pFrame->ip = ip;
                         InterpHandleThreadTrap();
+                    }
                     ip++;
                     INTOP_NEXT;
 
