@@ -6,6 +6,7 @@
 namespace b191926;
 
 using System;
+using TestLibrary;
 using Xunit;
 
 public class f8192
@@ -8206,7 +8207,8 @@ public class f8192
         )
     { }
     [OuterLoop]
-    [Fact]
+    // NativeAOT on WASM does not support signatures with more than 1000 parameters after WASM lowering.
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotWasmNativeAot))]
     public static void TestEntryPoint()
     {
         Callee(
