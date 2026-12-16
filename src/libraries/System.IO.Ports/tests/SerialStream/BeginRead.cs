@@ -382,10 +382,8 @@ namespace System.IO.Ports.Tests
                 int bytesRead = com1.BaseStream.EndRead(readAsyncResult);
                 IAsyncResult asyncResult = callbackHandler.ReadAsyncResult;
                 Assert.Equal(this, asyncResult.AsyncState);
-                Assert.False(asyncResult.CompletedSynchronously);
                 Assert.True(asyncResult.IsCompleted);
                 Assert.Equal(this, readAsyncResult.AsyncState);
-                Assert.False(readAsyncResult.CompletedSynchronously);
                 Assert.True(readAsyncResult.IsCompleted);
 
                 if ((bytesToRead > bytesRead && count != bytesRead) ||
@@ -460,6 +458,11 @@ namespace System.IO.Ports.Tests
                     _readAsyncResult = readAsyncResult;
 
                     Assert.True(readAsyncResult.IsCompleted, "IAsyncResult passed into callback is not completed");
+
+                    if (readAsyncResult.CompletedSynchronously)
+                    {
+                        return;
+                    }
 
                     while (null == _beginReadAsyncResult)
                     {

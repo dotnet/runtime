@@ -455,11 +455,10 @@ namespace System.IO.Ports
 
             // Error checking done in SerialPort.
 
-            SafeFileHandle tempHandle = OpenSerialFileHandle(portName);
+            _handle = OpenSerialFileHandle(portName);
 
             try
             {
-                _handle = tempHandle;
                 // set properties of the stream that exist as members in SerialStream
                 _portName = portName;
                 _handshake = handshake;
@@ -512,10 +511,8 @@ namespace System.IO.Ports
             }
             catch
             {
-                // if there are any exceptions after the call to CreateFile, we need to be sure to close the
-                // handle before we let them continue up.
-                tempHandle.Dispose();
-                _handle = null;
+                CloseHandle();
+
                 throw;
             }
 
@@ -569,12 +566,18 @@ namespace System.IO.Ports
 
             if (disposing && _handle is { IsClosed: false })
             {
-                Interop.Serial.ClearExclusive(_handle);
-                _handle.Dispose();
-                _handle = null;
+                CloseHandle();
             }
 
             base.Dispose(disposing);
+        }
+
+        private void CloseHandle()
+        {
+            Debug.Assert(_handle is not null);
+            Interop.Serial.ClearExclusive(_handle);
+            _handle.Dispose();
+            _handle = null;
         }
 
         // RaiseDataReceivedChars and RaiseDataReceivedEof could be one function

@@ -258,22 +258,22 @@ namespace System.IO.Ports
 
         private async Task WaitForReceiveThresholdAsync()
         {
-            try
+            while (true)
             {
-                while (true)
+                SafeFileHandle? handle = _handle;
+                if (handle == null || _disposed)
                 {
-                    SafeFileHandle? handle = _handle;
-                    if (handle == null || _disposed)
-                    {
-                        break;
-                    }
+                    break;
+                }
 
-                    int threshold = ReceivedBytesThreshold;
-                    int bytesAvailable;
-                    ReceiveThresholdResult result;
-                    bool met;
+                int threshold = ReceivedBytesThreshold;
+                int bytesAvailable;
+                ReceiveThresholdResult result;
+                bool met;
 
-                    ValueTask<int> wait = default;
+                ValueTask<int> wait = default;
+                try
+                {
                     lock (ReadLock)
                     {
                         bytesAvailable = Math.Max(Interop.Termios.TermiosGetAvailableBytes(handle, true), 0) + _thresholdBufferCount;
@@ -301,28 +301,29 @@ namespace System.IO.Ports
                         return;
                     }
 
-                    try
-                    {
-                        await wait.ConfigureAwait(false);
-                    }
-                    catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException)
-                    {
-                        OnReceiveThreshold(0, ReceiveThresholdResult.Disposed);
-                        return;
-                    }
+                    await wait.ConfigureAwait(false);
                 }
+                catch (Exception e) when (e is ObjectDisposedException or OperationCanceledException)
+                {
+                    // The stream was disposed or the wait was aborted; no event should be raised.
+                    OnReceiveThreshold(0, ReceiveThresholdResult.Disposed);
+                    return;
+                }
+                catch (Exception e)
+                {
+                    // A device-level error (e.g. EIO on device removal) or an unexpected failure:
+                    // raise Eof so the user gets an event and observes the error on their next read,
+                    // like ReadIntoThresholdBuffer does.
+                    if (e is not IOException)
+                    {
+                        Debug.Fail($"Unexpected exception in {nameof(WaitForReceiveThresholdAsync)}: {e}");
+                    }
+                    OnReceiveThreshold(0, ReceiveThresholdResult.Error);
+                    return;
+                }
+            }
 
-                Volatile.Write(ref _waitingForReceiveThreshold, 0);
-            }
-            catch (ObjectDisposedException)
-            {
-                OnReceiveThreshold(0, ReceiveThresholdResult.Disposed);
-            }
-            catch (Exception e)
-            {
-                Debug.Fail($"Unexpected exception in {nameof(WaitForReceiveThresholdAsync)}: {e}");
-                Volatile.Write(ref _waitingForReceiveThreshold, 0);
-            }
+            Volatile.Write(ref _waitingForReceiveThreshold, 0);
 
             unsafe bool ReadIntoThresholdBuffer(SafeFileHandle handle, int threshold, out int bytesAvailable, out ReceiveThresholdResult result)
             {
