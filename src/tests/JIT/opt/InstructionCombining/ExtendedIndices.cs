@@ -8,6 +8,22 @@ using Xunit;
 public class ExtendedIndices
 {
     [Fact]
+    public static void CheckedByteIndex()
+    {
+        byte[] data = { 11, 22 };
+        Assert.Equal((byte)22, ReadChecked(ref data[0], 1));
+        Assert.Throws<System.OverflowException>(() => ReadChecked(ref data[1], -1));
+        Assert.Throws<System.OverflowException>(() => WriteChecked(ref data[1], -1));
+        Assert.Equal((byte)11, data[0]);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static byte ReadChecked(ref byte start, int index) => Unsafe.Add(ref start, checked((nuint)index));
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void WriteChecked(ref byte start, int index) => Unsafe.Add(ref start, checked((nuint)index)) = 42;
+
+    [Fact]
     public static void SpanLoad()
     {
         int[] elements = { 10, 20, 30, 40 };
