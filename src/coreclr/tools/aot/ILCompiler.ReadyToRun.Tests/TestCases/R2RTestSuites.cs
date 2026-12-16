@@ -1094,7 +1094,14 @@ public class R2RTestSuites
             nameof(NonVersionableInstantiationOverExternalTypeChecksLayout),
             [
                 new(nameof(NonVersionableInstantiationOverExternalTypeChecksLayout),
-                    [new CrossgenAssembly(input), new CrossgenAssembly(dependency) { Kind = Crossgen2InputKind.Reference }])
+                    [
+                        new CrossgenAssembly(input),
+                        new CrossgenAssembly(dependency)
+                        {
+                            Kind = Crossgen2InputKind.Reference,
+                            Options = [Crossgen2AssemblyOption.CrossModuleOptimization],
+                        },
+                    ])
                 {
                     Options = [Crossgen2Option.Optimize],
                     Validate = Validate,
@@ -2828,7 +2835,8 @@ public class R2RTestSuites
         {
             string diag;
             Assert.True(R2RAssert.HasManifestRef(reader, "AsyncInlineableLib", out diag), diag);
-            Assert.True(R2RAssert.HasCrossModuleInlinedMethod(reader, "TestAsyncInline", "GetValueAsync", out diag), diag);
+            Assert.False(R2RAssert.HasCrossModuleInlinedMethod(reader, "TestAsyncInline", "GetValueAsync", out _));
+            Assert.True(R2RAssert.HasCrossModuleInlinedMethod(reader, "TestSyncFromAsyncLib", "GetValueSync", out diag), diag);
         }
     }
 

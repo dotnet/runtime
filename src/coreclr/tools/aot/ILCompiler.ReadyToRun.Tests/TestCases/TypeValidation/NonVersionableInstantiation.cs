@@ -13,4 +13,10 @@ public static class NonVersionableInstantiation
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static int PrimitiveInstantiationSize() => Unsafe.SizeOf<int?>();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int ExternalInstantiationValue(ExternalGeneric<ExternalStruct> value) => value.GetValue().Value;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int PrimitiveInstantiationValue(ExternalGeneric<int> value) => value.GetValue();
 }

@@ -1,9 +1,31 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-namespace NonVersionableInstantiationDependency;
+using System;
+using System.Runtime.CompilerServices;
 
-public struct ExternalStruct
+namespace System.Runtime.Versioning
 {
-    public int Value;
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Struct | AttributeTargets.Method, Inherited = false)]
+    internal sealed class NonVersionableAttribute : Attribute
+    {
+    }
+}
+
+namespace NonVersionableInstantiationDependency
+{
+    public struct ExternalStruct
+    {
+        public int Value;
+    }
+
+    [System.Runtime.Versioning.NonVersionable]
+    public struct ExternalGeneric<T> where T : struct
+    {
+        public T Value;
+
+        [System.Runtime.Versioning.NonVersionable]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public T GetValue() => Value;
+    }
 }
