@@ -39,6 +39,7 @@ struct SoaRefOperand
     CORINFO_CLASS_HANDLE elementClass;
     unsigned array;
     unsigned index;
+    unsigned raw;
 };
 
 // Declares the typeInfo class, which represents the type of an entity on the stack.

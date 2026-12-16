@@ -26,6 +26,11 @@ internal struct SmallTicket
     public long Cost;
 }
 
+internal sealed class TicketHolder
+{
+    public Ticket Value;
+}
+
 internal static class CrossTypeSoaRefCalls
 {
     internal static void Mutate(ref Ticket row)
@@ -351,20 +356,112 @@ internal static class SoaRowRefSmoke
             if (!Matches(left[0], initial) || !Matches(right[0], initial) || swaps != 3)
                 return 45;
         }
-        if (args.Length == 0)
+        foreach (bool reverse in new[] { false, true })
         {
+            left[0] = initial;
+            var holder = new TicketHolder { Value = replacement };
+            int before = swaps;
+            CallWithMixedRefs(left, holder, reverse, index: 0);
+            if (!Matches(left[0], replacement) || !Matches(holder.Value, initial) || swaps != before + 1)
+                return 46;
             try
             {
-                CallWithMixedRefs(left, replacement, second: false);
-                return 46;
+                CallWithMixedRefs(left, holder, reverse, index: left.Length);
+                return 47;
             }
-            catch (PlatformNotSupportedException)
+            catch (IndexOutOfRangeException)
             {
-                if (!Matches(left[0], initial) || swaps != 3)
-                    return 47;
+                if (!Matches(left[0], replacement) || !Matches(holder.Value, initial) || swaps != before + 1)
+                    return 54;
             }
         }
+        foreach (bool leftArray in new[] { false, true })
+        {
+            foreach (bool rightArray in new[] { false, true })
+            {
+                left[0] = initial;
+                right[0] = replacement;
+                var a = new TicketHolder { Value = initial };
+                var b = new TicketHolder { Value = replacement };
+                CallWithTwoMixedRefs(left, a, leftArray, right, b, rightArray, rightIndex: 0);
+                if (!Matches(left[0], leftArray ? replacement : initial) ||
+                    !Matches(right[0], rightArray ? initial : replacement) ||
+                    !Matches(a.Value, leftArray ? initial : replacement) ||
+                    !Matches(b.Value, rightArray ? replacement : initial))
+                    return 55;
+            }
+        }
+        var firstHolder = new TicketHolder { Value = initial };
+        var secondHolder = new TicketHolder { Value = replacement };
+        int previousSwaps = swaps;
+        try
+        {
+            CallWithTwoMixedRefs(left, firstHolder, false, right, secondHolder, true, rightIndex: right.Length);
+            return 56;
+        }
+        catch (IndexOutOfRangeException)
+        {
+            if (swaps != previousSwaps || !Matches(firstHolder.Value, initial))
+                return 57;
+        }
 #endif
+
+        foreach (bool selectArray in new[] { false, true })
+        {
+            Ticket[] mixed = [initial];
+            var holder = new TicketHolder { Value = initial };
+            if (!Matches(UseMixed(mixed, holder, selectArray, replacement), initial))
+                return 48;
+            Ticket expected = replacement;
+            expected.Cost += 10;
+            expected.Id++;
+            expected.From++;
+            if (!Matches(mixed[0], selectArray ? expected : initial) ||
+                !Matches(holder.Value, selectArray ? initial : expected))
+                return 49;
+#if SOA_REF_ACCESSORS
+            if (args.Length == 0)
+            {
+                s_mixedReturnRows = [initial];
+                s_mixedReturnHolder = new TicketHolder { Value = initial };
+                if (UseMixedReturn(mixed, holder, selectArray, selectArray) != initial.Cost + 4 ||
+                    s_mixedReturnRows[0].Cost != initial.Cost + (selectArray ? 4 : 0) ||
+                    s_mixedReturnHolder.Value.Cost != initial.Cost + (selectArray ? 0 : 4) ||
+                    !Matches(mixed[0], selectArray ? expected : initial) ||
+                    !Matches(holder.Value, selectArray ? initial : expected))
+                    return 50;
+                if (selectArray)
+                {
+                    Ticket returned = initial;
+                    returned.Cost += 4;
+                    returned.Id += 6;
+                    if (UseMixedReturn(mixed, holder, selectArray, false) != returned.Cost ||
+                        !Matches(s_mixedReturnHolder.Value, returned) || !Matches(mixed[0], expected))
+                        return 51;
+                    if (UsePureInputMixedResult(mixed, holder, true) != returned.Cost ||
+                        UsePureInputMixedResult(mixed, holder, false) != initial.Cost)
+                        return 52;
+                    if (UseFreshMixedResult(mixed, false) != returned.Cost + 1 ||
+                        UseFreshMixedResult(mixed, true) != returned.Cost + 1 ||
+                        s_mixedReturnHolder.Value.Cost != returned.Cost + 1 ||
+                        s_mixedReturnRows[0].Cost != returned.Cost + 1)
+                        return 53;
+                    foreach (bool returnArray in new[] { false, true })
+                    {
+                        s_mixedReturnRows[0] = initial;
+                        s_mixedReturnHolder.Value = initial;
+                        if (!UseStackMixedResult(mixed, returnArray, replacement, initial))
+                            return 58;
+                        Ticket stackExpected = replacement;
+                        stackExpected.Cost += 3;
+                        if (!Matches(s_mixedReturnRows[0], returnArray ? stackExpected : initial) ||
+                            !Matches(s_mixedReturnHolder.Value, returnArray ? initial : stackExpected))
+                            return 59;
+                    }
+                }
+            }
+#endif
+        }
 
         WriteTwoFields(rows, 2, 47);
         ReadTwoFields(rows, 2, out long sum);
@@ -419,6 +516,177 @@ internal static class SoaRowRefSmoke
             return rows[1].Cost == 82 ? 0 : 10;
         }
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Ticket UseMixed(Ticket[] rows, TicketHolder holder, bool selectArray, Ticket replacement)
+    {
+        ref Ticket row = ref holder.Value;
+        if (selectArray)
+        {
+            row = ref rows[0];
+            ObserveFlow();
+        }
+
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        Ticket snapshot = row;
+        ref long cost = ref row.Cost;
+        row = replacement;
+        cost++;
+        try
+        {
+            row = ref rows[rows.Length];
+        }
+        catch (IndexOutOfRangeException)
+        {
+            row.Cost++;
+        }
+        try
+        {
+            TicketHolder missing = null!;
+            row = ref missing.Value;
+        }
+        catch (NullReferenceException)
+        {
+            row.Cost++;
+        }
+        row.Id = NextMixedId(replacement.Id);
+        MutateMixed(ref row);
+        long loadedCost = AddAndReadMixed(ref row, NextMixedId(6));
+        if (loadedCost != replacement.Cost + 10)
+            throw new InvalidOperationException();
+        return snapshot;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void MutateMixed(ref Ticket row)
+    {
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        row.From++;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long AddAndReadMixed(ref Ticket row, long delta)
+    {
+        row.Cost += delta;
+        return row.Cost;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long NextMixedId(long id) => id + 1;
+
+#if SOA_REF_ACCESSORS
+    private static Ticket[] s_mixedReturnRows = null!;
+    private static TicketHolder s_mixedReturnHolder = null!;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ref Ticket SelectMixedReturn(ref Ticket row, bool selectArray)
+    {
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        if (!selectArray)
+            return ref s_mixedReturnHolder.Value;
+        ref Ticket result = ref s_mixedReturnRows[0];
+        if (row.Id == 0)
+        {
+            result = ref s_mixedReturnRows[1];
+            ObserveFlow();
+        }
+        return ref result;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ref Ticket ThrowMixedReturn(ref Ticket row)
+    {
+        if (row.Cost >= 0)
+            throw new InvalidOperationException();
+        return ref row;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long UseMixedReturn(Ticket[] rows, TicketHolder holder, bool selectArray, bool returnArray)
+    {
+        ref Ticket row = ref holder.Value;
+        if (selectArray)
+        {
+            row = ref rows[0];
+            ObserveFlow();
+        }
+        row = ref SelectMixedReturn(ref row, returnArray);
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        Ticket replacement = row;
+        replacement.Id += 6;
+        row = replacement;
+        try
+        {
+            row = ref ThrowMixedReturn(ref row);
+        }
+        catch (InvalidOperationException)
+        {
+            row.Cost += 4;
+        }
+        return row.Cost;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long UsePureInputMixedResult(Ticket[] rows, TicketHolder holder, bool redirect)
+    {
+        ref Ticket source = ref rows[0];
+        if (source.Id == 0)
+        {
+            source = ref rows[1];
+            ObserveFlow();
+        }
+        ref Ticket result = ref holder.Value;
+        if (redirect)
+        {
+            bool returnArray = false;
+            result = ref SelectMixedReturn(ref source, returnArray);
+            ObserveFlow();
+        }
+        return result.Cost;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long UseFreshMixedResult(Ticket[] rows, bool returnArray)
+    {
+        ref Ticket source = ref rows[0];
+        if (source.Id == 0)
+        {
+            source = ref rows[1];
+            ObserveFlow();
+        }
+        ref Ticket result = ref SelectMixedReturn(ref source, returnArray);
+        try
+        {
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        }
+        finally
+        {
+            ObserveFlow();
+        }
+        Swap(ref result, ref result);
+        result.Cost++;
+        return result.Cost;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool UseStackMixedResult(Ticket[] rows, bool returnArray, Ticket replacement, Ticket expected)
+    {
+        ref Ticket source = ref rows[0];
+        if (source.Id == 0)
+        {
+            source = ref rows[1];
+            ObserveFlow();
+        }
+        long cost = SelectMixedReturn(ref source, returnArray).Cost;
+        Ticket snapshot = SelectMixedReturn(ref source, returnArray);
+        SelectMixedReturn(ref source, returnArray) = replacement;
+        long incremented = AddAndReadMixed(ref SelectMixedReturn(ref source, returnArray), 2);
+        ref Ticket result = ref SelectMixedReturn(ref source, returnArray);
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        result.Cost++;
+        return result.Cost == incremented + 1 && cost == expected.Cost && Matches(snapshot, expected);
+    }
+#endif
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ObserveAlias(Ticket[] rows, int index, Ticket replacement, out Ticket observed)
@@ -869,6 +1137,7 @@ internal static class SoaRowRefSmoke
     private static void Swap(ref Ticket a, ref Ticket b)
     {
         swaps++;
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
         Ticket snapshot = a;
         a = b;
         GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
@@ -876,17 +1145,37 @@ internal static class SoaRowRefSmoke
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static long CallWithMixedRefs(Ticket[] rows, Ticket value, bool second)
+    private static void CallWithMixedRefs(Ticket[] rows, TicketHolder holder, bool reverse, int index)
     {
-        ref Ticket row = ref rows[0];
-        ObserveFlow();
-        if (second)
+        ref Ticket row = ref rows[index];
+        if (index == 1)
         {
             row = ref rows[1];
             ObserveFlow();
         }
-        Swap(ref row, ref value);
-        return row.Cost;
+        if (reverse)
+            Swap(ref holder.Value, ref row);
+        else
+            Swap(ref row, ref holder.Value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CallWithTwoMixedRefs(Ticket[] left, TicketHolder leftHolder, bool leftArray,
+                                             Ticket[] right, TicketHolder rightHolder, bool rightArray, int rightIndex)
+    {
+        ref Ticket a = ref leftHolder.Value;
+        if (leftArray)
+        {
+            a = ref left[0];
+            ObserveFlow();
+        }
+        ref Ticket b = ref rightHolder.Value;
+        if (rightArray)
+        {
+            b = ref right[rightIndex];
+            ObserveFlow();
+        }
+        Swap(ref a, ref b);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

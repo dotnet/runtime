@@ -1060,11 +1060,12 @@ enum CorInfoSigInfoFlags
 {
     CORINFO_SIGFLAG_IS_LOCAL_SIG           = 0x01,
     CORINFO_SIGFLAG_IL_STUB                = 0x02,
-    // unused                              = 0x04,
+    CORINFO_SIGFLAG_SOA_MIXED_ARGS         = 0x04,
     CORINFO_SIGFLAG_FAT_CALL               = 0x08,
     CORINFO_SIGFLAG_SOA_REF_RESULT         = 0x10,
     CORINFO_SIGFLAG_SOA_VALUE_ARG          = 0x20,
     CORINFO_SIGFLAG_SOA_SECOND_REF_ARG     = 0x40,
+    CORINFO_SIGFLAG_SOA_MIXED_RESULT       = 0x80,
 };
 
 struct CORINFO_SIG_INST
@@ -1461,6 +1462,8 @@ enum CORINFO_CALLINFO_FLAGS
     CORINFO_CALLINFO_SECURITYCHECKS = 0x0010,   // Perform security checks.
     CORINFO_CALLINFO_LDFTN          = 0x0020,   // Resolving target of LDFTN
     CORINFO_CALLINFO_SOA_ROW_REF     = 0x0040,   // request the opted-in method's specialized companion entry
+    CORINFO_CALLINFO_SOA_MIXED_RESULT = 0x0080,  // companion entry can return an ordinary managed byref
+    CORINFO_CALLINFO_SOA_MIXED_ARGS   = 0x0100,  // companion entry accepts both row representations
 };
 
 // Kept in sync with VirtualDispatchHelpers.SoaRowRefUncachedDelegate.

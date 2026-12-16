@@ -5855,28 +5855,37 @@ private:
         unsigned flags = 0;
         unsigned array = BAD_VAR_NUM;
         unsigned index = BAD_VAR_NUM;
+        unsigned raw = BAD_VAR_NUM;
         bool hasOtherStore = false;
+        bool hasOrdinaryStore = false;
         bool hasCapture = false;
 
         bool IsLogical() const { return array != BAD_VAR_NUM; }
+        bool IsMixed() const { return raw != BAD_VAR_NUM; }
     };
 
     SoaRefLocal* impFindSoaRefLocals();
     bool impGetSoaRefBridge(const BYTE* call, const BYTE* end, CORINFO_CLASS_HANDLE* element,
-                            CORINFO_CALL_INFO* bridge);
+                            CORINFO_CALL_INFO* bridge, bool mixedResult = false, bool mixedArgs = false);
+    bool impGetMixedSoaOrdinaryCall(const BYTE* call, const CORINFO_CALL_INFO& bridge, CORINFO_CALL_INFO* ordinary);
+    void impRequireLogicalSoaRef(unsigned array);
     GenTreeCall* impBuildSoaRefBridgeCall(const CORINFO_CALL_INFO& bridge, unsigned array, unsigned index,
                                           GenTree* receiver, GenTree* value, bool isCallvirt,
-                                          const SoaRefOperand* second = nullptr);
+                                          const SoaRefOperand* second = nullptr, unsigned raw = BAD_VAR_NUM);
+    SoaRefOperand impFinishSoaRefCall(const CORINFO_CALL_INFO& bridge, GenTreeCall* call, CORINFO_CLASS_HANDLE element,
+                                     unsigned sourceArray, unsigned sourceRaw, const CORINFO_CALL_INFO* ordinary,
+                                     GenTree* ordinaryValue);
     bool impConsumeSoaRefCall(const BYTE* call, const BYTE* end);
     OPCODE impMatchSoaRefAccessor(const BYTE* call, const BYTE* end, CORINFO_CLASS_HANDLE elementClass,
                                   bool setter, CORINFO_FIELD_INFO* field);
     void impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs);
     GenTree* impSoaArrayAccess(CORINFO_CLASS_HANDLE elementClass, unsigned flags, bool store);
     GenTree* impSoaArrayAccess(CORINFO_CLASS_HANDLE elementClass, unsigned flags,
-                              GenTree* array, GenTree* index, GenTree* value);
+                              GenTree* array, GenTree* index, GenTree* value, unsigned raw = BAD_VAR_NUM);
     GenTree* impSoaFieldAddress(unsigned flags, unsigned fieldOffset, unsigned fieldSize);
     GenTree* impSoaFieldAddress(unsigned flags, unsigned fieldOffset, unsigned fieldSize,
-                               GenTree* array, GenTree* index);
+                               GenTree* array, GenTree* index, unsigned raw = BAD_VAR_NUM);
+    GenTree* impSelectSoaRefAddress(unsigned array, GenTree* logical, unsigned raw, unsigned offset, bool checkNull);
 
     void impReimportMarkBlock(BasicBlock* block);
 

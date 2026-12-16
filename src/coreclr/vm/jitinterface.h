@@ -47,7 +47,8 @@ class CalledMethod;
 
 void FlushVirtualFunctionPointerCaches();
 MethodDesc* GetSoaRefStubSource(MethodDesc* method);
-MethodDesc* GetOrCreateSoaRefBridge(MethodDesc* original, bool dispatchDeclaration = false);
+MethodDesc* GetOrCreateSoaRefBridge(MethodDesc* original, bool dispatchDeclaration = false, bool mixedResult = false,
+                                     bool mixedArgs = false);
 
 inline FieldDesc* GetField(CORINFO_FIELD_HANDLE fieldHandle)
 {
