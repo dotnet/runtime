@@ -59,7 +59,8 @@ private:
     LADependentNativeObject *m_dependentObject;
 
 public:
-    LADependentHandleToNativeObject(LADependentNativeObject *dependentObject) : m_dependentObject(dependentObject) {}
+    LADependentHandleToNativeObject(std::unique_ptr<LADependentNativeObject> dependentObject)
+        : m_dependentObject(dependentObject.release()) {}
     ~LADependentHandleToNativeObject() { delete m_dependentObject; }
 
     // See notes about synchronization in Clear()
@@ -295,17 +296,17 @@ private:
         UINT64 _refCount;
 
     public:
-        LAHashDependentHashTracker(LoaderAllocator *loaderAllocator, LADependentKeyToValuesHash *dependentKeyValueStoreHash)
+        LAHashDependentHashTracker(LoaderAllocator *loaderAllocator, std::unique_ptr<LADependentKeyToValuesHash> dependentKeyValueStoreHash)
             : LAHashDependentHashTrackerOrTrackerSet(false /* isTrackerSet */),
             _loaderAllocator(loaderAllocator),
-            _dependentHandle(CreateDependentHandle(loaderAllocator, dependentKeyValueStoreHash)),
+            _dependentHandle(CreateDependentHandle(loaderAllocator, std::move(dependentKeyValueStoreHash))),
             _refCount(1)
         {}
 
     private:
         static LADependentHandleToNativeObject *CreateDependentHandle(
             LoaderAllocator *loaderAllocator,
-            LADependentKeyToValuesHash *dependentKeyValueStoreHash);
+            std::unique_ptr<LADependentKeyToValuesHash> dependentKeyValueStoreHash);
         ~LAHashDependentHashTracker(); // only accessible via Release()
 
     public:

@@ -2521,11 +2521,8 @@ extern "C" void QCALLTYPE ModuleHandle_GetDynamicMethod(QCall::ModuleHandle pMod
     memcpy(pSig.get(), sig, sigLen);
 
     DynamicMethodTable *pMTForDynamicMethods = pModule->GetDynamicMethodTable();
-    DynamicMethodDesc* pNewMD = pMTForDynamicMethods->GetDynamicMethod(pSig.get(), sigLen, pName.get());
+    DynamicMethodDesc* pNewMD = pMTForDynamicMethods->GetDynamicMethod(std::move(pSig), sigLen, std::move(pName));
     _ASSERTE(pNewMD != NULL);
-    // pNewMD now owns pSig and pName.
-    pSig.release();
-    pName.release();
 
     if (isDiagnosticsHidden)
     {

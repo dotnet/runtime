@@ -452,7 +452,7 @@ EEToProfInterfaceImpl::EEToProfInterfaceImpl() :
 
 
 HRESULT EEToProfInterfaceImpl::Init(
-    ProfToEEInterfaceImpl * pProfToEE,
+    std::unique_ptr<ProfToEEInterfaceImpl> pProfToEE,
     const CLSID * pClsid,
     _In_z_ LPCSTR szClsid,
     _In_z_ LPCWSTR wszProfileDLL,
@@ -551,7 +551,7 @@ HRESULT EEToProfInterfaceImpl::Init(
         return hr;
     }
 
-    m_pProfToEE = pProfToEE;
+    m_pProfToEE = pProfToEE.release();
 
     m_csGCRefDataFreeList = csGCRefDataFreeList.Detach();
 

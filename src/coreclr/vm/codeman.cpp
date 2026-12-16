@@ -565,13 +565,7 @@ void UnwindInfoTable::FlushPendingEntries(LONG waitForSeq)
         // OS registration is deferred to the first flush in FlushPendingEntriesUnderGate.
         std::unique_ptr<UnwindInfoTable> newTable(new UnwindInfoTable(pRS->_range.RangeStart(), pRS->_range.RangeEndOpen()));
 
-        if (InterlockedCompareExchangeT(&pRS->_pUnwindInfoTable, newTable.get(), (UnwindInfoTable*)NULL) == NULL)
-        {
-            newTable.release();
-        }
-        // else another thread won. std::unique_ptr frees our unregistered table (no OS call).
-
-        unwindInfo = VolatileLoad(&pRS->_pUnwindInfoTable);
+        unwindInfo = InterlockedCompareExchangeIfNull(&pRS->_pUnwindInfoTable, newTable);
     }
 
     unwindInfo->AddToUnwindInfoTable(methodUnwindData, methodUnwindDataCount);

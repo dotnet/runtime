@@ -1891,11 +1891,7 @@ HRESULT MDInternalRO::GetPropertyInfoForMethodDef(  // Result.
                     return first.m_mdMethod < second.m_mdMethod;
                 });
 
-            if (InterlockedCompareExchangeT<CMethodSemanticsMap *>(
-                &m_pMethodSemanticsMap, pMethodSemanticsMap.get(), NULL) == NULL)
-            {   // The exchange did happen, suppress of the allocated map
-                (void)pMethodSemanticsMap.release();
-            }
+            InterlockedCompareExchangeIfNull(&m_pMethodSemanticsMap, pMethodSemanticsMap);
         }
     }
 

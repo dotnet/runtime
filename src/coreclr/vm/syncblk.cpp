@@ -1563,7 +1563,7 @@ SyncBlock *ObjHeader::GetSyncBlock()
 //
 // ***************************************************************************
 
-bool SyncBlock::SetInteropInfo(InteropSyncBlockInfo* pInteropInfo)
+InteropSyncBlockInfo* SyncBlock::SetInteropInfo(std::unique_ptr<InteropSyncBlockInfo> pInteropInfo)
 {
     WRAPPER_NO_CONTRACT;
     // We could be agile, but not have noticed yet.  We can't assert here
@@ -1574,9 +1574,7 @@ bool SyncBlock::SetInteropInfo(InteropSyncBlockInfo* pInteropInfo)
               m_dwAppDomainIndex == GetAppDomain()->GetIndex());
     m_dwAppDomainIndex = GetAppDomain()->GetIndex();
 */
-    return (InterlockedCompareExchangeT(&m_pInteropInfo,
-                                                pInteropInfo,
-                                                NULL) == NULL);
+    return InterlockedCompareExchangeIfNull(&m_pInteropInfo, pInteropInfo);
 }
 
 #ifdef FEATURE_METADATA_UPDATER

@@ -355,7 +355,7 @@ public:
     static void Initialize();
     static void MethodPrepared(MethodDesc* methodDescPtr, PCODE pCode, const COR_ILMETHOD_DECODER* ilHeader);
     template <typename PARENT_TRAITS>
-    class DeleteValuesOnDestructSHashTraits : public PARENT_TRAITS
+    class DeleteValuesOnDestructSHashTraits : public PARENT_TRAITS, public StandardDeleteSHashTraitsTag
     {
     public:
         static inline void OnEntryCleanupAction(typename PARENT_TRAITS::element_t e)
@@ -397,7 +397,7 @@ public:
         static bool IsDeleted(const element_t &e) { return e.Key() == key_t(-1); }
     };
 
-    typedef MapSHash<TypeKey*, TypeInfoBase*, DeleteValuesOnDestructSHashTraits<TypeKeyHashTraits<TypeInfoBase*>>> TK_TypeInfoMap;
+    typedef MapSHash<TypeKey*, TypeInfoBase*, DeleteValuesOnDestructSHashTraits<NoRemoveSHashTraits<TypeKeyHashTraits<TypeInfoBase*>>>> TK_TypeInfoMap;
     typedef TK_TypeInfoMap* PTK_TypeInfoMap;
     typedef SetSHash< TADDR,
                       NoRemoveSHashTraits <

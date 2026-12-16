@@ -2573,8 +2573,7 @@ ReleaseHolder<FriendAssemblyDescriptor> FriendAssemblyDescriptor::CreateFriendAs
 
             if (count == 1)
             {
-                pFriendAssemblies->AddSubjectAssembly(pFriendAssemblyName.get());
-                pFriendAssemblyName.release();
+                pFriendAssemblies->AddSubjectAssembly(std::move(pFriendAssemblyName));
                 // Below checks are unnecessary for IgnoresAccessChecks
                 continue;
             }
@@ -2582,9 +2581,7 @@ ReleaseHolder<FriendAssemblyDescriptor> FriendAssemblyDescriptor::CreateFriendAs
             // CoreCLR does not have a valid scenario for strong-named assemblies requiring their dependencies
             // to be strong-named as well.
 
-            pFriendAssemblies->AddFriendAssembly(pFriendAssemblyName.get());
-
-            pFriendAssemblyName.release();
+            pFriendAssemblies->AddFriendAssembly(std::move(pFriendAssemblyName));
         }
     }
 
@@ -2605,30 +2602,32 @@ ReleaseHolder<FriendAssemblyDescriptor> FriendAssemblyDescriptor::CreateFriendAs
 //    see if an assembly has already been added to the friend assembly list.
 //
 
-void FriendAssemblyDescriptor::AddFriendAssembly(FriendAssemblyName_t *pFriendAssembly)
+void FriendAssemblyDescriptor::AddFriendAssembly(std::unique_ptr<FriendAssemblyName_t> pFriendAssembly)
 {
     CONTRACTL
     {
         THROWS;
         GC_TRIGGERS;
-        PRECONDITION(CheckPointer(pFriendAssembly));
+        PRECONDITION(CheckPointer(pFriendAssembly.get()));
     }
     CONTRACTL_END
 
-    m_alFullAccessFriendAssemblies.Append(pFriendAssembly);
+    m_alFullAccessFriendAssemblies.Append(pFriendAssembly.get());
+    (void)pFriendAssembly.release();
 }
 
-void FriendAssemblyDescriptor::AddSubjectAssembly(FriendAssemblyName_t *pFriendAssembly)
+void FriendAssemblyDescriptor::AddSubjectAssembly(std::unique_ptr<FriendAssemblyName_t> pFriendAssembly)
 {
     CONTRACTL
     {
         THROWS;
         GC_TRIGGERS;
-        PRECONDITION(CheckPointer(pFriendAssembly));
+        PRECONDITION(CheckPointer(pFriendAssembly.get()));
     }
     CONTRACTL_END
 
-    m_subjectAssemblies.Append(pFriendAssembly);
+    m_subjectAssemblies.Append(pFriendAssembly.get());
+    (void)pFriendAssembly.release();
 }
 
 // static

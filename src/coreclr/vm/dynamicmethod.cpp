@@ -212,13 +212,13 @@ void DynamicMethodTable::AddMethodsToList()
     amt.SuppressRelease();
 }
 
-DynamicMethodDesc* DynamicMethodTable::GetDynamicMethod(BYTE *psig, DWORD sigSize, PTR_CUTF8 name)
+DynamicMethodDesc* DynamicMethodTable::GetDynamicMethod(std::unique_ptr<BYTE[]> psig, DWORD sigSize, std::unique_ptr<char[]> name)
 {
     CONTRACTL
     {
         INSTANCE_CHECK;
         STANDARD_VM_CHECK;
-        PRECONDITION(CheckPointer(psig));
+        PRECONDITION(CheckPointer(psig.get()));
         PRECONDITION(sigSize > 0);
     }
     CONTRACTL_END;
@@ -254,9 +254,9 @@ DynamicMethodDesc* DynamicMethodTable::GetDynamicMethod(BYTE *psig, DWORD sigSiz
     LOG((LF_BCL, LL_INFO1000, "Level3 - DynamicMethod obtained {0x%p} (used %d)\n", pNewMD, m_Used));
 
     // the store sig part of the method desc
-    pNewMD->SetStoredMethodSig((PCCOR_SIGNATURE)psig, sigSize);
+    pNewMD->SetStoredMethodSig((PCCOR_SIGNATURE)psig.get(), sigSize);
     // the dynamic part of the method desc
-    pNewMD->m_pszMethodName = name;
+    pNewMD->m_pszMethodName = name.get();
     pNewMD->InitializeFlags(DynamicMethodDesc::FlagPublic
                     | DynamicMethodDesc::FlagStatic
                     | DynamicMethodDesc::FlagIsLCGMethod);
@@ -272,7 +272,7 @@ DynamicMethodDesc* DynamicMethodTable::GetDynamicMethod(BYTE *psig, DWORD sigSiz
                      // the signature to establish the correct entrypoint details.
 
 #ifdef _DEBUG
-    pNewMD->m_pszDebugMethodName = name;
+    pNewMD->m_pszDebugMethodName = name.get();
     pNewMD->m_pszDebugClassName  = (LPUTF8)"dynamicclass";
     pNewMD->m_pszDebugMethodSignature = "DynamicMethod Signature not available";
 #endif // _DEBUG
@@ -283,6 +283,10 @@ DynamicMethodDesc* DynamicMethodTable::GetDynamicMethod(BYTE *psig, DWORD sigSiz
 
     pNewMD->SetNotInline(TRUE);
     pNewMD->GetLCGMethodResolver()->Reset();
+
+    // pNewMD now owns psig and name.
+    (void)psig.release();
+    (void)name.release();
 
     return pNewMD;
 }

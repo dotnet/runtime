@@ -880,10 +880,7 @@ void SystemDomain::LazyInitGlobalStringLiteralMap()
     // Initialize the global string literal map.
     pGlobalStringLiteralMap->Init();
 
-    if (InterlockedCompareExchangeT<GlobalStringLiteralMap *>(&m_pGlobalStringLiteralMap, pGlobalStringLiteralMap.get(), NULL) == NULL)
-    {
-        pGlobalStringLiteralMap.release();
-    }
+    InterlockedCompareExchangeIfNull(&m_pGlobalStringLiteralMap, pGlobalStringLiteralMap);
 }
 
 void SystemDomain::LazyInitFrozenObjectsHeap()
@@ -897,10 +894,7 @@ void SystemDomain::LazyInitFrozenObjectsHeap()
     CONTRACTL_END;
 
     std::unique_ptr<FrozenObjectHeapManager> pFoh = std::make_unique<FrozenObjectHeapManager>();
-    if (InterlockedCompareExchangeT<FrozenObjectHeapManager*>(&m_FrozenObjectHeapManager, pFoh.get(), nullptr) == nullptr)
-    {
-        pFoh.release();
-    }
+    InterlockedCompareExchangeIfNull(&m_FrozenObjectHeapManager, pFoh);
 }
 
 /*static*/ void SystemDomain::EnumAllStaticGCRefs(promote_func* fn, ScanContext* sc)
@@ -3407,10 +3401,7 @@ RCWRefCache *AppDomain::GetRCWRefCache()
 
     if (!m_pRCWRefCache) {
         std::unique_ptr<RCWRefCache> pRCWRefCache = std::make_unique<RCWRefCache>(this);
-        if (InterlockedCompareExchangeT(&m_pRCWRefCache, pRCWRefCache.get(), NULL) == NULL)
-        {
-            pRCWRefCache.release();
-        }
+        InterlockedCompareExchangeIfNull(&m_pRCWRefCache, pRCWRefCache);
     }
     return m_pRCWRefCache;
 }
@@ -3443,10 +3434,7 @@ RCWCache *AppDomain::CreateRCWCache()
     if (!m_pRCWCache)
     {
         std::unique_ptr<RCWCache> pRCWCache = std::make_unique<RCWCache>(this);
-        if (InterlockedCompareExchangeT(&m_pRCWCache, pRCWCache.get(), NULL) == NULL)
-        {
-            pRCWCache.release();
-        }
+        InterlockedCompareExchangeIfNull(&m_pRCWCache, pRCWCache);
     }
 
     return m_pRCWCache;
@@ -4220,7 +4208,7 @@ PTR_NativeImage AppDomain::GetNativeImage(LPCUTF8 simpleFileName)
     return nullptr;
 }
 
-PTR_NativeImage AppDomain::SetNativeImage(LPCUTF8 simpleFileName, PTR_NativeImage pNativeImage)
+PTR_NativeImage AppDomain::SetNativeImage(LPCUTF8 simpleFileName, std::unique_ptr<NativeImage> pNativeImage)
 {
     CrstHolder ch(&m_nativeImageLoadCrst);
     PTR_NativeImage pExistingImage;
@@ -4228,7 +4216,9 @@ PTR_NativeImage AppDomain::SetNativeImage(LPCUTF8 simpleFileName, PTR_NativeImag
     {
         return pExistingImage;
     }
-    m_nativeImageMap.Add(simpleFileName, pNativeImage);
-    return nullptr;
+    NativeImage* pAddedImage = pNativeImage.get();
+    m_nativeImageMap.Add(simpleFileName, pAddedImage);
+    (void)pNativeImage.release();
+    return pAddedImage;
 }
 #endif//DACCESS_COMPILE

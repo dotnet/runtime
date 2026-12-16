@@ -620,8 +620,8 @@ private:
 
     FriendAssemblyDescriptor();
 
-    void AddFriendAssembly(FriendAssemblyName_t *pFriendAssembly);
-    void AddSubjectAssembly(FriendAssemblyName_t *pSubjectAssembly);
+    void AddFriendAssembly(std::unique_ptr<FriendAssemblyName_t> pFriendAssembly);
+    void AddSubjectAssembly(std::unique_ptr<FriendAssemblyName_t> pSubjectAssembly);
 
     static
     bool IsAssemblyOnList(Assembly *pAssembly, const ArrayList &alAssemblyNames)

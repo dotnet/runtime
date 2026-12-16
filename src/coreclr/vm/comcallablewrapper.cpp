@@ -717,8 +717,7 @@ void SimpleComCallWrapper::InitDispatchExInfo()
     pDispExInfo->SynchWithManagedView();
 
     // Swap the lock into the class member in a thread safe manner.
-    if (NULL == InterlockedCompareExchangeT(&pAuxData->m_pDispatchExInfo, pDispExInfo.get(), NULL))
-        pDispExInfo.release();
+    InterlockedCompareExchangeIfNull(&pAuxData->m_pDispatchExInfo, pDispExInfo);
 
     // Set the vtable entry to ensure that the next QI call will return immediately.
     m_rgpVtable[enum_IDispatchEx] = g_rgStdVtables[enum_IDispatchEx];
@@ -3345,9 +3344,7 @@ DispatchInfo *ComMethodTable::GetDispatchInfo()
         pDispInfo->SynchWithManagedView();
 
         // Swap the lock into the class member in a thread safe manner.
-        if (NULL == InterlockedCompareExchangeT(&m_pDispatchInfo, pDispInfo.get(), NULL))
-            pDispInfo.release();
-
+        InterlockedCompareExchangeIfNull(&m_pDispatchInfo, pDispInfo);
     }
 
     return m_pDispatchInfo;

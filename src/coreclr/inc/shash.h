@@ -244,18 +244,22 @@ class EMPTY_BASES SHash : public TRAITS
     // Ownership-transferring overload of Add for tables whose traits inherit
     // StandardDeleteSHashTraitsTag (e.g. DeleteElementsSHashTraits) and delete elements
     // on remove+destruct or on destruct when remove is unsupported.
-    template <typename T = TRAITS,
+    // Returns the non-owning raw pointer to the added element.
+    template <typename U, typename T = TRAITS,
               std::enable_if_t<
                   std::is_base_of_v<StandardDeleteSHashTraitsTag, T> &&
                   (T::s_EntryCleanupMode == SHashEntryCleanupMode::OnRemoveAndDestruct ||
                    (T::s_EntryCleanupMode == SHashEntryCleanupMode::OnDestruct && !T::s_supports_remove)) &&
                   std::is_pointer_v<typename T::element_t> &&
-                  !std::is_void_v<std::remove_pointer_t<typename T::element_t>>, int> = 0>
-    void Add(std::unique_ptr<std::remove_pointer_t<typename T::element_t>> element)
+                  !std::is_void_v<std::remove_pointer_t<typename T::element_t>> &&
+                  std::is_convertible_v<std::unique_ptr<U>, std::unique_ptr<std::remove_pointer_t<typename T::element_t>>>, int> = 0>
+    U* Add(std::unique_ptr<U> element)
     {
         WRAPPER_NO_CONTRACT;
-        Add(element.get());
+        U* raw = element.get();
+        Add(static_cast<typename T::element_t>(raw));
         (void)element.release();
+        return raw;
     }
 
     // NoThrow version of Add. Returns TRUE if element was added, FALSE otherwise.
@@ -1023,6 +1027,33 @@ public:
         CONTRACTL_END;
 
         PARENT::Add(KeyValuePair<KEY,VALUE>(key, value));
+    }
+
+    // Ownership-transferring overload of Add for MapSHash tables whose traits inherit
+    // StandardDeleteSHashTraitsTag and delete values on remove+destruct or on destruct
+    // when remove is unsupported. Returns the non-owning raw pointer to the added value.
+    template <typename U, typename T = TRAITS,
+              std::enable_if_t<
+                  std::is_base_of_v<StandardDeleteSHashTraitsTag, T> &&
+                  (T::s_EntryCleanupMode == SHashEntryCleanupMode::OnRemoveAndDestruct ||
+                   (T::s_EntryCleanupMode == SHashEntryCleanupMode::OnDestruct && !T::s_supports_remove)) &&
+                  std::is_pointer_v<VALUE> &&
+                  !std::is_void_v<std::remove_pointer_t<VALUE>> &&
+                  std::is_convertible_v<std::unique_ptr<U>, std::unique_ptr<std::remove_pointer_t<VALUE>>>, int> = 0>
+    U* Add(KEY key, std::unique_ptr<U> value)
+    {
+        CONTRACTL
+        {
+            THROWS;
+            GC_NOTRIGGER;
+            PRECONDITION(key != (KEY)0);
+        }
+        CONTRACTL_END;
+
+        U* raw = value.get();
+        PARENT::Add(KeyValuePair<KEY,VALUE>(key, static_cast<VALUE>(raw)));
+        (void)value.release();
+        return raw;
     }
 
     BOOL Lookup(KEY key, VALUE* pValue) const;

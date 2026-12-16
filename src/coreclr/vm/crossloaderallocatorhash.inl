@@ -267,7 +267,7 @@ template<class TRAITS>
 template <class TRAITS>
 /*static*/ LADependentHandleToNativeObject *CrossLoaderAllocatorHash<TRAITS>::LAHashDependentHashTracker::CreateDependentHandle(
     LoaderAllocator *loaderAllocator,
-    LADependentKeyToValuesHash *dependentKeyValueStoreHash)
+    std::unique_ptr<LADependentKeyToValuesHash> dependentKeyValueStoreHash)
 {
     CONTRACTL
     {
@@ -278,7 +278,7 @@ template <class TRAITS>
     CONTRACTL_END;
 
     std::unique_ptr<LADependentHandleToNativeObject> dependentHandleHolder =
-        std::make_unique<LADependentHandleToNativeObject>(dependentKeyValueStoreHash);
+        std::make_unique<LADependentHandleToNativeObject>(std::move(dependentKeyValueStoreHash));
     loaderAllocator->RegisterDependentHandleToNativeObjectForCleanup(dependentHandleHolder.get());
     return dependentHandleHolder.release();
 }
@@ -391,9 +391,8 @@ void CrossLoaderAllocatorHash<TRAITS>::Add(TKey key, TValue value, LoaderAllocat
         if (pLoaderAllocatorOfValue != m_pLoaderAllocator)
         {
             hashKeyToTrackersHolder = std::make_unique<LAHashKeyToTrackers>(keyValueStore);
-            hashKeyToTrackers = hashKeyToTrackersHolder.get();
             keyValueStoreHolder.release();
-            keyToTrackersHash.Add(std::move(hashKeyToTrackersHolder));
+            hashKeyToTrackers = keyToTrackersHash.Add(std::move(hashKeyToTrackersHolder));
         }
         else
         {
@@ -844,8 +843,7 @@ CrossLoaderAllocatorHash<TRAITS>::GetDependentTrackerForLoaderAllocator(LoaderAl
 
     std::unique_ptr<LADependentKeyToValuesHash> laDependentKeyToValuesHashHolder = std::make_unique<LADependentKeyToValuesHash>();
     LifetimeHolder<typename CrossLoaderAllocatorHash<TRAITS>::LAHashDependentHashTracker::HolderTraits> dependentTrackerHolder{
-        new LAHashDependentHashTracker(pLoaderAllocator, laDependentKeyToValuesHashHolder.get()) };
-    laDependentKeyToValuesHashHolder.release();
+        new LAHashDependentHashTracker(pLoaderAllocator, std::move(laDependentKeyToValuesHashHolder)) };
 
     dependentTrackerHash.Add(dependentTrackerHolder);
     return dependentTrackerHolder.Detach();

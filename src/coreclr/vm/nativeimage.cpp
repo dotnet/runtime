@@ -303,12 +303,13 @@ NativeImage *NativeImage::Open(
     std::unique_ptr<NativeImage> image(new NativeImage(pAssemblyBinder, loadedImageHolder.release(), nativeImageFileName));
     AllocMemTracker amTracker;
     image->Initialize(pHeader, pLoaderAllocator, &amTracker);
-    pExistingImage = AppDomain::GetCurrentDomain()->SetNativeImage(nativeImageFileName, image.get());
-    if (pExistingImage == nullptr)
+    NativeImage* pNewImage = image.get();
+    pExistingImage = AppDomain::GetCurrentDomain()->SetNativeImage(nativeImageFileName, std::move(image));
+    if (pExistingImage == pNewImage)
     {
         // No pre-existing image, new image has been stored in the map
         amTracker.SuppressRelease();
-        return image.release();
+        return pExistingImage;
     }
     // Return pre-existing image if it was loaded into the same ALC, null otherwise
     if (pExistingImage->GetAssemblyBinder() == pAssemblyBinder)

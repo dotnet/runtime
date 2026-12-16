@@ -65,8 +65,8 @@ GetTypeInfoFromTypeHandle(TypeHandle typeHandle,
         case ELEMENT_TYPE_I:
         {
             std::unique_ptr<PrimitiveTypeInfo> typeInfo = std::make_unique<PrimitiveTypeInfo>(typeHandle);
-            pTypeMap->Add(typeInfo->GetTypeKey(), typeInfo.get());
-            return typeInfo.release();
+            TypeKey* key = typeInfo->GetTypeKey();
+            return pTypeMap->Add(key, std::move(typeInfo));
         }
         case ELEMENT_TYPE_VALUETYPE:
         case ELEMENT_TYPE_CLASS:
@@ -78,20 +78,19 @@ GetTypeInfoFromTypeHandle(TypeHandle typeHandle,
             std::unique_ptr<ClassTypeInfo> typeInfoHolder = std::make_unique<ClassTypeInfo>(typeHandle, cFields, method);
             ClassTypeInfo* typeInfo = typeInfoHolder.get();
 
-            std::unique_ptr<RefTypeInfo> refTypeInfoHolder;
             RefTypeInfo* refTypeInfo = nullptr;
             if (!typeHandle.IsValueType())
             {
-                refTypeInfoHolder = std::make_unique<NamedRefTypeInfo>(typeHandle, typeInfo);
+                std::unique_ptr<RefTypeInfo> refTypeInfoHolder = std::make_unique<NamedRefTypeInfo>(typeHandle, typeInfo);
                 typeInfoHolder.release();
 
-                pTypeMap->Add(refTypeInfoHolder->GetTypeKey(), refTypeInfoHolder.get());
-                refTypeInfo = refTypeInfoHolder.release();
+                TypeKey* key = refTypeInfoHolder->GetTypeKey();
+                refTypeInfo = pTypeMap->Add(key, std::move(refTypeInfoHolder));
             }
             else
             {
-                pTypeMap->Add(typeInfo->GetTypeKey(), typeInfo);
-                typeInfoHolder.release();
+                TypeKey* key = typeInfoHolder->GetTypeKey();
+                typeInfo = pTypeMap->Add(key, std::move(typeInfoHolder));
             }
 
             //
@@ -158,8 +157,8 @@ GetTypeInfoFromTypeHandle(TypeHandle typeHandle,
 
             typeInfo->m_type_offset = valTypeInfo->m_type_offset;
 
-            pTypeMap->Add(typeInfo->GetTypeKey(), typeInfo.get());
-            return typeInfo.release();
+            TypeKey* key = typeInfo->GetTypeKey();
+            return pTypeMap->Add(key, std::move(typeInfo));
         }
         case ELEMENT_TYPE_ARRAY:
         case ELEMENT_TYPE_SZARRAY:
@@ -169,8 +168,8 @@ GetTypeInfoFromTypeHandle(TypeHandle typeHandle,
             std::unique_ptr<RefTypeInfo> refTypeInfoHolder = std::make_unique<NamedRefTypeInfo>(typeHandle, info);
             infoHolder.release();
 
-            pTypeMap->Add(refTypeInfoHolder->GetTypeKey(), refTypeInfoHolder.get());
-            RefTypeInfo* refTypeInfo = refTypeInfoHolder.release();
+            TypeKey* key = refTypeInfoHolder->GetTypeKey();
+            RefTypeInfo* refTypeInfo = pTypeMap->Add(key, std::move(refTypeInfoHolder));
 
             TypeInfoBase* lengthTypeInfo = GetTypeInfoFromTypeHandle(
                 TypeHandle(CoreLibBinder::GetElementType(ELEMENT_TYPE_I4)), pTypeMap, method);

@@ -13,6 +13,7 @@
 #include <type_traits>
 #include <minipal/thread.h>
 #include <algorithm>
+#include <memory>
 #include <stdio.h>
 #include <limits.h>
 #include <new>
@@ -2810,6 +2811,25 @@ inline T* InterlockedCompareExchangeT(
 {
     //STATIC_ASSERT(comparand == 0);
     return InterlockedCompareExchangeT(destination, exchange, static_cast<T*>(comparand));
+}
+
+// Atomically stores exchange.get() into *destination if *destination is nullptr.
+// If the exchange succeeds, releases ownership from exchange and returns the stored pointer.
+// Otherwise, leaves exchange owning its pointer and returns the existing non-null pointer.
+template <typename T, typename U, typename D,
+          std::enable_if_t<std::is_convertible_v<typename std::unique_ptr<U, D>::pointer, T*>, int> = 0>
+inline T* InterlockedCompareExchangeIfNull(
+    T* volatile *          destination,
+    std::unique_ptr<U, D>& exchange)
+{
+    T* pNew = static_cast<T*>(exchange.get());
+    T* pExisting = InterlockedCompareExchangeT(destination, pNew, nullptr);
+    if (pExisting == nullptr)
+    {
+        (void)exchange.release();
+        return pNew;
+    }
+    return pExisting;
 }
 
 #undef InterlockedExchangePointer

@@ -1513,10 +1513,7 @@ public:
             return m_pAuxData;
 
         std::unique_ptr<SimpleCCWAuxData> pAuxData = std::make_unique<SimpleCCWAuxData>();
-        if (InterlockedCompareExchangeT(&m_pAuxData, pAuxData.get(), NULL) == NULL)
-            pAuxData.release();
-
-        return m_pAuxData;
+        return InterlockedCompareExchangeIfNull(&m_pAuxData, pAuxData);
     }
 
 private:

@@ -5226,13 +5226,7 @@ CMiniMdRW::GenericBuildHashTable(
 
             }
 
-            if (InterlockedCompareExchangeT<CLookUpHash *>(
-                &m_pLookUpHashes[ixTbl],
-                pHashTable.get(),
-                NULL) == NULL)
-            {   // We won the initializaion race
-                (void)pHashTable.release();
-            }
+            InterlockedCompareExchangeIfNull(&m_pLookUpHashes[ixTbl], pHashTable);
         }
     }
 ErrExit:
@@ -5658,10 +5652,7 @@ CMiniMdRW::CreateMemberRefHash()
                 pEntry->tok = TokenFromRid(index, mdtMemberRef);
             }
 
-            if (InterlockedCompareExchangeT<CMemberRefHash *>(&m_pMemberRefHash, pMemberRefHash.get(), NULL) == NULL)
-            {   // We won the initialization race
-                (void)pMemberRefHash.release();
-            }
+            InterlockedCompareExchangeIfNull(&m_pMemberRefHash, pMemberRefHash);
         }
     }
 
@@ -5929,10 +5920,7 @@ CMiniMdRW::CreateMemberDefHash()
                 }
             }
 
-            if (InterlockedCompareExchangeT<CMemberDefHash *>(&m_pMemberDefHash, pMemberDefHash.get(), NULL) == NULL)
-            {   // We won the initialization race
-                (void)pMemberDefHash.release();
-            }
+            InterlockedCompareExchangeIfNull(&m_pMemberDefHash, pMemberDefHash);
         }
     }
 ErrExit:
@@ -6314,13 +6302,7 @@ CMiniMdRW::FindParentOfMethodHelper(
                     *(pMethodMap->Get(getMethodOfMethodPtr(pMethodPtrRec))) = indexTd;
                 }
             }
-            if (InterlockedCompareExchangeT<TOKENMAP *>(
-                &m_pMethodMap,
-                pMethodMap.get(),
-                NULL) == NULL)
-            {   // We won the initializaion race
-                (void)pMethodMap.release();
-            }
+            InterlockedCompareExchangeIfNull(&m_pMethodMap, pMethodMap);
         }
         *ptd = *(m_pMethodMap->Get(RidFromToken(md)));
     }
@@ -6377,13 +6359,7 @@ CMiniMdRW::FindParentOfFieldHelper(
                     *(pFieldMap->Get(getFieldOfFieldPtr(pFieldPtrRec))) = indexTd;
                 }
             }
-            if (InterlockedCompareExchangeT<TOKENMAP *>(
-                &m_pFieldMap,
-                pFieldMap.get(),
-                NULL) == NULL)
-            {   // We won the initializaion race
-                (void)pFieldMap.release();
-            }
+            InterlockedCompareExchangeIfNull(&m_pFieldMap, pFieldMap);
         }
         *ptd = *(m_pFieldMap->Get(RidFromToken(fd)));
     }
@@ -6441,13 +6417,7 @@ CMiniMdRW::FindParentOfPropertyHelper(
                     *tok = getParentOfPropertyMap(pPropertyMapRec);
                 }
             }
-            if (InterlockedCompareExchangeT<TOKENMAP *>(
-                &m_pPropertyMap,
-                pPropertyMap.get(),
-                NULL) == NULL)
-            {   // We won the initializaion race
-                (void)pPropertyMap.release();
-            }
+            InterlockedCompareExchangeIfNull(&m_pPropertyMap, pPropertyMap);
         }
         *ptd = *(m_pPropertyMap->Get(RidFromToken(pr)));
     }
@@ -6510,13 +6480,7 @@ CMiniMdRW::FindParentOfEventHelper(
                     *tok = getParentOfEventMap(pEventMapRec);
                 }
             }
-            if (InterlockedCompareExchangeT<TOKENMAP *>(
-                &m_pEventMap,
-                pEventMap.get(),
-                NULL) == NULL)
-            {   // We won the initializaion race
-                (void)pEventMap.release();
-            }
+            InterlockedCompareExchangeIfNull(&m_pEventMap, pEventMap);
         }
         *ptd = *(m_pEventMap->Get(RidFromToken(ev)));
     }
@@ -6578,13 +6542,7 @@ CMiniMdRW::FindParentOfParamHelper(
                     *(pParamMap->Get(getParamOfParamPtr(pParamPtrRec))) = indexMd;
                 }
             }
-            if (InterlockedCompareExchangeT<TOKENMAP *>(
-                &m_pParamMap,
-                pParamMap.get(),
-                NULL) == NULL)
-            {   // We won the initializaion race
-                (void)pParamMap.release();
-            }
+            InterlockedCompareExchangeIfNull(&m_pParamMap, pParamMap);
         }
         *pmd = *(m_pParamMap->Get(RidFromToken(pd)));
     }

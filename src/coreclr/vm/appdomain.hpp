@@ -637,7 +637,7 @@ public:
 
 #ifndef DACCESS_COMPILE
     PTR_NativeImage GetNativeImage(LPCUTF8 compositeFileName);
-    PTR_NativeImage SetNativeImage(LPCUTF8 compositeFileName, PTR_NativeImage pNativeImage);
+    PTR_NativeImage SetNativeImage(LPCUTF8 compositeFileName, std::unique_ptr<NativeImage> pNativeImage);
 #endif // DACCESS_COMPILE
 
     JitListLock* GetJitLock()

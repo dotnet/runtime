@@ -419,10 +419,7 @@ class SyncBlock
 
         if (!m_pInteropInfo)
         {
-            std::unique_ptr<InteropSyncBlockInfo> pInteropInfo = std::make_unique<InteropSyncBlockInfo>();
-
-            if (SetInteropInfo(pInteropInfo.get()))
-                pInteropInfo.release();
+            return SetInteropInfo(std::make_unique<InteropSyncBlockInfo>());
         }
 
         _ASSERTE(m_pInteropInfo != NULL);
@@ -445,7 +442,7 @@ class SyncBlock
 
     // Returns false if the InteropInfo block was already set - does not overwrite the previous value.
     // True if the InteropInfo block was successfully set with the passed in value.
-    bool SetInteropInfo(InteropSyncBlockInfo* pInteropInfo);
+    InteropSyncBlockInfo* SetInteropInfo(std::unique_ptr<InteropSyncBlockInfo> pInteropInfo);
 
 #ifdef FEATURE_METADATA_UPDATER
     // Get information about fields added to this object by the Debugger's Edit and Continue support

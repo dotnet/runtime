@@ -282,7 +282,7 @@ private:
 
 public:
     void Destroy();
-    DynamicMethodDesc* GetDynamicMethod(BYTE *psig, DWORD sigSize, PTR_CUTF8 name);
+    DynamicMethodDesc* GetDynamicMethod(std::unique_ptr<BYTE[]> psig, DWORD sigSize, std::unique_ptr<char[]> name);
     void AddToFreeList(DynamicMethodDesc *pMethod);
 
 #endif // !DACCESS_COMPILE

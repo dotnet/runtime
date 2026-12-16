@@ -147,7 +147,7 @@ private:
     void SetupEventMethods();
     MethodDesc *FindProviderMethodDesc( MethodDesc *pEventMethodDesc, EnumEventMethods MethodType );
     void InvokeProviderMethod( OBJECTREF pProvider, OBJECTREF pSubscriber, MethodDesc *pProvMethodDesc, MethodDesc *pEventMethodDesc );
-    void InsertWithLock(ConnectionCookie* pConCookie);
+    ConnectionCookie* InsertWithLock(ConnectionCookieHolder pConCookie);
     void FindAndRemoveWithLock(ConnectionCookie* pConCookie);
     ConnectionCookie* FindWithLock(DWORD idOfCookie);
 

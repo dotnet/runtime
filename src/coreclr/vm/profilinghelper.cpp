@@ -1020,16 +1020,13 @@ HRESULT ProfilingAPIUtility::DoPreInitialization(
 
     // Initialize internal state of our EEToProfInterfaceImpl.  This also loads the
     // profiler itself, but does not yet call its Initialize() callback
-    hr = pEEProf->Init(pProfEE.get(), pClsid, szClsid, wszProfilerDLL, (loadType == kAttachLoad), dwConcurrentGCWaitTimeoutInMs);
+    hr = pEEProf->Init(std::move(pProfEE), pClsid, szClsid, wszProfilerDLL, (loadType == kAttachLoad), dwConcurrentGCWaitTimeoutInMs);
     if (FAILED(hr))
     {
         LOG((LF_CORPROF, LL_ERROR, "**PROF: EEToProfInterfaceImpl::Init failed.\n"));
         // EEToProfInterfaceImpl::Init logs an event log error on failure
         return hr;
     }
-
-    // EEToProfInterfaceImpl owns pProfEE after successful initialization.
-    pProfEE.release();
 
     if (loadType == kAttachLoad)  // V4 profiler from attach
     {

@@ -1583,15 +1583,14 @@ DispatchToken LoaderAllocator::GetDispatchToken(
             SimpleWriteLockHolder lock = SimpleRWLock::TakeWriteLock(pFatTokenSetLock.get());
             std::unique_ptr<FatTokenSet> pFatTokenSet = std::make_unique<FatTokenSet>();
 
-            if (InterlockedCompareExchangeT(
-                    &m_pFatTokenSetLock, pFatTokenSetLock.get(), NULL) != NULL)
+            InterlockedCompareExchangeIfNull(&m_pFatTokenSetLock, pFatTokenSetLock);
+            if (pFatTokenSetLock != nullptr)
             {   // Someone beat us to it
                 lock.Free();
-                // The holder will delete the lock.
+                // The unique_ptr will delete the lock.
             }
             else
             {   // Make sure the second allocation succeeds before transferring ownership.
-                pFatTokenSetLock.release();
                 m_pFatTokenSet = pFatTokenSet.release();
             }
         }
@@ -1809,10 +1808,7 @@ void LoaderAllocator::LazyInitStringLiteralMap()
 
     pStringLiteralMap->Init();
 
-    if (InterlockedCompareExchangeT<StringLiteralMap *>(&m_pStringLiteralMap, pStringLiteralMap.get(), NULL) == NULL)
-    {
-        pStringLiteralMap.release();
-    }
+    InterlockedCompareExchangeIfNull(&m_pStringLiteralMap, pStringLiteralMap);
 }
 
 void LoaderAllocator::CleanupStringLiteralMap()

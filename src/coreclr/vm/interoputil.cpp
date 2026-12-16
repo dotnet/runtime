@@ -3550,15 +3550,7 @@ ClassFactoryBase *GetComClassFactory(MethodTable* pClassMT)
         pComClsFac->Init(NULL, pClassMT);
 
         // store the class factory in EE Class
-        if (pClassMT->SetComClassFactory(pComClsFac.get()))
-        {
-            pClsFac = pComClsFac.release();
-        }
-        else
-        {
-            // another thread beat us to it
-            pClsFac = pClassMT->GetComClassFactory();
-        }
+        pClsFac = pClassMT->SetComClassFactory(std::move(pComClsFac));
     }
 
     return pClsFac;
