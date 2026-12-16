@@ -198,18 +198,29 @@ class WasmRegAlloc : public RegAllocInterface
 
     struct ColorState
     {
-        ColorState(Compiler* comp, unsigned indexBase, unsigned n)
+        ColorState(Compiler* comp, unsigned indexBase)
+            : m_colorAssignments(nullptr)
+            , m_typeAssignments(nullptr)
+            , m_colorToParamIdxMapping{}
         {
+            if (comp->lvaTrackedCount == 0)
+            {
+                return;
+            }
+
             m_colorAssignments = new (comp->getAllocator(CMK_LSRA_Interval)) Color[comp->lvaTrackedCount];
             memset(m_colorAssignments, static_cast<unsigned>(Color::Invalid), sizeof(unsigned) * comp->lvaTrackedCount);
             m_typeAssignments = new (comp->getAllocator(CMK_LSRA_Interval)) WasmValueType[comp->lvaTrackedCount];
             memset(m_typeAssignments, static_cast<uint8_t>(WasmValueType::Invalid),
                    sizeof(WasmValueType) * comp->lvaTrackedCount);
 
-            for (WasmValueType type = WasmValueType::First; type < WasmValueType::Count; ++type)
+            if (indexBase > 0)
             {
-                m_colorToParamIdxMapping[static_cast<size_t>(type)] =
-                    new (comp->getAllocator(CMK_LSRA_Interval)) unsigned[indexBase];
+                for (WasmValueType type = WasmValueType::First; type < WasmValueType::Count; ++type)
+                {
+                    m_colorToParamIdxMapping[static_cast<size_t>(type)] =
+                        new (comp->getAllocator(CMK_LSRA_Interval)) unsigned[indexBase];
+                }
             }
         }
 

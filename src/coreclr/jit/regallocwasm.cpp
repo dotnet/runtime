@@ -1405,7 +1405,7 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
                 if (canReuseAbiReg(virtReg, abiReg))
                 {
                     physReg = abiReg;
-                    if (varDsc->lvIsRegCandidate())
+                    if (varDsc->lvIsRegCandidate() && perFuncletData->m_willEnregister)
                     {
                         colorState.ColorParam(WasmRegToType(virtReg), varDsc->lvVarIndex);
                     }
@@ -1428,7 +1428,7 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
                 if (canReuseAbiReg(virtReg, abiReg))
                 {
                     physReg = abiReg;
-                    if (varDsc->lvIsRegCandidate())
+                    if (varDsc->lvIsRegCandidate() && perFuncletData->m_willEnregister)
                     {
                         colorState.ColorParam(WasmRegToType(virtReg), varDsc->lvVarIndex);
                     }
@@ -1765,7 +1765,7 @@ void WasmRegAlloc::ResolveReferences()
         unsigned              indexBase = ComputeIndexBase(funcInfo, spVirtReg, fpVirtReg);
         data->indexBase                 = indexBase;
 
-        ColorState colorState(m_compiler, m_compiler->lvaTrackedCount, indexBase);
+        ColorState colorState(m_compiler, indexBase);
 
         AssignABIRegisters(physRegMap, funcInfo, data, spVirtReg, fpVirtReg, colorState);
 
@@ -1940,11 +1940,17 @@ void WasmRegAlloc::ResolveReferences()
             funcInfo->funWasmExnRefLocalIndex = indexBase;
             decls->push_back({WasmValueType::ExnRef, 1});
         }
+    }
 
-        // Copy any local -> reg mappings in this funclet to the root funclets if they don't exist there already.
-        // This allows us to ensure the root funclet knows about all reg assignments,
-        // even for locals which may not ever be used in the root funclet.
-        mergeAssignments(ROOT_FUNC_IDX, m_currentFunclet);
+    for (unsigned i = 0; i < m_compiler->compFuncCount(); i++)
+    {
+        if (i != ROOT_FUNC_IDX)
+        {
+            // Copy any local -> reg mappings in this funclet to the root funclets if they don't exist there already.
+            // This allows us to ensure the root funclet knows about all reg assignments,
+            // even for locals which may not ever be used in the root funclet.
+            mergeAssignments(ROOT_FUNC_IDX, i);
+        }
     }
 
     // Set all lcl var assignments to the main method's allocations.
