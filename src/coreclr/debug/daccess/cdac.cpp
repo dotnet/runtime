@@ -115,7 +115,7 @@ CDAC CDAC::Create(uint64_t descriptorAddr, ICorDebugDataTarget* target, IUnknown
     if (!TryLoadCDACLibrary(&cdacLib))
         return {};
 
-    decltype(&cdac_reader_init) init = reinterpret_cast<decltype(&cdac_reader_init)>(::GetProcAddress(cdacLib, "cdac_reader_init"));
+    decltype(&cdac_reader_init) init = reinterpret_cast<decltype(&cdac_reader_init)>(CLRGetProcAddress(cdacLib, "cdac_reader_init"));
     _ASSERTE(init != nullptr);
 
     // Check if the target supports memory allocation (ICLRDataTarget2)
@@ -149,7 +149,7 @@ CDAC::~CDAC()
 {
     if (m_cdac_handle)
     {
-        decltype(&cdac_reader_free) free = reinterpret_cast<decltype(&cdac_reader_free)>(::GetProcAddress(m_module, "cdac_reader_free"));
+        decltype(&cdac_reader_free) free = reinterpret_cast<decltype(&cdac_reader_free)>(CLRGetProcAddress(m_module, "cdac_reader_free"));
         _ASSERTE(free != nullptr);
         free(m_cdac_handle);
     }
@@ -164,7 +164,7 @@ HRESULT CDAC::CreateSosInterface(IUnknown** sos)
 
     *sos = nullptr;
 
-    decltype(&cdac_reader_create_sos_interface) createSosInterface = reinterpret_cast<decltype(&cdac_reader_create_sos_interface)>(::GetProcAddress(m_module, "cdac_reader_create_sos_interface"));
+    decltype(&cdac_reader_create_sos_interface) createSosInterface = reinterpret_cast<decltype(&cdac_reader_create_sos_interface)>(CLRGetProcAddress(m_module, "cdac_reader_create_sos_interface"));
     if (createSosInterface == nullptr)
     {
         return E_FAIL;
@@ -182,7 +182,7 @@ HRESULT CDAC::CreateDacDbiInterface(IUnknown** dbi)
 
     *dbi = nullptr;
 
-    decltype(&cdac_reader_create_dacdbi_interface) createDacDbiInterface = reinterpret_cast<decltype(&cdac_reader_create_dacdbi_interface)>(::GetProcAddress(m_module, "cdac_reader_create_dacdbi_interface"));
+    decltype(&cdac_reader_create_dacdbi_interface) createDacDbiInterface = reinterpret_cast<decltype(&cdac_reader_create_dacdbi_interface)>(CLRGetProcAddress(m_module, "cdac_reader_create_dacdbi_interface"));
     if (createDacDbiInterface == nullptr)
     {
         return E_FAIL;

@@ -3088,7 +3088,7 @@ static GetTokenForVTableEntry_t GetTokenGetterFromHostModule(HMODULE ijwHost)
 {
     if (ijwHost != nullptr)
     {
-        return (GetTokenForVTableEntry_t)GetProcAddress(ijwHost, "GetTokenForVTableEntry");
+        return (GetTokenForVTableEntry_t)CLRGetProcAddress(ijwHost, "GetTokenForVTableEntry");
     }
 
     return nullptr;

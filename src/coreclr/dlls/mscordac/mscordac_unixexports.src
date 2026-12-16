@@ -28,12 +28,8 @@ nativeStringResourceTable_mscorrc
 #sscanf_s
 
 #DebugBreak
-#FreeLibrary
 #GetCurrentProcess
 #GetLastError
-#GetModuleFileNameW
-#GetProcAddress
-#LoadLibraryExW
 #RaiseException
 #RaiseFailFastException
 #SetLastError

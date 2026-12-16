@@ -41,7 +41,7 @@ struct passwd {
 };
 
 // wasi-libc has dlopen/dlsym/dlerror but not dladdr/Dl_info. PAL call sites
-// (dbgmsg.cpp, loader/module.cpp) already handle dladdr() failure gracefully.
+// (dbgmsg.cpp) already handle dladdr() failure gracefully.
 typedef struct {
     const char *dli_fname;
     void       *dli_fbase;

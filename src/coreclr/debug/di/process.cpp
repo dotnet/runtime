@@ -579,7 +579,7 @@ CordbProcess::InstantiateDacDbiInterface(HMODULE hDacModule,
         IDacDbiInterface **,
         IUnknown **);
 
-    PFN_DacDbiInterfaceInstance pfnEntry = (PFN_DacDbiInterfaceInstance)GetProcAddress(hDacModule, "DacDbiInterfaceInstance");
+    PFN_DacDbiInterfaceInstance pfnEntry = (PFN_DacDbiInterfaceInstance)CLRGetProcAddress(hDacModule, "DacDbiInterfaceInstance");
     if (!pfnEntry)
     {
         return HRESULT_FROM_GetLastError();

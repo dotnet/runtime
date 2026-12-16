@@ -16,6 +16,9 @@
 #include <stdio.h>
 #include <limits.h>
 #include <new>
+#ifndef HOST_WINDOWS
+#include <dlfcn.h>
+#endif
 
 using std::nothrow;
 
@@ -320,6 +323,17 @@ HMODULE CLRLoadLibrary(LPCWSTR lpLibFileName);
 HMODULE CLRLoadLibraryEx(LPCWSTR lpLibFileName, HANDLE hFile, DWORD dwFlags);
 
 BOOL CLRFreeLibrary(HMODULE hModule);
+
+// Returns the address of an export of a library loaded with CLRLoadLibrary.
+inline FARPROC CLRGetProcAddress(HMODULE hModule, LPCSTR lpProcName)
+{
+    LIMITED_METHOD_CONTRACT;
+#ifdef HOST_WINDOWS
+    return ::GetProcAddress(hModule, lpProcName);
+#else
+    return (FARPROC)dlsym(hModule, lpProcName);
+#endif
+}
 
 //*****************************************************************************
 // Use this class by privately deriving from noncopyable to disallow copying of

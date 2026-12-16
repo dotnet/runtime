@@ -253,18 +253,6 @@ void
 PALAPI
 PAL_IgnoreProfileSignal(int signalNum);
 
-PALIMPORT
-HINSTANCE
-PALAPI
-PAL_RegisterModule(
-    IN LPCSTR lpLibFileName);
-
-PALIMPORT
-VOID
-PALAPI
-PAL_UnregisterModule(
-    IN HINSTANCE hInstance);
-
 /******************* winuser.h Entrypoints *******************************/
 
 #define IDOK                    1
@@ -1653,39 +1641,6 @@ PALIMPORT BOOL PALAPI PAL_UnwindSignalHandlerFrame(CONTEXT *context);
 #define FILE_MAP_COPY       SECTION_QUERY
 
 typedef INT_PTR (PALAPI_NOEXPORT *FARPROC)();
-
-PALIMPORT
-HMODULE
-PALAPI
-LoadLibraryExW(
-        IN LPCWSTR lpLibFileName,
-        IN /*Reserved*/ HANDLE hFile = NULL,
-        IN DWORD dwFlags = 0);
-
-PALIMPORT
-FARPROC
-PALAPI
-GetProcAddress(
-    IN HMODULE hModule,
-    IN LPCSTR lpProcName);
-
-PALIMPORT
-BOOL
-PALAPI
-FreeLibrary(
-    IN OUT HMODULE hLibModule);
-
-// hModule is NULL for the executable or an address inside the module, such as its
-// base address.
-PALIMPORT
-DWORD
-PALAPI
-GetModuleFileNameW(
-    IN HMODULE hModule,
-    OUT LPWSTR lpFileName,
-    IN DWORD nSize);
-
-#define GetModuleFileName GetModuleFileNameW
 
 #define MoveMemory memmove
 #define CopyMemory memcpy

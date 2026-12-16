@@ -43,9 +43,7 @@ static void GetExecutableFileNameUtf8(SString& value)
     CONTRACTL_END;
 
     SString tmp;
-    WCHAR * pCharBuf = tmp.OpenUnicodeBuffer(MAX_PATH);
-    DWORD numChars = GetModuleFileNameW(0 /* Get current executable */, pCharBuf, MAX_PATH);
-    tmp.CloseBuffer(numChars);
+    WszGetModuleFileName(NULL /* Get current executable */, tmp);
 
     tmp.ConvertToUTF8(value);
 }

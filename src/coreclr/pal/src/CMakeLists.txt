@@ -117,7 +117,6 @@ endif()
 set(SOURCES
   com/guid.cpp
   exception/seh.cpp
-  loader/module.cpp
   misc/error.cpp
   misc/utils.cpp
   thread/process.cpp

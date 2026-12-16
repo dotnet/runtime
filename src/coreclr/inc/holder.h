@@ -12,6 +12,9 @@
 #include <minipal/com/memory.h>
 
 #include <utility>
+#ifndef HOST_WINDOWS
+#include <dlfcn.h>
+#endif
 #include <type_traits>
 #include <memory>
 
@@ -312,7 +315,13 @@ struct HModuleTraits final
     {
         STATIC_CONTRACT_WRAPPER;
         if (h != NULL)
+        {
+#ifdef HOST_WINDOWS
             ::FreeLibrary(h);
+#else
+            dlclose(h);
+#endif
+        }
     }
 };
 

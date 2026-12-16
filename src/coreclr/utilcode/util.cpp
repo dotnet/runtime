@@ -252,13 +252,13 @@ namespace
     // for the thread notifications. Returns false if DllMain fails the load.
     bool AttachDllMainModule(HMODULE hModule, LPCWSTR wszDllPath)
     {
-        PDLLMAIN dllMain = (PDLLMAIN)GetProcAddress(hModule, "DllMain");
+        PDLLMAIN dllMain = (PDLLMAIN)CLRGetProcAddress(hModule, "DllMain");
         if (dllMain == nullptr)
             return true;
 
         // Modules built against the old PAL create their HINSTANCE in their own PAL.
         HINSTANCE instance = (HINSTANCE)hModule;
-        PREGISTER_MODULE registerModule = (PREGISTER_MODULE)GetProcAddress(hModule, "PAL_RegisterModule");
+        PREGISTER_MODULE registerModule = (PREGISTER_MODULE)CLRGetProcAddress(hModule, "PAL_RegisterModule");
         if (registerModule != nullptr)
         {
             instance = registerModule(StackSString(wszDllPath).GetUTF8());
@@ -268,7 +268,7 @@ namespace
 
         if (!dllMain(instance, DLL_PROCESS_ATTACH, nullptr))
         {
-            PUNREGISTER_MODULE unregisterModule = (PUNREGISTER_MODULE)GetProcAddress(hModule, "PAL_UnregisterModule");
+            PUNREGISTER_MODULE unregisterModule = (PUNREGISTER_MODULE)CLRGetProcAddress(hModule, "PAL_UnregisterModule");
             if (unregisterModule != nullptr)
                 unregisterModule(instance);
             return false;
@@ -319,13 +319,13 @@ BOOL FreeLibraryWithDllMain(HMODULE hModule)
     if (module != nullptr)
     {
         module->DllMain(module->Instance, DLL_PROCESS_DETACH, nullptr);
-        PUNREGISTER_MODULE unregisterModule = (PUNREGISTER_MODULE)GetProcAddress(hModule, "PAL_UnregisterModule");
+        PUNREGISTER_MODULE unregisterModule = (PUNREGISTER_MODULE)CLRGetProcAddress(hModule, "PAL_UnregisterModule");
         if (unregisterModule != nullptr)
             unregisterModule(module->Instance);
         delete module;
     }
 
-    return FreeLibrary(hModule);
+    return CLRFreeLibrary(hModule);
 }
 
 namespace
@@ -412,12 +412,12 @@ namespace
 
         if (!AttachDllMainModule(hLoadedDll, wszDllPath))
         {
-            FreeLibrary(hLoadedDll);
+            CLRFreeLibrary(hLoadedDll);
             return HRESULT_FROM_WIN32(ERROR_DLL_INIT_FAILED);
         }
 
         // We've loaded the DLL, so find the DllGetClassObject function.
-        DLLGETCLASSOBJECT *dllGetClassObject = (DLLGETCLASSOBJECT*)GetProcAddress(hLoadedDll, "DllGetClassObject");
+        DLLGETCLASSOBJECT *dllGetClassObject = (DLLGETCLASSOBJECT*)CLRGetProcAddress(hLoadedDll, "DllGetClassObject");
         hr = (dllGetClassObject == nullptr) ? HRESULT_FROM_GetLastError() : dllGetClassObject(rclsid, riid, ppv);
         if (FAILED(hr))
         {
@@ -430,7 +430,7 @@ namespace
             return HRESULT_FROM_GetLastError();
 
         // We've loaded the DLL, so find the DllGetClassObject function.
-        DLLGETCLASSOBJECT *dllGetClassObject = (DLLGETCLASSOBJECT*)GetProcAddress(hDll, "DllGetClassObject");
+        DLLGETCLASSOBJECT *dllGetClassObject = (DLLGETCLASSOBJECT*)CLRGetProcAddress(hDll, "DllGetClassObject");
         if (dllGetClassObject == nullptr)
             return HRESULT_FROM_GetLastError();
 
@@ -468,7 +468,7 @@ namespace
 //    * riid - [in] IID of interface on object to return in ppv
 //    * ppv - [out] Pointer to implementation of requested interface
 //    * phmodDll - [out] HMODULE of DLL that was loaded to instantiate the COM object.
-//        The caller may eventually call FreeLibrary() on this if it can be determined
+//        The caller may eventually call CLRFreeLibrary() on this if it can be determined
 //        that we no longer reference the generated COM object or dependencies. Else, the
 //        caller may ignore this and the DLL will stay loaded forever. If caller
 //        specifies phmodDll==NULL, then this parameter is ignored and the HMODULE is not

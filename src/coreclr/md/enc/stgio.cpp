@@ -383,7 +383,7 @@ HRESULT StgIO::Open(                    // Return code.
                         m_mtMappedType = MTYPE_NOMAPPING;
                         m_pBaseData = m_pData = NULL;
 
-                        FreeLibrary(m_hModule);
+                        CLRFreeLibrary(m_hModule);
                         m_hModule = NULL;
                     }
                 }
@@ -491,7 +491,7 @@ void StgIO::Close()
         case STGIO_HMODULE:
         {
             if (m_hModule != NULL)
-                FreeLibrary(m_hModule);
+                CLRFreeLibrary(m_hModule);
             m_hModule = NULL;
             break;
         }

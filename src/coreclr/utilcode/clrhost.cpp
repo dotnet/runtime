@@ -100,7 +100,11 @@ HMODULE CLRLoadLibraryEx(LPCWSTR lpLibFileName, HANDLE hFile, DWORD dwFlags)
 BOOL CLRFreeLibrary(HMODULE hModule)
 {
     WRAPPER_NO_CONTRACT;
+#ifdef HOST_WINDOWS
     return FreeLibrary(hModule);
+#else
+    return dlclose(hModule) == 0;
+#endif
 }
 
 #endif // defined(SELF_NO_HOST)
