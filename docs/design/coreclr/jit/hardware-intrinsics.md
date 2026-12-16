@@ -57,7 +57,9 @@ See the [RyuJIT overview](ryujit-overview.md) for the full compiler pipeline and
 
 The JIT intrinsics owner handles recognition, expansion, and generated code. CoreLib owns the
 managed API and fallback; the VM and AOT compiler owners share responsibility for feature support
-and compiled-image assumptions. Use the [area-owner directory](../../../area-owners.md) and
+and compiled-image assumptions. For managed API and library-side validation, see
+[Maintaining SIMD and hardware intrinsics](../../libraries/maintainers/simd-and-intrinsics.md).
+Use the [area-owner directory](../../../area-owners.md) and
 [CODEOWNERS][codeowners] to find current reviewers instead of relying on individual contacts.
 
 | First task | What counts as done |

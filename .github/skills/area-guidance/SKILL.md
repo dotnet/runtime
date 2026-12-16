@@ -49,6 +49,8 @@ applying its contract. Do not infer runtime behavior or missing support from pat
 Label ownership is in [`area-owners.md`](/docs/area-owners.md); label assignment heuristics are in
 the `issue-triage` skill's `references/area-label-heuristics.md`.
 
+Use the [core library maintainer guides](/docs/design/libraries/maintainers/README.md#guides-by-area)
+when the task needs the area's type families, ownership boundaries, or investigation workflow.
 For intrinsic recognition, lowering, code generation, or ISA dependencies, also use the
 [RyuJIT hardware intrinsics guide](/docs/design/coreclr/jit/hardware-intrinsics.md).
 The JIT guide explains compiler behavior; it does not replace the managed API guidelines.
