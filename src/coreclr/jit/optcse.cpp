@@ -5210,6 +5210,13 @@ void CSE_HeuristicCommon::PerformCSE(CSE_Candidate* successfulCandidate)
             GenTree* parent = value->gtNext;
             while ((parent != nullptr) && parent->OperIs(GT_COMMA) && (parent->gtGetOp2() == value))
             {
+                // If the comma is itself a use of this CSE, replacing it would
+                // read the destination before the store executes.
+                if (parent->gtCSEnum == static_cast<int>(dsc->csdIndex))
+                {
+                    break;
+                }
+
                 value  = parent;
                 parent = value->gtNext;
             }
@@ -5616,6 +5623,7 @@ void CSE_HeuristicCommon::PerformCSE(CSE_Candidate* successfulCandidate)
             UseDefLocation useLoc(blk, stmt, cseLclVar);
             if (reuseDef.Tree != nullptr)
             {
+                assert((reuseDef.Stmt != stmt) || reuseDef.Tree->Precedes(cseLclVar));
                 unsigned ssaNum = reuseDef.Tree->GetSsaNum();
                 JITDUMP("Inserting use [%06u] of V%02u d:%u into SSA\n", Compiler::dspTreeID(cseLclVar), cseLclVarNum,
                         ssaNum);

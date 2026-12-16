@@ -5,7 +5,7 @@ using System;
 using System.Runtime.CompilerServices;
 using Xunit;
 
-// Covers reusing a CSE definition's store local when the local has other
+// The first two tests cover reusing a CSE definition's store local when the local has other
 // definitions. Uses of each local are separated by control flow because
 // consecutive reads let Roslyn forward the value through a stack dup, which
 // the importer spills to a fresh lone-definition temp, and the shape under
@@ -84,6 +84,27 @@ namespace StoreLocalTempReuse
             return prior + 1;
         }
 
+        private static class Fields
+        {
+            public static int A;
+            public static int B;
+
+            static Fields()
+            {
+                A = 12;
+                B = 34;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int Add(int x, int y) => x + y;
+
+        // The first pass shares the class initialization helper. On the second
+        // pass the load of B and its enclosing comma can be the same CSE.
+        // The comma must not read the argument temp before it is assigned.
+        [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+        private static int EnclosingCommaUse() => Add(Fields.A, Fields.B);
+
         [Fact]
         public static void TestEntryPoint()
         {
@@ -94,6 +115,7 @@ namespace StoreLocalTempReuse
             Assert.Equal(expected, NonDominatingDefReachesUse(true, false, 5, 1000));
             Assert.Equal(expected, NonDominatingDefReachesUse(true, true, 5, 1000));
             Assert.Equal(5, SpanDoWhile(new int[8], 1, 5));
+            Assert.Equal(46, EnclosingCommaUse());
         }
     }
 }
