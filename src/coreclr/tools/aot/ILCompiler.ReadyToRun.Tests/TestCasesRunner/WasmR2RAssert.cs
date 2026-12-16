@@ -6,7 +6,6 @@ extern alias crossgen2;
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -19,6 +18,7 @@ using Internal.ReadyToRunConstants;
 using Internal.Runtime;
 using R2RDump;
 using Xunit;
+using WasmExprKind = crossgen2::ILCompiler.ObjectWriter.WasmInstructions.WasmExprKind;
 using WebCilObjectWriter = crossgen2::ILCompiler.ObjectWriter.WebCilObjectWriter;
 using WebcilConstants = crossgen2::Microsoft.NET.WebAssembly.Webcil.WebcilConstants;
 
@@ -162,16 +162,42 @@ internal static class WasmR2RAssert
         uint activateSize = ReadWasmUleb32(auxiliary, ref offset, end);
         Assert.True(activateSize <= end - offset, "ActivateModule body extends beyond the Code section.");
         int bodyEnd = offset + (int)activateSize;
-        uint localGroupCount = ReadWasmUleb32(auxiliary, ref offset, bodyEnd);
-        for (uint i = 0; i < localGroupCount; i++)
-        {
-            _ = ReadWasmUleb32(auxiliary, ref offset, bodyEnd);
-            SkipWasmValueType(auxiliary, ref offset, bodyEnd);
-        }
+        Assert.Equal(0u, ReadWasmUleb32(auxiliary, ref offset, bodyEnd)); // no locals
+        uint activationFlagRva = (uint)(metadataSection.RelativeVirtualAddress + AuxiliaryModuleMetadataSection.HeaderSize +
+            AuxiliaryModuleMetadataSection.EntrySize - sizeof(uint));
+        Assert.Equal(GlobalGetOpcode, ReadWasmByte(auxiliary, ref offset, bodyEnd));
+        Assert.Equal((uint)WebCilObjectWriter.ImageBaseGlobalIndex, ReadWasmUleb32(auxiliary, ref offset, bodyEnd));
+        Assert.Equal((byte)WasmExprKind.I32Load, ReadWasmByte(auxiliary, ref offset, bodyEnd));
+        Assert.Equal(2u, ReadWasmUleb32(auxiliary, ref offset, bodyEnd)); // log2(sizeof(uint))
+        Assert.Equal(activationFlagRva, ReadWasmUleb32(auxiliary, ref offset, bodyEnd));
+        Assert.Equal((byte)WasmExprKind.I32Eqz, ReadWasmByte(auxiliary, ref offset, bodyEnd));
+        Assert.Equal((byte)WasmExprKind.If, ReadWasmByte(auxiliary, ref offset, bodyEnd));
+        Assert.Equal(0x40, ReadWasmByte(auxiliary, ref offset, bodyEnd)); // empty block type
 
-        ImmutableArray<byte> instructions = ImmutableArray.Create(auxiliary[offset..bodyEnd]);
-        var disassembler = new WasmDisassembler(instructions, 0, instructions.Length);
-        Assert.Contains("table.init", disassembler.Disassemble(), StringComparison.Ordinal);
+        Assert.Equal(GlobalGetOpcode, ReadWasmByte(auxiliary, ref offset, bodyEnd));
+        Assert.Equal((uint)WebCilObjectWriter.TableBaseGlobalIndex, ReadWasmUleb32(auxiliary, ref offset, bodyEnd));
+        Assert.Equal(I32ConstOpcode, ReadWasmByte(auxiliary, ref offset, bodyEnd));
+        Assert.Equal((long)entry.RelativeTableBase, ReadWasmSleb33(auxiliary, ref offset, bodyEnd));
+        Assert.Equal(I32AddOpcode, ReadWasmByte(auxiliary, ref offset, bodyEnd));
+        Assert.Equal(I32ConstOpcode, ReadWasmByte(auxiliary, ref offset, bodyEnd));
+        Assert.Equal(0L, ReadWasmSleb33(auxiliary, ref offset, bodyEnd)); // source offset
+        Assert.Equal(I32ConstOpcode, ReadWasmByte(auxiliary, ref offset, bodyEnd));
+        Assert.Equal((long)entry.MethodCount, ReadWasmSleb33(auxiliary, ref offset, bodyEnd));
+        Assert.Equal(0xFC, ReadWasmByte(auxiliary, ref offset, bodyEnd)); // extended opcode prefix
+        Assert.Equal(12u, ReadWasmUleb32(auxiliary, ref offset, bodyEnd)); // table.init
+        Assert.Equal(0u, ReadWasmUleb32(auxiliary, ref offset, bodyEnd)); // element segment index
+        Assert.Equal(0u, ReadWasmUleb32(auxiliary, ref offset, bodyEnd)); // table index
+
+        Assert.Equal(GlobalGetOpcode, ReadWasmByte(auxiliary, ref offset, bodyEnd));
+        Assert.Equal((uint)WebCilObjectWriter.ImageBaseGlobalIndex, ReadWasmUleb32(auxiliary, ref offset, bodyEnd));
+        Assert.Equal(I32ConstOpcode, ReadWasmByte(auxiliary, ref offset, bodyEnd));
+        Assert.Equal(1L, ReadWasmSleb33(auxiliary, ref offset, bodyEnd));
+        Assert.Equal((byte)WasmExprKind.I32Store, ReadWasmByte(auxiliary, ref offset, bodyEnd));
+        Assert.Equal(2u, ReadWasmUleb32(auxiliary, ref offset, bodyEnd));
+        Assert.Equal(activationFlagRva, ReadWasmUleb32(auxiliary, ref offset, bodyEnd));
+        Assert.Equal(EndOpcode, ReadWasmByte(auxiliary, ref offset, bodyEnd));
+        Assert.Equal(EndOpcode, ReadWasmByte(auxiliary, ref offset, bodyEnd));
+        Assert.Equal(bodyEnd, offset);
 
         static void AssertSymbolMapMatchesNameSection(ReadOnlySpan<byte> image, string[] map)
         {
