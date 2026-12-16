@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <AssemblyName>FieldAlignmentVersionedDerived</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="derived.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../basev1/basev1.csproj" />
+  </ItemGroup>
+</Project>

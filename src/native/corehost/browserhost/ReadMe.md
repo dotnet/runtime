@@ -25,6 +25,10 @@ It is **Emscripten application** statically linked from libraries.
 - `host/libBrowserHost.footer.js` -> compiled -> `libBrowserHost.js` linked -> `dotnet.native.js`
 - `host/browserhost.cpp` compiled -> `libBrowserHost.a` linked -> `dotnet.native.wasm`
 
+NativeAOT applications built with the WebAssembly SDK link the same JavaScript libraries into their own `dotnet.native.js`.
+The native part of the host is `src/coreclr/nativeaot/Bootstrap/browserhost/browserhost.cpp` (`libbrowserhost.o`),
+which implements the `BrowserHost_*` functions for a NativeAOT application instead of CoreCLR.
+
 ## Build
 TypeScript is compiled by `src/native/rollup.config.js`
 JavaScript tools like `npm`, `tsc`, `rollup` are installed in `src/native/package.json`.
@@ -38,9 +42,9 @@ The prebuilt `dotnet.native.js`, `dotnet.native.wasm`, and `dotnet.native.js.sym
 sets up the testhost and before the CoreCLR runtime pack collects its native assets. Both projects
 import `browserhost.targets`, which assembles static runtime and libraries assets in separate
 intermediate native directories and uses `BrowserWasmApp.CoreCLR.targets`, the same relinking tooling
-used by applications. Both prelinks use the same generated interop archive; the generator verifies
-that the full and trimmed frameworks produce identical helper tables. Application relinks generate
-interop helpers for their own managed assembly closure.
+used by applications. Each prelink generates interop helpers from the full managed framework, since
+both native flavors can run it. Application relinks generate helpers for their own managed assembly
+closure.
 
 The production flavor links the disabled EventPipe component. Managed `EventSource` events can
 still reach in-process `EventListener` instances when `EventSourceSupport` is enabled. The

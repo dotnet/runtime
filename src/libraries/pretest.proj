@@ -17,8 +17,8 @@
     <ExternalsProject Include="externals.csproj" Condition="'$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == ''" />
     <ProjectReference Include="@(ExternalsProject)" Condition="'$(MSBuildRestoreSessionId)' != ''" />
     <BrowserHostProject Include="$(SharedNativeRoot)corehost\browserhost\browserhost.proj;
-                                 $(SharedNativeRoot)corehost\browserhost\browserhost.diagnostics.proj"
-                        Condition="'$(TargetOS)' == 'browser' and ('$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == '')"
+                                $(SharedNativeRoot)corehost\browserhost\browserhost.diagnostics.proj"
+                        Condition="'$(TargetOS)' == 'browser' and '$(UseNativeAotCoreLib)' != 'true' and ('$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == '')"
                         AdditionalProperties="Configuration=$(HostConfiguration);LibrariesConfiguration=$(LibrariesConfiguration);RuntimeConfiguration=$(RuntimeConfiguration)" />
     <!-- BuildBrowserHost runs these references before externals populates the testhost. -->
     <ProjectReference Include="@(BrowserHostProject)"
@@ -28,6 +28,9 @@
                       Test="false"
                       BuildReference="false"
                       ReferenceOutputAssembly="false" />
+    <CoreRunProject Include="$(CoreClrProjectRoot)hosts\corerun\wasm\corerun.proj"
+                    Condition="('$(TargetOS)' == 'browser' or '$(TargetOS)' == 'wasi') and '$(UseNativeAotCoreLib)' != 'true' and ('$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == '')" />
+    <ProjectReference Include="@(CoreRunProject)" Condition="'$(MSBuildRestoreSessionId)' != ''" />
 
     <!-- Task for building the PlatformManifest and the sfx deps.json -->
     <ProjectReference Include="$(RepoTasksDir)installer.tasks\installer.tasks.csproj" Condition="'$(BuildTargetFramework)' == '$(NetCoreAppCurrent)' or '$(BuildTargetFramework)' == ''" />
@@ -42,7 +45,7 @@
     <ProjectReference Include="$(CommonTestPath)AppleTestRunner\AppleTestRunner.csproj" Condition="'$(TargetOS)' == 'maccatalyst' or '$(TargetOS)' == 'ios' or '$(TargetOS)' == 'iossimulator' or '$(TargetOS)' == 'tvos' or '$(TargetOS)' == 'tvossimulator'"/>
     <ProjectReference Include="$(CommonTestPath)AndroidTestRunner\AndroidTestRunner.csproj" Condition="'$(TargetOS)' == 'android'" />
     <ProjectReference Include="$(CommonTestPath)WasmTestRunner\WasmTestRunner.csproj" Condition="('$(TargetOS)' == 'browser' or '$(TargetOS)' == 'wasi')" />
-    <ProjectReference Include="$(MonoProjectRoot)wasm\symbolicator\WasmSymbolicator.csproj" Condition="'$(TargetOS)' == 'browser'" />
+    <ProjectReference Include="$(WasmProjectRoot)symbolicator\WasmSymbolicator.csproj" Condition="'$(TargetOS)' == 'browser'" />
 
     <!-- needed to test workloads for wasm -->
     <ProjectReference Include="$(InstallerProjectRoot)pkg\sfx\Microsoft.NETCore.App\Microsoft.NETCore.App.Runtime.CoreCLR.sfxproj"
@@ -83,6 +86,14 @@
     <Copy SourceFiles="@(_BrowserHostProductionManagedAssembly)"
           DestinationFolder="$(MicrosoftNetCoreAppRuntimePackDir)data\native-flavors\production\managed"
           SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="BuildCoreRun"
+          AfterTargets="Build"
+          Condition="'@(CoreRunProject)' != ''">
+    <MSBuild Projects="@(CoreRunProject)"
+             Targets="BuildCoreRun"
+             Properties="$(TraversalGlobalProperties);Configuration=$(RuntimeConfiguration);LibrariesConfiguration=$(LibrariesConfiguration);RuntimeConfiguration=$(RuntimeConfiguration)" />
   </Target>
 
   <Target Name="BuildExternalsProject"

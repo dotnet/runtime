@@ -64,10 +64,10 @@ namespace ILCompiler
         private readonly Dictionary<ModuleDesc, CompilationUnitIndex> _moduleCompilationUnits = new Dictionary<ModuleDesc, CompilationUnitIndex>();
         private ProfileDataManager _profileData;
         private CompilationUnitIndex _nextCompilationUnit = CompilationUnitIndex.FirstDynamicallyAssigned;
-        private ModuleTokenResolver _tokenResolver = null;
+        private ModuleTokenResolver _tokenResolver;
         private ConcurrentDictionary<EcmaMethod, bool> _tokenTranslationFreeNonVersionable = new ConcurrentDictionary<EcmaMethod, bool>();
         private readonly Func<EcmaMethod, bool> _tokenTranslationFreeNonVersionableUncached;
-        private bool CompileAllPossibleCrossModuleCode = false;
+        private bool CompileAllPossibleCrossModuleCode;
         private InstructionSetSupport _instructionSetSupport;
         private readonly DirectPInvokeSet _directPInvokes;
         private readonly ConcurrentDictionary<EcmaModule, HashSet<string>> _wasmIncompatibleDirectEntryPoints = new();
@@ -140,7 +140,7 @@ namespace ILCompiler
             var methodsByEntryPoint = new Dictionary<string, List<MethodDesc>>(StringComparer.Ordinal);
             foreach (MethodDefinitionHandle handle in module.MetadataReader.MethodDefinitions)
             {
-                MethodDesc method = module.GetMethod(handle);
+                EcmaMethod method = module.GetMethod(handle);
                 if (!method.IsPInvoke
                     || method.HasCustomAttribute("System.Runtime.InteropServices", "WasmImportLinkageAttribute")
                     || method.GetPInvokeMethodMetadata().Module == "QCall"
@@ -174,6 +174,9 @@ namespace ILCompiler
 
         public sealed override bool ContainsMethodBody(MethodDesc method, bool unboxingStub)
         {
+            if (method is AsyncResumptionStub resumptionStub)
+                method = resumptionStub.TargetMethod;
+
             if (!ContainsMethodBodyCore(method, unboxingStub))
                 return false;
 
@@ -284,7 +287,7 @@ namespace ILCompiler
 
         // Indicate whether or not the compiler can take a hard dependency on the meaning of
         // the compilation unit index.
-        private bool IsCompilationUnitIndexExact(CompilationUnitIndex compilationUnitIndex)
+        private static bool IsCompilationUnitIndexExact(CompilationUnitIndex compilationUnitIndex)
         {
             // Currently the implementation is only allowed to assume 2 details.
             // 1. That any assembly which is compiled with inputbubble set shall have its entire set of dependencies compiled as R2R
@@ -332,7 +335,7 @@ namespace ILCompiler
                 }
             }
 
-            public void UnionWith(ReadyToRunCompilationModuleGroupBase compilationGroup, CompilationUnitSet other)
+            public void UnionWith(CompilationUnitSet other)
             {
                 if (other._bits == null)
                     return;
@@ -369,7 +372,7 @@ namespace ILCompiler
                 {
                     if (_bits[i])
                     {
-                        if (!compilationGroup.IsCompilationUnitIndexExact((CompilationUnitIndex)i))
+                        if (!IsCompilationUnitIndexExact((CompilationUnitIndex)i))
                             inexactCompilationUnitCount++;
 
                         compilationUnitCount++;
@@ -407,7 +410,7 @@ namespace ILCompiler
 
             if ((type.BaseType != null) && !type.BaseType.IsObject && !type.IsValueType)
             {
-                moduleDependencySet.UnionWith(this, TypeLayoutCompilationUnits(type.BaseType));
+                moduleDependencySet.UnionWith(TypeLayoutCompilationUnits(type.BaseType));
             }
 
             foreach (FieldDesc field in defType.GetFields())
@@ -420,7 +423,7 @@ namespace ILCompiler
                 if (fieldType.IsValueType &&
                     !fieldType.IsPrimitive)
                 {
-                    moduleDependencySet.UnionWith(this, TypeLayoutCompilationUnits((MetadataType)fieldType));
+                    moduleDependencySet.UnionWith(TypeLayoutCompilationUnits((MetadataType)fieldType));
                 }
             }
 
@@ -558,10 +561,7 @@ namespace ILCompiler
             //    for the native implementation.
 
             EcmaModule alternateGenericLocationModule = ComputeAlternateGenericLocationForR2RCodeFromInstantiation(methodDefiningModule, method.Instantiation);
-            if (alternateGenericLocationModule == null)
-            {
-                alternateGenericLocationModule = ComputeAlternateGenericLocationForR2RCodeFromInstantiation(methodDefiningModule, method.OwningType.Instantiation);
-            }
+            alternateGenericLocationModule ??= ComputeAlternateGenericLocationForR2RCodeFromInstantiation(methodDefiningModule, method.OwningType.Instantiation);
 
             if (alternateGenericLocationModule != null)
             {
@@ -569,7 +569,7 @@ namespace ILCompiler
             }
             return false;
 
-            EcmaModule ComputeAlternateGenericLocationForR2RCodeFromInstantiation(ModuleDesc definitionModule, Instantiation inst)
+            static EcmaModule ComputeAlternateGenericLocationForR2RCodeFromInstantiation(ModuleDesc definitionModule, Instantiation inst)
             {
                 foreach (var instArgFixed in inst)
                 {
@@ -653,7 +653,7 @@ namespace ILCompiler
 
         private bool IsNonVersionableWithILTokensThatDoNotNeedTranslationUncached(EcmaMethod method)
         {
-            bool result = false;
+            bool result;
             try
             {
 
@@ -811,7 +811,7 @@ namespace ILCompiler
 
             if (_typeRefsInCompilationModuleSet == null)
             {
-                lock(_compilationModuleSet)
+                lock (_compilationModuleSet)
                 {
                     if (_typeRefsInCompilationModuleSet == null)
                     {

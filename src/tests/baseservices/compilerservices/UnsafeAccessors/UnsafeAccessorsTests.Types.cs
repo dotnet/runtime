@@ -77,8 +77,7 @@ class TargetClass
 
 public static unsafe class UnsafeAccessorsTestsTypes
 {
-    // Skip validating error cases on Mono runtime
-    [ConditionalFact(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNotMonoRuntime))]
+    [Fact]
     public static void Verify_Type_InvalidArgument()
     {
         Console.WriteLine($"Running {nameof(Verify_Type_InvalidArgument)}");
@@ -119,8 +118,7 @@ public static unsafe class UnsafeAccessorsTestsTypes
     [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
     extern static TargetClass CreateTargetClass([UnsafeAccessorType("C2&")] ref object a);
 
-    // Skip validating error cases on Mono runtime
-    [ConditionalFact(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNotMonoRuntime))]
+    [Fact]
     public static void Verify_Type_TypeCheck()
     {
         Console.WriteLine($"Running {nameof(Verify_Type_TypeCheck)}");
@@ -243,10 +241,8 @@ public static unsafe class UnsafeAccessorsTestsTypes
         C2 c2 = new();
         TargetClass tgt = CreateTargetClass(c2);
 
-        // The following calls should throw NotSupportedException.
-        // Mono throws MissingFieldException since throwing NotSupportedException is difficult to implement.
-        AssertExtensions.ThrowsAny<NotSupportedException, MissingFieldException>(()=> CallField1(tgt));
-        AssertExtensions.ThrowsAny<NotSupportedException, MissingFieldException>(()=> CallField2(tgt));
+        Assert.Throws<NotSupportedException>(()=> CallField1(tgt));
+        Assert.Throws<NotSupportedException>(()=> CallField2(tgt));
 
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_f1")]
         [return: UnsafeAccessorType("C2")]
@@ -421,8 +417,7 @@ public static unsafe class UnsafeAccessorsTestsTypes
             object c);
     }
 
-    // Skip validating error cases on Mono runtime
-    [ConditionalFact(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNotMonoRuntime))]
+    [Fact]
     public static void Verify_Type_InvalidGenericTypeString()
     {
         Console.WriteLine($"Running {nameof(Verify_Type_InvalidGenericTypeString)}");
@@ -463,8 +458,7 @@ public static unsafe class UnsafeAccessorsTestsTypes
         return true;
     }
 
-    // Skip private types and Generic support on Mono runtime
-    [ConditionalFact(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNotMonoRuntime))]
+    [Fact]
     public static void Verify_Type_CallPrivateLibTypeGenericParams()
     {
         Console.WriteLine($"Running {nameof(Verify_Type_CallPrivateLibTypeGenericParams)}");
@@ -508,8 +502,7 @@ public static unsafe class UnsafeAccessorsTestsTypes
         }
     }
 
-    // Skip private types and Generic support on Mono runtime
-    [ConditionalFact(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNotMonoRuntime))]
+    [Fact]
     public static void Verify_Type_CallPrivateLibTypeAndMethodGenericParams()
     {
         Console.WriteLine($"Running {nameof(Verify_Type_CallPrivateLibTypeAndMethodGenericParams)}");
@@ -554,8 +547,7 @@ public static unsafe class UnsafeAccessorsTestsTypes
         }
     }
 
-    // Skip private types and Generic support on Mono runtime
-    [ConditionalFact(typeof(TestLibrary.Utilities), nameof(TestLibrary.Utilities.IsNotMonoRuntime))]
+    [Fact]
     public static void Verify_Type_CallPrivateLibTypeAndMethodGenericParamsWithConstraints()
     {
         Console.WriteLine($"Running {nameof(Verify_Type_CallPrivateLibTypeAndMethodGenericParamsWithConstraints)}");

@@ -290,14 +290,18 @@ fi
 
            The target-specific build produces this host and deletes stale copies
            (see CLRTest.WasmCorerun.targets). -->
-      <BashSelectTestCorerun Condition="'$(TargetOS)' == 'browser'"><![CDATA[
+      <BashSelectTestCorerun Condition="'$(TargetOS)' == 'browser' and '$(TestBuildMode)' != 'nativeaot'"><![CDATA[
     if [ -f "${PWD}/corerun.js" ]
     then
       corerun_js="${PWD}/corerun.js"
-      # Tells PlatformDetection.PlatformDoesNotSupportNativeTestAssets that this test's native
-      # assets are available, so the checks guarding them can run.
-      export __TestNativeAssetsLinked=true
     fi]]></BashSelectTestCorerun>
+
+      <BashBrowserNodeCommand><![CDATA[
+    echo corerun: ${corerun_js}
+    cmd=( node --experimental-wasm-exnref --stack-size=8192 "${corerun_js}" -c "${managed_core_root}" $(CoreRunArgs) "${PWD}/${ExePath}" "${CLRTestExecutionArguments[@]}" )]]></BashBrowserNodeCommand>
+      <!-- NativeAOT compiles the test into its own JavaScript host and WebAssembly module in the 'native' subdirectory -->
+      <BashBrowserNodeCommand Condition="'$(TestBuildMode)' == 'nativeaot'"><![CDATA[
+    cmd=( node --experimental-wasm-exnref --stack-size=8192 "${PWD}/native/%24(basename "${ExePath}" .dll).js" "${CLRTestExecutionArguments[@]}" )]]></BashBrowserNodeCommand>
 
       <!-- Browser tests default to running with Node.js. -->
       <BashDefaultRunWithNodeJS Condition="'$(TargetOS)' == 'browser'"><![CDATA[
@@ -376,7 +380,6 @@ run_out_of_process_tests() {
     # Keep the status file next to the test so a sandboxed test host can write it.
     local oop_status="${PWD}/${oop_assembly}.outofprocess-result.status.$$"
     local oop_exit
-    local oop_missing_wrapper_reason=
 
     rm -f "$oop_result" "$oop_output" "$oop_result_tmp" "$oop_status"
     : > "$oop_output"
@@ -387,20 +390,16 @@ run_out_of_process_tests() {
       oop_exit=$?
       unset __TestOutOfProcessStatusFile
     else
-      # allTargets runners can include tests whose target-specific wrapper was not generated.
-      oop_exit=0
-      oop_missing_wrapper_reason="Test executable '${PWD}/${oop_wrapper}' was not found on this platform."
+      # A planned wrapper missing on disk is a test infrastructure failure.
+      oop_exit=1
+      echo "Test Infrastructure Failure: planned out-of-process wrapper '${PWD}/${oop_wrapper}' was not found." > "$oop_output"
     fi
 
     {
       echo 2
       echo "$oop_result_token"
       echo "$oop_exit"
-      if [ -n "$oop_missing_wrapper_reason" ]
-      then
-        echo Skip
-        echo "$oop_missing_wrapper_reason"
-      elif [ -f "$oop_status" ]
+      if [ -f "$oop_status" ]
       then
         echo Skip
         cat "$oop_status"
@@ -474,12 +473,8 @@ if [ ! -z ${WholeProgramCompositeBuildMode+x} ]; then
   __WasiCrossgen2OutputDirectory="IL-CG2-WholeProgram"
 fi
 __WasiCorerun="$CORE_ROOT/corerun"
-# Tells PlatformDetection.PlatformDoesNotSupportNativeTestAssets whether this test's native
-# assets were linked into its own host (see CLRTest.WasmCorerun.targets).
-export __TestNativeAssetsLinked=false
 if [ -f "$PWD/corerun.wasm" ]; then
   __WasiCorerun="$PWD/corerun.wasm"
-  export __TestNativeAssetsLinked=true
 fi
 __WasiR2RArgs=
 # wasmtime only passes environment variables that are named on its command line. The bare
@@ -488,7 +483,7 @@ __WasiR2RArgs=
 # is only set while a merged runner orchestrates it. These come last on the wasmtime command
 # line, which keeps the first value given for a variable, so the guest settings take precedence.
 __WasiEnvArgs="@(CLRTestEnvironmentVariable -> '--env %(Identity)', ' ') @(CLRTestBashEnvironmentVariable -> '--env %(Identity)', ' ')"
-__WasiEnvArgs="$__WasiEnvArgs --env __TestNativeAssetsLinked --env __TestOutOfProcessPlanFile --env __TestOutOfProcessResultToken --env __TestOutOfProcessResultDirectory --env __TestOutOfProcessStatusFile"
+__WasiEnvArgs="$__WasiEnvArgs --env __TestOutOfProcessPlanFile --env __TestOutOfProcessResultToken --env __TestOutOfProcessResultDirectory --env __TestOutOfProcessStatusFile"
 for __WasiEnvName in %24(compgen -e)
 do
   if [[ "$__WasiEnvName" == DOTNET_* || "$__WasiEnvName" == COMPlus_* ]]
@@ -663,22 +658,18 @@ run_browser_test() {
       __TestTimeout=300000
     fi
 
-    # Defaults to the shared host from CORE_ROOT. A CoreCLR run script replaces this with the
-    # test's own corerun when one was built next to the test assemblies.
+    # Prefer the test's own corerun when one was built next to the test assemblies.
     local corerun_js="${CORE_ROOT}/corerun.js"
     local managed_core_root="${R2RTestCoreRoot:-${CORE_ROOT}}"
-    # Set explicitly so an ambient value can never be inherited.
-    export __TestNativeAssetsLinked=false
 $(BashSelectTestCorerun)
 
     echo Running with node
     echo CORE_ROOT: ${CORE_ROOT}
-    echo corerun: ${corerun_js}
     echo ExePath: ${PWD}/${ExePath}
     echo CLRTestExecutionArguments: ${CLRTestExecutionArguments[@]}
     echo node version: `node -v`
     echo Timeout in ms: $__TestTimeout
-    cmd=( node --experimental-wasm-exnref --stack-size=8192 "${corerun_js}" -c "${managed_core_root}" $(CoreRunArgs) "${PWD}/${ExePath}" "${CLRTestExecutionArguments[@]}" )
+$(BashBrowserNodeCommand)
     echo Running: "${cmd[@]}"
     run_with_timeout $__TestTimeout "${cmd[@]}"
   fi
@@ -721,7 +712,7 @@ else
 	HARNESS_RUNNER="xharness"
 fi
 
-$__Command $HARNESS_RUNNER android run --instrumentation="net.dot.MonoRunner" --package-name="net.dot.$__Category" --output-directory="$__OutputDir" --arg=entrypoint:libname=$(MsBuildProjectName).dll --expected-exit-code=100 -v
+$__Command $HARNESS_RUNNER android run --instrumentation="net.dot.RuntimeRunner" --package-name="net.dot.$__Category" --output-directory="$__OutputDir" --arg=entrypoint:libname=$(MsBuildProjectName).dll --expected-exit-code=100 -v
 CLRTestExitCode=$?
 
 # Exit code of xharness is zero when tests finished successfully
@@ -748,8 +739,6 @@ fi
 $__Command $HARNESS_RUNNER apple just-run %5c
   --app="net.dot.$__Category" %5c
   --output-directory="$__OutputDir" %5c
-  --set-env="MONO_APPLE_APP_ENTRY_POINT_LIB_NAME=testdir-$(MsBuildProjectName)/$(MsBuildProjectName).dll" %5c
-  --set-env="MONO_APPLE_APP_ASSEMBLY_LOAD_PREFIX=testdir-$(MsBuildProjectName)" %5c
   --expected-exit-code=100 %5c
   --targets $(IosTestTarget) %5c
   -v
@@ -941,15 +930,12 @@ $(BashCLRTestExitCodeCheck)
          Note: under the hood, this will rely on Environment.NewLine for line
          endings. This means that if the scripts are being generated on Windows,
          the line endings will need to be changed from CR-LF to Unix (LF) line
-         endings before running the scripts on Unix platforms. In our current lab
-         infra it shouldn't really matter as the execution scripts are regenerated
-         in the 'test run' phase before sending the items to Helix i.o.w. at
-         the point where we already know the exact targeting platform. -->
+         endings before running the scripts on Unix platforms. -->
     <WriteLinesToFile
       File="$(ExecutionBashScriptPath)"
       Lines="$(_CLRTestExecutionScriptText)"
       Overwrite="true" />
-    <Exec Condition="'$(SkipChmodOfGeneratedCommandScript)' != 'true'" Command="chmod +x $(ExecutionBashScriptPath)" EchoOff="true" />
+    <Exec Command="chmod +x $(ExecutionBashScriptPath)" EchoOff="true" />
   </Target>
 
 </Project>

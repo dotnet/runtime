@@ -42,4 +42,3 @@ threading/GetCurrentThread/test2/paltest_getcurrentthread_test2
 threading/ResumeThread/test1/paltest_resumethread_test1
 threading/RuntimeEvent/test1/paltest_runtimeevent_test1
 threading/ThreadPriority/test1/paltest_threadpriority_test1
-threading/YieldProcessor/test1/paltest_yieldprocessor_test1

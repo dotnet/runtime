@@ -9,7 +9,7 @@ using ILCompiler.DependencyAnalysisFramework;
 
 namespace ILCompiler.DependencyAnalysis
 {
-    interface ISimpleEmbeddedPointerIndirectionNode<out TTarget>
+    internal interface ISimpleEmbeddedPointerIndirectionNode<out TTarget>
         where TTarget : ISortableSymbolNode
     {
         TTarget Target { get; }
@@ -49,7 +49,7 @@ namespace ILCompiler.DependencyAnalysis
             return new EmbeddedPointerIndirectionWithSymbolNode(this, target, GetNextId());
         }
 
-        int GetNextId()
+        private int GetNextId()
         {
             return System.Threading.Interlocked.Increment(ref _nextId);
         }
