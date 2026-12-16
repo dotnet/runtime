@@ -174,17 +174,18 @@ namespace Microsoft.Extensions.Logging.Generators
                 hasStringCreate |= item.HasStringCreate;
 
                 // Build unique key including parent class chain to handle nested classes
-                string classKey = BuildClassKey(item.LoggerClassSpec);
+                LoggerClass logClass = FromSpec(item.LoggerClassSpec);
+                string classKey = BuildClassKey(logClass);
 
                 // Each attributed method in a partial class file produces the same LoggerClassSpec with all methods in that file.
                 // However, different partial class files produce different LoggerClassSpecs with different methods. Merge them.
                 if (!allLogClasses.TryGetValue(classKey, out LoggerClass? existingClass))
                 {
-                    allLogClasses[classKey] = FromSpec(item.LoggerClassSpec);
+                    allLogClasses[classKey] = logClass;
                 }
                 else
                 {
-                    var newClass = FromSpec(item.LoggerClassSpec);
+                    var newClass = logClass;
 
                     var existingMethodKeys = new HashSet<(string Name, int EventId)>();
                     foreach (var method in existingClass.Methods)
@@ -213,20 +214,6 @@ namespace Microsoft.Extensions.Logging.Generators
 
                 context.AddSource("LoggerMessage.g.cs", SourceText.From(result, Encoding.UTF8));
             }
-        }
-
-        private static string BuildClassKey(LoggerClassSpec classSpec)
-        {
-            // Build key with full namespace and parent class chain to handle nested classes
-            var parts = new List<string>();
-            var current = classSpec;
-            while (current != null)
-            {
-                parts.Add(current.Name);
-                current = current.ParentClass;
-            }
-            parts.Reverse();
-            return classSpec.Namespace + "." + string.Join(".", parts);
         }
 
         private static LoggerClass FromSpec(LoggerClassSpec spec)
