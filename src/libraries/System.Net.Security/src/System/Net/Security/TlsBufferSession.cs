@@ -79,9 +79,13 @@ namespace System.Net.Security
         /// <param name="bytesWritten">The number of bytes written to <paramref name="destination"/>.</param>
         /// <returns>The outcome of the operation.</returns>
         /// <remarks>
+        /// Application data must be drained before calling this method, and the peer must not send
+        /// application data while the post-handshake authentication is in progress.
+        /// <para>
         /// If the TLS 1.3 client did not offer post-handshake authentication, no request is sent: the method returns
         /// <see cref="TlsOperationStatus.Complete"/> with <paramref name="bytesWritten"/> set to 0, the handshake stays
         /// complete, no client certificate is received, and the session remains usable.
+        /// </para>
         /// </remarks>
         /// <exception cref="ObjectDisposedException">The session has been disposed.</exception>
         /// <exception cref="InvalidOperationException">The session is client-side, or the handshake has not yet completed.</exception>

@@ -523,9 +523,10 @@ void CryptoNative_SslSetAcceptMovingWriteBuffer(SSL* ssl)
 int32_t CryptoNative_SslDoHandshake(SSL* ssl, int32_t* errorCode, int32_t processPeer)
 {
     ERR_clear_error();
-    if (processPeer)
+    if (processPeer && SSL_is_init_finished(ssl))
     {
-        // Start processing peer-initiated renegotiation and post-handshake messages.
+        // SSL_do_handshake drives an unfinished handshake without reading past Finished.
+        // Only peek to start processing post-handshake messages on an established connection.
         // Skip this when only flushing our initial request, so sending the request
         // cannot also consume the peer's entire answer.
         int peekErrno = errno;

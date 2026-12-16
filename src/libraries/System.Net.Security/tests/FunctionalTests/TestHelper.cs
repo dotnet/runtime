@@ -6,6 +6,8 @@ using System.IO;
 using System.Linq;
 using System.Net.Sockets;
 using System.Net.Test.Common;
+using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -18,8 +20,42 @@ using Xunit;
 
 namespace System.Net.Security.Tests
 {
-    public static class TestHelper
+    public static partial class TestHelper
     {
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int SslKeyUpdate(SafeHandle ssl, int request);
+
+        internal static byte[] CreateKeyUpdate(SslStream stream)
+        {
+            SafeHandle ssl = (SafeHandle)typeof(SslStream).GetField("_securityContext", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(stream)!;
+            SafeHandle bio = (SafeHandle)ssl.GetType().GetProperty("OutputBio")!.GetValue(ssl)!;
+            string libraryName = PlatformDetection.OpenSslVersion.Major >= 3
+                ? $"libssl.so.{PlatformDetection.OpenSslVersion.Major}"
+                : "libssl.so.1.1";
+            IntPtr library = NativeLibrary.Load(libraryName);
+            try
+            {
+                SslKeyUpdate update = Marshal.GetDelegateForFunctionPointer<SslKeyUpdate>(NativeLibrary.GetExport(library, "SSL_key_update"));
+                Assert.Equal(1, update(ssl, 1 /* SSL_KEY_UPDATE_REQUESTED */));
+                Assert.Equal(1, SslDoHandshake(ssl, out int error, processPeer: 0));
+                Assert.Equal(0, error);
+                byte[] ciphertext = new byte[1024];
+                int length = BioDrainSpill(bio, ciphertext, ciphertext.Length);
+                Assert.InRange(length, 1, ciphertext.Length);
+                return ciphertext.AsSpan(0, length).ToArray();
+            }
+            finally
+            {
+                NativeLibrary.Free(library);
+            }
+        }
+
+        [LibraryImport("libSystem.Security.Cryptography.Native.OpenSsl", EntryPoint = "CryptoNative_SslDoHandshake")]
+        private static partial int SslDoHandshake(SafeHandle ssl, out int error, int processPeer);
+
+        [LibraryImport("libSystem.Security.Cryptography.Native.OpenSsl", EntryPoint = "CryptoNative_BioDrainSpill")]
+        private static partial int BioDrainSpill(SafeHandle bio, [Out] byte[] destination, int length);
+
         private static readonly X509KeyUsageExtension s_eeKeyUsage =
             new X509KeyUsageExtension(
                 X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment | X509KeyUsageFlags.DataEncipherment,

@@ -687,6 +687,13 @@ internal static partial class Interop
 
         internal static unsafe SecurityStatusPal SslRenegotiate(SafeSslHandle sslContext, out byte[]? outputBuffer)
         {
+            if (Ssl.SslPending(sslContext) > 0)
+            {
+                // Reject before scheduling a request: the caller can drain the existing data
+                // and retry without confusing it with application data received during PHA.
+                throw new InvalidOperationException(SR.net_ssl_renegotiate_buffer);
+            }
+
             int ret = Interop.Ssl.SslRenegotiate(sslContext, out Ssl.SslErrorCode errorCode);
 
             outputBuffer = Array.Empty<byte>();
@@ -760,6 +767,16 @@ internal static partial class Interop
             }
 
             token.Size += writtenToWindow;
+
+            // SSL_peek can process Finished and then close_notify in the same call.
+            // Validate the completed handshake before exposing that shutdown to normal reads.
+            if (errorCode == Ssl.SslErrorCode.SSL_ERROR_ZERO_RETURN &&
+                Ssl.IsSslStateOK(context) &&
+                !Ssl.IsSslRenegotiatePending(context) &&
+                !context.IsPostHandshakeAuthenticationPending())
+            {
+                retVal = 1;
+            }
 
             if (retVal != 1)
             {

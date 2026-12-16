@@ -246,6 +246,13 @@ namespace System.Net.Security
                 return;
             }
 
+            if (_isHandshakeComplete && _externalValidationResolved)
+            {
+                // Acknowledging validation must not read records following Finished.
+                result = TlsOperationStatus.Complete;
+                return;
+            }
+
             SafeSslHandle ssl = EnsureFdSslHandle();
 
             if (_fdPostHandshakeAuthPending)
@@ -284,7 +291,8 @@ namespace System.Net.Security
         private TlsOperationStatus DriveFdPostHandshakeAuth(SafeSslHandle ssl)
         {
             bool flushingRequest = !_fdPostHandshakeRequestSent;
-            if (!flushingRequest && !_fdPostHandshakeWriteBlocked && !PeerHasPendingData())
+            if (!flushingRequest && !_fdPostHandshakeWriteBlocked &&
+                Interop.Ssl.SslPending(ssl) == 0 && !PeerHasPendingData())
             {
                 return TlsOperationStatus.NeedMoreData;
             }
@@ -310,7 +318,19 @@ namespace System.Net.Security
 
             if (ret != 1)
             {
-                return MapSslError(err, ret, SR.net_ssl_handshake_failed_error);
+                if (err != Interop.Ssl.SslErrorCode.SSL_ERROR_ZERO_RETURN)
+                {
+                    return MapSslError(err, ret, SR.net_ssl_handshake_failed_error);
+                }
+
+                if (!Interop.Ssl.IsSslStateOK(ssl) ||
+                    Interop.Ssl.IsSslRenegotiatePending(ssl) ||
+                    ssl.IsPostHandshakeAuthenticationPending())
+                {
+                    throw new AuthenticationException(SR.net_auth_eof);
+                }
+
+                // Finished was verified before SSL_peek encountered close_notify.
             }
 
             if (flushingRequest ||
