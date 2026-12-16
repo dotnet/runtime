@@ -207,6 +207,10 @@ extern "C" int __managed__Main(int argc, char* argv[]);
 extern "C" void __managed__Startup();
 #endif // !NATIVEAOT_DLL
 
+#if defined(TARGET_BROWSER) && !defined(NATIVEAOT_DLL)
+extern "C" void SystemJS_ResolveMainPromise(int exitCode);
+#endif
+
 static int InitializeRuntime()
 {
     if (!RhInitialize(
@@ -275,6 +279,12 @@ int main(int argc, char* argv[])
 #elif defined(TARGET_WASI)
     // Returning from WASI Preview 2 main reduces the exit code to a boolean result.
     exit(__managed__Main(argc, argv));
+#elif defined(TARGET_BROWSER)
+    // Same protocol as CoreCLR's RunMainInternal: if the managed Main was async, this first call
+    // is ignored and AsyncHelpers.HandleAsyncEntryPoint reports the real exit code later.
+    int exitCode = __managed__Main(argc, argv);
+    SystemJS_ResolveMainPromise(exitCode);
+    return exitCode;
 #else
     return __managed__Main(argc, argv);
 #endif

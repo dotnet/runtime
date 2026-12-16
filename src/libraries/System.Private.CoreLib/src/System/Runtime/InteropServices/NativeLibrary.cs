@@ -35,11 +35,14 @@ namespace System.Runtime.InteropServices
         /// <param name="libraryPath">The name of the native library to be loaded.</param>
         /// <returns>The handle for the loaded native library.</returns>
         /// <exception cref="ArgumentNullException">If libraryPath is null</exception>
+        /// <exception cref="ArgumentException">If libraryPath is empty or contains a null character</exception>
         /// <exception cref="DllNotFoundException ">If the library can't be found.</exception>
         /// <exception cref="BadImageFormatException">If the library is not valid.</exception>
         public static IntPtr Load(string libraryPath)
         {
-            ArgumentNullException.ThrowIfNull(libraryPath);
+            ArgumentException.ThrowIfNullOrEmpty(libraryPath);
+            if (libraryPath.Contains('\0'))
+                throw new ArgumentException(SR.Argument_NullCharInPath, nameof(libraryPath));
 
             return LoadFromPath(libraryPath, throwOnError: true);
         }
@@ -51,9 +54,12 @@ namespace System.Runtime.InteropServices
         /// <param name="handle">The out-parameter for the loaded native library handle.</param>
         /// <returns>True on successful load, false otherwise.</returns>
         /// <exception cref="ArgumentNullException">If libraryPath is null</exception>
+        /// <exception cref="ArgumentException">If libraryPath is empty or contains a null character</exception>
         public static bool TryLoad(string libraryPath, out IntPtr handle)
         {
-            ArgumentNullException.ThrowIfNull(libraryPath);
+            ArgumentException.ThrowIfNullOrEmpty(libraryPath);
+            if (libraryPath.Contains('\0'))
+                throw new ArgumentException(SR.Argument_NullCharInPath, nameof(libraryPath));
 
             handle = LoadFromPath(libraryPath, throwOnError: false);
             return handle != IntPtr.Zero;

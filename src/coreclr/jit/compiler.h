@@ -36,7 +36,6 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include "instr.h"
 #include "regalloc.h"
 #include "sm.h"
-#include "cycletimer.h"
 #include "arraystack.h"
 #include "priorityqueue.h"
 #include "hashbv.h"
@@ -7273,6 +7272,7 @@ protected:
     Instrumentor* fgCountInstrumentor = nullptr;
     Instrumentor* fgHistogramInstrumentor = nullptr;
     Instrumentor* fgValueInstrumentor = nullptr;
+    bool          fgR2RCastProfiling = false;
 
     PhaseStatus fgPrepareToInstrumentMethod();
     PhaseStatus fgInstrumentMethod();
@@ -7282,6 +7282,7 @@ protected:
     bool        fgIncorporateEdgeCounts();
 
 public:
+    bool compR2RPgoInstrumentation() const;
 #ifdef DEBUG
     bool fgShouldWriteSynthesizedCounts() const;
 #endif

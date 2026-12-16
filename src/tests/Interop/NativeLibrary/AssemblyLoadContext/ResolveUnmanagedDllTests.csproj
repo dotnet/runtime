@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- Needed for CLRTestTargetUnsupported, UnloadabilityIncompatible, CMakeProjectReference -->
+    <!-- Needed for CLRTestTargetUnsupported, UnloadabilityIncompatible, NativeProjectReference -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <!-- TODO: Re-enable when CoreCLR browser supports ALC unmanaged-library resolution.
          Tracked by https://github.com/dotnet/runtime/issues/131321. -->
@@ -14,7 +14,7 @@
     <Compile Include="../NativeLibraryToLoad/NativeLibraryToLoad.cs" />
   </ItemGroup>
   <ItemGroup>
-    <CMakeProjectReference Include="../NativeLibraryToLoad/CMakeLists.txt" />
+    <NativeProjectReference Include="../NativeLibraryToLoad/CMakeLists.txt" />
     <ProjectReference Include="$(TestLibraryProjectPath)" />
     <ProjectReference Include="TestAsm/TestAsm.csproj">
       <ReferenceOutputAssembly>false</ReferenceOutputAssembly>

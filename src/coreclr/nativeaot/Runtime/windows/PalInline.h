@@ -127,5 +127,3 @@ FORCEINLINE void PalSetLastError(int error)
 {
     SetLastError((unsigned long)error);
 }
-
-#define PalDebugBreak() __debugbreak()

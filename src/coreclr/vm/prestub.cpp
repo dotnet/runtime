@@ -2427,41 +2427,6 @@ extern "C" void* ExecuteInterpretedMethodFromUnmanaged(MethodDesc* pMD, int8_t* 
 }
 #endif // FEATURE_INTERPRETER
 
-#ifdef _DEBUG
-//
-// These are two functions for testing purposes only, in debug builds only. They can be used by setting
-// InjectFatalError to 3. They ensure that we really can restore the guard page for SEH try/catch clauses.
-//
-// @todo: Do we use this for anything anymore?
-//
-static void TestSEHGuardPageRestoreOverflow()
-{
-}
-
-static void TestSEHGuardPageRestore()
-{
-        PAL_TRY(void *, unused, NULL)
-        {
-            TestSEHGuardPageRestoreOverflow();
-        }
-        PAL_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
-        {
-            _ASSERTE(!"Got first overflow.");
-        }
-        PAL_ENDTRY;
-
-        PAL_TRY(void *, unused, NULL)
-        {
-            TestSEHGuardPageRestoreOverflow();
-        }
-        PAL_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
-        {
-            // If you get two asserts, then it works!
-            _ASSERTE(!"Got second overflow.");
-        }
-        PAL_ENDTRY;
-}
-#endif // _DEBUG
 
 // Separated out the body of PreStubWorker for the case where we don't have a frame.
 //
@@ -2519,10 +2484,6 @@ PCODE MethodDesc::DoPrestub(MethodTable *pDispatchingMT, CallerGCMode callerGCMo
     else if (g_pConfig->InjectFatalError() == 2)
     {
         EEPOLICY_HANDLE_FATAL_ERROR(COR_E_STACKOVERFLOW);
-    }
-    else if (g_pConfig->InjectFatalError() == 3)
-    {
-        TestSEHGuardPageRestore();
     }
 
     // Useful to test GC with the prestub on the call stack
