@@ -300,17 +300,13 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
             return responder;
         }
 
-        private static bool HasAppleTrustdPortEnforcement =>
-            OperatingSystem.IsMacOSVersionAtLeast(26, 7) ||
-            OperatingSystem.IsIOSVersionAtLeast(26, 7) || // Also handles MacCatalyst
-            OperatingSystem.IsTvOSVersionAtLeast(26, 7);
-
         private static HttpListener OpenListener(out string uriPrefix)
         {
             // Starting in Apple OS 26.7, trustd enforces SSRF port filtering (only ports 80 and 8080
             // are allowed) and literal IP blocking; it also keys failed OCSP fetch backoff by host,
-            // not port.
-            if (HasAppleTrustdPortEnforcement)
+            // not port. Apply this uniformly on Apple platforms in case enforcement is backported to
+            // earlier OS versions.
+            if (PlatformDetection.IsApplePlatform)
             {
                 const int AllowedApplePort = 8080;
                 const int FallbackAllowedApplePort = 80;
@@ -342,10 +338,8 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
             while (true)
             {
                 int port = RandomNumberGenerator.GetInt32(41000, 42000);
-                // trustd keys failed OCSP fetch backoff by host, not port.
-                string host = PlatformDetection.IsApplePlatform ? $"{Guid.NewGuid():N}.localhost" : "127.0.0.1";
 
-                if (TryStartListener(host, port, out uriPrefix, out HttpListener listener, out _))
+                if (TryStartListener("127.0.0.1", port, out uriPrefix, out HttpListener listener, out _))
                 {
                     return listener;
                 }
