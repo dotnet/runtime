@@ -16,9 +16,8 @@ internal static partial class Interop
             PRIO_USER       = 2,
         }
 
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetPriority", SetLastError = true)]
-        private static safe partial int GetPriority(PriorityWhich which, int who);
+        private static partial int GetPriority(PriorityWhich which, int who);
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_SetPriority", SetLastError = true)]
         internal static partial int SetPriority(PriorityWhich which, int who, int nice);

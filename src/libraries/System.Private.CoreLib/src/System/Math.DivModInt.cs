@@ -174,36 +174,28 @@ namespace System
             return ModUInt64Internal(dividend, divisor);
         }
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe int DivInt32Internal(int dividend, int divisor);
+        private static extern int DivInt32Internal(int dividend, int divisor);
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe uint DivUInt32Internal(uint dividend, uint divisor);
+        private static extern uint DivUInt32Internal(uint dividend, uint divisor);
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe long DivInt64Internal(long dividend, long divisor);
+        private static extern long DivInt64Internal(long dividend, long divisor);
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe ulong DivUInt64Internal(ulong dividend, ulong divisor);
+        private static extern ulong DivUInt64Internal(ulong dividend, ulong divisor);
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe int ModInt32Internal(int dividend, int divisor);
+        private static extern int ModInt32Internal(int dividend, int divisor);
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe uint ModUInt32Internal(uint dividend, uint divisor);
+        private static extern uint ModUInt32Internal(uint dividend, uint divisor);
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe long ModInt64Internal(long dividend, long divisor);
+        private static extern long ModInt64Internal(long dividend, long divisor);
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe ulong ModUInt64Internal(ulong dividend, ulong divisor);
+        private static extern ulong ModUInt64Internal(ulong dividend, ulong divisor);
     }
 }

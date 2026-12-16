@@ -89,9 +89,8 @@ namespace System
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern int GetObjectGeneration(object obj);
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern safe ulong GetGenerationSize(int gen);
+        internal static extern ulong GetGenerationSize(int gen);
 
         /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -196,9 +195,8 @@ namespace System
             CollectCore(generation, (InternalGCCollectionMode)iInternalModes, lowMemoryPressure ? Interop.BOOL.TRUE : Interop.BOOL.FALSE);
         }
 
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_Collect")]
-        internal static safe partial void CollectCore(int generation, InternalGCCollectionMode mode, Interop.BOOL lowMemoryP = Interop.BOOL.FALSE);
+        internal static partial void CollectCore(int generation, InternalGCCollectionMode mode, Interop.BOOL lowMemoryP = Interop.BOOL.FALSE);
 
         // Fetch next object which needs finalization or return null if we've reached the end of the list.
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -247,9 +245,8 @@ namespace System
             }
         }
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe bool TryRegisterForFullGCNotification(int maxGenerationThreshold, int largeObjectHeapThreshold);
+        private static extern bool TryRegisterForFullGCNotification(int maxGenerationThreshold, int largeObjectHeapThreshold);
 
         /// <summary>
         /// Returns the status of a registered notification about whether a blocking garbage collection
@@ -297,13 +294,11 @@ namespace System
             return (GCNotificationStatus)WaitForFullGCCompleteInternal(millisecondsTimeout);
         }
 
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_WaitForFullGCApproach")]
-        private static safe partial int WaitForFullGCApproachInternal(int millisecondsTimeout);
+        private static partial int WaitForFullGCApproachInternal(int millisecondsTimeout);
 
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_WaitForFullGCComplete")]
-        private static safe partial int WaitForFullGCCompleteInternal(int millisecondsTimeout);
+        private static partial int WaitForFullGCCompleteInternal(int millisecondsTimeout);
 
         /// <summary>
         /// Cancels an outstanding full GC notification.
@@ -485,9 +480,8 @@ namespace System
 
         // Enters a no GC region, possibly doing a blocking GC if there
         // is not enough memory available to satisfy the caller's request.
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_StartNoGCRegion")]
-        private static safe partial int StartNoGCRegion(long totalSize, Interop.BOOL hasLohSize, long lohSize, Interop.BOOL disallowFullBlockingGC);
+        private static partial int StartNoGCRegion(long totalSize, Interop.BOOL hasLohSize, long lohSize, Interop.BOOL disallowFullBlockingGC);
 
         /// <summary>
         /// Exits the current no GC region.
@@ -528,9 +522,8 @@ namespace System
         }
 
         // Wait for all pending finalizers. This must be a p/invoke to avoid starving the GC.
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_WaitForPendingFinalizers")]
-        private static safe partial void WaitForPendingFinalizersInternal([MarshalAs(UnmanagedType.Bool)] bool allowReentrantWait);
+        private static partial void WaitForPendingFinalizersInternal([MarshalAs(UnmanagedType.Bool)] bool allowReentrantWait);
 
         public static void SuppressFinalize(object obj)
         {
@@ -577,9 +570,8 @@ namespace System
             return _CollectionCount(generation, false);
         }
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern safe int _CollectionCount(int generation, bool getSpecialGCCount);
+        internal static extern int _CollectionCount(int generation, bool getSpecialGCCount);
 
         /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -591,15 +583,13 @@ namespace System
 
         private static long GetLastGCStartTime() => GetLastGCStartTime(2);
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe long GetLastGCStartTime(int generation);
+        private static extern long GetLastGCStartTime(int generation);
 
         private static long GetLastGCDuration() => GetLastGCDuration(2);
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe long GetLastGCDuration(int generation);
+        private static extern long GetLastGCDuration(int generation);
 
         private enum GCConfigurationType
         {
@@ -903,8 +893,7 @@ namespace System
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_RefreshMemoryLimit")]
         private static partial int _RefreshMemoryLimit(GCHeapHardLimitInfo heapHardLimitInfo);
 
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_GetGenerationBudget")]
-        internal static safe partial long GetGenerationBudget(int generation);
+        internal static partial long GetGenerationBudget(int generation);
     }
 }

@@ -15,14 +15,12 @@ namespace System.Threading
         // Max iterations to be done in SpinWait without switching GC modes.
         private const int SpinWaitCoopThreshold = 1024;
 
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Thread_SpinWait")]
         [SuppressGCTransition]
-        internal static safe partial void SpinWaitInternal(int iterations);
+        internal static partial void SpinWaitInternal(int iterations);
 
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Thread_SpinWait")]
-        private static safe partial void LongSpinWaitInternal(int iterations);
+        private static partial void LongSpinWaitInternal(int iterations);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void LongSpinWait(int iterations) => LongSpinWaitInternal(iterations);

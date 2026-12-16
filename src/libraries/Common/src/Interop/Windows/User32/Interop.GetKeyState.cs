@@ -7,9 +7,8 @@ internal static partial class Interop
 {
     internal static partial class User32
     {
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.User32)]
-        internal static safe partial short GetKeyState(int virtualKeyCode);
+        internal static partial short GetKeyState(int virtualKeyCode);
     }
 }

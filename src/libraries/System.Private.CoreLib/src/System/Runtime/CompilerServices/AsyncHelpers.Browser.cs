@@ -73,8 +73,7 @@ namespace System.Runtime.CompilerServices
             [MarshalAs(UnmanagedType.LPWStr)] string pMessage, int messageLength,
             [MarshalAs(UnmanagedType.LPWStr)] string pStackTrace, int stackTraceLength);
 
-        /// <safety>QCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeHelpers.QCall)]
-        private static safe partial void SystemJS_ResolveMainPromise(int exitCode);
+        private static partial void SystemJS_ResolveMainPromise(int exitCode);
     }
 }

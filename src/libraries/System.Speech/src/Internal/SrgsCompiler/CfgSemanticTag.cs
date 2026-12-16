@@ -165,36 +165,28 @@ namespace System.Speech.Internal.SrgsCompiler
         #region Internal Fields
 
         // Should be in the private section but the order for parameters is key
-        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(0)]
-        private safe uint _flag1;
+        private uint _flag1;
 
-        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(4)]
-        private safe uint _flag2;
+        private uint _flag2;
 
-        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(8)]
-        private safe uint _flag3;
+        private uint _flag3;
 
-        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(12)]
-        internal safe int _nameOffset;
+        internal int _nameOffset;
 
-        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(16)]
-        internal safe uint _propId;
+        internal uint _propId;
 
-        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(20)]
-        internal safe int _valueOffset;
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+        internal int _valueOffset;
         [FieldOffset(24)]
-        internal safe int _varInt;
+        internal int _varInt;
 
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(24)]
-        internal safe double _varDouble;
+        internal double _varDouble;
 
         #endregion
     }

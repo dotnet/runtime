@@ -68,21 +68,16 @@ internal static partial class Interop
         [StructLayout(LayoutKind.Explicit)]
         internal struct TransmitPacketsElement
         {
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
             [System.Runtime.InteropServices.FieldOffset(0)]
-            internal safe TransmitPacketsElementFlags flags;
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal TransmitPacketsElementFlags flags;
             [System.Runtime.InteropServices.FieldOffset(4)]
-            internal safe uint length;
-            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+            internal uint length;
             [System.Runtime.InteropServices.FieldOffset(8)]
-            internal safe long fileOffset;
-            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+            internal long fileOffset;
             [System.Runtime.InteropServices.FieldOffset(8)]
-            internal safe IntPtr buffer;
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal IntPtr buffer;
             [System.Runtime.InteropServices.FieldOffset(16)]
-            internal safe IntPtr fileHandle;
+            internal IntPtr fileHandle;
         }
 
         [StructLayout(LayoutKind.Sequential)]

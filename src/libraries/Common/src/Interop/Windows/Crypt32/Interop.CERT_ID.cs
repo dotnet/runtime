@@ -16,17 +16,14 @@ internal static partial class Interop
             [StructLayout(LayoutKind.Explicit)]
             internal struct CERT_ID_UNION
             {
-                /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
                 [FieldOffset(0)]
-                internal safe CERT_ISSUER_SERIAL_NUMBER IssuerSerialNumber;
+                internal CERT_ISSUER_SERIAL_NUMBER IssuerSerialNumber;
 
-                /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
                 [FieldOffset(0)]
-                internal safe DATA_BLOB KeyId;
+                internal DATA_BLOB KeyId;
 
-                /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
                 [FieldOffset(0)]
-                internal safe DATA_BLOB HashId;
+                internal DATA_BLOB HashId;
             }
         }
     }

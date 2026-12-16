@@ -46,9 +46,8 @@ namespace System.Runtime.InteropServices.JavaScript
         [StructLayout(LayoutKind.Explicit)]
         public struct PromiseHolderState
         {
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
             [FieldOffset(0)]
-            public volatile safe int IsResolving;
+            public volatile int IsResolving;
         }
 
         // keep in sync with types\internal.ts

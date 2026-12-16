@@ -29,9 +29,8 @@ namespace System.Threading
         {
         }
 
-        /// <safety>QCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeHelpers.QCall)]
-        private static safe partial void SystemJS_ScheduleTimer(int shortestDueTimeMs);
+        private static partial void SystemJS_ScheduleTimer(int shortestDueTimeMs);
 
         // JavaScript invokes this export to process due timers.
         [UnmanagedCallersOnly(EntryPoint = "SystemJS_ExecuteTimerCallback")]

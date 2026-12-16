@@ -60,13 +60,11 @@ namespace System.IO
             public byte Version;
         }
 
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(0)]
-        private safe SharedMemoryAndVersion _data;
+        private SharedMemoryAndVersion _data;
 
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(0)]
-        private safe ulong _raw;
+        private ulong _raw;
 
         public readonly SharedMemoryType Type => _data.Type;
         public readonly byte Version => _data.Version;

@@ -765,23 +765,20 @@ namespace System.Runtime.CompilerServices
         /// <summary>
         /// The low WORD of the first field is the component size for array and string types.
         /// </summary>
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(0)]
-        public safe ushort ComponentSize;
+        public ushort ComponentSize;
 
         /// <summary>
         /// The flags for the current method table (only for not array or string types).
         /// </summary>
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(0)]
-        private safe uint Flags;
+        private uint Flags;
 
         /// <summary>
         /// The base size of the type (used when allocating an instance on the heap).
         /// </summary>
-        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(4)]
-        public safe uint BaseSize;
+        public uint BaseSize;
 
         // See additional native members in methodtable.h, not needed here yet.
         // 0x8: m_dwFlags2 (additional flags and token in upper 24 bits)
@@ -790,9 +787,8 @@ namespace System.Runtime.CompilerServices
         /// <summary>
         /// The number of interfaces implemented by the current type.
         /// </summary>
-        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(0x0E)]
-        public safe ushort InterfaceCount;
+        public ushort InterfaceCount;
 
         // For DEBUG builds, there is a conditional field here (see methodtable.h again).
         // 0x10: debug_m_szClassName (display name of the class, for the debugger)

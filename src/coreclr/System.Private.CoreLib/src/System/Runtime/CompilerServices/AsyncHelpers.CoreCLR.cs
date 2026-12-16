@@ -156,14 +156,12 @@ namespace System.Runtime.CompilerServices
 
         // Next continuation the dispatcher will process.
 #if TARGET_64BIT
-        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(8)]
 #else
         [FieldOffset(4)]
 #endif
-        public safe Continuation? NextContinuation;
+        public Continuation? NextContinuation;
 #if TARGET_64BIT
-        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(16)]
 #else
         [FieldOffset(8)]
@@ -171,15 +169,14 @@ namespace System.Runtime.CompilerServices
         // The runtime async Task being dispatched.
         // This is used by debuggers in the case of nested dispatcher info (multiple runtime-async Tasks on the same thread)
         // to match an inflight Task to the corresponding Continuation chain.
-        public safe Task? CurrentTask;
+        public Task? CurrentTask;
 
 #if TARGET_64BIT
-        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(24)]
 #else
         [FieldOffset(12)]
 #endif
-        public safe AsyncProfiler.Info AsyncProfilerInfo;
+        public AsyncProfiler.Info AsyncProfilerInfo;
 
         // Information about current task dispatching, to be used for async
         // stackwalking.

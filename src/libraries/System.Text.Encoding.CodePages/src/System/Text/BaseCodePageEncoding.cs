@@ -90,18 +90,14 @@ namespace System.Text
         [StructLayout(LayoutKind.Explicit)]
         internal struct CodePageDataFileHeader
         {
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
             [FieldOffset(0)]
-            internal safe char TableName;            // WORD[16]
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal char TableName;            // WORD[16]
             [FieldOffset(0x20)]
-            internal safe ushort Version;            // WORD[4]
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal ushort Version;            // WORD[4]
             [FieldOffset(0x28)]
-            internal safe short CodePageCount;       // WORD
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal short CodePageCount;       // WORD
             [FieldOffset(0x2A)]
-            internal safe short unused1;             // Add an unused WORD so that CodePages is aligned with DWORD boundary.
+            internal short unused1;             // Add an unused WORD so that CodePages is aligned with DWORD boundary.
         }
         private const int CODEPAGE_DATA_FILE_HEADER_SIZE = 44;
         private static unsafe void ReadCodePageDataFileHeader(Stream stream, byte[] codePageDataFileHeader)
@@ -133,18 +129,14 @@ namespace System.Text
         [StructLayout(LayoutKind.Explicit, Pack = 2)]
         internal struct CodePageIndex
         {
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
             [FieldOffset(0)]
-            internal safe char CodePageName;     // WORD[16]
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal char CodePageName;     // WORD[16]
             [FieldOffset(0x20)]
-            internal safe short CodePage;        // WORD
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal short CodePage;        // WORD
             [FieldOffset(0x22)]
-            internal safe short ByteCount;       // WORD
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal short ByteCount;       // WORD
             [FieldOffset(0x24)]
-            internal safe int Offset;            // DWORD
+            internal int Offset;            // DWORD
         }
         private static unsafe void ReadCodePageIndex(Stream stream, byte[] codePageIndex)
         {
@@ -172,33 +164,24 @@ namespace System.Text
         [StructLayout(LayoutKind.Explicit)]
         internal struct CodePageHeader
         {
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
             [FieldOffset(0)]
-            internal safe char CodePageName;     // WORD[16]
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal char CodePageName;     // WORD[16]
             [FieldOffset(0x20)]
-            internal safe ushort VersionMajor;   // WORD
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal ushort VersionMajor;   // WORD
             [FieldOffset(0x22)]
-            internal safe ushort VersionMinor;   // WORD
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal ushort VersionMinor;   // WORD
             [FieldOffset(0x24)]
-            internal safe ushort VersionRevision; // WORD
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal ushort VersionRevision; // WORD
             [FieldOffset(0x26)]
-            internal safe ushort VersionBuild;   // WORD
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal ushort VersionBuild;   // WORD
             [FieldOffset(0x28)]
-            internal safe short CodePage;        // WORD
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal short CodePage;        // WORD
             [FieldOffset(0x2a)]
-            internal safe short ByteCount;       // WORD     // 1 or 2 byte code page (SBCS or DBCS)
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal short ByteCount;       // WORD     // 1 or 2 byte code page (SBCS or DBCS)
             [FieldOffset(0x2c)]
-            internal safe char UnicodeReplace;   // WORD     // default replacement unicode character
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            internal char UnicodeReplace;   // WORD     // default replacement unicode character
             [FieldOffset(0x2e)]
-            internal safe ushort ByteReplace;    // WORD     // default replacement bytes
+            internal ushort ByteReplace;    // WORD     // default replacement bytes
         }
         private const int CODEPAGE_HEADER_SIZE = 48;
         private static unsafe void ReadCodePageHeader(Stream stream, byte[] codePageHeader)

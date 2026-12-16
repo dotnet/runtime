@@ -13,12 +13,10 @@ internal static partial class Interop
         [StructLayout(LayoutKind.Explicit)]
         internal struct Buffer
         {
-            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
             [FieldOffset(0)]
-            internal safe DataBuffer Data;
-            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+            internal DataBuffer Data;
             [FieldOffset(0)]
-            internal safe CloseBuffer CloseStatus;
+            internal CloseBuffer CloseStatus;
         }
 
         [StructLayout(LayoutKind.Sequential)]

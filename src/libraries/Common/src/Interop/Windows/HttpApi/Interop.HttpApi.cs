@@ -115,13 +115,10 @@ internal static partial class Interop
         [StructLayout(LayoutKind.Sequential, Size = 32)]
         internal unsafe struct HTTP_DATA_CHUNK
         {
-            /// <safety>Size only pads the end of this sequential layout, so the field overlaps no other field.</safety>
-            internal safe HTTP_DATA_CHUNK_TYPE DataChunkType;
-            /// <safety>Size only pads the end of this sequential layout, so the field overlaps no other field.</safety>
-            internal safe uint p0;
+            internal HTTP_DATA_CHUNK_TYPE DataChunkType;
+            internal uint p0;
             internal byte* pBuffer;
-            /// <safety>Size only pads the end of this sequential layout, so the field overlaps no other field.</safety>
-            internal safe uint BufferLength;
+            internal uint BufferLength;
         }
 
         [StructLayout(LayoutKind.Sequential)]
