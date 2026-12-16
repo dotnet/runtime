@@ -195,12 +195,14 @@ function libCoreRunFactory() {
                     try {
                         CORERUN.preloadedBundle = { path: bundlePath, bytes: wasmBytes, module: wasmModule };
                         pathPtr = stringToNewUTF8(bundlePath);
-                        const resultPtr = stackAlloc(12);
-                        if (!_BrowserHost_ExternalAssemblyProbe(pathPtr, resultPtr, resultPtr + 4)) {
+                        // The probe writes a pointer-sized data address followed by an int64_t size.
+                        const ptrSize = typeof wasmTable.length === "bigint" ? 8 : 4;
+                        const resultPtr = stackAlloc(ptrSize + 8);
+                        if (!_BrowserHost_ExternalAssemblyProbe(pathPtr, resultPtr, resultPtr + ptrSize)) {
                             throw new Error(`Failed to load Webcil bundle '${bundlePath}'.`);
                         }
-                        payloadPtr = HEAPU32[resultPtr >>> 2];
-                        payloadSize = HEAPU32[(resultPtr + 4) >>> 2];
+                        payloadPtr = getValue(resultPtr, "*");
+                        payloadSize = getValue(resultPtr + ptrSize, "i32") >>> 0;
                     } finally {
                         CORERUN.preloadedBundle = undefined;
                         if (pathPtr) _free(pathPtr);
@@ -276,9 +278,9 @@ function libCoreRunFactory() {
             const path = UTF8ToString(pathPtr);
             const bundled = CORERUN.bundledAssemblies.get(path);
             if (bundled) {
-                HEAPU32[outDataStartPtr >>> 2] = bundled.ptr;
-                HEAPU32[outSize >>> 2] = bundled.length;
-                HEAPU32[(outSize + 4) >>> 2] = 0;
+                setValue(outDataStartPtr, bundled.ptr, "*");
+                setValue(outSize, bundled.length, "i32");
+                setValue(outSize + 4, 0, "i32");
                 return true;
             }
             let wasmPath;
@@ -401,6 +403,7 @@ function libCoreRunFactory() {
         },
         // Emscripten converts the 'p' arguments between BigInt and Number on wasm64.
         BrowserHost_ExternalAssemblyProbe__sig: "ippp",
+        BrowserHost_GetWebcilBundleAssemblyPaths__sig: "pp",
     };
     const patchNODERAWFS = {
         cwd: () => {

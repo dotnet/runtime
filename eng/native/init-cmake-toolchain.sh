@@ -46,6 +46,11 @@ if [ "$build_arch" = "wasm" ] || [ "$build_arch" = "wasm64" ]; then
         CMAKE_INITIAL_CACHE="$reporoot/eng/native/tryrun.browser.cmake"
         if [ "$build_arch" = "wasm64" ]; then
             CLR_CMAKE_TARGET_ARCH=wasm64
+            # The Emscripten SDK package only prebuilds the wasm32 system libraries in its frozen cache, so
+            # build the wasm64 ones on demand in a separate cache (see build-commons.sh).
+            EM_FROZEN_CACHE=
+            EM_CACHE="$reporoot/artifacts/obj/emscripten-cache-wasm64"
+            export EM_FROZEN_CACHE EM_CACHE
         fi
     elif [ "$target_os" = "wasi" ] && [ "$build_arch" = "wasm" ]; then
         # Match the SDK version selected by eng/AcquireWasiSdk.targets.
