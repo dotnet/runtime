@@ -612,12 +612,6 @@ namespace System.Net.WebSockets
                 catch (Exception exc)
                 {
                     if (NetEventSource.Log.IsEnabled()) NetEventSource.TraceException(this, exc);
-
-                    if (exc is OperationCanceledException && cancellationToken.IsCancellationRequested)
-                    {
-                        Abort();
-                    }
-
                     throw;
                 }
 
