@@ -423,6 +423,12 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("echo1", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Number>]
         internal static partial int echo1_Int32([JSMarshalAs<JSType.Number>] int value);
+        [JSImport("getInteropMeasureCount", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Number>]
+        internal static partial int getInteropMeasureCount();
+        [JSImport("isDevToolsInstrumentationEnabled", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Boolean>]
+        internal static partial bool isDevToolsInstrumentationEnabled();
         [JSImport("store1", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Void>]
         internal static partial void store1_Int32([JSMarshalAs<JSType.Number>] int value);
@@ -633,6 +639,13 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [return: JSMarshalAs<JSType.Promise<JSType.Date>>]
         internal static partial Task<DateTime> ReturnResolvedPromiseWithDateMaxValue();
 
+        // A Task without a result must not marshal the value its promise resolves to, because C# never reads it.
+        [JSImport("resolvePromiseWith", "JavaScriptTestHelper")]
+        internal static partial Task ResolveVoidTaskWith(string kind);
+
+        [JSImport("invokeExportWithPromiseResolvedWith", "JavaScriptTestHelper")]
+        internal static partial Task InvokeExportWithPromiseResolvedWith(string exportName, string kind);
+
         [JSImport("returnDateWithOffset", "JavaScriptTestHelper")]
         [return: JSMarshalAs<JSType.Date>]
         internal static partial DateTime ReturnDateTimeWithOffset([JSMarshalAs<JSType.Date>] DateTime date, int offsetMilliseconds);
@@ -734,6 +747,12 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         [JSExport]
         internal static async Task AwaitPromiseParameter([JSMarshalAs<JSType.Promise<JSType.Number>>] Task<int> arg1)
+        {
+            await arg1;
+        }
+
+        [JSExport]
+        internal static async Task AwaitVoidPromiseParameter([JSMarshalAs<JSType.Promise<JSType.Void>>] Task arg1)
         {
             await arg1;
         }

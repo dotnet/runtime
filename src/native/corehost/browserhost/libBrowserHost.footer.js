@@ -58,6 +58,8 @@ function libBrowserHostFactory() {
         const name = String(exportName);
         if (name === "dotnetInitializeModule") continue;
         mergeBrowserHost[name] = () => "dummy";
+        // assignExports writes every export, so keep them all even when no native code imports them.
+        commonDeps.push(name);
         assignExportsBuilder += `_${String(name)} = exports.${String(name)};\n`;
     }
     for (const importName of explicitDeps) {
