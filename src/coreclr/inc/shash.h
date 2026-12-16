@@ -124,12 +124,13 @@ enum class SHashEntryCleanupMode
     OnRemoveAndDestruct,
 };
 
-struct StandardDeleteSHashTraitsTag {};
+template <typename TRAITS>
+inline constexpr bool SHashAlwaysCleansUpOwnedEntries =
+    TRAITS::s_EntryCleanupMode == SHashEntryCleanupMode::OnRemoveAndDestruct ||
+    (TRAITS::s_EntryCleanupMode == SHashEntryCleanupMode::OnDestruct && !TRAITS::s_supports_remove);
 
 template <typename PARENT_TRAITS, SHashEntryCleanupMode CleanupMode = SHashEntryCleanupMode::OnDestruct>
-class EMPTY_BASES DeleteElementsSHashTraits
-    : public PARENT_TRAITS
-    , public StandardDeleteSHashTraitsTag
+class DeleteElementsSHashTraits : public PARENT_TRAITS
 {
     static_assert(CleanupMode != SHashEntryCleanupMode::None, "DeleteElementsSHashTraits requires a cleanup mode.");
     static_assert(std::is_pointer_v<typename PARENT_TRAITS::element_t> &&
@@ -137,6 +138,7 @@ class EMPTY_BASES DeleteElementsSHashTraits
                   "DeleteElementsSHashTraits requires a non-void pointer element_t.");
 
 public:
+    using unique_ptr_t = std::unique_ptr<std::remove_pointer_t<typename PARENT_TRAITS::element_t>>;
     static constexpr SHashEntryCleanupMode s_EntryCleanupMode = CleanupMode;
 
     static inline void OnEntryCleanupAction(typename PARENT_TRAITS::element_t e)
@@ -241,18 +243,13 @@ class EMPTY_BASES SHash : public TRAITS
 
     void Add(const element_t &element);
 
-    // Ownership-transferring overload of Add for tables whose traits inherit
-    // StandardDeleteSHashTraitsTag (e.g. DeleteElementsSHashTraits) and delete elements
-    // on remove+destruct or on destruct when remove is unsupported.
+    // Ownership-transferring overload of Add for tables whose traits define unique_ptr_t
+    // (e.g. DeleteElementsSHashTraits) and always clean up owned entries.
     // Returns the non-owning raw pointer to the added element.
     template <typename U, typename T = TRAITS,
               std::enable_if_t<
-                  std::is_base_of_v<StandardDeleteSHashTraitsTag, T> &&
-                  (T::s_EntryCleanupMode == SHashEntryCleanupMode::OnRemoveAndDestruct ||
-                   (T::s_EntryCleanupMode == SHashEntryCleanupMode::OnDestruct && !T::s_supports_remove)) &&
-                  std::is_pointer_v<typename T::element_t> &&
-                  !std::is_void_v<std::remove_pointer_t<typename T::element_t>> &&
-                  std::is_convertible_v<std::unique_ptr<U>, std::unique_ptr<std::remove_pointer_t<typename T::element_t>>>, int> = 0>
+                  SHashAlwaysCleansUpOwnedEntries<T> &&
+                  std::is_convertible_v<std::unique_ptr<U>, typename T::unique_ptr_t>, int> = 0>
     U* Add(std::unique_ptr<U> element)
     {
         WRAPPER_NO_CONTRACT;
@@ -955,6 +952,9 @@ class KeyValuePair {
     VALUE   value;
 
 public:
+    typedef KEY key_t;
+    typedef VALUE value_t;
+
     KeyValuePair()
     {
     }
@@ -1029,17 +1029,13 @@ public:
         PARENT::Add(KeyValuePair<KEY,VALUE>(key, value));
     }
 
-    // Ownership-transferring overload of Add for MapSHash tables whose traits inherit
-    // StandardDeleteSHashTraitsTag and delete values on remove+destruct or on destruct
-    // when remove is unsupported. Returns the non-owning raw pointer to the added value.
+    // Ownership-transferring overload of Add for MapSHash tables whose traits define
+    // unique_ptr_t and always clean up owned entries. Returns the non-owning raw pointer
+    // to the added value.
     template <typename U, typename T = TRAITS,
               std::enable_if_t<
-                  std::is_base_of_v<StandardDeleteSHashTraitsTag, T> &&
-                  (T::s_EntryCleanupMode == SHashEntryCleanupMode::OnRemoveAndDestruct ||
-                   (T::s_EntryCleanupMode == SHashEntryCleanupMode::OnDestruct && !T::s_supports_remove)) &&
-                  std::is_pointer_v<VALUE> &&
-                  !std::is_void_v<std::remove_pointer_t<VALUE>> &&
-                  std::is_convertible_v<std::unique_ptr<U>, std::unique_ptr<std::remove_pointer_t<VALUE>>>, int> = 0>
+                  SHashAlwaysCleansUpOwnedEntries<T> &&
+                  std::is_convertible_v<std::unique_ptr<U>, typename T::unique_ptr_t>, int> = 0>
     U* Add(KEY key, std::unique_ptr<U> value)
     {
         CONTRACTL

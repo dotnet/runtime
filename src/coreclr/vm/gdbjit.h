@@ -355,9 +355,10 @@ public:
     static void Initialize();
     static void MethodPrepared(MethodDesc* methodDescPtr, PCODE pCode, const COR_ILMETHOD_DECODER* ilHeader);
     template <typename PARENT_TRAITS>
-    class DeleteValuesOnDestructSHashTraits : public PARENT_TRAITS, public StandardDeleteSHashTraitsTag
+    class DeleteValuesOnDestructSHashTraits : public PARENT_TRAITS
     {
     public:
+        using unique_ptr_t = std::unique_ptr<std::remove_pointer_t<typename PARENT_TRAITS::element_t::value_t>>;
         static inline void OnEntryCleanupAction(typename PARENT_TRAITS::element_t e)
         {
             delete e.Value();
