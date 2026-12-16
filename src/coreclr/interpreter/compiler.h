@@ -695,7 +695,7 @@ private:
     int32_t m_ILCodeSizeFromILHeader;
     int32_t m_ILCodeSize; // This can differ from the size of the header if we add instructions for synchronized methods
     int32_t m_currentILOffset;
-    InterpInst* m_pInitLocalsIns;
+    InterpInst* m_pInitIns;
 
     // Indicates that we are going to generate the first interpreter byte code instruction for an IL opcode with an empty stack.
     bool        m_isFirstInstForEmptyILStack = true;
@@ -1087,9 +1087,6 @@ private:
     // Passes
     int32_t* m_pMethodCode;
     int32_t m_methodCodeSize; // code size measured in int32_t slots, instead of bytes
-#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
-    InterpInst* m_pEntrySafepointIns = nullptr;
-#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
     int32_t* m_pDebugMethodEnterSeqPointSlot = nullptr; // fixup slot for first seq point offset in INTOP_DEBUG_METHOD_ENTER
 
     void FixLocallocRet();
