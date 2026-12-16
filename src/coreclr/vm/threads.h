@@ -1155,6 +1155,9 @@ public:
     // If pThreadId is not NULL, it receives the new thread's OS id before the thread runs start.
     //
     static bool CreateUtilityThread(StackSizeBucket stackSizeBucket, LPTHREAD_START_ROUTINE start, void *args, LPCWSTR pName, DWORD* pThreadId = NULL);
+
+    // The stack size that CreateUtilityThread uses for the bucket.
+    static SIZE_T GetUtilityThreadStackSize(StackSizeBucket stackSizeBucket);
 #endif // FEATURE_MULTITHREADING
 
     //--------------------------------------------------------------

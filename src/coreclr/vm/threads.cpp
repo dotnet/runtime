@@ -2277,36 +2277,37 @@ void Thread::CleanUpForManagedThreadInNative(_In_ Thread* pThread)
 
 
 #ifdef FEATURE_MULTITHREADING
-bool Thread::CreateUtilityThread(Thread::StackSizeBucket stackSizeBucket, LPTHREAD_START_ROUTINE start, void *args, LPCWSTR pName, DWORD* pThreadId)
+SIZE_T Thread::GetUtilityThreadStackSize(Thread::StackSizeBucket stackSizeBucket)
 {
     LIMITED_METHOD_CONTRACT;
 
     // TODO: we should always use small stacks for most of these threads.  For CLR 4, we're being conservative
     // here because this is a last-minute fix.
 
-    SIZE_T stackSize;
-
     switch (stackSizeBucket)
     {
     case StackSize_Default:
-        stackSize = 0;
-        break;
+        return 0;
 
     case StackSize_Small:
-        stackSize = 256 * 1024;
-        break;
+        return 256 * 1024;
 
     case StackSize_Medium:
-        stackSize = 512 * 1024;
-        break;
+        return 512 * 1024;
 
     default:
         _ASSERTE(!"Bad stack size bucket");
         FALLTHROUGH;
     case StackSize_Large:
-        stackSize = 1024 * 1024;
-        break;
+        return 1024 * 1024;
     }
+}
+
+bool Thread::CreateUtilityThread(Thread::StackSizeBucket stackSizeBucket, LPTHREAD_START_ROUTINE start, void *args, LPCWSTR pName, DWORD* pThreadId)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    SIZE_T stackSize = GetUtilityThreadStackSize(stackSizeBucket);
 
 #ifdef TARGET_UNIX
     UtilityThreadStartInfo* info = new (nothrow) UtilityThreadStartInfo{ start, args };
