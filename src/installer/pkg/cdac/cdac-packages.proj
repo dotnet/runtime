@@ -1,8 +1,0 @@
-<Project Sdk="Microsoft.Build.Traversal" DefaultTargets="Pack">
-
-  <ItemGroup>
-    <ProjectReference Include="Microsoft.DotNet.Cdac.Transport\Microsoft.DotNet.Cdac.Transport.proj"
-                      AdditionalProperties="PackageTargetRuntime=$(TargetRid)" />
-  </ItemGroup>
-
-</Project>

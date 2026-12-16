@@ -667,7 +667,7 @@
 
       <ItemGroup>
         <ProjectToBuild Condition="'$(NativeAotSupported)' == 'true' and '$(TargetsMobile)' != 'true' and '$(TargetsLinuxBionic)' != 'true'" Include="$(InstallerProjectRoot)\pkg\projects\nativeaot-packages.proj" Category="packs" />
-        <ProjectToBuild Condition="'$(_BuildCdacPack)' == 'true'" Include="$(InstallerProjectRoot)pkg\cdac\cdac-packages.proj" Category="packs" />
+        <ProjectToBuild Condition="'$(_BuildCdacPack)' == 'true'" Include="$(InstallerProjectRoot)pkg\cdac\Microsoft.DotNet.Cdac.Transport.proj" Category="packs" />
       </ItemGroup>
       <ItemGroup>
         <!--

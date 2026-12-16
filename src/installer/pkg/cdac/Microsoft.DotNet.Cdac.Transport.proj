@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.Build.NoTargets">
 
   <PropertyGroup>
+    <PackageTargetRuntime>$(TargetRid)</PackageTargetRuntime>
     <PackageId>runtime.$(PackageTargetRuntime).Microsoft.DotNet.Cdac.Transport</PackageId>
     <IsShipping>false</IsShipping>
     <IsPackable>true</IsPackable>
