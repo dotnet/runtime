@@ -955,7 +955,7 @@ HRESULT Thread::DetachThread(BOOL inTerminationCallback)
 #ifdef TARGET_UNIX
     m_pthread = (pthread_t)0;
     // Make the cleared pthread visible before checking for users that AcquirePThread let in.
-    MemoryBarrier();
+    minipal_memory_barrier();
 #endif // TARGET_UNIX
     while (m_dwThreadHandleBeingUsed > 0)
     {
