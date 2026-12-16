@@ -592,6 +592,7 @@ namespace Microsoft.Extensions.FileProviders.Physical
 
         // Enumerates everything under a directory, which can itself be a link. The links under it are
         // included, but not followed, because a cycle of links would make the enumeration endless.
+        // Each directory is read as the caller iterates, so a caller that stops early reads no further.
         private static IEnumerable<string> EnumerateEntriesRecursively(string directory)
         {
             var pending = new Queue<string>();
@@ -600,29 +601,46 @@ namespace Microsoft.Extensions.FileProviders.Physical
             while (pending.Count > 0)
             {
                 string current = pending.Dequeue();
-                FileSystemInfo[] entries;
+                IEnumerator<FileSystemInfo>? entries = null;
 
                 try
                 {
-                    entries = new DirectoryInfo(current).GetFileSystemInfos();
-                }
-                catch (DirectoryNotFoundException)
-                {
-                    // The directory was removed after it was queued.
-                    continue;
-                }
-
-                foreach (FileSystemInfo entry in entries)
-                {
-                    string path = current + entry.Name;
-
-                    if (entry is DirectoryInfo subdirectory && !IsLink(subdirectory))
+                    while (true)
                     {
-                        // The trailing slash also keeps Windows from turning a directory named "..." into its parent.
-                        pending.Enqueue(PathUtils.EnsureTrailingSlash(path));
-                    }
+                        FileSystemInfo entry;
 
-                    yield return path;
+                        // A yield can't be inside a try block that has a catch, so only reading the entry is.
+                        try
+                        {
+                            entries ??= new DirectoryInfo(current).EnumerateFileSystemInfos().GetEnumerator();
+
+                            if (!entries.MoveNext())
+                            {
+                                break;
+                            }
+
+                            entry = entries.Current;
+                        }
+                        catch (DirectoryNotFoundException)
+                        {
+                            // The directory was removed after it was queued, or while it was read.
+                            break;
+                        }
+
+                        string path = current + entry.Name;
+
+                        if (entry is DirectoryInfo subdirectory && !IsLink(subdirectory))
+                        {
+                            // The trailing slash also keeps Windows from turning a directory named "..." into its parent.
+                            pending.Enqueue(PathUtils.EnsureTrailingSlash(path));
+                        }
+
+                        yield return path;
+                    }
+                }
+                finally
+                {
+                    entries?.Dispose();
                 }
             }
         }
