@@ -837,7 +837,9 @@ namespace System.Net.Security
             {
                 return null;
             }
-            return SslStreamPal.QueryContextChannelBinding(_securityContext, kind);
+            bool isServer = _context!.IsServer;
+            X509Certificate2? serverCertificate = isServer ? SessionCertificateContext?.TargetCertificate : null;
+            return SslStreamPal.QueryContextChannelBinding(_securityContext, kind, isServer, serverCertificate);
         }
 
         // ── Handshake ─────────────────────────────────────────────────────
