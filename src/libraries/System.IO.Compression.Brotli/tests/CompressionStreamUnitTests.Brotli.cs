@@ -166,6 +166,47 @@ namespace System.IO.Compression
         }
 
         [Theory]
+        [InlineData(5, (1 << 20) - 1, false)]
+        [InlineData(5, (1 << 20) + 1, false)]
+        [InlineData(6, (1 << 20) - 1, false)]
+        [InlineData(6, (1 << 20) + 1, false)]
+        [InlineData(5, (1 << 20) - 1, true)]
+        [InlineData(5, (1 << 20) + 1, true)]
+        [InlineData(6, (1 << 20) - 1, true)]
+        [InlineData(6, (1 << 20) + 1, true)]
+        public void BrotliCompressionQuality_Window22_RoundTrip(int quality, int inputLength, bool chunked)
+        {
+            byte[] input = CreatePattern(inputLength);
+            byte[] compressed;
+            if (chunked)
+            {
+                const int ChunkSize = 16 * 1024;
+                using MemoryStream output = new();
+                using (BrotliStream compressor = new(output, new BrotliCompressionOptions { Quality = quality, WindowLog2 = 22 }, leaveOpen: true))
+                {
+                    for (int offset = 0; offset < input.Length; offset += ChunkSize)
+                    {
+                        compressor.Write(input.AsSpan(offset, Math.Min(ChunkSize, input.Length - offset)));
+                    }
+                }
+                compressed = output.ToArray();
+            }
+            else
+            {
+                compressed = new byte[BrotliEncoder.GetMaxCompressedLength(input.Length)];
+                Assert.True(BrotliEncoder.TryCompress(input, compressed, out int compressedLength, quality, window: 22));
+                Array.Resize(ref compressed, compressedLength);
+            }
+
+            byte[] decompressed = new byte[input.Length];
+            using BrotliDecoder decoder = new();
+            Assert.Equal(OperationStatus.Done, decoder.Decompress(compressed, decompressed, out int bytesConsumed, out int bytesWritten));
+            Assert.Equal(compressed.Length, bytesConsumed);
+            Assert.Equal(input.Length, bytesWritten);
+            Assert.Equal<byte>(input, decompressed);
+        }
+
+        [Theory]
         [MemberData(nameof(UncompressedTestFilesBrotli))]
         public async Task BrotliCompressionQuality_SizeInOrder(string testFile)
         {
