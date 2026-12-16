@@ -344,8 +344,6 @@ def main(main_args):
     checked_directory = coreclr_args.checked_directory
     release_directory = coreclr_args.release_directory
 
-    python_path = sys.executable
-
     do_asmdiffs = False
     do_tpdiff = False
     do_metricdiff = False
@@ -410,6 +408,8 @@ def main(main_args):
 
     ######## Get baseline JITs
 
+    dotnet_script_path = os.path.join(source_directory, "dotnet.cmd" if is_windows else "dotnet.sh")
+
     print("Fetching history of `main` branch so we can find the baseline JIT")
     run_command(["git", "fetch", "--depth=500", "origin", "main"], source_directory, _exit_on_fail=True)
 
@@ -417,11 +417,12 @@ def main(main_args):
         if not os.path.exists(base_jit_checked_directory):
             os.makedirs(base_jit_checked_directory)
 
-        print("Running jitrollingbuild.py download to get baseline checked JIT")
-        jit_rolling_build_script = os.path.join(superpmi_scripts_directory, "jitrollingbuild.py")
+        print("Running JitRollingBuild.cs download to get baseline checked JIT")
+        jit_rolling_build_script = os.path.join(superpmi_scripts_directory, "JitRollingBuild.cs")
         _, _, return_code = run_command([
-            python_path,
+            dotnet_script_path,
             jit_rolling_build_script,
+            "--",
             "download",
             "-arch", arch,
             "-host_os", platform_name,
@@ -436,11 +437,12 @@ def main(main_args):
         if not os.path.exists(base_jit_release_directory):
             os.makedirs(base_jit_release_directory)
 
-        print("Running jitrollingbuild.py download to get baseline release JIT")
-        jit_rolling_build_script = os.path.join(superpmi_scripts_directory, "jitrollingbuild.py")
+        print("Running JitRollingBuild.cs download to get baseline release JIT")
+        jit_rolling_build_script = os.path.join(superpmi_scripts_directory, "JitRollingBuild.cs")
         _, _, return_code = run_command([
-            python_path,
+            dotnet_script_path,
             jit_rolling_build_script,
+            "--",
             "download",
             "-arch", arch,
             "-host_os", platform_name,
