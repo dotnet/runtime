@@ -37,6 +37,8 @@ namespace System.Net.Security.Tests
 
                 try
                 {
+                    // Managed NTLM requires HMAC-MD5, which some OpenSSL providers do not support.
+                    // Probe the operation because installed providers do not identify the active provider.
                     HMACMD5.HashData("key"u8, "data"u8);
                     return true;
                 }
