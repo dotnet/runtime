@@ -357,6 +357,9 @@ run_out_of_process_tests() {
     return 1
   fi
 
+  local oop_timeout_ms="${__TestTimeout:-300000}"
+  local oop_timeout_sec=%24(( oop_timeout_ms / 1000 + 300 ))
+
   unset CLRTestExecutionArguments
   unset TEST_HARNESS_STRIPE_TO_EXECUTE
   while IFS= read -r oop_assembly
@@ -383,11 +386,24 @@ run_out_of_process_tests() {
 
     rm -f "$oop_result" "$oop_output" "$oop_result_tmp" "$oop_status"
     : > "$oop_output"
+    echo "[%24(date +%H:%M:%S)] Running out-of-process test: $oop_assembly"
     if [ -f "$oop_wrapper" ]
     then
       export __TestOutOfProcessStatusFile="$oop_status"
-      /usr/bin/env bash "$oop_wrapper" < /dev/null > "$oop_output" 2>&1
-      oop_exit=$?
+      if command -v timeout >/dev/null 2>&1
+      then
+        timeout -k 30 "$oop_timeout_sec" /usr/bin/env bash "$oop_wrapper" < /dev/null > "$oop_output" 2>&1
+        oop_exit=$?
+        if [ "$oop_exit" -eq 124 ] || [ "$oop_exit" -eq 137 ]
+        then
+          echo "Out-of-process wrapper '$oop_wrapper' timed out or was killed (limit ${oop_timeout_sec}s, exit code $oop_exit)." >> "$oop_output"
+          echo "[%24(date +%H:%M:%S)] Out-of-process test timed out or was killed (limit ${oop_timeout_sec}s, exit code $oop_exit): $oop_assembly"
+          tail -n 100 "$oop_output"
+        fi
+      else
+        /usr/bin/env bash "$oop_wrapper" < /dev/null > "$oop_output" 2>&1
+        oop_exit=$?
+      fi
       unset __TestOutOfProcessStatusFile
     else
       # A planned wrapper missing on disk is a test infrastructure failure.
