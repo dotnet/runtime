@@ -33,8 +33,6 @@ namespace System.Threading
 
             // We capture the ExecutionContext ourselves.
             _nativeOverlapped = UnsafePack(s_completionCallback, pinData);
-            _nativeOverlapped->OffsetLow = 0; // CLR reuses NativeOverlapped instances and does not reset these
-            _nativeOverlapped->OffsetHigh = 0;
         }
 
         /// <summary>
