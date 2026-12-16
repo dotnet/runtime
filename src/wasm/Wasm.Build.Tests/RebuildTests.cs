@@ -204,6 +204,42 @@ namespace Wasm.Build.Tests
                 AssertTargetSkipped(secondBinlog, "_ConvertBuildDllsToWebcil");
         }
 
+        [Theory, TestCategory("no-workload")]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void IncrementalBootJson_RemovedSatelliteAssembly(bool publish)
+        {
+            const string resourceFileName = "words.ja-JP.resx";
+            Configuration config = Configuration.Debug;
+            ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.WasmBasicTestApp, "incremental_boot_remove",
+                extraProperties: "<PublishTrimmed>false</PublishTrimmed><PublishReadyToRun>false</PublishReadyToRun>");
+            string resourcePath = Path.Combine(_projectDir, resourceFileName);
+            File.Copy(Path.Combine(BuildEnvironment.TestAssetsPath, "resx", resourceFileName), resourcePath);
+
+            string targetName = publish ? "GeneratePublishWasmBootJson" : "_WriteBuildWasmBootJsonFile";
+            string bootPath = Path.Combine(GetObjDir(config), publish ? "publish.dotnet.js" : "dotnet.js");
+
+            AssertTargetRan(Build("first"), targetName);
+            Assert.True(HasJapaneseSatelliteAssembly(), "Expected the Japanese satellite assembly in the boot config.");
+            AssertTargetSkipped(Build("unchanged"), targetName);
+
+            File.Delete(resourcePath);
+            AssertTargetRan(Build("removed"), targetName);
+            Assert.False(HasJapaneseSatelliteAssembly(), "The boot config still lists the removed Japanese satellite assembly.");
+            AssertTargetSkipped(Build("unchanged_after_removal"), targetName);
+
+            string Build(string label) => publish
+                ? BuildProjectWithoutAssert(config, info.ProjectName, new PublishOptions(UseCache: false, Label: label)).logPath
+                : BuildProjectWithoutAssert(config, info.ProjectName, new BuildOptions(UseCache: false, Label: label)).logPath;
+
+            bool HasJapaneseSatelliteAssembly()
+            {
+                using JsonDocument document = JsonDocument.Parse(ProjectProviderBase.GetBootJsonContent(bootPath));
+                return document.RootElement.GetProperty("resources").TryGetProperty("satelliteResources", out JsonElement satellites)
+                    && satellites.TryGetProperty("ja-JP", out _);
+            }
+        }
+
 		[Theory, TestCategory("no-workload")]
 		[InlineData(false)]
 		[InlineData(true)]

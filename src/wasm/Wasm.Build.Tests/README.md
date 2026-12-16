@@ -170,6 +170,11 @@ If you want to test templating mechanism, use `CreateWasmTemplateProject`. Other
 Apply the [Wasm build review guidance](../../../docs/workflow/wasm-review.md) as well as the asset and
 category conventions above.
 
+`RebuildTests.IncrementalBootJson_RemovedSatelliteAssembly` verifies that removing a
+satellite resource invalidates the build and publish boot configuration. The boot
+stamp tracks the file list as well as properties so that removal triggers regeneration
+without making unchanged builds or publishes regenerate the boot configuration.
+
 - Prefer a standard [WasmBasicTestApp scenario](../testassets/WasmBasicTestApp/README.md)
   and its `TestOutput`/JavaScript `testOutput` helpers over embedding app source
   or reproducing the output protocol in a test. Dedicated assets are appropriate
