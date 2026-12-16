@@ -28,7 +28,7 @@ namespace ILLink.UnsafeMigration
     /// solution scope, keyed by the first action registered for the first diagnostic), so the output matches the
     /// <c>dotnet format</c> based driver.
     /// </summary>
-    internal sealed class Migrator(Solution solution, ImmutableArray<TargetProject> targets, int maxRounds, TextWriter log)
+    internal sealed class Migrator(Solution solution, ImmutableArray<TargetProject> targets, TextWriter log)
     {
         private sealed record Step(string Name, ImmutableArray<string> Ids);
 
@@ -47,6 +47,10 @@ namespace ILLink.UnsafeMigration
         ];
 
         private static readonly FrozenSet<string> s_allIds = s_steps.SelectMany(s => s.Ids).ToFrozenSet();
+
+        // Each target framework is migrated until a round changes nothing; this only stops fixers that undo each other.
+        // CoreLib, the largest migration so far, converges in 3 rounds.
+        private const int MaxRounds = 8;
 
         private readonly ConcurrentDictionary<ProjectId, Task<Analysis>> _analyses = new();
         private Solution _solution = solution;
@@ -67,8 +71,8 @@ namespace ILLink.UnsafeMigration
                 bool changed = true;
                 for (int round = 1; changed; round++)
                 {
-                    if (round > maxRounds)
-                        throw new MigrationException($"[{target.Framework}] the migration did not converge after {maxRounds} rounds.");
+                    if (round > MaxRounds)
+                        throw new MigrationException($"[{target.Framework}] the migration did not converge after {MaxRounds} rounds.");
 
                     changed = false;
                     foreach (Step step in s_steps)

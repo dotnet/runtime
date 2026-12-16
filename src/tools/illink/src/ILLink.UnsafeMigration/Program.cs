@@ -25,7 +25,7 @@ namespace ILLink.UnsafeMigration
     /// </summary>
     internal static class Program
     {
-        private sealed record Options(string ProjectPath, string[] Frameworks, string Configuration, int MaxRounds, bool VerifyNoChanges, bool Verbose);
+        private sealed record Options(string ProjectPath, string[] Frameworks, string Configuration, bool VerifyNoChanges, bool Verbose);
 
         private static Task<int> Main(string[] args)
         {
@@ -35,13 +35,12 @@ namespace ILLink.UnsafeMigration
             }.AcceptExistingOnly();
             Option<string[]> frameworks = new("--framework", "-f") { Description = "Target framework to migrate; repeatable. Default: the enrolled ones (MemorySafetyRulesVersion=2)." };
             Option<string> configuration = new("--configuration", "-c") { Description = "Configuration of the built references.", DefaultValueFactory = _ => "Release" };
-            Option<int> maxRounds = new("--max-rounds") { Description = "Rounds per target framework before giving up.", DefaultValueFactory = _ => 3 };
             Option<bool> verifyNoChanges = new("--verify-no-changes") { Description = "Don't write; exit with 2 if the migration would change files." };
             Option<bool> verbose = new("--verbose", "-v") { Description = "Print design-time build timings." };
 
             RootCommand command = new("Migrates a project to the updated memory safety rules (unsafe-v2) with the ILLink migration code fixers.")
             {
-                project, frameworks, configuration, maxRounds, verifyNoChanges, verbose,
+                project, frameworks, configuration, verifyNoChanges, verbose,
             };
             command.SetAction(async (result, cancellationToken) =>
             {
@@ -49,7 +48,6 @@ namespace ILLink.UnsafeMigration
                     result.GetValue(project)!.FullName,
                     result.GetValue(frameworks) ?? [],
                     result.GetValue(configuration)!,
-                    result.GetValue(maxRounds),
                     result.GetValue(verifyNoChanges),
                     result.GetValue(verbose));
                 try
@@ -86,7 +84,7 @@ namespace ILLink.UnsafeMigration
             if (targets.Any(t => solution.GetProject(t.Id)!.CompilationOptions is CSharpCompilationOptions { AllowUnsafe: false }))
                 Console.WriteLine("warning: the project doesn't set AllowUnsafeBlocks: the fixers can't add unsafe contexts or safe/unsafe modifiers.");
 
-            (Solution migrated, ImmutableArray<string> unfixed) = await new Migrator(solution, targets, options.MaxRounds, Console.Out).RunAsync(cancellationToken).ConfigureAwait(false);
+            (Solution migrated, ImmutableArray<string> unfixed) = await new Migrator(solution, targets, Console.Out).RunAsync(cancellationToken).ConfigureAwait(false);
 
             List<(string Path, SourceText Text)> changedFiles = await GetChangedFilesAsync(solution, migrated, cancellationToken).ConfigureAwait(false);
             Console.WriteLine($"{changedFiles.Count} file(s) {(options.VerifyNoChanges ? "would change" : "changed")} in {stopwatch.Elapsed.TotalSeconds:F1}s");
