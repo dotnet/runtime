@@ -31,10 +31,9 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <Python>%HELIX_PYTHONPATH%</Python>
     <ProductDirectory>%HELIX_CORRELATION_PAYLOAD%</ProductDirectory>
     <SuperpmiLogsLocation>%HELIX_WORKITEM_UPLOAD_ROOT%</SuperpmiLogsLocation>
-    <WorkItemCommand>$(Python) $(ProductDirectory)\superpmi_replay.py -type $(SuperPmiReplayType) -jit_directory $(ProductDirectory)</WorkItemCommand>
+    <WorkItemCommand>$(ProductDirectory)\superpmi-driver helix-replay -type $(SuperPmiReplayType) -jit_directory $(ProductDirectory)</WorkItemCommand>
     <WorkItemTimeout>3:15</WorkItemTimeout>
   </PropertyGroup>
 
@@ -141,7 +140,7 @@
 
   <!-- wasm replay is a cross-target altjit run on a windows_x64 host. Replay runs against
        the wasm MCH(s) collected by the crossgen2-libraries-wasm collection. A single partition
-       is used because there is only one configuration in superpmi_replay.py. -->
+       is used because there is only one configuration in `superpmi-driver helix-replay`. -->
   <ItemGroup Condition="'$(SuperPmiReplayType)' == 'wasm' and '$(Architecture)' == 'x64'">
     <SPMI_Partition Include="browser-wasm-1" Platform="browser" Architecture="wasm" Partition="1" PartitionCount="1"/>
   </ItemGroup>

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.DotNet.XUnitExtensions" Version="$(MicrosoftDotNetXUnitExtensionsVersion)" />
+  </ItemGroup>
+
+  <!-- The driver is a NativeAOT executable, so its testable sources are compiled in directly. -->
+  <ItemGroup>
+    <Compile Include="..\superpmi-driver\Common\Csv.cs" Link="Common\Csv.cs" />
+    <Compile Include="..\superpmi-driver\Common\Py.cs" Link="Common\Py.cs" />
+    <Compile Include="..\superpmi-driver\Commands\Wasm\PyCompat.cs" Link="Wasm\PyCompat.cs" />
+    <Compile Include="..\superpmi-driver\Commands\Wasm\UnifiedDiff.cs" Link="Wasm\UnifiedDiff.cs" />
+    <Compile Include="..\superpmi-driver\Commands\Wasm\V8DumpIndex.cs" Link="Wasm\V8DumpIndex.cs" />
+    <Compile Include="..\superpmi-driver\Commands\Wasm\WasmNative.cs" Link="Wasm\WasmNative.cs" />
+  </ItemGroup>
+</Project>

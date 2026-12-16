@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>superpmi-driver</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <StackTraceLineNumberSupport>true</StackTraceLineNumberSupport>
+
+    <!-- Published as a NativeAOT executable next to the other SuperPMI tools. -->
+    <PublishAot>true</PublishAot>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>$(PortableOS)-$(TargetArchitecture)</RuntimeIdentifier>
+    <PublishDir>$(RuntimeBinDir)</PublishDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" Version="$(SystemCommandLineVersion)" />
+  </ItemGroup>
+
+  <!-- -p:SpmiModule=<folder> builds the common code with just one Commands/<folder> (to work on modules separately). -->
+  <ItemGroup Condition="'$(SpmiModule)' != ''">
+    <Compile Remove="Commands\**\*.cs" />
+    <Compile Include="Commands\$(SpmiModule)\**\*.cs" />
+  </ItemGroup>
+</Project>

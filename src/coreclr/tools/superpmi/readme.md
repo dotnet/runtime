@@ -75,16 +75,17 @@ The superpmicollect tool is also being moved to the jitutils repository
 
 Each tool will show a help screen if passed `-?`.
 
-Finally, there is a Python script that harnesses SuperPMI collection,
+Finally, there is a tool that harnesses SuperPMI collection,
 playback, and other functions, such as download of existing SuperPMI
-collections from well-known locations. This tool is `superpmi.py`,
-found in `src/corclr/scripts` in the dotnet/runtime repository. See
-[superpmi.md](../../../scripts/superpmi.md) for more details.
+collections from well-known locations. This tool is `superpmi-driver`,
+a NativeAOT executable built from `src/coreclr/tools/superpmi/managed/superpmi-driver`
+and placed next to the other SuperPMI tools in `artifacts/bin/coreclr/<os>.<arch>.<config>`. See
+[superpmi.md](../../scripts/superpmi.md) for more details.
 
 
 # Collection
 
-To manually do a collection (not using the `superpmi.py` script or
+To manually do a collection (not using the `superpmi-driver` tool or
 `superpmicollect.exe` tool), follow the following steps.
 
 ## Overall collection process
