@@ -5,6 +5,7 @@
     <PackageId>runtime.$(PackageTargetRuntime).Microsoft.DotNet.Cdac.Transport</PackageId>
     <IsShipping>false</IsShipping>
     <IsPackable>true</IsPackable>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageDescription>Transport package for the cdac reader to be used with diagnostics tooling</PackageDescription>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <EnablePackageValidation>false</EnablePackageValidation>
@@ -31,7 +32,7 @@
     <ItemGroup>
       <!-- On Windows, the symbol files are in the PDB subdirectory. Elsewhere, the symbol file suffix is appended to the binary name. -->
       <_NativeSymbolFile Include="@(NativeBinary->'%(RootDir)%(Directory)PDB\%(Filename).pdb')" Condition="'$(TargetsWindows)' == 'true'" />
-      <_NativeSymbolFile Include="@(NativeBinary->'%(Identity)$(SymbolsSuffix)')" Condition="'$(TargetsWindows)' != 'true'" />
+      <_NativeSymbolFile Include="@(NativeBinary->'%(Identity)$(SymbolsSuffix)')" Condition="'$(TargetsWindows)' != 'true' and '$(SkipPackagingXplatSymbols)' != 'true'" />
       <_ExistingNativeSymbolFile Include="@(_NativeSymbolFile)" Condition="Exists('%(Identity)')" />
 
       <TfmSpecificDebugSymbolsFile Include="@(_ExistingNativeSymbolFile)"

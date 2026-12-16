@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.Build.Traversal" DefaultTargets="Pack">
+<Project Sdk="Microsoft.Build.Traversal">
   <PropertyGroup>
     <SupportedRids>linux-x64;linux-musl-x64;linux-arm64;linux-musl-arm64;linux-arm;linux-musl-arm</SupportedRids>
   </PropertyGroup>

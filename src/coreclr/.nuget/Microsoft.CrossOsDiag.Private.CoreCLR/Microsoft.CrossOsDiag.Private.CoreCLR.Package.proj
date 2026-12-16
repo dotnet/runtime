@@ -4,6 +4,7 @@
     <PackageId>runtime.$(PackageTargetRuntime).Microsoft.CrossOsDiag.Private.CoreCLR</PackageId>
     <IsShipping>false</IsShipping>
     <IsPackable>true</IsPackable>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageDescription>Private transport package for .NET Core cross OS diagnostic tooling.</PackageDescription>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <EnablePackageValidation>false</EnablePackageValidation>
