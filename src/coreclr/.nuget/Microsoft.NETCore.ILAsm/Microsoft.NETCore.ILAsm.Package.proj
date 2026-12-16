@@ -1,7 +1,4 @@
 <Project>
-  <PropertyGroup>
-    <UsePkgProjTargets>false</UsePkgProjTargets>
-  </PropertyGroup>
   <Import Project="Sdk.props" Sdk="Microsoft.Build.NoTargets" />
 
   <PropertyGroup Condition="'$(BuildIdentityPackage)' == ''">

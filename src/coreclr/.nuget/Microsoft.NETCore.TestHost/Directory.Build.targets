@@ -1,0 +1,5 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove(Directory.Build.targets, $(MSBuildThisFileDirectory)..))" />
+  <Import Project="..\pkgproj.targets" />
+  <Import Project="..\versioning.targets" />
+</Project>
