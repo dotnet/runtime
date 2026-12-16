@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 
 namespace ILCompiler.DependencyAnalysis.ReadyToRun
 {
@@ -17,8 +18,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         public HashSet<MethodGCInfoNode> Deduplicator;
         private ObjectData _wasmData;
 
-        // Deduplicated GC info blobs that the primary module must contain; see SortNodes.
-        private HashSet<MethodGCInfoNode> _primaryReferencedBlobs;
+        // Deduplicated GC info blobs, with the number of methods that share each blob and whether the
+        // primary module must contain it; see SortNodes.
+        private Dictionary<MethodGCInfoNode, (int Count, bool IsPrimary)> _deduplicatedBlobs;
 
         // Offset of the first blob referenced only by auxiliary methods.
         private int _auxiliaryOnlyBlobsStart;
@@ -38,7 +40,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 _auxiliaryOnlyBlobsStart = _wasmData.Data.Length;
                 foreach (MethodGCInfoNode node in NodesList)
                 {
-                    if (!_primaryReferencedBlobs.Contains(node))
+                    if (!_deduplicatedBlobs[node].IsPrimary)
                     {
                         _auxiliaryOnlyBlobsStart = node.OffsetFromBeginningOfArray;
                         break;
@@ -74,13 +76,12 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             // function's unwind info before any auxiliary module is activated.
             MethodWithGCInfo lastCompiledMethod = factory.EnumerateCompiledMethods().LastOrDefault();
             // Deduplicator is created by the first MethodGCInfoNode, so it is null when no methods are compiled.
-            _primaryReferencedBlobs = new HashSet<MethodGCInfoNode>(Deduplicator?.Comparer);
+            _deduplicatedBlobs = new Dictionary<MethodGCInfoNode, (int Count, bool IsPrimary)>(nodes.Count, Deduplicator?.Comparer);
             foreach (MethodGCInfoNode node in nodes)
             {
-                if (!node.Method.IsAuxiliary || node.Method == lastCompiledMethod)
-                {
-                    _primaryReferencedBlobs.Add(node);
-                }
+                ref (int Count, bool IsPrimary) blob = ref CollectionsMarshal.GetValueRefOrAddDefault(_deduplicatedBlobs, node, out _);
+                blob.Count++;
+                blob.IsPrimary |= !node.Method.IsAuxiliary || node.Method == lastCompiledMethod;
             }
 
             if (nodes.Count < 2)
@@ -88,34 +89,31 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 return;
             }
 
-            // Frequently reused blobs need small offsets to avoid escape entries and padding in the
-            // grouped runtime-functions table. Prefer smaller blobs when reuse counts are equal.
-            Dictionary<MethodGCInfoNode, int> duplicationCounts = new Dictionary<MethodGCInfoNode, int>(nodes.Count, Deduplicator.Comparer);
+            // Look up each node's content-keyed blob data once; comparisons then use node identity rather than
+            // rehashing blob contents.
+            Dictionary<MethodGCInfoNode, (int Frequency, int Size, bool IsPrimary)> sortKeys =
+                new Dictionary<MethodGCInfoNode, (int Frequency, int Size, bool IsPrimary)>(nodes.Count, ReferenceEqualityComparer.Instance);
             foreach (MethodGCInfoNode node in nodes)
             {
-                duplicationCounts.TryGetValue(node, out int count);
-                duplicationCounts[node] = count + 1;
-            }
-
-            Dictionary<MethodGCInfoNode, int> frequencies = new Dictionary<MethodGCInfoNode, int>(nodes.Count);
-            Dictionary<MethodGCInfoNode, int> sizes = new Dictionary<MethodGCInfoNode, int>(nodes.Count);
-            foreach (MethodGCInfoNode node in nodes)
-            {
-                frequencies.Add(node, duplicationCounts[node]);
-                sizes.Add(node, node.GetWasmDataSize());
+                (int count, bool isPrimary) = _deduplicatedBlobs[node];
+                sortKeys.Add(node, (count, node.GetWasmDataSize(), isPrimary));
             }
 
             // Place the blobs that only auxiliary methods use last so that they form one deferrable range.
+            // Frequently reused blobs need small offsets to avoid escape entries and padding in the
+            // grouped runtime-functions table. Prefer smaller blobs when reuse counts are equal.
             nodes.MergeSort((x, y) =>
             {
-                int result = _primaryReferencedBlobs.Contains(y).CompareTo(_primaryReferencedBlobs.Contains(x));
+                (int Frequency, int Size, bool IsPrimary) xKey = sortKeys[x];
+                (int Frequency, int Size, bool IsPrimary) yKey = sortKeys[y];
+                int result = yKey.IsPrimary.CompareTo(xKey.IsPrimary);
                 if (result == 0)
                 {
-                    result = frequencies[y].CompareTo(frequencies[x]);
+                    result = yKey.Frequency.CompareTo(xKey.Frequency);
                 }
                 if (result == 0)
                 {
-                    result = sizes[x].CompareTo(sizes[y]);
+                    result = xKey.Size.CompareTo(yKey.Size);
                 }
                 return result != 0 ? result : CompilerComparer.Instance.Compare(x, y);
             });
