@@ -1921,6 +1921,18 @@ LPCVOID
 PALAPI
 PAL_GetSymbolModuleBase(PVOID symbol);
 
+// Get the path and base address of the module containing an address and, when the address is
+// inside a dynamic symbol, the symbol's name and start address. Returned strings are owned by the loader.
+PALIMPORT
+BOOL
+PALAPI
+PAL_GetAddressModuleAndSymbol(
+    PVOID address,
+    LPCSTR *moduleName,
+    LPCVOID *moduleBase,
+    LPCSTR *symbolName,
+    LPCVOID *symbolAddress);
+
 PALIMPORT
 int
 PALAPI
@@ -1956,6 +1968,7 @@ FlushInstructionCache(
                           EXCEPTION_TARGET_UNWIND | EXCEPTION_COLLIDED_UNWIND)
 
 #define EXCEPTION_IS_SIGNAL 0x100
+#define EXCEPTION_IS_SIGNAL_TRAP 0x200
 
 #define EXCEPTION_MAXIMUM_PARAMETERS 15
 
@@ -2817,6 +2830,11 @@ VOID
 PALAPI
 PAL_SetGetGcMarkerExceptionCode(
     IN PGET_GCMARKER_EXCEPTION_CODE getGcMarkerExceptionCode);
+
+PALIMPORT
+BOOL
+PALAPI
+PAL_IsDefaultSIGTRAPHandler();
 
 PALIMPORT
 VOID

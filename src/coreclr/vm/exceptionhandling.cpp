@@ -1455,6 +1455,25 @@ BOOL HandleHardwareException(PAL_SEHException* ex)
                 return TRUE;
             }
         }
+
+        // The managed debugger did not claim this trap instruction and no application SIGTRAP handler can
+        // receive it, so the default action is about to terminate the process. Tell the user where it happened.
+        if ((ex->GetExceptionRecord()->ExceptionCode == STATUS_BREAKPOINT) &&
+            ((ex->GetExceptionRecord()->ExceptionFlags & EXCEPTION_IS_SIGNAL_TRAP) != 0) &&
+            (g_pDebugInterface != NULL) &&
+            CORDebuggerAttached() &&
+            PAL_IsDefaultSIGTRAPHandler())
+        {
+            CONTEXT context = *ex->GetContextRecord();
+#if defined(TARGET_X86) || defined(TARGET_AMD64)
+            // Without a Thread the context was not adjusted above and still points after the break instruction.
+            if (pThread == NULL)
+            {
+                SetIP(&context, GetIP(&context) - CORDbg_BREAK_INSTRUCTION_SIZE);
+            }
+#endif
+            g_pDebugInterface->NotifyUnclaimedNativeBreakpoint(ex->GetExceptionRecord(), &context, pThread);
+        }
     }
 
     return FALSE;

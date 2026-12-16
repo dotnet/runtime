@@ -5794,6 +5794,13 @@ VEH_ACTION WINAPI CLRVectoredExceptionHandlerPhase2(PEXCEPTION_POINTERS pExcepti
 
         if (fExternalException)
         {
+            if ((pExceptionRecord->ExceptionCode == STATUS_BREAKPOINT) &&
+                (g_pDebugInterface != NULL) &&
+                CORDebuggerAttached())
+            {
+                g_pDebugInterface->NotifyUnclaimedNativeBreakpoint(pExceptionRecord, pExceptionInfo->ContextRecord, GetThreadNULLOk());
+            }
+
             // The breakpoint was not ours.  Someone else can handle it.  (Or if not, we'll get it again as
             //  an unhandled exception.)
             return VEH_CONTINUE_SEARCH;
@@ -6343,6 +6350,17 @@ LONG WINAPI CLRVectoredExceptionHandlerShim(PEXCEPTION_POINTERS pExceptionInfo)
                 currentStackBase, stopPoint);
             return EXCEPTION_CONTINUE_SEARCH;
         }
+    }
+
+    // A thread the runtime has never seen cannot be running managed code or holding a debugger
+    // patch, so a breakpoint on it is never the managed debugger's.
+    if ((pThread == NULL) &&
+        (dwCode == STATUS_BREAKPOINT) &&
+        !bIsGCMarker &&
+        (g_pDebugInterface != NULL) &&
+        CORDebuggerAttached())
+    {
+        g_pDebugInterface->NotifyUnclaimedNativeBreakpoint(pExceptionInfo->ExceptionRecord, pExceptionInfo->ContextRecord, NULL);
     }
 
     // We are going to process the exception only if one of the following conditions is true:
