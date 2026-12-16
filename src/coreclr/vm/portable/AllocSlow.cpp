@@ -5,7 +5,6 @@
 #include <fcall.h>
 #include "MiscNativeHelpers.h"
 
-// WASM-TODO: make fcalls follow the new calling convention https://github.com/dotnet/runtime/issues/123437
 EXTERN_C Object* RhpGcAlloc(MethodTable* pMT, uint32_t uFlags, uintptr_t numElements, TransitionBlock* pTransitionBlock);
 EXTERN_C Object* RhpGcAllocMaybeFrozen(MethodTable* pMT, uintptr_t numElements, TransitionBlock* pTransitionBlock);
 EXTERN_C void RhExceptionHandling_FailedAllocation_Helper(MethodTable* pMT, bool isOverflow, TransitionBlock* pTransitionBlock);
