@@ -290,11 +290,18 @@ fi
 
            The target-specific build produces this host and deletes stale copies
            (see CLRTest.WasmCorerun.targets). -->
-      <BashSelectTestCorerun Condition="'$(TargetOS)' == 'browser'"><![CDATA[
+      <BashSelectTestCorerun Condition="'$(TargetOS)' == 'browser' and '$(TestBuildMode)' != 'nativeaot'"><![CDATA[
     if [ -f "${PWD}/corerun.js" ]
     then
       corerun_js="${PWD}/corerun.js"
     fi]]></BashSelectTestCorerun>
+
+      <BashBrowserNodeCommand><![CDATA[
+    echo corerun: ${corerun_js}
+    cmd=( node --experimental-wasm-exnref --stack-size=8192 "${corerun_js}" -c "${managed_core_root}" $(CoreRunArgs) "${PWD}/${ExePath}" "${CLRTestExecutionArguments[@]}" )]]></BashBrowserNodeCommand>
+      <!-- NativeAOT compiles the test into its own JavaScript host and WebAssembly module in the 'native' subdirectory -->
+      <BashBrowserNodeCommand Condition="'$(TestBuildMode)' == 'nativeaot'"><![CDATA[
+    cmd=( node --experimental-wasm-exnref --stack-size=8192 "${PWD}/native/%24(basename "${ExePath}" .dll).js" "${CLRTestExecutionArguments[@]}" )]]></BashBrowserNodeCommand>
 
       <!-- Browser tests default to running with Node.js. -->
       <BashDefaultRunWithNodeJS Condition="'$(TargetOS)' == 'browser'"><![CDATA[
@@ -663,12 +670,11 @@ $(BashSelectTestCorerun)
 
     echo Running with node
     echo CORE_ROOT: ${CORE_ROOT}
-    echo corerun: ${corerun_js}
     echo ExePath: ${PWD}/${ExePath}
     echo CLRTestExecutionArguments: ${CLRTestExecutionArguments[@]}
     echo node version: `node -v`
     echo Timeout in ms: $__TestTimeout
-    cmd=( node --experimental-wasm-exnref --stack-size=8192 "${corerun_js}" -c "${managed_core_root}" $(CoreRunArgs) "${PWD}/${ExePath}" "${CLRTestExecutionArguments[@]}" )
+$(BashBrowserNodeCommand)
     echo Running: "${cmd[@]}"
     run_with_timeout $__TestTimeout "${cmd[@]}"
   fi
