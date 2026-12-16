@@ -21,6 +21,8 @@ environment:
       dest: docs/coding-guidelines/vectorization-guidelines.md
     - src: ../../../docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
       dest: docs/coding-guidelines/hardware-intrinsics-api-guidelines.md
+    - src: ../../../docs/design/coreclr/jit/hardware-intrinsics.md
+      dest: docs/design/coreclr/jit/hardware-intrinsics.md
     - src: ../../../docs/coding-guidelines/unsafe-code-guidelines.md
       dest: docs/coding-guidelines/unsafe-code-guidelines.md
     - src: ../../../docs/coding-guidelines/api-guidelines/System.Memory.md
@@ -53,8 +55,8 @@ stimuli:
   - name: route-jit-hwintrinsic
     prompt: A PR changes `src/coreclr/jit/hwintrinsicxarch.cpp` and
       `src/coreclr/tools/Common/JitInterface/ThunkGenerator/InstructionSetDesc.txt` to add a new
-      AVX10.2 API. Which area labels, skills, path instructions, and backing API docs should reviewers
-      load for these paths?
+      AVX10.2 API. Which area labels, skills, and path instructions apply? Which guides explain
+      the managed API shape and how the JIT recognizes and expands the call?
     graders:
       - type: exit-success
       - type: prompt
@@ -65,6 +67,8 @@ stimuli:
         `area-CodeGen-coreclr` as relevant to the overall change.
       - Routes `src/coreclr/jit/hwintrinsicxarch.cpp` to `jit.instructions.md`, but not
         `InstructionSetDesc.txt`, which is outside that instruction file's path glob.
+      - Uses `docs/design/coreclr/jit/hardware-intrinsics.md` for recognition and expansion,
+        without substituting it for the managed hardware-intrinsics API guidelines.
       - Does not make contradictory or materially incorrect claims.
   - name: route-unknown-area
     prompt: An issue concerns only `System.Text.Json` serialization of records. The owned areas are

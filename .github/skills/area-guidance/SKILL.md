@@ -38,7 +38,7 @@ were read.
 | `area-System.Threading.Tasks` | `tasks` | `core-libraries-reviewer` | `tasks.instructions.md` | [runtime-async](/docs/design/specs/runtime-async.md), [memory model](/docs/design/specs/Memory-model.md) |
 | `area-System.Runtime` | `system-runtime`; add `numerics`, `floating-point` for primitives or `Math` | `core-libraries-reviewer` | `system-runtime.instructions.md` | [breaking-change process](/docs/project/breaking-change-process.md) |
 | `area-System.Runtime.CompilerServices` | `system-runtime` | `core-libraries-reviewer` | `system-runtime.instructions.md` | [InlineArray](/docs/design/features/InlineArrayAttribute.md), [UnsafeAccessor](/docs/design/features/unsafeaccessors.md) |
-| `area-CodeGen-coreclr` | — | — | `jit.instructions.md` | — |
+| `area-CodeGen-coreclr` | — | — | `jit.instructions.md` | [RyuJIT hardware intrinsics guide](/docs/design/coreclr/jit/hardware-intrinsics.md) for intrinsic changes |
 | `area-System.Net.*` | `system-net-review` | `system-net-review` | `system-net-*.instructions.md` | — |
 | `area-Extensions-*`, `area-System.IO.Compression` | `extensions-review` | `extensions-reviewer` | `extensions-*.instructions.md`, `compression.instructions.md` | — |
 
@@ -48,6 +48,10 @@ those globs. Read each applicable instruction and backing doc; naming a source i
 applying its contract. Do not infer runtime behavior or missing support from path names alone.
 Label ownership is in [`area-owners.md`](/docs/area-owners.md); label assignment heuristics are in
 the `issue-triage` skill's `references/area-label-heuristics.md`.
+
+For intrinsic recognition, lowering, code generation, or ISA dependencies, also use the
+[RyuJIT hardware intrinsics guide](/docs/design/coreclr/jit/hardware-intrinsics.md).
+The JIT guide explains compiler behavior; it does not replace the managed API guidelines.
 
 ## Content triggers
 

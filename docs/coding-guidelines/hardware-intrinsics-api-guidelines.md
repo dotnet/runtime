@@ -4,9 +4,10 @@ This document covers authoring and reviewing the `System.Runtime.Intrinsics` API
 cross-platform `Vector64/128/256/512<T>` types and the platform-specific ISA classes in
 `System.Runtime.Intrinsics.X86`, `.Arm`, and `.Wasm`. For *consuming* these APIs in library code, see
 [vectorization-guidelines.md](vectorization-guidelines.md). For JIT internals, see
-[vectors-and-intrinsics.md](../design/coreclr/botr/vectors-and-intrinsics.md),
-[hw-intrinsics.md](../design/features/hw-intrinsics.md), and
-[arm64-intrinsics.md](../design/features/arm64-intrinsics.md).
+the [RyuJIT hardware intrinsics guide](../design/coreclr/jit/hardware-intrinsics.md) and
+[Arm64-specific design notes](../design/features/arm64-intrinsics.md). For library usage and
+ReadyToRun policy, see
+[Vectors and Intrinsics](../design/coreclr/botr/vectors-and-intrinsics.md).
 
 ## Where things live
 
