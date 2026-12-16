@@ -1441,7 +1441,26 @@ void IncrementalLiveInBuilder::MarkLiveInBackwards(unsigned              lclNum,
         return;
     }
 
-    if (!m_compiler->AddInsertedSsaLiveIn(use.Block, lclNum))
+    // When extending a tracked local's lifetime, update its block sets for
+    // subsequent optimizations. Untracked locals use the SSA side table.
+    LclVarDsc* const dsc        = m_compiler->lvaGetDesc(lclNum);
+    auto             markLiveIn = [=](BasicBlock* block) {
+        if (!dsc->lvTracked)
+        {
+            return m_compiler->AddInsertedSsaLiveIn(block, lclNum);
+        }
+
+        if (VarSetOps::IsMember(m_compiler, block->bbLiveIn, dsc->lvVarIndex))
+        {
+            return false;
+        }
+
+        VarSetOps::AddElemD(m_compiler, block->bbLiveIn, dsc->lvVarIndex);
+        JITDUMP("Marked V%02u as live into " FMT_BB "\n", lclNum, block->bbNum);
+        return true;
+    };
+
+    if (!markLiveIn(use.Block))
     {
         // We've already marked this block as live-in before -- no need to
         // repeat that work (everyone should agree on reaching defs)
@@ -1458,12 +1477,18 @@ void IncrementalLiveInBuilder::MarkLiveInBackwards(unsigned              lclNum,
         for (FlowEdge* edge = m_compiler->BlockPredsWithEH(block); edge != nullptr; edge = edge->getNextPredEdge())
         {
             BasicBlock* pred = edge->getSourceBlock();
+            if (dsc->lvTracked)
+            {
+                // The value is live out even on the block that defines it.
+                VarSetOps::AddElemD(m_compiler, pred->bbLiveOut, dsc->lvVarIndex);
+            }
+
             if (pred == reachingDef.Block)
             {
                 continue;
             }
 
-            if (m_compiler->AddInsertedSsaLiveIn(pred, lclNum))
+            if (markLiveIn(pred))
             {
                 m_queue.Push(pred);
             }
@@ -1692,6 +1717,11 @@ bool IncrementalSsaBuilder::FinalizeDefs()
 #endif
 
     LclVarDsc* dsc = m_compiler->lvaGetDesc(m_lclNum);
+
+    // This builder assigns SSA names from scratch. Existing definitions
+    // only need their uses and liveness updated.
+    assert(!dsc->lvTracked && !dsc->lvInSsa);
+    assert(dsc->lvPerSsaData.GetCount() == 0);
 
     if (m_defs.Height() == 1)
     {
