@@ -28,6 +28,7 @@
 #include "threadstore.inl"
 #include "thread.inl"
 #include "volatile.h"
+#include "minipal/debugger.h"
 #include "minipal/time.h"
 #include "minipal/thread.h"
 
@@ -318,7 +319,7 @@ void ThreadStressLog::LogMsg ( uint32_t facility, int cArgs, const char* format,
         // If you hit this break, and the NativeAOT image is not around 68GB,
         // there's either a bug or the string that was passed in is not a static string
         // in the module.
-        PalDebugBreak();
+        minipal_debugbreak();
         offs = 0;
     }
 

@@ -61,7 +61,7 @@ internal static unsafe class Collector
         ShimEnvironment.SetDefaultPaths();
         ShimEnvironment.SetLibName();
         ShimEnvironment.SetLogPath();
-        string dataFileName = ShimEnvironment.GetResultFileName(ShimEnvironment.LogPath, ShimEnvironment.GetProcessCommandLine(), ".mc");
+        string dataFileName = ShimEnvironment.GetResultFileName(ShimEnvironment.LogPath, Environment.CommandLine, ".mc");
 
         if (!ShimEnvironment.LoadRealJitLib())
             return 0;
@@ -176,7 +176,7 @@ internal sealed unsafe class CollectorJitCompiler
         var ourJitInfo = new CorInfoImpl(this, comp, mc);
 
         // RecordingJitCompiler then records the extra data of a "fat" method context.
-        mc.cr.recProcessName(ShimEnvironment.GetProcessCommandLine());
+        mc.cr.recProcessName(Environment.CommandLine);
         mc.recCompileMethod(info, flags, _currentOs);
 
         // Record data from the global context, if any.

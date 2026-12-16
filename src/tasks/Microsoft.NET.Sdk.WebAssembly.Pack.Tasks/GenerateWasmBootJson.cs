@@ -109,6 +109,8 @@ public class GenerateWasmBootJson : Task
 
     public bool AsyncFlushOnExit { get; set; }
 
+    public bool DevToolsInstrumentation { get; set; }
+
     public override bool Execute()
     {
         try
@@ -172,6 +174,7 @@ public class GenerateWasmBootJson : Task
             if (AppendElementOnExit) result.appendElementOnExit = true;
             if (LogExitCode) result.logExitCode = true;
             if (AsyncFlushOnExit) result.asyncFlushOnExit = true;
+            if (DevToolsInstrumentation) result.devToolsInstrumentation = true;
         }
 
         if (IsTargeting80OrLater())
