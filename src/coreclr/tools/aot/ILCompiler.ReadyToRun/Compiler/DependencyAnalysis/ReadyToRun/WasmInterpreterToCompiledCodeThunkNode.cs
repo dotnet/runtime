@@ -48,7 +48,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
         {
-            sb.Append("WasmInterpreterToR2RThunk("u8);
+            sb.Append("WasmInterpreterToCompiledCodeThunk("u8);
             sb.Append(_wasmSignature.SignatureString);
             sb.Append(")"u8);
         }

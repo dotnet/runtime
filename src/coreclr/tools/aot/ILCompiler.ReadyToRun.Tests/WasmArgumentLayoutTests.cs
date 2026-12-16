@@ -2659,10 +2659,10 @@ public class WasmArgumentLayoutTests
 
             // Every interpreter-to-native thunk is the node the R2R images use: managed keys share the
             // portable entry point thunk, and native keys its unmanaged form.
-            string[] sharedThunks = table.DefinedFunctions.Keys.Where(name => name.StartsWith("WasmInterpreterToR2RThunk(", StringComparison.Ordinal)).ToArray();
+            string[] sharedThunks = table.DefinedFunctions.Keys.Where(name => name.StartsWith("WasmInterpreterToCompiledCodeThunk(", StringComparison.Ordinal)).ToArray();
             Assert.Contains(sharedThunks, name => name.EndsWith("p)", StringComparison.Ordinal));
             Assert.Contains(sharedThunks, name => !name.EndsWith("p)", StringComparison.Ordinal));
-            Assert.All(sharedThunks, name => Assert.Contains("M" + name["WasmInterpreterToR2RThunk(".Length..^1], table.Strings));
+            Assert.All(sharedThunks, name => Assert.Contains("M" + name["WasmInterpreterToCompiledCodeThunk(".Length..^1], table.Strings));
             Assert.DoesNotContain(table.DefinedFunctions.Keys, name => name.Contains("CallFunc_", StringComparison.Ordinal));
 
             DateTime objectTimestamp = File.GetLastWriteTimeUtc(objectPath);

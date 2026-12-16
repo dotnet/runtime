@@ -153,7 +153,7 @@ namespace ILCompiler.PortableCallHelpers
             var entries = new List<(string Key, ISymbolNode Thunk)>();
             foreach (WasmSignature signature in managedSignatures.Concat(nativeSignatures))
             {
-                WasmInterpreterToCompiledCodeThunkNode thunk = factory.WasmInterpreterToR2RThunk(signature);
+                WasmInterpreterToCompiledCodeThunkNode thunk = factory.WasmInterpreterToCompiledCodeThunk(signature);
                 entries.Add((thunk.LookupString, thunk));
             }
 

@@ -474,7 +474,7 @@ namespace ILCompiler.DependencyAnalysis
                 return new WasmR2RToInterpreterThunkNode(this, key);
             });
 
-            _wasmInterpreterToR2RThunks = new NodeCache<WasmSignature, WasmInterpreterToCompiledCodeThunkNode>(key =>
+            _wasmInterpreterToCompiledCodeThunks = new NodeCache<WasmSignature, WasmInterpreterToCompiledCodeThunkNode>(key =>
             {
                 return new WasmInterpreterToCompiledCodeThunkNode(this, key);
             });
@@ -1041,10 +1041,10 @@ namespace ILCompiler.DependencyAnalysis
             return _wasmR2RToInterpreterThunks.GetOrAdd(wasmSignature);
         }
 
-        private NodeCache<WasmSignature, WasmInterpreterToCompiledCodeThunkNode> _wasmInterpreterToR2RThunks;
-        public WasmInterpreterToCompiledCodeThunkNode WasmInterpreterToR2RThunk(WasmSignature wasmSignature)
+        private NodeCache<WasmSignature, WasmInterpreterToCompiledCodeThunkNode> _wasmInterpreterToCompiledCodeThunks;
+        public WasmInterpreterToCompiledCodeThunkNode WasmInterpreterToCompiledCodeThunk(WasmSignature wasmSignature)
         {
-            return _wasmInterpreterToR2RThunks.GetOrAdd(wasmSignature);
+            return _wasmInterpreterToCompiledCodeThunks.GetOrAdd(wasmSignature);
         }
 
         private readonly struct WasmClosedStaticRetBufThunkKey : IEquatable<WasmClosedStaticRetBufThunkKey>
