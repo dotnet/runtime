@@ -49,7 +49,8 @@ public:
                                           // the memarg of the indirection using it. Codegen for such a node
                                           // emits just the frame pointer.
             HasMultiplyUsedLclVar = 0x20, // Set by WASM register allocation on a node that consumes a
-                                          // multiply-used local read. Used to gate interval extension.
+                                          // multiply-used local read. Used to extend the live range of the underlying
+                                          // local through the actual consumer of the value.
 #endif                                    // TARGET_WASMARCH
         };
     };
