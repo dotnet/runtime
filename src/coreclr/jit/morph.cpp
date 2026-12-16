@@ -2734,7 +2734,8 @@ void Compiler::fgMakeOutgoingStructArgCopy(GenTreeCall* call, CallArg* arg)
             if (!omitCopy && fgGlobalMorph)
             {
                 omitCopy = (varDsc->lvIsLastUseCopyOmissionCandidate || (implicitByRefLcl != nullptr)) &&
-                           !varDsc->lvPromoted && !varDsc->lvIsStructField && ((lcl->gtFlags & GTF_VAR_DEATH) != 0);
+                           !varDsc->lvPromoted && !varDsc->lvIsStructField &&
+                           (((lcl->gtFlags & GTF_VAR_DEATH) != 0) || varDsc->lvSoaUniqueArg);
             }
 
             // Disallow the argument from potentially aliasing the return
@@ -15421,6 +15422,15 @@ PhaseStatus Compiler::fgMarkImplicitByRefCopyOmissionCandidates()
 
     struct Visitor : GenTreeVisitor<Visitor>
     {
+        struct RowTempUse
+        {
+            BasicBlock* definitionBlock = nullptr;
+            bool hasUse = false;
+            bool reusable = true;
+        };
+
+        RowTempUse* m_soaTempUses = nullptr;
+
         enum
         {
             DoPreOrder        = true,
@@ -15430,6 +15440,39 @@ PhaseStatus Compiler::fgMarkImplicitByRefCopyOmissionCandidates()
         Visitor(Compiler* comp)
             : GenTreeVisitor(comp)
         {
+        }
+
+        bool IsUniqueSoaArg(unsigned lclNum)
+        {
+            if (m_soaTempUses == nullptr)
+            {
+                m_soaTempUses = new (m_compiler, CMK_LvaTable) RowTempUse[m_compiler->lvaCount]{};
+                for (BasicBlock* bb : m_compiler->Blocks())
+                {
+                    for (Statement* stmt : bb->Statements())
+                    {
+                        stmt->VisitLogicalLocalOccurrencesViaLocalsTreeList([&](const auto& occurrence) {
+                            RowTempUse& info = m_soaTempUses[occurrence.GetLclNum()];
+                            // Only consider temporaries built anew in the block that consumes them.
+                            // One static read in a loop can still reuse a value built outside the loop.
+                            if (occurrence.GetNode()->OperIsLocalStore())
+                            {
+                                info.reusable &= !info.hasUse &&
+                                                 ((info.definitionBlock == nullptr) || (info.definitionBlock == bb));
+                                info.definitionBlock = bb;
+                            }
+                            else
+                            {
+                                info.reusable &= !info.hasUse && (info.definitionBlock == bb);
+                                info.hasUse = true;
+                            }
+                            return GenTree::VisitResult::Continue;
+                        });
+                    }
+                }
+            }
+            const RowTempUse& info = m_soaTempUses[lclNum];
+            return info.reusable && info.hasUse;
         }
 
         fgWalkResult PreOrderVisit(GenTree** use, GenTree* user)
@@ -15480,7 +15523,10 @@ PhaseStatus Compiler::fgMarkImplicitByRefCopyOmissionCandidates()
                     continue;
                 }
 
-                if (varDsc->lvPromoted || varDsc->lvIsStructField || ((argNode->gtFlags & GTF_VAR_DEATH) == 0))
+                const bool lastUse = (argNode->gtFlags & GTF_VAR_DEATH) != 0;
+                const bool couldBeUniqueSoaArg = varDsc->lvSoaRowLoad && !varDsc->IsAddressExposed() &&
+                                                 argNode->OperIs(GT_LCL_VAR);
+                if (varDsc->lvPromoted || varDsc->lvIsStructField || (!lastUse && !couldBeUniqueSoaArg))
                 {
                     // Not a candidate.
                     continue;
@@ -15494,6 +15540,17 @@ PhaseStatus Compiler::fgMarkImplicitByRefCopyOmissionCandidates()
                 if (!arg.AbiInfo.IsPassedByReference())
                 {
                     continue;
+                }
+
+                // A SoA row is written in pieces and its temporary can be untracked by liveness.
+                // If its only use is this argument, it already serves as the caller's by-value copy.
+                if (!lastUse)
+                {
+                    if (!IsUniqueSoaArg(lclNum))
+                    {
+                        continue;
+                    }
+                    varDsc->lvSoaUniqueArg = 1;
                 }
 
                 JITDUMP("Marking V%02u as a candidate for last-use copy omission [%06u]\n", lclNum, dspTreeID(argNode));
@@ -15524,7 +15581,8 @@ PhaseStatus Compiler::fgMarkImplicitByRefCopyOmissionCandidates()
                     return GenTree::VisitResult::Continue;
                 }
 
-                if ((occurrence.GetFlags() & GTF_VAR_DEATH) != 0)
+                if (((occurrence.GetFlags() & GTF_VAR_DEATH) != 0) ||
+                    lvaGetDesc(lcl->AsLclVarCommon()->GetLclNum())->lvSoaRowLoad)
                 {
                     visitor.WalkTree(stmt->GetRootNodePointer(), nullptr);
                     return GenTree::VisitResult::Abort;

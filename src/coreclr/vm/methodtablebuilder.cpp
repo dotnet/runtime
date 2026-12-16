@@ -4057,7 +4057,7 @@ MethodTableBuilder::EnumerateClassFields()
 
     DWORD   dwFieldLiteralInitOnly = fdLiteral | fdInitOnly;
     DWORD   dwMaxFieldDefRid = pMDInternalImport->GetCountWithTokenKind(mdtFieldDef);
-    const bool validateSoaFields = IsValueClass() && !GetModule()->IsSystem();
+    const bool validateSoaFields = !GetModule()->IsSystem();
     bool sawSoaInstanceField = false;
 
     for (i = 0; hEnumField.EnumNext(&tok); i++)
@@ -4084,20 +4084,49 @@ MethodTableBuilder::EnumerateClassFields()
             UINT error = 0;
             if (isSoaField)
             {
-                // FieldOffsetAttribute normally appears as a FieldLayout row, not a custom attribute.
-                ULONG offset;
-                hr = pMDInternalImport->GetFieldOffset(tok, &offset);
-                IfFailThrow(hr);
-                if (hr != S_OK)
+                if (!IsValueClass() || IsFdStatic(dwMemberAttrs))
                 {
-                    hr = pMDInternalImport->GetCustomAttributeByName(
-                        tok, "System.Runtime.InteropServices.FieldOffsetAttribute", nullptr, nullptr);
-                    IfFailThrow(hr);
+                    error = IDS_CLASSLOAD_SOA_FIELD_TARGET;
                 }
-                if (hr == S_OK)
-                    error = IDS_CLASSLOAD_SOA_FIELD_OFFSET;
+                else
+                {
+                    // FieldOffsetAttribute normally appears as a FieldLayout row, not a custom attribute.
+                    ULONG offset;
+                    hr = pMDInternalImport->GetFieldOffset(tok, &offset);
+                    IfFailThrow(hr);
+                    if (hr != S_OK)
+                    {
+                        hr = pMDInternalImport->GetCustomAttributeByName(
+                            tok, "System.Runtime.InteropServices.FieldOffsetAttribute", nullptr, nullptr);
+                        IfFailThrow(hr);
+                    }
+                    if (hr == S_OK)
+                        error = IDS_CLASSLOAD_SOA_FIELD_OFFSET;
 
-                sawSoaInstanceField |= !IsFdStatic(dwMemberAttrs);
+                    if (error == 0)
+                    {
+                        PCCOR_SIGNATURE signature;
+                        DWORD signatureSize;
+                        IfFailThrow(pMDInternalImport->GetSigOfFieldDef(tok, &signatureSize, &signature));
+                        IfFailThrow(validateTokenSig(tok, signature, signatureSize, dwMemberAttrs, pMDInternalImport));
+
+                        MetaSig sig(signature, signatureSize, GetModule(), &bmtGenerics->typeContext, MetaSig::sigField);
+                        CorElementType fieldType = sig.NextArg();
+                        MethodTable* valueType = nullptr;
+                        if (fieldType == ELEMENT_TYPE_VALUETYPE)
+                        {
+                            TypeHandle handle = sig.GetArgProps().GetTypeHandleThrowing(
+                                GetModule(), &bmtGenerics->typeContext, ClassLoader::LoadTypes, CLASS_LOAD_APPROXPARENTS);
+                            valueType = handle.GetMethodTable();
+                        }
+                        if (FieldDesc::GetSoaPrototypeColumnWidth(fieldType, valueType) == 0)
+                        {
+                            error = IDS_CLASSLOAD_SOA_FIELD_TYPE;
+                        }
+                    }
+                }
+
+                sawSoaInstanceField = true;
             }
             else if (sawSoaInstanceField && !IsFdStatic(dwMemberAttrs))
             {

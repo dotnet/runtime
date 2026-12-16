@@ -112,6 +112,7 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(Array_Ctor)
     DllImportEntry(Array_GetCorElementTypeOfElementType)
     DllImportEntry(Array_GetElementConstructorEntrypoint)
+    DllImportEntry(Array_GetNextSoaColumn)
     DllImportEntry(Array_GetSoaSpanArray)
     DllImportEntry(AssemblyHandle_GetManifestModuleSlow)
     DllImportEntry(AssemblyLoadContext_IsTracingEnabled)

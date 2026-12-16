@@ -386,6 +386,21 @@ namespace System.Collections.Generic
         // compatible array type.
         void ICollection.CopyTo(Array array, int arrayIndex)
         {
+#if CORECLR
+            // Preserve Array.Copy's validation for all destinations outside the exact object[] case.
+            if (Array.MayHaveSoaLayout<T>() && array is object[] boxed && boxed.GetType() == typeof(object[]))
+            {
+                T[] items = _items;
+                int count = _size;
+                if (Array.HasSoaLayout(items) && (uint)count <= (uint)items.Length && (uint)arrayIndex <= (uint)boxed.Length &&
+                    (uint)count <= (uint)(boxed.Length - arrayIndex))
+                {
+                    for (int i = 0; i < count; i++)
+                        boxed[arrayIndex + i] = items[i]!;
+                    return;
+                }
+            }
+#endif
             if ((array != null) && (array.Rank != 1))
             {
                 ThrowHelper.ThrowArgumentException(ExceptionResource.Arg_RankMultiDimNotSupported);

@@ -208,6 +208,32 @@ static void InitArrayMethodDesc(
 }
 
 /*****************************************************************************************/
+unsigned FieldDesc::GetSoaPrototypeColumnWidth(CorElementType type, MethodTable* valueType)
+{
+    WRAPPER_NO_CONTRACT;
+    switch (type)
+    {
+        case ELEMENT_TYPE_I4:
+        case ELEMENT_TYPE_R4:
+            return sizeof(INT32);
+        case ELEMENT_TYPE_I8:
+        case ELEMENT_TYPE_R8:
+            return sizeof(INT64);
+        case ELEMENT_TYPE_VALUETYPE:
+            if (valueType != nullptr)
+            {
+                if (CoreLibBinder::IsClass(valueType, CLASS__DATE_TIME))
+                    return sizeof(INT64);
+                if (CoreLibBinder::IsClass(valueType, CLASS__DECIMAL))
+                    return 2 * sizeof(INT64);
+            }
+            break;
+        default:
+            break;
+    }
+    return 0;
+}
+
 unsigned MethodTable::GetSoaPrototypeElementShape()
 {
 #if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
@@ -230,7 +256,6 @@ unsigned MethodTable::GetSoaPrototypeElementShape()
         if (fieldCount == 0 || rowSize > 128 || rowSize % sizeof(INT32) != 0)
             return 0;
 
-        IMDInternalImport* metadata = GetModule()->GetMDImport();
         FieldDesc* fields = GetApproxFieldDescListRaw();
         unsigned firstColumnOffset = rowSize;
         unsigned endOfOrdinaryFields = 0;
@@ -239,38 +264,18 @@ unsigned MethodTable::GetSoaPrototypeElementShape()
         {
             const unsigned offset = fields[i].GetOffset();
             const CorElementType fieldType = fields[i].GetFieldType();
-            unsigned fieldWidthCode;
-            switch (fieldType)
+            MethodTable* fieldMT = fieldType == ELEMENT_TYPE_VALUETYPE
+                ? fields[i].GetApproxFieldTypeHandleThrowing().AsMethodTable()
+                : nullptr;
+            const unsigned fieldSize = FieldDesc::GetSoaPrototypeColumnWidth(fieldType, fieldMT);
+            if (fieldSize == 0)
             {
-                case ELEMENT_TYPE_I4:
-                case ELEMENT_TYPE_R4:
-                    fieldWidthCode = 1;
-                    break;
-                case ELEMENT_TYPE_I8:
-                case ELEMENT_TYPE_R8:
-                    fieldWidthCode = 2;
-                    break;
-                case ELEMENT_TYPE_VALUETYPE:
-                {
-                    MethodTable* fieldMT = fields[i].GetApproxFieldTypeHandleThrowing().AsMethodTable();
-                    if (CoreLibBinder::IsClass(fieldMT, CLASS__DATE_TIME))
-                        fieldWidthCode = 2;
-                    else if (CoreLibBinder::IsClass(fieldMT, CLASS__DECIMAL))
-                        fieldWidthCode = 3;
-                    else
-                        return 0;
-                    break;
-                }
-                default:
-                    return 0;
+                return 0;
             }
-
-            const unsigned fieldSize = 2u << fieldWidthCode;
             const unsigned fieldAlignment = min(fieldSize, 8u);
             if (offset % fieldAlignment != 0 || offset + fieldSize > rowSize)
                 return 0;
-            if (metadata->GetCustomAttributeByName(fields[i].GetMemberDef(), "SoaPrototype.SoaAttribute",
-                                                   nullptr, nullptr) == S_OK)
+            if (fields[i].IsSoaPrototypeColumn())
             {
                 firstColumnOffset = min(firstColumnOffset, offset);
             }

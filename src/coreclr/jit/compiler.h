@@ -705,6 +705,10 @@ public:
 
     unsigned char lvAllDefsAreNoGc       : 1; // For pinned locals: true if all defs of this local are no-gc
     unsigned char lvStackAllocatedObject : 1; // Local is a stack allocated object (class, box, array, ...)
+#if FEATURE_IMPLICIT_BYREFS
+    unsigned char lvSoaRowLoad : 1;     // Temporary assembled from the segments of a SoA array row.
+    unsigned char lvSoaUniqueArg : 1;   // Its only read is a whole-value argument passed by implicit reference.
+#endif
 
     bool IsImplicitByRef()
     {
@@ -5908,6 +5912,8 @@ private:
                                    CORINFO_RESOLVED_TOKEN* constraint = nullptr);
     OPCODE impMatchSoaRefAccessor(const BYTE* call, const BYTE* end, CORINFO_CLASS_HANDLE elementClass,
                                   bool setter, CORINFO_FIELD_INFO* field);
+    unsigned impTrySoaSpanFieldLoad(const CORINFO_RESOLVED_TOKEN& getter, const CORINFO_SIG_INFO& sig,
+                                    const BYTE* next, const BYTE* end);
     void impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool hasSoaLdelema);
     unsigned impGetSoaSegments(CORINFO_CLASS_HANDLE elementClass,
                                unsigned flags,

@@ -50,7 +50,7 @@ namespace System
         internal T[]? _soaArray => null;
 #endif
 
-        private Span(T[] array, int start, int length, bool soa)
+        internal Span(T[] array, int start, int length, bool soa)
         {
             Debug.Assert(soa);
 #if TARGET_64BIT
@@ -130,15 +130,7 @@ namespace System
             if ((uint)start > (uint)array.Length || (uint)length > (uint)(array.Length - start))
                 ThrowHelper.ThrowArgumentOutOfRangeException();
 
-#if CORECLR
-            if (Array.HasSoaLayout(array))
-            {
-                this = new Span<T>(array, start, length, soa: true);
-                return;
-            }
-#endif
-            _reference = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(array), (nint)(uint)start /* force zero-extension */);
-            _length = length;
+            this = MemoryMarshal.GetArrayDataSpan(array, start, length);
         }
 
         /// <summary>

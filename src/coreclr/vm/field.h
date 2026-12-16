@@ -603,6 +603,14 @@ public:
         return SigPointer(pSig, cSig);
     }
 
+    static unsigned GetSoaPrototypeColumnWidth(CorElementType type, MethodTable* valueType);
+
+    bool IsSoaPrototypeColumn()
+    {
+        WRAPPER_NO_CONTRACT;
+        return GetMDImport()->GetCustomAttributeByName(GetMemberDef(), "SoaPrototype.SoaAttribute", nullptr, nullptr) == S_OK;
+    }
+
     // This is slow (uses MetaData), don't use it!
     LPCUTF8 GetName()
     {

@@ -109,7 +109,19 @@ namespace System.Runtime.InteropServices
         [Intrinsic]
         [NonVersionable]
         public static ref T GetArrayDataReference<T>(T[] array) =>
-            ref GetArrayDataReference(array);
+            ref Unsafe.As<byte, T>(ref GetArrayDataReference((Array)array));
+
+        // Callers validate the range and any array variance before constructing the view.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static Span<T> GetArrayDataSpan<T>(T[] array, int start, int length)
+        {
+#if CORECLR
+            if (Array.HasSoaLayout(array))
+                return new Span<T>(array, start, length, soa: true);
+#endif
+            ref T first = ref Unsafe.Add(ref GetArrayDataReference(array), (nint)(uint)start);
+            return new Span<T>(ref first, length);
+        }
 
         /// <summary>
         /// Returns a reference to the 0th element of <paramref name="array"/>. If the array is empty, returns a reference to where the 0th element

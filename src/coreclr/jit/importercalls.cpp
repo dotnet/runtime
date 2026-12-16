@@ -3683,6 +3683,7 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
             case NI_System_Array_WriteSoaStrided:
             case NI_System_Array_CanSortStrided:
             case NI_System_Array_MayHaveSoaLayout:
+            case NI_System_Array_HasSoaLayout:
             case NI_System_String_get_Chars:
             case NI_System_String_get_Length:
             case NI_System_Span_get_Item:
@@ -3981,10 +3982,9 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                 if (jitType == CORINFO_TYPE_VALUECLASS && !IsAot() &&
                     (info.compCompHnd->getClassAttribs(elemHnd) & CORINFO_FLG_SOA_PROTOTYPE) != 0)
                 {
-                    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA raw array operand"));
-                    impPopStack();
-                    retNode = gtNewMustThrowException(CORINFO_HELP_THROW_PLATFORM_NOT_SUPPORTED, TYP_BYREF, nullptr);
-                    break;
+                    // A marked element type can also back an ordinary array when the experiment
+                    // is disabled. The managed implementation checks the actual array layout.
+                    return nullptr;
                 }
 
                 array = impPopStack().val;
@@ -5309,6 +5309,24 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
             case NI_System_Array_WriteSoaStrided:
                 retNode = impSoaStridedIntrinsic(ni, sig);
                 break;
+
+            case NI_System_Array_HasSoaLayout:
+            {
+                if (IsAot() || (sig->sigInst.methInstCount != 1) || (sig->numArgs != 1))
+                    break;
+
+                // Only the generic overload is intrinsic. Its argument is a vector,
+                // and eligible value-type vectors always have the same layout.
+                CORINFO_CLASS_HANDLE element = sig->sigInst.methInst[0];
+                const bool isSoa = (info.compCompHnd->getClassAttribs(element) & CORINFO_FLG_SOA_PROTOTYPE) != 0;
+                GenTree* array = impPopStack().val;
+                if (isSoa && fgAddrCouldBeNull(array))
+                    impAppendTree(gtNewNullCheck(array), CHECK_SPILL_ALL, impCurStmtDI);
+                else if ((array->gtFlags & GTF_SIDE_EFFECT) != 0)
+                    impAppendTree(gtUnusedValNode(array), CHECK_SPILL_ALL, impCurStmtDI);
+                retNode = gtNewIconNode(isSoa);
+                break;
+            }
 
             case NI_System_Array_Clone:
             case NI_System_Collections_Generic_Comparer_get_Default:
@@ -11872,6 +11890,10 @@ NamedIntrinsic Compiler::lookupNamedIntrinsic(CORINFO_METHOD_HANDLE method)
                         else if (strcmp(methodName, "MayHaveSoaLayout") == 0)
                         {
                             result = NI_System_Array_MayHaveSoaLayout;
+                        }
+                        else if (strcmp(methodName, "HasSoaLayout") == 0)
+                        {
+                            result = NI_System_Array_HasSoaLayout;
                         }
                         else if (strcmp(methodName, "GetLength") == 0)
                         {

@@ -40,6 +40,42 @@ FCIMPL1(INT32, Array_GetCorElementTypeOfElementType, ArrayBase* arrayUNSAFE)
 }
 FCIMPLEND
 
+extern "C" INT32 QCALLTYPE Array_GetNextSoaColumn(QCall::TypeHandle arrayType, INT32* fieldIndex,
+                                                 UINT32* offset, UINT32* width, QCall::StringHandleOnStack name,
+                                                 QCall::ObjectHandleOnStack type, QCallExceptionStatus* qcallError)
+{
+    QCALL_CONTRACT;
+
+    INT32 found = 0;
+    BEGIN_QCALL;
+
+    TypeHandle array = arrayType.AsTypeHandle();
+    _ASSERTE(array.IsArray() && array.AsMethodTable()->IsSoaPrototypeArray());
+    MethodTable* element = array.GetArrayElementTypeHandle().AsMethodTable();
+    FieldDesc* fields = element->GetApproxFieldDescListRaw();
+    while (static_cast<UINT32>(*fieldIndex) < element->GetNumInstanceFields())
+    {
+        FieldDesc& field = fields[(*fieldIndex)++];
+        if (!field.IsSoaPrototypeColumn())
+        {
+            continue;
+        }
+
+        // SoA arrays only accept non-generic sequential element types.
+        TypeHandle fieldType = field.GetFieldTypeHandleThrowing();
+        *offset = field.GetOffset();
+        *width = field.LoadSize();
+        name.Set(field.GetName());
+        GCX_COOP();
+        type.Set(fieldType.GetManagedClassObject());
+        found = 1;
+        break;
+    }
+
+    END_QCALL;
+    return found;
+}
+
 extern "C" PCODE QCALLTYPE Array_GetElementConstructorEntrypoint(QCall::TypeHandle pArrayTypeHnd, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
@@ -50,7 +86,14 @@ extern "C" PCODE QCALLTYPE Array_GetElementConstructorEntrypoint(QCall::TypeHand
 
     TypeHandle th = pArrayTypeHnd.AsTypeHandle();
     MethodTable* pElemMT = th.GetArrayElementTypeHandle().AsMethodTable();
-    ctorEntrypoint = pElemMT->GetDefaultConstructor()->GetMultiCallableAddrOfCode();
+    MethodDesc* constructor = pElemMT->GetDefaultConstructor();
+    if (th.AsMethodTable()->IsSoaPrototypeArray())
+    {
+        constructor = GetOrCreateSoaRefBridge(constructor);
+        if (constructor == nullptr)
+            COMPlusThrow(kPlatformNotSupportedException);
+    }
+    ctorEntrypoint = constructor->GetMultiCallableAddrOfCode();
 
     pElemMT->EnsureInstanceActive();
 

@@ -6443,6 +6443,9 @@ GenTree* Compiler::impSoaArrayAccess(CORINFO_CLASS_HANDLE elementClass, unsigned
 
     unsigned rowTemp = lvaGrabTemp(true DEBUGARG("SoA row value"));
     lvaSetStruct(rowTemp, elementClass, false);
+#if FEATURE_IMPLICIT_BYREFS
+    lvaGetDesc(rowTemp)->lvSoaRowLoad = !store;
+#endif
     if (store)
     {
         impStoreToTemp(rowTemp, value, CHECK_SPILL_ALL);
@@ -8284,6 +8287,147 @@ OPCODE Compiler::impMatchSoaRefAccessor(const BYTE* call, const BYTE* end,
                ? recordAccessor(operation) : CEE_NOP;
 }
 
+// A field read from Span<T>[i] needs a single field address. Decode it directly
+// from the span's existing byref and layout tag, without recovering the array
+// object or passing a logical row reference through a bridge.
+unsigned Compiler::impTrySoaSpanFieldLoad(const CORINFO_RESOLVED_TOKEN& getter, const CORINFO_SIG_INFO& sig,
+                                         const BYTE* next, const BYTE* end)
+{
+    if (!opts.OptimizationEnabled() || IsAot() || end - next < 1 + sizeof(mdToken) ||
+        (sig.numArgs != 1) || (sig.sigInst.classInstCount != 1) || (sig.retType != CORINFO_TYPE_BYREF) ||
+        (impStackHeight() < 2) || !impStackTop(1).val->TypeIs(TYP_BYREF))
+        return 0;
+
+    CORINFO_CLASS_HANDLE element = sig.sigInst.classInst[0];
+    const unsigned flags = info.compCompHnd->getClassAttribs(element);
+    if ((flags & CORINFO_FLG_SOA_PROTOTYPE) == 0)
+        return 0;
+
+    const NamedIntrinsic intrinsic = lookupNamedIntrinsic(getter.hMethod);
+    if ((intrinsic != NI_System_Span_get_Item) && (intrinsic != NI_System_ReadOnlySpan_get_Item))
+        return 0;
+
+    CORINFO_CLASS_HANDLE spanClass = info.compCompHnd->getMethodClass(getter.hMethod);
+    // The third field is the SoA start tag. The two-field span layout has no tag.
+    if (!isSpanClass(spanClass) || (info.compCompHnd->getClassNumInstanceFields(spanClass) != 3))
+        return 0;
+
+    CORINFO_RESOLVED_TOKEN fieldToken{};
+    unsigned consumed = 1 + sizeof(mdToken);
+    if (*next == CEE_LDFLD)
+    {
+        impResolveToken(next + 1, &fieldToken, CORINFO_TOKENKIND_Field);
+    }
+    else
+    {
+        if (end - next < 3 + 2 * sizeof(mdToken) || next[0] != CEE_PREFIX1 || next[1] != (CEE_CONSTRAINED & 0xFF) ||
+            next[2 + sizeof(mdToken)] != CEE_CALLVIRT || opts.jitFlags->IsSet(JitFlags::JIT_FLAG_NO_INLINING))
+            return 0;
+
+        CORINFO_RESOLVED_TOKEN constraint, accessorToken;
+        impResolveToken(next + 2, &constraint, CORINFO_TOKENKIND_Class);
+        if (constraint.hClass != element)
+            return 0;
+        impResolveToken(next + 3 + sizeof(mdToken), &accessorToken, CORINFO_TOKENKIND_Method);
+        CORINFO_CALL_INFO accessor;
+        eeGetCallInfo(&accessorToken, &constraint, CORINFO_CALLINFO_SECURITYCHECKS | CORINFO_CALLINFO_CALLVIRT,
+                      &accessor);
+        const unsigned unsupported = CORINFO_FLG_SYNCH | CORINFO_FLG_DONT_INLINE | CORINFO_FLG_DONT_INLINE_CALLER |
+                                     CORINFO_FLG_INTRINSIC | CORINFO_FLG_PINVOKE | CORINFO_FLG_CONSTRUCTOR |
+                                     CORINFO_FLG_SHAREDINST;
+        if ((accessor.accessAllowed != CORINFO_ACCESS_ALLOWED) || (accessor.kind != CORINFO_CALL) ||
+            (accessor.thisTransform != CORINFO_NO_THIS_TRANSFORM) || ((accessor.methodFlags & unsupported) != 0) ||
+            ((accessor.classFlags & CORINFO_FLG_BEFOREFIELDINIT) == 0) ||
+            (accessor.sig.numArgs != 0) || !accessor.sig.hasThis() ||
+            (info.compCompHnd->getMethodClass(accessor.hMethod) != element) ||
+            (info.compCompHnd->canInline(info.compMethodHnd, accessor.hMethod) != INLINE_PASS))
+            return 0;
+
+        CORINFO_METHOD_INFO method;
+        if (!info.compCompHnd->getMethodInfo(accessor.hMethod, &method, accessor.contextHandle) ||
+            (method.EHcount != 0) || (method.locals.numArgs != 0) || (method.ILCodeSize != 3 + sizeof(mdToken)) ||
+            (method.ILCode[0] != CEE_LDARG_0) || (method.ILCode[1] != CEE_LDFLD) ||
+            (method.ILCode[2 + sizeof(mdToken)] != CEE_RET))
+            return 0;
+
+        fieldToken.tokenContext = MAKE_METHODCONTEXT(accessor.hMethod);
+        fieldToken.tokenScope = method.scope;
+        fieldToken.token = getU4LittleEndian(method.ILCode + 2);
+        fieldToken.tokenType = CORINFO_TOKENKIND_Field;
+        info.compCompHnd->resolveToken(&fieldToken);
+        consumed = 3 + 2 * sizeof(mdToken);
+    }
+
+    CORINFO_FIELD_INFO field;
+    eeGetFieldInfo(&fieldToken, CORINFO_ACCESS_GET, &field);
+    if ((field.fieldAccessor != CORINFO_FIELD_INSTANCE) || (field.accessAllowed != CORINFO_ACCESS_ALLOWED) ||
+        ((field.fieldFlags & CORINFO_FLG_FIELD_INITCLASS) != 0) ||
+        (info.compCompHnd->getFieldClass(fieldToken.hField) != element))
+        return 0;
+
+    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA span field operands"));
+    unsigned index = lvaGrabTemp(true DEBUGARG("SoA span field index"));
+    impStoreToTemp(index, impPopStack().val, CHECK_SPILL_ALL);
+    unsigned span = lvaGrabTemp(true DEBUGARG("SoA span address"));
+    impStoreToTemp(span, impPopStack().val, CHECK_SPILL_ALL);
+
+    auto useSpanField = [&](unsigned fieldIndex, var_types type) {
+        CORINFO_FIELD_HANDLE handle = info.compCompHnd->getFieldInClass(spanClass, fieldIndex);
+        GenTreeFieldAddr* addr = gtNewFieldAddrNode(handle, gtNewLclvNode(span, TYP_BYREF),
+                                                  info.compCompHnd->getFieldOffset(handle));
+        if (fieldIndex == 1)
+            addr->SetIsSpanLength(true);
+        return gtNewIndir(type, addr);
+    };
+    GenTree* check = new (this, GT_BOUNDS_CHECK)
+        GenTreeBoundsChk(gtNewLclvNode(index, TYP_INT), useSpanField(1, TYP_INT), SCK_RNGCHK_FAIL);
+    impAppendTree(check, CHECK_SPILL_ALL, impCurStmtDI);
+
+    unsigned anchor = lvaGrabTemp(true DEBUGARG("SoA span data anchor"));
+    impStoreToTemp(anchor, useSpanField(0, TYP_BYREF), CHECK_SPILL_ALL);
+    unsigned start = lvaGrabTemp(true DEBUGARG("SoA span start"));
+    impStoreToTemp(start, useSpanField(2, TYP_INT), CHECK_SPILL_ALL);
+
+    ClassLayout* layout = nullptr;
+    const var_types type = TypeHandleToVarType(field.fieldType, field.structType, &layout);
+    const unsigned fieldSize = layout == nullptr ? genTypeSize(type) : layout->GetSize();
+    const unsigned rowStride =
+        ((flags & CORINFO_FLG_SOA_OFFSET_LOW_MASK) | ((flags & CORINFO_FLG_SOA_OFFSET_HIGH_MASK) >> 4)) * 4;
+    const bool column = field.offset >= rowStride;
+    auto scale = [&](GenTree* value, unsigned multiplier) {
+        return gtNewOperNode(GT_MUL, TYP_I_IMPL, gtNewCastNode(TYP_I_IMPL, value, true, TYP_I_IMPL),
+                             gtNewIconNode(multiplier, TYP_I_IMPL));
+    };
+    auto address = [&](GenTree* offset) {
+        return gtNewOperNode(GT_ADD, TYP_BYREF, gtNewLclvNode(anchor, TYP_BYREF), offset);
+    };
+
+    GenTree* rawOffset = scale(gtNewLclvNode(index, TYP_INT), info.compCompHnd->getClassSize(element));
+    rawOffset = gtNewOperNode(GT_ADD, TYP_I_IMPL, rawOffset, gtNewIconNode(field.offset, TYP_I_IMPL));
+    GenTree* row = gtNewOperNode(GT_ADD, TYP_INT, gtNewLclvNode(index, TYP_INT), gtNewLclvNode(start, TYP_INT));
+    row = gtNewOperNode(GT_SUB, TYP_INT, row, gtNewIconNode(1));
+    GenTree* soaOffset = scale(row, column ? fieldSize : rowStride);
+    if (column)
+    {
+        // SoA spans anchor their byref at Array.GetRawData(), whose first field is the array length.
+        GenTree* capacity = gtNewIndir(TYP_INT, gtNewLclvNode(anchor, TYP_BYREF));
+        soaOffset = gtNewOperNode(GT_ADD, TYP_I_IMPL, soaOffset, scale(capacity, field.offset));
+    }
+    const unsigned dataOffset = OFFSETOF__CORINFO_Array__data - SIZEOF__CORINFO_Object;
+    soaOffset = gtNewOperNode(GT_ADD, TYP_I_IMPL, soaOffset,
+                             gtNewIconNode(dataOffset + (column ? 0 : field.offset), TYP_I_IMPL));
+    GenTree* isSoa = gtNewOperNode(GT_NE, TYP_INT, gtNewLclvNode(start, TYP_INT), gtNewIconNode(0));
+    GenTreeQmark* selected =
+        gtNewQmarkNode(TYP_BYREF, isSoa, gtNewColonNode(TYP_BYREF, address(soaOffset), address(rawOffset)));
+    selected->SetEarlyExpandableQmark();
+    optMethodFlags |= OMF_HAS_EARLY_QMARKS;
+    unsigned selectedLocal = lvaGrabTemp(true DEBUGARG("SoA span field address"));
+    impStoreToTemp(selectedLocal, selected, CHECK_SPILL_ALL);
+    impPushOnStack(gtNewLoadValueNode(type, layout, gtNewLclvNode(selectedLocal, TYP_BYREF)),
+                   makeTypeInfo(field.fieldType, field.structType));
+    return consumed;
+}
+
 void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool hasSoaLdelema)
 {
 #define _impResolveToken(kind) impResolveToken(codeAddr, &resolvedToken, kind)
@@ -9271,7 +9415,7 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                     }
 
                     CORINFO_CALL_INFO bridge;
-                    CORINFO_CLASS_HANDLE bridgeElement;
+                    CORINFO_CLASS_HANDLE bridgeElement = nullptr;
                     const BYTE* bridgeCall = next;
                     unsigned valueLocal = BAD_VAR_NUM;
                     bool useBridge = impGetSoaRefBridge(bridgeCall, codeEndp, &bridgeElement, &bridge) &&
@@ -12428,6 +12572,16 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                     eeGetCallInfo(&resolvedToken,
                                   (prefixFlags & PREFIX_CONSTRAINED) ? &constrainedResolvedToken : nullptr, flags,
                                   &callInfo);
+                    if ((prefixFlags == 0) && ((callInfo.methodFlags & CORINFO_FLG_INTRINSIC) != 0) &&
+                        (callInfo.kind == CORINFO_CALL) && (callInfo.accessAllowed == CORINFO_ACCESS_ALLOWED))
+                    {
+                        const unsigned consumed = impTrySoaSpanFieldLoad(resolvedToken, callInfo.sig, codeAddr + sz, codeEndp);
+                        if (consumed != 0)
+                        {
+                            sz += consumed;
+                            break;
+                        }
+                    }
                     if ((opcode == CEE_CALL || opcode == CEE_CALLVIRT) && prefixFlags == 0 &&
                         callInfo.sig.retType == CORINFO_TYPE_BYREF &&
                         (callInfo.methodFlags & CORINFO_FLG_SOA_ROW_REF_ENTRY) != 0 &&
@@ -14306,6 +14460,21 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                 _impResolveToken(CORINFO_TOKENKIND_Class);
 
                 JITDUMP(" %08X", resolvedToken.token);
+
+                const SoaRefOperand* destination = impStackTop().seTypeInfo.GetSoaRefOperand();
+                if ((destination != nullptr) && (destination->elementClass == resolvedToken.hClass))
+                {
+                    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA row initialization"));
+                    impPopStack();
+                    unsigned zero = lvaGrabTemp(true DEBUGARG("SoA zero row"));
+                    lvaSetStruct(zero, destination->elementClass, false);
+                    impAppendTree(gtNewStoreLclVarNode(zero, gtNewIconNode(0)), CHECK_SPILL_ALL, impCurStmtDI);
+                    const unsigned flags = info.compCompHnd->getClassAttribs(destination->elementClass);
+                    impSoaArrayAccess(destination->elementClass, flags, gtNewLclvNode(destination->array, TYP_REF),
+                                      gtNewLclvNode(destination->index, TYP_I_IMPL), gtNewLclvNode(zero, TYP_STRUCT),
+                                      destination->raw);
+                    break;
+                }
 
                 ClassLayout* layout;
                 lclTyp = TypeHandleToVarType(resolvedToken.hClass, &layout);

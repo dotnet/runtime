@@ -59,6 +59,12 @@ Unsafe.AreSame compares array identity and row index for split rows and actual b
 - Measure the cost of dispatch when a row reference changes representation inside a loop. The direct-call benchmark measured 1.21 ns per iteration with regular AoS/SoA alternation and 4.30 ns with a pseudorandom sequence. These timings include selection of the reference. Isolate that cost before attributing the difference to ABI dispatch.
 - Reproduce the roughly 10% slowdown in the benchmark with two mixed ref inputs and a ref result. The caller and bridge disassembly matched across the two builds. Determine whether code placement or another runtime effect accounts for the timing difference before changing the ABI.
 
+### Array layout follow-up
+
+The prototype marker uses `AttributeTargets.Field`. The loader also requires a marked field to be an instance field of a value type and to have type `int`, `long`, `float`, `double`, `DateTime`, or `decimal`. Unsupported marked fields cause `TypeLoadException`.
+
+- Support ordinary managed reference fields alongside SoA columns in the prototype. Such structs currently fall back to AoS because the split array layout does not describe managed references to the GC. Cover compaction, write barriers, and row reads, writes, copies and clears with a split array whose ordinary row contains references.
+
 ## Standard spans over SoA arrays
 
 On x64, `Span<T>` and `ReadOnlySpan<T>` both remain 16 bytes. A SoA span stores a managed interior reference immediately after the array method table, its length, and start row plus one in the former padding. An ordinary indexer keeps its intrinsic fast path. For non-SoA element types the JIT folds the layout predicate and keeps the same promotion threshold for incoming spans. The SoA indexer recovers the array from the fixed anchor in a cooperative runtime call without searching the heap. Slicing and the read-only conversion keep the anchor. Use matching CoreLib, VM and JIT binaries. Previously compiled code may ignore the former padding when copying a by-value span.

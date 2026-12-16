@@ -724,10 +724,6 @@ namespace System.Collections.Generic
             {
                 if (comparer == null || comparer == Comparer<T>.Default)
                 {
-#if CORECLR
-                    if (Array.HasSoaLayout(array))
-                        return ArraySortHelper<T>.InternalBinarySearch(array, index, length, value, Comparer<T>.Default);
-#endif
                     return BinarySearch(array, index, length, value);
                 }
                 else
@@ -761,7 +757,18 @@ namespace System.Collections.Generic
                 }
                 else
                 {
-                    order = array[i].CompareTo(value);
+#if CORECLR
+                    if (Array.CanSortStrided<T>())
+                    {
+                        // A value receiver lets the JIT load only the fields used by an inlined comparison.
+                        T row = array[i];
+                        order = row.CompareTo(value);
+                    }
+                    else
+#endif
+                    {
+                        order = array[i].CompareTo(value);
+                    }
                 }
 
                 if (order == 0)

@@ -3980,21 +3980,20 @@ namespace System
         /// </summary>
         public static void Reverse<T>(this Span<T> span)
         {
-            if (span.IsSoa)
+            if (span.Length <= 1)
             {
-                for (int left = 0, right = span.Length - 1; left < right; left++, right--)
-                {
-                    T value = span[left];
-                    span[left] = span[right];
-                    span[right] = value;
-                }
                 return;
             }
 
-            if (span.Length > 1)
+#if CORECLR
+            if (span._soaArray is T[] array)
             {
-                SpanHelpers.Reverse(ref MemoryMarshal.GetReference(span), (nuint)span.Length);
+                Array.ReverseSoaPrototype(array, span._soaStart, span.Length);
+                return;
             }
+#endif
+
+            SpanHelpers.Reverse(ref MemoryMarshal.GetReference(span), (nuint)span.Length);
         }
 
         /// <summary>
