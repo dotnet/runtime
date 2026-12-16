@@ -62,6 +62,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override int ClassCode => 308579267;
 
+        internal override bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator) =>
+            validator.CheckModule(ILMethod.Module);
+
         protected override void OnMarked(NodeFactory context)
         {
             context.AddMarkedILBodyFixupSignature(this);

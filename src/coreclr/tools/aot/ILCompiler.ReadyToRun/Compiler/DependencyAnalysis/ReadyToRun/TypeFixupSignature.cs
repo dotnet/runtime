@@ -32,6 +32,12 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override int ClassCode => 255607008;
 
+        internal override bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator) =>
+            validator.CheckModule(factory.SignatureContext.GetTargetModule(_typeDesc)) &&
+            validator.CheckType(_fixupKind == ReadyToRunFixupKind.ContinuationLayout
+                ? ((AsyncContinuationType)_typeDesc).BaseType
+                : _typeDesc);
+
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
         {
             ObjectDataSignatureBuilder dataBuilder = new ObjectDataSignatureBuilder(factory, relocsOnly);

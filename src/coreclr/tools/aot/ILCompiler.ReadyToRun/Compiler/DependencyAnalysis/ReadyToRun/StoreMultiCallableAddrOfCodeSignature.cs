@@ -45,6 +45,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         // fixup blob is emitted in ascending import-offset order.
         public override int ClassCode => 1976543219;
 
+        internal override bool ValidateForCoreLib(NodeFactory factory, CoreLibFixupValidator validator) =>
+            validator.CheckMethodDesc(_target.Method);
+
         public override ObjectData GetData(NodeFactory factory, bool relocsOnly = false)
         {
             ObjectDataSignatureBuilder builder = new ObjectDataSignatureBuilder(factory, relocsOnly);
