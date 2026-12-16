@@ -3253,11 +3253,14 @@ GenTree* Compiler::impCreateSpanIntrinsic(CORINFO_SIG_INFO* sig)
     unsigned             spanTempNum = lvaGrabTemp(true DEBUGARG("ReadOnlySpan<T> for CreateSpan<T>"));
     lvaSetStruct(spanTempNum, spanHnd, false);
 
-    GenTree* dataFieldStore =
-        gtNewStoreLclFldNode(spanTempNum, TYP_BYREF, OFFSETOF__CORINFO_Span__reference, pointerValue);
-    GenTree* lengthFieldStore = gtNewStoreLclFldNode(spanTempNum, TYP_INT, OFFSETOF__CORINFO_Span__length, lengthValue);
+    unsigned refOffset = getSpanFieldOffset(spanHnd, 0);
+    unsigned lenOffset = getSpanFieldOffset(spanHnd, 1);
+    GenTree* dataFieldStore = gtNewStoreLclFldNode(spanTempNum, TYP_BYREF, refOffset, pointerValue);
+    GenTree* lengthFieldStore = gtNewStoreLclFldNode(spanTempNum, TYP_INT, lenOffset, lengthValue);
 
-    // Now append a few statements the initialize the span
+    // The SoA backing fields, when present, must default to an ordinary span.
+    impStoreToTemp(spanTempNum, gtNewIconNode(0, TYP_INT), CHECK_SPILL_NONE);
+    // Initialize the two fields used by the ordinary span representation.
     impAppendTree(lengthFieldStore, CHECK_SPILL_NONE, impCurStmtDI);
     impAppendTree(dataFieldStore, CHECK_SPILL_NONE, impCurStmtDI);
 
@@ -3676,6 +3679,10 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
             case NI_System_Runtime_CompilerServices_RuntimeHelpers_IsReferenceOrContainsReferences:
 
             // Lightweight intrinsics
+            case NI_System_Array_ReadSoaStrided:
+            case NI_System_Array_WriteSoaStrided:
+            case NI_System_Array_CanSortStrided:
+            case NI_System_Array_MayHaveSoaLayout:
             case NI_System_String_get_Chars:
             case NI_System_String_get_Length:
             case NI_System_Span_get_Item:
@@ -4067,6 +4074,8 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                 assert(sig->sigInst.classInstCount == 1);
                 assert(sig->numArgs == 1);
                 CORINFO_CLASS_HANDLE spanElemHnd = sig->sigInst.classInst[0];
+                if ((info.compCompHnd->getClassAttribs(spanElemHnd) & CORINFO_FLG_SOA_PROTOTYPE) != 0)
+                    break;
                 const unsigned       elemSize    = info.compCompHnd->getClassSize(spanElemHnd);
                 assert(elemSize > 0);
 
@@ -5282,6 +5291,24 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                 retNode = impEstimateIntrinsic(method, sig, callJitType, ni);
                 break;
             }
+
+            case NI_System_Array_CanSortStrided:
+            case NI_System_Array_MayHaveSoaLayout:
+            {
+                assert(sig->sigInst.methInstCount == 1 && sig->numArgs == 0);
+                if (!IsAot())
+                {
+                    CORINFO_CLASS_HANDLE element = sig->sigInst.methInst[0];
+                    retNode = gtNewIconNode(
+                        (info.compCompHnd->getClassAttribs(element) & CORINFO_FLG_SOA_PROTOTYPE) != 0);
+                }
+                break;
+            }
+
+            case NI_System_Array_ReadSoaStrided:
+            case NI_System_Array_WriteSoaStrided:
+                retNode = impSoaStridedIntrinsic(ni, sig);
+                break;
 
             case NI_System_Array_Clone:
             case NI_System_Collections_Generic_Comparer_get_Default:
@@ -11829,6 +11856,22 @@ NamedIntrinsic Compiler::lookupNamedIntrinsic(CORINFO_METHOD_HANDLE method)
                         if (strcmp(methodName, "Clone") == 0)
                         {
                             result = NI_System_Array_Clone;
+                        }
+                        else if (strcmp(methodName, "ReadSoaStrided") == 0)
+                        {
+                            result = NI_System_Array_ReadSoaStrided;
+                        }
+                        else if (strcmp(methodName, "WriteSoaStrided") == 0)
+                        {
+                            result = NI_System_Array_WriteSoaStrided;
+                        }
+                        else if (strcmp(methodName, "CanSortStrided") == 0)
+                        {
+                            result = NI_System_Array_CanSortStrided;
+                        }
+                        else if (strcmp(methodName, "MayHaveSoaLayout") == 0)
+                        {
+                            result = NI_System_Array_MayHaveSoaLayout;
                         }
                         else if (strcmp(methodName, "GetLength") == 0)
                         {

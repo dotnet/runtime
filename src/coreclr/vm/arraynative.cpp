@@ -17,6 +17,18 @@
 
 #include "arraynative.inl"
 
+FCIMPL1(ArrayBase*, Array_GetSoaSpanArray, BYTE* anchor)
+{
+    FCALL_CONTRACT;
+
+    // Span creates the anchor at Array.GetRawData(). This runs cooperatively
+    // without a GC transition, so no heap search or pinning is needed.
+    ArrayBase* array = reinterpret_cast<ArrayBase*>(anchor - OBJECT_SIZE);
+    _ASSERTE(array->GetMethodTable()->IsSoaPrototypeArray());
+    return array;
+}
+FCIMPLEND
+
 // Returns a bool to indicate if the array is of primitive types or not.
 FCIMPL1(INT32, Array_GetCorElementTypeOfElementType, ArrayBase* arrayUNSAFE)
 {

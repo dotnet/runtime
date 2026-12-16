@@ -2511,6 +2511,7 @@ namespace System
 
             comparer ??= Comparer.Default;
 
+#if !CORECLR
             if (keys is object[] objKeys)
             {
                 object[]? objItems = items as object[];
@@ -2521,6 +2522,7 @@ namespace System
                 }
             }
 
+#endif
             if (comparer == Comparer.Default)
             {
                 CorElementType et = keys.GetCorElementTypeOfElementType();
@@ -2586,7 +2588,11 @@ namespace System
                 }
             }
 
+#if CORECLR
+            UnifiedArraySort<object?>.SortBoxed(keys, items, index, length, comparer);
+#else
             new SorterGenericArray(keys, items, comparer).Sort(index, length);
+#endif
         }
 
         public static void Sort<T>(T[] array)
@@ -2597,14 +2603,11 @@ namespace System
             if (array.Length > 1)
             {
 #if CORECLR
-                if (HasSoaLayout(array))
-                {
-                    SortSoa(array, 0, array.Length, Comparer<T>.Default.Compare);
-                    return;
-                }
-#endif
+                ArraySortHelper<T>.SortWithComparer(GetArraySortSpan(array, 0, array.Length), null);
+#else
                 var span = new Span<T>(ref MemoryMarshal.GetArrayDataReference(array), array.Length);
                 ArraySortHelper<T>.Default.Sort(span, null);
+#endif
             }
         }
 
@@ -2653,14 +2656,11 @@ namespace System
             if (length > 1)
             {
 #if CORECLR
-                if (HasSoaLayout(array))
-                {
-                    SortSoa(array, index, length, (comparer ?? Comparer<T>.Default).Compare);
-                    return;
-                }
-#endif
+                ArraySortHelper<T>.SortWithComparer(GetArraySortSpan(array, index, length), comparer);
+#else
                 var span = new Span<T>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(array), index), length);
                 ArraySortHelper<T>.Default.Sort(span, comparer);
+#endif
             }
         }
 
@@ -2684,15 +2684,13 @@ namespace System
                 }
 
 #if CORECLR
-                if (HasSoaLayout(keys) || HasSoaLayout(items))
-                {
-                    SortSoa(keys, items, index, length, comparer);
-                    return;
-                }
-#endif
+                UnifiedArraySort<TKey>.SortPairs(GetArraySortSpan(keys, index, length), GetArraySortSpan(items, index, length),
+                    (comparer ?? Comparer<TKey>.Default).Compare);
+#else
                 var spanKeys = new Span<TKey>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(keys), index), length);
                 var spanItems = new Span<TValue>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(items), index), length);
                 ArraySortHelper<TKey, TValue>.Default.Sort(spanKeys, spanItems, comparer);
+#endif
             }
         }
 
@@ -2709,14 +2707,11 @@ namespace System
             }
 
 #if CORECLR
-            if (HasSoaLayout(array))
-            {
-                SortSoa(array, 0, array.Length, comparison);
-                return;
-            }
-#endif
+            ArraySortHelper<T>.SortStrided(GetArraySortSpan(array, 0, array.Length), comparison);
+#else
             var span = new Span<T>(ref MemoryMarshal.GetArrayDataReference(array), array.Length);
             ArraySortHelper<T>.Sort(span, comparison);
+#endif
         }
 
         public static bool TrueForAll<T>(T[] array, Predicate<T> match)
@@ -2754,6 +2749,7 @@ namespace System
             // Keep in sync with `inline SIZE_T MaxArrayLength()` from gchelpers and HashHelpers.MaxPrimeArrayLength.
             0X7FFFFFC7;
 
+#if !CORECLR
         // Private value type used by the Sort methods.
         private readonly struct SorterObjectArray
         {
@@ -3180,6 +3176,7 @@ namespace System
                 }
             }
         }
+#endif
 
         private static Span<T> UnsafeArrayAsSpan<T>(Array array, int adjustedIndex, int length) =>
             new Span<T>(ref Unsafe.As<byte, T>(ref MemoryMarshal.GetArrayDataReference(array)), array.Length).Slice(adjustedIndex, length);

@@ -18,36 +18,86 @@ namespace System
         internal static unsafe bool HasSoaLayout(Array array) =>
             RuntimeHelpers.GetMethodTable(array)->IsSoaPrototypeArray;
 
-        internal static void SortSoa<T>(T[] array, int index, int length, Comparison<T> comparison)
+        [Intrinsic]
+        internal static bool MayHaveSoaLayout<T>() => typeof(T).IsValueType;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static bool HasSoaLayout<T>(T[] array) => MayHaveSoaLayout<T>() && HasSoaLayout((Array)array);
+
+        // The anchor is a managed byref at the first byte after the method table.
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern Array GetSoaSpanArray(ref byte anchor);
+
+        [Intrinsic]
+        internal static bool CanSortStrided<T>() => false;
+
+        [Intrinsic]
+        private static T ReadSoaStrided<T>(ref byte data, int index, int columnScale, int rowMask) =>
+            throw new PlatformNotSupportedException();
+
+        [Intrinsic]
+        private static void WriteSoaStrided<T>(ref byte data, int index, int columnScale, int rowMask, T value) =>
+            throw new PlatformNotSupportedException();
+
+        // Describe either layout with the same data reference and two scalar parameters.
+        // The JIT uses this mask to split the logical index into an AoS index and a column index.
+        internal readonly ref struct SoaStridedView<T>
         {
-            if (length < 2)
-                return;
+            private readonly ref byte _data;
+            private readonly int _start;
+            private readonly int _columnScale;
+            private readonly int _rowMask;
+            public int Length { get; }
 
-            // The wrapper array stores each logical row contiguously for the existing sort helper.
-            var rows = new ValueTuple<T>[length];
-            for (int i = 0; i < length; i++)
-                rows[i].Item1 = array[index + i];
+            public SoaStridedView(Span<T> span)
+            {
+                Length = span.Length;
+                _columnScale = 1;
+                _rowMask = -1;
+                _start = 0;
+                _data = ref Unsafe.As<T, byte>(ref span._reference);
+                if (Length != 0 && span._soaArray is T[] array)
+                {
+                    _columnScale = array.Length;
+                    _rowMask = 0;
+                    _start = span._soaStart;
+                    _data = ref Unsafe.As<RawArrayData>(array).Data;
+                }
+            }
 
-            ArraySortHelper<ValueTuple<T>>.Sort(rows, (left, right) => comparison(left.Item1, right.Item1));
+            public T this[int index]
+            {
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                get
+                {
+                    if ((uint)index >= (uint)Length)
+                        ThrowHelper.ThrowIndexOutOfRangeException();
 
-            for (int i = 0; i < length; i++)
-                array[index + i] = rows[i].Item1;
+                    if (CanSortStrided<T>())
+                        return ReadSoaStrided<T>(ref _data, _start + index, _columnScale, _rowMask);
+
+                    return Unsafe.Add(ref Unsafe.As<byte, T>(ref _data), index);
+                }
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                set
+                {
+                    if ((uint)index >= (uint)Length)
+                        ThrowHelper.ThrowIndexOutOfRangeException();
+
+                    if (CanSortStrided<T>())
+                        WriteSoaStrided(ref _data, _start + index, _columnScale, _rowMask, value);
+                    else
+                        Unsafe.Add(ref Unsafe.As<byte, T>(ref _data), index) = value;
+                }
+            }
         }
 
-        private static void SortSoa<TKey, TValue>(TKey[] keys, TValue[] items, int index, int length, IComparer<TKey>? comparer)
+        private static Span<T> GetArraySortSpan<T>(T[] array, int index, int length)
         {
-            comparer ??= Comparer<TKey>.Default;
-            var rows = new (TKey Key, TValue Item)[length];
-            for (int i = 0; i < length; i++)
-                rows[i] = (keys[index + i], items[index + i]);
-
-            ArraySortHelper<(TKey Key, TValue Item)>.Sort(rows, (left, right) => comparer.Compare(left.Key, right.Key));
-
-            for (int i = 0; i < length; i++)
-            {
-                keys[index + i] = rows[i].Key;
-                items[index + i] = rows[i].Item;
-            }
+            if (HasSoaLayout(array))
+                return new Span<T>(array, index, length);
+            // Array.Sort has historically allowed covariant reference arrays.
+            return new Span<T>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(array), index), length);
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]

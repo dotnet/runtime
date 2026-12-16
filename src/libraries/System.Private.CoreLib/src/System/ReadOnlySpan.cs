@@ -23,7 +23,9 @@ namespace System
     /// </summary>
     [DebuggerTypeProxy(typeof(SpanDebugView<>))]
     [DebuggerDisplay("{ToString(),raw}")]
+#if !CORECLR
     [NonVersionable]
+#endif
     [NativeMarshalling(typeof(ReadOnlySpanMarshaller<,>))]
     [Intrinsic]
     public readonly ref struct ReadOnlySpan<T>
@@ -32,6 +34,47 @@ namespace System
         internal readonly ref T _reference;
         /// <summary>The number of elements this ReadOnlySpan contains.</summary>
         private readonly int _length;
+
+#if CORECLR
+#if TARGET_64BIT
+        // The last four bytes were padding. A nonzero value identifies an array anchor
+        // in _reference and encodes the starting row as offset + 1.
+        private readonly int _soaStartPlusOne;
+
+        internal bool IsSoa => Array.MayHaveSoaLayout<T>() && _soaStartPlusOne != 0;
+        internal int _soaStart => _soaStartPlusOne - 1;
+        internal T[]? _soaArray =>
+            IsSoa ? Unsafe.As<T[]>(Array.GetSoaSpanArray(ref Unsafe.As<T, byte>(ref _reference))) : null;
+#else
+        internal bool IsSoa => false;
+        internal int _soaStart => -1;
+        internal T[]? _soaArray => null;
+#endif
+
+        internal ReadOnlySpan(T[] array, int start, int length, bool soa)
+        {
+            Debug.Assert(soa);
+#if TARGET_64BIT
+            _reference = ref Unsafe.As<byte, T>(ref array.GetRawData());
+            _soaStartPlusOne = start + 1;
+            _length = length;
+#else
+            throw new PlatformNotSupportedException();
+#endif
+        }
+
+#if TARGET_64BIT
+        internal ReadOnlySpan(ref T anchor, int startPlusOne, int length, bool soa)
+        {
+            Debug.Assert(soa && startPlusOne > 0);
+            _reference = ref anchor;
+            _soaStartPlusOne = startPlusOne;
+            _length = length;
+        }
+#endif
+#else
+        internal bool IsSoa => false;
+#endif
 
         /// <summary>
         /// Creates a new read-only span over the entirety of the target array.
@@ -47,6 +90,13 @@ namespace System
                 return; // returns default
             }
 
+#if CORECLR
+            if (Array.HasSoaLayout(array))
+            {
+                this = new ReadOnlySpan<T>(array, 0, array.Length, soa: true);
+                return;
+            }
+#endif
             _reference = ref MemoryMarshal.GetArrayDataReference(array);
             _length = array.Length;
         }
@@ -75,6 +125,13 @@ namespace System
             if ((uint)start > (uint)array.Length || (uint)length > (uint)(array.Length - start))
                 ThrowHelper.ThrowArgumentOutOfRangeException();
 
+#if CORECLR
+            if (Array.HasSoaLayout(array))
+            {
+                this = new ReadOnlySpan<T>(array, start, length, soa: true);
+                return;
+            }
+#endif
             _reference = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(array), (nint)(uint)start /* force zero-extension */);
             _length = length;
         }
@@ -136,12 +193,20 @@ namespace System
         public ref readonly T this[int index]
         {
             [Intrinsic]
+#if CORECLR
+            [MethodImpl(MethodImplOptions.NoInlining)]
+#else
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             [NonVersionable]
+#endif
             get
             {
                 if ((uint)index >= (uint)_length)
                     ThrowHelper.ThrowIndexOutOfRangeException();
+#if CORECLR
+                if (_soaArray is T[] array)
+                    return ref array[_soaStart + index];
+#endif
                 return ref Unsafe.Add(ref _reference, (nint)(uint)index /* force zero-extension */);
             }
         }
@@ -285,7 +350,12 @@ namespace System
         {
             // Ensure that the native code has just one forward branch that is predicted-not-taken.
             ref T ret = ref Unsafe.NullRef<T>();
-            if (_length != 0) ret = ref _reference;
+            if (_length != 0)
+            {
+                if (IsSoa)
+                    throw new PlatformNotSupportedException();
+                ret = ref _reference;
+            }
             return ref ret;
         }
 
@@ -307,6 +377,13 @@ namespace System
 
             if ((uint)_length <= (uint)destination.Length)
             {
+#if CORECLR
+                if (IsSoa || destination.IsSoa)
+                {
+                    CopySoa(destination);
+                    return;
+                }
+#endif
                 Buffer.Memmove(ref destination._reference, ref _reference, (uint)_length);
             }
             else
@@ -328,19 +405,50 @@ namespace System
             bool retVal = false;
             if ((uint)_length <= (uint)destination.Length)
             {
+#if CORECLR
+                if (IsSoa || destination.IsSoa)
+                {
+                    CopySoa(destination);
+                    return true;
+                }
+#endif
                 Buffer.Memmove(ref destination._reference, ref _reference, (uint)_length);
                 retVal = true;
             }
             return retVal;
         }
 
+#if CORECLR
+        internal void CopySoa(Span<T> destination)
+        {
+            if (IsSoa && destination.IsSoa && Unsafe.AreSame(ref _reference, ref destination._reference) &&
+                destination._soaStart > _soaStart && destination._soaStart - _soaStart < _length)
+            {
+                for (int i = _length - 1; i >= 0; i--)
+                    destination[i] = this[i];
+            }
+            else
+            {
+                for (int i = 0; i < _length; i++)
+                    destination[i] = this[i];
+            }
+        }
+#endif
+
         /// <summary>
         /// Returns true if left and right point at the same memory and have the same length.  Note that
         /// this does *not* check to see if the *contents* are equal.
         /// </summary>
-        public static bool operator ==(ReadOnlySpan<T> left, ReadOnlySpan<T> right) =>
-            left._length == right._length &&
-            Unsafe.AreSame(ref left._reference, ref right._reference);
+        public static bool operator ==(ReadOnlySpan<T> left, ReadOnlySpan<T> right)
+        {
+            if (left._length != right._length)
+                return false;
+#if CORECLR && TARGET_64BIT
+            if (left._soaStartPlusOne != right._soaStartPlusOne && Array.MayHaveSoaLayout<T>())
+                return false;
+#endif
+            return Unsafe.AreSame(ref left._reference, ref right._reference);
+        }
 
         /// <summary>
         /// For <see cref="ReadOnlySpan{Char}"/>, returns a new instance of string that represents the characters pointed to by the span.
@@ -368,6 +476,10 @@ namespace System
             if ((uint)start > (uint)_length)
                 ThrowHelper.ThrowArgumentOutOfRangeException();
 
+#if CORECLR && TARGET_64BIT
+            if (IsSoa)
+                return new ReadOnlySpan<T>(ref _reference, _soaStartPlusOne + start, _length - start, soa: true);
+#endif
             return new ReadOnlySpan<T>(ref Unsafe.Add(ref _reference, (nint)(uint)start /* force zero-extension */), _length - start);
         }
 
@@ -385,6 +497,10 @@ namespace System
             if ((uint)start > (uint)_length || (uint)length > (uint)(_length - start))
                 ThrowHelper.ThrowArgumentOutOfRangeException();
 
+#if CORECLR && TARGET_64BIT
+            if (IsSoa)
+                return new ReadOnlySpan<T>(ref _reference, _soaStartPlusOne + start, length, soa: true);
+#endif
             return new ReadOnlySpan<T>(ref Unsafe.Add(ref _reference, (nint)(uint)start /* force zero-extension */), length);
         }
 

@@ -17,6 +17,7 @@
 
 extern "C"
 {
+    FCDECL1(ArrayBase*, Array_GetSoaSpanArray, BYTE* anchor);
     FCDECL1(INT32, Array_GetCorElementTypeOfElementType, ArrayBase* arrayUNSAFE);
 }
 

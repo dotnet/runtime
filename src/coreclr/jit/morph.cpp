@@ -15600,8 +15600,21 @@ PhaseStatus Compiler::fgRetypeImplicitByRefArgs()
                 assert(totalAppearances >= callAppearances);
                 const unsigned nonCallAppearances = totalAppearances - callAppearances;
 
+                unsigned fieldCost = varDsc->lvFieldCnt;
+                if (varDsc->IsSpan() && fieldCost == 3 && !IsAot())
+                {
+                    CORINFO_CLASS_HANDLE span = varDsc->GetLayout()->GetClassHandle();
+                    CORINFO_CLASS_HANDLE element = info.compCompHnd->getTypeInstantiationArgument(span, 0);
+                    if (element != NO_CLASS_HANDLE &&
+                        (info.compCompHnd->getClassAttribs(element) & CORINFO_FLG_SOA_PROTOTYPE) == 0)
+                    {
+                        // The SoA row position is never read for an ordinary element type.
+                        // Keep the same promotion threshold as for a two-field span.
+                        fieldCost--;
+                    }
+                }
                 bool undoPromotion = ((lvaGetPromotionType(newVarDsc) == PROMOTION_TYPE_DEPENDENT) ||
-                                      (nonCallAppearances <= varDsc->lvFieldCnt));
+                                      (nonCallAppearances <= fieldCost));
 
 #ifdef DEBUG
                 // Above is a profitability heuristic; either value of

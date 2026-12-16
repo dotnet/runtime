@@ -17,6 +17,25 @@ namespace System
             if (comparable == null)
                 ThrowHelper.ThrowArgumentNullException(ExceptionArgument.comparable);
 
+            if (span.IsSoa)
+            {
+                int low = 0;
+                int high = span.Length - 1;
+                while (low <= high)
+                {
+                    int middle = (int)(((uint)low + (uint)high) >> 1);
+                    int result = comparable.CompareTo(span[middle]);
+                    if (result == 0)
+                        return middle;
+                    if (result > 0)
+                        low = middle + 1;
+                    else
+                        high = middle - 1;
+                }
+
+                return ~low;
+            }
+
             return BinarySearch(ref MemoryMarshal.GetReference(span), span.Length, comparable);
         }
 

@@ -2951,6 +2951,9 @@ MethodDesc * CEEInfo::GetMethodForSecurity(CORINFO_METHOD_HANDLE callerHandle)
 
     MethodDesc * pCallerMethod = GetMethod(callerHandle);
 
+    if (MethodDesc* source = GetSoaRefStubSource(pCallerMethod))
+        pCallerMethod = source;
+
     //If the caller is generic, load the open type and then load the field again,  This allows us to
     //differentiate between BadGeneric<T> containing a memberRef for a field of type InaccessibleClass and
     //GoodGeneric<T> containing a memberRef for a field of type T instantiated over InaccessibleClass.
@@ -4969,11 +4972,20 @@ static TypeHandle GetSoaValueReceiver(MethodDesc* method)
         : TypeHandle();
 }
 
+static bool IsSpanRowGetter(MethodDesc* method)
+{
+    MethodTable* owner = method->GetMethodTable();
+    return method->GetModule()->IsSystem() && !method->IsStatic() &&
+           strcmp(method->GetName(), "get_Item") == 0 &&
+           (owner->HasSameTypeDefAs(CoreLibBinder::GetClass(CLASS__SPAN)) ||
+            owner->HasSameTypeDefAs(CoreLibBinder::GetClass(CLASS__READONLY_SPAN)));
+}
+
 static bool IsSoaRefGetter(MethodDesc* method)
 {
     STANDARD_VM_CONTRACT;
     // CoreLib has accessors whose contracts explicitly require contiguous storage.
-    if (method->GetModule()->IsSystem())
+    if (method->GetModule()->IsSystem() && !IsSpanRowGetter(method))
         return false;
 
     MetaSig sig(method);
@@ -5084,7 +5096,7 @@ static TypeHandle GetSoaRefEntryElement(MethodDesc* method, bool* returnsRef = n
          (method->IsSharedByGenericInstantiations() || method->IsWrapperStub() || method->RequiresInstArg())) ||
         method->IsSynchronized() || method->IsClassConstructor() ||
         (!method->IsStatic() && !dispatchDeclaration && method->GetMethodTable()->IsInterface()) ||
-        method->GetModule() != method->GetLoaderModule())
+        (method->GetModule() != method->GetLoaderModule() && !IsSpanRowGetter(method)))
         return TypeHandle();
 
     MetaSig sig(method);
