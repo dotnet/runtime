@@ -1075,6 +1075,9 @@ void Compiler::optAssertionInit(bool isLocalProp)
     optAssertionTabPrivate = new (this, CMK_AssertionProp) AssertionDsc[optAssertionTabCapacity];
     optAssertionTraitsInit(optAssertionTabCapacity);
 
+    // Membership describes the current assertion table. VN numbers may be
+    // reused for different values after SSA/VN reconstruction.
+    optAssertionVNsMap     = nullptr;
     optAssertionCount      = 0;
     optAssertionOverflow   = 0;
     optAssertionPropagated = false;
