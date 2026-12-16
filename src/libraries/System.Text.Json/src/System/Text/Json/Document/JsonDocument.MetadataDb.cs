@@ -226,7 +226,11 @@ namespace System.Text.Json
                 }
 
                 DbRow row = new DbRow(tokenType, startLocation, length);
-                MemoryMarshal.Write(_data.AsSpan(Length), ref row);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Write(_data.AsSpan(Length), ref row);
+                }
                 Length += DbRow.Size;
             }
 
@@ -269,7 +273,11 @@ namespace System.Text.Json
                 AssertValidIndex(index);
                 Debug.Assert(length >= 0);
                 Span<byte> destination = _data.AsSpan(index + SizeOrLengthOffset);
-                MemoryMarshal.Write(destination, ref length);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Write(destination, ref length);
+                }
             }
 
             internal void SetNumberOfRows(int index, int numberOfRows)
@@ -278,11 +286,20 @@ namespace System.Text.Json
                 Debug.Assert(numberOfRows is >= 1 and <= 0x0FFFFFFF);
 
                 Span<byte> dataPos = _data.AsSpan(index + NumberOfRowsOffset);
-                int current = MemoryMarshal.Read<int>(dataPos);
+                int current;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    current = MemoryMarshal.Read<int>(dataPos);
+                }
 
                 // Persist the most significant nybble
                 int value = (current & unchecked((int)0xF0000000)) | numberOfRows;
-                MemoryMarshal.Write(dataPos, ref value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Write(dataPos, ref value);
+                }
             }
 
             internal void SetHasComplexChildren(int index)
@@ -291,10 +308,19 @@ namespace System.Text.Json
 
                 // The HasComplexChildren bit is the most significant bit of "SizeOrLength"
                 Span<byte> dataPos = _data.AsSpan(index + SizeOrLengthOffset);
-                int current = MemoryMarshal.Read<int>(dataPos);
+                int current;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    current = MemoryMarshal.Read<int>(dataPos);
+                }
 
                 int value = current | unchecked((int)0x80000000);
-                MemoryMarshal.Write(dataPos, ref value);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Write(dataPos, ref value);
+                }
             }
 
             internal int FindIndexOfFirstUnsetSizeOrLength(JsonTokenType lookupType)
@@ -309,7 +335,12 @@ namespace System.Text.Json
 
                 for (int i = Length - DbRow.Size; i >= 0; i -= DbRow.Size)
                 {
-                    DbRow row = MemoryMarshal.Read<DbRow>(data.Slice(i));
+                    DbRow row;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        row = MemoryMarshal.Read<DbRow>(data.Slice(i));
+                    }
 
                     if (row.IsUnknownSize && row.TokenType == lookupType)
                     {
@@ -325,13 +356,22 @@ namespace System.Text.Json
             internal DbRow Get(int index)
             {
                 AssertValidIndex(index);
-                return MemoryMarshal.Read<DbRow>(_data.AsSpan(index));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return MemoryMarshal.Read<DbRow>(_data.AsSpan(index));
+                }
             }
 
             internal JsonTokenType GetJsonTokenType(int index)
             {
                 AssertValidIndex(index);
-                uint union = MemoryMarshal.Read<uint>(_data.AsSpan(index + NumberOfRowsOffset));
+                uint union;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    union = MemoryMarshal.Read<uint>(_data.AsSpan(index + NumberOfRowsOffset));
+                }
 
                 return (JsonTokenType)(union >> 28);
             }
@@ -374,19 +414,23 @@ namespace System.Text.Json
                 byte[] newDatabase = new byte[length];
                 _data.AsSpan(startIndex, length).CopyTo(newDatabase);
 
-                Span<int> newDbInts = MemoryMarshal.Cast<byte, int>(newDatabase.AsSpan());
-                int locationOffset = newDbInts[0];
-
-                // Need to nudge one forward to account for the hidden quote on the string.
-                if (start.TokenType == JsonTokenType.String)
+                // SAFETY: To be audited
+                unsafe
                 {
-                    locationOffset--;
-                }
+                    Span<int> newDbInts = MemoryMarshal.Cast<byte, int>(newDatabase.AsSpan());
+                    int locationOffset = newDbInts[0];
 
-                for (int i = (length - DbRow.Size) / sizeof(int); i >= 0; i -= DbRow.Size / sizeof(int))
-                {
-                    Debug.Assert(newDbInts[i] >= locationOffset);
-                    newDbInts[i] -= locationOffset;
+                    // Need to nudge one forward to account for the hidden quote on the string.
+                    if (start.TokenType == JsonTokenType.String)
+                    {
+                        locationOffset--;
+                    }
+
+                    for (int i = (length - DbRow.Size) / sizeof(int); i >= 0; i -= DbRow.Size / sizeof(int))
+                    {
+                        Debug.Assert(newDbInts[i] >= locationOffset);
+                        newDbInts[i] -= locationOffset;
+                    }
                 }
 
                 return new MetadataDb(newDatabase);

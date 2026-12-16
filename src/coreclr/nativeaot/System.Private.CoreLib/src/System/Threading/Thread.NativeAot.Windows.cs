@@ -397,7 +397,6 @@ namespace System.Threading
         {
             if (CheckAndClearPendingInterrupt())
             {
-                CurrentThread.ClearWaitSleepJoinState();
                 throw new ThreadInterruptedException();
             }
         }

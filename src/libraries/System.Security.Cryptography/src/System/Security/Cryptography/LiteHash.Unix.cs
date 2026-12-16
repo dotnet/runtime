@@ -11,19 +11,19 @@ namespace System.Security.Cryptography
     {
         internal static LiteHash CreateHash(string hashAlgorithmId)
         {
-            IntPtr algorithm = Interop.Crypto.HashAlgorithmToEvp(hashAlgorithmId);
-            return new LiteHash(algorithm);
+            (IntPtr algorithm, int hashSizeInBytes) = Interop.Crypto.HashAlgorithmToEvp(hashAlgorithmId);
+            return new LiteHash(algorithm, hashSizeInBytes);
         }
 
         internal static LiteHmac CreateHmac(string hashAlgorithmId, ReadOnlySpan<byte> key)
         {
-            IntPtr algorithm = Interop.Crypto.HashAlgorithmToEvp(hashAlgorithmId);
-            return new LiteHmac(algorithm, key);
+            (IntPtr algorithm, int hashSizeInBytes) = Interop.Crypto.HashAlgorithmToEvp(hashAlgorithmId);
+            return new LiteHmac(algorithm, hashSizeInBytes, key);
         }
 
         internal static LiteXof CreateXof(string hashAlgorithmId)
         {
-            IntPtr algorithm = Interop.Crypto.HashAlgorithmToEvp(hashAlgorithmId);
+            (IntPtr algorithm, _) = Interop.Crypto.HashAlgorithmToEvp(hashAlgorithmId);
             return new LiteXof(algorithm);
         }
     }
@@ -120,16 +120,16 @@ namespace System.Security.Cryptography
 
         public int HashSizeInBytes => _hashSizeInBytes;
 
-        internal LiteHash(IntPtr algorithm)
+        internal LiteHash(IntPtr algorithm, int hashSizeInBytes)
         {
             Debug.Assert(algorithm != IntPtr.Zero);
 
             _algorithm = algorithm;
-            _hashSizeInBytes = Interop.Crypto.EvpMdSize(algorithm);
+            _hashSizeInBytes = hashSizeInBytes;
 
             if (_hashSizeInBytes <= 0 || _hashSizeInBytes > Interop.Crypto.EVP_MAX_MD_SIZE)
             {
-                Debug.Fail($"Unexpected hash '{_hashSizeInBytes}' size from {nameof(Interop.Crypto.EvpMdSize)}.");
+                Debug.Fail($"Unexpected hash '{_hashSizeInBytes}' size.");
                 throw new CryptographicException();
             }
 
@@ -209,14 +209,14 @@ namespace System.Security.Cryptography
 
         public int HashSizeInBytes => _hashSizeInBytes;
 
-        internal LiteHmac(IntPtr algorithm, ReadOnlySpan<byte> key)
+        internal LiteHmac(IntPtr algorithm, int hashSizeInBytes, ReadOnlySpan<byte> key)
         {
             Debug.Assert(algorithm != IntPtr.Zero);
-            _hashSizeInBytes = Interop.Crypto.EvpMdSize(algorithm);
+            _hashSizeInBytes = hashSizeInBytes;
 
             if (_hashSizeInBytes <= 0 || _hashSizeInBytes > Interop.Crypto.EVP_MAX_MD_SIZE)
             {
-                Debug.Fail($"Unexpected hash '{_hashSizeInBytes}' size from {nameof(Interop.Crypto.EvpMdSize)}.");
+                Debug.Fail($"Unexpected hash '{_hashSizeInBytes}' size.");
                 throw new CryptographicException();
             }
 

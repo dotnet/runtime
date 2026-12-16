@@ -11,7 +11,7 @@ add_library_clr(clrjit_static
 set_target_properties(clrjit_static PROPERTIES IGNORE_FEATURE_INTERPRETER_DIRECT_CALLS TRUE)
 
 if(CLR_CMAKE_HOST_UNIX)
-    add_dependencies(clrjit_static coreclrpal gcinfo)
+    add_dependencies(clrjit_static gcinfo)
 endif(CLR_CMAKE_HOST_UNIX)
 
 target_include_directories(clrjit_static PRIVATE ${JIT_SOURCE_DIR})

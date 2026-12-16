@@ -4727,8 +4727,7 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetThreadObject(VMPTR_Thread vmTh
 
         if ( (threadState & Thread::TS_Stopped) ||
              (threadState & Thread::TS_Unstarted) ||
-             (threadState & Thread::TS_Detached) ||
-             g_fProcessDetach )
+             (threadState & Thread::TS_Detached))
         {
             ThrowHR(CORDBG_E_BAD_THREAD_STATE);
         }
@@ -6344,8 +6343,9 @@ static bool DTContextSizeForFlagsSufficient(ULONG32 size, ULONG32 contextFlags)
 
 static bool DTContextBufferSufficient(ContextBuffer context)
 {
-    return DTContextSizeForFlagsSufficient(context.contextSize,
-        reinterpret_cast<const DT_CONTEXT *>(context.pContextBytes)->ContextFlags);
+    return context.contextSize >= (offsetof(DT_CONTEXT, ContextFlags) + sizeof(ULONG32)) &&
+        DTContextSizeForFlagsSufficient(context.contextSize,
+            reinterpret_cast<const DT_CONTEXT *>(context.pContextBytes)->ContextFlags);
 }
 
 HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::CopyContext(
