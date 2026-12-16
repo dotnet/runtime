@@ -99,6 +99,7 @@ namespace System.Net.Security
         private int _challengeCallbackCompleted;  // 0 = not called, 1 = called
         private IntPtr _selectedClientCertificate;  // Cached result from challenge callback
         private volatile bool _transportEofWithinTlsRecord;
+        private volatile Exception? _transportEofException;
         private ResettableValueTaskSource _appWriteTcs = new ResettableValueTaskSource()
         {
             CancellationAction = target =>
@@ -251,8 +252,14 @@ namespace System.Net.Security
                             }
                             else
                             {
-                                _transportReadTcs.TrySetResult(final: true);
                                 _transportEofWithinTlsRecord = recordTracker.IsMidRecord || handshakeBuffer.Length != 0;
+                                if (!handshakePhase)
+                                {
+                                    _transportEofException = _transportEofWithinTlsRecord
+                                        ? ExceptionDispatchInfo.SetCurrentStackTrace(new IOException(SR.net_io_eof))
+                                        : ExceptionDispatchInfo.SetCurrentStackTrace(new EndOfStreamException());
+                                }
+
                                 if (_transportEofWithinTlsRecord)
                                 {
                                     _appReceiveBufferTcs.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(new IOException(SR.net_io_eof)));
@@ -268,9 +275,15 @@ namespace System.Net.Security
                                     // pending long after the other PALs would have failed.
                                     _handshakeCompletionSource.TrySetResult(ExceptionDispatchInfo.SetCurrentStackTrace(
                                         new IOException(SR.net_io_eof)));
+                                    Interop.NetworkFramework.Tls.NwConnectionCancel(ConnectionHandle);
+                                }
+                                else
+                                {
+                                    // Mark the final input as complete so Network.framework can distinguish
+                                    // a TLS close_notify from an abrupt transport EOF.
+                                    await WriteInboundWireDataAsync(ReadOnlyMemory<byte>.Empty).ConfigureAwait(false);
                                 }
 
-                                Interop.NetworkFramework.Tls.NwConnectionCancel(ConnectionHandle);
                                 break;
                             }
                         }
@@ -291,7 +304,7 @@ namespace System.Net.Security
                     // UnobservedTaskException; the exception is observed through the TCSes.
                     _handshakeCompletionSource.TrySetException(ex);
                     _currentWriteCompletionSource?.TrySetException(ex);
-                    _appReceiveBufferTcs.TrySetException(ex);
+                    _appReceiveBufferTcs.TrySetException(_transportEofException ?? ex);
                     if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(this, $"Transport read loop terminated: {ex}");
                 }
             }, cancellationToken);
@@ -299,7 +312,13 @@ namespace System.Net.Security
             return await _handshakeCompletionSource.Task.ConfigureAwait(false);
         }
 
-        internal async Task WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
+        internal Task WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken) =>
+            SendAsync(buffer, cancellationToken, closeAfterSending: false);
+
+        internal Task ShutdownAsync() =>
+            SendAsync(ReadOnlyMemory<byte>.Empty, CancellationToken.None, closeAfterSending: true);
+
+        private async Task SendAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken, bool closeAfterSending)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -335,7 +354,7 @@ namespace System.Net.Security
                         {
                             unsafe
                             {
-                                Interop.NetworkFramework.Tls.NwConnectionSend(ConnectionHandle, StateHandle, memoryHandle.Pointer, buffer.Length, &CompletionCallback);
+                                Interop.NetworkFramework.Tls.NwConnectionSend(ConnectionHandle, StateHandle, memoryHandle.Pointer, buffer.Length, closeAfterSending, &CompletionCallback);
                             }
                             sendIssued = true;
                         }
@@ -375,7 +394,7 @@ namespace System.Net.Security
             static unsafe void CompletionCallback(IntPtr context, Interop.NetworkFramework.NetworkFrameworkError* error)
             {
                 SafeDeleteNwContext thisContext = ResolveThisHandle(context);
-                if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(thisContext, $"Completing WriteAsync", nameof(WriteAsync));
+                if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(thisContext, $"Completing send", nameof(SendAsync));
 
                 lock (thisContext._sendGate)
                 {
@@ -525,7 +544,14 @@ namespace System.Net.Security
                             if (error->ErrorDomain == (int)Interop.NetworkFramework.NetworkFrameworkErrorDomain.POSIX &&
                                 error->ErrorCode == (int)Interop.NetworkFramework.NWErrorDomainPOSIX.OperationCanceled)
                             {
-                                if (thisContext._transportEofWithinTlsRecord)
+                                if (!thisContext._shutdownCts.IsCancellationRequested &&
+                                    thisContext._transportEofException is Exception transportEofException)
+                                {
+                                    thisContext._appReceiveBufferTcs.TrySetException(transportEofException);
+                                    return;
+                                }
+
+                                if (!thisContext._shutdownCts.IsCancellationRequested && thisContext._transportEofWithinTlsRecord)
                                 {
                                     thisContext._appReceiveBufferTcs.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(new IOException(SR.net_io_eof)));
                                     return;
@@ -536,10 +562,17 @@ namespace System.Net.Security
                                 thisContext._appReceiveBufferTcs.TrySetResult();
                                 return;
                             }
-                            thisContext._appReceiveBufferTcs.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(Interop.NetworkFramework.CreateExceptionForNetworkFrameworkError(in *error)));
+                            thisContext._appReceiveBufferTcs.TrySetException(thisContext._transportEofException ??
+                                ExceptionDispatchInfo.SetCurrentStackTrace(Interop.NetworkFramework.CreateExceptionForNetworkFrameworkError(in *error)));
                         }
                         else
                         {
+                            if (length == 0 && thisContext._transportEofWithinTlsRecord)
+                            {
+                                thisContext._appReceiveBufferTcs.TrySetException(ExceptionDispatchInfo.SetCurrentStackTrace(new IOException(SR.net_io_eof)));
+                                return;
+                            }
+
                             buffer.EnsureAvailableSpace(length);
                             new Span<byte>(data, length).CopyTo(buffer.AvailableSpan);
                             buffer.Commit(length);
@@ -969,11 +1002,6 @@ namespace System.Net.Security
         {
             if (NetEventSource.Log.IsEnabled()) NetEventSource.Info(this, $"Receiving {buf.Length} bytes");
 
-            if (buf.Length == 0)
-            {
-                return;
-            }
-
             if (_framerHandle == null)
             {
                 // The transport read loop starts with the connection, but the framer only becomes
@@ -1148,7 +1176,8 @@ namespace System.Net.Security
 
         private void ConnectionFailed(in Interop.NetworkFramework.NetworkFrameworkError error)
         {
-            Exception ex = Interop.NetworkFramework.CreateExceptionForNetworkFrameworkError(in error);
+            Exception ex = _transportEofException ??
+                Interop.NetworkFramework.CreateExceptionForNetworkFrameworkError(in error);
             if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(this, $"TLS handshake failed with error: {ex.Message}");
             _handshakeCompletionSource.TrySetResult(ExceptionDispatchInfo.SetCurrentStackTrace(ex));
             _appReceiveBufferTcs.TrySetException(ex);

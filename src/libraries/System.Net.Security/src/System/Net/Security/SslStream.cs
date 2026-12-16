@@ -43,6 +43,7 @@ namespace System.Net.Security
     {
         /// <summary>Set as the _exception when the instance is disposed.</summary>
         private static readonly ExceptionDispatchInfo s_disposedSentinel = ExceptionDispatchInfo.Capture(new ObjectDisposedException(nameof(SslStream), (string?)null));
+        private static readonly TimeSpan s_disposeShutdownTimeout = TimeSpan.FromMilliseconds(250);
 
         private ExceptionDispatchInfo? _exception;
         private volatile bool _shutdown;

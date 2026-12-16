@@ -688,9 +688,11 @@ namespace System.Net.Http.Functional.Tests
         }
 
         [ConditionalTheory(typeof(HttpClientHandlerTest_Http2), nameof(SupportsAlpn))]
-        [InlineData(false)] // server disconnects without sending SETTINGS
-        [InlineData(true)]  // server sends GOAWAY instead of SETTINGS
-        public async Task ServerDisconnectDuringSetup_PropagatesMeaningfulException(bool sendGoAway)
+        [InlineData(false, false)] // abrupt disconnect without SETTINGS
+        [InlineData(false, true)]  // graceful disconnect without SETTINGS
+        [InlineData(true, false)]  // abrupt disconnect after GOAWAY
+        [InlineData(true, true)]   // graceful disconnect after GOAWAY
+        public async Task ServerDisconnectDuringSetup_PropagatesMeaningfulException(bool sendGoAway, bool gracefulClose)
         {
             using (Http2LoopbackServer server = Http2LoopbackServer.CreateServer())
             using (HttpClient client = CreateHttpClient())
@@ -706,7 +708,8 @@ namespace System.Net.Http.Functional.Tests
                     await connection.SendGoAway(0, ProtocolErrors.ENHANCE_YOUR_CALM);
                 }
 
-                if (connection.Stream is SslStream sslStream)
+                bool abruptTlsClose = !gracefulClose && connection.Stream is SslStream;
+                if (gracefulClose && connection.Stream is SslStream sslStream)
                 {
                     await sslStream.ShutdownAsync();
                 }
@@ -720,15 +723,20 @@ namespace System.Net.Http.Functional.Tests
                 }
                 else
                 {
-                    // The client should throw HttpRequestException(InvalidResponse) wrapping
-                    // HttpIOException(InvalidResponse) -> HttpIOException(ResponseEnded),
-                    // indicating the server disconnected before sending SETTINGS.
+                    // The client should report a missing initial SETTINGS frame.
                     HttpRequestException ex = await Assert.ThrowsAsync<HttpRequestException>(() => sendTask);
                     Assert.Equal(HttpRequestError.InvalidResponse, ex.HttpRequestError);
                     HttpIOException httpIoEx = Assert.IsAssignableFrom<HttpIOException>(ex.InnerException);
                     Assert.Equal(HttpRequestError.InvalidResponse, httpIoEx.HttpRequestError);
-                    HttpIOException innerHttpIoEx = Assert.IsAssignableFrom<HttpIOException>(httpIoEx.InnerException);
-                    Assert.Equal(HttpRequestError.ResponseEnded, innerHttpIoEx.HttpRequestError);
+                    if (abruptTlsClose)
+                    {
+                        Assert.IsType<EndOfStreamException>(httpIoEx.InnerException);
+                    }
+                    else
+                    {
+                        HttpIOException innerHttpIoEx = Assert.IsAssignableFrom<HttpIOException>(httpIoEx.InnerException);
+                        Assert.Equal(HttpRequestError.ResponseEnded, innerHttpIoEx.HttpRequestError);
+                    }
                 }
             }
         }

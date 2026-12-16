@@ -39,7 +39,7 @@ namespace System.Net.Security.Tests
             Assert.Equal(42, buffer[0]);
             (Stream writeableTransport, _) = GetReadWritePair(transportStreams);
             writeableTransport.Dispose();
-            await Assert.ThrowsAsync<IOException>(() => readable.ReadAsync(buffer).AsTask())
+            await Assert.ThrowsAsync<EndOfStreamException>(() => readable.ReadAsync(buffer).AsTask())
                 .WaitAsync(TestConfiguration.PassingTestTimeout);
         }
 

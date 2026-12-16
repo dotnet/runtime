@@ -987,7 +987,7 @@ namespace System.Net.Security
                     int payloadBytes = await EnsureFullTlsFrameAsync<TIOAdapter>(cancellationToken, ReadBufferSize).ConfigureAwait(false);
                     if (payloadBytes == 0)
                     {
-                        throw new IOException(SR.net_io_eof);
+                        throw new EndOfStreamException(SR.net_io_eof);
                     }
 
                     // Pass the user buffer to DecryptData so PALs that support it can decrypt directly
@@ -1100,9 +1100,24 @@ namespace System.Net.Security
         {
             try
             {
-                if (IsAuthenticated && !_shutdown)
+                // A timed-out write cannot be stopped on an arbitrary stream. Don't start one on a transport the caller will reuse.
+                if (!LeaveInnerStreamOpen && IsAuthenticated && !_shutdown)
                 {
-                    await ShutdownAsyncInternal<TIOAdapter>(isDisposing: true).ConfigureAwait(false);
+                    Task shutdownTask = Task.Run(() => ShutdownAsyncInternal<TIOAdapter>(isDisposing: true).AsTask());
+                    try
+                    {
+                        await shutdownTask.WaitAsync(s_disposeShutdownTimeout).ConfigureAwait(false);
+                    }
+                    catch (TimeoutException)
+                    {
+                        // A stream write may outlive the timeout; observe any fault it eventually produces.
+                        _ = shutdownTask.ContinueWith(
+                            static task => { _ = task.Exception; },
+                            CancellationToken.None,
+                            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                            TaskScheduler.Default);
+                        throw;
+                    }
                 }
             }
             catch (Exception e) when (e is IOException or InvalidOperationException or NotSupportedException or OperationCanceledException
@@ -1134,6 +1149,9 @@ namespace System.Net.Security
             }
 
             ProtocolToken token = default;
+#if TARGET_APPLE
+            bool useAsyncSecurityContext = false;
+#endif
             try
             {
                 lock (_handshakeLock)
@@ -1144,7 +1162,16 @@ namespace System.Net.Security
                     }
 
                     ThrowIfExceptionalOrNotAuthenticatedOrShutdown();
-                    token = CreateShutdownToken();
+#if TARGET_APPLE
+                    if (SslStreamPal.IsAsyncSecurityContext(_securityContext!))
+                    {
+                        useAsyncSecurityContext = true;
+                    }
+                    else
+#endif
+                    {
+                        token = CreateShutdownToken();
+                    }
                     _shutdown = true;
 
                     if (isDisposing)
@@ -1152,6 +1179,14 @@ namespace System.Net.Security
                         _exception = s_disposedSentinel;
                     }
                 }
+
+#if TARGET_APPLE
+                if (useAsyncSecurityContext)
+                {
+                    await SslStreamPal.AsyncShutdownAsync(_securityContext!).ConfigureAwait(false);
+                    return;
+                }
+#endif
 
                 if (token.Size > 0)
                 {

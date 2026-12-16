@@ -660,6 +660,8 @@ static nw_framer_start_handler_t framer_start = ^nw_framer_start_result_t(nw_fra
 // this takes encrypted input from underlying stream and feeds it to nw_connection.
 PALEXPORT int32_t AppleCryptoNative_NwFramerDeliverInput(nw_framer_t framer, void* context, const uint8_t* buffer, int bufferLength, CompletionCallback completionCallback)
 {
+    static const uint8_t emptyBuffer = 0;
+
     assert(framer != NULL);
     if (framer == NULL)
     {
@@ -678,7 +680,7 @@ PALEXPORT int32_t AppleCryptoNative_NwFramerDeliverInput(nw_framer_t framer, voi
 
     nw_framer_async(framer, ^(void)
     {
-        nw_framer_deliver_input(framer, buffer, (size_t)bufferLength, message, bufferLength > 0 ? FALSE : TRUE);
+        nw_framer_deliver_input(framer, bufferLength > 0 ? buffer : &emptyBuffer, (size_t)bufferLength, message, bufferLength > 0 ? FALSE : TRUE);
 
         // Use the connection's queue to observe state changes already queued by delivery.
         // TLS processing can continue asynchronously, so the managed handshake read still
@@ -768,7 +770,7 @@ PALEXPORT void AppleCryptoNative_NwConnectionCancel(nw_connection_t connection)
 }
 
 // this is used by encrypt. We write plain text to the connection and it will be handound out encrypted via output handler
-PALEXPORT void AppleCryptoNative_NwConnectionSend(nw_connection_t connection, void* context, uint8_t* buffer, int length, CompletionCallback completionCallback)
+PALEXPORT void AppleCryptoNative_NwConnectionSend(nw_connection_t connection, void* context, uint8_t* buffer, int length, int32_t closeAfterSending, CompletionCallback completionCallback)
 {
     dispatch_data_t data = dispatch_data_create(buffer, (size_t)length, _inputQueue, ^()
     {
@@ -776,7 +778,7 @@ PALEXPORT void AppleCryptoNative_NwConnectionSend(nw_connection_t connection, vo
         // an internal copy of the data. The caller ensures the buffer is valid until we call completionCallback.
     });
 
-    nw_connection_send(connection, data, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, FALSE, ^(nw_error_t error)
+    nw_connection_send(connection, data, closeAfterSending ? NW_CONNECTION_FINAL_MESSAGE_CONTEXT : NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, closeAfterSending, ^(nw_error_t error)
     {
         PAL_NetworkFrameworkError errorInfo;
         CFStringRef cfStringToRelease = ExtractNetworkFrameworkError(error, &errorInfo);

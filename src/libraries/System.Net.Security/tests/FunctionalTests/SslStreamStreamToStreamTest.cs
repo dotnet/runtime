@@ -337,23 +337,27 @@ namespace System.Net.Security.Tests
 
                 if (sendData)
                 {
-                    await WriteAsync(sender, new byte[] { 42, 43 }, 0, 2).WaitAsync(TestConfiguration.PassingTestTimeout);
-                    Assert.Equal(1, await ReadAsync(receiver, buffer, 0, 1).WaitAsync(TestConfiguration.PassingTestTimeout));
+                    await Task.Run(() => WriteAsync(sender, new byte[] { 42, 43 }, 0, 2))
+                        .WaitAsync(TestConfiguration.PassingTestTimeout);
+                    Assert.Equal(1, await Task.Run(() => ReadAsync(receiver, buffer, 0, 1))
+                        .WaitAsync(TestConfiguration.PassingTestTimeout));
                     Assert.Equal(42, buffer[0]);
-                    Assert.Equal(0, await ReadAsync(receiver, buffer, 0, 0).WaitAsync(TestConfiguration.PassingTestTimeout));
+                    Assert.Equal(0, await Task.Run(() => ReadAsync(receiver, buffer, 0, 0))
+                        .WaitAsync(TestConfiguration.PassingTestTimeout));
                 }
 
                 senderTransport.Dispose();
 
                 if (sendData)
                 {
-                    Assert.Equal(1, await ReadAsync(receiver, buffer, 0, 1).WaitAsync(TestConfiguration.PassingTestTimeout));
+                    Assert.Equal(1, await Task.Run(() => ReadAsync(receiver, buffer, 0, 1))
+                        .WaitAsync(TestConfiguration.PassingTestTimeout));
                     Assert.Equal(43, buffer[0]);
                 }
 
                 for (int i = 0; i < 2; i++)
                 {
-                    await Assert.ThrowsAsync<IOException>(() => ReadAsync(receiver, buffer, 0, 1))
+                    await Assert.ThrowsAsync<EndOfStreamException>(() => Task.Run(() => ReadAsync(receiver, buffer, 0, 1)))
                         .WaitAsync(TestConfiguration.PassingTestTimeout);
                 }
             }
@@ -469,7 +473,7 @@ namespace System.Net.Security.Tests
                             plaintextBytes += read;
                         }
 
-                        Assert.Equal(0, await ReadAsync(serverSslStream, new byte[1], 0, 1));
+                        await Assert.ThrowsAsync<EndOfStreamException>(() => ReadAsync(serverSslStream, new byte[1], 0, 1));
                     }
                 }
             }

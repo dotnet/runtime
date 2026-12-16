@@ -55,23 +55,15 @@ namespace System.Net.Security.Tests
         }
 
         [Theory]
-        [InlineData(false, false, false, false)]
-        [InlineData(false, false, false, true)]
-        [InlineData(false, false, true, false)]
-        [InlineData(false, false, true, true)]
-        [InlineData(false, true, false, false)]
-        [InlineData(false, true, false, true)]
-        [InlineData(false, true, true, false)]
-        [InlineData(false, true, true, true)]
-        [InlineData(true, false, false, false)]
-        [InlineData(true, false, false, true)]
-        [InlineData(true, false, true, false)]
-        [InlineData(true, false, true, true)]
-        [InlineData(true, true, false, false)]
-        [InlineData(true, true, false, true)]
-        [InlineData(true, true, true, false)]
-        [InlineData(true, true, true, true)]
-        public async Task Dispose_Authenticated_SendsCloseNotify(bool disposeAsync, bool disposeServer, bool leaveInnerStreamOpen, bool useSocket)
+        [InlineData(false, false, false)]
+        [InlineData(false, false, true)]
+        [InlineData(false, true, false)]
+        [InlineData(false, true, true)]
+        [InlineData(true, false, false)]
+        [InlineData(true, false, true)]
+        [InlineData(true, true, false)]
+        [InlineData(true, true, true)]
+        public async Task Dispose_Authenticated_SendsCloseNotify(bool disposeAsync, bool disposeServer, bool useSocket)
         {
             (Stream clientTransport, Stream serverTransport) = useSocket ?
                 TestHelper.GetConnectedTcpStreams() : TestHelper.GetConnectedStreams();
@@ -79,8 +71,8 @@ namespace System.Net.Security.Tests
             using (serverTransport)
             using (X509Certificate2 certificate = Configuration.Certificates.GetServerCertificate())
             {
-                var client = new SslStream(clientTransport, leaveInnerStreamOpen, delegate { return true; });
-                var server = new SslStream(serverTransport, leaveInnerStreamOpen);
+                var client = new SslStream(clientTransport, false, delegate { return true; });
+                var server = new SslStream(serverTransport);
                 SslStream sender = disposeServer ? server : client;
                 SslStream receiver = disposeServer ? client : server;
                 Stream senderTransport = disposeServer ? serverTransport : clientTransport;
@@ -100,11 +92,7 @@ namespace System.Net.Security.Tests
                         sender.Dispose();
                     }
 
-                    Assert.Equal(leaveInnerStreamOpen, senderTransport.CanWrite);
-                    if (leaveInnerStreamOpen)
-                    {
-                        senderTransport.Dispose();
-                    }
+                    Assert.False(senderTransport.CanWrite);
 
                     byte[] buffer = new byte[1];
                     Assert.Equal(1, await receiver.ReadAsync(buffer).AsTask().WaitAsync(TestConfiguration.PassingTestTimeout));
@@ -153,6 +141,30 @@ namespace System.Net.Security.Tests
 
                 Assert.Equal(0, controlledTransport.WriteCount);
                 Assert.True(controlledTransport.Disposed);
+            }
+        }
+
+        [ConditionalFact(typeof(SslStreamDisposeTest), nameof(IsAppleNetworkFrameworkEnabled))]
+        public async Task ShutdownAsync_PreservesPendingRead()
+        {
+            (Stream clientTransport, Stream serverTransport) = TestHelper.GetConnectedStreams();
+            using (clientTransport)
+            using (serverTransport)
+            using (var client = new SslStream(clientTransport, false, delegate { return true; }))
+            using (var server = new SslStream(serverTransport))
+            using (X509Certificate2 certificate = Configuration.Certificates.GetServerCertificate())
+            {
+                await AuthenticateAsync(client, server, certificate);
+
+                byte[] buffer = new byte[1];
+                Task<int> pendingRead = client.ReadAsync(buffer).AsTask();
+                await client.ShutdownAsync().WaitAsync(TestConfiguration.PassingTestTimeout);
+                await server.WriteAsync(new byte[] { 42 });
+                await server.ShutdownAsync().WaitAsync(TestConfiguration.PassingTestTimeout);
+
+                Assert.Equal(1, await pendingRead.WaitAsync(TestConfiguration.PassingTestTimeout));
+                Assert.Equal(42, buffer[0]);
+                Assert.Equal(0, await client.ReadAsync(buffer).AsTask().WaitAsync(TestConfiguration.PassingTestTimeout));
             }
         }
 
@@ -255,6 +267,63 @@ namespace System.Net.Security.Tests
                 Assert.Equal(1, controlledTransport.WriteCount);
                 Assert.True(controlledTransport.Disposed);
                 Assert.Equal(0, await server.ReadAsync(new byte[1]).AsTask().WaitAsync(TestConfiguration.PassingTestTimeout));
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Dispose_LeaveInnerStreamOpen_DoesNotStartCloseNotifyWrite(bool disposeAsync)
+        {
+            (Stream clientTransport, Stream serverTransport) = TestHelper.GetConnectedStreams();
+            using (clientTransport)
+            using (serverTransport)
+            using (var controlledTransport = new ControlledWriteStream(clientTransport))
+            using (var client = new SslStream(controlledTransport, true, delegate { return true; }))
+            using (var server = new SslStream(serverTransport))
+            using (X509Certificate2 certificate = Configuration.Certificates.GetServerCertificate())
+            {
+                await AuthenticateAsync(client, server, certificate, ControlledWriteProtocols);
+                controlledTransport.ControlWrites = true;
+                await StartDispose(client, disposeAsync).WaitAsync(TestConfiguration.PassingTestTimeout);
+                Assert.False(controlledTransport.Disposed);
+                Assert.Equal(0, controlledTransport.WriteCount);
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Dispose_BlockedCloseNotifyWrite_ClosesInnerStream(bool disposeAsync)
+        {
+            (Stream clientTransport, Stream serverTransport) = TestHelper.GetConnectedStreams();
+            using (clientTransport)
+            using (serverTransport)
+            using (var controlledTransport = new ControlledWriteStream(clientTransport))
+            using (var client = new SslStream(controlledTransport, false, delegate { return true; }))
+            using (var server = new SslStream(serverTransport))
+            using (X509Certificate2 certificate = Configuration.Certificates.GetServerCertificate())
+            {
+                await AuthenticateAsync(client, server, certificate, ControlledWriteProtocols);
+                controlledTransport.ControlWrites = true;
+                controlledTransport.BlockWrites = true;
+
+                Task disposeTask = StartDispose(client, disposeAsync);
+                try
+                {
+                    await controlledTransport.WriteStarted.Task.WaitAsync(TestConfiguration.PassingTestTimeout);
+                    await disposeTask.WaitAsync(TestConfiguration.PassingTestTimeout);
+
+                    Assert.True(controlledTransport.Disposed);
+                    Assert.Equal(1, controlledTransport.WriteCount);
+                    Assert.False(controlledTransport.BlockedWriteCompleted.Task.IsCompleted);
+                }
+                finally
+                {
+                    controlledTransport.AllowWrite.TrySetResult();
+                }
+
+                await controlledTransport.BlockedWriteCompleted.Task.WaitAsync(TestConfiguration.PassingTestTimeout);
             }
         }
 
@@ -416,7 +485,7 @@ namespace System.Net.Security.Tests
                     client.Dispose();
                 }
 
-                await server.DisposeAsync();
+                await server.ShutdownAsync().WaitAsync(TestConfiguration.PassingTestTimeout);
                 IOException error = await Assert.ThrowsAsync<IOException>(() => pendingRead.WaitAsync(TestConfiguration.PassingTestTimeout));
                 Assert.IsType<ObjectDisposedException>(error.InnerException);
             }
@@ -516,6 +585,7 @@ namespace System.Net.Security.Tests
             public int WriteCount => Volatile.Read(ref _writeCount);
             public bool Disposed => Volatile.Read(ref _disposed);
             public TaskCompletionSource WriteStarted { get; } = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            public TaskCompletionSource BlockedWriteCompleted { get; } = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             public TaskCompletionSource AllowWrite { get; } = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
             public override void Write(ReadOnlySpan<byte> buffer)
@@ -525,7 +595,17 @@ namespace System.Net.Security.Tests
                     StartWrite();
                     if (BlockWrites)
                     {
-                        AllowWrite.Task.GetAwaiter().GetResult();
+                        try
+                        {
+                            AllowWrite.Task.GetAwaiter().GetResult();
+                            ThrowIfWriteFails();
+                            base.Write(buffer);
+                            return;
+                        }
+                        finally
+                        {
+                            BlockedWriteCompleted.TrySetResult();
+                        }
                     }
                     ThrowIfWriteFails();
                 }
@@ -540,7 +620,17 @@ namespace System.Net.Security.Tests
                     StartWrite();
                     if (BlockWrites)
                     {
-                        await AllowWrite.Task.WaitAsync(cancellationToken);
+                        try
+                        {
+                            await AllowWrite.Task.WaitAsync(cancellationToken);
+                            ThrowIfWriteFails();
+                            await base.WriteAsync(buffer, cancellationToken);
+                            return;
+                        }
+                        finally
+                        {
+                            BlockedWriteCompleted.TrySetResult();
+                        }
                     }
                     ThrowIfWriteFails();
                 }
