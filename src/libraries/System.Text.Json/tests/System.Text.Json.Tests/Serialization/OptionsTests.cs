@@ -680,6 +680,59 @@ namespace System.Text.Json.Serialization.Tests
             Assert.True(JsonSerializer.IsReflectionEnabledByDefault);
         }
 
+#if NET
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(true)]
+        [InlineData(false)]
+        public static void Options_UseTypeMapForBuiltInConvertersSwitch_ResolvesBuiltInConverters(bool ieee754Supported)
+        {
+            var options = new RemoteInvokeOptions
+            {
+                RuntimeConfigurationOptions =
+                {
+                    ["System.Text.Json.Serialization.UseTypeMapForBuiltInConverters"] = true,
+                    ["System.Text.Json.Serialization.Ieee754FloatingPointTypes.IsSupported"] = ieee754Supported,
+                }
+            };
+
+            RemoteExecutor.Invoke(static (string ieee754SupportedString) =>
+            {
+                if (!bool.Parse(ieee754SupportedString))
+                {
+                    Assert.Throws<NotSupportedException>(() => JsonSerializer.Serialize(default(Numerics.BFloat16)));
+                    Assert.Throws<NotSupportedException>(() => JsonSerializer.Deserialize<Numerics.Decimal128>("1"));
+                    return;
+                }
+
+                RoundTrip((Numerics.BFloat16)1.5f, "1.5");
+                RoundTrip(Numerics.Decimal32.Parse("1.5", Globalization.CultureInfo.InvariantCulture), "1.5");
+                RoundTrip(Numerics.Decimal64.Parse("1.5", Globalization.CultureInfo.InvariantCulture), "1.5");
+                RoundTrip(Numerics.Decimal128.Parse("1.5", Globalization.CultureInfo.InvariantCulture), "1.5");
+
+                Assert.Equal("{\"1.5\":1}", JsonSerializer.Serialize(new Dictionary<Numerics.BFloat16, int> { [(Numerics.BFloat16)1.5f] = 1 }));
+
+                // A custom converter without property name support falls back to the built-in converter for dictionary keys.
+                var customConverter = new JsonSerializerOptions { Converters = { new CustomBFloat16Converter() } };
+                Assert.Equal("{\"1.5\":1}", JsonSerializer.Serialize(new Dictionary<Numerics.BFloat16, int> { [(Numerics.BFloat16)1.5f] = 1 }, customConverter));
+
+                var numberHandling = new JsonSerializerOptions { NumberHandling = JsonNumberHandling.AllowReadingFromString };
+                Assert.Equal((Numerics.BFloat16)1.5f, JsonSerializer.Deserialize<Numerics.BFloat16[]>("[\"1.5\"]", numberHandling)![0]);
+
+                static void RoundTrip<T>(T value, string expectedJson)
+                {
+                    Assert.Equal(expectedJson, JsonSerializer.Serialize(value));
+                    Assert.Equal(value, JsonSerializer.Deserialize<T>(expectedJson));
+                }
+            }, ieee754Supported.ToString(), options).Dispose();
+        }
+
+        private sealed class CustomBFloat16Converter : JsonConverter<Numerics.BFloat16>
+        {
+            public override Numerics.BFloat16 Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => throw new NotImplementedException();
+            public override void Write(Utf8JsonWriter writer, Numerics.BFloat16 value, JsonSerializerOptions options) => throw new NotImplementedException();
+        }
+#endif
+
         [SkipOnTargetFramework(TargetFrameworkMonikers.NetFramework)]
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
         public static void Options_DisablingIsReflectionEnabledByDefaultSwitch_DefaultOptionsDoesNotSupportReflection()

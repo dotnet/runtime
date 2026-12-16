@@ -1786,6 +1786,9 @@ extern "C" void QCALLTYPE TypeMapLazyDictionary_ProcessAttributes(
     MethodTable* groupTypeMT = groupTypeTH.AsMethodTable();
 
     AssemblyTargetProcessor assemblies{ pAssembly };
+    // The assembly that defines the type map group is always scanned, so libraries can
+    // register entries for their own groups without the app opting in.
+    assemblies.Add(groupTypeMT->GetAssembly());
     ExternalTypeNameHash seenPreprocessedExternalEntries;
     while (!assemblies.IsEmpty())
     {

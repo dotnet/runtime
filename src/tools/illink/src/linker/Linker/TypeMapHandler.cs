@@ -73,6 +73,7 @@ namespace Mono.Linker
         {
             EnsureInitialized();
             _referencedExternalTypeMaps.Add(typeMapGroup);
+            ScanTypeMapGroupAssembly(typeMapGroup);
             if (_pendingExternalTypeMapEntries.Remove(typeMapGroup, out List<CustomAttributeWithOrigin>? pendingEntries))
             {
                 foreach (var entry in pendingEntries)
@@ -93,6 +94,7 @@ namespace Mono.Linker
         {
             EnsureInitialized();
             _referencedProxyTypeMaps.Add(typeMapGroup);
+            ScanTypeMapGroupAssembly(typeMapGroup);
             if (_pendingProxyTypeMapEntries.Remove(typeMapGroup, out List<CustomAttributeWithOrigin>? pendingEntries))
             {
                 foreach (var entry in pendingEntries)
@@ -107,6 +109,13 @@ namespace Mono.Linker
                     MarkAssemblyTargetIfReady(typeMapGroup, entry, targetAssembly, callingMethod);
                 }
             }
+        }
+
+        // The runtime always scans the assembly that defines the type map group, in addition to the entry assembly.
+        void ScanTypeMapGroupAssembly(TypeReference typeMapGroup)
+        {
+            if (_context.Resolve(typeMapGroup) is TypeDefinition { Module.Assembly: AssemblyDefinition groupAssembly })
+                _lazyTypeMapResolver.Scan(_context, this, groupAssembly);
         }
 
         void MarkTypeMapAttribute(CustomAttributeWithOrigin entry, DependencyInfo info)
@@ -311,13 +320,20 @@ namespace Mono.Linker
 
         class TypeMapResolver(AssemblyDefinition? _assembly)
         {
+            readonly HashSet<AssemblyDefinition> _seen = new();
+
             public void Resolve(LinkContext context, TypeMapHandler manager)
             {
-                if (_assembly is null)
+                if (_assembly is not null)
+                    Scan(context, manager, _assembly);
+            }
+
+            public void Scan(LinkContext context, TypeMapHandler manager, AssemblyDefinition root)
+            {
+                if (!_seen.Add(root))
                     return;
-                HashSet<AssemblyDefinition> seen = new();
                 Queue<AssemblyDefinition> toVisit = new();
-                toVisit.Enqueue(_assembly);
+                toVisit.Enqueue(root);
                 while (toVisit.Count > 0)
                 {
                     var assembly = toVisit.Dequeue();
@@ -349,7 +365,7 @@ namespace Mono.Linker
                                 if (nextAssemblyName is not null && context.TryResolve(nextAssemblyName) is AssemblyDefinition nextAssembly)
                                 {
                                     resolvedTargetAssembly = nextAssembly;
-                                    if (seen.Add(nextAssembly))
+                                    if (_seen.Add(nextAssembly))
                                     {
                                         toVisit.Enqueue(nextAssembly);
                                     }

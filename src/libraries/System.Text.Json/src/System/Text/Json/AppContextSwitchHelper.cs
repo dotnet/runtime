@@ -35,5 +35,17 @@ namespace System.Text.Json
                 isEnabled: out bool value)
             ? value : true;
 #endif
+
+#if NET12_0_OR_GREATER
+        // When enabled, the reflection resolver finds the converters for the IEEE 754 types through a type map,
+        // so trimming keeps a converter only when the app keeps the type it converts.
+        // Requires a runtime and trimmer that scan the assembly defining the type map group; NativeAOT doesn't yet.
+        [FeatureSwitchDefinition("System.Text.Json.Serialization.UseTypeMapForBuiltInConverters")]
+        public static bool UseTypeMapForBuiltInConverters { get; } =
+            AppContext.TryGetSwitch(
+                switchName: "System.Text.Json.Serialization.UseTypeMapForBuiltInConverters",
+                isEnabled: out bool value)
+            ? value : false;
+#endif
     }
 }

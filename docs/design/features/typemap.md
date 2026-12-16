@@ -176,6 +176,11 @@ The following rules only apply to code that is considered "reachable" from the e
 
 The process of building type maps starts at the entry-point method of the app (the `Main` method). The initial entries for the type maps are collected from the assembly containing the entry-point for the app. From that assembly, any assembly names that are mentioned in a `TypeMapAssemblyTargetAttribute` are scanned. This process then repeats for those assemblies until all assemblies transitively referenced by `TypeMapAssemblyTargetAttribute`s have been scanned.
 
+The assembly that defines the type map group type (`TTypeMapGroup`) is also scanned, together with the assemblies it transitively references through `TypeMapAssemblyTargetAttribute`s. This lets a library register entries for a group it owns without requiring the app to reference the library with a `TypeMapAssemblyTargetAttribute`. It also means a type map can be built when the app has no entry assembly.
+
+> [!NOTE]
+> Scanning the group's defining assembly is implemented by CoreCLR and ILLink. NativeAOT doesn't implement it yet.
+
 An assembly name mentioned in the `TypeMapAssemblyTargetAttribute` does not need to map to an `AssemblyRef` row in the module's metadata. As long as a given name can be resolved by the runtime or by whatever trimming tool is run on the application, it can be used.
 
 ### External Type Map

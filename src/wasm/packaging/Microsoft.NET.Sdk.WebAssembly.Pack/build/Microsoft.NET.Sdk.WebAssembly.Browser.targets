@@ -209,6 +209,13 @@ Copyright (c) .NET Foundation. All rights reserved.
     <ItemGroup>
       <RuntimeHostConfigurationOption Include="System.Text.Json.Serialization.Ieee754FloatingPointTypes.IsSupported" Value="$(JsonSerializerIeee754FloatingPointTypesSupport)" Trim="true" />
     </ItemGroup>
+    <!-- When the app enables the IEEE 754 types, let trimming remove the System.Text.Json converters for the ones it doesn't use -->
+    <PropertyGroup>
+      <JsonSerializerUseTypeMapForBuiltInConverters Condition="'$(JsonSerializerUseTypeMapForBuiltInConverters)' == ''">true</JsonSerializerUseTypeMapForBuiltInConverters>
+    </PropertyGroup>
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="System.Text.Json.Serialization.UseTypeMapForBuiltInConverters" Value="$(JsonSerializerUseTypeMapForBuiltInConverters)" Trim="true" />
+    </ItemGroup>
     <ItemGroup Condition="'$(WasmEnableThreads)' != 'true'">
       <RuntimeHostConfigurationOption Include="System.Runtime.CompilerServices.RuntimeFeature.IsMultithreadingSupported" Value="false" Trim="true" />
     </ItemGroup>

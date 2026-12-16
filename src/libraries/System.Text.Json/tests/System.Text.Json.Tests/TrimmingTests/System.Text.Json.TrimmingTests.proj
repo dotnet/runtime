@@ -65,6 +65,9 @@
     <TestConsoleAppSourceFiles Include="Ieee754FloatingPointTypesDisabled.cs">
       <DisabledFeatureSwitches>System.Text.Json.Serialization.Ieee754FloatingPointTypes.IsSupported</DisabledFeatureSwitches>
     </TestConsoleAppSourceFiles>
+    <TestConsoleAppSourceFiles Include="UseTypeMapForBuiltInConverters.cs">
+      <EnabledFeatureSwitches>System.Text.Json.Serialization.UseTypeMapForBuiltInConverters</EnabledFeatureSwitches>
+    </TestConsoleAppSourceFiles>
   </ItemGroup>
 
   <!-- All tests declared above rely on JsonSerializerIsReflectionEnabledByDefault behavior.-->

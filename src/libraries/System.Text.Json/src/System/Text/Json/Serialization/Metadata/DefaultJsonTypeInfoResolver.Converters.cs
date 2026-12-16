@@ -85,7 +85,12 @@ namespace System.Text.Json.Serialization.Metadata
             Add(JsonMetadataServices.UInt128Converter);
 #endif
 #if NET11_0_OR_GREATER
-            if (AppContextSwitchHelper.IsIeee754FloatingPointTypeSupportEnabled)
+            // With the type map, these converters are found through it instead, so trimming can remove unused ones.
+            if (AppContextSwitchHelper.IsIeee754FloatingPointTypeSupportEnabled
+#if NET12_0_OR_GREATER
+                && !AppContextSwitchHelper.UseTypeMapForBuiltInConverters
+#endif
+                )
             {
                 Add(JsonMetadataServices.BFloat16Converter);
                 Add(JsonMetadataServices.Decimal32Converter);
@@ -115,6 +120,12 @@ namespace System.Text.Json.Serialization.Metadata
             {
                 return converter;
             }
+#if NET12_0_OR_GREATER
+            else if (AppContextSwitchHelper.UseTypeMapForBuiltInConverters && TryGetBuiltInConverterFromTypeMap(typeToConvert, out converter))
+            {
+                return converter;
+            }
+#endif
             else
             {
                 foreach (JsonConverterFactory factory in s_defaultFactoryConverters)
@@ -140,7 +151,11 @@ namespace System.Text.Json.Serialization.Metadata
                 return false;
             }
 
-            return s_defaultSimpleConverters.TryGetValue(typeToConvert, out converter);
+            return s_defaultSimpleConverters.TryGetValue(typeToConvert, out converter)
+#if NET12_0_OR_GREATER
+                || (AppContextSwitchHelper.UseTypeMapForBuiltInConverters && TryGetBuiltInConverterFromTypeMap(typeToConvert, out converter))
+#endif
+                ;
         }
 
         [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]

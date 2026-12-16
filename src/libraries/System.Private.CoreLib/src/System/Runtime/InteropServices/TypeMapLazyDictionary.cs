@@ -260,10 +260,9 @@ namespace System.Runtime.InteropServices
                 startingAssembly = (RuntimeAssembly?)Assembly.GetEntryAssembly();
             }
 
-            if (startingAssembly is null)
-            {
-                throw new InvalidOperationException(SR.InvalidOperation_TypeMapMissingEntryAssembly);
-            }
+            // The assembly that defines the group is always scanned, so it's a valid starting point
+            // when there's no entry assembly.
+            startingAssembly ??= (RuntimeAssembly)groupType.Assembly;
 
             CallbackContext context = new(groupType);
             ProcessAttributes(
