@@ -317,6 +317,15 @@
 
   <ItemGroup Condition="'$(IncludeRuntimeJson)' == 'true'">
     <None Include="$(IntermediateOutputPath)runtime.json" Pack="true" PackagePath="/" />
+    <!-- Make sure that the local task assembly is built first, including in graph builds. -->
+    <ProjectReference Include="$(RepoTasksDir)installer.tasks\installer.tasks.csproj"
+                      ReferenceOutputAssembly="false"
+                      SetConfiguration="Configuration=$(TasksConfiguration)" />
+  </ItemGroup>
+
+  <!-- Pack depends on Build which builds the project references. -->
+  <ItemGroup Condition="'$(IncludeRuntimeJson)' == 'true' and '$(IsGraphBuild)' == 'true'">
+    <ProjectReferenceTargets Include="Pack" Targets="$(ProjectReferenceTargetsForBuild)" />
   </ItemGroup>
 
   <UsingTask TaskName="GenerateRuntimeDependencies"
