@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Formats.Asn1;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
@@ -299,14 +300,21 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
             return responder;
         }
 
+        private static bool HasAppleTrustdPortEnforcement =>
+            OperatingSystem.IsMacOSVersionAtLeast(26, 7) ||
+            OperatingSystem.IsIOSVersionAtLeast(26, 7) || // Also handles MacCatalyst
+            OperatingSystem.IsTvOSVersionAtLeast(26, 7);
+
         private static HttpListener OpenListener(out string uriPrefix)
         {
-            // Starting in macOS 26.7, trustd enforces SSRF port filtering (only ports 80 and 8080
+            // Starting in Apple OS 26.7, trustd enforces SSRF port filtering (only ports 80 and 8080
             // are allowed) and literal IP blocking; it also keys failed OCSP fetch backoff by host,
             // not port.
-            if (PlatformDetection.IsApplePlatform)
+            if (HasAppleTrustdPortEnforcement)
             {
                 const int AllowedApplePort = 8080;
+                const int FallbackAllowedApplePort = 80;
+                Exception port8080Exception = null;
 
                 for (int attempt = 0; attempt < 5; attempt++)
                 {
@@ -315,28 +323,36 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
                         Thread.Sleep(100);
                     }
 
-                    if (TryStartListener($"{Guid.NewGuid():N}.localhost", AllowedApplePort, out uriPrefix, out HttpListener listener))
+                    if (TryStartListener($"{Guid.NewGuid():N}.localhost", AllowedApplePort, out uriPrefix, out HttpListener listener, out port8080Exception))
                     {
                         return listener;
                     }
                 }
 
-                Trace($"Failed to bind port {AllowedApplePort}; falling back to random port.");
+                if (TryStartListener($"{Guid.NewGuid():N}.localhost", FallbackAllowedApplePort, out uriPrefix, out HttpListener fallbackListener, out _))
+                {
+                    return fallbackListener;
+                }
+
+                throw new InvalidOperationException(
+                    $"Failed to bind trustd-allowed ports ({AllowedApplePort} or {FallbackAllowedApplePort}) for {nameof(RevocationResponder)} on {RuntimeInformation.OSDescription}. Ensure port {AllowedApplePort} is not in use by another process.",
+                    port8080Exception);
             }
 
             while (true)
             {
                 int port = RandomNumberGenerator.GetInt32(41000, 42000);
+                // trustd keys failed OCSP fetch backoff by host, not port.
                 string host = PlatformDetection.IsApplePlatform ? $"{Guid.NewGuid():N}.localhost" : "127.0.0.1";
 
-                if (TryStartListener(host, port, out uriPrefix, out HttpListener listener))
+                if (TryStartListener(host, port, out uriPrefix, out HttpListener listener, out _))
                 {
                     return listener;
                 }
             }
         }
 
-        private static bool TryStartListener(string host, int port, out string uriPrefix, out HttpListener listener)
+        private static bool TryStartListener(string host, int port, out string uriPrefix, out HttpListener listener, out Exception error)
         {
             uriPrefix = $"http://{host}:{port}/";
             listener = new HttpListener();
@@ -347,12 +363,14 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
             {
                 listener.Start();
                 Trace($"Listening at {uriPrefix}");
+                error = null;
                 return true;
             }
-            catch
+            catch (Exception ex)
             {
                 listener.Close();
                 listener = null;
+                error = ex;
                 return false;
             }
         }
