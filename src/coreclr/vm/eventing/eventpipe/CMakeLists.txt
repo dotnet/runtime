@@ -1,37 +1,8 @@
-include(FindPython)
-
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
-set(GENERATE_SCRIPT ${CLR_DIR}/scripts/genEventPipe.py)
-set(GENERATE_SHARED_SCRIPT ${CLR_DIR}/scripts/genEventing.py)
-
-function(add_eventpipe_writer_objects target output_dir)
-  set(generate_command ${Python_EXECUTABLE} ${GENERATE_SCRIPT} --man ${EVENT_MANIFEST}
-      --exc ${EVENT_EXCLUSIONS} --intermediate "${output_dir}" ${NONEXTERN_ARG} ${ARGN})
-  execute_process(
-    COMMAND ${generate_command} --dry-run
-    RESULT_VARIABLE result
-    OUTPUT_VARIABLE source_paths
-    ERROR_VARIABLE errors
-  )
-
-  if (NOT result STREQUAL "0")
-    message(FATAL_ERROR "Failed to generate ${target} (${result}): ${errors}")
-  endif()
-
-  string(REPLACE "\n" ";" source_paths "${source_paths}")
-  set(sources "")
-  foreach(source_path IN LISTS source_paths)
-    if (NOT source_path STREQUAL "")
-      file(TO_CMAKE_PATH "${source_path}" source)
-      list(APPEND sources "${source}")
-    endif()
-  endforeach()
-
-  add_custom_command(OUTPUT ${sources}
-    COMMAND ${generate_command}
-    DEPENDS ${GENERATE_SCRIPT} ${GENERATE_SHARED_SCRIPT} ${EVENT_MANIFEST} ${EVENT_EXCLUSIONS}
-    VERBATIM)
+function(add_eventpipe_writer_objects target)
+  set(sources ${ARGN})
+  list(FILTER sources INCLUDE REGEX "/eventpipe/[^/]+\\.cpp$")
   add_library_clr(${target} OBJECT ${sources})
   target_precompile_headers(${target} PRIVATE [["common.h"]])
   set_target_properties(${target} PROPERTIES LINKER_LANGUAGE CXX)
@@ -39,9 +10,10 @@ function(add_eventpipe_writer_objects target output_dir)
   target_compile_definitions(${target} PRIVATE FEATURE_PERFTRACING)
 endfunction()
 
-add_eventpipe_writer_objects(eventpipe_gen_objs "${CMAKE_CURRENT_BINARY_DIR}")
+add_eventpipe_writer_objects(eventpipe_gen_objs ${CORECLR_EVENT_DATA_OUTPUTS})
 if (CLR_CMAKE_TARGET_BROWSER)
-  add_eventpipe_writer_objects(eventpipe_stub_gen_objs "${CMAKE_CURRENT_BINARY_DIR}/stub" --stub)
+  add_eventpipe_writer_objects(eventpipe_stub_gen_objs ${CORECLR_EVENTPIPE_STUB_OUTPUTS})
+  add_dependencies(eventpipe_stub_gen_objs eventpipe_stub_sources)
   list(APPEND CORECLR_EVENTPIPE_SHIM_SOURCES
     eventpipeadapter.cpp
   )

@@ -354,6 +354,8 @@ switch (testCase) {
     case "EnvVariablesTest":
         dotnet.withEnvironmentVariable("foo", "bar");
         break;
+    case "InteropMeasureTest":
+        break;
     case "HttpNoStreamingTest":
         break;
     case "DevServer_UploadPattern":
@@ -603,6 +605,14 @@ try {
             console.debug(`ret: ${retVars}`);
 
             exit(retVars == 42 ? 0 : 1);
+            break;
+        case "InteropMeasureTest":
+            let interopMeasures = 0;
+            globalThis.performance.measure = () => { interopMeasures++; };
+            const myExportsMeasure = await getAssemblyExports(config.mainAssemblyName);
+            myExportsMeasure.BrowserProfilerTest.TestMeaning();
+            testOutput(`interop measures: ${interopMeasures > 0 ? "yes" : "no"}`);
+            exit(0);
             break;
         case "LogProfilerTest":
             console.log("not ready yet")

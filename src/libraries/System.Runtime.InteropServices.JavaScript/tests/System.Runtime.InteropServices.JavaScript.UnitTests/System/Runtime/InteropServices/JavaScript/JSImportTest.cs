@@ -1249,6 +1249,38 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             await JavaScriptTestHelper.sleep(100);
         }
 
+        // C# never reads the result of a Task without a result, so whatever its promise resolves to must not be marshaled.
+        [Theory]
+        [InlineData("null")]
+        [InlineData("string")]
+        [InlineData("object")]
+        [InlineData("bigint")]
+        [InlineData("int16array")]
+        public async Task JsImportTaskWithoutResultIgnoresResolvedValue(string kind)
+        {
+            await JavaScriptTestHelper.ResolveVoidTaskWith(kind);
+        }
+
+        // the manual API can also say that the result of the Task is void
+        [Fact]
+        public async Task JsImportTaskOfVoidResultIgnoresResolvedValue()
+        {
+            await ResolveTaskOfVoidResultWith("bigint");
+        }
+
+        private static Task ResolveTaskOfVoidResultWith(string kind)
+        {
+            JSFunctionBinding binding = JSFunctionBinding.BindJSFunction("resolvePromiseWith", "JavaScriptTestHelper",
+                [JSMarshalerType.Task(JSMarshalerType.Void), JSMarshalerType.String]);
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(kind);
+            JSFunctionBinding.InvokeJS(binding, arguments);
+            arguments[1].ToManaged(out Task? task);
+            return task!;
+        }
+
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))] // slow
         public async Task JsImportTaskTypes()
         {

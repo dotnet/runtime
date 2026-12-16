@@ -24,6 +24,8 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 return builder.ToObjectData();
             }
 
+            builder.ValidateModule(Module);
+
             // Don't use EmitFixup as that validates cross-module references.
             // For just the module helper fixup, we aren't bound by that restriction
             // as the module helper's result is not affected by changes in the target module.

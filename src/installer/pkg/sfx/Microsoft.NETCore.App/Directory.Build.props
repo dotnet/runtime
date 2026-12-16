@@ -152,6 +152,7 @@
     <PlatformManifestFileEntry Include="libbootstrapperdll.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libbootstrapper.o" IsNative="true" />
     <PlatformManifestFileEntry Include="libbootstrapperdll.o" IsNative="true" />
+    <PlatformManifestFileEntry Include="libbrowserhost.o" IsNative="true" />
     <PlatformManifestFileEntry Include="libRuntime.ServerGC.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libRuntime.WorkstationGC.a" IsNative="true" />
     <PlatformManifestFileEntry Include="libRuntime.VxSortDisabled.a" IsNative="true" />

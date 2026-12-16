@@ -55,6 +55,10 @@
       <Uri>https://github.com/dotnet/dotnet</Uri>
       <Sha>5ad88f00d1f1c114c526d96f83753a5df22d5dc9</Sha>
     </Dependency>
+    <Dependency Name="Microsoft.DotNet.CMake.Sdk" Version="12.0.0-beta.26610.125">
+      <Uri>https://github.com/dotnet/dotnet</Uri>
+      <Sha>5ad88f00d1f1c114c526d96f83753a5df22d5dc9</Sha>
+    </Dependency>
     <Dependency Name="Microsoft.DotNet.XliffTasks" Version="12.0.0-beta.26610.125">
       <Uri>https://github.com/dotnet/dotnet</Uri>
       <Sha>5ad88f00d1f1c114c526d96f83753a5df22d5dc9</Sha>
