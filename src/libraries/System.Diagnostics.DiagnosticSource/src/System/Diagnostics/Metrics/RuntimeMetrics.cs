@@ -9,7 +9,9 @@ namespace System.Diagnostics.Metrics
 {
     internal static class RuntimeMetrics
     {
+#if !NET12_0_OR_GREATER
         [ThreadStatic] private static bool t_handlingFirstChanceException;
+#endif
 
         private const string MeterName = "System.Runtime";
 
@@ -132,12 +134,32 @@ namespace System.Diagnostics.Metrics
 
             AppDomain.CurrentDomain.FirstChanceException += (source, e) =>
             {
-                // Avoid recursion if the listener itself throws an exception while recording the measurement
-                // in its `OnMeasurementRecorded` callback.
-                if (t_handlingFirstChanceException) return;
-                t_handlingFirstChanceException = true;
+#if NET12_0_OR_GREATER
+                // The runtime ignores exceptions thrown by this handler and guards against reentrancy.
                 s_exceptions.Add(1, new KeyValuePair<string, object?>("error.type", e.Exception.GetType().Name));
-                t_handlingFirstChanceException = false;
+#else
+                // This handler must never throw: it can run while handling an OutOfMemoryException, the first
+                // access to a [ThreadStatic] on a thread can allocate, and on older runtimes an exception
+                // escaping a FirstChanceException handler is fatal.
+                try
+                {
+                    // Avoid recursion if the listener itself throws an exception while recording the measurement
+                    // in its `OnMeasurementRecorded` callback.
+                    if (e is null || t_handlingFirstChanceException) return;
+                    t_handlingFirstChanceException = true;
+                    try
+                    {
+                        s_exceptions.Add(1, new KeyValuePair<string, object?>("error.type", e.Exception.GetType().Name));
+                    }
+                    finally
+                    {
+                        t_handlingFirstChanceException = false;
+                    }
+                }
+                catch
+                {
+                }
+#endif
             };
 
             s_meter.CreateObservableUpDownCounter(

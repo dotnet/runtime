@@ -444,24 +444,9 @@ BOOL StubManager::CheckIsStub_Worker(PCODE stubStartAddress)
         return FALSE;
     }
 
-    struct Param
-    {
-        BOOL fIsStub;
-        StubManager *pThis;
-        TADDR stubStartAddress;
-    } param;
-    param.fIsStub = FALSE;
-    param.pThis = this;
-    param.stubStartAddress = stubStartAddress;
+    BOOL fIsStub = FALSE;
 
-    // This may be called from DAC, and DAC + non-DAC have very different
-    // exception handling.
-#ifdef DACCESS_COMPILE
-    PAL_TRY(Param *, pParam, &param)
-#else
-    Param *pParam = &param;
     EX_TRY
-#endif
     {
         SUPPORTS_DAC;
 
@@ -474,25 +459,17 @@ BOOL StubManager::CheckIsStub_Worker(PCODE stubStartAddress)
         // Try to see if this address is for a stub. If the address is
         // completely bogus, then this might fault, so we protect it
         // with SEH.
-        pParam->fIsStub = pParam->pThis->CheckIsStub_Internal(pParam->stubStartAddress);
+        fIsStub = CheckIsStub_Internal(stubStartAddress);
     }
-#ifdef DACCESS_COMPILE
-    PAL_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
-#else
     EX_CATCH
-#endif
     {
         LOG((LF_CORDB, LL_INFO10000, "SM::CISWorker: exception indicated addr is bad.\n"));
 
-        param.fIsStub = FALSE;
+        fIsStub = FALSE;
     }
-#ifdef DACCESS_COMPILE
-    PAL_ENDTRY
-#else
     EX_END_CATCH
-#endif
 
-    return param.fIsStub;
+    return fIsStub;
 }
 
 //-----------------------------------------------------------

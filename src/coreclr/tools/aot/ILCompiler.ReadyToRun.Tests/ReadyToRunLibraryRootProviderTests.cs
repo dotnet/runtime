@@ -7,6 +7,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Tasks;
@@ -22,6 +24,7 @@ using crossgen2::Internal.JitInterface;
 using crossgen2::Internal.Text;
 
 using ILCompiler.ReadyToRun.Tests.TestCasesRunner;
+using ILCompiler.DependencyAnalysisFramework;
 
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
@@ -100,6 +103,380 @@ public class ReadyToRunLibraryRootProviderTests
             parseIbcData: false, canBeIncludedInCurrentCompilation: _ => true, synthesizeRandomPgoData: false);
         group.ApplyProfileGuidedOptimizationData(profile, partial: true);
         return group;
+    }
+
+    [Theory]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, true, true, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(true, false, true, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, false, false)]
+    public void CoreLibCompositeEagerSignaturesRejectExternalConstrainedTypes(
+        bool eager, bool external, bool promoted, bool expectFailure)
+    {
+        string workingDirectory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(workingDirectory);
+        try
+        {
+            string assemblyPath = Path.Combine(workingDirectory, "External.dll");
+            new R2RTestCaseCompiler([TestPaths.SystemPrivateCoreLibPath]).CompileAssembly(
+                "External", ["namespace Tests { public class ExternalType { } }"], assemblyPath);
+            ReadyToRunCompilerContext context = CreateContext(assemblyPath);
+            EcmaModule coreLib = (EcmaModule)context.SystemModule;
+            EcmaModule externalModule = (EcmaModule)context.GetModuleForSimpleName("External");
+            ReadyToRunSingleAssemblyCompilationModuleGroup group = new(new ReadyToRunCompilationModuleGroupConfig
+            {
+                Context = context,
+                IsCompositeBuildMode = true,
+                CompilationModuleSet = [coreLib, externalModule],
+                VersionBubbleModuleSet = [coreLib, externalModule],
+                CrossModuleInlineable = [],
+                InstructionSetSupport = context.InstructionSetSupport,
+            });
+            context.SetCompilationGroup(group);
+            group.Resolver.SetModuleIndexLookup(_ => 1);
+            NodeFactory factory = (NodeFactory)RuntimeHelpers.GetUninitializedObject(typeof(NodeFactory));
+            SetField(factory, "<Target>k__BackingField", context.Target);
+            SetField(factory, "<TypeSystemContext>k__BackingField", context);
+            SetField(factory, "<CompilationModuleGroup>k__BackingField", group);
+            factory.SignatureContext = new SignatureContext(coreLib, group.Resolver);
+            factory.Resolver = group.Resolver;
+
+            EcmaMethod method = (EcmaMethod)context.GetWellKnownType(WellKnownType.Int32).GetMethod("GetHashCode"u8, null);
+            TypeDesc argument = external
+                ? externalModule.GetType("Tests"u8, "ExternalType"u8)
+                : context.GetWellKnownType(WellKnownType.Int32);
+            TypeDesc constrainedType = coreLib.GetType("System.Collections.Generic"u8, "List`1"u8)
+                .MakeInstantiatedType(argument);
+            MethodWithToken token = new(method, new ModuleToken(method.Module, method.Handle),
+                constrainedType, unboxing: false, genericContextObject: null);
+            MethodFixupSignature signature = new(ReadyToRunFixupKind.MethodEntry_ReadyToRun, token, false);
+            ImportSectionNode section = new("TestImports", ReadyToRunImportSectionType.Unknown,
+                eager ? ReadyToRunImportSectionFlags.Eager : ReadyToRunImportSectionFlags.PCode,
+                8, emitPrecode: !eager, emitGCRefMap: false);
+            ImportSectionNode original = promoted
+                ? new ImportSectionNode("PrecodeImports", ReadyToRunImportSectionType.Unknown,
+                    ReadyToRunImportSectionFlags.PCode, 8, emitPrecode: true, emitGCRefMap: false)
+                : section;
+            Import import = new(original, signature);
+            if (promoted)
+            {
+                import.PromoteToEager(section);
+            }
+            section.AddImport(factory, import);
+
+            if (expectFailure)
+            {
+                InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => section.MaterializeSignature(factory));
+                Assert.Contains("External", error.Message);
+            }
+            else
+            {
+                section.MaterializeSignature(factory);
+            }
+        }
+        finally
+        {
+            Directory.Delete(workingDirectory, recursive: true);
+        }
+
+        static void SetField(object instance, string name, object value) =>
+            instance.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(instance, value);
+    }
+
+    [Fact]
+    public void EagerFixupValidationChecksMetadataReferenceScopes()
+    {
+        string workingDirectory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(workingDirectory);
+        try
+        {
+            string assemblyPath = Path.Combine(workingDirectory, "External.dll");
+            new R2RTestCaseCompiler([TestPaths.SystemPrivateCoreLibPath]).CompileAssembly(
+                "External", ["namespace Tests { public class ExternalType { } }"], assemblyPath);
+            ReadyToRunCompilerContext context = CreateContext(assemblyPath);
+            EcmaModule externalModule = (EcmaModule)context.GetModuleForSimpleName("External");
+            MetadataReader reader = externalModule.MetadataReader;
+            TypeReferenceHandle objectReference = default;
+            foreach (TypeReferenceHandle handle in reader.TypeReferences)
+            {
+                TypeReference type = reader.GetTypeReference(handle);
+                if (reader.GetString(type.Namespace) == "System" && reader.GetString(type.Name) == "Object")
+                {
+                    objectReference = handle;
+                    break;
+                }
+            }
+            Assert.False(objectReference.IsNil);
+            CoreLibFixupValidator validator = new(externalModule);
+
+            Assert.False(validator.CheckToken(new ModuleToken(externalModule, objectReference)));
+            Assert.Contains("System.Private.CoreLib", validator.Failure);
+        }
+        finally
+        {
+            Directory.Delete(workingDirectory, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void EagerFixupValidationChecksNestedMetadataSignatures()
+    {
+        string workingDirectory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(workingDirectory);
+        try
+        {
+            string externalPath = Path.Combine(workingDirectory, "External.dll");
+            string hostPath = Path.Combine(workingDirectory, "Host.dll");
+            R2RTestCaseCompiler compiler = new([TestPaths.SystemPrivateCoreLibPath]);
+            compiler.CompileAssembly("External", ["public class ExternalType { }"], externalPath);
+            compiler.CompileAssembly("Host",
+                ["""
+                public class Local { }
+                public class Container<T>
+                {
+                    public void Touch() { }
+                    public void AcceptExternal(ExternalType value) { }
+                    public void AcceptLocal(Local value) { }
+                    public ExternalType FieldExternal;
+                    public Local FieldLocal;
+                }
+                public static class Host
+                {
+                    public static void Generic<T>() { }
+                    public static void Use(Container<Local> local, Container<Container<ExternalType>> external)
+                    {
+                        local.Touch();
+                        external.Touch();
+                        Generic<Local>();
+                        Generic<Container<ExternalType>>();
+                        local.AcceptExternal(null);
+                        local.AcceptLocal(null);
+                        local.FieldExternal = null;
+                        local.FieldLocal = null;
+                    }
+                }
+                """], hostPath, additionalReferences: [externalPath]);
+            ReadyToRunCompilerContext context = CreateContext(hostPath);
+            EcmaModule module = (EcmaModule)context.GetModuleForSimpleName("Host");
+            MetadataReader reader = module.MetadataReader;
+
+            List<bool> typeSpecifications = new();
+            Dictionary<string, bool> memberReferences = new();
+            foreach (MemberReferenceHandle handle in reader.MemberReferences)
+            {
+                MemberReference member = reader.GetMemberReference(handle);
+                string name = reader.GetString(member.Name);
+                if (name == "Touch")
+                {
+                    Assert.Equal(HandleKind.TypeSpecification, member.Parent.Kind);
+                    typeSpecifications.Add(new CoreLibFixupValidator(module).CheckToken(new ModuleToken(module, member.Parent)));
+                }
+                else if (name is "AcceptExternal" or "AcceptLocal" or "FieldExternal" or "FieldLocal")
+                {
+                    Assert.True(new CoreLibFixupValidator(module).CheckToken(new ModuleToken(module, member.Parent)));
+                    memberReferences.Add(name, new CoreLibFixupValidator(module).CheckToken(new ModuleToken(module, handle)));
+                }
+            }
+
+            Assert.Equal(2, typeSpecifications.Count);
+            Assert.Contains(true, typeSpecifications);
+            Assert.Contains(false, typeSpecifications);
+            Assert.Equal(4, memberReferences.Count);
+            Assert.False(memberReferences["AcceptExternal"]);
+            Assert.True(memberReferences["AcceptLocal"]);
+            Assert.False(memberReferences["FieldExternal"]);
+            Assert.True(memberReferences["FieldLocal"]);
+
+            List<bool> methodSpecifications = new();
+            for (int i = 1; i <= reader.GetTableRowCount(TableIndex.MethodSpec); i++)
+            {
+                MethodSpecificationHandle handle = MetadataTokens.MethodSpecificationHandle(i);
+                methodSpecifications.Add(new CoreLibFixupValidator(module).CheckToken(new ModuleToken(module, handle)));
+            }
+            Assert.Equal(2, methodSpecifications.Count);
+            Assert.Contains(true, methodSpecifications);
+            Assert.Contains(false, methodSpecifications);
+
+            EcmaMethod generic = (EcmaMethod)module.GetType(""u8, "Host"u8).GetMethod("Generic"u8, null);
+            ModuleToken genericToken = new(module, generic.Handle);
+            MethodWithToken definition = new(generic, genericToken, null, unboxing: false, genericContextObject: null);
+            MethodWithToken localInstantiation = new(
+                generic.MakeInstantiatedMethod(module.GetType(""u8, "Local"u8)), genericToken, null,
+                unboxing: false, genericContextObject: null);
+            MethodWithToken externalInstantiation = new(
+                generic.MakeInstantiatedMethod(context.GetWellKnownType(WellKnownType.Int32)), genericToken, null,
+                unboxing: false, genericContextObject: null);
+            Assert.True(new CoreLibFixupValidator(module).CheckMethod(definition));
+            Assert.True(new CoreLibFixupValidator(module).CheckMethod(localInstantiation));
+            Assert.False(new CoreLibFixupValidator(module).CheckMethod(externalInstantiation));
+        }
+        finally
+        {
+            Directory.Delete(workingDirectory, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(true, false, false, true)]
+    [InlineData(true, true, false, true)]
+    [InlineData(false, true, false, true)]
+    [InlineData(false, false, false, false)]
+    [InlineData(true, true, true, false)]
+    public void DeferredCallWithUnsafeActivationUsesIndirectCallWhenEager(
+        bool targetEager, bool finalizingEager, bool safeActivation, bool expectIndirect)
+    {
+        string workingDirectory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        Directory.CreateDirectory(workingDirectory);
+        try
+        {
+            string assemblyPath = Path.Combine(workingDirectory, "External.dll");
+            new R2RTestCaseCompiler([TestPaths.SystemPrivateCoreLibPath]).CompileAssembly(
+                "External", ["namespace Tests { public class ExternalType { } }"], assemblyPath);
+            ReadyToRunCompilerContext context = CreateContext(assemblyPath, TargetArchitecture.Wasm32);
+            EcmaModule coreLib = (EcmaModule)context.SystemModule;
+            ReadyToRunSingleAssemblyCompilationModuleGroup group = new(new ReadyToRunCompilationModuleGroupConfig
+            {
+                Context = context,
+                IsCompositeBuildMode = true,
+                CompilationModuleSet = [coreLib, (EcmaModule)context.GetModuleForSimpleName("External")],
+                VersionBubbleModuleSet = [coreLib],
+                CrossModuleInlineable = [],
+                InstructionSetSupport = context.InstructionSetSupport,
+            });
+            context.SetCompilationGroup(group);
+            group.ApplyProfileGuidedOptimizationData(null, partial: false);
+            group.Resolver.SetModuleIndexLookup(_ => 1);
+            EcmaMethod method = (EcmaMethod)context.GetWellKnownType(WellKnownType.Int32).GetMethod("GetHashCode"u8, null);
+            TypeDesc externalType = context.GetModuleForSimpleName("External").GetType("Tests"u8, "ExternalType"u8);
+            MethodWithToken token = new(method, new ModuleToken(method.Module, method.Handle),
+                externalType, unboxing: false, genericContextObject: null);
+            MethodWithGCInfo target = new(method);
+            MethodDesc callerMethod = context.GetWellKnownType(WellKnownType.Boolean).GetMethod("GetHashCode"u8, null);
+            MethodWithGCInfo caller = new(callerMethod);
+            NodeFactory factory = (NodeFactory)RuntimeHelpers.GetUninitializedObject(typeof(NodeFactory));
+            SetField(factory, "<Target>k__BackingField", context.Target);
+            SetField(factory, "<TypeSystemContext>k__BackingField", context);
+            SetField(factory, "<CompilationModuleGroup>k__BackingField", group);
+            SetField(factory, "_localMethodCache", new NodeCache<MethodDesc, MethodWithGCInfo>(
+                methodDesc => methodDesc == callerMethod ? caller : target));
+            factory.SignatureContext = new SignatureContext(coreLib, group.Resolver);
+            factory.Resolver = group.Resolver;
+            ReadyToRunCodegenCompilation compilation = (ReadyToRunCodegenCompilation)RuntimeHelpers.GetUninitializedObject(
+                typeof(ReadyToRunCodegenCompilation));
+            SetField(compilation, "_nodeFactory", factory);
+            DeferredWasmCallProcessor processor = (DeferredWasmCallProcessor)RuntimeHelpers.GetUninitializedObject(
+                typeof(DeferredWasmCallProcessor));
+            SetField(processor, "_compilation", compilation);
+            SetField(processor, "_fixupScratch", new HashSet<Import>());
+            SetField(processor, "_dependencyGraph",
+                new DependencyAnalyzer<NoLogStrategy<NodeFactory>, NodeFactory>(factory, resultSorter: null));
+            SetField(processor, "_finalizedMethods", new Dictionary<MethodDesc, DeferredWasmMethodFinalizationInfo>
+            {
+                [method] = new(0, isEager: targetEager),
+            });
+            SetField(processor, "_finalizingEagerMethods", finalizingEager);
+            SetField(compilation, "<DeferredWasmCalls>k__BackingField", processor);
+
+            ImportSectionNode lazyTable = new("PrecodeImports", ReadyToRunImportSectionType.Unknown,
+                ReadyToRunImportSectionFlags.PCode, 8, emitPrecode: true, emitGCRefMap: false);
+            Import lazyImport = new(lazyTable, new ReadyToRunHelperSignature(ReadyToRunHelper.Module));
+            ReadyToRunSymbolNodeFactory symbols = (ReadyToRunSymbolNodeFactory)RuntimeHelpers.GetUninitializedObject(
+                typeof(ReadyToRunSymbolNodeFactory));
+            SetField(symbols, "_precodeReadyToRunMethodEntries", new NodeCache<MethodWithToken, Import>(_ => lazyImport));
+            ImportSectionNode eagerTable = new("EagerImports", ReadyToRunImportSectionType.Unknown,
+                ReadyToRunImportSectionFlags.Eager, 4, emitPrecode: false, emitGCRefMap: false);
+            SetField(symbols, "_eagerReadyToRunMethodEntries",
+                new NodeCache<MethodWithToken, Import>(selectedToken =>
+                    new Import(eagerTable, new MethodFixupSignature(
+                        ReadyToRunFixupKind.MethodEntry_ReadyToRun, selectedToken, isInstantiatingStub: false))));
+            SetField(compilation, "<SymbolNodeFactory>k__BackingField", symbols);
+            DelayLoadMethodImport fallback = (DelayLoadMethodImport)RuntimeHelpers.GetUninitializedObject(typeof(DelayLoadMethodImport));
+            ImportSectionNode callTable = new("MethodImports", ReadyToRunImportSectionType.StubDispatch,
+                ReadyToRunImportSectionFlags.PCode, 4, emitPrecode: false, emitGCRefMap: true);
+            typeof(Import).GetField("<Table>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(fallback, callTable);
+            SetField(fallback, "_localMethod", target);
+            SetField(fallback, "<MethodWithToken>k__BackingField", token);
+            DelayLoadMethodImport activationImport = (DelayLoadMethodImport)RuntimeHelpers.GetUninitializedObject(typeof(DelayLoadMethodImport));
+            MethodWithToken activationToken = safeActivation
+                ? new MethodWithToken(method, token.Token, constrainedType: null, unboxing: false, genericContextObject: null)
+                : token;
+            SetField(activationImport, "<MethodWithToken>k__BackingField", activationToken);
+            Dictionary<MethodWithGCInfo, DelayLoadMethodImport> activationImports = new() { [target] = activationImport };
+            WasmTypeNode signature = new(WasmLowering.GetSignature(method).FuncType);
+            DeferredWasmCallNode call = new(fallback, signature);
+            WasmMethodFrameIdentityNode identity = new(factory, target);
+            byte[] code = new byte[32];
+            code[6] = (byte)WasmExprKind.I32Const;
+            code[12] = (byte)WasmExprKind.Call;
+            caller.SetCode(new ObjectNode.ObjectData(code,
+                [new(RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB, 7, identity),
+                 new(RelocType.WASM_FUNCTION_INDEX_LEB, 13, call)], 1, [caller]));
+            caller.InitializeFrameInfos([new(default, 0, code.Length, [])]);
+
+            target.SetCode(new ObjectNode.ObjectData(new byte[1], [], 1, [target]));
+            DeferredWasmCallFinalizationPlan plan = DeferredWasmCallFinalizationPlan.Create(
+                [caller, target], factory, (_, deferredCall) =>
+                    DeferredWasmCallRewriter.IsEagerCallSafe(factory, deferredCall, activationImports));
+            DeferredWasmCallFinalizationPlan eagerPlan = plan.CreateEagerPlan([callerMethod]);
+            if (safeActivation)
+            {
+                Assert.Same(method, Assert.Single(eagerPlan.GetMethodsAtLevel(0)));
+                Assert.Same(callerMethod, Assert.Single(eagerPlan.GetMethodsAtLevel(1)));
+            }
+            else
+            {
+                Assert.Same(callerMethod, Assert.Single(eagerPlan.GetMethodsAtLevel(0)));
+                Assert.Equal(1, eagerPlan.LevelCount);
+                DeferredWasmCallFinalizationPlan nonEagerPlan = plan.CreateNonEagerPlan([callerMethod]);
+                Assert.Same(method, Assert.Single(nonEagerPlan.GetMethodsAtLevel(0)));
+            }
+
+            new DeferredWasmCallRewriter(compilation).Rewrite(caller, activationImports: activationImports);
+            target.FinalizePrecodeFixups();
+            caller.FinalizePrecodeFixups();
+
+            if (expectIndirect)
+            {
+                Assert.Contains(caller.CodeRelocations.ToArray(), relocation => relocation.Target == fallback);
+                Assert.DoesNotContain(caller.CodeRelocations.ToArray(), relocation => relocation.Target == target);
+                Assert.Empty(caller.Fixups);
+                Assert.Empty(caller.GetGuaranteedPrecodeFixups(new HashSet<Import>()));
+
+                factory.DeferredImportPlacement = new List<Import>();
+                typeof(DeferredWasmCallProcessor).GetMethod("PromoteModuleEagerFixups",
+                    BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(processor,
+                    [new List<MethodWithGCInfo> { caller, target },
+                     new HashSet<MethodDesc> { callerMethod, method }, new HashSet<MethodDesc> { callerMethod }]);
+                factory.CompleteDeferredImportPlacement();
+                eagerTable.MaterializeSignature(factory);
+                Assert.False(fallback.Table.IsEager);
+            }
+            else
+            {
+                Assert.Same(target, caller.GetDirectCallTarget(1));
+                Import guaranteed = Assert.Single(caller.GetGuaranteedPrecodeFixups(new HashSet<Import>()));
+                if (targetEager)
+                {
+                    Assert.True(guaranteed.Table.IsEager);
+                    Assert.Empty(caller.Fixups);
+                }
+                else
+                {
+                    Assert.Same(lazyImport, Assert.Single(caller.Fixups));
+                    Assert.Same(lazyImport, guaranteed);
+                }
+            }
+        }
+        finally
+        {
+            Directory.Delete(workingDirectory, recursive: true);
+        }
+
+        static void SetField(object instance, string name, object value) =>
+            instance.GetType().GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(instance, value);
     }
 
     [Theory]

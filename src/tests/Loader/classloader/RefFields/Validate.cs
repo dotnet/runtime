@@ -48,8 +48,6 @@ public class Validate
         public NestedOverlappingSpans Second;
         public Span<int> Suffix;
     }
-
-    [ActiveIssue("expected failure: unsupported type with ref field fails at AOT compile time, not runtime", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoFULLAOT))]
     [Fact]
     public static void Validate_Invalid_RefField_Fails()
     {
@@ -83,8 +81,6 @@ public class Validate
             return t.Bytes.Length;
         });
     }
-
-    [ActiveIssue("expected failure: unsupported type with ref field fails at AOT compile time, not runtime", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoFULLAOT))]
     [Fact]
     public static void Validate_RefStructWithRefField_Load()
     {
@@ -202,8 +198,6 @@ public class Validate
         Assert.False(s.ConfirmFieldInstance(newStr));
         Assert.True(s.ConfirmFieldInstance(str));
     }
-
-    [ActiveIssue("expected failure: unsupported type with ref field fails at AOT compile time, not runtime", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoFULLAOT))]
     [Fact]
     public static void Validate_Create_RefField()
     {
@@ -226,8 +220,6 @@ public class Validate
         Create_RefStructField_Worker(str + $" {depth}", depth + 1);
         Assert.True(t.ConfirmFieldInstance(ref s));
     }
-
-    [ActiveIssue("expected failure: unsupported type with ref field fails at AOT compile time, not runtime", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoFULLAOT))]
     [Fact]
     public static void Validate_Create_RefStructField()
     {
@@ -250,8 +242,6 @@ public class Validate
         Assert.Equal(typeof(Validate), s.GetFieldType());
         Assert.True(s.ConfirmFieldInstance(v));
     }
-
-    [ActiveIssue("expected failure: unsupported type with ref field fails at AOT compile time, not runtime", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoFULLAOT))]
     [Fact]
     public static void Validate_Create_TypedReferenceRefField()
     {

@@ -239,7 +239,7 @@ namespace ILCompiler.ObjectWriter
             INodeWithTypeSignature node,
             ObjectNode.ObjectData data)
         {
-            HashCode hash = new HashCode();
+            HashCode hash = default;
             hash.Add(WasmLowering.GetSignature(node).FuncType);
             hash.AddBytes(data.Data);
 

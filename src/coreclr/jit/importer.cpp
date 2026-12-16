@@ -1373,7 +1373,7 @@ GenTree* Compiler::impLookupToTree(CORINFO_LOOKUP* pLookup, GenTreeFlags handleF
 //
 bool Compiler::impIsCastHelperEligibleForClassProbe(GenTree* tree)
 {
-    if (!opts.IsInstrumented() || (JitConfig.JitProfileCasts() != 1))
+    if (!opts.IsInstrumented() || (IsAot() && !fgR2RCastProfiling) || (JitConfig.JitProfileCasts() != 1))
     {
         return false;
     }
@@ -2704,7 +2704,7 @@ GenTree* Compiler::impImportLdvirtftn(GenTree*                thisPtr,
         call = gtNewVirtualFunctionLookupHelperCallNode(CORINFO_HELP_GVMLOOKUP_FOR_SLOT, TYP_I_IMPL, thisPtr,
                                                         dispatchCell);
     }
-#ifdef TARGET_WASMARCH
+#if defined(TARGET_WASMARCH) || defined(TARGET_X86)
     else if (IsNativeAot() && isInterface)
     {
         GenTree* dispatchCell = impLookupToTree(&pCallInfo->codePointerLookup, GTF_ICON_GLOBAL_PTR, nullptr);
@@ -5789,7 +5789,7 @@ GenTree* Compiler::impCastClassOrIsInstToTree(GenTree*                op1,
                 pInfo->ilOffset                             = ilOffset;
                 pInfo->probeIndex                           = info.compHandleHistogramProbeCount++;
                 call->gtHandleHistogramProfileCandidateInfo = pInfo;
-                compCurBB->SetFlags(BBF_HAS_HISTOGRAM_PROFILE);
+                compCurBB->SetFlags(BBF_MAY_HAVE_HISTOGRAM_PROFILE);
             }
         }
         else
@@ -6969,11 +6969,22 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 if (compIsForInlining())
                 {
+                    if (lclNum >= impInlineInfo->argCnt)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
+                    }
+
                     op1 = impInlineFetchArg(impInlineInfo->inlArgInfo[lclNum], impInlineInfo->lclVarInfo[lclNum]);
                     noway_assert(op1->OperIs(GT_LCL_VAR));
                     lclNum = op1->AsLclVar()->GetLclNum();
 
                     goto VAR_ST_VALID;
+                }
+
+                if (lclNum >= info.compILargsCount)
+                {
+                    BADCODE("Bad IL");
                 }
 
                 lclNum = compMapILargNum(lclNum); // account for possible hidden param
@@ -7012,6 +7023,12 @@ void Compiler::impImportBlockCode(BasicBlock* block)
             LOC_ST:
                 if (compIsForInlining())
                 {
+                    if (lclNum >= info.compMethodInfo->locals.numArgs)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_LOCAL_NUMBER);
+                        return;
+                    }
+
                     lclTyp = impInlineInfo->lclVarInfo[lclNum + impInlineInfo->argCnt].lclTypeInfo;
 
                     /* Have we allocated a temp for this local? */
@@ -7183,6 +7200,12 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 if (compIsForInlining())
                 {
+                    if (lclNum >= info.compMethodInfo->locals.numArgs)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_LOCAL_NUMBER);
+                        return;
+                    }
+
                     // Get the local type
                     lclTyp = impInlineInfo->lclVarInfo[lclNum + impInlineInfo->argCnt].lclTypeInfo;
 
@@ -7208,13 +7231,14 @@ void Compiler::impImportBlockCode(BasicBlock* block)
             LDARGA:
                 JITDUMP(" %u", lclNum);
 
-                if (lclNum >= info.compILargsCount)
-                {
-                    BADCODE("Bad IL");
-                }
-
                 if (compIsForInlining())
                 {
+                    if (lclNum >= impInlineInfo->argCnt)
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
+                        return;
+                    }
+
                     // In IL, LDARGA(_S) is used to load the byref managed pointer of struct argument,
                     // followed by a ldfld to load the field.
 
@@ -7227,6 +7251,11 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                     op1 = gtNewLclAddrNode(op1->AsLclVar()->GetLclNum(), 0, TYP_BYREF);
                     goto _PUSH_ADRVAR;
+                }
+
+                if (lclNum >= info.compILargsCount)
+                {
+                    BADCODE("Bad IL");
                 }
 
                 lclNum = compMapILargNum(lclNum); // account for possible hidden param
@@ -7301,8 +7330,8 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 assert(stackState.esStackDepth == 0);
 
-                op1 = gtNewOperNode(GT_RETFILT, TYP_VOID, nullptr);
-                goto APPEND;
+                impNoteBranchOffs();
+                break;
 
             case CEE_ENDFILTER:
 
@@ -7368,6 +7397,14 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                     // in the correct register. See https://github.com/dotnet/runtime/issues/125252
                     implReadyToRunUnsupported();
                 }
+
+#ifdef TARGET_WASM
+                if (IsNativeAot())
+                {
+                    // TODO-WASM: Implement jmp. See https://github.com/dotnet/runtime/issues/69919
+                    IMPL_LIMITATION("Jmp not supported on WASM");
+                }
+#endif // TARGET_WASM
 
                 if ((info.compFlags & CORINFO_FLG_SYNCH) || block->hasTryIndex() || block->hasHndIndex())
                 {
@@ -8976,26 +9013,30 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 op1 = impPopStack().val;
                 assertImp(op1->TypeIs(TYP_REF));
 
-                if (IsAot())
+                const bool useLdftn = IsAot() ? (callInfo.kind != CORINFO_VIRTUALCALL_LDVIRTFTN)
+                                              : ((mflags & (CORINFO_FLG_FINAL | CORINFO_FLG_STATIC)) != 0 ||
+                                                 (mflags & CORINFO_FLG_VIRTUAL) == 0);
+                if (useLdftn)
                 {
-                    if (callInfo.kind != CORINFO_VIRTUALCALL_LDVIRTFTN)
+                    // A direct lookup discards the receiver. Preserve its evaluation and ldvirtftn's null check.
+                    if (fgAddrCouldBeNull(op1))
                     {
-                        if (op1->gtFlags & GTF_SIDE_EFFECT)
-                        {
-                            op1 = gtUnusedValNode(op1);
-                            impAppendTree(op1, CHECK_SPILL_ALL, impCurStmtDI);
-                        }
-                        goto DO_LDFTN;
+                        impAppendTree(gtNewNullCheck(op1), CHECK_SPILL_ALL, impCurStmtDI);
                     }
-                }
-                else if (mflags & (CORINFO_FLG_FINAL | CORINFO_FLG_STATIC) || !(mflags & CORINFO_FLG_VIRTUAL))
-                {
-                    if (op1->gtFlags & GTF_SIDE_EFFECT)
+                    else if ((op1->gtFlags & GTF_SIDE_EFFECT) != 0)
                     {
-                        op1 = gtUnusedValNode(op1);
-                        impAppendTree(op1, CHECK_SPILL_ALL, impCurStmtDI);
+                        impAppendTree(gtUnusedValNode(op1), CHECK_SPILL_ALL, impCurStmtDI);
                     }
                     goto DO_LDFTN;
+                }
+
+                // NativeAOT can fold the virtual lookup into a delegate constructor helper that reads the vtable
+                // outside managed code. Check in the caller and use the same receiver for the lookup.
+                if (IsNativeAot() && fgAddrCouldBeNull(op1))
+                {
+                    GenTree* receiver;
+                    op1 = impCloneExpr(op1, &receiver, CHECK_SPILL_ALL, nullptr DEBUGARG("ldvirtftn receiver"));
+                    impAppendTree(gtNewNullCheck(receiver), CHECK_SPILL_ALL, impCurStmtDI);
                 }
 
                 GenTree* fptr = impImportLdvirtftn(op1, &resolvedToken, &callInfo);
@@ -11574,7 +11615,7 @@ void Compiler::impLoadArg(unsigned ilArgNum, IL_OFFSET offset)
 {
     if (compIsForInlining())
     {
-        if (ilArgNum >= info.compArgsCount)
+        if (ilArgNum >= impInlineInfo->argCnt)
         {
             compInlineResult->NoteFatal(InlineObservation::CALLEE_BAD_ARGUMENT_NUMBER);
             return;
@@ -11596,7 +11637,7 @@ void Compiler::impLoadArg(unsigned ilArgNum, IL_OFFSET offset)
     }
     else
     {
-        if (ilArgNum >= info.compArgsCount)
+        if (ilArgNum >= info.compILargsCount)
         {
             BADCODE("Bad IL");
         }
@@ -12048,12 +12089,6 @@ bool Compiler::impReturnInstruction(int prefixFlags, OPCODE& opcode)
         assert(stackState.esStackDepth == 0 && impOpcodeIsCallOpcode(opcode));
 
         opcode = CEE_RET; // To prevent trying to spill if CALL_SITE_BOUNDARIES
-
-        // impImportCall() would have already appended TYP_VOID calls
-        if (info.compRetType == TYP_VOID)
-        {
-            return true;
-        }
     }
 
     impAppendTree(op1, CHECK_SPILL_NONE, impCurStmtDI);
@@ -14614,6 +14649,8 @@ void Compiler::impInlineInitVars(InlineInfo* pInlineInfo)
 unsigned Compiler::impInlineFetchLocal(unsigned lclNum DEBUGARG(const char* reason))
 {
     assert(compIsForInlining());
+    assert(lclNum < info.compMethodInfo->locals.numArgs);
+    assert(lclNum < MAX_INL_LCLS);
 
     unsigned tmpNum = impInlineInfo->lclTmpNum[lclNum];
 
