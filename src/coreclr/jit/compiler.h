@@ -5324,20 +5324,6 @@ protected:
 
     // Maps are only set on the root instance.
     //
-    NodeToUnsignedMap* impEnumeratorGdvLocalMap = nullptr;
-    bool hasImpEnumeratorGdvLocalMap() { return impInlineRoot()->impEnumeratorGdvLocalMap != nullptr; }
-    NodeToUnsignedMap* getImpEnumeratorGdvLocalMap()
-    {
-        Compiler* compiler = impInlineRoot();
-        if (compiler->impEnumeratorGdvLocalMap == nullptr)
-        {
-            CompAllocator alloc(compiler->getAllocator(CMK_Generic));
-            compiler->impEnumeratorGdvLocalMap = new (alloc) NodeToUnsignedMap(alloc);
-        }
-
-        return compiler->impEnumeratorGdvLocalMap;
-    }
-
     VarToLikelyClassMap* impEnumeratorLikelyTypeMap = nullptr;
     bool hasEnumeratorLikelyTypeMap() { return impInlineRoot()->impEnumeratorLikelyTypeMap != nullptr; }
     VarToLikelyClassMap* getImpEnumeratorLikelyTypeMap()

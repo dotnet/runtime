@@ -193,13 +193,14 @@ class ObjectAllocator final : public Phase
     unsigned            m_stackAllocationCount;
 
     // Info for conditionally-escaping locals
-    LocalToLocalMap m_EnumeratorLocalToPseudoIndexMap;
-    CloneMap        m_CloneMap;
-    unsigned        m_nextLocalIndex;
-    unsigned        m_firstPseudoIndex;
-    unsigned        m_numPseudos;
-    unsigned        m_maxPseudos;
-    unsigned        m_regionsToClone;
+    Compiler::NodeToUnsignedMap m_EnumeratorAllocToLocalMap;
+    LocalToLocalMap             m_EnumeratorLocalToPseudoIndexMap;
+    CloneMap                    m_CloneMap;
+    unsigned                    m_nextLocalIndex;
+    unsigned                    m_firstPseudoIndex;
+    unsigned                    m_numPseudos;
+    unsigned                    m_maxPseudos;
+    unsigned                    m_regionsToClone;
 
     // Struct fields
     bool           m_trackFields;
@@ -281,6 +282,7 @@ private:
 
     // Conditionally escaping allocation support
     //
+    unsigned FindEnumeratorAllocations();
     void     CheckForGuardedAllocationOrCopy(BasicBlock* block, Statement* stmt, GenTree** use, unsigned lclNum);
     bool     CheckForGuardedUse(BasicBlock* block, GenTree* tree, unsigned lclNum);
     bool     CheckForEnumeratorUse(unsigned lclNum, unsigned dstLclNum);

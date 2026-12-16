@@ -1078,25 +1078,6 @@ private:
             }
             else
             {
-                // If the original call was flagged as one that might inspire enumerator
-                // de-abstraction cloning, move the flag to the devirtualized call.
-                //
-                // Done here rather than right after the clone so a candidate we won't inline
-                // doesn't consume the mapping and hide it from one we will.
-                //
-                if (m_compiler->hasImpEnumeratorGdvLocalMap())
-                {
-                    Compiler::NodeToUnsignedMap* const map           = m_compiler->getImpEnumeratorGdvLocalMap();
-                    unsigned                           enumeratorLcl = BAD_VAR_NUM;
-                    if (map->Lookup(m_origCall, &enumeratorLcl))
-                    {
-                        JITDUMP("Flagging [%06u] for enumerator cloning via V%02u\n", m_compiler->dspTreeID(call),
-                                enumeratorLcl);
-                        map->Remove(m_origCall);
-                        map->Set(call, enumeratorLcl);
-                    }
-                }
-
                 // Add the call.
                 //
                 m_compiler->fgNewStmtAtEnd(block, call, m_stmt->GetDebugInfo());

@@ -3697,21 +3697,6 @@ void Compiler::impImportAndPushBox(CORINFO_RESOLVED_TOKEN* pResolvedToken)
         {
             GenTreeCall* const call = exprToBox->AsRetExpr()->gtInlineCandidate->AsCall();
 
-            // If the call was flagged for possible enumerator cloning, flag the allocation as well.
-            //
-            if (compIsForInlining() && hasImpEnumeratorGdvLocalMap())
-            {
-                NodeToUnsignedMap* const map           = getImpEnumeratorGdvLocalMap();
-                unsigned                 enumeratorLcl = BAD_VAR_NUM;
-                GenTreeCall* const       call          = impInlineInfo->iciCall;
-                if (map->Lookup(call, &enumeratorLcl))
-                {
-                    JITDUMP("Flagging [%06u] for enumerator cloning via V%02u\n", dspTreeID(op1), enumeratorLcl);
-                    map->Remove(call);
-                    map->Set(op1, enumeratorLcl);
-                }
-            }
-
             if (call->ShouldHaveRetBufArg())
             {
                 JITDUMP("Must insert newobj stmts for box before call [%06u]\n", dspTreeID(call));
@@ -7148,8 +7133,6 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                         {
                             JITDUMP("V%02u value is IEnumerator<T> via GDV\n", lclNum);
                             lvaTable[lclNum].lvIsEnumerator = true;
-                            JITDUMP("Flagging [%06u] for enumerator cloning via V%02u\n", dspTreeID(call), lclNum);
-                            getImpEnumeratorGdvLocalMap()->Set(call, lclNum);
                             Metrics.EnumeratorGDV++;
                         }
                     }
@@ -9289,23 +9272,6 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                         {
                             JITDUMP("Allocation is part of empty static pattern\n");
                             op1->gtFlags |= GTF_ALLOCOBJ_EMPTY_STATIC;
-                        }
-
-                        // If the method being imported is an inlinee, and the original call was flagged
-                        // for possible enumerator cloning, flag the allocation as well.
-                        //
-                        if (compIsForInlining() && hasImpEnumeratorGdvLocalMap())
-                        {
-                            NodeToUnsignedMap* const map           = getImpEnumeratorGdvLocalMap();
-                            unsigned                 enumeratorLcl = BAD_VAR_NUM;
-                            GenTreeCall* const       call          = impInlineInfo->iciCall;
-                            if (map->Lookup(call, &enumeratorLcl))
-                            {
-                                JITDUMP("Flagging [%06u] for enumerator cloning via V%02u\n", dspTreeID(op1),
-                                        enumeratorLcl);
-                                map->Remove(call);
-                                map->Set(op1, enumeratorLcl);
-                            }
                         }
 
                         // Remember that this basic block contains 'new' of an object
@@ -11868,37 +11834,6 @@ bool Compiler::impReturnInstruction(int prefixFlags, OPCODE& opcode)
                     {
                         // Small-typed return values are normalized by the callee
                         op2 = gtNewCastNode(TYP_INT, op2, false, fncRealRetType);
-                    }
-                }
-
-                // If the call we're inlining was flagged as part of an enumerator
-                // GDV, and we're replacing it with another call, flag that call instead.
-                //
-                // This handles cases like ReadOnlyArray where GetEnumerator is
-                // expressed via another GetEnumerator call.
-                //
-                if ((info.compRetType == TYP_REF) && hasImpEnumeratorGdvLocalMap())
-                {
-                    GenTree* const                     origCall      = impInlineInfo->iciCall;
-                    Compiler::NodeToUnsignedMap* const map           = getImpEnumeratorGdvLocalMap();
-                    unsigned                           enumeratorLcl = BAD_VAR_NUM;
-
-                    if (map->Lookup(origCall, &enumeratorLcl))
-                    {
-                        GenTree* returnValue = op2;
-                        if (returnValue->OperIs(GT_RET_EXPR))
-                        {
-                            returnValue = returnValue->AsRetExpr()->gtInlineCandidate;
-                        }
-
-                        if (returnValue->IsCall())
-                        {
-                            JITDUMP("Flagging [%06u] for enumerator cloning via V%02u\n", dspTreeID(returnValue),
-                                    enumeratorLcl);
-
-                            map->Remove(origCall);
-                            map->Set(returnValue, enumeratorLcl);
-                        }
                     }
                 }
 
