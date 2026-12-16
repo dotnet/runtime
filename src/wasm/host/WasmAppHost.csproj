@@ -15,5 +15,11 @@
     <PackageReference Include="System.CommandLine" Version="$(SystemCommandLineVersion)" />
   </ItemGroup>
 
-  <Target Name="GetFilesToPackage" />
+  <Target Name="GetFilesToPackage" Returns="@(FilesToPackage)">
+    <ItemGroup>
+      <FilesToPackage Include="$(OutputPath)*" TargetPath="WasmAppHost" />
+    </ItemGroup>
+
+    <Error Text="Could not find WasmAppHost files in $(OutputPath)" Condition="'@(FilesToPackage)' == ''" />
+  </Target>
 </Project>

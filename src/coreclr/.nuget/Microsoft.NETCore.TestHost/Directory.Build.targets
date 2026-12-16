@@ -1,13 +1,9 @@
 <Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove(Directory.Build.targets, $(MSBuildThisFileDirectory)..))" />
+
   <PropertyGroup>
     <StableVersion Condition="'$(DotNetFinalVersionKind)' == 'release'">$(ProductVersion)</StableVersion>
     <StableVersion Condition="'$(IsShippingPackage)' != 'true' and '$(MSBuildProjectExtension)' == '.pkgproj'"></StableVersion>
-
-    <!-- SharedFramework runtime version. This package is non shipping but we need to know the shared framework version
-         to populate some metadata used later. This cannot be done in a target, since we need this info for PackageDownload. -->
-    <NetCoreRuntimeVersion Condition="'$(DotNetFinalVersionKind)' == ''">$(Version)</NetCoreRuntimeVersion>
-    <NetCoreRuntimeVersion Condition="'$(DotNetFinalVersionKind)' == 'release'">$(ProductVersion)</NetCoreRuntimeVersion>
-    <NetCoreRuntimeVersion Condition="'$(DotNetFinalVersionKind)' == 'prerelease'">$(VersionPrefix)-$(_PreReleaseLabel).final</NetCoreRuntimeVersion>
   </PropertyGroup>
 
   <Import Project="$(NuGetPackageRoot)\microsoft.dotnet.build.tasks.packaging\$(MicrosoftDotNetBuildTasksPackagingVersion)\build\Microsoft.DotNet.Build.Tasks.Packaging.targets" />
@@ -108,7 +104,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <File Include="$(MSBuildThisFileDirectory)\_.pdb"
+      <File Include="$(MSBuildThisFileDirectory)..\_.pdb"
             Condition="'$(NeedsPlaceholderPdb)'=='true' AND '$(PackageTargetRuntime)'!=''">
         <TargetPath>runtimes/$(PackageTargetRuntime)/native</TargetPath>
         <IsSymbolFile>true</IsSymbolFile>
@@ -116,4 +112,9 @@
     </ItemGroup>
   </Target>
 
+  <!-- Packaging projects do not use the .NET SDK's version initialization.
+       Initialize locally so project-reference identities do not depend on target execution. -->
+  <Target Name="InitializePackageFileVersion"
+          BeforeTargets="Build;Pack;GenerateNuSpec;GetPackageIdentity"
+          DependsOnTargets="_InitializeAssemblyVersion" />
 </Project>
