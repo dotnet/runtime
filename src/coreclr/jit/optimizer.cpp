@@ -4816,7 +4816,7 @@ void Compiler::optHoistLoopBlocks(FlowGraphNaturalLoop* loop,
                         if (!treeIsHoistable)
                         {
                             // Does this helper call throw?
-                            if (!s_helperCallProperties.NoThrow(helpFunc, m_compiler->IsNativeAot()))
+                            if (!s_helperCallProperties.NoThrow(helpFunc))
                             {
                                 m_canHoistSideEffects = false;
                             }

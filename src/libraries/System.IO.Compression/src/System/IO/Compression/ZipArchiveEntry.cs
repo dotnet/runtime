@@ -903,12 +903,7 @@ namespace System.IO.Compression
         {
             if (WriteCentralDirectoryFileHeaderInitialize(forceWrite, out Zip64ExtraField? zip64ExtraField, out uint compressedSizeTruncated, out uint uncompressedSizeTruncated, out ushort extraFieldLength, out uint offsetOfLocalHeaderTruncated))
             {
-                scoped Span<byte> cdStaticHeader;
-                // SAFETY: To be audited
-                unsafe
-                {
-                    cdStaticHeader = stackalloc byte[ZipCentralDirectoryFileHeader.BlockConstantSectionSize];
-                }
+                Span<byte> cdStaticHeader = stackalloc byte[ZipCentralDirectoryFileHeader.BlockConstantSectionSize];
                 WriteCentralDirectoryFileHeaderPrepare(cdStaticHeader, compressedSizeTruncated, uncompressedSizeTruncated, extraFieldLength, offsetOfLocalHeaderTruncated);
 
                 _archive.ArchiveStream.Write(cdStaticHeader);
@@ -1817,12 +1812,7 @@ namespace System.IO.Compression
         {
             if (WriteLocalFileHeaderInitialize(isEmptyFile, forceWrite, preserveDataDescriptor, out Zip64ExtraField? zip64ExtraField, out uint compressedSizeTruncated, out uint uncompressedSizeTruncated, out ushort extraFieldLength, out uint crc32ToWrite))
             {
-                scoped Span<byte> lfStaticHeader;
-                // SAFETY: To be audited
-                unsafe
-                {
-                    lfStaticHeader = stackalloc byte[ZipLocalFileHeader.SizeOfLocalHeader];
-                }
+                Span<byte> lfStaticHeader = stackalloc byte[ZipLocalFileHeader.SizeOfLocalHeader];
                 WriteLocalFileHeaderPrepare(lfStaticHeader, crc32ToWrite, compressedSizeTruncated, uncompressedSizeTruncated, extraFieldLength);
 
                 // write header
@@ -2076,12 +2066,7 @@ namespace System.IO.Compression
                 return;
             }
 
-            scoped Span<byte> buffer;
-            // SAFETY: The fixed-size buffer is fully initialized before it is read.
-            unsafe
-            {
-                buffer = stackalloc byte[sizeof(ushort) + sizeof(uint)];
-            }
+            Span<byte> buffer = stackalloc byte[sizeof(ushort) + sizeof(uint)];
             bool lastModifiedChanged = PrepareToWriteVersionAndLastModifiedInLocalHeader(buffer);
             _archive.ArchiveStream.Write(buffer[..sizeof(ushort)]);
             if (lastModifiedChanged)
@@ -2103,12 +2088,7 @@ namespace System.IO.Compression
         private void WriteCrcAndSizesInLocalHeader(bool zip64HeaderUsed)
         {
             // Buffer has been sized to the largest data payload required: the 64-bit data descriptor.
-            scoped Span<byte> writeBuffer;
-            // SAFETY: To be audited
-            unsafe
-            {
-                writeBuffer = stackalloc byte[Zip64DataDescriptorCrcAndSizesBufferLength];
-            }
+            Span<byte> writeBuffer = stackalloc byte[Zip64DataDescriptorCrcAndSizesBufferLength];
 
             WriteCrcAndSizesInLocalHeaderInitialize(zip64HeaderUsed, out long finalPosition, out bool pretendStreaming, out uint compressedSizeTruncated, out uint uncompressedSizeTruncated);
 
@@ -2229,12 +2209,7 @@ namespace System.IO.Compression
 
         private void WriteDataDescriptor()
         {
-            scoped Span<byte> dataDescriptor;
-            // SAFETY: To be audited
-            unsafe
-            {
-                dataDescriptor = stackalloc byte[MaxSizeOfDataDescriptor];
-            }
+            Span<byte> dataDescriptor = stackalloc byte[MaxSizeOfDataDescriptor];
             int bytesToWrite = PrepareToWriteDataDescriptor(dataDescriptor);
             _archive.ArchiveStream.Write(dataDescriptor[..bytesToWrite]);
         }
