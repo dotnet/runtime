@@ -755,8 +755,8 @@ namespace System.Runtime.CompilerServices
             }
 
             // The delegate is only needed when handing the task to a custom awaiter, a notifier or a
-            // TaskScheduler. Task and IValueTaskSource awaits resume without it, so create it lazily
-            // to avoid allocating it for every suspended chain.
+            // TaskScheduler. Task, IValueTaskSource and (unless tracing is enabled) Task.Yield() awaits
+            // resume without it, so create it lazily to avoid allocating it for every suspended chain.
             public Action GetContinuationAction()
             {
                 Delegate? action = m_action;
@@ -871,7 +871,15 @@ namespace System.Runtime.CompilerServices
                         // Result of async call to AwaitAwaiter or UnsafeAwaitAwaiter.
                         // These never have special continuation context handling.
                         Debug.Assert((headContinuation.Flags & ContinuationFlags.AllContinuationFlags) == 0);
-                        critNotifier.UnsafeOnCompleted(GetContinuationAction());
+                        if (critNotifier is RuntimeAsyncYielder && !TplEventSource.Log.IsEnabled())
+                        {
+                            // Task.Yield() can queue the task itself, so it doesn't need the delegate.
+                            RuntimeAsyncYielder.QueueTask(this);
+                        }
+                        else
+                        {
+                            critNotifier.UnsafeOnCompleted(GetContinuationAction());
+                        }
                     }
                     else if (stackState->TaskContinuation is { } taskCont)
                     {
