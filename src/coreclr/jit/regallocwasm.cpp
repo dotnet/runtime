@@ -1361,11 +1361,6 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
                                       regNumber        fpVirtReg,
                                       ColorState&      colorState)
 {
-    // We may need to reserve up to (indexBase + 3) registers. The indexBase should count all wasm args, and
-    // The + 3 accounts for SP, FP, and potentially the exception object in funclets.
-    BitVecTraits* traits = new (m_compiler->getAllocator()) BitVecTraits(perFuncletData->indexBase + 3, m_compiler);
-    perFuncletData->m_reservedRegs = new (m_compiler->getAllocator()) ReservedRegs(traits);
-
     const bool inFunclet = funcInfo->funKind != FuncKind::FUNC_ROOT;
 
     auto canReuseAbiReg = [](regNumber virtReg, regNumber abiReg) {
@@ -1410,13 +1405,6 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
                         colorState.ColorParam(WasmRegToType(virtReg), varDsc->lvVarIndex);
                     }
                 }
-                else
-                {
-                    // Reserve the original ABI reg if we can't reuse it.
-                    // This prevents us from mistakenly attempting to reuse an ABI reg
-                    // as a newly declared local when it may have invalid data in it.
-                    perFuncletData->m_reservedRegs->Reserve(abiReg);
-                }
             }
             else if ((varDsc != nullptr) && varDsc->lvIsParamRegTarget)
             {
@@ -1432,10 +1420,6 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
                     {
                         colorState.ColorParam(WasmRegToType(virtReg), varDsc->lvVarIndex);
                     }
-                }
-                else
-                {
-                    perFuncletData->m_reservedRegs->Reserve(abiReg);
                 }
             }
         }
@@ -1460,13 +1444,6 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
                                                                                              /*relative=*/true);
         }
 
-        // Reserve the physical register for SP and FP virtual registers to prevent them from being reused,
-        // in all cases.
-        if (virtReg == spVirtReg || virtReg == fpVirtReg)
-        {
-            perFuncletData->m_reservedRegs->Reserve(physReg);
-        }
-
         assert(genIsValidReg(physReg));
         if ((varDsc != nullptr) && varDsc->lvIsRegCandidate())
         {
@@ -1487,14 +1464,6 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
     if (fpVirtReg != REG_NA)
     {
         perFuncletData->m_fpReg = (spVirtReg == fpVirtReg) ? perFuncletData->m_spReg : allocABIReg(fpVirtReg, nullptr);
-    }
-
-    if (inFunclet && perFuncletData->indexBase == 3)
-    {
-        // Handle special case for funclets with 3 parameters,
-        // meaning they take an exception object.
-        regNumber exnObjReg = MakeWasmReg(2, TypeToWasmValueType(TYP_I_IMPL), /*relative=*/false);
-        perFuncletData->m_reservedRegs->Reserve(exnObjReg);
     }
 
     // Allocate non-FP/SP param registers
@@ -1768,20 +1737,6 @@ void WasmRegAlloc::ResolveReferences()
         ColorState colorState(m_compiler, indexBase);
 
         AssignABIRegisters(physRegMap, funcInfo, data, spVirtReg, fpVirtReg, colorState);
-
-#if DEBUG
-        regNumber spReg = data->m_spReg;
-        if (spVirtReg != REG_NA)
-        {
-            assert(genIsValidReg(spReg) && data->m_reservedRegs->IsReserved(spReg));
-        }
-
-        regNumber fpReg = data->m_fpReg;
-        if (fpVirtReg != REG_NA)
-        {
-            assert(genIsValidReg(fpReg) && data->m_reservedRegs->IsReserved(fpReg));
-        }
-#endif
 
         // At this point, physRegMap should reflect the declaration count necessary for any extra locals needed
         // for ABI parameters. Each local index remains relative to the final IndexBase, which is unset at this point.

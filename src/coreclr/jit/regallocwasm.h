@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 #pragma once
-#include "jitstd.h"
 
 class VirtualRegStack
 {
@@ -115,49 +114,6 @@ public:
     }
 };
 
-struct ReservedRegs
-{
-    ReservedRegs(BitVecTraits* regTraits)
-        : m_regTraits(regTraits)
-    {
-        m_reservedMap = BitVecOps::MakeEmpty(m_regTraits);
-    }
-
-    bool IsReserved(unsigned regIndex) const
-    {
-        return BitVecOps::IsMember(m_regTraits, m_reservedMap, regIndex);
-    }
-
-    bool IsReserved(regNumber reg) const
-    {
-        return IsReserved(WasmRegToIndex(reg));
-    }
-
-    void Reserve(unsigned regIndex)
-    {
-        BitVecOps::AddElemD(m_regTraits, m_reservedMap, regIndex);
-    }
-
-    void Reserve(regNumber reg)
-    {
-        Reserve(WasmRegToIndex(reg));
-    }
-
-    BitVecTraits* Traits() const
-    {
-        return m_regTraits;
-    }
-
-    BitVec& Regs()
-    {
-        return m_reservedMap;
-    }
-
-private:
-    BitVec        m_reservedMap;
-    BitVecTraits* m_regTraits;
-};
-
 class WasmRegAlloc : public RegAllocInterface
 {
     Compiler*         m_compiler;
@@ -166,12 +122,6 @@ class WasmRegAlloc : public RegAllocInterface
     unsigned          m_currentFunclet;
     VirtualRegStack   m_virtualRegs[static_cast<int>(WasmValueType::Count)];
     TemporaryRegStack m_temporaryRegs[static_cast<int>(WasmValueType::Count)];
-
-    enum ABIRegKind
-    {
-        ParamUsed,
-        NewLocal
-    };
 
     enum class Color : unsigned
     {
@@ -278,7 +228,6 @@ class WasmRegAlloc : public RegAllocInterface
             , m_physicalRegAssignments(comp->lvaTrackedCount, REG_STK, comp->getAllocator(CMK_LSRA))
             , m_needingReg(VarSetOps::MakeEmpty(comp))
             , m_willEnregister(willEnregister)
-            , m_reservedRegs(nullptr)
             , indexBase(0)
         {
             if (willEnregister)
@@ -310,7 +259,6 @@ class WasmRegAlloc : public RegAllocInterface
         InterferenceGraph* m_interferenceGraph;
         VARSET_TP          m_needingReg;
         bool               m_willEnregister;
-        ReservedRegs*      m_reservedRegs;
         unsigned           indexBase;
     };
 
