@@ -109,11 +109,7 @@ RegMeta::ResolveTypeRef(
 
     if (IsNilToken(tr))
     {
-        if (ptd != NULL)
-        {
-            *ptd = mdTypeDefNil;
-        }
-
+        *ptd = mdTypeDefNil;
         hr = E_INVALIDARG;
         goto ErrExit;
     }
