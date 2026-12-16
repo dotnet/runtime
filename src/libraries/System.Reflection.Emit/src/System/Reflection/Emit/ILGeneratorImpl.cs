@@ -569,7 +569,7 @@ namespace System.Reflection.Emit
             {
                 _il.OpCode((ILOpCode)opcode.Value);
 
-                if (opcode.OperandType == OperandType.InlineNone)
+                if (opcode.OperandType == OperandType.InlineNone || opcode == default(OpCode))
                 {
                     UpdateStackSize(opcode);
                     return;
