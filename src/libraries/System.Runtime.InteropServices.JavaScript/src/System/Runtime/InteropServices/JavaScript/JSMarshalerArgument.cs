@@ -20,6 +20,44 @@ namespace System.Runtime.InteropServices.JavaScript
     {
         internal JSMarshalerArgumentImpl slot;
 
+        internal unsafe void ReleaseJSExportArgument()
+        {
+            switch (slot.Kind)
+            {
+                case MarshalerKind.Array:
+                    if (slot.ElementKind is MarshalerKind.String or MarshalerKind.Object or MarshalerKind.JSObject)
+                    {
+                        var elements = (JSMarshalerArgument*)slot.IntPtrValue;
+                        for (int index = 0; index < slot.Length; index++)
+                            elements[index].ReleaseJSExportArgument();
+#if !ENABLE_JS_INTEROP_BY_VALUE
+                        if (slot.ElementKind is MarshalerKind.String or MarshalerKind.Object)
+                            Interop.Runtime.DeregisterGCRoot(slot.IntPtrValue);
+#endif
+                    }
+                    NativeMemory.Free((void*)slot.IntPtrValue);
+                    break;
+                case MarshalerKind.JSException:
+                    ToManagedContext.CreateCSOwnedProxy(slot.JSHandle);
+                    goto case MarshalerKind.String;
+                case MarshalerKind.String:
+#if ENABLE_JS_INTEROP_BY_VALUE
+                    NativeMemory.Free((void*)slot.IntPtrValue);
+#endif
+                    break;
+                case MarshalerKind.JSObject:
+                case MarshalerKind.Function:
+                case MarshalerKind.Action:
+                    // Adopt handles for normal proxy finalization without disposing shared proxies.
+                    ToManagedContext.CreateCSOwnedProxy(slot.JSHandle);
+                    break;
+                case MarshalerKind.Task:
+                    ReleaseJSExportPromise();
+                    break;
+            }
+            slot = default;
+        }
+
         // keep in sync with JSMarshalerArgumentOffsets in marshal.ts
         [StructLayout(LayoutKind.Explicit, Pack = 32, Size = 32)]
         internal struct JSMarshalerArgumentImpl
