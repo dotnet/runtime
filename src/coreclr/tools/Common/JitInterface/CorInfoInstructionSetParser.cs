@@ -42,6 +42,10 @@ namespace Internal.JitInterface
                     platformIntrinsicNamespace = "System.Runtime.Intrinsics.Wasm";
                     break;
 
+                case TargetArchitecture.Wasm64:
+                    platformIntrinsicNamespace = "System.Runtime.Intrinsics.Wasm";
+                    break;
+
                 case TargetArchitecture.X64:
                     platformIntrinsicNamespace = "System.Runtime.Intrinsics.X86";
                     break;
@@ -179,6 +183,21 @@ namespace Internal.JitInterface
 
                         case "RelaxedSimd":
                             return InstructionSet.Wasm32_RelaxedSimd;
+
+                        default:
+                            return InstructionSet.ILLEGAL;
+                    }
+                case TargetArchitecture.Wasm64:
+                    switch (typeName)
+                    {
+                        case "WasmBase":
+                            return InstructionSet.Wasm64_WasmBase;
+
+                        case "PackedSimd":
+                            return InstructionSet.Wasm64_PackedSimd;
+
+                        case "RelaxedSimd":
+                            return InstructionSet.Wasm64_RelaxedSimd;
 
                         default:
                             return InstructionSet.ILLEGAL;
@@ -906,6 +925,36 @@ namespace Internal.JitInterface
                 break;
 
                 case (InstructionSet.Wasm32_RelaxedSimd, TargetArchitecture.Wasm32):
+                {
+                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Wasm"u8, "RelaxedSimd"u8, false);
+                    if (type != null)
+                    {
+                        yield return type;
+                    }
+                }
+                break;
+
+                case (InstructionSet.Wasm64_WasmBase, TargetArchitecture.Wasm64):
+                {
+                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Wasm"u8, "WasmBase"u8, false);
+                    if (type != null)
+                    {
+                        yield return type;
+                    }
+                }
+                break;
+
+                case (InstructionSet.Wasm64_PackedSimd, TargetArchitecture.Wasm64):
+                {
+                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Wasm"u8, "PackedSimd"u8, false);
+                    if (type != null)
+                    {
+                        yield return type;
+                    }
+                }
+                break;
+
+                case (InstructionSet.Wasm64_RelaxedSimd, TargetArchitecture.Wasm64):
                 {
                     var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Wasm"u8, "RelaxedSimd"u8, false);
                     if (type != null)

@@ -4,7 +4,21 @@
 import { dotnetBrowserUtilsExports, dotnetApi, dotnetAssert, Module } from "./cross-module";
 
 import type { GCHandle, JSFunctionSignature, JSHandle, JSMarshalerType, JSMarshalerArgument, JSMarshalerArguments, MarshalerToCs, MarshalerToJs, VoidPtr, PThreadPtr } from "./types";
+import Wasm64 from "consts:wasm64";
 import { JavaScriptMarshalerArgSize, JSBindingHeaderOffsets, JSBindingTypeOffsets, JSMarshalerArgumentOffsets, JSMarshalerSignatureHeaderSize, JSMarshalerTypeSize, MarshalerKind } from "./types";
+
+// JS and GC handles, and the native thread id, are pointer-sized.
+function getHandle(offset: any): number {
+    return Wasm64 ? Number(dotnetApi.getHeapI64Big(offset)) : dotnetApi.getHeapI32(offset);
+}
+
+function setHandle(offset: any, handle: number): void {
+    if (Wasm64) {
+        dotnetApi.setHeapI64Big(offset, BigInt(handle));
+    } else {
+        dotnetApi.setHeapI32(offset, handle);
+    }
+}
 
 export const jsInteropState = {
     isPendingSynchronousCall: false,
@@ -65,12 +79,12 @@ export function isReceiverShouldFree(args: JSMarshalerArguments): boolean {
 
 export function getSyncDoneSemaphorePtr(args: JSMarshalerArguments): VoidPtr {
     dotnetAssert.check(args, "Null args");
-    return dotnetApi.getHeapU32(<any>args + JSMarshalerArgumentOffsets.SyncDoneSemaphorePtr) as any;
+    return getArgIntptr(<any>args + JSMarshalerArgumentOffsets.SyncDoneSemaphorePtr) as any;
 }
 
 export function getCallerNativeTid(args: JSMarshalerArguments): PThreadPtr {
     dotnetAssert.check(args, "Null args");
-    return dotnetApi.getHeapI32(<any>args + JSMarshalerArgumentOffsets.CallerNativeTID) as any;
+    return getHandle(<any>args + JSMarshalerArgumentOffsets.CallerNativeTID) as any;
 }
 
 // TODO-MT: unused until threads are enabled; the cross-thread post paths set this.
@@ -197,6 +211,14 @@ export function getArgI32(arg: JSMarshalerArgument): number {
 
 export function getArgIntptr(arg: JSMarshalerArgument): number {
     dotnetAssert.check(arg, "Null arg");
+    if (Wasm64) {
+        // An IntPtr is not necessarily an address; it crosses as a number, which is exact up to 2^53.
+        const value = dotnetApi.getHeapI64Big(<any>arg);
+        if (value > BigInt(Number.MAX_SAFE_INTEGER) || value < BigInt(Number.MIN_SAFE_INTEGER)) {
+            throw new RangeError(`IntPtr value ${value} cannot be represented exactly as a JavaScript number`);
+        }
+        return Number(value);
+    }
     return dotnetApi.getHeapU32(<any>arg);
 }
 
@@ -256,7 +278,15 @@ export function setArgI32(arg: JSMarshalerArgument, value: number): void {
 
 export function setArgIntptr(arg: JSMarshalerArgument, value: VoidPtr): void {
     dotnetAssert.check(arg, "Null arg");
-    dotnetApi.setHeapU32(<any>arg, <any>value);
+    if (Wasm64) {
+        const number = Number(value);
+        if (!Number.isSafeInteger(number)) {
+            throw new RangeError(`Value ${value} cannot be marshaled as an IntPtr: it is not a safe integer`);
+        }
+        dotnetApi.setHeapI64Big(<any>arg, BigInt(number));
+    } else {
+        dotnetApi.setHeapU32(<any>arg, <any>value);
+    }
 }
 
 export function setArgI52(arg: JSMarshalerArgument, value: number): void {
@@ -293,7 +323,7 @@ export function setArgF32(arg: JSMarshalerArgument, value: number): void {
 
 export function getArgJsHandle(arg: JSMarshalerArgument): JSHandle {
     dotnetAssert.check(arg, "Null arg");
-    return <any>dotnetApi.getHeapI32(<any>arg + JSMarshalerArgumentOffsets.JSHandle);
+    return <any>getHandle(<any>arg + JSMarshalerArgumentOffsets.JSHandle);
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -306,24 +336,24 @@ export function setArgProxyContext(arg: JSMarshalerArgument): void {
 
 export function setJsHandle(arg: JSMarshalerArgument, jsHandle: JSHandle): void {
     dotnetAssert.check(arg, "Null arg");
-    dotnetApi.setHeapI32(<any>arg + JSMarshalerArgumentOffsets.JSHandle, <any>jsHandle);
+    setHandle(<any>arg + JSMarshalerArgumentOffsets.JSHandle, <any>jsHandle);
     setArgProxyContext(arg);
 }
 
 export function getArgGcHandle(arg: JSMarshalerArgument): GCHandle {
     dotnetAssert.check(arg, "Null arg");
-    return <any>dotnetApi.getHeapI32(<any>arg + JSMarshalerArgumentOffsets.GCHandle);
+    return <any>getHandle(<any>arg + JSMarshalerArgumentOffsets.GCHandle);
 }
 
 export function setGcHandle(arg: JSMarshalerArgument, gcHandle: GCHandle): void {
     dotnetAssert.check(arg, "Null arg");
-    dotnetApi.setHeapI32(<any>arg + JSMarshalerArgumentOffsets.GCHandle, <any>gcHandle);
+    setHandle(<any>arg + JSMarshalerArgumentOffsets.GCHandle, <any>gcHandle);
     setArgProxyContext(arg);
 }
 
 export function getArgLength(arg: JSMarshalerArgument): number {
     dotnetAssert.check(arg, "Null arg");
-    return <any>dotnetApi.getHeapI32(<any>arg + JSMarshalerArgumentOffsets.Length);
+    return dotnetApi.getHeapI32(<any>arg + JSMarshalerArgumentOffsets.Length);
 }
 
 export function setArgLength(arg: JSMarshalerArgument, size: number): void {
