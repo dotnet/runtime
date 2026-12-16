@@ -70,12 +70,7 @@ public class ModuleConfigTests : WasmTemplateTestsBase
             result.ConsoleOutput.Any(m => m.Contains("Retrying download (2)")),
             "The download progress test did emit unexpected message about second download retry"
         );
-        Assert.True(
-            result.TestOutput.Any(m => m.Contains("Throw error instead of downloading resource")) == failAssemblyDownload,
-            failAssemblyDownload
-                ? "The download progress test didn't emit expected message about failing download"
-                : "The download progress test did emit unexpected message about failing download"
-        );
+        Assert.Equal(failAssemblyDownload, result.TestOutput.Any(m => m.StartsWith("Throw error instead of downloading resource", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -85,12 +80,22 @@ public class ModuleConfigTests : WasmTemplateTestsBase
         ProjectInfo info = CopyTestAsset(config, false, TestAsset.WasmBasicTestApp, "ModuleConfigTests_DownloadRetryRecoversFromFailure");
         PublishProject(info, config);
 
+        string frameworkDir = GetBinFrameworkDir(config, forPublish: true);
+        WasmSdkBasedProjectProvider provider = GetProvider<WasmSdkBasedProjectProvider>();
+        AssetsData assets = (AssetsData)provider.GetBootJson(provider.GetBootConfigPath(frameworkDir)).resources;
+        WebcilAsset? bundle = assets.coreAssembly.SingleOrDefault(asset => asset.isBundle == true);
+
         var result = await RunForPublishWithWebServer(new BrowserRunOptions(
             Configuration: config,
             TestScenario: "DownloadResourceProgressTest",
             BrowserQueryString: new NameValueCollection { {"failAssemblyDownload", "true" } }
         ));
         Assert.Contains("onDotnetReady called", result.TestOutput);
+        if (bundle is not null)
+        {
+            string failedDownload = Assert.Single(result.TestOutput, m => m.StartsWith("Throw error instead of downloading resource", StringComparison.Ordinal));
+            Assert.Equal($"Throw error instead of downloading resource: {bundle.name}", failedDownload);
+        }
         Assert.True(
             result.TestOutput.Any(m => m.Contains("DownloadResourceProgress: Finished")),
             "Download progress didn't finish after retries"
@@ -210,6 +215,11 @@ public class ModuleConfigTests : WasmTemplateTestsBase
 			BuildProject(info, config, new BuildOptions(ExtraMSBuildArgs: args));
 		}
 		AssertWasmEndpointIntegrity(config, publish);
+		string frameworkDir = GetBinFrameworkDir(config, forPublish: publish);
+		WasmSdkBasedProjectProvider provider = GetProvider<WasmSdkBasedProjectProvider>();
+		AssetsData assets = (AssetsData)provider.GetBootJson(provider.GetBootConfigPath(frameworkDir)).resources;
+		WebcilAsset managedAsset = assets.coreAssembly.SingleOrDefault(asset => asset.isBundle == true)
+			?? Assert.Single(assets.coreAssembly, asset => asset.virtualPath == $"System.Private.CoreLib{ProjectProviderBase.WasmAssemblyExtension}");
 
 		var query = new NameValueCollection();
 		if (disableIntegrityCheck is bool disable)
@@ -236,7 +246,7 @@ public class ModuleConfigTests : WasmTemplateTestsBase
 			string[] fetches = result.TestOutput.Where(message => message.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
 			string nativeFetch = Assert.Single(fetches.Where(message => message.Contains("/dotnet.native", StringComparison.Ordinal)));
 			Assert.Equal(!fingerprintAssets, nativeFetch.EndsWith("/dotnet.native.wasm", StringComparison.Ordinal));
-			Assert.Contains(fetches, message => message.Contains("System.Private.CoreLib", StringComparison.Ordinal));
+			Assert.Single(fetches, message => message.EndsWith($"/{managedAsset.name}", StringComparison.Ordinal));
 			string expected = prefix + (expectIntegrity ? "yes " : "no ");
 			Assert.All(fetches, message => Assert.StartsWith(expected, message, StringComparison.Ordinal));
 		}

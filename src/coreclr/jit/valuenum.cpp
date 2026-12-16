@@ -6807,10 +6807,10 @@ void Compiler::fgValueNumberLocalStore(GenTree* storeNode, const TDef& def, Valu
     // Should not have been recorded as updating the GC heap.
     assert(!GetMemorySsaMap(GcHeap)->Lookup(storeNode));
 
-    GenTreeLclVarCommon* defNode   = def.GetDefNode();
-    unsigned             defLclNum = def.GetLclNum();
-    LclVarDsc*           defVarDsc = lvaGetDesc(defLclNum);
-    ValueNumPair         defValue  = value;
+    GenTree*     defNode   = def.GetDefNode();
+    unsigned     defLclNum = def.GetLclNum();
+    LclVarDsc*   defVarDsc = lvaGetDesc(defLclNum);
+    ValueNumPair defValue  = value;
     if (def.HasMultiDefIndex())
     {
         var_types defValueType = TYP_STRUCT;
@@ -11715,7 +11715,7 @@ const uint8_t ValueNumStore::s_vnfOpAttribs[VNF_COUNT] = {
 static genTreeOps genTreeOpsIllegalAsVNFunc[] = {GT_IND, // When we do heap memory.
                                                  GT_NULLCHECK, GT_QMARK, GT_COLON, GT_LOCKADD, GT_XADD, GT_XCHG,
                                                  GT_CMPXCHG, GT_LCLHEAP, GT_BOX, GT_XORR, GT_XAND, GT_STORE_LCL_VAR,
-                                                 GT_STORE_LCL_FLD, GT_STOREIND, GT_STORE_BLK,
+                                                 GT_STORE_LCL_FLD, GT_STORE_LCL_VARS, GT_STOREIND, GT_STORE_BLK,
                                                  // These need special semantics:
                                                  GT_COMMA, // == second argument (but with exception(s) from first).
                                                  GT_ARR_ADDR, GT_BOUNDS_CHECK,
@@ -14037,6 +14037,20 @@ void Compiler::fgValueNumberTree(GenTree* tree)
                         fgValueNumberStore(tree);
                         break;
 
+                    case GT_STORE_LCL_VARS:
+                    {
+                        GenTree*     value  = tree->Data();
+                        ValueNumPair normal = vnStore->VNPNormalPair(value->gtVNPair);
+                        tree->VisitLogicalLocalDefs(this, [=](const auto& def) {
+                            fgValueNumberLocalStore(tree, def, normal, true);
+                            return GenTree::VisitResult::Continue;
+                        });
+                        tree->gtVNPair =
+                            vnStore->VNPWithExc(ValueNumPair(ValueNumStore::VNForVoid(), ValueNumStore::VNForVoid()),
+                                                vnStore->VNPExceptionSet(value->gtVNPair));
+                        break;
+                    }
+
                     case GT_COMMA:
                     {
                         ValueNumPair op1Xvnp = vnStore->VNPExceptionSet(tree->AsOp()->gtOp1->gtVNPair);
@@ -15166,14 +15180,6 @@ void Compiler::fgValueNumberHelperCallFunc(GenTreeCall* call, VNFunc vnf, ValueN
                 }
             }
         }
-        if ((vnf == VNF_ReadyToRunGenericHandle) &&
-            !s_helperCallProperties.NoThrow(call->GetHelperNum(), IsNativeAot()))
-        {
-            // A lookup that failed to build throws the same way wherever it is evaluated.
-            ValueNumPair lookupExc = vnStore->VNPairForFunc(TYP_REF, VNF_HelperOpaqueExc, call->gtVNPair);
-            vnpExc                 = vnStore->VNPExcSetUnion(vnpExc, vnStore->VNPExcSetSingleton(lookupExc));
-        }
-
         // Add the accumulated exceptions.
         call->gtVNPair = vnStore->VNPWithExc(call->gtVNPair, vnpExc);
     }
@@ -15805,7 +15811,7 @@ bool Compiler::fgValueNumberHelperCall(GenTreeCall* call)
     bool isAlloc     = s_helperCallProperties.IsAllocator(helpFunc);
     bool mayRunCctor = s_helperCallProperties.MayRunCctor(helpFunc);
     bool modHeap     = s_helperCallProperties.MutatesHeap(helpFunc) || mayRunCctor; // a cctor may modify the heap
-    bool noThrow     = s_helperCallProperties.NoThrow(helpFunc, IsNativeAot());
+    bool noThrow     = s_helperCallProperties.NoThrow(helpFunc);
 
     ValueNumPair vnpExc = ValueNumStore::VNPForEmptyExcSet();
 
@@ -15933,10 +15939,6 @@ bool Compiler::fgValueNumberHelperCall(GenTreeCall* call)
 
             case CORINFO_HELP_READYTORUN_VIRTUAL_FUNC_PTR:
                 vnpExc = fgValueNumberIndirNullCheckExceptions(call->gtArgs.GetUserArgByIndex(0)->GetNode());
-                break;
-
-            case CORINFO_HELP_READYTORUN_GENERIC_HANDLE:
-                // fgValueNumberHelperCallFunc adds an exception determined by the lookup itself.
                 break;
 
             default:

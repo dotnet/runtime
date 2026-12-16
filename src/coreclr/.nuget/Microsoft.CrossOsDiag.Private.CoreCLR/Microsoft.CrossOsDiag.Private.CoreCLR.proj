@@ -1,6 +1,5 @@
 <Project Sdk="Microsoft.Build.Traversal">
   <PropertyGroup>
-    <BuildIdentityPackage>false</BuildIdentityPackage>
     <SupportedRids>linux-x64;linux-musl-x64;linux-arm64;linux-musl-arm64;linux-arm;linux-musl-arm</SupportedRids>
   </PropertyGroup>
 
@@ -25,9 +24,14 @@
     <TargetRuntimePacks Include="@(SupportedRid->'Microsoft.NETCore.App.Runtime.%(Rid)')" />
 
     <PackageDownload Condition="'$(DotNetBuildFromVMR)' == 'true'" Include="@(TargetRuntimePacks)" Version="[$(NetCoreRuntimeVersion)]" />
+
+    <ProjectReference Include="@(SupportedRid->'Microsoft.CrossOsDiag.Private.CoreCLR.Package.proj')"
+                      AdditionalProperties="PackageTargetRuntime=%(Rid);
+                                            CrossDacOutputDir=%(CrossDacOutputDir);
+                                            CoreCLRRuntimePath=$(CrossRuntimeExtractionRoot)/microsoft.netcore.app.runtime.%(Rid)/$(NetCoreRuntimeVersion)/runtimes/%(Rid)/native" />
   </ItemGroup>
 
-  <Target Name="BuildCrossOSDacs">
+  <Target Name="BuildCrossOSDacs" BeforeTargets="Build;Pack">
     <ItemGroup>
       <_CrossOSDacProject Include="@(SupportedRid->'$(RepoRoot)Build.proj')"
                           AdditionalProperties="TargetOS=%(TargetOS);
@@ -51,30 +55,6 @@
              Targets="Restore"
              Properties="MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
     <MSBuild Projects="@(_CrossOSDacProject)" />
-  </Target>
-
-  <Target Name="FilterSupportedCrossOsDacPackages" DependsOnTargets="BuildCrossOSDacs" BeforeTargets="Build;Pack">
-
-    <JoinItems
-      Left="@(Project)"
-      Right="@(TargetRuntimePacks)"
-      LeftKey="PackageTargetRuntime"
-      RightKey="Rid"
-      ItemSpecToUse="Left"
-      LeftMetadata="*"
-      RightMetadata="*">
-      <Output TaskParameter="JoinResult" ItemName="_projectsToBuild" />
-    </JoinItems>
-
-    <ItemGroup>
-      <_projectsToBuild CoreCLRRuntimePath="$(CrossRuntimeExtractionRoot)/microsoft.netcore.app.runtime.%(Rid)/$(NetCoreRuntimeVersion)/runtimes/%(Rid)/native" />
-
-      <_projectsToBuild AdditionalProperties="%(_projectsToBuild.AdditionalProperties);CrossDacOutputDir=%(CrossDacOutputDir);CoreCLRRuntimePath=%(CoreCLRRuntimePath)" />
-    </ItemGroup>
-
-    <ItemGroup>
-      <ProjectReference Include="@(_projectsToBuild)" />
-    </ItemGroup>
   </Target>
 
 </Project>

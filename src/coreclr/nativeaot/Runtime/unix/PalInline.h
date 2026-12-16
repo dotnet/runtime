@@ -135,9 +135,6 @@ FORCEINLINE uint8_t PalInterlockedCompareExchange128(_Inout_ int64_t volatile *p
 
 #endif // HOST_64BIT
 
-
-#define PalDebugBreak() abort()
-
 FORCEINLINE int32_t PalGetLastError()
 {
     return errno;

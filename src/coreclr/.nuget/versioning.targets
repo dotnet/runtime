@@ -1,7 +1,0 @@
-<Project>
-  <!-- Packaging projects do not use the .NET SDK's version initialization.
-       Initialize locally so project-reference identities do not depend on target execution. -->
-  <Target Name="InitializePackageFileVersion"
-          BeforeTargets="Build;Pack;GenerateNuSpec;GetPackageIdentity"
-          DependsOnTargets="_InitializeAssemblyVersion" />
-</Project>
