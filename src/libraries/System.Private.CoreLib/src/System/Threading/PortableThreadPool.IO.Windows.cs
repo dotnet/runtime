@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Tracing;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 
 namespace System.Threading
@@ -324,6 +325,7 @@ namespace System.Threading
                 Debug.Assert(_nativeEvents == null);
                 Debug.Assert(_eventPool == null);
 
+                Thread currentThread = Thread.CurrentThread;
                 while (true)
                 {
                     uint errorCode = Interop.Errors.ERROR_SUCCESS;
@@ -348,7 +350,8 @@ namespace System.Threading
                         NativeRuntimeEventSource.Log.ThreadPoolIODequeue(nativeOverlapped);
                     }
 
-                    IOCompletionCallbackHelper.PerformSingleIOCompletionCallback(errorCode, bytesTransferred, nativeOverlapped);
+                    IOCompletionCallbackHelper.PerformSingleIOCompletionCallbackUnsafe(errorCode, bytesTransferred, nativeOverlapped);
+                    ExecutionContext.ResetThreadPoolThread(currentThread);
                 }
             }
 
@@ -425,7 +428,7 @@ namespace System.Threading
                         errorCode = Interop.NtDll.RtlNtStatusToDosError((int)ntStatus);
                     }
 
-                    IOCompletionCallbackHelper.PerformSingleIOCompletionCallback(errorCode, bytesTransferred, nativeOverlapped);
+                    IOCompletionCallbackHelper.PerformSingleIOCompletionCallbackUnsafe(errorCode, bytesTransferred, nativeOverlapped);
                 }
             }
         }

@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
@@ -132,13 +132,19 @@ namespace System.Threading
         {
             var wrapper = ThreadPoolCallbackWrapper.Enter();
 
-            ThreadPoolBoundHandle boundHandle = GetOverlappedWrapper(overlapped)._boundHandle ?? throw new InvalidOperationException(SR.Argument_NativeOverlappedAlreadyFree);
-            boundHandle.Release();
+            ThreadPoolBoundHandleOverlapped data = GetOverlappedWrapper(overlapped);
+            if (data._boundHandle is null)
+            {
+                throw new InvalidOperationException(SR.Argument_NativeOverlappedAlreadyFree);
+            }
+            data._boundHandle.Release();
 
             if (NativeRuntimeEventSource.Log.IsEnabled())
                 NativeRuntimeEventSource.Log.ThreadPoolIODequeue(overlapped);
 
-            IOCompletionCallbackHelper.PerformSingleIOCompletionCallback(ioResult, (uint)numberOfBytesTransferred, overlapped);
+            data.RunCompletionCallbackUnsafe(ioResult, (uint)numberOfBytesTransferred, overlapped);
+            // Windows might reuse this thread.
+            ExecutionContext.ResetThreadPoolThread(Thread.CurrentThread);
             ThreadPool.IncrementCompletedWorkItemCount();
 
             wrapper.Exit();
