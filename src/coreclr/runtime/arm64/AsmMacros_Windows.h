@@ -402,16 +402,3 @@ __PWTB_TransitionBlockSize SETA __PWTB_ArgumentRegister_FirstArg + 8 * 8 - __PWT
         EPILOG_RESTORE_REG_PAIR   x27, x28, #80
         EPILOG_RESTORE_REG_PAIR   fp, lr, #(__PWTB_TransitionBlockSize)!
     MEND
-
-;-----------------------------------------------------------------------------
-; Stub that loads the pointer at $Distance bytes past the stub into x12 and jumps to the pointer that
-; follows it. Used by CoreCLR StubPrecode and NativeAOT thunks, which copy the stub into each slot of a
-; code page that is mapped $Distance bytes before its data page. $Base is the label of the stub.
-;
-    MACRO
-        STUB_PRECODE_THUNK $Base, $Distance
-
-        ldr     x10, $Base + $Distance + 8
-        ldr     x12, $Base + $Distance
-        br      x10
-    MEND

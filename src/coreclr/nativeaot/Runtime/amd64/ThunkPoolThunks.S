@@ -9,6 +9,8 @@
 #define THUNK_CODESIZE 0x10 // 7-byte mov, 6-byte jmp, 3 bytes of padding
 #define THUNK_DATASIZE 0x10 // 2 qwords
 
+#define POINTER_SIZE 0x08
+
 #define THUNKS_MAP_SIZE 0x8000
 
 #define PAGE_SIZE 0x1000
@@ -23,7 +25,8 @@
 // r10, and the target.
 .macro THUNK mapSize
     .p2align 4
-    STUB_PRECODE_THUNK \mapSize
+    mov     r10, qword ptr [rip + \mapSize - 7]
+    jmp     qword ptr [rip + \mapSize + POINTER_SIZE - 13]
     .p2align 4
 .endm
 

@@ -441,14 +441,3 @@ C_FUNC(\Name):
         EPILOG_RESTORE_REG_PAIR_INDEXED fp, lr, __PWTB_TransitionBlockSize
 
 .endm
-
-//-----------------------------------------------------------------------------
-// Stub that loads the pointer at Distance bytes past the stub into x12 and jumps to the pointer that
-// follows it. Used by CoreCLR StubPrecode and NativeAOT thunks, which copy the stub into each slot of a
-// code page that is mapped Distance bytes before its data page.
-//
-.macro STUB_PRECODE_THUNK Distance
-        ldr     x10, . + \Distance + 8
-        ldr     x12, . + \Distance - 4
-        br      x10
-.endm

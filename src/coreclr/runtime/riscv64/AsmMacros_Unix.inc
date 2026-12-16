@@ -450,15 +450,3 @@ C_FUNC(\Name):
 
     EPILOG_STACK_FREE                 __PWTB_StackAlloc
 .endm
-
-//-----------------------------------------------------------------------------
-// Stub that loads the pointer at Distance bytes past the stub into t2 and jumps to the pointer that
-// follows it. Used by CoreCLR StubPrecode and NativeAOT thunks, which copy the stub into each slot of a
-// code page that is mapped Distance bytes before its data page. Distance must be a multiple of 4K.
-//
-.macro STUB_PRECODE_THUNK Distance
-    auipc   t1, (\Distance >> 12)
-    ld      t2, 0(t1)
-    ld      t1, 8(t1)
-    jr      t1
-.endm

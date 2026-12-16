@@ -12,7 +12,8 @@ DATA_SLOT macro stub, field
 endm
 
 LEAF_ENTRY StubPrecodeCode, _TEXT
-        STUB_PRECODE_THUNK STUB_PAGE_SIZE
+        mov    r10, QWORD PTR [DATA_SLOT(StubPrecode, SecretParam)]
+        jmp    QWORD PTR [DATA_SLOT(StubPrecode, Target)]
 LEAF_END_MARKED StubPrecodeCode, _TEXT
 
 LEAF_ENTRY FixupPrecodeCode, _TEXT

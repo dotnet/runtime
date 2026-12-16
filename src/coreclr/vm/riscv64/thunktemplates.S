@@ -5,7 +5,10 @@
 #include "asmconstants.h"
 
 LEAF_ENTRY StubPrecodeCode
-    STUB_PRECODE_THUNK 0x4000
+    auipc t1, 0x4
+    ld t2, (StubPrecodeData__SecretParam)(t1)
+    ld t1, (StubPrecodeData__Target)(t1)
+    jr t1
 LEAF_END_MARKED StubPrecodeCode
 
 LEAF_ENTRY FixupPrecodeCode

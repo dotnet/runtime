@@ -8,6 +8,8 @@
 #define THUNK_CODESIZE 0x10 // 3 instructions, 4 bytes each (and we also have 4 bytes of padding)
 #define THUNK_DATASIZE 0x10 // 2 qwords
 
+#define POINTER_SIZE 0x08
+
 #define THUNKS_MAP_SIZE 0x8000
 
 #ifdef TARGET_APPLE
@@ -23,7 +25,9 @@
 // Data of a thunk is THUNK_DATASIZE bytes at mapSize bytes past the thunk: the context, passed to the target in
 // x12, and the target.
 .macro THUNK mapSize
-    STUB_PRECODE_THUNK \mapSize
+    ldr      x10, . + \mapSize + POINTER_SIZE
+    ldr      x12, . + \mapSize - 4
+    br       x10
 
     brk     0xf000      // Stubs need to be 16-byte aligned for CFG table. Filling padding with a
                         // deterministic brk instruction, instead of having it just filled with zeros.

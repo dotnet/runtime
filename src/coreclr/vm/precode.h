@@ -64,10 +64,6 @@ struct StubPrecodeData
                 // match the Type field.  This is a defense-in-depth measure (and only matters for access from the debugger)
 };
 
-// STUB_PRECODE_THUNK in the shared assembly macros hardcodes this layout
-static_assert(offsetof(StubPrecodeData, SecretParam) == 0, "SecretParam must be at the start of StubPrecodeData");
-static_assert(offsetof(StubPrecodeData, Target) == sizeof(TADDR), "Target must follow SecretParam in StubPrecodeData");
-
 typedef DPTR(StubPrecodeData) PTR_StubPrecodeData;
 
 #if !(defined(TARGET_ARM64) && defined(TARGET_UNIX))
