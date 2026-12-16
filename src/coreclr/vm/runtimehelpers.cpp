@@ -736,9 +736,9 @@ static const Entry s_RuntimeHelpers[] =
 #endif // TARGET_BROWSER
     DllImportEntry(TailCallHelp_AllocTailCallArgBuffer)
     DllImportEntry(ThreadNative_Abort)
-#if defined(FEATURE_MULTITHREADING) && defined(TARGET_UNIX)
-    DllImportEntry(ThreadNative_AcquirePThread)
-#endif // FEATURE_MULTITHREADING && TARGET_UNIX
+#ifdef FEATURE_MULTITHREADING
+    DllImportEntry(ThreadNative_AcquireOSThreadHandle)
+#endif // FEATURE_MULTITHREADING
 #ifdef TARGET_WINDOWS
     DllImportEntry(ThreadNative_CheckForPendingInterrupt)
 #endif // TARGET_WINDOWS
@@ -768,18 +768,15 @@ static const Entry s_RuntimeHelpers[] =
     DllImportEntry(ThreadNative_PollGC)
 #endif // FEATURE_MULTITHREADING
     DllImportEntry(ThreadNative_ReentrantWaitAny)
-#if defined(FEATURE_MULTITHREADING) && defined(TARGET_UNIX)
-    DllImportEntry(ThreadNative_ReleasePThread)
-#endif // FEATURE_MULTITHREADING && TARGET_UNIX
+#ifdef FEATURE_MULTITHREADING
+    DllImportEntry(ThreadNative_ReleaseOSThreadHandle)
+#endif // FEATURE_MULTITHREADING
     DllImportEntry(ThreadNative_ResetAbort)
 #ifdef FEATURE_COMINTEROP_APARTMENT_SUPPORT
     DllImportEntry(ThreadNative_SetApartmentState)
 #endif // FEATURE_COMINTEROP_APARTMENT_SUPPORT
 #ifdef FEATURE_MULTITHREADING
     DllImportEntry(ThreadNative_SetIsBackground)
-#ifndef TARGET_UNIX
-    DllImportEntry(ThreadNative_SetPriority)
-#endif // !TARGET_UNIX
     DllImportEntry(ThreadNative_Start)
     DllImportEntry(Thread_CatchAtSafePoint)
     DllImportEntry(Thread_CurrentThreadIsFinalizerThread)

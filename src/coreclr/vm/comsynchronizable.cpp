@@ -56,76 +56,6 @@ static inline BOOL ThreadIsDead(Thread *t)
 
 
 #ifdef FEATURE_MULTITHREADING
-#ifndef TARGET_UNIX
-// Map our exposed notion of thread priorities into the enumeration that NT uses.
-static INT32 MapToNTPriority(INT32 ours)
-{
-    CONTRACTL
-    {
-        GC_NOTRIGGER;
-        THROWS;
-        MODE_ANY;
-    }
-    CONTRACTL_END;
-
-    switch (ours)
-    {
-    case ThreadNative::PRIORITY_LOWEST:
-        return THREAD_PRIORITY_LOWEST;
-
-    case ThreadNative::PRIORITY_BELOW_NORMAL:
-        return THREAD_PRIORITY_BELOW_NORMAL;
-
-    case ThreadNative::PRIORITY_NORMAL:
-        return THREAD_PRIORITY_NORMAL;
-
-    case ThreadNative::PRIORITY_ABOVE_NORMAL:
-        return THREAD_PRIORITY_ABOVE_NORMAL;
-
-    case ThreadNative::PRIORITY_HIGHEST:
-        return THREAD_PRIORITY_HIGHEST;
-
-    default:
-        COMPlusThrow(kArgumentOutOfRangeException, W("Argument_InvalidFlag"));
-    }
-}
-
-// Map to our exposed notion of thread priorities from the enumeration that NT uses.
-INT32 MapFromNTPriority(INT32 NTPriority)
-{
-    LIMITED_METHOD_CONTRACT;
-
-    INT32   ours = 0;
-
-    if (NTPriority <= THREAD_PRIORITY_LOWEST)
-    {
-        // managed code does not support IDLE.  Map it to PRIORITY_LOWEST.
-        ours = ThreadNative::PRIORITY_LOWEST;
-    }
-    else if (NTPriority >= THREAD_PRIORITY_HIGHEST)
-    {
-        ours = ThreadNative::PRIORITY_HIGHEST;
-    }
-    else if (NTPriority == THREAD_PRIORITY_BELOW_NORMAL)
-    {
-        ours = ThreadNative::PRIORITY_BELOW_NORMAL;
-    }
-    else if (NTPriority == THREAD_PRIORITY_NORMAL)
-    {
-        ours = ThreadNative::PRIORITY_NORMAL;
-    }
-    else if (NTPriority == THREAD_PRIORITY_ABOVE_NORMAL)
-    {
-        ours = ThreadNative::PRIORITY_ABOVE_NORMAL;
-    }
-    else
-    {
-        _ASSERTE (!"not supported priority");
-        ours = ThreadNative::PRIORITY_NORMAL;
-    }
-    return ours;
-}
-#endif // !TARGET_UNIX
 
 static void KickOffThread_Worker(LPVOID ptr)
 {
@@ -202,7 +132,7 @@ static ULONG WINAPI KickOffThread(void* pass)
     return 0;
 }
 
-extern "C" BOOL QCALLTYPE ThreadNative_Start(QCall::ThreadHandle thread, int threadStackSize, int priority, BOOL isThreadPool, PCWSTR pThreadName, QCall::ObjectHandleOnStack exception, QCallExceptionStatus* qcallError)
+extern "C" BOOL QCALLTYPE ThreadNative_Start(QCall::ThreadHandle thread, int threadStackSize, BOOL isThreadPool, PCWSTR pThreadName, QCall::ObjectHandleOnStack exception, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
 
@@ -248,14 +178,6 @@ extern "C" BOOL QCALLTYPE ThreadNative_Start(QCall::ThreadHandle thread, int thr
         COMPlusThrowOM();
     }
 
-    // After we have established the thread handle, we can check m_Priority.
-    // This ordering is required to eliminate the race condition on setting the
-    // priority of a thread just as it starts up.
-#ifndef TARGET_UNIX
-    INT32 NTPriority = MapToNTPriority(priority);
-
-    pNewThread->SetThreadPriority(NTPriority);
-#endif // !TARGET_UNIX
     pNewThread->ChooseThreadCPUGroupAffinity();
 
     if (isThreadPool)
@@ -293,49 +215,6 @@ extern "C" BOOL QCALLTYPE ThreadNative_Start(QCall::ThreadHandle thread, int thr
 
     return result;
 }
-
-#ifndef TARGET_UNIX
-extern "C" void QCALLTYPE ThreadNative_SetPriority(QCall::ObjectHandleOnStack thread, INT32 iPriority, QCallExceptionStatus* qcallError)
-{
-    QCALL_CONTRACT;
-
-    BEGIN_QCALL;
-
-    GCX_COOP();
-
-    THREADBASEREF threadRef = NULL;
-    GCPROTECT_BEGIN(threadRef)
-    threadRef = (THREADBASEREF)thread.Get();
-
-    if (threadRef == NULL)
-        COMPlusThrow(kNullReferenceException, W("NullReference_This"));
-
-    // Note that you can manipulate the priority of a thread that hasn't started yet,
-    // or one that is running. But you get an exception if you manipulate the priority
-    // of a thread that has died.
-    Thread* th = threadRef->GetInternal();
-    if (ThreadIsDead(th))
-        COMPlusThrow(kThreadStateException, W("ThreadState_Dead_Priority"));
-
-    // translate the priority (validating as well)
-    INT32 priority = MapToNTPriority(iPriority);
-
-    INT32 oldPriority = threadRef->GetPriority();
-
-    // Eliminate the race condition by setting priority field before we check for if
-    // the thread is running. See ThreadNative::Start() for the other half.
-    threadRef->SetPriority(iPriority);
-
-    if (!th->SetThreadPriority(priority))
-    {
-        threadRef->SetPriority(oldPriority);
-        COMPlusThrow(kThreadStateException, W("ThreadState_SetPriorityFailed"));
-    }
-
-    GCPROTECT_END();
-    END_QCALL;
-}
-#endif // !TARGET_UNIX
 
 extern "C" void QCALLTYPE ThreadNative_GetCurrentThread(QCall::ObjectHandleOnStack thread, QCallExceptionStatus* qcallError)
 {
@@ -613,10 +492,10 @@ FCIMPL0(FC_BOOL_RET, Thread_CatchAtSafePoint)
 FCIMPLEND
 #endif // FEATURE_MULTITHREADING
 
-#if defined(FEATURE_MULTITHREADING) && defined(TARGET_UNIX)
-// Gets the pthread of a thread and keeps it valid until ThreadNative_ReleasePThread is called.
+#ifdef FEATURE_MULTITHREADING
+// Gets the OS handle of a thread and keeps it valid until ThreadNative_ReleaseOSThreadHandle is called.
 // Returns null, with nothing to release, if the thread hasn't started or has detached.
-extern "C" INT_PTR QCALLTYPE ThreadNative_AcquirePThread(QCall::ThreadHandle thread)
+extern "C" INT_PTR QCALLTYPE ThreadNative_AcquireOSThreadHandle(QCall::ThreadHandle thread)
 {
     CONTRACTL
     {
@@ -625,10 +504,10 @@ extern "C" INT_PTR QCALLTYPE ThreadNative_AcquirePThread(QCall::ThreadHandle thr
     }
     CONTRACTL_END;
 
-    return (INT_PTR)thread->AcquirePThread();
+    return (INT_PTR)thread->AcquireOSThreadHandle();
 }
 
-extern "C" void QCALLTYPE ThreadNative_ReleasePThread(QCall::ThreadHandle thread)
+extern "C" void QCALLTYPE ThreadNative_ReleaseOSThreadHandle(QCall::ThreadHandle thread)
 {
     CONTRACTL
     {
@@ -637,9 +516,9 @@ extern "C" void QCALLTYPE ThreadNative_ReleasePThread(QCall::ThreadHandle thread
     }
     CONTRACTL_END;
 
-    thread->ReleasePThread();
+    thread->ReleaseOSThreadHandle();
 }
-#endif // FEATURE_MULTITHREADING && TARGET_UNIX
+#endif // FEATURE_MULTITHREADING
 
 #ifdef FEATURE_MULTITHREADING
 // Get whether or not this is a background thread.

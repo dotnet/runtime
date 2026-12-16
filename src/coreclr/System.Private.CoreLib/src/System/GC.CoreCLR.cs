@@ -327,9 +327,8 @@ namespace System
         {
             Thread currentThread = Thread.CurrentThread;
 
-#if FEATURE_MULTITHREADING && !TARGET_WINDOWS
-            // On Windows, the runtime raises the finalizer thread's priority. The boost is best effort;
-            // if the OS rejects it, the next call tries again.
+#if FEATURE_MULTITHREADING
+            // The boost is best effort; if the OS rejects it, the next call tries again.
             if (currentThread.Priority != ThreadPriority.Highest)
             {
                 currentThread.TrySetPriority(ThreadPriority.Highest);

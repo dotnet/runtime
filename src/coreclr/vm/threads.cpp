@@ -410,8 +410,6 @@ void SetThread(Thread* t)
 }
 
 #if defined(FEATURE_MULTITHREADING) && !defined(TARGET_UNIX)
-extern INT32 MapFromNTPriority(INT32 NTPriority);
-
 BOOL Thread::SetThreadPriority(
     int nPriority   // thread priority level
 )
@@ -423,27 +421,12 @@ BOOL Thread::SetThreadPriority(
     }
     CONTRACTL_END;
 
-    BOOL fRet;
+    if (GetThreadHandle() == INVALID_HANDLE_VALUE)
     {
-        if (GetThreadHandle() == INVALID_HANDLE_VALUE) {
-            // When the thread starts running, we will set the thread priority.
-            fRet =  TRUE;
-        }
-        else
-            fRet = ::SetThreadPriority(GetThreadHandle(), nPriority);
+        return TRUE;
     }
 
-    if (fRet)
-    {
-        GCX_COOP();
-        THREADBASEREF pObject = (THREADBASEREF)ObjectFromHandle(m_ExposedObject);
-        if (pObject != NULL)
-        {
-            // TODO: managed ThreadPriority only supports up to 4.
-            pObject->SetPriority (MapFromNTPriority(nPriority));
-        }
-    }
-    return fRet;
+    return ::SetThreadPriority(GetThreadHandle(), nPriority);
 }
 
 int Thread::GetThreadPriority()
@@ -465,29 +448,35 @@ int Thread::GetThreadPriority()
 }
 #endif // FEATURE_MULTITHREADING && !TARGET_UNIX
 
-#ifdef TARGET_UNIX
-pthread_t Thread::AcquirePThread()
+#ifdef FEATURE_MULTITHREADING
+void* Thread::AcquireOSThreadHandle()
 {
     LIMITED_METHOD_CONTRACT;
 
-    // DetachThread clears m_pthread and then waits for this count to drop to zero.
+    // DetachThread clears the handle and then waits for this count to drop to zero.
     InterlockedIncrement(&m_dwThreadHandleBeingUsed);
+#ifdef TARGET_UNIX
     pthread_t thread = m_pthread;
-    if ((void*)thread == NULL)
+    void* handle = (void*)thread;
+#else
+    HANDLE threadHandle = m_ThreadHandle;
+    void* handle = (threadHandle == INVALID_HANDLE_VALUE) ? NULL : threadHandle;
+#endif // TARGET_UNIX
+    if (handle == NULL)
     {
         InterlockedDecrement(&m_dwThreadHandleBeingUsed);
     }
 
-    return thread;
+    return handle;
 }
 
-void Thread::ReleasePThread()
+void Thread::ReleaseOSThreadHandle()
 {
     LIMITED_METHOD_CONTRACT;
 
     InterlockedDecrement(&m_dwThreadHandleBeingUsed);
 }
-#endif // TARGET_UNIX
+#endif // FEATURE_MULTITHREADING
 
 void Thread::ChooseThreadCPUGroupAffinity()
 {
@@ -954,7 +943,7 @@ HRESULT Thread::DetachThread(BOOL inTerminationCallback)
     SetThreadHandle (INVALID_HANDLE_VALUE);
 #ifdef TARGET_UNIX
     m_pthread = (pthread_t)0;
-    // Make the cleared pthread visible before checking for users that AcquirePThread let in.
+    // Make the cleared pthread visible before checking for users that AcquireOSThreadHandle let in.
     minipal_memory_barrier();
 #endif // TARGET_UNIX
     while (m_dwThreadHandleBeingUsed > 0)

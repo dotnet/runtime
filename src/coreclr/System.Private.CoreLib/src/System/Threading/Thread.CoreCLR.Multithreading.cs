@@ -127,7 +127,7 @@ namespace System.Threading
                     fixed (char* pThreadName = _name)
                     {
                         Exception? exception = null;
-                        if (StartInternal(GetNativeHandle(), _startHelper?._maxStackSize ?? 0, _priority, _isThreadPool ? Interop.BOOL.TRUE : Interop.BOOL.FALSE, pThreadName, ObjectHandleOnStack.Create(ref exception)) == Interop.BOOL.FALSE)
+                        if (StartInternal(GetNativeHandle(), _startHelper?._maxStackSize ?? 0, _isThreadPool ? Interop.BOOL.TRUE : Interop.BOOL.FALSE, pThreadName, ObjectHandleOnStack.Create(ref exception)) == Interop.BOOL.FALSE)
                         {
                             throw new ThreadStartException(exception);
                         }
@@ -138,7 +138,7 @@ namespace System.Threading
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_Start")]
-        private static unsafe partial Interop.BOOL StartInternal(ThreadHandle t, int stackSize, int priority, Interop.BOOL isThreadPool, char* pThreadName, ObjectHandleOnStack exception);
+        private static unsafe partial Interop.BOOL StartInternal(ThreadHandle t, int stackSize, Interop.BOOL isThreadPool, char* pThreadName, ObjectHandleOnStack exception);
 
         [UnmanagedCallersOnly]
         private static unsafe void StartCallback(Thread* pThread)
@@ -147,9 +147,7 @@ namespace System.Threading
             Debug.Assert(startHelper != null);
             pThread->_startHelper = null;
 
-#if !TARGET_WINDOWS
             pThread->InitializeOSThreadHandle();
-#endif
 
             startHelper.Run();
 
@@ -194,14 +192,6 @@ namespace System.Threading
             }
         }
 
-#if TARGET_WINDOWS
-        private void SetPriorityCore(ThreadPriority value)
-        {
-            Thread _this = this;
-            SetPriority(ObjectHandleOnStack.Create(ref _this), (int)value);
-            _mayNeedResetForThreadPool = true;
-        }
-#else
         // Serializes priority changes with the start and the exit of the thread they apply to.
         // It's also taken outside user code when a thread starts and exits, so its waits can't be interrupted.
         private static readonly Lock s_priorityLock = new Lock(useTrivialWaits: true);
@@ -235,30 +225,34 @@ namespace System.Threading
 
         private bool SetPriorityLocked(ThreadPriority value)
         {
+#if TARGET_WINDOWS
+            IntPtr handle = IntPtr.Zero;
+#else
             IntPtr handle = _osThreadHandle;
+#endif
             if (handle == IntPtr.Zero && this == t_currentThread)
             {
-                // A thread that wasn't started by Thread.Start can still change its own priority.
-                handle = Interop.Sys.GetCurrentThreadHandle();
+                // A thread can always change its own priority.
+                handle = GetCurrentOSThreadHandle();
             }
 
             if (handle != IntPtr.Zero)
             {
-                if (!Interop.Sys.SetThreadPriority(handle, (int)value))
+                if (!SetOSThreadPriority(handle, (int)value))
                 {
                     return false;
                 }
             }
             else
             {
-                // For a thread that wasn't started by Thread.Start, such as the main thread, only the runtime
-                // can keep its pthread valid while the priority is applied. An unstarted thread has none yet.
+                // Only the runtime can keep the OS thread handle valid while the priority is applied.
+                // An unstarted thread has none yet.
                 ThreadHandle thread = GetNativeHandle();
-                handle = AcquirePThread(thread);
+                handle = AcquireOSThreadHandle(thread);
                 if (handle != IntPtr.Zero)
                 {
-                    bool success = Interop.Sys.SetThreadPriority(handle, (int)value);
-                    ReleasePThread(thread);
+                    bool success = SetOSThreadPriority(handle, (int)value);
+                    ReleaseOSThreadHandle(thread);
                     if (!success)
                     {
                         return false;
@@ -271,27 +265,46 @@ namespace System.Threading
             return true;
         }
 
+#if TARGET_WINDOWS
+        // The pseudo handle is only valid on the thread that gets it.
+        private static IntPtr GetCurrentOSThreadHandle() => Interop.Kernel32.GetCurrentThread();
+
+        // ThreadPriority.Lowest..Highest map to THREAD_PRIORITY_LOWEST (-2)..THREAD_PRIORITY_HIGHEST (2).
+        private static bool SetOSThreadPriority(IntPtr handle, int priority) =>
+            Interop.Kernel32.SetThreadPriority(handle, priority + (int)Interop.Kernel32.ThreadPriority.Lowest);
+#else
+        private static IntPtr GetCurrentOSThreadHandle() => Interop.Sys.GetCurrentThreadHandle();
+
+        private static bool SetOSThreadPriority(IntPtr handle, int priority) => Interop.Sys.SetThreadPriority(handle, priority);
+#endif
+
+        // Gets the OS handle of the thread (the HANDLE on Windows, the pthread on Unix) and keeps it valid until
+        // ReleaseOSThreadHandle is called. Returns zero, with nothing to release, if the thread hasn't started or has exited.
         [SuppressGCTransition]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_AcquirePThread")]
-        private static partial IntPtr AcquirePThread(ThreadHandle t);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_AcquireOSThreadHandle")]
+        private static partial IntPtr AcquireOSThreadHandle(ThreadHandle t);
 
         [SuppressGCTransition]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_ReleasePThread")]
-        private static partial void ReleasePThread(ThreadHandle t);
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_ReleaseOSThreadHandle")]
+        private static partial void ReleaseOSThreadHandle(ThreadHandle t);
 
         // Runs on a thread started by Thread.Start before it runs user code.
         private void InitializeOSThreadHandle()
         {
             lock (s_priorityLock)
             {
-                _osThreadHandle = Interop.Sys.GetCurrentThreadHandle();
+                IntPtr handle = GetCurrentOSThreadHandle();
+#if !TARGET_WINDOWS
+                _osThreadHandle = handle;
+#endif
 
-                // The thread inherits the scheduling parameters of its creator, so apply the priority even when it's Normal.
+                // On Unix, the thread inherits the scheduling parameters of its creator, so apply the priority even when it's Normal.
                 // Errors while applying a priority set before the thread started are ignored.
-                Interop.Sys.SetThreadPriority(_osThreadHandle, _priority);
+                SetOSThreadPriority(handle, _priority);
             }
         }
 
+#if !TARGET_WINDOWS
         private void ClearOSThreadHandle()
         {
             lock (s_priorityLock)
@@ -362,13 +375,6 @@ namespace System.Threading
                 Priority = ThreadPriority.Highest;
             }
         }
-
-#if TARGET_WINDOWS
-        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_SetPriority")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial void SetPriority(ObjectHandleOnStack thread, int priority);
-#endif
 
         private ThreadState GetThreadStateCore()
         {
