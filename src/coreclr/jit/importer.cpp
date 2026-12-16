@@ -12940,10 +12940,7 @@ SPILLSTACK:
                 // e.g. after CEE_DUP clones an expression in unoptimized code.
                 for (unsigned higher = level + 1; higher < stackState.esStackDepth; higher++)
                 {
-                    GenTree* higherTree = stackState.esStack[higher].val;
-                    if (!higherTree->OperIsConst() &&
-                        (higherTree->OperIs(GT_LCL_VAR) ? (higherTree->AsLclVar()->GetLclNum() == tempNum)
-                                                        : gtHasRef(higherTree, tempNum)))
+                    if (gtHasRef(stackState.esStack[higher].val, tempNum))
                     {
                         deferSpill       = true;
                         hasDeferredSpill = true;
