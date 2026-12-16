@@ -1978,7 +1978,6 @@ void Compiler::optValnumCSE_Availability()
 CSE_HeuristicCommon::CSE_HeuristicCommon(Compiler* pCompiler)
     : m_compiler(pCompiler)
 {
-    m_addCSEcount  = 0; /* Count of the number of LclVars for CSEs that we added */
     sortTab        = nullptr;
     sortSiz        = 0;
     madeChanges    = false;
@@ -2912,13 +2911,14 @@ void CSE_HeuristicParameterized::GetStoppingFeatures(double* features)
     double       spillAtWeight = deMinimis;
     const double deMinimusAdj  = -log(deMinimis);
 
-    // Assume each already performed cse is occupying a registger
+    // Count only new temps against the initial register budget. Reusing
+    // a destination can extend its lifetime but does not add another local.
     //
     unsigned currentPressure = m_registerPressure;
 
-    if (currentPressure > m_addCSEcount)
+    if (currentPressure > m_compiler->optCSEtempCount)
     {
-        currentPressure -= m_addCSEcount;
+        currentPressure -= m_compiler->optCSEtempCount;
     }
     else
     {
@@ -5233,14 +5233,19 @@ void CSE_HeuristicCommon::PerformCSE(CSE_Candidate* successfulCandidate)
                                                                : m_compiler->lvaGrabTemp(false DEBUGARG(grabTempMessage));
     var_types        cseLclVarTyp = genActualType(successfulCandidate->Expr()->TypeGet());
     LclVarDsc* const lclDsc       = m_compiler->lvaGetDesc(cseLclVarNum);
+    INDEBUG(const unsigned originalDefCount = lclDsc->lvPerSsaData.GetCount());
 
     if (reuseDef.Tree != nullptr)
     {
+        assert(lclDsc->lvInSsa && reuseDef.Tree->HasSsaName());
+        assert(!reuseDef.Tree->IsPhiDefn());
         JITDUMP("Using V%02u, which the definition is stored to, as the temp for " FMT_CSE "\n", cseLclVarNum,
                 dsc->csdIndex);
     }
     else
     {
+        m_compiler->optCSEtempCount++;
+
         if (cseLclVarTyp == TYP_STRUCT)
         {
             m_compiler->lvaSetStruct(cseLclVarNum, successfulCandidate->Expr()->GetLayout(m_compiler), false);
@@ -5250,25 +5255,14 @@ void CSE_HeuristicCommon::PerformCSE(CSE_Candidate* successfulCandidate)
     lclDsc->lvIsCSE      = true;
     lclDsc->lvIsCSEReuse = reuseDef.Tree != nullptr;
 
-    // Record the CSE temp
-    //
-    m_addCSEcount++;
-    m_compiler->optCSEcount++;
     m_compiler->Metrics.CseCount++;
-
-    //  Walk all references to this CSE, adding an store to
-    //  the CSE temp to all defs and changing all refs to
-    //  a simple use of the CSE temp.
-    //
-    //  Later we will unmark any nested CSE's for the CSE uses.
-    //
 
     INDEBUG(lclDsc->lvIsMultiDefCSE = dsc->csdDefCount > 1);
 
     // Verify that all of the ValueNumbers in this list are correct as
     // Morph will change them when it performs a mutating operation.
     //
-    bool         setRefCnt      = true;
+    bool         setRefCnt      = reuseDef.Tree == nullptr;
     bool         allSame        = true;
     bool         isSharedConst  = successfulCandidate->IsSharedConst();
     ValueNum     bestVN         = ValueNumStore::NoVN;
@@ -5328,22 +5322,26 @@ void CSE_HeuristicCommon::PerformCSE(CSE_Candidate* successfulCandidate)
             BasicBlock* blk       = lst->tslBlock;
             weight_t    curWeight = blk->getBBWeight(m_compiler);
 
+            // The reused store is already counted and needs no copy. Only
+            // replacement uses add references to an existing destination.
             if (setRefCnt)
             {
                 lclDsc->setLvRefCnt(1);
                 lclDsc->setLvRefCntWtd(curWeight);
                 setRefCnt = false;
             }
-            else
+            else if (!isDef || (reuseDef.Tree == nullptr))
             {
                 lclDsc->incRefCnts(curWeight, m_compiler);
             }
 
-            // A CSE Def references the LclVar twice
-            //
             if (isDef)
             {
-                lclDsc->incRefCnts(curWeight, m_compiler);
+                // A fresh CSE temp is stored and read at each definition.
+                if (reuseDef.Tree == nullptr)
+                {
+                    lclDsc->incRefCnts(curWeight, m_compiler);
+                }
                 INDEBUG(lclDsc->lvIsHoist |= ((lst->tslTree->gtFlags & GTF_MAKE_CSE) != 0));
             }
         }
@@ -5642,6 +5640,10 @@ void CSE_HeuristicCommon::PerformCSE(CSE_Candidate* successfulCandidate)
             }
         }
     }
+
+    // Reuse adds uses of one existing store. It must not introduce any new definitions, including phis.
+    assert((reuseDef.Tree == nullptr) ||
+           (m_compiler->lvaGetDesc(cseLclVarNum)->lvPerSsaData.GetCount() == originalDefCount));
 }
 
 //------------------------------------------------------------------------
@@ -5728,9 +5730,8 @@ void CSE_Heuristic::AdjustHeuristic(CSE_Candidate* successfulCandidate)
     // FACTOR THIS
     if (successfulCandidate->LiveAcrossCall() != 0)
     {
-        // As we introduce new LclVars for these CSE we slightly
-        // increase the cutoffs for aggressive and moderate CSE's
-        //
+        // Extending a destination's lifetime across a call can increase
+        // register pressure even when we don't allocate a new temp.
         weight_t incr = BB_UNITY_WEIGHT;
 
         if (cseRefCnt > aggressiveRefCnt)
@@ -6256,6 +6257,7 @@ void Compiler::optOptimizeCSEs()
 
     optCSECandidateCount = 0;
     optCSEstart          = lvaCount;
+    optCSEtempCount      = 0;
 
     INDEBUG(optEnsureClearCSEInfo());
     optOptimizeValnumCSEs();
