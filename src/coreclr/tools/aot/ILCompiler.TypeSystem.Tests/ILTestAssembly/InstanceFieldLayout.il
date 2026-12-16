@@ -20,25 +20,16 @@
   .field private object& ByRef
 }
 
-.class public auto ansi beforefieldinit System.Runtime.InteropServices.ExtendedLayoutAttribute
-       extends [CoreTestAssembly]System.Attribute
-{
-  .method public hidebysig specialname rtspecialname instance void .ctor(int32 kind) cil managed
-  {
-    ret
-  }
-}
-
-.class flags(0x18) public sealed ExtendedLayout.CStructEnum
+.class public extended ansi sealed ExtendedLayout.CStructEnum
        extends [CoreTestAssembly]System.Enum
 {
-  .custom instance void System.Runtime.InteropServices.ExtendedLayoutAttribute::.ctor(int32) = ( 01 00 00 00 00 00 00 00 )
+  .custom instance void [CoreTestAssembly]System.Runtime.InteropServices.ExtendedLayoutAttribute::.ctor(valuetype [CoreTestAssembly]System.Runtime.InteropServices.ExtendedLayoutKind) = ( 01 00 00 00 00 00 00 00 )
   .field public specialname rtspecialname int32 value__
 }
 
-.class flags(0x18) public sealed ExtendedLayout.CUnionEnum
+.class public extended ansi sealed ExtendedLayout.CUnionEnum
        extends [CoreTestAssembly]System.Enum
 {
-  .custom instance void System.Runtime.InteropServices.ExtendedLayoutAttribute::.ctor(int32) = ( 01 00 01 00 00 00 00 00 )
+  .custom instance void [CoreTestAssembly]System.Runtime.InteropServices.ExtendedLayoutAttribute::.ctor(valuetype [CoreTestAssembly]System.Runtime.InteropServices.ExtendedLayoutKind) = ( 01 00 01 00 00 00 00 00 )
   .field public specialname rtspecialname int32 value__
 }

@@ -985,11 +985,12 @@ namespace TypeSystemTests
         }
 
         [Theory]
-        [InlineData("CStructEnum")]
-        [InlineData("CUnionEnum")]
-        public void TestEnumWithExtendedLayoutIsRejected(string typeName)
+        [InlineData("CStructEnum", MetadataLayoutKind.CStruct)]
+        [InlineData("CUnionEnum", MetadataLayoutKind.CUnion)]
+        public void TestEnumWithExtendedLayoutIsRejected(string typeName, MetadataLayoutKind expectedKind)
         {
-            DefType type = _ilTestModule.GetType("ExtendedLayout"u8, Encoding.UTF8.GetBytes(typeName));
+            MetadataType type = _ilTestModule.GetType("ExtendedLayout"u8, Encoding.UTF8.GetBytes(typeName));
+            Assert.Equal(expectedKind, type.GetClassLayout().Kind);
             Assert.Throws<TypeSystemException.TypeLoadException>(() => type.ComputeInstanceLayout(InstanceLayoutKind.TypeAndFields));
         }
 
