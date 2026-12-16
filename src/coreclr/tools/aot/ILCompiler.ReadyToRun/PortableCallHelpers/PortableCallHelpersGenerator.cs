@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 
 using ILCompiler.DependencyAnalysis;
+using ILCompiler.DependencyAnalysis.Wasm;
 using Internal.Text;
 using Internal.TypeSystem;
 using Internal.TypeSystem.Ecma;
@@ -84,7 +85,7 @@ namespace ILCompiler.PortableCallHelpers
 
             List<PInvokeInfo> pinvokes = [];
             List<PInvokeCallback> callbacks = [];
-            Dictionary<string, MethodDesc> signatures = [];
+            Dictionary<string, WasmSignature> signatures = [];
 
             foreach (string simpleName in context.InputFilePaths.Keys)
             {
@@ -134,7 +135,7 @@ namespace ILCompiler.PortableCallHelpers
 
             NodeFactory factory = CreateWasmObjectFactory(context, compilationGroup);
             WriteObjectIfDifferent(Path.Combine(options.OutputDirectory, CallHelpersObjectFileName), log,
-                s => WasmCallHelperObjects.Emit(s, context, factory, pinvokes, pinvokeTable, callbacks, signatures,
+                s => WasmCallHelperObjects.Emit(s, context, factory, pinvokes, pinvokeTable, callbacks, signatures.Values,
                     internalCallCollector.Signatures.Values, log, logger));
         }
 

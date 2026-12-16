@@ -17,10 +17,11 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 {
     /// <summary>
     /// A thunk that takes arguments in the interpreter calling convention
-    /// (pcode, pArgs, pRet, pPortableEntryPointContext) and calls a function
-    /// compiled via R2R with the appropriate wasm-level calling convention.
+    /// (pcode, pArgs, pRet) and calls a function with the appropriate wasm-level calling convention.
+    /// For a managed signature, pcode is the portable entry point of a function compiled via R2R; for
+    /// an unmanaged signature, it is the native function itself.
     /// </summary>
-    public class WasmInterpreterToR2RThunkNode : StringDiscoverableAssemblyStubNode, INodeWithTypeSignature, ISymbolDefinitionNode, ISortableSymbolNode
+    public class WasmInterpreterToCompiledCodeThunkNode : StringDiscoverableAssemblyStubNode, INodeWithTypeSignature, ISymbolDefinitionNode, ISortableSymbolNode
     {
         private readonly TypeSystemContext _context;
         private readonly WasmSignature _wasmSignature;
@@ -38,7 +39,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         bool INodeWithTypeSignature.IsAsyncCall => false;
         bool INodeWithTypeSignature.HasGenericContextArg => false;
 
-        public WasmInterpreterToR2RThunkNode(NodeFactory factory, WasmSignature wasmSignature)
+        public WasmInterpreterToCompiledCodeThunkNode(NodeFactory factory, WasmSignature wasmSignature)
         {
             _context = factory.TypeSystemContext;
             _wasmSignature = wasmSignature;
@@ -63,7 +64,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override int CompareToImpl(ISortableNode other, CompilerComparer comparer)
         {
-            WasmInterpreterToR2RThunkNode otherNode = (WasmInterpreterToR2RThunkNode)other;
+            WasmInterpreterToCompiledCodeThunkNode otherNode = (WasmInterpreterToCompiledCodeThunkNode)other;
             return _wasmSignature.CompareTo(otherNode._wasmSignature);
         }
 
@@ -90,14 +91,17 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             bool hasWasmReturn = targetFuncType.Returns.Types.Length > 0;
 
             // Wasm locals for this thunk:
-            //   local 0: portableEntryPoint (I32)
+            //   local 0: pcode (I32) - the portable entry point, or the native function
             //   local 1: pArgs (I32)
             //   local 2: pRet (I32)
-            //   local 3: savedSp (I32) - save/restore SP global
-            const int LocalPortableEntrypoint = 0;
+            //   local 3: savedSp (I32) - save/restore SP global, managed targets only
+            const int LocalPCode = 0;
             const int LocalPArgs = 1;
             const int LocalPRet = 2;
             int localSavedSp = 3;
+
+            // Native code needs no R2R frame, $sp or portable entry point.
+            bool isManaged = !layout.IsUnmanaged;
 
             // Linked through the symbol rather than a fixed index, so the thunk also works in a
             // relocatable object where wasm-ld assigns the global's index.
@@ -105,19 +109,22 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             List<WasmExpr> expressions = new List<WasmExpr>();
 
-            // Save the current stack pointer global
-            expressions.Add(Linked.GlobalGet(stackPointer));
-            expressions.Add(Local.Set(localSavedSp));
+            if (isManaged)
+            {
+                // Save the current stack pointer global
+                expressions.Add(Linked.GlobalGet(stackPointer));
+                expressions.Add(Local.Set(localSavedSp));
 
-            // Allocate the 16-byte aligned framePointer: sp -= StackAlignment
-            expressions.Add(Local.Get(localSavedSp));
-            I32.SubConst(expressions, WasmThunkConstants.StackAlignment);
-            expressions.Add(Linked.GlobalSet(stackPointer));
+                // Allocate the 16-byte aligned framePointer: sp -= StackAlignment
+                expressions.Add(Local.Get(localSavedSp));
+                I32.SubConst(expressions, WasmThunkConstants.StackAlignment);
+                expressions.Add(Linked.GlobalSet(stackPointer));
 
-            // Write TERMINATE_R2R_STACK_WALK into the framePointer at new SP
-            expressions.Add(Linked.GlobalGet(stackPointer));
-            expressions.Add(I32.Const(WasmThunkConstants.TerminateR2RStackWalk));
-            expressions.Add(I32.Store(0));
+                // Write TERMINATE_R2R_STACK_WALK into the framePointer at new SP
+                expressions.Add(Linked.GlobalGet(stackPointer));
+                expressions.Add(I32.Const(WasmThunkConstants.TerminateR2RStackWalk));
+                expressions.Add(I32.Store(0));
+            }
 
             // If there is a wasm return value, push pRet underneath all the call args
             // so that after call_indirect the stack is [pRet, return_value] for the store.
@@ -127,7 +134,10 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
 
             // Param 0: $sp — pointer to the framePointer on the shadow stack
-            expressions.Add(Linked.GlobalGet(stackPointer));
+            if (isManaged)
+            {
+                expressions.Add(Linked.GlobalGet(stackPointer));
+            }
 
             foreach (WasmThunkArg arg in layout.Args)
             {
@@ -159,12 +169,20 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 }
             }
 
-            // Last R2R arg: portable entrypoint context
-            expressions.Add(Local.Get(LocalPortableEntrypoint));
+            if (isManaged)
+            {
+                // Last R2R arg: portable entrypoint context
+                expressions.Add(Local.Get(LocalPCode));
 
-            // call_indirect with the target R2R function's type signature
-            expressions.Add(Local.Get(LocalPortableEntrypoint));
-            expressions.Add(I32.Load(0)); // load the actual function index from the portable entrypoint
+                // load the actual function index from the portable entrypoint
+                expressions.Add(Local.Get(LocalPCode));
+                expressions.Add(I32.Load(0));
+            }
+            else
+            {
+                expressions.Add(Local.Get(LocalPCode));
+            }
+
             expressions.Add(ControlFlow.CallIndirect(targetTypeIndex, 0));
 
             // Handle wasm return value — pRet is already on the stack under the return value
@@ -180,13 +198,16 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             // For struct returns via retbuf the R2R function has already written the struct into
             // pRet, and there is nothing more to do.
 
-            // Restore the stack pointer global
-            expressions.Add(Local.Get(localSavedSp));
-            expressions.Add(Linked.GlobalSet(stackPointer));
+            if (isManaged)
+            {
+                // Restore the stack pointer global
+                expressions.Add(Local.Get(localSavedSp));
+                expressions.Add(Linked.GlobalSet(stackPointer));
+            }
 
             instructionEncoder.FunctionBody = new WasmFunctionBody(
                 sigForInterpToR2RThunks.FuncType,
-                new[] { WasmValueType.I32 },
+                isManaged ? new[] { WasmValueType.I32 } : Array.Empty<WasmValueType>(),
                 expressions.ToArray());
         }
 

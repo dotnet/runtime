@@ -474,9 +474,9 @@ namespace ILCompiler.DependencyAnalysis
                 return new WasmR2RToInterpreterThunkNode(this, key);
             });
 
-            _wasmInterpreterToR2RThunks = new NodeCache<WasmSignature, WasmInterpreterToR2RThunkNode>(key =>
+            _wasmInterpreterToR2RThunks = new NodeCache<WasmSignature, WasmInterpreterToCompiledCodeThunkNode>(key =>
             {
-                return new WasmInterpreterToR2RThunkNode(this, key);
+                return new WasmInterpreterToCompiledCodeThunkNode(this, key);
             });
 
             _wasmClosedStaticRetBufThunks = new NodeCache<WasmClosedStaticRetBufThunkKey, WasmClosedStaticRetBufThunkNode>(key =>
@@ -1041,8 +1041,8 @@ namespace ILCompiler.DependencyAnalysis
             return _wasmR2RToInterpreterThunks.GetOrAdd(wasmSignature);
         }
 
-        private NodeCache<WasmSignature, WasmInterpreterToR2RThunkNode> _wasmInterpreterToR2RThunks;
-        public WasmInterpreterToR2RThunkNode WasmInterpreterToR2RThunk(WasmSignature wasmSignature)
+        private NodeCache<WasmSignature, WasmInterpreterToCompiledCodeThunkNode> _wasmInterpreterToR2RThunks;
+        public WasmInterpreterToCompiledCodeThunkNode WasmInterpreterToR2RThunk(WasmSignature wasmSignature)
         {
             return _wasmInterpreterToR2RThunks.GetOrAdd(wasmSignature);
         }

@@ -74,26 +74,39 @@ internal readonly struct WasmThunkArg
 }
 
 /// <summary>
-/// Maps each element of a managed Wasm signature, in Wasm parameter order, to its location in the
+/// Maps each element of a Wasm signature, in Wasm parameter order, to its location in the
 /// ArgIterator argument area.
 /// </summary>
+/// <remarks>
+/// A managed signature takes the leading <c>$sp</c> and the trailing portable entry point; an
+/// unmanaged (native) signature is only the lowered parameters, with any return buffer first.
+/// </remarks>
 internal sealed class WasmThunkArgLayout
 {
     public TransitionBlock TransitionBlock { get; }
     public int SizeOfFrameArgumentArray { get; }
     public WasmThunkArg[] Args { get; }
+
+    /// <summary>True for a native signature, which has neither <c>$sp</c> nor the portable entry point.</summary>
+    public bool IsUnmanaged { get; }
+
+    /// <summary>The Wasm parameter of the portable entry point; -1 for an unmanaged signature.</summary>
     public int PortableEntrypointParamIndex { get; }
+
+    public static bool IsUnmanagedSignature(WasmSignature wasmSignature)
+        => !wasmSignature.SignatureString.EndsWith('p');
 
     public WasmThunkArgLayout(WasmSignature wasmSignature, TypeSystemContext context)
     {
         (MethodSignature signature, ArgIterator<TypeHandle> argit, TransitionBlock transitionBlock) = BuildArgIterator(wasmSignature, context);
         TransitionBlock = transitionBlock;
         SizeOfFrameArgumentArray = argit.SizeOfFrameArgumentArray();
+        IsUnmanaged = IsUnmanagedSignature(wasmSignature);
 
         string sig = wasmSignature.SignatureString;
         WasmResultType wasmParams = wasmSignature.FuncType.Params;
         List<WasmThunkArg> args = new List<WasmThunkArg>();
-        int wasmParamIndex = 1; // 0 is $sp
+        int wasmParamIndex = IsUnmanaged ? 0 : 1; // 0 is $sp in a managed signature
 
         void AddHiddenArg(WasmThunkArgKind kind, int offset)
         {
@@ -112,7 +125,10 @@ internal sealed class WasmThunkArgLayout
             pos++;
         }
 
-        if (sig[pos] == 'T')
+        // A managed signature always ends in 'p', so only an unmanaged one can run out here.
+        char Peek(int offset = 0) => (pos + offset < sig.Length) ? sig[pos + offset] : '\0';
+
+        if (Peek() == 'T')
         {
             Debug.Assert(argit.HasThis);
             AddHiddenArg(WasmThunkArgKind.This, transitionBlock.ThisOffset);
@@ -131,14 +147,14 @@ internal sealed class WasmThunkArgLayout
             pos++;
         }
 
-        if (sig[pos] == 'a')
+        if (Peek() == 'a')
         {
             Debug.Assert(argit.HasAsyncContinuation);
             AddHiddenArg(WasmThunkArgKind.AsyncContinuation, argit.GetAsyncContinuationArgOffset());
             pos++;
         }
 
-        for (int i = 0; sig[pos] != 'p'; i++)
+        for (int i = 0; Peek() is not ('p' or '\0'); i++)
         {
             int offset = argit.GetNextOffset();
             TypeDesc type = signature[i];
@@ -158,7 +174,7 @@ internal sealed class WasmThunkArgLayout
                 indirectStructSize = WasmLowering.ParseStructSize(sig, ref pos);
                 Debug.Assert(indirectStructSize == type.GetElementSize().AsInt);
             }
-            else if ((c is 'l' or 'V') && char.IsDigit(sig[pos + 1]))
+            else if ((c is 'l' or 'V') && char.IsDigit(Peek(1)))
             {
                 wasmParamCount = sig[pos + 1] - '0';
                 Debug.Assert(WasmLowering.TryGetMultiSegmentLayout(type, out WasmValueType slotType, out int slotCount) &&
@@ -177,11 +193,12 @@ internal sealed class WasmThunkArgLayout
         }
 
         Debug.Assert(argit.GetNextOffset() == TransitionBlock.InvalidOffset);
-        Debug.Assert((pos == sig.Length - 1) && (wasmParamIndex == wasmParams.Types.Length - 1),
+        int trailingParams = IsUnmanaged ? 0 : 1;
+        Debug.Assert((pos == sig.Length - trailingParams) && (wasmParamIndex == wasmParams.Types.Length - trailingParams),
             $"Wasm thunk argument layout does not cover the parameters of '{sig}'");
 
         Args = args.ToArray();
-        PortableEntrypointParamIndex = wasmParamIndex;
+        PortableEntrypointParamIndex = IsUnmanaged ? -1 : wasmParamIndex;
     }
 
     /// <summary>

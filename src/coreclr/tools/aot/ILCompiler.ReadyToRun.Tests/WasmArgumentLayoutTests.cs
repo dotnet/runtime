@@ -780,6 +780,10 @@ public class WasmArgumentLayoutTests
         "This@8:1 Argument@16:2 Argument@24:3")]
     [InlineData(false, false, WasmLowering.LoweringFlags.None, "iip",
         "Argument@8:1")]
+    [InlineData(false, false, WasmLowering.LoweringFlags.IsUnmanagedCallersOnly, "ii",
+        "Argument@8:0")]
+    [InlineData(false, true, WasmLowering.LoweringFlags.IsUnmanagedCallersOnly, "S16i",
+        "RetBuf@-1:0 Argument@8:1")]
     public void WasmThunkArgLayoutFollowsSignatureOrder(bool hasThis, bool returnsStruct, WasmLowering.LoweringFlags flags, string expectedSignature, string expectedArgs)
     {
         ReadyToRunCompilerContext context = WasmTestHelpers.CreateContext();
@@ -795,7 +799,36 @@ public class WasmArgumentLayoutTests
         WasmThunkArgLayout layout = new WasmThunkArgLayout(lowered, context);
         Assert.Equal(expectedArgs, string.Join(" ", layout.Args.Select(arg => $"{arg.Kind}@{arg.Offset}:{arg.WasmParamIndex}")));
         Assert.All(layout.Args, arg => Assert.Equal(1, arg.WasmParamCount));
-        Assert.Equal(lowered.FuncType.Params.Types.Length - 1, layout.PortableEntrypointParamIndex);
+        Assert.Equal(layout.IsUnmanaged ? -1 : lowered.FuncType.Params.Types.Length - 1, layout.PortableEntrypointParamIndex);
+    }
+
+    [Fact]
+    public void WasmThunkArgLayoutDescribesUnmanagedSignatures()
+    {
+        ReadyToRunCompilerContext context = WasmTestHelpers.CreateContext();
+        TypeDesc int128 = InstantiateMultiSlotType(context, Int128Type);
+        MethodSignature signature = new MethodSignature(MethodSignatureFlags.Static | MethodSignatureFlags.UnmanagedCallingConvention, 0,
+            context.GetWellKnownType(WellKnownType.Void),
+            [context.GetWellKnownType(WellKnownType.Int64), MakeAlignedEightBlob(context, 16), int128]);
+
+        WasmSignature lowered = WasmLowering.GetSignature(signature, WasmLowering.LoweringFlags.IsUnmanagedCallersOnly);
+        Assert.Equal("vlS16l2", lowered.SignatureString);
+
+        WasmThunkArgLayout layout = new WasmThunkArgLayout(lowered, context);
+        Assert.True(layout.IsUnmanaged);
+        Assert.Equal(-1, layout.PortableEntrypointParamIndex);
+        Assert.Equal(
+            new[]
+            {
+                (8, 0, 1, WasmValueType.I64, 0),
+                (16, 1, 1, WasmValueType.I32, 16),
+                (40, 2, 2, WasmValueType.I64, 0),
+            },
+            layout.Args.Select(arg => (arg.Offset, arg.WasmParamIndex, arg.WasmParamCount, arg.WasmType, arg.IndirectStructSize)));
+
+        WasmSignature empty = WasmLowering.GetSignature(MakeStaticVoidSignature(context), WasmLowering.LoweringFlags.IsUnmanagedCallersOnly);
+        Assert.Equal("v", empty.SignatureString);
+        Assert.Empty(new WasmThunkArgLayout(empty, context).Args);
     }
 
     [Fact]
@@ -2541,11 +2574,13 @@ public class WasmArgumentLayoutTests
             Assert.Contains("MathF_ModF", table.Strings);
             Assert.DoesNotContain(table.ImportedFunctions.Keys, name => name.StartsWith("RuntimeHelper_", StringComparison.Ordinal));
 
-            // A portable entry point key shares its thunk with the R2R images, which register the same key.
+            // Every interpreter-to-native thunk is the node the R2R images use: managed keys share the
+            // portable entry point thunk, and native keys its unmanaged form.
             string[] sharedThunks = table.DefinedFunctions.Keys.Where(name => name.StartsWith("WasmInterpreterToR2RThunk(", StringComparison.Ordinal)).ToArray();
-            Assert.NotEmpty(sharedThunks);
+            Assert.Contains(sharedThunks, name => name.EndsWith("p)", StringComparison.Ordinal));
+            Assert.Contains(sharedThunks, name => !name.EndsWith("p)", StringComparison.Ordinal));
             Assert.All(sharedThunks, name => Assert.Contains("M" + name["WasmInterpreterToR2RThunk(".Length..^1], table.Strings));
-            Assert.DoesNotContain(table.DefinedFunctions.Keys, name => name.EndsWith("_PE", StringComparison.Ordinal));
+            Assert.DoesNotContain(table.DefinedFunctions.Keys, name => name.Contains("CallFunc_", StringComparison.Ordinal));
 
             DateTime objectTimestamp = File.GetLastWriteTimeUtc(objectPath);
             Assert.True(PortableCallHelpersGenerator.Run(context, options, new Logger(log, isVerbose: false)) == 0,

@@ -352,7 +352,7 @@
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmClosedStaticRetBufThunkNode.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmImportThunk.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmImportThunkPortableEntrypoint.cs" />
-    <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmInterpreterToR2RThunkNode.cs" />
+    <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmInterpreterToCompiledCodeThunkNode.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmMethodFrameIdentityNode.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmMethodRelativeVirtualIPNode.cs" />
     <Compile Include="Compiler\DependencyAnalysis\ReadyToRun\WasmR2RToInterpreterThunkNode.cs" />
@@ -405,7 +405,6 @@
     <Compile Include="PortableCallHelpers\PortableCallHelpersGenerator.cs" />
     <Compile Include="PortableCallHelpers\InteropSignature.cs" />
     <Compile Include="PortableCallHelpers\InternalCallSignatureCollector.cs" />
-    <Compile Include="PortableCallHelpers\InterpToNativeSignatures.cs" />
     <Compile Include="PortableCallHelpers\PInvokeCollector.cs" />
     <Compile Include="PortableCallHelpers\PInvokeTableGenerator.cs" />
     <Compile Include="PortableCallHelpers\TypeNames.cs" />
