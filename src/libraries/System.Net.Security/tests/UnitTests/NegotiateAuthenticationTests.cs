@@ -9,6 +9,7 @@ using System.IO;
 using System.Net.Security;
 using System.Net.Test.Common;
 using System.Security.Authentication.ExtendedProtection;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 using System.Threading.Tasks;
@@ -25,7 +26,26 @@ namespace System.Net.Security.Tests
         private static bool UseManagedNtlm => PlatformDetection.IsUbuntu24 || PlatformDetection.IsUbuntu26 || PlatformDetection.IsOpenSUSE16 || (PlatformDetection.IsRedHatFamily && !PlatformDetection.IsOpenSsl3);
         private static bool IsNtlmAvailable => UseManagedNtlm || Capability.IsNtlmInstalled() || OperatingSystem.IsAndroid() || OperatingSystem.IsTvOS();
         private static bool IsNtlmUnavailable => !IsNtlmAvailable;
-        private static bool IsManagedNtlmSupported => RemoteExecutor.IsSupported && !PlatformDetection.IsSymCryptOpenSsl;
+        private static bool IsManagedNtlmSupported
+        {
+            get
+            {
+                if (!RemoteExecutor.IsSupported)
+                {
+                    return false;
+                }
+
+                try
+                {
+                    HMACMD5.HashData("key"u8, "data"u8);
+                    return true;
+                }
+                catch (CryptographicException)
+                {
+                    return false;
+                }
+            }
+        }
         private static bool OSDoesNotSupportExtendedProtection => !ExtendedProtectionPolicy.OSSupportsExtendedProtection;
 
         private static NetworkCredential s_testCredentialRight = new NetworkCredential("rightusername", "rightpassword");
