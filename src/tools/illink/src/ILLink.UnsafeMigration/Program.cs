@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.CommandLine;
 using System.Diagnostics;
 using System.IO;
@@ -30,9 +31,9 @@ namespace ILLink.UnsafeMigration
         {
             Argument<FileInfo> project = new Argument<FileInfo>("project")
             {
-                Description = "The project to migrate. Enroll it first (MemorySafetyRulesVersion=2) and build it so its references exist.",
+                Description = "The project to migrate. Enroll it first (MemorySafetyRulesVersion=2, for net11.0 and later only) and build it so its references exist.",
             }.AcceptExistingOnly();
-            Option<string[]> frameworks = new("--framework", "-f") { Description = "Target framework to migrate; repeatable. Default: all of the project's." };
+            Option<string[]> frameworks = new("--framework", "-f") { Description = "Target framework to migrate; repeatable. Default: the enrolled ones (MemorySafetyRulesVersion=2)." };
             Option<string> configuration = new("--configuration", "-c") { Description = "Configuration of the built references.", DefaultValueFactory = _ => "Release" };
             Option<int> maxRounds = new("--max-rounds") { Description = "Rounds per target framework before giving up.", DefaultValueFactory = _ => 3 };
             Option<bool> verifyNoChanges = new("--verify-no-changes") { Description = "Don't write; exit with 2 if the migration would change files." };
@@ -81,10 +82,11 @@ namespace ILLink.UnsafeMigration
             Solution solution = loaded.Workspace.CurrentSolution;
             Console.WriteLine($"Loaded {string.Join(", ", loaded.Targets.Select(t => t.Framework))} in {stopwatch.Elapsed.TotalSeconds:F1}s");
 
-            if (loaded.Targets.Any(t => solution.GetProject(t.Id)!.CompilationOptions is CSharpCompilationOptions { AllowUnsafe: false }))
+            ImmutableArray<TargetProject> targets = SelectTargets(solution, loaded.Targets, explicitlyRequested: options.Frameworks is not []);
+            if (targets.Any(t => solution.GetProject(t.Id)!.CompilationOptions is CSharpCompilationOptions { AllowUnsafe: false }))
                 Console.WriteLine("warning: the project doesn't set AllowUnsafeBlocks: the fixers can't add unsafe contexts or safe/unsafe modifiers.");
 
-            Solution migrated = await new Migrator(solution, loaded.Targets, options.MaxRounds, Console.Out).RunAsync(cancellationToken).ConfigureAwait(false);
+            Solution migrated = await new Migrator(solution, targets, options.MaxRounds, Console.Out).RunAsync(cancellationToken).ConfigureAwait(false);
 
             List<(string Path, SourceText Text)> changedFiles = await GetChangedFilesAsync(solution, migrated, cancellationToken).ConfigureAwait(false);
             Console.WriteLine($"{changedFiles.Count} file(s) {(options.VerifyNoChanges ? "would change" : "changed")} in {stopwatch.Elapsed.TotalSeconds:F1}s");
@@ -102,6 +104,34 @@ namespace ILLink.UnsafeMigration
             ReportSharedFiles(options.ProjectPath, changedFiles.Select(f => f.Path));
             return 0;
         }
+
+        /// <summary>
+        /// The target frameworks to migrate. The fixers also run under the legacy rules (to repair code shared with enrolled
+        /// target frameworks), so migrating a target framework that isn't enrolled would rewrite its downlevel-only code,
+        /// e.g. polyfills compiled against unannotated reference assemblies. Unless requested, those are skipped.
+        /// </summary>
+        private static ImmutableArray<TargetProject> SelectTargets(Solution solution, ImmutableArray<TargetProject> loaded, bool explicitlyRequested)
+        {
+            ImmutableArray<TargetProject> legacy = [.. loaded.Where(t => !UsesUpdatedMemorySafetyRules(solution.GetProject(t.Id)!))];
+            if (explicitlyRequested)
+            {
+                foreach (TargetProject target in legacy)
+                    Console.WriteLine($"warning: {target.Framework} uses the legacy memory safety rules: its fixes only repair code shared with enrolled target frameworks.");
+                return loaded;
+            }
+
+            if (legacy is not [])
+                Console.WriteLine($"Skipping {string.Join(", ", legacy.Select(t => t.Framework))}: not enrolled (MemorySafetyRulesVersion < 2). Pass -f to migrate them anyway.");
+
+            ImmutableArray<TargetProject> enrolled = [.. loaded.Except(legacy)];
+            return enrolled is not [] ? enrolled : throw new MigrationException("No target framework is enrolled: set MemorySafetyRulesVersion to 2.");
+        }
+
+        // CSharpCompilationOptions.MemorySafetyRulesVersion is experimental.
+#pragma warning disable RSEXPERIMENTAL006
+        private static bool UsesUpdatedMemorySafetyRules(Project project) =>
+            project.CompilationOptions is CSharpCompilationOptions { MemorySafetyRulesVersion: >= MemorySafetyRulesVersion.Version2 };
+#pragma warning restore RSEXPERIMENTAL006
 
         // Every target framework has its own (linked) copy of a file, all with the same text: write each file once.
         private static async Task<List<(string Path, SourceText Text)>> GetChangedFilesAsync(Solution original, Solution migrated, CancellationToken cancellationToken)
