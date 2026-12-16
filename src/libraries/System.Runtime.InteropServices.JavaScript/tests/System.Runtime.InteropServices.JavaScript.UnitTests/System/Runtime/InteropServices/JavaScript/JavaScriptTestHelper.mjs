@@ -627,6 +627,12 @@ export function reject(what) {
 
 // The value a test asks JS to throw, reject or resolve with. Built once per kind, so that a test
 // can check that the same value comes back when C# rethrows the JSException into JS.
+const revokedProxy = (() => {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    return proxy;
+})();
+
 const thrownValues = {
     "null": null,
     "undefined": undefined,
@@ -644,6 +650,10 @@ const thrownValues = {
     "object": { code: 1 },
     "function": function thrownFunction() { },
     "error": new Error("thrown"),
+    // String() cannot read these three
+    "no-prototype": Object.create(null),
+    "throwing-tostring": { toString() { throw new Error("toString throws"); } },
+    "revoked-proxy": revokedProxy,
 };
 
 function thrownValue(kind) {
@@ -670,7 +680,13 @@ export function throwingFunction(kind) {
 // An Error comes back as itself, any other value as an Error that has it as its cause.
 export function isThrownValue(kind, value) {
     const thrown = thrownValue(kind);
-    return thrown instanceof Error
+    let isError = false;
+    try {
+        isError = thrown instanceof Error;
+    } catch {
+        // instanceof throws for a revoked Proxy
+    }
+    return isError
         ? Object.is(value, thrown)
         : value instanceof Error && Object.is(value.cause, thrown);
 }

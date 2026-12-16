@@ -197,6 +197,10 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             new object[] { "object", "[object Object]" },
             new object[] { "function", "thrownFunction" },
             new object[] { "error", "thrown" },
+            // String() cannot read these: the text comes from Object.prototype.toString, or from the fallback when that throws too
+            new object[] { "no-prototype", "[object Object]" },
+            new object[] { "throwing-tostring", "[object Object]" },
+            new object[] { "revoked-proxy", "object failed to convert to string" },
         };
 
         public static IEnumerable<object[]> ThrownValueKinds

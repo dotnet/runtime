@@ -3,7 +3,7 @@
 
 import BuildConfiguration from "consts:configuration";
 
-import { dotnetBrowserUtilsExports, dotnetApi, dotnetAssert, dotnetLoaderExports, Module } from "./cross-module";
+import { dotnetBrowserUtilsExports, dotnetApi, dotnetAssert, Module } from "./cross-module";
 
 import type { BoundMarshalerToCs, JSMarshalerArgument, JSMarshalerArguments, JSMarshalerType, MarshalerToCs, MarshalerToJs, TypedArray } from "./types";
 import { JavaScriptMarshalerArgSize, MarshalerKind } from "./types";
@@ -326,15 +326,30 @@ export function marshalExceptionToCs(arg: JSMarshalerArgument, value: any): void
     }
 }
 
-// Marshals any value thrown (or rejected) by JS to the exception slot, wrapping a value that is not an Error in one; exits the runtime if String() cannot read it.
-export function marshalThrownToCs(arg: JSMarshalerArgument, thrown: any): void {
+function safeToString(value: any): string {
     try {
-        // the JSException keeps a proxy of the value: an Error works as one (it has a stack and comes back to JS as an Error), null, undefined, 0, false and "" do not
-        marshalExceptionToCs(arg, thrown instanceof Error ? thrown : new Error(String(thrown), { cause: thrown }));
-    } catch (ex) {
-        // String() throws for an object without a prototype or with a toString that throws: exit rather than unwind through the wasm frames
-        dotnetLoaderExports.exit(1, ex);
+        return String(value);
+    } catch {
+        try {
+            return Object.prototype.toString.call(value);
+        } catch {
+            return `${typeof value} failed to convert to string`;
+        }
     }
+}
+
+function isError(value: any): boolean {
+    try {
+        return value instanceof Error;
+    } catch {
+        return false;
+    }
+}
+
+// Marshals any value thrown (or rejected) by JS to the exception slot, wrapping a value that is not an Error in one.
+export function marshalThrownToCs(arg: JSMarshalerArgument, thrown: any): void {
+    // the JSException keeps a proxy of the value: an Error works as one (it has a stack and comes back to JS as an Error), null, undefined, 0, false and "" do not
+    marshalExceptionToCs(arg, isError(thrown) ? thrown : new Error(safeToString(thrown), { cause: thrown }));
 }
 
 export function marshalJsObjectToCs(arg: JSMarshalerArgument, value: any): void {
