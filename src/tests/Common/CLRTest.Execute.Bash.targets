@@ -319,6 +319,82 @@ fi
            preopens it as /). Results are then collected under the current directory, because such a
            host cannot reach the sibling directories of the out-of-process tests. -->
       <BashRunOutOfProcessTestsFunction><![CDATA[
+run_oop_wrapper_with_timeout() {
+  local timeout_sec="$1"
+  local wrapper="$2"
+  local output_file="$3"
+  local grace_sec=30
+
+  # Run the wrapper in its own process group (PGID == wrapper_pid) so we can supervise
+  # and kill any surviving descendants even if the wrapper shell exits immediately on SIGTERM.
+  (
+    set -m
+    local subshell_pid
+    subshell_pid=%24(sh -c 'echo $PPID')
+    local timed_out=0
+    trap 'timed_out=1' USR1
+
+    /usr/bin/env bash "$wrapper" < /dev/null > "$output_file" 2>&1 &
+    local wrapper_pid=$!
+
+    (
+      sleep "$timeout_sec"
+      kill -USR1 "$subshell_pid" 2>/dev/null
+    ) &
+    local watchdog_pid=$!
+
+    wait "$wrapper_pid" 2>/dev/null
+    local exit_code=$?
+
+    kill -KILL -- "-$watchdog_pid" 2>/dev/null
+    wait "$watchdog_pid" 2>/dev/null
+
+    if [ "$timed_out" -eq 1 ]
+    then
+      kill -TERM -- "-$wrapper_pid" 2>/dev/null
+      local kill_deadline=%24(( %24(date +%s) + grace_sec ))
+      trap ':' USR2
+      (
+        sleep "$grace_sec"
+        kill -USR2 "$subshell_pid" 2>/dev/null
+      ) &
+      local grace_watchdog_pid=$!
+
+      wait "$wrapper_pid" 2>/dev/null
+      kill -KILL -- "-$grace_watchdog_pid" 2>/dev/null
+      wait "$grace_watchdog_pid" 2>/dev/null
+
+      while kill -0 -- "-$wrapper_pid" 2>/dev/null
+      do
+        if [ "%24(date +%s)" -ge "$kill_deadline" ]
+        then
+          break
+        fi
+        sleep 1
+      done
+
+      if kill -0 -- "-$wrapper_pid" 2>/dev/null
+      then
+        kill -KILL -- "-$wrapper_pid" 2>/dev/null
+        exit_code=137
+      else
+        exit_code=124
+      fi
+      wait "$wrapper_pid" 2>/dev/null
+      exit "$exit_code"
+    fi
+
+    # Clean up any orphaned descendants left in the wrapper's process group.
+    if kill -0 -- "-$wrapper_pid" 2>/dev/null
+    then
+      kill -TERM -- "-$wrapper_pid" 2>/dev/null
+      sleep 1
+      kill -KILL -- "-$wrapper_pid" 2>/dev/null
+    fi
+    exit "$exit_code"
+  ) 2>/dev/null
+}
+
 run_out_of_process_tests() {
   local oop_run_merged_runner="$1"
   local oop_runner_root="${2-}"
@@ -358,7 +434,20 @@ run_out_of_process_tests() {
   fi
 
   local oop_timeout_ms="${__TestTimeout:-300000}"
-  local oop_timeout_sec=%24(( oop_timeout_ms / 1000 + 300 ))
+  local oop_per_test_timeout_sec=%24(( oop_timeout_ms / 1000 + 300 ))
+  local oop_start_epoch="${_TestStartEpoch:-%24(date +%s)}"
+  local oop_deadline=0
+  if [ -n "${__TestCollectionTimeoutMins:-}" ] && [ "$__TestCollectionTimeoutMins" -gt 0 ] 2>/dev/null
+  then
+    # Reserve time so the merged runner can still import results before Helix kills the work item.
+    local oop_collection_sec=%24(( __TestCollectionTimeoutMins * 60 ))
+    local oop_reserve_sec=300
+    if [ "$oop_collection_sec" -le "$oop_reserve_sec" ]
+    then
+      oop_reserve_sec=%24(( oop_collection_sec / 4 ))
+    fi
+    oop_deadline=%24(( oop_start_epoch + oop_collection_sec - oop_reserve_sec ))
+  fi
 
   unset CLRTestExecutionArguments
   unset TEST_HARNESS_STRIPE_TO_EXECUTE
@@ -384,27 +473,40 @@ run_out_of_process_tests() {
     local oop_status="${PWD}/${oop_assembly}.outofprocess-result.status.$$"
     local oop_exit
 
+    local oop_timeout_sec="$oop_per_test_timeout_sec"
+    local oop_budget_exhausted=0
+    if [ "$oop_deadline" -gt 0 ]
+    then
+      local oop_remaining_sec=%24(( oop_deadline - %24(date +%s) ))
+      if [ "$oop_remaining_sec" -le 0 ]
+      then
+        oop_budget_exhausted=1
+      elif [ "$oop_remaining_sec" -lt "$oop_timeout_sec" ]
+      then
+        oop_timeout_sec="$oop_remaining_sec"
+      fi
+    fi
+
     rm -f "$oop_result" "$oop_output" "$oop_result_tmp" "$oop_status"
     : > "$oop_output"
-    echo "[%24(date +%H:%M:%S)] Running out-of-process test: $oop_assembly"
-    if [ -f "$oop_wrapper" ]
+    if [ "$oop_budget_exhausted" -eq 1 ]
     then
+      oop_exit=1
+      echo "Out-of-process test '$oop_assembly' did not run: work-item time budget (${__TestCollectionTimeoutMins}m) exhausted." > "$oop_output"
+      echo "[%24(date +%H:%M:%S)] Skipping out-of-process test (work-item time budget exhausted): $oop_assembly"
+    elif [ -f "$oop_wrapper" ]
+    then
+      echo "[%24(date +%H:%M:%S)] Running out-of-process test: $oop_assembly (timeout ${oop_timeout_sec}s)"
       export __TestOutOfProcessStatusFile="$oop_status"
-      if command -v timeout >/dev/null 2>&1
-      then
-        timeout -k 30 "$oop_timeout_sec" /usr/bin/env bash "$oop_wrapper" < /dev/null > "$oop_output" 2>&1
-        oop_exit=$?
-        if [ "$oop_exit" -eq 124 ] || [ "$oop_exit" -eq 137 ]
-        then
-          echo "Out-of-process wrapper '$oop_wrapper' timed out or was killed (limit ${oop_timeout_sec}s, exit code $oop_exit)." >> "$oop_output"
-          echo "[%24(date +%H:%M:%S)] Out-of-process test timed out or was killed (limit ${oop_timeout_sec}s, exit code $oop_exit): $oop_assembly"
-          tail -n 100 "$oop_output"
-        fi
-      else
-        /usr/bin/env bash "$oop_wrapper" < /dev/null > "$oop_output" 2>&1
-        oop_exit=$?
-      fi
+      run_oop_wrapper_with_timeout "$oop_timeout_sec" "$oop_wrapper" "$oop_output"
+      oop_exit=$?
       unset __TestOutOfProcessStatusFile
+      if [ "$oop_exit" -eq 124 ] || [ "$oop_exit" -eq 137 ]
+      then
+        echo "Out-of-process wrapper '$oop_wrapper' timed out or was killed (limit ${oop_timeout_sec}s, exit code $oop_exit)." >> "$oop_output"
+        echo "[%24(date +%H:%M:%S)] Out-of-process test timed out or was killed (limit ${oop_timeout_sec}s, exit code $oop_exit): $oop_assembly"
+        tail -n 100 "$oop_output"
+      fi
     else
       # A planned wrapper missing on disk is a test infrastructure failure.
       oop_exit=1
@@ -898,6 +1000,7 @@ ReleaseLock()
 }
 cd "$%28dirname "${BASH_SOURCE[0]}")"
 LockFile="lock"
+_TestStartEpoch=%24(date +%s)
 _RunWithWatcher=0
 _WatcherTimeoutMins=10
 
