@@ -3449,7 +3449,7 @@ static void GetComClassHelper(
         std::unique_ptr<ComClassFactory> pComClsFac = std::make_unique<ComClassFactory>(pClassFactInfo->m_clsid);
         pComClsFac->SetManagedVersion();
 
-        WStringHolder wszRefServer;
+        std::unique_ptr<WCHAR[]> wszRefServer;
         if (pClassFactInfo->m_strServerName)
         {
             size_t len = u16_strlen(pClassFactInfo->m_strServerName)+1;

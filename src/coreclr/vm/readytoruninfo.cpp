@@ -422,7 +422,7 @@ static void LogR2r(const char *msg, PEAssembly *pPEAssembly)
         // Initialize Ready to Run logging. Any errors cause logging to be disabled.
         LPWSTR wszReadyToRunLogFileRaw = nullptr;
         HRESULT hr = CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_ReadyToRunLogFile, &wszReadyToRunLogFileRaw);
-        WStringHolder wszReadyToRunLogFile(wszReadyToRunLogFileRaw);
+        std::unique_ptr<WCHAR[]> wszReadyToRunLogFile(wszReadyToRunLogFileRaw);
         if (SUCCEEDED(hr) && wszReadyToRunLogFile)
         {
             // Append process ID to the log file name, so multiple processes can log at the same time.

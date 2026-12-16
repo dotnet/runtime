@@ -252,7 +252,7 @@ TypeInfoBase* GetLocalTypeInfo(MethodDesc *methodDescPtr,
     return nullptr;
 }
 
-HRESULT GetArgNameByILIndex(MethodDesc* methodDescPtr, unsigned index, AStringHolder &paramName)
+HRESULT GetArgNameByILIndex(MethodDesc* methodDescPtr, unsigned index, std::unique_ptr<char[]> &paramName)
 {
     IMDInternalImport* mdImport = methodDescPtr->GetMDImport();
     mdParamDef paramToken;
@@ -338,7 +338,6 @@ GetMethodNativeMap(MethodDesc* methodDesc,
 
     // Bounds info.
     ULONG32 countMapCopy;
-    ICorDebugInfo::OffsetMapping* pMapCopy = NULL;
     std::unique_ptr<ICorDebugInfo::OffsetMapping[]> mapCopy;
 
     BOOL success = DebugInfoManager::GetBoundariesAndVars(request,
@@ -346,10 +345,9 @@ GetMethodNativeMap(MethodDesc* methodDesc,
                                                           NULL, // allocator
                                                           BoundsType::Uninstrumented,
                                                           &countMapCopy,
-                                                          &pMapCopy,
+                                                          OutPtr(mapCopy),
                                                           pcVars,
                                                           ppVars);
-    mapCopy.reset(pMapCopy);
 
     if (!success)
     {
@@ -501,9 +499,7 @@ GetDebugInfoFromPDB(MethodDesc* methodDescPtr,
     if (!getInfoForMethodDelegate)
         return E_FAIL;
 
-    ICorDebugInfo::NativeVarInfo* pVars = NULL;
-    HRESULT hr = GetMethodNativeMap(methodDescPtr, nativeCodeStartAddr, &numMap, map, &locals.countVars, &pVars);
-    locals.vars.reset(pVars);
+    HRESULT hr = GetMethodNativeMap(methodDescPtr, nativeCodeStartAddr, &numMap, map, &locals.countVars, OutPtr(locals.vars));
     if (hr != S_OK)
         return E_FAIL;
 
@@ -523,7 +519,7 @@ GetDebugInfoFromPDB(MethodDesc* methodDescPtr,
     symInfo = std::make_unique<SymbolsInfo[]>(numMap);
 
     locals.size = methodDebugInfo.localsSize;
-    locals.localsName = std::make_unique<AStringHolder[]>(locals.size);
+    locals.localsName = std::make_unique<std::unique_ptr<char[]>[]>(locals.size);
     locals.localsScope = std::make_unique<LocalsInfo::Scope[]>(locals.size);
 
     for (int i = 0; i < locals.size; i++)
@@ -1819,7 +1815,7 @@ static int getNextPrologueIndex(int from, T &arr, int n)
     return -1;
 }
 
-static WStringHolder g_wszModuleNames;
+static std::unique_ptr<WCHAR[]> g_wszModuleNames;
 static DWORD g_cBytesNeeded;
 
 static inline bool isListedModule(const WCHAR *wszModuleFile)
@@ -1833,7 +1829,7 @@ static inline bool isListedModule(const WCHAR *wszModuleFile)
 
     BOOL isUserDebug = FALSE;
 
-    WStringHolder wszModuleName = std::make_unique<WCHAR[]>(g_cBytesNeeded);
+    std::unique_ptr<WCHAR[]> wszModuleName = std::make_unique<WCHAR[]>(g_cBytesNeeded);
     LPWSTR pComma = (LPWSTR)u16_strchr(g_wszModuleNames.get(), W(','));
     LPWSTR tmp = g_wszModuleNames.get();
 
@@ -1872,7 +1868,7 @@ class Elf_SectionTracker
         unsigned int m_Flag;
 
     private:
-        AStringHolder  m_NamePtr;
+        std::unique_ptr<char[]> m_NamePtr;
         unsigned int          m_NameLen;
 
     private:
@@ -1993,7 +1989,7 @@ const Elf_Shdr *Elf_SectionTracker::Header(void) const
 class Elf_Buffer
 {
     private:
-        AStringHolder  m_Ptr;
+        std::unique_ptr<char[]> m_Ptr;
         unsigned int          m_Len;
         unsigned int          m_Pos;
 
@@ -2050,7 +2046,7 @@ char *Elf_Buffer::Ensure(unsigned int len)
 
     if (bAdjusted)
     {
-        AStringHolder ptr = std::make_unique<char[]>(m_Len * 2);
+        std::unique_ptr<char[]> ptr = std::make_unique<char[]>(m_Len * 2);
         memcpy(ptr.get(), m_Ptr.get(), m_Pos);
         m_Ptr = std::move(ptr);
     }
@@ -2468,7 +2464,7 @@ void NotifyGdb::Initialize()
             return;
         }
 
-        WStringHolder wszModuleNamesBuf = std::make_unique<WCHAR[]>(cCharsNeeded + 1);
+        std::unique_ptr<WCHAR[]> wszModuleNamesBuf = std::make_unique<WCHAR[]>(cCharsNeeded + 1);
 
         cCharsNeeded = minipal_environ_get_variable_u16((const CHAR16_T*)W("CORECLR_GDBJIT"), (CHAR16_T*)wszModuleNamesBuf.get(), cCharsNeeded);
 
@@ -2527,7 +2523,7 @@ void NotifyGdb::OnMethodPrepared(MethodDesc* methodDescPtr, PCODE pCode, const C
     size_t length = minipal_get_length_utf8_to_utf16(szModuleFile, cchModuleFile, 0);
     if (length == 0)
         return;
-    WStringHolder wszModuleFile = std::make_unique<WCHAR[]>(length + 1);
+    std::unique_ptr<WCHAR[]> wszModuleFile = std::make_unique<WCHAR[]>(length + 1);
     length = minipal_convert_utf8_to_utf16(szModuleFile, cchModuleFile, (CHAR16_T*)wszModuleFile.get(), length, 0);
 
     if (length == 0)
@@ -2623,7 +2619,7 @@ bool NotifyGdb::EmitSymtab(Elf_Builder &elfBuilder, MethodDesc* methodDescPtr, P
 {
     std::unique_ptr<DebuggerILToNativeMap[]> map;
     std::unique_ptr<Elf_Symbol[]> symbols;
-    std::unique_ptr<AStringHolder[]> symbolNames;
+    std::unique_ptr<std::unique_ptr<char[]>[]> symbolNames;
 
     ULONG32 numMap;
     int symbolCount;
@@ -2637,7 +2633,7 @@ bool NotifyGdb::EmitSymtab(Elf_Builder &elfBuilder, MethodDesc* methodDescPtr, P
         symbols = std::make_unique<Elf_Symbol[]>(symbolCount);
 
         if (methodCount > 1)
-            symbolNames = std::make_unique<AStringHolder[]>(methodCount - 1);
+            symbolNames = std::make_unique<std::unique_ptr<char[]>[]>(methodCount - 1);
 
         int startIndex = getNextPrologueIndex(0, map.get(), numMap);
 
@@ -2808,7 +2804,7 @@ bool NotifyGdb::EmitDebugInfo(Elf_Builder &elfBuilder, MethodDesc* methodDescPtr
     // Split full path to compile unit into file name and directory path
     const char *fileName = SplitFilename(cuPath);
     int dirLen = fileName - cuPath;
-    AStringHolder dirPath;
+    std::unique_ptr<char[]> dirPath;
     if (dirLen != 0)
     {
         dirPath = std::make_unique<char[]>(dirLen);
@@ -2960,7 +2956,7 @@ class NotifyGdb::FileTableBuilder
 {
     int m_capacity;
 
-    std::unique_ptr<AStringHolder[]> m_dirs;
+    std::unique_ptr<std::unique_ptr<char[]>[]> m_dirs;
     int m_dirs_count;
 
     struct FileEntry
@@ -2996,7 +2992,7 @@ public:
 
     FileTableBuilder(int capacity) :
         m_capacity(capacity),
-        m_dirs(std::make_unique<AStringHolder[]>(capacity)),
+        m_dirs(std::make_unique<std::unique_ptr<char[]>[]>(capacity)),
         m_dirs_count(0),
         m_files(std::make_unique<FileEntry[]>(capacity)),
         m_files_count(0)
@@ -3025,7 +3021,7 @@ public:
         }
 
         // Construct directory path
-        AStringHolder dirName = std::make_unique<char[]>(dirLen + 1);
+        std::unique_ptr<char[]> dirName = std::make_unique<char[]>(dirLen + 1);
         int delimiterDelta = dirLen == 1 ? 0 : 1; // Avoid empty dir entry when file is at Unix root /
         memcpy(dirName.get(), path, dirLen - delimiterDelta);
         dirName[dirLen - delimiterDelta] = '\0';

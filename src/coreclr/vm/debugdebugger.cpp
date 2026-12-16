@@ -1662,18 +1662,13 @@ void ValidateILOffsets(MethodDesc *pFunc, uint8_t* ipColdStart, size_t coldLen, 
         // of 64K
         const USHORT kMapEntriesMax = 7000;
 
-        UINT* pILOffset = nullptr;
-        UINT* pNativeOffset = nullptr;
         HRESULT hr = g_pDebugInterface->GetILToNativeMappingIntoArrays(
         pFunc,
         PINSTRToPCODE((TADDR)ipHotStart),
         kMapEntriesMax,
         &cMap,
-        &pILOffset,
-        &pNativeOffset);
-
-        rguiILOffset.reset(pILOffset);
-        rguiNativeOffset.reset(pNativeOffset);
+        OutPtr(rguiILOffset),
+        OutPtr(rguiNativeOffset));
 
         if (FAILED(hr))
         {

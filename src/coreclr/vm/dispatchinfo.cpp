@@ -234,7 +234,7 @@ HRESULT DispatchMemberInfo::GetIDsOfParameters(_In_reads_(NumNames) WCHAR **astr
         {
             int NumParams = ParamArray->GetNumComponents();
             int cParams = 0;
-            std::unique_ptr<WStringHolder[]> astrParamNames = std::make_unique<WStringHolder[]>(NumParams);
+            std::unique_ptr<std::unique_ptr<WCHAR[]>[]> astrParamNames = std::make_unique<std::unique_ptr<WCHAR[]>[]>(NumParams);
 
             // Go through and retrieve the names of all the components.
             for (cParams = 0; cParams < NumParams; cParams++)
@@ -478,7 +478,7 @@ LPWSTR DispatchMemberInfo::GetMemberName(OBJECTREF MemberInfoObj, ComMTMemberInf
     }
     CONTRACTL_END;
 
-    WStringHolder strMemberName;
+    std::unique_ptr<WCHAR[]> strMemberName;
     ComMTMethodProps *pMemberProps = NULL;
 
     struct { OBJECTREF MemberInfoObj; STRINGREF strObj; } gc;
@@ -2266,7 +2266,7 @@ BOOL DispatchInfo::SynchWithManagedView()
     CONTRACTL_END;
 
     HRESULT hr = S_OK;
-    WStringHolder strMemberName;
+    std::unique_ptr<WCHAR[]> strMemberName;
     std::unique_ptr<ComMTMemberInfoMap> pMemberMap;
 
     std::unique_ptr<DispatchMemberInfo> pMemberToAdd;

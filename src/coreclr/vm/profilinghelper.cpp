@@ -630,8 +630,8 @@ HRESULT ProfilingAPIUtility::AttemptLoadProfilerForStartup()
 
     fProfEnabled = CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_CORECLR_ENABLE_PROFILING);
 
-    WStringHolder wszClsid;
-    WStringHolder wszProfilerDLL;
+    std::unique_ptr<WCHAR[]> wszClsid;
+    std::unique_ptr<WCHAR[]> wszProfilerDLL;
     CLSID clsid;
 
     if (fProfEnabled == 0)
@@ -944,7 +944,7 @@ HRESULT ProfilingAPIUtility::DoPreInitialization(
     _ASSERTE(s_csStatus != NULL);
 
     ProfilerCompatibilityFlag profilerCompatibilityFlag = kDisableV2Profiler;
-    WStringHolder wszProfilerCompatibilitySetting;
+    std::unique_ptr<WCHAR[]> wszProfilerCompatibilitySetting;
 
     if (loadType == kStartupLoad)
     {

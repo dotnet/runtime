@@ -432,7 +432,7 @@ HRESULT EEConfig::sync()
     {
         LPWSTR wszModifiableAssembliesRaw = nullptr;
         IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_DOTNET_MODIFIABLE_ASSEMBLIES, &wszModifiableAssembliesRaw));
-        WStringHolder wszModifiableAssemblies(wszModifiableAssembliesRaw);
+        std::unique_ptr<WCHAR[]> wszModifiableAssemblies(wszModifiableAssembliesRaw);
         if (wszModifiableAssemblies)
         {
             if (u16_stricmp(wszModifiableAssemblies.get(), W("debug")) == 0)
@@ -492,7 +492,7 @@ HRESULT EEConfig::sync()
     {
         LPWSTR wszReadyToRunExcludeListRaw = nullptr;
         IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_ReadyToRunExcludeList, &wszReadyToRunExcludeListRaw));
-        WStringHolder wszReadyToRunExcludeList(wszReadyToRunExcludeListRaw);
+        std::unique_ptr<WCHAR[]> wszReadyToRunExcludeList(wszReadyToRunExcludeListRaw);
         if (wszReadyToRunExcludeList)
             pReadyToRunExcludeList = new AssemblyNamesList(wszReadyToRunExcludeList.get());
     }
@@ -950,7 +950,7 @@ HRESULT EEConfig::ParseTypeList(_In_z_ LPWSTR str, TypeNamesList** out)
     if (str == NULL)
         return S_OK;
 
-    WStringHolder typeNames(str);
+    std::unique_ptr<WCHAR[]> typeNames(str);
     std::unique_ptr<TypeNamesList> newTypeNameList(new (nothrow) TypeNamesList());
     if (newTypeNameList != NULL)
         IfFailRet(newTypeNameList->Init(str));

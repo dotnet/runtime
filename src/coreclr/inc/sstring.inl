@@ -1542,7 +1542,7 @@ inline WCHAR *SString::GetCopyOfUnicodeString()
         THROWS;
     }
     SS_CONTRACT_END;
-    WStringHolder buffer = std::make_unique<WCHAR[]>(GetCount() + 1);
+    std::unique_ptr<WCHAR[]> buffer = std::make_unique<WCHAR[]>(GetCount() + 1);
     wcscpy_s(buffer.get(), GetCount() + 1, GetUnicode());
 
     return buffer.release();

@@ -835,7 +835,7 @@ void ETW::TypeSystemLog::PostRegistrationInit()
         HRESULT hr = CLRConfig::GetConfigValue(
             CLRConfig::UNSUPPORTED_ETW_ObjectAllocationEventsPerTypePerSec,
             &wszCustomObjectAllocationEventsPerTypePerSecRaw);
-        WStringHolder wszCustomObjectAllocationEventsPerTypePerSec(wszCustomObjectAllocationEventsPerTypePerSecRaw);
+        std::unique_ptr<WCHAR[]> wszCustomObjectAllocationEventsPerTypePerSec(wszCustomObjectAllocationEventsPerTypePerSecRaw);
         if (FAILED(hr) || (wszCustomObjectAllocationEventsPerTypePerSec == NULL))
         {
             return;

@@ -353,9 +353,9 @@ private:
         return ComponentSpan(start, end);
     }
 
-    WStringHolder ParseProviderName(ComponentSpan const & component) const
+    std::unique_ptr<WCHAR[]> ParseProviderName(ComponentSpan const & component) const
     {
-        WStringHolder providerName;
+        std::unique_ptr<WCHAR[]> providerName;
         if ((component.End - component.Start) != 0)
         {
             auto const length = component.End - component.Start;
@@ -386,9 +386,9 @@ private:
         return level;
     }
 
-    WStringHolder ParseArgument(ComponentSpan const & component) const
+    std::unique_ptr<WCHAR[]> ParseArgument(ComponentSpan const & component) const
     {
-        WStringHolder argument;
+        std::unique_ptr<WCHAR[]> argument;
         if ((component.End - component.Start) != 0)
         {
             auto const length = component.End - component.Start;
@@ -399,10 +399,10 @@ private:
         return argument;
     }
 
-    WStringHolder _provider;
+    std::unique_ptr<WCHAR[]> _provider;
     uint64_t _enabledKeywords;
     uint32_t _level;
-    WStringHolder _argument;
+    std::unique_ptr<WCHAR[]> _argument;
     bool _isValid;
 };
 #endif // defined(FEATURE_PERFTRACING) || defined(FEATURE_EVENTSOURCE_XPLAT)

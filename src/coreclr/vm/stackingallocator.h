@@ -224,7 +224,7 @@ private :
 #define ACQUIRE_STACKING_ALLOCATOR(stackingAllocatorName)  \
   StackingAllocator *stackingAllocatorName = StackingAllocatorHolder::GetCurrentThreadStackingAllocator(); \
   bool allocatorOwner__ACQUIRE_STACKING_ALLOCATOR = false; \
-  AStringHolder heapAllocatedStackingBuffer__ACQUIRE_STACKING_ALLOCATOR; \
+  std::unique_ptr<char[]> heapAllocatedStackingBuffer__ACQUIRE_STACKING_ALLOCATOR; \
 \
   if (stackingAllocatorName == NULL) \
   { \

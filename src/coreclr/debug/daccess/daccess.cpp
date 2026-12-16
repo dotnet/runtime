@@ -5550,14 +5550,13 @@ ClrDataAccess::GetMethodVarInfo(MethodDesc* methodDesc,
     DebugInfoRequest request;
     request.InitFromStartingAddr(methodDesc, nativeCodeStartAddr);
 
-    ICorDebugInfo::NativeVarInfo* pNativeVars = nullptr;
+    std::unique_ptr<ICorDebugInfo::NativeVarInfo[]> nativeVars;
     BOOL success = DebugInfoManager::GetBoundariesAndVars(
         request,
         DebugInfoStoreNew, NULL, // allocator
         BoundsType::Instrumented,
         NULL, NULL,
-        &countNativeVarInfo, &pNativeVars);
-    std::unique_ptr<ICorDebugInfo::NativeVarInfo[]> nativeVars(pNativeVars);
+        &countNativeVarInfo, OutPtr(nativeVars));
 
     if (!success)
     {
@@ -5612,15 +5611,14 @@ ClrDataAccess::GetMethodNativeMap(MethodDesc* methodDesc,
 
     // Bounds info.
     ULONG32 countMapCopy;
-    ICorDebugInfo::OffsetMapping* pMapCopy = nullptr;
+    std::unique_ptr<ICorDebugInfo::OffsetMapping[]> mapCopy;
 
     BOOL success = DebugInfoManager::GetBoundariesAndVars(
         request,
         DebugInfoStoreNew, NULL, // allocator
         BoundsType::Instrumented,
-        &countMapCopy, &pMapCopy,
+        &countMapCopy, OutPtr(mapCopy),
         NULL, NULL);
-    std::unique_ptr<ICorDebugInfo::OffsetMapping[]> mapCopy(pMapCopy);
 
     if (!success)
     {

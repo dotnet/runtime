@@ -191,7 +191,7 @@ ThreadInfo::UnwindThread(IXCLRDataProcess* pClrDataProcess, ISOSDacInterface* pS
                     ReleaseHolder<IXCLRDataTypeInstance> pExceptionType;
                     if (SUCCEEDED(pExceptionValue->GetType(&pExceptionType)))
                     {
-                        WStringHolder typeName = std::make_unique<WCHAR[]>(MAX_LONGPATH + 1);
+                        std::unique_ptr<WCHAR[]> typeName = std::make_unique<WCHAR[]>(MAX_LONGPATH + 1);
                         if (SUCCEEDED(pExceptionType->GetName(0, MAX_LONGPATH, nullptr, typeName.get())))
                         {
                             m_exceptionType = ConvertString(typeName.get());

@@ -20,7 +20,7 @@ class TypeNamesList
 {
     class TypeName
     {
-        AStringHolder typeName;
+        std::unique_ptr<char[]> typeName;
         TypeName *next;           // Next name
 
         friend class TypeNamesList;

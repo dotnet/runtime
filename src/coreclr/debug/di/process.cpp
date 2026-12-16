@@ -456,7 +456,7 @@ IMDInternalImport * CordbProcess::LookupMetaDataFromDebuggerForSingleFile(
 
     ULONG32 cchLocalImagePath = MAX_LONGPATH;
     ULONG32 cchLocalImagePathRequired;
-    WStringHolder pwszLocalFilePath;
+    std::unique_ptr<WCHAR[]> pwszLocalFilePath;
     IMDInternalImport * pMDII = NULL;
 
     const HRESULT E_NSF_BUFFER = HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
@@ -5047,7 +5047,7 @@ void CordbProcess::RawDispatchEvent(
                 IfFailThrow(E_UNEXPECTED);
             }
 
-            WStringHolder wszCategory = std::make_unique<WCHAR[]>(cchCategory + 1);
+            std::unique_ptr<WCHAR[]> wszCategory = std::make_unique<WCHAR[]>(cchCategory + 1);
             ULONG32 cbRead;
             ULONG32 cbExpected = cchCategory * sizeof(WCHAR);
             IfFailThrow(m_pDACDataTarget->ReadVirtual(
@@ -5057,7 +5057,7 @@ void CordbProcess::RawDispatchEvent(
                 &cbRead));
             wszCategory[cchCategory] = W('\0');
 
-            WStringHolder wszContent = std::make_unique<WCHAR[]>(cchContent + 1);
+            std::unique_ptr<WCHAR[]> wszContent = std::make_unique<WCHAR[]>(cchContent + 1);
             cbExpected = cchContent * sizeof(WCHAR);
             IfFailThrow(m_pDACDataTarget->ReadVirtual(
                 pEvent->FirstLogMessage.szContent,

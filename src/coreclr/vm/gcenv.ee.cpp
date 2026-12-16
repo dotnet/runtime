@@ -1434,7 +1434,7 @@ bool GCToEEInterface::GetStringConfigValue(const char* privateKey, const char* p
     }
 
     // not allocated on the stack since it escapes this function
-    AStringHolder configResult(new (nothrow) char[charCount]);
+    std::unique_ptr<char[]> configResult(new (nothrow) char[charCount]);
     if (!configResult)
     {
         if (fromClrConfig)

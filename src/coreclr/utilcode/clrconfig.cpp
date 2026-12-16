@@ -241,7 +241,7 @@ namespace
 
         wcscat_s(buff, ARRAY_SIZE(buff), name);
 
-        WStringHolder ret;
+        std::unique_ptr<WCHAR[]> ret;
         HRESULT hr = S_OK;
         EX_TRY
         {
@@ -305,7 +305,7 @@ namespace
             ? 10
             : 16; // Parse as hex by default.
 
-        WStringHolder val{ EnvGetString(name, options) };
+        std::unique_ptr<WCHAR[]> val{ EnvGetString(name, options) };
         if (val != nullptr)
         {
             errno = 0;
@@ -334,7 +334,7 @@ namespace
         }
         CONTRACTL_END;
 
-        WStringHolder ret{ EnvGetString(name, options) };
+        std::unique_ptr<WCHAR[]> ret{ EnvGetString(name, options) };
         if (ret != nullptr)
         {
             if (ret[0] != W('\0'))
@@ -401,7 +401,7 @@ namespace
 
         // Create a new buffer to hold a copy of the trimmed string.  Caller will be
         // responsible for this buffer if we return it.
-        WStringHolder wszTrimmedCopy{ new (nothrow) WCHAR[cchAfterTrim + 1] };
+        std::unique_ptr<WCHAR[]> wszTrimmedCopy{ new (nothrow) WCHAR[cchAfterTrim + 1] };
         if (wszTrimmedCopy == nullptr)
         {
             return E_OUTOFMEMORY;

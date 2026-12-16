@@ -29,7 +29,7 @@ WszCreateProcess(
     DWORD err;
     {
         size_t commandLineLength = u16_strlen(lpCommandLine) + 1;
-        WStringHolder nonConstCommandLine{ new (nothrow) WCHAR[commandLineLength] };
+        std::unique_ptr<WCHAR[]> nonConstCommandLine{ new (nothrow) WCHAR[commandLineLength] };
         if (nonConstCommandLine == nullptr)
         {
             SetLastError(ERROR_OUTOFMEMORY);

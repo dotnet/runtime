@@ -2513,7 +2513,7 @@ extern "C" void QCALLTYPE ModuleHandle_GetDynamicMethod(QCall::ModuleHandle pMod
 
     // Make a copy of the name
     size_t nameLen = strlen(name) + 1;
-    AStringHolder pName = std::make_unique<char[]>(nameLen);
+    std::unique_ptr<char[]> pName = std::make_unique<char[]>(nameLen);
     memcpy(pName.get(), name, nameLen * sizeof(char));
 
     // Make a copy of the signature

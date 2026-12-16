@@ -146,7 +146,7 @@ public:
         int ilEndOffset;
     };
     int size;
-    std::unique_ptr<AStringHolder[]> localsName;
+    std::unique_ptr<std::unique_ptr<char[]>[]> localsName;
     std::unique_ptr<Scope[]> localsScope;
     ULONG32 countVars;
     std::unique_ptr<ICorDebugInfo::NativeVarInfo[]> vars;
@@ -173,7 +173,7 @@ public:
     TypeHandle GetTypeHandle();
     TypeKey* GetTypeKey();
 
-    AStringHolder m_type_name;
+    std::unique_ptr<char[]> m_type_name;
     int m_type_name_offset;
     ULONG m_type_size;
     int m_type_offset;
@@ -190,7 +190,7 @@ public:
     void DumpStrings(char* ptr, int& offset) override;
     void DumpDebugInfo(char* ptr, int& offset) override;
 
-    AStringHolder m_typedef_name;
+    std::unique_ptr<char[]> m_typedef_name;
     int m_typedef_type;
     int m_typedef_type_offset;
     int m_typedef_name_offset;
@@ -272,7 +272,7 @@ public:
     void DumpDebugInfo(char* ptr, int& offset) override;
     void DumpStaticDebugInfo(char* ptr, int& offset);
 
-    AStringHolder m_member_name;
+    std::unique_ptr<char[]> m_member_name;
     int m_member_name_offset;
     int m_member_offset;
     TADDR m_static_member_address;
@@ -325,7 +325,7 @@ public:
     void DumpStrings(char* ptr, int& offset) override;
     void DumpDebugInfo(char* ptr, int& offset) override;
 
-    AStringHolder m_var_name;
+    std::unique_ptr<char[]> m_var_name;
     int m_var_abbrev;
     int m_var_name_offset;
     int m_il_index;
@@ -341,7 +341,7 @@ struct Elf_Symbol {
     int m_off;
     TADDR m_value;
     int m_section, m_size;
-    AStringHolder m_symbol_name;
+    std::unique_ptr<char[]> m_symbol_name;
     Elf_Symbol() : m_name(nullptr), m_off(0), m_value(0), m_section(0), m_size(0) {}
 };
 
@@ -407,7 +407,7 @@ private:
 
     struct MemBuf
     {
-        AStringHolder MemPtr;
+        std::unique_ptr<char[]> MemPtr;
         unsigned MemSize;
         MemBuf() : MemPtr(nullptr), MemSize(0)
         {}
@@ -419,7 +419,7 @@ private:
                 MemSize = 0;
                 return;
             }
-            AStringHolder tmp = std::make_unique<char[]>(newSize);
+            std::unique_ptr<char[]> tmp = std::make_unique<char[]>(newSize);
             memmove(tmp.get(), MemPtr.get(), newSize < MemSize ? newSize : MemSize);
             MemPtr = std::move(tmp);
             MemSize = newSize;

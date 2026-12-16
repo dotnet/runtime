@@ -151,9 +151,6 @@ public:
     }
 };
 
-using AStringHolder = std::unique_ptr<CHAR[]>;
-using WStringHolder = std::unique_ptr<WCHAR[]>;
-
 //-----------------------------------------------------------------------------
 // A special array holder that expects its contents are interface pointers,
 // and will call Release() on them.
@@ -433,5 +430,58 @@ struct BSTRTraits final
 
 using BSTRHolder = LifetimeHolder<BSTRTraits>;
 #endif // FEATURE_COMINTEROP
+
+//-----------------------------------------------------------------------------
+// OutPtrAdapter / OutPtr: C++17 equivalent of C++23 std::out_ptr.
+// Passes a raw pointer out-parameter to a C-style API and adopts the written
+// pointer into the smart pointer on destruction (including stack unwinding).
+//-----------------------------------------------------------------------------
+template <typename SmartPtr, typename Pointer = typename SmartPtr::pointer>
+class OutPtrAdapter final
+{
+    SmartPtr& m_smartPtr;
+    Pointer m_ptr = nullptr;
+
+public:
+    explicit OutPtrAdapter(SmartPtr& smartPtr) noexcept
+        : m_smartPtr(smartPtr)
+    {
+        m_smartPtr.reset();
+    }
+
+    OutPtrAdapter(const OutPtrAdapter&) = delete;
+    OutPtrAdapter& operator=(const OutPtrAdapter&) = delete;
+
+    ~OutPtrAdapter() noexcept
+    {
+        if (m_ptr != nullptr)
+        {
+            m_smartPtr.reset(static_cast<typename SmartPtr::pointer>(m_ptr));
+        }
+    }
+
+    operator Pointer*() noexcept
+    {
+        return &m_ptr;
+    }
+
+    template <typename P = Pointer, std::enable_if_t<!std::is_same_v<P, void*>, int> = 0>
+    operator void**() noexcept
+    {
+        return reinterpret_cast<void**>(&m_ptr);
+    }
+};
+
+template <typename SmartPtr>
+OutPtrAdapter<SmartPtr> OutPtr(SmartPtr& smartPtr) noexcept
+{
+    return OutPtrAdapter<SmartPtr>(smartPtr);
+}
+
+template <typename Pointer, typename SmartPtr>
+OutPtrAdapter<SmartPtr, Pointer> OutPtr(SmartPtr& smartPtr) noexcept
+{
+    return OutPtrAdapter<SmartPtr, Pointer>(smartPtr);
+}
 
 #endif  // __HOLDER_H_

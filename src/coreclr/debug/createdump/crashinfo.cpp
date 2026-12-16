@@ -430,7 +430,7 @@ CrashInfo::EnumerateManagedModules()
 
                 if (!moduleData.IsDynamic && loadedPEAddress != 0)
                 {
-                    WStringHolder wszUnicodeName = std::make_unique<WCHAR[]>(MAX_LONGPATH + 1);
+                    std::unique_ptr<WCHAR[]> wszUnicodeName = std::make_unique<WCHAR[]>(MAX_LONGPATH + 1);
                     if (SUCCEEDED(hr = pClrDataModule->GetFileName(MAX_LONGPATH, nullptr, wszUnicodeName.get())))
                     {
                         std::string moduleName = ConvertString(wszUnicodeName.get());
@@ -847,7 +847,7 @@ GetDirectory(const std::string& fileName)
 std::string
 FormatString(const char* format, ...)
 {
-    AStringHolder buffer = std::make_unique<char[]>(MAX_LONGPATH + 1);
+    std::unique_ptr<char[]> buffer = std::make_unique<char[]>(MAX_LONGPATH + 1);
     va_list args;
     va_start(args, format);
     int result = vsnprintf(buffer.get(), MAX_LONGPATH, format, args);
@@ -869,7 +869,7 @@ ConvertString(const WCHAR* str)
     if (len == 0)
         return { };
 
-    AStringHolder buffer = std::make_unique<char[]>(len + 1);
+    std::unique_ptr<char[]> buffer = std::make_unique<char[]>(len + 1);
     minipal_convert_utf16_to_utf8((CHAR16_T*)str, cch, buffer.get(), len + 1, 0);
     return std::string { buffer.get() };
 }

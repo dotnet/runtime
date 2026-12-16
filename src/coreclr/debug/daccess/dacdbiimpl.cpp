@@ -808,18 +808,16 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetNativeCodeSequencePointsAndVar
         request.InitFromStartingAddr(pMD, CORDB_ADDRESS_TO_TADDR(startAddress));
 
         // Retrieve sequence points and native variable info in a single request
-        ICorDebugInfo::OffsetMapping* pMapCopy = nullptr;
-        ICorDebugInfo::NativeVarInfo* pNativeVars = nullptr;
+        std::unique_ptr<ICorDebugInfo::OffsetMapping[]> mapCopy;
+        std::unique_ptr<ICorDebugInfo::NativeVarInfo[]> nativeVars;
         ULONG32 seqEntryCount = 0;
         ULONG32 varEntryCount = 0;
 
         BOOL success = DebugInfoManager::GetBoundariesAndVars(request,
                                                     InfoStoreNew, NULL,
                                                     BoundsType::Uninstrumented,
-                                                    &seqEntryCount, &pMapCopy,
-                                                    &varEntryCount, &pNativeVars);
-        std::unique_ptr<ICorDebugInfo::OffsetMapping[]> mapCopy(pMapCopy);
-        std::unique_ptr<ICorDebugInfo::NativeVarInfo[]> nativeVars(pNativeVars);
+                                                    &seqEntryCount, OutPtr(mapCopy),
+                                                    &varEntryCount, OutPtr(nativeVars));
         if (!success)
             ThrowHR(E_FAIL);
 
@@ -4305,10 +4303,9 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetReadWriteMetadataSize(VMPTR_Mo
         *pSize = 0;
 
         Module * pModule = vmModule.GetDacPtr();
-        BYTE * pRawBlob = NULL;
+        std::unique_ptr<BYTE[]> blob;
         ULONG32 blobSize = 0;
-        SerializeReadWriteMetadata(pModule, &pRawBlob, &blobSize);
-        std::unique_ptr<BYTE[]> blob(pRawBlob);
+        SerializeReadWriteMetadata(pModule, OutPtr(blob), &blobSize);
         *pSize = blobSize;
     }
     EX_CATCH_HRESULT(hr);
@@ -4329,17 +4326,16 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::FillReadWriteMetadata(VMPTR_Modul
         }
 
         Module * pModule = vmModule.GetDacPtr();
-        BYTE * pRawBlob = NULL;
+        std::unique_ptr<BYTE[]> blob;
         ULONG32 blobSize = 0;
-        SerializeReadWriteMetadata(pModule, &pRawBlob, &blobSize);
-        std::unique_ptr<BYTE[]> blob(pRawBlob);
+        SerializeReadWriteMetadata(pModule, OutPtr(blob), &blobSize);
 
         if (cbBuffer < blobSize)
         {
             ThrowHR(HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER));
         }
 
-        memcpy(pBuffer, pRawBlob, blobSize);
+        memcpy(pBuffer, blob.get(), blobSize);
     }
     EX_CATCH_HRESULT(hr);
     return hr;
@@ -8482,8 +8478,8 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::EnumerateAsyncLocals(VMPTR_Method
         request.InitFromStartingAddr(pMethodDesc, nativeCodeStartAddr);
 
         ICorDebugInfo::AsyncInfo asyncInfo = {};
-        ICorDebugInfo::AsyncSuspensionPoint* pAsyncSuspensionPoints = nullptr;
-        ICorDebugInfo::AsyncContinuationVarInfo* pAsyncVars = nullptr;
+        std::unique_ptr<ICorDebugInfo::AsyncSuspensionPoint[]> asyncSuspensionPoints;
+        std::unique_ptr<ICorDebugInfo::AsyncContinuationVarInfo[]> asyncVars;
         ULONG32 cAsyncVars = 0;
 
         BOOL success = DebugInfoManager::GetAsyncDebugInfo(
@@ -8491,11 +8487,9 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::EnumerateAsyncLocals(VMPTR_Method
             DebugInfoStoreNew,
             nullptr,
             &asyncInfo,
-            &pAsyncSuspensionPoints,
-            &pAsyncVars,
+            OutPtr(asyncSuspensionPoints),
+            OutPtr(asyncVars),
             &cAsyncVars);
-        std::unique_ptr<ICorDebugInfo::AsyncSuspensionPoint[]> asyncSuspensionPoints(pAsyncSuspensionPoints);
-        std::unique_ptr<ICorDebugInfo::AsyncContinuationVarInfo[]> asyncVars(pAsyncVars);
 
         if (!success) return hr;
         if (state >= asyncInfo.NumSuspensionPoints) return hr;
