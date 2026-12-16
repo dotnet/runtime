@@ -350,7 +350,14 @@ namespace System.Threading
                         NativeRuntimeEventSource.Log.ThreadPoolIODequeue(nativeOverlapped);
                     }
 
-                    IOCompletionCallbackHelper.PerformSingleIOCompletionCallbackUnsafe(errorCode, bytesTransferred, nativeOverlapped);
+                    try
+                    {
+                        IOCompletionCallbackHelper.PerformSingleIOCompletionCallbackUnsafe(errorCode, bytesTransferred, nativeOverlapped);
+                    }
+                    catch (Exception e) when (ExceptionHandling.IsHandledByGlobalHandler(e))
+                    {
+                        // the handler returned "true" means the exception is now "handled" and we should continue.
+                    }
                     ExecutionContext.ResetThreadPoolThread(currentThread);
                 }
             }
