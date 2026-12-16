@@ -331,20 +331,15 @@ namespace System.IO.Compression
             EnsureNotDisposed();
             Debug.Assert(_state is not null);
 
-            bytesWritten = 0;
-
             if (_hasStashedByte)
             {
-                if (destination.IsEmpty)
-                {
-                    return OperationStatus.DestinationTooSmall;
-                }
-
-                WriteStashedByte(ref destination, ref bytesWritten);
+                // The probe used Z_FINISH, so continue finalizing instead of calling Z_SYNC_FLUSH.
+                return Compress(ReadOnlySpan<byte>.Empty, destination, out _, out bytesWritten, isFinalBlock: true);
             }
 
             if (_finished)
             {
+                bytesWritten = 0;
                 return OperationStatus.Done;
             }
 
@@ -360,7 +355,7 @@ namespace System.IO.Compression
 
                     ZLibNative.ErrorCode errorCode = _state.Deflate(ZLibNative.FlushCode.SyncFlush);
 
-                    bytesWritten += destination.Length - (int)_state.AvailOut;
+                    bytesWritten = destination.Length - (int)_state.AvailOut;
 
                     return errorCode switch
                     {

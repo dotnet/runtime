@@ -145,6 +145,60 @@ namespace System.IO.Compression
         }
 
         [Fact]
+        public void Reset_WithPendingFinalOutput_StartsNewStream()
+        {
+            byte[] destination = new byte[GetMaxCompressedLength(0)];
+            Assert.True(TryCompress(ReadOnlySpan<byte>.Empty, destination, out int emptyLength));
+
+            using var encoder = CreateEncoder();
+            Assert.Equal(OperationStatus.DestinationTooSmall,
+                encoder.Compress(ReadOnlySpan<byte>.Empty, destination.AsSpan(0, emptyLength - 1), out _, out int written, isFinalBlock: true));
+            Assert.Equal(emptyLength - 1, written);
+
+            encoder.Reset();
+
+            byte[] input = CreateTestData(840);
+            byte[] expected = new byte[GetMaxCompressedLength(input.Length)];
+            Assert.True(TryCompress(input, expected, out int expectedLength));
+            destination = new byte[expected.Length];
+
+            Assert.Equal(OperationStatus.Done, encoder.Compress(input, destination, out int consumed, out written, isFinalBlock: true));
+            Assert.Equal(input.Length, consumed);
+            Assert.Equal(expectedLength, written);
+            Assert.Equal(expected.AsSpan(0, expectedLength), destination.AsSpan(0, written));
+        }
+
+        [Theory]
+        [InlineData(0, 1, 0)]
+        [InlineData(0, 1, 1)]
+        [InlineData(0, 1, 16)]
+        [InlineData(840, 2, 1)]
+        [InlineData(840, 2, 16)]
+        public void Flush_WithPendingFinalOutput_CompletesStream(int inputLength, int bytesRemaining, int flushSize)
+        {
+            byte[] input = CreateTestData(inputLength);
+            byte[] expected = new byte[GetMaxCompressedLength(input.Length)];
+            Assert.True(TryCompress(input, expected, out int expectedLength));
+
+            byte[] destination = new byte[expectedLength + flushSize];
+            using var encoder = CreateEncoder();
+            int initialSize = expectedLength - bytesRemaining;
+            Assert.Equal(OperationStatus.DestinationTooSmall,
+                encoder.Compress(input, destination.AsSpan(0, initialSize), out int consumed, out int written, isFinalBlock: true));
+            Assert.Equal(input.Length, consumed);
+            Assert.Equal(initialSize, written);
+
+            Assert.Equal(flushSize < bytesRemaining ? OperationStatus.DestinationTooSmall : OperationStatus.Done,
+                encoder.Flush(destination.AsSpan(written, flushSize), out int flushed));
+            Assert.Equal(Math.Min(flushSize, bytesRemaining), flushed);
+            written += flushed;
+
+            Assert.Equal(OperationStatus.Done, encoder.Flush(destination.AsSpan(written, expectedLength - written), out flushed));
+            Assert.Equal(expectedLength, written + flushed);
+            Assert.Equal(expected.AsSpan(0, expectedLength), destination.AsSpan(0, expectedLength));
+        }
+
+        [Fact]
         public void Compress_FinalBlockWithOneByteDestinations_ProducesCompleteOutput()
         {
             byte[] input = CreateTestData(840);
