@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Security;
+using System.Security.Authentication;
 using System.Security.Authentication.ExtendedProtection;
 using System.Security.Principal;
 using System.Threading;
@@ -61,10 +62,16 @@ namespace System.Net.Http
                 if (challenge.AuthenticationType == AuthenticationType.Negotiate ||
                     challenge.AuthenticationType == AuthenticationType.Ntlm)
                 {
+                    bool requireMutualAuthentication = !isProxyAuth && connectionPool.Settings._requireMutualAuthentication;
                     bool isNewConnection = false;
                     bool needDrain = true;
                     try
                     {
+                        if (requireMutualAuthentication && challenge.AuthenticationType == AuthenticationType.Ntlm)
+                        {
+                            ThrowMutualAuthenticationFailure();
+                        }
+
                         if (response.Headers.ConnectionClose.GetValueOrDefault())
                         {
                             // Server is closing the connection and asking us to authenticate on a new connection.
@@ -144,6 +151,7 @@ namespace System.Net.Http
                             Credential = challenge.Credential,
                             TargetName = spn,
                             RequiredProtectionLevel = requiredProtectionLevel,
+                            RequireMutualAuthentication = requireMutualAuthentication,
                             Binding = connection.TransportContext?.GetChannelBinding(ChannelBindingKind.Endpoint),
                             AllowedImpersonationLevel = impersonationLevel
                         };
@@ -154,6 +162,13 @@ namespace System.Net.Http
                         while (true)
                         {
                             string? challengeResponse = authContext.GetOutgoingBlob(challengeData, out statusCode);
+                            if (requireMutualAuthentication &&
+                                statusCode == NegotiateAuthenticationStatusCode.SecurityQosFailed &&
+                                authContext.IsAuthenticated && !authContext.IsMutuallyAuthenticated)
+                            {
+                                ThrowMutualAuthenticationFailure();
+                            }
+
                             if (statusCode > NegotiateAuthenticationStatusCode.ContinueNeeded || challengeResponse == null)
                             {
                                 // Response indicated denial even after login, so stop processing and return current response.
@@ -177,7 +192,7 @@ namespace System.Net.Http
                             {
                                 // Tail response for Negotiate on successful authentication. Validate it before we proceed.
                                 authContext.GetOutgoingBlob(challengeData, out statusCode);
-                                if (statusCode > NegotiateAuthenticationStatusCode.ContinueNeeded)
+                                if (!requireMutualAuthentication && statusCode > NegotiateAuthenticationStatusCode.ContinueNeeded)
                                 {
                                     isNewConnection = false;
                                     connection.Dispose();
@@ -187,6 +202,24 @@ namespace System.Net.Http
                             }
 
                             needDrain = true;
+                        }
+
+                        if (requireMutualAuthentication &&
+                            response.StatusCode is not (HttpStatusCode.Unauthorized or HttpStatusCode.ProxyAuthenticationRequired) &&
+                            (statusCode != NegotiateAuthenticationStatusCode.Completed || !authContext.IsAuthenticated || !authContext.IsMutuallyAuthenticated))
+                        {
+                            ThrowMutualAuthenticationFailure();
+                        }
+
+                        void ThrowMutualAuthenticationFailure()
+                        {
+                            isNewConnection = false;
+                            connection.Dispose();
+                            response.Dispose();
+                            throw new HttpRequestException(
+                                HttpRequestError.UserAuthenticationError,
+                                SR.net_http_mutualauthfailure,
+                                new AuthenticationException(SR.net_http_mutualauthfailure));
                         }
                     }
                     finally

@@ -8,6 +8,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Cache;
 using System.Net.Http;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Net.Test.Common;
 using System.Runtime.Serialization.Formatters.Binary;
@@ -1085,6 +1086,38 @@ namespace System.Net.Tests
                 Assert.True(request.HaveResponse);
             }, server => server.HandleRequestAsync());
         }
+
+        [Fact]
+        public Task MutualAuthRequired_AnonymousResponse_Succeeds() =>
+            LoopbackServer.CreateClientAndServerAsync(async uri =>
+            {
+                HttpWebRequest request = WebRequest.CreateHttp(uri);
+                request.Proxy = null;
+                request.UseDefaultCredentials = true;
+                request.AuthenticationLevel = AuthenticationLevel.MutualAuthRequired;
+
+                using HttpWebResponse response = (HttpWebResponse)await GetResponseAsync(request);
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            }, server => server.HandleRequestAsync());
+
+        [Fact]
+        public Task MutualAuthRequired_NtlmChallenge_RejectsWithoutSendingToken() =>
+            LoopbackServer.CreateClientAndServerAsync(async uri =>
+            {
+                HttpWebRequest request = WebRequest.CreateHttp(uri);
+                request.Proxy = null;
+                request.Credentials = _explicitCredential;
+                request.AuthenticationLevel = AuthenticationLevel.MutualAuthRequired;
+
+                WebException exception = await Assert.ThrowsAsync<WebException>(() => GetResponseAsync(request));
+                Assert.Equal(WebExceptionStatus.RequestCanceled, exception.Status);
+                Assert.IsType<ProtocolViolationException>(exception.InnerException);
+            }, server => server.AcceptConnectionAsync(async connection =>
+            {
+                await connection.ReadRequestHeaderAndSendResponseAsync(
+                    HttpStatusCode.Unauthorized, "WWW-Authenticate: NTLM\r\n", content: "");
+                await connection.WaitForCancellationAsync(ignoreIncomingData: false);
+            }));
 
         [OuterLoop("Uses timeout")]
         [Theory]

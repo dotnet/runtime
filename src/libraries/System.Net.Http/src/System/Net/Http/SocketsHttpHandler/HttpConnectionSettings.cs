@@ -31,6 +31,7 @@ namespace System.Net.Http
         internal bool _preAuthenticate = HttpHandlerDefaults.DefaultPreAuthenticate;
         internal ICredentials? _credentials;
         internal TokenImpersonationLevel _impersonationLevel = HttpHandlerDefaults.DefaultImpersonationLevel;   // this is here to support impersonation on HttpWebRequest
+        internal bool _requireMutualAuthentication;
 
         internal bool _allowAutoRedirect = HttpHandlerDefaults.DefaultAutomaticRedirection;
         internal int _maxAutomaticRedirections = HttpHandlerDefaults.DefaultMaxAutomaticRedirections;
@@ -138,6 +139,7 @@ namespace System.Net.Http
                 _defaultCredentialsUsedForServer = _credentials == CredentialCache.DefaultCredentials,
                 _clientCertificateOptions = _clientCertificateOptions,
                 _impersonationLevel = _impersonationLevel,
+                _requireMutualAuthentication = _requireMutualAuthentication,
             };
 
             if (GlobalHttpSettings.MetricsHandler.IsGloballyEnabled)

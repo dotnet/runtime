@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.Serialization;
+using System.Security.Authentication;
 using System.Threading.Tasks;
 
 namespace System.Net
@@ -82,6 +83,15 @@ namespace System.Net
             Debug.Assert(exception != null);
             if (exception is HttpRequestException hre)
             {
+                if (hre.HttpRequestError == HttpRequestError.UserAuthenticationError && hre.InnerException is AuthenticationException authException)
+                {
+                    return new WebException(
+                        hre.Message,
+                        new ProtocolViolationException(authException.Message),
+                        WebExceptionStatus.RequestCanceled,
+                        null);
+                }
+
                 return new WebException(
                     exception.Message,
                     exception,
