@@ -59,32 +59,25 @@ namespace Microsoft.Extensions.Logging.Generators
 
             private static void MakeMethodNamesUnique(IReadOnlyList<LoggerClass> logClasses)
             {
-                // The parser assigns unique method names separately for each partial
-                // declaration of a class, so overloads with the same name in different
-                // parts of a partial class can end up with the same unique name and
-                // the generated code would declare the same callback field twice.
-                // Make the names unique across all declarations of a class here.
-                var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+                // Assign unique method names across all declarations of a class, so
+                // overloads with the same name in different parts of a partial class
+                // don't end up with the same unique name and declare the same
+                // callback field twice.
+                var counts = new Dictionary<(string, string), int>();
                 foreach (LoggerClass logClass in logClasses)
                 {
-                    string classKey  = logClass.Namespace + "|" + logClass.Name;
-                    LoggerClass parent = logClass.ParentClass;
-                    while (parent != null)
-                    {
-                        classKey = parent.Name + ">" + classKey;
-                        parent = parent.ParentClass;
-                    }
+                    string classKey = BuildClassKey(logClass);
                     foreach (LoggerMethod method in logClass.Methods)
                     {
-                        string key = classKey + "|" + method.Name;
+                        var key = (classKey, method.Name);
                         if (counts.TryGetValue(key, out int count))
                         {
-                            string uniqueKey;
+                            (string, string) uniqueKey;
                             do
                             {
                                 method.UniqueName = method.Name + count.ToString(System.Globalization.CultureInfo.InvariantCulture);
                                 count++;
-                                uniqueKey = classKey + "|" + method.UniqueName;
+                                uniqueKey = (classKey, method.UniqueName);
                             }
                             while (counts.ContainsKey(uniqueKey));
 
