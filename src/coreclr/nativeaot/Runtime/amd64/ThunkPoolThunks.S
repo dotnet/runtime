@@ -24,10 +24,11 @@
 // Data of a thunk is THUNK_DATASIZE bytes at mapSize bytes past the thunk: the context, passed to the target in
 // r10, and the target.
 .macro THUNK mapSize
-    .p2align 4
     mov     r10, qword ptr [rip + \mapSize - 7]
     jmp     qword ptr [rip + \mapSize + POINTER_SIZE - 13]
-    .p2align 4
+    int     3
+    int     3
+    int     3
 .endm
 
 #ifdef TARGET_APPLE

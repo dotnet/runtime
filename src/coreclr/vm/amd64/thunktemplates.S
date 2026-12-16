@@ -158,15 +158,23 @@ STUB_PAGE_SIZE = 16384
 
 #define DATA_SLOT(stub, field) C_FUNC(stub##Code) + STUB_PAGE_SIZE + stub##Data__##field
 
+// The stubs are padded to their CodeSize with breakpoints since each one is copied to a whole stub slot
+
 LEAF_ENTRY StubPrecodeCode, _TEXT
         mov    r10, [rip + DATA_SLOT(StubPrecode, SecretParam)]
         jmp    [rip + DATA_SLOT(StubPrecode, Target)]
+        .rept 11
+        int 3
+        .endr
 LEAF_END_MARKED StubPrecodeCode, _TEXT
 
 LEAF_ENTRY FixupPrecodeCode, _TEXT
         jmp    [rip + DATA_SLOT(FixupPrecode, Target)]
         mov    r10, [rip + DATA_SLOT(FixupPrecode, MethodDesc)]
         jmp    [rip + DATA_SLOT(FixupPrecode, PrecodeFixupThunk)]
+        .rept 5
+        int 3
+        .endr
 LEAF_END_MARKED FixupPrecodeCode, _TEXT
 
 #ifdef FEATURE_TIERED_COMPILATION

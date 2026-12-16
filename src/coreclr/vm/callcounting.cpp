@@ -286,7 +286,7 @@ void CallCountingStub::StaticInitialize()
     #define ENUM_PAGE_SIZE(size) \
         case size: \
             CallCountingStubCode = CallCountingStubCode##size; \
-            _ASSERTE((SIZE_T)((BYTE*)CallCountingStubCode##size##_End - (BYTE*)CallCountingStubCode##size) <= CallCountingStub::CodeSize); \
+            _ASSERTE((SIZE_T)((BYTE*)CallCountingStubCode##size##_End - (BYTE*)CallCountingStubCode##size) == CallCountingStub::CodeSize); \
             break;
 
     switch (pageSize)
@@ -305,7 +305,7 @@ void CallCountingStub::StaticInitialize()
 #elif defined(TARGET_WASMARCH)
     // CallCountingStub is not implemented on WASM
 #else
-    _ASSERTE((SIZE_T)((BYTE*)CallCountingStubCode_End - (BYTE*)CallCountingStubCode) <= CallCountingStub::CodeSize);
+    _ASSERTE((SIZE_T)((BYTE*)CallCountingStubCode_End - (BYTE*)CallCountingStubCode) == CallCountingStub::CodeSize);
 #endif
 
     InitializeLoaderHeapConfig(&s_callCountingHeapConfig, CallCountingStub::CodeSize, (void*)CallCountingStubCodeTemplate, CallCountingStub::GenerateCodePage, NULL);
