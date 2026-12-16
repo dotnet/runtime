@@ -506,13 +506,9 @@ unsigned SsaBuilder::RenamePushDef(GenTree* defNode, BasicBlock* block, unsigned
     // Promoted variables are not in SSA, only their fields are.
     assert(m_compiler->lvaInSsa(lclNum) && !m_compiler->lvaGetDesc(lclNum)->lvPromoted);
 
+    // Several SSA definitions can share this node for a call or multi-local store.
     LclVarDsc* const varDsc = m_compiler->lvaGetDesc(lclNum);
-    // A multiple definition has individual SSA names, but no single scalar
-    // expression defining each one. As with call-defined locals, optimizations
-    // that follow a scalar defining tree must stop here; VN uses the byte slice.
-    unsigned const ssaNum =
-        varDsc->lvPerSsaData.AllocSsaNum(m_allocator, block,
-                                         defNode->OperIsLocalStore() ? defNode->AsLclVarCommon() : nullptr);
+    unsigned const   ssaNum = varDsc->lvPerSsaData.AllocSsaNum(m_allocator, block, defNode);
 
     if (!isFullDef)
     {
