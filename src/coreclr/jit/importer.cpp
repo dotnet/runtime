@@ -2006,7 +2006,7 @@ BasicBlock* Compiler::impPushCatchArgOnStack(BasicBlock* hndBlk, CORINFO_CLASS_H
         GenTree* argStore        = gtNewTempStore(tempNum, arg);
         arg                      = gtNewLclvNode(tempNum, TYP_REF);
 
-        hndBlk->bbStkTempsIn = tempNum;
+        hndBlk->bbStkTempsIn = impAllocSingleSpillCliqueTemp(tempNum);
 
         Statement* argStmt;
 
@@ -12794,22 +12794,23 @@ SPILLSTACK:
 
         assert(multRef >= 1);
 
-        /* Do we have a base temp number? */
+        /* Do we have a base temp index? */
 
         bool newTemps = (baseTmp == NO_BASE_TMP);
 
         if (newTemps)
         {
-            /* Grab enough temps for the whole stack */
+            // Choose spill temps for the whole stack.
             baseTmp = impGetSpillTmpBase(block);
         }
 
         // Spill all stack entries into temps
 
         JITDUMP("\nSpilling stack entries into temps\n");
-        for (unsigned level = 0, tempNum = baseTmp; level < stackState.esStackDepth; level++, tempNum++)
+        for (unsigned level = 0; level < stackState.esStackDepth; level++)
         {
-            GenTree* tree = stackState.esStack[level].val;
+            unsigned tempNum = impGetSpillCliqueTemp(baseTmp, level);
+            GenTree* tree    = stackState.esStack[level].val;
 
             // VC generates code where it pushes a byref from one branch, and an int (ldc.i4 0) from
             // the other. This should merge to a byref in unverifiable code.
@@ -12820,7 +12821,8 @@ SPILLSTACK:
             LclVarDsc* tempDsc = lvaGetDesc(tempNum);
             if (tree->TypeIs(TYP_BYREF) && tempDsc->TypeIs(TYP_I_IMPL))
             {
-                tempDsc->lvType     = TYP_BYREF;
+                tempNum             = impWidenSpillCliqueTemp(baseTmp, level, TYP_BYREF);
+                tempDsc             = lvaGetDesc(tempNum);
                 reimportSpillClique = true;
             }
 
@@ -12829,7 +12831,8 @@ SPILLSTACK:
             {
                 // Some other block in the spill clique set this to "int", but now we have "native int".
                 // Change the type and go back to re-import any blocks that used the wrong type.
-                tempDsc->lvType     = TYP_I_IMPL;
+                tempNum             = impWidenSpillCliqueTemp(baseTmp, level, TYP_I_IMPL);
+                tempDsc             = lvaGetDesc(tempNum);
                 reimportSpillClique = true;
             }
             else if ((genActualType(tree) == TYP_INT) && tempDsc->TypeIs(TYP_I_IMPL))
@@ -12851,7 +12854,8 @@ SPILLSTACK:
             {
                 // Some other block in the spill clique set this to "int", but now we have "byref".
                 // Change the type and go back to re-import any blocks that used the wrong type.
-                tempDsc->lvType     = TYP_BYREF;
+                tempNum             = impWidenSpillCliqueTemp(baseTmp, level, TYP_BYREF);
+                tempDsc             = lvaGetDesc(tempNum);
                 reimportSpillClique = true;
             }
             else if ((genActualType(tree) == TYP_INT) && tempDsc->TypeIs(TYP_BYREF))
@@ -12867,7 +12871,8 @@ SPILLSTACK:
             {
                 // Some other block in the spill clique set this to "float", but now we have "double".
                 // Change the type and go back to re-import any blocks that used the wrong type.
-                tempDsc->lvType     = TYP_DOUBLE;
+                tempNum             = impWidenSpillCliqueTemp(baseTmp, level, TYP_DOUBLE);
+                tempDsc             = lvaGetDesc(tempNum);
                 reimportSpillClique = true;
             }
             else if (tree->TypeIs(TYP_FLOAT) && tempDsc->TypeIs(TYP_DOUBLE))
@@ -12877,11 +12882,10 @@ SPILLSTACK:
                 stackState.esStack[level].val = gtNewCastNode(TYP_DOUBLE, tree, false, TYP_DOUBLE);
             }
 
-            /* If addStmt has a reference to tempNum (can only happen if we
-               are spilling to the temps already used by a previous block),
-               we need to spill addStmt */
+            // Preserve branch/switch operands that reference a spill temp before overwriting it.
+            // Even a newly assigned clique can reuse incoming temps.
 
-            if ((addStmt != nullptr) && !newTemps && gtHasRef(addStmt->GetRootNode(), tempNum))
+            if ((addStmt != nullptr) && gtHasRef(addStmt->GetRootNode(), tempNum))
             {
                 GenTree* addTree = addStmt->GetRootNode();
 
@@ -12917,6 +12921,18 @@ SPILLSTACK:
                     addTree->AsOp()->gtOp1 = gtNewLclvNode(temp, genActualType(addTree->AsOp()->gtOp1->TypeGet()));
                 }
             }
+
+#ifdef DEBUG
+            // IL's LIFO stack discipline ensures that overwriting this temp cannot invalidate
+            // higher stack entries. Self-stores leave the value unchanged.
+            if (!tree->OperIs(GT_LCL_VAR) || (tree->AsLclVar()->GetLclNum() != tempNum))
+            {
+                for (unsigned higher = level + 1; higher < stackState.esStackDepth; higher++)
+                {
+                    assert(!gtHasRef(stackState.esStack[higher].val, tempNum));
+                }
+            }
+#endif
 
             /* Spill the stack entry, and replace with the temp */
 
@@ -13050,7 +13066,7 @@ void Compiler::impImportBlockPending(BasicBlock* block)
 
         if (block->bbStackDepthOnEntry() > 0)
         {
-            // We need to fix the types of any spill temps that might have changed:
+            // Refresh spill temp local numbers and types after widening:
             //   int->native int, float->double, int->byref, etc.
             impRetypeEntryStateTemps(block);
         }
@@ -13311,7 +13327,6 @@ void Compiler::ReimportSpillClique::Visit(SpillCliqueDir predOrSucc, BasicBlock*
     }
 }
 
-// Re-type the incoming lclVar nodes to match the varDsc.
 void Compiler::impRetypeEntryStateTemps(BasicBlock* blk)
 {
     if (blk->GetEntryState() != nullptr)
@@ -13322,10 +13337,61 @@ void Compiler::impRetypeEntryStateTemps(BasicBlock* blk)
             GenTree* tree = es->esStack[level].val;
             if (tree->OperIs(GT_LCL_VAR) || tree->OperIs(GT_LCL_FLD))
             {
-                es->esStack[level].val->gtType = lvaGetDesc(tree->AsLclVarCommon())->TypeGet();
+                if (blk->bbStkTempsIn != NO_BASE_TMP)
+                {
+                    unsigned lclNum = impGetSpillCliqueTemp(blk->bbStkTempsIn, level);
+                    tree->AsLclVarCommon()->SetLclNum(lclNum);
+                }
+                tree->gtType = lvaGetDesc(tree->AsLclVarCommon())->TypeGet();
             }
         }
     }
+}
+
+unsigned Compiler::impAllocSingleSpillCliqueTemp(unsigned lclNum)
+{
+    if (impSpillCliqueTemps == nullptr)
+    {
+        impSpillCliqueTemps = new (this, CMK_ImpStack) ArrayStack<unsigned>(getAllocator(CMK_ImpStack));
+    }
+
+    unsigned baseIdx = static_cast<unsigned>(impSpillCliqueTemps->Height());
+    impSpillCliqueTemps->Push(lclNum);
+    return baseIdx;
+}
+
+unsigned Compiler::impGetSpillCliqueTemp(unsigned baseIdx, unsigned level)
+{
+    assert(impSpillCliqueTemps != nullptr);
+    return impSpillCliqueTemps->Bottom(static_cast<int>(baseIdx + level));
+}
+
+void Compiler::impSetSpillCliqueTemp(unsigned baseIdx, unsigned level, unsigned lclNum)
+{
+    assert(impSpillCliqueTemps != nullptr);
+    impSpillCliqueTemps->BottomRef(static_cast<int>(baseIdx + level)) = lclNum;
+}
+
+unsigned Compiler::impWidenSpillCliqueTemp(unsigned baseIdx, unsigned level, var_types widenedType)
+{
+    // Use a fresh temp so widening does not change the type seen by other spill cliques.
+    unsigned widenedTmp            = lvaGrabTemp(false DEBUGARG("Widened IL Stack Entry"));
+    lvaGetDesc(widenedTmp)->lvType = widenedType;
+    impSetSpillCliqueTemp(baseIdx, level, widenedTmp);
+    return widenedTmp;
+}
+
+unsigned Compiler::impGetOrCreateStackSpillTemp(BasicBlock* block, unsigned level, GenTree* tree)
+{
+    // Reuse the incoming temp if this slot still holds its entry value, so unchanged
+    // stack entries need no copies between spill cliques.
+    if ((block->bbStkTempsIn != NO_BASE_TMP) && (level < block->bbStackDepthOnEntry()) && tree->OperIs(GT_LCL_VAR) &&
+        (tree->AsLclVar()->GetLclNum() == impGetSpillCliqueTemp(block->bbStkTempsIn, level)))
+    {
+        return tree->AsLclVar()->GetLclNum();
+    }
+
+    return lvaGrabTemp(false DEBUGARG("IL Stack Entries"));
 }
 
 unsigned Compiler::impGetSpillTmpBase(BasicBlock* block)
@@ -13342,16 +13408,26 @@ unsigned Compiler::impGetSpillTmpBase(BasicBlock* block)
     }
 #endif // DEBUG
 
-    // Otherwise, choose one, and propagate to all members of the spill clique.
-    // Grab enough temps for the whole stack.
-    unsigned          baseTmp = lvaGrabTemps(stackState.esStackDepth DEBUGARG("IL Stack Entries"));
-    SetSpillTempsBase callback(baseTmp);
+    if (impSpillCliqueTemps == nullptr)
+    {
+        impSpillCliqueTemps = new (this, CMK_ImpStack) ArrayStack<unsigned>(getAllocator(CMK_ImpStack));
+    }
+
+    unsigned baseIdx = static_cast<unsigned>(impSpillCliqueTemps->Height());
+
+    for (unsigned level = 0; level < stackState.esStackDepth; level++)
+    {
+        unsigned tmp = impGetOrCreateStackSpillTemp(block, level, stackState.esStack[level].val);
+        impSpillCliqueTemps->Push(tmp);
+    }
+
+    SetSpillTempsBase callback(baseIdx);
 
     // We do *NOT* need to reset the SpillClique*Members because a block can only be the predecessor
     // to one spill clique, and similarly can only be the successor to one spill clique
     impWalkSpillCliqueFromPred(block, &callback);
 
-    return baseTmp;
+    return baseIdx;
 }
 
 void Compiler::impReimportSpillClique(BasicBlock* block)
@@ -13530,6 +13606,7 @@ void Compiler::impImport()
     inlineRoot->impSpillCliquePredMembers.Reset(fgBBNumMax * 2);
     inlineRoot->impSpillCliqueSuccMembers.Reset(fgBBNumMax * 2);
     impBlockListNodeFreeList = nullptr;
+    impSpillCliqueTemps      = nullptr;
 
 #ifdef DEBUG
     impLastILoffsStmt   = nullptr;

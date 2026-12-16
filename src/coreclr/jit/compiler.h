@@ -5872,8 +5872,8 @@ private:
     // successors of those predecessors, etc. Call such a set of blocks closed under alternating
     // successor/predecessor edges a "spill clique." A block is a "predecessor" or "successor" member of the
     // clique (or, conceivably, both). Each block has a specified sequence of incoming and outgoing spill
-    // temps. If "block" already has its outgoing spill temps assigned (they are always a contiguous series
-    // of local variable numbers, so we represent them with the base local variable number), returns that.
+    // temps. If "block" already has its outgoing spill temps assigned, returns their base index in
+    // impSpillCliqueTemps. The local variable numbers need not be contiguous.
     // Otherwise, picks a set of spill temps, and propagates this choice to all blocks in the spill clique of
     // which "block" is a member (asserting, in debug mode, that no block in this clique had its spill temps
     // chosen already. More precisely, that the incoming or outgoing spill temps are not chosen, depending
@@ -5899,6 +5899,16 @@ private:
     // *** Access to these will need to be locked in a parallel compiler.
     JitExpandArray<BYTE> impSpillCliquePredMembers;
     JitExpandArray<BYTE> impSpillCliqueSuccMembers;
+
+    // bbStkTempsIn/Out index into this table, with one entry per IL stack level in each clique.
+    // Local numbers may be shared between cliques.
+    ArrayStack<unsigned>* impSpillCliqueTemps;
+
+    unsigned impAllocSingleSpillCliqueTemp(unsigned lclNum);
+    unsigned impGetSpillCliqueTemp(unsigned baseIdx, unsigned level);
+    void     impSetSpillCliqueTemp(unsigned baseIdx, unsigned level, unsigned lclNum);
+    unsigned impWidenSpillCliqueTemp(unsigned baseIdx, unsigned level, var_types widenedType);
+    unsigned impGetOrCreateStackSpillTemp(BasicBlock* block, unsigned level, GenTree* tree);
 
     enum SpillCliqueDir
     {
@@ -5943,9 +5953,8 @@ private:
     // predecessor or successor within the spill clique
     void impWalkSpillCliqueFromPred(BasicBlock* pred, SpillCliqueWalker* callback);
 
-    // For a BasicBlock that has already been imported, the EntryState has an array of GenTrees for the
-    // incoming locals. This walks that list an resets the types of the GenTrees to match the types of
-    // the VarDscs. They get out of sync when we have int/native int issues (see impReimportSpillClique).
+    // Update the local numbers and types in "blk"'s EntryState after spill clique type widening
+    // (see impReimportSpillClique). Widening may replace a shared temp with a new local.
     void impRetypeEntryStateTemps(BasicBlock* blk);
 
     BYTE impSpillCliqueGetMember(SpillCliqueDir predOrSucc, BasicBlock* blk);
