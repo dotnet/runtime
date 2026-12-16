@@ -321,6 +321,18 @@
   <data name="AuxiliaryModulesRequiresDefaultMethodLayout" xml:space="preserve">
     <value>--auxiliary-modules requires the default method layout. Omit --method-layout or use --method-layout DefaultSort.</value>
   </data>
+  <data name="AuxiliaryModulesRequiresFileName" xml:space="preserve">
+    <value>--auxiliary-modules requires a file name without a directory path.</value>
+  </data>
+  <data name="AuxiliaryModulesRequiresDistinctFileName" xml:space="preserve">
+    <value>--auxiliary-modules requires a file name that differs from the primary output name before the extension.</value>
+  </data>
+  <data name="AuxiliaryModulesRequiresComposite" xml:space="preserve">
+    <value>--auxiliary-modules requires --composite.</value>
+  </data>
+  <data name="AuxiliaryModulesDisallowsSingleFileCompilation" xml:space="preserve">
+    <value>--auxiliary-modules cannot be used with --single-file-compilation.</value>
+  </data>
   <data name="TargetOSUnsupported" xml:space="preserve">
     <value>Target OS is not supported</value>
   </data>
@@ -499,7 +511,7 @@
     <value>Disable deferred WebAssembly calls while retaining the selected optimization mode.</value>
   </data>
   <data name="AuxiliaryModulesOption" xml:space="preserve">
-    <value>Partition composite-mode WebAssembly output into primary and auxiliary modules.</value>
+    <value>Partition composite-mode WebAssembly output. Specify a file name for the auxiliary module next to the primary output.</value>
   </data>
   <data name="StripDebugInfoOption" xml:space="preserve">
     <value>Strip debug info from the R2R image.</value>

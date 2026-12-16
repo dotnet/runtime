@@ -68,7 +68,7 @@ namespace ILCompiler.DependencyAnalysis
         public bool PrintReproArgs;
         public bool EnableCachedInterfaceDispatchSupport;
         public bool GenerateUnboxingStubs;
-        public bool AuxiliaryModules;
+        public string AuxiliaryModuleFileName;
         public bool IsComponentModule;
         public bool StripInliningInfo;
         public bool StripDebugInfo;
@@ -123,7 +123,7 @@ namespace ILCompiler.DependencyAnalysis
 
         private readonly HashSet<MethodDesc> _profileHotMethods;
 
-        public bool UsesAuxiliaryModules => OptimizationFlags.AuxiliaryModules;
+        public bool UsesAuxiliaryModules => OptimizationFlags.AuxiliaryModuleFileName is not null;
 
         /// <summary>
         /// Returns whether <paramref name="method"/> is placed in an auxiliary module. Methods that are cold according to
@@ -385,11 +385,9 @@ namespace ILCompiler.DependencyAnalysis
             ReadyToRunContainerFormat format,
             ulong imageBase,
             EcmaModule associatedModule,
-            int genericCycleDepthCutoff, int genericCycleBreadthCutoff,
-            string outputFile = null)
+            int genericCycleDepthCutoff, int genericCycleBreadthCutoff)
         {
             OptimizationFlags = nodeFactoryOptimizationFlags;
-            _outputFile = outputFile;
             TypeSystemContext = context;
             CompilationModuleGroup = compilationModuleGroup;
             ProfileDataManager = profileDataManager;
@@ -643,8 +641,6 @@ namespace ILCompiler.DependencyAnalysis
         public RuntimeFunctionsTableNode RuntimeFunctionsTable;
 
         internal AuxiliaryModuleMetadataNode AuxiliaryModuleMetadata;
-
-        private readonly string _outputFile;
 
         internal WasmAsyncResumeInfoFixupsNode WasmAsyncResumeInfoFixups;
 
@@ -1167,7 +1163,7 @@ namespace ILCompiler.DependencyAnalysis
 
             if (UsesAuxiliaryModules)
             {
-                AuxiliaryModuleMetadata = new AuxiliaryModuleMetadataNode(_outputFile);
+                AuxiliaryModuleMetadata = new AuxiliaryModuleMetadataNode(OptimizationFlags.AuxiliaryModuleFileName);
                 Header.Add(Internal.Runtime.ReadyToRunSectionType.AuxiliaryModuleMetadata, AuxiliaryModuleMetadata);
             }
 

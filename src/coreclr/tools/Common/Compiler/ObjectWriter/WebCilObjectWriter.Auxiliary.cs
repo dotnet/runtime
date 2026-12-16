@@ -20,7 +20,7 @@ namespace ILCompiler.ObjectWriter
     /// <summary>
     /// Splits the bodies of auxiliary methods into a separate WebAssembly module. The primary module keeps the
     /// Webcil payload, every primary function, and the table slots of primary functions. The auxiliary module
-    /// (<c>&lt;name&gt;.1.wasm</c>) only contains the auxiliary function bodies and an <c>ActivateModule</c>
+    /// only contains the auxiliary function bodies and an <c>ActivateModule</c>
     /// export, which installs them into their reserved slots of the shared function table and marks the module
     /// active in the primary module's auxiliary module metadata.
     /// </summary>
@@ -278,6 +278,8 @@ namespace ILCompiler.ObjectWriter
             return (primaryCodeSectionData, auxiliaryCodeSectionData);
         }
 
+        internal string? WrittenAuxiliaryModulePath { get; private set; }
+
         // Returns the byte offset in the auxiliary file of the first Code section entry's size prefix,
         // after the section header and function count. This is the base offset for the auxiliary perf map.
         private ulong EmitAuxiliaryModule(Stream primaryOutput, AuxiliaryPartition partition)
@@ -286,8 +288,9 @@ namespace ILCompiler.ObjectWriter
                 throw new InvalidOperationException("Auxiliary WebAssembly modules require a file output stream.");
 
             int[] tableFunctions = GetTableSlotFunctionIndices();
-            string auxiliaryPath = GetAuxiliaryModulePath(primaryFile.Name);
+            string auxiliaryPath = _nodeFactory.AuxiliaryModuleMetadata.GetAuxiliaryModulePath(primaryFile.Name);
             using FileStream auxiliaryOutput = new FileStream(auxiliaryPath, FileMode.Create);
+            WrittenAuxiliaryModulePath = auxiliaryPath;
 
             EmitWasmHeader(auxiliaryOutput);
             // Type and Import sections are exact duplicates of the primary module's sections.
@@ -370,13 +373,6 @@ namespace ILCompiler.ObjectWriter
                 I32.Store((ulong)activationStatusRva),
                 Block.End,
             ]);
-
-        internal static string GetAuxiliaryModulePath(string primaryModulePath) =>
-            Path.Combine(Path.GetDirectoryName(primaryModulePath)!,
-                AuxiliaryModuleMetadataNode.GetAuxiliaryModuleFileName(primaryModulePath, 0));
-
-        public static string GetAuxiliarySymbolMapPath(string primaryModulePath) =>
-            Path.ChangeExtension(GetAuxiliaryModulePath(primaryModulePath), ".symbols");
 
         private IEnumerable<WasmSymbol> GetPartitionedFunctionNames(bool auxiliary, bool includeSharedImports = false)
         {

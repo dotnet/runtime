@@ -16,20 +16,16 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         public const int ModuleActivationStatusOffsetWithinElement = 3 * sizeof(uint);
         public const int EntryPointsActivationStatusOffset = sizeof(uint);
 
-        private readonly string _primaryModuleFileName;
+        private readonly string _fileName;
 
-        /// <param name="primaryModuleFileName">The primary output file name, from which auxiliary module file names are derived.</param>
-        public AuxiliaryModuleMetadataNode(string primaryModuleFileName)
+        public AuxiliaryModuleMetadataNode(string fileName)
         {
-            Debug.Assert(primaryModuleFileName is not null);
-            _primaryModuleFileName = primaryModuleFileName;
+            Debug.Assert(fileName is not null);
+            _fileName = fileName;
         }
 
-        /// <summary>
-        /// Gets the file name of the auxiliary module with the given index, relative to the primary module's directory.
-        /// </summary>
-        public static string GetAuxiliaryModuleFileName(string primaryModuleFileName, int auxiliaryModuleIndex) =>
-            $"{Path.GetFileNameWithoutExtension(primaryModuleFileName)}.{auxiliaryModuleIndex + 1}.wasm";
+        internal string GetAuxiliaryModulePath(string primaryModulePath) =>
+            Path.Combine(Path.GetDirectoryName(primaryModulePath), _fileName);
 
         public static int GetActivationStatusOffset(int auxiliaryModuleIndex) =>
             HeaderSize + (auxiliaryModuleIndex * EntrySize) + ModuleActivationStatusOffsetWithinElement;
@@ -64,7 +60,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             int fileNameOffset = HeaderSize + (auxiliaryMethodCounts.Length * EntrySize);
             for (int i = 0; i < auxiliaryMethodCounts.Length; i++)
             {
-                fileNames[i] = Encoding.UTF8.GetBytes(GetAuxiliaryModuleFileName(_primaryModuleFileName, i));
+                fileNames[i] = Encoding.UTF8.GetBytes(_fileName);
                 builder.EmitReloc(this, RelocType.IMAGE_REL_BASED_ADDR32NB, fileNameOffset); // FilenameRVA
                 Debug.Assert(i == 0, "Crossgen2 currently emits at most one auxiliary module.");
                 builder.EmitReloc(firstAuxiliaryMethod, RelocType.WASM_TABLE_INDEX_REL_I32); // RelativeTableBase

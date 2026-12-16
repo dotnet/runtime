@@ -42,7 +42,6 @@ internal static class WasmR2RAssert
         Assert.Equal(0u, metadata.EntryPointsModuleActivationStatus);
         Assert.Empty(metadata.Entries);
         Assert.False(File.Exists(Path.ChangeExtension(reader.Filename, ".entrypoints.wasm")));
-        Assert.False(File.Exists(Path.ChangeExtension(reader.Filename, ".1.wasm")));
 
         Assert.True(reader.ReadyToRunHeader.Sections.ContainsKey(ReadyToRunSectionType.RuntimeFunctions));
         ReadyToRunSection runtimeFunctionsSection =
@@ -55,7 +54,7 @@ internal static class WasmR2RAssert
     /// Validates a composite image whose profile-cold method bodies were moved into a single auxiliary
     /// WebAssembly module, and the auxiliary module's ActivateModule export.
     /// </summary>
-    public static void AssertAuxiliaryModule(ReadyToRunReader reader, bool checkSymbolMaps = false)
+    public static void AssertAuxiliaryModule(ReadyToRunReader reader, string expectedAuxiliaryFileName, bool checkSymbolMaps = false)
     {
         const int RuntimeFunctionEntrySize = sizeof(uint);
         const byte GlobalGetOpcode = 0x23;
@@ -88,9 +87,9 @@ internal static class WasmR2RAssert
 
         ReadOnlySpan<byte> fileNameBytes = r2rImage[reader.GetOffset(entry.FilenameRva)..];
         string auxiliaryFileName = Encoding.UTF8.GetString(fileNameBytes[..fileNameBytes.IndexOf((byte)0)]);
-        Assert.Equal(Path.GetFileNameWithoutExtension(reader.Filename) + ".1.wasm", auxiliaryFileName);
+        Assert.Equal(expectedAuxiliaryFileName, auxiliaryFileName);
 
-        string auxiliaryPath = Path.Combine(Path.GetDirectoryName(reader.Filename)!, auxiliaryFileName);
+        string auxiliaryPath = Path.Combine(Path.GetDirectoryName(reader.Filename)!, expectedAuxiliaryFileName);
         Assert.True(File.Exists(auxiliaryPath), $"Auxiliary module not found: {auxiliaryPath}");
 
         // The export-only stubs are the first defined functions and do not occupy table slots.
@@ -212,10 +211,10 @@ internal static class WasmR2RAssert
         }
     }
 
-    public static void AssertAuxiliaryPerfMaps(ReadyToRunReader reader, string primaryMethod, string auxiliaryMethod)
+    public static void AssertAuxiliaryPerfMaps(ReadyToRunReader reader, string expectedAuxiliaryFileName, string primaryMethod, string auxiliaryMethod)
     {
         string primaryPath = reader.Filename;
-        string auxiliaryPath = Path.ChangeExtension(primaryPath, ".1.wasm");
+        string auxiliaryPath = Path.Combine(Path.GetDirectoryName(primaryPath)!, expectedAuxiliaryFileName);
         AssertPerfMap(primaryPath, primaryMethod, auxiliaryMethod);
         AssertPerfMap(auxiliaryPath, auxiliaryMethod, primaryMethod);
 

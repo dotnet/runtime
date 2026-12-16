@@ -657,9 +657,9 @@ namespace ILCompiler.ObjectWriter
         public void EmitSymbolMap(string primaryModulePath)
         {
             WriteSymbolMap(Path.ChangeExtension(primaryModulePath, ".symbols"), GetPartitionedFunctionNames(auxiliary: false));
-            if (_firstAuxiliaryFunctionIndex >= 0)
+            if (WrittenAuxiliaryModulePath is string auxiliaryModulePath)
             {
-                WriteSymbolMap(GetAuxiliarySymbolMapPath(primaryModulePath), GetPartitionedFunctionNames(auxiliary: true, includeSharedImports: true));
+                WriteSymbolMap(Path.ChangeExtension(auxiliaryModulePath, ".symbols"), GetPartitionedFunctionNames(auxiliary: true, includeSharedImports: true));
             }
         }
 

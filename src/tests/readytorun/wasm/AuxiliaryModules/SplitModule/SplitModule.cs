@@ -15,7 +15,7 @@ public class SplitModule
         // This test is compiled with the 'names' section, so the method name should exist
         // in the Auxiliary module.
         byte[] methodName = Encoding.UTF8.GetBytes(nameof(EvaluateColdBody));
-        Assert.True(File.ReadAllBytes("composite-r2r.1.wasm").AsSpan().IndexOf(methodName) >= 0,
+        Assert.True(File.ReadAllBytes("split-module-cold.wasm").AsSpan().IndexOf(methodName) >= 0,
             $"{nameof(EvaluateColdBody)} must have a body in the auxiliary module.");
 
         Assert.Equal(42, EvaluateColdBody(1));

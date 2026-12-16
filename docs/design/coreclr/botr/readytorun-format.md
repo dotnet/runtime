@@ -927,7 +927,7 @@ Each type or module fixup is encoded as an import section index followed by a fi
 
 ## ReadyToRunSectionType.AuxiliaryModuleMetadata (v34.1+)
 
-This optional browser-wasm section describes the auxiliary modules that hold part of the image's compiled code. Crossgen2 emits it only when `--auxiliary-modules` is passed. This option requires the default method layout so primary methods precede auxiliary methods. The section starts with a header of four 32-bit fields:
+This optional browser-wasm section describes the auxiliary modules that hold part of the image's compiled code. Crossgen2 emits it only when `--auxiliary-modules <filename>` is passed. The option takes a filename without a directory path and writes beside the primary output. The filenames must differ before their extensions so their symbol and perf maps are distinct. Crossgen2 overwrites the auxiliary destination only when it emits an auxiliary module. This option requires `--composite` and the default method layout, and cannot be combined with `--single-file-compilation`. The section starts with a header of four 32-bit fields:
 
 | Field | Meaning |
 |---|---|
@@ -949,9 +949,9 @@ The primary module's methods come first in `RuntimeFunctions`, and each auxiliar
 
 The host-facing exports `getWebcilSize` and `patchWebcilHeader` do not occupy shared function-table slots. When auxiliary module metadata is enabled, they are the first defined WebAssembly functions. In a split image, primary thunks precede compiled methods; auxiliary functions form a contiguous suffix of the function definitions and of the shared table slots. The `RuntimeFunctions` sentinel separately identifies the first compiled method's slot. A ReadyToRun image with no table entries, such as a composite forwarding image, advertises one reserved but uninitialized slot so the browser loader can distinguish it from an IL-only image.
 
-When `--wasm-debug-info` includes `symbol-map`, each emitted module has its own `.symbols` file with module-local WebAssembly function indices. For example, `app.wasm` and `app.1.wasm` use `app.symbols` and `app.1.symbols`, respectively.
+When `--wasm-debug-info` includes `symbol-map`, each emitted module has its own `.symbols` file with module-local WebAssembly function indices. For example, `app.wasm` and `app.cold.wasm` use `app.symbols` and `app.cold.symbols`, respectively.
 
-When `--perfmap` is enabled, each emitted module has its own ReadyToRun perf map with byte ranges relative to that Wasm file. For example, with `--perfmap-format-version 1`, `app.wasm` and `app.1.wasm` use `app.ni.r2rmap` and `app.1.ni.r2rmap`, respectively.
+When `--perfmap` is enabled, each emitted module has its own ReadyToRun perf map with byte ranges relative to that Wasm file. For example, with `--perfmap-format-version 1`, `app.wasm` and `app.cold.wasm` use `app.ni.r2rmap` and `app.cold.ni.r2rmap`, respectively.
 
 # Native Format
 

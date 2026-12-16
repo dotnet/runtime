@@ -317,12 +317,10 @@ The design also permits future arrangements such as:
 - Hot/warm/cold modules.
 - A hot primary module plus per-assembly auxiliary modules.
 
-Auxiliary modules use indexed filenames, for example:
-
-```text
-app.r2r.1.wasm
-app.r2r.2.wasm
-```
+Crossgen2 currently emits at most one auxiliary module. Pass its filename with
+`--auxiliary-modules`, for example `--auxiliary-modules app.r2r.cold.wasm`, to
+write it next to the primary output. Pass only a filename, and use a different
+name before the extension so the primary and auxiliary maps stay separate.
 
 ### Partition tables and generate fallback thunks
 

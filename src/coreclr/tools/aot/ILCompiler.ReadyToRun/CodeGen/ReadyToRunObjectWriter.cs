@@ -180,28 +180,15 @@ namespace ILCompiler.DependencyAnalysis
             string wasmSymbolMapPath = format == ReadyToRunContainerFormat.Wasm
                 ? Path.ChangeExtension(_objectFilePath, ".symbols")
                 : null;
-            bool usesAuxiliaryModules = format == ReadyToRunContainerFormat.Wasm && _nodeFactory.UsesAuxiliaryModules;
-            string auxiliaryModulePath = usesAuxiliaryModules && _componentModule is null
-                ? WebCilObjectWriter.GetAuxiliaryModulePath(_objectFilePath)
-                : null;
-            string auxiliarySymbolMapPath = usesAuxiliaryModules
-                ? WebCilObjectWriter.GetAuxiliarySymbolMapPath(_objectFilePath)
-                : null;
+            string auxiliarySymbolMapPath = null;
             string auxiliaryPerfMapPath = null;
+            WebCilObjectWriter webCilObjectWriter = null;
 
             try
             {
-                if (auxiliaryModulePath is not null)
-                {
-                    File.Delete(auxiliaryModulePath);
-                }
                 if (wasmSymbolMapPath is not null && File.Exists(wasmSymbolMapPath))
                 {
                     File.Delete(wasmSymbolMapPath);
-                }
-                if (auxiliarySymbolMapPath is not null && File.Exists(auxiliarySymbolMapPath))
-                {
-                    File.Delete(auxiliarySymbolMapPath);
                 }
 
                 var stopwatch = Stopwatch.StartNew();
@@ -213,6 +200,7 @@ namespace ILCompiler.DependencyAnalysis
                     ReadyToRunContainerFormat.Wasm => CreateWasmObjectWriter(),
                     _ => throw new UnreachableException()
                 };
+                webCilObjectWriter = objectWriter as WebCilObjectWriter;
 
                 long outputFileSize;
                 // Close and flush the output stream before generating symbol files (PDB / PerfMap),
@@ -224,9 +212,11 @@ namespace ILCompiler.DependencyAnalysis
                     outputFileSize = stream.Length;
                 }
 
-                if (objectWriter is WebCilObjectWriter webCilObjectWriter &&
+                string auxiliaryModulePath = webCilObjectWriter?.WrittenAuxiliaryModulePath;
+                if (webCilObjectWriter is not null &&
                     (_wasmDebugInfo & WasmDebugInfo.SymbolMap) != 0)
                 {
+                    auxiliarySymbolMapPath = Path.ChangeExtension(auxiliaryModulePath, ".symbols");
                     webCilObjectWriter.EmitSymbolMap(_objectFilePath);
                 }
 
@@ -280,16 +270,11 @@ namespace ILCompiler.DependencyAnalysis
                         path = Path.GetDirectoryName(_objectFilePath);
                     }
                     string primaryPerfMapPath = _symbolFileBuilder.GetPerfMapFilePath(path, _perfMapFormatVersion, _objectFilePath);
-                    if (auxiliaryModulePath is not null)
-                    {
-                        auxiliaryPerfMapPath = _symbolFileBuilder.GetPerfMapFilePath(path, _perfMapFormatVersion, auxiliaryModulePath);
-                        File.Delete(auxiliaryPerfMapPath);
-                    }
-
                     _symbolFileBuilder.SavePerfMap(primaryPerfMapPath, _perfMapFormatVersion);
                     if (_outputInfoBuilder.HasAuxiliaryCode)
                     {
-                        Debug.Assert(auxiliaryPerfMapPath is not null);
+                        Debug.Assert(auxiliaryModulePath is not null);
+                        auxiliaryPerfMapPath = _symbolFileBuilder.GetPerfMapFilePath(path, _perfMapFormatVersion, auxiliaryModulePath);
                         _symbolFileBuilder.SavePerfMap(auxiliaryPerfMapPath, _perfMapFormatVersion, auxiliary: true);
                     }
                 }
@@ -319,7 +304,7 @@ namespace ILCompiler.DependencyAnalysis
                     {
                     }
 
-                    foreach (string outputPath in new[] { auxiliaryModulePath, wasmSymbolMapPath, auxiliarySymbolMapPath, auxiliaryPerfMapPath })
+                    foreach (string outputPath in new[] { webCilObjectWriter?.WrittenAuxiliaryModulePath, wasmSymbolMapPath, auxiliarySymbolMapPath, auxiliaryPerfMapPath })
                     {
                         if (outputPath is null)
                             continue;
