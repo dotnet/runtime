@@ -529,9 +529,11 @@ unsigned SsaBuilder::RenamePushDef(GenTree* defNode, BasicBlock* block, unsigned
 
     m_renameStack.Push(block, lclNum, ssaNum);
 
-    // If necessary, add SSA name to the arg list of a phi def in any handlers for try
-    // blocks that "block" is within. (But only do this for "real" definitions, not phis.)
-    if (!defNode->IsPhiDefn() && block->HasPotentialEHSuccs(m_compiler))
+    // Include handler entry phis as well as ordinary definitions. A filter
+    // can update a local before an enclosed finally runs. If the finally
+    // throws before its first store, the filter can run again and observe
+    // the value that reached the finally.
+    if (block->HasPotentialEHSuccs(m_compiler) && (!defNode->IsPhiDefn() || m_compiler->bbIsHandlerBeg(block)))
     {
         AddDefToEHSuccessorPhis(block, lclNum, ssaNum);
     }
