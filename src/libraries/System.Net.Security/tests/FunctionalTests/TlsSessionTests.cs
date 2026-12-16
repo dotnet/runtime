@@ -17,6 +17,7 @@ using Xunit;
 using Microsoft.DotNet.XUnitExtensions;
 
 using TestCertificates = System.Net.Test.Common.Configuration.Certificates;
+using InvalidHelloKind = System.Net.Security.Tests.TlsFrameHelperTests.InvalidHelloKind;
 
 namespace System.Net.Security.Tests
 {
@@ -4334,43 +4335,44 @@ namespace System.Net.Security.Tests
         }
 
         [Theory]
-        [InlineData(0)]
-        [InlineData(1)]
-        [InlineData(2)]
-        [InlineData(3)]
-        [InlineData(4)]
-        public void ServerSession_FragmentedClientHello_InvalidFramingThrows(int invalidKind)
+        [InlineData(InvalidHelloKind.EmptyRecord)]
+        [InlineData(InvalidHelloKind.InterleavedRecord)]
+        [InlineData(InvalidHelloKind.OversizedHandshake)]
+        [InlineData(InvalidHelloKind.OversizedRecord)]
+        [InlineData(InvalidHelloKind.OversizedRecordHeader)]
+        [InlineData(InvalidHelloKind.InvalidRecordHeader)]
+        [InlineData(InvalidHelloKind.MalformedBody)]
+        [InlineData(InvalidHelloKind.ExcessiveFraming)]
+        public void ServerSession_FragmentedClientHello_InvalidFramingThrows(InvalidHelloKind invalidKind)
         {
-            const int SecondRecordOffset = TlsFrameHelper.HeaderSize + 58;
-            byte[] hello = TlsFrameHelperTests.FragmentHello(TlsFrameHelperTests.ClientHello, 58);
-            switch (invalidKind)
-            {
-                case 0:
-                    hello = TlsFrameHelperTests.CreatePaddedClientHello(20 * 1024);
-                    break;
-                case 1:
-                    hello[SecondRecordOffset] = (byte)TlsContentType.ChangeCipherSpec;
-                    break;
-                case 2:
-                    hello[6] = 0xFF;
-                    hello[7] = 0xFF;
-                    hello[8] = 0xFF;
-                    break;
-                case 3:
-                    hello[SecondRecordOffset + 3] = 0;
-                    hello[SecondRecordOffset + 4] = 0;
-                    break;
-                default:
-                    hello = TlsFrameHelperTests.CreatePaddedClientHello(20 * 1024).AsSpan(0, TlsFrameHelper.HeaderSize).ToArray();
-                    break;
-            }
-
+            byte[] hello = TlsFrameHelperTests.CreateInvalidClientHello(invalidKind);
             using TlsContext context = TlsContext.CreateServer(new SslServerAuthenticationOptions());
             using TlsBufferSession session = NewBufferSession(context);
             byte[] destination = new byte[CipherBufSize];
             Assert.Throws<AuthenticationException>(() => session.Handshake(hello, destination, out _, out _));
             Assert.Null(session.ClientHelloInfo);
             Assert.Equal(0, session.GetClientHelloLength());
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(0x7F)]
+        [InlineData(0xFF)]
+        public void ServerSession_FragmentedClientHello_RecordMinorVersion(byte minorVersion)
+        {
+            byte[] source = TlsFrameHelperTests.ClientHello.ToArray();
+            source[2] = minorVersion;
+            byte[] hello = TlsFrameHelperTests.FragmentHello(source, 1);
+            using TlsContext context = TlsContext.CreateServer(new SslServerAuthenticationOptions());
+            using TlsBufferSession session = NewBufferSession(context);
+
+            Assert.Equal(TlsOperationStatus.NeedsTlsContext,
+                session.Handshake(hello, new byte[CipherBufSize], out int consumed, out int written));
+            Assert.Equal(0, consumed);
+            Assert.Equal(0, written);
+            Assert.Equal("10.211.55.2", session.ClientHelloInfo!.Value.ServerName);
+            Assert.True((session.ClientHelloInfo.Value.SslProtocols & SslProtocols.Tls13) != 0);
+            Assert.Equal(hello, GetClientHelloBytesHelper(session));
         }
 
         [Theory]
@@ -4510,7 +4512,90 @@ namespace System.Net.Security.Tests
             SslProtocols protocol, int fragmentSize, bool deferredOptions) =>
             VerifySocketClientHelloCapture(protocol, fragmentSize, deferredOptions);
 
-        private static async Task VerifySocketClientHelloCapture(SslProtocols protocol, int fragmentSize, bool deferredOptions)
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsOpenSslSupported), nameof(PlatformDetection.SupportsTls13))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public Task SocketBoundSession_ClientHelloCapture_ReadAheadReplaysSurplus(bool deferredOptions) =>
+            VerifySocketClientHelloCapture(SslProtocols.Tls13, 1, deferredOptions, appendCompatibilityRecord: true);
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsOpenSslSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task SocketBoundSession_ClientHelloCapture_ReadAheadPreservesFatalAlert(bool deferredOptions)
+        {
+            using X509Certificate2 certificate = TestCertificates.GetServerCertificate();
+            using TlsContext hostContext = TlsContext.CreateServer(new SslServerAuthenticationOptions
+            {
+                ServerCertificate = certificate,
+                EnabledSslProtocols = SslProtocols.Tls12,
+                AllowTlsResume = false
+            });
+            using TlsContext bootstrap = TlsContext.CreateServer(new SslServerAuthenticationOptions());
+            (NetworkStream clientTransport, NetworkStream serverTransport) = TestHelper.GetConnectedTcpStreams();
+            using (clientTransport)
+            using (serverTransport)
+            using (var cts = new CancellationTokenSource(TestConfiguration.PassingTestTimeout))
+            {
+                serverTransport.Socket.Blocking = false;
+                using TlsSocketSession session = NewSocketSession(
+                    deferredOptions ? bootstrap : hostContext, serverTransport.Socket.SafeHandle);
+                var helloWritten = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var wrapper = new DelegateDelegatingStream(clientTransport)
+                {
+                    WriteAsyncMemoryFunc = async (buffer, token) =>
+                    {
+                        byte[] hello = TlsFrameHelperTests.FragmentHello(buffer.Span, 58);
+                        byte[] wire = new byte[hello.Length + 7];
+                        hello.CopyTo(wire, 0);
+                        new byte[] { 21, 3, 3, 0, 2, 2, 40 }.CopyTo(wire, hello.Length);
+                        await clientTransport.WriteAsync(wire, token);
+                        helloWritten.TrySetResult(hello);
+                    },
+                    ReadAsyncMemoryFunc = async (_, token) =>
+                    {
+                        await Task.Delay(Timeout.Infinite, token);
+                        return 0;
+                    }
+                };
+                using var client = new SslStream(wrapper);
+                Task authentication = client.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                {
+                    TargetHost = "fragmented.example",
+                    EnabledSslProtocols = SslProtocols.Tls12,
+                    AllowTlsResume = false,
+                    RemoteCertificateValidationCallback = TestHelper.AllowAnyServerCertificate
+                }, cts.Token);
+
+                try
+                {
+                    byte[] hello = await helloWritten.Task.WaitAsync(cts.Token);
+                    Assert.InRange(hello.Length + 7, 1, 4096);
+                    while (serverTransport.Socket.Available < hello.Length + 7)
+                    {
+                        await Task.Delay(1, cts.Token);
+                    }
+
+                    if (deferredOptions)
+                    {
+                        Assert.Equal(TlsOperationStatus.NeedsTlsContext, await WaitForSocketClientHelloAsync(session));
+                        Assert.Equal(0, serverTransport.Socket.Available);
+                        session.SetContext(hostContext);
+                    }
+
+                    await Assert.ThrowsAsync<AuthenticationException>(() => WaitForSocketClientHelloAsync(session));
+                    Assert.Equal(0, serverTransport.Socket.Available);
+                    Assert.Equal(hello, GetClientHelloBytesHelper(session));
+                }
+                finally
+                {
+                    cts.Cancel();
+                    await Assert.ThrowsAnyAsync<OperationCanceledException>(() => authentication);
+                }
+            }
+        }
+
+        private static async Task VerifySocketClientHelloCapture(
+            SslProtocols protocol, int fragmentSize, bool deferredOptions, bool appendCompatibilityRecord = false)
         {
             using X509Certificate2 serverCert = TestCertificates.GetServerCertificate();
             string serverName = serverCert.GetNameInfo(X509NameType.SimpleName, forIssuer: false);
@@ -4541,6 +4626,13 @@ namespace System.Net.Security.Tests
                                 ? buffer.ToArray()
                                 : TlsFrameHelperTests.FragmentHello(buffer.Span, fragmentSize);
                             buffer = expectedHello;
+                            if (appendCompatibilityRecord)
+                            {
+                                byte[] wire = new byte[expectedHello.Length + 6];
+                                expectedHello.CopyTo(wire, 0);
+                                new byte[] { 20, 3, 3, 0, 1, 1 }.CopyTo(wire, expectedHello.Length);
+                                buffer = wire;
+                            }
                         }
 
                         return clientTransport.WriteAsync(buffer, token);
@@ -4615,6 +4707,36 @@ namespace System.Net.Security.Tests
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsOpenSslSupported))]
+        [InlineData(0)]
+        [InlineData(0x7F)]
+        [InlineData(0xFF)]
+        public async Task SocketBoundSession_ClientHelloCapture_RecordMinorVersion(byte minorVersion)
+        {
+            byte[] source = TlsFrameHelperTests.ClientHello.ToArray();
+            source[2] = minorVersion;
+            byte[] hello = TlsFrameHelperTests.FragmentHello(source, 1);
+            byte[] wire = new byte[hello.Length + 6];
+            hello.CopyTo(wire, 0);
+            new byte[] { 23, 3, 3, 0, 1, 42 }.CopyTo(wire, hello.Length);
+            (NetworkStream client, NetworkStream server) = TestHelper.GetConnectedTcpStreams();
+            using (client)
+            using (server)
+            {
+                server.Socket.Blocking = false;
+                using TlsContext context = TlsContext.CreateServer(new SslServerAuthenticationOptions());
+                using TlsSocketSession session = NewSocketSession(context, server.Socket.SafeHandle);
+                await client.WriteAsync(wire);
+
+                Assert.Equal(TlsOperationStatus.NeedsTlsContext, await WaitForSocketClientHelloAsync(session));
+                Assert.Equal("10.211.55.2", session.ClientHelloInfo!.Value.ServerName);
+                Assert.True((session.ClientHelloInfo.Value.SslProtocols & SslProtocols.Tls13) != 0);
+                Assert.Equal(hello, GetClientHelloBytesHelper(session));
+                Assert.False(session.TryGetClientHelloBytes(new byte[hello.Length - 1], out int written));
+                Assert.Equal(0, written);
+            }
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsOpenSslSupported))]
         [InlineData(1, 0, 1)]
         [InlineData(58, 0, 5)]
         [InlineData(16 * 1024, 20 * 1024, 4096)]
@@ -4660,34 +4782,18 @@ namespace System.Net.Security.Tests
             }
         }
 
-        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsOpenSslSupported))]
-        [InlineData(0)]
-        [InlineData(1)]
-        [InlineData(2)]
-        [InlineData(3)]
-        public async Task SocketBoundSession_ClientHelloCapture_InvalidFramingThrows(int invalidKind)
+        [Theory]
+        [InlineData(InvalidHelloKind.EmptyRecord)]
+        [InlineData(InvalidHelloKind.InterleavedRecord)]
+        [InlineData(InvalidHelloKind.OversizedHandshake)]
+        [InlineData(InvalidHelloKind.OversizedRecord)]
+        [InlineData(InvalidHelloKind.OversizedRecordHeader)]
+        [InlineData(InvalidHelloKind.InvalidRecordHeader)]
+        [InlineData(InvalidHelloKind.MalformedBody)]
+        [InlineData(InvalidHelloKind.ExcessiveFraming)]
+        public async Task SocketBoundSession_ClientHelloCapture_InvalidFramingThrows(InvalidHelloKind invalidKind)
         {
-            const int SecondRecordOffset = TlsFrameHelper.HeaderSize + 58;
-            byte[] hello = TlsFrameHelperTests.FragmentHello(TlsFrameHelperTests.ClientHello, 58);
-            switch (invalidKind)
-            {
-                case 0:
-                    hello[SecondRecordOffset] = (byte)TlsContentType.ChangeCipherSpec;
-                    break;
-                case 1:
-                    hello[SecondRecordOffset + 3] = 0;
-                    hello[SecondRecordOffset + 4] = 0;
-                    break;
-                case 2:
-                    hello[6] = 0xFF;
-                    hello[7] = 0xFF;
-                    hello[8] = 0xFF;
-                    break;
-                default:
-                    hello = TlsFrameHelperTests.CreatePaddedClientHello(20 * 1024).AsSpan(0, TlsFrameHelper.HeaderSize).ToArray();
-                    break;
-            }
-
+            byte[] hello = TlsFrameHelperTests.CreateInvalidClientHello(invalidKind);
             (NetworkStream client, NetworkStream server) = TestHelper.GetConnectedTcpStreams();
             using (client)
             using (server)
@@ -4695,10 +4801,26 @@ namespace System.Net.Security.Tests
                 server.Socket.Blocking = false;
                 using TlsContext context = TlsContext.CreateServer(new SslServerAuthenticationOptions());
                 using TlsSocketSession session = NewSocketSession(context, server.Socket.SafeHandle);
-                await client.WriteAsync(hello);
-                await Assert.ThrowsAsync<AuthenticationException>(() => WaitForSocketClientHelloAsync(session));
-                Assert.Null(session.ClientHelloInfo);
-                Assert.Equal(0, session.GetClientHelloLength());
+                using var cts = new CancellationTokenSource(TestConfiguration.PassingTestTimeout);
+                Task write = client.WriteAsync(hello, cts.Token).AsTask();
+                try
+                {
+                    await Assert.ThrowsAsync<AuthenticationException>(() => WaitForSocketClientHelloAsync(session));
+                    Assert.Null(session.ClientHelloInfo);
+                    Assert.Equal(0, session.GetClientHelloLength());
+                }
+                finally
+                {
+                    cts.Cancel();
+                }
+
+                try
+                {
+                    await write;
+                }
+                catch (OperationCanceledException) when (cts.IsCancellationRequested)
+                {
+                }
             }
         }
 

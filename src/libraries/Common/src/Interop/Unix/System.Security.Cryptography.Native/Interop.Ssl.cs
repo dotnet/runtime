@@ -186,8 +186,9 @@ internal static partial class Interop
             }
         }
 
-        // Reads directly from the BIO's bound fd until requiredLength bytes are buffered.
-        // Managed TLS framing determines how many more bytes the ClientHello needs.
+        // Reads directly from the BIO's bound fd until requiredLength bytes are buffered,
+        // reading ahead in chunks of at most 4 KiB. Managed framing determines the exact
+        // ClientHello boundary; all bytes, including any surplus, are retained for replay.
         //   1  = requested prefix is present; prefixPtr / prefixLen point into the BIO's buffer.
         //   0  = need more data (fd would block); caller polls SelectRead and retries.
         //  -1  = error (invalid length, EOF, allocation failure, or recv failure).

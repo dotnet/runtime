@@ -123,12 +123,17 @@ namespace System.Net.Security
         }
 
         public const int HeaderSize = 5;
+        // Includes record headers. Keep in sync with BioReadPrefix's native prefix limit.
+        public const int MaxHelloFrameLength = 256 * 1024;
         private const int HandshakeHeaderSize = 4;
         private const int MaxPlaintextLength = 1 << 14;
 
         // Bound ClientHello by its length-prefixed fields (RFC 5246, section 7.4.1.2).
         private const int MaxHelloLength = HandshakeHeaderSize + ProtocolVersionSize + RandomSize +
-            1 + 32 + 2 + ushort.MaxValue + 1 + byte.MaxValue + 2 + ushort.MaxValue;
+            sizeof(byte) + 32 +                       // session_id
+            sizeof(ushort) + ushort.MaxValue +        // cipher_suites
+            sizeof(byte) + byte.MaxValue +            // compression_methods
+            sizeof(ushort) + ushort.MaxValue;         // extensions
 
         internal struct HandshakeFrame
         {
@@ -144,6 +149,10 @@ namespace System.Net.Security
                 while (true)
                 {
                     requiredLength = FrameLength + HeaderSize;
+                    if (requiredLength > MaxHelloFrameLength)
+                    {
+                        return OperationStatus.InvalidData;
+                    }
                     if (frames.Length < requiredLength)
                     {
                         return OperationStatus.NeedMoreData;
@@ -161,6 +170,10 @@ namespace System.Net.Security
                     }
 
                     requiredLength = FrameLength + header.Length;
+                    if (requiredLength > MaxHelloFrameLength)
+                    {
+                        return OperationStatus.InvalidData;
+                    }
                     if (frames.Length < requiredLength)
                     {
                         return OperationStatus.NeedMoreData;
@@ -379,10 +392,7 @@ namespace System.Net.Security
             // Check if we have full frame.
             bool isComplete = frame.Length >= info.Header.Length;
 
-#pragma warning disable SYSLIB0039 // TLS 1.0 and 1.1 are obsolete
-            if (((int)info.Header.Version >= (int)SslProtocols.Tls) &&
-#pragma warning restore SYSLIB0039
-                (info.HandshakeType is TlsHandshakeType.ClientHello or TlsHandshakeType.ServerHello))
+            if (info.HandshakeType is TlsHandshakeType.ClientHello or TlsHandshakeType.ServerHello)
             {
                 info.TargetName = null!;
                 info.ApplicationProtocols = default;

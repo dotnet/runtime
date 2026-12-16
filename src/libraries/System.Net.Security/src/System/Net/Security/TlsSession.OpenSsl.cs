@@ -29,6 +29,7 @@ namespace System.Net.Security
         // read BIO once OnServerContextSet transfers ownership to _options.PreallocatedReadBio.
         // Freed by OnDispose if the session is disposed before that handoff runs.
         private SafeBioHandle? _peekBio;
+        private int _capturedClientHelloLength;
 
         // Post-handshake client-certificate exchange state for fd-mode sessions. Set by
         // TryFastRequestClientCertificate and cleared once the peer's answer has been
@@ -194,12 +195,13 @@ namespace System.Net.Security
                         }
                     }
 
-                    SslClientHelloInfo? parsed = TryParseClientHello(frame, out _);
+                    SslClientHelloInfo? parsed = TryParseClientHello(frame, out int frameLength);
                     if (parsed is null)
                     {
-                        throw new IOException(SR.net_io_decrypt);
+                        throw new AuthenticationException(SR.net_ssl_io_frame);
                     }
 
+                    _capturedClientHelloLength = frameLength;
                     _clientHelloInfo = parsed;
                     if (!string.IsNullOrEmpty(parsed.Value.ServerName))
                     {
@@ -251,9 +253,9 @@ namespace System.Net.Security
 
             unsafe
             {
-                if (Interop.Ssl.BioGetReplayPrefix(_peekBio, out byte* ptr, out int len) == 1 && len > 0)
+                if (Interop.Ssl.BioGetReplayPrefix(_peekBio, out byte* ptr, out int len) == 1 && len >= _capturedClientHelloLength)
                 {
-                    bytes = new ReadOnlySpan<byte>(ptr, len);
+                    bytes = new ReadOnlySpan<byte>(ptr, _capturedClientHelloLength);
                 }
             }
         }

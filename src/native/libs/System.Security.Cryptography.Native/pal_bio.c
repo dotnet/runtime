@@ -788,9 +788,9 @@ int32_t CryptoNative_BioReadPrefix(BIO* bio, int32_t requiredLength, uint8_t** o
         *outLen = 0;
     }
 
-    // This covers the maximum ClientHello even with one payload byte per TLS record.
-    // The managed framing scanner enforces the exact handshake and record size limits.
-    const int32_t MaxPrefixLength = 1024 * 1024;
+    // Keep in sync with TlsFrameHelper.MaxHelloFrameLength, including record headers.
+    const int32_t MaxPrefixLength = 256 * 1024;
+    const int32_t ReadAheadLength = 4096;
     if (bio == NULL || outPtr == NULL || outLen == NULL || requiredLength <= 0 || requiredLength > MaxPrefixLength)
     {
         return -1;
@@ -804,8 +804,7 @@ int32_t CryptoNative_BioReadPrefix(BIO* bio, int32_t requiredLength, uint8_t** o
 
     if (ctx->prefixCap < requiredLength)
     {
-        const int32_t InitialCapacity = 5 + (1 << 14) + 2048;
-        int32_t capacity = ctx->prefixCap == 0 ? InitialCapacity : ctx->prefixCap;
+        int32_t capacity = ctx->prefixCap == 0 ? ReadAheadLength : ctx->prefixCap;
         while (capacity < requiredLength)
         {
             capacity = capacity > MaxPrefixLength / 2 ? MaxPrefixLength : capacity * 2;
@@ -822,7 +821,10 @@ int32_t CryptoNative_BioReadPrefix(BIO* bio, int32_t requiredLength, uint8_t** o
 
     while (ctx->prefixLen < requiredLength)
     {
-        int32_t want = requiredLength - ctx->prefixLen;
+        // A single read can contain many fragments and bytes beyond ClientHello.
+        // Retain every byte for replay; managed framing limits the captured slice.
+        int32_t available = ctx->prefixCap - ctx->prefixLen;
+        int32_t want = available < ReadAheadLength ? available : ReadAheadLength;
         ssize_t n;
         do
         {

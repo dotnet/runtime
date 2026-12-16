@@ -937,7 +937,7 @@ namespace System.Net.Security
                 TlsFrameHeader frameHeader = default;
                 if (!TlsFrameHelper.TryGetFrameHeader(input, ref frameHeader))
                 {
-                    throw new IOException(SR.net_io_decrypt);
+                    throw new AuthenticationException(SR.net_ssl_io_frame);
                 }
 
 #pragma warning disable CS0618 // Ssl2 is obsolete.
@@ -2132,7 +2132,10 @@ namespace System.Net.Security
                 return fast.Value;
             }
 
-            _socketInBuffer.EnsureAvailableSpace(SocketScratchSize);
+            if (_socketInBuffer.ActiveLength == 0)
+            {
+                _socketInBuffer.EnsureAvailableSpace(SocketScratchSize);
+            }
             byte[] scratch = ArrayPool<byte>.Shared.Rent(SocketScratchSize);
             try
             {

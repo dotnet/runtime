@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
@@ -266,6 +267,105 @@ namespace System.Net.Security.Tests
             Assert.True(TlsFrameHelper.TryGetFrameInfo(frames, ref info, out int frameLength, AllExtensions));
             Assert.Equal(hello.Length, frameLength);
             Assert.Equal("10.211.55.2", info.TargetName);
+        }
+
+        [Theory]
+        [InlineData(0, 1)]
+        [InlineData(0, 58)]
+        [InlineData(1, 58)]
+        [InlineData(3, 58)]
+        [InlineData(4, 58)]
+        [InlineData(0x7F, 1)]
+        [InlineData(0xFF, 58)]
+        public void TlsFrameHelper_FragmentedHello_IgnoresRecordMinorVersion(byte minorVersion, int fragmentSize)
+        {
+            byte[] hello = ClientHello.ToArray();
+            hello[2] = minorVersion;
+            byte[] frames = FragmentHello(hello, fragmentSize);
+            TlsFrameHelper.TlsFrameInfo info = default;
+
+            Assert.True(TlsFrameHelper.TryGetFrameInfo(frames, ref info, out int frameLength, AllExtensions));
+            Assert.Equal(frames.Length, frameLength);
+            Assert.Equal("10.211.55.2", info.TargetName);
+            Assert.True((info.SupportedVersions & SslProtocols.Tls13) != 0);
+            Assert.Equal(TlsFrameHelper.ApplicationProtocolInfo.Other, info.ApplicationProtocols);
+        }
+
+        [Fact]
+        public void TlsFrameHelper_ExcessiveFraming_RejectsBeforeRequestingMoreBytes()
+        {
+            byte[] frames = CreateInvalidClientHello(InvalidHelloKind.ExcessiveFraming);
+            TlsFrameHelper.HandshakeFrame handshake = default;
+            OperationStatus status;
+            int available = 0;
+            do
+            {
+                available = Math.Min(available + 4096, frames.Length);
+                status = handshake.Process(frames.AsSpan(0, available), out int requiredLength);
+                if (status == OperationStatus.NeedMoreData)
+                {
+                    Assert.InRange(requiredLength, available + 1, TlsFrameHelper.MaxHelloFrameLength);
+                }
+            }
+            while (status == OperationStatus.NeedMoreData);
+
+            Assert.Equal(OperationStatus.InvalidData, status);
+            Assert.InRange(available, 1, TlsFrameHelper.MaxHelloFrameLength);
+            Assert.True(available < frames.Length);
+        }
+
+        public enum InvalidHelloKind
+        {
+            EmptyRecord,
+            InterleavedRecord,
+            OversizedHandshake,
+            OversizedRecord,
+            OversizedRecordHeader,
+            InvalidRecordHeader,
+            MalformedBody,
+            ExcessiveFraming
+        }
+
+        internal static byte[] CreateInvalidClientHello(InvalidHelloKind kind)
+        {
+            switch (kind)
+            {
+                case InvalidHelloKind.OversizedRecord:
+                    return CreatePaddedClientHello(20 * 1024);
+                case InvalidHelloKind.OversizedRecordHeader:
+                    return CreatePaddedClientHello(20 * 1024).AsSpan(0, TlsFrameHelper.HeaderSize).ToArray();
+                case InvalidHelloKind.InvalidRecordHeader:
+                    return [0, 0, 0, 0, 0];
+                case InvalidHelloKind.MalformedBody:
+                    byte[] malformed = CreatePaddedClientHello(0);
+                    malformed[50] = 0xFF;
+                    malformed[51] = 0xFF;
+                    return FragmentHello(malformed, 58);
+                case InvalidHelloKind.ExcessiveFraming:
+                    return FragmentHello(CreatePaddedClientHello(50 * 1024), 1);
+            }
+
+            const int SecondRecordOffset = TlsFrameHelper.HeaderSize + 58;
+            byte[] hello = FragmentHello(ClientHello, 58);
+            switch (kind)
+            {
+                case InvalidHelloKind.EmptyRecord:
+                    hello[SecondRecordOffset + 3] = 0;
+                    hello[SecondRecordOffset + 4] = 0;
+                    break;
+                case InvalidHelloKind.InterleavedRecord:
+                    hello[SecondRecordOffset] = (byte)TlsContentType.ChangeCipherSpec;
+                    break;
+                case InvalidHelloKind.OversizedHandshake:
+                    hello[6] = 0xFF;
+                    hello[7] = 0xFF;
+                    hello[8] = 0xFF;
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(kind));
+            }
+
+            return hello;
         }
 
         internal static byte[] CreatePaddedClientHello(int paddingLength)

@@ -101,8 +101,9 @@ PALEXPORT BIO* CryptoNative_BioNewSocketReplay(intptr_t fd, const void* prefix, 
 
 /*
 Reads directly from a socket-replay BIO's bound fd until requiredLength bytes
-are buffered. The managed caller determines the required length from TLS
-framing. The same BIO replays the original bytes once OpenSSL starts the handshake.
+are buffered, reading ahead in chunks of at most 4 KiB. The managed caller
+determines the required length and the exact ClientHello capture boundary.
+The same BIO replays all original bytes, including any surplus, to OpenSSL.
 
 *outPtr / *outLen point into the BIO's internal buffer and are valid
 until the next call (which may grow the buffer) or the BIO is destroyed.
@@ -111,7 +112,7 @@ Must not be called after SocketReplayBioRead begins consuming the prefix.
 Returns:
    1  = requested prefix present.
    0  = need more data (fd would block); caller polls SelectRead and retries.
-  -1  = error (invalid args, prefix over 1 MiB, allocation failure, EOF, or recv failure).
+  -1  = error (invalid args, prefix over 256 KiB, allocation failure, EOF, or recv failure).
 */
 PALEXPORT int32_t CryptoNative_BioReadPrefix(BIO* bio, int32_t requiredLength, uint8_t** outPtr, int32_t* outLen);
 

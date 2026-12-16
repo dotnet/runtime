@@ -16,6 +16,8 @@ using System.Threading.Tasks;
 using Xunit;
 using Xunit.Abstractions;
 
+using InvalidHelloKind = System.Net.Security.Tests.TlsFrameHelperTests.InvalidHelloKind;
+
 namespace System.Net.Security.Tests
 {
     using Configuration = System.Net.Test.Common.Configuration;
@@ -132,6 +134,18 @@ namespace System.Net.Security.Tests
             return AssertClientHelloOptions(hello, int.MaxValue, new string('a', 19), SslProtocols.Tls12);
         }
 
+        [Theory]
+        [InlineData(0)]
+        [InlineData(0x7F)]
+        [InlineData(0xFF)]
+        public Task ServerAsyncAuthenticate_FragmentedClientHello_RecordMinorVersion(byte minorVersion)
+        {
+            byte[] hello = TlsFrameHelperTests.ClientHello.ToArray();
+            hello[2] = minorVersion;
+            return AssertClientHelloOptions(TlsFrameHelperTests.FragmentHello(hello, 1),
+                int.MaxValue, "10.211.55.2", SslProtocols.Tls13);
+        }
+
         private static async Task AssertClientHelloOptions(byte[] hello, int maxReadSize, string serverName, SslProtocols protocol)
         {
             using var input = new MemoryStream(hello);
@@ -211,29 +225,14 @@ namespace System.Net.Security.Tests
         }
 
         [Theory]
-        [InlineData(0)]
-        [InlineData(1)]
-        [InlineData(2)]
-        public async Task ServerAsyncAuthenticate_FragmentedClientHello_InvalidFramingDoesNotInvokeCallback(int invalidKind)
+        [InlineData(InvalidHelloKind.EmptyRecord)]
+        [InlineData(InvalidHelloKind.InterleavedRecord)]
+        [InlineData(InvalidHelloKind.OversizedHandshake)]
+        [InlineData(InvalidHelloKind.InvalidRecordHeader)]
+        [InlineData(InvalidHelloKind.ExcessiveFraming)]
+        public async Task ServerAsyncAuthenticate_FragmentedClientHello_InvalidFramingDoesNotInvokeCallback(InvalidHelloKind invalidKind)
         {
-            const int SecondRecordOffset = TlsFrameHelper.HeaderSize + 58;
-            byte[] hello = TlsFrameHelperTests.FragmentHello(TlsFrameHelperTests.ClientHello, 58);
-            switch (invalidKind)
-            {
-                case 0:
-                    hello[SecondRecordOffset + 3] = 0;
-                    hello[SecondRecordOffset + 4] = 0;
-                    break;
-                case 1:
-                    hello[SecondRecordOffset] = (byte)TlsContentType.ChangeCipherSpec;
-                    break;
-                default:
-                    hello[6] = 0xFF;
-                    hello[7] = 0xFF;
-                    hello[8] = 0xFF;
-                    break;
-            }
-
+            byte[] hello = TlsFrameHelperTests.CreateInvalidClientHello(invalidKind);
             using var input = new MemoryStream(hello);
             using var server = new SslStream(input);
             bool callbackInvoked = false;
@@ -307,6 +306,11 @@ namespace System.Net.Security.Tests
         {
             foreach (SslProtocols protocol in SslProtocolSupport.EnumerateSupportedProtocols(SslProtocols.Tls12 | SslProtocols.Tls13, true))
             {
+                if (OperatingSystem.IsMacOS() && protocol != SslProtocols.Tls12)
+                {
+                    continue;
+                }
+
                 foreach (ServerCertificateSource certificateSource in Enum.GetValues<ServerCertificateSource>())
                 {
                     foreach (bool useAsync in new[] { false, true })
@@ -325,8 +329,7 @@ namespace System.Net.Security.Tests
 
         [Theory]
         [MemberData(nameof(FragmentedClientHelloData))]
-        // These backends support managed server-side TLS 1.3 selection.
-        [PlatformSpecific(TestPlatforms.Windows | TestPlatforms.Linux | TestPlatforms.FreeBSD)]
+        [PlatformSpecific(TestPlatforms.Windows | TestPlatforms.Linux | TestPlatforms.FreeBSD | TestPlatforms.OSX)]
         public async Task ServerAuthenticate_FragmentedClientHello_HandshakeSucceeds(
             SslProtocols protocol, ServerCertificateSource certificateSource, bool useAsync, int fragmentSize, int maxReadSize)
         {
@@ -371,7 +374,8 @@ namespace System.Net.Security.Tests
             var serverOptions = new SslServerAuthenticationOptions
             {
                 EnabledSslProtocols = protocol,
-                AllowTlsResume = false
+                AllowTlsResume = false,
+                ApplicationProtocols = [SslApplicationProtocol.Http2]
             };
             if (certificateSource == ServerCertificateSource.SelectionCallback)
             {
@@ -392,6 +396,7 @@ namespace System.Net.Security.Tests
                 TargetHost = HostName,
                 EnabledSslProtocols = protocol,
                 AllowTlsResume = false,
+                ApplicationProtocols = [SslApplicationProtocol.Http2],
                 RemoteCertificateValidationCallback = TestHelper.AllowAnyServerCertificate
             });
             Task serverTask;
@@ -416,6 +421,8 @@ namespace System.Net.Security.Tests
 
             Assert.True(fragmented);
             Assert.Equal(HostName, server.TargetHostName);
+            Assert.Equal(SslApplicationProtocol.Http2, server.NegotiatedApplicationProtocol);
+            Assert.Equal(SslApplicationProtocol.Http2, client.NegotiatedApplicationProtocol);
             Assert.Equal(certificateSource == ServerCertificateSource.Direct ? 0 : 1, callbackCount);
             if (certificateSource != ServerCertificateSource.Direct)
             {
