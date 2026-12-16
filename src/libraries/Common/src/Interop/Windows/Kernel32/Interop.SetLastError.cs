@@ -7,9 +7,10 @@ internal partial class Interop
 {
     internal static partial class Kernel32
     {
+        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32)]
         [SuppressGCTransition]
-        internal static partial void SetLastError(int errorCode);
+        internal static safe partial void SetLastError(int errorCode);
     }
 }

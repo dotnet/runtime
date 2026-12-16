@@ -10,8 +10,9 @@ internal static partial class Interop
     internal struct CLAIM_SECURITY_ATTRIBUTE_INFORMATION_V1
     {
         // defined as union in CLAIM_SECURITY_ATTRIBUTES_INFORMATION
+        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(0)]
-        public IntPtr pAttributeV1;
+        public safe IntPtr pAttributeV1;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -55,24 +56,29 @@ internal static partial class Interop
     internal struct CLAIM_VALUES_ATTRIBUTE_V1
     {
         // PLONG64->__int64*
+        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(0)]
-        public IntPtr pInt64;
+        public safe IntPtr pInt64;
 
         // PDWORD64->unsigned __int64*
+        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(0)]
-        public IntPtr pUint64;
+        public safe IntPtr pUint64;
 
         // PWSTR*
+        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(0)]
-        public IntPtr ppString;
+        public safe IntPtr ppString;
 
         // PCLAIM_SECURITY_ATTRIBUTE_FQBN_VALUE->_CLAIM_SECURITY_ATTRIBUTE_FQBN_VALUE*
+        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(0)]
-        public IntPtr pFqbn;
+        public safe IntPtr pFqbn;
 
         // PCLAIM_SECURITY_ATTRIBUTE_OCTET_STRING_VALUE->_CLAIM_SECURITY_ATTRIBUTE_OCTET_STRING_VALUE*
+        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(0)]
-        public IntPtr pOctetString;
+        public safe IntPtr pOctetString;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

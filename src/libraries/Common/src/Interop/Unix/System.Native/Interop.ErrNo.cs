@@ -8,12 +8,14 @@ internal static partial class Interop
 {
     internal unsafe partial class Sys
     {
+        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(Interop.Libraries.SystemNative, EntryPoint = "SystemNative_GetErrNo")]
         [SuppressGCTransition]
-        internal static partial int GetErrNo();
+        internal static safe partial int GetErrNo();
 
+        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(Interop.Libraries.SystemNative, EntryPoint = "SystemNative_SetErrNo")]
         [SuppressGCTransition]
-        internal static partial void SetErrNo(int errorCode);
+        internal static safe partial void SetErrNo(int errorCode);
     }
 }

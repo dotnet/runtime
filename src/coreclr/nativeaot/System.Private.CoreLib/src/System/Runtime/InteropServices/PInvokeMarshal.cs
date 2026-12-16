@@ -100,8 +100,10 @@ namespace System.Runtime.InteropServices
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
         internal unsafe struct ThunkContextData
         {
-            public WeakGCHandle<Delegate> Handle;        //  A weak GCHandle to the delegate
-            public IntPtr FunctionPtr;     // Function pointer for open static delegates
+            /// <safety>Pack only changes the alignment of this sequential layout, so the field overlaps no other field.</safety>
+            public safe WeakGCHandle<Delegate> Handle;        //  A weak GCHandle to the delegate
+            /// <safety>Pack only changes the alignment of this sequential layout, so the field overlaps no other field.</safety>
+            public safe IntPtr FunctionPtr;     // Function pointer for open static delegates
         }
 
         internal sealed unsafe class PInvokeDelegateThunk

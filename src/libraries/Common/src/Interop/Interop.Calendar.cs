@@ -26,8 +26,9 @@ internal static partial class Interop
         // platforms (for example, WASM build).
         private static unsafe partial bool EnumCalendarInfo(IntPtr callback, string localeName, CalendarId calendarId, CalendarDataType calendarDataType, IntPtr context);
 
+        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(Libraries.GlobalizationNative, EntryPoint = "GlobalizationNative_GetLatestJapaneseEra")]
-        internal static partial int GetLatestJapaneseEra();
+        internal static safe partial int GetLatestJapaneseEra();
 
         [LibraryImport(Libraries.GlobalizationNative, EntryPoint = "GlobalizationNative_GetJapaneseEraStartDate")]
         [return: MarshalAs(UnmanagedType.Bool)]

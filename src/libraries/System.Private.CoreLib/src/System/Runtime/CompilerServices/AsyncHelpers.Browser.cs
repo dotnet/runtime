@@ -64,15 +64,17 @@ namespace System.Runtime.CompilerServices
             SystemJS_RejectMainPromise(message, message.Length, stackTrace, stackTrace.Length);
         }
 
+        /// <safety>QCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeHelpers.QCall)]
-        private static partial void SystemJS_MarkAsyncMain();
+        private static safe partial void SystemJS_MarkAsyncMain();
 
         [LibraryImport(RuntimeHelpers.QCall)]
         private static unsafe partial void SystemJS_RejectMainPromise(
             [MarshalAs(UnmanagedType.LPWStr)] string pMessage, int messageLength,
             [MarshalAs(UnmanagedType.LPWStr)] string pStackTrace, int stackTraceLength);
 
+        /// <safety>QCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeHelpers.QCall)]
-        private static partial void SystemJS_ResolveMainPromise(int exitCode);
+        private static safe partial void SystemJS_ResolveMainPromise(int exitCode);
     }
 }

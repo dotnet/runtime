@@ -28,14 +28,17 @@ namespace System.Runtime.CompilerServices
         // Readers will read the version twice before and after retrieving the entry.
         // To have a usable entry both reads must yield the same even version.
         //
+        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(0)]
-        internal uint _version;
+        internal safe uint _version;
 
         // AuxData  (to store some data specific to the table in the element #0 )
+        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(0)]
-        internal byte hashShift;
+        internal safe byte hashShift;
+        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(1)]
-        internal byte victimCounter;
+        internal safe byte victimCounter;
     }
 
     // NOTE: It is ok if TKey contains references, but we want it to be a struct,

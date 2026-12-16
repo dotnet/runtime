@@ -10,9 +10,10 @@ internal static partial class Interop
 {
     internal static unsafe partial class Kernel32
     {
+        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [DoesNotReturn]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "ExitProcess")]
-        internal static partial void ExitProcess(int exitCode);
+        internal static safe partial void ExitProcess(int exitCode);
     }
 }

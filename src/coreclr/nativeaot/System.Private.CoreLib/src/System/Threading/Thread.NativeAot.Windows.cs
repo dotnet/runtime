@@ -404,8 +404,9 @@ namespace System.Threading
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern unsafe delegate* unmanaged<nuint, void> GetInterruptApcCallback();
 
+        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool CheckAndClearPendingInterrupt();
+        private static extern safe bool CheckAndClearPendingInterrupt();
 
         internal static unsafe int ReentrantWaitAny(bool alertable, int timeout, int count, IntPtr* handles)
         {

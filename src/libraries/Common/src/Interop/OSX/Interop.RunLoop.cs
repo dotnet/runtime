@@ -24,8 +24,9 @@ internal static partial class Interop
         /// <summary>
         /// Starts the current thread's RunLoop. If the RunLoop is already running, creates a new, nested, RunLoop in the same stack.
         /// </summary>
+        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(Interop.Libraries.CoreFoundationLibrary)]
-        internal static partial void CFRunLoopRun();
+        internal static safe partial void CFRunLoopRun();
 
         /// <summary>
         /// Runs the current thread's CFRunLoop object in a particular mode.

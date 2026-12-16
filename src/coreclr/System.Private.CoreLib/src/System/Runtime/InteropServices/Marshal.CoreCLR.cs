@@ -411,10 +411,11 @@ namespace System.Runtime.InteropServices
         [FeatureSwitchDefinition("System.Runtime.InteropServices.BuiltInComInterop.IsSupported")]
         internal static bool IsBuiltInComSupported { get; } = IsBuiltInComSupportedInternal();
 
+        /// <safety>QCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_IsBuiltInComSupported")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool IsBuiltInComSupportedInternal();
+        private static safe partial bool IsBuiltInComSupportedInternal();
 
         /// <summary>
         /// Returns the HInstance for this module.  Returns -1 if the module doesn't have
@@ -656,9 +657,10 @@ namespace System.Runtime.InteropServices
         public static void CleanupUnusedObjectsInCurrentContext()
             => CleanupUnusedObjectsInCurrentContextInternal();
 
+        /// <safety>QCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "MarshalNative_CleanupUnusedObjectsInCurrentContext")]
-        private static partial void CleanupUnusedObjectsInCurrentContextInternal();
+        private static safe partial void CleanupUnusedObjectsInCurrentContextInternal();
 
         /// <safety>Returns a Boolean computed from runtime COM-cleanup state; it takes no arguments and dereferences no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]

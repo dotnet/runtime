@@ -8,9 +8,10 @@ internal static partial class Interop
 {
     internal static partial class Sys
     {
+        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_IsAtomicNonInheritablePipeCreationSupported", SetLastError = false)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool IsAtomicNonInheritablePipeCreationSupportedImpl();
+        private static safe partial bool IsAtomicNonInheritablePipeCreationSupportedImpl();
 
         private static NullableBool s_atomicNonInheritablePipeCreationSupported;
 

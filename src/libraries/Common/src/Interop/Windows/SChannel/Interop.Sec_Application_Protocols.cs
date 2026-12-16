@@ -12,9 +12,12 @@ internal static partial class Interop
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
     internal struct Sec_Application_Protocols
     {
-        public uint ProtocolListsSize;
-        public ApplicationProtocolNegotiationExt ProtocolExtensionType;
-        public ushort ProtocolListSize;
+        /// <safety>Pack only changes the alignment of this sequential layout, so the field overlaps no other field.</safety>
+        public safe uint ProtocolListsSize;
+        /// <safety>Pack only changes the alignment of this sequential layout, so the field overlaps no other field.</safety>
+        public safe ApplicationProtocolNegotiationExt ProtocolExtensionType;
+        /// <safety>Pack only changes the alignment of this sequential layout, so the field overlaps no other field.</safety>
+        public safe ushort ProtocolListSize;
 
         public static int GetProtocolLength(List<SslApplicationProtocol> applicationProtocols)
         {

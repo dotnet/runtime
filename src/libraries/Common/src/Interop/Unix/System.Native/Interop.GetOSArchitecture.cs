@@ -7,8 +7,9 @@ internal static partial class Interop
 {
     internal static partial class Sys
     {
+        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [SuppressGCTransition]
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetOSArchitecture")]
-        internal static partial int GetOSArchitecture();
+        internal static safe partial int GetOSArchitecture();
     }
 }

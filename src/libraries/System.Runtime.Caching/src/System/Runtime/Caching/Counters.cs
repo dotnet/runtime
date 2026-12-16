@@ -45,14 +45,19 @@ namespace System.Runtime.Caching
         [StructLayout(LayoutKind.Explicit, Size = CacheLineSize * 4)]
         private struct CounterValues
         {
-            [FieldOffset(CacheLineSize * 0)] public long Entries;
-            [FieldOffset(CacheLineSize * 0 + 8)] public long Turnover;
+            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            [FieldOffset(CacheLineSize * 0)] public safe long Entries;
+            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            [FieldOffset(CacheLineSize * 0 + 8)] public safe long Turnover;
 
-            [FieldOffset(CacheLineSize * 1)] public long Hits;
+            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            [FieldOffset(CacheLineSize * 1)] public safe long Hits;
 
-            [FieldOffset(CacheLineSize * 2)] public long Misses;
+            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            [FieldOffset(CacheLineSize * 2)] public safe long Misses;
 
-            [FieldOffset(CacheLineSize * 3)] public long Trims;
+            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            [FieldOffset(CacheLineSize * 3)] public safe long Trims;
         }
 
         internal Counters(string cacheName) : base(EVENT_SOURCE_NAME_ROOT + (cacheName ?? throw new ArgumentNullException(nameof(cacheName))))

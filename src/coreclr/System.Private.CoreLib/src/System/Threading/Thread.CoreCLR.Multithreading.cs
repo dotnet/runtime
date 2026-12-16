@@ -41,8 +41,9 @@ namespace System.Threading
         }
 #endif
 
+        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool CatchAtSafePoint();
+        private static extern safe bool CatchAtSafePoint();
 
         // GC Suspension is done by simply dropping into native code via p/invoke, and we reuse the p/invoke
         // mechanism for suspension. On all architectures we should have the actual stub used for the check be implemented
@@ -60,8 +61,9 @@ namespace System.Threading
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void PollGCWorker() => PollGCInternal();
 
+        /// <safety>QCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_PollGC")]
-        private static partial void PollGCInternal();
+        private static safe partial void PollGCInternal();
 
         /// <summary>Clean up the thread when it goes away.</summary>
         ~Thread()

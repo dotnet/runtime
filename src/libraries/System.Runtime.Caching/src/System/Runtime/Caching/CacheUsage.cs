@@ -79,20 +79,25 @@ namespace System.Runtime.Caching
     [StructLayout(LayoutKind.Explicit)]
     internal struct UsageEntry
     {
+        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(0)]
-        internal UsageEntryLink _ref1;
+        internal safe UsageEntryLink _ref1;
 
+        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(4)]
-        internal int _cFree;
+        internal safe int _cFree;
 
+        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(8)]
-        internal UsageEntryLink _ref2;
+        internal safe UsageEntryLink _ref2;
 
+        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(16)]
-        internal DateTime _utcDate;
+        internal safe DateTime _utcDate;
 
+        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(24)]
-        internal MemoryCacheEntry? _cacheEntry;
+        internal safe MemoryCacheEntry? _cacheEntry;
     }
 
     internal struct UsagePage

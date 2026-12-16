@@ -43,11 +43,13 @@ internal static partial class Interop
             [StructLayout(LayoutKind.Explicit)]
             private struct CMSG_KEY_AGREE_RECIPIENT_INFO_ORIGINATOR_UNION
             {
+                /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
                 [FieldOffset(0)]
-                internal CERT_ID OriginatorCertId;
+                internal safe CERT_ID OriginatorCertId;
 
+                /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
                 [FieldOffset(0)]
-                internal CERT_PUBLIC_KEY_INFO OriginatorPublicKeyInfo;
+                internal safe CERT_PUBLIC_KEY_INFO OriginatorPublicKeyInfo;
             }
         }
     }

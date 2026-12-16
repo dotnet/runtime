@@ -189,27 +189,37 @@ namespace System
         [StructLayout(LayoutKind.Explicit)]
         private struct GuidResult
         {
+            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
             [FieldOffset(0)]
-            internal uint _a;
+            internal safe uint _a;
+            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
             [FieldOffset(4)]
-            internal uint _bc;
+            internal safe uint _bc;
+            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
             [FieldOffset(4)]
-            internal ushort _b;
+            internal safe ushort _b;
+            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
             [FieldOffset(6)]
-            internal ushort _c;
+            internal safe ushort _c;
+            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
             [FieldOffset(8)]
-            internal uint _defg;
+            internal safe uint _defg;
+            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
             [FieldOffset(8)]
-            internal ushort _de;
+            internal safe ushort _de;
+            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
             [FieldOffset(8)]
-            internal byte _d;
+            internal safe byte _d;
+            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
             [FieldOffset(10)]
-            internal ushort _fg;
+            internal safe ushort _fg;
+            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
             [FieldOffset(12)]
-            internal uint _hijk;
+            internal safe uint _hijk;
 
+            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
             [FieldOffset(16)]
-            private readonly GuidParseThrowStyle _throwStyle;
+            private readonly safe GuidParseThrowStyle _throwStyle;
 
             internal GuidResult(GuidParseThrowStyle canThrow) : this()
             {

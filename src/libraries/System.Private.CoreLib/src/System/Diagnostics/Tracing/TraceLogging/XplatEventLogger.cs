@@ -44,11 +44,12 @@ namespace System.Diagnostics.Tracing
         }
 
 #if CORECLR
+        /// <safety>QCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
 #endif
         [LibraryImport(RuntimeHelpers.QCall)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool IsEventSourceLoggingEnabled();
+        private static safe partial bool IsEventSourceLoggingEnabled();
 
 #if CORECLR
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]

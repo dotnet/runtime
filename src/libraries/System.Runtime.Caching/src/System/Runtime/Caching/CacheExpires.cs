@@ -57,8 +57,9 @@ namespace System.Runtime.Caching
         [FieldOffset(4)]
         internal int _cFree;
 
+        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(8)]
-        internal MemoryCacheEntry? _cacheEntry;
+        internal safe MemoryCacheEntry? _cacheEntry;
     }
 
     internal struct ExpiresPage

@@ -97,8 +97,9 @@ namespace System.Reflection
             return entryAssembly;
         }
 
+        /// <safety>QCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_GetAssemblyCount")]
         [SuppressGCTransition]
-        internal static partial uint GetAssemblyCount();
+        internal static safe partial uint GetAssemblyCount();
     }
 }

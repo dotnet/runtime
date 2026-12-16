@@ -15,12 +15,14 @@ namespace System.Threading
         // Max iterations to be done in SpinWait without switching GC modes.
         private const int SpinWaitCoopThreshold = 1024;
 
+        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Thread_SpinWait")]
         [SuppressGCTransition]
-        internal static partial void SpinWaitInternal(int iterations);
+        internal static safe partial void SpinWaitInternal(int iterations);
 
+        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Thread_SpinWait")]
-        private static partial void LongSpinWaitInternal(int iterations);
+        private static safe partial void LongSpinWaitInternal(int iterations);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void LongSpinWait(int iterations) => LongSpinWaitInternal(iterations);
@@ -44,8 +46,9 @@ namespace System.Threading
             }
         }
 
+        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Thread_Yield")]
-        private static partial Interop.BOOL YieldInternal();
+        private static safe partial Interop.BOOL YieldInternal();
 
         public static bool Yield() => YieldInternal() != Interop.BOOL.FALSE;
 
@@ -53,12 +56,14 @@ namespace System.Threading
         /// Max value to be passed into <see cref="SpinWait(int)"/> for optimal delaying. This value is normalized to be
         /// appropriate for the processor.
         /// </summary>
+        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Thread_GetOptimalMaxSpinWaitsPerSpinIteration")]
         [SuppressGCTransition]
-        internal static partial int GetOptimalMaxSpinWaitsPerSpinIteration();
+        internal static safe partial int GetOptimalMaxSpinWaitsPerSpinIteration();
 
+        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern bool CurrentThreadIsFinalizerThread();
+        internal static extern safe bool CurrentThreadIsFinalizerThread();
 
         // State associated with starting new thread
         private sealed class StartHelper

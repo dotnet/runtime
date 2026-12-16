@@ -20,8 +20,10 @@ internal static partial class Interop
         [StructLayout(LayoutKind.Sequential, Pack = 1)]
         internal struct CredHandle
         {
-            private IntPtr dwLower;
-            private IntPtr dwUpper;
+            /// <safety>Pack only changes the alignment of this sequential layout, so the field overlaps no other field.</safety>
+            private safe IntPtr dwLower;
+            /// <safety>Pack only changes the alignment of this sequential layout, so the field overlaps no other field.</safety>
+            private safe IntPtr dwUpper;
 
             public bool IsZero
             {

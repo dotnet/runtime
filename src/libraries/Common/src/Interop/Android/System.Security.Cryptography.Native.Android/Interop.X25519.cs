@@ -9,9 +9,10 @@ internal static partial class Interop
 {
     internal static partial class AndroidCrypto
     {
+        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_X25519IsSupported")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool X25519IsSupported();
+        internal static safe partial bool X25519IsSupported();
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "AndroidCryptoNative_X25519DestroyKey")]
         internal static partial void X25519DestroyKey(IntPtr key);

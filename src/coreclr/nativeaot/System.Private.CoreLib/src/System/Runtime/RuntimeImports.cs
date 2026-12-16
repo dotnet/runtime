@@ -52,17 +52,20 @@ namespace System.Runtime
         // calls to runtime for thunk pool
         //
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [RuntimeImport(EntryPoint = "RhpGetNumThunkBlocksPerMapping")]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern int RhpGetNumThunkBlocksPerMapping();
+        internal static extern safe int RhpGetNumThunkBlocksPerMapping();
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [RuntimeImport(EntryPoint = "RhpGetNumThunksPerBlock")]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern int RhpGetNumThunksPerBlock();
+        internal static extern safe int RhpGetNumThunksPerBlock();
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [RuntimeImport(EntryPoint = "RhpGetThunkSize")]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern int RhpGetThunkSize();
+        internal static extern safe int RhpGetThunkSize();
 
         [RuntimeImport(EntryPoint = "RhpGetThunkDataBlockAddress")]
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -72,9 +75,10 @@ namespace System.Runtime
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern IntPtr RhpGetThunkStubsBlockAddress(IntPtr thunkDataAddress);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [RuntimeImport(EntryPoint = "RhpGetThunkBlockSize")]
         [MethodImpl(MethodImplOptions.InternalCall)]
-        internal static extern int RhpGetThunkBlockSize();
+        internal static extern safe int RhpGetThunkBlockSize();
 
         //
         // calls to runtime for type equality checks
@@ -306,197 +310,245 @@ namespace System.Runtime
         [RuntimeImport(EntryPoint = "RhpCheckedXchg")]
         internal static extern object InterlockedExchange([NotNullIfNotNull(nameof(value))] ref object? location1, object? value);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Acos" : "acos")]
-        internal static extern double acos(double x);
+        internal static extern safe double acos(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Acos" : "acosf")]
-        internal static extern float acosf(float x);
+        internal static extern safe float acosf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Acosh" : "acosh")]
-        internal static extern double acosh(double x);
+        internal static extern safe double acosh(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Acosh" : "acoshf")]
-        internal static extern float acoshf(float x);
+        internal static extern safe float acoshf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Asin" : "asin")]
-        internal static extern double asin(double x);
+        internal static extern safe double asin(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Asin" : "asinf")]
-        internal static extern float asinf(float x);
+        internal static extern safe float asinf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Asinh" : "asinh")]
-        internal static extern double asinh(double x);
+        internal static extern safe double asinh(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Asinh" : "asinhf")]
-        internal static extern float asinhf(float x);
+        internal static extern safe float asinhf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Atan" : "atan")]
-        internal static extern double atan(double x);
+        internal static extern safe double atan(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Atan" : "atanf")]
-        internal static extern float atanf(float x);
+        internal static extern safe float atanf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Atan2" : "atan2")]
-        internal static extern double atan2(double y, double x);
+        internal static extern safe double atan2(double y, double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Atan2" : "atan2f")]
-        internal static extern float atan2f(float y, float x);
+        internal static extern safe float atan2f(float y, float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Atanh" : "atanh")]
-        internal static extern double atanh(double x);
+        internal static extern safe double atanh(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Atanh" : "atanhf")]
-        internal static extern float atanhf(float x);
+        internal static extern safe float atanhf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Cbrt" : "cbrt")]
-        internal static extern double cbrt(double x);
+        internal static extern safe double cbrt(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Cbrt" : "cbrtf")]
-        internal static extern float cbrtf(float x);
+        internal static extern safe float cbrtf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Ceiling" : "ceil")]
-        internal static extern double ceil(double x);
+        internal static extern safe double ceil(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Ceiling" : "ceilf")]
-        internal static extern float ceilf(float x);
+        internal static extern safe float ceilf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Cos" : "cos")]
-        internal static extern double cos(double x);
+        internal static extern safe double cos(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Cos" : "cosf")]
-        internal static extern float cosf(float x);
+        internal static extern safe float cosf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Cosh" : "cosh")]
-        internal static extern double cosh(double x);
+        internal static extern safe double cosh(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Cosh" : "coshf")]
-        internal static extern float coshf(float x);
+        internal static extern safe float coshf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Exp" : "exp")]
-        internal static extern double exp(double x);
+        internal static extern safe double exp(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Exp" : "expf")]
-        internal static extern float expf(float x);
+        internal static extern safe float expf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Floor" : "floor")]
-        internal static extern double floor(double x);
+        internal static extern safe double floor(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Floor" : "floorf")]
-        internal static extern float floorf(float x);
+        internal static extern safe float floorf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Log" : "log")]
-        internal static extern double log(double x);
+        internal static extern safe double log(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Log" : "logf")]
-        internal static extern float logf(float x);
+        internal static extern safe float logf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Log2" : "log2")]
-        internal static extern double log2(double x);
+        internal static extern safe double log2(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Log2" : "log2f")]
-        internal static extern float log2f(float x);
+        internal static extern safe float log2f(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Log10" : "log10")]
-        internal static extern double log10(double x);
+        internal static extern safe double log10(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Log10" : "log10f")]
-        internal static extern float log10f(float x);
+        internal static extern safe float log10f(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Pow" : "pow")]
-        internal static extern double pow(double x, double y);
+        internal static extern safe double pow(double x, double y);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Pow" : "powf")]
-        internal static extern float powf(float x, float y);
+        internal static extern safe float powf(float x, float y);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Sin" : "sin")]
-        internal static extern double sin(double x);
+        internal static extern safe double sin(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Sin" : "sinf")]
-        internal static extern float sinf(float x);
+        internal static extern safe float sinf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Sinh" : "sinh")]
-        internal static extern double sinh(double x);
+        internal static extern safe double sinh(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Sinh" : "sinhf")]
-        internal static extern float sinhf(float x);
+        internal static extern safe float sinhf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Sqrt" : "sqrt")]
-        internal static extern double sqrt(double x);
+        internal static extern safe double sqrt(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Sqrt" : "sqrtf")]
-        internal static extern float sqrtf(float x);
+        internal static extern safe float sqrtf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Tan" : "tan")]
-        internal static extern double tan(double x);
+        internal static extern safe double tan(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Tan" : "tanf")]
-        internal static extern float tanf(float x);
+        internal static extern safe float tanf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_Tanh" : "tanh")]
-        internal static extern double tanh(double x);
+        internal static extern safe double tanh(double x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_Tanh" : "tanhf")]
-        internal static extern float tanhf(float x);
+        internal static extern safe float tanhf(float x);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_FMod" : "fmod")]
-        internal static extern double fmod(double x, double y);
+        internal static extern safe double fmod(double x, double y);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_FMod" : "fmodf")]
-        internal static extern float fmodf(float x, float y);
+        internal static extern safe float fmodf(float x, float y);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_FusedMultiplyAdd" : "fma")]
-        internal static extern double fma(double x, double y, double z);
+        internal static extern safe double fma(double x, double y, double z);
 
+        /// <safety>Runtime import that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "MathF_FusedMultiplyAdd" : "fmaf")]
-        internal static extern float fmaf(float x, float y, float z);
+        internal static extern safe float fmaf(float x, float y, float z);
 
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         [RuntimeImport(EntryPoint = UseMathHelpers ? "Math_ModF" : "modf")]

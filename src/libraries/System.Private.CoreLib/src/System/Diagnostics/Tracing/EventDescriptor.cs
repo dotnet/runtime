@@ -11,22 +11,30 @@ namespace System.Diagnostics.Tracing
     internal readonly struct EventDescriptor : IEquatable<EventDescriptor>
     {
         #region private
+        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(0)]
-        private readonly int m_traceloggingId;
+        private readonly safe int m_traceloggingId;
+        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(0)]
-        private readonly ushort m_id;
+        private readonly safe ushort m_id;
+        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(2)]
-        private readonly byte m_version;
+        private readonly safe byte m_version;
+        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(3)]
-        private readonly byte m_channel;
+        private readonly safe byte m_channel;
+        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(4)]
-        private readonly byte m_level;
+        private readonly safe byte m_level;
+        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(5)]
-        private readonly byte m_opcode;
+        private readonly safe byte m_opcode;
+        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(6)]
-        private readonly ushort m_task;
+        private readonly safe ushort m_task;
+        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
         [FieldOffset(8)]
-        private readonly long m_keywords;
+        private readonly safe long m_keywords;
         #endregion
 
         public EventDescriptor(

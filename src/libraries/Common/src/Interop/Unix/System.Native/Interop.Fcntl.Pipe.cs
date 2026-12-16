@@ -19,9 +19,10 @@ internal static partial class Interop
             [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_FcntlSetPipeSz", SetLastError = true)]
             internal static partial int SetPipeSz(SafePipeHandle fd, int size);
 
+            /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
             [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_FcntlCanGetSetPipeSz")]
             [SuppressGCTransition]
-            private static partial int FcntlCanGetSetPipeSz();
+            private static safe partial int FcntlCanGetSetPipeSz();
         }
     }
 }

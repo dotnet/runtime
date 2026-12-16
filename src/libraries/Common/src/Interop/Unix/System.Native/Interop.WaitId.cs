@@ -16,7 +16,8 @@ internal static partial class Interop
         /// 2) if no children are terminated, 0 is returned
         /// 3) on error, -1 is returned
         /// </returns>
+        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_WaitIdAnyExitedNoHangNoWait", SetLastError = true)]
-        internal static partial int WaitIdAnyExitedNoHangNoWait();
+        internal static safe partial int WaitIdAnyExitedNoHangNoWait();
     }
 }

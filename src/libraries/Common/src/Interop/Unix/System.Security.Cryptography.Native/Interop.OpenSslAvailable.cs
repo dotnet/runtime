@@ -8,8 +8,9 @@ internal static partial class Interop
 {
     internal static partial class OpenSslNoInit
     {
+        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_OpenSslAvailable")]
-        private static partial int OpenSslAvailable();
+        private static safe partial int OpenSslAvailable();
 
         private static readonly Lazy<bool> s_openSslAvailable =
             new Lazy<bool>(() => OpenSslAvailable() != 0);

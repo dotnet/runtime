@@ -9,19 +9,24 @@ namespace System.Runtime
     {
         public static bool IsServerGC => IsServerGCInternal();
 
+        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern bool IsServerGCInternal();
+        private static extern safe bool IsServerGCInternal();
 
+        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern GCLatencyMode GetGCLatencyMode();
+        private static extern safe GCLatencyMode GetGCLatencyMode();
 
+        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern SetLatencyModeStatus SetGCLatencyMode(GCLatencyMode value);
+        private static extern safe SetLatencyModeStatus SetGCLatencyMode(GCLatencyMode value);
 
+        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern GCLargeObjectHeapCompactionMode GetLOHCompactionMode();
+        private static extern safe GCLargeObjectHeapCompactionMode GetLOHCompactionMode();
 
+        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern void SetLOHCompactionMode(GCLargeObjectHeapCompactionMode value);
+        private static extern safe void SetLOHCompactionMode(GCLargeObjectHeapCompactionMode value);
     }
 }
