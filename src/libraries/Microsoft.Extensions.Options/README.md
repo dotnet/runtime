@@ -10,4 +10,4 @@ Documentation can be found at https://learn.microsoft.com/dotnet/core/extensions
 Although the types are mature, the code base continues to evolve for better performance.
 
 ## Deployment
-[Microsoft.Extensions.Options](https://www.nuget.org/packages/Microsoft.Extensions.Options) is not included in the shared framework. The package is deployed as out-of-band (OOB) and needs to be installed into projects directly.
+[Microsoft.Extensions.Options](https://www.nuget.org/packages/Microsoft.Extensions.Options) is included in the .NET shared framework (`Microsoft.NETCore.App`) starting with .NET 11; in .NET 10 and earlier, it was included in the ASP.NET Core shared framework. The package is deployed as out-of-band (OOB) too and can be referenced into projects directly.

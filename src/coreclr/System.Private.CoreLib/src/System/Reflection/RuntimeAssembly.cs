@@ -402,20 +402,20 @@ namespace System.Reflection
 
                 nameParts.SetVersion(assemblyName.Version, defaultValue: ushort.MaxValue);
 
-                InternalLoad(&nameParts,
-                             ObjectHandleOnStack.Create(ref requestingAssembly),
-                             new StackCrawlMarkHandle(ref stackMark),
-                             throwOnFileNotFound,
-                             ObjectHandleOnStack.Create(ref assemblyLoadContext),
-                             ObjectHandleOnStack.Create(ref retAssembly));
+                Load(&nameParts,
+                     ObjectHandleOnStack.Create(ref requestingAssembly),
+                     new StackCrawlMarkHandle(ref stackMark),
+                     throwOnFileNotFound,
+                     ObjectHandleOnStack.Create(ref assemblyLoadContext),
+                     ObjectHandleOnStack.Create(ref retAssembly));
             }
 
             return retAssembly!;
         }
 
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_InternalLoad")]
-        private static unsafe partial void InternalLoad(NativeAssemblyNameParts* pAssemblyNameParts,
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_Load")]
+        private static unsafe partial void Load(NativeAssemblyNameParts* pAssemblyNameParts,
                                                 ObjectHandleOnStack requestingAssembly,
                                                 StackCrawlMarkHandle stackMark,
                                                 [MarshalAs(UnmanagedType.Bool)] bool throwOnFileNotFound,

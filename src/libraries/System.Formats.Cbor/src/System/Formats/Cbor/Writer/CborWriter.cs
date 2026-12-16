@@ -31,6 +31,7 @@ namespace System.Formats.Cbor
         private int _offset;
 
         private Stack<StackFrame>? _nestedDataItems;
+        private Stack<KeyFrame>? _nestedKeyState; // parent key check state, only when _tracksMapKeys
         private CborMajorType _currentMajorType = NoMajorType; // major type of the current data item context
         private int _definiteLength; // predetermined definite-length of current data item context, or NoDefiniteLength
         private int _itemsWritten; // number of items written in the current context
@@ -167,6 +168,7 @@ namespace System.Formats.Cbor
 
                 _offset = 0;
                 _nestedDataItems?.Clear();
+                _nestedKeyState?.Clear();
                 _currentMajorType = NoMajorType;
                 _definiteLength = AllowMultipleRootLevelValues ? NoDefiniteLength : 1;
                 _itemsWritten = 0;
@@ -338,13 +340,19 @@ namespace System.Formats.Cbor
                 definiteLength: _definiteLength,
                 itemsWritten: _itemsWritten,
                 currentKeyOffset: _currentKeyOffset,
-                currentValueOffset: _currentValueOffset,
-                keysRequireSorting: _keysRequireSorting,
-                keyValuePairEncodingRanges: _keyValuePairEncodingRanges,
-                keyEncodingRanges: _keyEncodingRanges
+                currentValueOffset: _currentValueOffset
             );
 
             _nestedDataItems.Push(frame);
+
+            if (_tracksMapKeys)
+            {
+                _nestedKeyState ??= new Stack<KeyFrame>();
+                _nestedKeyState.Push(new KeyFrame(_keysRequireSorting, _keyValuePairEncodingRanges, _keyEncodingRanges));
+                _keysRequireSorting = false;
+                _keyEncodingRanges = null;
+                _keyValuePairEncodingRanges = null;
+            }
 
             _currentMajorType = newMajorType;
             _frameOffset = _offset;
@@ -352,9 +360,6 @@ namespace System.Formats.Cbor
             _itemsWritten = 0;
             _currentKeyOffset = NoOffset;
             _currentValueOffset = NoOffset;
-            _keysRequireSorting = false;
-            _keyEncodingRanges = null;
-            _keyValuePairEncodingRanges = null;
             _isTagContext = false;
         }
 
@@ -407,9 +412,15 @@ namespace System.Formats.Cbor
             _itemsWritten = frame.ItemsWritten;
             _currentKeyOffset = frame.CurrentKeyOffset;
             _currentValueOffset = frame.CurrentValueOffset;
-            _keysRequireSorting = frame.KeysRequireSorting;
-            _keyValuePairEncodingRanges = frame.KeyValuePairEncodingRanges;
-            _keyEncodingRanges = frame.KeyEncodingRanges;
+
+            if (_tracksMapKeys)
+            {
+                Debug.Assert(_nestedKeyState?.Count > 0);
+                KeyFrame keyFrame = _nestedKeyState.Pop();
+                _keysRequireSorting = keyFrame.KeysRequireSorting;
+                _keyValuePairEncodingRanges = keyFrame.KeyValuePairEncodingRanges;
+                _keyEncodingRanges = keyFrame.KeyEncodingRanges;
+            }
         }
 
         // Advance writer state after a data item has been written to the buffer
@@ -499,10 +510,7 @@ namespace System.Formats.Cbor
                 int definiteLength,
                 int itemsWritten,
                 int currentKeyOffset,
-                int currentValueOffset,
-                bool keysRequireSorting,
-                List<KeyValuePairEncodingRange>? keyValuePairEncodingRanges,
-                HashSet<(int Offset, int Length)>? keyEncodingRanges)
+                int currentValueOffset)
             {
                 MajorType = type;
                 FrameOffset = frameOffset;
@@ -510,9 +518,6 @@ namespace System.Formats.Cbor
                 ItemsWritten = itemsWritten;
                 CurrentKeyOffset = currentKeyOffset;
                 CurrentValueOffset = currentValueOffset;
-                KeysRequireSorting = keysRequireSorting;
-                KeyValuePairEncodingRanges = keyValuePairEncodingRanges;
-                KeyEncodingRanges = keyEncodingRanges;
             }
 
             public CborMajorType MajorType { get; }
@@ -522,6 +527,21 @@ namespace System.Formats.Cbor
 
             public int CurrentKeyOffset { get; }
             public int CurrentValueOffset { get; }
+        }
+
+        // Key check state of a parent context
+        private readonly struct KeyFrame
+        {
+            public KeyFrame(
+                bool keysRequireSorting,
+                List<KeyValuePairEncodingRange>? keyValuePairEncodingRanges,
+                HashSet<(int Offset, int Length)>? keyEncodingRanges)
+            {
+                KeysRequireSorting = keysRequireSorting;
+                KeyValuePairEncodingRanges = keyValuePairEncodingRanges;
+                KeyEncodingRanges = keyEncodingRanges;
+            }
+
             public bool KeysRequireSorting { get; }
             public List<KeyValuePairEncodingRange>? KeyValuePairEncodingRanges { get; }
             public HashSet<(int Offset, int Length)>? KeyEncodingRanges { get; }

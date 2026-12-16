@@ -265,9 +265,7 @@ namespace System.Security.Cryptography.Xml.Tests
             Assert.Equal(x509.Subject, s);
         }
 
-        // There's a bug in the framework 1.0 where a CRL entry cannot be included
-        // in a same X509Data entry. This is not per XMLDSIG spec so Mono will accept
-        // this (anyway the bug should be fixed by Microsoft in future release).
+        // XMLDSIG permits a CRL entry in the same X509Data entry.
         [Fact]
         public void CRL()
         {

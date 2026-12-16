@@ -2341,7 +2341,7 @@ public unsafe class StackWalkTests
             frameBuilder => icf = frameBuilder.AddInlinedCallFrame(callerReturnAddress: 1, datum: 0, callSiteSP: 0, calleeSavedFP: 0xBAD0),
             configureTarget: targetBuilder =>
             {
-                MockMemorySpace.BumpAllocator allocator = targetBuilder.MemoryBuilder.CreateAllocator(0x0010_0000, 0x0010_4000);
+                MockMemorySpace.BumpAllocator allocator = targetBuilder.MemoryBuilder.CreateAllocator(0x0020_0000, 0x0020_4000);
                 AddWasmR2RFunction(targetBuilder, allocator, FunctionTableIndex, MinVirtualIP, FunctionBeginAddress);
                 uint frameIdentity = AddWasmPortableEntryPoint(targetBuilder, allocator, FunctionTableIndex);
 
@@ -2360,6 +2360,98 @@ public unsafe class StackWalkTests
         Assert.Equal(shadowFrameAddr, context.StackPointer.Value);
         Assert.Equal(MinVirtualIP + FunctionBeginAddress + LocalVirtualIPHalf * 2, context.InstructionPointer.Value);
         Assert.Equal(shadowFrameAddr, context.FramePointer.Value);
+    }
+
+    // On wasm64 (memory64 + table64) the R2R shadow frame stores its identity as a UINT_PTR at offset 0
+    // and the function-local virtual IP in the second pointer-sized slot (WASM_STACKFRAME_VIRTUALIP_OFFSET
+    // is TARGET_POINTER_SIZE), and virtual IPs start at (1 << 63) | 1 (ExecutionManager::WasmInitialVirtualIP).
+    // The shadow frame and the PortableEntryPoint are above 4 GiB, so a 32-bit read of any of them is wrong.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UpdateContextFromFrame_Wasm64R2RInlinedCallFrame_DerivesVirtualIPFromCallSiteSP(bool coreLibIdentity)
+    {
+        MockTarget.Architecture wasm64Arch = new() { IsLittleEndian = true, Is64Bit = true };
+        const uint FunctionTableIndex = 5;
+        const ulong Wasm64InitialVirtualIP = 0x8000_0000_0000_0001;
+        const uint FunctionBeginAddress = 0x100;
+        const uint LocalVirtualIPHalf = 3;
+        const ulong HighMemory = 0x1_0000_0000;
+
+        ulong shadowFrameAddr = 0;
+        MockInlinedCallFrame? icf = null;
+        TestPlaceholderTarget target = CreateTarget(
+            wasm64Arch,
+            threadBuilder => threadBuilder.AddThread(1, 1234),
+            frameBuilder => icf = frameBuilder.AddInlinedCallFrame(callerReturnAddress: 1, datum: 0, callSiteSP: 0, calleeSavedFP: 0xBAD0),
+            runtimeArchitecture: RuntimeInfoArchitecture.Wasm,
+            configureTarget: targetBuilder =>
+            {
+                MockMemorySpace.BumpAllocator allocator = targetBuilder.MemoryBuilder.CreateAllocator(0x0020_0000, 0x0020_4000);
+                MockMemorySpace.BumpAllocator highAllocator = targetBuilder.MemoryBuilder.CreateAllocator(HighMemory + 0x0010_0000, HighMemory + 0x0010_4000);
+                AddWasmR2RFunction(targetBuilder, allocator, FunctionTableIndex, Wasm64InitialVirtualIP, FunctionBeginAddress);
+                // CoreLib identities are ~(runtimeFunctionIndex << 1) at pointer width.
+                ulong frameIdentity = coreLibIdentity
+                    ? ~0ul
+                    : AddWasmPortableEntryPointAddress(targetBuilder, highAllocator, FunctionTableIndex);
+
+                TargetTestHelpers helpers = targetBuilder.MemoryBuilder.TargetTestHelpers;
+                MockMemorySpace.HeapFragment shadowFrame = highAllocator.Allocate(16, "R2RShadowFrame");
+                helpers.WritePointer(shadowFrame.Data.AsSpan(0, helpers.PointerSize), frameIdentity);
+                helpers.Write(shadowFrame.Data.AsSpan(helpers.PointerSize, sizeof(uint)), LocalVirtualIPHalf);
+                shadowFrameAddr = shadowFrame.Address;
+                icf!.CallSiteSP = shadowFrameAddr;
+            });
+
+        IPlatformAgnosticContext context = IPlatformAgnosticContext.GetContextForPlatform(target);
+        FrameHelpers frameHelpers = new(target);
+        Data.Frame frame = target.ProcessedData.GetOrAdd<Data.Frame>(icf!.Address);
+        frameHelpers.UpdateContextFromFrame(frame, context);
+
+        Assert.Equal(shadowFrameAddr, context.StackPointer.Value);
+        Assert.Equal(Wasm64InitialVirtualIP + FunctionBeginAddress + LocalVirtualIPHalf * 2, context.InstructionPointer.Value);
+        Assert.Equal(shadowFrameAddr, context.FramePointer.Value);
+    }
+
+    // The wasm64 native T_CONTEXT (src/coreclr/pal/inc/pal.h) is a ULONG ContextFlags followed by four
+    // ULONG_PTR slots: InterpreterWalkFramePointer @8, InterpreterSP @16, InterpreterFP @24, InterpreterIP @32.
+    [Fact]
+    public void GetContextForPlatform_Wasm64_MirrorsNativeLayoutAndRoundTripsRegisters()
+    {
+        MockTarget.Architecture wasm64Arch = new() { IsLittleEndian = true, Is64Bit = true };
+        TestPlaceholderTarget target = CreateTarget(
+            wasm64Arch,
+            threadBuilder => threadBuilder.AddThread(1, 1234),
+            runtimeArchitecture: RuntimeInfoArchitecture.Wasm);
+
+        IPlatformAgnosticContext context = IPlatformAgnosticContext.GetContextForPlatform(target);
+        Assert.Equal(40u, context.Size);
+
+        const ulong WalkFramePointer = 0x1_0004_9000;
+        const ulong StackPointer = 0x1_0004_1000;
+        const ulong FramePointer = 0x1_0004_3000;
+        const ulong InstructionPointer = 0x8000_0000_0000_2001;
+        Assert.True(context.TrySetRegister("interpreterwalkframepointer", new TargetNUInt(WalkFramePointer)));
+        context.StackPointer = new TargetPointer(StackPointer);
+        context.FramePointer = new TargetPointer(FramePointer);
+        context.InstructionPointer = new TargetCodePointer(InstructionPointer);
+        context.RawContextFlags = 0x8000000; // CONTEXT_EXCEPTION_ACTIVE
+
+        ReadOnlySpan<byte> bytes = context.GetBytes();
+        Assert.Equal(40, bytes.Length);
+        Assert.Equal(0x8000000u, System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(bytes));
+        Assert.Equal(WalkFramePointer, System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(bytes[8..]));
+        Assert.Equal(StackPointer, System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(bytes[16..]));
+        Assert.Equal(FramePointer, System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(bytes[24..]));
+        Assert.Equal(InstructionPointer, System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(bytes[32..]));
+
+        IPlatformAgnosticContext copy = IPlatformAgnosticContext.GetContextForPlatform(target);
+        copy.FillFromBuffer(bytes.ToArray());
+        Assert.True(copy.TryReadRegister("interpreterwalkframepointer", out TargetNUInt walkFp));
+        Assert.Equal(WalkFramePointer, walkFp.Value);
+        Assert.Equal(StackPointer, copy.StackPointer.Value);
+        Assert.Equal(FramePointer, copy.FramePointer.Value);
+        Assert.Equal(InstructionPointer, copy.InstructionPointer.Value);
     }
 
     // A WASM walk seeded from the Frame chain must terminate when an active InlinedCallFrame does
@@ -2386,7 +2478,7 @@ public unsafe class StackWalkTests
             runtimeArchitecture: RuntimeInfoArchitecture.Wasm,
             configureTarget: targetBuilder =>
             {
-                MockMemorySpace.BumpAllocator allocator = targetBuilder.MemoryBuilder.CreateAllocator(0x0010_0000, 0x0010_4000);
+                MockMemorySpace.BumpAllocator allocator = targetBuilder.MemoryBuilder.CreateAllocator(0x0020_0000, 0x0020_4000);
                 AddWasmR2RFunction(targetBuilder, allocator, functionTableIndex: 5, minVirtualIP: 0x0005_0000, functionBeginAddress: 0x100);
                 AddWasmNullDebugger(targetBuilder, allocator);
             });
@@ -2739,7 +2831,7 @@ public unsafe class StackWalkTests
         IExecutionManager executionManager = CreateInterpreterExecutionManager(
             [InterpIp1, InterpIp2],
             managedIps: [R2RCallerIp, OuterR2RCallerIp],
-            unwindInfo: () => (runtimeFunctionAddress, TargetPointer.Null));
+            unwindInfo: () => (runtimeFunctionAddress, new TargetPointer(WasmGCInfoBase)));
         TestPlaceholderTarget target = CreateTarget(
             wasmArch,
             threadBuilder => thread = threadBuilder.AddThread(1, 1234),
@@ -2880,7 +2972,7 @@ public unsafe class StackWalkTests
                 unwindInfo: () =>
                 {
                     unwindInfoLookups++;
-                    return (runtimeFunctionAddress, TargetPointer.Null);
+                    return (runtimeFunctionAddress, new TargetPointer(WasmGCInfoBase));
                 }));
 
         IStackWalk stackWalk = target.Contracts.StackWalk;
@@ -2978,6 +3070,12 @@ public unsafe class StackWalkTests
         TestPlaceholderTarget.Builder targetBuilder,
         MockMemorySpace.BumpAllocator allocator,
         uint functionTableIndex)
+        => checked((uint)AddWasmPortableEntryPointAddress(targetBuilder, allocator, functionTableIndex));
+
+    private static ulong AddWasmPortableEntryPointAddress(
+        TestPlaceholderTarget.Builder targetBuilder,
+        MockMemorySpace.BumpAllocator allocator,
+        uint functionTableIndex)
     {
         TargetTestHelpers helpers = targetBuilder.MemoryBuilder.TargetTestHelpers;
         TargetTestHelpers.LayoutResult layout = helpers.LayoutFields([
@@ -2995,7 +3093,7 @@ public unsafe class StackWalkTests
         {
             [DataType.PortableEntryPoint] = new() { Fields = layout.Fields, Size = layout.Stride },
         });
-        return checked((uint)portableEntryPoint.Address);
+        return portableEntryPoint.Address;
     }
 
     // WASM advertises the Debugger contract, but the in-process debugger is not built there, so
@@ -3007,6 +3105,8 @@ public unsafe class StackWalkTests
         targetBuilder.AddContract<IDebugger>(version: "c1");
     }
 
+    private const ulong WasmGCInfoBase = 0x001f_0000;
+
     private static TargetPointer AddWasmR2RFunction(
         TestPlaceholderTarget.Builder targetBuilder,
         MockMemorySpace.BumpAllocator allocator,
@@ -3017,7 +3117,7 @@ public unsafe class StackWalkTests
         => AddWasmR2RFunctions(targetBuilder, allocator, functionTableIndex, minVirtualIP, [(functionBeginAddress, frameSize)]);
 
     // Registers one R2R module whose RUNTIME_FUNCTIONs occupy consecutive function-table indices
-    // starting at minFunctionTableIndex. BeginAddress bit 31 marks a funclet.
+    // starting at minFunctionTableIndex. BeginAddress bit 31 marks a funclet in the fixture input.
     private static TargetPointer AddWasmR2RFunctions(
         TestPlaceholderTarget.Builder targetBuilder,
         MockMemorySpace.BumpAllocator allocator,
@@ -3031,10 +3131,6 @@ public unsafe class StackWalkTests
         int hashMapStride = MockHashMap.CreateLayout(arch).Size;
         var moduleLayout = MockLoaderModule.CreateLayout(arch);
         var r2rInfoLayout = MockReadyToRunInfo.CreateLayout(arch, hashMapStride, isWasm: true);
-        TargetTestHelpers.LayoutResult runtimeFunctionLayout = helpers.LayoutFields([
-            new(nameof(Data.RuntimeFunction.BeginAddress), DataType.uint32),
-            new(nameof(Data.RuntimeFunction.UnwindData), DataType.uint32),
-        ]);
         TargetTestHelpers.LayoutResult rangeSectionLayout = helpers.LayoutFields([
             new(nameof(Data.FunctionTableIndexRangeSection.MinFunctionTableIndex), DataType.uint32),
             new(nameof(Data.FunctionTableIndexRangeSection.NumRuntimeFunctions), DataType.uint32),
@@ -3042,30 +3138,34 @@ public unsafe class StackWalkTests
             new(nameof(Data.FunctionTableIndexRangeSection.Next), DataType.pointer),
         ]);
 
-        MockMemorySpace.HeapFragment runtimeFunctions = allocator.Allocate(runtimeFunctionLayout.Stride * (ulong)functions.Length, "RuntimeFunctions");
+        MockWasmRuntimeFunctions.Entry[] entries = new MockWasmRuntimeFunctions.Entry[functions.Length];
         for (int i = 0; i < functions.Length; i++)
         {
-            Span<byte> entry = runtimeFunctions.Data.AsSpan(i * (int)runtimeFunctionLayout.Stride, (int)runtimeFunctionLayout.Stride);
-            helpers.Write(entry.Slice(runtimeFunctionLayout.Fields[nameof(Data.RuntimeFunction.BeginAddress)].Offset, sizeof(uint)), functions[i].BeginAddress);
             Assert.True(functions[i].FrameSize < 0x80);
             MockMemorySpace.HeapFragment unwindData = allocator.Allocate(2, "UnwindData");
             unwindData.Data[0] = functions[i].FrameSize;
             unwindData.Data[1] = 3;
-            helpers.Write(entry.Slice(runtimeFunctionLayout.Fields[nameof(Data.RuntimeFunction.UnwindData)].Offset, sizeof(uint)), (uint)unwindData.Address);
+            entries[i] = new(
+                functions[i].BeginAddress & ~MockWasmRuntimeFunctions.FuncletFlag,
+                checked((uint)(unwindData.Address - WasmGCInfoBase)),
+                IsFunclet: (functions[i].BeginAddress & MockWasmRuntimeFunctions.FuncletFlag) != 0);
         }
+        (ulong runtimeFunctions, uint runtimeFunctionCount) =
+            MockWasmRuntimeFunctions.Add(targetBuilder.MemoryBuilder, allocator, entries);
 
         MockReadyToRunInfo r2rInfo = r2rInfoLayout.Create(allocator.Allocate((ulong)r2rInfoLayout.Size, "ReadyToRunInfo"));
         r2rInfo.CompositeInfo = r2rInfo.Address;
-        r2rInfo.NumRuntimeFunctions = (uint)functions.Length;
-        r2rInfo.RuntimeFunctions = runtimeFunctions.Address;
+        r2rInfo.NumRuntimeFunctions = runtimeFunctionCount;
+        r2rInfo.RuntimeFunctions = runtimeFunctions;
         r2rInfo.MinVirtualIP = minVirtualIP;
+        r2rInfo.GCInfoBase = WasmGCInfoBase;
 
         MockLoaderModule module = moduleLayout.Create(allocator.Allocate((ulong)moduleLayout.Size, "Module"));
         module.ReadyToRunInfo = r2rInfo.Address;
 
         MockMemorySpace.HeapFragment section = allocator.Allocate(rangeSectionLayout.Stride, "FunctionTableIndexRangeSection");
         helpers.Write(section.Data.AsSpan(rangeSectionLayout.Fields[nameof(Data.FunctionTableIndexRangeSection.MinFunctionTableIndex)].Offset, sizeof(uint)), minFunctionTableIndex);
-        helpers.Write(section.Data.AsSpan(rangeSectionLayout.Fields[nameof(Data.FunctionTableIndexRangeSection.NumRuntimeFunctions)].Offset, sizeof(uint)), (uint)functions.Length);
+        helpers.Write(section.Data.AsSpan(rangeSectionLayout.Fields[nameof(Data.FunctionTableIndexRangeSection.NumRuntimeFunctions)].Offset, sizeof(uint)), runtimeFunctionCount);
         helpers.WritePointer(section.Data.AsSpan(rangeSectionLayout.Fields[nameof(Data.FunctionTableIndexRangeSection.R2RModule)].Offset, helpers.PointerSize), module.Address);
 
         MockMemorySpace.HeapFragment listSlot = allocator.Allocate((ulong)helpers.PointerSize, "FunctionTableIndexRangeListSlot");
@@ -3074,14 +3174,15 @@ public unsafe class StackWalkTests
         targetBuilder
             .AddTypes(new Dictionary<DataType, Target.TypeInfo>
             {
-                [DataType.RuntimeFunction] = new() { Fields = runtimeFunctionLayout.Fields, Size = runtimeFunctionLayout.Stride },
+                [DataType.RuntimeFunction] = TargetTestHelpers.CreateTypeInfo(MockWasmRuntimeFunctions.CreateRuntimeFunctionLayout(arch)),
+                [DataType.WasmRuntimeFunctionGroup] = TargetTestHelpers.CreateTypeInfo(MockWasmRuntimeFunctions.CreateGroupLayout(arch)),
                 [DataType.ReadyToRunInfo] = TargetTestHelpers.CreateTypeInfo(r2rInfoLayout),
                 [DataType.Module] = TargetTestHelpers.CreateTypeInfo(moduleLayout),
                 [DataType.FunctionTableIndexRangeSection] = new() { Fields = rangeSectionLayout.Fields, Size = rangeSectionLayout.Stride },
             })
             .AddGlobals((Constants.Globals.FunctionTableIndexRangeList, listSlot.Address));
 
-        return runtimeFunctions.Address;
+        return runtimeFunctions;
     }
 
     /// <summary>

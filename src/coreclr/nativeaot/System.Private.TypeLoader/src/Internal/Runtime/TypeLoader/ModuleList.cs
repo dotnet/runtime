@@ -175,7 +175,7 @@ namespace Internal.Runtime.TypeLoader
             if (!preferredModuleHandle.IsNull &&
                 !moduleMap.HandleToModuleIndex.TryGetValue(preferredModuleHandle, out _preferredIndex))
             {
-                Environment.FailFast("Invalid module requested in enumeration: " + preferredModuleHandle.LowLevelToString());
+                Environment.FailFast("Invalid module requested in enumeration: " + preferredModuleHandle.GetIntPtrUNSAFE().LowLevelToString());
             }
         }
 
