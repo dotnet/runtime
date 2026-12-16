@@ -443,14 +443,14 @@ namespace System.Threading
                     }
                     observed = reread;
                 }
-                returnCount = observed;
 
                 // Compute the post-release count in a LOCAL only. We must never store this inflated value into
                 // m_currentCount: it includes permits earmarked for the waiters released below, and the
                 // lock-free fast path (which reads m_currentCount without the lock) would observe and steal
                 // them in the window before we corrected the count. Instead we apply only the net delta once,
-                // atomically, at the end. Whenever waiters are present the count is 0 and no fast path can be
-                // racing (it requires count > 0 and no waiters), so this snapshot is stable here.
+                // atomically, at the end. A fast path that checked for waiters before they registered can still
+                // lower the count below this snapshot. That at worst wakes a synchronous waiter that finds no
+                // permit and waits again.
                 int currentCount = observed + releaseCount;
 
                 // Signal synchronous waiters, accounting for those already pulsed but not yet woken.
@@ -504,10 +504,16 @@ namespace System.Threading
                 // that raced since we snapshotted, and we never publish a count above the number of genuinely
                 // free permits, so the fast path can never observe a permit reserved for a waiter. The
                 // pre-validated snapshot bounds the result at or below m_maxCount.
+                // Async waiters only stay queued while the count doesn't exceed the number of synchronous waiters,
+                // so no more than releaseCount of them were released above.
                 int delta = releaseCount - asyncReleased;
-                int newCount = delta != 0 ? Interlocked.Add(ref m_currentCount, delta) : observed;
+                Debug.Assert(delta >= 0);
+                int newCount = delta != 0 ? Interlocked.Add(ref m_currentCount, delta) : m_currentCount;
 
-                if (m_waitHandle is not null && observed == 0 && newCount > 0)
+                // The count immediately before this release, which can be lower than the snapshot.
+                returnCount = newCount - delta;
+
+                if (m_waitHandle is not null && returnCount == 0 && newCount > 0)
                 {
                     m_waitHandle.Set();
                 }
