@@ -429,6 +429,11 @@ if (CLR_CMAKE_TARGET_UNIX AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
             ${CLR_SRC_NATIVE_DIR}/external/libunwind/include/tdep
             ${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind/include
             ${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind/include/tdep)
+    elseif(NOT DEFINED ENV{ROOTFS_DIR})
+        # The system libunwind comes from /usr/local, not from the OS's own libunwind.h.
+        set(LIBUNWIND_INCLUDE_DIRS /usr/local/include)
+    elseif(CLR_CMAKE_TARGET_FREEBSD OR CLR_CMAKE_TARGET_OPENBSD)
+        set(LIBUNWIND_INCLUDE_DIRS $ENV{ROOTFS_DIR}/usr/local/include)
     endif()
 
     include(CheckCSourceCompiles)
