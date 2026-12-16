@@ -754,17 +754,13 @@ private:
                 return;
             }
 
-            // Create comparison. On success we will jump to do the indirect call.
+            // Create a test that branches to the indirect call on a mismatch.
             GenTree* compare;
             if (guardedInfo->guardedClassHandle != NO_CLASS_HANDLE)
             {
-                // Find target method table
-                //
-                GenTree*             methodTable       = m_compiler->gtNewMethodTableLookup(thisTree);
-                CORINFO_CLASS_HANDLE clsHnd            = guardedInfo->guardedClassHandle;
-                GenTree*             targetMethodTable = m_compiler->gtNewIconEmbClsHndNode(clsHnd);
-
-                compare = m_compiler->gtNewOperNode(GT_NE, TYP_INT, targetMethodTable, methodTable);
+                GenTree* type = m_compiler->gtNewIconEmbClsHndNode(guardedInfo->guardedClassHandle);
+                compare       = m_compiler->gtNewOperNode(GT_TYPE_NE, TYP_INT, thisTree, type);
+                m_compiler->gtUpdateNodeSideEffects(compare);
 
                 if (runtimeGvmMethod != nullptr)
                 {
@@ -1082,25 +1078,6 @@ private:
             }
             else
             {
-                // If the original call was flagged as one that might inspire enumerator
-                // de-abstraction cloning, move the flag to the devirtualized call.
-                //
-                // Done here rather than right after the clone so a candidate we won't inline
-                // doesn't consume the mapping and hide it from one we will.
-                //
-                if (m_compiler->hasImpEnumeratorGdvLocalMap())
-                {
-                    Compiler::NodeToUnsignedMap* const map           = m_compiler->getImpEnumeratorGdvLocalMap();
-                    unsigned                           enumeratorLcl = BAD_VAR_NUM;
-                    if (map->Lookup(m_origCall, &enumeratorLcl))
-                    {
-                        JITDUMP("Flagging [%06u] for enumerator cloning via V%02u\n", m_compiler->dspTreeID(call),
-                                enumeratorLcl);
-                        map->Remove(m_origCall);
-                        map->Set(call, enumeratorLcl);
-                    }
-                }
-
                 // Add the call.
                 //
                 m_compiler->fgNewStmtAtEnd(block, call, m_stmt->GetDebugInfo());

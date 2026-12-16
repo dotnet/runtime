@@ -153,6 +153,10 @@ GTNODE(BITTEST_EQ       , GenTreeOp          ,0,0,(GTK_BINOP|DBK_NOTHIR))
 GTNODE(BITTEST_NE       , GenTreeOp          ,0,0,(GTK_BINOP|DBK_NOTHIR))
 #endif
 
+// Exact type predicates: compare the method table of op1 against the class handle in op2.
+GTNODE(TYPE_EQ          , GenTreeOp          ,0,1,GTK_BINOP|DBK_NOTLIR)
+GTNODE(TYPE_NE          , GenTreeOp          ,0,1,GTK_BINOP|DBK_NOTLIR)
+
 // Conditional select with 3 operands: condition, true value, false value
 GTNODE(SELECT           , GenTreeConditional ,0,0,GTK_SPECIAL)
 

@@ -817,7 +817,7 @@ private:
                 m_compiler->gtUpdateNodeSideEffects(tree);
             }
 
-            assert(condTree->OperIs(GT_CNS_INT) || condTree->OperIsCompare());
+            assert(condTree->OperIs(GT_CNS_INT, GT_TYPE_EQ, GT_TYPE_NE) || condTree->OperIsCompare());
 
             if (condTree->OperIs(GT_CNS_INT))
             {

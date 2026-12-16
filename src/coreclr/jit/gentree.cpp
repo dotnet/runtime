@@ -3941,6 +3941,11 @@ bool Compiler::gtTryReverseCond(GenTree* tree)
         }
         return true;
     }
+    if (tree->OperIs(GT_TYPE_EQ, GT_TYPE_NE))
+    {
+        tree->SetOper(tree->OperIs(GT_TYPE_EQ) ? GT_TYPE_NE : GT_TYPE_EQ);
+        return true;
+    }
     if (tree->OperIs(GT_JCC, GT_SETCC))
     {
         GenTreeCC* cc   = tree->AsCC();
@@ -7560,6 +7565,13 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                 allowReversal = false;
                 break;
 
+            case GT_TYPE_EQ:
+            case GT_TYPE_NE:
+                costEx += IND_COST_EX;
+                costSz += 2;
+                allowReversal = false;
+                break;
+
             case GT_INTRINSIC:
                 // We do not swap operand execution order for intrinsics that are implemented by user calls because
                 // of trickiness around ensuring the execution order does not change during rationalization.
@@ -8838,6 +8850,8 @@ bool GenTree::OperIsImplicitIndir() const
         case GT_BLK:
         case GT_STORE_BLK:
         case GT_BOX:
+        case GT_TYPE_EQ:
+        case GT_TYPE_NE:
         case GT_ARR_ELEM:
         case GT_ARR_LENGTH:
         case GT_MDARR_LENGTH:
@@ -8926,6 +8940,11 @@ ExceptionSetFlags GenTree::OperExceptions(Compiler* comp)
 
         case GT_CALL:
             return AsCall()->CallExceptions();
+
+        case GT_TYPE_EQ:
+        case GT_TYPE_NE:
+            return comp->fgAddrCouldBeNull(gtGetOp1()) ? ExceptionSetFlags::NullReferenceException
+                                                       : ExceptionSetFlags::None;
 
         case GT_LOCKADD:
         case GT_XAND:

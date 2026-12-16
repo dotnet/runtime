@@ -47,6 +47,7 @@ ObjectAllocator::ObjectAllocator(Compiler* comp)
     , m_ConnGraphAdjacencyMatrix(nullptr)
     , m_StackAllocMaxSize(0)
     , m_stackAllocationCount(0)
+    , m_EnumeratorAllocToLocalMap(comp->getAllocator(CMK_ObjectAllocator))
     , m_EnumeratorLocalToPseudoIndexMap(comp->getAllocator(CMK_ObjectAllocator))
     , m_CloneMap(comp->getAllocator(CMK_ObjectAllocator))
     , m_nextLocalIndex(0)
@@ -428,49 +429,45 @@ void ObjectAllocator::PrepareAnalysis()
     // If we are going to do any conditional escape analysis, determine
     // how much extra BV space we'll need.
     //
-    bool const hasEnumeratorLocals = m_compiler->hasImpEnumeratorGdvLocalMap();
+    // For now, disable conditional escape analysis with OSR
+    // since the dominance picture is muddled at this point.
+    //
+    // The conditionally escaping allocation sites will likely be in loops anyways.
+    //
+    bool const enableConditionalEscape = JitConfig.JitObjectStackAllocationConditionalEscape() > 0;
+    bool const isOSR                   = m_compiler->opts.IsOSR();
 
-    if (hasEnumeratorLocals)
+    if (enableConditionalEscape && !isOSR)
     {
-        unsigned const enumeratorLocalCount = m_compiler->getImpEnumeratorGdvLocalMap()->GetCount();
-        assert(enumeratorLocalCount > 0);
-
-        // For now, disable conditional escape analysis with OSR
-        // since the dominance picture is muddled at this point.
-        //
-        // The conditionally escaping allocation sites will likely be in loops anyways.
-        //
-        bool const enableConditionalEscape = JitConfig.JitObjectStackAllocationConditionalEscape() > 0;
-        bool const isOSR                   = m_compiler->opts.IsOSR();
-
-        if (enableConditionalEscape && !isOSR)
-        {
-
 #ifdef DEBUG
-            static ConfigMethodRange JitObjectStackAllocationConditionalEscapeRange;
-            JitObjectStackAllocationConditionalEscapeRange.EnsureInit(
-                JitConfig.JitObjectStackAllocationConditionalEscapeRange());
-            const unsigned hash    = m_compiler->info.compMethodHash();
-            const bool     inRange = JitObjectStackAllocationConditionalEscapeRange.Contains(hash);
+        static ConfigMethodRange JitObjectStackAllocationConditionalEscapeRange;
+        JitObjectStackAllocationConditionalEscapeRange.EnsureInit(
+            JitConfig.JitObjectStackAllocationConditionalEscapeRange());
+        const unsigned hash    = m_compiler->info.compMethodHash();
+        const bool     inRange = JitObjectStackAllocationConditionalEscapeRange.Contains(hash);
 #else
-            const bool inRange = true;
+        const bool inRange = true;
 #endif
 
-            if (inRange)
+        if (inRange)
+        {
+            unsigned const enumeratorAllocCount = FindEnumeratorAllocations();
+
+            if (enumeratorAllocCount > 0)
             {
-                JITDUMP("Enabling conditional escape analysis [%u pseudos]\n", enumeratorLocalCount);
-                m_maxPseudos = enumeratorLocalCount;
-            }
-            else
-            {
-                JITDUMP("Not enabling conditional escape analysis (disabled by range config)\n");
+                JITDUMP("Enabling conditional escape analysis [%u pseudos]\n", enumeratorAllocCount);
+                m_maxPseudos = enumeratorAllocCount;
             }
         }
         else
         {
-            JITDUMP("Not enabling conditional escape analysis [%u pseudos]: %s\n", enumeratorLocalCount,
-                    enableConditionalEscape ? "OSR" : "disabled by config");
+            JITDUMP("Not enabling conditional escape analysis (disabled by range config)\n");
         }
+    }
+    else
+    {
+        JITDUMP("Not enabling conditional escape analysis: %s\n",
+                enableConditionalEscape ? "OSR" : "disabled by config");
     }
 
 #ifdef DEBUG
@@ -2283,6 +2280,11 @@ void ObjectAllocator::AnalyzeParentStack(ArrayStack<GenTree*>* parentStack, unsi
                 break;
             }
 
+            case GT_TYPE_EQ:
+            case GT_TYPE_NE:
+                canLclVarEscapeViaParentStack = false;
+                break;
+
             case GT_IND:
             case GT_BLK:
             {
@@ -2577,6 +2579,8 @@ void ObjectAllocator::UpdateAncestorTypes(
 
             case GT_NULLCHECK:
             case GT_ARR_LENGTH:
+            case GT_TYPE_EQ:
+            case GT_TYPE_NE:
                 break;
 
             case GT_COMMA:
@@ -3336,7 +3340,6 @@ unsigned ObjectAllocator::NewPseudoIndex()
 // Notes:
 //   * There may be other checks higher in the tree, consider returning all
 //     checks rather than just the closest.
-//   * Possibly try and recognize user-written type checks...?
 //   * Consider bailing out at some point, for deep dominator trees.
 //   * R2R/NAOT cases where compile time and runtime handles diverge
 //
@@ -3374,38 +3377,19 @@ bool ObjectAllocator::IsGuarded(BasicBlock* block, GenTree* tree, GuardInfo* inf
             continue;
         }
 
-        GenTree* const guardingRelop = IsGuard(idomBlock, info);
-        if (guardingRelop == nullptr)
+        if (IsGuard(idomBlock, info) == nullptr)
         {
             continue;
         }
 
         // We found a dominating GDV test, see if the condition is the one we're looking for.
         //
-        if (testOutcome)
+        const bool matches = trueSuccessorDominates == info->MatchesOnTrue();
+        if (matches == testOutcome)
         {
-            bool const isReachableOnGDVSuccess = (trueSuccessorDominates && guardingRelop->OperIs(GT_EQ)) ||
-                                                 (falseSuccessorDominates && guardingRelop->OperIs(GT_NE));
-            if (isReachableOnGDVSuccess)
-            {
-                info->m_block = idomBlock;
-                return true;
-            }
-            JITDUMP("... guarded by failing GDV\n");
-            continue;
+            return true;
         }
-        else
-        {
-            bool const isReachableOnGDVFailure = (trueSuccessorDominates && guardingRelop->OperIs(GT_NE)) ||
-                                                 (falseSuccessorDominates && guardingRelop->OperIs(GT_EQ));
-            if (isReachableOnGDVFailure)
-            {
-                info->m_block = idomBlock;
-                return true;
-            }
-            JITDUMP("... guarded by successful GDV\n");
-            continue;
-        }
+        JITDUMP("... guarded by %s GDV\n", matches ? "successful" : "failing");
     }
 
     JITDUMP("... no more doms\n");
@@ -3446,68 +3430,45 @@ GenTree* ObjectAllocator::IsGuard(BasicBlock* block, GuardInfo* info)
 
     GenTree* const tree = jumpTree->gtGetOp1();
 
-    // Must be an equality or inequality
-    //
-    if (!tree->OperIs(GT_NE, GT_EQ))
+    GenTree* object;
+    GenTree* type;
+    if (tree->OperIs(GT_TYPE_EQ, GT_TYPE_NE))
     {
-        JITDUMP("... not NE/EQ\n");
+        object = tree->gtGetOp1();
+        type   = tree->gtGetOp2();
+    }
+    else if (tree->OperIs(GT_EQ, GT_NE))
+    {
+        // A method table load compared with a class handle, such as a user-written
+        // obj.GetType() == typeof(C), is also an exact type test.
+        GenTree* load = tree->gtGetOp1();
+        type          = tree->gtGetOp2();
+        if (load->IsIconHandle(GTF_ICON_CLASS_HDL))
+        {
+            std::swap(load, type);
+        }
+
+        if (!load->OperIs(GT_IND) || !load->TypeIs(TYP_I_IMPL))
+        {
+            return nullptr;
+        }
+        object = load->AsIndir()->Addr();
+    }
+    else
+    {
         return nullptr;
     }
 
-    GenTree* op1     = tree->gtGetOp1();
-    GenTree* op2     = tree->gtGetOp2();
-    bool     swapped = false;
-
-    // gdv creates NE(hnd, indir(locl))
-    // but let's not rely on that
-    //
-    if (!op1->OperIs(GT_IND))
+    if (!object->OperIs(GT_LCL_VAR) || !object->TypeIs(TYP_REF) || !type->IsIconHandle(GTF_ICON_CLASS_HDL))
     {
-        swapped = true;
-        std::swap(op1, op2);
-    }
-
-    if (!op1->OperIs(GT_IND))
-    {
-        JITDUMP("... no JTRUE(cmp(ind, ...))\n");
         return nullptr;
     }
 
-    if (!op1->TypeIs(TYP_I_IMPL))
-    {
-        JITDUMP("... no JTRUE(cmp(ind:int, ...))\n");
-        return nullptr;
-    }
-
-    GenTree* const addr = op1->AsIndir()->Addr();
-
-    if (!addr->TypeIs(TYP_REF))
-    {
-        JITDUMP("... no JTRUE(cmp(ind:int(*:ref), ...))\n");
-        return nullptr;
-    }
-
-    if (!addr->OperIs(GT_LCL_VAR))
-    {
-        JITDUMP("... no JTRUE(cmp(ind:int(lcl:ref), ...))\n");
-        return nullptr;
-    }
-
-    if (!op2->IsIconHandle(GTF_ICON_CLASS_HDL))
-    {
-        JITDUMP("... no JTRUE(cmp(ind:int(lcl:ref), clsHnd))\n");
-        return nullptr;
-    }
-
-    // Passed the checks... fill in the info.
-    //
-    info->m_local  = addr->AsLclVar()->GetLclNum();
-    bool isNonNull = false;
-    bool isExact   = false;
-    info->m_type   = (CORINFO_CLASS_HANDLE)op2->AsIntCon()->GetCompileTimeHandle();
-    info->m_block  = block;
-    info->m_stmt   = stmt;
-    info->m_relop  = tree;
+    info->m_local = object->AsLclVar()->GetLclNum();
+    info->m_type  = (CORINFO_CLASS_HANDLE)type->AsIntCon()->GetCompileTimeHandle();
+    info->m_block = block;
+    info->m_stmt  = stmt;
+    info->m_relop = tree;
 
     JITDUMP("... " FMT_BB " is guard for V%02u\n", block->bbNum, info->m_local);
     return tree;
@@ -3576,6 +3537,203 @@ bool ObjectAllocator::CheckForGuardedUse(BasicBlock* block, GenTree* tree, unsig
 }
 
 //------------------------------------------------------------------------------
+// FindEnumeratorAllocations: find the allocations whose values flow into
+//    enumerator locals, so they can be tracked by conditional escape analysis
+//
+// Returns:
+//    Number of allocations found.
+//
+// Notes:
+//    The importer marks locals that hold the result of a GDV-inlineable
+//    GetEnumerator call (lvIsEnumerator). After GDV expansion and inlining,
+//    the allocation of the concrete enumerator reaches such a local via a
+//    chain of local copies, possibly through a box, e.g.
+//
+//       tmp1            = ALLOCOBJ(cls)    (in the inlined GetEnumerator)
+//       tmp2            = BOX(tmp1)        (GDV return temp)
+//       enumeratorLocal = tmp2
+//
+//    Since this runs before forward substitution, these copies are all
+//    statement roots, so we do not need to walk trees.
+//
+//    If several allocations reach the same local through the same incoming copy
+//    (say from multiple inlined guesses of one GDV), we only track the one in the
+//    hottest block.
+//
+//    Since copies are followed without regard to control flow, an allocation may
+//    also be linked to an enumerator local it can never reach (say through a
+//    folded type test). Such links are harmless: no guard will match the
+//    allocated class, so conditional escape analysis gives up on them.
+//
+unsigned ObjectAllocator::FindEnumeratorAllocations()
+{
+    bool hasEnumeratorLocals = false;
+    for (unsigned lclNum = 0; lclNum < m_compiler->lvaCount; lclNum++)
+    {
+        if (m_compiler->lvaGetDesc(lclNum)->lvIsEnumerator)
+        {
+            hasEnumeratorLocals = true;
+            break;
+        }
+    }
+
+    if (!hasEnumeratorLocals)
+    {
+        return 0;
+    }
+
+    struct AllocSite
+    {
+        GenTree*    m_alloc;
+        BasicBlock* m_block;
+        unsigned    m_lclNum;
+        unsigned    m_enumeratorLclNum;
+    };
+
+    struct CopyStep
+    {
+        unsigned m_lclNum;
+        unsigned m_fromLclNum;
+    };
+
+    typedef jitstd::vector<unsigned>                                                  LocalVector;
+    typedef JitHashTable<unsigned, JitSmallPrimitiveKeyFuncs<unsigned>, LocalVector*> LocalToCopiesMap;
+    typedef JitHashTable<unsigned, JitSmallPrimitiveKeyFuncs<unsigned>, unsigned>     LocalToSiteMap;
+    CompAllocator         alloc(m_compiler->getAllocator(CMK_ObjectAllocator));
+    ArrayStack<AllocSite> allocSites(alloc);
+    LocalToCopiesMap      copies(alloc);
+
+    for (BasicBlock* const block : m_compiler->Blocks())
+    {
+        for (Statement* const stmt : block->Statements())
+        {
+            GenTree* const root = stmt->GetRootNode();
+
+            if (!root->OperIs(GT_STORE_LCL_VAR) || !root->TypeIs(TYP_REF))
+            {
+                continue;
+            }
+
+            unsigned const dstLclNum = root->AsLclVar()->GetLclNum();
+            GenTree*       data      = root->AsLclVar()->Data();
+
+            if (data->OperIs(GT_ALLOCOBJ))
+            {
+                allocSites.Push({data, block, dstLclNum, BAD_VAR_NUM});
+                continue;
+            }
+
+            if (data->OperIs(GT_BOX))
+            {
+                data = data->AsBox()->BoxOp();
+            }
+
+            if (!data->OperIs(GT_LCL_VAR) || !data->TypeIs(TYP_REF))
+            {
+                continue;
+            }
+
+            unsigned const srcLclNum = data->AsLclVar()->GetLclNum();
+            LocalVector*   dsts      = nullptr;
+            if (!copies.Lookup(srcLclNum, &dsts))
+            {
+                dsts = new (alloc) LocalVector(alloc);
+                copies.Set(srcLclNum, dsts);
+            }
+            dsts->push_back(dstLclNum);
+        }
+    }
+
+    // For each allocation, follow copies until we reach an enumerator local.
+    //
+    // Note the local that supplies the enumerator local's value. Allocations
+    // from different guesses of one GDV all reach the enumerator local through
+    // the same return temp, while separate definitions of a reused enumerator
+    // local (say two foreach loops) arrive through different locals.
+    //
+    const unsigned       maxLocalsToVisit = 16;
+    LocalToSiteMap       incomingLocalToSite(alloc);
+    ArrayStack<CopyStep> worklist(alloc);
+    LocalVector          visited(alloc);
+
+    for (int i = 0; i < allocSites.Height(); i++)
+    {
+        AllocSite& site           = allocSites.BottomRef(i);
+        unsigned   incomingLclNum = BAD_VAR_NUM;
+
+        worklist.Reset();
+        visited.clear();
+        worklist.Push({site.m_lclNum, BAD_VAR_NUM});
+        visited.push_back(site.m_lclNum);
+
+        while (!worklist.Empty())
+        {
+            CopyStep const step   = worklist.Pop();
+            unsigned const lclNum = step.m_lclNum;
+
+            if (m_compiler->lvaGetDesc(lclNum)->lvIsEnumerator)
+            {
+                site.m_enumeratorLclNum = lclNum;
+                incomingLclNum          = (step.m_fromLclNum == BAD_VAR_NUM) ? lclNum : step.m_fromLclNum;
+                break;
+            }
+
+            LocalVector* dsts = nullptr;
+            if (!copies.Lookup(lclNum, &dsts))
+            {
+                continue;
+            }
+
+            for (unsigned const dstLclNum : *dsts)
+            {
+                bool seen = false;
+                for (unsigned const visitedLclNum : visited)
+                {
+                    seen |= (visitedLclNum == dstLclNum);
+                }
+
+                if (!seen && (visited.size() < maxLocalsToVisit))
+                {
+                    visited.push_back(dstLclNum);
+                    worklist.Push({dstLclNum, lclNum});
+                }
+            }
+        }
+
+        if (incomingLclNum == BAD_VAR_NUM)
+        {
+            continue;
+        }
+
+        unsigned existingSite = 0;
+        if (incomingLocalToSite.Lookup(incomingLclNum, &existingSite))
+        {
+            AllocSite& other = allocSites.BottomRef(existingSite);
+            JITDUMP("Allocations [%06u] in " FMT_BB " and [%06u] in " FMT_BB " both reach enumerator V%02u via V%02u\n",
+                    m_compiler->dspTreeID(other.m_alloc), other.m_block->bbNum, m_compiler->dspTreeID(site.m_alloc),
+                    site.m_block->bbNum, site.m_enumeratorLclNum, incomingLclNum);
+
+            if (site.m_block->bbWeight <= other.m_block->bbWeight)
+            {
+                continue;
+            }
+        }
+
+        incomingLocalToSite.Set(incomingLclNum, (unsigned)i, LocalToSiteMap::Overwrite);
+    }
+
+    for (unsigned const siteIndex : LocalToSiteMap::ValueIteration(&incomingLocalToSite))
+    {
+        AllocSite& site = allocSites.BottomRef(siteIndex);
+        JITDUMP("Allocation [%06u] in " FMT_BB " reaches enumerator V%02u\n", m_compiler->dspTreeID(site.m_alloc),
+                site.m_block->bbNum, site.m_enumeratorLclNum);
+        m_EnumeratorAllocToLocalMap.Set(site.m_alloc, site.m_enumeratorLclNum);
+    }
+
+    return m_EnumeratorAllocToLocalMap.GetCount();
+}
+
+//------------------------------------------------------------------------------
 // CheckForGuardedAllocationOrCopy - see if this store is guarded by GDV and is
 //    the store of a newly allocated object, or a copy of a local known to hold
 //    references to such an object
@@ -3600,12 +3758,12 @@ void ObjectAllocator::CheckForGuardedAllocationOrCopy(BasicBlock* block,
 
     if (!CanHavePseudos())
     {
-        // We didn't flag any allocations of interest during importation,
+        // We didn't find any allocations of interest (see FindEnumeratorAllocations),
         // so there is nothing to do here.
         return;
     }
 
-    // If we did flag allocations, we should have built dominators
+    // If we did find allocations, we should have built dominators
     // (needed by calls to IsGuarded, below).
     //
     assert(m_compiler->m_domTree != nullptr);
@@ -3620,14 +3778,13 @@ void ObjectAllocator::CheckForGuardedAllocationOrCopy(BasicBlock* block,
     {
         // This may be an allocation of a concrete class under GDV.
         //
-        // Find the local that will ultimately represent its uses (we have kept track of
-        // this during importation and GDV expansion). Note it is usually *not* lclNum.
+        // Find the local that will ultimately represent its uses (see FindEnumeratorAllocations).
+        // Note it is usually *not* lclNum.
         //
         // We will keep special track of all accesses to this local.
         //
-        Compiler::NodeToUnsignedMap* const map             = m_compiler->getImpEnumeratorGdvLocalMap();
-        unsigned                           enumeratorLocal = BAD_VAR_NUM;
-        if (map->Lookup(data, &enumeratorLocal))
+        unsigned enumeratorLocal = BAD_VAR_NUM;
+        if (m_EnumeratorAllocToLocalMap.Lookup(data, &enumeratorLocal))
         {
             // If it turns out we can't stack allocate this new object even if it does not escape,
             // then don't bother setting up tracking. Note length here is just set to a nominal
@@ -4958,7 +5115,7 @@ void ObjectAllocator::CloneAndSpecialize(CloneInfo* info)
                 GuardInfo      slowGuardInfo;
                 GenTree* const slowGuardRelop = IsGuard(a->m_block, &slowGuardInfo);
                 assert(slowGuardRelop != nullptr);
-                bool const      keepTrueEdge = slowGuardRelop->OperIs(GT_NE);
+                bool const      keepTrueEdge = !slowGuardInfo.MatchesOnTrue();
                 FlowEdge* const retainedEdge = keepTrueEdge ? a->m_block->GetTrueEdge() : a->m_block->GetFalseEdge();
                 FlowEdge* const removedEdge  = keepTrueEdge ? a->m_block->GetFalseEdge() : a->m_block->GetTrueEdge();
 
@@ -4976,7 +5133,7 @@ void ObjectAllocator::CloneAndSpecialize(CloneInfo* info)
                 GuardInfo      fastGuardInfo;
                 GenTree* const fastGuardRelop = IsGuard(newBlock, &fastGuardInfo);
                 assert(fastGuardRelop != nullptr);
-                bool const      keepTrueEdge = fastGuardRelop->OperIs(GT_EQ);
+                bool const      keepTrueEdge = fastGuardInfo.MatchesOnTrue();
                 FlowEdge* const retainedEdge = keepTrueEdge ? newBlock->GetTrueEdge() : newBlock->GetFalseEdge();
                 FlowEdge* const removedEdge  = keepTrueEdge ? newBlock->GetFalseEdge() : newBlock->GetTrueEdge();
 
