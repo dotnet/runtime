@@ -68,6 +68,99 @@ namespace System.Diagnostics.Tests
             Assert.Equal(1, p.Id);
         }
 
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [PlatformSpecific(TestPlatforms.FreeBSD)]
+        [OuterLoop("Exercises process enumeration while other processes are exiting")]
+        public async Task GetProcesses_AndKillTree_WhileProcessesExit()
+        {
+            using Process current = Process.GetCurrentProcess();
+            string processName = current.ProcessName;
+            using var stop = new CancellationTokenSource();
+            using var started = new ManualResetEventSlim();
+
+            Task churn = Task.Run(() =>
+            {
+                try
+                {
+                    for (int i = 0; i < 1000 && !stop.IsCancellationRequested; i++)
+                    {
+                        using Process child = Process.Start("/bin/sh", "-c \"exit 0\"");
+                        started.Set();
+                        try
+                        {
+                            Assert.True(child.WaitForExit(WaitInMS));
+                            Assert.Equal(0, child.ExitCode);
+                        }
+                        finally
+                        {
+                            if (!child.HasExited)
+                            {
+                                child.Kill();
+                                Assert.True(child.WaitForExit(WaitInMS));
+                            }
+                        }
+                    }
+                }
+                finally
+                {
+                    started.Set();
+                }
+            });
+
+            try
+            {
+                Assert.True(started.Wait(WaitInMS));
+
+                // Exercise both enumeration paths. A process disappearing between the
+                // PID list and the individual queries should not invalidate the snapshot.
+                for (int i = 0; i < 100; i++)
+                {
+                    Process[] processes = i % 2 == 0 ? Process.GetProcesses() : Process.GetProcessesByName(processName);
+                    try
+                    {
+                        Assert.Contains(processes, p => p.Id == current.Id);
+                    }
+                    finally
+                    {
+                        foreach (Process process in processes)
+                        {
+                            process.Dispose();
+                        }
+                    }
+
+                    if (i == 0)
+                    {
+                        // This also enumerates processes to check whether the target
+                        // is an ancestor of the caller. Only terminate our own child.
+                        //
+                        // Start the process directly to avoid registering it for deferred
+                        // test cleanup. We must terminate it before disposing it even if
+                        // process-tree termination throws.
+                        using Process target = Process.Start("/bin/sleep", "600");
+
+                        try
+                        {
+                            target.Kill(entireProcessTree: true);
+                            Assert.True(target.WaitForExit(WaitInMS));
+                        }
+                        finally
+                        {
+                            if (!target.HasExited)
+                            {
+                                target.Kill();
+                                Assert.True(target.WaitForExit(WaitInMS));
+                            }
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                stop.Cancel();
+                await churn;
+            }
+        }
+
         [Fact]
         [PlatformSpecific(TestPlatforms.Linux)]
         public void ProcessStart_UseShellExecute_OnLinux_ThrowsIfNoProgramInstalled()
