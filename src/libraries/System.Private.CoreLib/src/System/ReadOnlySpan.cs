@@ -76,6 +76,32 @@ namespace System
         internal bool IsSoa => false;
 #endif
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal T[]? GetSoaRows(out int start)
+        {
+#if CORECLR
+            start = _soaStart;
+            return _soaArray;
+#else
+            start = 0;
+            return null;
+#endif
+        }
+
+        internal bool TryGetSoaSelectorColumn<TResult>(T[] rows, Func<T, TResult> selector,
+                                                      int start, out ReadOnlySpan<TResult> column)
+        {
+#if CORECLR
+            if (Array.TryGetSoaSelectorColumn(rows, selector, out ReadOnlySpan<TResult> wholeColumn))
+            {
+                column = wholeColumn.Slice(start, _length);
+                return true;
+            }
+#endif
+            column = default;
+            return false;
+        }
+
         /// <summary>
         /// Creates a new read-only span over the entirety of the target array.
         /// </summary>

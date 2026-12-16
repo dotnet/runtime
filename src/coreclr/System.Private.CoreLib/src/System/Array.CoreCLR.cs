@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -708,6 +709,58 @@ namespace System
 
             ref byte start = ref GetSoaPrototypeSegment(array, segment, 0);
             return MemoryMarshal.CreateSpan(ref Unsafe.As<byte, T>(ref start), array.Length);
+        }
+
+        [UnconditionalSuppressMessage("Trimming", "IL2026",
+            Justification = "The recognizer inspects the actual method body and resolves its field token in the same module after trimming. Unrecognized bodies use the original delegate.")]
+        internal static bool TryGetSoaSelectorColumn<T, TResult>(T[] rows, Func<T, TResult> selector,
+                                                                 out ReadOnlySpan<TResult> column)
+        {
+            column = default;
+            if (RuntimeHelpers.IsReferenceOrContainsReferences<TResult>() || !selector.HasSingleTarget ||
+                selector.Method is not RuntimeMethodInfo method || method.IsVirtual || method.IsGenericMethod ||
+                (method.MethodImplementationFlags & MethodImplAttributes.Synchronized) != 0)
+            {
+                return false;
+            }
+
+            // In particular, do not skip a static method's type initializer or accept a bound first argument.
+            if (method.IsStatic && (selector.Target != null || method.DeclaringType?.TypeInitializer != null))
+                return false;
+            if (method.GetParameters() is not { Length: 1 } parameters || parameters[0].ParameterType != typeof(T))
+                return false;
+
+            // Accept only ldarg/ldarga of the row, ldfld, ret. Any call or other IL goes through the delegate.
+            MethodBody? body = method.GetMethodBody();
+            byte[]? il = body?.GetILAsByteArray();
+            if (il == null || il.Length < 7 || body!.ExceptionHandlingClauses.Count != 0)
+                return false;
+
+            int argument = method.IsStatic ? 0 : 1;
+            int fieldInstruction = il[0] == 0x02 + argument ? 1 :
+                il.Length > 1 && il[0] == 0x0F && il[1] == argument ? 2 : 0;
+            if (fieldInstruction == 0 || il.Length != fieldInstruction + 6 ||
+                il[fieldInstruction] != 0x7B || il[^1] != 0x2A)
+            {
+                return false;
+            }
+
+            int fieldToken = BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(fieldInstruction + 1));
+            FieldInfo? field = method.Module.ResolveField(fieldToken);
+            if (field == null || field.IsStatic || field.DeclaringType != typeof(T) || field.FieldType != typeof(TResult))
+                return false;
+
+            foreach (var (name, type, segment) in rows.GetSoaPrototypeFieldLayout().Columns)
+            {
+                if (name == field.Name && type == typeof(TResult))
+                {
+                    ref byte first = ref GetSoaPrototypeSegment(rows, segment, 0);
+                    column = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<byte, TResult>(ref first), rows.Length);
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         internal static unsafe Span<T> GetSoaPrototypeColumnByField<T>(Array array, string fieldName) where T : unmanaged

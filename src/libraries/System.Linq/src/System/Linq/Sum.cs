@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace System.Linq
 {
@@ -230,9 +231,87 @@ namespace System.Linq
 
             // The two loops are separate methods so that each is optimized based on its own use,
             // rather than one of them being treated as cold if the other is all that's been seen.
-            return source.TryGetSpan(out ReadOnlySpan<TSource> span) ?
-                Sum<TSource, TResult, TAccumulator>(span, selector) :
-                SumEnumerable<TSource, TResult, TAccumulator>(source, selector);
+            if (source.TryGetSpan(out ReadOnlySpan<TSource> span))
+            {
+                if (SoaSumAccess<TSource>.GetRows(ref span, out int start) is TSource[] rows)
+                    return SumSoa<TSource, TResult, TAccumulator>(span, rows, start, selector);
+
+                return Sum<TSource, TResult, TAccumulator>(span, selector);
+            }
+            return SumEnumerable<TSource, TResult, TAccumulator>(source, selector);
+        }
+
+        private static TResult SumSoa<TSource, TResult, TAccumulator>(ReadOnlySpan<TSource> span, TSource[] rows, int start,
+                                                                     Func<TSource, TResult> selector)
+            where TResult : struct, INumber<TResult>
+            where TAccumulator : struct, INumber<TAccumulator>
+        {
+            if (span.Length >= 256 && !SoaSumSettings.DisableColumnProjection &&
+                SoaSumAccess<TSource>.TryGetColumn(ref span, rows, selector, start, out ReadOnlySpan<TResult> column))
+            {
+                if (typeof(TResult) == typeof(TAccumulator) && Vector.IsHardwareAccelerated && !SoaSumSettings.DisableColumnSimd)
+                {
+                    if (typeof(TResult) == typeof(int) && Vector<int>.Count > 2 &&
+                        TrySumColumnVectorized(Unsafe.BitCast<ReadOnlySpan<TResult>, ReadOnlySpan<int>>(column), out int intSum))
+                    {
+                        return (TResult)(object)intSum;
+                    }
+
+                    if (typeof(TResult) == typeof(long) && Vector<long>.Count > 2 &&
+                        TrySumColumnVectorized(Unsafe.BitCast<ReadOnlySpan<TResult>, ReadOnlySpan<long>>(column), out long longSum))
+                    {
+                        return (TResult)(object)longSum;
+                    }
+                }
+
+                TAccumulator columnSum = TAccumulator.Zero;
+                foreach (TResult value in column)
+                {
+                    checked { columnSum += TAccumulator.CreateChecked(value); }
+                }
+                return TResult.CreateTruncating(columnSum);
+            }
+
+            TAccumulator rowSum = TAccumulator.Zero;
+            int end = start + span.Length;
+            for (int i = start; i < end; i++)
+            {
+                checked { rowSum += TAccumulator.CreateChecked(selector(rows[i])); }
+            }
+            return TResult.CreateTruncating(rowSum);
+        }
+
+        private static bool TrySumColumnVectorized<T>(ReadOnlySpan<T> column, out T sum)
+            where T : struct, IBinaryInteger<T>, ISignedNumber<T>, IMinMaxValue<T>
+        {
+            // A sufficient bound for every prefix and vector lane to fit in T.
+            // On failure, the caller sums in source order to preserve checked overflow semantics.
+            T limit = T.MaxValue / T.CreateChecked(column.Length) - T.One;
+            int lanes = Vector<T>.Count;
+            Vector<T> accumulator = Vector<T>.Zero;
+            Vector<T> magnitudes = Vector<T>.Zero;
+            ref T first = ref MemoryMarshal.GetReference(column);
+            int i = 0;
+            for (; i <= column.Length - lanes; i += lanes)
+            {
+                Vector<T> values = Vector.LoadUnsafe(ref first, (nuint)i);
+                accumulator += values;
+                // For negatives, the complemented value is abs(value) - 1, including T.MinValue.
+                magnitudes |= values ^ Vector.LessThan(values, Vector<T>.Zero);
+            }
+
+            if (Vector.GreaterThanAny(magnitudes, new Vector<T>(limit)))
+            {
+                sum = T.Zero;
+                return false;
+            }
+
+            sum = Vector.Sum(accumulator);
+            for (; i < column.Length; i++)
+            {
+                checked { sum += column[i]; }
+            }
+            return true;
         }
 
         private static TResult Sum<TSource, TResult, TAccumulator>(ReadOnlySpan<TSource> span, Func<TSource, TResult> selector)
@@ -246,6 +325,25 @@ namespace System.Linq
             }
 
             return TResult.CreateTruncating(sum);
+        }
+
+        private static class SoaSumSettings
+        {
+            internal static readonly bool DisableColumnProjection =
+                AppContext.TryGetSwitch("System.Linq.DisableExperimentalSoaSumProjection", out bool disabled) && disabled;
+
+            internal static readonly bool DisableColumnSimd =
+                AppContext.TryGetSwitch("System.Linq.DisableExperimentalSoaSumSimd", out bool disabled) && disabled;
+        }
+
+        private static class SoaSumAccess<T>
+        {
+            [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "GetSoaRows")]
+            internal static extern T[]? GetRows(ref ReadOnlySpan<T> span, out int start);
+
+            [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "TryGetSoaSelectorColumn")]
+            internal static extern bool TryGetColumn<TResult>(ref ReadOnlySpan<T> span, T[] rows, Func<T, TResult> selector,
+                                                              int start, out ReadOnlySpan<TResult> column);
         }
 
         private static TResult SumEnumerable<TSource, TResult, TAccumulator>(IEnumerable<TSource> source, Func<TSource, TResult> selector)

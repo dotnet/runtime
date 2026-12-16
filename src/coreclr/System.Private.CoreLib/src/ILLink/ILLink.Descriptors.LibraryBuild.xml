@@ -7,6 +7,10 @@
     </type>
     <!-- CoreCLR looks up this type by name for the physical layout of a SoA ref field. -->
     <type fullname="System.SoaReferenceStorage" preserve="fields" />
+    <type fullname="System.ReadOnlySpan`1">
+      <method name="GetSoaRows" />
+      <method name="TryGetSoaSelectorColumn" />
+    </type>
     <!-- CoreCLR resolves these dispatchers by name or calls them from generated IL. -->
     <type fullname="System.Runtime.CompilerServices.VirtualDispatchHelpers">
       <method name="PrepareSoaMulticast" />
