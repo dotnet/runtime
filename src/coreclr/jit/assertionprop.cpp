@@ -229,7 +229,7 @@ static Range GetBoundMinusXRange(
     {
         LclVarDsc*           varDsc   = comp->lvaGetDesc(tree->AsLclVar());
         LclSsaVarDsc*        ssaDef   = varDsc->GetPerSsaData(tree->AsLclVar()->GetSsaNum());
-        GenTreeLclVarCommon* defStore = ssaDef->GetDefNode();
+        GenTreeLclVarCommon* defStore = ssaDef->GetDefStore();
         if (!varDsc->TypeIs(TYP_INT) || (defStore == nullptr) || !defStore->OperIs(GT_STORE_LCL_VAR))
         {
             return Limit(Limit::keUnknown);
