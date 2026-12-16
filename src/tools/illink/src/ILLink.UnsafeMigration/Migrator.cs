@@ -30,7 +30,8 @@ namespace ILLink.UnsafeMigration
     /// </summary>
     internal sealed class Migrator(Solution solution, ImmutableArray<TargetProject> targets, TextWriter log)
     {
-        private sealed record Step(string Name, ImmutableArray<string> Ids);
+        /// <param name="Repairs">Whether the step also runs for target frameworks on the legacy rules.</param>
+        private sealed record Step(string Name, ImmutableArray<string> Ids, bool Repairs = false);
 
         /// <summary>The diagnostics of every step for one version of a project's documents.</summary>
         private sealed record Analysis(VersionStamp Version, ImmutableArray<Diagnostic> Diagnostics);
@@ -42,7 +43,7 @@ namespace ILLink.UnsafeMigration
             new("Remove undocumented unsafe", ["IL5005"]),
             new("Declare contracts", ["IL5006", "SYSLIB1064", "CS9389", "CS9392"]),
             new("Synchronize contracts", ["CS9364", "CS9365", "CS9366", "CS0764", "CS9390"]),
-            new("Introduce unsafe contexts", ["CS9360", "CS9361", "CS9362", "CS9363", "CS9376", "CS9403"]),
+            new("Introduce unsafe contexts", ["CS9360", "CS9361", "CS9362", "CS9363", "CS9376", "CS9403"], Repairs: true),
             new("Document unsafe regions", ["IL5009"]),
         ];
 
@@ -75,7 +76,7 @@ namespace ILLink.UnsafeMigration
                         throw new MigrationException($"[{target.Framework}] the migration did not converge after {MaxRounds} rounds.");
 
                     changed = false;
-                    foreach (Step step in s_steps)
+                    foreach (Step step in s_steps.Where(s => s.Repairs || !target.RepairOnly))
                     {
                         Stopwatch stopwatch = Stopwatch.StartNew();
                         bool stepChanged = await RunStepAsync(target.Id, step, cancellationToken).ConfigureAwait(false);

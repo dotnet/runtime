@@ -14,8 +14,11 @@ using Microsoft.CodeAnalysis;
 
 namespace ILLink.UnsafeMigration
 {
-    /// <summary>A target framework of the migrated project and the Roslyn project it loaded as.</summary>
-    internal readonly record struct TargetProject(string Framework, ProjectId Id);
+    /// <summary>
+    /// A target framework of the migrated project and the Roslyn project it loaded as. A target framework still on the
+    /// legacy rules is <paramref name="RepairOnly"/>: it only gets unsafe contexts where shared code no longer compiles.
+    /// </summary>
+    internal readonly record struct TargetProject(string Framework, ProjectId Id, bool RepairOnly = false);
 
     /// <summary>The migrated project: one Roslyn project per target framework, in the order they were requested.</summary>
     internal sealed record LoadedProject(AdhocWorkspace Workspace, ImmutableArray<TargetProject> Targets) : IDisposable
