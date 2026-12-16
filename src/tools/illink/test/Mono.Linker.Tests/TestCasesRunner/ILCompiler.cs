@@ -8,8 +8,8 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Mono.Linker.Tests.Extensions;
+using Xunit;
 
 namespace Mono.Linker.Tests.TestCasesRunner
 {
@@ -64,7 +64,7 @@ namespace Mono.Linker.Tests.TestCasesRunner
         protected virtual NPath LocateIlasm()
         {
 #if NET
-            var extension = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? ".exe" : "";
+            var extension = OperatingSystem.IsWindows() ? ".exe" : "";
 
             var toolsDir = (string)AppContext.GetData("Mono.Linker.Tests.ILToolsDir")!;
 

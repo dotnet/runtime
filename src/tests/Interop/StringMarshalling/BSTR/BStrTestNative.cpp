@@ -7,6 +7,7 @@
 using StringType = BSTR;
 using Tests = BStrMarshalingTests<TP_SysStringLen, WCHAR, CoreClrBStrAlloc>;
 
-#define FUNCTION_NAME TP_SysAllocString(__FUNCTIONW__)
+#define STRING_TEST_ENTRYPOINT(name) BStrTestNative_##name
+#define FUNCTION_NAME TP_SysAllocString(__FUNCTIONW__ + STRING_LENGTH("BStrTestNative_"))
 
 #include "../Native/StringTestEntrypoints.inl"

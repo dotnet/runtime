@@ -1,10 +1,10 @@
 // Copyright (c) .NET Foundation and contributors. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Mono.Linker.Tests.Extensions;
 using Mono.Linker.Tests.TestCasesRunner;
 
@@ -12,241 +12,262 @@ namespace Mono.Linker.Tests.TestCases
 {
     public static class TestDatabase
     {
-        private static TestCase[] _cachedAllCases;
+        private static readonly Lazy<TestCase[]> s_allCases = new(() => CreateCollector()
+            .Collect()
+            .OrderBy(c => c.DisplayName)
+            .ToArray());
 
-        public static IEnumerable<TestDataRow<TestCase>> AdvancedTests()
+        public static IEnumerable<object[]> AdvancedTests()
         {
-            return MSTestCasesBySuiteName("Advanced");
+            return TestCasesBySuiteName("Advanced");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> AttributeDebuggerTests()
+        public static IEnumerable<object[]> AttributeDebuggerTests()
         {
-            return MSTestCasesBySuiteName("Attributes.Debugger");
+            return TestCasesBySuiteName("Attributes.Debugger");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> AttributeTests()
+        public static IEnumerable<object[]> AttributeTests()
         {
-            return MSTestCasesBySuiteName("Attributes");
+            return TestCasesBySuiteName("Attributes");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> AttributesStructLayoutTests()
+        public static IEnumerable<object[]> AttributeTestsShard(int shardIndex, int shardCount)
         {
-            return MSTestCasesBySuiteName("Attributes.StructLayout");
+            return TestCasesBySuiteName("Attributes")
+                .Where((_, index) => index % shardCount == shardIndex);
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> BCLFeaturesTests()
+        public static IEnumerable<object[]> AttributesStructLayoutTests()
         {
-            return MSTestCasesBySuiteName("BCLFeatures");
+            return TestCasesBySuiteName("Attributes.StructLayout");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> BasicTests()
+        public static IEnumerable<object[]> BCLFeaturesTests()
         {
-            return MSTestCasesBySuiteName("Basic");
+            return TestCasesBySuiteName("BCLFeatures");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> CodegenAnnotationTests()
+        public static IEnumerable<object[]> BasicTests()
         {
-            return MSTestCasesBySuiteName("CodegenAnnotation");
+            return TestCasesBySuiteName("Basic");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> CommandLineTests()
+        public static IEnumerable<object[]> CodegenAnnotationTests()
         {
-            return MSTestCasesBySuiteName("CommandLine");
+            return TestCasesBySuiteName("CodegenAnnotation");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> ComponentModelTests()
+        public static IEnumerable<object[]> CommandLineTests()
         {
-            return MSTestCasesBySuiteName("ComponentModel");
+            return TestCasesBySuiteName("CommandLine");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> CoreLinkTests()
+        public static IEnumerable<object[]> ComponentModelTests()
         {
-            return MSTestCasesBySuiteName("CoreLink");
+            return TestCasesBySuiteName("ComponentModel");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> CppCLITests()
+        public static IEnumerable<object[]> CoreLinkTests()
         {
-            return MSTestCasesBySuiteName("CppCLI");
+            return TestCasesBySuiteName("CoreLink");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> DataFlowTests()
+        public static IEnumerable<object[]> CppCLITests()
         {
-            return MSTestCasesBySuiteName("DataFlow");
+            return TestCasesBySuiteName("CppCLI");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> DynamicDependenciesTests()
+        public static IEnumerable<object[]> DataFlowTests()
         {
-            return MSTestCasesBySuiteName("DynamicDependencies");
+            return TestCasesBySuiteName("DataFlow");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> ExtensibilityTests()
+        public static IEnumerable<object[]> DataFlowTestsShard(int shardIndex, int shardCount)
         {
-            return MSTestCasesBySuiteName("Extensibility");
+            return TestCasesBySuiteName("DataFlow")
+                .Where((_, index) => index % shardCount == shardIndex);
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> FeatureSettingsTests()
+        public static IEnumerable<object[]> DynamicDependenciesTests()
         {
-            return MSTestCasesBySuiteName("FeatureSettings");
+            return TestCasesBySuiteName("DynamicDependencies");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> FunctionPointersTests()
+        public static IEnumerable<object[]> ExtensibilityTests()
         {
-            return MSTestCasesBySuiteName("FunctionPointers");
+            return TestCasesBySuiteName("Extensibility");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> GenericsTests()
+        public static IEnumerable<object[]> FeatureSettingsTests()
         {
-            return MSTestCasesBySuiteName("Generics");
+            return TestCasesBySuiteName("FeatureSettings");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> InheritanceAbstractClassTests()
+        public static IEnumerable<object[]> FunctionPointersTests()
         {
-            return MSTestCasesBySuiteName("Inheritance.AbstractClasses");
+            return TestCasesBySuiteName("FunctionPointers");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> InheritanceComplexTests()
+        public static IEnumerable<object[]> GenericsTests()
         {
-            return MSTestCasesBySuiteName("Inheritance.Complex");
+            return TestCasesBySuiteName("Generics");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> InheritanceInterfaceTests()
+        public static IEnumerable<object[]> InheritanceAbstractClassTests()
         {
-            return MSTestCasesBySuiteName("Inheritance.Interfaces");
+            return TestCasesBySuiteName("Inheritance.AbstractClasses");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> InheritanceVirtualMethodsTests()
+        public static IEnumerable<object[]> InheritanceComplexTests()
         {
-            return MSTestCasesBySuiteName("Inheritance.VirtualMethods");
+            return TestCasesBySuiteName("Inheritance.Complex");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> InlineArrayTests()
+        public static IEnumerable<object[]> InheritanceInterfaceTests()
         {
-            return MSTestCasesBySuiteName("InlineArrays");
+            return TestCasesBySuiteName("Inheritance.Interfaces");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> InteropTests()
+        public static IEnumerable<object[]> InheritanceInterfaceTestsShard(int shardIndex, int shardCount)
         {
-            return MSTestCasesBySuiteName("Interop");
+            return TestCasesBySuiteName("Inheritance.Interfaces")
+                .Where((_, index) => index % shardCount == shardIndex);
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> LibrariesTests()
+        public static IEnumerable<object[]> InheritanceVirtualMethodsTests()
         {
-            return MSTestCasesBySuiteName("Libraries");
+            return TestCasesBySuiteName("Inheritance.VirtualMethods");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> LinkAttributesTests()
+        public static IEnumerable<object[]> InlineArrayTests()
         {
-            return MSTestCasesBySuiteName("LinkAttributes");
+            return TestCasesBySuiteName("InlineArrays");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> LoggingTests()
+        public static IEnumerable<object[]> InteropTests()
         {
-            return MSTestCasesBySuiteName("Logging");
+            return TestCasesBySuiteName("Interop");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> PreserveDependenciesTests()
+        public static IEnumerable<object[]> LibrariesTests()
         {
-            return MSTestCasesBySuiteName("PreserveDependencies");
+            return TestCasesBySuiteName("Libraries");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> ReferencesTests()
+        public static IEnumerable<object[]> LinkAttributesTests()
         {
-            return MSTestCasesBySuiteName("References");
+            return TestCasesBySuiteName("LinkAttributes");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> ReflectionTests()
+        public static IEnumerable<object[]> LoggingTests()
         {
-            return MSTestCasesBySuiteName("Reflection");
+            return TestCasesBySuiteName("Logging");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> RequiresCapabilityTests()
+        public static IEnumerable<object[]> PreserveDependenciesTests()
         {
-            return MSTestCasesBySuiteName("RequiresCapability");
+            return TestCasesBySuiteName("PreserveDependencies");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> ResourcesTests()
+        public static IEnumerable<object[]> ReferencesTests()
         {
-            return MSTestCasesBySuiteName("Resources");
+            return TestCasesBySuiteName("References");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> SealerTests()
+        public static IEnumerable<object[]> ReflectionTests()
         {
-            return MSTestCasesBySuiteName("Sealer");
+            return TestCasesBySuiteName("Reflection");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> SerializationTests()
+        public static IEnumerable<object[]> RequiresCapabilityTests()
         {
-            return MSTestCasesBySuiteName("Serialization");
+            return TestCasesBySuiteName("RequiresCapability");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> SingleFileTests()
+        public static IEnumerable<object[]> ResourcesTests()
         {
-            return MSTestCasesBySuiteName("SingleFile");
+            return TestCasesBySuiteName("Resources");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> StaticsTests()
+        public static IEnumerable<object[]> SealerTests()
         {
-            return MSTestCasesBySuiteName("Statics");
+            return TestCasesBySuiteName("Sealer");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> SubstitutionsTests()
+        public static IEnumerable<object[]> SerializationTests()
         {
-            return MSTestCasesBySuiteName("Substitutions");
+            return TestCasesBySuiteName("Serialization");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> SymbolsTests()
+        public static IEnumerable<object[]> SingleFileTests()
         {
-            return MSTestCasesBySuiteName("Symbols");
+            return TestCasesBySuiteName("SingleFile");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> TestFrameworkTests()
+        public static IEnumerable<object[]> StaticsTests()
         {
-            return MSTestCasesBySuiteName("TestFramework");
+            return TestCasesBySuiteName("Statics");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> TopLevelStatementsTests()
+        public static IEnumerable<object[]> SubstitutionsTests()
         {
-            return MSTestCasesBySuiteName("TopLevelStatements");
+            return TestCasesBySuiteName("Substitutions");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> TracingTests()
+        public static IEnumerable<object[]> SymbolsTests()
         {
-            return MSTestCasesBySuiteName("Tracing");
+            return TestCasesBySuiteName("Symbols");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> TypeForwardingTests()
+        public static IEnumerable<object[]> TestFrameworkTests()
         {
-            return MSTestCasesBySuiteName("TypeForwarding");
+            return TestCasesBySuiteName("TestFramework");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> UnreachableBlockTests()
+        public static IEnumerable<object[]> TopLevelStatementsTests()
         {
-            return MSTestCasesBySuiteName("UnreachableBlock");
+            return TestCasesBySuiteName("TopLevelStatements");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> UnreachableBodyTests()
+        public static IEnumerable<object[]> TracingTests()
         {
-            return MSTestCasesBySuiteName("UnreachableBody");
+            return TestCasesBySuiteName("Tracing");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> WarningsTests()
+        public static IEnumerable<object[]> TypeForwardingTests()
         {
-            return MSTestCasesBySuiteName("Warnings");
+            return TestCasesBySuiteName("TypeForwarding");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> XmlTests()
+        public static IEnumerable<object[]> UnreachableBlockTests()
         {
-            return MSTestCasesBySuiteName("LinkXml");
+            return TestCasesBySuiteName("UnreachableBlock");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> LinqExpressionsTests()
+        public static IEnumerable<object[]> UnreachableBodyTests()
         {
-            return MSTestCasesBySuiteName("LinqExpressions");
+            return TestCasesBySuiteName("UnreachableBody");
         }
 
-        public static IEnumerable<TestDataRow<TestCase>> MetadataTests()
+        public static IEnumerable<object[]> WarningsTests()
         {
-            return MSTestCasesBySuiteName("Metadata");
+            return TestCasesBySuiteName("Warnings");
+        }
+
+        public static IEnumerable<object[]> XmlTests()
+        {
+            return TestCasesBySuiteName("LinkXml");
+        }
+
+        public static IEnumerable<object[]> LinqExpressionsTests()
+        {
+            return TestCasesBySuiteName("LinqExpressions");
+        }
+
+        public static IEnumerable<object[]> MetadataTests()
+        {
+            return TestCasesBySuiteName("Metadata");
         }
 
         public static TestCaseCollector CreateCollector()
@@ -266,28 +287,15 @@ namespace Mono.Linker.Tests.TestCases
 
         static IEnumerable<TestCase> AllCases()
         {
-            _cachedAllCases ??= CreateCollector()
-                    .Collect()
-                    .OrderBy(c => c.DisplayName)
-                    .ToArray();
-
-            return _cachedAllCases;
+            return s_allCases.Value;
         }
 
-        static IEnumerable<TestDataRow<TestCase>> MSTestCasesBySuiteName(string suiteName)
+        static IEnumerable<object[]> TestCasesBySuiteName(string suiteName)
         {
             return AllCases()
                 .Where(c => c.TestSuiteDirectory.FileName == suiteName)
-                .Select(c => CreateMSTestTestCase(c, c.DisplayName))
-                .OrderBy(c => c.DisplayName);
-        }
-
-        static TestDataRow<TestCase> CreateMSTestTestCase(TestCase testCase, string displayName)
-        {
-            return new TestDataRow<TestCase>(testCase)
-            {
-                DisplayName = displayName,
-            };
+                .Select(c => new object[] { c })
+                .OrderBy(c => ((TestCase)c[0]).DisplayName);
         }
 
         static void GetDirectoryPaths(out string rootSourceDirectory, out string testCaseAssemblyRoot)

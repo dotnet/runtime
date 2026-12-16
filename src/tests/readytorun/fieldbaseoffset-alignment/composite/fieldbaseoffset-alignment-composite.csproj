@@ -1,0 +1,67 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
+    <ReferenceXUnitWrapperGenerator>false</ReferenceXUnitWrapperGenerator>
+    <IlasmRoundTripIncompatible>true</IlasmRoundTripIncompatible>
+    <CLRTestTargetUnsupported Condition="'$(TargetArchitecture)' == 'x86' or '$(TargetArchitecture)' == 'arm' or '$(TargetArchitecture)' == 'armv6' or '$(TargetArchitecture)' == 'armel' or '$(TargetArchitecture)' == 'wasm'">true</CLRTestTargetUnsupported>
+    <CLRTestTargetUnsupported Condition="'$(EnableNativeSanitizers)' != ''">true</CLRTestTargetUnsupported>
+    <CrossGen2TestExtraArguments>$(CrossGen2TestExtraArguments) --verify-type-and-field-layout:false -r:$(scriptPath)FieldAlignmentLibraries/FieldAlignmentBaseA.dll -r:$(scriptPath)FieldAlignmentLibraries/FieldAlignmentMiddleB.dll</CrossGen2TestExtraArguments>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../basea/basea.csproj" ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="Always" />
+    <ProjectReference Include="../middleb/middleb.csproj" ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="Always" />
+    <ProjectReference Include="../derivedc/derivedc.csproj" ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="Always" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="fieldbaseoffset-alignment-composite.cs" />
+  </ItemGroup>
+  <PropertyGroup>
+    <CLRTestBatchPreCommands><![CDATA[
+$(CLRTestBatchPreCommands)
+
+REM The test needs System.Private.CoreLib and FieldAlignmentDerivedC in one composite image.
+set WholeProgramCompositeBuildMode=1
+
+setlocal
+set "DOTNET_GCName="
+set "DOTNET_GCStress="
+set "DOTNET_HeapVerify="
+set "DOTNET_ReadyToRun="
+set "DOTNET_GCHeapAffinitizeRanges="
+set "DOTNET_TC_OnStackReplacement="
+set "DOTNET_TC_PartialCompilation="
+
+if not exist FieldAlignmentLibraries\IL (
+    mkdir FieldAlignmentLibraries\IL || exit /b 1
+)
+for %%A in (FieldAlignmentBaseA FieldAlignmentMiddleB) do (
+    if exist %%A.dll (
+        move /y %%A.dll FieldAlignmentLibraries\IL\%%A.dll || exit /b 1
+    )
+    "%CORE_ROOT%\crossgen2\crossgen2.exe" -O "-r:%CORE_ROOT%\*.dll" "-r:%25CD%\FieldAlignmentLibraries\IL\*.dll" -o:FieldAlignmentLibraries\%%A.dll FieldAlignmentLibraries\IL\%%A.dll || exit /b 1
+)
+
+endlocal
+]]></CLRTestBatchPreCommands>
+    <CLRTestBashPreCommands><![CDATA[
+$(CLRTestBashPreCommands)
+
+# Compile the base assemblies separately. The test harness will composite CoreLib, the test,
+# and FieldAlignmentDerivedC, while these remain separate ReadyToRun version bubbles.
+export WholeProgramCompositeBuildMode=1
+
+(
+    unset DOTNET_GCName DOTNET_GCStress DOTNET_HeapVerify DOTNET_ReadyToRun DOTNET_GCHeapAffinitizeRanges
+    unset DOTNET_TC_OnStackReplacement DOTNET_TC_PartialCompilation
+
+    mkdir -p FieldAlignmentLibraries/IL || exit 1
+    for assembly in FieldAlignmentBaseA FieldAlignmentMiddleB; do
+        if [ -f "$assembly.dll" ]; then
+            mv "$assembly.dll" "FieldAlignmentLibraries/IL/$assembly.dll" || exit 1
+        fi
+        "$CORE_ROOT/crossgen2/crossgen2" -O -r:"$CORE_ROOT/*.dll" -r:"FieldAlignmentLibraries/IL/*.dll" -o:"FieldAlignmentLibraries/$assembly.dll" "FieldAlignmentLibraries/IL/$assembly.dll" || exit 1
+    done
+) || exit 1
+]]></CLRTestBashPreCommands>
+  </PropertyGroup>
+</Project>

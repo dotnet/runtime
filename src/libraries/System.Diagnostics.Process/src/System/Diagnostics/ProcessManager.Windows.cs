@@ -282,7 +282,7 @@ namespace System.Diagnostics
             throw new Win32Exception(result);
         }
 
-        public static SafeThreadHandle OpenThread(int threadId, int access)
+        public static SafeThreadHandle OpenThread(uint threadId, int access)
         {
             SafeThreadHandle threadHandle = Interop.Kernel32.OpenThread(access, false, threadId);
             int result = Marshal.GetLastWin32Error();
@@ -761,9 +761,9 @@ namespace System.Diagnostics
         private static long ReadCounterValue(int counterType, ReadOnlySpan<byte> data)
         {
             if ((counterType & PerfCounterOptions.NtPerfCounterSizeLarge) != 0)
-                return MemoryMarshal.Read<long>(data);
+                return BitConverter.ToInt64(data);
             else
-                return MemoryMarshal.Read<int>(data);
+                return BitConverter.ToInt32(data);
         }
 
         private enum ValueId

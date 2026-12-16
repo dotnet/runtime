@@ -5,7 +5,7 @@ using System;
 
 namespace Microsoft.Diagnostics.DataContractReader.Contracts.GCInfoHelpers;
 
-internal class AMD64GCInfoTraits : IGCInfoTraits
+internal sealed class AMD64GCInfoTraits : IGCInfoTraits
 {
     public static uint DenormalizeStackBaseRegister(uint reg) => reg ^ 0x5u;
     public static uint DenormalizeCodeLength(uint len) => len;
@@ -58,15 +58,4 @@ internal class AMD64GCInfoTraits : IGCInfoTraits
         return (preservedMask & (1u << (int)regNum)) == 0;
     }
 
-    // AMD64 has a fixed stack parameter scratch area (shadow space + outgoing args).
-    // Stack slots with GC_SP_REL base and offset in [0, scratchAreaSize) are scratch slots.
-    // This matches the native IsScratchStackSlot which computes GetStackSlot and checks
-    // pSlot < pRD->SP + m_SizeOfStackOutgoingAndScratchArea.
-    public static bool IsScratchStackSlot(int spOffset, uint spBase, uint fixedStackParameterScratchArea)
-    {
-        // GC_SP_REL = 1
-        return spBase == 1
-            && spOffset >= 0
-            && (uint)spOffset < fixedStackParameterScratchArea;
-    }
 }

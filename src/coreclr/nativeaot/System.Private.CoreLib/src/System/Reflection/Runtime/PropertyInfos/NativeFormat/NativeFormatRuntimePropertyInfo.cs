@@ -6,12 +6,10 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
-using System.Reflection.Runtime.CustomAttributes;
 using System.Reflection.Runtime.General;
 using System.Reflection.Runtime.General.NativeFormat;
 using System.Reflection.Runtime.MethodInfos;
 using System.Reflection.Runtime.MethodInfos.NativeFormat;
-using System.Reflection.Runtime.ParameterInfos;
 using System.Reflection.Runtime.TypeInfos;
 using System.Reflection.Runtime.TypeInfos.NativeFormat;
 using System.Runtime.CompilerServices;
@@ -67,19 +65,9 @@ namespace System.Reflection.Runtime.PropertyInfos.NativeFormat
             }
         }
 
-        public sealed override IEnumerable<CustomAttributeData> CustomAttributes
-        {
-            get
-            {
-                return RuntimeCustomAttributeData.GetCustomAttributes(_reader, _property.CustomAttributes);
-            }
-        }
+        internal sealed override MetadataReader GetMetadataReader() => _reader;
 
-        public override Type GetModifiedPropertyType()
-        {
-            return ModifiedType.Create(PropertyType, _reader, _reader.GetPropertySignature(_property.Signature).Type);
-
-        }
+        internal sealed override CustomAttributeHandleCollection GetCustomAttributeHandles() => _property.CustomAttributes;
 
         public sealed override bool HasSameMetadataDefinitionAs(MemberInfo other)
         {
@@ -124,18 +112,12 @@ namespace System.Reflection.Runtime.PropertyInfos.NativeFormat
             }
         }
 
-        protected sealed override QSignatureTypeHandle PropertyTypeHandle
-        {
-            get
-            {
-                return new QSignatureTypeHandle(_reader, _property.Signature.GetPropertySignature(_reader).Type);
-            }
-        }
+        internal sealed override Signature Signature =>
+            _lazySignature ??= new Signature(_reader, _property.Signature.GetPropertySignature(_reader).Blob, ContextTypeInfo.TypeContext);
 
         protected sealed override bool GetDefaultValueIfAny(bool raw, out object? defaultValue)
         {
-            return DefaultValueParser.GetDefaultValueFromConstantIfAny(_reader, _property.DefaultValue, PropertyType, raw, out defaultValue)
-                || DefaultValueParser.GetDefaultValueFromAttributeIfAny(CustomAttributes, raw, out defaultValue);
+            return DefaultValueParser.GetDefaultValueFromConstantIfAny(_reader, _property.DefaultValue, PropertyType, raw, out defaultValue);
         }
 
         protected sealed override RuntimeNamedMethodInfo GetPropertyMethod(PropertyMethodSemantics whichMethod)
@@ -199,5 +181,6 @@ namespace System.Reflection.Runtime.PropertyInfos.NativeFormat
 
         private readonly MetadataReader _reader;
         private readonly Property _property;
+        private volatile Signature? _lazySignature;
     }
 }

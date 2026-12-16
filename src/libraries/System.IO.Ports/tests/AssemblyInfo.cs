@@ -5,3 +5,4 @@ using Xunit;
 
 // We don't want to run the tests in parallel because they need exclusive access to serial ports
 [assembly: CollectionBehavior(CollectionBehavior.CollectionPerAssembly, DisableTestParallelization = true)]
+[assembly: SkipOnPlatform(TestPlatforms.iOS | TestPlatforms.tvOS, "Serial ports are not available on Apple mobile platforms.")]

@@ -9,6 +9,9 @@
     <Compile Include="Interpreter.cs" />
   </ItemGroup>
   <ItemGroup>
-    <CMakeProjectReference Include="CMakeLists.txt" />
+    <NativeProjectReference Include="CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
 </Project>

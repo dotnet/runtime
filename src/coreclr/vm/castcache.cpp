@@ -34,7 +34,6 @@ BASEARRAYREF CastCache::CreateCastCache(DWORD size)
     // if we get an OOM here, we try a smaller size
     EX_TRY
     {
-        FAULT_NOT_FATAL();
         table = (BASEARRAYREF)AllocatePrimitiveArray(CorElementType::ELEMENT_TYPE_I4, (size + 1) * sizeof(CastCacheEntry) / sizeof(INT32));
     }
         EX_SWALLOW_NONTERMINAL
@@ -45,7 +44,6 @@ BASEARRAYREF CastCache::CreateCastCache(DWORD size)
         // if we get an OOM again we return NULL
         EX_TRY
         {
-            FAULT_NOT_FATAL();
             table = (BASEARRAYREF)AllocatePrimitiveArray(CorElementType::ELEMENT_TYPE_I4, (size + 1) * sizeof(CastCacheEntry) / sizeof(INT32));
         }
         EX_SWALLOW_NONTERMINAL
@@ -61,12 +59,12 @@ BASEARRAYREF CastCache::CreateCastCache(DWORD size)
     TableMask(tableData) = size - 1;
 
     // Fibonacci hash reduces the value into desired range by shifting right by the number of leading zeroes in 'size-1'
-    DWORD bitCnt;
+    uint32_t bitCnt;
 #if HOST_64BIT
-    BitScanReverse64(&bitCnt, size - 1);
+    minipal_bit_scan_reverse64(&bitCnt, size - 1);
     HashShift(tableData) = (BYTE)(63 - bitCnt);
 #else
-    BitScanReverse(&bitCnt, size - 1);
+    minipal_bit_scan_reverse(&bitCnt, size - 1);
     HashShift(tableData) = (BYTE)(31 - bitCnt);
 #endif
 

@@ -61,6 +61,9 @@ namespace System.Diagnostics
             return _method;
         }
 
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern IntPtr FindMethodStartAddress(IntPtr codeAddr);
+
         internal bool TryGetMethodStartAddress(out IntPtr startAddress)
         {
             if (_ipAddress == IntPtr.Zero || _ipAddress == Exception.EdiSeparator)
@@ -70,7 +73,7 @@ namespace System.Diagnostics
             }
 
             startAddress = _ipAddress - _nativeOffset;
-            Debug.Assert(RuntimeImports.RhFindMethodStartAddress(_ipAddress) == startAddress);
+            Debug.Assert(FindMethodStartAddress(_ipAddress) == startAddress);
             return true;
         }
 
@@ -83,7 +86,7 @@ namespace System.Diagnostics
                 return true;
 
             IntPtr methodStartAddress = _ipAddress - _nativeOffset;
-            Debug.Assert(RuntimeImports.RhFindMethodStartAddress(_ipAddress) == methodStartAddress);
+            Debug.Assert(FindMethodStartAddress(_ipAddress) == methodStartAddress);
             _method = ReflectionAugments.GetMethodBaseFromStartAddressIfAvailable(methodStartAddress);
             if (_method == null)
             {
@@ -115,7 +118,7 @@ namespace System.Diagnostics
             }
             else if (_ipAddress != IntPtr.Zero)
             {
-                IntPtr methodStartAddress = RuntimeImports.RhFindMethodStartAddress(ipAddress);
+                IntPtr methodStartAddress = FindMethodStartAddress(ipAddress);
 
                 _nativeOffset = (int)((nint)_ipAddress - (nint)methodStartAddress);
                 _ilOffset = StackFrame.OFFSET_UNKNOWN;

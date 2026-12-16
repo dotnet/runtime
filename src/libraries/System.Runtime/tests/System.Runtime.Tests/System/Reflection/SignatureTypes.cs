@@ -419,7 +419,6 @@ namespace System.Reflection.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/90308", TestRuntimes.Mono)]
         public static void MakeFunctionPointerSignatureType_MatchesGetModifiedFieldType_NestedFunctionPointer()
         {
             Type expected = typeof(ClassWithFunctionPointers).GetField("Func4").GetModifiedFieldType();
@@ -933,6 +932,38 @@ namespace System.Reflection.Tests
                 Assert.False(type.IsGenericMethodParameter);
                 Assert.Throws<InvalidOperationException>(() => type.GenericParameterPosition);
             }
+        }
+
+        [Fact]
+        public static void GetNullableUnderlyingType_SignatureConstructedGenericType_Nullable_ReturnsTypeArgument()
+        {
+            Type sig = Type.MakeGenericSignatureType(typeof(Nullable<>), typeof(int));
+            Assert.True(sig.IsSignatureType);
+            Assert.Equal(typeof(int), sig.GetNullableUnderlyingType());
+        }
+
+        [Fact]
+        public static void GetNullableUnderlyingType_SignatureConstructedGenericType_NonNullable_ReturnsNull()
+        {
+            Type sig = Type.MakeGenericSignatureType(typeof(List<>), typeof(int));
+            Assert.True(sig.IsSignatureType);
+            Assert.Null(sig.GetNullableUnderlyingType());
+        }
+
+        [Fact]
+        public static void GetNullableUnderlyingType_SignatureModifiedType_Nullable_DelegatesToUnmodifiedType()
+        {
+            Type sig = Type.MakeModifiedSignatureType(typeof(int?), null, null);
+            Assert.True(sig.IsSignatureType);
+            Assert.Equal(typeof(int), sig.GetNullableUnderlyingType());
+        }
+
+        [Fact]
+        public static void GetNullableUnderlyingType_SignatureModifiedType_NonNullable_ReturnsNull()
+        {
+            Type sig = Type.MakeModifiedSignatureType(typeof(int), null, null);
+            Assert.True(sig.IsSignatureType);
+            Assert.Null(sig.GetNullableUnderlyingType());
         }
     }
 }

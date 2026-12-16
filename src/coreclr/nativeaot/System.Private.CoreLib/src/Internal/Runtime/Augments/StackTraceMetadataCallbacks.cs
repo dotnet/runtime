@@ -21,6 +21,8 @@ namespace Internal.Runtime.Augments
 
         public abstract DiagnosticMethodInfo TryGetDiagnosticMethodInfoFromStartAddress(IntPtr methodStartAddress);
 
+        public abstract DiagnosticMethodInfo TryGetDiagnosticMethodInfoFromFunctionPointer(IntPtr functionPointer);
+
         public virtual bool IsAsyncDispatchBoundaryMethod(IntPtr methodStartAddress) => false;
     }
 }

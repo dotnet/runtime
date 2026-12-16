@@ -67,6 +67,7 @@ public unsafe class GCBridgeTests
         JavaMarshal.FinishCrossReferenceProcessing(mcr, CollectionsMarshal.AsSpan<GCHandle>(handlesToFree));
     }
 
+    [SkipOnCoreClr("This test is not compatible with GC stress.", RuntimeTestModes.AnyGCStress)]
     [Fact]
     public static void TestEntryPoint()
     {
@@ -81,7 +82,6 @@ public unsafe class GCBridgeTests
 
             RunGraphTest(Spider, 3, 2);
 
-            // expected result from mono implementation
             RunGraphTest(RandomLinks, 1993, 2695);
         }
         catch (PlatformNotSupportedException)

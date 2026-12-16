@@ -6,6 +6,8 @@ using System.Diagnostics;
 
 using Internal.Metadata.NativeFormat;
 
+using CorElementType = System.Reflection.CorElementType;
+
 namespace Internal.Runtime.CompilerServices
 {
     [CLSCompliant(false)]
@@ -53,6 +55,16 @@ namespace Internal.Runtime.CompilerServices
 
             return thisMethod.Signature.Equals(otherMethod.Signature)
                 && thisMethod.Name.Equals(otherMethod.Name);
+        }
+
+        public bool ReturnTypeHasInstantiation
+        {
+            get
+            {
+                Method method = Reader.GetMethod(Handle);
+                SigPointer returnType = method.Signature.GetMethodSignature(Reader).ReturnType;
+                return new SigParser(returnType).PeekElemType() == CorElementType.ELEMENT_TYPE_GENERICINST;
+            }
         }
 
         public override int GetHashCode()

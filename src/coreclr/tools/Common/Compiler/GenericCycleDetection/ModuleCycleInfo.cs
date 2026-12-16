@@ -57,15 +57,7 @@ namespace ILCompiler
 
                 foreach (EcmaGenericParameter formal in formalsNeedingLazyGenerics)
                 {
-                    var formalDefinition = key.MetadataReader.GetGenericParameter(formal.Handle);
-                    if (formal.Kind == GenericParameterKind.Type)
-                    {
-                        entitiesNeedingLazyGenerics.Add(key.GetType(formalDefinition.Parent));
-                    }
-                    else
-                    {
-                        entitiesNeedingLazyGenerics.Add(key.GetMethod(formalDefinition.Parent));
-                    }
+                    entitiesNeedingLazyGenerics.Add(formal.AssociatedTypeOrMethod);
                 }
 
                 return new ModuleCycleInfo(key, entitiesNeedingLazyGenerics);
@@ -228,6 +220,15 @@ namespace ILCompiler
                     cycleInfo = null;
                     return false;
                 }
+            }
+
+            /// <summary>
+            /// Returns true if the given entity (method or type definition) could be part of a
+            /// generic cycle.
+            /// </summary>
+            public bool CanBeInCycle(TypeSystemEntity entity)
+            {
+                return FormsCycle(entity, out _);
             }
 
             public void DetectCycle(TypeSystemEntity owner, TypeSystemEntity referent)

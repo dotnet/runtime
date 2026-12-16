@@ -66,7 +66,7 @@ public:
     COR_ILMETHOD_DECODER* AllocGeneratedIL(size_t cbCode, DWORD cbLocalSig, UINT maxStack);
     COR_ILMETHOD_SECT_EH* AllocEHSect(size_t nClauses);
 
-    COR_ILMETHOD_DECODER* FinalizeILStub(ILStubLinker* sl);
+    COR_ILMETHOD_DECODER* FinalizeILStub(ILStubLinker* sl, CORJIT_FLAGS corJitFlags = CORJIT_FLAGS(CORJIT_FLAGS::CORJIT_FLAG_IL_STUB));
 #endif // !DACCESS_COMPILE
 
     static void StubGenFailed(ILStubResolver* pResolver);
@@ -101,8 +101,24 @@ protected:
     PTR_MethodDesc          m_pStubMD;
     PTR_MethodDesc          m_pStubTargetMD;
     CORJIT_FLAGS            m_jitFlags;
+
+    // Next resolver in the owning collectible LoaderAllocator's ILStubCache.
+    PTR_ILStubResolver      m_pNextCollectibleResolver;
 };
 
-typedef Holder<ILStubResolver*, DoNothing<ILStubResolver*>, ILStubResolver::StubGenFailed, 0> ILStubGenHolder;
+struct ILStubGenHolderTraits final
+{
+    using Type = ILStubResolver*;
+    static constexpr Type Default() { return NULL; }
+
+    static void Free(Type resolver) noexcept
+    {
+        WRAPPER_NO_CONTRACT;
+        if (resolver != NULL)
+            ILStubResolver::StubGenFailed(resolver);
+    }
+};
+
+using ILStubGenHolder = LifetimeHolder<ILStubGenHolderTraits>;
 
 #endif // __ILSTUBRESOLVER_H__

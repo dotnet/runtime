@@ -558,7 +558,7 @@ namespace System.Net.Http
                     await _stream.WriteAsync(_sendBuffer.ActiveMemory, cancellationToken).ConfigureAwait(false);
                     await _stream.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
 
-                    _sendBuffer.Discard(_sendBuffer.ActiveLength);
+                    _sendBuffer.DiscardAll();
 
                     _singleDataFrameWritten = true;
                 }
@@ -577,14 +577,14 @@ namespace System.Net.Http
                 await _stream.WriteAsync(_sendBuffer.ActiveMemory, cancellationToken).ConfigureAwait(false);
                 await _stream.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
 
-                _sendBuffer.Discard(_sendBuffer.ActiveLength);
+                _sendBuffer.DiscardAll();
             }
         }
 
         private ValueTask FlushSendBufferAsync(bool endStream, CancellationToken cancellationToken)
         {
             ReadOnlyMemory<byte> toSend = _sendBuffer.ActiveMemory;
-            _sendBuffer.Discard(toSend.Length);
+            _sendBuffer.DiscardAll();
             return _stream.WriteAsync(toSend, endStream, cancellationToken);
         }
 
@@ -958,16 +958,6 @@ namespace System.Net.Http
 
         private async ValueTask ReadHeadersAsync(long headersLength, CancellationToken cancellationToken)
         {
-            // TODO: this header budget is sent as SETTINGS_MAX_HEADER_LIST_SIZE, so it should not use frame payload but rather 32 bytes + uncompressed size per entry.
-            // https://tools.ietf.org/html/draft-ietf-quic-http-24#section-4.1.1
-            if (headersLength > _headerBudgetRemaining)
-            {
-                _stream.Abort(QuicAbortDirection.Read, (long)Http3ErrorCode.ExcessiveLoad);
-                throw new HttpRequestException(HttpRequestError.ConfigurationLimitExceeded, SR.Format(SR.net_http_response_headers_exceeded_length, _connection.Pool.Settings.MaxResponseHeadersByteLength));
-            }
-
-            _headerBudgetRemaining -= (int)headersLength;
-
             while (headersLength != 0)
             {
                 if (_recvBuffer.ActiveLength == 0)
@@ -1042,6 +1032,13 @@ namespace System.Net.Http
         /// <remarks>One of <paramref name="staticValue"/> or <paramref name="literalValue"/> will be set.</remarks>
         private void OnHeader(int? staticIndex, HeaderDescriptor descriptor, string? staticValue, ReadOnlySpan<byte> literalValue)
         {
+            _headerBudgetRemaining -= descriptor.Name.Length + (staticValue?.Length ?? literalValue.Length);
+            if (_headerBudgetRemaining < 0)
+            {
+                _stream.Abort(QuicAbortDirection.Read, (long)Http3ErrorCode.ExcessiveLoad);
+                throw new HttpRequestException(HttpRequestError.ConfigurationLimitExceeded, SR.Format(SR.net_http_response_headers_exceeded_length, _connection.Pool.Settings.MaxResponseHeadersByteLength));
+            }
+
             if (descriptor.Name[0] == ':')
             {
                 if (!descriptor.Equals(KnownHeaders.PseudoStatus))
@@ -1152,7 +1149,10 @@ namespace System.Net.Http
                         _response!.Headers.TryAddWithoutValidation(descriptor.HeaderType.HasFlag(HttpHeaderType.Request) ? descriptor.AsCustomHeader() : descriptor, headerValue);
                         break;
                     case HeaderState.TrailingHeaders:
-                        _trailingHeaders!.TryAddWithoutValidation(descriptor.HeaderType.HasFlag(HttpHeaderType.Request) ? descriptor.AsCustomHeader() : descriptor, headerValue);
+                        if (!descriptor.HeaderType.HasFlag(HttpHeaderType.NonTrailing))
+                        {
+                            _trailingHeaders!.TryAddWithoutValidation(descriptor.HeaderType.HasFlag(HttpHeaderType.Request) ? descriptor.AsCustomHeader() : descriptor, headerValue);
+                        }
                         break;
                     default:
                         Debug.Fail($"Unexpected {nameof(Http3RequestStream)}.{nameof(_headerState)} '{_headerState}'.");

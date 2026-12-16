@@ -121,8 +121,14 @@ namespace Thunkerator
                 return "AMD64";
             if (arch == "RiscV64")
                 return "RISCV64";
+            if (arch is "Wasm32" or "Wasm64")
+                return "WASMARCH";
             return arch;
         }
+
+        // Architectures that share an ifdef (Wasm32 and Wasm64 under TARGET_WASMARCH) have identical native definitions, so the
+        // native headers emit each ifdef block once.
+        private IEnumerable<string> NativeArchitectures => _architectures.DistinctBy(ArchToIfDefArch);
 
 
         private string ArchToInstructionSetSuffixArch(string arch)
@@ -300,10 +306,9 @@ namespace Internal.ReadyToRunConstants
 
             foreach (var r2rEntry in _r2rNamesByNumber)
             {
-                tr.WriteLine($"        {r2rEntry.Value}={r2rEntry.Key},");
+                tr.WriteLine($"        {r2rEntry.Value} = {r2rEntry.Key},");
             }
-            tr.Write(@"
-    }
+            tr.Write(@"    }
 }
 ");
         }
@@ -330,15 +335,14 @@ namespace Internal.ReadyToRunConstants
         public static ReadyToRunInstructionSet? R2RInstructionSet(this InstructionSet instructionSet, TargetArchitecture architecture)
         {
             switch (architecture)
-            {
-");
+            {");
             foreach (string architecture in _architectures)
             {
                 tr.Write($@"
                 case TargetArchitecture.{architecture}:
+                {{
+                    switch (instructionSet)
                     {{
-                        switch (instructionSet)
-                        {{
 ");
                 HashSet<string> handledJitNames = new HashSet<string>();
 
@@ -353,24 +357,24 @@ namespace Internal.ReadyToRunConstants
                     else
                         r2rEnumerationValue = $"null";
 
-                    tr.WriteLine($"                            case InstructionSet.{architecture}_{instructionSet.JitName}: return {r2rEnumerationValue};");
+                    tr.WriteLine($"                        case InstructionSet.{architecture}_{instructionSet.JitName}: return {r2rEnumerationValue};");
                     if (_64bitVariants[architecture].Contains(instructionSet.JitName))
                     {
                         if (_64BitArchitectures.Contains(architecture))
                         {
-                            tr.WriteLine($"                            case InstructionSet.{architecture}_{instructionSet.JitName}_{ArchToInstructionSetSuffixArch(architecture)}: return {r2rEnumerationValue};");
+                            tr.WriteLine($"                        case InstructionSet.{architecture}_{instructionSet.JitName}_{ArchToInstructionSetSuffixArch(architecture)}: return {r2rEnumerationValue};");
                         }
                         else
                         {
-                            tr.WriteLine($"                            case InstructionSet.{architecture}_{instructionSet.JitName}_{ArchToInstructionSetSuffixArch(architecture)}: return null;");
+                            tr.WriteLine($"                        case InstructionSet.{architecture}_{instructionSet.JitName}_{ArchToInstructionSetSuffixArch(architecture)}: return null;");
                         }
                     }
                 }
 
                 tr.Write(@"
-                            default: throw new Exception(""Unknown instruction set"");
-                        }
+                        default: throw new Exception(""Unknown instruction set"");
                     }
+                }
 ");
             }
 
@@ -564,9 +568,9 @@ namespace Internal.JitInterface
                 if (_architectureVectorInstructionSetJitNames[architecture].Count == 0)
                     continue;
 
-                tr.Write($@"            case TargetArchitecture.{architecture}:
-                switch (input)
-                {{
+                tr.Write($@"                case TargetArchitecture.{architecture}:
+                    switch (input)
+                    {{
 ");
                 foreach (var vectorInstructionSet in _architectureVectorInstructionSetJitNames[architecture])
                 {
@@ -585,11 +589,11 @@ namespace Internal.JitInterface
                     }
                     if (impliedInstructionSet != null)
                     {
-                        tr.WriteLine($"                case InstructionSet.{architecture}_{vectorInstructionSet}: return InstructionSet.{architecture}_{impliedInstructionSet};");
+                        tr.WriteLine($"                        case InstructionSet.{architecture}_{vectorInstructionSet}: return InstructionSet.{architecture}_{impliedInstructionSet};");
                     }
                 }
-                tr.WriteLine(@"                }
-                break;");
+                tr.WriteLine(@"                    }
+                    break;");
             }
 
             tr.Write(@"            }
@@ -604,12 +608,11 @@ namespace Internal.JitInterface
             {
                 oldflags = resultflags;
                 switch (architecture)
-                {
-");
+                {");
             foreach (string architecture in _architectures)
             {
                 tr.Write($@"
-                case TargetArchitecture.{architecture}:
+                    case TargetArchitecture.{architecture}:
 ");
                 HashSet<string> handledJitNames = new HashSet<string>();
 
@@ -628,7 +631,7 @@ namespace Internal.JitInterface
                     if (implication.Architecture != architecture) continue;
                     AddImplication(architecture, implication.JitName, implication.ImpliedJitName);
                 }
-                tr.WriteLine("                    break;");
+                tr.WriteLine("                        break;");
             }
 
             tr.Write(@"                }
@@ -637,6 +640,7 @@ namespace Internal.JitInterface
             return resultflags;
         }
 
+        // Expands unsupported instruction sets. If A implies B and B is unsupported, A is unsupported too.
         public void ExpandInstructionSetByReverseImplication(TargetArchitecture architecture)
         {
             this = ExpandInstructionSetByReverseImplicationHelper(architecture, this);
@@ -655,7 +659,7 @@ namespace Internal.JitInterface
             foreach (string architecture in _architectures)
             {
                 tr.Write($@"
-                case TargetArchitecture.{architecture}:
+                    case TargetArchitecture.{architecture}:
 ");
                 HashSet<string> handledJitNames = new HashSet<string>();
 
@@ -673,7 +677,7 @@ namespace Internal.JitInterface
                     if (implication.Architecture != architecture) continue;
                     AddReverseImplication(architecture, implication.JitName, implication.ImpliedJitName);
                 }
-                tr.WriteLine("                    break;");
+                tr.WriteLine("                        break;");
             }
 
             tr.Write(@"                }
@@ -801,6 +805,37 @@ namespace Internal.JitInterface
             tr.Write(@"            }
         }
     }
+}
+");
+            return;
+
+            void AddReverseImplication(string architecture, string jitName, string impliedJitName)
+            {
+                AddImplication(architecture, impliedJitName, jitName);
+            }
+
+            void AddImplication(string architecture, string jitName, string impliedJitName)
+            {
+                tr.WriteLine($"                        if (resultflags.HasInstructionSet(InstructionSet.{architecture}_{jitName}))");
+                tr.WriteLine($"                            resultflags.AddInstructionSet(InstructionSet.{architecture}_{impliedJitName});");
+            }
+        }
+
+        // The parts of the instruction set support that need the type system.
+        public void WriteManagedJitInstructionSetParser(TextWriter tr)
+        {
+            tr.Write(@"// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
+
+// DO NOT EDIT THIS FILE! IT IS AUTOGENERATED
+// FROM /src/coreclr/tools/Common/JitInterface/ThunkGenerator/InstructionSetDesc.txt
+// using /src/coreclr/tools/Common/JitInterface/ThunkGenerator/gen.bat
+
+using System.Collections.Generic;
+using Internal.TypeSystem;
+
+namespace Internal.JitInterface
+{
     public static class InstructionSetParser
     {
         public static InstructionSet LookupPlatformIntrinsicInstructionSet(TargetArchitecture targetArch, TypeDesc intrinsicType)
@@ -825,7 +860,6 @@ namespace Internal.JitInterface
 
             switch (targetArch)
             {");
-
 
             foreach (string architecture in _architectures)
             {
@@ -856,9 +890,9 @@ namespace Internal.JitInterface
             {
                 tr.Write($@"
                 case TargetArchitecture.{architecture}:
-                switch (typeName)
-                {{
-");
+                    switch (typeName)
+                    {{");
+
                 var archInstructionSets = _instructionSets.Where(isa => isa.Architecture == architecture && !string.IsNullOrEmpty(isa.ManagedName)).ToArray();
                 foreach (var instructionSet in archInstructionSets)
                 {
@@ -879,8 +913,9 @@ namespace Internal.JitInterface
                     }
 
                     tr.Write(@$"
-                    case ""{instructionSet.ManagedName}"":");
+                        case ""{instructionSet.ManagedName}"":");
 
+                    string indent = "";
                     foreach (var relatedInstructionSet in relatedInstructionSets)
                     {
                         string nestedTypeName = relatedInstructionSet == instructionSet ? null : relatedInstructionSet.ManagedName[(relatedInstructionSet.ManagedName.IndexOf('_') + 1)..];
@@ -889,27 +924,31 @@ namespace Internal.JitInterface
                         {
                             string sixtyFourBitInstructionSet = ArchToManagedInstructionSetSuffixArch(architecture);
                             tr.Write($@"
-                        if (nestedTypeName == ""{(nestedTypeName is null ? sixtyFourBitInstructionSet : $"{nestedTypeName}_{sixtyFourBitInstructionSet}")}"")
-                        {{ return InstructionSet.{architecture}_{relatedInstructionSet.JitName}_{ArchToInstructionSetSuffixArch(architecture)}; }}
-                        else");
+                            {indent}if (nestedTypeName == ""{(nestedTypeName is null ? sixtyFourBitInstructionSet : $"{nestedTypeName}_{sixtyFourBitInstructionSet}")}"")
+                                {indent}return InstructionSet.{architecture}_{relatedInstructionSet.JitName}_{ArchToInstructionSetSuffixArch(architecture)};
+                            {indent}else");
+
+                            indent += "    ";
                         }
                         if (nestedTypeName != null)
                         {
                             tr.Write($@"
-                        if (nestedTypeName == ""{nestedTypeName}"")
-                        {{ return InstructionSet.{architecture}_{relatedInstructionSet.JitName}; }}
-                        else");
+                            {indent}if (nestedTypeName == ""{nestedTypeName}"")
+                                {indent}return InstructionSet.{architecture}_{relatedInstructionSet.JitName};
+                            {indent}else");
+
+                            indent += "    ";
                         }
                     }
 
                     tr.Write($@"
-                        {{ return InstructionSet.{architecture}_{instructionSet.JitName}; }}
+                            {indent}return InstructionSet.{architecture}_{instructionSet.JitName};
 ");
                 }
                 tr.Write($@"
-                    default:
-                        return InstructionSet.ILLEGAL;
-                }}");
+                        default:
+                            return InstructionSet.ILLEGAL;
+                    }}");
             }
 
             tr.Write(@"
@@ -972,7 +1011,7 @@ namespace Internal.JitInterface
                             }}");
                             }
 
-                        tr.Write($@"
+                            tr.Write($@"
                         }}
                     }}
                 }}");
@@ -1000,7 +1039,7 @@ namespace Internal.JitInterface
                         }}");
                             }
 
-                        tr.Write($@"
+                            tr.Write($@"
                     }}
                 }}");
                         }
@@ -1018,18 +1057,6 @@ namespace Internal.JitInterface
     }
 }
 ");
-            return;
-
-            void AddReverseImplication(string architecture, string jitName, string impliedJitName)
-            {
-                AddImplication(architecture, impliedJitName, jitName);
-            }
-
-            void AddImplication(string architecture, string jitName, string impliedJitName)
-            {
-                tr.WriteLine($"                    if (resultflags.HasInstructionSet(InstructionSet.{architecture}_{jitName}))");
-                tr.WriteLine($"                        resultflags.AddInstructionSet(InstructionSet.{architecture}_{impliedJitName});");
-            }
         }
 
         public void WriteNativeCorInfoInstructionSet(TextWriter tr)
@@ -1053,10 +1080,11 @@ enum CORINFO_InstructionSet
     InstructionSet_ILLEGAL = 0,
 ");
 
-            int lastAvailableBit = (FlagsFieldCount * 64) - 1;
-            tr.WriteLine($"    InstructionSet_NONE = {lastAvailableBit},");
+            int lastAvailableBit = (FlagsFieldCount * 64) - 2;
+            tr.WriteLine($"    InstructionSet_Vector = {lastAvailableBit},");
+            tr.WriteLine($"    InstructionSet_NONE = {lastAvailableBit + 1},");
 
-            foreach (string architecture in _architectures)
+            foreach (string architecture in NativeArchitectures)
             {
                 tr.WriteLine($"#ifdef TARGET_{ArchToIfDefArch(architecture)}");
                 int counter = 1;
@@ -1163,7 +1191,7 @@ public:
     void Set64BitInstructionSetVariants()
     {
 ");
-            foreach (string architecture in _architectures)
+            foreach (string architecture in NativeArchitectures)
             {
                 tr.WriteLine($"#ifdef TARGET_{ArchToIfDefArch(architecture)}");
                 HashSet<string> handledJitNames = new HashSet<string>();
@@ -1198,7 +1226,7 @@ inline CORINFO_InstructionSetFlags EnsureInstructionSetFlagsAreValid(CORINFO_Ins
     {
         oldflags = resultflags;
 ");
-            foreach (string architecture in _architectures)
+            foreach (string architecture in NativeArchitectures)
             {
                 tr.WriteLine($"#ifdef TARGET_{ArchToIfDefArch(architecture)}");
                 HashSet<string> handledJitNames = new HashSet<string>();
@@ -1235,7 +1263,7 @@ inline const char *InstructionSetToString(CORINFO_InstructionSet instructionSet)
     switch (instructionSet)
     {
 ");
-            foreach (string architecture in _architectures)
+            foreach (string architecture in NativeArchitectures)
             {
                 tr.WriteLine($"#ifdef TARGET_{ArchToIfDefArch(architecture)}");
                 HashSet<string> handledJitNames = new HashSet<string>();
@@ -1273,7 +1301,7 @@ inline CORINFO_InstructionSet InstructionSetFromR2RInstructionSet(ReadyToRunInst
     switch (r2rSet)
     {
 ");
-            foreach (string architecture in _architectures)
+            foreach (string architecture in NativeArchitectures)
             {
                 tr.WriteLine($"#ifdef TARGET_{ArchToIfDefArch(architecture)}");
                 HashSet<string> handledR2rNames = new HashSet<string>();

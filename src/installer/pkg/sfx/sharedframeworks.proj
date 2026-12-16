@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.Build.Traversal">
+
+  <ItemGroup>
+    <ProjectReference Include="Microsoft.NETCore.App\Microsoft.NETCore.App.Ref.sfxproj" />
+    <ProjectReference Condition="'$(TargetsMobile)' != 'true' and '$(TargetsLinuxBionic)' != 'true'" Include="Microsoft.NETCore.App\Microsoft.NETCore.App.Crossgen2.sfxproj" />
+    <ProjectReference Condition="'$(TargetsMobile)' != 'true' and '$(CoreCLRSupported)' == 'true'" Include="installers\dotnet-host.proj" />
+    <ProjectReference Condition="'$(TargetsMobile)' != 'true' and '$(CoreCLRSupported)' == 'true'" Include="installers\dotnet-hostfxr.proj" />
+    <ProjectReference Condition="'$(TargetsMobile)' != 'true' and '$(CoreCLRSupported)' == 'true'" Include="installers\dotnet-runtime-deps\*.proj" />
+    <ProjectReference Condition="'$(_BuildHostPack)' == 'true'" Include="$(InstallerProjectRoot)pkg\archives\dotnet-nethost.proj" />
+    <ProjectReference Condition="'$(_BuildHostPack)' == 'true'" Include="Microsoft.NETCore.App\Microsoft.NETCore.App.Host.sfxproj" />
+    <ProjectReference Condition="'$(_BuildCoreCLRRuntimePack)' == 'true'" Include="Microsoft.NETCore.App\Microsoft.NETCore.App.Runtime.CoreCLR.sfxproj" />
+    <ProjectReference Condition="'$(_BuildNativeAOTRuntimePack)' == 'true'" Include="Microsoft.NETCore.App\Microsoft.NETCore.App.Runtime.NativeAOT.sfxproj" />
+  </ItemGroup>
+
+</Project>

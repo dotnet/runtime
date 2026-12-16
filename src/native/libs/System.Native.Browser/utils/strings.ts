@@ -3,7 +3,7 @@
 
 import type { CharPtr, VoidPtr } from "../types";
 import { dotnetApi } from "../utils/cross-module";
-import { getU16Local, isSharedArrayBuffer, setU16Local, viewOrCopy, zeroRegion } from "./memory";
+import { getU16Local, arrayBufferNeedsCopy, setU16Local, unsignedHeapOffset, viewOrCopy, zeroRegion } from "./memory";
 import { _ems_ } from "../../Common/JavaScript/ems-ambient";
 
 let textDecoderUtf16: TextDecoder | undefined = undefined;
@@ -22,7 +22,8 @@ export function stringsInit(): void {
             }
             const originalUTF8DecoderDecode = _ems_.UTF8Decoder.decode;
             _ems_.UTF8Decoder.decode = function (input: Uint8Array): string {
-                const view = isSharedArrayBuffer(input.buffer) ? input.slice() : input;
+                const needsCopy = arrayBufferNeedsCopy(input.buffer);
+                const view = needsCopy ? input.slice() : input;
                 return originalUTF8DecoderDecode.call(this, view);
             };
         }
@@ -34,8 +35,8 @@ export function stringsInit(): void {
 }
 
 export function stringToUTF16(dstPtr: number, endPtr: number, text: string) {
-    dstPtr = dstPtr >>> 0;
-    endPtr = endPtr >>> 0;
+    dstPtr = unsignedHeapOffset(dstPtr);
+    endPtr = unsignedHeapOffset(endPtr);
     const heapI16 = dotnetApi.localHeapViewU16();
     const len = text.length;
     for (let i = 0; i < len; i++) {
@@ -71,11 +72,11 @@ export function stringToUTF8(str: string): Uint8Array {
 }
 
 export function utf16ToString(startPtr: number, endPtr: number): string {
-    startPtr = startPtr >>> 0;
-    endPtr = endPtr >>> 0;
+    startPtr = unsignedHeapOffset(startPtr);
+    endPtr = unsignedHeapOffset(endPtr);
     if (textDecoderUtf16) {
         const subArray = viewOrCopy(dotnetApi.localHeapViewU8(), startPtr as any, endPtr as any);
-        // SharedArrayBuffer, we must make a copy of the array first.
+        // SharedArrayBuffer or resizable, we must make a copy of the array first.
         // See https://github.com/whatwg/encoding/issues/172
         return textDecoderUtf16.decode(subArray);
     } else {
@@ -85,8 +86,8 @@ export function utf16ToString(startPtr: number, endPtr: number): string {
 
 // V8 does not provide TextDecoder
 export function utf16ToStringLoop(startPtr: number, endPtr: number): string {
-    startPtr = startPtr >>> 0;
-    endPtr = endPtr >>> 0;
+    startPtr = unsignedHeapOffset(startPtr);
+    endPtr = unsignedHeapOffset(endPtr);
     let str = "";
     const heapU16 = dotnetApi.localHeapViewU16();
     for (let i = startPtr; i < endPtr; i += 2) {

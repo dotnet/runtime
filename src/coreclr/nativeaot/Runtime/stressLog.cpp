@@ -18,7 +18,6 @@
 #include "daccess.h"
 #include "stressLog.h"
 #include "holder.h"
-#include "Crst.h"
 #include "rhassert.h"
 #include "slist.h"
 #include "regdisplay.h"
@@ -29,7 +28,9 @@
 #include "threadstore.inl"
 #include "thread.inl"
 #include "volatile.h"
+#include "minipal/debugger.h"
 #include "minipal/time.h"
+#include "minipal/thread.h"
 
 #ifdef STRESS_LOG
 
@@ -96,10 +97,10 @@ void StressLog::Initialize(unsigned facilities,  unsigned level, unsigned maxByt
         return;
     }
 
-    g_pStressLog = &theLog;
+    bool success = minipal_mutex_init(&theLog.lock);
+    _ASSERTE(success);
 
-    theLog.pLock = new (nothrow) CrstStatic();
-    theLog.pLock->Init(CrstStressLog);
+    g_pStressLog = &theLog;
     if (maxBytesPerThread < STRESSLOG_CHUNK_SIZE)
     {
         maxBytesPerThread = STRESSLOG_CHUNK_SIZE;
@@ -146,8 +147,7 @@ ThreadStressLog* StressLog::CreateThreadStressLog(Thread * pThread) {
         return NULL;
     }
 
-    CrstHolder holder(theLog.pLock);
-
+    minipal::MutexHolder holder(theLog.lock);
     msgs = CreateThreadStressLogHelper(pThread);
 
     return msgs;
@@ -319,7 +319,7 @@ void ThreadStressLog::LogMsg ( uint32_t facility, int cArgs, const char* format,
         // If you hit this break, and the NativeAOT image is not around 68GB,
         // there's either a bug or the string that was passed in is not a static string
         // in the module.
-        PalDebugBreak();
+        minipal_debugbreak();
         offs = 0;
     }
 
@@ -337,7 +337,7 @@ void ThreadStressLog::LogMsg ( uint32_t facility, int cArgs, const char* format,
         msg->args[i] = data;
     }
 
-    ASSERT(IsValid() && threadId == PalGetCurrentOSThreadId());
+    ASSERT(IsValid() && threadId == minipal_get_current_thread_id());
 }
 
 
@@ -345,7 +345,7 @@ void ThreadStressLog::Activate (Thread * pThread)
 {
     _ASSERTE(pThread != NULL);
     //there is no need to zero buffers because we could handle garbage contents
-    threadId = PalGetCurrentOSThreadId();
+    threadId = minipal_get_current_thread_id();
     isDead = FALSE;
     curWriteChunk = chunkListTail;
     curPtr = (StressMsg *)curWriteChunk->EndPtr ();
@@ -357,9 +357,6 @@ void ThreadStressLog::Activate (Thread * pThread)
 void StressLog::LogMsg (unsigned facility, int cArgs, const char* format, ... )
 {
     _ASSERTE ( cArgs >= 0 && (size_t)cArgs <= StressMsg::maxArgCnt );
-
-    va_list Args;
-    va_start(Args, format);
 
     Thread *pThread = ThreadStore::RawGetCurrentThread();
     if (pThread == NULL)
@@ -373,7 +370,11 @@ void StressLog::LogMsg (unsigned facility, int cArgs, const char* format, ... )
         if (msgs == 0)
             return;
     }
+
+    va_list Args;
+    va_start(Args, format);
     msgs->LogMsg (facility, cArgs, format, Args);
+    va_end(Args);
 }
 
 #ifdef _DEBUG
@@ -578,4 +579,3 @@ void StressLog::EnumStressLogMemRanges(/*STRESSLOGMEMRANGECALLBACK*/void* slmrcb
 #endif // !DACCESS_COMPILE
 
 #endif // STRESS_LOG
-

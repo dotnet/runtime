@@ -9,10 +9,10 @@ namespace System.Reflection.Metadata
 {
     public static partial class AssemblyExtensions
     {
-        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_InternalTryGetRawMetadata")]
-        [RequiresUnsafe]
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "AssemblyNative_TryGetRawMetadata")]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static unsafe partial bool InternalTryGetRawMetadata(QCallAssembly assembly, ref byte* blob, ref int length);
+        private static unsafe partial bool TryGetRawMetadata(QCallAssembly assembly, ref byte* blob, ref int length);
 
         /// <summary>
         /// Retrieves the metadata section of the assembly, for use with <see cref="T:System.Reflection.Metadata.MetadataReader" />.
@@ -30,7 +30,6 @@ namespace System.Reflection.Metadata
         /// <para>The caller is responsible for keeping the assembly object alive while accessing the metadata blob.</para>
         /// </remarks>
         [CLSCompliant(false)] // out byte* blob
-        [RequiresUnsafe]
         public static unsafe bool TryGetRawMetadata(this Assembly assembly, out byte* blob, out int length)
         {
             ArgumentNullException.ThrowIfNull(assembly);
@@ -46,7 +45,7 @@ namespace System.Reflection.Metadata
 
             RuntimeAssembly rtAsm = runtimeAssembly;
 
-            return InternalTryGetRawMetadata(new QCallAssembly(ref rtAsm), ref blob, ref length);
+            return TryGetRawMetadata(new QCallAssembly(ref rtAsm), ref blob, ref length);
         }
     }
 }

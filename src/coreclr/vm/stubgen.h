@@ -1,11 +1,5 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
-//
-// File: StubGen.h
-//
-
-//
-
 
 #ifndef __STUBGEN_H__
 #define __STUBGEN_H__
@@ -692,6 +686,7 @@ struct ILStubEHClauseBuilder
     ILCodeLabel* handlerBeginLabel;
     ILCodeLabel* handlerEndLabel;
     DWORD typeToken;
+    ILStubEHClauseBuilder* next;
 };
 
 
@@ -722,9 +717,11 @@ public:
 
     void SetStubMethodDesc(MethodDesc *pMD);
 protected:
+    static constexpr UINT_PTR SECRET_STUB_ARGUMENT = static_cast<UINT_PTR>(-1);
 
     void DeleteCodeLabels();
     void DeleteCodeStreams();
+    void DeleteEHClauses();
 
     struct ILInstruction
     {
@@ -732,9 +729,6 @@ protected:
         INT16       iStackDelta;
         UINT_PTR    uArg;
     };
-
-    static void PatchInstructionArgument(ILCodeLabel* pLabel, UINT_PTR uNewArg
-        DEBUG_ARG(UINT16 uExpectedInstruction));
 
 #ifdef _DEBUG
     bool IsInCodeStreamList(ILCodeStream* pcs);
@@ -768,13 +762,13 @@ public:
 
     BOOL StubHasVoidReturnType();
 
-    Stub *Link(LoaderHeap *pHeap, UINT *pcbSize /* = NULL*/, BOOL fMC);
-
     size_t  Link(UINT* puMaxStack);
 
     size_t GetNumEHClauses();
     // Write out EH clauses. Number of items written out will be GetNumEHCLauses().
     void WriteEHClauses(COR_ILMETHOD_SECT_EH* sect);
+    // Get resolved EH clause info (must be called after Link()).
+    ILStubEHClause GetEHClause(size_t index);
 
     TokenLookupMap* GetTokenLookupMap() { LIMITED_METHOD_CONTRACT; return &m_tokenMap; }
 
@@ -847,6 +841,7 @@ protected:
 
     DWORD SetStubTargetArgType(CorElementType typ, bool fConsumeStubArg = true);
     DWORD SetStubTargetArgType(LocalDesc* pLoc = NULL, bool fConsumeStubArg = true);       // passing pLoc = NULL means "use stub arg type"
+    void SetSecretStubArgumentIndex(DWORD uArgIdx);
     void SetStubTargetReturnType(CorElementType typ);
     void SetStubTargetReturnType(LocalDesc* pLoc);
     void SetStubTargetCallingConv(CorCallingConvention uNativeCallingConv);
@@ -872,12 +867,21 @@ protected:
     INT     m_iTargetStackDelta;
     DWORD   m_cbCurrentCompressedSigLen;
     DWORD   m_nLocals;
+    DWORD   m_uSecretStubArgumentIndex;
 
     bool    m_fHasThis;
 
     // We need this MethodDesc so we can reconstruct the generics
     // SigTypeContext info, if needed.
     MethodDesc * m_pMD;
+
+    // EH clause tracking is owned by the linker so that Begin/End calls
+    // can span different ILCodeStream instances (the PInvoke stub's
+    // try-finally, for example, begins on the Marshal stream and the
+    // handler ends on the Cleanup stream).
+    ILStubEHClauseBuilder* m_pBuildingEHClauseStack;
+    ILStubEHClauseBuilder* m_pFinishedEHClauseHead;
+    ILStubEHClauseBuilder* m_pFinishedEHClauseTail;
 };  // class ILStubLinker
 
 
@@ -991,7 +995,8 @@ public:
     void EmitJMP        (int token);
     void EmitLDARG      (unsigned uArgIdx);
     void EmitLDARGA     (unsigned uArgIdx);
-    void EmitLDC        (DWORD_PTR uConst);
+    void EmitLDC_I4     (INT32 iConst);
+    void EmitLDC_I      (UINT_PTR uConst);
     void EmitLDC_R4     (float fConst);
     void EmitLDC_R8     (double dConst);
     void EmitLDELEMA    (int token);
@@ -1062,8 +1067,7 @@ public:
 
     void EmitLabel(ILCodeLabel* pLabel);
     void EmitLoadThis ();
-    void EmitLoadNullPtr();
-    void EmitArgIteratorCreateAndLoad();
+    void EmitLoadSecretStubArgument();
 
     ILCodeLabel* NewCodeLabel();
 
@@ -1142,8 +1146,6 @@ protected:
     ILCodeStreamBuffer*           m_pqbILInstructions;
     UINT                          m_uCurInstrIdx;
     ILStubLinker::CodeStreamType  m_codeStreamType;       // Type of the ILCodeStream
-    SArray<ILStubEHClauseBuilder> m_buildingEHClauses;
-    SArray<ILStubEHClauseBuilder> m_finishedEHClauses;
 
 #ifndef TARGET_64BIT
     const static UINT32 SPECIAL_VALUE_NAN_64_ON_32 = 0xFFFFFFFF;

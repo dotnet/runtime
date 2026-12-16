@@ -12,7 +12,7 @@ namespace ILCompiler.Reflection.ReadyToRun
     /// <summary>
     /// Reader for the metadata associated with the R2R manifest
     /// </summary>
-    internal class ManifestAssemblyMetadata : IAssemblyMetadata
+    internal sealed class ManifestAssemblyMetadata : IAssemblyMetadata
     {
         /// <summary>
         /// Reader representing the MSIL assembly file.
@@ -36,7 +36,15 @@ namespace ILCompiler.Reflection.ReadyToRun
             _peReader = peReader;
         }
 
-        public PEReader ImageReader => _peReader;
+        public void GetSectionData(int relativeVirtualAddress, Action<BlobReader> action)
+        {
+            if (_peReader is null)
+            {
+                action(default);
+                return;
+            }
+            action(_peReader.GetSectionData(relativeVirtualAddress).GetReader());
+        }
 
         public MetadataReader MetadataReader => _metadataReader;
 

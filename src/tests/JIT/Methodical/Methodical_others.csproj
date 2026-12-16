@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <HasMergedInTests>true</HasMergedInTests>
-    <!-- Tracking issue: https://github.com/dotnet/runtime/issues/90427 -->
-    <CLRTestTargetUnsupported Condition="'$(RuntimeFlavor)' == 'mono' and ('$(RuntimeVariant)' == 'minifullaot' or '$(RuntimeVariant)' == 'llvmfullaot')">true</CLRTestTargetUnsupported>
+    <!-- ActiveIssue https://github.com/dotnet/runtime/issues/132855 -->
+    <R2RIncompatible Condition="'$(TargetsWasmArch)' == 'true'">true</R2RIncompatible>
   </PropertyGroup>
   <ItemGroup>
     <MergedWrapperProjectReference Include="*/**/*.??proj" />
@@ -16,8 +16,8 @@
     <ProjectReference Include="flowgraph/dev10_bug679008/helper.ilproj" />
     <ProjectReference Include="$(TestLibraryProjectPath)" />
     <MergedWrapperProjectReference Remove="flowgraph/dev10_bug679008/helper.ilproj" />
-    <CMakeProjectReference Include="gc_poll/CMakeLists.txt" />
-    <CMakeProjectReference Include="structs/systemvbringup/CMakeLists.txt" />
+    <NativeProjectReference Include="gc_poll/CMakeLists.txt" />
+    <NativeProjectReference Include="structs/systemvbringup/CMakeLists.txt" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Arrays\misc\IndexingSideEffects.cs" />

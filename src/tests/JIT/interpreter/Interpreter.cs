@@ -7,6 +7,7 @@ using System.Runtime.Intrinsics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
+using TestLibrary;
 
 public interface ITest
 {
@@ -106,6 +107,17 @@ public struct TestStruct2
 {
     public int a;
     public int b;
+}
+
+// 16-byte aligned with a size that is not a multiple of 16: the next
+// argument starts at the next 8-byte boundary, not the next 16-byte one.
+[StructLayout(LayoutKind.Explicit, Size = 33, Pack = 16)]
+public struct TestStructOddSizedAligned
+{
+    [FieldOffset(0)] public Vector128<byte> v;
+    [FieldOffset(0)] public long a;
+    [FieldOffset(16)] public long b;
+    [FieldOffset(32)] public byte c;
 }
 
 public struct TestStruct4ii
@@ -653,6 +665,28 @@ public class InterpreterTest
         }
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static long TestCallingConvention14(TestStructOddSizedAligned s, long m, TestStructOddSizedAligned t)
+    {
+        return s.a + 10 * s.b + 100 * s.c + 1000 * m + 10000 * t.a + 100000 * t.b + 1000000 * t.c;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static long TestCallingConvention14Rev(TestStructOddSizedAligned s, long m, TestStructOddSizedAligned t)
+    {
+        return s.a + 10 * s.b + 100 * s.c + 1000 * m + 10000 * t.a + 100000 * t.b + 1000000 * t.c;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void TestCallingConvention14JitToInterpreter(bool init)
+    {
+        if (!init)
+        {
+            if (TestCallingConvention14Rev(new TestStructOddSizedAligned { a = 1, b = 2, c = 3 }, 4, new TestStructOddSizedAligned { a = 5, b = 6, c = 7 }) != 7654321)
+                Environment.FailFast("TestCallingConvention14JitToInterpreter");
+        }
+    }
+
     // This method is invoked before we start interpretting anything, so the methods invoked in it will be jitted.
     // This is necessary for the calling convention tests that test calls from the interpreter to the JITted code
     // to actually test things.
@@ -704,6 +738,7 @@ public class InterpreterTest
 
         TestCallingConvention12(1, 2, 3, 4, 5, 6, 7, 8, 9, 'a', 10, 11, 12);
         TestCallingConvention13(1, 2, 3, 4, 5, 6, 7, 8, new TestStruct4ii { a = 9, b = 10, c = 11, d = 12 });
+        TestCallingConvention14(new TestStructOddSizedAligned { a = 1, b = 2, c = 3 }, 4, new TestStructOddSizedAligned { a = 5, b = 6, c = 7 });
 
         TestCallingConvention0JitToInterpreter(true);
         TestCallingConvention1JitToInterpreter(true);
@@ -719,6 +754,7 @@ public class InterpreterTest
         TestCallingConvention11JitToInterpreter(true);
         TestCallingConvention12JitToInterpreter(true);
         TestCallingConvention13JitToInterpreter(true);
+        TestCallingConvention14JitToInterpreter(true);
     }
 
     static int Main(string[] args)
@@ -749,6 +785,7 @@ public class InterpreterTest
         TestCallingConvention11JitToInterpreter(false);
         TestCallingConvention12JitToInterpreter(false);
         TestCallingConvention13JitToInterpreter(false);
+        TestCallingConvention14JitToInterpreter(false);
 
         TestCallingConvention0(1, 2.0f, 3, 4.0, 5, 6.0);
 
@@ -831,6 +868,8 @@ public class InterpreterTest
 
         TestCallingConvention12(1, 2, 3, 4, 5, 6, 7, 8, 9, 'a', 10, 11, 12);
         TestCallingConvention13(1, 2, 3, 4, 5, 6, 7, 8, new TestStruct4ii { a = 9, b = 10, c = 11, d = 12 });
+        if (TestCallingConvention14(new TestStructOddSizedAligned { a = 1, b = 2, c = 3 }, 4, new TestStructOddSizedAligned { a = 5, b = 6, c = 7 }) != 7654321)
+            Environment.FailFast("TestCallingConvention14");
 
         // Console.WriteLine("Run interp tests");
         Console.WriteLine("Sum");
@@ -916,9 +955,12 @@ public class InterpreterTest
         if (!TestLdtoken())
             Environment.FailFast(null);
 
-        Console.WriteLine("TestMdArray");
-        if (!TestMdArray())
-            Environment.FailFast(null);
+        if (!PlatformDetection.IsWasmReadyToRun)
+        {
+            Console.WriteLine("TestMdArray");
+            if (!TestMdArray())
+                Environment.FailFast(null);
+        }
 
         Console.WriteLine("TestExceptionHandling");
         TestExceptionHandling();
@@ -969,9 +1011,12 @@ public class InterpreterTest
 
         Console.WriteLine("IntPtr.Zero: {0}, UIntPtr.Zero: {1}", IntPtr.Zero, UIntPtr.Zero);
 
-        Console.WriteLine("TestPInvoke");
-        if (!TestPInvoke())
-            Environment.FailFast(null);
+        if (!PlatformDetection.IsWasmReadyToRun)
+        {
+            Console.WriteLine("TestPInvoke");
+            if (!TestPInvoke())
+                Environment.FailFast(null);
+        }
 
         // For stackwalking validation
         System.GC.Collect();
@@ -1696,7 +1741,8 @@ public class InterpreterTest
 
     public static bool TestConvBoundaries(double inRangeShort, double outOfRangeShort, double inRangeInt, double outOfRangeInt)
     {
-        // In unchecked mode, the interpreter saturates on float->int conversions if the value is out of range
+        // In unchecked mode, the expected behavior is to saturate on floating-point -> integral conversions
+        // if the value is out of range.
         unchecked
         {
             short a = (short)inRangeShort,
@@ -1704,9 +1750,7 @@ public class InterpreterTest
             int c = (int)inRangeInt,
                 d = (int)outOfRangeInt;
 
-            // See https://github.com/dotnet/runtime/issues/116823 - they should *not* currently match if target size is smaller than int32
-            // if (a != b)
-            if (a == b)
+            if (a != b)
                 return false;
 
             if (c != d)
@@ -2397,7 +2441,7 @@ public class InterpreterTest
     [DllImport("pinvoke", CallingConvention = CallingConvention.Cdecl)]
     public static extern double sumTwoDoubles(double x, double y);
     [DllImport("pinvoke", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
-    public static extern int writeToStdout(string s);
+    public static extern void writeToStdout(string s);
     [DllImport("missingLibrary", CallingConvention = CallingConvention.Cdecl)]
     public static extern void missingPInvoke();
     [DllImport("missingLibrary", CallingConvention = CallingConvention.Cdecl)]
@@ -2405,19 +2449,15 @@ public class InterpreterTest
 
     public static bool TestPInvoke()
     {
-        // WASM-TODO enable once we have generated pinvoke and in-tree native re-link
-        if (RuntimeInformation.ProcessArchitecture != Architecture.Wasm)
-        {
-            if (sumTwoInts(1, 2) != 3)
-                return false;
+        if (sumTwoInts(1, 2) != 3)
+            return false;
 
-            double summed = sumTwoDoubles(1, 2);
-            if (summed != 3)
-                return false;
+        double summed = sumTwoDoubles(1, 2);
+        if (summed != 3)
+            return false;
 
-            // Test marshaling wrappers
-            writeToStdout("Hello world from pinvoke.dll!writeToStdout\n");
-        }
+        // Test marshaling wrappers
+        writeToStdout("Hello world from pinvoke.dll!writeToStdout\n");
 
         bool caught = false;
         try {

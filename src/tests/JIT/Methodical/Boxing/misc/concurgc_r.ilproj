@@ -11,5 +11,6 @@
   <ItemGroup>
     <Compile Include="concurgc_r.il" />
     <Compile Include="concurgc.il" />
+    <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
 </Project>

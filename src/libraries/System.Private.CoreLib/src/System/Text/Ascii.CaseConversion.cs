@@ -116,7 +116,7 @@ namespace System.Text
             => ChangeCase<ushort, byte, ToLowerConversion>(MemoryMarshal.Cast<char, ushort>(source), destination, out bytesWritten);
 
         /// <summary>
-        /// Performs in-place uppercase conversion.
+        /// Performs in-place lowercase conversion.
         /// </summary>
         /// <param name="value">The ASCII text buffer.</param>
         /// <param name="bytesWritten">The number of processed bytes.</param>
@@ -126,7 +126,7 @@ namespace System.Text
             => ChangeCase<byte, ToLowerConversion>(value, out bytesWritten);
 
         /// <summary>
-        /// Performs in-place uppercase conversion.
+        /// Performs in-place lowercase conversion.
         /// </summary>
         /// <param name="value">The ASCII text buffer.</param>
         /// <param name="charsWritten">The number of processed characters.</param>
@@ -136,7 +136,7 @@ namespace System.Text
             => ChangeCase<ushort, ToLowerConversion>(MemoryMarshal.Cast<char, ushort>(value), out charsWritten);
 
         /// <summary>
-        /// Performs in-place lowercase conversion.
+        /// Performs in-place uppercase conversion.
         /// </summary>
         /// <param name="value">The ASCII text buffer.</param>
         /// <param name="bytesWritten">The number of processed bytes.</param>
@@ -146,7 +146,7 @@ namespace System.Text
             => ChangeCase<byte, ToUpperConversion>(value, out bytesWritten);
 
         /// <summary>
-        /// Performs in-place lowercase conversion.
+        /// Performs in-place uppercase conversion.
         /// </summary>
         /// <param name="value">The ASCII text buffer.</param>
         /// <param name="charsWritten">The number of processed characters.</param>
@@ -204,7 +204,6 @@ namespace System.Text
             }
         }
 
-        [RequiresUnsafe]
         private static unsafe nuint ChangeCase<TFrom, TTo, TCasing>(TFrom* pSrc, TTo* pDest, nuint elementCount)
             where TFrom : unmanaged, IBinaryInteger<TFrom>
             where TTo : unmanaged, IBinaryInteger<TTo>
@@ -466,7 +465,6 @@ namespace System.Text
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        [RequiresUnsafe]
         private static unsafe void ChangeWidthAndWriteTo<TFrom, TTo>(Vector128<TFrom> vector, TTo* pDest, nuint elementOffset)
             where TFrom : unmanaged
             where TTo : unmanaged

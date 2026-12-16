@@ -18,15 +18,20 @@ import { exit, isExited, isRuntimeRunning, addOnExitListener, registerExit, quit
 import { invokeLibraryInitializers } from "./lib-initializers";
 import { check, error, info, warn, debug, fastCheck, normalizeException } from "./logging";
 
-import { dotnetAssert, dotnetLoaderExports, dotnetLogger, dotnetUpdateInternals, dotnetUpdateInternalsSubscriber } from "./cross-module";
+import { dotnetAssert, dotnetBrowserHostExports, dotnetLoaderExports, dotnetLogger, dotnetUpdateInternals, dotnetUpdateInternalsSubscriber } from "./cross-module";
 import { rejectRunMainPromise, resolveRunMainPromise, getRunMainPromise, abortStartup } from "./run";
 import { createPromiseCompletionSource, getPromiseCompletionSource, isControllablePromise } from "./promise-completion-source";
 import { fetchLazyAssembly, fetchSatelliteAssemblies, instantiateMainWasm } from "./assets";
+import { getAppSettingsFiles, getAppSettingsBytes } from "../appsettings";
 
 export function dotnetInitializeModule(): RuntimeAPI {
 
     const dotnetApi: Partial<RuntimeAPI> = {
-        INTERNAL: {},
+        INTERNAL: {
+            getAppSettingsFiles,
+            getAppSettingsBytes,
+            getLoadedAssemblyBytes: (path: string) => dotnetBrowserHostExports.getLoadedAssemblyBytes?.(path),
+        },
         Module: {} as any,
         runtimeId: undefined,
         runtimeBuildInfo: {
@@ -66,6 +71,7 @@ export function dotnetInitializeModule(): RuntimeAPI {
         addOnExitListener,
         abortStartup,
         quitNow,
+        exit,
         normalizeException,
         fetchSatelliteAssemblies,
         fetchLazyAssembly,
@@ -115,6 +121,7 @@ export function dotnetInitializeModule(): RuntimeAPI {
             dotnetLoaderExports.addOnExitListener,
             dotnetLoaderExports.abortStartup,
             dotnetLoaderExports.quitNow,
+            dotnetLoaderExports.exit,
             dotnetLoaderExports.normalizeException,
             dotnetLoaderExports.fetchSatelliteAssemblies,
             dotnetLoaderExports.fetchLazyAssembly,

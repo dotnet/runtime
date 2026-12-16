@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+
+  <PropertyGroup>
+    <PackageDescription>Provides the tasks+targets, for consumption by wasm based workloads</PackageDescription>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(RepoTasksDir)WasmAppBuilder\WasmAppBuilder.csproj" />
+    <ProjectReference Include="$(RepoTasksDir)WasmBuildTasks\WasmBuildTasks.csproj" />
+    <ProjectReference Include="$(WasmProjectRoot)host\WasmAppHost.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Sdk\AutoImport.props;
+                   Sdk\Sdk.props;
+                   Sdk\Sdk.targets;
+                   $(BrowserProjectRoot)build\BrowserWasmApp.CoreCLR.targets;
+                   $(BrowserProjectRoot)build\BrowserWasmApp.CoreCLR.Native.targets;
+                   $(BrowserProjectRoot)build\BrowserWasmApp.Native.targets;
+                   $(BrowserProjectRoot)build\BrowserWasmApp.Timezone.targets;
+                   $(RepositoryEngineeringDir)wasm\WasmPInvokeModules.props;
+                   $(BrowserProjectRoot)build\coreclr_compat.h;
+                   $(WasmProjectRoot)build\WasmApp.Common.props;
+                   $(WasmProjectRoot)build\WasmApp.Common.targets;
+                   $(BrowserProjectRoot)build\EmSdkRepo.Defaults.props"
+          Pack="true"
+          PackagePath="Sdk/" />
+  </ItemGroup>
+
+</Project>

@@ -141,6 +141,17 @@ namespace System.Net.Mail
                     return false;
                 }
 
+                if (MailBnfHelper.HasCROrLF(displayName))
+                {
+                    if (throwExceptionIfFail)
+                    {
+                        throw new FormatException(SR.MailAddressInvalidFormat);
+                    }
+
+                    parsedData = default;
+                    return false;
+                }
+
                 if (displayName.Length >= 2 && displayName.StartsWith('\"') && displayName.EndsWith('\"'))
                 {
                     // Peel bounding quotes, they'll get re-added later.
@@ -215,6 +226,15 @@ namespace System.Net.Mail
                 {
                     throw new SmtpException(SR.Format(SR.SmtpInvalidHostName, Address), argEx);
                 }
+
+                // IDN mapping can turn compatibility characters (e.g. U+FF1E, U+3000) into ASCII delimiters
+                // such as '>' or ' ', so the result must be revalidated as a dot-atom.
+                if (domain.Length == 0 ||
+                    !DotAtomReader.TryReadReverse(domain, domain.Length - 1, out int index, throwExceptionIfFail: false) ||
+                    index != -1)
+                {
+                    throw new SmtpException(SR.Format(SR.SmtpInvalidHostName, Address));
+                }
             }
 
             if (domain.AsSpan().ContainsAny('\r', '\n'))
@@ -264,9 +284,15 @@ namespace System.Net.Mail
             }
             else
             {
-                return "\"" + DisplayName.Replace("\"", "\\\"") + "\" " + SmtpAddress;
+                return "\"" + EscapeQuotedStringContent(DisplayName) + "\" " + SmtpAddress;
             }
         }
+
+        // Escapes backslashes and embedded quotes so the display name forms a
+        // valid RFC 5322 quoted-string. Order matters: escaping quotes first
+        // would also escape the backslashes introduced by it.
+        private static string EscapeQuotedStringContent(string displayName) =>
+            displayName.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
         public override bool Equals([NotNullWhen(true)] object? value)
         {
@@ -299,7 +325,7 @@ namespace System.Net.Mail
                 //be appended.
                 if (MimeBasePart.IsAscii(_displayName, false) || allowUnicode)
                 {
-                    encodedAddress = "\"" + _displayName + "\"";
+                    encodedAddress = "\"" + EscapeQuotedStringContent(_displayName) + "\"";
                 }
                 else
                 {

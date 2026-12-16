@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <CrossGenTest>false</CrossGenTest> <!-- https://github.com/dotnet/runtime/issues/83942 -->
-    <!-- Needed for CLRTestTargetUnsupported, CMakeProjectReference -->
+    <!-- Needed for CLRTestTargetUnsupported, NativeProjectReference -->
     <RequiresProcessIsolation>true</RequiresProcessIsolation>
     <!-- Native varargs not supported on ARM -->
     <CLRTestTargetUnsupported Condition="'$(TargetArchitecture)' == 'arm' or '$(TargetArchitecture)' == 'armel'">true</CLRTestTargetUnsupported>
@@ -18,7 +18,7 @@
     <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
   <ItemGroup>
-    <CMakeProjectReference Include="CMakeLists.txt" />
-    <CMakeProjectReference Include="../ijwhostmock/CMakeLists.txt" />
+    <NativeProjectReference Include="CMakeLists.txt" />
+    <NativeProjectReference Include="../ijwhostmock/CMakeLists.txt" />
   </ItemGroup>
 </Project>

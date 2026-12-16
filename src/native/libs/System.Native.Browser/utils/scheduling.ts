@@ -12,6 +12,7 @@ export async function runBackgroundTimers(): Promise<void> {
         _ems_._SystemJS_ExecuteTimerCallback();
         _ems_._SystemJS_ExecuteBackgroundJobCallback();
         _ems_._SystemJS_ExecuteFinalizationCallback();
+        _ems_._SystemJS_ExecuteDiagnosticServerCallback();
     } catch (error: any) {
         // do not propagate ExitStatus exception
         if (!error || typeof error.status !== "number") {
@@ -32,10 +33,26 @@ export function abortBackgroundTimers(): void {
         _ems_.runtimeKeepalivePop();
         _ems_.DOTNET.lastScheduledThreadPoolId = undefined;
     }
+    const channel = _ems_.DOTNET.backgroundJobChannel;
+    if (channel) {
+        channel.port1.onmessage = null;
+        channel.port1.close();
+        channel.port2.close();
+        _ems_.DOTNET.backgroundJobChannel = null;
+    }
+    if (_ems_.DOTNET.isBackgroundJobPending) {
+        _ems_.runtimeKeepalivePop();
+        _ems_.DOTNET.isBackgroundJobPending = false;
+    }
     if (_ems_.DOTNET.lastScheduledFinalizationId) {
         globalThis.clearTimeout(_ems_.DOTNET.lastScheduledFinalizationId);
         _ems_.runtimeKeepalivePop();
         _ems_.DOTNET.lastScheduledFinalizationId = undefined;
+    }
+    if (_ems_.DOTNET.lastScheduledDiagnosticServerId) {
+        globalThis.clearTimeout(_ems_.DOTNET.lastScheduledDiagnosticServerId);
+        _ems_.runtimeKeepalivePop();
+        _ems_.DOTNET.lastScheduledDiagnosticServerId = undefined;
     }
 }
 

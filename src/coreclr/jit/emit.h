@@ -38,7 +38,7 @@
 #define EMIT_INSTLIST_VERBOSE (m_compiler->verbose)
 #endif
 
-#ifdef TARGET_XARCH
+#if defined(TARGET_XARCH) || defined(TARGET_WASMARCH)
 #define EMIT_BACKWARDS_NAVIGATION 1 // If 1, enable backwards navigation code for MIR (insGroup/instrDesc).
 #else
 #define EMIT_BACKWARDS_NAVIGATION 0
@@ -213,8 +213,6 @@ public:
         return true;
     }
 
-    UNATIVE_OFFSET GetFuncletPrologOffset(emitter* emit) const;
-
     bool IsPreviousInsNum(emitter* emit) const;
 
 #ifdef DEBUG
@@ -280,7 +278,10 @@ struct insGroup
     size_t                    igDataSize;         // size of instrDesc data pointed to by 'igData'
 #endif
 
-    UNATIVE_OFFSET igNum;     // for ordering (and display) purposes
+private:
+    unsigned igNum; // for ordering (and display) purposes
+
+public:
     UNATIVE_OFFSET igOffs;    // offset of this group within method
     unsigned int   igFuncIdx; // Which function/funclet does this belong to? (Index into Compiler::compFuncInfos array.)
     unsigned short igFlags;   // see IGF_xxx below
@@ -290,36 +291,35 @@ struct insGroup
     insGroup* igLoopBackEdge; // "last" back-edge that branches back to an aligned loop head.
 #endif
 
-#define IGF_GC_VARS        0x0001 // new set of live GC ref variables
-#define IGF_BYREF_REGS     0x0002 // new set of live by-ref registers
-#define IGF_FUNCLET_PROLOG 0x0004 // this group belongs to a funclet prolog
-#define IGF_FUNCLET_EPILOG 0x0008 // this group belongs to a funclet epilog.
-#define IGF_EPILOG         0x0010 // this group belongs to a main function epilog
-#define IGF_NOGCINTERRUPT  0x0020 // this IG is in a no-interrupt region (prolog, epilog, etc.)
-#define IGF_UPD_ISZ        0x0040 // some instruction sizes updated
-#define IGF_PLACEHOLDER    0x0080 // this is a placeholder group, to be filled in later
-#define IGF_EXTEND                                                                                                     \
-    0x0100 // this block is conceptually an extension of the previous block
-           // and the emitter should continue to track GC info as if there was no new block.
-#define IGF_HAS_ALIGN                                                                                                  \
-    0x0200 // this group contains an alignment instruction(s) at the end to align either the next
-           // IG, or, if this IG contains with an unconditional branch, some subsequent IG.
-#define IGF_REMOVED_ALIGN                                                                                              \
-    0x0400                           // IG was marked as having an alignment instruction(s), but was later unmarked
-                                     // without updating the IG's size/offsets.
-#define IGF_HAS_REMOVABLE_JMP 0x0800 // this group ends with an unconditional jump which is a candidate for removal
+#define IGF_GC_VARS        (1 << 0) // new set of live GC ref variables
+#define IGF_BYREF_REGS     (1 << 1) // new set of live by-ref registers
+#define IGF_PROLOG         (1 << 2) // this group belongs to a main function prolog
+#define IGF_EPILOG         (1 << 3) // this group belongs to a main function epilog
+#define IGF_FUNCLET_PROLOG (1 << 4) // this group belongs to a funclet prolog
+#define IGF_FUNCLET_EPILOG (1 << 5) // this group belongs to a funclet epilog.
+#define IGF_NOGCINTERRUPT  (1 << 6) // this IG is in a no-interrupt region (prolog, epilog, etc.)
+#define IGF_UPD_ISZ        (1 << 7) // some instruction sizes updated
+#define IGF_PLACEHOLDER    (1 << 8) // this is a placeholder group, to be filled in later
+// This block is conceptually an extension of the previous block
+// and the emitter should continue to track GC info as if there was no new block.
+#define IGF_EXTEND (1 << 9)
+// This group contains an alignment instruction(s) at the end to align either the next
+// IG, or, if this IG contains with an unconditional branch, some subsequent IG.
+#define IGF_HAS_ALIGN (1 << 10)
+// IG was marked as having an alignment instruction(s), but was later unmarked
+// without updating the IG's size/offsets.
+#define IGF_REMOVED_ALIGN     (1 << 11)
+#define IGF_HAS_REMOVABLE_JMP (1 << 12) // this group ends with an unconditional jump which is a candidate for removal
 #ifdef TARGET_ARM64
-#define IGF_HAS_REMOVED_INSTR 0x1000 // this group has an instruction that was removed.
+#define IGF_HAS_REMOVED_INSTR (1 << 13) // this group has an instruction that was removed.
 #endif
+#define IGF_OUT_OF_ORDER_HEAD (1 << 14) // first group (generated in-order) of a region generated out-of-order
 
 // Mask of IGF_* flags that should be propagated to new blocks when they are created.
 // This allows prologs and epilogs to be any number of IGs, but still be
 // automatically marked properly.
-#ifdef DEBUG
-#define IGF_PROPAGATE_MASK (IGF_EPILOG | IGF_FUNCLET_PROLOG | IGF_FUNCLET_EPILOG)
-#else // DEBUG
-#define IGF_PROPAGATE_MASK (IGF_EPILOG | IGF_FUNCLET_PROLOG)
-#endif // DEBUG
+#define IGF_PROPAGATE_MASK    (IGF_PROLOG | IGF_EPILOG | IGF_FUNCLET_PROLOG | IGF_FUNCLET_EPILOG)
+#define IGF_OUT_OF_ORDER_MASK (IGF_PROLOG | IGF_EPILOG | IGF_FUNCLET_PROLOG | IGF_FUNCLET_EPILOG)
 
     // Try to do better packing based on how large regMaskSmall is (8, 16, or 64 bits).
 
@@ -390,6 +390,11 @@ struct insGroup
         return (igFlags & IGF_REMOVED_ALIGN) != 0;
     }
 
+    void     InitializeNum(unsigned num);
+    unsigned GetDisplayId() const;
+    bool     IsBefore(const insGroup* ig) const;
+    bool     IsBeforeOrEqual(const insGroup* ig) const;
+    bool     IsAfter(const insGroup* ig) const;
 }; // end of struct insGroup
 
 //  For AMD64 the maximum prolog/epilog size supported on the OS is 256 bytes
@@ -477,14 +482,16 @@ struct EmitCallParams
     BitVec    ptrVars       = BitVecOps::UninitVal();
     regMaskTP gcrefRegs     = RBM_NONE;
     regMaskTP byrefRegs     = RBM_NONE;
-    DebugInfo debugInfo;
-    regNumber ireg        = REG_NA;
-    regNumber xreg        = REG_NA;
-    unsigned  xmul        = 0;
-    ssize_t   disp        = 0;
-    bool      isJump      = false;
-    bool      noSafePoint = false;
-#ifdef TARGET_WASM
+    regNumber ireg          = REG_NA;
+    regNumber xreg          = REG_NA;
+    unsigned  xmul          = 0;
+    ssize_t   disp          = 0;
+    bool      isJump        = false;
+    bool      noSafePoint   = false;
+    // If this call should have managed return value debug info associated with it, this is the call to associate it
+    // with.
+    GenTreeCall* returnValueCall = nullptr;
+#ifdef TARGET_WASMARCH
     CORINFO_WASM_TYPE_SYMBOL_HANDLE wasmSignature = nullptr;
 #endif
 };
@@ -573,22 +580,22 @@ protected:
     static emitAttr        emitDecodeSize(emitter::opSize ensz);
 
     // Currently, we only allow one IG for the prolog
-    bool emitIGisInProlog(const insGroup* ig)
+    bool emitIGisInProlog(const insGroup* ig) const
     {
-        return ig == emitPrologIG;
+        return (ig != nullptr) && ((ig->igFlags & IGF_PROLOG) != 0);
     }
 
-    bool emitIGisInEpilog(const insGroup* ig)
+    bool emitIGisInEpilog(const insGroup* ig) const
     {
         return (ig != nullptr) && ((ig->igFlags & IGF_EPILOG) != 0);
     }
 
-    bool emitIGisInFuncletProlog(const insGroup* ig)
+    bool emitIGisInFuncletProlog(const insGroup* ig) const
     {
         return (ig != nullptr) && ((ig->igFlags & IGF_FUNCLET_PROLOG) != 0);
     }
 
-    bool emitIGisInFuncletEpilog(const insGroup* ig)
+    bool emitIGisInFuncletEpilog(const insGroup* ig) const
     {
         return (ig != nullptr) && ((ig->igFlags & IGF_FUNCLET_EPILOG) != 0);
     }
@@ -642,7 +649,7 @@ protected:
         CORINFO_SIG_INFO* idCallSig     = nullptr;   // Used to report native call site signatures to the EE
         BasicBlock*       idTargetBlock = nullptr;   // Target block for branches
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         int      lclBaseIndex = 0;           // Base index of the WASM locals being declared
         unsigned idLclNum     = BAD_VAR_NUM; // LclVar number for this instruction
         unsigned idLclOffset  = 0;           // LclVar field offset for this instruction
@@ -682,6 +689,9 @@ protected:
         instruction _idIns : 11;
 #elif defined(TARGET_LOONGARCH64)
         // TODO-LoongArch64: not include SIMD-vector.
+        static_assert(INS_count <= 512);
+        instruction _idIns : 9;
+#elif defined(TARGET_WASMARCH)
         static_assert(INS_count <= 512);
         instruction _idIns : 9;
 #else
@@ -768,7 +778,7 @@ protected:
         // arm64:       21 bits
         // loongarch64: 14 bits
         // risc-v:      14 bits
-        // wasm:        16 bits (TODO-WASM-TP: shrink the format field)
+        // wasm:        17 bits (TODO-WASM-TP: shrink the format field)
 
     private:
 #if defined(TARGET_XARCH)
@@ -817,7 +827,7 @@ protected:
         // arm64:       46 bits
         // loongarch64: 28 bits
         // risc-v:      28 bits
-        // wasm:        20 bits (TODO-WASM-TP: remove the reg fields)
+        // wasm:        23 bits (TODO-WASM-TP: remove the reg fields)
 
         unsigned _idSmallDsc : 1; // is this a "small" descriptor?
         unsigned _idLargeCns : 1; // does a large constant     follow? (or if large call descriptor used)
@@ -910,7 +920,7 @@ protected:
         // arm64:       55 bits
         // loongarch64: 46 bits
         // risc-v:      46 bits
-        // wasm:        28 bits
+        // wasm:        31 bits
 
         //
         // How many bits have been used beyond the first 32?
@@ -927,8 +937,8 @@ protected:
 #define ID_EXTRA_BITFIELD_BITS (18)
 #elif defined(TARGET_AMD64)
 #define ID_EXTRA_BITFIELD_BITS (20)
-#elif defined(TARGET_WASM)
-#define ID_EXTRA_BITFIELD_BITS (-4)
+#elif defined(TARGET_WASMARCH)
+#define ID_EXTRA_BITFIELD_BITS (-1)
 #else
 #error Unsupported or unset target architecture
 #endif
@@ -968,7 +978,7 @@ protected:
         // arm64:       62/57 bits
         // loongarch64: 53/48 bits
         // risc-v:      53/48 bits
-        // wasm:        35/30 bits
+        // wasm:        38/33 bits (64-bit host)
 
 #define ID_EXTRA_BITS (ID_EXTRA_RELOC_BITS + ID_EXTRA_BITFIELD_BITS + ID_EXTRA_PREV_OFFSET_BITS)
 
@@ -988,7 +998,7 @@ protected:
         // arm64:        2/7 bits
         // loongarch64: 11/16 bits
         // risc-v:      11/16 bits
-        // wasm:        32 bits
+        // wasm:        26/31 bits (64-bit host)
 
 #define ID_ADJ_SMALL_CNS (int)(1 << (ID_BIT_SMALL_CNS - 1))
 #define ID_CNT_SMALL_CNS (int)(1 << ID_BIT_SMALL_CNS)
@@ -1043,6 +1053,9 @@ protected:
             BasicBlock* iiaBBlabel;
             insGroup*   iiaIGlabel;
             BYTE*       iiaAddr;
+#ifdef TARGET_WASMARCH
+            CORINFO_WASM_TYPE_SYMBOL_HANDLE iiaWasmSignature;
+#endif // TARGET_WASMARCH
 #ifdef TARGET_XARCH
             emitAddrMode iiaAddrMode;
 #endif // TARGET_XARCH
@@ -1053,8 +1066,9 @@ protected:
             int  iiaGetJitDataOffset() const;
 
             // iiaEncodedInstrCount and its accessor functions are used to specify an instruction
-            // count for jumps, instead of using a label and multiple blocks. This is used in the
-            // prolog as well as for IF_LARGEJMP pseudo-branch instructions.
+            // count for jumps, instead of using a label and multiple blocks. This is only used
+            // for IF_LARGEJMP pseudo-branch instructions printing.
+            // TODO-Cleanup: remove this.
             int iiaEncodedInstrCount;
 
             bool iiaHasInstrCount() const
@@ -1273,7 +1287,7 @@ protected:
             assert(sz <= 32);
             _idCodeSize = sz;
         }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
         unsigned idCodeSize() const;
 #endif
 
@@ -1305,7 +1319,7 @@ protected:
             assert(reg == _idReg1);
         }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         bool idIsLclVarDecl() const
         {
             return _idInsFmt == IF_LOCAL_DECL;
@@ -1315,6 +1329,17 @@ protected:
         {
             return _idInsFmt == IF_TRY_TABLE;
         }
+
+        bool idIsV128Imm() const
+        {
+            return _idInsFmt == IF_V128;
+        }
+
+        bool idIsMemargLaneImm() const
+        {
+            return _idInsFmt == IF_MEMARG_LANE;
+        }
+
 #endif
 
 #ifdef TARGET_ARM64
@@ -2026,11 +2051,19 @@ protected:
         }
     }; // End of  struct instrDesc
 
+    enum class PerfScoreMemoryAccessKind : unsigned
+    {
+        None      = 0,
+        Read      = 1,
+        Write     = 2,
+        ReadWrite = 3,
+    };
+
 #if defined(TARGET_XARCH)
     insFormat getMemoryOperation(instrDesc* id) const;
     insFormat ExtractMemoryFormat(insFormat insFmt) const;
 #elif defined(TARGET_ARM64)
-    void getMemoryOperation(instrDesc* id, unsigned* pMemAccessKind, bool* pIsLocalAccess);
+    void getMemoryOperation(instrDesc* id, PerfScoreMemoryAccessKind* pMemAccessKind, bool* pIsLocalAccess);
 #endif
 
 #if defined(DEBUG) || defined(LATE_DISASM)
@@ -2039,31 +2072,37 @@ protected:
 
 #define PERFSCORE_THROUGHPUT_ZERO 0.0f // Only used for pseudo-instructions that don't generate code
 
-#define PERFSCORE_THROUGHPUT_9X (1.0f / 9.0f)
-#define PERFSCORE_THROUGHPUT_6X (1.0f / 6.0f) // Hextuple issue
-#define PERFSCORE_THROUGHPUT_5X 0.20f         // Pentuple issue
-#define PERFSCORE_THROUGHPUT_4X 0.25f         // Quad issue
-#define PERFSCORE_THROUGHPUT_3X (1.0f / 3.0f) // Three issue
-#define PERFSCORE_THROUGHPUT_2X 0.5f          // Dual issue
+#define PERFSCORE_THROUGHPUT_9X   (1.0f / 9.0f)
+#define PERFSCORE_THROUGHPUT_6X   (1.0f / 6.0f) // Hextuple issue
+#define PERFSCORE_THROUGHPUT_5X   0.20f         // Pentuple issue
+#define PERFSCORE_THROUGHPUT_4X   0.25f         // Quad issue
+#define PERFSCORE_THROUGHPUT_3X   (1.0f / 3.0f) // Three issue
+#define PERFSCORE_THROUGHPUT_2X   0.5f          // Dual issue
+#define PERFSCORE_THROUGHPUT_1P5X (2.0f / 3.0f) // 1.5x issue
 
 #define PERFSCORE_THROUGHPUT_1C 1.0f // Single Issue
 
 #define PERFSCORE_THROUGHPUT_2C   2.0f   // slower - 2 cycles
 #define PERFSCORE_THROUGHPUT_3C   3.0f   // slower - 3 cycles
 #define PERFSCORE_THROUGHPUT_4C   4.0f   // slower - 4 cycles
+#define PERFSCORE_THROUGHPUT_4P5C 4.5f   // slower - 4.5 cycles
 #define PERFSCORE_THROUGHPUT_5C   5.0f   // slower - 5 cycles
 #define PERFSCORE_THROUGHPUT_6C   6.0f   // slower - 6 cycles
 #define PERFSCORE_THROUGHPUT_7C   7.0f   // slower - 7 cycles
 #define PERFSCORE_THROUGHPUT_8C   8.0f   // slower - 8 cycles
 #define PERFSCORE_THROUGHPUT_9C   9.0f   // slower - 9 cycles
 #define PERFSCORE_THROUGHPUT_10C  10.0f  // slower - 10 cycles
-#define PERFSCORE_THROUGHPUT_11C  10.0f  // slower - 10 cycles
+#define PERFSCORE_THROUGHPUT_11C  11.0f  // slower - 11 cycles
+#define PERFSCORE_THROUGHPUT_12C  12.0f  // slower - 12 cycles
 #define PERFSCORE_THROUGHPUT_13C  13.0f  // slower - 13 cycles
-#define PERFSCORE_THROUGHPUT_14C  14.0f  // slower - 13 cycles
-#define PERFSCORE_THROUGHPUT_16C  16.0f  // slower - 13 cycles
+#define PERFSCORE_THROUGHPUT_14C  14.0f  // slower - 14 cycles
+#define PERFSCORE_THROUGHPUT_16C  16.0f  // slower - 16 cycles
+#define PERFSCORE_THROUGHPUT_18C  18.0f  // slower - 18 cycles
 #define PERFSCORE_THROUGHPUT_19C  19.0f  // slower - 19 cycles
 #define PERFSCORE_THROUGHPUT_25C  25.0f  // slower - 25 cycles
+#define PERFSCORE_THROUGHPUT_32C  32.0f  // slower - 32 cycles
 #define PERFSCORE_THROUGHPUT_33C  33.0f  // slower - 33 cycles
+#define PERFSCORE_THROUGHPUT_36C  36.0f  // slower - 36 cycles
 #define PERFSCORE_THROUGHPUT_50C  50.0f  // slower - 50 cycles
 #define PERFSCORE_THROUGHPUT_52C  52.0f  // slower - 52 cycles
 #define PERFSCORE_THROUGHPUT_57C  57.0f  // slower - 57 cycles
@@ -2088,11 +2127,18 @@ protected:
 #define PERFSCORE_LATENCY_14C  14.0f
 #define PERFSCORE_LATENCY_15C  15.0f
 #define PERFSCORE_LATENCY_16C  16.0f
+#define PERFSCORE_LATENCY_17C  17.0f
 #define PERFSCORE_LATENCY_18C  18.0f
 #define PERFSCORE_LATENCY_20C  20.0f
 #define PERFSCORE_LATENCY_22C  22.0f
 #define PERFSCORE_LATENCY_23C  23.0f
 #define PERFSCORE_LATENCY_26C  26.0f
+#define PERFSCORE_LATENCY_28C  28.0f
+#define PERFSCORE_LATENCY_31C  31.0f
+#define PERFSCORE_LATENCY_32C  32.0f
+#define PERFSCORE_LATENCY_33C  33.0f
+#define PERFSCORE_LATENCY_41C  41.0f
+#define PERFSCORE_LATENCY_45C  45.0f
 #define PERFSCORE_LATENCY_62C  62.0f
 #define PERFSCORE_LATENCY_69C  69.0f
 #define PERFSCORE_LATENCY_105C 105.0f
@@ -2104,6 +2150,11 @@ protected:
 #define PERFSCORE_LATENCY_BRANCH_INDIRECT 2.0f // includes cost of a possible misprediction
 
 #if defined(TARGET_XARCH)
+
+// a read has 2x (0.5) throughput, while a write has 1C (1.0) throughput
+#define PERFSCORE_THROUGHPUT_RD PERFSCORE_THROUGHPUT_2X
+#define PERFSCORE_THROUGHPUT_WR PERFSCORE_THROUGHPUT_1C
+#define PERFSCORE_THROUGHPUT_RW PERFSCORE_THROUGHPUT_1C
 
 // a read,write or modify from stack location, possible def to use latency from L0 cache
 #define PERFSCORE_LATENCY_RD_STACK    PERFSCORE_LATENCY_2C
@@ -2173,7 +2224,7 @@ protected:
 #define PERFSCORE_LATENCY_WR_GENERAL       PERFSCORE_LATENCY_1C
 #define PERFSCORE_LATENCY_RD_WR_GENERAL    PERFSCORE_LATENCY_4C
 
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
 // Latencies for an "average" physical target.
 //
 // a read,write or modify from stack location, possible def to use latency from L0 cache
@@ -2196,18 +2247,11 @@ protected:
 #error Unknown TARGET
 #endif
 
-// Make this an enum:
-//
-#define PERFSCORE_MEMORY_NONE       0
-#define PERFSCORE_MEMORY_READ       1
-#define PERFSCORE_MEMORY_WRITE      2
-#define PERFSCORE_MEMORY_READ_WRITE 3
-
     struct insExecutionCharacteristics
     {
-        float    insThroughput;
-        float    insLatency;
-        unsigned insMemoryAccessKind;
+        float                     insThroughput       = 0;
+        float                     insLatency          = 0;
+        PerfScoreMemoryAccessKind insMemoryAccessKind = PerfScoreMemoryAccessKind::None;
     };
 
     float insEvaluateExecutionCost(instrDesc* id);
@@ -2248,9 +2292,9 @@ protected:
         // Indicates the jump was added at the end of a BBJ_ALWAYS basic block and is
         // a candidate for being removed if it jumps to the next instruction
         unsigned idjIsRemovableJmpCandidate : 1;
-        // Indicates the jump follows a call instruction and precedes an OS epilog.
-        // If this jump is removed, a nop will need to be emitted instead (see clr-abi.md for details).
-        unsigned idjIsAfterCallBeforeEpilog : 1;
+        // Indicates the jump follows a call instruction.
+        // If removed, replace it with a nop to preserve EH boundaries and call-return GC state.
+        unsigned idjIsAfterCall : 1;
 #elif defined(TARGET_X86)
             29;
         unsigned idjIsRemovableJmpCandidate : 1;
@@ -2356,7 +2400,7 @@ protected:
     };
 #endif
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     struct instrDescLclVarDecl : instrDesc
     {
         instrDescLclVarDecl() = delete;
@@ -2391,7 +2435,42 @@ protected:
             imm = i;
         }
     };
-#endif // TARGET_WASM
+
+    struct instrDescV128Imm : instrDesc
+    {
+        instrDescV128Imm() = delete;
+
+        uint8_t v128Bytes[16];
+
+        void idV128Const(const uint8_t bytes[16])
+        {
+            assert(bytes != nullptr);
+            memcpy(v128Bytes, bytes, 16);
+        }
+
+        const uint8_t* idV128Const() const
+        {
+            return v128Bytes;
+        }
+    };
+
+    struct instrDescMemargLane : instrDescCns
+    {
+        instrDescMemargLane() = delete;
+
+        uint8_t lane;
+
+        void idLaneIdx(uint8_t idx)
+        {
+            lane = idx;
+        }
+
+        uint8_t idLaneIdx() const
+        {
+            return lane;
+        }
+    };
+#endif // TARGET_WASMARCH
 
 #ifdef TARGET_RISCV64
     struct instrDescLoadImm : instrDescCns
@@ -2577,7 +2656,7 @@ protected:
     /*                      Method prolog and epilog                        */
     /************************************************************************/
 
-    unsigned emitPrologEndPos;
+    emitLocation emitPrologEndPos;
 
     unsigned       emitEpilogCnt;
     UNATIVE_OFFSET emitEpilogSize;
@@ -2621,6 +2700,8 @@ public:
     size_t emitGenEpilogLst(size_t (*fp)(void*, unsigned), void* cp);
 
 #endif // JIT32_GCENCODER
+
+    insGroup* emitGetFirstPrologIG() const;
 
     void emitBegPrologEpilog(insGroup* igPh);
     void emitEndPrologEpilog();
@@ -2742,7 +2823,7 @@ public:
     bool emitChkAlign; // perform some alignment checks
 #endif
 
-    insGroup* emitCurIG;
+    insGroup* emitCurIG = nullptr;
 
     void emitSetShortJump(instrDescJmp* id);
     void emitSetMediumJump(instrDescJmp* id);
@@ -2809,6 +2890,7 @@ private:
     insFormat emitMapFmtAtoM(insFormat fmt);
     void      emitHandleMemOp(GenTreeIndir* indir, instrDesc* id, insFormat fmt, instruction ins);
     void      spillIntArgRegsToShadowSlots();
+    void      emitIns_ShortJ(instruction ins, BasicBlock* dst);
 
 #ifdef TARGET_XARCH
     bool emitIsInstrWritingToReg(instrDesc* id, regNumber reg);
@@ -2833,17 +2915,7 @@ private:
     // can hold at least one of the largest instruction descriptor forms), since we can always overflow
     // to subsequent instruction groups.
     //
-    // The only place where this fixed instruction group size is a problem is in the main function prolog,
-    // where we only support a single instruction group, and no extension groups. We should really fix that.
-    // Thus, the buffer size needs to be large enough to hold the maximum number of instructions that
-    // can possibly be generated into the prolog instruction group. That is difficult to statically determine.
-    //
-    // If we do generate an overflow prolog group, we will hit a NOWAY assert and fall back to MinOpts.
-    // This should reduce the number of instructions generated into the prolog.
-    //
-    // Note that OSR prologs require additional code not seen in normal prologs.
-    //
-    // Also, note that DEBUG and non-DEBUG builds have different instrDesc sizes, and there are multiple
+    // Note that DEBUG and non-DEBUG builds have different instrDesc sizes, and there are multiple
     // sizes of instruction descriptors, so the number of instructions that will fit in the largest
     // instruction group depends on the instruction mix as well as DEBUG/non-DEBUG build type. See the
     // EMITTER_STATS output for various statistics related to this.
@@ -2874,39 +2946,38 @@ private:
 
     insGroup* emitIGlist; // first  instruction group
     insGroup* emitIGlast; // last   instruction group
-    insGroup* emitIGthis; // issued instruction group
 
-    insGroup* emitPrologIG; // prolog instruction group
-
-    instrDescJmp* emitJumpList;       // list of local jumps in method
-    instrDescJmp* emitJumpLast;       // last of local jumps in method
-    void          emitJumpDistBind(); // Bind all the local jumps in method
+    instrDescJmp* emitJumpList;          // list of local jumps in method
+    instrDescJmp* emitJumpLast;          // last of local jumps in method
+    instrDescJmp* emitFixedSizeJumpList; // list of local jumps not eligible for shortening
+    void          emitJumpDistBind();    // Bind all the local jumps in method
+    insGroup*     emitBindJump(instrDescJmp* jmp);
     bool          emitContainsRemovableJmpCandidates;
     void          emitRemoveJumpToNextInst(); // try to remove unconditional jumps to the next instruction
 
 #if FEATURE_LOOP_ALIGN
-    instrDescAlign* emitCurIGAlignList;   // list of align instructions in current IG
-    unsigned        emitLastLoopStart;    // Start IG of last inner loop
-    unsigned        emitLastLoopEnd;      // End IG of last inner loop
-    unsigned        emitLastAlignedIgNum; // last IG that has align instruction
-    instrDescAlign* emitAlignList;        // list of all align instructions in method
-    instrDescAlign* emitAlignLast;        // last align instruction in method
+    instrDescAlign* emitCurIGAlignList; // list of align instructions in current IG
+    insGroup*       emitLastLoopStart;  // Start IG of last inner loop
+    insGroup*       emitLastLoopEnd;    // End IG of last inner loop
+    insGroup*       emitLastAlignedIG;  // last IG that has align instruction
+    instrDescAlign* emitAlignList;      // list of all align instructions in method
+    instrDescAlign* emitAlignLast;      // last align instruction in method
 
     // Points to the most recent added align instruction. If there are multiple align instructions like in arm64 or
     // non-adaptive alignment on xarch, this points to the first align instruction of the series of align instructions.
     instrDescAlign* emitAlignLastGroup;
 
     unsigned getLoopSize(insGroup*            igLoopHeader,
-                         unsigned maxLoopSize DEBUG_ARG(bool isAlignAdjusted) DEBUG_ARG(UNATIVE_OFFSET containingIGNum)
-                             DEBUG_ARG(UNATIVE_OFFSET loopHeadPredIGNum)); // Get the smallest loop size
+                         unsigned maxLoopSize DEBUGARG(bool isAlignAdjusted) DEBUGARG(insGroup* containingIG)
+                             DEBUGARG(insGroup* loopHeadPredIG)); // Get the smallest loop size
     void     emitLoopAlignment(DEBUG_ARG1(bool isPlacedBehindJmp));
     bool     emitEndsWithAlignInstr(); // Validate if newLabel is appropriate
     bool     emitSetLoopBackEdge(const BasicBlock* loopTopBlock);
     void     emitLoopAlignAdjustments(); // Predict if loop alignment is needed and make appropriate adjustments
     unsigned emitCalculatePaddingForLoopAlignment(insGroup*     ig,
-                                                  size_t offset DEBUG_ARG(bool isAlignAdjusted)
-                                                      DEBUG_ARG(UNATIVE_OFFSET containingIGNum)
-                                                          DEBUG_ARG(UNATIVE_OFFSET loopHeadPredIGNum));
+                                                  size_t offset DEBUGARG(bool isAlignAdjusted)
+                                                      DEBUGARG(insGroup* containingIG)
+                                                          DEBUGARG(insGroup* loopHeadPredIG));
 
     void            emitLoopAlign(unsigned paddingBytes, bool isFirstAlign DEBUG_ARG(bool isPlacedBehindJmp));
     void            emitLongLoopAlign(unsigned alignmentBoundary DEBUG_ARG(bool isPlacedBehindJmp));
@@ -2917,9 +2988,10 @@ private:
 
     void emitCheckFuncletBranch(instrDesc* jmp, insGroup* jmpIG); // Check for illegal branches between funclets
 
-    bool     emitFwdJumps;         // forward jumps present?
-    unsigned emitNoGCRequestCount; // Count of number of nested "NO GC" region requests we have.
-    bool     emitNoGCIG;           // Are we generating IGF_NOGCINTERRUPT insGroups (for prologs, epilogs, etc.)
+    bool     emitFwdJumps;           // forward jumps present?
+    unsigned emitNoGCRequestCount;   // Count of number of nested "NO GC" region requests we have.
+    bool     emitNoGCIG;             // Are we generating IGF_NOGCINTERRUPT insGroups (for prologs, epilogs, etc.)
+    bool     emitLastSavedIGWasNoGC; // Was the last non-empty saved IG non-interruptible?
     bool emitForceNewIG; // If we generate an instruction, and not another instruction group, force create a new emitAdd
                          // instruction group.
 
@@ -3006,7 +3078,7 @@ private:
 
     void emitDisableGC();
     void emitEnableGC();
-    bool emitGCDisabled();
+    bool emitLastCodeIsNoGC() const;
 
 #if defined(TARGET_XARCH)
     static bool emitAlignInstHasNoCode(instrDesc* id);
@@ -3320,6 +3392,11 @@ private:
     instrDescAlign* emitNewInstrAlign();
 #endif
 
+#if defined(TARGET_ARM64)
+    void emitPacInProlog();
+    void emitPacInEpilog();
+#endif
+
     instrDesc* emitNewInstrSmall(emitAttr attr);
     instrDesc* emitNewInstr(emitAttr attr = EA_4BYTE);
     instrDesc* emitNewInstrSC(emitAttr attr, cnsval_ssize_t cns);
@@ -3556,6 +3633,7 @@ public:
 
         dataSection*   dsNext;
         UNATIVE_OFFSET dsAlignment;
+        UNATIVE_OFFSET dsOffset;
         UNATIVE_OFFSET dsSize;
         sectionType    dsType;
         var_types      dsDataType;
@@ -3822,6 +3900,7 @@ public:
         debugPrevGCrefRegs = RBM_NONE;
         debugPrevByrefRegs = RBM_NONE;
 #endif
+        emitCurIG = nullptr;
     }
 };
 
@@ -4304,6 +4383,18 @@ emitAttr emitter::emitGetMemOpSize(instrDesc* id, bool ignoreEmbeddedBroadcast) 
         else
         {
             memSize = defaultSize / 2;
+        }
+    }
+    else if (tupleType == INS_TT_QUARTER)
+    {
+        // Embedded broadcast supported, so either loading scalar or quarter vector
+        if (!ignoreEmbeddedBroadcast && HasEmbeddedBroadcast(id))
+        {
+            memSize = GetInputSizeInBytes(id);
+        }
+        else
+        {
+            memSize = defaultSize / 4;
         }
     }
     else if (tupleType == INS_TT_FULL_MEM)

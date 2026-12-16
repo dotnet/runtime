@@ -44,6 +44,7 @@ using ILCompiler;
 using ILogger = ILCompiler.ILogWriter;
 using DependencyNode = ILCompiler.DependencyAnalysisFramework.DependencyNodeCore<ILCompiler.DependencyAnalysis.NodeFactory>;
 using AssemblyRootNode = ILCompiler.DependencyAnalysis.AssemblyRootNode;
+using TrimmingDescriptorNode = ILCompiler.DependencyAnalysis.TrimmingDescriptorNode;
 #else
 using Mono.Cecil;
 using Mono.Linker.Steps;
@@ -289,7 +290,7 @@ namespace Mono.Linker
                             string? assemblyName = GetNextStringValue();
                             if (assemblyName != null)
                             {
-                                if (!IsValidAssemblyName(assemblyName))
+                                if (!LinkContext.IsValidAssemblyName(assemblyName))
                                 {
                                     context.LogError(null, DiagnosticId.InvalidAssemblyName, assemblyName);
                                     return -1;
@@ -384,7 +385,7 @@ namespace Mono.Linker
                                 continue;
                             }
 
-                            if (!IsValidAssemblyName(assemblyName))
+                            if (!LinkContext.IsValidAssemblyName(assemblyName))
                             {
                                 context.LogError(null, DiagnosticId.InvalidAssemblyName, assemblyName);
                                 return -1;
@@ -685,7 +686,7 @@ namespace Mono.Linker
                             string? assemblyName = GetNextStringValue();
                             if (assemblyName != null)
                             {
-                                if (!IsValidAssemblyName(assemblyName))
+                                if (!LinkContext.IsValidAssemblyName(assemblyName))
                                 {
                                     context.LogError(null, DiagnosticId.InvalidAssemblyName, assemblyName);
                                     return -1;
@@ -707,7 +708,7 @@ namespace Mono.Linker
                             string? assemblyName = GetNextStringValue();
                             if (assemblyName != null)
                             {
-                                if (!IsValidAssemblyName(assemblyName))
+                                if (!LinkContext.IsValidAssemblyName(assemblyName))
                                 {
                                     context.LogError(null, DiagnosticId.InvalidAssemblyName, assemblyName);
                                     return -1;
@@ -772,7 +773,9 @@ namespace Mono.Linker
                                 return -1;
                             }
 
-#if !ILTRIM
+#if ILTRIM
+                            inputs.Add(new TrimmingDescriptorNode(xmlFile));
+#else
                             inputs.Add(new ResolveFromXmlStep(File.OpenRead(xmlFile), xmlFile));
 #endif
                             continue;
@@ -1489,11 +1492,6 @@ namespace Mono.Linker
         }
 #endif
 
-        static bool IsValidAssemblyName(string value)
-        {
-            return !string.IsNullOrEmpty(value);
-        }
-
         static void Usage()
         {
             Console.WriteLine(_linker);
@@ -1620,9 +1618,9 @@ namespace Mono.Linker
             p.AppendStep(new ValidateVirtualMethodAnnotationsStep());
             p.AppendStep(new ProcessWarningsStep());
             p.AppendStep(new OutputWarningSuppressions());
+            p.AppendStep(new CodeRewriterStep());
             p.AppendStep(new SweepStep());
             p.AppendStep(new CheckSuppressionsDispatcher());
-            p.AppendStep(new CodeRewriterStep());
             p.AppendStep(new CleanStep());
             p.AppendStep(new RegenerateGuidStep());
             p.AppendStep(new OutputStep());

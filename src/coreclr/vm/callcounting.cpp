@@ -302,7 +302,7 @@ void CallCountingStub::StaticInitialize()
         // This should fail if the template is used on a platform which doesn't support the supported page size for templates
         ThrowHR(COR_E_EXECUTIONENGINE);
     }
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // CallCountingStub is not implemented on WASM
 #else
     _ASSERTE((SIZE_T)((BYTE*)CallCountingStubCode_End - (BYTE*)CallCountingStubCode) <= CallCountingStub::CodeSize);
@@ -383,7 +383,7 @@ CallCountingManager::MethodDescForwarderStubHashTraits::Hash(const key_t &k)
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // CallCountingManager
 
-SList<CallCountingManager> CallCountingManager::s_callCountingManagers;
+CallCountingManager::CallCountingManagerList CallCountingManager::s_callCountingManagers;
 COUNT_T CallCountingManager::s_callCountingStubCount = 0;
 COUNT_T CallCountingManager::s_activeCallCountingStubCount = 0;
 COUNT_T CallCountingManager::s_completedCallCountingStubCount = 0;
@@ -556,9 +556,9 @@ bool CallCountingManager::SetCodeEntryPoint(
                 callCountThreshold = max<CallCount>(1, (CallCount)(callCountThreshold / 2));
             }
 
-            NewHolder<CallCountingInfo> callCountingInfoHolder = new CallCountingInfo(activeCodeVersion, callCountThreshold);
+            NewHolder<CallCountingInfo> callCountingInfoHolder{ new CallCountingInfo(activeCodeVersion, callCountThreshold) };
             callCountingInfoByCodeVersionHash.Add(callCountingInfoHolder);
-            callCountingInfo = callCountingInfoHolder.Extract();
+            callCountingInfo = callCountingInfoHolder.Detach();
         }
 
         if (!g_pConfig->TieredCompilation_UseCallCountingStubs())
@@ -729,7 +729,7 @@ COUNT_T CallCountingManager::GetCountOfCodeVersionsPendingCompletion()
 
     CodeVersionManager::LockHolder codeVersioningLockHolder;
 
-    for (CallCountingManager *callCountingManager = s_callCountingManagers.GetHead(); callCountingManager != nullptr; callCountingManager = SList<CallCountingManager>::GetNext(callCountingManager))
+    for (CallCountingManager *callCountingManager = s_callCountingManagers.GetHead(); callCountingManager != nullptr; callCountingManager = CallCountingManagerList::GetNext(callCountingManager))
     {
         count += callCountingManager->m_callCountingInfosPendingCompletion.GetCount();
     }
@@ -739,13 +739,7 @@ COUNT_T CallCountingManager::GetCountOfCodeVersionsPendingCompletion()
 
 void CallCountingManager::CompleteCallCounting()
 {
-    CONTRACTL
-    {
-        THROWS;
-        GC_TRIGGERS;
-        MODE_PREEMPTIVE;
-    }
-    CONTRACTL_END;
+    STANDARD_VM_CONTRACT;
 
     _ASSERTE(GetThreadNULLOk() == TieredCompilationManager::GetBackgroundWorkerThread());
 
@@ -756,7 +750,7 @@ void CallCountingManager::CompleteCallCounting()
     MethodDescBackpatchInfoTracker::ConditionalLockHolder slotBackpatchLockHolder;
     CodeVersionManager::LockHolder codeVersioningLockHolder;
 
-    for (CallCountingManager *callCountingManager = s_callCountingManagers.GetHead(); callCountingManager != nullptr; callCountingManager = SList<CallCountingManager>::GetNext(callCountingManager))
+    for (CallCountingManager *callCountingManager = s_callCountingManagers.GetHead(); callCountingManager != nullptr; callCountingManager = CallCountingManagerList::GetNext(callCountingManager))
     {
         SArray<CallCountingInfo *> &callCountingInfosPendingCompletion =
             callCountingManager->m_callCountingInfosPendingCompletion;
@@ -851,13 +845,7 @@ void CallCountingManager::CompleteCallCounting()
 
 void CallCountingManager::StopAndDeleteAllCallCountingStubs()
 {
-    CONTRACTL
-    {
-        THROWS;
-        GC_TRIGGERS;
-        MODE_PREEMPTIVE;
-    }
-    CONTRACTL_END;
+    STANDARD_VM_CONTRACT;
 
     _ASSERTE(GetThreadNULLOk() == TieredCompilationManager::GetBackgroundWorkerThread());
 
@@ -878,7 +866,7 @@ void CallCountingManager::StopAndDeleteAllCallCountingStubs()
         ~AutoRestartEE()
         {
             WRAPPER_NO_CONTRACT;
-            ThreadSuspend::RestartEE(false, true);
+            ThreadSuspend::RestartEE(true /* SuspendSucceeded */);
         }
     } autoRestartEE;
 
@@ -891,7 +879,7 @@ void CallCountingManager::StopAndDeleteAllCallCountingStubs()
     // Call counting has been stopped above and call counting stubs will soon be deleted. Ensure that call counting stubs
     // will not be used after resuming the runtime. The following ensures that other threads will not use an old cached
     // entry point value that will not be valid. Do this here in case of exception later.
-    MemoryBarrier(); // flush writes from this thread first to guarantee ordering
+    minipal_memory_barrier(); // flush writes from this thread first to guarantee ordering
     minipal_memory_barrier_process_wide();
 
     // At this point, allocated call counting stubs won't be used anymore. Call counting stubs and corresponding infos may
@@ -916,7 +904,7 @@ void CallCountingManager::StopAllCallCounting(TieredCompilationManager *tieredCo
     _ASSERTE(CodeVersionManager::IsLockOwnedByCurrentThread());
     _ASSERTE(tieredCompilationManager != nullptr);
 
-    for (CallCountingManager *callCountingManager = s_callCountingManagers.GetHead(); callCountingManager != nullptr; callCountingManager = SList<CallCountingManager>::GetNext(callCountingManager))
+    for (CallCountingManager *callCountingManager = s_callCountingManagers.GetHead(); callCountingManager != nullptr; callCountingManager = CallCountingManagerList::GetNext(callCountingManager))
     {
         CallCountingInfoByCodeVersionHash &callCountingInfoByCodeVersionHash =
             callCountingManager->m_callCountingInfoByCodeVersionHash;
@@ -1002,7 +990,7 @@ void CallCountingManager::DeleteAllCallCountingStubs()
     s_callCountingStubCount = 0;
     s_completedCallCountingStubCount = 0;
 
-    for (CallCountingManager *callCountingManager = s_callCountingManagers.GetHead(); callCountingManager != nullptr; callCountingManager = SList<CallCountingManager>::GetNext(callCountingManager))
+    for (CallCountingManager *callCountingManager = s_callCountingManagers.GetHead(); callCountingManager != nullptr; callCountingManager = CallCountingManagerList::GetNext(callCountingManager))
     {
         _ASSERTE(callCountingManager->m_callCountingInfosPendingCompletion.IsEmpty());
 
@@ -1030,11 +1018,11 @@ void CallCountingManager::DeleteAllCallCountingStubs()
             // Currently, tier 0 is the last code version that is counted, and the method is typically not counted anymore.
             // Remove the forwarder stub if one exists, a new one will be created if necessary, for example, if a profiler adds
             // an IL code version for the method.
-            Precode *const *forwarderStubPtr =
-                methodDescForwarderStubHash.LookupPtr(callCountingInfo->GetCodeVersion().GetMethodDesc());
-            if (forwarderStubPtr != nullptr)
+            MethodDesc *methodDesc = callCountingInfo->GetCodeVersion().GetMethodDesc();
+            MethodDescForwarderStubHash::KeyIterator forwarderStub = methodDescForwarderStubHash.Begin(methodDesc);
+            if (forwarderStub != methodDescForwarderStubHash.End(methodDesc))
             {
-                methodDescForwarderStubHash.RemovePtr(const_cast<Precode **>(forwarderStubPtr));
+                methodDescForwarderStubHash.Remove(forwarderStub);
             }
 
             callCountingInfoByCodeVersionHash.Remove(it);

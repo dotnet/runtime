@@ -113,6 +113,7 @@ namespace Internal.TypeSystem
                     IsAutoLayoutOrHasAutoLayoutFields = false,
                     IsInt128OrHasInt128Fields = false,
                     IsVectorTOrHasVectorTFields = false,
+                    IsDecimalFloatingPointOrHasDecimalFloatingPointFields = false,
                 };
 
                 if (numInstanceFields > 0)
@@ -229,17 +230,19 @@ namespace Internal.TypeSystem
 
         private static ref StaticsBlock GetStaticsBlockForField(ref ComputedStaticFieldLayout layout, FieldDesc field)
         {
-            if (field.IsThreadStatic)
+            StaticBaseKind staticBase = field.StaticBase;
+            switch (staticBase)
             {
-                if (field.HasGCStaticBase)
+                case StaticBaseKind.ThreadGC:
                     return ref layout.ThreadGcStatics;
-                else
+                case StaticBaseKind.ThreadNonGC:
                     return ref layout.ThreadNonGcStatics;
+                case StaticBaseKind.GC:
+                    return ref layout.GcStatics;
+                default:
+                    Debug.Assert(staticBase == StaticBaseKind.NonGC);
+                    return ref layout.NonGcStatics;
             }
-            else if (field.HasGCStaticBase)
-                return ref layout.GcStatics;
-            else
-                return ref layout.NonGcStatics;
         }
 
         public override bool ComputeContainsGCPointers(DefType type)
@@ -325,11 +328,13 @@ namespace Internal.TypeSystem
             bool hasAutoLayoutField = false;
             bool hasInt128Field = false;
             bool hasVectorTField = false;
+            bool hasDecimalField = false;
 
             if (type.BaseType is not null)
             {
                 hasInt128Field = type.BaseType.IsInt128OrHasInt128Fields;
                 hasVectorTField = type.BaseType.IsVectorTOrHasVectorTFields;
+                hasDecimalField = type.BaseType.IsDecimalFloatingPointOrHasDecimalFloatingPointFields;
             }
 
             foreach (FieldDesc field in type.GetFields())
@@ -347,6 +352,8 @@ namespace Internal.TypeSystem
                     hasInt128Field = true;
                 if (fieldData.HasVectorTField)
                     hasVectorTField = true;
+                if (fieldData.HasDecimalField)
+                    hasDecimalField = true;
 
                 largestAlignmentRequired = LayoutInt.Max(fieldSizeAndAlignment.Alignment, largestAlignmentRequired);
 
@@ -401,6 +408,7 @@ namespace Internal.TypeSystem
                 IsAutoLayoutOrHasAutoLayoutFields = hasAutoLayoutField,
                 IsInt128OrHasInt128Fields = hasInt128Field,
                 IsVectorTOrHasVectorTFields = hasVectorTField,
+                IsDecimalFloatingPointOrHasDecimalFloatingPointFields = hasDecimalField,
             };
             computedLayout.FieldAlignment = instanceSizeAndAlignment.Alignment;
             computedLayout.FieldSize = instanceSizeAndAlignment.Size;
@@ -436,11 +444,13 @@ namespace Internal.TypeSystem
             bool hasAutoLayoutField = false;
             bool hasInt128Field = false;
             bool hasVectorTField = false;
+            bool hasDecimalField = false;
 
             if (type.BaseType is not null)
             {
                 hasInt128Field = type.BaseType.IsInt128OrHasInt128Fields;
                 hasVectorTField = type.BaseType.IsVectorTOrHasVectorTFields;
+                hasDecimalField = type.BaseType.IsDecimalFloatingPointOrHasDecimalFloatingPointFields;
             }
 
             foreach (var field in type.GetFields())
@@ -457,6 +467,8 @@ namespace Internal.TypeSystem
                     hasInt128Field = true;
                 if (fieldData.HasVectorTField)
                     hasVectorTField = true;
+                if (fieldData.HasDecimalField)
+                    hasDecimalField = true;
 
                 largestAlignmentRequirement = LayoutInt.Max(fieldSizeAndAlignment.Alignment, largestAlignmentRequirement);
 
@@ -485,6 +497,7 @@ namespace Internal.TypeSystem
                 IsAutoLayoutOrHasAutoLayoutFields = hasAutoLayoutField,
                 IsInt128OrHasInt128Fields = hasInt128Field,
                 IsVectorTOrHasVectorTFields = hasVectorTField,
+                IsDecimalFloatingPointOrHasDecimalFloatingPointFields = hasDecimalField,
             };
             computedLayout.FieldAlignment = instanceSizeAndAlignment.Alignment;
             computedLayout.FieldSize = instanceSizeAndAlignment.Size;
@@ -514,6 +527,7 @@ namespace Internal.TypeSystem
             bool hasAutoLayoutField = false;
             bool hasInt128Field = false;
             bool hasVectorTField = false;
+            bool hasDecimalField = false;
 
             foreach (var field in type.GetFields())
             {
@@ -529,6 +543,8 @@ namespace Internal.TypeSystem
                     hasInt128Field = true;
                 if (fieldData.HasVectorTField)
                     hasVectorTField = true;
+                if (fieldData.HasDecimalField)
+                    hasDecimalField = true;
 
                 largestAlignmentRequirement = LayoutInt.Max(fieldSizeAndAlignment.Alignment, largestAlignmentRequirement);
 
@@ -570,6 +586,7 @@ namespace Internal.TypeSystem
                 IsAutoLayoutOrHasAutoLayoutFields = false,
                 IsInt128OrHasInt128Fields = hasInt128Field,
                 IsVectorTOrHasVectorTFields = hasVectorTField,
+                IsDecimalFloatingPointOrHasDecimalFloatingPointFields = hasDecimalField,
                 FieldAlignment = instanceSizeAndAlignment.Alignment,
                 FieldSize = instanceSizeAndAlignment.Size,
                 ByteCountUnaligned = instanceByteSizeAndAlignment.Size,
@@ -599,6 +616,7 @@ namespace Internal.TypeSystem
             bool hasAutoLayoutField = false;
             bool hasInt128Field = false;
             bool hasVectorTField = false;
+            bool hasDecimalField = false;
 
             foreach (var field in type.GetFields())
             {
@@ -614,6 +632,8 @@ namespace Internal.TypeSystem
                     hasInt128Field = true;
                 if (fieldData.HasVectorTField)
                     hasVectorTField = true;
+                if (fieldData.HasDecimalField)
+                    hasDecimalField = true;
 
                 largestAlignmentRequirement = LayoutInt.Max(fieldSizeAndAlignment.Alignment, largestAlignmentRequirement);
                 largestFieldSize = LayoutInt.Max(fieldSizeAndAlignment.Size, largestFieldSize);
@@ -655,6 +675,7 @@ namespace Internal.TypeSystem
                 IsAutoLayoutOrHasAutoLayoutFields = false,
                 IsInt128OrHasInt128Fields = hasInt128Field,
                 IsVectorTOrHasVectorTFields = hasVectorTField,
+                IsDecimalFloatingPointOrHasDecimalFloatingPointFields = hasDecimalField,
                 FieldAlignment = instanceSizeAndAlignment.Alignment,
                 FieldSize = instanceSizeAndAlignment.Size,
                 ByteCountUnaligned = instanceByteSizeAndAlignment.Size,
@@ -736,6 +757,7 @@ namespace Internal.TypeSystem
             int[] instanceNonGCPointerFieldsCount = new int[maxLog2Size + 1];
             bool hasInt128Field = false;
             bool hasVectorTField = false;
+            bool hasDecimalField = false;
 
             foreach (var field in type.GetFields())
             {
@@ -752,6 +774,8 @@ namespace Internal.TypeSystem
                         hasInt128Field = true;
                     if (((DefType)fieldType).IsVectorTOrHasVectorTFields)
                         hasVectorTField = true;
+                    if (((DefType)fieldType).IsDecimalFloatingPointOrHasDecimalFloatingPointFields)
+                        hasDecimalField = true;
                 }
                 else if (fieldType.IsGCPointer)
                 {
@@ -858,7 +882,7 @@ namespace Internal.TypeSystem
             // pointer (the Crossgen2 way) to ensure 8-alignment for longs and doubles as required by the ARM32 ISA. Please note
             // that for 16-alignment used by Vector128 this logic actually ensures that the fields are 16-misaligned
             // (they are 16-aligned after the 4-byte or 8-byte method table pointer).
-            if (!type.IsValueType && cumulativeInstanceFieldPos != LayoutInt.Zero && type.Context.Target.Architecture != TargetArchitecture.ARM)
+            if (!type.IsValueType && cumulativeInstanceFieldPos != LayoutInt.Zero && !type.Context.Target.SupportsAlign8)
             {
                 offsetBias = type.Context.Target.LayoutPointerSize;
                 cumulativeInstanceFieldPos -= offsetBias;
@@ -1026,6 +1050,7 @@ namespace Internal.TypeSystem
                 IsAutoLayoutOrHasAutoLayoutFields = true,
                 IsInt128OrHasInt128Fields = hasInt128Field,
                 IsVectorTOrHasVectorTFields = hasVectorTField,
+                IsDecimalFloatingPointOrHasDecimalFloatingPointFields = hasDecimalField,
             };
             computedLayout.FieldAlignment = instanceSizeAndAlignment.Alignment;
             computedLayout.FieldSize = instanceSizeAndAlignment.Size;
@@ -1105,6 +1130,7 @@ namespace Internal.TypeSystem
             public bool HasAutoLayout;
             public bool HasInt128Field;
             public bool HasVectorTField;
+            public bool HasDecimalField;
         }
 
         private static SizeAndAlignment ComputeFieldSizeAndAlignment(TypeDesc fieldType, bool hasLayout, int packingSize, out ComputedFieldData fieldData)
@@ -1116,7 +1142,8 @@ namespace Internal.TypeSystem
                 LayoutAbiStable = true,
                 HasAutoLayout = true,
                 HasInt128Field = false,
-                HasVectorTField = false
+                HasVectorTField = false,
+                HasDecimalField = false
             };
 
             if (fieldType.IsDefType)
@@ -1130,6 +1157,7 @@ namespace Internal.TypeSystem
                     fieldData.HasAutoLayout = defType.IsAutoLayoutOrHasAutoLayoutFields;
                     fieldData.HasInt128Field = defType.IsInt128OrHasInt128Fields;
                     fieldData.HasVectorTField = defType.IsVectorTOrHasVectorTFields;
+                    fieldData.HasDecimalField = defType.IsDecimalFloatingPointOrHasDecimalFloatingPointFields;
                 }
                 else
                 {

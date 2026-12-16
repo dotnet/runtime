@@ -20,10 +20,10 @@ namespace System.Runtime.CompilerServices
         /// Returns a pointer to the given by-ref parameter.
         /// </summary>
         /// <typeparam name="T">The type referenced by the byref parameter.</typeparam>
+        /// <safety>Converts a managed pointer (byref) into an unmanaged one without dereferencing it; the danger is deferred to whoever dereferences the pointer, which the GC neither tracks nor updates.</safety>
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__AS_POINTER
         // AOT:AsPointer
-        // Mono:AsPointer
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -44,7 +44,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__SIZEOF
         // AOT:SizeOf
-        // Mono:SizeOf
         [NonVersionable]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static int SizeOf<T>()
@@ -60,7 +59,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__OBJECT_AS
         // AOT:As
-        // Mono:As
         [NonVersionable]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         [return: NotNullIfNotNull(nameof(o))]
@@ -80,7 +78,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__BYREF_AS
         // AOT:As
-        // Mono:As
         [NonVersionable]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static ref TTo As<TFrom, TTo>(ref TFrom source)
@@ -100,7 +97,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__BYREF_ADD
         // AOT:Add
-        // Mono:Add
         [NonVersionable]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static ref T Add<T>(ref T source, int elementOffset)
@@ -128,7 +124,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__BYREF_INTPTR_ADD
         // AOT:Add
-        // Mono:Add
         [NonVersionable]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static ref T Add<T>(ref T source, nint elementOffset)
@@ -153,10 +148,10 @@ namespace System.Runtime.CompilerServices
         /// Adds an element offset to the given pointer.
         /// </summary>
         /// <typeparam name="T">The element type referenced by the pointer.</typeparam>
+        /// <safety>Computes a new pointer by adding elementOffset scaled by sizeof(T); it performs only pointer arithmetic and never dereferences the pointer.</safety>
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__PTR_ADD
         // AOT:Add
-        // Mono:Add
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -213,7 +208,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__BYREF_ADD_BYTE_OFFSET_UINTPTR
         // AOT:AddByteOffset
-        // Mono:AddByteOffset
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -240,7 +234,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__BYREF_ARE_SAME
         // AOT:AreSame
-        // Mono:AreSame
         [NonVersionable]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool AreSame<T>([AllowNull] ref readonly T left, [AllowNull] ref readonly T right)
@@ -281,7 +274,6 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        [RequiresUnsafe]
         public static void Copy<T>(void* destination, ref readonly T source)
             where T : allows ref struct
         {
@@ -302,7 +294,6 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        [RequiresUnsafe]
         public static void Copy<T>(ref T destination, void* source)
             where T : allows ref struct
         {
@@ -323,7 +314,6 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        [RequiresUnsafe]
         public static void CopyBlock(void* destination, void* source, uint byteCount)
         {
             throw new PlatformNotSupportedException();
@@ -362,7 +352,6 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        [RequiresUnsafe]
         public static void CopyBlockUnaligned(void* destination, void* source, uint byteCount)
         {
             throw new PlatformNotSupportedException();
@@ -405,7 +394,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:CoreCLR:METHOD__UNSAFE__BYREF_IS_ADDRESS_GREATER_THAN
         // AOT:IsAddressGreaterThan
-        // Mono:IsAddressGreaterThan
         [NonVersionable]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool IsAddressGreaterThan<T>([AllowNull] ref readonly T left, [AllowNull] ref readonly T right)
@@ -445,7 +433,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__BYREF_IS_ADDRESS_LESS_THAN
         // AOT:IsAddressLessThan
-        // Mono:IsAddressLessThan
         [NonVersionable]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static bool IsAddressLessThan<T>([AllowNull] ref readonly T left, [AllowNull] ref readonly T right)
@@ -483,7 +470,6 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        [RequiresUnsafe]
         public static void InitBlock(void* startAddress, byte value, uint byteCount)
         {
             throw new PlatformNotSupportedException();
@@ -523,7 +509,6 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        [RequiresUnsafe]
         public static void InitBlockUnaligned(void* startAddress, byte value, uint byteCount)
         {
             throw new PlatformNotSupportedException();
@@ -543,7 +528,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__BYREF_INIT_BLOCK_UNALIGNED
         // AOT:InitBlockUnaligned
-        // Mono:InitBlockUnaligned
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -568,11 +552,9 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__PTR_READ_UNALIGNED
         // AOT:ReadUnaligned
-        // Mono:ReadUnaligned
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        [RequiresUnsafe]
         public static T ReadUnaligned<T>(void* source)
             where T : allows ref struct
         {
@@ -595,7 +577,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__BYREF_READ_UNALIGNED
         // AOT:ReadUnaligned
-        // Mono:ReadUnaligned
         [NonVersionable]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static T ReadUnaligned<T>(scoped ref readonly byte source)
@@ -620,11 +601,9 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__PTR_WRITE_UNALIGNED
         // AOT:WriteUnaligned
-        // Mono:WriteUnaligned
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        [RequiresUnsafe]
         public static void WriteUnaligned<T>(void* destination, T value)
             where T : allows ref struct
         {
@@ -648,7 +627,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__BYREF_WRITE_UNALIGNED
         // AOT:WriteUnaligned
-        // Mono:WriteUnaligned
         [NonVersionable]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void WriteUnaligned<T>(ref byte destination, T value)
@@ -675,7 +653,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__BYREF_ADD_BYTE_OFFSET_INTPTR
         // AOT:AddByteOffset
-        // Mono:AddByteOffset
         [NonVersionable]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static ref T AddByteOffset<T>(ref T source, nint byteOffset)
@@ -697,7 +674,6 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        [RequiresUnsafe]
         public static T Read<T>(void* source)
             where T : allows ref struct
         {
@@ -711,7 +687,6 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        [RequiresUnsafe]
         public static void Write<T>(void* destination, T value)
             where T : allows ref struct
         {
@@ -725,7 +700,6 @@ namespace System.Runtime.CompilerServices
         [NonVersionable]
         [CLSCompliant(false)]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        [RequiresUnsafe]
         public static ref T AsRef<T>(void* source)
             where T : allows ref struct
         {
@@ -739,7 +713,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__AS_REF_IN
         // AOT:AsRef
-        // Mono:AsRef
         [NonVersionable]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static ref T AsRef<T>(scoped ref readonly T source)
@@ -757,7 +730,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__BYREF_BYTE_OFFSET
         // AOT:ByteOffset
-        // Mono:ByteOffset
         [NonVersionable]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static nint ByteOffset<T>([AllowNull] ref readonly T origin, [AllowNull] ref readonly T target)
@@ -818,7 +790,6 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__SKIPINIT
         // AOT:SkipInit
-        // Mono:SkipInit
         [NonVersionable]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void SkipInit<T>(out T value)
@@ -860,6 +831,7 @@ namespace System.Runtime.CompilerServices
         /// Subtracts an element offset from the given void pointer.
         /// </summary>
         /// <typeparam name="T">The element type referenced by the pointer.</typeparam>
+        /// <safety>Computes a new pointer by subtracting elementOffset scaled by sizeof(T); it performs only pointer arithmetic and never dereferences the pointer.</safety>
         [Intrinsic]
         // CoreCLR:METHOD__UNSAFE__PTR_INT_SUBTRACT
         [NonVersionable]

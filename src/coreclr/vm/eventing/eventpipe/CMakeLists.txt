@@ -1,35 +1,11 @@
-include(FindPython)
-
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
-set(GENERATE_SCRIPT ${CLR_DIR}/scripts/genEventPipe.py)
-set(GENERATE_COMMAND ${Python_EXECUTABLE} ${GENERATE_SCRIPT} --man ${EVENT_MANIFEST} --exc ${EVENT_EXCLUSIONS} --intermediate ${CMAKE_CURRENT_BINARY_DIR} ${NONEXTERN_ARG})
-
-execute_process(
-  COMMAND ${GENERATE_COMMAND} --dry-run
-  RESULT_VARIABLE GEN_EVENTPIPE_RESULT
-  OUTPUT_VARIABLE GEN_EVENTPIPE_SOURCE_PATHS
-  ERROR_VARIABLE GEN_EVENTPIPE_ERRORS
-)
-
-if (NOT GEN_EVENTPIPE_RESULT EQUAL 0)
-  message(FATAL_ERROR "Failed to generate EventPipe: ${GEN_EVENTPIPE_ERRORS}")
-endif()
-
-string(REPLACE "\n" ";" GEN_EVENTPIPE_SOURCE_PATHS ${GEN_EVENTPIPE_SOURCE_PATHS}) # turn the outputted list of files into a CMake list
-
-set (GEN_EVENTPIPE_SOURCES "")
-foreach(GEN_EVENTPIPE_SOURCE_PATH ${GEN_EVENTPIPE_SOURCE_PATHS})
-  file(TO_CMAKE_PATH ${GEN_EVENTPIPE_SOURCE_PATH} GEN_EVENTPIPE_SOURCE)
-  list(APPEND GEN_EVENTPIPE_SOURCES ${GEN_EVENTPIPE_SOURCE})
-endforeach()
-
-add_custom_command(OUTPUT ${GEN_EVENTPIPE_SOURCES}
-  COMMAND ${GENERATE_COMMAND}
-  DEPENDS ${GENERATE_SCRIPT} ${EVENT_MANIFEST} ${EVENT_EXCLUSIONS})
+set(GEN_EVENTPIPE_SOURCES ${CORECLR_EVENT_DATA_OUTPUTS})
+list(FILTER GEN_EVENTPIPE_SOURCES INCLUDE REGEX "/eventpipe/[^/]+\\.cpp$")
 
 list(APPEND CORECLR_EVENTPIPE_SHIM_SOURCES
   ep-rt-coreclr.cpp
+  ep-rt-coreclr-wasm-sampling.cpp
 )
 
 list(APPEND CORECLR_EVENTPIPE_SHIM_HEADERS
@@ -44,6 +20,7 @@ add_library_clr(eventpipe_gen_objs OBJECT ${GEN_EVENTPIPE_SOURCES})
 target_precompile_headers(eventpipe_gen_objs PRIVATE [["common.h"]])
 set_target_properties(eventpipe_gen_objs PROPERTIES LINKER_LANGUAGE CXX)
 add_dependencies(eventpipe_gen_objs eventing_headers)
+target_compile_definitions(eventpipe_gen_objs PRIVATE FEATURE_PERFTRACING)
 
 add_library_clr(eventpipe_objs OBJECT ${CORECLR_EVENTPIPE_SHIM_SOURCES} ${CORECLR_EVENTPIPE_SHIM_HEADERS})
 set_target_properties(eventpipe_objs PROPERTIES
@@ -53,6 +30,10 @@ set_target_properties(eventpipe_objs PROPERTIES
 )
 add_dependencies(eventpipe_objs eventing_headers)
 target_link_libraries(eventpipe_objs PRIVATE dn-diagnosticserver dn-eventpipe)
+target_compile_definitions(eventpipe_objs PRIVATE FEATURE_PERFTRACING)
+if (FEATURE_PERFTRACING_DISABLE_THREADS)
+  target_compile_definitions(eventpipe_objs PRIVATE PERFTRACING_DISABLE_THREADS)
+endif()
 
 # The CoreCLR EventPipe runtime is C++, but the EventPipe and DiagnosticServer sources are C.
 # Forcibly override them to build as C++.

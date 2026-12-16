@@ -79,9 +79,12 @@ private:
     void PerNodeLocalVarLiveness(GenTreeHWIntrinsic* hwintrinsic);
 #endif
     void MarkUseDef(GenTreeLclVarCommon* tree);
+    template <typename TOccurrence>
+    void MarkUseDef(const TOccurrence& occurrence);
 
     void                 InterBlockLocalVarLiveness();
     void                 DoLiveVarAnalysis();
+    void                 MarkMustInitAndEHVars(VARSET_VALARG_TP finallyVars, VARSET_VALARG_TP exceptVars);
     bool                 PerBlockAnalysis(BasicBlock* block, bool keepAliveThis);
     void                 ComputeLife(VARSET_TP& tp,
                                      GenTree*   startNode,
@@ -95,6 +98,12 @@ private:
                                                     VARSET_VALARG_TP     keepAliveVars,
                                                     LclVarDsc&           varDsc,
                                                     GenTreeLclVarCommon* node);
+    bool                 ComputeLifeTrackedLocalDef(VARSET_TP&       life,
+                                                    VARSET_VALARG_TP keepAliveVars,
+                                                    LclVarDsc&       varDsc,
+                                                    GenTree*         node,
+                                                    GenTreeFlags&    flags,
+                                                    unsigned         lclNum);
     bool                 ComputeLifeUntrackedLocal(VARSET_TP&           life,
                                                    VARSET_VALARG_TP     keepAliveVars,
                                                    LclVarDsc&           varDsc,
@@ -107,7 +116,7 @@ private:
                                          bool* pStoreRemoved DEBUGARG(bool* treeModf));
 
     void ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VARSET_VALARG_TP keepAliveVars);
-    bool IsTrackedRetBufferAddress(LIR::Range& range, GenTree* node);
+    bool IsTrackedCallDefinition(LIR::Range& range, GenTree* node);
     bool TryRemoveDeadStoreLIR(GenTree* store, GenTreeLclVarCommon* lclNode, BasicBlock* block);
     bool TryRemoveNonLocalLIR(GenTree* node, LIR::Range* blockRange);
     bool CanUncontainOrRemoveOperands(GenTree* node);
@@ -157,26 +166,6 @@ void Liveness<TLiveness>::Init()
     JITDUMP("In Liveness::Init\n");
 
     SelectTrackedLocals();
-
-    // We mark a lcl as must-init in a first pass of local variable
-    // liveness (Liveness1), then assertion prop eliminates the
-    // uninit-use of a variable Vk, asserting it will be init'ed to
-    // null.  Then, in a second local-var liveness (Liveness2), the
-    // variable Vk is no longer live on entry to the method, since its
-    // uses have been replaced via constant propagation.
-    //
-    // This leads to a bug: since Vk is no longer live on entry, the
-    // register allocator sees Vk and an argument Vj as having
-    // disjoint lifetimes, and allocates them to the same register.
-    // But Vk is still marked "must-init", and this initialization (of
-    // the register) trashes the value in Vj.
-    //
-    // Therefore, initialize must-init to false for all variables in
-    // each liveness phase.
-    for (unsigned lclNum = 0; lclNum < m_compiler->lvaCount; ++lclNum)
-    {
-        m_compiler->lvaTable[lclNum].lvMustInit = false;
-    }
 
     for (BasicBlock* const block : m_compiler->Blocks())
     {
@@ -424,124 +413,41 @@ void Liveness<TLiveness>::SelectTrackedLocals()
         LclVarDsc* varDsc = m_compiler->lvaGetDesc(lclNum);
 
         // Start by assuming that the variable will be tracked.
-        varDsc->lvTracked = 1;
+        bool isTracked = true;
         INDEBUG(varDsc->lvTrackedWithoutIndex = 0);
 
         if (varDsc->lvRefCnt(m_compiler->lvaRefCountState) == 0)
         {
             // Zero ref count, make this untracked.
-            varDsc->lvTracked = 0;
+            isTracked = false;
             varDsc->setLvRefCntWtd(0, m_compiler->lvaRefCountState);
         }
 
-#if !defined(TARGET_64BIT)
-        if (varTypeIsLong(varDsc) && varDsc->lvPromoted)
-        {
-            varDsc->lvTracked = 0;
-        }
-#endif // !defined(TARGET_64BIT)
-
-        // Variables that are address-exposed, and all struct locals, are never enregistered, or tracked.
-        // (The struct may be promoted, and its field variables enregistered/tracked, or the VM may "normalize"
-        // its type so that its not seen by the JIT as a struct.)
-        // Pinned variables may not be tracked (a condition of the GCInfo representation)
-        // or enregistered, on x86 -- it is believed that we can enregister pinned (more properly, "pinning")
-        // references when using the general GC encoding.
+        // Variables that are address-exposed are not tracked except for special cases.
         if (!TLiveness::TrackAddressExposedLocals && varDsc->IsAddressExposed())
         {
-            varDsc->lvTracked = 0;
-            assert(varDsc->lvType != TYP_STRUCT || varDsc->lvDoNotEnregister); // For structs, should have set this when
-                                                                               // we set m_addrExposed.
+            isTracked = false;
         }
-        if (varTypeIsStruct(varDsc))
+
+        // Liveness for promoted structs are tracked more precisely for their fields.
+        if (varDsc->lvPromoted)
         {
-            // Promoted structs will never be considered for enregistration anyway,
-            // and the DoNotEnregister flag was used to indicate whether promotion was
-            // independent or dependent.
-            if (varDsc->lvPromoted)
-            {
-                varDsc->lvTracked = 0;
-            }
-            else if (!varDsc->IsEnregisterableType())
-            {
-                m_compiler->lvaSetVarDoNotEnregister(lclNum DEBUGARG(DoNotEnregisterReason::NotRegSizeStruct));
-            }
-            else if (varDsc->lvType == TYP_STRUCT)
-            {
-                if (!varDsc->lvRegStruct && !m_compiler->compEnregStructLocals())
-                {
-                    m_compiler->lvaSetVarDoNotEnregister(lclNum DEBUGARG(DoNotEnregisterReason::DontEnregStructs));
-                }
-                else if (varDsc->lvIsMultiRegArgOrRet())
-                {
-                    // Prolog and return generators do not support SIMD<->general register moves.
-                    m_compiler->lvaSetVarDoNotEnregister(lclNum DEBUGARG(DoNotEnregisterReason::IsStructArg));
-                }
-#if defined(TARGET_ARM)
-                else if (varDsc->lvIsParam)
-                {
-                    // On arm we prespill all struct args,
-                    // TODO-Arm-CQ: keep them in registers, it will need a fix
-                    // to "On the ARM we will spill any incoming struct args" logic in codegencommon.
-                    m_compiler->lvaSetVarDoNotEnregister(lclNum DEBUGARG(DoNotEnregisterReason::IsStructArg));
-                }
-#endif // TARGET_ARM
-            }
+            isTracked = false;
         }
-        if (varDsc->lvIsStructField &&
-            (m_compiler->lvaGetParentPromotionType(lclNum) != Compiler::PROMOTION_TYPE_INDEPENDENT))
-        {
-            m_compiler->lvaSetVarDoNotEnregister(lclNum DEBUGARG(DoNotEnregisterReason::DepField));
-        }
+
+        // Pinned variables are never tracked since they effectively have
+        // invisible uses by the runtime that we currently do not reason about.
+        // For example, the nulling of these will look like dead stores, but
+        // these are actually observed by GC and important to keep.
+        // Furthermore, x86 GC encoding does not support enregistering these.
         if (varDsc->lvPinned)
         {
-            varDsc->lvTracked = 0;
-#ifdef JIT32_GCENCODER
-            m_compiler->lvaSetVarDoNotEnregister(lclNum DEBUGARG(DoNotEnregisterReason::PinningRef));
-#endif
-        }
-        if (!m_compiler->compEnregLocals())
-        {
-            m_compiler->lvaSetVarDoNotEnregister(lclNum DEBUGARG(DoNotEnregisterReason::NoRegVars));
+            isTracked = false;
         }
 
-        var_types type = genActualType(varDsc->TypeGet());
+        varDsc->lvTracked = isTracked;
 
-        switch (type)
-        {
-            case TYP_FLOAT:
-            case TYP_DOUBLE:
-            case TYP_INT:
-            case TYP_LONG:
-            case TYP_REF:
-            case TYP_BYREF:
-#ifdef FEATURE_SIMD
-            case TYP_SIMD8:
-            case TYP_SIMD12:
-            case TYP_SIMD16:
-#ifdef TARGET_XARCH
-            case TYP_SIMD32:
-            case TYP_SIMD64:
-#endif // TARGET_XARCH
-#ifdef FEATURE_MASKED_HW_INTRINSICS
-            case TYP_MASK:
-#endif // FEATURE_MASKED_HW_INTRINSICS
-#endif // FEATURE_SIMD
-            case TYP_STRUCT:
-                break;
-
-            case TYP_UNDEF:
-            case TYP_UNKNOWN:
-                noway_assert(!"lvType not set correctly");
-                varDsc->lvType = TYP_INT;
-
-                FALLTHROUGH;
-
-            default:
-                varDsc->lvTracked = 0;
-        }
-
-        if (varDsc->lvTracked)
+        if (isTracked)
         {
             trackedCandidates[trackedCandidateCount++] = lclNum;
         }
@@ -676,10 +582,10 @@ void Liveness<TLiveness>::PerBlockLocalVarLiveness()
                     GenTree* qmark = m_compiler->fgGetTopLevelQmark(stmt->GetRootNode(), &dst);
                     if (qmark == nullptr)
                     {
-                        for (GenTreeLclVarCommon* lcl : stmt->LocalsTreeList())
-                        {
-                            MarkUseDef(lcl);
-                        }
+                        stmt->VisitLogicalLocalOccurrencesViaLocalsTreeList([&](const auto& occurrence) {
+                            MarkUseDef(occurrence);
+                            return GenTree::VisitResult::Continue;
+                        });
                     }
                     else
                     {
@@ -693,16 +599,16 @@ void Liveness<TLiveness>::PerBlockLocalVarLiveness()
                         // handle qmarks very precisely here -- last uses may
                         // not be marked as such due to interference with other
                         // qmark arms.
-                        for (GenTreeLclVarCommon* lcl : stmt->LocalsTreeList())
-                        {
-                            bool isUse = (lcl->gtFlags & GTF_VAR_DEF) == 0;
+                        stmt->VisitLogicalLocalOccurrencesViaLocalsTreeList([&](const auto& occurrence) {
+                            bool isUse = (occurrence.GetFlags() & GTF_VAR_DEF) == 0;
                             // We can still handle the pure def at the top level.
-                            bool conditional = lcl != dst;
+                            bool conditional = occurrence.GetNode() != dst;
                             if (isUse || !conditional)
                             {
-                                MarkUseDef(lcl);
+                                MarkUseDef(occurrence);
                             }
-                        }
+                            return GenTree::VisitResult::Continue;
+                        });
                     }
                 }
             }
@@ -710,10 +616,10 @@ void Liveness<TLiveness>::PerBlockLocalVarLiveness()
             {
                 for (Statement* stmt : block->Statements())
                 {
-                    for (GenTreeLclVarCommon* lcl : stmt->LocalsTreeList())
-                    {
-                        MarkUseDef(lcl);
-                    }
+                    stmt->VisitLogicalLocalOccurrencesViaLocalsTreeList([&](const auto& occurrence) {
+                        MarkUseDef(occurrence);
+                        return GenTree::VisitResult::Continue;
+                    });
                 }
             }
         }
@@ -842,12 +748,22 @@ void Liveness<TLiveness>::PerNodeLocalVarLiveness(GenTree* tree)
             MarkUseDef(tree->AsLclVarCommon());
             break;
 
+        case GT_STORE_LCL_VARS:
+        {
+            GenTreeStoreLclVars* store = tree->AsStoreLclVars();
+            for (unsigned i = 0; i < store->gtCount; i++)
+            {
+                MarkUseDef(StoreLclVarsOccurrence(store, i));
+            }
+            break;
+        }
+
         case GT_LCL_ADDR:
             if (TLiveness::IsLIR)
             {
-                // If this is a definition of a retbuf then we process it as
-                // part of the GT_CALL node.
-                if (IsTrackedRetBufferAddress(LIR::AsRange(m_compiler->compCurBB), tree))
+                // If this is a call definition then we process it as part of
+                // the GT_CALL node.
+                if (IsTrackedCallDefinition(LIR::AsRange(m_compiler->compCurBB), tree))
                 {
                     break;
                 }
@@ -964,7 +880,7 @@ void Liveness<TLiveness>::PerNodeLocalVarLiveness(GenTree* tree)
                 MarkUseDef(lcl);
                 return GenTree::VisitResult::Continue;
             };
-            call->VisitLocalDefNodes(m_compiler, visitDef);
+            call->VisitCallLocalDefNodes(m_compiler, visitDef);
             break;
         }
 
@@ -1021,9 +937,17 @@ void Liveness<TLiveness>::PerNodeLocalVarLiveness(GenTreeHWIntrinsic* hwintrinsi
 template <typename TLiveness>
 void Liveness<TLiveness>::MarkUseDef(GenTreeLclVarCommon* tree)
 {
-    assert((tree->OperIsLocal() && !tree->OperIs(GT_PHI_ARG)) || tree->OperIs(GT_LCL_ADDR));
+    MarkUseDef(LocalOccurrence(tree));
+}
 
-    const unsigned   lclNum = tree->GetLclNum();
+template <typename TLiveness>
+template <typename TOccurrence>
+void Liveness<TLiveness>::MarkUseDef(const TOccurrence& occurrence)
+{
+    GenTree* tree = occurrence.GetNode();
+    assert((tree->OperIsLocal() && !tree->OperIs(GT_PHI_ARG)) || tree->OperIs(GT_LCL_ADDR, GT_STORE_LCL_VARS));
+
+    const unsigned   lclNum = occurrence.GetLclNum();
     LclVarDsc* const varDsc = m_compiler->lvaGetDesc(lclNum);
 
     // We should never encounter a reference to a lclVar that has a zero refCnt.
@@ -1034,8 +958,8 @@ void Liveness<TLiveness>::MarkUseDef(GenTreeLclVarCommon* tree)
         varDsc->setLvRefCnt(1);
     }
 
-    const bool isDef     = ((tree->gtFlags & GTF_VAR_DEF) != 0);
-    const bool isFullDef = isDef && ((tree->gtFlags & GTF_VAR_USEASG) == 0);
+    const bool isDef     = ((occurrence.GetFlags() & GTF_VAR_DEF) != 0);
+    const bool isFullDef = isDef && ((occurrence.GetFlags() & GTF_VAR_USEASG) == 0);
     const bool isUse     = TLiveness::SsaLiveness ? !isFullDef : !isDef;
 
     if (varDsc->lvTracked)
@@ -1053,7 +977,7 @@ void Liveness<TLiveness>::MarkUseDef(GenTreeLclVarCommon* tree)
             // If this is an enregisterable variable that is not marked doNotEnregister and not defined via address,
             // we should only see direct references (not ADDRs).
             assert(varDsc->lvDoNotEnregister || varDsc->lvDefinedViaAddress ||
-                   tree->OperIs(GT_LCL_VAR, GT_STORE_LCL_VAR));
+                   tree->OperIs(GT_LCL_VAR, GT_STORE_LCL_VAR, GT_STORE_LCL_VARS));
         }
 
         if (isUse && !VarSetOps::IsMember(m_compiler, m_curDefSet, varDsc->lvVarIndex))
@@ -1174,60 +1098,7 @@ void Liveness<TLiveness>::InterBlockLocalVarLiveness()
         }
     }
 
-    if (!TLiveness::IsEarly)
-    {
-        LclVarDsc* varDsc;
-        unsigned   varNum;
-
-        for (varNum = 0, varDsc = m_compiler->lvaTable; varNum < m_compiler->lvaCount; varNum++, varDsc++)
-        {
-            // Ignore the variable if it's not tracked
-
-            if (!varDsc->lvTracked)
-            {
-                continue;
-            }
-
-            // Fields of dependently promoted structs may be tracked. We shouldn't set lvMustInit on them since
-            // the whole parent struct will be initialized; however, lvLiveInOutOfHndlr should be set on them
-            // as appropriate.
-
-            bool fieldOfDependentlyPromotedStruct = m_compiler->lvaIsFieldOfDependentlyPromotedStruct(varDsc);
-
-            // Un-init locals may need auto-initialization. Note that the
-            // liveness of such locals will bubble to the top (fgFirstBB)
-            // in fgInterBlockLocalVarLiveness()
-
-            if (!varDsc->lvIsParam && !varDsc->lvIsParamRegTarget &&
-                VarSetOps::IsMember(m_compiler, m_compiler->fgFirstBB->bbLiveIn, varDsc->lvVarIndex) &&
-                (m_compiler->info.compInitMem || varTypeIsGC(varDsc->TypeGet())) && !fieldOfDependentlyPromotedStruct)
-            {
-                varDsc->lvMustInit = true;
-            }
-
-            // Mark all variables that are live on entry to an exception handler
-            // or on exit from a filter handler or finally.
-
-            bool isFinallyVar = VarSetOps::IsMember(m_compiler, finallyVars, varDsc->lvVarIndex);
-            if (isFinallyVar || VarSetOps::IsMember(m_compiler, exceptVars, varDsc->lvVarIndex))
-            {
-                // Mark the variable appropriately.
-                m_compiler->lvaSetVarLiveInOutOfHandler(varNum);
-
-                // Mark all pointer variables live on exit from a 'finally' block as
-                // 'explicitly initialized' (must-init) for GC-ref types.
-
-                if (isFinallyVar)
-                {
-                    // Set lvMustInit only if we have a non-arg, GC pointer.
-                    if (!varDsc->lvIsParam && !varDsc->lvIsParamRegTarget && varTypeIsGC(varDsc->TypeGet()))
-                    {
-                        varDsc->lvMustInit = true;
-                    }
-                }
-            }
-        }
-    }
+    MarkMustInitAndEHVars(finallyVars, exceptVars);
 
     /*-------------------------------------------------------------------------
      * Now fill in liveness info within each basic block - Backward DataFlow
@@ -1343,7 +1214,7 @@ void Liveness<TLiveness>::InterBlockLocalVarLiveness()
                 {
                     for (GenTree* cur = stmt->GetTreeListEnd(); cur != nullptr;)
                     {
-                        assert(cur->OperIsAnyLocal());
+                        assert(cur->OperIsAnyLocal() || cur->OperIs(GT_STORE_LCL_VARS));
                         bool isDef       = (cur->gtFlags & GTF_VAR_DEF) != 0;
                         bool conditional = cur != dst;
                         // Ignore conditional defs that would otherwise
@@ -1355,7 +1226,7 @@ void Liveness<TLiveness>::InterBlockLocalVarLiveness()
                             continue;
                         }
 
-                        if (!ComputeLifeLocal(life, keepAliveVars, cur))
+                        if (!ComputeLifeLocal(life, keepAliveVars, cur) || cur->OperIs(GT_STORE_LCL_VARS))
                         {
                             cur = cur->gtPrev;
                             continue;
@@ -1369,8 +1240,8 @@ void Liveness<TLiveness>::InterBlockLocalVarLiveness()
                 {
                     for (GenTree* cur = stmt->GetTreeListEnd(); cur != nullptr;)
                     {
-                        assert(cur->OperIsAnyLocal());
-                        if (!ComputeLifeLocal(life, keepAliveVars, cur))
+                        assert(cur->OperIsAnyLocal() || cur->OperIs(GT_STORE_LCL_VARS));
+                        if (!ComputeLifeLocal(life, keepAliveVars, cur) || cur->OperIs(GT_STORE_LCL_VARS))
                         {
                             cur = cur->gtPrev;
                             continue;
@@ -1457,15 +1328,16 @@ void Liveness<TLiveness>::DoLiveVarAnalysis()
         }
     } while (changed && dfsTree->HasCycle());
 
-    // Now that we create throw helper blocks after lower,
-    // we don't need to search for them and set up liveness
-    // during lower.
-    assert(!m_compiler->fgRngChkThrowAdded);
-
-#ifdef DEBUG
-    // Double-check that no unreachable throw helper blocks exist.
-    if (m_compiler->fgBBcount != dfsTree->GetPostOrderCount())
+    // If we had unremovable blocks that are not in the DFS tree then make
+    // the 'keepAlive' set live in them. This would normally not be
+    // necessary assuming those blocks are actually unreachable; however,
+    // in LIR, throw helpers fall into this category because we do not introduce flow
+    // to them until codegen. Fix that up here.
+    //
+    if (TLiveness::IsLIR && (m_compiler->fgBBcount != dfsTree->GetPostOrderCount()))
     {
+        JITDUMP("Checking for throw helpers...\n");
+
         for (BasicBlock* block : m_compiler->Blocks())
         {
             if (dfsTree->Contains(block))
@@ -1473,16 +1345,99 @@ void Liveness<TLiveness>::DoLiveVarAnalysis()
                 continue;
             }
 
-            assert(!block->HasFlag(BBF_THROW_HELPER));
+            if (!block->HasFlag(BBF_THROW_HELPER))
+            {
+                continue;
+            }
+
+            JITDUMP(FMT_BB " is a throw helper, computing liveness\n", block->bbNum);
+
+            // We know throw helpers do not impact global liveness, so we just
+            // recompute within the block itself.
+            //
+            m_compiler->fgSetThrowHelpBlockLiveness(block);
+
+            // Mark last uses in the throw helper block's IR.
+            //
+            VARSET_TP keepAliveVars(VarSetOps::MakeEmpty(m_compiler));
+            VARSET_TP life(VarSetOps::MakeCopy(m_compiler, block->bbLiveOut));
+            ComputeLifeLIR(life, block, keepAliveVars);
+            assert(VarSetOps::Equal(m_compiler, life, block->bbLiveIn));
         }
     }
 
+#ifdef DEBUG
     if (m_compiler->verbose)
     {
         printf("\nBB liveness after DoLiveVarAnalysis():\n\n");
         m_compiler->fgDispBBLiveness();
     }
 #endif // DEBUG
+}
+
+//------------------------------------------------------------------------
+// MarkMustInitAndEHVars:
+//   Set lvLiveInOutOfHandler / IsLiveInOutOfHandler() state and lvMustInit
+//   for variables based on liveness results.
+//
+// Arguments:
+//    finallyVars - Locals live into finally blocks
+//    exceptVars  - Locals live into catch handlers
+//
+template <typename TLiveness>
+void Liveness<TLiveness>::MarkMustInitAndEHVars(VARSET_VALARG_TP finallyVars, VARSET_VALARG_TP exceptVars)
+{
+    for (unsigned varNum = 0; varNum < m_compiler->lvaCount; varNum++)
+    {
+        LclVarDsc* varDsc            = m_compiler->lvaGetDesc(varNum);
+        varDsc->lvLiveInOutOfHandler = false;
+        varDsc->lvMustInit           = false;
+
+        if (!varDsc->lvTracked)
+        {
+            continue;
+        }
+
+        // Fields of dependently promoted structs may be tracked. We shouldn't set lvMustInit on them since
+        // the whole parent struct will be initialized; however, lvLiveInOutOfHandler should be set on them
+        // as appropriate.
+
+        bool fieldOfDependentlyPromotedStruct = m_compiler->lvaIsFieldOfDependentlyPromotedStruct(varDsc);
+
+        // Un-init locals may need auto-initialization. Note that the
+        // liveness of such locals will bubble to the top (fgFirstBB)
+        // in fgInterBlockLocalVarLiveness()
+
+        if (!varDsc->lvIsParam && !varDsc->lvIsParamRegTarget &&
+            VarSetOps::IsMember(m_compiler, m_compiler->fgFirstBB->bbLiveIn, varDsc->lvVarIndex) &&
+            (m_compiler->info.compInitMem || varTypeIsGC(varDsc->TypeGet())) && !fieldOfDependentlyPromotedStruct)
+        {
+            varDsc->lvMustInit = true;
+        }
+
+        // Mark all variables that are live on entry to an exception handler
+        // or on exit from a filter handler or finally.
+
+        bool isFinallyVar = VarSetOps::IsMember(m_compiler, finallyVars, varDsc->lvVarIndex);
+        if (isFinallyVar || VarSetOps::IsMember(m_compiler, exceptVars, varDsc->lvVarIndex))
+        {
+            // Mark the variable appropriately.
+            varDsc->lvLiveInOutOfHandler = true;
+            assert(!varDsc->lvPromoted);
+
+            // Mark all pointer variables live on exit from a 'finally' block as
+            // 'explicitly initialized' (must-init) for GC-ref types.
+
+            if (isFinallyVar)
+            {
+                // Set lvMustInit only if we have a non-arg, GC pointer.
+                if (!varDsc->lvIsParam && !varDsc->lvIsParamRegTarget && varTypeIsGC(varDsc->TypeGet()))
+                {
+                    varDsc->lvMustInit = true;
+                }
+            }
+        }
+    }
 }
 
 template <typename TLiveness>
@@ -1617,6 +1572,14 @@ void Compiler::fgSetThrowHelpBlockLiveness(BasicBlock* block)
         VarSetOps::AddElemD(this, block->bbLiveOut, thisVarIndex);
     }
 
+#ifdef TARGET_WASMARCH
+    LclVarDsc* wasmSpVarDsc = lvaGetDesc(lvaWasmSpArg);
+    if (wasmSpVarDsc->lvTracked)
+    {
+        VarSetOps::AddElemD(this, block->bbLiveOut, wasmSpVarDsc->lvVarIndex);
+    }
+#endif // TARGET_WASMARCH
+
     if (block->HasPotentialEHSuccs(this))
     {
         block->VisitEHSuccs(this, [=](BasicBlock* succ) {
@@ -1693,7 +1656,11 @@ void Liveness<TLiveness>::ComputeLife(VARSET_TP&           life,
         bool       storeRemoved = false;
         LclVarDsc* varDsc       = nullptr;
 
-        if (tree->IsCall())
+        if (tree->OperIs(GT_STORE_LCL_VARS))
+        {
+            ComputeLifeLocal(life, keepAliveVars, tree);
+        }
+        else if (tree->IsCall())
         {
             GenTreeLclVarCommon* const partialDef = ComputeLifeCall(life, keepAliveVars, tree->AsCall());
             if (partialDef != nullptr)
@@ -1827,18 +1794,18 @@ GenTreeLclVarCommon* Liveness<TLiveness>::ComputeLifeCall(VARSET_TP&       life,
 
     GenTreeLclVarCommon* partialDef = nullptr;
 
-    auto visitDef = [&](const LocalDef& def) {
-        if (!def.IsEntire)
+    auto visitDef = [&](GenTreeLclVarCommon* def) {
+        if ((def->gtFlags & GTF_VAR_USEASG) != 0)
         {
             assert(partialDef == nullptr);
-            partialDef = def.Def;
+            partialDef = def;
         }
 
-        ComputeLifeLocal(life, keepAliveVars, def.Def);
+        ComputeLifeLocal(life, keepAliveVars, def);
         return GenTree::VisitResult::Continue;
     };
 
-    call->VisitLocalDefs(m_compiler, visitDef);
+    call->VisitCallLocalDefNodes(m_compiler, visitDef);
 
     return partialDef;
 }
@@ -1859,6 +1826,28 @@ GenTreeLclVarCommon* Liveness<TLiveness>::ComputeLifeCall(VARSET_TP&       life,
 template <typename TLiveness>
 bool Liveness<TLiveness>::ComputeLifeLocal(VARSET_TP& life, VARSET_VALARG_TP keepAliveVars, GenTree* lclVarNode)
 {
+    if (lclVarNode->OperIs(GT_STORE_LCL_VARS))
+    {
+        // Process destinations in reverse definition order so the last definition of a repeated local
+        // sees its live-out state, and earlier overwritten definitions are marked GTF_VAR_DEATH.
+        GenTreeStoreLclVars* store   = lclVarNode->AsStoreLclVars();
+        bool                 allDead = true;
+        for (unsigned i = store->gtCount; i != 0; i--)
+        {
+            GenTreeStoreLclVars::Destination& dest = store->GetDestination(i - 1);
+            LclVarDsc*                        dsc  = m_compiler->lvaGetDesc(dest.LclNum);
+            bool                              dead =
+                dsc->lvTracked
+                                                 ? ComputeLifeTrackedLocalDef(life, keepAliveVars, *dsc, lclVarNode, dest.Flags, dest.LclNum)
+                                                 : TLiveness::EliminateDeadCode && TLiveness::IsLIR && dsc->lvRefCnt() == 1 && !dsc->lvPinned;
+            if (dead)
+            {
+                dest.Flags |= GTF_VAR_DEATH;
+            }
+            allDead &= dead;
+        }
+        return allDead;
+    }
     unsigned lclNum = lclVarNode->AsLclVarCommon()->GetLclNum();
 
     assert(lclNum < m_compiler->lvaCount);
@@ -1945,17 +1934,28 @@ bool Liveness<TLiveness>::ComputeLifeTrackedLocalDef(VARSET_TP&           life,
                                                      LclVarDsc&           varDsc,
                                                      GenTreeLclVarCommon* node)
 {
+    return ComputeLifeTrackedLocalDef(life, keepAliveVars, varDsc, node, node->gtFlags, node->GetLclNum());
+}
+
+template <typename TLiveness>
+bool Liveness<TLiveness>::ComputeLifeTrackedLocalDef(VARSET_TP&       life,
+                                                     VARSET_VALARG_TP keepAliveVars,
+                                                     LclVarDsc&       varDsc,
+                                                     GenTree*         node,
+                                                     GenTreeFlags&    flags,
+                                                     unsigned         lclNum)
+{
     assert(node != nullptr);
-    assert((node->gtFlags & GTF_VAR_DEF) != 0);
+    assert((flags & GTF_VAR_DEF) != 0);
     assert(varDsc.lvTracked);
 
     const unsigned varIndex = varDsc.lvVarIndex;
     if (VarSetOps::IsMember(m_compiler, life, varIndex))
     {
         // The variable is live
-        node->gtFlags &= ~GTF_VAR_DEATH;
+        flags &= ~GTF_VAR_DEATH;
 
-        if ((node->gtFlags & GTF_VAR_USEASG) == 0)
+        if ((flags & GTF_VAR_USEASG) == 0)
         {
             // Remove the variable from the live set if it is not in the keepalive set.
             if (!VarSetOps::IsMember(m_compiler, keepAliveVars, varIndex))
@@ -1965,7 +1965,7 @@ bool Liveness<TLiveness>::ComputeLifeTrackedLocalDef(VARSET_TP&           life,
 #ifdef DEBUG
             if (m_compiler->verbose && 0)
             {
-                printf("Def V%02u,T%02u at ", node->GetLclNum(), varIndex);
+                printf("Def V%02u,T%02u at ", lclNum, varIndex);
                 Compiler::printTreeID(node);
                 printf(" life %s -> %s\n",
                        VarSetOps::ToString(m_compiler,
@@ -1979,7 +1979,7 @@ bool Liveness<TLiveness>::ComputeLifeTrackedLocalDef(VARSET_TP&           life,
     else
     {
         // Dead store
-        node->gtFlags |= GTF_VAR_DEATH;
+        flags |= GTF_VAR_DEATH;
 
         if (TLiveness::EliminateDeadCode)
         {
@@ -2432,12 +2432,11 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
                 }
                 else
                 {
-                    // For LCL_ADDRs that are defined by being passed as a
-                    // retbuf we will handle them when we get to the call. We
-                    // cannot consider them to be defined at the point of the
-                    // LCL_ADDR since there may be uses between the LCL_ADDR
-                    // and call.
-                    if (IsTrackedRetBufferAddress(blockRange, node))
+                    // For LCL_ADDRs that are definitions for the call we will
+                    // handle them when we get to the call. We cannot consider
+                    // them to be defined at the point of the LCL_ADDR since
+                    // there may be uses between the LCL_ADDR and call.
+                    if (IsTrackedCallDefinition(blockRange, node))
                     {
                         break;
                     }
@@ -2450,6 +2449,17 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
                         {
                             GenTreeIndir* const store = addrUse.User()->AsIndir();
 
+                            // Nodes between this address and the store have already been visited.
+                            bool dataVisited = false;
+                            for (GenTree* cur = node->gtNext; cur != store; cur = cur->gtNext)
+                            {
+                                if (cur == store->Data())
+                                {
+                                    dataVisited = true;
+                                    break;
+                                }
+                            }
+
                             if (TryRemoveDeadStoreLIR(store, node->AsLclVarCommon(), block))
                             {
 
@@ -2459,6 +2469,13 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
 
                                 GenTree* data = store->AsIndir()->Data();
                                 data->SetUnusedValue();
+
+                                // If we already visited the data, it was treated as used: it may have kept a local
+                                // alive, or not been removed as an unused value. Rerun liveness to clean this up.
+                                if (dataVisited)
+                                {
+                                    m_livenessChanged = true;
+                                }
 
                                 if (data->isIndir())
                                 {
@@ -2479,6 +2496,7 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
                                         next = data->gtPrev;
                                     }
                                     assert(end != data);
+
                                     blockRange.Delete(m_compiler, block, data);
                                     // fgStmtRemoved was already set by TryRemoveDeadStoreLIR
                                 }
@@ -2487,6 +2505,18 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
                     }
                 }
                 break;
+
+            case GT_STORE_LCL_VARS:
+            {
+                bool allDead = ComputeLifeLocal(life, keepAliveVars, node);
+                if (TLiveness::EliminateDeadCode && allDead)
+                {
+                    node->Data()->SetUnusedValue();
+                    blockRange.Remove(node);
+                    m_compiler->fgStmtRemoved = true;
+                }
+                break;
+            }
 
             case GT_STORE_LCL_VAR:
             case GT_STORE_LCL_FLD:
@@ -2556,6 +2586,9 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
             case GT_JTRUE:
             case GT_RETURN:
             case GT_RETURN_SUSPEND:
+            case GT_PATCHPOINT:
+            case GT_PATCHPOINT_FORCED:
+            case GT_NONLOCAL_JMP:
             case GT_SWITCH:
             case GT_RETFILT:
             case GT_START_NONGC:
@@ -2636,15 +2669,15 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
 }
 
 //---------------------------------------------------------------------
-// IsTrackedRetBufferAddress - given a LCL_ADDR node, check if it is the
-// return buffer definition of a call.
+// IsTrackedCallDefinition - given a LCL_ADDR node, check if it is an
+// extra definition of a call.
 //
 // Arguments
 //    range - the block range containing the LCL_ADDR
 //    node  - the LCL_ADDR
 //
 template <typename TLiveness>
-bool Liveness<TLiveness>::IsTrackedRetBufferAddress(LIR::Range& range, GenTree* node)
+bool Liveness<TLiveness>::IsTrackedCallDefinition(LIR::Range& range, GenTree* node)
 {
     assert(node->OperIs(GT_LCL_ADDR));
     if ((node->gtFlags & GTF_VAR_DEF) == 0)
@@ -2671,7 +2704,11 @@ bool Liveness<TLiveness>::IsTrackedRetBufferAddress(LIR::Range& range, GenTree* 
 
         if (curNode->IsCall())
         {
-            return m_compiler->gtCallGetDefinedRetBufLclAddr(curNode->AsCall()) == node;
+            auto visit = [=](GenTree* callDef) {
+                return node == callDef ? GenTree::VisitResult::Abort : GenTree::VisitResult::Continue;
+            };
+
+            return curNode->AsCall()->VisitCallLocalDefNodes(m_compiler, visit) == GenTree::VisitResult::Abort;
         }
     } while (curNode->OperIs(GT_FIELD_LIST) || curNode->OperIsPutArg());
 
@@ -2743,7 +2780,8 @@ bool Liveness<TLiveness>::TryRemoveNonLocalLIR(GenTree* node, LIR::Range* blockR
         // (as opposed to side effects of their children).
         // This default case should never include calls or stores.
         assert(!node->OperRequiresAsgFlag() && !node->OperIs(GT_CALL));
-        if (!node->gtSetFlags() && !node->OperMayThrow(m_compiler) && CanUncontainOrRemoveOperands(node))
+        if (!node->gtSetFlags() && !m_compiler->gtNodeHasSideEffects(node, GTF_OBS_EFFECT) &&
+            CanUncontainOrRemoveOperands(node))
         {
             JITDUMP("Removing dead node:\n");
             DISPNODE(node);

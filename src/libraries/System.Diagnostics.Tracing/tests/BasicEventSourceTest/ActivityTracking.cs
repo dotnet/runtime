@@ -18,11 +18,9 @@ namespace BasicEventSourceTests
         public ActivityTracking()
         {
             // make sure ActivityTracker is enabled
-            // On CoreCLR, it's enabled via
+            // It's enabled via
             //    FireAssemblyLoadStart -> ActivityTracker::Start -> AssemblyLoadContext.StartAssemblyLoad -> ActivityTracker.Instance.Enable()
-            // on Mono it could be enabled via
-            //    System.Threading.Tasks.TplEventSource followed by EventSource.SetCurrentThreadActivityId
-            // but it's too complex for the unit test, so we just call it explicitly
+            // but that's too complex for the unit test, so we just call it explicitly.
             ActivityTracker_Instance_Enable();
         }
 

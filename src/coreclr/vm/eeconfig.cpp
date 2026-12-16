@@ -31,14 +31,13 @@ int GCStressPolicy::InhibitHolder::s_nGcStressDisabled = 0;
 // Poor mans narrow
 LPUTF8 NarrowWideChar(__inout_z LPCWSTR str)
 {
-    CONTRACT (LPUTF8)
+    CONTRACTL
     {
         NOTHROW;
         GC_NOTRIGGER;
         MODE_ANY;
         PRECONDITION(CheckPointer(str, NULL_OK));
-        POSTCONDITION(CheckPointer(RETVAL, NULL_OK));
-    } CONTRACT_END;
+    } CONTRACTL_END;
 
     if (str != 0) {
         LPCWSTR fromPtr = str;
@@ -47,9 +46,9 @@ LPUTF8 NarrowWideChar(__inout_z LPCWSTR str)
         while(*fromPtr != 0)
             *toPtr++ = (char) *fromPtr++;
         *toPtr = 0;
-        RETURN result;
+        return result;
     }
-    RETURN NULL;
+    return NULL;
 }
 
 /**************************************************************/
@@ -139,12 +138,6 @@ HRESULT EEConfig::Init()
     pPerfTypesToLog = NULL;
     iFastGCStress = 0;
     iInjectFatalError = 0;
-#ifdef TEST_DATA_CONSISTENCY
-    // indicates whether to run the self test to determine that we are detecting when a lock is held by the
-    // LS in DAC builds. Initialized via the environment variable TestDataConsistency
-    fTestDataConsistency = false;
-#endif
-
     // In Thread::SuspendThread(), default the timeout to 2 seconds.  If the suspension
     // takes longer, assert (but keep trying).
     m_SuspendThreadDeadlockTimeoutMs = 2000;
@@ -175,7 +168,6 @@ HRESULT EEConfig::Init()
 #endif
 
 #ifdef _DEBUG
-    fShouldInjectFault = 0;
     testThreadAbort = 0;
 #endif
 
@@ -205,6 +197,7 @@ HRESULT EEConfig::Init()
     tieredCompilation_CallCountThreshold = 1;
     tieredCompilation_BackgroundWorkerTimeoutMs = 0;
     tieredCompilation_CallCountingDelayMs = 0;
+    fTieredCompilation_R2RFirstCallDelays = true;
     tieredCompilation_DeleteCallCountingStubsAfter = 0;
 #endif
 
@@ -240,7 +233,6 @@ HRESULT EEConfig::Init()
 HRESULT EEConfig::Cleanup()
 {
     CONTRACTL {
-        FORBID_FAULT;
         NOTHROW;
         GC_NOTRIGGER;
         MODE_ANY;
@@ -300,7 +292,6 @@ HRESULT EEConfig::sync()
         THROWS;
         GC_NOTRIGGER;
         MODE_ANY;
-        INJECT_FAULT (return E_OUTOFMEMORY);
     } CONTRACTL_END;
 
     ETWOnStartup (EEConfigSync_V1, EEConfigSyncEnd_V1);
@@ -439,15 +430,15 @@ HRESULT EEConfig::sync()
     fStressLog        =  CLRConfig::GetConfigValue(CLRConfig::UNSUPPORTED_StressLog, fStressLog) != 0;
 
     {
-        NewArrayHolder<WCHAR> wszModifiableAssemblies;
+        WStringHolder wszModifiableAssemblies;
         IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_DOTNET_MODIFIABLE_ASSEMBLIES, &wszModifiableAssemblies));
         if (wszModifiableAssemblies)
         {
-            if (_wcsicmp(wszModifiableAssemblies, W("debug")) == 0)
+            if (u16_stricmp(wszModifiableAssemblies, W("debug")) == 0)
             {
                 modifiableAssemblies = MODIFIABLE_ASSM_DEBUG;
             }
-            else if (_wcsicmp(wszModifiableAssemblies, W("none")) == 0)
+            else if (u16_stricmp(wszModifiableAssemblies, W("none")) == 0)
             {
                 modifiableAssemblies = MODIFIABLE_ASSM_NONE;
             }
@@ -498,7 +489,7 @@ HRESULT EEConfig::sync()
 
     if (fReadyToRun)
     {
-        NewArrayHolder<WCHAR> wszReadyToRunExcludeList;
+        WStringHolder wszReadyToRunExcludeList;
         IfFailRet(CLRConfig::GetConfigValue(CLRConfig::EXTERNAL_ReadyToRunExcludeList, &wszReadyToRunExcludeList));
         if (wszReadyToRunExcludeList)
             pReadyToRunExcludeList = new AssemblyNamesList(wszReadyToRunExcludeList);
@@ -625,10 +616,6 @@ HRESULT EEConfig::sync()
 
 #ifdef _DEBUG
 
-#ifdef TEST_DATA_CONSISTENCY
-    fTestDataConsistency = (CLRConfig::GetConfigValue(CLRConfig::UNSUPPORTED_TestDataConsistency) !=0);
-#endif
-
     m_SuspendThreadDeadlockTimeoutMs = CLRConfig::GetConfigValue(CLRConfig::INTERNAL_SuspendThreadDeadlockTimeoutMs);
     m_SuspendDeadlockTimeout = CLRConfig::GetConfigValue(CLRConfig::INTERNAL_SuspendDeadlockTimeout);
 #endif // _DEBUG
@@ -646,8 +633,6 @@ HRESULT EEConfig::sync()
 
     iPerfNumAllocsThreshold = CLRConfig::GetConfigValue(CLRConfig::INTERNAL_PerfNumAllocsThreshold);
     iPerfAllocsSizeThreshold = CLRConfig::GetConfigValue(CLRConfig::INTERNAL_PerfAllocsSizeThreshold);
-
-    fShouldInjectFault = CLRConfig::GetConfigValue(CLRConfig::INTERNAL_InjectFault);
 
     testThreadAbort = CLRConfig::GetConfigValue(CLRConfig::INTERNAL_HostTestThreadAbort);
 
@@ -729,6 +714,7 @@ HRESULT EEConfig::sync()
 
         tieredCompilation_CallCountingDelayMs =
             Configuration::GetKnobDWORDValue(W("System.Runtime.TieredCompilation.CallCountingDelayMs"), CLRConfig::EXTERNAL_TC_CallCountingDelayMs);
+        fTieredCompilation_R2RFirstCallDelays = CLRConfig::GetConfigValue(CLRConfig::INTERNAL_TC_R2RFirstCallDelays) != 0;
 
         bool hasSingleProcessor = GetCurrentProcessCpuCount() == 1;
         if (hasSingleProcessor)
@@ -871,7 +857,6 @@ HRESULT EEConfig::ParseMethList(_In_z_ LPWSTR str, MethodNamesList** out) {
         NOTHROW;
         GC_NOTRIGGER;
         MODE_ANY;
-        INJECT_FAULT(return E_OUTOFMEMORY);
         PRECONDITION(CheckPointer(str, NULL_OK));
         PRECONDITION(CheckPointer(out));
     } CONTRACTL_END;
@@ -954,7 +939,6 @@ HRESULT EEConfig::ParseTypeList(_In_z_ LPWSTR str, TypeNamesList** out)
         MODE_ANY;
         PRECONDITION(CheckPointer(out));
         PRECONDITION(CheckPointer(str, NULL_OK));
-        INJECT_FAULT(return E_OUTOFMEMORY);
     } CONTRACTL_END;
 
     HRESULT hr = S_OK;
@@ -964,14 +948,12 @@ HRESULT EEConfig::ParseTypeList(_In_z_ LPWSTR str, TypeNamesList** out)
     if (str == NULL)
         return S_OK;
 
+    WStringHolder typeNames(str);
     NewHolder<TypeNamesList> newTypeNameList(new (nothrow) TypeNamesList());
     if (newTypeNameList != NULL)
         IfFailRet(newTypeNameList->Init(str));
 
-    delete [] str;
-
-    newTypeNameList.SuppressRelease();
-    *out = newTypeNameList;
+    *out = newTypeNameList.Detach();
 
     return (*out != NULL)?S_OK:E_OUTOFMEMORY;
 }
@@ -1077,7 +1059,6 @@ HRESULT TypeNamesList::Init(_In_z_ LPCWSTR str)
         NOTHROW;
         GC_NOTRIGGER;
         PRECONDITION(CheckPointer(str));
-        INJECT_FAULT(return E_OUTOFMEMORY);
     } CONTRACTL_END;
 
     pNames = NULL;
@@ -1103,7 +1084,6 @@ HRESULT TypeNamesList::Init(_In_z_ LPCWSTR str)
                 if (tn->typeName == NULL)
                     return E_OUTOFMEMORY;
 
-                tn.SuppressRelease();
                 MAKE_UTF8PTR_FROMWIDE_NOTHROW(temp, currentType);
                 if (temp == NULL)
                     return E_OUTOFMEMORY;
@@ -1112,7 +1092,7 @@ HRESULT TypeNamesList::Init(_In_z_ LPCWSTR str)
                 tn->typeName[length] = '\0';
 
                 tn->next = pNames;
-                pNames = tn;
+                pNames = tn.Detach();
 
                 typeFound = false;
                 length = 0;
@@ -1141,7 +1121,6 @@ HRESULT TypeNamesList::Init(_In_z_ LPCWSTR str)
         if (tn->typeName == NULL)
             return E_OUTOFMEMORY;
 
-        tn.SuppressRelease();
         MAKE_UTF8PTR_FROMWIDE_NOTHROW(temp, currentType);
         if (temp == NULL)
             return E_OUTOFMEMORY;
@@ -1150,7 +1129,7 @@ HRESULT TypeNamesList::Init(_In_z_ LPCWSTR str)
         tn->typeName[length] = '\0';
 
         tn->next = pNames;
-        pNames = tn;
+        pNames = tn.Detach();
     }
     return S_OK;
 }
@@ -1159,7 +1138,6 @@ TypeNamesList::~TypeNamesList()
 {
     CONTRACTL {
         NOTHROW;
-        FORBID_FAULT;
         GC_NOTRIGGER;
         MODE_ANY;
     } CONTRACTL_END;
@@ -1167,8 +1145,6 @@ TypeNamesList::~TypeNamesList()
 
     while (pNames)
     {
-        delete [] pNames->typeName;
-
         TypeName *tmp = pNames;
         pNames = pNames->next;
 

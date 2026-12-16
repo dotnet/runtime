@@ -1,11 +1,11 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Collections.Generic;
 using System.Threading;
 using System.Diagnostics.Tracing;
-using System.Runtime.InteropServices;
 
 namespace ILCompiler.DependencyAnalysisFramework
 {
@@ -56,7 +56,7 @@ namespace ILCompiler.DependencyAnalysisFramework
             {
                 return
 #if !ALWAYS_SUPPORT_EVENTSOURCE_LOG
-                       RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && // Processing these event source events is only implemented on Windows
+                       OperatingSystem.IsWindows() && // Processing these event source events is only implemented on Windows
 #endif
                        GraphEventSource.Log.IsEnabled();
             }

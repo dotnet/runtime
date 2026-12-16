@@ -68,6 +68,7 @@ namespace TestLibrary
         public static bool IsWindows => OperatingSystem.IsWindows();
         public static bool IsLinux => OperatingSystem.IsLinux();
         public static bool IsFreeBSD => OperatingSystem.IsFreeBSD();
+        public static bool IsOpenBSD => OperatingSystem.IsOSPlatform("OpenBSD");
         public static bool IsMacOSX => OperatingSystem.IsMacOS();
         public static bool IsWindowsNanoServer => (!IsWindowsIoTCore && GetInstallationType().Equals("Nano Server", StringComparison.OrdinalIgnoreCase));
 
@@ -94,18 +95,16 @@ namespace TestLibrary
         public static bool Is64 => (IntPtr.Size == 8);
         public static bool Is32 => (IntPtr.Size == 4);
 
-        public static bool IsMonoRuntime => Type.GetType("Mono.RuntimeStructs") != null;
-        public static bool IsNotMonoRuntime => !IsMonoRuntime;
-        public static bool IsNativeAot => IsNotMonoRuntime && !IsReflectionEmitSupported;
+        public static bool IsNativeAot => !IsReflectionEmitSupported;
         public static bool IsNotNativeAot => !IsNativeAot;
 
-        public static bool IsCoreClrInterpreter
+        public static bool IsInterpreter
         {
             get
             {
                 if (RuntimeFeature.IsDynamicCodeSupported && !RuntimeFeature.IsDynamicCodeCompiled)
                     return true;
-                return CoreClrConfigurationDetection.IsCoreClrInterpreter;
+                return CoreClrConfigurationDetection.IsInterpreter;
             }
         }
 

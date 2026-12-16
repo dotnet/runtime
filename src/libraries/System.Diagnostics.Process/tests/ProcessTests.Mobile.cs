@@ -13,6 +13,19 @@ namespace System.Diagnostics.Tests
         private const string NonExistentPath = "/nonexistent_path_for_testing_1234567890";
 
         [Fact]
+        [PlatformSpecific(TestPlatforms.Android)]
+        public void Process_Start_KillOnParentExit_ExitsSuccessfully()
+        {
+            using (Process process = Process.Start(new ProcessStartInfo("ls", Path.GetTempPath()) { KillOnParentExit = true }))
+            {
+                Assert.NotNull(process);
+                Assert.True(process.WaitForExit(WaitInMS));
+                Assert.Equal(0, process.ExitCode);
+                Assert.True(process.HasExited);
+            }
+        }
+
+        [Fact]
         public void Process_Start_InheritedIO_ExitsSuccessfully()
         {
             using (Process process = Process.Start("ls", Path.GetTempPath()))
@@ -88,6 +101,43 @@ namespace System.Diagnostics.Tests
                     process.Kill();
                     process.WaitForExit();
                 }
+            }
+        }
+
+        [Theory]
+        [PlatformSpecific(TestPlatforms.Android)]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public void Process_Start_InheritedHandles_AreRespected(bool inheritable, bool inheritHandle)
+        {
+            string path = Path.GetTempFileName();
+            try
+            {
+                using SafeFileHandle handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | (inheritable ? FileShare.Inheritable : FileShare.None));
+
+                ProcessStartInfo psi = new("sh")
+                {
+                    InheritedHandles = inheritHandle ? [handle] : [],
+                    ArgumentList =
+                    {
+                        "-c",
+                        $"test /proc/self/fd/{handle.DangerousGetHandle()} -ef \"$1\"",
+                        "sh",
+                        path
+                    }
+                };
+
+                using Process process = Process.Start(psi);
+                Assert.NotNull(process);
+                Assert.True(process.WaitForExit(WaitInMS));
+                Assert.Equal(inheritHandle ? 0 : 1, process.ExitCode);
+            }
+            finally
+            {
+                File.Delete(path);
             }
         }
 

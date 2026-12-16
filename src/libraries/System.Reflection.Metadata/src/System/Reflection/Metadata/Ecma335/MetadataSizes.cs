@@ -361,14 +361,14 @@ namespace System.Reflection.Metadata.Ecma335
                 const int StandalonePdbStreamHeaderSize = 16;
 
                 Debug.Assert(RegularStreamHeaderSizes ==
-                    GetMetadataStreamHeaderSize("#~") +
-                    GetMetadataStreamHeaderSize("#Strings") +
-                    GetMetadataStreamHeaderSize("#US") +
-                    GetMetadataStreamHeaderSize("#GUID") +
-                    GetMetadataStreamHeaderSize("#Blob"));
+                    GetMetadataStreamHeaderSize("#~"u8) +
+                    GetMetadataStreamHeaderSize("#Strings"u8) +
+                    GetMetadataStreamHeaderSize("#US"u8) +
+                    GetMetadataStreamHeaderSize("#GUID"u8) +
+                    GetMetadataStreamHeaderSize("#Blob"u8));
 
-                Debug.Assert(EncDeltaMarkerStreamHeaderSize == GetMetadataStreamHeaderSize("#JTD"));
-                Debug.Assert(StandalonePdbStreamHeaderSize == GetMetadataStreamHeaderSize("#Pdb"));
+                Debug.Assert(EncDeltaMarkerStreamHeaderSize == GetMetadataStreamHeaderSize("#JTD"u8));
+                Debug.Assert(StandalonePdbStreamHeaderSize == GetMetadataStreamHeaderSize("#Pdb"u8));
 
                 return
                     sizeof(uint) +                 // signature
@@ -385,7 +385,7 @@ namespace System.Reflection.Metadata.Ecma335
             }
         }
 
-        internal static int GetMetadataStreamHeaderSize(string streamName)
+        internal static int GetMetadataStreamHeaderSize(ReadOnlySpan<byte> streamName)
         {
             return
                 sizeof(int) + // offset
@@ -404,7 +404,7 @@ namespace System.Reflection.Metadata.Ecma335
         public int GetAlignedHeapSize(HeapIndex index)
         {
             int i = (int)index;
-            if (i < 0 || i > HeapSizes.Length)
+            if (i < 0 || i >= HeapSizes.Length)
             {
                 Throw.ArgumentOutOfRange(nameof(index));
             }

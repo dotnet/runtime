@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using Internal.TypeSystem.Ecma;
+using ILCompiler.DependencyAnalysisFramework;
 
 namespace ILCompiler.DependencyAnalysis
 {
@@ -25,13 +26,18 @@ namespace ILCompiler.DependencyAnalysis
         private int _ownerCodedIndex = -1;
         private int _index = -1;
 
-        public override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFactory factory)
+        public override void AddStaticDependencies(DependencySink sink, NodeFactory factory)
         {
             GenericParameter genericParam = _module.MetadataReader.GetGenericParameter(Handle);
+
             foreach (var genericParamConstrain in genericParam.GetConstraints())
             {
-                yield return new DependencyListEntry(factory.GenericParameterConstraint(_module, genericParamConstrain), "Generic Parameter Constraint of Generic Parameter");
+
+                sink.Add(factory.GenericParameterConstraint(_module, genericParamConstrain), "Generic Parameter Constraint of Generic Parameter");
             }
+
+            CustomAttributeNode.AddDependenciesDueToCustomAttributes(sink, factory, _module, genericParam.GetCustomAttributes());
+
         }
 
         protected override EntityHandle WriteInternal(ModuleWritingContext writeContext)

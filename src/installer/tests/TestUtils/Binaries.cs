@@ -16,13 +16,13 @@ namespace Microsoft.DotNet.CoreSetup.Test
     public static class Binaries
     {
         public static OSPlatform CurrentOSPlatform { get; } =
-            RuntimeInformation.IsOSPlatform(OSPlatform.Linux) ? OSPlatform.Linux :
-            RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? OSPlatform.OSX :
-            RuntimeInformation.IsOSPlatform(OSPlatform.FreeBSD) ? OSPlatform.FreeBSD :
+            OperatingSystem.IsLinux() ? OSPlatform.Linux :
+            OperatingSystem.IsMacOS() ? OSPlatform.OSX :
+            OperatingSystem.IsFreeBSD() ? OSPlatform.FreeBSD :
             RuntimeInformation.IsOSPlatform(OSPlatform.Create("ILLUMOS")) ? OSPlatform.Create("ILLUMOS") : OSPlatform.Windows;
 
         public static string GetExeName(string exeName) =>
-            exeName + (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? ".exe" : string.Empty);
+            exeName + (OperatingSystem.IsWindows() ? ".exe" : string.Empty);
 
         public static (string, string) GetSharedLibraryPrefixSuffix()
         {
@@ -79,6 +79,14 @@ namespace Microsoft.DotNet.CoreSetup.Test
             public static string FilePath = Path.Combine(RepoDirectoriesProvider.Default.HostArtifacts, FileName);
 
             public static string MockName = GetSharedLibraryFileNameForCurrentPlatform("mockhostpolicy");
+            public static string MockPath = Path.Combine(RepoDirectoriesProvider.Default.HostTestArtifacts, MockName);
+        }
+
+        public static class DotNetAot
+        {
+            public static string FileName = GetSharedLibraryFileNameForCurrentPlatform("dotnet-aot");
+
+            public static string MockName = GetSharedLibraryFileNameForCurrentPlatform("mockaotsdk");
             public static string MockPath = Path.Combine(RepoDirectoriesProvider.Default.HostTestArtifacts, MockName);
         }
 

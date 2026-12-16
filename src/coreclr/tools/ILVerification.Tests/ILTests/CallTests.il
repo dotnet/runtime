@@ -54,7 +54,7 @@
         ret
     }
 
-    .method public hidebysig instance void Call.BaseMethodModThisLdarga_Invalid_ThisMismatch() cil managed
+    .method public hidebysig instance void Call.BaseMethodModThisLdarga_Invalid_ThisMismatch_Validation_Valid() cil managed
     {
         ldarg.0
         call    instance void SimpleClass::VirtualMethod()
@@ -63,7 +63,7 @@
         ret
     }
 
-    .method public hidebysig instance void Call.BaseMethodModThisStarg_Invalid_ThisMismatch() cil managed
+    .method public hidebysig instance void Call.BaseMethodModThisStarg_Invalid_ThisMismatch_Validation_Valid() cil managed
     {
         ldarg.0
         call    instance void SimpleClass::VirtualMethod()
@@ -128,7 +128,7 @@
         ret
     }
 
-    .method public hidebysig instance void Call.ExternBaseMethod_Invalid_ThisMismatch(class DerivedClass c) cil managed
+    .method public hidebysig instance void Call.ExternBaseMethod_Invalid_ThisMismatch_Validation_Valid(class DerivedClass c) cil managed
     {
         ldarg.1
         call    instance void SimpleClass::VirtualMethod()
@@ -144,6 +144,20 @@
         readonly.
         ldelema     [System.Runtime]System.Object
         call        void SimpleClass::InObjectMethod(object&)
+        ret
+    }
+
+    .method public hidebysig instance void Callvirt.StaticMethod_Invalid_CallVirtOnStatic() cil managed
+    {
+        .locals init (
+            [0] object
+        )
+
+        // callvirt void SimpleClass::InObjectMethod(object&)
+        // ilasm adds 'instance' to the signature of a callvirt target, so the static
+        // MethodDef is referenced by token (it is the third method in this file).
+        ldloca.s    0
+        callvirt    mdtoken(0x06000003)
         ret
     }
 }

@@ -148,20 +148,15 @@ namespace System.Tests
             MethodInfo opExplicitFromPointer = typeof(nuint).GetMethod("op_Explicit", new Type[] { typeof(void*) });
             MethodInfo opExplicitToPointer = methods.Single((methodInfo) => (methodInfo.Name == "op_Explicit") && (methodInfo.ReturnType == typeof(void*)));
 
-            void* v = Pointer.Unbox(opExplicitToPointer.Invoke(null, new object[] { value }));
+            Pointer pointer = Assert.IsType<Pointer>(opExplicitToPointer.Invoke(null, new object[] { value }));
+            Assert.Equal(typeof(void*), pointer.PointerType);
+            void* v = Pointer.Unbox(pointer);
+            Assert.Equal((nuint)v, (nuint)pointer.Value);
             Assert.Equal(value, (nuint)opExplicitFromPointer.Invoke(null, new object[] { Pointer.Box(v, typeof(void*)) }));
 
             value = unchecked((nuint)0x7fffffffffffffff);
-            Exception ex = Assert.ThrowsAny<Exception>(() => opExplicitToUInt32.Invoke(null, new object[] { value }));
-
-
-            if (ex is TargetInvocationException)
-            {
-                // RyuJIT throws TargetInvocationException wrapping an OverflowException
-                // while Mono directly throws the OverflowException
-                ex = ex.InnerException;
-            }
-            Assert.IsType<OverflowException>(ex);
+            TargetInvocationException ex = Assert.Throws<TargetInvocationException>(() => opExplicitToUInt32.Invoke(null, new object[] { value }));
+            Assert.IsType<OverflowException>(ex.InnerException);
         }
 
         [ConditionalFact(typeof(UIntPtrTests), nameof(Is64Bit))]

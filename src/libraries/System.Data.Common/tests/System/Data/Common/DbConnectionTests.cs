@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -35,6 +36,7 @@ namespace System.Data.Common.Tests
 
         private class FinalizingConnection : MockDbConnection
         {
+            [MethodImpl(MethodImplOptions.NoInlining)]
             public static void CreateAndRelease() => new FinalizingConnection();
 
             protected override void Dispose(bool disposing)
@@ -95,7 +97,6 @@ namespace System.Data.Common.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/mono/mono/issues/15180", TestRuntimes.Mono)]
         public void ProviderFactoryTest()
         {
             DbProviderFactoryConnection con = new DbProviderFactoryConnection();

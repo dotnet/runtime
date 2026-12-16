@@ -23,10 +23,12 @@ PhaseStatus Compiler::optRedundantBranches()
     {
     public:
         bool madeChanges;
+        int  reachabilityBudget;
 
         OptRedundantBranchesDomTreeVisitor(Compiler* compiler)
             : DomTreeVisitor(compiler)
             , madeChanges(false)
+            , reachabilityBudget(20000)
         {
         }
 
@@ -56,7 +58,7 @@ PhaseStatus Compiler::optRedundantBranches()
 
                 if (block->KindIs(BBJ_COND))
                 {
-                    madeChangesThisBlock |= m_compiler->optRedundantDominatingBranch(block);
+                    madeChangesThisBlock |= m_compiler->optRedundantDominatingBranch(block, &reachabilityBudget);
                 }
 
                 // If we modified some flow out of block but it's still referenced and
@@ -101,8 +103,20 @@ PhaseStatus Compiler::optRedundantBranches()
     };
 
     optReachableBitVecTraits = nullptr;
+    optRboNeedsSsaRebuild    = false;
     OptRedundantBranchesDomTreeVisitor visitor(this);
     visitor.WalkTree(m_domTree);
+
+    // BBF_STALE_PREDICATE is only meaningful while this phase runs, since it is tied to
+    // the dominator info we started with. Clear it so a later run sees a clean slate.
+    //
+    if (visitor.madeChanges)
+    {
+        for (BasicBlock* const block : Blocks())
+        {
+            block->RemoveFlags(BBF_STALE_PREDICATE);
+        }
+    }
 
 #if DEBUG
     if (verbose && visitor.madeChanges)
@@ -111,8 +125,44 @@ PhaseStatus Compiler::optRedundantBranches()
     }
 #endif // DEBUG
 
-    // DFS tree is always considered invalid after RBO.
-    fgInvalidateDfsTree();
+    // Flow graph annotations remain valid if RBO made no changes.
+    //
+    if (visitor.madeChanges)
+    {
+        fgInvalidateDfsTree();
+    }
+
+    // If we jump threaded, SSA and value numbers are stale and will be rebuilt
+    // by the phases that follow. Recompute the flow graph annotations they need.
+    //
+    if (optRboNeedsSsaRebuild)
+    {
+        JITDUMP("Jump threading modified the flow graph; SSA and value numbers must be rebuilt\n");
+
+        fgDfsBlocksAndRemove();
+        m_domTree = FlowGraphDominatorTree::Build(m_dfsTree);
+        m_loops   = FlowGraphNaturalLoops::Find(m_dfsTree);
+
+        // Jump threading can leave loops non-canonical.
+        //
+        optLoopsCanonical = false;
+    }
+
+    // If we jump threaded, SSA and value numbers are stale and will be rebuilt
+    // by the phases that follow. Recompute the flow graph annotations they need.
+    //
+    if (optRboNeedsSsaRebuild)
+    {
+        JITDUMP("Jump threading modified the flow graph; SSA and value numbers must be rebuilt\n");
+
+        fgDfsBlocksAndRemove();
+        m_domTree = FlowGraphDominatorTree::Build(m_dfsTree);
+        m_loops   = FlowGraphNaturalLoops::Find(m_dfsTree);
+
+        // Jump threading can leave loops non-canonical.
+        //
+        optLoopsCanonical = false;
+    }
 
     return visitor.madeChanges ? PhaseStatus::MODIFIED_EVERYTHING : PhaseStatus::MODIFIED_NOTHING;
 }
@@ -397,10 +447,9 @@ static const RelopImplicationRule s_implicationRules[] =
 // First looks for exact or similar relations.
 //
 // If that fails, then looks for cases where the user or optOptimizeBools
-// has combined two distinct predicates with a boolean AND, OR, or has wrapped
-// a predicate in NOT.
+// has combined two distinct predicates with a boolean AND or OR.
 //
-// This will be expressed as  {NE/EQ}({AND/OR/NOT}(...), 0).
+// This will be expressed as  {NE/EQ}({AND/OR}(...), 0).
 // If the operator is EQ then a true {AND/OR} result implies
 // a false taken branch, so we need to invert the sense of our
 // inferences.
@@ -442,7 +491,7 @@ void Compiler::optRelopImpliesRelop(RelopImplicationInfo* rii)
 
     // Exclude floating point relops.
     //
-    if (varTypeIsFloating(vnStore->TypeOfVN(domApp.m_args[0])))
+    if (varTypeIsFloating(vnStore->TypeOfVN(domApp.GetArg(0))))
     {
         return;
     }
@@ -459,16 +508,16 @@ void Compiler::optRelopImpliesRelop(RelopImplicationInfo* rii)
     // If the dominating compare has the form R(x,y), see if tree compare has the
     // form R*(x,y) or R*(y,x) where we can infer R* from R.
     //
-    VNFunc const domFunc = domApp.m_func;
+    VNFunc const domFunc = domApp.GetFunc();
     VNFuncApp    treeApp;
     if (inRange && ValueNumStore::VNFuncIsComparison(domFunc) && vnStore->GetVNFunc(rii->treeNormVN, &treeApp))
     {
-        if (((treeApp.m_args[0] == domApp.m_args[0]) && (treeApp.m_args[1] == domApp.m_args[1])) ||
-            ((treeApp.m_args[0] == domApp.m_args[1]) && (treeApp.m_args[1] == domApp.m_args[0])))
+        if (((treeApp.GetArg(0) == domApp.GetArg(0)) && (treeApp.GetArg(1) == domApp.GetArg(1))) ||
+            ((treeApp.GetArg(0) == domApp.GetArg(1)) && (treeApp.GetArg(1) == domApp.GetArg(0))))
         {
-            const bool swapped = (treeApp.m_args[0] == domApp.m_args[1]);
+            const bool swapped = (treeApp.GetArg(0) == domApp.GetArg(1));
 
-            VNFunc const treeFunc = treeApp.m_func;
+            VNFunc const treeFunc = treeApp.GetFunc();
             VNFunc       domFunc1 = domFunc;
 
             if (swapped)
@@ -493,8 +542,8 @@ void Compiler::optRelopImpliesRelop(RelopImplicationInfo* rii)
             }
         }
 
-        if (((treeApp.m_args[0] == domApp.m_args[0]) || (treeApp.m_args[0] == domApp.m_args[1]) ||
-             (treeApp.m_args[1] == domApp.m_args[0]) || (treeApp.m_args[1] == domApp.m_args[1])) &&
+        if (((treeApp.GetArg(0) == domApp.GetArg(0)) || (treeApp.GetArg(0) == domApp.GetArg(1)) ||
+             (treeApp.GetArg(1) == domApp.GetArg(0)) || (treeApp.GetArg(1) == domApp.GetArg(1))) &&
             optRelopTryInferWithOneEqualOperand(domApp, treeApp, rii))
         {
             return;
@@ -504,7 +553,7 @@ void Compiler::optRelopImpliesRelop(RelopImplicationInfo* rii)
     // See if dominating compare is a compound comparison that might
     // tell us the value of the tree compare.
     //
-    // Look for {EQ,NE}({AND,OR,NOT}, 0)
+    // Look for {EQ,NE}({AND,OR}, 0)
     //
     genTreeOps const oper = genTreeOps(domFunc);
     if (!GenTree::StaticOperIs(oper, GT_EQ, GT_NE))
@@ -512,32 +561,32 @@ void Compiler::optRelopImpliesRelop(RelopImplicationInfo* rii)
         return;
     }
 
-    if (domApp.m_args[1] != vnStore->VNZeroForType(TYP_INT))
+    if (domApp.GetArg(1) != vnStore->VNZeroForType(TYP_INT))
     {
         return;
     }
 
-    const ValueNum predVN = domApp.m_args[0];
+    const ValueNum predVN = domApp.GetArg(0);
     VNFuncApp      predFuncApp;
     if (!vnStore->GetVNFunc(predVN, &predFuncApp))
     {
         return;
     }
 
-    genTreeOps const predOper = genTreeOps(predFuncApp.m_func);
+    genTreeOps const predOper = genTreeOps(predFuncApp.GetFunc());
 
-    if (!GenTree::StaticOperIs(predOper, GT_AND, GT_OR, GT_NOT))
+    if (!GenTree::StaticOperIs(predOper, GT_AND, GT_OR))
     {
         return;
     }
 
-    // Dominating compare is {EQ,NE}({AND,OR,NOT}, 0).
+    // Dominating compare is {EQ,NE}({AND,OR}, 0).
     //
-    // See if one of {AND,OR,NOT} operands is related.
+    // See if one of {AND,OR} operands is related.
     //
-    for (unsigned int i = 0; (i < predFuncApp.m_arity) && !rii->canInfer; i++)
+    for (unsigned int i = 0; (i < predFuncApp.GetArity()) && !rii->canInfer; i++)
     {
-        ValueNum pVN = predFuncApp.m_args[i];
+        ValueNum pVN = predFuncApp.GetArg(i);
 
         for (auto vnRelation : s_vnRelations)
         {
@@ -569,22 +618,14 @@ void Compiler::optRelopImpliesRelop(RelopImplicationInfo* rii)
                     rii->canInferFromTrue = (oper == GT_NE);
                     rii->reverseSense ^= (oper == GT_EQ);
                 }
-                else if (predOper == GT_OR)
+                else
                 {
+                    assert(predOper == GT_OR);
                     // NE(OR, 0) false ==> OR false ==> OR operands false
                     rii->canInferFromFalse = (oper == GT_NE);
                     // EQ(OR, 0) true ==> OR false ==> OR operands false
                     rii->canInferFromTrue = (oper == GT_EQ);
                     rii->reverseSense ^= (oper == GT_EQ);
-                }
-                else
-                {
-                    assert(predOper == GT_NOT);
-                    // NE(NOT(x), 0) ==> NOT(X)
-                    // EQ(NOT(x), 0) ==> X
-                    rii->canInferFromTrue  = true;
-                    rii->canInferFromFalse = true;
-                    rii->reverseSense ^= (oper == GT_NE);
                 }
 
                 JITDUMP("Inferring predicate value from %s\n", GenTree::OpName(predOper));
@@ -612,13 +653,13 @@ bool Compiler::optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
                                                    RelopImplicationInfo* rii)
 {
     // Canonicalize constants to be on the right.
-    VNFunc   domFunc = domApp.m_func;
-    ValueNum domOp1  = domApp.m_args[0];
-    ValueNum domOp2  = domApp.m_args[1];
+    VNFunc   domFunc = domApp.GetFunc();
+    ValueNum domOp1  = domApp.GetArg(0);
+    ValueNum domOp2  = domApp.GetArg(1);
 
-    VNFunc   treeFunc = treeApp.m_func;
-    ValueNum treeOp1  = treeApp.m_args[0];
-    ValueNum treeOp2  = treeApp.m_args[1];
+    VNFunc   treeFunc = treeApp.GetFunc();
+    ValueNum treeOp1  = treeApp.GetArg(0);
+    ValueNum treeOp2  = treeApp.GetArg(1);
 
     if (vnStore->IsVNConstant(domOp1))
     {
@@ -719,7 +760,8 @@ bool Compiler::optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
 //    dominating block.
 //
 // Arguments:
-//   block - conditional block whose dominators will be probed for redundancy.
+//   block               - conditional block whose dominators will be probed for redundancy.
+//   pReachabilityBudget - remaining reachability budget for this phase.
 //
 // Notes:
 //   This handles optimizing cases like
@@ -757,14 +799,21 @@ bool Compiler::optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
 //  We may also want to make this be heuristic driven. If pA is
 //  likely false and B is expensive, this may not improve performance.
 //
-bool Compiler::optRedundantDominatingBranch(BasicBlock* const block)
+bool Compiler::optRedundantDominatingBranch(BasicBlock* const block, int* pReachabilityBudget)
 {
+    assert(pReachabilityBudget != nullptr);
+
     if (!block->KindIs(BBJ_COND))
     {
         return false;
     }
 
-    if (block->hasSideEffects())
+    // Block and the blocks along the paths to and from it may now execute
+    // where the dominating branch previously bypassed them. Besides having no
+    // side effects, these blocks must not depend on the dominating branch
+    // (ordering side effects), e.g. a load made non-faulting by a null check.
+    //
+    if (!block->isSafeToSpeculate())
     {
         return false;
     }
@@ -790,9 +839,23 @@ bool Compiler::optRedundantDominatingBranch(BasicBlock* const block)
         return false;
     }
 
-    const ValueNum treeNormVN = vnStore->VNNormalValue(tree->GetVN(VNK_Liberal));
+    // Not const: the relop simplification below may rewrite `tree` and refresh this VN.
+    ValueNum treeNormVN = vnStore->VNNormalValue(tree->GetVN(VNK_Liberal));
 
     if (vnStore->IsVNConstant(treeNormVN))
+    {
+        return false;
+    }
+
+    // Exclude floating point compares.
+    //
+    VNFuncApp treeApp;
+    if (!vnStore->GetVNFunc(treeNormVN, &treeApp) || !ValueNumStore::VNFuncIsComparison(treeApp.GetFunc()))
+    {
+        return false;
+    }
+
+    if (varTypeIsFloating(vnStore->TypeOfVN(treeApp.GetArg(0))))
     {
         return false;
     }
@@ -803,7 +866,7 @@ bool Compiler::optRedundantDominatingBranch(BasicBlock* const block)
     auto skipSideEffectFreeBlocks = [=](BasicBlock* b) {
         BitVecTraits traits(fgBBNumMax + 1, this);
         BitVec       visitedBlocks = BitVecOps::MakeEmpty(&traits);
-        while (!b->hasSideEffects() && b->KindIs(BBJ_ALWAYS))
+        while (b->isSafeToSpeculate() && b->KindIs(BBJ_ALWAYS))
         {
             b = b->GetUniqueSucc();
 
@@ -860,7 +923,7 @@ bool Compiler::optRedundantDominatingBranch(BasicBlock* const block)
                 break;
             }
 
-            if (domBlockProbe->hasSideEffects())
+            if (!domBlockProbe->isSafeToSpeculate())
             {
                 domBlockProbe = nullptr;
                 break;
@@ -881,6 +944,14 @@ bool Compiler::optRedundantDominatingBranch(BasicBlock* const block)
             JITDUMP("failed -- dominator " FMT_BB " is not BBJ_COND\n", domBlockProbe->bbNum);
             break;
         }
+
+        if (domBlockProbe->HasFlag(BBF_STALE_PREDICATE))
+        {
+            JITDUMP("failed -- dominator " FMT_BB " has a stale predicate\n", domBlockProbe->bbNum);
+            break;
+        }
+
+        currentBlock = skipSideEffectFreeBlocks(currentBlock);
 
         // Make sure this conditional dominator branches to the same
         // shared block as the original block.
@@ -974,8 +1045,110 @@ bool Compiler::optRedundantDominatingBranch(BasicBlock* const block)
         rii.domCmpNormVN = blockPathVN;
 
         optRelopImpliesRelop(&rii);
+        bool canOptimize = rii.canInfer && rii.canInferFromTrue && !rii.reverseSense;
 
-        if (!(rii.canInfer && rii.canInferFromTrue && !rii.reverseSense))
+        genTreeOps newRelop   = GT_NONE;
+        bool       isUnsigned = false;
+
+        if (!canOptimize)
+        {
+            if (rii.canInfer)
+            {
+                JITDUMP("Can't infer along the path we care about; trying simplification instead\n");
+            }
+            else
+            {
+                JITDUMP("Can't infer, trying simplification instead\n");
+            }
+
+            // See if we can simplify the VN for blockPathVN AND domPathVN
+            //
+            ValueNum  andVN = vnStore->VNForFunc(TYP_INT, VNF_AND, blockPathVN, domPathVN);
+            VNFuncApp andApp;
+            VNFuncApp pathApp;
+            VNFunc    newRelopFunc = VNF_NONE;
+            if (vnStore->IsVNRelop(andVN, &andApp) && vnStore->GetVNFunc(blockPathVN, &pathApp))
+            {
+                if (andApp.GetArg(0) == pathApp.GetArg(0) && andApp.GetArg(1) == pathApp.GetArg(1))
+                {
+                    newRelopFunc = andApp.GetFunc();
+                }
+                else if (andApp.GetArg(0) == pathApp.GetArg(1) && andApp.GetArg(1) == pathApp.GetArg(0))
+                {
+                    andVN = vnStore->GetRelatedRelop(andVN, ValueNumStore::VN_RELATION_KIND::VRK_Swap);
+                    vnStore->GetVNFunc(andVN, &andApp);
+                    newRelopFunc = andApp.GetFunc();
+                }
+
+                JITDUMPEXEC(vnStore->vnDump(this, blockPathVN));
+                JITDUMP(" AND");
+                JITDUMPEXEC(vnStore->vnDump(this, domPathVN));
+                JITDUMP(" ==>");
+                JITDUMPEXEC(vnStore->vnDump(this, andVN));
+            }
+
+            // TODO-CQ: if the AND simplifies to a constant, we can optimize both the dominating branch
+            // and the current branch. This is likely rare.
+
+            if (newRelopFunc != VNF_NONE)
+            {
+                // Rewriting just the relop is only valid if the VN relop is over the
+                // actual tree operands. Liberal VN may look through a materialized
+                // predicate and expose a relop over different operands.
+                //
+                const ValueNum treeOp1VN = vnStore->VNNormalValue(tree->AsOp()->gtOp1->GetVN(VNK_Liberal));
+                const ValueNum treeOp2VN = vnStore->VNNormalValue(tree->AsOp()->gtOp2->GetVN(VNK_Liberal));
+
+                if ((pathApp.GetArg(0) != treeOp1VN) || (pathApp.GetArg(1) != treeOp2VN))
+                {
+                    JITDUMP("; relop operands do not match tree operands, cannot simplify\n");
+                    break;
+                }
+
+                newRelop = vnStore->VNRelopToGenTreeOp(newRelopFunc, &isUnsigned);
+
+                if (newRelop != GT_NONE)
+                {
+                    if (*pReachabilityBudget <= 0)
+                    {
+                        JITDUMP("; cannot simplify: reachability budget exhausted\n");
+                        break;
+                    }
+
+                    // newRelop is (blockPathVN AND domPathVN), so it is only valid if
+                    // domPathVN holds whenever block is reached. Verify flow from
+                    // domBlockProbe cannot reach block via the shared successor.
+                    //
+                    // Start from the actual (unskipped) target so that flow out of any
+                    // side-effect-free blocks skipped above (including EH flow) is considered.
+                    //
+                    BasicBlock* const domSharedSucc =
+                        currentIsDomTrueSucc ? domBlockProbe->GetFalseTarget() : domBlockProbe->GetTrueTarget();
+                    const ReachabilityResult reachability =
+                        optReachableWithBudget(domSharedSucc, block, domBlockProbe, pReachabilityBudget);
+
+                    if (reachability == ReachabilityResult::Reachable)
+                    {
+                        JITDUMP("; cannot simplify: shared successor can reach the block\n");
+                        break;
+                    }
+                    if (reachability == ReachabilityResult::BudgetExceeded)
+                    {
+                        JITDUMP("; cannot simplify: reachability budget exhausted\n");
+                        break;
+                    }
+
+                    JITDUMP("; simplified to %s%s\n", GenTree::OpName(newRelop), isUnsigned ? " (unsigned)" : "");
+                    canOptimize = true;
+                }
+            }
+            else
+            {
+                JITDUMP("; not a relop, cannot simplify\n");
+            }
+        }
+
+        if (!canOptimize)
         {
             JITDUMP("failed -- Dominated VN " FMT_VN " does not imply dominating VN " FMT_VN "\n", blockPathVN,
                     domPathVN);
@@ -1008,13 +1181,39 @@ bool Compiler::optRedundantDominatingBranch(BasicBlock* const block)
         fgMorphBlockStmt(domBlockProbe, domStmt DEBUGARG(__FUNCTION__), /* allowFGChange */ true,
                          /* invalidateDFSTreeOnFGChange */ false);
         Metrics.RedundantBranchesEliminated++;
+
+        if (newRelop != GT_NONE)
+        {
+            if (sharedSuccessor == blockTrueSucc)
+            {
+                newRelop = GenTree::ReverseRelop(newRelop);
+            }
+
+            tree->SetOper(newRelop);
+
+            // Update GTF_UNSIGNED before re-value-numbering.
+            //
+            if (isUnsigned)
+            {
+                tree->SetUnsigned();
+            }
+            else
+            {
+                tree->ClearUnsigned();
+            }
+
+            fgValueNumberTree(tree);
+
+            // We rewrote block's relop; refresh its VN so later dom branches don't use a stale one (#128062).
+            treeNormVN = vnStore->VNNormalValue(tree->GetVN(VNK_Liberal));
+        }
         madeChanges = true;
 
         // We can keep looking if we haven't seen any side effects yet along the path to block.
         //
         if (!domMayHaveSideEffects)
         {
-            domMayHaveSideEffects = domBlockProbe->hasSideEffects();
+            domMayHaveSideEffects = !domBlockProbe->isSafeToSpeculate();
         }
 
         if (domMayHaveSideEffects)
@@ -1077,6 +1276,17 @@ bool Compiler::optRedundantBranch(BasicBlock* const block)
     unsigned       matchCount  = 0;
     const unsigned matchLimit  = 4;
 
+    // Compares with no relation to this one don't count against matchLimit, so also bound the
+    // total number of dominating compares inspected. Otherwise a long chain of unrelated
+    // compares makes each relop walk to the method entry, which is quadratic in the chain length.
+    //
+    unsigned domCompareCount = 0;
+#ifdef DEBUG
+    const unsigned domCompareLimit = (unsigned)JitConfig.JitRboDominatorLimit();
+#else
+    const unsigned domCompareLimit = 128;
+#endif
+
     // Unpack the tree's VN
     //
     ValueNum treeNormVN;
@@ -1126,7 +1336,10 @@ bool Compiler::optRedundantBranch(BasicBlock* const block)
 
         // Check the current dominator
         //
-        if (domBlock->KindIs(BBJ_COND))
+        // Blocks flagged BBF_STALE_PREDICATE are skipped: flow was rerouted around them, so
+        // their condition no longer holds on every path reaching the blocks they appear to dominate.
+        //
+        if (domBlock->KindIs(BBJ_COND) && !domBlock->HasFlag(BBF_STALE_PREDICATE))
         {
             Statement* const domJumpStmt = domBlock->lastStmt();
             GenTree* const   domJumpTree = domJumpStmt->GetRootNode();
@@ -1135,6 +1348,12 @@ bool Compiler::optRedundantBranch(BasicBlock* const block)
 
             if (domCmpTree->OperIsCompare())
             {
+                if (++domCompareCount > domCompareLimit)
+                {
+                    JITDUMP("Bailing out; inspected %u dominating compares\n", domCompareLimit);
+                    break;
+                }
+
                 // We can use liberal VNs here, as bounds checks are not yet
                 // manifest explicitly as relops.
                 //
@@ -1206,7 +1425,8 @@ bool Compiler::optRedundantBranch(BasicBlock* const block)
                         // However we may be able to update the flow from block's predecessors so they
                         // bypass block and instead transfer control to jump's successors (aka jump threading).
                         //
-                        const bool wasThreaded = optJumpThreadDom(block, domBlock, !rii.reverseSense);
+                        const bool wasThreaded =
+                            optJumpThreadDom(block, domBlock, !rii.reverseSense, domCmpExcVN, treeExcVN);
 
                         if (wasThreaded)
                         {
@@ -1360,7 +1580,7 @@ struct JumpThreadInfo
     // Pred blocks that can't be threaded or for which the predicate
     // value can't be determined
     BitVec m_ambiguousPreds;
-    // Uses of block-local phi defs that must be updated if threading bypasses the block.
+    // Uses of block-local phi defs found in the block or its successors.
     struct PhiUse
     {
         PhiUse(BasicBlock* block, GenTreeLclVarCommon* use)
@@ -1371,7 +1591,6 @@ struct JumpThreadInfo
 
         BasicBlock*          m_block;
         GenTreeLclVarCommon* m_use;
-        unsigned             m_replacementSsaNum = SsaConfig::RESERVED_SSA_NUM;
     };
     ArrayStack<PhiUse> m_phiUses;
     // Total number of predecessors
@@ -1439,67 +1658,84 @@ private:
 };
 
 //------------------------------------------------------------------------
-// optGetThreadedSsaNumForSuccessor: determine the replacement SSA number
-//   for uses in a successor once all non-ambiguous preds are threaded.
+// optPhiArgsAgreeForPreds: check if the phi args flowing in from a set of
+//   preds all refer to the same SSA def.
 //
 // Arguments:
-//   jti               - threading classification for the block
-//   phiDef            - phi definition in the threaded block
-//   successor         - successor being considered for rewriting
-//   hasThreadedPreds  - [OUT] true if one or more preds will be redirected here
-//   replacementSsaNum - [OUT] the common reaching SSA number for those preds
+//   jti    - threading classification for the block
+//   phiDef - phi definition in the threaded block
+//   preds  - set of preds to check
 //
 // Returns:
-//   True if all redirected preds reaching successor agree on one SSA number.
+//   True if there is a phi arg for each pred in the set, and all of those
+//   phi args have the same SSA number.
 //
-static bool optGetThreadedSsaNumForSuccessor(JumpThreadInfo& jti,
-                                             GenTreeLclVar*  phiDef,
-                                             BasicBlock*     successor,
-                                             bool*           hasThreadedPreds,
-                                             unsigned*       replacementSsaNum)
+static bool optPhiArgsAgreeForPreds(JumpThreadInfo& jti, GenTreeLclVar* phiDef, BitVec preds)
 {
-    assert(successor != nullptr);
-
-    *hasThreadedPreds  = false;
-    *replacementSsaNum = SsaConfig::RESERVED_SSA_NUM;
-
-    bool              foundReplacement = false;
-    unsigned          replacementSsa   = SsaConfig::RESERVED_SSA_NUM;
-    GenTreePhi* const phi              = phiDef->Data()->AsPhi();
+    bool              foundSsaNum  = false;
+    BitVec            coveredPreds = BitVecOps::MakeEmpty(&jti.traits);
+    unsigned          ssaNum       = SsaConfig::RESERVED_SSA_NUM;
+    GenTreePhi* const phi          = phiDef->Data()->AsPhi();
 
     for (GenTreePhi::Use& use : phi->Uses())
     {
         GenTreePhiArg* const phiArgNode = use.GetNode()->AsPhiArg();
         BasicBlock* const    predBlock  = phiArgNode->gtPredBB;
-        bool const           isTruePred = BitVecOps::IsMember(&jti.traits, jti.m_truePreds, predBlock->bbPostorderNum);
-        bool const isAmbiguousPred = BitVecOps::IsMember(&jti.traits, jti.m_ambiguousPreds, predBlock->bbPostorderNum);
 
-        if (isAmbiguousPred)
+        if (!BitVecOps::IsMember(&jti.traits, preds, predBlock->bbPostorderNum))
         {
             continue;
         }
 
-        BasicBlock* const predTarget = isTruePred ? jti.m_trueTarget : jti.m_falseTarget;
-        if (predTarget != successor)
-        {
-            continue;
-        }
+        BitVecOps::AddElemD(&jti.traits, coveredPreds, predBlock->bbPostorderNum);
 
-        *hasThreadedPreds = true;
-
-        if (!foundReplacement)
+        if (!foundSsaNum)
         {
-            replacementSsa   = phiArgNode->GetSsaNum();
-            foundReplacement = true;
+            ssaNum      = phiArgNode->GetSsaNum();
+            foundSsaNum = true;
         }
-        else if (replacementSsa != phiArgNode->GetSsaNum())
+        else if (ssaNum != phiArgNode->GetSsaNum())
         {
             return false;
         }
     }
 
-    *replacementSsaNum = replacementSsa;
-    return foundReplacement;
+    return foundSsaNum && BitVecOps::Equal(&jti.traits, coveredPreds, preds);
+}
+
+//------------------------------------------------------------------------
+// optPredsReachingSuccessor: determine the preds of the threaded block whose
+//   flow will reach a successor once threading is done.
+//
+// Arguments:
+//   jti       - threading classification for the block
+//   successor - successor of the threaded block
+//
+// Returns:
+//   The ambiguous preds, plus the true or false preds that will be
+//   redirected to successor.
+//
+static BitVec optPredsReachingSuccessor(JumpThreadInfo& jti, BasicBlock* successor)
+{
+    BitVec preds = BitVecOps::MakeCopy(&jti.traits, jti.m_ambiguousPreds);
+    for (BasicBlock* const predBlock : jti.m_block->PredBlocks())
+    {
+        if (BitVecOps::IsMember(&jti.traits, jti.m_ambiguousPreds, predBlock->bbPostorderNum))
+        {
+            continue;
+        }
+
+        BasicBlock* const predTarget = BitVecOps::IsMember(&jti.traits, jti.m_truePreds, predBlock->bbPostorderNum)
+                                           ? jti.m_trueTarget
+                                           : jti.m_falseTarget;
+
+        if (predTarget == successor)
+        {
+            BitVecOps::AddElemD(&jti.traits, preds, predBlock->bbPostorderNum);
+        }
+    }
+
+    return preds;
 }
 
 //------------------------------------------------------------------------
@@ -1554,46 +1790,26 @@ bool Compiler::optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclV
 }
 
 //------------------------------------------------------------------------
-// optCanRewritePhiUses: determine if PHIs with global uses can be handled
-//   safely for jump threading by rewriting successor uses.
+// optPhiUsesAllowThreading: determine if PHIs with global uses are simple
+//   enough to allow jump threading.
 //
 // Arguments:
 //   jti  - threading information for the block
 //
 // Returns:
-//   True if all PHI uses are accounted for and any successor uses can be
-//   rewritten to a unique reaching SSA def.
+//   True if all PHI uses are in block or its immediate successors, and
+//   after threading each of those uses would see a unique reaching SSA def.
 //
 // Notes:
-//   We bail out in cases where a successor has a PHI or would need to have
-//   a PHI for any of the locals that have PHIs in block.
+//   These are the cases where SSA could be updated in place after threading.
+//   SSA and VNs are now rebuilt after the phase instead, so these limits no
+//   longer serve correctness; they keep phi-based threading (and the cost of
+//   the rebuild) restricted to simple cases.
 //
-bool Compiler::optCanRewritePhiUses(JumpThreadInfo& jti)
+bool Compiler::optPhiUsesAllowThreading(JumpThreadInfo& jti)
 {
     BasicBlock* const block = jti.m_block;
 
-    // If any pred remains ambiguous, the block can still reach its successors
-    // after threading and we would need successor phis instead of simple rewrites.
-    //
-    if (jti.m_numAmbiguousPreds != 0)
-    {
-        return false;
-    }
-
-    // Likewise if any successor is already a join, it may have or may need to
-    // have a PHI.
-    //
-    for (BasicBlock* const successor : block->Succs())
-    {
-        if (successor->GetUniquePred(this) != block)
-        {
-            return false;
-        }
-    }
-
-    // Now check if we can find all of the uses of the PHIs in block,
-    // either in block or in its successors.
-    //
     for (Statement* const stmt : block->Statements())
     {
         if (!stmt->IsPhiDefnStmt())
@@ -1613,57 +1829,51 @@ bool Compiler::optCanRewritePhiUses(JumpThreadInfo& jti)
 
         if (!optFindPhiUsesInBlockAndSuccessors(block, phiDef, jti))
         {
+            JITDUMP("Could not find all uses for V%02u.%u in " FMT_BB " or its successors\n", lclNum, ssaNum,
+                    block->bbNum);
+            return false;
+        }
+
+        // Is the phi def used in block or in a successor?
+        //
+        auto hasUseIn = [&](BasicBlock* useBlock) {
+            for (JumpThreadInfo::PhiUse& phiUse : jti.m_phiUses.BottomUpOrder())
+            {
+                if ((phiUse.m_block == useBlock) && (phiUse.m_use->GetLclNum() == lclNum) &&
+                    (phiUse.m_use->GetSsaNum() == ssaNum))
+                {
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        if (hasUseIn(block) && (jti.m_numAmbiguousPreds != 0) &&
+            !optPhiArgsAgreeForPreds(jti, phiDef, jti.m_ambiguousPreds))
+        {
+            JITDUMP("Ambiguous preds do not agree on a reaching SSA def for V%02u.%u in " FMT_BB "\n", lclNum, ssaNum,
+                    block->bbNum);
             return false;
         }
 
         for (BasicBlock* const successor : block->Succs())
         {
-            bool hasSuccUse = false;
-            for (JumpThreadInfo::PhiUse& phiUse : jti.m_phiUses.BottomUpOrder())
-            {
-                if ((phiUse.m_use->GetLclNum() != lclNum) || (phiUse.m_use->GetSsaNum() != ssaNum))
-                {
-                    continue;
-                }
-
-                if (phiUse.m_block == successor)
-                {
-                    hasSuccUse = true;
-                    break;
-                }
-            }
-
-            if (!hasSuccUse)
+            if (!hasUseIn(successor))
             {
                 continue;
             }
 
-            // Verify that all preds that will be redirected to successor agree on the same SSA number
-            // so no phi is needed in successor, just a rewrite of the uses to the common SSA number.
-            //
-            bool     hasThreadedPreds = false;
-            unsigned replacementSsa   = SsaConfig::RESERVED_SSA_NUM;
-            if (!optGetThreadedSsaNumForSuccessor(jti, phiDef, successor, &hasThreadedPreds, &replacementSsa))
+            if (successor->GetUniquePred(this) != block)
             {
+                JITDUMP(FMT_BB " successor " FMT_BB " is a join with phi uses\n", block->bbNum, successor->bbNum);
                 return false;
             }
 
-            if (!hasThreadedPreds)
+            if (!optPhiArgsAgreeForPreds(jti, phiDef, optPredsReachingSuccessor(jti, successor)))
             {
-                continue;
-            }
-
-            for (JumpThreadInfo::PhiUse& phiUse : jti.m_phiUses.BottomUpOrder())
-            {
-                if ((phiUse.m_use->GetLclNum() != lclNum) || (phiUse.m_use->GetSsaNum() != ssaNum))
-                {
-                    continue;
-                }
-
-                if (phiUse.m_block == successor)
-                {
-                    phiUse.m_replacementSsaNum = replacementSsa;
-                }
+                JITDUMP(FMT_BB " successor " FMT_BB " incoming defs for V%02u.%u do not agree\n", block->bbNum,
+                        successor->bbNum, lclNum, ssaNum);
+                return false;
             }
         }
     }
@@ -1679,7 +1889,7 @@ bool Compiler::optCanRewritePhiUses(JumpThreadInfo& jti)
 //   domBlock - dom block used in inferencing (if any)
 //
 // Returns:
-//   Viability of jump threading: either CannotThread, CanThread, or NeedsPhiUseResolution.
+//   Viability of jump threading: either CannotThread, CanThread, or NeedsPhiUseCheck.
 //
 Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const block, BasicBlock* const domBlock)
 {
@@ -1711,13 +1921,12 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
     // Since flow is going to bypass block, make sure there
     // is nothing in block that can cause a side effect.
     //
-    // For non-PHI RBO, we neglect PHI stores. This can leave SSA in
-    // an incorrect state but so far it has not yet caused problems.
+    // PHI stores are not side effects. Bypassing them leaves SSA and VNs
+    // stale, but they are rebuilt after the phase if we thread.
     //
-    // For PHI-based RBO we need to be more cautious. We can now tolerate
-    // some non-local PHI uses, but only when all uses are found in the
-    // block or its immediate successors so the needed SSA/VN updates can be
-    // made.
+    // For PHI-based RBO we additionally limit threading to cases where
+    // PHIs are only used locally, or where all uses are found in the block
+    // or its immediate successors (see optPhiUsesAllowThreading).
     //
     // TODO: handle blocks with side effects. For those predecessors that are
     // favorable (ones that don't reach block via a critical edge), consider
@@ -1732,9 +1941,6 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
     {
         GenTree* const tree = stmt->GetRootNode();
 
-        // If we are doing PHI-based RBO then each local PHI must either be
-        // locally consumed or have only tracked uses that we can safely rewrite.
-        //
         if (stmt->IsPhiDefnStmt())
         {
             if (isPhiRBO)
@@ -1757,20 +1963,16 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
 
                 LclSsaVarDsc* const ssaVarDsc = varDsc->GetPerSsaData(ssaNum);
 
-                // Bypassing a global use might require SSA updates.
                 // Note a phi use is ok if it's local (self loop)
                 //
                 if (ssaVarDsc->HasGlobalUse())
                 {
-                    JITDUMP(FMT_BB " has global phi for V%02u.%u; deferring jump threading pending use analysis\n",
-                            block->bbNum, lclNum, ssaNum);
+                    JITDUMP(FMT_BB " has global phi for V%02u.%u; must look for phi uses\n", block->bbNum, lclNum,
+                            ssaNum);
                     hasGlobalPhiUses = true;
                 }
             }
 
-            // We are either not doing PHI-based RBO or this PHI won't cause
-            // problems. Carry on.
-            //
             continue;
         }
 
@@ -1778,8 +1980,8 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
         //
         // We can ignore exception side effects in the jump tree.
         //
-        // They are covered by the exception effects in the dominating compare.
-        // We know this because the VNs match and they encode exception states.
+        // For dominator-based threading, the caller has verified they are covered by
+        // the exception effects in the dominating compare.
         //
         if ((tree->gtFlags & GTF_SIDE_EFFECT) != 0)
         {
@@ -1806,7 +2008,7 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
         }
     }
 
-    return hasGlobalPhiUses ? JumpThreadCheckResult::NeedsPhiUseResolution : JumpThreadCheckResult::CanThread;
+    return hasGlobalPhiUses ? JumpThreadCheckResult::NeedsPhiUseCheck : JumpThreadCheckResult::CanThread;
 }
 
 //------------------------------------------------------------------------
@@ -1818,6 +2020,8 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
 //   domBlock - a dominating block that has an equivalent branch
 //   domIsSameRelop - if true, dominating block does the same compare;
 //                    if false, dominating block does a reverse compare
+//   domCmpExcVN - exception set for the dominating compare
+//   treeExcVN - exception set for the dominated compare
 //
 // Returns:
 //   True if the branch was optimized.
@@ -1852,10 +2056,20 @@ Compiler::JumpThreadCheckResult Compiler::optJumpThreadCheck(BasicBlock* const b
 //     /     \           |       |
 //    Tt     Ft          Tt      Ft    True/false target
 //
-bool Compiler::optJumpThreadDom(BasicBlock* const block, BasicBlock* const domBlock, bool domIsSameRelop)
+bool Compiler::optJumpThreadDom(
+    BasicBlock* const block, BasicBlock* const domBlock, bool domIsSameRelop, ValueNum domCmpExcVN, ValueNum treeExcVN)
 {
     assert(block->KindIs(BBJ_COND));
     assert(domBlock->KindIs(BBJ_COND));
+
+    // Jump threading bypasses the dominated compare. Make sure the dominating compare
+    // produces all exceptions that the dominated compare would produce.
+    //
+    if (!vnStore->VNExcIsSubset(domCmpExcVN, treeExcVN))
+    {
+        JITDUMP("Dominating compare does not anticipate all current relop exceptions\n");
+        return false;
+    }
 
     // If the dominating block is not the immediate dominator
     // we might need to duplicate a lot of code to thread
@@ -1897,7 +2111,7 @@ bool Compiler::optJumpThreadDom(BasicBlock* const block, BasicBlock* const domBl
         return false;
     }
 
-    if (check == JumpThreadCheckResult::NeedsPhiUseResolution)
+    if (check == JumpThreadCheckResult::NeedsPhiUseCheck)
     {
         JITDUMP(FMT_BB " has global phi uses; no jump threading\n", block->bbNum);
         return false;
@@ -2037,7 +2251,7 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
     // of leaf can meaningfully make it here.
     //
     VNFuncApp treeNormVNFuncApp;
-    if (!vnStore->GetVNFunc(treeNormVN, &treeNormVNFuncApp) || !(treeNormVNFuncApp.m_arity == 2))
+    if (!vnStore->GetVNFunc(treeNormVN, &treeNormVNFuncApp) || !(treeNormVNFuncApp.GetArity() == 2))
     {
         return false;
     }
@@ -2059,7 +2273,7 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
 
     for (int i = 0; i < 2; i++)
     {
-        const ValueNum phiDefVN = treeNormVNFuncApp.m_args[i];
+        const ValueNum phiDefVN = treeNormVNFuncApp.GetArg(i);
         VNPhiDef       phiDef;
         if (!vnStore->GetPhiDef(phiDefVN, &phiDef))
         {
@@ -2073,7 +2287,7 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
         //
         const unsigned lclNum    = phiDef.LclNum;
         const unsigned ssaDefNum = phiDef.SsaDef;
-        JITDUMP("... JT-PHI [interestingVN] in " FMT_BB " relop %s operand VN is PhiDef for V%02u\n", block->bbNum,
+        JITDUMP("... JT-PHI [interestingVN] in " FMT_BB " relop %s operand VN is PhiDef for V%02u.%u\n", block->bbNum,
                 i == 0 ? "first" : "second", lclNum, ssaDefNum);
         if (!foundPhiDef)
         {
@@ -2133,7 +2347,7 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
 
         // Find VNs for the relevant phi inputs from this block.
         //
-        ValueNum newRelopArgs[] = {treeNormVNFuncApp.m_args[0], treeNormVNFuncApp.m_args[1]};
+        ValueNum newRelopArgs[] = {treeNormVNFuncApp.GetArg(0), treeNormVNFuncApp.GetArg(1)};
         bool     updatedArg     = false;
 
         for (int i = 0; i < 2; i++)
@@ -2186,10 +2400,10 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
         // pred. See if that simplifies the relop.
         //
         const ValueNum substVN =
-            vnStore->VNForFunc(tree->TypeGet(), treeNormVNFuncApp.m_func, newRelopArgs[0], newRelopArgs[1]);
+            vnStore->VNForFunc(tree->TypeGet(), treeNormVNFuncApp.GetFunc(), newRelopArgs[0], newRelopArgs[1]);
 
         JITDUMP("... substituting (" FMT_VN "," FMT_VN ") for (" FMT_VN "," FMT_VN ") in " FMT_VN " gives " FMT_VN "\n",
-                newRelopArgs[0], newRelopArgs[1], treeNormVNFuncApp.m_args[0], treeNormVNFuncApp.m_args[1], treeNormVN,
+                newRelopArgs[0], newRelopArgs[1], treeNormVNFuncApp.GetArg(0), treeNormVNFuncApp.GetArg(1), treeNormVN,
                 substVN);
 
         // If this VN is constant, we're all set!
@@ -2254,7 +2468,7 @@ bool Compiler::optJumpThreadPhi(BasicBlock* block, GenTree* tree, ValueNum treeN
         }
     }
 
-    if ((check == JumpThreadCheckResult::NeedsPhiUseResolution) && !optCanRewritePhiUses(jti))
+    if ((check == JumpThreadCheckResult::NeedsPhiUseCheck) && !optPhiUsesAllowThreading(jti))
     {
         JITDUMP(FMT_BB " has global phi uses we cannot safely account for; no phi-based threading\n", block->bbNum);
         return false;
@@ -2293,48 +2507,6 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
     // We should be good to go
     //
     JITDUMP("Optimizing via jump threading\n");
-
-    for (JumpThreadInfo::PhiUse& phiUse : jti.m_phiUses.BottomUpOrder())
-    {
-        if (phiUse.m_replacementSsaNum == SsaConfig::RESERVED_SSA_NUM)
-        {
-            continue;
-        }
-
-        GenTreeLclVarCommon* const use       = phiUse.m_use;
-        unsigned const             oldSsaNum = use->GetSsaNum();
-
-        if (oldSsaNum == phiUse.m_replacementSsaNum)
-        {
-            continue;
-        }
-
-        JITDUMP("Updating [%06u] in " FMT_BB " from u:%u to u:%u\n", dspTreeID(use), phiUse.m_block->bbNum, oldSsaNum,
-                phiUse.m_replacementSsaNum);
-
-        LclSsaVarDsc* const replacementSsaDef = lvaGetDesc(use->GetLclNum())->GetPerSsaData(phiUse.m_replacementSsaNum);
-
-        use->SetSsaNum(phiUse.m_replacementSsaNum);
-
-        // Keep the use's value number in sync with the rewritten SSA def.
-        if (use->gtVNPair != replacementSsaDef->m_vnPair)
-        {
-            use->SetVNs(replacementSsaDef->m_vnPair);
-            GenTree* node   = use;
-            GenTree* parent = node->gtGetParent(nullptr);
-
-            while ((parent != nullptr) && parent->OperIs(GT_COMMA) && (parent->AsOp()->gtOp2 == node))
-            {
-                JITDUMP(" Updating COMMA parent VN [%06u]\n", dspTreeID(parent));
-                ValueNumPair op1Xvnp = vnStore->VNPExceptionSet(parent->AsOp()->gtOp1->gtVNPair);
-                parent->SetVNs(vnStore->VNPWithExc(parent->AsOp()->gtOp2->gtVNPair, op1Xvnp));
-                node   = parent;
-                parent = node->gtGetParent(nullptr);
-            }
-        }
-
-        replacementSsaDef->AddUse(phiUse.m_block);
-    }
 
     bool setNoCseIn = false;
 
@@ -2430,9 +2602,6 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
     // If block didn't get fully optimized, and now has just one pred, see if
     // we can sharpen the predicate's VN.
     //
-    // (Todo, perhaps: revisit all the uses of the old SSA def, update to the
-    // surviving ssa input, and update all the value numbers...)
-    //
     BasicBlock* const ambBlock = jti.m_ambiguousVNBlock;
     if ((ambBlock != nullptr) && jti.m_block->KindIs(BBJ_COND) && (jti.m_block->GetUniquePred(this) == ambBlock))
     {
@@ -2452,11 +2621,24 @@ bool Compiler::optJumpThreadCore(JumpThreadInfo& jti)
         ValueNum treeNewVN = vnStore->VNWithExc(jti.m_ambiguousVN, treeExcVN);
         tree->SetVN(VNK_Liberal, treeNewVN);
 
+        // The preds we just redirected were classified using the old VN, so each of them
+        // still reaches the successor that the old predicate implies. The sharpened VN,
+        // however, only describes flow coming from ambBlock, and that is no longer the only
+        // flow reaching block's successors. Since dominator info is not updated as we thread,
+        // block can still look like a dominator of those successors, so flag it to keep the
+        // rest of this phase from inferring anything from its now path-specific predicate.
+        //
+        jti.m_block->SetFlags(BBF_STALE_PREDICATE);
+
         JITDUMP("Updating [%06u] liberal VN from " FMT_VN " to " FMT_VN "\n", dspTreeID(tree), treeOldVN, treeNewVN);
     }
 
-    // We optimized.
+    // We optimized. Threading invalidates SSA and value numbers: uses of the
+    // bypassed block's phi defs (and trees computed from them) may now be
+    // reached by flow that bypasses those phis. So SSA and VNs must be rebuilt
+    // before later phases rely on them.
     //
+    optRboNeedsSsaRebuild = true;
     Metrics.JumpThreadingsPerformed++;
     fgModified = true;
     return true;

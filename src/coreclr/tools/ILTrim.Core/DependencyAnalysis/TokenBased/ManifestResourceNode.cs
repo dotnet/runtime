@@ -14,6 +14,7 @@ using System.Threading.Tasks;
 using Internal.TypeSystem.Ecma;
 
 using CodeOptimizations = Mono.Linker.CodeOptimizations;
+using ILCompiler.DependencyAnalysisFramework;
 
 namespace ILCompiler.DependencyAnalysis
 {
@@ -26,7 +27,7 @@ namespace ILCompiler.DependencyAnalysis
         public ManifestResourceNode(EcmaModule module, ManifestResourceHandle handle)
             : base(module, handle) { }
 
-        public override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFactory factory)
+        public override void AddStaticDependencies(DependencySink sink, NodeFactory factory)
         {
             ManifestResource resource = _module.MetadataReader.GetManifestResource(Handle);
 
@@ -40,53 +41,52 @@ namespace ILCompiler.DependencyAnalysis
                     string assemblyName = _module.Assembly.GetName().Name;
                     _skipWritingResource = factory.Settings.Optimizations.IsEnabled(CodeOptimizations.RemoveDescriptors, assemblyName);
 
-                    if (factory.Settings.IgnoreDescriptors)
-                        return null;
-
-                    PEMemoryBlock resourceDirectory = _module.PEReader.GetSectionData(_module.PEReader.PEHeaders.CorHeader.ResourcesDirectory.RelativeVirtualAddress);
-                    BlobReader reader = resourceDirectory.GetReader((int)resource.Offset, resourceDirectory.Length - (int)resource.Offset);
-                    int length = (int)reader.ReadUInt32();
-
-                    UnmanagedMemoryStream ms;
-                    unsafe
+                    if (!factory.Settings.IgnoreDescriptors)
                     {
-                        ms = new UnmanagedMemoryStream(reader.CurrentPointer, length);
-                    }
+                        PEMemoryBlock resourceDirectory = _module.PEReader.GetSectionData(_module.PEReader.PEHeaders.CorHeader.ResourcesDirectory.RelativeVirtualAddress);
+                        BlobReader reader = resourceDirectory.GetReader((int)resource.Offset, resourceDirectory.Length - (int)resource.Offset);
+                        int length = (int)reader.ReadUInt32();
 
-                    return DescriptorMarker.GetDependencies(factory.Logger, factory, ms, resource, _module, "resource " + resourceName + " in " + _module.ToString(), factory.Settings.FeatureSettings);
-                }
-                else
-                {
-                    return null;
+                        UnmanagedMemoryStream ms;
+                        unsafe
+                        {
+                            ms = new UnmanagedMemoryStream(reader.CurrentPointer, length);
+                        }
+
+                        foreach (DependencyListEntry dependency in DescriptorMarker.GetDependencies(factory.Logger, factory, ms, resource, _module, "resource " + resourceName + " in " + _module.ToString(), factory.Settings.FeatureSettings))
+                        {
+                            sink.Add(dependency);
+                        }
+                    }
                 }
             }
             else
             {
-                DependencyList dependencies = new();
                 switch (resource.Implementation.Kind)
                 {
                     case HandleKind.AssemblyReference:
                         var referencedAssembly = (EcmaAssembly)_module.GetObject(resource.Implementation);
-                        dependencies.Add(factory.AssemblyReference(_module, referencedAssembly), "Implementation of a manifest resource");
+                        sink.Add(factory.AssemblyReference(_module, referencedAssembly), "Implementation of a manifest resource");
                         break;
                     default:
                         // TODO: Handle AssemblyFile
                         throw new InvalidOperationException(resource.Implementation.Kind.ToString());
                 }
-                return dependencies;
             }
+
+            CustomAttributeNode.AddDependenciesDueToCustomAttributes(sink, factory, _module, resource.GetCustomAttributes());
         }
 
         public override void BuildTokens(TokenMap.Builder builder)
         {
-            Debug.Assert(_skipWritingResource.HasValue, "Should have called GetStaticDependencies before writing");
+            Debug.Assert(_skipWritingResource.HasValue, "Should have called AddStaticDependencies before writing");
             if (!_skipWritingResource.Value)
                 base.BuildTokens(builder);
         }
 
         public override void Write(ModuleWritingContext writeContext)
         {
-            Debug.Assert(_skipWritingResource.HasValue, "Should have called GetStaticDependencies before writing");
+            Debug.Assert(_skipWritingResource.HasValue, "Should have called AddStaticDependencies before writing");
             if (!_skipWritingResource.Value)
                 base.Write(writeContext);
         }

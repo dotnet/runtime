@@ -185,7 +185,6 @@ namespace System.IO.Tests
             }
         }
 
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/96728", typeof(PlatformDetection), nameof(PlatformDetection.IsReadyToRunCompiled))]
         private void FileMove_FromWatchedToUnwatched(WatcherChangeTypes eventType)
         {
             string dir_watched = CreateTestDirectory(TestDirectory, "dir_watched");
@@ -233,7 +232,7 @@ namespace System.IO.Tests
 
             var expectedEvents = files.Select(file => new FiredEvent(WatcherChangeTypes.Deleted, file.FileInWatchedDir));
 
-            Assert.Equal(expectedEvents, events);
+            AssertEventsEqual(expectedEvents, events);
         }
 
         private void FileMove_Multiple_FromUnwatchedToWatched(int filesCount)
@@ -259,7 +258,7 @@ namespace System.IO.Tests
             List<FiredEvent> events = ExpectEvents(watcher, filesCount, action);
             var expectedEvents = files.Select(file => new FiredEvent(WatcherChangeTypes.Created, file.FileInWatchedDir));
 
-            Assert.Equal(expectedEvents, events);
+            AssertEventsEqual(expectedEvents, events);
         }
 
         private void FileMove_FromUnwatchedToWatched(WatcherChangeTypes eventType)

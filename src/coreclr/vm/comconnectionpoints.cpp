@@ -287,17 +287,16 @@ HRESULT __stdcall ConnectionPoint::EnumConnections(IEnumConnections **ppEnum)
 
 IConnectionPointContainer *ConnectionPoint::GetConnectionPointContainerWorker()
 {
-    CONTRACT(IConnectionPointContainer*)
+    CONTRACTL
     {
         THROWS;
         GC_TRIGGERS;
         MODE_COOPERATIVE;
-        POSTCONDITION(CheckPointer(RETVAL));
     }
-    CONTRACT_END;
+    CONTRACTL_END;
 
     // Retrieve the IConnectionPointContainer from the owner wrapper.
-    RETURN (IConnectionPointContainer*)
+    return (IConnectionPointContainer*)
         ComCallWrapper::GetComIPFromCCW(m_pOwnerWrap, IID_IConnectionPointContainer, NULL);
 }
 
@@ -313,7 +312,7 @@ void ConnectionPoint::AdviseWorker(IUnknown *pUnk, DWORD *pdwCookie)
     }
     CONTRACTL_END;
 
-    SafeComHolder<IUnknown> pEventItf = NULL;
+    ReleaseHolderAnyMode<IUnknown> pEventItf;
     HRESULT hr;
 
     // Make sure we have a pointer to the interface and not to another IUnknown.
@@ -345,7 +344,7 @@ void ConnectionPoint::AdviseWorker(IUnknown *pUnk, DWORD *pdwCookie)
 
         // Allocate the object handle and the connection cookie.
         OBJECTHANDLEHolder phndEventItfObj(GetAppDomain()->CreateHandle((OBJECTREF)pEventItfObj));
-        ConnectionCookieHolder pConCookie = ConnectionCookie::CreateConnectionCookie(std::move(phndEventItfObj));
+        ConnectionCookieHolder pConCookie(ConnectionCookie::CreateConnectionCookie(std::move(phndEventItfObj)));
 
         // Add the connection cookie to the list.
         InsertWithLock(pConCookie);
@@ -353,7 +352,7 @@ void ConnectionPoint::AdviseWorker(IUnknown *pUnk, DWORD *pdwCookie)
         // Everything went ok so hand back the cookie id.
         *pdwCookie = pConCookie->m_id;
 
-        pConCookie.SuppressRelease();
+        pConCookie.Detach();
     }
     GCPROTECT_END();
     GCPROTECT_END();
@@ -376,7 +375,7 @@ void ConnectionPoint::UnadviseWorker(DWORD dwCookie)
     GCPROTECT_BEGIN(pTCEProviderObj)
     {
         // The cookie is actually a connection cookie.
-        ConnectionCookieHolder pConCookie = FindWithLock(dwCookie);
+        ConnectionCookieHolder pConCookie(FindWithLock(dwCookie));
 
         // Retrieve the CLR object from the cookie which in fact is the object handle.
         pEventItfObj = (COMOBJECTREF) ObjectFromHandle(pConCookie->m_hndEventProvObj);
@@ -409,7 +408,6 @@ void ConnectionPoint::SetupEventMethods()
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
     }
     CONTRACTL_END;
 
@@ -424,7 +422,7 @@ void ConnectionPoint::SetupEventMethods()
         return;
 
     // Allocate the event method tables.
-    NewArrayHolder<EventMethodInfo> EventMethodInfos = new EventMethodInfo[cMaxNumEventMethods];
+    NewArrayHolder<EventMethodInfo> EventMethodInfos(new EventMethodInfo[cMaxNumEventMethods]);
 
     // Find all the real event methods needed to be able to advise on the current connection point.
     int NumEventMethods = 0;
@@ -460,38 +458,36 @@ void ConnectionPoint::SetupEventMethods()
 
     // Now that the struct is totally setup, we'll set the members.
     m_NumEventMethods = NumEventMethods;
-    m_apEventMethods = EventMethodInfos;
-    EventMethodInfos.SuppressRelease();
+    m_apEventMethods = EventMethodInfos.Detach();
 }
 
 MethodDesc *ConnectionPoint::FindProviderMethodDesc( MethodDesc *pEventMethodDesc, EnumEventMethods Method )
 {
-    CONTRACT (MethodDesc*)
+    CONTRACTL
     {
         THROWS;
         GC_TRIGGERS;
         MODE_ANY;
         PRECONDITION(CheckPointer(pEventMethodDesc));
         PRECONDITION(Method == EventAdd || Method == EventRemove);
-        POSTCONDITION(CheckPointer(RETVAL, NULL_OK));
     }
-    CONTRACT_END
+    CONTRACTL_END
 
     // Retrieve the event method.
     MethodDesc *pProvMethodDesc =
         MemberLoader::FindEventMethod(m_pTCEProviderMT, pEventMethodDesc->GetName(), Method, MemberLoader::FM_IgnoreCase);
     if (!pProvMethodDesc)
-        RETURN NULL;
+        return NULL;
 
     // Validate that the signature of the delegate is the expected signature.
     MetaSig Sig(pProvMethodDesc);
     if (Sig.NextArg() != ELEMENT_TYPE_CLASS)
-        RETURN NULL;
+        return NULL;
 
     // <TODO>@TODO: this ignores the type of failure - try GetLastTypeHandleThrowing()</TODO>
     TypeHandle DelegateType = Sig.GetLastTypeHandleNT();
     if (DelegateType.IsNull())
-        RETURN NULL;
+        return NULL;
 
     PCCOR_SIGNATURE pEventMethSig;
     DWORD cEventMethSig;
@@ -503,10 +499,10 @@ MethodDesc *ConnectionPoint::FindProviderMethodDesc( MethodDesc *pEventMethodDes
         pEventMethodDesc->GetModule());
 
     if (!pInvokeMD)
-        RETURN NULL;
+        return NULL;
 
     // The requested method exists and has the appropriate signature.
-    RETURN pProvMethodDesc;
+    return pProvMethodDesc;
 }
 
 void ConnectionPoint::InvokeProviderMethod( OBJECTREF pProvider, OBJECTREF pSubscriber, MethodDesc *pProvMethodDesc, MethodDesc *pEventMethodDesc )
@@ -516,7 +512,6 @@ void ConnectionPoint::InvokeProviderMethod( OBJECTREF pProvider, OBJECTREF pSubs
         THROWS;
         GC_TRIGGERS;
         MODE_COOPERATIVE;
-        INJECT_FAULT(COMPlusThrowOM());
         PRECONDITION(CheckPointer(pProvMethodDesc));
         PRECONDITION(CheckPointer(pEventMethodDesc));
     }
@@ -556,14 +551,24 @@ void ConnectionPoint::InvokeProviderMethod( OBJECTREF pProvider, OBJECTREF pSubs
         {
             UnmanagedCallersOnlyCaller invokeConnectionPointProviderMethod(METHOD__STUBHELPERS__INVOKE_CONNECTION_POINT_PROVIDER_METHOD);
 
+            PCODE pProvCode;
+            PCODE pDlgCtorCode;
+            PCODE pEventMethodCode;
+            {
+                GCX_PREEMP();
+                pProvCode = pProvMethodDesc->GetSingleCallableAddrOfCode();
+                pDlgCtorCode = pDlgCtorMD->GetSingleCallableAddrOfCode();
+                pEventMethodCode = pEventMethodDesc->GetMultiCallableAddrOfCode();
+            }
+
             // Using GetMultiCallableAddrOfCode() for the event target since it is stored for future invokes.
             invokeConnectionPointProviderMethod.InvokeThrowing(
                 &pProvider,
-                pProvMethodDesc->GetSingleCallableAddrOfCode(),
+                pProvCode,
                 &pDelegate,
-                pDlgCtorMD->GetSingleCallableAddrOfCode(),
+                pDlgCtorCode,
                 &pSubscriber,
-                pEventMethodDesc->GetMultiCallableAddrOfCode());
+                pEventMethodCode);
         }
         GCPROTECT_END();
     }
@@ -595,7 +600,7 @@ void ConnectionPoint::InsertWithLock(ConnectionCookie* pConCookie)
         fDone = true;
     }
 
-    if (!fDone && ((NULL != m_pLastInserted->m_Link.m_pNext) || (idUpperLimit == m_pLastInserted->m_id)))
+    if (!fDone && ((NULL != CONNECTIONCOOKIELIST::GetNext(m_pLastInserted)) || (idUpperLimit == m_pLastInserted->m_id)))
     {
         //
         // Special case 2:  Last inserted is somewhere in the middle of the list or we last
@@ -621,7 +626,7 @@ void ConnectionPoint::InsertWithLock(ConnectionCookie* pConCookie)
         ConnectionCookie* pLocationToStartSearchForInsertPoint = NULL;
         ConnectionCookie* pInsertionPoint = NULL;
 
-        if (NULL == m_pLastInserted->m_Link.m_pNext)
+        if (NULL == CONNECTIONCOOKIELIST::GetNext(m_pLastInserted))
         {
             if (idUpperLimit == m_pLastInserted->m_id)
             {
@@ -656,7 +661,7 @@ void ConnectionPoint::InsertWithLock(ConnectionCookie* pConCookie)
             //
             while (true)
             {
-                if (NULL == pCurrentNode->m_Link.m_pNext)
+                if (NULL == CONNECTIONCOOKIELIST::GetNext(pCurrentNode))
                 {
                     if (pCurrentNode->m_id < idUpperLimit)
                     {
@@ -667,7 +672,7 @@ void ConnectionPoint::InsertWithLock(ConnectionCookie* pConCookie)
                 }
                 else
                 {
-                    ConnectionCookie* pNext = CONTAINING_RECORD(pCurrentNode->m_Link.m_pNext, ConnectionCookie, m_Link);
+                    ConnectionCookie* pNext = CONNECTIONCOOKIELIST::GetNext(pCurrentNode);
                     if ((pCurrentNode->m_id + 1) < pNext->m_id)
                     {
                         break;
@@ -691,7 +696,7 @@ void ConnectionPoint::InsertWithLock(ConnectionCookie* pConCookie)
         CONSISTENCY_CHECK(idUpperLimit != pInsertionPoint->m_id);
 
 #ifdef _DEBUG
-        ConnectionCookie* pNextCookieNode = CONTAINING_RECORD(pInsertionPoint->m_Link.m_pNext, ConnectionCookie, m_Link);
+        ConnectionCookie* pNextCookieNode = CONNECTIONCOOKIELIST::GetNext(pInsertionPoint);
         DWORD idNew = pInsertionPoint->m_id + 1;
         CONSISTENCY_CHECK(NULL == pNextCookieNode ||
             ((pInsertionPoint->m_id < idNew) &&
@@ -699,7 +704,7 @@ void ConnectionPoint::InsertWithLock(ConnectionCookie* pConCookie)
 #endif // _DEBUG
 
         pConCookie->m_id = pInsertionPoint->m_id + 1;
-        pInsertionPoint->m_Link.InsertAfter(&pConCookie->m_Link);
+        CONNECTIONCOOKIELIST::InsertAfter(pInsertionPoint, pConCookie);
     }
 
     m_pLastInserted = pConCookie;
@@ -718,7 +723,7 @@ ConnectionCookie* ConnectionPoint::FindWithLock(DWORD idOfCookie)
 
         while (pCurrentNode && (pCurrentNode->m_id != idOfCookie))
         {
-            pCurrentNode = CONTAINING_RECORD(pCurrentNode->m_Link.m_pNext, ConnectionCookie, m_Link);
+            pCurrentNode = CONNECTIONCOOKIELIST::GetNext(pCurrentNode);
         }
     }
 
@@ -1105,7 +1110,6 @@ HRESULT __stdcall ConnectionEnum::Next(ULONG cConnections, CONNECTDATA* rgcd, UL
 
     HRESULT hr = S_OK;
     UINT cFetched;
-    CONNECTIONCOOKIELIST *pConnectionList = m_pConnectionPoint->GetCookieList();
 
     // Acquire the connection point's lock before we start traversing the connection list.
     {
@@ -1122,7 +1126,7 @@ HRESULT __stdcall ConnectionEnum::Next(ULONG cConnections, CONNECTDATA* rgcd, UL
                     rgcd[cFetched].pUnk = GetComIPFromObjectRef((OBJECTREF*)(OBJECTHANDLE)m_CurrCookie->m_hndEventProvObj, ComIpType_Unknown, NULL);
                     rgcd[cFetched].dwCookie = m_CurrCookie->m_id;
                 }
-                m_CurrCookie = pConnectionList->GetNext(m_CurrCookie);
+                m_CurrCookie = CONNECTIONCOOKIELIST::GetNext(m_CurrCookie);
             }
         }
 
@@ -1149,7 +1153,6 @@ HRESULT __stdcall ConnectionEnum::Skip(ULONG cConnections)
     SetupForComCallHR();
 
     HRESULT hr = S_FALSE;
-    CONNECTIONCOOKIELIST *pConnectionList = m_pConnectionPoint->GetCookieList();
 
     {
         ConnectionPoint::LockHolder lh(m_pConnectionPoint);
@@ -1157,7 +1160,7 @@ HRESULT __stdcall ConnectionEnum::Skip(ULONG cConnections)
         // Try and skip the requested number of connections.
         while (m_CurrCookie && cConnections)
         {
-            m_CurrCookie = pConnectionList->GetNext(m_CurrCookie);
+            m_CurrCookie = CONNECTIONCOOKIELIST::GetNext(m_CurrCookie);
             cConnections--;
         }
         // Leave the lock now that we are done traversing the list.

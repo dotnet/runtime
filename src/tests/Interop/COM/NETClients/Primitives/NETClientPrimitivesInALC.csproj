@@ -9,7 +9,7 @@
     <Compile Include="TestInALC.cs" />
   </ItemGroup>
   <ItemGroup>
-    <CMakeProjectReference Include="../../NativeServer/CMakeLists.txt" />
+    <NativeProjectReference Include="../../NativeServer/CMakeLists.txt" />
     <ProjectReference Include="$(TestLibraryProjectPath)" />
     <ProjectReference Include="NETClientPrimitives.csproj" />
   </ItemGroup>

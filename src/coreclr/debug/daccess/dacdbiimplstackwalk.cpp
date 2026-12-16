@@ -109,9 +109,19 @@ T_CONTEXT * GetContextBufferFromHandle(StackWalkHandle pSFIHandle)
 
 
 // Create and return a stackwalker on the specified thread.
-HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::CreateStackWalk(VMPTR_Thread vmThread, DT_CONTEXT * pInternalContextBuffer, OUT StackWalkHandle * ppSFIHandle)
+HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::CreateStackWalk(VMPTR_Thread vmThread, ContextBuffer contextBuffer, OUT StackWalkHandle * ppSFIHandle)
 {
     DD_ENTER_MAY_THROW;
+
+    if (ppSFIHandle == NULL)
+    {
+        return E_INVALIDARG;
+    }
+    *ppSFIHandle = NULL;
+    if ((contextBuffer.pContextBytes == NULL) || (contextBuffer.contextSize < sizeof(DT_CONTEXT)))
+    {
+        return E_INVALIDARG;
+    }
 
     HRESULT hr = S_OK;
     EX_TRY
@@ -131,13 +141,13 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::CreateStackWalk(VMPTR_Thread vmTh
 
         // initialize the CONTEXT.
         // SetStackWalk will initial the RegDisplay from this context.
-        IfFailThrow(GetContext(vmThread, pInternalContextBuffer));
+        IfFailThrow(GetContext(vmThread, contextBuffer));
 
         // initialize the stackwalker
         IfFailThrow(SetStackWalkCurrentContext(vmThread,
                                                *ppSFIHandle,
                                                SET_CONTEXT_FLAG_ACTIVE_FRAME,
-                                               pInternalContextBuffer));
+                                               contextBuffer));
     }
     EX_CATCH_HRESULT(hr);
     return hr;
@@ -156,9 +166,14 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::DeleteStackWalk(StackWalkHandle p
 }
 
 // Get the CONTEXT of the current frame at which the stackwalker is stopped.
-HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetStackWalkCurrentContext(StackWalkHandle pSFIHandle, DT_CONTEXT * pContext)
+HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetStackWalkCurrentContext(StackWalkHandle pSFIHandle, ContextBuffer contextBuffer)
 {
     DD_ENTER_MAY_THROW;
+
+    if ((contextBuffer.pContextBytes == NULL) || (contextBuffer.contextSize < sizeof(DT_CONTEXT)))
+    {
+        return E_INVALIDARG;
+    }
 
     HRESULT hr = S_OK;
     EX_TRY
@@ -166,7 +181,7 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetStackWalkCurrentContext(StackW
 
         StackFrameIterator * pIter = GetIteratorFromHandle(pSFIHandle);
 
-        GetStackWalkCurrentContext(pIter, pContext);
+        GetStackWalkCurrentContext(pIter, reinterpret_cast<DT_CONTEXT *>(contextBuffer.pContextBytes));
     }
     EX_CATCH_HRESULT(hr);
     return hr;
@@ -189,20 +204,27 @@ void DacDbiInterfaceImpl::GetStackWalkCurrentContext(StackFrameIterator * pIter,
 
 
 // Set the stackwalker to the specified CONTEXT.
-HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::SetStackWalkCurrentContext(VMPTR_Thread vmThread, StackWalkHandle pSFIHandle, CorDebugSetContextFlag flag, DT_CONTEXT * pContext)
+HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::SetStackWalkCurrentContext(VMPTR_Thread vmThread, StackWalkHandle pSFIHandle, CorDebugSetContextFlag flag, ContextBuffer contextBuffer)
 {
     DD_ENTER_MAY_THROW;
+
+    if ((contextBuffer.pContextBytes == NULL) || (contextBuffer.contextSize < sizeof(DT_CONTEXT)))
+    {
+        return E_INVALIDARG;
+    }
 
     HRESULT hr = S_OK;
     EX_TRY
     {
+
+        DT_CONTEXT * pContext = reinterpret_cast<DT_CONTEXT *>(contextBuffer.pContextBytes);
 
         StackFrameIterator * pIter = GetIteratorFromHandle(pSFIHandle);
         REGDISPLAY * pRD  = GetRegDisplayFromHandle(pSFIHandle);
 
     #if defined(_DEBUG)
         // The caller should have checked this already.
-        _ASSERTE(CheckContext(vmThread, pContext) == S_OK);
+        _ASSERTE(CheckContext(vmThread, contextBuffer) == S_OK);
     #endif  // _DEBUG
 
         // DD can't keep pointers back into the RS address space.
@@ -297,16 +319,12 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::UnwindStackWalkFrame(StackWalkHan
                 }
                 else if (pIter->GetFrameState() == StackFrameIterator::SFITER_FRAMELESS_METHOD)
                 {
-                    // Skip the new exception handling managed code, the debugger clients are not supposed to see them
-                    MethodDesc *pMD = pIter->m_crawl.GetFunction();
-
-                    // EH.DispatchEx, EH.RhThrowEx, EH.RhThrowHwEx, ExceptionServices.InternalCalls.SfiInit, ExceptionServices.InternalCalls.SfiNext
-                    // and System.Runtime.StackFrameIterator.*
-                    if (pMD->GetMethodTable() == g_pEHClass || pMD->GetMethodTable() == g_pExceptionServicesInternalCallsClass || pMD->GetMethodTable() == g_pStackFrameIteratorClass)
-                    {
-                        continue;
-                    }
-
+                    // Runtime-internal frames (exception handling helpers, entry point, etc.) are NOT
+                    // skipped here with continue. On x86, GetFrameWorker() unwinds one frame ahead to
+                    // compute the frame pointer (see rsstackwalk.cpp). Skipping frames here would cause
+                    // the unwind to land on the wrong frame, producing incorrect frame pointers.
+                    // Instead, GetStackWalkCurrentFrameInfo classifies these frames and GetFrameWorker
+                    // returns S_FALSE to hide them from debugger clients.
                     fIsAtEndOfStack = FALSE;
                 }
                 else
@@ -343,15 +361,18 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::UnwindStackWalkFrame(StackWalkHan
     return hr;
 }
 
-bool g_fSkipStackCheck     = false;
-bool g_fSkipStackCheckInit = false;
-
 // Check whether the specified CONTEXT is valid.  The only check we perform right now is whether the
 // SP in the specified CONTEXT is in the stack range of the thread.
-HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::CheckContext(VMPTR_Thread       vmThread,
-                                          const DT_CONTEXT * pContext)
+HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::CheckContext(VMPTR_Thread vmThread, ContextBuffer contextBuffer)
 {
     DD_ENTER_MAY_THROW;
+
+    if ((contextBuffer.pContextBytes == NULL) || (contextBuffer.contextSize < sizeof(DT_CONTEXT)))
+    {
+        return E_INVALIDARG;
+    }
+
+    const DT_CONTEXT * pContext = reinterpret_cast<const DT_CONTEXT *>(contextBuffer.pContextBytes);
 
     // If the SP in the CONTEXT isn't valid, then there's no point in checking.
     if ((pContext->ContextFlags & CONTEXT_CONTROL) == 0)
@@ -359,34 +380,21 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::CheckContext(VMPTR_Thread       v
         return S_OK;
     }
 
-    if (!g_fSkipStackCheckInit)
-    {
-        g_fSkipStackCheck = (CLRConfig::GetConfigValue(CLRConfig::UNSUPPORTED_DbgSkipStackCheck) != 0);
-        g_fSkipStackCheckInit = true;
-    }
+    // We don't have the backing store boundaries stored on the thread, but this is just
+    // a sanity check anyway.
+    Thread * pThread = vmThread.GetDacPtr();
+    PTR_VOID sp = GetSP(reinterpret_cast<const T_CONTEXT *>(pContext));
 
-    // Skip this check if the customer has set the reg key/env var.  This is necessary for AutoCad.  They
-    // enable fiber mode by calling the Win32 API ConvertThreadToFiber(), but when a managed debugger is
-    // attached, they don't actually call into our hosting APIs such as SwitchInLogicalThreadState().  This
-    // leads to the cached stack range on the Thread object being stale.
-    if (!g_fSkipStackCheck)
+    if ((sp < pThread->GetCachedStackLimit()) || (pThread->GetCachedStackBase() <= sp))
     {
-        // We don't have the backing store boundaries stored on the thread, but this is just
-        // a sanity check anyway.
-        Thread * pThread = vmThread.GetDacPtr();
-        PTR_VOID sp = GetSP(reinterpret_cast<const T_CONTEXT *>(pContext));
-
-        if ((sp < pThread->GetCachedStackLimit()) || (pThread->GetCachedStackBase() <= sp))
-        {
-            return CORDBG_E_NON_MATCHING_CONTEXT;
-        }
+        return CORDBG_E_NON_MATCHING_CONTEXT;
     }
 
     return S_OK;
 }
 
 // Retrieve information about the current frame from the stackwalker.
-HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetStackWalkCurrentFrameInfo(StackWalkHandle pSFIHandle, OPTIONAL DebuggerIPCE_STRData * pFrameData, OUT FrameType * pRetVal)
+HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetStackWalkCurrentFrameInfo(StackWalkHandle pSFIHandle, OPTIONAL Debugger_STRData * pFrameData, OUT FrameType * pRetVal)
 {
     DD_ENTER_MAY_THROW;
 
@@ -414,19 +422,8 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetStackWalkCurrentFrameInfo(Stac
                     break;
 
                 case StackFrameIterator::SFITER_FRAMELESS_METHOD:
-                    {
-                        MethodDesc *pMD = pIter->m_crawl.GetFunction();
-                        // EH.DispatchEx, EH.RhThrowEx, EH.RhThrowHwEx, ExceptionServices.InternalCalls.SfiInit, ExceptionServices.InternalCalls.SfiNext
-                        if (pMD->GetMethodTable() == g_pEHClass || pMD->GetMethodTable() == g_pExceptionServicesInternalCallsClass)
-                        {
-                            ftResult = kManagedExceptionHandlingCodeFrame;
-                        }
-                        else
-                        {
-                            ftResult = kManagedStackFrame;
-                            fInitFrameData = TRUE;
-                        }
-                    }
+                    ftResult = kManagedStackFrame;
+                    fInitFrameData = TRUE;
                     break;
 
                 case StackFrameIterator::SFITER_FRAME_FUNCTION:
@@ -559,16 +556,16 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::EnumerateInternalFrames(VMPTR_Thr
     EX_TRY
     {
 
-        DebuggerIPCE_STRData frameData;
+        Debugger_STRData frameData;
 
         Thread *    pThread    = vmThread.GetDacPtr();
         Frame *     pFrame     = pThread->GetFrame();
         AppDomain * pAppDomain = AppDomain::GetCurrentDomain();
 
-        // This used to be only true for Enter-Managed chains.
-        // Since we don't have chains anymore, this can always be false.
-        frameData.quicklyUnwound = false;
-        frameData.eType = DebuggerIPCE_STRData::cStubFrame;
+        // cStubFrame entries have no DT_CONTEXT buffer; leave ctx empty so consumers
+        // (and the cDAC cross-check, which sets ctx = 0) don't observe a garbage value.
+        frameData.ctx = {};
+        frameData.eType = Debugger_STRData::cStubFrame;
 
         while (pFrame != FRAME_TOP)
         {
@@ -598,14 +595,14 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::EnumerateInternalFrames(VMPTR_Thr
             frameData.stubFrame.frameType = GetInternalFrameType(pFrame);
             if (frameData.stubFrame.frameType != STUBFRAME_NONE)
             {
-                frameData.fp = FramePointer::MakeFramePointer(PTR_HOST_TO_TADDR(pFrame));
+                frameData.fp = PTR_TO_CORDB_ADDRESS(PTR_HOST_TO_TADDR(pFrame));
 
                 frameData.vmCurrentAppDomainToken.SetHostPtr(pAppDomain);
 
                 MethodDesc * pMD = pFrame->GetFunction();
 
                 Module *     pModule = (pMD ? pMD->GetModule() : NULL);
-                DomainAssembly * pDomainAssembly = (pModule ? pModule->GetDomainAssembly() : NULL);
+                Assembly * pAssembly = (pModule ? pModule->GetAssembly() : NULL);
 
                 if (frameData.stubFrame.frameType == STUBFRAME_FUNC_EVAL)
                 {
@@ -613,14 +610,13 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::EnumerateInternalFrames(VMPTR_Thr
                     DebuggerEval *  pDE  = pFEF->GetDebuggerEval();
 
                     frameData.stubFrame.funcMetadataToken = pDE->m_methodToken;
-                    frameData.stubFrame.vmDomainAssembly.SetHostPtr(
-                        pDE->m_debuggerModule ? pDE->m_debuggerModule->GetDomainAssembly() : NULL);
+                    frameData.stubFrame.vmAssembly.SetDacTargetPtr(dac_cast<TADDR>(pDE->m_pAssembly));
                     frameData.stubFrame.vmMethodDesc = VMPTR_MethodDesc::NullPtr();
                 }
                 else
                 {
                     frameData.stubFrame.funcMetadataToken = (pMD == NULL ? mdTokenNil : pMD->GetMemberDef());
-                    frameData.stubFrame.vmDomainAssembly.SetHostPtr(pDomainAssembly);
+                    frameData.stubFrame.vmAssembly.SetHostPtr(pAssembly);
                     frameData.stubFrame.vmMethodDesc.SetHostPtr(pMD);
                 }
 
@@ -631,28 +627,6 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::EnumerateInternalFrames(VMPTR_Thr
             // move on to the next internal frame
             pFrame = pFrame->Next();
         }
-    }
-    EX_CATCH_HRESULT(hr);
-    return hr;
-}
-
-// Given the FramePointer of the parent frame and the FramePointer of the current frame,
-// check if the current frame is the parent frame.
-HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::IsMatchingParentFrame(FramePointer fpToCheck, FramePointer fpParent, OUT BOOL * pResult)
-{
-    DD_ENTER_MAY_THROW;
-
-    HRESULT hr = S_OK;
-    EX_TRY
-    {
-
-        StackFrame sfToCheck = StackFrame((UINT_PTR)fpToCheck.GetSPValue());
-
-        StackFrame sfParent  = StackFrame((UINT_PTR)fpParent.GetSPValue());
-
-        // Ask the ExInfo to figure out the answer.
-        // Don't try to compare the StackFrames/FramePointers ourselves.
-        *pResult = ExInfo::IsUnwoundToTargetParentFrame(sfToCheck, sfParent);
     }
     EX_CATCH_HRESULT(hr);
     return hr;
@@ -676,23 +650,22 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetStackParameterSize(CORDB_ADDRE
     return hr;
 }
 
-// Return the FramePointer of the current frame at which the stackwalker is stopped.
-HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::GetFramePointer(StackWalkHandle pSFIHandle, OUT FramePointer * pRetVal)
+#ifdef TARGET_X86
+static FramePointer ComputeX86FramePointer(T_CONTEXT * pSourceContext)
 {
-    DD_ENTER_MAY_THROW;
+    T_CONTEXT tempContext;
+    CopyOSContext(&tempContext, pSourceContext);
 
-    HRESULT hr = S_OK;
-    EX_TRY
-    {
+    EECodeInfo codeInfo;
+    codeInfo.Init(pSourceContext->Eip);
+    codeInfo.GetCodeManager()->UnwindStackFrame(&tempContext);
 
-        StackFrameIterator * pIter = GetIteratorFromHandle(pSFIHandle);
-        *pRetVal = GetFramePointerWorker(pIter);
-    }
-    EX_CATCH_HRESULT(hr);
-    return hr;
+    UINT_PTR PCTAddr = tempContext.Esp - codeInfo.GetCodeManager()->GetStackParameterSize(&codeInfo) - sizeof(DWORD);
+    return FramePointer::MakeFramePointer(PCTAddr);
 }
+#endif // TARGET_X86
 
-// Internal helper for GetFramePointer.
+// Internal helper for GetStackWalkCurrentFrameInfo.
 FramePointer DacDbiInterfaceImpl::GetFramePointerWorker(StackFrameIterator * pIter)
 {
     CrawlFrame * pCF = &(pIter->m_crawl);
@@ -704,8 +677,14 @@ FramePointer DacDbiInterfaceImpl::GetFramePointerWorker(StackFrameIterator * pIt
         // For managed methods, we have the full CONTEXT.  Additionally, we also have the caller CONTEXT
         // on WIN64.
         case StackFrameIterator::SFITER_FRAMELESS_METHOD:
+        {
+#ifdef TARGET_X86
+            fp = ComputeX86FramePointer(pRD->pCurrentContext);
+#else
             fp = FramePointer::MakeFramePointer(GetRegdisplayStackMark(pRD));
+#endif
             break;
+        }
 
         // In these cases, we only have the full CONTEXT, not the caller CONTEXT.
         case StackFrameIterator::SFITER_NATIVE_MARKER_FRAME:
@@ -713,8 +692,18 @@ FramePointer DacDbiInterfaceImpl::GetFramePointerWorker(StackFrameIterator * pIt
             // fall through
             //
         case StackFrameIterator::SFITER_INITIAL_NATIVE_CONTEXT:
+        {
+#ifdef TARGET_X86
+            // We only get here if we are unwinding a runtime-unwindable stub.  RetrieveHijackedContext already
+            // returns the context the stub unwinds to, so we take the stack address of its return address directly.
+            T_CONTEXT * pHijackedContext = RetrieveHijackedContext(pRD);
+            UINT_PTR PCTAddr = pHijackedContext->Esp - sizeof(DWORD);
+            fp = FramePointer::MakeFramePointer(PCTAddr);
+#else
             fp = FramePointer::MakeFramePointer(GetRegdisplayStackMark(pRD));
+#endif
             break;
+        }
 
         // In these cases, we use the address of the explicit frame as the frame marker.
         case StackFrameIterator::SFITER_FRAME_FUNCTION:
@@ -743,44 +732,36 @@ FramePointer DacDbiInterfaceImpl::GetFramePointerWorker(StackFrameIterator * pIt
 }
 
 // Return TRUE if the specified CONTEXT is the CONTEXT of the leaf frame.
-// @dbgtodo  filter CONTEXT - Currently we check for the filter CONTEXT first.
-HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::IsLeafFrame(VMPTR_Thread vmThread, const DT_CONTEXT * pContext, OUT BOOL * pResult)
+HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::IsLeafFrame(VMPTR_Thread vmThread, ContextBuffer contextBuffer, OUT BOOL * pResult)
 {
     DD_ENTER_MAY_THROW;
+
+    if (pResult == NULL)
+    {
+        return E_INVALIDARG;
+    }
+    *pResult = FALSE;
+    if ((contextBuffer.pContextBytes == NULL) || (contextBuffer.contextSize < sizeof(DT_CONTEXT)))
+    {
+        return E_INVALIDARG;
+    }
 
     HRESULT hr = S_OK;
     EX_TRY
     {
+
+        const DT_CONTEXT * pContext = reinterpret_cast<const DT_CONTEXT *>(contextBuffer.pContextBytes);
 
         DT_CONTEXT ctxLeaf;
-        IfFailThrow(GetContext(vmThread, &ctxLeaf));
+        Thread *  pThread  = vmThread.GetDacPtr();
+        ctxLeaf.ContextFlags = DT_CONTEXT_ALL;
+        IfFailThrow(m_pTarget->GetThreadContext(pThread->GetOSThreadId(),
+                                                ctxLeaf.ContextFlags,
+                                                sizeof(DT_CONTEXT),
+                                                reinterpret_cast<BYTE *>(&ctxLeaf)));
 
         // Call a platform-specific helper to compare the two contexts.
-        *pResult = CompareControlRegisters(pContext, &ctxLeaf);
-    }
-    EX_CATCH_HRESULT(hr);
-    return hr;
-}
-
-// This is a simple helper function to convert a CONTEXT to a DebuggerREGDISPLAY.  We need to do this
-// inside DDI because the RS has no notion of REGDISPLAY.
-HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::ConvertContextToDebuggerRegDisplay(const DT_CONTEXT * pInContext, DebuggerREGDISPLAY * pOutDRD, BOOL fActive)
-{
-    DD_ENTER_MAY_THROW;
-
-    HRESULT hr = S_OK;
-    EX_TRY
-    {
-
-        // This is a bit cumbersome.  First we need to convert the CONTEXT into a REGDISPLAY.  Then we need
-        // to convert the REGDISPLAY to a DebuggerREGDISPLAY.
-        T_CONTEXT tmpContext = { };
-        CopyMemory(&tmpContext, pInContext, sizeof(*pInContext));
-
-        REGDISPLAY rd;
-        FillRegDisplay(&rd, &tmpContext);
-
-        SetDebuggerREGDISPLAYFromREGDISPLAY(pOutDRD, &rd);
+        *pResult = ::CompareControlRegisters(pContext, &ctxLeaf);
     }
     EX_CATCH_HRESULT(hr);
     return hr;
@@ -797,27 +778,24 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::ConvertContextToDebuggerRegDispla
 
 void DacDbiInterfaceImpl::InitFrameData(StackFrameIterator *   pIter,
                                         FrameType              ft,
-                                        DebuggerIPCE_STRData * pFrameData)
+                                        Debugger_STRData * pFrameData)
 {
     CrawlFrame * pCF = &(pIter->m_crawl);
 
     //
-    // do common initialization of DebuggerIPCE_STRData for both managed stack frames and explicit frames
+    // do common initialization of Debugger_STRData for both managed stack frames and explicit frames
     //
 
-    pFrameData->fp = GetFramePointerWorker(pIter);
-
-    // This used to be only true for Enter-Managed chains.
-    // Since we don't have chains anymore, this can always be false.
-    pFrameData->quicklyUnwound = false;
+    pFrameData->fp = PTR_TO_CORDB_ADDRESS(GetFramePointerWorker(pIter).GetSPValue());
 
     pFrameData->vmCurrentAppDomainToken.SetHostPtr(AppDomain::GetCurrentDomain());
 
     if (ft == kNativeRuntimeUnwindableStackFrame)
     {
-        pFrameData->eType = DebuggerIPCE_STRData::cRuntimeNativeFrame;
+        pFrameData->eType = Debugger_STRData::cRuntimeNativeFrame;
 
-        GetStackWalkCurrentContext(pIter, &(pFrameData->ctx));
+        _ASSERTE(pFrameData->ctx.pContextBytes != NULL);
+        GetStackWalkCurrentContext(pIter, reinterpret_cast<DT_CONTEXT *>(pFrameData->ctx.pContextBytes));
     }
     else if (ft == kManagedStackFrame)
     {
@@ -826,11 +804,11 @@ void DacDbiInterfaceImpl::InitFrameData(StackFrameIterator *   pIter,
         // Although MiniDumpNormal tries to dump all AppDomains, it's possible
         // target corruption will keep one from being present.  This should mean
         // we'll just fail later, but struggle on for now.
-        DomainAssembly *pDomainAssembly = NULL;
+        Assembly *pAssembly = NULL;
         EX_TRY_ALLOW_DATATARGET_MISSING_MEMORY
         {
-            pDomainAssembly = (pModule ? pModule->GetDomainAssembly() : NULL);
-            _ASSERTE(pDomainAssembly != NULL);
+            pAssembly = (pModule ? pModule->GetAssembly() : NULL);
+            _ASSERTE(pAssembly != NULL);
         }
         EX_END_CATCH_ALLOW_DATATARGET_MISSING_MEMORY
 
@@ -842,21 +820,19 @@ void DacDbiInterfaceImpl::InitFrameData(StackFrameIterator *   pIter,
         _ASSERTE(pModule != NULL);
 
         //
-        // initialize the rest of the DebuggerIPCE_STRData
+        // initialize the rest of the Debugger_STRData
         //
 
-        pFrameData->eType = DebuggerIPCE_STRData::cMethodFrame;
+        pFrameData->eType = Debugger_STRData::cMethodFrame;
 
-        SetDebuggerREGDISPLAYFromREGDISPLAY(&(pFrameData->rd), pCF->GetRegisterSet());
-
-        GetStackWalkCurrentContext(pIter, &(pFrameData->ctx));
+        _ASSERTE(pFrameData->ctx.pContextBytes != NULL);
+        GetStackWalkCurrentContext(pIter, reinterpret_cast<DT_CONTEXT *>(pFrameData->ctx.pContextBytes));
 
         //
-        // initialize the fields in DebuggerIPCE_STRData::v
+        // initialize the fields in Debugger_STRData::v
         //
 
-        // These fields will be filled in later.  We don't have the sequence point mapping information here.
-        pFrameData->v.ILOffset = (SIZE_T)(-1);
+        // This field will be filled in later.  We don't have the sequence point mapping information here.
         pFrameData->v.mapping  = MAPPING_NO_INFO;
 
         // Check if this is a vararg method by getting the managed calling convention from the signature.
@@ -900,34 +876,21 @@ void DacDbiInterfaceImpl::InitFrameData(StackFrameIterator *   pIter,
         }
 
         //
-        // initialize the DebuggerIPCE_FuncData and DebuggerIPCE_JITFuncData
+        // initialize the Debugger_FuncData and Debugger_JITFuncData
         //
 
-        DebuggerIPCE_FuncData *    pFuncData    = &(pFrameData->v.funcData);
-        DebuggerIPCE_JITFuncData * pJITFuncData = &(pFrameData->v.jitFuncData);
+        Debugger_FuncData *    pFuncData    = &(pFrameData->v.funcData);
+        Debugger_JITFuncData * pJITFuncData = &(pFrameData->v.jitFuncData);
 
         //
-        // initialize the "easy" fields of DebuggerIPCE_FuncData
+        // initialize the "easy" fields of Debugger_FuncData
         //
 
         pFuncData->funcMetadataToken = pMD->GetMemberDef();
-        pFuncData->vmDomainAssembly.SetHostPtr(pDomainAssembly);
-
-        // PERF: this is expensive to get so I stopped fetching it eagerly
-        // It is only needed if we haven't already got a cached copy
-        pFuncData->classMetadataToken = mdTokenNil;
+        pFuncData->vmAssembly.SetHostPtr(pAssembly);
 
         //
-        // initialize the remaining fields of DebuggerIPCE_FuncData to the default values
-        //
-
-        pFuncData->ilStartAddress = NULL;
-        pFuncData->ilSize = 0;
-        pFuncData->currentEnCVersion = CorDB_DEFAULT_ENC_FUNCTION_VERSION;
-        pFuncData->localVarSigToken = mdSignatureNil;
-
-        //
-        // inititalize the fields of DebuggerIPCE_JITFuncData
+        // inititalize the fields of Debugger_JITFuncData
         //
 
         // For MiniDumpNormal, we do not guarantee method region info for all JIT tokens
@@ -963,7 +926,6 @@ void DacDbiInterfaceImpl::InitFrameData(StackFrameIterator *   pIter,
                                      && !pCF->IsIPadjusted()
                                      && pJITFuncData->nativeOffset != 0;
 
-        pJITFuncData->nativeCodeJITInfoToken.Set(NULL);
         pJITFuncData->vmNativeCodeMethodDescToken.SetHostPtr(pMD);
 
         InitParentFrameInfo(pCF, pJITFuncData);
@@ -971,19 +933,6 @@ void DacDbiInterfaceImpl::InitFrameData(StackFrameIterator *   pIter,
         ALLOW_DATATARGET_MISSING_MEMORY(
             pJITFuncData->isInstantiatedGeneric = pMD->HasClassOrMethodInstantiation();
         );
-        pJITFuncData->enCVersion = CorDB_DEFAULT_ENC_FUNCTION_VERSION;
-
-        // PERF: this is expensive to get so I stopped fetching it eagerly
-        // It is only needed if we haven't already got a cached copy
-        pFuncData->localVarSigToken = 0;
-        pFuncData->ilStartAddress = 0;
-        pFuncData->ilSize = 0;
-
-
-        // See the comment for LookupEnCVersions().
-        // PERF: this is expensive to get so I stopped fetching it eagerly
-        pFuncData->currentEnCVersion = 0;
-        pJITFuncData->enCVersion = 0;
     }
     else
     {
@@ -1002,7 +951,7 @@ void DacDbiInterfaceImpl::InitFrameData(StackFrameIterator *   pIter,
 //
 
 void DacDbiInterfaceImpl::InitNativeCodeAddrAndSize(TADDR                      taStartAddr,
-                                                    DebuggerIPCE_JITFuncData * pJITFuncData)
+                                                    Debugger_JITFuncData * pJITFuncData)
 {
     PTR_CORDB_ADDRESS_TYPE pAddr = dac_cast<PTR_CORDB_ADDRESS_TYPE>(taStartAddr);
     CodeRegionInfo crInfo = CodeRegionInfo::GetCodeRegionInfo(NULL, NULL, pAddr);
@@ -1016,7 +965,7 @@ void DacDbiInterfaceImpl::InitNativeCodeAddrAndSize(TADDR                      t
 
 //---------------------------------------------------------------------------------------
 //
-// Initialize the funclet-related fields of DebuggerIPCE_JITFuncData.  This is an nop on non-WIN64 platforms.
+// Initialize the funclet-related fields of Debugger_JITFuncData.  This is an nop on non-WIN64 platforms.
 //
 // Arguments:
 //    pCF          - the CrawlFrame for the current frame
@@ -1024,7 +973,7 @@ void DacDbiInterfaceImpl::InitNativeCodeAddrAndSize(TADDR                      t
 //
 
 void DacDbiInterfaceImpl::InitParentFrameInfo(CrawlFrame * pCF,
-                                              DebuggerIPCE_JITFuncData * pJITFuncData)
+                                              Debugger_JITFuncData * pJITFuncData)
 {
     pJITFuncData->fIsFilterFrame = pCF->IsFilterFunclet();
 
@@ -1039,7 +988,7 @@ void DacDbiInterfaceImpl::InitParentFrameInfo(CrawlFrame * pCF,
         // to the ExInfo when we are checking if a particular frame is the parent frame.
         //
 
-        pJITFuncData->fpParentOrSelf = FramePointer::MakeFramePointer(sfParent.SP);
+        pJITFuncData->fpParentOrSelf = PTR_TO_CORDB_ADDRESS(sfParent.SP);
         pJITFuncData->parentNativeOffset = dwParentOffset;
     }
     else
@@ -1052,7 +1001,7 @@ void DacDbiInterfaceImpl::InitParentFrameInfo(CrawlFrame * pCF,
         // to the ExInfo when we are checking if a particular frame is the parent frame.
         //
 
-        pJITFuncData->fpParentOrSelf = FramePointer::MakeFramePointer(sfSelf.SP);
+        pJITFuncData->fpParentOrSelf = PTR_TO_CORDB_ADDRESS(sfSelf.SP);
         pJITFuncData->parentNativeOffset = 0;
     }
 }
@@ -1163,95 +1112,31 @@ void DacDbiInterfaceImpl::AdjustRegDisplayForStackParameter(REGDISPLAY *        
 // Return Value:
 //    Return the CorDebugInternalFrameType of the explicit frame
 //
-// Notes:
-//    I wish this function were simpler, but it's not.  The logic in this function is adopted
-//    from the logic in the old in-proc debugger stackwalker.
-//
 
 CorDebugInternalFrameType DacDbiInterfaceImpl::GetInternalFrameType(Frame * pFrame)
 {
-    CorDebugInternalFrameType resultType = STUBFRAME_NONE;
-
-    Frame::ETransitionType tt = pFrame->GetTransitionType();
-    Frame::Interception it = pFrame->GetInterception();
-    int ft = pFrame->GetFrameType();
-
-    switch (tt)
+    Frame::StubFrameType stubType = pFrame->GetStubFrameType();
+    switch (stubType)
     {
-        case Frame::TT_NONE:
-            if (it == Frame::INTERCEPTION_CLASS_INIT)
-            {
-                resultType = STUBFRAME_CLASS_INIT;
-            }
-            else if (it == Frame::INTERCEPTION_EXCEPTION)
-            {
-                resultType = STUBFRAME_EXCEPTION;
-            }
-            else if (it == Frame::INTERCEPTION_SECURITY)
-            {
-                resultType = STUBFRAME_SECURITY;
-            }
-            else if (it == Frame::INTERCEPTION_PRESTUB)
-            {
-                resultType = STUBFRAME_JIT_COMPILATION;
-            }
-            else
-            {
-                if (ft == Frame::TYPE_FUNC_EVAL)
-                {
-                    resultType = STUBFRAME_FUNC_EVAL;
-                }
-                else if (ft == Frame::TYPE_EXIT)
-                {
-                    if ((pFrame->GetFrameIdentifier() != FrameIdentifier::InlinedCallFrame) ||
-                        InlinedCallFrame::FrameHasActiveCall(pFrame))
-                    {
-                        resultType = STUBFRAME_M2U;
-                    }
-                }
-            }
-            break;
-
-        case Frame::TT_M2U:
-            // Refer to the comment in DebuggerWalkStackProc() for StubDispatchFrame.
-            if (pFrame->GetFrameIdentifier() != FrameIdentifier::StubDispatchFrame)
-            {
-                if (it == Frame::INTERCEPTION_SECURITY)
-                {
-                    resultType = STUBFRAME_SECURITY;
-                }
-                else
-                {
-                    resultType = STUBFRAME_M2U;
-                }
-            }
-            break;
-
-        case Frame::TT_U2M:
-            resultType = STUBFRAME_U2M;
-            break;
-
-        case Frame::TT_AppDomain:
-            resultType = STUBFRAME_APPDOMAIN_TRANSITION;
-            break;
-
-        case Frame::TT_InternalCall:
-            if (it == Frame::INTERCEPTION_EXCEPTION)
-            {
-                resultType = STUBFRAME_EXCEPTION;
-            }
-            else
-            {
-                resultType = STUBFRAME_INTERNALCALL;
-            }
-            break;
-
-        default:
-            UNREACHABLE();
-            break;
+    case Frame::StubFrameType::STUB_FRAME_NONE:
+        return STUBFRAME_NONE;
+    case Frame::StubFrameType::STUB_FRAME_M2U:
+        return STUBFRAME_M2U;
+    case Frame::StubFrameType::STUB_FRAME_U2M:
+        return STUBFRAME_U2M;
+    case Frame::StubFrameType::STUB_FRAME_FUNC_EVAL:
+        return STUBFRAME_FUNC_EVAL;
+    case Frame::StubFrameType::STUB_FRAME_INTERNAL_CALL:
+        return STUBFRAME_INTERNALCALL;
+    case Frame::StubFrameType::STUB_FRAME_CLASS_INIT:
+        return STUBFRAME_CLASS_INIT;
+    case Frame::StubFrameType::STUB_FRAME_EXCEPTION:
+        return STUBFRAME_EXCEPTION;
+    case Frame::StubFrameType::STUB_FRAME_JIT_COMPILATION:
+        return STUBFRAME_JIT_COMPILATION;
+    default:
+        return STUBFRAME_NONE;
     }
-
-    return resultType;
 }
 
 //---------------------------------------------------------------------------------------
@@ -1371,14 +1256,14 @@ BOOL DacDbiInterfaceImpl::UnwindRuntimeStackFrame(StackFrameIterator * pIter)
 
 //---------------------------------------------------------------------------------------
 //
-// To aid in doing the stack walk, the shim needs to know if either TS_SyncSuspended or
+// To aid in doing the stack walk, the shim needs to know if either TS_DebugSyncSuspended or
 // TS_Hijacked is set on a given thread. This DAC helper provides that access.
 //
 // Arguments:
-//    vmThread - Thread on which to check the TS_SyncSuspended & TS_Hijacked states
+//    vmThread - Thread on which to check the TS_DebugSyncSuspended & TS_Hijacked states
 //
 // Return Value:
-//    Return true iff TS_SyncSuspended or TS_Hijacked is set on the specified thread.
+//    Return true iff TS_DebugSyncSuspended or TS_Hijacked is set on the specified thread.
 //
 
 HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::IsThreadSuspendedOrHijacked(VMPTR_Thread vmThread, OUT BOOL * pResult)
@@ -1391,7 +1276,7 @@ HRESULT STDMETHODCALLTYPE DacDbiInterfaceImpl::IsThreadSuspendedOrHijacked(VMPTR
 
         Thread * pThread = vmThread.GetDacPtr();
         Thread::ThreadState ts = pThread->GetState();
-        if ((ts & Thread::TS_SyncSuspended) != 0)
+        if ((ts & Thread::TS_DebugSyncSuspended) != 0)
         {
             *pResult = TRUE;
         }

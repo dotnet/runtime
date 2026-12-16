@@ -21,6 +21,9 @@ namespace System.Security.Cryptography.Tests
         public abstract MLKem ImportDecapsulationKey(MLKemAlgorithm algorithm, ReadOnlySpan<byte> source);
         public abstract MLKem ImportEncapsulationKey(MLKemAlgorithm algorithm, ReadOnlySpan<byte> source);
 
+        protected virtual void AssertExportPkcs8FromPublicKey(Action export) =>
+            Assert.Throws<CryptographicException>(export);
+
         [Theory]
         [MemberData(nameof(MLKemTestData.MLKemAlgorithms), MemberType = typeof(MLKemTestData))]
         public void ExportPrivateSeed_Roundtrip(MLKemAlgorithm algorithm)
@@ -353,8 +356,8 @@ namespace System.Security.Cryptography.Tests
         public void TryExportPkcs8PrivateKey_EncapsulationKey_Fails()
         {
             using MLKem kem = ImportEncapsulationKey(MLKemAlgorithm.MLKem512, MLKemTestData.MLKem512EncapsulationKey);
-            Assert.Throws<CryptographicException>(() => DoTryUntilDone(kem.TryExportPkcs8PrivateKey));
-            Assert.Throws<CryptographicException>(() => kem.ExportPkcs8PrivateKey());
+            AssertExportPkcs8FromPublicKey(() => DoTryUntilDone(kem.TryExportPkcs8PrivateKey));
+            AssertExportPkcs8FromPublicKey(() => kem.ExportPkcs8PrivateKey());
         }
 
         [Fact]
@@ -396,41 +399,41 @@ namespace System.Security.Cryptography.Tests
         {
             using MLKem kem = ImportEncapsulationKey(MLKemAlgorithm.MLKem512, MLKemTestData.MLKem512EncapsulationKey);
 
-            Assert.Throws<CryptographicException>(() => DoTryUntilDone((Span<byte> destination, out int bytesWritten) =>
+            AssertExportPkcs8FromPublicKey(() => DoTryUntilDone((Span<byte> destination, out int bytesWritten) =>
                 kem.TryExportEncryptedPkcs8PrivateKey(
                     MLKemTestData.EncryptedPrivateKeyPassword.AsSpan(),
                     s_aes128Pbe,
                     destination,
                     out bytesWritten)));
 
-            Assert.Throws<CryptographicException>(() => DoTryUntilDone((Span<byte> destination, out int bytesWritten) =>
+            AssertExportPkcs8FromPublicKey(() => DoTryUntilDone((Span<byte> destination, out int bytesWritten) =>
                 kem.TryExportEncryptedPkcs8PrivateKey(
                     MLKemTestData.EncryptedPrivateKeyPasswordBytes,
                     s_aes128Pbe,
                     destination,
                     out bytesWritten)));
 
-            Assert.Throws<CryptographicException>(() => kem.ExportEncryptedPkcs8PrivateKey(
+            AssertExportPkcs8FromPublicKey(() => kem.ExportEncryptedPkcs8PrivateKey(
                 MLKemTestData.EncryptedPrivateKeyPassword,
                 s_aes128Pbe));
 
-            Assert.Throws<CryptographicException>(() => kem.ExportEncryptedPkcs8PrivateKey(
+            AssertExportPkcs8FromPublicKey(() => kem.ExportEncryptedPkcs8PrivateKey(
                 MLKemTestData.EncryptedPrivateKeyPassword.AsSpan(),
                 s_aes128Pbe));
 
-            Assert.Throws<CryptographicException>(() => kem.ExportEncryptedPkcs8PrivateKey(
+            AssertExportPkcs8FromPublicKey(() => kem.ExportEncryptedPkcs8PrivateKey(
                 MLKemTestData.EncryptedPrivateKeyPasswordBytes,
                 s_aes128Pbe));
 
-            Assert.Throws<CryptographicException>(() => kem.ExportEncryptedPkcs8PrivateKeyPem(
+            AssertExportPkcs8FromPublicKey(() => kem.ExportEncryptedPkcs8PrivateKeyPem(
                 MLKemTestData.EncryptedPrivateKeyPasswordBytes,
                 s_aes128Pbe));
 
-            Assert.Throws<CryptographicException>(() => kem.ExportEncryptedPkcs8PrivateKeyPem(
+            AssertExportPkcs8FromPublicKey(() => kem.ExportEncryptedPkcs8PrivateKeyPem(
                 MLKemTestData.EncryptedPrivateKeyPassword,
                 s_aes128Pbe));
 
-            Assert.Throws<CryptographicException>(() => kem.ExportEncryptedPkcs8PrivateKeyPem(
+            AssertExportPkcs8FromPublicKey(() => kem.ExportEncryptedPkcs8PrivateKeyPem(
                 MLKemTestData.EncryptedPrivateKeyPassword.AsSpan(),
                 s_aes128Pbe));
         }
@@ -559,44 +562,7 @@ namespace System.Security.Cryptography.Tests
 
         private static void AssertEncryptedPkcs8PrivateKeyContents(PbeParameters pbeParameters, ReadOnlyMemory<byte> contents)
         {
-            EncryptedPrivateKeyInfoAsn epki = EncryptedPrivateKeyInfoAsn.Decode(contents, AsnEncodingRules.BER);
-            AlgorithmIdentifierAsn algorithmIdentifier = epki.EncryptionAlgorithm;
-
-            if (pbeParameters.EncryptionAlgorithm == PbeEncryptionAlgorithm.TripleDes3KeyPkcs12)
-            {
-                // pbeWithSHA1And3-KeyTripleDES-CBC
-                Assert.Equal("1.2.840.113549.1.12.1.3", algorithmIdentifier.Algorithm);
-                ValuePBEParameter.Decode(
-                    algorithmIdentifier.Parameters.Value.Span,
-                    AsnEncodingRules.BER,
-                    out ValuePBEParameter pbeParameterAsn);
-
-                Assert.Equal(pbeParameters.IterationCount, pbeParameterAsn.IterationCount);
-            }
-            else
-            {
-                Assert.Equal("1.2.840.113549.1.5.13", algorithmIdentifier.Algorithm); // PBES2
-                ValuePBES2Params.Decode(
-                    algorithmIdentifier.Parameters.Value.Span,
-                    AsnEncodingRules.BER,
-                    out ValuePBES2Params pbes2Params);
-                Assert.Equal("1.2.840.113549.1.5.12", pbes2Params.KeyDerivationFunc.Algorithm); // PBKDF2
-                ValuePbkdf2Params.Decode(
-                    pbes2Params.KeyDerivationFunc.Parameters,
-                    AsnEncodingRules.BER,
-                    out ValuePbkdf2Params pbkdf2Params);
-                string expectedEncryptionOid = pbeParameters.EncryptionAlgorithm switch
-                {
-                    PbeEncryptionAlgorithm.Aes128Cbc => "2.16.840.1.101.3.4.1.2",
-                    PbeEncryptionAlgorithm.Aes192Cbc => "2.16.840.1.101.3.4.1.22",
-                    PbeEncryptionAlgorithm.Aes256Cbc => "2.16.840.1.101.3.4.1.42",
-                    _ => throw new CryptographicException(),
-                };
-
-                Assert.Equal(pbeParameters.IterationCount, pbkdf2Params.IterationCount);
-                Assert.Equal(pbeParameters.HashAlgorithm, GetHashAlgorithmFromPbkdf2Params(pbkdf2Params));
-                Assert.Equal(expectedEncryptionOid, pbes2Params.EncryptionScheme.Algorithm);
-            }
+            Pkcs8TestHelpers.AssertEncryptedPkcs8PrivateKeyContents(pbeParameters, contents);
         }
 
         private static HashAlgorithmName GetHashAlgorithmFromPbkdf2Params(in ValuePbkdf2Params pbkdf2Params)

@@ -247,7 +247,7 @@ namespace System.Diagnostics
         {
             get
             {
-                return beginningOfTime.AddSeconds(IntFrom(dataBuf, bufOffset + FieldOffsets.TIMEGENERATED)).ToLocalTime();
+                return DateTime.UnixEpoch.AddSeconds(IntFrom(dataBuf, bufOffset + FieldOffsets.TIMEGENERATED)).ToLocalTime();
             }
         }
 
@@ -258,7 +258,7 @@ namespace System.Diagnostics
         {
             get
             {
-                return beginningOfTime.AddSeconds(IntFrom(dataBuf, bufOffset + FieldOffsets.TIMEWRITTEN)).ToLocalTime();
+                return DateTime.UnixEpoch.AddSeconds(IntFrom(dataBuf, bufOffset + FieldOffsets.TIMEWRITTEN)).ToLocalTime();
             }
         }
 
@@ -305,20 +305,7 @@ namespace System.Diagnostics
                 return false;
             int ourLen = IntFrom(dataBuf, bufOffset + FieldOffsets.LENGTH);
             int theirLen = IntFrom(otherEntry.dataBuf, otherEntry.bufOffset + FieldOffsets.LENGTH);
-            if (ourLen != theirLen)
-            {
-                return false;
-            }
-            int min = bufOffset;
-            int max = bufOffset + ourLen;
-            int j = otherEntry.bufOffset;
-            for (int i = min; i < max; i++, j++)
-                if (dataBuf[i] != otherEntry.dataBuf[j])
-                {
-                    return false;
-                }
-
-            return true;
+            return dataBuf.AsSpan(bufOffset, ourLen).SequenceEqual(otherEntry.dataBuf.AsSpan(otherEntry.bufOffset, theirLen));
         }
 
         private static int IntFrom(byte[] buf, int offset)
@@ -475,7 +462,5 @@ namespace System.Diagnostics
             internal const int DATAOFFSET = 52;
             internal const int RAWDATA = 56;
         }
-
-        private static readonly DateTime beginningOfTime = new DateTime(1970, 1, 1, 0, 0, 0);
     }
 }

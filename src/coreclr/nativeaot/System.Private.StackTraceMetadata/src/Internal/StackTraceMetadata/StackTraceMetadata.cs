@@ -15,6 +15,7 @@ using Internal.Runtime.Augments;
 using Internal.Runtime.TypeLoader;
 using Internal.TypeSystem;
 
+using CorElementType = System.Reflection.CorElementType;
 using Debug = System.Diagnostics.Debug;
 using ReflectionExecution = Internal.Reflection.Execution.ReflectionExecution;
 
@@ -59,13 +60,18 @@ namespace Internal.StackTraceMetadata
         internal static extern bool StackTraceHiddenMetadataPresent();
 
         /// <summary>
-        /// Compute the aligned method RVA by masking off the low two bits.
-        /// On ARM32, RhFindMethodStartAddress sets bit 0 (THUMB bit) in returned addresses.
-        /// MinimumFunctionAlignment = 4 for all architectures guarantees bits 0-1 are always
-        /// zero for actual method RVAs, so we can safely use them for flag packing.
+        /// Compute the method RVA used as the lookup key. On non-WASM targets, mask off the low
+        /// two bits: on ARM32, RhFindMethodStartAddress sets bit 0 (THUMB bit) in returned addresses,
+        /// and MinimumFunctionAlignment = 4 for all architectures guarantees bits 0-1 are always
+        /// zero for actual method RVAs, so we can safely use them for flag packing. On WASM, the
+        /// RVA is an unaligned virtual IP and is used as-is.
         /// </summary>
         private static unsafe int GetAlignedMethodRva(nint methodStart, nint moduleBase)
+#if TARGET_WASMARCH
+            => (int)(methodStart - moduleBase);
+#else
             => (int)((methodStart - moduleBase) & ~0x3);
+#endif
 
         /// <summary>
         /// Locate the containing module for a method and try to resolve its name based on start address.
@@ -114,7 +120,7 @@ namespace Internal.StackTraceMetadata
             isAsyncMethod = false;
 
             // We haven't found information in the stack trace metadata tables, but maybe reflection will have this
-            if (ReflectionExecution.TryGetMethodMetadataFromStartAddress(methodStartAddress,
+            if (methodStartAddress != IntPtr.Zero && ReflectionExecution.TryGetMethodMetadataFromAddress(methodStartAddress, isFunctionPointer: false,
                 out MetadataReader reader,
                 out TypeDefinitionHandle typeHandle,
                 out MethodHandle methodHandle))
@@ -123,7 +129,7 @@ namespace Internal.StackTraceMetadata
                 {
                     foreach (CustomAttributeHandle cah in reader.GetTypeDefinition(typeHandle).CustomAttributes)
                     {
-                        if (cah.IsCustomAttributeOfType(reader, ["System", "Diagnostics"], "StackTraceHiddenAttribute"))
+                        if (cah.IsCustomAttributeOfType(reader, "System.Diagnostics", "StackTraceHiddenAttribute"))
                         {
                             isStackTraceHidden = true;
                             break;
@@ -132,7 +138,7 @@ namespace Internal.StackTraceMetadata
 
                     foreach (CustomAttributeHandle cah in reader.GetMethod(methodHandle).CustomAttributes)
                     {
-                        if (cah.IsCustomAttributeOfType(reader, ["System", "Diagnostics"], "StackTraceHiddenAttribute"))
+                        if (cah.IsCustomAttributeOfType(reader, "System.Diagnostics", "StackTraceHiddenAttribute"))
                         {
                             isStackTraceHidden = true;
                             break;
@@ -233,34 +239,56 @@ namespace Internal.StackTraceMetadata
                     PerModuleMethodNameResolver resolver = _perModuleMethodNameResolverHashtable.GetOrCreateValue(moduleInfo.Handle.GetIntPtrUNSAFE());
                     if (resolver.TryGetStackTraceData(rva, out var data))
                     {
-                        if (data.OwningType.IsNil)
-                        {
-                            Debug.Assert(data.Name.IsNil && data.Signature.IsNil);
-                            return null;
-                        }
-                        return new DiagnosticMethodInfo(
-                            resolver.Reader.GetString(data.Name),
-                            MethodNameFormatter.FormatReflectionNotationTypeName(resolver.Reader, data.OwningType),
-                            FormatAssemblyName(resolver.Reader, data.OwningType)
-                            );
+                        return CreateDiagnosticMethodInfo(resolver.Reader, data.OwningType, data.Name);
                     }
                 }
             }
 
             // We haven't found information in the stack trace metadata tables, but maybe reflection will have this
-            if (ReflectionExecution.TryGetMethodMetadataFromStartAddress(methodStartAddress,
+            if (methodStartAddress != IntPtr.Zero && ReflectionExecution.TryGetMethodMetadataFromAddress(methodStartAddress, isFunctionPointer: false,
                 out MetadataReader reader,
                 out TypeDefinitionHandle typeHandle,
                 out MethodHandle methodHandle))
             {
-                return new DiagnosticMethodInfo(
-                            reader.GetString(reader.GetMethod(methodHandle).Name),
-                            MethodNameFormatter.FormatReflectionNotationTypeName(reader, typeHandle),
-                            FormatAssemblyName(reader, typeHandle)
-                            );
+                return CreateDiagnosticMethodInfo(reader, typeHandle, reader.GetMethod(methodHandle).Name);
             }
 
             return null;
+        }
+
+        private static DiagnosticMethodInfo GetDiagnosticMethodInfoFromFunctionPointerIfAvailable(IntPtr functionPointer)
+        {
+#if TARGET_WASMARCH
+            foreach (NativeFormatModuleInfo module in ModuleList.EnumerateModules())
+            {
+                PerModuleMethodNameResolver resolver = _perModuleMethodNameResolverHashtable.GetOrCreateValue(module.Handle.GetIntPtrUNSAFE());
+                if (resolver.TryGetStackTraceDataFromFunctionPointer(functionPointer, out var data))
+                    return CreateDiagnosticMethodInfo(resolver.Reader, data.OwningType, data.Name);
+            }
+            if (ReflectionExecution.TryGetMethodMetadataFromAddress(functionPointer, isFunctionPointer: true,
+                out MetadataReader reader,
+                out TypeDefinitionHandle typeHandle,
+                out MethodHandle methodHandle))
+            {
+                return CreateDiagnosticMethodInfo(reader, typeHandle, reader.GetMethod(methodHandle).Name);
+            }
+            return null;
+#else
+            return GetDiagnosticMethodInfoFromStartAddressIfAvailable(functionPointer);
+#endif
+        }
+
+        private static DiagnosticMethodInfo CreateDiagnosticMethodInfo(MetadataReader reader, Handle owningType, ConstantStringValueHandle name)
+        {
+            if (owningType.IsNil)
+            {
+                Debug.Assert(name.IsNil);
+                return null;
+            }
+            return new DiagnosticMethodInfo(
+                reader.GetString(name),
+                MethodNameFormatter.FormatReflectionNotationTypeName(reader, owningType),
+                FormatAssemblyName(reader, owningType));
         }
 
         private static string FormatAssemblyName(MetadataReader reader, Handle handle)
@@ -269,25 +297,25 @@ namespace Internal.StackTraceMetadata
             {
                 case HandleType.TypeDefinition:
                     TypeDefinition typeDef = reader.GetTypeDefinition(handle.ToTypeDefinitionHandle(reader));
-                    TypeDefinitionHandle enclosingTypeDef = typeDef.EnclosingType;
-                    if (!enclosingTypeDef.IsNil)
-                        return FormatAssemblyName(reader, enclosingTypeDef);
-                    return FormatAssemblyName(reader, typeDef.NamespaceDefinition);
+                    return FormatAssemblyName(reader, typeDef.NamespaceOrEnclosingType);
                 case HandleType.TypeReference:
                     TypeReference typeRef = reader.GetTypeReference(handle.ToTypeReferenceHandle(reader));
-                    return FormatAssemblyName(reader, typeRef.ParentNamespaceOrType);
+                    return FormatAssemblyName(reader, typeRef.NamespaceOrEnclosingType);
                 case HandleType.TypeSpecification:
                     TypeSpecification typeSpec = reader.GetTypeSpecification(handle.ToTypeSpecificationHandle(reader));
-                    return FormatAssemblyName(reader, typeSpec.Signature);
-                case HandleType.TypeInstantiationSignature:
-                    TypeInstantiationSignature typeInst = reader.GetTypeInstantiationSignature(handle.ToTypeInstantiationSignatureHandle(reader));
-                    return FormatAssemblyName(reader, typeInst.GenericType);
+                    SigParser signature = new SigParser(typeSpec.Signature);
+                    if (signature.GetElemType() == CorElementType.ELEMENT_TYPE_GENERICINST
+                        && signature.GetElemType() is CorElementType.ELEMENT_TYPE_CLASS or CorElementType.ELEMENT_TYPE_VALUETYPE)
+                    {
+                        return FormatAssemblyName(reader, signature.GetToken());
+                    }
+                    return "<unknown>";
                 case HandleType.NamespaceDefinition:
                     NamespaceDefinition nsDef = reader.GetNamespaceDefinition(handle.ToNamespaceDefinitionHandle(reader));
-                    return FormatAssemblyName(reader, nsDef.ParentScopeOrNamespace);
+                    return FormatAssemblyName(reader, nsDef.Scope);
                 case HandleType.NamespaceReference:
                     NamespaceReference nsRef = reader.GetNamespaceReference(handle.ToNamespaceReferenceHandle(reader));
-                    return FormatAssemblyName(reader, nsRef.ParentScopeOrNamespace);
+                    return FormatAssemblyName(reader, nsRef.Scope);
                 case HandleType.ScopeDefinition:
                     return FormatAssemblyName(reader, handle.ToScopeDefinitionHandle(reader));
                 case HandleType.ScopeReference:
@@ -370,6 +398,11 @@ namespace Internal.StackTraceMetadata
                 return GetDiagnosticMethodInfoFromStartAddressIfAvailable(methodStartAddress);
             }
 
+            public override DiagnosticMethodInfo TryGetDiagnosticMethodInfoFromFunctionPointer(IntPtr functionPointer)
+            {
+                return GetDiagnosticMethodInfoFromFunctionPointerIfAvailable(functionPointer);
+            }
+
             public override bool IsAsyncDispatchBoundaryMethod(IntPtr methodStartAddress)
             {
                 return StackTraceMetadata.IsAsyncDispatchBoundaryMethod(methodStartAddress);
@@ -407,6 +440,10 @@ namespace Internal.StackTraceMetadata
             /// Dictionary mapping method RVA's to tokens within the metadata blob.
             /// </summary>
             private readonly StackTraceData[] _stacktraceDatas;
+
+#if TARGET_WASMARCH
+            private readonly Dictionary<IntPtr, int> _functionPointerToRva = new Dictionary<IntPtr, int>();
+#endif
 
             /// <summary>
             /// Metadata reader for the stack trace metadata.
@@ -508,11 +545,23 @@ namespace Internal.StackTraceMetadata
                         currentMethodInst = new Handle(HandleType.ConstantStringArray, (int)NativePrimitiveDecoder.DecodeUnsigned(ref pCurrent)).ToConstantStringArrayHandle(Reader);
                     }
 
+#if TARGET_WASMARCH
+                    void* pMethod = (void*)(nuint)NativePrimitiveDecoder.ReadUInt32(ref pCurrent);
+#else
                     void* pMethod = ReadRelPtr32(pCurrent);
                     pCurrent += sizeof(int);
+#endif
 
                     Debug.Assert((nint)pMethod > handle.OsModuleBase);
                     int methodRva = GetAlignedMethodRva((nint)pMethod, handle.OsModuleBase);
+
+#if TARGET_WASMARCH
+                    if ((command & StackTraceDataCommand.HasFunctionPointer) != 0)
+                    {
+                        IntPtr functionPointer = (IntPtr)(nuint)NativePrimitiveDecoder.ReadUInt32(ref pCurrent);
+                        _functionPointerToRva.Add(functionPointer, methodRva);
+                    }
+#endif
 
                     _stacktraceDatas[current++] = new StackTraceData
                     {
@@ -525,14 +574,27 @@ namespace Internal.StackTraceMetadata
                         GenericArguments = currentMethodInst,
                     };
 
+#if !TARGET_WASMARCH
                     static void* ReadRelPtr32(byte* address)
                         => address + *(int*)address;
+#endif
                 }
 
                 Debug.Assert(current == _stacktraceDatas.Length);
 
                 Array.Sort(_stacktraceDatas);
             }
+
+#if TARGET_WASMARCH
+            public bool TryGetStackTraceDataFromFunctionPointer(IntPtr functionPointer, out StackTraceData data)
+            {
+                if (_functionPointerToRva.TryGetValue(functionPointer, out int rva))
+                    return TryGetStackTraceData(rva, out data);
+
+                data = default;
+                return false;
+            }
+#endif
 
             /// <summary>
             /// Try to resolve method name based on its address using the stack trace metadata
@@ -560,12 +622,19 @@ namespace Internal.StackTraceMetadata
 
             public struct StackTraceData : IComparable<StackTraceData>
             {
+#if TARGET_WASMARCH
+                // On WASM, method RVAs are virtual IPs that are not aligned, so flags are packed into
+                // the high bits instead.
+                private const int IsAsyncMethodFlag = 0x40000000;
+                private const int IsHiddenFlag = unchecked((int)0x80000000);
+#else
                 // Flags are packed into the low bits of the RVA. MinimumFunctionAlignment = 4
                 // for all architectures guarantees bits 0-1 are always zero for aligned method
                 // RVAs. On ARM32 the THUMB bit (bit 0) is present in raw addresses but is
                 // stripped by GetAlignedMethodRva before storage.
                 private const int IsAsyncMethodFlag = 0x1;
                 private const int IsHiddenFlag = 0x2;
+#endif
                 private const int FlagsMask = IsAsyncMethodFlag | IsHiddenFlag;
 
                 private readonly int _rvaAndFlags;

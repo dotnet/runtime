@@ -71,15 +71,15 @@ bool SoftwareWriteWatch::GetDirtyFromBlock(
 
     while (dirtyBytes != 0)
     {
-        DWORD bitIndex;
+        uint32_t bitIndex;
         static_assert(sizeof(size_t) <= 8, "Unexpected sizeof(size_t)");
         if (sizeof(size_t) == 8)
         {
-            BitScanForward64(&bitIndex, static_cast<DWORD64>(dirtyBytes));
+            minipal_bit_scan_forward64(&bitIndex, static_cast<DWORD64>(dirtyBytes));
         }
         else
         {
-            BitScanForward(&bitIndex, static_cast<DWORD>(dirtyBytes));
+            minipal_bit_scan_forward(&bitIndex, static_cast<DWORD>(dirtyBytes));
         }
 
         // Each byte is only ever set to 0 or 0xff
@@ -233,7 +233,7 @@ void SoftwareWriteWatch::GetDirty(
         // the cleared state is visible to other threads that may dirty the page, before marking through objects in the page, so
         // that the GC will not miss marking through dirtied objects in the page. Issue a memory barrier on all active threads
         // of the process now.
-        MemoryBarrier(); // flush writes from this thread first to guarantee ordering
+        minipal_memory_barrier(); // flush writes from this thread first to guarantee ordering
         minipal_memory_barrier_process_wide();
     }
 }

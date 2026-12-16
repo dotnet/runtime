@@ -26,6 +26,7 @@ namespace TypeSystemTests
 
         private VectorFieldLayoutAlgorithm _vectorFieldLayoutAlgorithm;
         private Int128FieldLayoutAlgorithm _int128FieldLayoutAlgorithm;
+        private DecimalFieldLayoutAlgorithm _decimalFieldLayoutAlgorithm;
 
         private MetadataFieldLayoutAlgorithm _metadataFieldLayout = new TestMetadataFieldLayoutAlgorithm();
         private MetadataRuntimeInterfacesAlgorithm _metadataRuntimeInterfacesAlgorithm = new MetadataRuntimeInterfacesAlgorithm();
@@ -39,6 +40,7 @@ namespace TypeSystemTests
         {
             _vectorFieldLayoutAlgorithm = new VectorFieldLayoutAlgorithm(_metadataFieldLayout);
             _int128FieldLayoutAlgorithm = new Int128FieldLayoutAlgorithm(_metadataFieldLayout);
+            _decimalFieldLayoutAlgorithm = new DecimalFieldLayoutAlgorithm(_metadataFieldLayout);
         }
 
         public ModuleDesc GetModuleForSimpleName(string simpleName)
@@ -78,6 +80,10 @@ namespace TypeSystemTests
             else if (Int128FieldLayoutAlgorithm.IsIntegerType(type))
             {
                 return _int128FieldLayoutAlgorithm;
+            }
+            else if (DecimalFieldLayoutAlgorithm.IsDecimalFloatingPointType(type))
+            {
+                return _decimalFieldLayoutAlgorithm;
             }
 
             return _metadataFieldLayout;
@@ -123,19 +129,16 @@ namespace TypeSystemTests
                 return RuntimeDeterminedCanonicalizationAlgorithm.ConvertToCanon(typeToConvert, ref kind);
         }
 
-        protected override bool ComputeHasGCStaticBase(FieldDesc field)
+        protected override StaticBaseKind ComputeStaticBase(FieldDesc field)
         {
             Debug.Assert(field.IsStatic);
 
             if (field.IsThreadStatic)
-                return true;
+                return StaticBaseKind.ThreadGC;
 
             TypeDesc fieldType = field.FieldType;
-            if (fieldType.IsValueType)
-                return ((DefType)fieldType).ContainsGCPointers;
-            else
-                return fieldType.IsGCPointer;
-
+            bool hasGCPointers = fieldType.IsValueType ? ((DefType)fieldType).ContainsGCPointers : fieldType.IsGCPointer;
+            return hasGCPointers ? StaticBaseKind.GC : StaticBaseKind.NonGC;
         }
 
         public override bool SupportsUniversalCanon => true;

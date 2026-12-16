@@ -597,9 +597,7 @@ namespace System.Tests.Types
             Type a1 = mi.GetParameters()[0].ParameterType;
             Assert.False(IsModifiedType(a1));
 
-            // https://github.com/dotnet/runtime/issues/90308"
-            if (!PlatformDetection.IsMonoRuntime)
-                Assert.Equal(typeof(Tuple<int, bool>).Project(), a1.Project());
+            Assert.Equal(typeof(Tuple<int, bool>).Project(), a1.Project());
 
             Type ga1 = a1.GetGenericArguments()[0];
             Assert.False(IsModifiedType(ga1));
@@ -620,9 +618,7 @@ namespace System.Tests.Types
             Type a1 = mi.GetParameters()[0].GetModifiedParameterType();
             Assert.True(IsModifiedType(a1));
 
-            // https://github.com/dotnet/runtime/issues/90308"
-            if (!PlatformDetection.IsMonoRuntime)
-                Assert.Equal(typeof(Tuple<int, bool>).Project(), a1.UnderlyingSystemType.Project());
+            Assert.Equal(typeof(Tuple<int, bool>).Project(), a1.UnderlyingSystemType.Project());
 
             Type ga1 = a1.GetGenericArguments()[0];
             Assert.True(IsModifiedType(ga1));
@@ -644,9 +640,7 @@ namespace System.Tests.Types
             Type ft = fi.FieldType;
             Assert.False(IsModifiedType(ft));
 
-            // https://github.com/dotnet/runtime/issues/90308"
-            if (!PlatformDetection.IsMonoRuntime)
-                Assert.Equal(typeof(Tuple<int, bool>).Project(), ft.Project());
+            Assert.Equal(typeof(Tuple<int, bool>).Project(), ft.Project());
 
             Type ga1 = ft.GetGenericArguments()[0];
             Assert.False(IsModifiedType(ga1));
@@ -666,9 +660,7 @@ namespace System.Tests.Types
             Type ft = fi.GetModifiedFieldType();
             Assert.True(IsModifiedType(ft));
 
-            // https://github.com/dotnet/runtime/issues/90308"
-            if (!PlatformDetection.IsMonoRuntime)
-                Assert.Equal(typeof(Tuple<int, bool>).Project(), ft.UnderlyingSystemType.Project());
+            Assert.Equal(typeof(Tuple<int, bool>).Project(), ft.UnderlyingSystemType.Project());
 
             Type ga1 = ft.GetGenericArguments()[0];
             Assert.True(IsModifiedType(ga1));
@@ -690,9 +682,7 @@ namespace System.Tests.Types
             Type pt = pi.PropertyType;
             Assert.False(IsModifiedType(pt));
 
-            // https://github.com/dotnet/runtime/issues/90308"
-            if (!PlatformDetection.IsMonoRuntime)
-                Assert.Equal(typeof(Tuple<int, bool>).Project(), pt.Project());
+            Assert.Equal(typeof(Tuple<int, bool>).Project(), pt.Project());
 
             Type ga1 = pt.GetGenericArguments()[0];
             Assert.False(IsModifiedType(ga1));
@@ -712,9 +702,7 @@ namespace System.Tests.Types
             Type pt = pi.GetModifiedPropertyType();
             Assert.True(IsModifiedType(pt));
 
-            // https://github.com/dotnet/runtime/issues/90308"
-            if (!PlatformDetection.IsMonoRuntime)
-                Assert.Equal(typeof(Tuple<int, bool>).Project(), pt.UnderlyingSystemType.Project());
+            Assert.Equal(typeof(Tuple<int, bool>).Project(), pt.UnderlyingSystemType.Project());
 
             Type ga1 = pt.GetGenericArguments()[0];
             Assert.True(IsModifiedType(ga1));
@@ -866,6 +854,37 @@ namespace System.Tests.Types
                 >,
                 delegate*<sbyte> // ret
             > _fcnPtr_complex;
+        }
+        [Fact]
+        public static unsafe void GetNullableUnderlyingType_ModifiedType()
+        {
+            FieldInfo fi = typeof(NullableModifiedTypeHolder).Project().GetField(nameof(NullableModifiedTypeHolder._fcnPtr_NullableReturn), Bindings);
+
+            // The function pointer's return type is Nullable<int>. Pulling the modified return type
+            // produces a ModifiedType wrapping Nullable<int>, which exercises the override.
+            Type modifiedNullable = fi.GetModifiedFieldType().GetFunctionPointerReturnType();
+            Assert.True(IsModifiedType(modifiedNullable));
+            Assert.Equal(typeof(int?).Project(), modifiedNullable.UnderlyingSystemType);
+
+            Type modifiedUnderlying = modifiedNullable.GetNullableUnderlyingType();
+            Assert.NotNull(modifiedUnderlying);
+            Assert.True(IsModifiedType(modifiedUnderlying));
+            Assert.Equal(typeof(int).Project(), modifiedUnderlying.UnderlyingSystemType);
+            Assert.Same(modifiedNullable.GetGenericArguments()[0], modifiedUnderlying);
+        }
+
+        [Fact]
+        public static unsafe void GetNullableUnderlyingType_ModifiedType_NonNullable_ReturnsNull()
+        {
+            FieldInfo fi = typeof(ModifiedTypeHolder).Project().GetField(nameof(ModifiedTypeHolder._volatileInt), Bindings);
+            Type modifiedInt = fi.GetModifiedFieldType();
+            Assert.True(IsModifiedType(modifiedInt));
+            Assert.Null(modifiedInt.GetNullableUnderlyingType());
+        }
+
+        public unsafe class NullableModifiedTypeHolder
+        {
+            public static volatile delegate*<int?> _fcnPtr_NullableReturn;
         }
     }
 }

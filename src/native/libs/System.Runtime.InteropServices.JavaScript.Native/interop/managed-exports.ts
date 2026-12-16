@@ -3,12 +3,12 @@
 
 import type { JSMarshalerArguments, GCHandle, MarshalerToCs, MarshalerToJs, CSFnHandle } from "./types";
 
-import { dotnetAssert, dotnetInteropJSExports, Module } from "./cross-module";
-import { allocStackFrame, getArg, isArgsException, setArgType, setGcHandle } from "./marshal";
+import { dotnetAssert, dotnetBrowserUtilsExports, dotnetInteropJSExports, Module } from "./cross-module";
+import { allocStackFrame, getArg, isArgsException, setArgKind, setGcHandle } from "./marshal";
 import { marshalExceptionToCs, marshalStringToCs } from "./marshal-to-cs";
-import { beginMarshalTaskToJs, endMarshalTaskToJs, marshalExceptionToJs, marshalInt32ToJs, marshalStringToJs } from "./marshal-to-js";
+import { beginMarshalTaskToJs, endMarshalTaskToJs, marshalExceptionToJs, marshalInt32ToJs, marshalStringToJs, releaseEagerTaskHolder } from "./marshal-to-js";
 import { assertJsInterop, assertRuntimeRunning, isRuntimeRunning } from "./utils";
-import { MarshalerType } from "./types";
+import { MarshalerKind } from "./types";
 
 export function getManagedStackTrace(exceptionGCHandle: GCHandle): string {
     assertRuntimeRunning();
@@ -18,13 +18,19 @@ export function getManagedStackTrace(exceptionGCHandle: GCHandle): string {
         const args = allocStackFrame(size);
 
         const arg1 = getArg(args, 2);
-        setArgType(arg1, MarshalerType.Exception);
+        setArgKind(arg1, MarshalerKind.Exception);
         setGcHandle(arg1, exceptionGCHandle);
 
         dotnetInteropJSExports.SystemInteropJS_GetManagedStackTrace(args);
 
         const res = getArg(args, 1);
         return marshalStringToJs(res)!;
+    } catch (error: any) {
+        // unexpected exception here would be invalid runtime
+        if (!error || typeof error.status !== "number") {
+            dotnetBrowserUtilsExports.abortPosix(1, error, true);
+        }
+        throw error;
     } finally {
         if (isRuntimeRunning()) Module.stackRestore(sp);
     }
@@ -38,14 +44,19 @@ export function releaseJsOwnedObjectByGcHandle(gcHandle: GCHandle) {
         const size = 3;
         const args = allocStackFrame(size);
         const arg1 = getArg(args, 2);
-        setArgType(arg1, MarshalerType.Object);
+        setArgKind(arg1, MarshalerKind.Object);
         setGcHandle(arg1, gcHandle);
         // this must stay synchronous for freeGcvHandle sake, to not use-after-free
         // also on JSWebWorker, because the message could arrive after the worker is terminated and the GCHandle of JSProxyContext is already freed
         dotnetInteropJSExports.SystemInteropJS_ReleaseJSOwnedObjectByGCHandle(args);
+    } catch (error: any) {
+        // unexpected exception here would be invalid runtime
+        if (!error || typeof error.status !== "number") {
+            dotnetBrowserUtilsExports.abortPosix(1, error, true);
+        }
+        throw error;
     } finally {
         if (isRuntimeRunning()) Module.stackRestore(sp);
-
     }
 }
 
@@ -58,7 +69,7 @@ export function callDelegate(callbackGcHandle: GCHandle, arg1Js: any, arg2Js: an
         const args = allocStackFrame(size);
 
         const arg1 = getArg(args, 2);
-        setArgType(arg1, MarshalerType.Object);
+        setArgKind(arg1, MarshalerKind.Object);
         setGcHandle(arg1, callbackGcHandle);
         // payload arg numbers are shifted by one, the real first is a gcHandle of the callback
 
@@ -75,7 +86,15 @@ export function callDelegate(callbackGcHandle: GCHandle, arg1Js: any, arg2Js: an
             arg3Converter(arg4, arg3Js);
         }
 
-        dotnetInteropJSExports.SystemInteropJS_CallDelegate(args);
+        try {
+            dotnetInteropJSExports.SystemInteropJS_CallDelegate(args);
+        } catch (error: any) {
+            // unexpected exception here would be invalid runtime
+            if (!error || typeof error.status !== "number") {
+                dotnetBrowserUtilsExports.abortPosix(1, error, true);
+            }
+            throw error;
+        }
         if (isArgsException(args)) {
             const exc = getArg(args, 0);
             throw marshalExceptionToJs(exc);
@@ -98,12 +117,12 @@ export function completeTask(holderGcHandle: GCHandle, error?: any, data?: any, 
         const size = 5;
         const args = allocStackFrame(size);
         const arg1 = getArg(args, 2);
-        setArgType(arg1, MarshalerType.Object);
+        setArgKind(arg1, MarshalerKind.Object);
         setGcHandle(arg1, holderGcHandle);
         const arg2 = getArg(args, 3);
         if (!error) {
             try {
-                setArgType(arg2, MarshalerType.None);
+                setArgKind(arg2, MarshalerKind.None);
                 const arg3 = getArg(args, 4);
                 dotnetAssert.check(resConverter, "resConverter missing");
                 resConverter(arg3, data);
@@ -114,10 +133,17 @@ export function completeTask(holderGcHandle: GCHandle, error?: any, data?: any, 
         if (error) {
             marshalExceptionToCs(arg2, error);
         }
-        dotnetInteropJSExports.SystemInteropJS_CompleteTask(args);
+        try {
+            dotnetInteropJSExports.SystemInteropJS_CompleteTask(args);
+        } catch (error: any) {
+            // unexpected exception here would be invalid runtime
+            if (!error || typeof error.status !== "number") {
+                dotnetBrowserUtilsExports.abortPosix(1, error, true);
+            }
+            throw error;
+        }
     } finally {
         if (isRuntimeRunning()) Module.stackRestore(sp);
-
     }
 }
 
@@ -132,11 +158,20 @@ export function bindAssemblyExports(assemblyName: string): Promise<void> {
         marshalStringToCs(arg1, assemblyName);
 
         // because this is async, we could pre-allocate the promise
-        let promise = beginMarshalTaskToJs(res, MarshalerType.TaskPreCreated);
+        let promise = beginMarshalTaskToJs(res, MarshalerKind.TaskPreCreated);
 
-        dotnetInteropJSExports.SystemInteropJS_BindAssemblyExports(args);
+        try {
+            dotnetInteropJSExports.SystemInteropJS_BindAssemblyExports(args);
+        } catch (error: any) {
+            // unexpected exception here would be invalid runtime
+            if (!error || typeof error.status !== "number") {
+                dotnetBrowserUtilsExports.abortPosix(1, error, true);
+            }
+            releaseEagerTaskHolder(promise);
+            throw error;
+        }
         if (isArgsException(args)) {
-            // TODO free pre-created promise
+            releaseEagerTaskHolder(promise);
             const exc = getArg(args, 0);
             throw marshalExceptionToJs(exc);
         }
@@ -156,7 +191,15 @@ export function bindAssemblyExports(assemblyName: string): Promise<void> {
 
 export function invokeJSExport(methodHandle: CSFnHandle, args: JSMarshalerArguments): void {
     assertJsInterop();
-    dotnetInteropJSExports.SystemInteropJS_CallJSExport(methodHandle, args);
+    try {
+        dotnetInteropJSExports.SystemInteropJS_CallJSExport(methodHandle, args);
+    } catch (error: any) {
+        // unexpected exception here would be invalid runtime
+        if (!error || typeof error.status !== "number") {
+            dotnetBrowserUtilsExports.abortPosix(1, error, true);
+        }
+        throw error;
+    }
     if (isArgsException(args)) {
         const exc = getArg(args, 0);
         throw marshalExceptionToJs(exc);

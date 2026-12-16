@@ -13,7 +13,7 @@ using ILCompiler.Reflection.ReadyToRun;
 
 namespace R2RDump
 {
-    internal sealed class DumpModel : IAssemblyResolver
+    public sealed class DumpModel : IAssemblyResolver
     {
         /// <summary>
         /// Probing extensions to use when looking up assemblies under reference paths.
@@ -94,6 +94,15 @@ namespace R2RDump
             static IAssemblyMetadata Open(string filename)
             {
                 byte[] image = File.ReadAllBytes(filename);
+
+                if (WebcilImageReader.IsWebcilImage(image))
+                {
+                    byte[] pinnedImage = System.GC.AllocateArray<byte>(image.Length, pinned: true);
+                    Array.Copy(image, pinnedImage, image.Length);
+                    var webcilReader = new WebcilImageReader(pinnedImage);
+                    return webcilReader.GetStandaloneAssemblyMetadata()
+                        ?? throw new BadImageFormatException($"ECMA metadata not found in Webcil file '{filename}'");
+                }
 
                 PEReader peReader = new PEReader(Unsafe.As<byte[], ImmutableArray<byte>>(ref image));
 

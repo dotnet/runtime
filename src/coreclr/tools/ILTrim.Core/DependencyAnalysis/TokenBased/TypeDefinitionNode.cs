@@ -6,6 +6,8 @@ using System.Reflection;
 using System.Reflection.Metadata;
 
 using Internal.TypeSystem.Ecma;
+using ILCompiler.DependencyAnalysisFramework;
+using Mono.Linker;
 
 namespace ILCompiler.DependencyAnalysis
 {
@@ -21,28 +23,26 @@ namespace ILCompiler.DependencyAnalysis
 
         private TypeDefinitionHandle Handle => (TypeDefinitionHandle)_handle;
 
-        public override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFactory factory)
+        public override void AddStaticDependencies(DependencySink sink, NodeFactory factory)
         {
-            DependencyList dependencies = new DependencyList();
-
-            dependencies.Add(factory.ModuleDefinition(_module), "Owning module");
+            sink.Add(factory.ModuleDefinition(_module), "Owning module");
 
             TypeDefinition typeDef = _module.MetadataReader.GetTypeDefinition(Handle);
             if (!typeDef.BaseType.IsNil)
             {
-                dependencies.Add(factory.GetNodeForTypeToken(_module, typeDef.BaseType), "Base type of a type");
+                sink.Add(factory.GetNodeForTypeToken(_module, typeDef.BaseType), "Base type of a type");
             }
 
             foreach (var parameter in typeDef.GetGenericParameters())
             {
-                dependencies.Add(factory.GenericParameter(_module, parameter), "Generic parameter of type");
+                sink.Add(factory.GenericParameter(_module, parameter), "Generic parameter of type");
             }
 
-            CustomAttributeNode.AddDependenciesDueToCustomAttributes(ref dependencies, factory, _module, typeDef.GetCustomAttributes());
+            CustomAttributeNode.AddDependenciesDueToCustomAttributes(sink, factory, _module, typeDef.GetCustomAttributes());
 
             if (typeDef.IsNested)
             {
-                dependencies.Add(factory.TypeDefinition(_module, typeDef.GetDeclaringType()), "Declaring type of a type");
+                sink.Add(factory.TypeDefinition(_module, typeDef.GetDeclaringType()), "Declaring type of a type");
             }
 
             var type = _module.GetType(Handle);
@@ -50,24 +50,28 @@ namespace ILCompiler.DependencyAnalysis
             {
                 var invokeMethod = type.GetMethod("Invoke"u8, null) as EcmaMethod;
                 if (invokeMethod != null)
-                    dependencies.Add(factory.MethodDefinition(_module, invokeMethod.Handle), "Delegate invoke");
+                    sink.Add(factory.MethodDefinition(_module, invokeMethod.Handle), "Delegate invoke");
 
                 var ctorMethod = type.GetMethod(".ctor"u8, null) as EcmaMethod;
                 if (ctorMethod != null)
-                    dependencies.Add(factory.MethodDefinition(_module, ctorMethod.Handle), "Delegate ctor");
+                    sink.Add(factory.MethodDefinition(_module, ctorMethod.Handle), "Delegate ctor");
             }
 
             if (type.IsEnum)
             {
                 foreach (var field in typeDef.GetFields())
                 {
-                    dependencies.Add(factory.FieldDefinition(_module, field), "Field of enum type");
+                    sink.Add(factory.FieldDefinition(_module, field), "Field of enum type");
                 }
             }
 
-            if (type.GetStaticConstructor() is EcmaMethod cctor)
+            bool preserveBeforeFieldInit = !factory.Settings.Optimizations.IsEnabled(
+                CodeOptimizations.BeforeFieldInit,
+                _module.Assembly.GetName().Name);
+            if ((!type.IsBeforeFieldInit || preserveBeforeFieldInit) &&
+                type.GetStaticConstructor() is EcmaMethod cctor)
             {
-                dependencies.Add(factory.MethodDefinition(_module, cctor.Handle), "Static constructor");
+                sink.Add(factory.MethodDefinition(_module, cctor.Handle), "Static constructor");
             }
 
             if (typeDef.Attributes.HasFlag(TypeAttributes.SequentialLayout) || typeDef.Attributes.HasFlag(TypeAttributes.ExplicitLayout))
@@ -78,7 +82,7 @@ namespace ILCompiler.DependencyAnalysis
                     var fieldDef = _module.MetadataReader.GetFieldDefinition(fieldHandle);
                     if (!fieldDef.Attributes.HasFlag(FieldAttributes.Static))
                     {
-                        dependencies.Add(factory.FieldDefinition(_module, fieldHandle), "Instance field of a type with sequential or explicit layout");
+                        sink.Add(factory.FieldDefinition(_module, fieldHandle), "Instance field of a type with sequential or explicit layout");
                     }
                 }
             }
@@ -88,10 +92,8 @@ namespace ILCompiler.DependencyAnalysis
             {
                 // It's difficult to track where a valuetype gets boxed so consider always constructed
                 // for now (it's on par with IL Linker).
-                dependencies.Add(factory.ConstructedType(ecmaType), "Implicitly constructed valuetype");
+                sink.Add(factory.ConstructedType(ecmaType), "Implicitly constructed valuetype");
             }
-
-            return dependencies;
         }
 
         public override bool HasConditionalStaticDependencies
@@ -102,7 +104,7 @@ namespace ILCompiler.DependencyAnalysis
             }
         }
 
-        public override IEnumerable<CombinedDependencyListEntry> GetConditionalStaticDependencies(NodeFactory factory)
+        public override void AddConditionalDependencies(DependencySink sink, NodeFactory factory)
         {
             MetadataReader reader = _module.MetadataReader;
             TypeDefinition typeDef = reader.GetTypeDefinition(Handle);
@@ -113,10 +115,10 @@ namespace ILCompiler.DependencyAnalysis
                 EcmaType interfaceType = _module.TryGetType(intfImpl.Interface)?.GetTypeDefinition() as EcmaType;
                 if (interfaceType != null)
                 {
-                    yield return new(
+                    sink.Add(new CombinedDependencyListEntry(
                         factory.GetNodeForTypeToken(_module, intfImpl.Interface),
                         factory.InterfaceUse(interfaceType),
-                        "Implemented interface");
+                        "Implemented interface"));
                 }
             }
         }
@@ -128,28 +130,28 @@ namespace ILCompiler.DependencyAnalysis
 
             var builder = writeContext.MetadataBuilder;
 
-            // Adding PropertyMap entries when writing types ensures that the PropertyMap table has the same
-            // order as the TypeDefinition table. This allows us to use the same logic in MapTypePropertyList
-            // as we have for fields and methods. However, this depends on the properties being written in the
-            // same order as their types which will only be the case if the input assembly had properties sorted
-            // by type.
-            // TODO: Make this work with properties that aren't sorted in the same order as the TypeDef table
-            // (for example by sorting properties by type before emitting them, or by saving PropertyMap rows
-            // in the same order as tehy were in the input assembly.)
-            PropertyDefinitionHandle propertyHandle = writeContext.TokenMap.MapTypePropertyList(Handle);
-            if (!propertyHandle.IsNil)
-                builder.AddPropertyMap((TypeDefinitionHandle)writeContext.TokenMap.MapToken(Handle), propertyHandle);
-
-            EventDefinitionHandle eventHandle = writeContext.TokenMap.MapTypeEventList(Handle);
-            if (!eventHandle.IsNil)
-                builder.AddEventMap((TypeDefinitionHandle)writeContext.TokenMap.MapToken(Handle), eventHandle);
-
             TypeDefinitionHandle outputHandle = builder.AddTypeDefinition(typeDef.Attributes,
                 builder.GetOrAddString(reader.GetString(typeDef.Namespace)),
                 builder.GetOrAddString(reader.GetString(typeDef.Name)),
                 writeContext.TokenMap.MapToken(typeDef.BaseType),
                 writeContext.TokenMap.MapTypeFieldList(Handle),
                 writeContext.TokenMap.MapTypeMethodList(Handle));
+
+            // Adding PropertyMap/EventMap entries when writing types ensures that these tables have the same
+            // order as the TypeDefinition table. This allows us to use the same logic in MapTypePropertyList
+            // as we have for fields and methods. However, this depends on the properties being written in the
+            // same order as their types which will only be the case if the input assembly had properties sorted
+            // by type.
+            // TODO: Make this work with properties that aren't sorted in the same order as the TypeDef table
+            // (for example by sorting properties by type before emitting them, or by saving PropertyMap rows
+            // in the same order as they were in the input assembly.)
+            PropertyDefinitionHandle propertyHandle = writeContext.TokenMap.MapTypePropertyList(Handle);
+            if (!propertyHandle.IsNil)
+                builder.AddPropertyMap(outputHandle, propertyHandle);
+
+            EventDefinitionHandle eventHandle = writeContext.TokenMap.MapTypeEventList(Handle);
+            if (!eventHandle.IsNil)
+                builder.AddEventMap(outputHandle, eventHandle);
 
             if (typeDef.IsNested)
                 builder.AddNestedType(outputHandle, (TypeDefinitionHandle)writeContext.TokenMap.MapToken(typeDef.GetDeclaringType()));

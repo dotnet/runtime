@@ -17,14 +17,18 @@ class PgoManager
 public:
 
     static void Initialize();
+    static void LogInstrumentationData();
     static void Shutdown();
 
 #endif // FEATURE_PGO
 
 public:
 
-    static HRESULT getPgoInstrumentationResults(MethodDesc* pMD, BYTE **pAllocatedData, ICorJitInfo::PgoInstrumentationSchema** ppSchema, UINT32 *pCountSchemaItems, BYTE**pInstrumentationData, ICorJitInfo::PgoSource* pPgoSource);
-    static HRESULT allocPgoInstrumentationBySchema(MethodDesc* pMD, ICorJitInfo::PgoInstrumentationSchema* pSchema, UINT32 countSchemaItems, BYTE** pInstrumentationData);
+    static HRESULT getPgoInstrumentationResults(MethodDesc* pMD, const COR_ILMETHOD_DECODER* ilHeader, BYTE **pAllocatedData, ICorJitInfo::PgoInstrumentationSchema** ppSchema, UINT32 *pCountSchemaItems, BYTE**pInstrumentationData, ICorJitInfo::PgoSource* pPgoSource);
+    static HRESULT allocPgoInstrumentationBySchema(MethodDesc* pMD, const COR_ILMETHOD_DECODER* ilHeader, ICorJitInfo::PgoInstrumentationSchema* pSchema, UINT32 countSchemaItems, BYTE** pInstrumentationData);
+#ifdef FEATURE_R2R_PGO
+    static BYTE* allocPgoInstrumentationFromR2RSchema(Module* imageModule, MethodDesc* method, UINT32 schemaIndex);
+#endif
     static HRESULT getPgoInstrumentationResultsFromR2RFormat(ReadyToRunInfo *pReadyToRunInfo,
                                                              Module* pModule,
                                                              ReadyToRunLoadedImage* pNativeImage,
@@ -106,7 +110,7 @@ public:
             return hashpair.Hash();
         }
 
-        void Init(MethodDesc *pMD, unsigned codehash, unsigned ilSize, unsigned countsOffset);
+        void Init(MethodDesc *pMD, unsigned methodhash, unsigned codehash, unsigned ilSize, unsigned countsOffset);
         void HashInit(unsigned methodhash, unsigned codehash, unsigned ilSize, unsigned countsOffset)
         {
             method = NULL;
@@ -130,6 +134,10 @@ public:
     struct HeaderList
     {
         HeaderList*  next;
+#ifdef FEATURE_R2R_PGO
+        HeaderList* nextForMethod;
+        UINT32 schemaCount;
+#endif
         Header       header;
 
         MethodDesc*  GetKey() const
@@ -141,6 +149,9 @@ public:
             return MixPointerIntoHash(ptr);
         }
     };
+#ifdef FEATURE_R2R_PGO
+    static_assert(sizeof(HeaderList) % 8 == 0, "Counter storage must start at an eight-byte aligned header boundary");
+#endif
 
 protected:
 
@@ -152,13 +163,14 @@ protected:
                                                  ICorJitInfo::PgoSource* pPgoSource);
 
     HRESULT allocPgoInstrumentationBySchemaInstance(MethodDesc* pMD,
+                                                    const COR_ILMETHOD_DECODER* ilHeader,
                                                     ICorJitInfo::PgoInstrumentationSchema* pSchema,
                                                     UINT32 countSchemaItems,
                                                     BYTE** pInstrumentationData);
 
 private:
     static HRESULT ComputeOffsetOfActualInstrumentationData(const ICorJitInfo::PgoInstrumentationSchema* pSchema, UINT32 countSchemaItems, size_t headerInitialSize, UINT *offsetOfActualInstrumentationData);
-    static HRESULT getPgoInstrumentationResultsFromText(MethodDesc* pMD, BYTE** pAllocatedData, ICorJitInfo::PgoInstrumentationSchema** ppSchema, UINT32 *pCountSchemaItems, BYTE**pInstrumentationData, ICorJitInfo::PgoSource *pPgoSource);
+    static HRESULT getPgoInstrumentationResultsFromText(MethodDesc* pMD, const COR_ILMETHOD_DECODER* ilHeader, BYTE** pAllocatedData, ICorJitInfo::PgoInstrumentationSchema** ppSchema, UINT32 *pCountSchemaItems, BYTE**pInstrumentationData, ICorJitInfo::PgoSource *pPgoSource);
 
     static void ReadPgoData();
     static void WritePgoData();

@@ -102,7 +102,7 @@ public:
     static const SIZE_T CodeSize = 40;
 #elif defined(TARGET_RISCV64)
     static const SIZE_T CodeSize = 40;
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     static const SIZE_T CodeSize = 0;
 #endif
 
@@ -300,10 +300,13 @@ private:
     // CallCountingManager members
 
 public:
-    SLink m_Link;
+    // Next pointer for SList linkage.
+    DPTR(CallCountingManager) m_pNext;
 
 private:
-    static SList<CallCountingManager> s_callCountingManagers;
+    typedef SListTail<CallCountingManager> CallCountingManagerList;
+
+    static CallCountingManagerList s_callCountingManagers;
     static COUNT_T s_callCountingStubCount;
     static COUNT_T s_activeCallCountingStubCount;
     static COUNT_T s_completedCallCountingStubCount;

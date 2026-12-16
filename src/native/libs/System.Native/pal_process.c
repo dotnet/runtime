@@ -3,6 +3,7 @@
 
 #include "pal_config.h"
 #include "pal_process.h"
+#include "pal_signal.h"
 #include "pal_io.h"
 #include "pal_utilities.h"
 
@@ -22,8 +23,13 @@
 #endif
 #include <fcntl.h>
 
+#if defined(TARGET_ANDROID) || defined(TARGET_OPENHARMONY)
+#include <dirent.h>
+#include <stddef.h>
+#endif
+
 #if defined(__linux__)
-#if !defined(HAVE_CLOSE_RANGE)
+#if !HAVE_CLOSE_RANGE || defined(TARGET_ANDROID) || defined(TARGET_OPENHARMONY)
 #include <sys/syscall.h>
 #if !defined(__NR_close_range)
 // close_range was added in Linux 5.9. The syscall number is 436 for all
@@ -36,12 +42,18 @@
 #  define __NR_close_range 436
 # endif
 #endif // !defined(__NR_close_range)
-#endif // !defined(HAVE_CLOSE_RANGE)
+#endif // !HAVE_CLOSE_RANGE || defined(TARGET_ANDROID) || defined(TARGET_OPENHARMONY)
 #endif // defined(__linux__)
-#if (HAVE_CLOSE_RANGE || defined(__NR_close_range)) && !defined(CLOSE_RANGE_CLOEXEC)
+// OpenHarmony and Android never call close_range (seccomp), so none of the users of
+// this flag compile there; keep the definition off to avoid -Wunused-macros.
+#if !defined(TARGET_ANDROID) && !defined(TARGET_OPENHARMONY) && (HAVE_CLOSE_RANGE || defined(__NR_close_range)) && !defined(CLOSE_RANGE_CLOEXEC)
 #define CLOSE_RANGE_CLOEXEC (1U << 2)
 #endif
 #include <pthread.h>
+
+#if HAVE_PR_SET_PDEATHSIG
+#include <sys/prctl.h>
+#endif
 
 #if HAVE_SCHED_SETAFFINITY || HAVE_SCHED_GETAFFINITY
 #include <sched.h>
@@ -157,7 +169,7 @@ static int compare_groups(const void * a, const void * b)
 
 static int SetGroups(uint32_t* userGroups, int32_t userGroupsLength, uint32_t* processGroups)
 {
-#if defined(__linux__) || defined(TARGET_WASM)
+#if defined(__linux__) || defined(TARGET_WASMARCH)
     size_t platformGroupsLength = Int32ToSizeT(userGroupsLength);
 #else // BSD
     int platformGroupsLength = userGroupsLength;
@@ -220,7 +232,7 @@ handler_from_sigaction (struct sigaction *sa)
     }
     else
     {
-        return sa->sa_handler;
+        return (VoidIntFn)sa->sa_handler;
     }
 }
 
@@ -241,44 +253,85 @@ static int SetCloexecForFd(void* context, int fd)
 }
 #endif
 
-// Used when OS-specific bulk methods (close_range, fdwalk) are unavailable or fail.
-// Always sets FD_CLOEXEC rather than closing fds directly. Closing fds directly would close
-// waitForChildToExecPipe[WRITE_END_OF_PIPE] (which has O_CLOEXEC), making it impossible to
-// report exec() failures back to the parent when execve() fails after RestrictHandleInheritance.
-static void SetCloexecForAllFdsFallback(void)
+#if defined(TARGET_ANDROID) || defined(TARGET_OPENHARMONY)
+static int SetCloexecForOpenFds(void)
 {
-    struct rlimit rl;
-    int maxFd;
-    if (getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur != RLIM_INFINITY)
+    // Android's and OpenHarmony's app seccomp policies can kill the child on close_range(), rather than returning ENOSYS.
+    // Enumerate only open descriptors. Use getdents64 directly to avoid opendir/readdir allocations
+    // and locks between fork and exec. Android's dirent64 matches the kernel's linux_dirent64 layout:
+    // https://man7.org/linux/man-pages/man2/getdents.2.html
+    static_assert(offsetof(struct dirent64, d_name) == 19, "dirent64 must match linux_dirent64");
+
+    int directoryFd;
+    while (CheckInterrupted(directoryFd = open("/proc/self/fd", O_RDONLY | O_DIRECTORY | O_CLOEXEC)));
+    if (directoryFd == -1)
     {
-        maxFd = (int)rl.rlim_cur;
+        return -1;
     }
-    else
+
+    int result = 0;
+    struct dirent64 buffer[4];
+    while (true)
     {
-        maxFd = (int)sysconf(_SC_OPEN_MAX);
-        if (maxFd <= 0)
+        ssize_t bytesRead;
+        while (CheckInterrupted(bytesRead = syscall(__NR_getdents64, directoryFd, buffer, sizeof(buffer))));
+        if (bytesRead <= 0)
         {
-            maxFd = 65536; // reasonable upper bound
+            result = (int)bytesRead;
+            break;
+        }
+
+        for (ssize_t offset = 0; offset < bytesRead;)
+        {
+            struct dirent64* entry = (struct dirent64*)((char*)buffer + offset);
+            offset += entry->d_reclen;
+            if (entry->d_name[0] == '.')
+            {
+                continue;
+            }
+
+            // /proc/self/fd names are decimal file descriptors, bounded by INT_MAX.
+            int fd = 0;
+            for (const char* digit = entry->d_name; *digit != '\0'; digit++)
+            {
+                fd = fd * 10 + (*digit - '0');
+            }
+
+            if (fd >= 3)
+            {
+                int flags;
+                while (CheckInterrupted(flags = fcntl(fd, F_GETFD)));
+                if (flags == -1)
+                {
+                    result = -1;
+                    goto done;
+                }
+
+                while (CheckInterrupted(result = fcntl(fd, F_SETFD, flags | FD_CLOEXEC)));
+                if (result == -1)
+                {
+                    goto done;
+                }
+            }
         }
     }
 
-    // Fallback: iterate over all file descriptors and set FD_CLOEXEC on each open one >= 3.
-    for (int fd = 3; fd < maxFd; fd++)
-    {
-        int flags = fcntl(fd, F_GETFD);
-        if (flags == -1)
-        {
-            continue; // fd not open
-        }
-
-        if ((flags & FD_CLOEXEC) == 0)
-        {
-            fcntl(fd, F_SETFD, flags | FD_CLOEXEC);
-        }
-    }
+done:
+    close(directoryFd);
+    return result;
 }
+#endif // defined(TARGET_ANDROID) || defined(TARGET_OPENHARMONY)
 
-static void RestrictHandleInheritance(int32_t* inheritedFds, int32_t inheritedFdCount)
+// Returns 0 on success, or -1 (with errno set to ENOTSUP) if this platform/kernel doesn't provide
+// a performant native way (close_range()/fdwalk()/procfs) to restrict which fds a child process inherits.
+//
+// We intentionally do NOT fall back to manually scanning every possible fd via fcntl() in that
+// case: without close_range()/fdwalk()/procfs, there is no reliable way to learn only the fds that are
+// actually open, so such a scan would need to cover the entire valid fd range (up to INT_MAX) to
+// be correct -- something that has been measured to take multiple minutes of CPU time per
+// Process.Start call. That's not an acceptable cost, so we report failure instead and let the
+// managed layer surface a clear, actionable error.
+static int32_t RestrictHandleInheritance(int32_t* inheritedFds, int32_t inheritedFdCount)
 {
     // FDs 0-2 are stdin/stdout/stderr; this method must be called AFTER the dup2 calls.
     // We always set FD_CLOEXEC rather than closing fds directly. This is critical because
@@ -286,28 +339,28 @@ static void RestrictHandleInheritance(int32_t* inheritedFds, int32_t inheritedFd
     // until execve() is called so that exec failures can be reported back to the parent.
     // Using closefrom() or close_range() with flag 0 (direct close) would destroy this pipe.
 
-#if HAVE_CLOSE_RANGE
+    int result;
+#if defined(TARGET_ANDROID) || defined(TARGET_OPENHARMONY)
+    result = SetCloexecForOpenFds();
+#elif HAVE_CLOSE_RANGE
     // On systems where close_range() is available as a function (FreeBSD 12.2+, Linux glibc >= 2.34).
-    if (close_range(3, UINT_MAX, CLOSE_RANGE_CLOEXEC) != 0)
-    {
-        SetCloexecForAllFdsFallback();
-    }
+    result = close_range(3, UINT_MAX, CLOSE_RANGE_CLOEXEC);
 #elif defined(__NR_close_range)
     // On Linux with older glibc that doesn't expose close_range() as a function,
     // use the raw syscall number if the kernel supports it (kernel >= 5.9).
-    if (syscall(__NR_close_range, 3, UINT_MAX, CLOSE_RANGE_CLOEXEC) != 0)
-    {
-        SetCloexecForAllFdsFallback();
-    }
+    result = (int)syscall(__NR_close_range, 3, UINT_MAX, CLOSE_RANGE_CLOEXEC);
 #elif HAVE_FDWALK
     // On Illumos/Solaris, use fdwalk() to set FD_CLOEXEC on all open fds >= 3.
-    if (fdwalk(SetCloexecForFd, NULL) != 0)
-    {
-        SetCloexecForAllFdsFallback();
-    }
+    result = fdwalk(SetCloexecForFd, NULL);
 #else
-    SetCloexecForAllFdsFallback();
+    result = -1;
 #endif
+
+    if (result != 0)
+    {
+        errno = ENOTSUP;
+        return -1;
+    }
 
     // Remove CLOEXEC from user-provided inherited file descriptors so they survive execve.
     for (int i = 0; i < inheritedFdCount; i++)
@@ -322,7 +375,199 @@ static void RestrictHandleInheritance(int32_t* inheritedFds, int32_t inheritedFd
             }
         }
     }
+
+    return 0;
 }
+
+// Forward declaration of the internal fork+exec function
+static int32_t ForkAndExecProcessInternal(
+    const char* filename, char* const argv[], char* const envp[], const char* cwd,
+    int32_t setCredentials, uint32_t userId, uint32_t groupId, uint32_t* groups, int32_t groupsLength,
+    int32_t* childPid, int32_t stdinFd, int32_t stdoutFd, int32_t stderrFd,
+    int32_t* inheritedFds, int32_t inheritedFdCount, int32_t startDetached, int32_t applyPDeathSig, int32_t startSuspended);
+
+#if HAVE_PR_SET_PDEATHSIG
+// Dedicated thread infrastructure for PR_SET_PDEATHSIG.
+//
+// On Linux, PR_SET_PDEATHSIG sends the death signal when the *thread* that called
+// prctl exits, not when the process exits. To ensure the signal is sent only when
+// the process truly exits, we use a long-lived dedicated thread that:
+// 1. Performs fork+exec for each request where killOnParentExit is set.
+// 2. Lives for the lifetime of the application.
+//
+// Because the forking thread does not exit until process exit, children forked from
+// it can use PR_SET_PDEATHSIG so the signal is delivered when the process exits.
+
+typedef struct
+{
+    const char* filename;
+    char* const* argv;
+    char* const* envp;
+    const char* cwd;
+    int32_t setCredentials;
+    uint32_t userId;
+    uint32_t groupId;
+    uint32_t* groups;
+    int32_t groupsLength;
+    int32_t stdinFd;
+    int32_t stdoutFd;
+    int32_t stderrFd;
+    int32_t* inheritedFds;
+    int32_t inheritedFdCount;
+    int32_t startDetached;
+
+    // Output
+    int32_t childPid;
+    int32_t result;
+    int32_t errnoValue;
+    int32_t done;
+} PDeathSigForkRequest;
+
+static pthread_mutex_t s_pdeathsig_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t s_pdeathsig_request_cond = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t s_pdeathsig_done_cond = PTHREAD_COND_INITIALIZER;
+static PDeathSigForkRequest* s_pdeathsig_request = NULL;
+static bool s_pdeathsig_thread_started = false;
+
+static void* PDeathSigThreadFunc(void* arg)
+{
+    (void)arg;
+
+    pthread_mutex_lock(&s_pdeathsig_mutex);
+
+    while (1)
+    {
+        // Wait for a fork request
+        while (s_pdeathsig_request == NULL)
+        {
+            pthread_cond_wait(&s_pdeathsig_request_cond, &s_pdeathsig_mutex);
+        }
+
+        PDeathSigForkRequest* req = s_pdeathsig_request;
+
+        // Perform the fork+exec with applyPDeathSig=1 so prctl is called after fork in child
+        int32_t childPid = -1;
+        req->result = ForkAndExecProcessInternal(
+            req->filename, req->argv, req->envp, req->cwd,
+            req->setCredentials, req->userId, req->groupId, req->groups, req->groupsLength,
+            &childPid, req->stdinFd, req->stdoutFd, req->stderrFd,
+            req->inheritedFds, req->inheritedFdCount, req->startDetached, 1, 0);
+        req->childPid = childPid;
+        req->errnoValue = errno;
+
+        // Mark this request as done and clear the global slot.
+        // Use broadcast because multiple callers may be waiting: the submitter waits for
+        // its done flag, and other callers wait for the slot to become free.
+        req->done = 1;
+        s_pdeathsig_request = NULL;
+        pthread_cond_broadcast(&s_pdeathsig_done_cond);
+    }
+
+    return NULL;
+}
+
+// Must be called while s_pdeathsig_mutex is held.
+static int EnsurePDeathSigThread(void)
+{
+    if (s_pdeathsig_thread_started)
+    {
+        return 0;
+    }
+
+    pthread_t thread;
+    pthread_attr_t attr;
+    int result = pthread_attr_init(&attr);
+    if (result != 0)
+    {
+        errno = result;
+        return -1;
+    }
+
+    result = pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+    if (result != 0)
+    {
+        pthread_attr_destroy(&attr);
+        errno = result;
+        return -1;
+    }
+
+    result = pthread_create(&thread, &attr, PDeathSigThreadFunc, NULL);
+    pthread_attr_destroy(&attr);
+
+    if (result != 0)
+    {
+        errno = result;
+        return -1;
+    }
+
+    s_pdeathsig_thread_started = true;
+    return 0;
+}
+
+static int32_t ForkAndExecOnPDeathSigThread(
+    const char* filename, char* const argv[], char* const envp[], const char* cwd,
+    int32_t setCredentials, uint32_t userId, uint32_t groupId, uint32_t* groups, int32_t groupsLength,
+    int32_t* childPid, int32_t stdinFd, int32_t stdoutFd, int32_t stderrFd,
+    int32_t* inheritedFds, int32_t inheritedFdCount, int32_t startDetached)
+{
+    PDeathSigForkRequest req;
+    req.filename = filename;
+    req.argv = argv;
+    req.envp = envp;
+    req.cwd = cwd;
+    req.setCredentials = setCredentials;
+    req.userId = userId;
+    req.groupId = groupId;
+    req.groups = groups;
+    req.groupsLength = groupsLength;
+    req.stdinFd = stdinFd;
+    req.stdoutFd = stdoutFd;
+    req.stderrFd = stderrFd;
+    req.inheritedFds = inheritedFds;
+    req.inheritedFdCount = inheritedFdCount;
+    req.startDetached = startDetached;
+    req.childPid = -1;
+    req.result = -1;
+    req.errnoValue = 0;
+    req.done = 0;
+
+    pthread_mutex_lock(&s_pdeathsig_mutex);
+
+    if (EnsurePDeathSigThread() != 0)
+    {
+        pthread_mutex_unlock(&s_pdeathsig_mutex);
+        *childPid = -1;
+        return -1;
+    }
+
+    // Wait until no other request is being processed. This serializes
+    // concurrent callers so requests cannot overwrite each other.
+    while (s_pdeathsig_request != NULL)
+    {
+        pthread_cond_wait(&s_pdeathsig_done_cond, &s_pdeathsig_mutex);
+    }
+
+    // Submit request and signal the dedicated thread
+    assert(s_pdeathsig_request == NULL);
+    s_pdeathsig_request = &req;
+    pthread_cond_signal(&s_pdeathsig_request_cond);
+
+    // Wait for the dedicated thread to complete OUR fork+exec.
+    // We check req.done (not s_pdeathsig_request) so that a concurrent
+    // caller submitting the next request doesn't prevent us from seeing
+    // that our request has already completed.
+    while (!req.done)
+    {
+        pthread_cond_wait(&s_pdeathsig_done_cond, &s_pdeathsig_mutex);
+    }
+
+    pthread_mutex_unlock(&s_pdeathsig_mutex);
+
+    *childPid = req.childPid;
+    errno = req.errnoValue;
+    return req.result;
+}
+#endif // HAVE_PR_SET_PDEATHSIG
 
 int32_t SystemNative_ForkAndExecProcess(const char* filename,
                                       char* const argv[],
@@ -339,23 +584,45 @@ int32_t SystemNative_ForkAndExecProcess(const char* filename,
                                       int32_t stderrFd,
                                       int32_t* inheritedFds,
                                       int32_t inheritedFdCount,
-                                      int32_t startDetached)
+                                      int32_t startDetached,
+                                      int32_t killOnParentExit,
+                                      int32_t startSuspended)
+{
+#if HAVE_PR_SET_PDEATHSIG
+    if (killOnParentExit)
+    {
+        return ForkAndExecOnPDeathSigThread(
+            filename, argv, envp, cwd,
+            setCredentials, userId, groupId, groups, groupsLength,
+            childPid, stdinFd, stdoutFd, stderrFd,
+            inheritedFds, inheritedFdCount, startDetached);
+    }
+#else
+    (void)killOnParentExit;
+#endif
+
+    return ForkAndExecProcessInternal(
+        filename, argv, envp, cwd,
+        setCredentials, userId, groupId, groups, groupsLength,
+        childPid, stdinFd, stdoutFd, stderrFd,
+        inheritedFds, inheritedFdCount, startDetached, 0, startSuspended);
+}
+
+static int32_t ForkAndExecProcessInternal(
+    const char* filename, char* const argv[], char* const envp[], const char* cwd,
+    int32_t setCredentials, uint32_t userId, uint32_t groupId, uint32_t* groups, int32_t groupsLength,
+    int32_t* childPid, int32_t stdinFd, int32_t stdoutFd, int32_t stderrFd,
+    int32_t* inheritedFds, int32_t inheritedFdCount, int32_t startDetached, int32_t applyPDeathSig, int32_t startSuspended)
 {
 #if HAVE_FORK || defined(TARGET_OSX) || defined(TARGET_MACCATALYST)
     assert(NULL != filename && NULL != argv && NULL != envp && NULL != childPid &&
             (groupsLength == 0 || groups != NULL) && "null argument.");
 
-    *childPid = -1;
+#if !HAVE_PR_SET_PDEATHSIG
+    (void)applyPDeathSig;
+#endif
 
-    // Make sure we can find and access the executable. exec will do this, of course, but at that point it's already
-    // in the child process, at which point it'll translate to the child process' exit code rather than to failing
-    // the Start itself.  There's a race condition here, in that this could change prior to exec's checks, but there's
-    // little we can do about that. There are also more rigorous checks exec does, such as validating the executable
-    // format of the target; such errors will emerge via the child process' exit code.
-    if (access(filename, X_OK) != 0)
-    {
-        return -1;
-    }
+    *childPid = -1;
 #endif
 
 #if defined(TARGET_OSX) || defined(TARGET_MACCATALYST)
@@ -441,6 +708,12 @@ int32_t SystemNative_ForkAndExecProcess(const char* filename,
             flags |= POSIX_SPAWN_SETSID;
         }
 
+        // When startSuspended is set, start the process in a suspended state.
+        if (startSuspended)
+        {
+            flags |= POSIX_SPAWN_START_SUSPENDED;
+        }
+
         if ((result = posix_spawnattr_setflags(&attr, flags)) != 0
             || (result = posix_spawnattr_setsigdefault(&attr, &sigdefault_set)) != 0
             || (result = posix_spawnattr_setsigmask(&attr, &current_mask)) != 0 // Set the child's signal mask to match the parent's current mask
@@ -506,12 +779,24 @@ int32_t SystemNative_ForkAndExecProcess(const char* filename,
 #endif
 
 #if HAVE_FORK
+    if (startSuspended)
+    {
+        // POSIX_SPAWN_START_SUSPENDED is only available in the posix_spawn() path (macOS, !setCredentials).
+        // The fork() path does not support startSuspended.
+        errno = ENOTSUP;
+        return -1;
+    }
     bool success = true;
     int waitForChildToExecPipe[2] = {-1, -1};
     pid_t processId = -1;
     uint32_t* getGroupsBuffer = NULL;
     sigset_t signal_set;
     sigset_t old_signal_set;
+#if HAVE_PR_SET_PDEATHSIG
+    // Capture the parent PID before fork so the child can verify it hasn't been
+    // reparented (e.g., to a subreaper) between fork and prctl.
+    pid_t expectedParentPid = getpid();
+#endif
 
 #if HAVE_PTHREAD_SETCANCELSTATE
     int thread_cancel_state;
@@ -607,7 +892,10 @@ int32_t SystemNative_ForkAndExecProcess(const char* filename,
         struct sigaction sa_default;
         struct sigaction sa_old;
         memset(&sa_default, 0, sizeof(sa_default)); // On some architectures, sa_mask is a struct so assigning zero to it doesn't compile
+    #pragma clang diagnostic push
+    #pragma clang diagnostic ignored "-Wstrict-prototypes"
         sa_default.sa_handler = SIG_DFL;
+    #pragma clang diagnostic pop
         for (int sig = 1; sig < NSIG; ++sig)
         {
             if (sig == SIGKILL || sig == SIGSTOP)
@@ -617,7 +905,12 @@ int32_t SystemNative_ForkAndExecProcess(const char* filename,
             if (!sigaction(sig, NULL, &sa_old))
             {
                 void (*oldhandler)(int) = handler_from_sigaction (&sa_old);
-                if (oldhandler != SIG_IGN && oldhandler != SIG_DFL)
+                bool hasCustomHandler;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wstrict-prototypes"
+                hasCustomHandler = oldhandler != SIG_IGN && oldhandler != SIG_DFL;
+#pragma clang diagnostic pop
+                if (hasCustomHandler)
                 {
                     // It has a custom handler, put the default handler back.
                     // We check first to preserve flags on default handlers.
@@ -664,10 +957,31 @@ int32_t SystemNative_ForkAndExecProcess(const char* filename,
             }
         }
 
-        if (inheritedFdCount >= 0)
+        if (inheritedFdCount >= 0 && RestrictHandleInheritance(inheritedFds, inheritedFdCount) != 0)
         {
-            RestrictHandleInheritance(inheritedFds, inheritedFdCount);
+            ExitChild(waitForChildToExecPipe[WRITE_END_OF_PIPE], errno);
         }
+
+#if HAVE_PR_SET_PDEATHSIG
+        if (applyPDeathSig)
+        {
+            // Set the parent death signal on the child process. When the parent thread
+            // that forked this child exits, SIGKILL will be sent to this child.
+            // We fork from a dedicated long-lived thread to ensure the signal is only
+            // sent when the process (not an arbitrary thread) exits.
+            if (prctl(PR_SET_PDEATHSIG, (unsigned long)SIGKILL, 0, 0, 0) == -1)
+            {
+                ExitChild(waitForChildToExecPipe[WRITE_END_OF_PIPE], errno);
+            }
+
+            // If the parent died between fork and prctl, PR_SET_PDEATHSIG will not deliver the signal.
+            // Detect this by checking if the child process has been reparented.
+            if (getppid() != expectedParentPid)
+            {
+                ExitChild(waitForChildToExecPipe[WRITE_END_OF_PIPE], ESRCH);
+            }
+        }
+#endif
 
         // Finally, execute the new process.  execve will not return if it's successful.
         execve(filename, argv, envp);
@@ -751,6 +1065,8 @@ done:;
     (void)inheritedFds;
     (void)inheritedFdCount;
     (void)startDetached;
+    (void)applyPDeathSig;
+    (void)startSuspended;
     return -1;
 #endif
 }
@@ -783,6 +1099,9 @@ static int32_t ConvertRLimitResourcesPalToPlatform(RLimitResources value)
 #elif defined(RLIMIT_VMEM)
         case PAL_RLIMIT_RSS:
             return RLIMIT_VMEM;
+#else
+        case PAL_RLIMIT_RSS:
+            break;
 #endif
 #ifdef RLIMIT_MEMLOCK
         case PAL_RLIMIT_MEMLOCK:
@@ -790,17 +1109,19 @@ static int32_t ConvertRLimitResourcesPalToPlatform(RLimitResources value)
 #elif defined(RLIMIT_VMEM)
         case PAL_RLIMIT_MEMLOCK:
             return RLIMIT_VMEM;
+#else
+        case PAL_RLIMIT_MEMLOCK:
+            break;
 #endif
 #ifdef RLIMIT_NPROC
         case PAL_RLIMIT_NPROC:
             return RLIMIT_NPROC;
+#else
+        case PAL_RLIMIT_NPROC:
+            break;
 #endif
         case PAL_RLIMIT_NOFILE:
             return RLIMIT_NOFILE;
-#if !defined(RLIMIT_RSS) || !(defined(RLIMIT_MEMLOCK) || defined(RLIMIT_VMEM)) || !defined(RLIMIT_NPROC)
-        default:
-            break;
-#endif
     }
 
     assert_msg(false, "Unknown RLIMIT value", (int)value);
@@ -929,10 +1250,13 @@ int32_t SystemNative_WaitIdAnyExitedNoHangNoWait(void)
     return result;
 }
 
-int32_t SystemNative_WaitPidExitedNoHang(int32_t pid, int32_t* exitCode)
+int32_t SystemNative_WaitPidExitedNoHang(int32_t pid, int32_t* exitCode, int32_t* terminatingSignal)
 {
     assert(exitCode != NULL);
+    assert(terminatingSignal != NULL);
 
+    *exitCode = 0;
+    *terminatingSignal = 0;
     int32_t result;
     int status;
     while (CheckInterrupted(result = waitpid(pid, &status, WNOHANG)));
@@ -942,11 +1266,16 @@ int32_t SystemNative_WaitPidExitedNoHang(int32_t pid, int32_t* exitCode)
         {
             // the child terminated normally.
             *exitCode = WEXITSTATUS(status);
+            *terminatingSignal = 0;
         }
         else if (WIFSIGNALED(status))
         {
             // child process was terminated by a signal.
-            *exitCode = 128 + WTERMSIG(status);
+            int sig = WTERMSIG(status);
+            *exitCode = 128 + sig;
+            PosixSignal posixSignal = PosixSignalInvalid;
+            TryConvertSignalCodeToPosixSignal(sig, &posixSignal);
+            *terminatingSignal = (int32_t)posixSignal;
         }
         else
         {

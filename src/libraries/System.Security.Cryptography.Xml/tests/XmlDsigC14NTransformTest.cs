@@ -15,6 +15,7 @@ using System.IO;
 using System.Text;
 using System.Xml;
 using System.Xml.Resolvers;
+using Microsoft.DotNet.RemoteExecutor;
 using Xunit;
 
 namespace System.Security.Cryptography.Xml.Tests
@@ -150,6 +151,94 @@ namespace System.Security.Cryptography.Xml.Tests
             AssertExtensions.Throws<ArgumentException>("type", () => transform.GetOutput(doc.GetType()));
         }
 
+#if NET
+        [Fact]
+        public void C14N_AttributeLimit_DefaultBoundary_RendersUpToLimitThenThrows()
+        {
+            TestHelpers.ExecuteTransform(BuildElementWithAttributes(512), new XmlDsigC14NTransform());
+
+            Assert.Throws<CryptographicException>(
+                () => TestHelpers.ExecuteTransform(BuildElementWithAttributes(513), new XmlDsigC14NTransform()));
+        }
+
+        [Fact]
+        public void C14N_NamespaceLimit_DefaultBoundary_RendersUpToLimitThenThrows()
+        {
+            TestHelpers.ExecuteTransform(BuildElementWithNamespaces(512), new XmlDsigC14NTransform());
+
+            Assert.Throws<CryptographicException>(
+                () => TestHelpers.ExecuteTransform(BuildElementWithNamespaces(513), new XmlDsigC14NTransform()));
+        }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(0)]    // 0 means no limit
+        [InlineData(300)]  // explicit limit above the element width
+        public void C14N_AttributeLimit_RaisedOrUnlimited_AllowsWiderElements(int maxAttributes)
+        {
+            RemoteExecutor.Invoke(static (string maxAttributesStr) =>
+            {
+                AppContext.SetData(
+                    "System.Security.Cryptography.Xml.DangerousMaxCanonicalizationAttributesPerElement",
+                    int.Parse(maxAttributesStr));
+
+                TestHelpers.ExecuteTransform(BuildElementWithAttributes(200), new XmlDsigC14NTransform());
+                TestHelpers.ExecuteTransform(BuildElementWithNamespaces(200), new XmlDsigC14NTransform());
+            }, maxAttributes.ToString()).Dispose();
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public void C14N_AttributeLimit_LoweredLimit_IsEnforced()
+        {
+            RemoteExecutor.Invoke(static () =>
+            {
+                AppContext.SetData("System.Security.Cryptography.Xml.DangerousMaxCanonicalizationAttributesPerElement", 10);
+
+                TestHelpers.ExecuteTransform(BuildElementWithAttributes(10), new XmlDsigC14NTransform());
+
+                Assert.Throws<CryptographicException>(
+                    () => TestHelpers.ExecuteTransform(BuildElementWithAttributes(11), new XmlDsigC14NTransform()));
+            }).Dispose();
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public void C14N_AttributeLimit_NegativeFallsBackToDefault()
+        {
+            // Negative values are rejected by GetInt32Config (allowNegative: false), leaving the
+            // default of 512 in force.
+            RemoteExecutor.Invoke(static () =>
+            {
+                AppContext.SetData("System.Security.Cryptography.Xml.DangerousMaxCanonicalizationAttributesPerElement", -1);
+
+                TestHelpers.ExecuteTransform(BuildElementWithAttributes(512), new XmlDsigC14NTransform());
+
+                Assert.Throws<CryptographicException>(
+                    () => TestHelpers.ExecuteTransform(BuildElementWithAttributes(513), new XmlDsigC14NTransform()));
+            }).Dispose();
+        }
+
+        private static string BuildElementWithAttributes(int count)
+        {
+            StringBuilder element = new StringBuilder("<doc");
+            for (int i = 0; i < count; i++)
+            {
+                element.Append(FormattableString.Invariant($" a{i:D4}=\"{i}\""));
+            }
+
+            return element.Append("></doc>").ToString();
+        }
+
+        private static string BuildElementWithNamespaces(int count)
+        {
+            StringBuilder element = new StringBuilder("<doc");
+            for (int i = 0; i < count; i++)
+            {
+                element.Append(FormattableString.Invariant($" xmlns:p{i:D4}=\"urn:{i}\""));
+            }
+
+            return element.Append("></doc>").ToString();
+        }
+#endif
+
         [Fact]
         public void C14NSpecExample1()
         {
@@ -284,12 +373,6 @@ namespace System.Security.Cryptography.Xml.Tests
         // Example 4 from C14N spec - Character Modifications and Character References:
         // http://www.w3.org/TR/xml-c14n#Example-Chars
         //
-        // Aleksey:
-        // This test does not include "normId" element
-        // because it has an invalid ID attribute "id" which
-        // should be normalized by XML parser. Currently Mono
-        // does not support this (see comment after this example
-        // in the spec).
         const string C14NSpecExample4Input =
                 "<!DOCTYPE doc [<!ATTLIST normId id ID #IMPLIED>]>\n" +
                 "<doc>\n" +
@@ -298,7 +381,7 @@ namespace System.Security.Cryptography.Xml.Tests
                 "   <compute><![CDATA[value>\"0\" && value<\"10\" ?\"valid\":\"error\"]]></compute>\n" +
                 "   <compute expr=\'value>\"0\" &amp;&amp; value&lt;\"10\" ?\"valid\":\"error\"\'>valid</compute>\n" +
                 "   <norm attr=\' &apos;   &#x20;&#13;&#xa;&#9;   &apos; \'/>\n" +
-                // "   <normId id=\' &apos;   &#x20;&#13;&#xa;&#9;   &apos; \'/>\n" +
+                "   <normId id=\' &apos;   &#x20;&#13;&#xa;&#9;   &apos; \'/>\n" +
                 "</doc>\n";
         const string C14NSpecExample4Output =
                 "<doc>\n" +
@@ -308,7 +391,7 @@ namespace System.Security.Cryptography.Xml.Tests
                 "   <compute>value&gt;\"0\" &amp;&amp; value&lt;\"10\" ?\"valid\":\"error\"</compute>\n" +
                 "   <compute expr=\"value>&quot;0&quot; &amp;&amp; value&lt;&quot;10&quot; ?&quot;valid&quot;:&quot;error&quot;\">valid</compute>\n" +
                 "   <norm attr=\" \'    &#xD;&#xA;&#x9;   \' \"></norm>\n" +
-                // "   <normId id=\"\' &#xD;&#xA;&#x9; \'\"></normId>\n" +
+                "   <normId id=\"\' &#xD;&#xA;&#x9; \'\"></normId>\n" +
                 "</doc>";
 
         //
@@ -390,7 +473,161 @@ namespace System.Security.Cryptography.Xml.Tests
         [Fact]
         public void GetDigestedOutput_Null()
         {
-            Assert.Throws< NullReferenceException>(() => new XmlDsigExcC14NTransform().GetDigestedOutput(null));
+            Assert.Throws<NullReferenceException>(() => new XmlDsigC14NTransform().GetDigestedOutput(null));
         }
+
+#if NET
+        [Theory]
+        [InlineData(64, false)]   // at the default limit - should pass
+        [InlineData(65, true)]    // one over the default limit - should fail
+        [InlineData(1000, true)]  // way over - should fail
+        public void GetOutput_DepthLimit(int depth, bool shouldThrow)
+        {
+            XmlDocument doc = CreateDeepXmlDocument(depth);
+            XmlDsigC14NTransform transform = new XmlDsigC14NTransform();
+            transform.LoadInput(doc);
+
+            if (shouldThrow)
+            {
+                CryptographicException ex = Assert.Throws<CryptographicException>(() => transform.GetOutput());
+                Assert.Equal("The XML element has exceeded the maximum nesting depth allowed for decryption.", ex.Message);
+            }
+            else
+            {
+                Stream s = (Stream)transform.GetOutput();
+                Assert.NotNull(s);
+            }
+        }
+
+        [Theory]
+        [InlineData(64, false)]   // at the default limit - should pass
+        [InlineData(65, true)]    // one over the default limit - should fail
+        [InlineData(1000, true)]  // way over - should fail
+        public void GetDigestedOutput_DepthLimit(int depth, bool shouldThrow)
+        {
+            XmlDocument doc = CreateDeepXmlDocument(depth);
+            XmlDsigC14NTransform transform = new XmlDsigC14NTransform();
+            transform.LoadInput(doc);
+            using SHA256 hash = SHA256.Create();
+
+            if (shouldThrow)
+            {
+                CryptographicException ex = Assert.Throws<CryptographicException>(() => transform.GetDigestedOutput(hash));
+                Assert.Equal("The XML element has exceeded the maximum nesting depth allowed for decryption.", ex.Message);
+            }
+            else
+            {
+                byte[] result = transform.GetDigestedOutput(hash);
+                Assert.NotNull(result);
+            }
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public void GetOutput_CustomDepthLimit_BoundaryAccuracy()
+        {
+            // Verify the limit is exact: depth 100 passes with limit 100, depth 101 fails.
+            RemoteExecutor.Invoke(static () =>
+            {
+                AppContext.SetData("System.Security.Cryptography.Xml.DangerousMaxRecursionDepth", 100);
+
+                XmlDocument passDoc = CreateDeepXmlDocument(100);
+                XmlDsigC14NTransform passTransform = new XmlDsigC14NTransform();
+                passTransform.LoadInput(passDoc);
+                Stream s = (Stream)passTransform.GetOutput(); // Should not throw
+                Assert.NotNull(s);
+
+                XmlDocument failDoc = CreateDeepXmlDocument(101);
+                XmlDsigC14NTransform failTransform = new XmlDsigC14NTransform();
+                failTransform.LoadInput(failDoc);
+                CryptographicException ex = Assert.Throws<CryptographicException>(() => failTransform.GetOutput());
+                Assert.Equal("The XML element has exceeded the maximum nesting depth allowed for decryption.", ex.Message);
+            }).Dispose();
+        }
+
+        private static XmlDocument CreateDeepXmlDocument(int depth)
+        {
+            MemoryStream ms = new();
+            using (XmlWriter xw = XmlWriter.Create(ms))
+            {
+                xw.WriteStartDocument();
+                xw.WriteStartElement("Root");
+                for (int i = 0; i < depth; i++)
+                {
+                    xw.WriteStartElement("a");
+                }
+                for (int i = 0; i < depth; i++)
+                {
+                    xw.WriteEndElement();
+                }
+                xw.WriteEndElement();
+                xw.WriteEndDocument();
+            }
+            ms.Position = 0;
+            XmlDocument doc = new XmlDocument();
+            doc.PreserveWhitespace = true;
+            doc.Load(ms);
+            return doc;
+        }
+
+        private const int DeepInputDepth = 100000;
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void DeepStreamInput_LoadInput_Throws()
+        {
+            RemoteExecutor.Invoke(static () =>
+            {
+                byte[] payload = Encoding.UTF8.GetBytes(BuildDeepXml(DeepInputDepth));
+                Assert.Throws<CryptographicException>(() =>
+                {
+                    using MemoryStream ms = new MemoryStream(payload);
+                    XmlDsigC14NTransform transform = new XmlDsigC14NTransform();
+                    transform.LoadInput(ms);
+                    transform.GetOutput();
+                });
+            }).Dispose();
+        }
+
+        private static string BuildDeepXml(int depth)
+        {
+            StringBuilder sb = new StringBuilder(depth * 7 + 1);
+            for (int i = 0; i < depth; i++)
+                sb.Append("<a>");
+            sb.Append('x');
+            for (int i = 0; i < depth; i++)
+                sb.Append("</a>");
+            return sb.ToString();
+        }
+
+        private const string DtdPayload = "<!DOCTYPE r []><r>x</r>";
+        private const string CryptoXmlAllowDtdProcessingAppContextSwitch = "System.Security.Cryptography.Xml.CryptoXmlAllowDtdProcessing";
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void DtdStreamInput_LoadInput_Throws()
+        {
+            RemoteExecutor.Invoke(static () =>
+            {
+                Assert.Throws<XmlException>(() =>
+                {
+                    using MemoryStream ms = new MemoryStream(Encoding.UTF8.GetBytes(DtdPayload));
+                    XmlDsigC14NTransform transform = new XmlDsigC14NTransform();
+                    transform.LoadInput(ms);
+                    transform.GetOutput();
+                });
+            }).Dispose();
+        }
+
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public static void DtdStreamInput_LoadInput_WithOptIn_Succeeds()
+        {
+            RemoteExecutor.Invoke(static () =>
+            {
+                AppContext.SetSwitch(CryptoXmlAllowDtdProcessingAppContextSwitch, true);
+                using MemoryStream ms = new MemoryStream(Encoding.UTF8.GetBytes(DtdPayload));
+                XmlDsigC14NTransform transform = new XmlDsigC14NTransform();
+                transform.LoadInput(ms);
+                Assert.NotNull(transform.GetOutput());
+            }).Dispose();
+        }
+#endif
     }
 }

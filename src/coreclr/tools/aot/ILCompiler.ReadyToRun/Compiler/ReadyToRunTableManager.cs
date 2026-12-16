@@ -55,7 +55,7 @@ namespace ILCompiler
         private List<IMethodNode> _completeSortedGenericMethods = new List<IMethodNode>();
         private NodeFactory _factory;
 
-        private bool _sortedMethods = false;
+        private bool _sortedMethods;
 
         public MetadataManager(CompilerTypeSystemContext context)
         {
@@ -85,7 +85,8 @@ namespace ILCompiler
                         perModuleData = new PerModuleMethodsGenerated(module);
                         _methodsGenerated[module] = perModuleData;
                     }
-                    if (method.HasInstantiation || method.OwningType.HasInstantiation || method.IsAsyncVariant() || method is AsyncResumptionStub)
+                    if (method.HasInstantiation || method.OwningType.HasInstantiation || method.IsAsyncVariant() || method is AsyncResumptionStub ||
+                        ((CompilerTypeSystemContext)method.Context).IsUnboxingThunk(method))
                     {
                         perModuleData.GenericMethodsGenerated.Add(methodNode);
                     }
@@ -112,13 +113,16 @@ namespace ILCompiler
                         int methodOnlyResult = comparer.Compare(x.Method, y.Method);
 
                         // Assert the two sorting techniques produce the same result unless there is a CustomSort applied
+                        // or MethodWithGCInfo ordering is keeping async resumption stubs next to their target methods.
                         Debug.Assert((nodeComparerResult == methodOnlyResult) ||
-                            ((x is SortableDependencyNode sortableX && sortableX.CustomSort != Int32.MaxValue) ||
-                             (y is SortableDependencyNode sortableY && sortableY.CustomSort != Int32.MaxValue)));
+                            x.Method is AsyncResumptionStub ||
+                            y.Method is AsyncResumptionStub ||
+                            ((x is SortableDependencyNode sortableX && sortableX.CustomSort != int.MaxValue) ||
+                             (y is SortableDependencyNode sortableY && sortableY.CustomSort != int.MaxValue)));
 #endif
                         return nodeComparerResult;
                     };
-                    Comparison<IMethodNode> sortHelperNoCustomSort = (x, y) => comparer.Compare(x, y);
+                    Comparison<IMethodNode> sortHelperNoCustomSort = comparer.Compare;
 
                     List<PerModuleMethodsGenerated> perModuleDatas = new List<PerModuleMethodsGenerated>(_methodsGenerated.Values);
                     perModuleDatas.Sort((x, y) => x.Module.CompareTo(y.Module));
@@ -150,7 +154,7 @@ namespace ILCompiler
                 else
                 {
                     // This isn't expected to be needed, and thus isn't implemented
-                    throw new ArgumentException();
+                    throw new ArgumentException(null, nameof(methodCategory));
                 }
             }
             else if (_methodsGenerated.TryGetValue(moduleToEnumerate, out var perModuleData))

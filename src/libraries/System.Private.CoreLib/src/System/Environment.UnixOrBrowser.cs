@@ -1,10 +1,11 @@
-// Licensed to the .NET Foundation under one or more agreements.
+﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Threading;
@@ -21,7 +22,7 @@ namespace System
             set => Interop.CheckIo(Interop.Sys.ChDir(value), value, isDirError: true);
         }
 
-        private static string ExpandEnvironmentVariablesCore(string name)
+        private static unsafe string ExpandEnvironmentVariablesCore(string name)
         {
             var result = new ValueStringBuilder(stackalloc char[128]);
 
@@ -97,5 +98,30 @@ namespace System
         /// <summary>Gets the number of milliseconds elapsed since the system started.</summary>
         /// <value>A 64-bit signed integer containing the amount of time in milliseconds that has passed since the last time the computer was started.</value>
         public static long TickCount64 => Interop.Sys.GetLowResolutionTimestamp();
+
+        private static unsafe string[] GetCommandLineArgsNative()
+        {
+            byte** nativeArgv = Interop.Sys.GetCommandLine(out int argc);
+            try
+            {
+                if (argc <= 0)
+                {
+                    // Keep the contract that the first element is the program name, even if it is unknown.
+                    return [string.Empty];
+                }
+
+                string[] args = new string[argc];
+                for (int i = 0; i < argc; i++)
+                {
+                    args[i] = Utf8StringMarshaller.ConvertToManaged(nativeArgv[i]) ?? string.Empty;
+                }
+
+                return args;
+            }
+            finally
+            {
+                NativeMemory.Free(nativeArgv);
+            }
+        }
     }
 }

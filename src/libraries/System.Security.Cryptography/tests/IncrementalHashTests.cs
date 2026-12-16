@@ -392,6 +392,30 @@ namespace System.Security.Cryptography.Tests
                 () => IncrementalHash.CreateHMAC(new HashAlgorithmName("SHA0"), Array.Empty<byte>()));
         }
 
+        [Theory]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        [InlineData("SHAKE128")]
+        [InlineData("SHAKE256")]
+        public static void CreateHash_RejectsShakeAsUnknownAlgorithm(string algorithmName)
+        {
+            CryptographicException exception = Assert.Throws<CryptographicException>(
+                () => IncrementalHash.CreateHash(new HashAlgorithmName(algorithmName)));
+
+            Assert.Contains(algorithmName, exception.Message);
+        }
+
+        [Theory]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        [InlineData("SHAKE128")]
+        [InlineData("SHAKE256")]
+        public static void CreateHMAC_RejectsShakeAsUnknownAlgorithm(string algorithmName)
+        {
+            CryptographicException exception = Assert.Throws<CryptographicException>(
+                () => IncrementalHash.CreateHMAC(new HashAlgorithmName(algorithmName), Array.Empty<byte>()));
+
+            Assert.Contains(algorithmName, exception.Message);
+        }
+
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.DoesNotSupportSha3))]
         [InlineData("SHA3-256")]
         [InlineData("SHA3-384")]
@@ -514,6 +538,24 @@ namespace System.Security.Cryptography.Tests
                 Assert.True(incrementalHash.TryGetHashAndReset(incrementalResult, out int bytesWritten));
                 Assert.Equal(referenceHash.Length, bytesWritten);
                 Assert.Equal(referenceHash, incrementalResult);
+            }
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotAndroid))]
+        [MemberData(nameof(GetHMACs))]
+        public static void VerifyEmptyHMACKey_Cloned(HMAC referenceAlgorithm, HashAlgorithmName hashAlgorithm)
+        {
+            using (referenceAlgorithm)
+            using (IncrementalHash incrementalHash = IncrementalHash.CreateHMAC(hashAlgorithm, Array.Empty<byte>()))
+            using (IncrementalHash cloned = incrementalHash.Clone())
+            {
+                referenceAlgorithm.Key = Array.Empty<byte>();
+                cloned.AppendData([1, 2, 3]);
+                byte[] referenceHash = referenceAlgorithm.ComputeHash([1, 2, 3]);
+                byte[] clonedResult = new byte[referenceHash.Length];
+                Assert.True(cloned.TryGetHashAndReset(clonedResult, out int bytesWritten));
+                Assert.Equal(referenceHash.Length, bytesWritten);
+                Assert.Equal(referenceHash, clonedResult);
             }
         }
 

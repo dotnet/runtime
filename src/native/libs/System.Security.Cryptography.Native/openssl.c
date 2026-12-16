@@ -40,31 +40,6 @@ c_static_assert(CRYPTO_EX_INDEX_SSL_SESSION == 2);
 
 /*
 Function:
-MakeTimeT
-
-Used to convert the constituent elements of a struct tm into a time_t. As time_t does not have
-a guaranteed blitting size, this function is static and cannot be p/invoked. It is here merely
-as a utility.
-
-Return values:
-A time_t representation of the input date. See also man mktime(3).
-*/
-static time_t
-MakeTimeT(int32_t year, int32_t month, int32_t day, int32_t hour, int32_t minute, int32_t second, int32_t isDst)
-{
-    struct tm currentTm;
-    currentTm.tm_year = year - 1900;
-    currentTm.tm_mon = month - 1;
-    currentTm.tm_mday = day;
-    currentTm.tm_hour = hour;
-    currentTm.tm_min = minute;
-    currentTm.tm_sec = second;
-    currentTm.tm_isdst = isDst;
-    return mktime(&currentTm);
-}
-
-/*
-Function:
 GetX509Thumbprint
 
 Used by System.Security.Cryptography.X509Certificates' OpenSslX509CertificateReader to copy the SHA1
@@ -644,7 +619,7 @@ BIO* CryptoNative_GetX509NameInfo(X509* x509, int32_t nameType, int32_t forIssue
                                 if (sizeof(szOidUpn) == cchLocalOid &&
                                     0 == strncmp(localOid, szOidUpn, sizeof(szOidUpn)))
                                 {
-                                    if (value->value)
+                                    if (value->value && value->value->type == V_ASN1_UTF8STRING)
                                     {
                                         // OTHERNAME->ASN1_TYPE->union.field
                                         str = value->value->value.asn1_string;
@@ -720,6 +695,51 @@ BIO* CryptoNative_GetX509NameInfo(X509* x509, int32_t nameType, int32_t forIssue
     return NULL;
 }
 
+static int32_t CheckX509Hostname(X509* x509, const char* hostname, int32_t cchHostname, unsigned int flags)
+{
+    // OpenSSL 4.1 changed the default behavior of X509_check_host to always ignore the subject of a certificate and
+    // only consult the SAN. X509_CHECK_FLAG_ALWAYS_CHECK_SUBJECT can be used to change the lookup to consult the subject,
+    // but passing this unconditionally isn't the same as the previous behavior. This flag means always look at the subject,
+    // even if the SAN does not match.
+    // To match the previous behavior, we add the X509_CHECK_FLAG_ALWAYS_CHECK_SUBJECT lookup only if the SAN is absent.
+    if (OpenSSL_version_num() >= OPENSSL_VERSION_4_1_RTM)
+    {
+        bool hasDnsSan = false;
+        GENERAL_NAMES* san = (GENERAL_NAMES*)X509_get_ext_d2i(x509, NID_subject_alt_name, NULL, NULL);
+
+        if (san != NULL)
+        {
+            int count = sk_GENERAL_NAME_num(san);
+
+            for (int i = 0; i < count; i++)
+            {
+                // A DNS SAN suppresses CN fallback, even when it does not match.
+                if (sk_GENERAL_NAME_value(san, i)->type == GEN_DNS)
+                {
+                    hasDnsSan = true;
+                    break;
+                }
+            }
+
+            GENERAL_NAMES_free(san);
+        }
+
+        // X509_get_ext_d2i can return NULL for a number of reasons, including the extension being absent, or being
+        // malformed. This is indicated in the *crit value. However, previous versions of OpenSSL did not make a
+        // distinction for why the SAN could not be consulted, including being malformed.
+        // https://github.com/openssl/openssl/blob/67b5686b4419b4cb8caa502711c41815f5279751/crypto/x509/v3_utl.c#L904
+        // Therefore we won't make a distinction, either.
+
+        // If we don't have a SAN, then check the subject.
+        if (!hasDnsSan)
+        {
+            flags |= X509_CHECK_FLAG_ALWAYS_CHECK_SUBJECT;
+        }
+    }
+
+    return X509_check_host(x509, hostname, (size_t)cchHostname, flags, NULL);
+}
+
 /*
 Function:
 CheckX509Hostname
@@ -752,12 +772,7 @@ int32_t CryptoNative_CheckX509Hostname(X509* x509, const char* hostname, int32_t
         return 0;
     }
 
-    return X509_check_host(
-        x509,
-        hostname,
-        (size_t)cchHostname,
-        X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS,
-        NULL);
+    return CheckX509Hostname(x509, hostname, cchHostname, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
 }
 
 /*
@@ -770,7 +785,7 @@ the server is applicable to the hostname (an IP address) requested.
 Return values:
 1 if the hostname is a match
 0 if the hostname is not a match
-Any negative number indicates an error in the arguments.
+Any negative number indicates an error.
 */
 int32_t CryptoNative_CheckX509IpAddress(
     X509* x509, const uint8_t* addressBytes, int32_t addressBytesLen, const char* hostname, int32_t cchHostname)
@@ -788,7 +803,6 @@ int32_t CryptoNative_CheckX509IpAddress(
 
     ERR_clear_error();
 
-    int subjectNid = NID_commonName;
     int sanGenType = GEN_IPADD;
     GENERAL_NAMES* san = (GENERAL_NAMES*)(X509_get_ext_d2i(x509, NID_subject_alt_name, NULL, NULL));
     int success = 0;
@@ -834,30 +848,9 @@ int32_t CryptoNative_CheckX509IpAddress(
 
     if (!success)
     {
-        // This is a shared/interor pointer, do not free!
-        OSSL4CONST X509_NAME* subject = X509_get_subject_name(x509);
-
-        if (subject)
-        {
-            int i = -1;
-
-            while ((i = X509_NAME_get_index_by_NID(subject, subjectNid, i)) >= 0)
-            {
-                // Shared/interior pointers, do not free!
-                const X509_NAME_ENTRY* nameEnt = X509_NAME_get_entry(subject, i);
-                const ASN1_STRING* cn = X509_NAME_ENTRY_get_data(nameEnt);
-
-                const char* data = (const char*)ASN1_STRING_get0_data(cn);
-
-                if (ASN1_STRING_length(cn) == cchHostname &&
-                    data != NULL &&
-                    !strncasecmp(data, hostname, (size_t)cchHostname))
-                {
-                    success = 1;
-                    break;
-                }
-            }
-        }
+        // Windows compatibility: match the IP literal as text against DNS SANs,
+        // falling back to CN only when no DNS SANs exist. Disable wildcard matching.
+        success = CheckX509Hostname(x509, hostname, cchHostname, X509_CHECK_FLAG_NO_WILDCARDS);
     }
 
     return success;
@@ -914,20 +907,14 @@ Function:
 SetX509StoreVerifyTime
 
 Used by System.Security.Cryptography.X509Certificates' OpenSslX509ChainProcessor to assign the
-verification time to the chain building.  The input is in LOCAL time, not UTC.
+verification time to the chain building. The input is an absolute instant as Unix time
+(seconds since 1970-01-01 UTC), directly convertible to a time_t value.
 
 Return values:
-0 if ctx is NULL, if ctx has no X509_VERIFY_PARAM, or the date inputs don't produce a valid time_t;
+0 if ctx is NULL, if ctx has no X509_VERIFY_PARAM, or if the time is out of bounds on a 32-bit time environment.
 1 on success.
 */
-int32_t CryptoNative_X509StoreSetVerifyTime(X509_STORE* ctx,
-                                            int32_t year,
-                                            int32_t month,
-                                            int32_t day,
-                                            int32_t hour,
-                                            int32_t minute,
-                                            int32_t second,
-                                            int32_t isDst)
+int32_t CryptoNative_X509StoreSetVerifyTime(X509_STORE* ctx, int64_t unixTime)
 {
     ERR_clear_error();
 
@@ -936,12 +923,7 @@ int32_t CryptoNative_X509StoreSetVerifyTime(X509_STORE* ctx,
         return 0;
     }
 
-    time_t verifyTime = MakeTimeT(year, month, day, hour, minute, second, isDst);
-
-    if (verifyTime == (time_t)-1)
-    {
-        return 0;
-    }
+    time_t verifyTime = (time_t)unixTime;
 
     X509_VERIFY_PARAM* verifyParams = X509_STORE_get0_param(ctx);
 
@@ -950,7 +932,7 @@ int32_t CryptoNative_X509StoreSetVerifyTime(X509_STORE* ctx,
         return 0;
     }
 
-#if defined(FEATURE_DISTRO_AGNOSTIC_SSL) && defined(TARGET_ARM) && defined(TARGET_LINUX)
+#if defined(FEATURE_DISTRO_AGNOSTIC_SSL) && defined(TARGET_ARM) && defined(TARGET_LINUX) && !defined(TARGET_ANDROID)
     if (g_libSslUses32BitTime)
     {
         if (verifyTime > INT_MAX || verifyTime < INT_MIN)

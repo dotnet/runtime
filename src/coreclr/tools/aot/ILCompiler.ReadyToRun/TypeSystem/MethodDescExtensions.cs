@@ -1,3 +1,5 @@
+// Licensed to the .NET Foundation under one or more agreements.
+// The .NET Foundation licenses this file to you under the MIT license.
 
 using Internal.IL.Stubs;
 using Internal.JitInterface;
@@ -20,6 +22,15 @@ namespace ILCompiler.ReadyToRun.TypeSystem
             if (method.IsUnboxingThunk())
             {
                 return method.GetUnboxedMethod().GetPrimaryMethodDesc();
+            }
+            if (method.IsReturnDroppingAsyncThunk())
+            {
+                return method.GetTargetOfReturnDroppingAsyncThunk().GetPrimaryMethodDesc();
+            }
+            CompilerTypeSystemContext context = (CompilerTypeSystemContext)method.Context;
+            if (context.IsUnboxingThunk(method))
+            {
+                return context.GetTargetOfUnboxingThunk(method).GetPrimaryMethodDesc();
             }
             return method switch
             {

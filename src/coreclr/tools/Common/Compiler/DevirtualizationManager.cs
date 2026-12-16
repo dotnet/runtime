@@ -100,7 +100,9 @@ namespace ILCompiler
                     return null;
                 }
 
-                impl = implType.ResolveInterfaceMethodTargetWithVariance(declMethod);
+                // Strip the method instantation as interface slot resolution works on method definitions.
+                // Method instantiation will be applied again after resolution.
+                impl = implType.ResolveInterfaceMethodTargetWithVariance(declMethod.GetMethodDefinition());
 
                 if (impl != null)
                 {
@@ -148,22 +150,27 @@ namespace ILCompiler
                                 return null;
 
                             case DefaultInterfaceMethodResolution.DefaultImplementation:
-                                if (dimMethod.OwningType.HasInstantiation || (declMethod != defaultInterfaceDispatchDeclMethod))
+                                if (declMethod != defaultInterfaceDispatchDeclMethod)
                                 {
-                                    // If we devirtualized into a default interface method on a generic type, we should actually return an
-                                    // instantiating stub but this is not happening.
-                                    // Making this work is tracked by https://github.com/dotnet/runtime/issues/9588
-
-                                    // In addition, we fail here for variant default interface dispatch
+                                    // Fail for variant default interface dispatch
                                     devirtualizationDetail = CORINFO_DEVIRTUALIZATION_DETAIL.CORINFO_DEVIRTUALIZATION_FAILED_DIM;
                                     return null;
                                 }
                                 else
                                 {
                                     impl = dimMethod;
+                                    if (originalDeclMethod.HasInstantiation)
+                                    {
+                                        impl = impl.GetMethodDefinition().MakeInstantiatedMethod(originalDeclMethod.Instantiation);
+                                    }
                                 }
                                 break;
                         }
+                    }
+
+                    if (impl == null)
+                    {
+                        devirtualizationDetail = CORINFO_DEVIRTUALIZATION_DETAIL.CORINFO_DEVIRTUALIZATION_FAILED_LOOKUP;
                     }
                 }
             }
@@ -171,7 +178,7 @@ namespace ILCompiler
             {
                 // The derived class should be a subclass of the base class.
                 // this check is performed via typedef checking instead of casting, as we accept canon methods calling exact types
-                TypeDesc checkType;
+                DefType checkType;
                 for (checkType = implType; checkType != null && !checkType.HasSameTypeDefinition(declMethod.OwningType); checkType = checkType.BaseType)
                 { }
 
@@ -217,13 +224,6 @@ namespace ILCompiler
                         impl = null;
                     }
                 }
-            }
-
-            if (impl != null && impl.HasInstantiation && impl.GetCanonMethodTarget(CanonicalFormKind.Specific).IsCanonicalMethod(CanonicalFormKind.Specific))
-            {
-                // We don't support devirtualization of shared generic virtual methods yet.
-                devirtualizationDetail = CORINFO_DEVIRTUALIZATION_DETAIL.CORINFO_DEVIRTUALIZATION_FAILED_CANON;
-                impl = null;
             }
 
             return impl;

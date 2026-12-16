@@ -24,7 +24,7 @@ namespace Microsoft.Win32.SafeHandles
 
         public static partial void CreateAnonymousPipe(out SafeFileHandle readHandle, out SafeFileHandle writeHandle, bool asyncRead, bool asyncWrite)
         {
-            Interop.Kernel32.SECURITY_ATTRIBUTES securityAttributes = default;
+            Interop.Kernel32.SECURITY_ATTRIBUTES securityAttributes = Interop.Kernel32.SECURITY_ATTRIBUTES.Create();
             SafeFileHandle? tempReadHandle;
             SafeFileHandle? tempWriteHandle;
 
@@ -107,8 +107,6 @@ namespace Microsoft.Win32.SafeHandles
         public bool IsAsync => (GetFileOptions() & FileOptions.Asynchronous) != 0;
 
         internal bool IsNoBuffering => (GetFileOptions() & FileStreamHelpers.NoBuffering) != 0;
-
-        internal bool CanSeek => !IsClosed && Type == FileHandleType.RegularFile;
 
         internal ThreadPoolBoundHandle? ThreadPoolBinding { get; set; }
 
@@ -329,6 +327,19 @@ namespace Microsoft.Win32.SafeHandles
             return _fileOptions = result;
         }
 
+        // We need to figure out whether given file is seekable or not.
+        // The options that were considered:
+        // 1. Using SetFilePointerEx to move by 0 from current position:
+        //  - It can succeed for non-seekable files (pipes, sockets) opened for sync IO,
+        //  - It can fail for non-seekable files (pipes, sockets) opened for async IO.
+        // 2. Using Type property which internally uses GetFileType and then GetNamedPipeInfo to distinguish pipes from sockets.
+        // GetNamedPipeInfo requires GENERIC_READ or GENERIC_WRITE and FILE_READ_ATTRIBUTES access.
+        // There are valid scenarios like CreateNamedPipeW(PIPE_ACCESS_OUTBOUND) where GetNamedPipeInfo fails with ERROR_ACCESS_DENIED.
+        // 3. Switching from GetNamedPipeInfo to getsockopt to distinguish pipes from sockets. It would add a dependency on ws2_32.dll, which is not desirable.
+        // That is why we use GetFileType directly. Using the cached Type value would make the result depend on whether Type was queried first:
+        // handles such as symbolic links are FILE_TYPE_DISK, but their refined type is not RegularFile.
+        private bool GetCanSeekCore() => Interop.Kernel32.GetFileType(this) == Interop.Kernel32.FileTypes.FILE_TYPE_DISK;
+
         internal FileHandleType GetFileTypeCore()
         {
             Debug.Assert(Path is null || _fileOptions != UninitializedOptions, "When Path is set, _fileOptions are also provided.");
@@ -450,14 +461,16 @@ namespace Microsoft.Win32.SafeHandles
                     throw Win32Marshal.GetExceptionForWin32Error(lastError, Path);
                 }
 
-                Interop.Kernel32.STORAGE_READ_CAPACITY storageReadCapacity;
+                // Unlike IOCTL_STORAGE_READ_CAPACITY, which reports the whole disk, this gives the length
+                // of what was opened: a disk, a partition or a volume.
+                Interop.Kernel32.GET_LENGTH_INFORMATION lengthInformation;
                 bool success = Interop.Kernel32.DeviceIoControl(
                     this,
-                    dwIoControlCode: Interop.Kernel32.IOCTL_STORAGE_READ_CAPACITY,
+                    dwIoControlCode: Interop.Kernel32.IOCTL_DISK_GET_LENGTH_INFO,
                     lpInBuffer: null,
                     nInBufferSize: 0,
-                    lpOutBuffer: &storageReadCapacity,
-                    nOutBufferSize: (uint)sizeof(Interop.Kernel32.STORAGE_READ_CAPACITY),
+                    lpOutBuffer: &lengthInformation,
+                    nOutBufferSize: (uint)sizeof(Interop.Kernel32.GET_LENGTH_INFORMATION),
                     out uint bytesReturned,
                     IntPtr.Zero);
 
@@ -465,12 +478,12 @@ namespace Microsoft.Win32.SafeHandles
                 {
                     throw Win32Marshal.GetExceptionForLastWin32Error(Path);
                 }
-                else if (bytesReturned != sizeof(Interop.Kernel32.STORAGE_READ_CAPACITY))
+                else if (bytesReturned != sizeof(Interop.Kernel32.GET_LENGTH_INFORMATION))
                 {
                     throw Win32Marshal.GetExceptionForWin32Error(lastError, Path);
                 }
 
-                return storageReadCapacity.DiskLength;
+                return lengthInformation.Length;
             }
         }
     }

@@ -22,11 +22,21 @@ function libBrowserUtilsFactory() {
         "$DOTNET",
         "GetDotNetRuntimeContractDescriptor",
         "_exit",
+        "exit",
+        "malloc",
         "abort",
         "__trap",
+        "__stack_pointer",
+        "__coreclr_wasm_rtlrestorecontext_tag",
+        "__async_continuation",
         "$readI53FromU64",
         "$readI53FromI64",
-        "$writeI53ToI64"
+        "$writeI53ToI64",
+        "$runtimeKeepalivePop",
+        "$lengthBytesUTF8",
+        "$stringToUTF8Array",
+        "$UTF8ArrayToString",
+        "$UTF8Decoder"
     ];
     const mergeBrowserUtils = {
         $BROWSER_UTILS: {

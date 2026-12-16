@@ -6,10 +6,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Mono.Linker.Tests.Extensions;
 #if NET
-using System.Runtime.InteropServices;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.CSharp;
@@ -264,7 +262,7 @@ namespace Mono.Linker.Tests.TestCasesRunner
                 assemblyIdentityComparer: DesktopAssemblyIdentityComparer.Default
             );
             // Default debug info format for the current platform.
-            DebugInformationFormat debugType = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? DebugInformationFormat.Pdb : DebugInformationFormat.PortablePdb;
+            DebugInformationFormat debugType = OperatingSystem.IsWindows() ? DebugInformationFormat.Pdb : DebugInformationFormat.PortablePdb;
             bool emitPdb = false;
             Dictionary<string, string> features = [];
             if (options.AdditionalArguments != null)
