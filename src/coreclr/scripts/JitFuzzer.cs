@@ -126,9 +126,10 @@ static partial class Fuzzer
 
         string dotnet = Path.Combine(sourceDirectory, s_isWindows ? "dotnet.cmd" : "dotnet.sh");
 
-        // This tool runs the fuzzer on Helix, which has no .NET SDK, so publish it self-contained.
+        // This tool runs the fuzzer on Helix, which has no .NET SDK, so publish it self-contained. The repo's props
+        // default TargetArchitecture (and so PlatformTarget) to the host's, which must match the RID.
         string thisTool = Path.Combine(sourceDirectory, "src", "coreclr", "scripts", "JitFuzzer.cs");
-        RunCommand([dotnet, "publish", thisTool, "-c", "Release", "--self-contained", "-r", runConfiguration, "-o", runnerPayloadDirectory], exitOnFail: true);
+        RunCommand([dotnet, "publish", thisTool, "-c", "Release", "--self-contained", "-r", runConfiguration, $"-p:TargetArchitecture={arch}", "-o", runnerPayloadDirectory], exitOnFail: true);
 
         using (var toolCodeDirectory = new TempDirectory())
         {
