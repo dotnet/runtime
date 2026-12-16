@@ -4728,6 +4728,25 @@ VOID    MethodTableBuilder::InitializeFieldDescs(FieldDesc *pFieldDescList,
                     // Non-byref-like types cannot contain byref-like instance fields
                     BuildMethodTableThrowException(IDS_CLASSLOAD_BYREF_OR_BYREFLIKE_INSTANCEFIELD);
                 }
+#if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
+                static const bool enableSoaRefFields = []()
+                {
+                    WCHAR value[2];
+                    return GetEnvironmentVariableW(W("DOTNET_ExperimentalSoa"), value, ARRAY_SIZE(value)) == 1 &&
+                           value[0] == W('1');
+                }();
+                if (enableSoaRefFields && !g_pConfig->ReadyToRun() && !GetModule()->IsSystem())
+                {
+                    TypeHandle byref = fsig.GetArgProps().GetTypeHandleThrowing(GetModule(), &bmtGenerics->typeContext);
+                    TypeHandle element = byref.GetTypeParam();
+                    if (element.IsValueType() && element.AsMethodTable()->GetSoaPrototypeElementShape() != 0)
+                    {
+                        pByValueClass = FieldDesc::GetSoaRefFieldStorageType().AsMethodTable();
+                        FieldDescElementType = ElementType = ELEMENT_TYPE_VALUETYPE;
+                        goto IS_VALUETYPE;
+                    }
+                }
+#endif
                 break;
             }
 

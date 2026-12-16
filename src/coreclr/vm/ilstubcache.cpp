@@ -146,6 +146,9 @@ namespace
             case DynamicMethodDesc::StubDelegateShuffleThunk: return "IL_STUB_DelegateShuffleThunk";
             case DynamicMethodDesc::StubAsyncResume:        return "IL_STUB_AsyncResume";
             case DynamicMethodDesc::StubSoaRowRef:           return "IL_STUB_SoaRowRef";
+            case DynamicMethodDesc::StubSoaMulticast:        return "IL_STUB_SoaMulticast";
+            case DynamicMethodDesc::StubSoaRowRefList:       return "IL_STUB_SoaRowRefList";
+            case DynamicMethodDesc::StubSoaOpenDelegate:    return "IL_STUB_SoaOpenDelegate";
             default:
                 UNREACHABLE_MSG("Unknown stub type");
         }
@@ -272,6 +275,21 @@ MethodDesc* ILStubCache::CreateNewMethodDesc(LoaderHeap* pCreationHeap, MethodTa
     if (dwStubFlags == ILSTUB_SOA_ROW_REF)
     {
         pMD->SetILStubType(DynamicMethodDesc::StubSoaRowRef);
+    }
+    else
+    if (dwStubFlags == ILSTUB_SOA_MULTICAST)
+    {
+        pMD->SetILStubType(DynamicMethodDesc::StubSoaMulticast);
+    }
+    else
+    if (dwStubFlags == ILSTUB_SOA_ROW_REF_LIST)
+    {
+        pMD->SetILStubType(DynamicMethodDesc::StubSoaRowRefList);
+    }
+    else
+    if (dwStubFlags == ILSTUB_SOA_OPEN_DELEGATE)
+    {
+        pMD->SetILStubType(DynamicMethodDesc::StubSoaOpenDelegate);
     }
     else
 #ifdef FEATURE_COMINTEROP

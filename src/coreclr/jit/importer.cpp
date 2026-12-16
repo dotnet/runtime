@@ -6727,7 +6727,8 @@ void Compiler::impRequireLogicalSoaRef(unsigned array)
 
 SoaRefOperand Compiler::impFinishSoaRefCall(const CORINFO_CALL_INFO& bridge, GenTreeCall* call,
                                          CORINFO_CLASS_HANDLE element, unsigned sourceArray, unsigned sourceRaw,
-                                         const CORINFO_CALL_INFO* ordinary, GenTree* ordinaryReceiver, GenTree* ordinaryValue)
+                                         const CORINFO_CALL_INFO* ordinary, GenTree* ordinaryReceiver, GenTree* ordinaryValue,
+                                         GenTreeCall* ordinaryEntry)
 {
     const unsigned resultIndex = lvaGrabTemp(true DEBUGARG("SoA ref bridge result index"));
     impStoreToTemp(resultIndex, gtNewZeroConNode(TYP_I_IMPL), CHECK_SPILL_ALL);
@@ -6736,14 +6737,7 @@ SoaRefOperand Compiler::impFinishSoaRefCall(const CORINFO_CALL_INFO& bridge, Gen
     unsigned rawSlot = BAD_VAR_NUM;
     if ((bridge.sig.flags & CORINFO_SIGFLAG_SOA_MIXED_RESULT) != 0)
     {
-        CORINFO_SIG_INFO sig = bridge.sig;
-        CORINFO_ARG_LIST_HANDLE arg = sig.args;
-        for (unsigned i = 1; i < sig.numArgs; i++)
-            arg = info.compCompHnd->getArgNext(arg);
-        CORINFO_CLASS_HANDLE byref = info.compCompHnd->getArgClass(&sig, arg);
-        CORINFO_CLASS_HANDLE slotClass = nullptr;
-        if ((byref == nullptr) || (info.compCompHnd->getChildType(byref, &slotClass) != CORINFO_TYPE_VALUECLASS))
-            BADCODE("Invalid mixed SoA ref result signature");
+        CORINFO_CLASS_HANDLE slotClass = info.compCompHnd->getBuiltinClass(CLASSID_BYREFERENCE);
         ClassLayout* layout = typGetObjLayout(slotClass);
         if ((layout->GetSize() != TARGET_POINTER_SIZE) || (layout->GetGCPtrType(0) != TYP_BYREF))
             BADCODE("Invalid mixed SoA ref result layout");
@@ -6758,12 +6752,12 @@ SoaRefOperand Compiler::impFinishSoaRefCall(const CORINFO_CALL_INFO& bridge, Gen
 
     const unsigned resultArray = lvaGrabTemp(true DEBUGARG("SoA ref bridge result array"));
     unsigned resultRaw = BAD_VAR_NUM;
-    if (ordinary != nullptr)
+    if (ordinary != nullptr || ordinaryEntry != nullptr)
     {
         // Both entries write scratch results. A throwing call cannot change the caller's alias.
         impStoreToTemp(resultArray, gtNewNull(), CHECK_SPILL_ALL);
-        GenTreeCall* ordinaryCall = impBuildSoaOrdinaryCall(*ordinary, ordinaryReceiver, sourceRaw, ordinaryValue,
-                                                           TYP_BYREF);
+        GenTreeCall* ordinaryCall = ordinaryEntry != nullptr ? ordinaryEntry :
+            impBuildSoaOrdinaryCall(*ordinary, ordinaryReceiver, sourceRaw, ordinaryValue, TYP_BYREF);
         GenTree* ordinaryStore;
         if (rawSlot != BAD_VAR_NUM)
         {
@@ -6796,6 +6790,65 @@ SoaRefOperand Compiler::impFinishSoaRefCall(const CORINFO_CALL_INFO& bridge, Gen
     return {element, resultArray, resultIndex, resultRaw};
 }
 
+void Compiler::impAccessSoaRefField(const CORINFO_FIELD_INFO& field, GenTree* object, const StackEntry* value)
+{
+    CORINFO_CLASS_HANDLE element = nullptr;
+    if ((field.fieldAccessor != CORINFO_FIELD_INSTANCE) || (field.accessAllowed != CORINFO_ACCESS_ALLOWED) ||
+        (field.structType == nullptr) ||
+        (info.compCompHnd->getChildType(field.structType, &element) != CORINFO_TYPE_VALUECLASS) ||
+        (object == nullptr) || !object->TypeIs(TYP_BYREF))
+        BADCODE("Invalid SoA ref field access");
+
+    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA ref field operands"));
+    unsigned holder = lvaGrabTemp(true DEBUGARG("SoA ref field holder"));
+    impStoreToTemp(holder, object, CHECK_SPILL_ALL);
+
+    const SoaRefOperand* operand = value == nullptr ? nullptr : value->seTypeInfo.GetSoaRefOperand();
+    unsigned ordinary = BAD_VAR_NUM;
+    if (value != nullptr)
+    {
+        if (operand == nullptr)
+        {
+            if (!value->val->TypeIs(TYP_BYREF))
+                BADCODE("Invalid value for SoA ref field");
+            ordinary = lvaGrabTemp(true DEBUGARG("Ordinary SoA ref field value"));
+            impStoreToTemp(ordinary, value->val, CHECK_SPILL_ALL);
+        }
+        else if (operand->elementClass != element)
+            BADCODE("Incompatible SoA ref field assignment");
+    }
+    impAppendTree(gtNewNullCheck(gtNewLclvNode(holder, TYP_BYREF)), CHECK_SPILL_ALL, impCurStmtDI);
+
+    auto address = [&](unsigned slot) {
+        return gtNewOperNode(GT_ADD, TYP_BYREF, gtNewLclvNode(holder, TYP_BYREF),
+                             gtNewIconNode(field.offset + slot * TARGET_POINTER_SIZE, TYP_I_IMPL));
+    };
+    if (value != nullptr)
+    {
+        GenTree* array = operand == nullptr || operand->array == BAD_VAR_NUM ? static_cast<GenTree*>(gtNewNull()) :
+                                                                             gtNewLclvNode(operand->array, TYP_REF);
+        const unsigned rawLocal = operand == nullptr ? ordinary : operand->raw;
+        GenTree* raw = rawLocal == BAD_VAR_NUM ? gtNewZeroConNode(TYP_BYREF) : gtNewLclvNode(rawLocal, TYP_BYREF);
+        GenTree* index = operand == nullptr || operand->index == BAD_VAR_NUM ? gtNewZeroConNode(TYP_I_IMPL) :
+                                                                              gtNewLclvNode(operand->index, TYP_I_IMPL);
+        const GenTreeFlags flags = GTF_IND_NONFAULTING | GTF_IND_TGT_NOT_HEAP;
+        impAppendTree(gtNewStoreIndNode(TYP_REF, address(0), array, flags), CHECK_SPILL_ALL, impCurStmtDI);
+        impAppendTree(gtNewStoreIndNode(TYP_BYREF, address(1), raw, flags), CHECK_SPILL_ALL, impCurStmtDI);
+        impAppendTree(gtNewStoreIndNode(TYP_I_IMPL, address(2), index, flags), CHECK_SPILL_ALL, impCurStmtDI);
+        return;
+    }
+
+    unsigned array = lvaGrabTemp(true DEBUGARG("SoA ref field array"));
+    unsigned raw = lvaGrabTemp(true DEBUGARG("SoA ref field byref"));
+    unsigned index = lvaGrabTemp(true DEBUGARG("SoA ref field index"));
+    impStoreToTemp(array, gtNewIndir(TYP_REF, address(0), GTF_IND_NONFAULTING), CHECK_SPILL_ALL);
+    impStoreToTemp(raw, gtNewIndir(TYP_BYREF, address(1), GTF_IND_NONFAULTING), CHECK_SPILL_ALL);
+    impStoreToTemp(index, gtNewIndir(TYP_I_IMPL, address(2), GTF_IND_NONFAULTING), CHECK_SPILL_ALL);
+    auto* result = new (this, CMK_ImpStack) SoaRefOperand{element, array, index, raw};
+    impPushOnStack(gtNewMustThrowException(CORINFO_HELP_THROW_PLATFORM_NOT_SUPPORTED, TYP_BYREF, nullptr),
+                   typeInfo(result));
+}
+
 unsigned Compiler::impDecodeSoaArguments(CORINFO_SIG_INFO* sig, SoaArgumentSlot* slots)
 {
     auto* args = new (this, CMK_ImpStack) CORINFO_ARG_LIST_HANDLE[sig->numArgs];
@@ -6810,120 +6863,59 @@ unsigned Compiler::impDecodeSoaArguments(CORINFO_SIG_INFO* sig, SoaArgumentSlot*
     for (unsigned slot = 0; slot < sig->numArgs;)
     {
         CORINFO_CLASS_HANDLE element = nullptr;
-        const bool row = slot + 2 < sig->numArgs &&
-                         strip(info.compCompHnd->getArgType(sig, args[slot + 2], nullptr)) == CORINFO_TYPE_BYREF;
+        // Only the third slot of an expanded argument is a byref to an eligible row type.
+        if (slot + 2 < sig->numArgs &&
+            strip(info.compCompHnd->getArgType(sig, args[slot + 2], nullptr)) == CORINFO_TYPE_BYREF)
+        {
+            CORINFO_CLASS_HANDLE byref = info.compCompHnd->getArgClass(sig, args[slot + 2]);
+            CORINFO_CLASS_HANDLE referent = nullptr;
+            if (info.compCompHnd->getChildType(byref, &referent) == CORINFO_TYPE_VALUECLASS &&
+                (info.compCompHnd->getClassAttribs(referent) & CORINFO_FLG_SOA_PROTOTYPE) != 0)
+                element = referent;
+        }
+        const bool row = element != nullptr;
         if (row)
         {
             CORINFO_CLASS_HANDLE array = info.compCompHnd->getArgClass(sig, args[slot]);
+            CORINFO_CLASS_HANDLE arrayElement = nullptr;
             if (array == nullptr ||
-                info.compCompHnd->getChildType(array, &element) != CORINFO_TYPE_VALUECLASS ||
-                strip(info.compCompHnd->getArgType(sig, args[slot + 1], nullptr)) != CORINFO_TYPE_NATIVEINT ||
-                (info.compCompHnd->getClassAttribs(element) & CORINFO_FLG_SOA_PROTOTYPE) == 0)
+                info.compCompHnd->getChildType(array, &arrayElement) != CORINFO_TYPE_VALUECLASS ||
+                arrayElement != element ||
+                strip(info.compCompHnd->getArgType(sig, args[slot + 1], nullptr)) != CORINFO_TYPE_NATIVEINT)
                 BADCODE("Invalid SoA bridge argument list");
         }
-        slots[logicalCount++] = {slot, element};
+        CORINFO_CLASS_HANDLE structClass = nullptr;
+        var_types ordinaryType = TYP_UNDEF;
+        if (!row)
+        {
+            ordinaryType = JITtype2varType(strip(info.compCompHnd->getArgType(sig, args[slot], &structClass)));
+        }
+        slots[logicalCount++] = {slot, element, structClass, ordinaryType};
         slot += row ? 3 : 1;
     }
     return logicalCount;
 }
 
-bool Compiler::impConsumeSoaArgumentList(const BYTE* callCode, const BYTE* end)
+void Compiler::impPushSoaCallArguments(GenTreeCall* call, const SoaArgumentSlot* slots, unsigned count)
 {
-    if ((optMethodFlags & OMF_HAS_SOA_STACK_REF) == 0 ||
-        (end - callCode < 1 + sizeof(mdToken)) ||
-        ((*callCode != CEE_CALL) && (*callCode != CEE_CALLVIRT)) || (impStackHeight() < 3))
-        return false;
-
-    bool hasRow = false;
-    for (unsigned i = 0; i < impStackHeight(); i++)
-        hasRow |= impStackTop(i).seTypeInfo.GetSoaRefOperand() != nullptr;
-    if (!hasRow)
-        return false;
-
-    CORINFO_RESOLVED_TOKEN token;
-    impResolveToken(callCode + 1, &token, CORINFO_TOKENKIND_Method);
-    if ((info.compCompHnd->getMethodAttribs(token.hMethod) & CORINFO_FLG_SOA_ROW_REF_ENTRY) == 0)
-        return false;
-    CORINFO_SIG_INFO sourceSig;
-    info.compCompHnd->getMethodSig(token.hMethod, &sourceSig);
-    if (sourceSig.numArgs <= 2)
-        return false;
-
-    CORINFO_CALL_INFO bridge;
-    const unsigned flags = CORINFO_CALLINFO_SECURITYCHECKS | CORINFO_CALLINFO_SOA_ROW_REF |
-                           (*callCode == CEE_CALLVIRT ? CORINFO_CALLINFO_CALLVIRT : 0);
-    eeGetCallInfo(&token, nullptr, static_cast<CORINFO_CALLINFO_FLAGS>(flags), &bridge);
-    if ((bridge.sig.callConv & CORINFO_CALLCONV_SOA_ARG_LIST) == 0 ||
-        (bridge.kind != CORINFO_CALL && bridge.kind != CORINFO_VIRTUALCALL_LDVIRTFTN) ||
-        bridge.accessAllowed != CORINFO_ACCESS_ALLOWED)
-        return false;
-
-    auto* slots = new (this, CMK_ImpStack) SoaArgumentSlot[bridge.sig.numArgs];
-    const bool returnsRef = SoaBridgeReturnsRef(bridge);
-    const bool hasReceiver = (bridge.methodFlags & CORINFO_FLG_SOA_ROW_REF_RECEIVER) != 0;
-    CORINFO_SIG_INFO inputSig = bridge.sig;
-    if (returnsRef)
-        inputSig.numArgs -= 2;
-    if (hasReceiver)
-    {
-        inputSig.args = info.compCompHnd->getArgNext(inputSig.args);
-        inputSig.numArgs--;
-    }
-    const unsigned count = impDecodeSoaArguments(&inputSig, slots);
-    if (impStackHeight() < count + hasReceiver || (hasReceiver && !impStackTop(count).val->TypeIs(TYP_REF)))
-        return false;
-
-    bool hasLogicalArgument = false;
-    for (unsigned i = 0; i < count; i++)
-    {
-        const StackEntry& entry = impStackTop(count - 1 - i);
-        const SoaRefOperand* operand = entry.seTypeInfo.GetSoaRefOperand();
-        if (operand != nullptr)
-        {
-            if (operand->elementClass != slots[i].element)
-                return false;
-            hasLogicalArgument = true;
-        }
-        else if (entry.val->TypeIs(TYP_BYREF) != (slots[i].element != nullptr))
-            return false;
-    }
-    if (!hasLogicalArgument)
-        return false;
-
-    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA bridge argument list"));
-    const var_types retType = JITtype2varType(bridge.sig.retType);
-    GenTree* receiver = nullptr;
-    GenTreeCall* call;
-    if (hasReceiver)
-    {
-        const unsigned temp = lvaGrabTemp(true DEBUGARG("SoA argument list receiver"));
-        impStoreToTemp(temp, impStackTop(count).val, CHECK_SPILL_NONE);
-        receiver = gtNewLclvNode(temp, TYP_REF);
-    }
-    if (bridge.kind == CORINFO_VIRTUALCALL_LDVIRTFTN)
-    {
-        assert(receiver != nullptr);
-        CORINFO_CLASS_HANDLE declaringType = reinterpret_cast<CORINFO_CLASS_HANDLE>(
-            reinterpret_cast<size_t>(bridge.contextHandle) & ~CORINFO_CONTEXTFLAGS_MASK);
-        GenTreeCall* lookup = gtNewVirtualFunctionLookupHelperCallNode(
-            CORINFO_HELP_VIRTUAL_FUNC_PTR, TYP_I_IMPL, gtCloneExpr(receiver),
-            gtNewIconEmbMethHndNode(bridge.hMethod), gtNewIconEmbClsHndNode(declaringType));
-        const unsigned target = lvaGrabTemp(true DEBUGARG("SoA argument list target"));
-        impStoreToTemp(target, lookup, CHECK_SPILL_NONE);
-        call = gtNewIndCallNode(gtNewLclvNode(target, TYP_I_IMPL), retType, impCurStmtDI);
-    }
-    else
-    {
-        if (receiver != nullptr && (bridge.nullInstanceCheck || *callCode == CEE_CALLVIRT))
-            impAppendTree(gtNewNullCheck(gtCloneExpr(receiver)), CHECK_SPILL_NONE, impCurStmtDI);
-        call = gtNewCallNode(CT_USER_FUNC, bridge.hMethod, retType, impCurStmtDI);
-    }
     for (unsigned i = count; i > 0; i--)
     {
         const StackEntry entry = impPopStack();
-        if (slots[i - 1].element == nullptr)
+        const SoaArgumentSlot& slot = slots[i - 1];
+        if (slot.element == nullptr)
         {
-            call->gtArgs.PushFront(this, NewCallArg::Primitive(entry.val));
+            if (varTypeIsStruct(slot.ordinaryType))
+            {
+                GenTree* value = impNormStructVal(entry.val, CHECK_SPILL_ALL);
+                call->gtArgs.PushFront(this, NewCallArg::Struct(value, value->TypeGet(),
+                                                             typGetObjLayout(slot.structClass)));
+            }
+            else
+            {
+                GenTree* value = impImplicitR4orR8Cast(entry.val, slot.ordinaryType);
+                value = impImplicitIorI4Cast(value, slot.ordinaryType);
+                call->gtArgs.PushFront(this, NewCallArg::Primitive(value, slot.ordinaryType));
+            }
             continue;
         }
         const SoaRefOperand* row = entry.seTypeInfo.GetSoaRefOperand();
@@ -6937,10 +6929,131 @@ bool Compiler::impConsumeSoaArgumentList(const BYTE* callCode, const BYTE* end)
         call->gtArgs.PushFront(this, NewCallArg::Primitive(index));
         call->gtArgs.PushFront(this, NewCallArg::Primitive(array));
     }
+}
+
+bool Compiler::impConsumeSoaArgumentList(const BYTE* callCode, const BYTE* end, bool arrayGetter,
+                                         CORINFO_RESOLVED_TOKEN* constraint)
+{
+    if ((!arrayGetter && (optMethodFlags & OMF_HAS_SOA_STACK_REF) == 0) ||
+        (end - callCode < 1 + sizeof(mdToken)) ||
+        ((*callCode != CEE_CALL) && (*callCode != CEE_CALLVIRT)) || (!arrayGetter && impStackHeight() == 0))
+        return false;
+
+    bool hasRow = false;
+    for (unsigned i = 0; i < impStackHeight(); i++)
+        hasRow |= impStackTop(i).seTypeInfo.GetSoaRefOperand() != nullptr;
+    if (!arrayGetter && !hasRow)
+        return false;
+
+    CORINFO_RESOLVED_TOKEN token;
+    impResolveToken(callCode + 1, &token, CORINFO_TOKENKIND_Method);
+    if (constraint == nullptr &&
+        (info.compCompHnd->getMethodAttribs(token.hMethod) & CORINFO_FLG_SOA_ROW_REF_ENTRY) == 0)
+        return false;
+    // Reflection checks the returned byref for null and then boxes its value.
+    // The generated invocation stub passes ordinary byrefs to boxed arguments.
+    bool boxesRefResult = false;
+    const BYTE* next = callCode + 1 + sizeof(mdToken);
+    const BYTE* methodEnd = info.compCode + info.compILCodeSize;
+    if (arrayGetter && methodEnd - next >= 3 && next[0] == CEE_DUP && next[1] == CEE_BRTRUE_S && next[2] < 128)
+    {
+        const unsigned distance = next[2];
+        if (static_cast<size_t>(methodEnd - (next + 3)) >= distance + 1 + sizeof(mdToken) + 1)
+        {
+            const BYTE* target = next + 3 + distance;
+            boxesRefResult = target[0] == CEE_LDOBJ && target[1 + sizeof(mdToken)] == CEE_BOX;
+        }
+    }
+    CORINFO_CALL_INFO bridge;
+    const unsigned flags = CORINFO_CALLINFO_SECURITYCHECKS | CORINFO_CALLINFO_SOA_ROW_REF |
+                           (boxesRefResult ? CORINFO_CALLINFO_SOA_ARGUMENT_LIST : 0) |
+                           (*callCode == CEE_CALLVIRT ? CORINFO_CALLINFO_CALLVIRT : 0);
+    eeGetCallInfo(&token, constraint, static_cast<CORINFO_CALLINFO_FLAGS>(flags), &bridge);
+    if ((bridge.sig.callConv & CORINFO_CALLCONV_SOA_ARG_LIST) == 0 ||
+        (bridge.kind != CORINFO_CALL && bridge.kind != CORINFO_VIRTUALCALL_LDVIRTFTN) ||
+        bridge.accessAllowed != CORINFO_ACCESS_ALLOWED)
+        return false;
+
+    auto* slots = new (this, CMK_ImpStack) SoaArgumentSlot[bridge.sig.numArgs];
+    const bool returnsRef = SoaBridgeReturnsRef(bridge);
+    if (arrayGetter && !returnsRef)
+        return false;
+    const bool hasReceiver = (bridge.methodFlags & CORINFO_FLG_SOA_ROW_REF_RECEIVER) != 0;
+    const bool isDelegate = (bridge.methodFlags & CORINFO_FLG_SOA_ROW_REF_DELEGATE) != 0;
+    const bool needsReceiver = hasReceiver || isDelegate;
+    CORINFO_SIG_INFO inputSig = bridge.sig;
+    if (returnsRef)
+        inputSig.numArgs -= 2;
     if (hasReceiver)
     {
+        inputSig.args = info.compCompHnd->getArgNext(inputSig.args);
+        inputSig.numArgs--;
+    }
+    const unsigned count = impDecodeSoaArguments(&inputSig, slots);
+    if (impStackHeight() < count + needsReceiver || (needsReceiver && !impStackTop(count).val->TypeIs(TYP_REF)))
+        return false;
+
+    bool hasLogicalArgument = false;
+    for (unsigned i = 0; i < count; i++)
+    {
+        const StackEntry& entry = impStackTop(count - 1 - i);
+        const SoaRefOperand* operand = entry.seTypeInfo.GetSoaRefOperand();
+        if (arrayGetter && !boxesRefResult && slots[i].element != nullptr)
+            return false;
+        if (operand != nullptr)
+        {
+            if (operand->elementClass != slots[i].element)
+                return false;
+            hasLogicalArgument = true;
+        }
+        else if (entry.val->TypeIs(TYP_BYREF) != (slots[i].element != nullptr || slots[i].ordinaryType == TYP_BYREF))
+            return false;
+    }
+    if (!hasLogicalArgument && !arrayGetter)
+        return false;
+
+    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA bridge argument list"));
+    const var_types retType = JITtype2varType(bridge.sig.retType);
+    GenTree* receiver = nullptr;
+    GenTreeCall* call;
+    if (needsReceiver)
+    {
+        const unsigned temp = lvaGrabTemp(true DEBUGARG("SoA argument list receiver"));
+        impStoreToTemp(temp, impStackTop(count).val, CHECK_SPILL_NONE);
+        receiver = gtNewLclvNode(temp, TYP_REF);
+    }
+    if (bridge.kind == CORINFO_VIRTUALCALL_LDVIRTFTN)
+    {
+        assert(receiver != nullptr);
+        CORINFO_CLASS_HANDLE declaringType = reinterpret_cast<CORINFO_CLASS_HANDLE>(
+            reinterpret_cast<size_t>(bridge.contextHandle) & ~CORINFO_CONTEXTFLAGS_MASK);
+        GenTree* lookupType = isDelegate ? gtNewIconNode(CORINFO_SOA_REF_UNCACHED_DELEGATE, TYP_I_IMPL)
+                                        : gtNewIconEmbClsHndNode(declaringType);
+        GenTreeCall* lookup = gtNewVirtualFunctionLookupHelperCallNode(
+            CORINFO_HELP_VIRTUAL_FUNC_PTR, TYP_I_IMPL, gtCloneExpr(receiver),
+            gtNewIconEmbMethHndNode(bridge.hMethod), lookupType);
+        const unsigned target = lvaGrabTemp(true DEBUGARG("SoA argument list target"));
+        impStoreToTemp(target, lookup, CHECK_SPILL_NONE);
+        call = gtNewIndCallNode(gtNewLclvNode(target, TYP_I_IMPL), retType, impCurStmtDI);
+    }
+    else
+    {
+        if (receiver != nullptr && (bridge.nullInstanceCheck || *callCode == CEE_CALLVIRT))
+            impAppendTree(gtNewNullCheck(gtCloneExpr(receiver)), CHECK_SPILL_NONE, impCurStmtDI);
+        call = gtNewCallNode(CT_USER_FUNC, bridge.hMethod, retType, impCurStmtDI);
+    }
+    impPushSoaCallArguments(call, slots, count);
+    if (needsReceiver)
+    {
         impPopStack(1);
-        call->gtArgs.PushFront(this, NewCallArg::Primitive(receiver));
+        GenTree* targetReceiver = receiver;
+        if (isDelegate)
+        {
+            GenTree* address = gtNewOperNode(GT_ADD, TYP_BYREF, receiver,
+                gtNewIconNode(eeGetEEInfo()->offsetOfDelegateInstance, TYP_I_IMPL));
+            targetReceiver = gtNewIndir(TYP_REF, address);
+        }
+        call->gtArgs.PushFront(this, NewCallArg::Primitive(targetReceiver));
     }
     if (returnsRef)
     {
@@ -6960,13 +7073,121 @@ bool Compiler::impConsumeSoaArgumentList(const BYTE* callCode, const BYTE* end)
     return true;
 }
 
+bool Compiler::impDecodeSoaSourceArguments(CORINFO_SIG_INFO* sig, SoaArgumentSlot* slots, unsigned stackSkip,
+                                           bool allowNoRow)
+{
+    const unsigned count = sig->numArgs;
+    if (impStackHeight() < count + stackSkip || sig->hasThis() || sig->getCallConv() != CORINFO_CALLCONV_DEFAULT)
+        return false;
+
+    CORINFO_ARG_LIST_HANDLE arg = sig->args;
+    bool hasRow = false;
+    for (unsigned i = 0; i < count; i++, arg = info.compCompHnd->getArgNext(arg))
+    {
+        CORINFO_CLASS_HANDLE structClass = nullptr;
+        CORINFO_CLASS_HANDLE element = nullptr;
+        const var_types type = JITtype2varType(strip(info.compCompHnd->getArgType(sig, arg, &structClass)));
+        if (type == TYP_BYREF)
+        {
+            CORINFO_CLASS_HANDLE byref = info.compCompHnd->getArgClass(sig, arg);
+            if (byref == nullptr || info.compCompHnd->getChildType(byref, &element) != CORINFO_TYPE_VALUECLASS ||
+                (info.compCompHnd->getClassAttribs(element) & CORINFO_FLG_SOA_PROTOTYPE) == 0)
+                element = nullptr;
+        }
+        const StackEntry& entry = impStackTop(count - 1 - i + stackSkip);
+        if (const SoaRefOperand* row = entry.seTypeInfo.GetSoaRefOperand())
+        {
+            if (row->elementClass != element)
+                return false;
+            hasRow = true;
+        }
+        else if (entry.val->TypeIs(TYP_BYREF) != (type == TYP_BYREF))
+            return false;
+        slots[i] = {i, element, structClass, type};
+    }
+    return hasRow || allowNoRow;
+}
+
+CORINFO_CLASS_HANDLE Compiler::impSoaResultElement(const CORINFO_SIG_INFO& sig)
+{
+    CORINFO_CLASS_HANDLE element = nullptr;
+    if (sig.retType == CORINFO_TYPE_BYREF && sig.retTypeSigClass != nullptr &&
+        info.compCompHnd->getChildType(sig.retTypeSigClass, &element) == CORINFO_TYPE_VALUECLASS &&
+        (info.compCompHnd->getClassAttribs(element) & CORINFO_FLG_SOA_PROTOTYPE) != 0)
+        return element;
+    return nullptr;
+}
+
+void Compiler::impEmitResolvedSoaList(const CORINFO_SIG_INFO& sig, const SoaArgumentSlot* slots,
+                                      GenTree* method, unsigned lookupKind)
+{
+    GenTreeCall* lookup = gtNewVirtualFunctionLookupHelperCallNode(
+        CORINFO_HELP_VIRTUAL_FUNC_PTR, TYP_I_IMPL, gtNewNull(), method,
+        gtNewIconNode(lookupKind, TYP_I_IMPL));
+    const unsigned target = lvaGrabTemp(true DEBUGARG("Resolved SoA argument list target"));
+    impStoreToTemp(target, lookup, CHECK_SPILL_ALL);
+    CORINFO_CLASS_HANDLE resultElement = impSoaResultElement(sig);
+    const bool returnsRow = resultElement != nullptr;
+    const var_types result = returnsRow ? TYP_REF : JITtype2varType(sig.retType);
+    GenTreeCall* call = gtNewIndCallNode(gtNewLclvNode(target, TYP_I_IMPL), result, impCurStmtDI);
+    impPushSoaCallArguments(call, slots, sig.numArgs);
+    if (returnsRow)
+    {
+        CORINFO_CALL_INFO bridge{};
+        bridge.sig.flags = CORINFO_SIGFLAG_SOA_REF_RESULT | CORINFO_SIGFLAG_SOA_MIXED_RESULT;
+        auto* row = new (this, CMK_ImpStack) SoaRefOperand(impFinishSoaRefCall(
+            bridge, call, resultElement, BAD_VAR_NUM, BAD_VAR_NUM, nullptr, nullptr, nullptr));
+        impPushOnStack(gtNewMustThrowException(CORINFO_HELP_THROW_PLATFORM_NOT_SUPPORTED, TYP_BYREF, nullptr),
+                       typeInfo(row));
+    }
+    else if (result == TYP_VOID)
+        impAppendTree(call, CHECK_SPILL_ALL, impCurStmtDI);
+    else
+        impPushOnStack(impFixupCallStructReturn(call, sig.retTypeClass), makeTypeInfo(sig.retType, sig.retTypeClass));
+}
+
+bool Compiler::impConsumeSharedSoaArgumentList(const CORINFO_CALL_INFO& ordinary, CORINFO_RESOLVED_TOKEN* token)
+{
+    CORINFO_SIG_INFO sig = ordinary.sig;
+    auto* slots = new (this, CMK_ImpStack) SoaArgumentSlot[sig.numArgs];
+    if (!impDecodeSoaSourceArguments(&sig, slots, 0))
+        return false;
+    bool runtimeLookup;
+    GenTree* method = impTokenToHandle(token, &runtimeLookup);
+    if (!runtimeLookup || method == nullptr)
+        return false;
+    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("Shared SoA argument list"));
+    impEmitResolvedSoaList(sig, slots, method, CORINFO_SOA_REF_SHARED_METHOD);
+    return true;
+}
+
+bool Compiler::impConsumeSoaCalli(mdToken token)
+{
+    if (compIsForInlining() || impStackHeight() == 0 ||
+        !impStackTop().val->TypeIs(TYP_I_IMPL))
+        return false;
+
+    CORINFO_SIG_INFO sig;
+    eeGetSig(token, info.compScopeHnd, impTokenLookupContextHandle, &sig);
+    const bool returnsRow = impSoaResultElement(sig) != nullptr;
+    if (!returnsRow && (optMethodFlags & OMF_HAS_SOA_STACK_REF) == 0)
+        return false;
+    auto* slots = new (this, CMK_ImpStack) SoaArgumentSlot[sig.numArgs];
+    if (!impDecodeSoaSourceArguments(&sig, slots, 1, returnsRow))
+        return false;
+
+    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("Managed SoA indirect call operands"));
+    GenTree* address = impPopStack().val;
+    impEmitResolvedSoaList(sig, slots, address, CORINFO_SOA_REF_MANAGED_CALLI);
+    return true;
+}
+
 bool Compiler::impConsumeSharedSoaRefCall(const BYTE* callCode, const BYTE* end)
 {
     if (compIsForInlining() || impStackHeight() == 0 ||
         (end - callCode < 1 + sizeof(mdToken)) || *callCode != CEE_CALL)
         return false;
-    const SoaRefOperand* row = impStackTop().seTypeInfo.GetSoaRefOperand();
-    if (row == nullptr)
+    if ((optMethodFlags & OMF_HAS_SOA_STACK_REF) == 0)
         return false;
 
     CORINFO_RESOLVED_TOKEN token;
@@ -6975,50 +7196,210 @@ bool Compiler::impConsumeSharedSoaRefCall(const BYTE* callCode, const BYTE* end)
     eeGetCallInfo(&token, nullptr, CORINFO_CALLINFO_SECURITYCHECKS, &ordinary);
     if ((ordinary.kind != CORINFO_CALL && ordinary.kind != CORINFO_CALL_CODE_POINTER) ||
         ordinary.accessAllowed != CORINFO_ACCESS_ALLOWED || !ordinary.exactContextNeedsRuntimeLookup ||
-        (ordinary.methodFlags & CORINFO_FLG_STATIC) == 0 ||
-        ordinary.sig.numArgs != 1 ||
-        varTypeIsStruct(JITtype2varType(ordinary.sig.retType)))
+        (ordinary.methodFlags & CORINFO_FLG_STATIC) == 0)
         return false;
-    CORINFO_CLASS_HANDLE arg = info.compCompHnd->getArgClass(&ordinary.sig, ordinary.sig.args);
+    if (ordinary.sig.numArgs > 2)
+        return impConsumeSharedSoaArgumentList(ordinary, &token);
+
+    const unsigned count = ordinary.sig.numArgs;
+    if (count == 0 || impStackHeight() < count || varTypeIsStruct(JITtype2varType(ordinary.sig.retType)))
+        return false;
+    CORINFO_ARG_LIST_HANDLE rowArg = ordinary.sig.args;
+    unsigned rowOffset = 0;
+    var_types valueType = TYP_UNDEF;
+    if (count == 2)
+    {
+        CORINFO_ARG_LIST_HANDLE second = info.compCompHnd->getArgNext(rowArg);
+        CORINFO_ARG_LIST_HANDLE valueArg;
+        const CorInfoType firstType = strip(info.compCompHnd->getArgType(&ordinary.sig, rowArg, nullptr));
+        const CorInfoType secondType = strip(info.compCompHnd->getArgType(&ordinary.sig, second, nullptr));
+        const bool firstByref = firstType == CORINFO_TYPE_BYREF;
+        if ((firstByref && (secondType == CORINFO_TYPE_BYREF || secondType == CORINFO_TYPE_VALUECLASS)) ||
+            (firstType == CORINFO_TYPE_VALUECLASS && secondType == CORINFO_TYPE_BYREF))
+            return impConsumeSharedSoaArgumentList(ordinary, &token);
+        if (firstByref)
+        {
+            rowOffset = 1;
+            valueArg = second;
+        }
+        else
+        {
+            valueArg = rowArg;
+            rowArg = second;
+        }
+        const CorInfoType declaredType = strip(info.compCompHnd->getArgType(&ordinary.sig, valueArg, nullptr));
+        if (!((declaredType >= CORINFO_TYPE_BOOL && declaredType <= CORINFO_TYPE_DOUBLE) ||
+              declaredType == CORINFO_TYPE_CLASS))
+            return false;
+        if (impStackTop(1 - rowOffset).seTypeInfo.GetSoaRefOperand() != nullptr)
+            return false;
+        valueType = JITtype2varType(declaredType);
+    }
+    const SoaRefOperand* row = impStackTop(rowOffset).seTypeInfo.GetSoaRefOperand();
+    if (row == nullptr)
+        return false;
+    CORINFO_CLASS_HANDLE arg = info.compCompHnd->getArgClass(&ordinary.sig, rowArg);
     CORINFO_CLASS_HANDLE element = nullptr;
     if (arg == nullptr || info.compCompHnd->getChildType(arg, &element) != CORINFO_TYPE_VALUECLASS ||
         element != row->elementClass)
         return false;
     const bool returnsRef = ordinary.sig.retType == CORINFO_TYPE_BYREF;
     if (returnsRef && ordinary.sig.retTypeSigClass != arg)
-        return false;
+        return impConsumeSharedSoaArgumentList(ordinary, &token);
     bool runtimeLookup;
     GenTree* method = impTokenToHandle(&token, &runtimeLookup);
     if (!runtimeLookup || method == nullptr)
         return false;
 
     impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA shared call operands"));
-    impPopStack(1);
-    if (row->raw != BAD_VAR_NUM)
-        impRequireLogicalSoaRef(row->array);
-    GenTreeCall* lookup = gtNewVirtualFunctionLookupHelperCallNode(
-        CORINFO_HELP_VIRTUAL_FUNC_PTR, TYP_I_IMPL, gtNewLclvNode(row->array, TYP_REF), method,
-        gtNewIconNode(CORINFO_SOA_REF_SHARED_METHOD, TYP_I_IMPL));
-    const unsigned target = lvaGrabTemp(true DEBUGARG("SoA shared method target"));
-    impStoreToTemp(target, lookup, CHECK_SPILL_ALL);
+    unsigned valueTemp = BAD_VAR_NUM;
+    if (count == 2)
+    {
+        GenTree* value = impImplicitR4orR8Cast(impStackTop(1 - rowOffset).val, valueType);
+        value = impImplicitIorI4Cast(value, valueType);
+        valueTemp = lvaGrabTemp(true DEBUGARG("Ordinary shared SoA argument"));
+        impStoreToTemp(valueTemp, value, CHECK_SPILL_ALL);
+    }
+    impPopStack(count);
+    const bool mixed = row->raw != BAD_VAR_NUM;
+    GenTree* ordinaryMethod = nullptr;
+    if (mixed)
+    {
+        const unsigned methodTemp = lvaGrabTemp(true DEBUGARG("Exact shared SoA target"));
+        impStoreToTemp(methodTemp, method, CHECK_SPILL_ALL);
+        method = gtNewLclvNode(methodTemp, TYP_I_IMPL);
+        ordinaryMethod = gtNewLclvNode(methodTemp, TYP_I_IMPL);
+    }
+    auto loadTarget = [&](GenTree* receiver, GenTree* descriptor, unsigned kind, bool defer) -> GenTree* {
+        GenTreeCall* lookup = gtNewVirtualFunctionLookupHelperCallNode(
+            CORINFO_HELP_VIRTUAL_FUNC_PTR, TYP_I_IMPL, receiver, descriptor, gtNewIconNode(kind, TYP_I_IMPL));
+        const unsigned temp = lvaGrabTemp(true DEBUGARG("Shared SoA call target"));
+        if (!defer)
+        {
+            impStoreToTemp(temp, lookup, CHECK_SPILL_ALL);
+            return gtNewLclvNode(temp, TYP_I_IMPL);
+        }
+        lvaGetDesc(temp)->lvType = TYP_I_IMPL;
+        return gtNewOperNode(GT_COMMA, TYP_I_IMPL, gtNewStoreLclVarNode(temp, lookup), gtNewLclvNode(temp, TYP_I_IMPL));
+    };
     const var_types type = returnsRef ? TYP_REF : JITtype2varType(ordinary.sig.retType);
-    GenTreeCall* call = gtNewIndCallNode(gtNewLclvNode(target, TYP_I_IMPL), type, impCurStmtDI);
+    GenTree* target = loadTarget(gtNewLclvNode(row->array, TYP_REF), method, CORINFO_SOA_REF_SHARED_METHOD, mixed);
+    GenTreeCall* call = gtNewIndCallNode(target, type, impCurStmtDI);
     call->gtArgs.PushBack(this, NewCallArg::Primitive(gtNewLclvNode(row->array, TYP_REF)));
     call->gtArgs.PushBack(this, NewCallArg::Primitive(gtNewLclvNode(row->index, TYP_I_IMPL)));
+    auto pushValue = [&](GenTreeCall* entry) {
+        if (valueTemp != BAD_VAR_NUM)
+        {
+            GenTree* value = gtNewLclvNode(valueTemp, lvaGetDesc(valueTemp)->TypeGet());
+            entry->gtArgs.PushBack(this, NewCallArg::Primitive(value, valueType));
+        }
+    };
+    pushValue(call);
+    GenTreeCall* ordinaryEntry = nullptr;
+    if (mixed)
+    {
+        GenTree* rawTarget = loadTarget(gtNewNull(), ordinaryMethod, CORINFO_SOA_REF_SHARED_ORDINARY_METHOD, true);
+        ordinaryEntry = gtNewIndCallNode(rawTarget, returnsRef ? TYP_BYREF : type, impCurStmtDI);
+        if (rowOffset == 0)
+            pushValue(ordinaryEntry);
+        ordinaryEntry->gtArgs.PushBack(this, NewCallArg::Primitive(gtNewLclvNode(row->raw, TYP_BYREF)));
+        if (rowOffset != 0)
+            pushValue(ordinaryEntry);
+    }
     if (returnsRef)
     {
-        // The exact runtime entry uses the array/index return convention.
+        // The exact runtime entry can return either row representation.
         CORINFO_CALL_INFO bridge{};
-        bridge.sig.flags = CORINFO_SIGFLAG_SOA_REF_RESULT;
+        bridge.sig.flags = CORINFO_SIGFLAG_SOA_REF_RESULT | CORINFO_SIGFLAG_SOA_MIXED_RESULT;
         auto* result = new (this, CMK_ImpStack) SoaRefOperand(impFinishSoaRefCall(
-            bridge, call, element, BAD_VAR_NUM, BAD_VAR_NUM, nullptr, nullptr, nullptr));
+            bridge, call, element, row->array, row->raw, nullptr, nullptr, nullptr, ordinaryEntry));
         impPushOnStack(gtNewMustThrowException(CORINFO_HELP_THROW_PLATFORM_NOT_SUPPORTED, TYP_BYREF, nullptr),
                        typeInfo(result));
     }
-    else if (type == TYP_VOID)
-        impAppendTree(call, CHECK_SPILL_ALL, impCurStmtDI);
     else
-        impPushOnStack(call, makeTypeInfo(ordinary.sig.retType, ordinary.sig.retTypeClass));
+    {
+        GenTree* result = call;
+        if (mixed)
+        {
+            GenTree* isLogical = gtNewOperNode(GT_NE, TYP_INT, gtNewLclvNode(row->array, TYP_REF), gtNewNull());
+            GenTreeQmark* selected = gtNewQmarkNode(type, isLogical, gtNewColonNode(type, call, ordinaryEntry));
+            selected->SetEarlyExpandableQmark();
+            optMethodFlags |= OMF_HAS_EARLY_QMARKS;
+            result = selected;
+        }
+        if (type == TYP_VOID)
+            impAppendTree(result, CHECK_SPILL_ALL, impCurStmtDI);
+        else
+            impPushOnStack(result, makeTypeInfo(ordinary.sig.retType, ordinary.sig.retTypeClass));
+    }
+    return true;
+}
+
+bool Compiler::impConsumeSoaRefIdentity(const BYTE* call, const BYTE* end)
+{
+    if (end - call < 1 + sizeof(mdToken) || *call != CEE_CALL)
+        return false;
+
+    CORINFO_RESOLVED_TOKEN token;
+    impResolveToken(call + 1, &token, CORINFO_TOKENKIND_Method);
+    if ((info.compCompHnd->getMethodAttribs(token.hMethod) & CORINFO_FLG_INTRINSIC) == 0)
+        return false;
+    const NamedIntrinsic intrinsic = lookupNamedIntrinsic(token.hMethod);
+    if (intrinsic == NI_SRCS_UNSAFE_AsRef)
+    {
+        if (impStackHeight() == 0 || impStackTop().seTypeInfo.GetSoaRefOperand() == nullptr)
+            return false;
+        CORINFO_SIG_INFO sig;
+        info.compCompHnd->getMethodSig(token.hMethod, &sig);
+        return sig.numArgs == 1 && strip(info.compCompHnd->getArgType(&sig, sig.args, nullptr)) == CORINFO_TYPE_BYREF;
+    }
+    if (intrinsic != NI_SRCS_UNSAFE_AreSame && intrinsic != NI_SRCS_UNSAFE_IsNullRef)
+        return false;
+
+    const bool isNull = intrinsic == NI_SRCS_UNSAFE_IsNullRef;
+    if (impStackHeight() < (isNull ? 1u : 2u))
+        return false;
+    const SoaRefOperand* right = impStackTop().seTypeInfo.GetSoaRefOperand();
+    const SoaRefOperand* left = isNull ? nullptr : impStackTop(1).seTypeInfo.GetSoaRefOperand();
+    if (right == nullptr && left == nullptr)
+        return false;
+
+    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("Compare SoA ref identities"));
+    GenTree* rightValue = impPopStack().val;
+    GenTree* leftValue = isNull ? gtNewZeroConNode(TYP_BYREF) : impPopStack().val;
+    auto part = [&](const SoaRefOperand* row, unsigned SoaRefOperand::* slot, var_types type) {
+        const unsigned local = row != nullptr ? row->*slot : BAD_VAR_NUM;
+        return local == BAD_VAR_NUM ? gtNewZeroConNode(type) : gtNewLclvNode(local, type);
+    };
+    auto raw = [&](const SoaRefOperand* row, GenTree* value) {
+        return row == nullptr ? value : part(row, &SoaRefOperand::raw, TYP_BYREF);
+    };
+    auto equal = [&](GenTree* first, GenTree* second) {
+        return gtNewOperNode(GT_EQ, TYP_INT, first, second);
+    };
+
+    GenTree* rightArray = part(right, &SoaRefOperand::array, TYP_REF);
+    GenTree* sameRaw = equal(raw(left, leftValue), raw(right, rightValue));
+    GenTree* isRaw = equal(gtCloneExpr(rightArray), gtNewNull());
+    GenTree* identity;
+    if (left != nullptr && right != nullptr)
+    {
+        GenTree* leftArray = part(left, &SoaRefOperand::array, TYP_REF);
+        GenTree* sameArray = equal(leftArray, rightArray);
+        GenTree* sameIndex = equal(part(left, &SoaRefOperand::index, TYP_I_IMPL),
+                                   part(right, &SoaRefOperand::index, TYP_I_IMPL));
+        GenTree* isLogical = gtNewOperNode(GT_NE, TYP_INT, gtCloneExpr(rightArray), gtNewNull());
+        GenTree* bothRaw = gtNewOperNode(GT_AND, TYP_INT, isRaw, sameRaw);
+        GenTree* bothLogical = gtNewOperNode(GT_AND, TYP_INT, isLogical, sameIndex);
+        GenTree* samePosition = gtNewOperNode(GT_OR, TYP_INT, bothRaw, bothLogical);
+        identity = gtNewOperNode(GT_AND, TYP_INT, sameArray, samePosition);
+    }
+    else
+    {
+        GenTree* arrayIsNull = left == nullptr ? isRaw : equal(part(left, &SoaRefOperand::array, TYP_REF), gtNewNull());
+        identity = gtNewOperNode(GT_AND, TYP_INT, arrayIsNull, sameRaw);
+    }
+    impPushOnStack(identity, typeInfo(TYP_INT));
     return true;
 }
 
@@ -7030,6 +7411,9 @@ bool Compiler::impConsumeSoaRefCall(const BYTE* callCode, const BYTE* end)
     if ((depth == 0 || impStackTop(0).seTypeInfo.GetSoaRefOperand() == nullptr) &&
         (depth < 2 || impStackTop(1).seTypeInfo.GetSoaRefOperand() == nullptr))
         return false;
+
+    if (impConsumeSoaRefIdentity(callCode, end))
+        return true;
 
     CORINFO_CLASS_HANDLE element;
     CORINFO_CALL_INFO bridge;
@@ -7079,21 +7463,23 @@ bool Compiler::impConsumeSoaRefCall(const BYTE* callCode, const BYTE* end)
         if (impGetSoaRefBridge(callCode, end, &mixedElement, &mixedBridge, true) && (mixedElement == element))
             bridge = mixedBridge;
     }
-    const bool needsMixedArgs = hasSecondRef && ((row == nullptr) || (second == nullptr) ||
+    const bool delegatePair = hasSecondRef && (bridge.methodFlags & CORINFO_FLG_SOA_ROW_REF_DELEGATE) != 0;
+    const bool needsMixedArgs = hasSecondRef && (delegatePair || (row == nullptr) || (second == nullptr) ||
                                                (row->raw != BAD_VAR_NUM) || (second->raw != BAD_VAR_NUM));
     bool mixedArgs = false;
     if (needsMixedArgs)
     {
         CORINFO_CALL_INFO mixedBridge;
         CORINFO_CLASS_HANDLE mixedElement;
-        const bool mixedResult = (bridge.sig.flags & CORINFO_SIGFLAG_SOA_MIXED_RESULT) != 0;
+        const bool mixedResult = (delegatePair && returnsRef) ||
+                                 (bridge.sig.flags & CORINFO_SIGFLAG_SOA_MIXED_RESULT) != 0;
         if (impGetSoaRefBridge(callCode, end, &mixedElement, &mixedBridge, mixedResult, true) &&
             (mixedElement == element))
         {
             bridge = mixedBridge;
             mixedArgs = true;
         }
-        else if ((row == nullptr) || (second == nullptr))
+        else if (delegatePair || (row == nullptr) || (second == nullptr))
         {
             return false;
         }
@@ -7206,16 +7592,21 @@ Compiler::SoaRefLocal* Compiler::impFindSoaRefLocals(bool* hasSoaLdelema)
         ((canAddOSRPatchpoints && JitConfig.TC_OnStackReplacement() > 0) || JitConfig.TC_PartialCompilation() > 0) &&
         (memchr(info.compCode, CEE_LDELEMA, info.compILCodeSize) != nullptr);
 #endif
-    if (!hasByrefLocals && !scanForPatchpoints)
+    const bool shortBridge = (info.compFlags & CORINFO_FLG_SOA_ROW_REF_BRIDGE) != 0 &&
+        (info.compMethodInfo->args.callConv & CORINFO_CALLCONV_SOA_ARG_LIST) == 0;
+    if (!hasByrefLocals && !scanForPatchpoints && !shortBridge)
         return nullptr;
 
-    SoaRefLocal* refs = hasByrefLocals ? new (this, CMK_ImpStack) SoaRefLocal[localCount] : nullptr;
+    constexpr unsigned maxShortArgs = 3;
+    SoaRefLocal* refs = hasByrefLocals || shortBridge
+        ? new (this, CMK_ImpStack) SoaRefLocal[localCount + (shortBridge ? maxShortArgs : 0)]
+        : nullptr;
+    unsigned bridgeArgumentStores = 0;
     CORINFO_CLASS_HANDLE bridgeElement = nullptr;
     const unsigned bridgeRowArg = (info.compFlags & CORINFO_FLG_SOA_ROW_REF_RECEIVER) != 0 ? 1 : 0;
     const unsigned bridgeFlags = info.compMethodInfo->args.flags;
     const bool bridgeValueFirst = (info.compMethodInfo->args.callConv & CORINFO_CALLCONV_SOA_VALUE_FIRST) != 0;
-    if (hasByrefLocals && (info.compFlags & CORINFO_FLG_SOA_ROW_REF_BRIDGE) != 0 &&
-        (info.compMethodInfo->args.callConv & CORINFO_CALLCONV_SOA_ARG_LIST) == 0)
+    if (hasByrefLocals && shortBridge)
     {
         CORINFO_SIG_INFO& sig = info.compMethodInfo->args;
         CORINFO_ARG_LIST_HANDLE arg = bridgeRowArg != 0 ? info.compCompHnd->getArgNext(sig.args) : sig.args;
@@ -7238,7 +7629,6 @@ Compiler::SoaRefLocal* Compiler::impFindSoaRefLocals(bool* hasSoaLdelema)
 
         const BYTE* code = info.compCode + block->bbCodeOffs;
         const BYTE* end  = info.compCode + block->bbCodeOffsEnd;
-        bool readonlyPrefix = false;
         CORINFO_CLASS_HANDLE candidate = nullptr;
         unsigned candidateSource = BAD_VAR_NUM;
         bool allowsMixedResult = false;
@@ -7287,6 +7677,13 @@ Compiler::SoaRefLocal* Compiler::impFindSoaRefLocals(bool* hasSoaLdelema)
             if (end - code < size)
                 return nullptr;
 
+            if (shortBridge && ((opcode == CEE_STARG) || (opcode == CEE_STARG_S)))
+            {
+                const unsigned arg = opcode == CEE_STARG ? getU2LittleEndian(code) : *code;
+                if (arg < maxShortArgs)
+                    bridgeArgumentStores |= 1u << arg;
+            }
+
             if (hasByrefLocals && ((opcode == CEE_LDLOCA) || (opcode == CEE_LDLOCA_S)))
             {
                 const unsigned addressLocal = (opcode == CEE_LDLOCA) ? getU2LittleEndian(code) : *code;
@@ -7311,7 +7708,7 @@ Compiler::SoaRefLocal* Compiler::impFindSoaRefLocals(bool* hasSoaLdelema)
                     candidate = bridgeElement;
                     allowsMixedResult = (bridgeFlags & CORINFO_SIGFLAG_SOA_MIXED_ARGS) != 0;
                 }
-                if ((opcode == CEE_LDELEMA) && !readonlyPrefix)
+                if (opcode == CEE_LDELEMA)
                 {
                     unsigned followingSize = 0;
                     const unsigned dest = GetSoaRefLocalStore(code + size, end, &followingSize);
@@ -7355,16 +7752,83 @@ Compiler::SoaRefLocal* Compiler::impFindSoaRefLocals(bool* hasSoaLdelema)
                         }
                     }
                 }
+                if (hasByrefLocals && opcode == CEE_CALLI)
+                {
+                    unsigned followingSize = 0;
+                    const unsigned dest = GetSoaRefLocalStore(code + size, end, &followingSize);
+                    if (dest < localCount && lvaGetDesc(info.compArgsCount + dest)->TypeIs(TYP_BYREF) &&
+                        !lvaGetDesc(info.compArgsCount + dest)->lvPinned)
+                    {
+                        CORINFO_SIG_INFO sig;
+                        eeGetSig(getU4LittleEndian(code), info.compScopeHnd, impTokenLookupContextHandle, &sig);
+                        if (!sig.hasThis() && sig.getCallConv() == CORINFO_CALLCONV_DEFAULT)
+                        {
+                            candidate = impSoaResultElement(sig);
+                            allowsMixedResult = candidate != nullptr;
+                        }
+                    }
+                }
+                if (hasByrefLocals && candidate == nullptr && (opcode == CEE_CALL || opcode == CEE_CALLVIRT))
+                {
+                    unsigned followingSize = 0;
+                    const unsigned dest = GetSoaRefLocalStore(code + size, end, &followingSize);
+                    if (dest < localCount && lvaGetDesc(info.compArgsCount + dest)->TypeIs(TYP_BYREF) &&
+                        !lvaGetDesc(info.compArgsCount + dest)->lvPinned)
+                    {
+                        CORINFO_RESOLVED_TOKEN token;
+                        impResolveToken(code, &token, CORINFO_TOKENKIND_Method);
+                        if ((info.compCompHnd->getMethodAttribs(token.hMethod) & CORINFO_FLG_SOA_ROW_REF_ENTRY) != 0)
+                        {
+                            CORINFO_SIG_INFO source;
+                            info.compCompHnd->getMethodSig(token.hMethod, &source);
+                            if (CORINFO_CLASS_HANDLE element = impSoaResultElement(source))
+                            {
+                                CORINFO_CALL_INFO bridge;
+                                const unsigned flags = CORINFO_CALLINFO_SECURITYCHECKS | CORINFO_CALLINFO_SOA_ROW_REF |
+                                                       (opcode == CEE_CALLVIRT ? CORINFO_CALLINFO_CALLVIRT : 0);
+                                eeGetCallInfo(&token, nullptr, static_cast<CORINFO_CALLINFO_FLAGS>(flags), &bridge);
+                                // A getter with no row input adds only the two result slots.
+                                if ((bridge.sig.callConv & CORINFO_CALLCONV_SOA_ARG_LIST) != 0 &&
+                                    bridge.accessAllowed == CORINFO_ACCESS_ALLOWED &&
+                                    bridge.sig.numArgs == source.numArgs + (source.hasThis() ? 3u : 2u))
+                                {
+                                    candidate = element;
+                                    allowsMixedResult = true;
+                                }
+                            }
+                        }
+                    }
+                }
                 code += size;
             }
-            readonlyPrefix = opcode == CEE_READONLY;
             earlierLoad = previousLoad;
             previousLoad = currentLoad;
         }
     }
 
-    if (!hasByrefLocals)
+    if (!hasByrefLocals && !shortBridge)
         return nullptr;
+
+    if (shortBridge && (bridgeFlags & CORINFO_SIGFLAG_SOA_MIXED_ARGS) == 0)
+    {
+        const unsigned rowArg = bridgeRowArg + bridgeValueFirst;
+        const bool twoRows = (bridgeFlags & CORINFO_SIGFLAG_SOA_SECOND_REF_ARG) != 0;
+        const unsigned rowStores = bridgeArgumentStores & ((1u << rowArg) | (twoRows ? (1u << (bridgeRowArg + 1)) : 0u));
+        if (rowStores != 0)
+        {
+            for (unsigned arg = 0; arg < maxShortArgs; arg++)
+            {
+                if ((rowStores & (1u << arg)) != 0)
+                {
+                    SoaRefLocal& ref = refs[localCount + arg];
+                    ref.raw = lvaGrabTemp(true DEBUGARG("Reassigned SoA argument byref"));
+                    lvaGetDesc(ref.raw)->lvType = TYP_BYREF;
+                }
+            }
+            for (unsigned local = 0; local < localCount; local++)
+                refs[local].hasOrdinaryStore = true;
+        }
+    }
 
     // A bridge result can become a row reference only if the call itself
     // can receive a logical reference, including the ref-reassignment case.
@@ -7406,6 +7870,35 @@ Compiler::SoaRefLocal* Compiler::impFindSoaRefLocals(bool* hasSoaLdelema)
             }
         }
     } while (changed);
+
+    // Some producers are visible only after the importer builds the evaluation-stack
+    // merge, for example a conditional ref assignment. A previously imported use
+    // must already know the local's representation when there are several stores.
+    const bool canCarryRows = *hasSoaLdelema || (info.compFlags & CORINFO_FLG_SOA_ROW_REF_BRIDGE) != 0;
+    if (canCarryRows)
+    {
+        CORINFO_SIG_INFO& locals = info.compMethodInfo->locals;
+        CORINFO_ARG_LIST_HANDLE arg = locals.args;
+        for (unsigned local = 0; local < localCount; local++, arg = info.compCompHnd->getArgNext(arg))
+        {
+            SoaRefLocal& ref = refs[local];
+            const LclVarDsc* desc = lvaGetDesc(info.compArgsCount + local);
+            if (ref.storeCount < 2 || ref.addressTaken || !desc->TypeIs(TYP_BYREF) || desc->lvPinned ||
+                (!ref.hasOtherStore && ref.elementClass != nullptr))
+                continue;
+
+            CORINFO_CLASS_HANDLE byref = info.compCompHnd->getArgClass(&locals, arg);
+            CORINFO_CLASS_HANDLE element = nullptr;
+            if (byref != nullptr && info.compCompHnd->getChildType(byref, &element) == CORINFO_TYPE_VALUECLASS &&
+                (info.compCompHnd->getClassAttribs(element) & CORINFO_FLG_SOA_PROTOTYPE) != 0 &&
+                (ref.elementClass == nullptr || ref.elementClass == element))
+            {
+                ref.elementClass = element;
+                ref.hasOtherStore = false;
+                ref.hasOrdinaryStore = true;
+            }
+        }
+    }
 
     bool found = false;
     for (unsigned local = 0; local < localCount; local++)
@@ -7568,7 +8061,6 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
     const unsigned bridgePhysicalRowArg = bridgeHasReceiver || bridgeDummyReceiver ? 1 : 0;
     const bool bridgeValueFirst = isSoaBridge &&
                                   (info.compMethodInfo->args.callConv & CORINFO_CALLCONV_SOA_VALUE_FIRST) != 0;
-    const bool bridgeBoundValue = bridgeValueFirst && bridgePhysicalRowArg != bridgeRowArg;
     const bool bridgeHasValueArg = isSoaBridge && (info.compMethodInfo->args.flags & CORINFO_SIGFLAG_SOA_VALUE_ARG) != 0;
     const bool bridgeHasSecondRef =
         isSoaBridge && (info.compMethodInfo->args.flags & CORINFO_SIGFLAG_SOA_SECOND_REF_ARG) != 0;
@@ -7576,10 +8068,13 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
         isSoaBridge && (info.compMethodInfo->args.flags & CORINFO_SIGFLAG_SOA_MIXED_ARGS) != 0;
     const bool returnsSoaRef = isSoaBridge && (info.compMethodInfo->args.flags & CORINFO_SIGFLAG_SOA_REF_RESULT) != 0;
     const bool returnsMixedRef = isSoaBridge && (info.compMethodInfo->args.flags & CORINFO_SIGFLAG_SOA_MIXED_RESULT) != 0;
-    const unsigned expectedBridgeArgs =
-        bridgeRowArg + bridgeDummyReceiver + 2 + (bridgeHasValueArg && !bridgeBoundValue) +
+    const unsigned unboundBridgeArgs =
+        bridgeRowArg + bridgeDummyReceiver + 2 + bridgeHasValueArg +
         2 * bridgeHasSecondRef + returnsSoaRef + returnsMixedRef +
         2 * bridgeHasMixedArgs;
+    const bool bridgeBoundValue = bridgeValueFirst && bridgeDummyReceiver &&
+                                  info.compMethodInfo->args.numArgs < unboundBridgeArgs;
+    const unsigned expectedBridgeArgs = unboundBridgeArgs - bridgeBoundValue;
     const unsigned bridgeOutIndex = generalBridge ? info.compMethodInfo->args.numArgs - 2
                                                   : expectedBridgeArgs - 1 - returnsMixedRef;
     if (generalBridge)
@@ -7589,7 +8084,7 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
         CORINFO_SIG_INFO inputSig = sig;
         if (returnsSoaRef)
             inputSig.numArgs -= 2;
-        if (bridgeHasReceiver)
+        if (bridgeHasReceiver || bridgeDummyReceiver)
         {
             inputSig.args = info.compCompHnd->getArgNext(inputSig.args);
             inputSig.numArgs--;
@@ -7599,7 +8094,7 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
         for (unsigned i = 0; i < generalCount; i++)
         {
             SoaArgumentSlot& slot = generalSlots[i];
-            slot.physical += bridgeHasReceiver;
+            slot.physical += bridgeHasReceiver || bridgeDummyReceiver;
             if (slot.element == nullptr)
                 continue;
             SoaRefLocal& row = generalRows[i];
@@ -7623,8 +8118,12 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
             BADCODE("SoA managed ref bridge without SoA layout");
         bridgeArgument.array = compMapILargNum(bridgePhysicalRowArg);
         bridgeArgument.index = compMapILargNum(bridgePhysicalRowArg + 1);
-        if (bridgeHasMixedArgs)
-            bridgeArgument.raw = compMapILargNum(bridgePhysicalRowArg + 2);
+        auto shortArgumentRaw = [&](unsigned source, unsigned physical) {
+            if (bridgeHasMixedArgs)
+                return compMapILargNum(physical);
+            return soaRefs == nullptr ? BAD_VAR_NUM : soaRefs[info.compMethodInfo->locals.numArgs + source].raw;
+        };
+        bridgeArgument.raw = shortArgumentRaw(bridgeRowArg + bridgeValueFirst, bridgePhysicalRowArg + 2);
         if (bridgeHasSecondRef)
         {
             bridgeSecondArgument = bridgeArgument;
@@ -7641,8 +8140,7 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                 BADCODE("Second SoA managed ref bridge argument without SoA layout");
             bridgeSecondArgument.array = compMapILargNum(secondSlot);
             bridgeSecondArgument.index = compMapILargNum(secondSlot + 1);
-            if (bridgeHasMixedArgs)
-                bridgeSecondArgument.raw = compMapILargNum(bridgePhysicalRowArg + 5);
+            bridgeSecondArgument.raw = shortArgumentRaw(bridgeRowArg + 1, bridgePhysicalRowArg + 5);
         }
     }
     const BYTE*                  soaStoreToken = nullptr;
@@ -7695,9 +8193,15 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
         }
         else
         {
+            if (!bridgeHasMixedArgs && bridgeArgument.IsMixed())
+                impStoreToTemp(bridgeArgument.raw, gtNewZeroConNode(TYP_BYREF), CHECK_SPILL_ALL);
             checkArrayIndex(bridgeArgument);
             if (bridgeHasSecondRef)
+            {
+                if (!bridgeHasMixedArgs && bridgeSecondArgument.IsMixed())
+                    impStoreToTemp(bridgeSecondArgument.raw, gtNewZeroConNode(TYP_BYREF), CHECK_SPILL_ALL);
                 checkArrayIndex(bridgeSecondArgument);
+            }
         }
     }
 
@@ -8024,6 +8528,51 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
     unsigned numArgs = info.compArgsCount;
 
     const BYTE* soaRefStoreToken = nullptr;
+    auto physicalOrdinaryArgument = [&](unsigned arg) {
+        if (generalBridge)
+        {
+            if (bridgeHasReceiver && arg == 0)
+                return 0u;
+            const unsigned source = arg - bridgeHasReceiver;
+            if (source < generalCount && !generalRows[source].IsLogical())
+                return generalSlots[source].physical;
+        }
+        else if (bridgeHasReceiver && arg == 0)
+            return bridgeDummyReceiver ? bridgePhysicalRowArg + 2 : 0u;
+        else if (bridgeHasValueArg && arg == bridgeRowArg + !bridgeValueFirst)
+            return bridgeBoundValue ? 0u : bridgePhysicalRowArg + 2;
+        return static_cast<unsigned>(BAD_VAR_NUM);
+    };
+    auto storeLogicalRef = [&](const SoaRefLocal& target) {
+        const SoaRefOperand* operand = impStackTop().seTypeInfo.GetSoaRefOperand();
+        impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA ref reassignment"));
+        if (operand != nullptr)
+        {
+            if (operand->elementClass != target.elementClass || (operand->raw != BAD_VAR_NUM && !target.IsMixed()))
+                BADCODE("Incompatible reassignment of a SoA row reference");
+
+            impPopStack(1);
+            impStoreToTemp(target.array, gtNewLclvNode(operand->array, TYP_REF), CHECK_SPILL_ALL);
+            impStoreToTemp(target.index, gtNewLclvNode(operand->index, TYP_I_IMPL), CHECK_SPILL_ALL);
+            if (target.IsMixed())
+            {
+                GenTree* raw = operand->raw == BAD_VAR_NUM ? gtNewZeroConNode(TYP_BYREF)
+                                                         : gtNewLclvNode(operand->raw, TYP_BYREF);
+                impStoreToTemp(target.raw, raw, CHECK_SPILL_ALL);
+            }
+        }
+        else
+        {
+            if (!target.IsMixed())
+                BADCODE("Reassignment of a SoA row reference");
+
+            GenTree* raw = impPopStack().val;
+            if (!raw->TypeIs(TYP_BYREF))
+                BADCODE("Invalid ordinary reference assigned to a mixed SoA reference");
+            impStoreToTemp(target.raw, raw, CHECK_SPILL_ALL);
+            impStoreToTemp(target.array, gtNewNull(), CHECK_SPILL_ALL);
+        }
+    };
     const SoaRefLocal* soaRefStore = nullptr;
     const BYTE* soaBridgeReturnToken = nullptr;
     const BYTE* soaRefSetterToken = nullptr;
@@ -8750,7 +9299,23 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                 lclNum = getU1LittleEndian(codeAddr);
             STARG:
                 if (isSoaBridge)
-                    BADCODE("Reassignment of a SoA bridge argument");
+                {
+                    const SoaRefLocal* target = nullptr;
+                    if (generalBridge && lclNum >= bridgeRowArg && lclNum - bridgeRowArg < generalCount)
+                        target = &generalRows[lclNum - bridgeRowArg];
+                    else if (!generalBridge && lclNum == bridgeRowArg + bridgeValueFirst)
+                        target = &bridgeArgument;
+                    else if (!generalBridge && bridgeHasSecondRef && lclNum == bridgeRowArg + 1)
+                        target = &bridgeSecondArgument;
+                    if (target != nullptr && target->IsLogical())
+                    {
+                        storeLogicalRef(*target);
+                        break;
+                    }
+                    lclNum = physicalOrdinaryArgument(lclNum);
+                    if (lclNum == BAD_VAR_NUM)
+                        BADCODE("Reassignment of a logical SoA argument");
+                }
                 JITDUMP(" %u", lclNum);
 
                 if (compIsForInlining())
@@ -8838,36 +9403,7 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                 }
                 if ((soaRefs != nullptr) && (lclNum < info.compMethodInfo->locals.numArgs) && soaRefs[lclNum].IsLogical())
                 {
-                    const SoaRefLocal& target = soaRefs[lclNum];
-                    const SoaRefOperand* operand = impStackTop().seTypeInfo.GetSoaRefOperand();
-                    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA ref local reassignment"));
-                    if (operand != nullptr)
-                    {
-                        if ((operand->elementClass != target.elementClass) ||
-                            ((operand->raw != BAD_VAR_NUM) && !target.IsMixed()))
-                            BADCODE("Incompatible reassignment of a SoA row reference");
-
-                        impPopStack(1);
-                        impStoreToTemp(target.array, gtNewLclvNode(operand->array, TYP_REF), CHECK_SPILL_ALL);
-                        impStoreToTemp(target.index, gtNewLclvNode(operand->index, TYP_I_IMPL), CHECK_SPILL_ALL);
-                        if (target.IsMixed())
-                        {
-                            GenTree* raw = operand->raw == BAD_VAR_NUM ? gtNewZeroConNode(TYP_BYREF)
-                                                                     : gtNewLclvNode(operand->raw, TYP_BYREF);
-                            impStoreToTemp(target.raw, raw, CHECK_SPILL_ALL);
-                        }
-                    }
-                    else
-                    {
-                        if (!target.IsMixed())
-                            BADCODE("Reassignment of a SoA row reference");
-
-                        GenTree* raw = impPopStack().val;
-                        if (!raw->TypeIs(TYP_BYREF))
-                            BADCODE("Invalid ordinary reference assigned to a mixed SoA reference");
-                        impStoreToTemp(target.raw, raw, CHECK_SPILL_ALL);
-                        impStoreToTemp(target.array, gtNewNull(), CHECK_SPILL_ALL);
-                    }
+                    storeLogicalRef(soaRefs[lclNum]);
                     break;
                 }
                 if (compIsForInlining())
@@ -9083,7 +9619,11 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                 lclNum = getU1LittleEndian(codeAddr);
             LDARGA:
                 if (isSoaBridge)
-                    BADCODE("Taking the address of a SoA bridge argument");
+                {
+                    lclNum = physicalOrdinaryArgument(lclNum);
+                    if (lclNum == BAD_VAR_NUM)
+                        BADCODE("Taking the address of a logical SoA argument");
+                }
                 JITDUMP(" %u", lclNum);
 
                 if (compIsForInlining())
@@ -9436,7 +9976,10 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                         }
                     }
 
-                    if ((soaRefs != nullptr) && (prefixFlags == 0))
+                    // SoA rows are value types with an exact array element type.
+                    // readonly. therefore does not change how we capture the row.
+                    const bool canCaptureRow = (prefixFlags & ~PREFIX_READONLY) == 0;
+                    if ((soaRefs != nullptr) && canCaptureRow)
                     {
                         unsigned consumed = 0;
                         const unsigned local = GetSoaRefLocalStore(next, codeEndp, &consumed);
@@ -9578,7 +10121,7 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                         return;
                     }
                     impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA ldelema operands"));
-                    if ((prefixFlags == 0) && !opts.IsOSR())
+                    if (canCaptureRow && !opts.IsOSR())
                     {
                         GenTree* index = impPopStack().val;
                         GenTree* array = impPopStack().val;
@@ -10124,7 +10667,22 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
             case CEE_BRFALSE_S:
 
                 /* Pop the comparand (now there's a neat term) from the stack */
-                op1 = gtFoldExpr(impPopStack().val);
+                {
+                    const StackEntry entry = impPopStack();
+                    if (const SoaRefOperand* row = entry.seTypeInfo.GetSoaRefOperand())
+                    {
+                        GenTree* array = gtNewLclvNode(row->array, TYP_REF);
+                        op1 = gtNewOperNode(GT_NE, TYP_INT, array, gtNewNull());
+                        if (row->raw != BAD_VAR_NUM)
+                        {
+                            GenTree* raw = gtNewLclvNode(row->raw, TYP_BYREF);
+                            GenTree* rawNonNull = gtNewOperNode(GT_NE, TYP_INT, raw, gtNewZeroConNode(TYP_BYREF));
+                            op1 = gtNewOperNode(GT_OR, TYP_INT, op1, rawNonNull);
+                        }
+                    }
+                    else
+                        op1 = gtFoldExpr(entry.val);
+                }
 
                 type = op1->TypeGet();
 
@@ -11498,11 +12056,18 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                 /* CALLI does not respond to CONSTRAINED */
                 prefixFlags &= ~PREFIX_CONSTRAINED;
 
+                if (prefixFlags == 0 && impConsumeSoaCalli(getU4LittleEndian(codeAddr)))
+                    break;
+
                 FALLTHROUGH;
 
             case CEE_CALLVIRT:
             case CEE_CALL:
                 if (opcode != CEE_CALLI && prefixFlags == 0 && impConsumeSoaRefCall(codeAddr - 1, codeEndp))
+                    break;
+                if (opcode == CEE_CALLVIRT && prefixFlags == PREFIX_CONSTRAINED &&
+                    (info.compCompHnd->getClassAttribs(constrainedResolvedToken.hClass) & CORINFO_FLG_SOA_PROTOTYPE) != 0 &&
+                    impConsumeSoaArgumentList(codeAddr - 1, codeEndp, false, &constrainedResolvedToken))
                     break;
 
                 if (codeAddr == soaRefSetterToken)
@@ -11605,6 +12170,11 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                     eeGetCallInfo(&resolvedToken,
                                   (prefixFlags & PREFIX_CONSTRAINED) ? &constrainedResolvedToken : nullptr, flags,
                                   &callInfo);
+                    if ((opcode == CEE_CALL || opcode == CEE_CALLVIRT) && prefixFlags == 0 &&
+                        callInfo.sig.retType == CORINFO_TYPE_BYREF &&
+                        (callInfo.methodFlags & CORINFO_FLG_SOA_ROW_REF_ENTRY) != 0 &&
+                        impConsumeSoaArgumentList(codeAddr - 1, codeEndp, true))
+                        break;
 
                     if (isAwait)
                     {
@@ -11867,6 +12437,18 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                 }
 
                 eeGetFieldInfo(&resolvedToken, (CORINFO_ACCESS_FLAGS)aflags, &fieldInfo);
+                if ((fieldInfo.fieldFlags & CORINFO_FLG_FIELD_SOA_REF) != 0)
+                {
+                    if (compIsForInlining())
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_LDFLD_NEEDS_HELPER);
+                        return;
+                    }
+                    if (isLoadAddress || isLoadStatic || row != nullptr || prefixFlags != 0)
+                        BADCODE("Unsupported SoA ref field load");
+                    impAccessSoaRefField(fieldInfo, obj, nullptr);
+                    break;
+                }
                 if ((row != nullptr) && (prefixFlags == 0) &&
                     (fieldInfo.fieldAccessor == CORINFO_FIELD_INSTANCE) &&
                     (fieldInfo.accessAllowed == CORINFO_ACCESS_ALLOWED) &&
@@ -12142,6 +12724,21 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                 GenTree*     obj        = nullptr;
 
                 eeGetFieldInfo(&resolvedToken, (CORINFO_ACCESS_FLAGS)aflags, &fieldInfo);
+
+                if ((fieldInfo.fieldFlags & CORINFO_FLG_FIELD_SOA_REF) != 0)
+                {
+                    if (compIsForInlining())
+                    {
+                        compInlineResult->NoteFatal(InlineObservation::CALLEE_STFLD_NEEDS_HELPER);
+                        return;
+                    }
+                    if (isStoreStatic || prefixFlags != 0)
+                        BADCODE("Unsupported SoA ref field store");
+                    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA ref field store operands"));
+                    StackEntry value = impPopStack();
+                    impAccessSoaRefField(fieldInfo, impPopStack().val, &value);
+                    break;
+                }
 
                 ClassLayout* layout;
                 lclTyp = TypeHandleToVarType(fieldInfo.fieldType, fieldInfo.structType, &layout);

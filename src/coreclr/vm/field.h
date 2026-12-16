@@ -696,6 +696,8 @@ public:
     // cannot know the exact field type. This function returns the approximate field type.
     // For eg. this will return "__Canon[]" for List<String>._items.
     TypeHandle GetFieldTypeHandleThrowing(ClassLoadLevel level = CLASS_LOADED, BOOL dropGenericArgumentLevel = FALSE);
+    static TypeHandle GetSoaRefFieldStorageType();
+    static bool IsSoaRefFieldStorageType(TypeHandle type);
 
     TypeHandle GetApproxFieldTypeHandleThrowing()
     {

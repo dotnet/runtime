@@ -5882,16 +5882,29 @@ private:
                                         GenTree* value, var_types retType);
     SoaRefOperand impFinishSoaRefCall(const CORINFO_CALL_INFO& bridge, GenTreeCall* call, CORINFO_CLASS_HANDLE element,
                                      unsigned sourceArray, unsigned sourceRaw, const CORINFO_CALL_INFO* ordinary,
-                                     GenTree* ordinaryReceiver, GenTree* ordinaryValue);
+                                     GenTree* ordinaryReceiver, GenTree* ordinaryValue,
+                                     GenTreeCall* ordinaryEntry = nullptr);
     bool impConsumeSoaRefCall(const BYTE* call, const BYTE* end);
+    bool impConsumeSoaRefIdentity(const BYTE* call, const BYTE* end);
+    void impAccessSoaRefField(const CORINFO_FIELD_INFO& field, GenTree* object, const StackEntry* value);
     bool impConsumeSharedSoaRefCall(const BYTE* call, const BYTE* end);
     struct SoaArgumentSlot
     {
         unsigned physical;
         CORINFO_CLASS_HANDLE element;
+        CORINFO_CLASS_HANDLE structClass;
+        var_types ordinaryType;
     };
     unsigned impDecodeSoaArguments(CORINFO_SIG_INFO* sig, SoaArgumentSlot* slots);
-    bool impConsumeSoaArgumentList(const BYTE* call, const BYTE* end);
+    void impPushSoaCallArguments(GenTreeCall* call, const SoaArgumentSlot* slots, unsigned count);
+    bool impDecodeSoaSourceArguments(CORINFO_SIG_INFO* sig, SoaArgumentSlot* slots, unsigned stackSkip,
+                                     bool allowNoRow = false);
+    CORINFO_CLASS_HANDLE impSoaResultElement(const CORINFO_SIG_INFO& sig);
+    void impEmitResolvedSoaList(const CORINFO_SIG_INFO& sig, const SoaArgumentSlot* slots, GenTree* method, unsigned lookupKind);
+    bool impConsumeSoaCalli(mdToken token);
+    bool impConsumeSharedSoaArgumentList(const CORINFO_CALL_INFO& ordinary, CORINFO_RESOLVED_TOKEN* token);
+    bool impConsumeSoaArgumentList(const BYTE* call, const BYTE* end, bool arrayGetter = false,
+                                   CORINFO_RESOLVED_TOKEN* constraint = nullptr);
     OPCODE impMatchSoaRefAccessor(const BYTE* call, const BYTE* end, CORINFO_CLASS_HANDLE elementClass,
                                   bool setter, CORINFO_FIELD_INFO* field);
     void impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool hasSoaLdelema);

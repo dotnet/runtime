@@ -966,6 +966,7 @@ enum CorInfoClassId
     CLASSID_ARGUMENT_HANDLE,
     CLASSID_RUNTIME_TYPE,
     CLASSID_NUMERICS_VECTORT,
+    CLASSID_BYREFERENCE,
 };
 
 enum CorInfoInline
@@ -1467,11 +1468,17 @@ enum CORINFO_CALLINFO_FLAGS
     CORINFO_CALLINFO_SOA_ROW_REF     = 0x0040,   // request the opted-in method's specialized companion entry
     CORINFO_CALLINFO_SOA_MIXED_RESULT = 0x0080,  // companion entry can return an ordinary managed byref
     CORINFO_CALLINFO_SOA_MIXED_ARGS   = 0x0100,  // companion entry accepts both row representations
+    CORINFO_CALLINFO_SOA_ARGUMENT_LIST = 0x0200, // request the general companion signature
 };
 
 // Kept in sync with VirtualDispatchHelpers.SoaRowRefUncachedDelegate.
 constexpr unsigned CORINFO_SOA_REF_UNCACHED_DELEGATE = 1;
 constexpr unsigned CORINFO_SOA_REF_SHARED_METHOD = 2;
+constexpr unsigned CORINFO_SOA_REF_SHARED_ORDINARY_METHOD = 3;
+constexpr unsigned CORINFO_SOA_REF_UNCACHED_DELEGATE_PAIR = 4;
+constexpr unsigned CORINFO_SOA_REF_OPEN_VIRTUAL_DECLARATION = 5;
+constexpr unsigned CORINFO_SOA_REF_MANAGED_CALLI = 6;
+constexpr unsigned CORINFO_SOA_REF_OPEN_LIST_DECLARATION = 7;
 
 enum CorInfoIsAccessAllowedResult
 {
@@ -1675,6 +1682,7 @@ enum CORINFO_FIELD_FLAGS
     CORINFO_FLG_FIELD_FINAL                     = 0x00000004,
     CORINFO_FLG_FIELD_STATIC_IN_HEAP            = 0x00000008, // See code:#StaticFields. This static field is in the GC heap as a boxed object
     CORINFO_FLG_FIELD_INITCLASS                 = 0x00000020, // initClass has to be called before accessing the field
+    CORINFO_FLG_FIELD_SOA_REF                   = 0x00000040, // managed row reference stored in a GC-aware carrier
 };
 
 struct CORINFO_FIELD_INFO

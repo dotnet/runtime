@@ -552,6 +552,7 @@ namespace Internal.JitInterface
         CLASSID_ARGUMENT_HANDLE,
         CLASSID_RUNTIME_TYPE,
         CLASSID_NUMERICS_VECTORT,
+        CLASSID_BYREFERENCE,
     }
     public enum CorInfoInline
     {

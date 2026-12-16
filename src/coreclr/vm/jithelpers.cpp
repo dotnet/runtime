@@ -562,15 +562,19 @@ extern "C" PCODE QCALLTYPE ResolveVirtualFunctionPointer(QCall::ObjectHandleOnSt
     OBJECTREF objRef = obj.Get();
     GCPROTECT_BEGIN(objRef);
 
-    if (objRef == NULL)
+    const UINT_PTR lookupKind = reinterpret_cast<UINT_PTR>(TypeHandle::FromPtr(classHnd).AsPtr());
+    const bool calliLookup = lookupKind == CORINFO_SOA_REF_MANAGED_CALLI;
+    if (objRef == NULL && !calliLookup && lookupKind != CORINFO_SOA_REF_SHARED_ORDINARY_METHOD &&
+        lookupKind != CORINFO_SOA_REF_SHARED_METHOD)
         COMPlusThrow(kNullReferenceException);
 
     // This is the static method descriptor describing the call.
     // It is not the destination of the call, which we must compute.
-    MethodDesc* soaStatic = GetSoaRefStubSource(pStaticMD);
+    MethodDesc* declaredBridge = pStaticMD;
+    MethodDesc* soaStatic = calliLookup ? nullptr : GetSoaRefStubSource(declaredBridge);
+    const bool delegatePairLookup = lookupKind == CORINFO_SOA_REF_UNCACHED_DELEGATE_PAIR;
     const bool individualDelegate = pStaticMD == nullptr &&
-        reinterpret_cast<UINT_PTR>(TypeHandle::FromPtr(classHnd).AsPtr()) == CORINFO_SOA_REF_UNCACHED_DELEGATE &&
-        objRef->GetMethodTable()->IsDelegate();
+        (lookupKind == CORINFO_SOA_REF_UNCACHED_DELEGATE || delegatePairLookup) && objRef->GetMethodTable()->IsDelegate();
     if (individualDelegate)
         soaStatic = COMDelegate::FindDelegateInvokeMethod(objRef->GetMethodTable());
     if (soaStatic != nullptr)
@@ -578,10 +582,56 @@ extern "C" PCODE QCALLTYPE ResolveVirtualFunctionPointer(QCall::ObjectHandleOnSt
 
     // A delegate's binding is not a property of its MethodTable. The managed
     // helper bypasses the type-based cache for the delegate sentinel.
-    if (reinterpret_cast<UINT_PTR>(TypeHandle::FromPtr(classHnd).AsPtr()) == CORINFO_SOA_REF_SHARED_METHOD)
+    if (calliLookup)
     {
+        if (pStaticMD == nullptr)
+            COMPlusThrow(kNullReferenceException);
+        MethodDesc* source = NonVirtualEntry2MethodDesc(reinterpret_cast<PCODE>(pStaticMD));
+        if (source == nullptr || !source->IsStatic())
+            COMPlusThrow(kPlatformNotSupportedException);
         GCX_PREEMP();
-        MethodDesc* target = GetOrCreateSoaRefBridge(pStaticMD);
+        MethodDesc* bridge = GetOrCreateSoaRefBridge(source, false, false, false, false, false, true);
+        if (bridge == nullptr)
+            COMPlusThrow(kPlatformNotSupportedException);
+        bridge->PrepareForUseAsACallTargetOfANativeImage();
+        addr = bridge->GetMultiCallableAddrOfCode();
+    }
+    else if (lookupKind == CORINFO_SOA_REF_OPEN_VIRTUAL_DECLARATION ||
+             lookupKind == CORINFO_SOA_REF_OPEN_LIST_DECLARATION)
+    {
+        if (!objRef->GetMethodTable()->IsDelegate())
+            COMPlusThrow(kPlatformNotSupportedException);
+        DELEGATEREF delegate = (DELEGATEREF)objRef;
+        if (!COMDelegate::HasSingleTarget(delegate) || delegate->GetTarget() != objRef ||
+            delegate->GetMethodPtrAux() == (PCODE)NULL || delegate->GetExtraData() == DELEGATE_MARKER_UNMANAGEDFPTR)
+            COMPlusThrow(kPlatformNotSupportedException);
+        const bool list = lookupKind == CORINFO_SOA_REF_OPEN_LIST_DECLARATION;
+        MethodDesc* declaration = COMDelegate::GetMethodDesc(objRef);
+        if (declaration == nullptr || declaration->IsStatic() || (!list && !declaration->IsVtableMethod()))
+            COMPlusThrow(kPlatformNotSupportedException);
+        GCX_PREEMP();
+        MethodDesc* bridge = GetOrCreateSoaRefBridge(declaration, true, false, false, false, false, list);
+        if (bridge == nullptr)
+            COMPlusThrow(kPlatformNotSupportedException);
+        addr = reinterpret_cast<PCODE>(bridge);
+    }
+    else if (lookupKind == CORINFO_SOA_REF_SHARED_METHOD || lookupKind == CORINFO_SOA_REF_SHARED_ORDINARY_METHOD)
+    {
+        if (pStaticMD == nullptr)
+            COMPlusThrow(kPlatformNotSupportedException);
+        GCX_PREEMP();
+        MethodDesc* target = pStaticMD;
+        if (lookupKind == CORINFO_SOA_REF_SHARED_METHOD)
+        {
+            if (objRef == NULL)
+                target = GetSoaRefSharedListTarget(pStaticMD);
+            else
+            {
+                MetaSig sig(pStaticMD);
+                const bool mixedResult = sig.NumFixedArgs() <= 2 && sig.GetRetTypeHandleThrowing().IsByRef();
+                target = GetOrCreateSoaRefBridge(pStaticMD, false, mixedResult);
+            }
+        }
         if (target == nullptr)
             COMPlusThrow(kPlatformNotSupportedException);
         target->PrepareForUseAsACallTargetOfANativeImage();
@@ -590,36 +640,102 @@ extern "C" PCODE QCALLTYPE ResolveVirtualFunctionPointer(QCall::ObjectHandleOnSt
     else if (soaStatic != nullptr && soaStatic->GetMethodTable()->IsDelegate() && COMDelegate::IsDelegateInvokeMethod(soaStatic))
     {
         DELEGATEREF delegate = (DELEGATEREF)objRef;
-        if (reinterpret_cast<UINT_PTR>(TypeHandle::FromPtr(classHnd).AsPtr()) != CORINFO_SOA_REF_UNCACHED_DELEGATE ||
+        if ((lookupKind != CORINFO_SOA_REF_UNCACHED_DELEGATE && !delegatePairLookup) ||
             objRef->GetMethodTable() != soaStatic->GetMethodTable())
             COMPlusThrow(kPlatformNotSupportedException);
 
-        if (!COMDelegate::HasSingleTarget(delegate))
+        const bool multicast = !COMDelegate::HasSingleTarget(delegate);
+        const bool listDeclaration = IsSoaRefArgumentList(soaStatic);
+        if (multicast && !individualDelegate && listDeclaration)
+        {
+            if (delegate->GetTarget() != objRef)
+                COMPlusThrow(kPlatformNotSupportedException);
+            GCX_PREEMP();
+            MethodDesc* dispatcher = GetOrCreateSoaDelegateDispatcher(declaredBridge, false);
+            if (dispatcher == nullptr)
+                COMPlusThrow(kPlatformNotSupportedException);
+            dispatcher->PrepareForUseAsACallTargetOfANativeImage();
+            addr = dispatcher->GetMultiCallableAddrOfCode();
+        }
+        else if (multicast)
         {
             if (individualDelegate || delegate->GetTarget() != objRef)
                 COMPlusThrow(kPlatformNotSupportedException);
             MetaSig signature(soaStatic);
             TypeHandle result = signature.GetRetTypeHandleThrowing();
             signature.NextArg();
-            if (signature.NumFixedArgs() != 1 || !result.IsByRef() || result != signature.GetLastTypeHandleThrowing())
+            TypeHandle row = signature.GetLastTypeHandleThrowing();
+            const unsigned rowCount = signature.NumFixedArgs();
+            if (rowCount < 1 || rowCount > 2)
                 COMPlusThrow(kPlatformNotSupportedException);
-            TypeHandle element = result.GetTypeParam();
+            TypeHandle second;
+            if (rowCount == 2)
+            {
+                signature.NextArg();
+                second = signature.GetLastTypeHandleThrowing();
+                if (!row.IsByRef() && second.IsByRef())
+                {
+                    TypeHandle value = row;
+                    row = second;
+                    second = value;
+                }
+            }
+            if (!row.IsByRef() || (result.IsByRef() && result != row))
+                COMPlusThrow(kPlatformNotSupportedException);
+            TypeHandle element = row.GetTypeParam();
             if (!element.IsValueType() || element.AsMethodTable()->GetSoaPrototypeElementShape() == 0)
                 COMPlusThrow(kPlatformNotSupportedException);
+            TypeHandle typeArgs[3] = {element};
+            const bool pair = rowCount == 2 && second.IsByRef();
+            if (rowCount == 2)
+            {
+                const unsigned slots = MetaSig(declaredBridge).NumFixedArgs();
+                if (pair)
+                {
+                    TypeHandle secondElement = second.GetTypeParam();
+                    if (slots != 6u + (result.IsByRef() ? 2u : 0u) || !secondElement.IsValueType() ||
+                        secondElement.AsMethodTable()->GetSoaPrototypeElementShape() == 0)
+                        COMPlusThrow(kPlatformNotSupportedException);
+                    typeArgs[1] = secondElement;
+                }
+                else
+                {
+                    const CorElementType kind = second.GetSignatureCorElementType();
+                    if (slots != 3u + result.IsByRef() || !(CorTypeInfo::IsObjRef(kind) ||
+                        (kind >= ELEMENT_TYPE_BOOLEAN && kind <= ELEMENT_TYPE_R8) ||
+                        kind == ELEMENT_TYPE_I || kind == ELEMENT_TYPE_U))
+                        COMPlusThrow(kPlatformNotSupportedException);
+                    typeArgs[1] = second;
+                }
+            }
 
             GCX_PREEMP();
             MethodTable* helpers = CoreLibBinder::GetClass(CLASS__VIRTUALDISPATCHHELPERS);
-            MethodDesc* dispatcher = MemberLoader::FindMethodByName(helpers, "InvokeSoaRowMulticast");
+            const bool returnsVoid = signature.IsReturnTypeVoid();
+            const bool returnsRef = result.IsByRef();
+            LPCUTF8 name;
+            if (rowCount == 1)
+                name = returnsVoid ? "InvokeSoaRowMulticastVoid" :
+                       returnsRef ? "InvokeSoaRowMulticast" : "InvokeSoaRowMulticastValue";
+            else if (pair)
+                name = returnsVoid ? "InvokeSoaRowPairMulticastVoid" :
+                       returnsRef ? "InvokeSoaRowPairMulticast" : "InvokeSoaRowPairMulticastValue";
+            else
+                name = returnsVoid ? "InvokeSoaRowAndValueMulticastVoid" :
+                       returnsRef ? "InvokeSoaRowAndValueMulticast" : "InvokeSoaRowAndValueMulticastValue";
+            MethodDesc* dispatcher = MemberLoader::FindMethodByName(helpers, name);
             if (dispatcher == nullptr)
                 COMPlusThrow(kPlatformNotSupportedException);
+            if (!returnsVoid && !returnsRef)
+                typeArgs[rowCount] = result;
             dispatcher = MethodDesc::FindOrCreateAssociatedMethodDesc(
-                dispatcher, helpers, FALSE, Instantiation(&element, 1), FALSE);
+                dispatcher, helpers, FALSE, Instantiation(typeArgs, rowCount + (!returnsVoid && !returnsRef)), FALSE);
             dispatcher->PrepareForUseAsACallTargetOfANativeImage();
             addr = dispatcher->GetMultiCallableAddrOfCode();
         }
         else
         {
-            if (delegate->GetHelperObject() != nullptr || delegate->GetExtraData() == DELEGATE_MARKER_UNMANAGEDFPTR)
+            if (delegate->GetExtraData() == DELEGATE_MARKER_UNMANAGEDFPTR)
                 COMPlusThrow(kPlatformNotSupportedException);
             const bool open = delegate->GetMethodPtrAux() != (PCODE)NULL;
             const bool hasTarget = delegate->GetTarget() != nullptr;
@@ -629,12 +745,16 @@ extern "C" PCODE QCALLTYPE ResolveVirtualFunctionPointer(QCall::ObjectHandleOnSt
             const bool isStatic = target->IsStatic() != 0;
             const bool boundStatic = !open && isStatic;
             const bool openInstance = open && !isStatic;
+            const bool openVirtual = openInstance && target->IsVtableMethod() && !target->IsFinal();
+            if (delegate->GetHelperObject() != nullptr && !openVirtual)
+                COMPlusThrow(kPlatformNotSupportedException);
             if ((!open && !isStatic && !hasTarget) ||
                 (isStatic ? !target->GetMethodTable()->GetClass()->IsBeforeFieldInit() : target->GetMethodTable()->IsValueType()))
                 COMPlusThrow(kPlatformNotSupportedException);
 
             MetaSig declaration(soaStatic);
             MetaSig actual(target);
+            const bool openList = openInstance && listDeclaration;
             if (actual.NumFixedArgs() + openInstance != declaration.NumFixedArgs() + boundStatic ||
                 actual.GetRetTypeHandleThrowing() != declaration.GetRetTypeHandleThrowing())
                 COMPlusThrow(kPlatformNotSupportedException);
@@ -642,14 +762,14 @@ extern "C" PCODE QCALLTYPE ResolveVirtualFunctionPointer(QCall::ObjectHandleOnSt
             {
                 declaration.NextArg();
                 if (declaration.GetLastTypeHandleThrowing() != TypeHandle(target->GetMethodTable()) ||
-                    actual.NumFixedArgs() != 1)
+                    (!openList && actual.NumFixedArgs() != 1))
                     COMPlusThrow(kPlatformNotSupportedException);
             }
             if (boundStatic)
             {
                 actual.NextArg();
                 if (actual.GetLastTypeHandleThrowing() != TypeHandle(g_pObjectClass) ||
-                    declaration.NumFixedArgs() != 1)
+                    (!listDeclaration && declaration.NumFixedArgs() != 1))
                     COMPlusThrow(kPlatformNotSupportedException);
             }
             while (actual.NextArg() != ELEMENT_TYPE_END)
@@ -659,8 +779,46 @@ extern "C" PCODE QCALLTYPE ResolveVirtualFunctionPointer(QCall::ObjectHandleOnSt
                     COMPlusThrow(kPlatformNotSupportedException);
             }
 
+            const bool delegatePair = !listDeclaration && declaration.NumFixedArgs() == 2 &&
+                (individualDelegate ? delegatePairLookup : MetaSig(declaredBridge).NumFixedArgs() >= 6);
+            const bool mixedResult = delegatePair && declaration.GetRetTypeHandleThrowing().IsByRef();
             GCX_PREEMP();
-            target = GetOrCreateSoaRefBridge(target, false, false, false, isStatic || openInstance);
+            if (openList)
+            {
+                MethodDesc* bridge = individualDelegate ? GetOrCreateSoaRefBridge(soaStatic, true) : declaredBridge;
+                target = bridge == nullptr ? nullptr : GetOrCreateSoaDelegateDispatcher(bridge, true);
+            }
+            else if (openVirtual)
+            {
+                MetaSig openSig(target);
+                openSig.NextArg();
+                TypeHandle row = openSig.GetLastTypeHandleThrowing();
+                TypeHandle result = openSig.GetRetTypeHandleThrowing();
+                if (!row.IsByRef() || (result.IsByRef() && result != row))
+                    COMPlusThrow(kPlatformNotSupportedException);
+                TypeHandle element = row.GetTypeParam();
+                if (!element.IsValueType() || element.AsMethodTable()->GetSoaPrototypeElementShape() == 0)
+                    COMPlusThrow(kPlatformNotSupportedException);
+                const bool returnsVoid = openSig.IsReturnTypeVoid();
+                const bool returnsRef = result.IsByRef();
+                LPCUTF8 name = returnsVoid ? "InvokeSoaOpenVirtualVoid" :
+                               returnsRef ? "InvokeSoaOpenVirtual" : "InvokeSoaOpenVirtualValue";
+                MethodTable* helpers = CoreLibBinder::GetClass(CLASS__VIRTUALDISPATCHHELPERS);
+                MethodDesc* thunk = MemberLoader::FindMethodByName(helpers, name);
+                if (thunk == nullptr)
+                    COMPlusThrow(kPlatformNotSupportedException);
+                TypeHandle args[] = {element, result};
+                target = MethodDesc::FindOrCreateAssociatedMethodDesc(
+                    thunk, helpers, FALSE, Instantiation(args, returnsVoid || returnsRef ? 1 : 2), FALSE);
+            }
+            else
+            {
+                // A general closed static target already has its bound object as the first
+                // physical argument. A short target places it in the delegate receiver slot.
+                const bool shortBoundStatic = boundStatic && !listDeclaration && declaration.NumFixedArgs() == 1;
+                const bool extraReceiver = (isStatic && !boundStatic) || openInstance || shortBoundStatic;
+                target = GetOrCreateSoaRefBridge(target, false, mixedResult, delegatePair, extraReceiver, shortBoundStatic);
+            }
             if (target == nullptr)
                 COMPlusThrow(kPlatformNotSupportedException);
             target->PrepareForUseAsACallTargetOfANativeImage();
@@ -697,7 +855,7 @@ extern "C" PCODE QCALLTYPE ResolveVirtualFunctionPointer(QCall::ObjectHandleOnSt
                 : pStaticMD;
             if (soaStatic != nullptr)
             {
-                pTargetMD = GetOrCreateSoaRefBridge(pTargetMD);
+                pTargetMD = GetSoaRefVirtualTarget(pTargetMD, soaStatic, declaredBridge);
                 if (pTargetMD == nullptr)
                     COMPlusThrow(kPlatformNotSupportedException);
             }
