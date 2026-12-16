@@ -319,8 +319,7 @@
     <None Include="$(IntermediateOutputPath)runtime.json" Pack="true" PackagePath="/" />
     <!-- Make sure that the local task assembly is built first, including in graph builds. -->
     <ProjectReference Include="$(RepoTasksDir)installer.tasks\installer.tasks.csproj"
-                      ReferenceOutputAssembly="false"
-                      SetConfiguration="Configuration=$(TasksConfiguration)" />
+                      ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <!-- Pack depends on Build which builds the project references. -->

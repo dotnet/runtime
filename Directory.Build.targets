@@ -32,10 +32,12 @@
   <Import Project="$(RepositoryEngineeringDir)packaging.targets" Condition="'$(IsPackable)' == 'true'" />
   <Import Project="$(RepositoryEngineeringDir)slngen.targets" Condition="'$(IsSlnGen)' == 'true'" />
 
-  <!-- Strip the cross-subset configuration properties from references to task projects so that they don't
-       create additional task project instances next to the ones that Build.proj builds via tasks.proj. -->
+  <!-- Build task projects in TasksConfiguration, which the task assembly paths are based on, and strip the cross-subset
+       configuration properties, so that references to task projects don't create additional task project instances next
+       to the ones that Build.proj builds via tasks.proj. -->
   <ItemGroup>
     <ProjectReference Update="@(ProjectReference)">
+      <SetConfiguration Condition="'%(SetConfiguration)' == '' and $([System.String]::Copy('%(FullPath)').StartsWith('$(RepoTasksDir)', StringComparison.OrdinalIgnoreCase))">Configuration=$(TasksConfiguration)</SetConfiguration>
       <GlobalPropertiesToRemove Condition="$([System.String]::Copy('%(FullPath)').StartsWith('$(RepoTasksDir)', StringComparison.OrdinalIgnoreCase))">%(GlobalPropertiesToRemove);$(TaskProjectPropertiesToRemove)</GlobalPropertiesToRemove>
     </ProjectReference>
   </ItemGroup>
