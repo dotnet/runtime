@@ -63,7 +63,7 @@ Unsafe.AreSame compares array identity and row index for split rows and actual b
 
 The prototype marker uses `AttributeTargets.Field`. The loader also requires a marked field to be an instance field of a value type and to have type `int`, `long`, `float`, `double`, `DateTime`, or `decimal`. Unsupported marked fields cause `TypeLoadException`.
 
-- Support ordinary managed reference fields alongside SoA columns in the prototype. Such structs currently fall back to AoS because the split array layout does not describe managed references to the GC. Cover compaction, write barriers, and row reads, writes, copies and clears with a split array whose ordinary row contains references.
+Ordinary fields of reference type can precede the marked numeric columns. Eligible structs use managed sequential placement with a pointer-aligned ordinary row stride. The array's GC descriptor repeats the reference slots for exactly the array length and ends before the columns. JIT row transfers and CoreLib copy, boxing, and reversal retain write barriers for reference stores. `SoaLinq.cs` covers young references held by old arrays, compaction, field aliases, and the collection of cleared references. The prototype covers direct reference fields with pointer-aligned packing.
 
 - After the prototype, support `[SoA]` columns of types `byte`, `sbyte`, `short`, `ushort`, `uint`, `ulong`, `nint`, and `nuint`. Use the target pointer width for `nint` and `nuint` columns.
 - After the prototype, evaluate packing `[SoA] bool` columns at one bit per row, with eight values per byte. Define how field aliases such as `ref bool` work with packed storage, and preserve independent writes to different elements that share a byte.

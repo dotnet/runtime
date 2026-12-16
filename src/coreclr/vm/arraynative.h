@@ -22,7 +22,7 @@ extern "C"
 }
 
 extern "C" INT32 QCALLTYPE Array_GetNextSoaColumn(QCall::TypeHandle arrayType, INT32* fieldIndex,
-                                                 UINT32* offset, UINT32* width, QCall::StringHandleOnStack name,
+                                                 UINT32* offset, UINT32* width, UINT32* referenceSlots, QCall::StringHandleOnStack name,
                                                  QCall::ObjectHandleOnStack type, QCallExceptionStatus* qcallError);
 extern "C" PCODE QCALLTYPE Array_GetElementConstructorEntrypoint(QCall::TypeHandle pArrayTypeHnd, QCallExceptionStatus* qcallError);
 extern "C" void QCALLTYPE Array_CreateInstance(QCall::TypeHandle pTypeHnd, INT32 rank, INT32* pLengths, INT32* pBounds, BOOL createFromArrayType, QCall::ObjectHandleOnStack retArray, QCallExceptionStatus* qcallError);

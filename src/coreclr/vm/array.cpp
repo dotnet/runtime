@@ -249,7 +249,7 @@ unsigned MethodTable::GetSoaPrototypeElementShape()
         return 0;
 #endif
     if (IsValueType() && IsManagedSequential() && !HasInstantiation() && !GetClass()->IsInlineArray() &&
-        !IsByRefLike() && !ContainsGCPointers() && enabled && !g_pConfig->ReadyToRun())
+        !IsByRefLike() && enabled && !g_pConfig->ReadyToRun())
     {
         unsigned fieldCount = GetNumInstanceFields();
         unsigned rowSize = GetNumInstanceFieldBytes();
@@ -267,7 +267,8 @@ unsigned MethodTable::GetSoaPrototypeElementShape()
             MethodTable* fieldMT = fieldType == ELEMENT_TYPE_VALUETYPE
                 ? fields[i].GetApproxFieldTypeHandleThrowing().AsMethodTable()
                 : nullptr;
-            const unsigned fieldSize = FieldDesc::GetSoaPrototypeColumnWidth(fieldType, fieldMT);
+            const bool isReference = CorTypeInfo::IsObjRef(fieldType);
+            const unsigned fieldSize = isReference ? TARGET_POINTER_SIZE : FieldDesc::GetSoaPrototypeColumnWidth(fieldType, fieldMT);
             if (fieldSize == 0)
             {
                 return 0;
@@ -277,6 +278,8 @@ unsigned MethodTable::GetSoaPrototypeElementShape()
                 return 0;
             if (fields[i].IsSoaPrototypeColumn())
             {
+                if (isReference)
+                    return 0;
                 firstColumnOffset = min(firstColumnOffset, offset);
             }
             else
@@ -470,12 +473,10 @@ MethodTable* Module::CreateArrayMethodTable(TypeHandle elemTypeHnd, CorElementTy
     _ASSERTE(FitsIn<WORD>(dwComponentSize));
     pMT->SetComponentSize(static_cast<WORD>(dwComponentSize));
 
-    if (arrayKind == ELEMENT_TYPE_SZARRAY && !elemTypeHnd.IsTypeDesc())
-    {
-        unsigned shape = elemTypeHnd.AsMethodTable()->GetSoaPrototypeElementShape();
-        if (shape != 0)
-            pMT->SetIsSoaPrototypeArray();
-    }
+    const unsigned soaShape = arrayKind == ELEMENT_TYPE_SZARRAY && !elemTypeHnd.IsTypeDesc()
+        ? pElemMT->GetSoaPrototypeElementShape() : 0;
+    if (soaShape != 0)
+        pMT->SetIsSoaPrototypeArray();
 
     pMT->SetModule(elemTypeHnd.GetModule());
 
@@ -658,6 +659,11 @@ MethodTable* Module::CreateArrayMethodTable(TypeHandle elemTypeHnd, CorElementTy
             pSeries->SetSeriesOffset(ArrayBase::GetDataPtrOffset(pMT)
                 + (pElemSeries[0].GetSeriesOffset()) - OBJECT_SIZE);
 
+            // A split array repeats the pointer series only in its ordinary prefix.
+            const size_t soaStride = soaShape == 0 ? 0 : (soaShape - 1) * sizeof(INT32);
+            if (soaStride != 0)
+                pSeries->SetSoaRepeatingOffset(pSeries->GetSeriesOffset(), soaStride);
+
             for (int index = 0; index < nSeries; index ++)
             {
                 size_t numPtrsInBytes = pElemSeries[-index].GetSeriesSize()
@@ -668,6 +674,10 @@ MethodTable* Module::CreateArrayMethodTable(TypeHandle elemTypeHnd, CorElementTy
                 if (index != nSeries-1)
                 {
                     skip = pElemSeries[-(index+1)].GetSeriesOffset()-currentOffset;
+                }
+                else if (soaStride != 0)
+                {
+                    skip = pElemSeries[0].GetSeriesOffset() + soaStride - currentOffset;
                 }
                 else if (index == 0)
                 {

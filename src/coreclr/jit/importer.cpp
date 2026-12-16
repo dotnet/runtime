@@ -6412,7 +6412,9 @@ void Compiler::impTransferSoaSegment(unsigned row, unsigned segment, unsigned pr
     {
         const unsigned fieldOffset = prefix + offset;
         const bool wide = (wideFields & (1u << (fieldOffset / 4))) != 0;
-        const var_types transferType = wide ? TYP_LONG : TYP_INT;
+        const bool reference = fieldOffset % TARGET_POINTER_SIZE == 0 &&
+            lvaGetDesc(row)->GetLayout()->IsGCRef(fieldOffset / TARGET_POINTER_SIZE);
+        const var_types transferType = reference ? TYP_REF : wide ? TYP_LONG : TYP_INT;
         GenTree* address = gtNewLclvNode(segment, TYP_BYREF);
         if (offset != 0)
             address = gtNewOperNode(GT_ADD, TYP_BYREF, address, gtNewIconNode(offset, TYP_I_IMPL));
@@ -6429,7 +6431,7 @@ void Compiler::impTransferSoaSegment(unsigned row, unsigned segment, unsigned pr
             transfer = gtNewStoreLclFldNode(row, transferType, fieldOffset, field);
         }
         impAppendTree(transfer, CHECK_SPILL_ALL, impCurStmtDI);
-        offset += wide ? 8 : 4;
+        offset += reference ? TARGET_POINTER_SIZE : wide ? 8 : 4;
     }
 }
 

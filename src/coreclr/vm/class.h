@@ -492,7 +492,8 @@ class EEClassLayoutInfo
             ULONG cFields,
             BYTE packingSize,
             ULONG classSizeInMetadata,
-            MethodTable* pParentMT
+            MethodTable* pParentMT,
+            ULONG soaColumnToAlign = 0
         );
 
         ULONG InitializeExplicitFieldLayout(

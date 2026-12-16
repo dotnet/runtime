@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -154,10 +155,154 @@ internal static class SoaLinq
         }
         CheckDirectSelectors(expectSoa);
         CheckGreaterThanScans();
+        CheckReferenceFields(expectSoa);
         CheckPaddedSequenceEqual(expectSoa);
         CheckDecimalSequenceEqual(expectSoa);
         Console.WriteLine($"LINQ correctness passed with SoA {(expectSoa ? "enabled" : "disabled")}.");
     }
+
+    private sealed record Payload(int Id);
+
+    private struct ReferenceRow : IEquatable<ReferenceRow>
+    {
+        public Payload? First;
+        public long Id;
+        public object? Second;
+        [SoaPrototype.Soa] public long Key;
+        [SoaPrototype.Soa] public double Rank;
+
+        public readonly bool Equals(ReferenceRow other) =>
+            Id == other.Id && Key == other.Key && Rank == other.Rank &&
+            ReferenceEquals(First, other.First) && ReferenceEquals(Second, other.Second);
+    }
+
+    [StructLayout(LayoutKind.Sequential, Size = 25)]
+    private struct NarrowReferenceRow
+    {
+        public Payload? Value;
+        public int Id;
+        [SoaPrototype.Soa] public int Key;
+    }
+
+    private static void CheckReferenceFields(bool expectSoa)
+    {
+        // Includes a small object and an array on the LOH. The latter also spans multiple cards.
+        foreach (int length in new[] { 17, 4_097 })
+        {
+            var rows = new ReferenceRow[length];
+            var oldDestination = new ReferenceRow[length];
+            bool actualSoa = false;
+            try { _ = MemoryMarshal.GetArrayDataReference(rows); }
+            catch (PlatformNotSupportedException) { actualSoa = true; }
+            Require(actualSoa == expectSoa, "reference row array layout");
+
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            // The destination is old and the references installed below are young.
+            WeakReference<Payload> weak = PopulateReferenceRows(rows);
+            GC.Collect(0, GCCollectionMode.Forced, blocking: true, compacting: true);
+            Require(weak.TryGetTarget(out _), "young reference retained through old array");
+            WeakReference<Payload> copied = CopyYoungReference(oldDestination);
+            GC.Collect(0, GCCollectionMode.Forced, blocking: true, compacting: true);
+            Require(copied.TryGetTarget(out _) && oldDestination[^1].First?.Id == -9, "copy into an old array retained a young reference");
+            GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            CheckReferenceRow(rows[0], 0, length);
+            CheckReferenceRow(rows[^1], length - 1, length);
+
+            var clone = (ReferenceRow[])rows.Clone();
+            Require(rows.SequenceEqual(clone), "clone and SequenceEqual with references");
+            Array.Copy(rows, 0, rows, 1, length - 1);
+            Require(rows[1].Equals(clone[0]) && rows[^1].Equals(clone[^2]), "overlapping Array.Copy with references");
+            Array.Reverse(rows);
+            Require(rows[0].Equals(clone[^2]) && rows[^1].Equals(clone[0]), "Array.Reverse with references");
+            Array.Clear(rows, 1, length - 1);
+            Require(rows[1].Equals(default) && rows[^1].Equals(default), "Array.Clear with references");
+            object[] boxes = new object[length];
+            Array.Copy(clone, boxes, length);
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            Require(((ReferenceRow)boxes[^1]).Equals(clone[^1]), "Array.Copy boxes with references");
+            Require(((ReferenceRow)((Array)clone).GetValue(length - 1)!).Equals(clone[^1]), "Array.GetValue with references");
+            ((Array)rows).SetValue(boxes[^1], length - 1);
+            Require(rows[^1].Equals(clone[^1]), "Array.SetValue with references");
+
+            ReferenceRow contiguous = default;
+            clone.AsSpan(1, 1).CopyTo(MemoryMarshal.CreateSpan(ref contiguous, 1));
+            Require(contiguous.Equals(clone[1]), "copy from a split span to a contiguous row");
+            MemoryMarshal.CreateReadOnlySpan(ref contiguous, 1).CopyTo(rows.AsSpan(1, 1));
+            Require(rows[1].Equals(contiguous), "copy from a contiguous row to a split span");
+
+            Span<ReferenceRow> span = clone.AsSpan();
+            ref Payload? alias = ref span[0].First;
+            alias = new Payload(-1);
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            Require(ReferenceEquals(alias, clone[0].First) && alias!.Id == -1, "field alias through GC");
+            ReplaceReferenceThroughRow(ref clone[0]);
+            Require(alias?.Id == -2 && clone[0].Second is Payload { Id: -3 }, "reference stores through a row alias");
+            span.Sort(static (a, b) => a.Key.CompareTo(b.Key));
+            Require(clone[0].Id == length - 1 && ReferenceEquals(clone[0].First, ((ReferenceRow)boxes[^1]).First),
+                "Span.Sort preserved field references");
+            var list = new List<ReferenceRow>(clone);
+            list.Reverse();
+            list.RemoveAt(0);
+            Require(list.Count == length - 1 && list[0].Id == 1 && list[0].First!.Id == 1, "List moves retained references");
+            Require(clone.Count(static x => x.Key > 1L) == length - 1, "LINQ reads columns with references in ordinary rows");
+        }
+
+        // The four-byte column follows a prefix that needs a padding word to keep references aligned.
+        NarrowReferenceRow[] narrow = new NarrowReferenceRow[3];
+        bool narrowSoa = false;
+        try { _ = MemoryMarshal.GetArrayDataReference(narrow); }
+        catch (PlatformNotSupportedException) { narrowSoa = true; }
+        Require(narrowSoa == expectSoa, "reference row with a four-byte column layout");
+        WeakReference<Payload> removed = SetAndClearReference(narrow);
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        Require(!removed.TryGetTarget(out _) && narrow[0].Value == null, "cleared reference must be collectible");
+        Require(narrow[1].Value?.Id == 8 && narrow[1].Id == 8 && narrow[1].Key == 7, "aligned reference row after GC");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ReplaceReferenceThroughRow(ref ReferenceRow row)
+    {
+        row.First = new Payload(-2);
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        row.Second = new Payload(-3);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<Payload> CopyYoungReference(ReferenceRow[] destination)
+    {
+        var source = new ReferenceRow[1];
+        source[0].First = new Payload(-9);
+        var weak = new WeakReference<Payload>(source[0].First!);
+        Array.Copy(source, 0, destination, destination.Length - 1, 1);
+        return weak;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<Payload> SetAndClearReference(NarrowReferenceRow[] rows)
+    {
+        rows[0].Value = new Payload(1);
+        rows[1] = new NarrowReferenceRow { Value = new Payload(8), Id = 8, Key = 7 };
+        var weak = new WeakReference<Payload>(rows[0].Value!);
+        Array.Clear(rows, 0, 1);
+        return weak;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference<Payload> PopulateReferenceRows(ReferenceRow[] rows)
+    {
+        for (int i = 0; i < rows.Length; i++)
+        {
+            rows[i] = new ReferenceRow { First = new Payload(i), Id = i, Key = rows.Length - i, Rank = i + 0.5 };
+            rows[i].Second = new Payload(-i - 1);
+        }
+        return new WeakReference<Payload>(rows[^1].First!);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CheckReferenceRow(ReferenceRow row, int index, int length) =>
+        Require(row.First?.Id == index && ((Payload?)row.Second)?.Id == -index - 1 &&
+                row.Id == index && row.Key == length - index && row.Rank == index + 0.5, "reference row contents");
 
     private struct FloatingScanRow
     {

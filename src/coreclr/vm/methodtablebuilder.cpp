@@ -1830,8 +1830,8 @@ MethodTableBuilder::BuildMethodTableThrowing(
     }
 #endif // FEATURE_COMINTEROP
 
-    if (HasExplicitFieldOffsetLayout())
-        // Perform relevant GC calculations for tdexplicit
+    if (HasExplicitFieldOffsetLayout() || bmtGCSeries.numSeries != 0)
+        // Emit pointer series computed from placed field offsets.
         HandleGCForExplicitLayout();
     else
         // Perform relevant GC calculations for value classes
@@ -4058,7 +4058,6 @@ MethodTableBuilder::EnumerateClassFields()
     DWORD   dwFieldLiteralInitOnly = fdLiteral | fdInitOnly;
     DWORD   dwMaxFieldDefRid = pMDInternalImport->GetCountWithTokenKind(mdtFieldDef);
     const bool validateSoaFields = !GetModule()->IsSystem();
-    bool sawSoaInstanceField = false;
 
     for (i = 0; hEnumField.EnumNext(&tok); i++)
     {
@@ -4126,9 +4125,10 @@ MethodTableBuilder::EnumerateClassFields()
                     }
                 }
 
-                sawSoaInstanceField = true;
+                if (bmtMetaData.firstSoaColumn == 0)
+                    bmtMetaData.firstSoaColumn = tok;
             }
-            else if (sawSoaInstanceField && !IsFdStatic(dwMemberAttrs))
+            else if (bmtMetaData.firstSoaColumn != 0 && !IsFdStatic(dwMemberAttrs))
             {
                 error = IDS_CLASSLOAD_SOA_FIELD_ORDER;
             }
@@ -8828,6 +8828,56 @@ VOID MethodTableBuilder::PlaceInstanceFields(MethodTable** pByValueClassCache)
 
     if (bmtLayout.layoutType == EEClassLayoutInfo::LayoutType::Sequential)
     {
+#if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
+        // Normal sequential types with references have an auto-managed layout.
+        // An eligible SoA value type needs its marked fields to stay at the end.
+        // Keep its placement independent of the array feature switch.
+        if (hasGCFields && bmtMetaData.firstSoaColumn != 0 && IsValueClass() && !hasNonTrivialParent &&
+            bmtGenerics->GetNumGenericArgs() == 0 && bmtFP.NumInlineArrayElements == 0 &&
+            bmtLayout.packingSize >= TARGET_POINTER_SIZE)
+        {
+            FieldDesc* fields = GetHalfBakedClass()->GetFieldDescList();
+            ULONG soaColumnToAlign = 0;
+            bool supported = true;
+            unsigned referenceCount = 0;
+            for (DWORD i = 0; i < bmtEnumFields.dwNumInstanceFields; i++)
+            {
+                FieldDesc& field = fields[i];
+                if (field.GetMemberDef() == bmtMetaData.firstSoaColumn)
+                    soaColumnToAlign = i + 1;
+                if (field.IsObjRef())
+                {
+                    referenceCount++;
+                }
+                else if (FieldDesc::GetSoaPrototypeColumnWidth(field.GetFieldType(),
+                             field.IsByValue() ? pByValueClassCache[i] : nullptr) == 0)
+                {
+                    supported = false;
+                    break;
+                }
+            }
+
+            if (supported && soaColumnToAlign != 0 && referenceCount != 0)
+            {
+                HandleSequentialLayout(pByValueClassCache, soaColumnToAlign);
+                bmtGCSeries.pSeries = new bmtGCSeriesInfo::Series[referenceCount];
+                for (DWORD i = 0; i < bmtEnumFields.dwNumInstanceFields; i++)
+                {
+                    if (!fields[i].IsObjRef())
+                        continue;
+                    const DWORD offset = fields[i].GetOffset();
+                    _ASSERTE(IS_ALIGNED(offset, TARGET_POINTER_SIZE));
+                    const DWORD count = bmtGCSeries.numSeries;
+                    if (count != 0 && bmtGCSeries.pSeries[count - 1].offset + bmtGCSeries.pSeries[count - 1].len == offset)
+                        bmtGCSeries.pSeries[count - 1].len += TARGET_POINTER_SIZE;
+                    else
+                        bmtGCSeries.pSeries[bmtGCSeries.numSeries++] = {offset, TARGET_POINTER_SIZE};
+                }
+                bmtFP.NumGCPointerSeries = bmtGCSeries.numSeries;
+                return;
+            }
+        }
+#endif
         // If the parent type is not Object, ValueType, or Sequential, or if this type has GC fields,
         // we will use Auto layout instead of Sequential layout and set the packing size.
         if ((hasNonTrivialParent && !pParentMT->IsManagedSequential()) || hasGCFields)
@@ -9301,7 +9351,7 @@ VOID MethodTableBuilder::HandleAutoLayout(MethodTable ** pByValueClassCache)
         //===============================================================
 }
 
-VOID MethodTableBuilder::HandleSequentialLayout(MethodTable** pByValueClassCache)
+VOID MethodTableBuilder::HandleSequentialLayout(MethodTable** pByValueClassCache, ULONG soaColumnToAlign)
 {
     STANDARD_VM_CONTRACT;
 
@@ -9317,7 +9367,8 @@ VOID MethodTableBuilder::HandleSequentialLayout(MethodTable** pByValueClassCache
         bmtEnumFields.dwNumDeclaredFields,
         bmtLayout.packingSize,
         bmtLayout.classSize,
-        GetParentMethodTable()
+        GetParentMethodTable(),
+        soaColumnToAlign
     );
 
     // Handle InlineArray element layout

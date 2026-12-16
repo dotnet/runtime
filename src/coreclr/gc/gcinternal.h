@@ -2864,13 +2864,17 @@ void destroy_card_table (uint32_t* c_table);
     else                                                                    \
     {                                                                       \
         /* Handle the repeating case - array of valuetypes */               \
-        uint8_t** parm = (uint8_t**)((o) + cur->startoffset);               \
+        uint8_t** parm = (uint8_t**)((o) + cur->GetRepeatingOffset());       \
+        size_t soaStride = cur->GetSoaRepeatingStride();                    \
+        uint8_t* seriesEnd = soaStride != 0                                \
+            ? (uint8_t*)parm + (size_t)((CObjectHeader*)(o))->GetNumComponents() * soaStride \
+            : (o) + (size) - plug_skew;                                    \
         if (start_useful && start > (uint8_t*)parm)                         \
         {                                                                   \
-            ptrdiff_t cs = mt->RawGetComponentSize();                       \
+            ptrdiff_t cs = soaStride != 0 ? soaStride : mt->RawGetComponentSize(); \
             parm = (uint8_t**)((uint8_t*)parm + (((start) - (uint8_t*)parm)/cs)*cs); \
         }                                                                   \
-        while ((uint8_t*)parm < ((o)+(size)-plug_skew))                     \
+        while ((uint8_t*)parm < seriesEnd)                                  \
         {                                                                   \
             for (ptrdiff_t __i = 0; __i > cnt; __i--)                       \
             {                                                               \

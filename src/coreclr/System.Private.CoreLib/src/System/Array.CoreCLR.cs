@@ -514,14 +514,13 @@ namespace System
             }
         }
 
-        // Each segment is contiguous and contains no GC references.
         private static void CopySoaPrototype(Array source, int sourceIndex, Array destination, int destinationIndex, int length)
         {
             foreach (var segment in source.GetSoaPrototypeFieldLayout().Segments)
             {
                 ref byte src = ref GetSoaPrototypeSegment(source, segment, sourceIndex);
                 ref byte dst = ref GetSoaPrototypeSegment(destination, segment, destinationIndex);
-                SpanHelpers.Memmove(ref dst, ref src, (nuint)(uint)length * segment.Width);
+                MoveSoaSegment(ref dst, ref src, (nuint)(uint)length * segment.Width, segment.ReferenceSlots);
             }
         }
 
@@ -530,7 +529,11 @@ namespace System
             foreach (var segment in array.GetSoaPrototypeFieldLayout().Segments)
             {
                 ref byte start = ref GetSoaPrototypeSegment(array, segment, index);
-                SpanHelpers.ClearWithoutReferences(ref start, (nuint)(uint)length * segment.Width);
+                nuint bytes = (nuint)(uint)length * segment.Width;
+                if (segment.ReferenceSlots != 0)
+                    SpanHelpers.ClearWithReferences(ref Unsafe.As<byte, IntPtr>(ref start), bytes / (uint)IntPtr.Size);
+                else
+                    SpanHelpers.ClearWithoutReferences(ref start, bytes);
             }
         }
 
@@ -543,6 +546,11 @@ namespace System
             foreach (var segment in array.GetSoaPrototypeFieldLayout().Segments)
             {
                 ref byte first = ref GetSoaPrototypeSegment(array, segment, index);
+                if (segment.ReferenceSlots != 0)
+                {
+                    ReverseSoaSegment(ref first, segment.Width, length, segment.ReferenceSlots);
+                    continue;
+                }
                 switch (segment.Width)
                 {
                     case sizeof(int):
@@ -567,7 +575,7 @@ namespace System
             }
         }
 
-        private static void ReverseSoaSegment(ref byte first, uint width, int length)
+        private static void ReverseSoaSegment(ref byte first, uint width, int length, uint referenceSlots = 0)
         {
             Debug.Assert(width % sizeof(int) == 0);
 
@@ -575,21 +583,34 @@ namespace System
             do
             {
                 uint offset = 0;
-                for (; offset + sizeof(ulong) <= width; offset += sizeof(ulong))
+                while (offset < width)
                 {
                     ref byte left = ref Unsafe.Add(ref first, offset);
                     ref byte right = ref Unsafe.Add(ref last, offset);
-                    ulong value = Unsafe.ReadUnaligned<ulong>(ref left);
-                    Unsafe.WriteUnaligned(ref left, Unsafe.ReadUnaligned<ulong>(ref right));
-                    Unsafe.WriteUnaligned(ref right, value);
-                }
-                if (offset != width)
-                {
-                    ref byte left = ref Unsafe.Add(ref first, offset);
-                    ref byte right = ref Unsafe.Add(ref last, offset);
-                    uint value = Unsafe.ReadUnaligned<uint>(ref left);
-                    Unsafe.WriteUnaligned(ref left, Unsafe.ReadUnaligned<uint>(ref right));
-                    Unsafe.WriteUnaligned(ref right, value);
+                    if ((referenceSlots & (1u << (int)(offset / sizeof(int)))) != 0)
+                    {
+                        ref object? leftRef = ref Unsafe.As<byte, object?>(ref left);
+                        ref object? rightRef = ref Unsafe.As<byte, object?>(ref right);
+                        object? value = leftRef;
+                        leftRef = rightRef;
+                        rightRef = value;
+                        offset += (uint)IntPtr.Size;
+                    }
+                    else if (offset + sizeof(ulong) <= width &&
+                             (referenceSlots & (1u << (int)(offset / sizeof(int) + 1))) == 0)
+                    {
+                        ulong value = Unsafe.ReadUnaligned<ulong>(ref left);
+                        Unsafe.WriteUnaligned(ref left, Unsafe.ReadUnaligned<ulong>(ref right));
+                        Unsafe.WriteUnaligned(ref right, value);
+                        offset += sizeof(ulong);
+                    }
+                    else
+                    {
+                        uint value = Unsafe.ReadUnaligned<uint>(ref left);
+                        Unsafe.WriteUnaligned(ref left, Unsafe.ReadUnaligned<uint>(ref right));
+                        Unsafe.WriteUnaligned(ref right, value);
+                        offset += sizeof(uint);
+                    }
                 }
                 first = ref Unsafe.AddByteOffset(ref first, (nuint)width);
                 last = ref Unsafe.Subtract(ref last, width);
@@ -599,9 +620,9 @@ namespace System
         private static unsafe void CopySoaBoxedRows(Array source, int sourceIndex, Array destination,
                                                     int destinationIndex, int length, MethodTable* elementType)
         {
-            // SoA layouts have no GC references and cannot be nullable. Gather directly
+            // SoA layouts cannot be nullable. Gather directly
             // into each box before making it visible in the destination.
-            Debug.Assert(!elementType->IsNullable && !elementType->ContainsGCPointers);
+            Debug.Assert(!elementType->IsNullable);
             Debug.Assert(RuntimeHelpers.GetMethodTable(source)->ComponentSize == elementType->GetNumInstanceFieldBytes());
             SoaPrototypeSegment[] segments = source.GetSoaPrototypeFieldLayout().Segments;
             Span<nuint> positions = stackalloc nuint[segments.Length];
@@ -621,6 +642,12 @@ namespace System
                     ref byte data = ref Unsafe.AddByteOffset(ref sourceData, position);
                     position += segment.Width;
                     ref byte field = ref Unsafe.Add(ref boxed.GetRawData(), segment.Offset);
+
+                    if (segment.ReferenceSlots != 0)
+                    {
+                        Buffer.BulkMoveWithWriteBarrier(ref field, ref data, segment.Width);
+                        continue;
+                    }
 
                     // The newly allocated box is disjoint from the source.
                     switch (segment.Width)
@@ -675,10 +702,18 @@ namespace System
                 ref byte data = ref GetSoaPrototypeSegment(this, segment, index);
                 ref byte rowBytes = ref Unsafe.Add(ref value, segment.Offset);
                 if (store)
-                    SpanHelpers.Memmove(ref data, ref rowBytes, segment.Width);
+                    MoveSoaSegment(ref data, ref rowBytes, segment.Width, segment.ReferenceSlots);
                 else
-                    SpanHelpers.Memmove(ref rowBytes, ref data, segment.Width);
+                    MoveSoaSegment(ref rowBytes, ref data, segment.Width, segment.ReferenceSlots);
             }
+        }
+
+        private static void MoveSoaSegment(ref byte destination, ref byte source, nuint bytes, uint referenceSlots)
+        {
+            if (referenceSlots != 0)
+                Buffer.BulkMoveWithWriteBarrier(ref destination, ref source, bytes);
+            else
+                SpanHelpers.Memmove(ref destination, ref source, bytes);
         }
 
         private SoaPrototypeFieldLayout GetSoaPrototypeFieldLayout() =>
@@ -687,9 +722,9 @@ namespace System
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Array_GetNextSoaColumn")]
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         private static partial int GetNextSoaColumn(QCallTypeHandle arrayType, ref int fieldIndex, out uint offset,
-                                                    out uint width, StringHandleOnStack name, ObjectHandleOnStack type);
+                                                    out uint width, ref uint referenceSlots, StringHandleOnStack name, ObjectHandleOnStack type);
 
-        internal readonly record struct SoaPrototypeSegment(uint Offset, uint Width);
+        internal readonly record struct SoaPrototypeSegment(uint Offset, uint Width, uint ReferenceSlots = 0);
 
         internal sealed class SoaPrototypeFieldLayout(
             (string Name, RuntimeType Type, SoaPrototypeSegment Segment)[] columns,
@@ -702,11 +737,12 @@ namespace System
             {
                 var columns = new List<(string Name, RuntimeType Type, SoaPrototypeSegment Segment)>();
                 int fieldIndex = 0;
+                uint referenceSlots = 0;
                 while (true)
                 {
                     string? name = null;
                     RuntimeType? type = null;
-                    if (GetNextSoaColumn(new QCallTypeHandle(ref arrayType), ref fieldIndex, out uint offset, out uint width,
+                    if (GetNextSoaColumn(new QCallTypeHandle(ref arrayType), ref fieldIndex, out uint offset, out uint width, ref referenceSlots,
                                          new StringHandleOnStack(ref name), ObjectHandleOnStack.Create(ref type)) == 0)
                     {
                         break;
@@ -722,7 +758,7 @@ namespace System
                 foreach (var (_, _, column) in columns)
                 {
                     if (column.Offset > end)
-                        segments.Add(new(end, column.Offset - end));
+                        segments.Add(new(end, column.Offset - end, end == 0 ? referenceSlots : 0));
                     segments.Add(column);
                     end = column.Offset + column.Width;
                 }

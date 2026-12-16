@@ -41,7 +41,7 @@ FCIMPL1(INT32, Array_GetCorElementTypeOfElementType, ArrayBase* arrayUNSAFE)
 FCIMPLEND
 
 extern "C" INT32 QCALLTYPE Array_GetNextSoaColumn(QCall::TypeHandle arrayType, INT32* fieldIndex,
-                                                 UINT32* offset, UINT32* width, QCall::StringHandleOnStack name,
+                                                 UINT32* offset, UINT32* width, UINT32* referenceSlots, QCall::StringHandleOnStack name,
                                                  QCall::ObjectHandleOnStack type, QCallExceptionStatus* qcallError)
 {
     QCALL_CONTRACT;
@@ -58,6 +58,8 @@ extern "C" INT32 QCALLTYPE Array_GetNextSoaColumn(QCall::TypeHandle arrayType, I
         FieldDesc& field = fields[(*fieldIndex)++];
         if (!field.IsSoaPrototypeColumn())
         {
+            if (field.IsObjRef())
+                *referenceSlots |= UINT32{1} << (field.GetOffset() / sizeof(INT32));
             continue;
         }
 
