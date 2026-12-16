@@ -1,6 +1,4 @@
-<Project>
-  <Import Project="Sdk.props" Sdk="Microsoft.Build.NoTargets" />
-
+<Project Sdk="Microsoft.Build.NoTargets">
   <PropertyGroup Condition="'$(BuildIdentityPackage)' == ''">
     <BuildIdentityPackage>true</BuildIdentityPackage>
     <BuildIdentityPackage Condition="'$(BuildingAnOfficialBuildLeg)' == 'true' and ('$(OS)' != 'Windows_NT' or '$(TargetArchitecture)' != 'x64')">false</BuildIdentityPackage>
@@ -33,6 +31,4 @@
                               PackageVersion="$(PackageVersion)"
                               OutputPath="$(IntermediateOutputPath)runtime.json" />
   </Target>
-
-  <Import Project="Sdk.targets" Sdk="Microsoft.Build.NoTargets" />
 </Project>
