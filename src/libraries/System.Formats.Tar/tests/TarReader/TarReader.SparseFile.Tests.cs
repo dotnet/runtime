@@ -112,7 +112,10 @@ namespace System.Formats.Tar.Tests
             int padding = (512 - (mapBytes.Length % 512)) % 512;
             byte[] rawData = new byte[mapBytes.Length + padding + packedDataLength];
             mapBytes.CopyTo(rawData, 0);
-            rawData.AsSpan(mapBytes.Length + padding).Fill(1);
+            for (int i = 0; i < packedDataLength; i++)
+            {
+                rawData[mapBytes.Length + padding + i] = (byte)((i % 251) + 1);
+            }
 
             var archive = new MemoryStream();
             using (var writer = new TarWriter(archive, TarEntryFormat.Pax, leaveOpen: true))
@@ -425,6 +428,97 @@ namespace System.Formats.Tar.Tests
             else
             {
                 Assert.Throws<EndOfStreamException>(() => entry.DataStream.CopyTo(destination));
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(TruncatedSparseDataTestCases))]
+        public async Task TruncatedSparseData_ExtractToFile_ThrowsEndOfStreamException(
+            int packedDataLength, bool copyData, bool seekableSource, bool useAsync)
+        {
+            using MemoryStream archive = BuildRawSparseArchive("1\n256\n256\n", "file.bin", 1024, packedDataLength);
+            using Stream readerStream = seekableSource ? archive : new NonSeekableStream(archive);
+            using var reader = new TarReader(readerStream);
+
+            TarEntry? entry = useAsync
+                ? await reader.GetNextEntryAsync(copyData)
+                : reader.GetNextEntry(copyData);
+            Assert.NotNull(entry);
+
+            string destinationFile = GetTestFilePath();
+            if (useAsync)
+            {
+                await Assert.ThrowsAsync<EndOfStreamException>(() => entry.ExtractToFileAsync(destinationFile, overwrite: false));
+            }
+            else
+            {
+                Assert.Throws<EndOfStreamException>(() => entry.ExtractToFile(destinationFile, overwrite: false));
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(GetTwoBooleansData))]
+        public async Task TruncatedSparseData_SeekAfterEndOfStream_ReadsExpectedData(bool copyData, bool useAsync)
+        {
+            using MemoryStream archive = BuildRawSparseArchive("1\n256\n256\n", "file.bin", 1024, packedDataLength: 128);
+            using var reader = new TarReader(archive);
+
+            TarEntry? entry = useAsync
+                ? await reader.GetNextEntryAsync(copyData)
+                : reader.GetNextEntry(copyData);
+            Assert.NotNull(entry);
+            Assert.NotNull(entry.DataStream);
+
+            Stream dataStream = entry.DataStream;
+            byte[] expected = new byte[128];
+            for (int i = 0; i < expected.Length; i++)
+            {
+                expected[i] = (byte)((i % 251) + 1);
+            }
+
+            byte[] firstRead = new byte[100];
+            byte[] eofBuffer = new byte[32];
+            byte[] afterEofRead = new byte[100];
+            byte[] tailRead = new byte[28];
+
+            dataStream.Seek(256, SeekOrigin.Begin);
+            if (useAsync)
+            {
+                await dataStream.ReadExactlyAsync(firstRead);
+                Assert.Equal(expected[..100], firstRead);
+
+                dataStream.Seek(256 + 128, SeekOrigin.Begin);
+                await Assert.ThrowsAsync<EndOfStreamException>(() => dataStream.ReadAsync(eofBuffer).AsTask());
+
+                dataStream.Seek(256, SeekOrigin.Begin);
+                await dataStream.ReadExactlyAsync(afterEofRead);
+                Assert.Equal(expected[..100], afterEofRead);
+
+                dataStream.Seek(256 + 200, SeekOrigin.Begin);
+                await Assert.ThrowsAsync<EndOfStreamException>(() => dataStream.ReadAsync(eofBuffer).AsTask());
+
+                dataStream.Seek(256 + 100, SeekOrigin.Begin);
+                await dataStream.ReadExactlyAsync(tailRead);
+                Assert.Equal(expected[100..], tailRead);
+            }
+            else
+            {
+                dataStream.ReadExactly(firstRead);
+                Assert.Equal(expected[..100], firstRead);
+
+                dataStream.Seek(256 + 128, SeekOrigin.Begin);
+                Assert.Throws<EndOfStreamException>(() => dataStream.Read(eofBuffer));
+
+                dataStream.Seek(256, SeekOrigin.Begin);
+                dataStream.ReadExactly(afterEofRead);
+                Assert.Equal(expected[..100], afterEofRead);
+
+                dataStream.Seek(256 + 200, SeekOrigin.Begin);
+                Assert.Throws<EndOfStreamException>(() => dataStream.Read(eofBuffer));
+
+                dataStream.Seek(256 + 100, SeekOrigin.Begin);
+                dataStream.ReadExactly(tailRead);
+                Assert.Equal(expected[100..], tailRead);
             }
         }
 
