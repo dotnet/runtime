@@ -35,7 +35,6 @@
     "@typescript-eslint/parser": "8.75.1-alpha.12",
     "eslint": "10.16.0",
     "fast-glob": "3.3.3",
-    "git-commit-info": "2.0.2",
     "globals": "17.15.0",
     "magic-string": "1.4.5",
     "rollup": "4.59.0",
