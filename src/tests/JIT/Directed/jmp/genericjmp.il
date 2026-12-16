@@ -33,13 +33,9 @@
 
     .method public static void TestEntryPoint() cil managed
     {
-        .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = (
-            01 00 00 00
-        )
-        .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, class [System.Runtime]System.Type, string[]) = {
-            string('https://github.com/dotnet/runtime/issues/69919')
+        .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ConditionalFactAttribute::.ctor(class [System.Runtime]System.Type, string[]) = {
             type([TestLibrary]TestLibrary.PlatformDetection)
-            string[1] ('IsWasmNativeAot')
+            string[1] ('IsJmpInstructionSupported')
         }
         call void JmpGenericToGeneric::Source<int32>()
         ret

@@ -161,8 +161,7 @@ namespace dev11_132534
     public static class App
     {
         [OuterLoop]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/69919", typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsWasmNativeAot))]
-        [Fact]
+        [ConditionalFact(typeof(TestLibrary.PlatformDetection), nameof(TestLibrary.PlatformDetection.IsJmpInstructionSupported))]
         public static int TestEntryPoint()
         {
             int iret = 100;

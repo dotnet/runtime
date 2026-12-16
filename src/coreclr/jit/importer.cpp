@@ -7402,7 +7402,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 if (IsNativeAot())
                 {
                     // TODO-WASM: Implement jmp. See https://github.com/dotnet/runtime/issues/69919
-                    BADCODE("Jmp not supported on WASM");
+                    IMPL_LIMITATION("Jmp not supported on WASM");
                 }
 #endif // TARGET_WASM
 
