@@ -538,6 +538,76 @@ namespace System.Security.Cryptography.X509Certificates.Tests.RevocationTests
                 });
         }
 
+        [Fact]
+        public static void RevokeIntermediate_SelfAttested()
+        {
+            SimpleTest(
+                PkiOptions.OcspEverywhere,
+                (root, intermediate, endEntity, holder, responder) =>
+                {
+                    DateTimeOffset now = DateTimeOffset.UtcNow;
+                    X509Chain chain = holder.Chain;
+
+                    // Ownership will be transferred, do not use a using.
+                    X509Certificate2 intermediateCert = intermediate.CloneIssuerCertWithPrivateKey();
+                    root.Revoke(intermediateCert, now.AddHours(-1));
+                    root.DesignateOcspResponder(intermediateCert);
+
+                    bool chainBuilt = chain.Build(endEntity);
+
+                    AssertChainStatus(
+                        chain,
+                        rootStatus: X509ChainStatusFlags.NoError,
+                        issrStatus: ThisOsRevocationStatusUnknown,
+                        leafStatus: ThisOsNoErrorWithPreviousRevocationError);
+
+                    Assert.False(chainBuilt, "Chain built with ExcludeRoot.");
+                    holder.DisposeChainElements();
+
+                    chain.ChainPolicy.RevocationFlag = X509RevocationFlag.EndCertificateOnly;
+
+                    chainBuilt = chain.Build(endEntity);
+
+                    AssertChainStatus(
+                        chain,
+                        rootStatus: X509ChainStatusFlags.NoError,
+                        issrStatus: X509ChainStatusFlags.NoError,
+                        leafStatus: X509ChainStatusFlags.NoError);
+
+                    Assert.True(chainBuilt, "Chain built with EndCertificateOnly");
+                });
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        [PlatformSpecific(TestPlatforms.Windows | TestPlatforms.Linux)]
+        public static void BadOcspSignatureAlgorithm(bool revoke)
+        {
+            SimpleTest(
+                PkiOptions.OcspEverywhere,
+                (root, intermediate, endEntity, holder, responder) =>
+                {
+                    X509Chain chain = holder.Chain;
+                    intermediate.CorruptSignatureAlgorithmId = true;
+
+                    if (revoke)
+                    {
+                        intermediate.Revoke(endEntity, endEntity.NotBefore.AddSeconds(1));
+                    }
+
+                    bool chainBuilt = chain.Build(endEntity);
+
+                    AssertChainStatus(
+                        chain,
+                        rootStatus: X509ChainStatusFlags.NoError,
+                        issrStatus: X509ChainStatusFlags.NoError,
+                        leafStatus: ThisOsRevocationStatusUnknown);
+
+                    Assert.False(chainBuilt, "chain.Build(endEntity)");
+                });
+        }
+
         public static IEnumerable<object[]> PolicyErrorsNotTimeValidData
         {
             get

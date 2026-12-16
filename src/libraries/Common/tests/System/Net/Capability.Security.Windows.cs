@@ -11,5 +11,7 @@ namespace System.Net.Test.Common
         }
 
         public static bool IsNtlmServerAvailable() => true;
+
+        public static bool IsGssGetNameAttributeSupported() => false;
     }
 }
