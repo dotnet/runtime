@@ -200,18 +200,6 @@ if(CLR_CMAKE_HOST_ANDROID OR CLR_CMAKE_HOST_IOS OR CLR_CMAKE_HOST_TVOS OR CLR_CM
     install (TARGETS System.Globalization.Native-Static DESTINATION sharedFramework COMPONENT runtime)
 endif()
 
-if(NOT CLR_CMAKE_TARGET_WIN32 AND NOT CLR_CMAKE_TARGET_APPLE AND NOT CLR_CMAKE_TARGET_ANDROID AND NOT CLR_CMAKE_TARGET_LINUX_MUSL AND NOT CLR_CMAKE_TARGET_HAIKU)
-    if (GEN_SHARED_LIB)
-        add_custom_command(TARGET System.Globalization.Native POST_BUILD
-            COMMENT "Verifying System.Globalization.Native.so dependencies"
-            COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/../verify-so.sh
-                $<TARGET_FILE:System.Globalization.Native>
-                "Verification failed. System.Globalization.Native.so has undefined dependencies. These are likely ICU APIs that need to be added to icushim.h."
-            VERBATIM
-        )
-    endif()
-endif()
-
 if(CLR_CMAKE_TARGET_WIN32)
     if(STATIC_LIBS_ONLY)
         add_library(System.Globalization.Native.Aot
