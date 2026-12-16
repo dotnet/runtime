@@ -230,11 +230,7 @@ The .NET Foundation licenses this file to you under the MIT license.
       <StaticSslLibs Include="-Wl,-Bdynamic" Condition="'$(StaticExecutable)' != 'true'" />
     </ItemGroup>
 
-    <!--
-      CryptoKit, GSS, Network, Security, swiftCore, swiftFoundation and the system zlib aren't listed here,
-      because the object files in the native library archives that use them reference them using
-      auto-link entries (LC_LINKER_OPTION), so the native linker only links with them if those object files are used.
-    -->
+    <!-- The linker uses directives in native archive members to link other Apple frameworks and system libraries as needed. -->
     <ItemGroup Condition="'$(_IsApplePlatform)' == 'true'">
       <NativeFramework Include="CoreFoundation" />
       <NativeFramework Include="Foundation" />
