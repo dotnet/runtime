@@ -67,14 +67,20 @@ namespace System.Net.Primitives.Functional.Tests
             return BitConverter.IsLittleEndian ? BinaryPrimitives.ReverseEndianness(mask) : mask;
         }
         private IPAddress GetBaseAddress(IPAddress address, int prefix)
-            => (address.AddressFamily, prefix) switch
+        {
+            // SAFETY: To be audited
+            unsafe
             {
-                (AddressFamily.InterNetwork, 0) => new IPAddress([0, 0, 0, 0]),
-                (AddressFamily.InterNetwork, _) => new IPAddress(MemoryMarshal.Read<uint>(address.GetAddressBytes()) & GetMask32(prefix)),
-                (AddressFamily.InterNetworkV6, 0) => new IPAddress([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
-                (AddressFamily.InterNetworkV6, _) => new IPAddress(MemoryMarshal.AsBytes([MemoryMarshal.Read<UInt128>(address.GetAddressBytes()) & GetMask128(prefix)])),
-                _ => throw new ArgumentOutOfRangeException($"Unexpected address family {address.AddressFamily} of {address}.")
-            };
+                return (address.AddressFamily, prefix) switch
+                {
+                    (AddressFamily.InterNetwork, 0) => new IPAddress([0, 0, 0, 0]),
+                    (AddressFamily.InterNetwork, _) => new IPAddress(MemoryMarshal.Read<uint>(address.GetAddressBytes()) & GetMask32(prefix)),
+                    (AddressFamily.InterNetworkV6, 0) => new IPAddress([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+                    (AddressFamily.InterNetworkV6, _) => new IPAddress(MemoryMarshal.AsBytes([MemoryMarshal.Read<UInt128>(address.GetAddressBytes()) & GetMask128(prefix)])),
+                    _ => throw new ArgumentOutOfRangeException($"Unexpected address family {address.AddressFamily} of {address}.")
+                };
+            }
+        }
 
         private (IPAddress, IPAddress, int, string) ParseInput(string input)
         {
