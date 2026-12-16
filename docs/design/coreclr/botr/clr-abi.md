@@ -478,7 +478,7 @@ The OS unwinder uses the `RUNTIME_FUNCTION` extents to determine which function 
 
 # Profiler Hooks
 
-If the JIT gets passed `CORJIT_FLG_PROF_ENTERLEAVE`, then the JIT might need to insert native entry/exit/tail call probes. To determine for sure, the JIT must call GetProfilingHandle. This API returns as out parameters, the true dynamic boolean indicating if the JIT should actually insert the probes and a parameter to pass to the callbacks (typed as void*), with an optional indirection (used for NGEN). This parameter, and on most targets the caller's stack pointer, are passed to the call-outs in these registers:
+If the JIT gets passed `CORJIT_FLG_PROF_ENTERLEAVE`, then the JIT might need to insert native entry/exit/tail call probes. To determine for sure, the JIT must call GetProfilingHandle. This API returns as out parameters, the true dynamic boolean indicating if the JIT should actually insert the probes and a parameter to pass to the callbacks (typed as void*). This parameter, and on most targets the caller's stack pointer, are passed to the call-outs in these registers:
 
 | Target | Enter | Leave and Tailcall |
 | --- | --- | --- |
