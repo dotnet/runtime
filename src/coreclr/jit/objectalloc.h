@@ -66,6 +66,11 @@ struct GuardInfo
     BasicBlock*          m_block = nullptr;
     Statement*           m_stmt  = nullptr;
     GenTree*             m_relop = nullptr;
+
+    bool MatchesOnTrue() const
+    {
+        return m_relop->OperIs(GT_EQ, GT_TYPE_EQ);
+    }
 };
 
 // Describes a guarded enumerator cloning candidate

@@ -6094,7 +6094,7 @@ PhaseStatus Compiler::fgResolveGDVs()
             {
                 JITDUMP("GDV in " FMT_BB " can be resolved; type is now known exactly\n", block->bbNum);
 
-                bool const      isCondTrue   = info.m_relop->OperIs(GT_EQ);
+                bool const      isCondTrue   = info.MatchesOnTrue();
                 FlowEdge* const retainedEdge = isCondTrue ? block->GetTrueEdge() : block->GetFalseEdge();
                 FlowEdge* const removedEdge  = isCondTrue ? block->GetFalseEdge() : block->GetTrueEdge();
 

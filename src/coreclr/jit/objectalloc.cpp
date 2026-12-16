@@ -2283,6 +2283,11 @@ void ObjectAllocator::AnalyzeParentStack(ArrayStack<GenTree*>* parentStack, unsi
                 break;
             }
 
+            case GT_TYPE_EQ:
+            case GT_TYPE_NE:
+                canLclVarEscapeViaParentStack = false;
+                break;
+
             case GT_IND:
             case GT_BLK:
             {
@@ -2577,6 +2582,8 @@ void ObjectAllocator::UpdateAncestorTypes(
 
             case GT_NULLCHECK:
             case GT_ARR_LENGTH:
+            case GT_TYPE_EQ:
+            case GT_TYPE_NE:
                 break;
 
             case GT_COMMA:
@@ -3336,7 +3343,6 @@ unsigned ObjectAllocator::NewPseudoIndex()
 // Notes:
 //   * There may be other checks higher in the tree, consider returning all
 //     checks rather than just the closest.
-//   * Possibly try and recognize user-written type checks...?
 //   * Consider bailing out at some point, for deep dominator trees.
 //   * R2R/NAOT cases where compile time and runtime handles diverge
 //
@@ -3374,38 +3380,19 @@ bool ObjectAllocator::IsGuarded(BasicBlock* block, GenTree* tree, GuardInfo* inf
             continue;
         }
 
-        GenTree* const guardingRelop = IsGuard(idomBlock, info);
-        if (guardingRelop == nullptr)
+        if (IsGuard(idomBlock, info) == nullptr)
         {
             continue;
         }
 
         // We found a dominating GDV test, see if the condition is the one we're looking for.
         //
-        if (testOutcome)
+        const bool matches = trueSuccessorDominates == info->MatchesOnTrue();
+        if (matches == testOutcome)
         {
-            bool const isReachableOnGDVSuccess = (trueSuccessorDominates && guardingRelop->OperIs(GT_EQ)) ||
-                                                 (falseSuccessorDominates && guardingRelop->OperIs(GT_NE));
-            if (isReachableOnGDVSuccess)
-            {
-                info->m_block = idomBlock;
-                return true;
-            }
-            JITDUMP("... guarded by failing GDV\n");
-            continue;
+            return true;
         }
-        else
-        {
-            bool const isReachableOnGDVFailure = (trueSuccessorDominates && guardingRelop->OperIs(GT_NE)) ||
-                                                 (falseSuccessorDominates && guardingRelop->OperIs(GT_EQ));
-            if (isReachableOnGDVFailure)
-            {
-                info->m_block = idomBlock;
-                return true;
-            }
-            JITDUMP("... guarded by successful GDV\n");
-            continue;
-        }
+        JITDUMP("... guarded by %s GDV\n", matches ? "successful" : "failing");
     }
 
     JITDUMP("... no more doms\n");
@@ -3446,68 +3433,45 @@ GenTree* ObjectAllocator::IsGuard(BasicBlock* block, GuardInfo* info)
 
     GenTree* const tree = jumpTree->gtGetOp1();
 
-    // Must be an equality or inequality
-    //
-    if (!tree->OperIs(GT_NE, GT_EQ))
+    GenTree* object;
+    GenTree* type;
+    if (tree->OperIs(GT_TYPE_EQ, GT_TYPE_NE))
     {
-        JITDUMP("... not NE/EQ\n");
+        object = tree->gtGetOp1();
+        type   = tree->gtGetOp2();
+    }
+    else if (tree->OperIs(GT_EQ, GT_NE))
+    {
+        // A method table load compared with a class handle, such as a user-written
+        // obj.GetType() == typeof(C), is also an exact type test.
+        GenTree* load = tree->gtGetOp1();
+        type          = tree->gtGetOp2();
+        if (load->IsIconHandle(GTF_ICON_CLASS_HDL))
+        {
+            std::swap(load, type);
+        }
+
+        if (!load->OperIs(GT_IND) || !load->TypeIs(TYP_I_IMPL))
+        {
+            return nullptr;
+        }
+        object = load->AsIndir()->Addr();
+    }
+    else
+    {
         return nullptr;
     }
 
-    GenTree* op1     = tree->gtGetOp1();
-    GenTree* op2     = tree->gtGetOp2();
-    bool     swapped = false;
-
-    // gdv creates NE(hnd, indir(locl))
-    // but let's not rely on that
-    //
-    if (!op1->OperIs(GT_IND))
+    if (!object->OperIs(GT_LCL_VAR) || !object->TypeIs(TYP_REF) || !type->IsIconHandle(GTF_ICON_CLASS_HDL))
     {
-        swapped = true;
-        std::swap(op1, op2);
-    }
-
-    if (!op1->OperIs(GT_IND))
-    {
-        JITDUMP("... no JTRUE(cmp(ind, ...))\n");
         return nullptr;
     }
 
-    if (!op1->TypeIs(TYP_I_IMPL))
-    {
-        JITDUMP("... no JTRUE(cmp(ind:int, ...))\n");
-        return nullptr;
-    }
-
-    GenTree* const addr = op1->AsIndir()->Addr();
-
-    if (!addr->TypeIs(TYP_REF))
-    {
-        JITDUMP("... no JTRUE(cmp(ind:int(*:ref), ...))\n");
-        return nullptr;
-    }
-
-    if (!addr->OperIs(GT_LCL_VAR))
-    {
-        JITDUMP("... no JTRUE(cmp(ind:int(lcl:ref), ...))\n");
-        return nullptr;
-    }
-
-    if (!op2->IsIconHandle(GTF_ICON_CLASS_HDL))
-    {
-        JITDUMP("... no JTRUE(cmp(ind:int(lcl:ref), clsHnd))\n");
-        return nullptr;
-    }
-
-    // Passed the checks... fill in the info.
-    //
-    info->m_local  = addr->AsLclVar()->GetLclNum();
-    bool isNonNull = false;
-    bool isExact   = false;
-    info->m_type   = (CORINFO_CLASS_HANDLE)op2->AsIntCon()->GetCompileTimeHandle();
-    info->m_block  = block;
-    info->m_stmt   = stmt;
-    info->m_relop  = tree;
+    info->m_local = object->AsLclVar()->GetLclNum();
+    info->m_type  = (CORINFO_CLASS_HANDLE)type->AsIntCon()->GetCompileTimeHandle();
+    info->m_block = block;
+    info->m_stmt  = stmt;
+    info->m_relop = tree;
 
     JITDUMP("... " FMT_BB " is guard for V%02u\n", block->bbNum, info->m_local);
     return tree;
@@ -4958,7 +4922,7 @@ void ObjectAllocator::CloneAndSpecialize(CloneInfo* info)
                 GuardInfo      slowGuardInfo;
                 GenTree* const slowGuardRelop = IsGuard(a->m_block, &slowGuardInfo);
                 assert(slowGuardRelop != nullptr);
-                bool const      keepTrueEdge = slowGuardRelop->OperIs(GT_NE);
+                bool const      keepTrueEdge = !slowGuardInfo.MatchesOnTrue();
                 FlowEdge* const retainedEdge = keepTrueEdge ? a->m_block->GetTrueEdge() : a->m_block->GetFalseEdge();
                 FlowEdge* const removedEdge  = keepTrueEdge ? a->m_block->GetFalseEdge() : a->m_block->GetTrueEdge();
 
@@ -4976,7 +4940,7 @@ void ObjectAllocator::CloneAndSpecialize(CloneInfo* info)
                 GuardInfo      fastGuardInfo;
                 GenTree* const fastGuardRelop = IsGuard(newBlock, &fastGuardInfo);
                 assert(fastGuardRelop != nullptr);
-                bool const      keepTrueEdge = fastGuardRelop->OperIs(GT_EQ);
+                bool const      keepTrueEdge = fastGuardInfo.MatchesOnTrue();
                 FlowEdge* const retainedEdge = keepTrueEdge ? newBlock->GetTrueEdge() : newBlock->GetFalseEdge();
                 FlowEdge* const removedEdge  = keepTrueEdge ? newBlock->GetFalseEdge() : newBlock->GetTrueEdge();
 

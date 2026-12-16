@@ -971,6 +971,23 @@ public:
 
         switch (node->OperGet())
         {
+            case GT_TYPE_EQ:
+            case GT_TYPE_NE:
+            {
+                GenTreeOp* const test   = node->AsOp();
+                GenTree* const   object = test->gtGetOp1();
+                GenTree* const   type   = test->gtGetOp2();
+
+                // The handle is constant or a non-faulting invariant lookup, so it can be evaluated first.
+                assert((type->gtFlags & GTF_ALL_EFFECT) == 0);
+                test->SetOper(test->OperIs(GT_TYPE_EQ) ? GT_EQ : GT_NE);
+                test->gtOp1               = type;
+                test->gtOp2               = m_compiler->gtNewMethodTableLookup(object, !object->TypeIs(TYP_REF));
+                m_stmtModified            = true;
+                m_stmtSideEffectsModified = true;
+                break;
+            }
+
             case GT_IND:
             case GT_BLK:
             case GT_STOREIND:
