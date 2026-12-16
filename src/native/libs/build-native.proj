@@ -142,6 +142,19 @@
           UseHardlinksIfPossible="$(UseHardlinksIfPossible)">
       <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
     </Copy>
+
+    <!-- Browser NativeAOT tests link against the in-tree runtime pack without building the shipping pack. -->
+    <ItemGroup Condition="'$(TargetsBrowser)' == 'true'">
+      <BrowserPalJsLibrary Include="$(NativeBinDir)sharedFramework/libSystem.Native.Browser.js;
+                                    $(NativeBinDir)sharedFramework/libSystem.Native.Browser.Utils.js" />
+    </ItemGroup>
+    <Copy SourceFiles="@(BrowserPalJsLibrary)"
+          DestinationFolder="$(MicrosoftNetCoreAppRuntimePackNativeDir)"
+          SkipUnchangedFiles="true"
+          UseHardlinksIfPossible="$(UseHardlinksIfPossible)"
+          Condition="'@(BrowserPalJsLibrary)' != ''">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
   </Target>
 
 </Project>
