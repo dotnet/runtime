@@ -2,8 +2,11 @@
   <PropertyGroup>
     <DebugType>None</DebugType>
     <Optimize>True</Optimize>
+    <RequiresProcessIsolation>true</RequiresProcessIsolation>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="StoreLocalTempReuse.cs" />
+    <CLRTestEnvironmentVariable Include="DOTNET_JitOptRepeat" Value="EnclosingCommaUse" />
+    <CLRTestEnvironmentVariable Include="DOTNET_JitOptRepeatCount" Value="2" />
   </ItemGroup>
 </Project>
