@@ -70,6 +70,9 @@ jobs:
       parameters:
         osGroup: ${{ parameters.osGroup }}
 
+    - name: buildProductRootFolderPath
+      value: $(Build.SourcesDirectory)/artifacts/bin/coreclr/${{ parameters.osGroup }}.${{ parameters.archType }}.$(buildConfigUpper)
+
     - ${{ if eq(parameters.osGroup, 'windows') }}:
       - name: SpmiCollectionLocation
         value: '$(Build.SourcesDirectory)\artifacts\spmi\'

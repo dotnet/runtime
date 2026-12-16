@@ -130,6 +130,10 @@ For an A/A check, pass the same snapshot to both arguments. The command supports
 only the fixed fixture and explicit JIT paths for now. It does not infer a match
 between a published body and a SuperPMI context.
 
+The native comparison shows recognized external call targets as DLL-relative
+offsets and uses V8's code comments to identify the process-specific Wasm code
+pointer table address. Other immediates are preserved.
+
 For an experimental CI run, set `spmi_wasm_native_diff_pack_version` on the
 SuperPMI diffs pipeline to an exact Browser runtime/WebAssembly SDK/Crossgen2
 package version compatible with both checked Wasm JITs. Leaving it blank keeps
@@ -139,10 +143,7 @@ with `--publish_only` and stages the pinned V8 debug build and the shared Binary
 regular V8. The pipeline restores the cache between runs, and the build agent
 downloads and verifies tool archives only on cache misses. Local preparation
 honors `DOTNET_WASM_TOOL_CACHE_DIR`. Only the extra Helix item receives the staged
-payload; it does not publish or download tools.
-The native comparison shows recognized external call targets as DLL-relative
-offsets and uses V8's code comments to identify the process-specific Wasm code
-pointer table address. Other immediates are preserved. Look for the
+payload; it does not publish or download tools. Look for the
 **Browser/Wasm -> V8 x64** section in the existing Azure DevOps asm-diff summary.
 Changed native tiers show a short instruction patch under **Example diffs**, as
 for the other targets. The full patches and dumps are in `WasmNativeDiffs.zip`
@@ -170,8 +171,10 @@ instantiates the modules nor calls managed methods. It compares all uniquely
 named finalized functions, including generated thunks, not just methods with
 SuperPMI diffs. The report counts functions present on one side, ambiguous
 symbols and missing dumps separately and exits nonzero for incomplete coverage.
-To repeat only the V8 pass, use `-modules <output directory>` and `-v8_path`;
-use `--publish_only` on the first run to build the module sets without V8.
+The output includes `result.json` with counts and byte totals, and full patches
+for changed code under `captures\<module id>`. To repeat only the V8 pass, use
+`-modules <output directory>` and `-v8_path`; use `--publish_only` on the first
+run to build the module sets without V8.
 
 Browser collection CI publishes the partition inputs, matching references and
 Crossgen2 tool as `SuperPMI_WasmCorpus_*` artifacts. To compare both collections

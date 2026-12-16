@@ -42,7 +42,6 @@ set(UTILCODE_COMMON_SOURCES
   util_nodependencies.cpp
   safewrap.cpp
   clrhost.cpp
-  cycletimer.cpp
   md5.cpp
   util.cpp
   stresslog.cpp
