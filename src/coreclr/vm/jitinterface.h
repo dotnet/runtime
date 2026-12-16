@@ -47,6 +47,7 @@ class CalledMethod;
 
 void FlushVirtualFunctionPointerCaches();
 MethodDesc* GetSoaRefStubSource(MethodDesc* method);
+MethodDesc* GetSoaRefVersionedTarget(MethodDesc* bridge);
 MethodDesc* GetSoaRefVirtualTarget(MethodDesc* target, MethodDesc* declaration, MethodDesc* bridge);
 MethodDesc* GetSoaRefSharedListTarget(MethodDesc* target);
 bool IsSoaRefArgumentList(MethodDesc* method);

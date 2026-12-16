@@ -750,14 +750,10 @@ namespace System
 
             MethodTable* pMT = RuntimeHelpers.GetMethodTable(array);
             nuint totalByteLength = pMT->ComponentSize * array.NativeLength;
-#if CORECLR
-            if (pMT->IsSoaPrototypeArray)
-            {
-                SpanHelpers.ClearWithoutReferences(ref Unsafe.As<RawArrayData>(array).Data, totalByteLength);
-                return;
-            }
-#endif
-            ref byte pStart = ref MemoryMarshal.GetArrayDataReference(array);
+            // Clearing the entire buffer does not require a contiguous row layout.
+            ref byte pStart = ref (pMT->IsSzArray
+                ? ref Unsafe.As<RawArrayData>(array).Data
+                : ref MemoryMarshal.GetArrayDataReference(array));
 
             if (!pMT->ContainsGCPointers)
             {

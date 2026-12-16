@@ -211,6 +211,11 @@ internal static class SoaLinq
 
             var clone = (ReferenceRow[])rows.Clone();
             Require(rows.SequenceEqual(clone), "clone and SequenceEqual with references");
+            var slice = rows[1..^1];
+            Require(slice[0].Equals(rows[1]) && slice[^1].Equals(rows[^2]), "Range with reference fields");
+            Array.Clear(slice);
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            Require(slice.All(static row => row.Equals(default)), "whole-array Clear with references");
             Array.Copy(rows, 0, rows, 1, length - 1);
             Require(rows[1].Equals(clone[0]) && rows[^1].Equals(clone[^2]), "overlapping Array.Copy with references");
             Array.Reverse(rows);
@@ -318,8 +323,21 @@ internal static class SoaLinq
         [SoaPrototype.Soa] public long Long;
     }
 
+    private static bool s_predicateInitialized;
+
+    private readonly struct InitializingPredicate
+    {
+        static InitializingPredicate() => s_predicateInitialized = true;
+
+        public bool IsPositive(int value) => value > 0;
+    }
+
     private static void CheckGreaterThanScans()
     {
+        Func<int, bool> predicate = default(InitializingPredicate).IsPositive;
+        Require(new int[256].Count(predicate) == 0 && s_predicateInitialized,
+            "Count must run the struct predicate's type initializer");
+
         const int length = 513;
         FloatingScanRow[] rows = new FloatingScanRow[length];
         float[] singles = new float[length];

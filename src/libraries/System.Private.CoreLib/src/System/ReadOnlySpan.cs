@@ -98,11 +98,25 @@ namespace System
 #endif
         }
 
-        internal bool TryGetGreaterThanPredicateColumn<TValue>(Func<T, bool> predicate, T[]? rows, int start,
+        internal TypeCode ReadGreaterThanPredicate(Func<T, bool> predicate, bool hasRows,
+            out Reflection.MethodInfo? selector, out byte[]? il, out int constantOffset)
+        {
+#if CORECLR
+            return Array.ReadGreaterThanPredicate(predicate, hasRows, out selector, out il, out constantOffset);
+#else
+            selector = null;
+            il = null;
+            constantOffset = 0;
+            return TypeCode.Empty;
+#endif
+        }
+
+        internal bool TryGetGreaterThanPredicateColumn<TValue>(Reflection.MethodInfo selector, byte[] il,
+                                                            int constantOffset, T[]? rows, int start,
                                                             out ReadOnlySpan<TValue> column, out TValue threshold)
         {
 #if CORECLR
-            return Array.TryGetGreaterThanPredicateColumn(this, predicate, rows, start, out column, out threshold);
+            return Array.TryGetGreaterThanPredicateColumn(this, selector, il, constantOffset, rows, start, out column, out threshold);
 #else
             column = default;
             threshold = default!;
@@ -469,17 +483,17 @@ namespace System
 #if CORECLR
         internal void CopySoa(Span<T> destination)
         {
-            if (IsSoa && destination.IsSoa && Unsafe.AreSame(ref _reference, ref destination._reference) &&
-                destination._soaStart > _soaStart && destination._soaStart - _soaStart < _length)
+            if (_length == 0)
+                return;
+
+            if (_soaArray is T[] source && destination._soaArray is T[] target)
             {
-                for (int i = _length - 1; i >= 0; i--)
-                    destination[i] = this[i];
+                Array.Copy(source, _soaStart, target, destination._soaStart, _length);
+                return;
             }
-            else
-            {
-                for (int i = 0; i < _length; i++)
-                    destination[i] = this[i];
-            }
+
+            for (int i = 0; i < _length; i++)
+                destination[i] = this[i];
         }
 #endif
 

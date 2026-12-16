@@ -4662,7 +4662,10 @@ namespace System
             if (span.Length > 1)
             {
 #if CORECLR
-                ArraySortHelper<T>.SortWithComparer(span, comparer);
+                if (typeof(TComparer).IsValueType)
+                    UnifiedArraySort<T>.SortWithValueComparer(span, comparer);
+                else
+                    ArraySortHelper<T>.SortWithComparer(span, comparer);
 #else
                 if (typeof(TComparer).IsValueType)
                 {
@@ -4746,7 +4749,10 @@ namespace System
             if (keys.Length > 1)
             {
 #if CORECLR
-                UnifiedArraySort<TKey>.SortPairs(keys, items, ((IComparer<TKey>?)comparer ?? Comparer<TKey>.Default).Compare);
+                if (typeof(TComparer).IsValueType)
+                    UnifiedArraySort<TKey>.SortPairsWithValueComparer(keys, items, comparer);
+                else
+                    UnifiedArraySort<TKey>.SortPairs(keys, items, ((IComparer<TKey>?)comparer ?? Comparer<TKey>.Default).Compare);
 #else
                 if (typeof(TComparer).IsValueType)
                 {
@@ -5310,7 +5316,7 @@ namespace System
         /// <returns>The length of the common prefix shared by the two spans.  If there's no shared prefix, 0 is returned.</returns>
         public static unsafe int CommonPrefixLength<T>(this ReadOnlySpan<T> span, ReadOnlySpan<T> other)
         {
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsBitwiseEquatable<T>() && !span.IsSoa && !other.IsSoa)
             {
                 nuint length = Math.Min((nuint)(uint)span.Length, (nuint)(uint)other.Length);
                 nuint size = (uint)sizeof(T);

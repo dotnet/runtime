@@ -173,6 +173,7 @@ internal static class SoaRowRefSmoke
 
     public static int Main(string[] args)
     {
+        CheckReferenceInSmallArray();
         var initial = new Ticket { Id = 2, Date = new DateTime(2025, 1, 13), From = 3, To = 8, Cost = 11, Tax = 0.25m };
         CheckReflectionRowRefs(initial);
         CheckInstanceMemberRefs(initial);
@@ -180,10 +181,13 @@ internal static class SoaRowRefSmoke
         CheckVirtualRefLoopCache(initial);
         CheckInPlaceSort(args.Length == 0);
         CheckSortOverloads();
-        CheckSoaAttributeValidation();
+        CheckSoaAttributeValidation(args.Length == 0);
         CheckCoreLibSpan(args.Length == 0);
         CheckArrayDataViews(args.Length == 0);
         CheckArrayAndListCopy();
+        CheckRangesAndPrefixes();
+        CheckVolatileFields();
+        CheckMutableBinarySearch();
         CheckListFind();
         CheckArrayInitialize();
         if (args.Length == 0)
@@ -2340,7 +2344,7 @@ internal static class SoaRowRefSmoke
     }
 #pragma warning restore CS0649
 
-    private static void CheckSoaAttributeValidation()
+    private static void CheckSoaAttributeValidation(bool expectSoa)
     {
         Type owner = typeof(SoaRowRefSmoke);
         foreach (string name in new[]
@@ -2352,9 +2356,10 @@ internal static class SoaRowRefSmoke
             try
             {
                 owner.Assembly.GetType(owner.FullName + "+" + name, throwOnError: true);
-                throw new Exception("Type loader accepted an invalid SoA field on " + name);
+                if (expectSoa)
+                    throw new Exception("Type loader accepted an invalid SoA field on " + name);
             }
-            catch (TypeLoadException)
+            catch (TypeLoadException) when (expectSoa)
             {
             }
         }
@@ -2400,6 +2405,68 @@ internal static class SoaRowRefSmoke
         catch (ArgumentException)
         {
         }
+    }
+
+    private struct PrefixRow
+    {
+        public int Id;
+        [SoaPrototype.Soa] public int Cost;
+    }
+
+    private static void CheckRangesAndPrefixes()
+    {
+        PrefixRow[] rows = [new() { Id = 1, Cost = 2 }, new() { Id = 3, Cost = 4 }, new() { Id = 5, Cost = 6 }];
+        PrefixRow[] slice = rows[1..^0];
+        if (slice.Length != 2 || slice[0].Id != 3 || slice[0].Cost != 4 || slice[1].Id != 5 ||
+            slice[1].Cost != 6 || rows[1..1].Length != 0 || rows[..^1][1].Cost != 4)
+            throw new Exception("Range lost a field when copying rows into a shorter array");
+
+        ReadOnlySpan<PrefixRow> source = rows.AsSpan(1);
+        if (source.CommonPrefixLength(slice) != 2 || source.CommonPrefixLength(slice, null) != 2)
+            throw new Exception("CommonPrefixLength did not compare the complete slice");
+        slice[1].Cost++;
+        Span<PrefixRow> contiguous = stackalloc PrefixRow[2];
+        slice.AsSpan().CopyTo(contiguous);
+        if (source.CommonPrefixLength(slice) != 1 || source.CommonPrefixLength(contiguous) != 1 ||
+            contiguous.CommonPrefixLength(source) != 1 || source.CommonPrefixLength(slice.AsSpan(2)) != 0)
+            throw new Exception("CommonPrefixLength missed a mismatch in a column");
+    }
+
+    private struct VolatileRow
+    {
+        public volatile int Id;
+        [SoaPrototype.Soa] public volatile int State;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CheckVolatileFields()
+    {
+        var rows = new VolatileRow[3];
+        rows[1].Id = 18;
+        rows[1].State = 42;
+        if (rows[1].Id != 18 || rows[1].State != 42 || rows[0].State != 0 || rows[2].Id != 0)
+            throw new Exception("Volatile access did not preserve row and column addressing");
+    }
+
+    private struct MutableRow : IComparable<MutableRow>
+    {
+        public int Calls;
+        [SoaPrototype.Soa] public int Key;
+
+        public int CompareTo(MutableRow other)
+        {
+            Calls++;
+            return Key.CompareTo(other.Key);
+        }
+    }
+
+    private static void CheckMutableBinarySearch()
+    {
+        MutableRow[] rows = [default, new() { Key = 1 }, new() { Key = 2 }];
+        var list = new List<MutableRow>(rows);
+        if (Array.BinarySearch(rows, rows[1]) != 1 || rows[1].Calls != 1 ||
+            list.BinarySearch(list[1]) != 1 || list[1].Calls != 1)
+            throw new Exception("BinarySearch invoked CompareTo on a copy of the array element");
     }
 
     private static void CheckListFind()
@@ -2505,6 +2572,29 @@ internal static class SoaRowRefSmoke
         Ticket[] remaining = list.GetRange(0, 3).ToArray();
         if (!Matches(remaining[0], first) || !Matches(remaining[1], second) || !Matches(remaining[2], second))
             throw new Exception("List range operations lost a field during in-place or backing-array copies");
+    }
+
+    private struct SmallReferenceRow
+    {
+        internal int Key;
+        internal object Reference;
+        [SoaPrototype.Soa] internal int Value;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void AllocateGcGap() => GC.KeepAlive(new byte[4096]);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CheckReferenceInSmallArray()
+    {
+        AllocateGcGap();
+        // Keep the array local so it is a candidate for stack allocation.
+        var rows = new SmallReferenceRow[11];
+        object target = new();
+        rows[4] = new SmallReferenceRow { Key = -17, Reference = target, Value = 99 };
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        if (rows[4].Key != -17 || rows[4].Value != 99 || !ReferenceEquals(rows[4].Reference, target))
+            throw new Exception("Compaction did not preserve a reference in a small array row");
     }
 
     private struct InitializedSoaRow
@@ -2841,6 +2931,39 @@ internal static class SoaRowRefSmoke
             Ticket expected = MakeSortTicket(count - 1 - (int)keys[i].Id);
             if (!Matches(values[i], expected))
                 throw new Exception("Array.Sort separated a boxed key from its SoA payload");
+        }
+
+        int[] seen = new int[1];
+        for (int i = 0; i < count; i++)
+        {
+            keys[i] = MakeSortTicket(i);
+            values[i] = MakeSortTicket(count - 1 - i);
+        }
+        keys.AsSpan().Sort(values.AsSpan(), new CountingTicketComparer(seen));
+        CheckSortedTickets(keys, 0, count);
+        for (int i = 0; i < count; i++)
+        {
+            Ticket expected = MakeSortTicket(count - 1 - (int)keys[i].Id);
+            if (!Matches(values[i], expected))
+                throw new Exception("Span.Sort with a value comparer separated a key from its payload");
+        }
+
+        seen[0] = 0;
+        for (int i = 0; i < count; i++)
+            keys[i] = MakeSortTicket(i);
+        keys.AsSpan().Sort(new CountingTicketComparer(seen));
+        CheckSortedTickets(keys, 0, count);
+    }
+
+    private struct CountingTicketComparer(int[] seen) : IComparer<Ticket>
+    {
+        private int _calls;
+
+        public int Compare(Ticket left, Ticket right)
+        {
+            if (++_calls != ++seen[0])
+                throw new Exception("Span.Sort copied a stateful value comparer");
+            return left.Cost.CompareTo(right.Cost);
         }
     }
 

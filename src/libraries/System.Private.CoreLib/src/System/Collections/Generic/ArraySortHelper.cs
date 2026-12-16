@@ -93,6 +93,24 @@ namespace System.Collections.Generic
                 (left, right) => comparison(left.Item1, right.Item1));
         }
 
+        internal static void SortWithValueComparer<TComparer>(Span<T> keys, TComparer comparer)
+            where TComparer : IComparer<T>? =>
+            Sort(new SpanStorage(keys), keys.Length, new ValueComparison<TComparer>(ref comparer), comparer);
+
+        internal static void SortPairsWithValueComparer<TValue, TComparer>(Span<T> keys, Span<TValue> values, TComparer comparer)
+            where TComparer : IComparer<T>?
+        {
+            if (Unsafe.AreSame(ref Unsafe.As<T, byte>(ref keys._reference), ref Unsafe.As<TValue, byte>(ref values._reference)) &&
+                keys._soaStart == values._soaStart)
+            {
+                SortWithValueComparer(keys, comparer);
+                return;
+            }
+
+            UnifiedArraySort<(T, TValue)>.Sort(new PairedSpanStorage<TValue>(keys, values), keys.Length,
+                new PairedValueComparison<TValue, TComparer>(ref comparer), comparer);
+        }
+
         internal static void SortBoxed(Array keys, Array? values, int index, int length, System.Collections.IComparer comparer)
         {
             if (values == null || ReferenceEquals(keys, values))
@@ -117,6 +135,30 @@ namespace System.Collections.Generic
             public bool IsPrimitiveComparison => false;
             public bool LessThan(T left, T right) => comparison(left, right) < 0;
             public bool GreaterThan(T left, T right) => comparison(left, right) > 0;
+        }
+
+        private readonly ref struct ValueComparison<TComparer> : IRowComparison
+            where TComparer : IComparer<T>?
+        {
+            private readonly ref TComparer comparer;
+
+            public ValueComparison(ref TComparer comparer) => this.comparer = ref comparer;
+
+            public bool IsPrimitiveComparison => false;
+            public bool LessThan(T left, T right) => comparer!.Compare(left, right) < 0;
+            public bool GreaterThan(T left, T right) => comparer!.Compare(left, right) > 0;
+        }
+
+        private readonly ref struct PairedValueComparison<TValue, TComparer> : UnifiedArraySort<(T, TValue)>.IRowComparison
+            where TComparer : IComparer<T>?
+        {
+            private readonly ref TComparer comparer;
+
+            public PairedValueComparison(ref TComparer comparer) => this.comparer = ref comparer;
+
+            public bool IsPrimitiveComparison => false;
+            public bool LessThan((T, TValue) left, (T, TValue) right) => comparer!.Compare(left.Item1, right.Item1) < 0;
+            public bool GreaterThan((T, TValue) left, (T, TValue) right) => comparer!.Compare(left.Item1, right.Item1) > 0;
         }
 
         private readonly struct PrimitiveComparison : IRowComparison
@@ -164,12 +206,12 @@ namespace System.Collections.Generic
                 rows = rows.Slice(firstNumber);
             }
 
-            Sort(new ContiguousStorage(rows), rows.Length, new PrimitiveComparison(), comparer: null);
+            Sort(new ContiguousStorage(rows), rows.Length, new PrimitiveComparison(), comparer: (object?)null);
         }
 
-        private static void Sort<TStorage, TComparison>(TStorage rows, int length, TComparison comparison, object? comparer)
+        private static void Sort<TStorage, TComparison, TComparer>(TStorage rows, int length, TComparison comparison, TComparer comparer)
             where TStorage : IStorage<T>, allows ref struct
-            where TComparison : struct, IRowComparison
+            where TComparison : struct, IRowComparison, allows ref struct
         {
             if (length < 2)
                 return;
@@ -191,7 +233,7 @@ namespace System.Collections.Generic
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void IntroSortStrided<TStorage, TComparison>(TStorage keys, int first, int last, int depth, TComparison compare)
             where TStorage : IStorage<T>, allows ref struct
-            where TComparison : struct, IRowComparison
+            where TComparison : struct, IRowComparison, allows ref struct
         {
             while (last > first)
             {
@@ -223,7 +265,7 @@ namespace System.Collections.Generic
 
         private static int PartitionStrided<TStorage, TComparison>(TStorage keys, int first, int last, TComparison compare)
             where TStorage : IStorage<T>, allows ref struct
-            where TComparison : struct, IRowComparison
+            where TComparison : struct, IRowComparison, allows ref struct
         {
             int middle = first + ((last - first) >> 1);
             SwapIfGreaterStrided(keys, first, middle, compare);
@@ -264,7 +306,7 @@ namespace System.Collections.Generic
 
         private static void SwapIfGreaterStrided<TStorage, TComparison>(TStorage keys, int i, int j, TComparison compare)
             where TStorage : IStorage<T>, allows ref struct
-            where TComparison : struct, IRowComparison
+            where TComparison : struct, IRowComparison, allows ref struct
         {
             T a = keys[i], b = keys[j];
             if (compare.GreaterThan(a, b))
@@ -276,7 +318,7 @@ namespace System.Collections.Generic
 
         private static void InsertionSortStrided<TStorage, TComparison>(TStorage keys, int first, int last, TComparison compare)
             where TStorage : IStorage<T>, allows ref struct
-            where TComparison : struct, IRowComparison
+            where TComparison : struct, IRowComparison, allows ref struct
         {
             for (int i = first + 1; i <= last; i++)
             {
@@ -309,7 +351,7 @@ namespace System.Collections.Generic
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void ShiftInsertion<TStorage, TComparison>(TStorage keys, int first, T key, ref int hole, TComparison compare)
             where TStorage : IStorage<T>, allows ref struct
-            where TComparison : struct, IRowComparison
+            where TComparison : struct, IRowComparison, allows ref struct
         {
             while (hole > first)
             {
@@ -323,7 +365,7 @@ namespace System.Collections.Generic
 
         private static void HeapSortStrided<TStorage, TComparison>(TStorage keys, int first, int count, TComparison compare)
             where TStorage : IStorage<T>, allows ref struct
-            where TComparison : struct, IRowComparison
+            where TComparison : struct, IRowComparison, allows ref struct
         {
             for (int root = count / 2 - 1; root >= 0; root--)
                 DownHeapStrided(keys, first, root, count, compare);
@@ -338,7 +380,7 @@ namespace System.Collections.Generic
 
         private static void DownHeapStrided<TStorage, TComparison>(TStorage keys, int first, int root, int count, TComparison compare)
             where TStorage : IStorage<T>, allows ref struct
-            where TComparison : struct, IRowComparison
+            where TComparison : struct, IRowComparison, allows ref struct
         {
             int original = root;
             T value = keys[first + root];
@@ -743,8 +785,41 @@ namespace System.Collections.Generic
         // This function is called when the user doesn't specify any comparer.
         // Since T is constrained here, we can call IComparable<T>.CompareTo here.
         // We can avoid boxing for value type and casting for reference types.
+#if CORECLR
+        private static class BinarySearchComparerTraits
+        {
+            private static readonly Reflection.MethodInfo s_implementation =
+                typeof(T).GetInterfaceMap(typeof(IComparable<T>)).TargetMethods[0];
+            internal static readonly Array.SoaPrototypeSegment? DecimalColumn =
+                Array.FindSoaDecimalComparisonColumn<T>(s_implementation);
+            internal static readonly bool CompareOnCopy = HasReadOnlyComparison();
+
+            private static bool HasReadOnlyComparison()
+            {
+                return s_implementation.DeclaringType == typeof(T) &&
+                    (s_implementation.IsDefined(typeof(IsReadOnlyAttribute), inherit: false) ||
+                     typeof(T).IsDefined(typeof(IsReadOnlyAttribute), inherit: false));
+            }
+        }
+#endif
+
         private static int BinarySearch(T[] array, int index, int length, T value)
         {
+#if CORECLR
+            bool canSortStrided = Array.CanSortStrided<T>();
+            // Preparing the column costs more than a few inline comparisons on short ranges.
+            const int MinColumnSearchLength = 16 * 1024;
+            if (canSortStrided && length >= MinColumnSearchLength &&
+                BinarySearchComparerTraits.DecimalColumn is { } column && Array.HasSoaLayout(array))
+                return Array.BinarySearchSoaDecimalColumn(array, index, length, value, column);
+
+            // A copy enables inlining for small ranges. Larger ranges benefit from reading
+            // only the fields used by the comparer through the logical receiver.
+            const int MaxCopySearchBytes = 1024 * 1024;
+            bool compareOnCopy = canSortStrided &&
+                length <= MaxCopySearchBytes / Unsafe.SizeOf<T>() &&
+                BinarySearchComparerTraits.CompareOnCopy;
+#endif
             int lo = index;
             int hi = index + length - 1;
             while (lo <= hi)
@@ -758,9 +833,8 @@ namespace System.Collections.Generic
                 else
                 {
 #if CORECLR
-                    if (Array.CanSortStrided<T>())
+                    if (compareOnCopy)
                     {
-                        // A value receiver lets the JIT load only the fields used by an inlined comparison.
                         T row = array[i];
                         order = row.CompareTo(value);
                     }
@@ -1015,15 +1089,13 @@ namespace System.Collections.Generic
 
     #endregion
 
+#if !CORECLR
     #region ArraySortHelper for paired key and value arrays
 
     internal sealed partial class ArraySortHelper<TKey, TValue>
     {
         public void Sort(Span<TKey> keys, Span<TValue> values, IComparer<TKey>? comparer)
         {
-#if CORECLR
-            UnifiedArraySort<TKey>.SortPairs(keys, values, (comparer ?? Comparer<TKey>.Default).Compare);
-#else
             // Add a try block here to detect IComparers (or their
             // underlying IComparables, etc) that are bogus.
             try
@@ -1038,10 +1110,8 @@ namespace System.Collections.Generic
             {
                 ThrowHelper.ThrowInvalidOperationException(ExceptionResource.InvalidOperation_IComparerFailed, e);
             }
-#endif
         }
 
-#if !CORECLR
         private static void SwapIfGreaterWithValues(Span<TKey> keys, Span<TValue> values, IComparer<TKey> comparer, int i, int j)
         {
             Debug.Assert(comparer != null);
@@ -1236,7 +1306,6 @@ namespace System.Collections.Generic
                 values[j + 1] = tValue;
             }
         }
-#endif
     }
 
     internal sealed partial class GenericArraySortHelper<TKey, TValue>
@@ -1244,9 +1313,6 @@ namespace System.Collections.Generic
     {
         public void Sort(Span<TKey> keys, Span<TValue> values, IComparer<TKey>? comparer)
         {
-#if CORECLR
-            UnifiedArraySort<TKey>.SortPairs(keys, values, (comparer ?? Comparer<TKey>.Default).Compare);
-#else
             // Add a try block here to detect IComparers (or their
             // underlying IComparables, etc) that are bogus.
             try
@@ -1287,10 +1353,8 @@ namespace System.Collections.Generic
             {
                 ThrowHelper.ThrowInvalidOperationException(ExceptionResource.InvalidOperation_IComparerFailed, e);
             }
-#endif
         }
 
-#if !CORECLR
         private static void SwapIfGreaterWithValues(Span<TKey> keys, Span<TValue> values, int i, int j)
         {
             Debug.Assert(i != j);
@@ -1519,12 +1583,10 @@ namespace System.Collections.Generic
             if (typeof(TKey) == typeof(Half)) return (Half)(object)left > (Half)(object)right;
             return left.CompareTo(right) > 0 ? true : false;
         }
-#endif
     }
 
     #endregion
 
-#if !CORECLR
     /// <summary>Helper methods for use in array/span sorting routines.</summary>
     internal static class SortUtils
     {

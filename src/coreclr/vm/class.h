@@ -1891,16 +1891,29 @@ class LayoutEEClass : public EEClass
 public:
     DAC_ALIGNAS(EEClass) // Align the first member to the alignment of the base class
     EEClassLayoutInfo m_LayoutInfo;
+#if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
+    // Uses the existing padding before m_nativeLayoutInfo.
+    // Zero is uncomputed. Otherwise the cached shape is this byte minus one.
+    BYTE m_cachedSoaPrototypeShape;
+#endif
     Volatile<PTR_EEClassNativeLayoutInfo> m_nativeLayoutInfo;
 
 #ifndef DACCESS_COMPILE
     LayoutEEClass() : EEClass()
     {
         LIMITED_METHOD_CONTRACT;
+#if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
+        m_cachedSoaPrototypeShape = 0;
+#endif
         m_nativeLayoutInfo = NULL;
     }
 #endif // !DACCESS_COMPILE
 };
+
+#if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
+static_assert(offsetof(LayoutEEClass, m_nativeLayoutInfo) - offsetof(LayoutEEClass, m_LayoutInfo) ==
+              sizeof(void*));
+#endif
 
 template<> struct cdac_data<LayoutEEClass>
 {

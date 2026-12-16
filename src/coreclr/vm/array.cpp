@@ -234,7 +234,7 @@ unsigned FieldDesc::GetSoaPrototypeColumnWidth(CorElementType type, MethodTable*
     return 0;
 }
 
-unsigned MethodTable::GetSoaPrototypeElementShape()
+bool MethodTable::IsSoaPrototypeEnabled()
 {
 #if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
     // The experiment uses JIT-compiled array access nodes.
@@ -244,12 +244,32 @@ unsigned MethodTable::GetSoaPrototypeElementShape()
         return GetEnvironmentVariableW(W("DOTNET_ExperimentalSoa"), value, ARRAY_SIZE(value)) == 1 &&
                value[0] == W('1');
     }();
+    return enabled;
+#else
+    return false;
+#endif
+}
+
+unsigned MethodTable::GetSoaPrototypeElementShape()
+{
+#if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
+    if ((m_dwFlags2 & enum_flag_HasSoaPrototypeColumns) == 0 || g_pConfig->ReadyToRun())
+        return 0;
+
 #ifdef FEATURE_INTERPRETER
     if (g_pConfig->EnableInterpreter())
         return 0;
 #endif
-    if (IsValueType() && IsManagedSequential() && !HasInstantiation() && !GetClass()->IsInlineArray() &&
-        !IsByRefLike() && enabled && !g_pConfig->ReadyToRun())
+    if (!IsValueType() || !IsManagedSequential() || HasInstantiation() || GetClass()->IsInlineArray() ||
+        IsByRefLike())
+        return 0;
+
+    auto* layoutClass = static_cast<LayoutEEClass*>(GetClass());
+    BYTE cached = VolatileLoad(&layoutClass->m_cachedSoaPrototypeShape);
+    if (cached != 0)
+        return cached - 1;
+
+    unsigned shape = [&]() -> unsigned
     {
         unsigned fieldCount = GetNumInstanceFields();
         unsigned rowSize = GetNumInstanceFieldBytes();
@@ -295,9 +315,16 @@ unsigned MethodTable::GetSoaPrototypeElementShape()
         if (firstColumnOffset < rowSize && endOfOrdinaryFields <= firstColumnOffset &&
             firstColumnOffset % ordinaryAlignment == 0)
             return 1 + firstColumnOffset / sizeof(INT32);
-    }
-#endif
+        return 0;
+    }();
+
+    // Concurrent first readers can compute the same shape from the immutable layout.
+    _ASSERTE(shape < UINT8_MAX);
+    VolatileStore(&layoutClass->m_cachedSoaPrototypeShape, static_cast<BYTE>(shape + 1));
+    return shape;
+#else
     return 0;
+#endif
 }
 
 MethodTable* Module::CreateArrayMethodTable(TypeHandle elemTypeHnd, CorElementType arrayKind, unsigned Rank, AllocMemTracker *pamTracker)

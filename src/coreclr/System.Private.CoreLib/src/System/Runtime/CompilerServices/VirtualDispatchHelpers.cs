@@ -64,6 +64,9 @@ internal static unsafe partial class VirtualDispatchHelpers
     private const int SoaRowRefSharedMethod = 2;
     private const int SoaRowRefSharedOrdinaryMethod = 3;
     private const int SoaManagedCalli = 6;
+    private const int SoaVersionedDirect = 8;
+    private const int SoaVersionedShared = 9;
+    private const int SoaVersionedVirtualTag = 1;
 
     private const int SoaRowRefUncachedDelegatePair = 4;
 
@@ -221,7 +224,7 @@ internal static unsafe partial class VirtualDispatchHelpers
         if (receiver is null)
             throw new NullReferenceException();
         nint declaration = ResolveVirtualFunctionPointer(ObjectHandleOnStack.Create(ref callback), SoaOpenVirtualDeclaration, 0);
-        return VirtualFunctionPointer(receiver, 0, declaration);
+        return ResolveSoaOpenTarget(receiver, declaration);
     }
 
     private static nint ResolveSoaOpenDelegateListTarget(object callback, object receiver)
@@ -229,6 +232,14 @@ internal static unsafe partial class VirtualDispatchHelpers
         if (receiver is null)
             throw new NullReferenceException();
         nint declaration = ResolveVirtualFunctionPointer(ObjectHandleOnStack.Create(ref callback), SoaOpenListDeclaration, 0);
+        return ResolveSoaOpenTarget(receiver, declaration);
+    }
+
+    private static nint ResolveSoaOpenTarget(object receiver, nint declaration)
+    {
+        if ((declaration & SoaVersionedVirtualTag) != 0)
+            return ResolveVirtualFunctionPointer(ObjectHandleOnStack.Create(ref receiver), 0, declaration & ~SoaVersionedVirtualTag);
+
         return VirtualFunctionPointer(receiver, 0, declaration);
     }
 
@@ -268,6 +279,8 @@ internal static unsafe partial class VirtualDispatchHelpers
     private static IntPtr VirtualFunctionPointer(object? obj, IntPtr classHandle, IntPtr methodHandle)
     {
         if (classHandle == SoaRowRefUncachedDelegate || classHandle == SoaRowRefSharedOrdinaryMethod || classHandle == SoaManagedCalli ||
+            classHandle == SoaVersionedDirect || classHandle == SoaVersionedShared ||
+            ((nuint)classHandle > SoaVersionedDirect && (classHandle & SoaVersionedVirtualTag) != 0) ||
             (classHandle == SoaRowRefSharedMethod && obj is null))
             return ResolveVirtualFunctionPointer(ObjectHandleOnStack.Create(ref obj), classHandle, methodHandle);
 
@@ -285,6 +298,8 @@ internal static unsafe partial class VirtualDispatchHelpers
         IntPtr methodHandle = virtualFunctionPointerArgs.methodHnd;
 
         if (classHandle == SoaRowRefUncachedDelegate || classHandle == SoaRowRefSharedOrdinaryMethod || classHandle == SoaManagedCalli ||
+            classHandle == SoaVersionedDirect || classHandle == SoaVersionedShared ||
+            ((nuint)classHandle > SoaVersionedDirect && (classHandle & SoaVersionedVirtualTag) != 0) ||
             (classHandle == SoaRowRefSharedMethod && obj is null))
             return ResolveVirtualFunctionPointer(ObjectHandleOnStack.Create(ref obj), classHandle, methodHandle);
 

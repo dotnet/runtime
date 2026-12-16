@@ -6712,6 +6712,7 @@ GenTreeCall* Compiler::impBuildSoaRefBridgeCall(const CORINFO_CALL_INFO& bridge,
     const var_types retType = JITtype2varType(bridge.sig.retType);
     const bool hasReceiver = (bridge.methodFlags & CORINFO_FLG_SOA_ROW_REF_RECEIVER) != 0;
     const bool isDelegate = (bridge.methodFlags & CORINFO_FLG_SOA_ROW_REF_DELEGATE) != 0;
+    const bool versioned = (bridge.methodFlags & CORINFO_FLG_SOA_ROW_REF_VERSIONED) != 0;
 
     if (receiver != nullptr)
     {
@@ -6736,13 +6737,16 @@ GenTreeCall* Compiler::impBuildSoaRefBridgeCall(const CORINFO_CALL_INFO& bridge,
         // Delegate instances of the same type can bind different methods.
         GenTree* lookupType = isDelegate ? gtNewIconNode(CORINFO_SOA_REF_UNCACHED_DELEGATE, TYP_I_IMPL)
                                          : gtNewIconEmbClsHndNode(declaringType);
+        if (versioned && !isDelegate)
+            lookupType = gtNewOperNode(GT_OR, TYP_I_IMPL, lookupType,
+                                       gtNewIconNode(CORINFO_SOA_REF_VERSIONED_VIRTUAL_TAG, TYP_I_IMPL));
         GenTreeCall* lookup = gtNewVirtualFunctionLookupHelperCallNode(
             CORINFO_HELP_VIRTUAL_FUNC_PTR, TYP_I_IMPL, gtCloneExpr(receiver),
             gtNewIconEmbMethHndNode(bridge.hMethod), lookupType);
         unsigned temp = lvaGrabTemp(true DEBUGARG("SoA virtual bridge target"));
         lvaGetDesc(temp)->lvType = TYP_I_IMPL;
         GenTree* target = gtNewLclvNode(temp, TYP_I_IMPL);
-        if (deferDispatch && (logicalPreparation != nullptr) && !isDelegate && opts.OptimizationEnabled() &&
+        if (deferDispatch && (logicalPreparation != nullptr) && !isDelegate && !versioned && opts.OptimizationEnabled() &&
             !opts.IsOSR() && !compIsForInlining() && fgPredsComputed && compCurBB->HasFlag(BBF_BACKWARD_JUMP))
         {
             // Cache a multi-callable entry by receiver identity for this activation only.
@@ -6785,7 +6789,22 @@ GenTreeCall* Compiler::impBuildSoaRefBridgeCall(const CORINFO_CALL_INFO& bridge,
     {
         if (receiver != nullptr && (bridge.nullInstanceCheck || isCallvirt))
             impAppendTree(gtNewNullCheck(gtCloneExpr(receiver)), CHECK_SPILL_ALL, impCurStmtDI);
-        call = gtNewCallNode(CT_USER_FUNC, bridge.hMethod, retType, impCurStmtDI);
+        if (versioned)
+        {
+            GenTree* lookup = gtNewVirtualFunctionLookupHelperCallNode(
+                CORINFO_HELP_VIRTUAL_FUNC_PTR, TYP_I_IMPL, gtNewNull(), gtNewIconEmbMethHndNode(bridge.hMethod),
+                gtNewIconNode(CORINFO_SOA_REF_VERSIONED_DIRECT, TYP_I_IMPL));
+            const unsigned target = lvaGrabTemp(true DEBUGARG("SoA versioned bridge target"));
+            lvaGetDesc(target)->lvType = TYP_I_IMPL;
+            GenTree* address = gtNewLclvNode(target, TYP_I_IMPL);
+            if (deferDispatch)
+                address = gtNewOperNode(GT_COMMA, TYP_I_IMPL, gtNewStoreLclVarNode(target, lookup), address);
+            else
+                impStoreToTemp(target, lookup, CHECK_SPILL_ALL);
+            call = gtNewIndCallNode(address, retType, impCurStmtDI);
+        }
+        else
+            call = gtNewCallNode(CT_USER_FUNC, bridge.hMethod, retType, impCurStmtDI);
     }
     if (hasReceiver)
         call->gtArgs.PushBack(this, NewCallArg::Primitive(receiver));
@@ -7211,6 +7230,7 @@ bool Compiler::impConsumeSoaArgumentList(const BYTE* callCode, const BYTE* end, 
 
     impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA bridge argument list"));
     const var_types retType = JITtype2varType(bridge.sig.retType);
+    const bool versioned = (bridge.methodFlags & CORINFO_FLG_SOA_ROW_REF_VERSIONED) != 0;
     GenTree* receiver = nullptr;
     GenTreeCall* call;
     if (needsReceiver)
@@ -7226,6 +7246,9 @@ bool Compiler::impConsumeSoaArgumentList(const BYTE* callCode, const BYTE* end, 
             reinterpret_cast<size_t>(bridge.contextHandle) & ~CORINFO_CONTEXTFLAGS_MASK);
         GenTree* lookupType = isDelegate ? gtNewIconNode(CORINFO_SOA_REF_UNCACHED_DELEGATE, TYP_I_IMPL)
                                         : gtNewIconEmbClsHndNode(declaringType);
+        if (versioned && !isDelegate)
+            lookupType = gtNewOperNode(GT_OR, TYP_I_IMPL, lookupType,
+                                       gtNewIconNode(CORINFO_SOA_REF_VERSIONED_VIRTUAL_TAG, TYP_I_IMPL));
         GenTreeCall* lookup = gtNewVirtualFunctionLookupHelperCallNode(
             CORINFO_HELP_VIRTUAL_FUNC_PTR, TYP_I_IMPL, gtCloneExpr(receiver),
             gtNewIconEmbMethHndNode(bridge.hMethod), lookupType);
@@ -7237,7 +7260,17 @@ bool Compiler::impConsumeSoaArgumentList(const BYTE* callCode, const BYTE* end, 
     {
         if (receiver != nullptr && (bridge.nullInstanceCheck || *callCode == CEE_CALLVIRT))
             impAppendTree(gtNewNullCheck(gtCloneExpr(receiver)), CHECK_SPILL_NONE, impCurStmtDI);
-        call = gtNewCallNode(CT_USER_FUNC, bridge.hMethod, retType, impCurStmtDI);
+        if (versioned)
+        {
+            GenTree* lookup = gtNewVirtualFunctionLookupHelperCallNode(
+                CORINFO_HELP_VIRTUAL_FUNC_PTR, TYP_I_IMPL, gtNewNull(), gtNewIconEmbMethHndNode(bridge.hMethod),
+                gtNewIconNode(CORINFO_SOA_REF_VERSIONED_DIRECT, TYP_I_IMPL));
+            const unsigned target = lvaGrabTemp(true DEBUGARG("SoA versioned argument list target"));
+            impStoreToTemp(target, lookup, CHECK_SPILL_NONE);
+            call = gtNewIndCallNode(gtNewLclvNode(target, TYP_I_IMPL), retType, impCurStmtDI);
+        }
+        else
+            call = gtNewCallNode(CT_USER_FUNC, bridge.hMethod, retType, impCurStmtDI);
     }
     impPushSoaCallArguments(call, slots, count);
     if (needsReceiver)
@@ -7480,7 +7513,9 @@ bool Compiler::impConsumeSharedSoaRefCall(const BYTE* callCode, const BYTE* end)
         return gtNewOperNode(GT_COMMA, TYP_I_IMPL, gtNewStoreLclVarNode(temp, lookup), gtNewLclvNode(temp, TYP_I_IMPL));
     };
     const var_types type = returnsRef ? TYP_REF : JITtype2varType(ordinary.sig.retType);
-    GenTree* target = loadTarget(gtNewLclvNode(row->array, TYP_REF), method, CORINFO_SOA_REF_SHARED_METHOD, mixed);
+    const unsigned lookupKind = (ordinary.methodFlags & CORINFO_FLG_SOA_ROW_REF_VERSIONED) != 0
+        ? CORINFO_SOA_REF_VERSIONED_SHARED : CORINFO_SOA_REF_SHARED_METHOD;
+    GenTree* target = loadTarget(gtNewLclvNode(row->array, TYP_REF), method, lookupKind, mixed);
     GenTreeCall* call = gtNewIndCallNode(target, type, impCurStmtDI);
     call->gtArgs.PushBack(this, NewCallArg::Primitive(gtNewLclvNode(row->array, TYP_REF)));
     call->gtArgs.PushBack(this, NewCallArg::Primitive(gtNewLclvNode(row->index, TYP_I_IMPL)));
@@ -7844,7 +7879,7 @@ bool Compiler::impConsumeSoaRefCall(const BYTE* callCode, const BYTE* end)
 // are shared by all IL blocks, including joins and backedges.
 Compiler::SoaRefLocal* Compiler::impFindSoaRefLocals(bool* hasSoaLdelema)
 {
-    if (compIsForInlining() || opts.IsOSR() || IsAot())
+    if (JitConfig.ExperimentalSoa() != 1 || compIsForInlining() || opts.IsOSR() || IsAot())
         return nullptr;
 
     const unsigned localCount = info.compMethodInfo->locals.numArgs;
@@ -8325,6 +8360,7 @@ unsigned Compiler::impTrySoaSpanFieldLoad(const CORINFO_RESOLVED_TOKEN& getter, 
         return 0;
 
     CORINFO_RESOLVED_TOKEN fieldToken{};
+    CORINFO_METHOD_HANDLE inlinedAccessor = NO_METHOD_HANDLE;
     unsigned consumed = 1 + sizeof(mdToken);
     if (*next == CEE_LDFLD)
     {
@@ -8367,6 +8403,7 @@ unsigned Compiler::impTrySoaSpanFieldLoad(const CORINFO_RESOLVED_TOKEN& getter, 
         fieldToken.token = getU4LittleEndian(method.ILCode + 2);
         fieldToken.tokenType = CORINFO_TOKENKIND_Field;
         info.compCompHnd->resolveToken(&fieldToken);
+        inlinedAccessor = accessor.hMethod;
         consumed = 3 + 2 * sizeof(mdToken);
     }
 
@@ -8376,6 +8413,12 @@ unsigned Compiler::impTrySoaSpanFieldLoad(const CORINFO_RESOLVED_TOKEN& getter, 
         ((field.fieldFlags & CORINFO_FLG_FIELD_INITCLASS) != 0) ||
         (info.compCompHnd->getFieldClass(fieldToken.hField) != element))
         return 0;
+
+    if (inlinedAccessor != NO_METHOD_HANDLE)
+    {
+        info.compCompHnd->reportInliningDecision(info.compMethodHnd, inlinedAccessor, INLINE_PASS,
+                                                "SoA span field getter lowered at call site");
+    }
 
     impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA span field operands"));
     unsigned index = lvaGrabTemp(true DEBUGARG("SoA span field index"));
@@ -12873,7 +12916,7 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                     impAccessSoaRefField(fieldInfo, obj, nullptr);
                     break;
                 }
-                if ((row != nullptr) && (prefixFlags == 0) &&
+                if ((row != nullptr) && ((prefixFlags & ~(PREFIX_VOLATILE | PREFIX_UNALIGNED)) == 0) &&
                     (fieldInfo.fieldAccessor == CORINFO_FIELD_INSTANCE) &&
                     (fieldInfo.accessAllowed == CORINFO_ACCESS_ALLOWED) &&
                     ((fieldInfo.fieldFlags & CORINFO_FLG_FIELD_INITCLASS) == 0) &&
@@ -12888,7 +12931,7 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                     if (isLoadAddress)
                         impPushOnStack(address, typeInfo(TYP_BYREF));
                     else
-                        impPushOnStack(gtNewLoadValueNode(type, layout, address, GTF_IND_NONFAULTING),
+                        impPushOnStack(gtNewLoadValueNode(type, layout, address, indirFlags | GTF_IND_NONFAULTING),
                                        makeTypeInfo(fieldInfo.fieldType, fieldInfo.structType));
                     break;
                 }
@@ -13221,7 +13264,7 @@ void Compiler::impImportBlockCode(BasicBlock* block, SoaRefLocal* soaRefs, bool 
                     const SoaRefOperand* row = impStackTop(1).seTypeInfo.GetSoaRefOperand();
                     if (row != nullptr)
                     {
-                        if (!expandAddrInline || (prefixFlags != 0) ||
+                        if (!expandAddrInline || ((prefixFlags & ~(PREFIX_VOLATILE | PREFIX_UNALIGNED)) != 0) ||
                             (fieldInfo.accessAllowed != CORINFO_ACCESS_ALLOWED) ||
                             ((fieldInfo.fieldFlags & CORINFO_FLG_FIELD_INITCLASS) != 0) ||
                             (info.compCompHnd->getFieldClass(resolvedToken.hField) != row->elementClass))

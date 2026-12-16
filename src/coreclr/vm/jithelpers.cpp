@@ -564,8 +564,10 @@ extern "C" PCODE QCALLTYPE ResolveVirtualFunctionPointer(QCall::ObjectHandleOnSt
 
     const UINT_PTR lookupKind = reinterpret_cast<UINT_PTR>(TypeHandle::FromPtr(classHnd).AsPtr());
     const bool calliLookup = lookupKind == CORINFO_SOA_REF_MANAGED_CALLI;
-    if (objRef == NULL && !calliLookup && lookupKind != CORINFO_SOA_REF_SHARED_ORDINARY_METHOD &&
-        lookupKind != CORINFO_SOA_REF_SHARED_METHOD)
+    const bool versionedDirect = lookupKind == CORINFO_SOA_REF_VERSIONED_DIRECT;
+    const bool sharedLookup = lookupKind == CORINFO_SOA_REF_SHARED_METHOD || lookupKind == CORINFO_SOA_REF_VERSIONED_SHARED;
+    if (objRef == NULL && !calliLookup && !versionedDirect && lookupKind != CORINFO_SOA_REF_SHARED_ORDINARY_METHOD &&
+        !sharedLookup)
         COMPlusThrow(kNullReferenceException);
 
     // This is the static method descriptor describing the call.
@@ -582,7 +584,16 @@ extern "C" PCODE QCALLTYPE ResolveVirtualFunctionPointer(QCall::ObjectHandleOnSt
 
     // A delegate's binding is not a property of its MethodTable. The managed
     // helper bypasses the type-based cache for the delegate sentinel.
-    if (calliLookup)
+    if (versionedDirect)
+    {
+        if (soaStatic == nullptr)
+            COMPlusThrow(kPlatformNotSupportedException);
+        GCX_PREEMP();
+        MethodDesc* target = GetSoaRefVersionedTarget(declaredBridge);
+        target->PrepareForUseAsACallTargetOfANativeImage();
+        addr = target->GetMultiCallableAddrOfCode();
+    }
+    else if (calliLookup)
     {
         if (pStaticMD == nullptr)
             COMPlusThrow(kNullReferenceException);
@@ -593,6 +604,7 @@ extern "C" PCODE QCALLTYPE ResolveVirtualFunctionPointer(QCall::ObjectHandleOnSt
         MethodDesc* bridge = GetOrCreateSoaRefBridge(source, false, false, false, false, false, true);
         if (bridge == nullptr)
             COMPlusThrow(kPlatformNotSupportedException);
+        bridge = GetSoaRefVersionedTarget(bridge);
         bridge->PrepareForUseAsACallTargetOfANativeImage();
         addr = bridge->GetMultiCallableAddrOfCode();
     }
@@ -613,15 +625,17 @@ extern "C" PCODE QCALLTYPE ResolveVirtualFunctionPointer(QCall::ObjectHandleOnSt
         MethodDesc* bridge = GetOrCreateSoaRefBridge(declaration, true, false, false, false, false, list);
         if (bridge == nullptr)
             COMPlusThrow(kPlatformNotSupportedException);
-        addr = reinterpret_cast<PCODE>(bridge);
+        // The managed caller must resolve the virtual target afresh under ReJIT.
+        addr = reinterpret_cast<PCODE>(bridge) |
+            (ReJitManager::IsReJITEnabled() ? CORINFO_SOA_REF_VERSIONED_VIRTUAL_TAG : 0);
     }
-    else if (lookupKind == CORINFO_SOA_REF_SHARED_METHOD || lookupKind == CORINFO_SOA_REF_SHARED_ORDINARY_METHOD)
+    else if (sharedLookup || lookupKind == CORINFO_SOA_REF_SHARED_ORDINARY_METHOD)
     {
         if (pStaticMD == nullptr)
             COMPlusThrow(kPlatformNotSupportedException);
         GCX_PREEMP();
         MethodDesc* target = pStaticMD;
-        if (lookupKind == CORINFO_SOA_REF_SHARED_METHOD)
+        if (sharedLookup)
         {
             if (objRef == NULL)
                 target = GetSoaRefSharedListTarget(pStaticMD);
@@ -634,6 +648,7 @@ extern "C" PCODE QCALLTYPE ResolveVirtualFunctionPointer(QCall::ObjectHandleOnSt
         }
         if (target == nullptr)
             COMPlusThrow(kPlatformNotSupportedException);
+        target = GetSoaRefVersionedTarget(target);
         target->PrepareForUseAsACallTargetOfANativeImage();
         addr = target->GetMultiCallableAddrOfCode();
     }
@@ -821,13 +836,16 @@ extern "C" PCODE QCALLTYPE ResolveVirtualFunctionPointer(QCall::ObjectHandleOnSt
             }
             if (target == nullptr)
                 COMPlusThrow(kPlatformNotSupportedException);
+            target = GetSoaRefVersionedTarget(target);
             target->PrepareForUseAsACallTargetOfANativeImage();
             addr = target->GetMultiCallableAddrOfCode();
         }
     }
     else
     {
-        TypeHandle staticTH = TypeHandle::FromPtr(classHnd);
+        TypeHandle staticTH = soaStatic != nullptr ?
+            TypeHandle::FromPtr(reinterpret_cast<void*>(lookupKind & ~UINT_PTR(CORINFO_SOA_REF_VERSIONED_VIRTUAL_TAG))) :
+            TypeHandle::FromPtr(classHnd);
 
         if (staticTH.IsNull())
         {
@@ -858,6 +876,7 @@ extern "C" PCODE QCALLTYPE ResolveVirtualFunctionPointer(QCall::ObjectHandleOnSt
                 pTargetMD = GetSoaRefVirtualTarget(pTargetMD, soaStatic, declaredBridge);
                 if (pTargetMD == nullptr)
                     COMPlusThrow(kPlatformNotSupportedException);
+                pTargetMD = GetSoaRefVersionedTarget(pTargetMD);
             }
             // A GC in the target's prestub may scan its signature.
             pTargetMD->PrepareForUseAsACallTargetOfANativeImage();

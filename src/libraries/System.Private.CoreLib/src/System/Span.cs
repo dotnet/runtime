@@ -353,8 +353,7 @@ namespace System
 #if CORECLR
             if (_soaArray is T[] array)
             {
-                for (int i = 0; i < _length; i++)
-                    array[_soaStart + i] = default!;
+                Array.Clear(array, _soaStart, _length);
                 return;
             }
 #endif

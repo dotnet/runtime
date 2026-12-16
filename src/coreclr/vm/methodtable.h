@@ -1217,6 +1217,12 @@ public:
     void SetIsArray(CorElementType arrayType);
 
     // Zero means AoS. Otherwise, shape - 1 is the first column's offset in units of four bytes.
+    static bool IsSoaPrototypeEnabled();
+    void SetHasSoaPrototypeColumns()
+    {
+        m_dwFlags2 |= enum_flag_HasSoaPrototypeColumns;
+    }
+
     unsigned GetSoaPrototypeElementShape();
     bool IsSoaPrototypeArray() const
     {
@@ -3896,7 +3902,7 @@ private:
         enum_flag_DynamicStatics            = 0x0002,
         enum_flag_HasDispatchMapSlot        = 0x0004,
 
-        enum_flag_wflags2_unused_2          = 0x0008,
+        enum_flag_HasSoaPrototypeColumns    = 0x0008,
         //unused                            = 0x0010,
         enum_flag_IsIntrinsicType           = 0x0020,
         enum_flag_HasCctor                  = 0x0040,

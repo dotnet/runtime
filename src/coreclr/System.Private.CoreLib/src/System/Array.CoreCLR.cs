@@ -823,8 +823,13 @@ namespace System
                 return false;
             }
 
-            // In particular, do not skip a static method's type initializer or accept a bound first argument.
-            if (method.IsStatic && (selector.Target != null || method.DeclaringType?.TypeInitializer != null))
+            if (method.IsStatic && selector.Target != null)
+                return false;
+
+            // Invoking an instance method on a boxed default struct may be the first
+            // operation that runs its type initializer. Preserve the call in that case.
+            Type? declaringType = method.DeclaringType;
+            if (declaringType != null && (method.IsStatic || declaringType.IsValueType) && declaringType.TypeInitializer != null)
                 return false;
             if (method.GetParameters() is not { Length: 1 } parameters || parameters[0].ParameterType != typeof(T))
                 return false;
@@ -865,29 +870,48 @@ namespace System
             return false;
         }
 
-        internal static bool TryGetGreaterThanPredicateColumn<T, TValue>(ReadOnlySpan<T> span, Func<T, bool> predicate,
-            T[]? rows, int start, out ReadOnlySpan<TValue> column, out TValue threshold)
+        internal static TypeCode ReadGreaterThanPredicate<T>(Func<T, bool> predicate, bool hasRows,
+            out MethodInfo? selector, out byte[]? il, out int constantOffset)
         {
-            column = default;
-            threshold = default!;
-            if (!TryReadSelectorArgument<T>(predicate, out RuntimeMethodInfo? method, out byte[]? il, out int next))
-                return false;
+            selector = null;
+            constantOffset = 0;
+            if (!TryReadSelectorArgument<T>(predicate, out RuntimeMethodInfo? method, out il, out int next))
+                return TypeCode.Empty;
 
-            int fieldToken = next + 1;
-            if (rows != null)
+            if (hasRows)
             {
                 if (next >= il.Length || il[next] != 0x7B) // ldfld
-                    return false;
+                    return TypeCode.Empty;
                 next += 5;
             }
-            else if (typeof(T) != typeof(TValue) || il[0] == 0x0F)
+            else if (il[0] == 0x0F)
             {
-                return false;
+                return TypeCode.Empty;
             }
 
             // Match only a literal followed by cgt (ordered) and ret.
-            if (next >= il.Length - 3 || il[^3] != 0xFE || il[^2] != 0x02 || il[^1] != 0x2A ||
-                !TryReadComparisonConstant(il.AsSpan(next, il.Length - next - 3), out threshold))
+            if (next >= il.Length - 3 || il[^3] != 0xFE || il[^2] != 0x02 || il[^1] != 0x2A)
+                return TypeCode.Empty;
+
+            selector = method;
+            constantOffset = next;
+            return il[next] switch
+            {
+                0x22 => TypeCode.Single,
+                0x23 => TypeCode.Double,
+                0x21 => TypeCode.Int64,
+                _ => il[^4] is 0x6A or 0x6E && !TryReadInt32Constant(il.AsSpan(next, il.Length - next - 3), out _)
+                    ? TypeCode.Int64 : TypeCode.Int32,
+            };
+        }
+
+        internal static bool TryGetGreaterThanPredicateColumn<T, TValue>(ReadOnlySpan<T> span, MethodInfo selector,
+            byte[] il, int constantOffset, T[]? rows, int start, out ReadOnlySpan<TValue> column, out TValue threshold)
+        {
+            column = default;
+            threshold = default!;
+            if ((rows == null && typeof(T) != typeof(TValue)) ||
+                !TryReadComparisonConstant(il.AsSpan(constantOffset, il.Length - constantOffset - 3), out threshold))
                 return false;
 
             if (rows == null)
@@ -896,7 +920,7 @@ namespace System
                 return true;
             }
 
-            if (!TryGetSelectorFieldColumn(rows, method, il.AsSpan(fieldToken), out ReadOnlySpan<TValue> wholeColumn))
+            if (!TryGetSelectorFieldColumn(rows, (RuntimeMethodInfo)selector, il.AsSpan(constantOffset - 4), out ReadOnlySpan<TValue> wholeColumn))
                 return false;
 
             column = wholeColumn.Slice(start, span.Length);
@@ -940,6 +964,54 @@ namespace System
                     value = 0;
                     return false;
             }
+        }
+
+        [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Tokens are resolved from the actual method body after trimming.")]
+        [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The field is referenced by the surviving comparison body.")]
+        internal static SoaPrototypeSegment? FindSoaDecimalComparisonColumn<T>(MethodInfo comparison)
+        {
+            if (comparison.DeclaringType != typeof(T) ||
+                (comparison.GetMethodImplementationFlags() & (MethodImplAttributes.Synchronized | MethodImplAttributes.NoInlining)) != 0 ||
+                comparison.GetMethodBody() is not { } body || body.ExceptionHandlingClauses.Count != 0 ||
+                body.GetILAsByteArray() is not [0x02, 0x7C, _, _, _, _, 0x03, 0x7B, _, _, _, _, 0x28, _, _, _, _, 0x2A] il)
+                return null;
+
+            // ldarg.0; ldflda field; ldarg.1; ldfld field; call decimal.CompareTo(decimal); ret
+            int receiverField = BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(2));
+            int keyField = BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(8));
+            if (receiverField != keyField ||
+                comparison.Module.ResolveField(receiverField) is not { IsStatic: false } field ||
+                field.DeclaringType != typeof(T) || field.FieldType != typeof(decimal) ||
+                comparison.Module.ResolveMethod(BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(13))) is not MethodInfo target ||
+                target.DeclaringType != typeof(decimal) || target.IsStatic || target.Name != nameof(decimal.CompareTo) ||
+                target.GetParameters() is not [{ ParameterType: var parameterType }] || parameterType != typeof(decimal))
+                return null;
+
+            // The layout currently identifies columns by field name. Decline ambiguous metadata.
+            int matchingFields = 0;
+            foreach (FieldInfo candidate in typeof(T).GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+            {
+                if (candidate.Name == field.Name && ++matchingFields > 1)
+                    return null;
+            }
+
+            foreach (var (name, type, segment) in Empty<T>().GetSoaPrototypeFieldLayout().Columns)
+            {
+                if (name == field.Name && type == typeof(decimal))
+                    return segment;
+            }
+
+            return null;
+        }
+
+        internal static int BinarySearchSoaDecimalColumn<T>(T[] array, int index, int length, T value, SoaPrototypeSegment segment)
+        {
+            decimal key = Unsafe.ReadUnaligned<decimal>(
+                ref Unsafe.AddByteOffset(ref Unsafe.As<T, byte>(ref value), (nuint)segment.Offset));
+            ref byte first = ref GetSoaPrototypeSegment(array, segment, index);
+            ReadOnlySpan<decimal> column = MemoryMarshal.CreateReadOnlySpan(ref Unsafe.As<byte, decimal>(ref first), length);
+            int result = column.BinarySearch(key);
+            return result >= 0 ? index + result : ~(index + ~result);
         }
 
         internal static unsafe Span<T> GetSoaPrototypeColumnByField<T>(Array array, string fieldName) where T : unmanaged

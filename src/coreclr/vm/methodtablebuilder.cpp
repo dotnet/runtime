@@ -4057,7 +4057,7 @@ MethodTableBuilder::EnumerateClassFields()
 
     DWORD   dwFieldLiteralInitOnly = fdLiteral | fdInitOnly;
     DWORD   dwMaxFieldDefRid = pMDInternalImport->GetCountWithTokenKind(mdtFieldDef);
-    const bool validateSoaFields = !GetModule()->IsSystem();
+    const bool validateSoaFields = MethodTable::IsSoaPrototypeEnabled() && !GetModule()->IsSystem();
 
     for (i = 0; hEnumField.EnumNext(&tok); i++)
     {
@@ -4758,13 +4758,7 @@ VOID    MethodTableBuilder::InitializeFieldDescs(FieldDesc *pFieldDescList,
                     BuildMethodTableThrowException(IDS_CLASSLOAD_BYREF_OR_BYREFLIKE_INSTANCEFIELD);
                 }
 #if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
-                static const bool enableSoaRefFields = []()
-                {
-                    WCHAR value[2];
-                    return GetEnvironmentVariableW(W("DOTNET_ExperimentalSoa"), value, ARRAY_SIZE(value)) == 1 &&
-                           value[0] == W('1');
-                }();
-                if (enableSoaRefFields && !g_pConfig->ReadyToRun() && !GetModule()->IsSystem())
+                if (MethodTable::IsSoaPrototypeEnabled() && !g_pConfig->ReadyToRun() && !GetModule()->IsSystem())
                 {
                     TypeHandle byref = fsig.GetArgProps().GetTypeHandleThrowing(GetModule(), &bmtGenerics->typeContext);
                     TypeHandle element = byref.GetTypeParam();
@@ -8831,7 +8825,6 @@ VOID MethodTableBuilder::PlaceInstanceFields(MethodTable** pByValueClassCache)
 #if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
         // Normal sequential types with references have an auto-managed layout.
         // An eligible SoA value type needs its marked fields to stay at the end.
-        // Keep its placement independent of the array feature switch.
         if (hasGCFields && bmtMetaData.firstSoaColumn != 0 && IsValueClass() && !hasNonTrivialParent &&
             bmtGenerics->GetNumGenericArgs() == 0 && bmtFP.NumInlineArrayElements == 0 &&
             bmtLayout.packingSize >= TARGET_POINTER_SIZE)
@@ -11804,6 +11797,8 @@ MethodTableBuilder::SetupMethodTable2(
                                    GetMemTracker());
 
     pMT->SetClass(pClass);
+    if (bmtMetaData.firstSoaColumn != 0)
+        pMT->SetHasSoaPrototypeColumns();
     pClass->m_pMethodTable = pMT;
     m_pHalfBakedMT = pMT;
 

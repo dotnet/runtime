@@ -4,8 +4,10 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 
 namespace System.Linq
 {
@@ -84,18 +86,28 @@ namespace System.Linq
                 return false;
 
             T[]? rows = SoaSpanAccess<T>.GetRows(ref span, out int start);
-            return TryScanGreaterThan<T, int>(span, predicate, rows, start, scan, out result) ||
-                   TryScanGreaterThan<T, long>(span, predicate, rows, start, scan, out result) ||
-                   TryScanGreaterThan<T, float>(span, predicate, rows, start, scan, out result) ||
-                   TryScanGreaterThan<T, double>(span, predicate, rows, start, scan, out result);
+            if (rows == null && typeof(T) != typeof(int) && typeof(T) != typeof(long) &&
+                typeof(T) != typeof(float) && typeof(T) != typeof(double))
+                return false;
+
+            TypeCode type = SoaSpanAccess<T>.ReadGreaterThanPredicate(ref span, predicate, rows != null,
+                out MethodInfo? selector, out byte[]? il, out int offset);
+            return type switch
+            {
+                TypeCode.Int32 => TryScanGreaterThan<T, int>(span, selector!, il!, offset, rows, start, scan, out result),
+                TypeCode.Int64 => TryScanGreaterThan<T, long>(span, selector!, il!, offset, rows, start, scan, out result),
+                TypeCode.Single => TryScanGreaterThan<T, float>(span, selector!, il!, offset, rows, start, scan, out result),
+                TypeCode.Double => TryScanGreaterThan<T, double>(span, selector!, il!, offset, rows, start, scan, out result),
+                _ => false,
+            };
         }
 
-        private static bool TryScanGreaterThan<T, TValue>(ReadOnlySpan<T> span, Func<T, bool> predicate, T[]? rows, int start,
+        private static bool TryScanGreaterThan<T, TValue>(ReadOnlySpan<T> span, MethodInfo selector, byte[] il, int offset, T[]? rows, int start,
                                                           GreaterThanScan scan, out int result)
             where TValue : struct, INumber<TValue>
         {
-            if ((rows != null || typeof(T) == typeof(TValue)) &&
-                SoaSpanAccess<T>.TryGetGreaterThanColumn(ref span, predicate, rows, start, out ReadOnlySpan<TValue> column, out TValue threshold))
+            if (SoaSpanAccess<T>.TryGetGreaterThanColumn(ref span, selector, il, offset, rows, start,
+                out ReadOnlySpan<TValue> column, out TValue threshold))
             {
                 result = ScanGreaterThan(column, threshold, scan);
                 return true;
@@ -113,24 +125,26 @@ namespace System.Linq
             int count = 0;
             int i = 0;
             bool match = scan == GreaterThanScan.FirstMatch;
+            ulong allLanes = (1UL << width) - 1;
             for (; i <= values.Length - width; i += width)
             {
                 Vector<T> mask = Vector.GreaterThan(new Vector<T>(values.Slice(i, width)), thresholds);
-                // A matching lane is all ones, which represents -1 as a signed integer.
-                int matches = Unsafe.SizeOf<T>() == sizeof(int)
-                    ? -Vector.Sum(Vector.AsVectorInt32(mask))
-                    : (int)-Vector.Sum(Vector.AsVectorInt64(mask));
+                ulong lanes = Vector<byte>.Count switch
+                {
+                    64 => Vector512.ExtractMostSignificantBits(Unsafe.BitCast<Vector<T>, Vector512<T>>(mask)),
+                    32 => Vector256.ExtractMostSignificantBits(Unsafe.BitCast<Vector<T>, Vector256<T>>(mask)),
+                    _ => Vector128.ExtractMostSignificantBits(Unsafe.BitCast<Vector<T>, Vector128<T>>(mask)),
+                };
 
                 if (scan == GreaterThanScan.Count)
                 {
-                    count += matches;
+                    count += BitOperations.PopCount(lanes);
                 }
-                else if (match ? matches != 0 : matches != width)
+                else
                 {
-                    // The vector established that this block has the requested result.
-                    while ((values[i] > threshold) != match)
-                        i++;
-                    return i;
+                    ulong selected = match ? lanes : lanes ^ allLanes;
+                    if (selected != 0)
+                        return i + BitOperations.TrailingZeroCount(selected);
                 }
             }
 
@@ -151,9 +165,13 @@ namespace System.Linq
             [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "GetSoaRows")]
             internal static extern T[]? GetRows(ref ReadOnlySpan<T> span, out int start);
 
+            [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "ReadGreaterThanPredicate")]
+            internal static extern TypeCode ReadGreaterThanPredicate(ref ReadOnlySpan<T> span, Func<T, bool> predicate,
+                bool hasRows, out MethodInfo? selector, out byte[]? il, out int constantOffset);
+
             [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "TryGetGreaterThanPredicateColumn")]
-            internal static extern bool TryGetGreaterThanColumn<TValue>(ref ReadOnlySpan<T> span, Func<T, bool> predicate,
-                T[]? rows, int start, out ReadOnlySpan<TValue> column, out TValue threshold);
+            internal static extern bool TryGetGreaterThanColumn<TValue>(ref ReadOnlySpan<T> span, MethodInfo selector,
+                byte[] il, int offset, T[]? rows, int start, out ReadOnlySpan<TValue> column, out TValue threshold);
 
             [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "SequenceEqualPrepared")]
             internal static extern bool? SequenceEqualPrepared(ref ReadOnlySpan<T> span, T[] first, int firstStart,

@@ -774,6 +774,7 @@ RELEASE_CONFIG_INTEGER(TC_OnStackReplacement_InitialCounter, "TC_OnStackReplacem
 
 // Enable partial compilation for Tier0 methods
 RELEASE_CONFIG_INTEGER(TC_PartialCompilation, "TC_PartialCompilation", 0)
+RELEASE_CONFIG_INTEGER(ExperimentalSoa, "ExperimentalSoa", 0)
 
 // If partial compilation is enabled, use random heuristic for patchpoint placement
 CONFIG_INTEGER(JitRandomPartialCompilation, "JitRandomPartialCompilation", 0)

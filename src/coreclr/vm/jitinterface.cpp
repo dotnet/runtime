@@ -4937,13 +4937,7 @@ static bool SoaRefBridgeEnabled()
 {
     LIMITED_METHOD_CONTRACT;
 #if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
-    static const bool enabled = []()
-    {
-        WCHAR value[2];
-        return GetEnvironmentVariableW(W("DOTNET_ExperimentalSoa"), value, ARRAY_SIZE(value)) == 1 &&
-               value[0] == W('1');
-    }();
-    return enabled && !g_pConfig->ReadyToRun();
+    return MethodTable::IsSoaPrototypeEnabled() && !g_pConfig->ReadyToRun();
 #else
     return false;
 #endif
@@ -5200,6 +5194,84 @@ MethodDesc* GetSoaRefStubSource(MethodDesc* method)
         return nullptr;
 
     return method->AsDynamicMethodDesc()->GetILStubResolver()->GetStubTargetMethodDesc();
+}
+
+static COR_ILMETHOD* GetSoaRefStubIL(MethodDesc* bridge, MethodDesc* source)
+{
+    COR_ILMETHOD* versionIL = bridge->AsDynamicMethodDesc()->GetILStubResolver()->GetSoaSourceIL();
+    return versionIL != nullptr ? versionIL : source->GetILHeader();
+}
+
+MethodDesc* GetSoaRefVersionedTarget(MethodDesc* bridge)
+{
+    STANDARD_VM_CONTRACT;
+#ifdef FEATURE_REJIT
+    if (!ReJitManager::IsReJITEnabled())
+        return bridge;
+
+    MethodDesc* source = GetSoaRefStubSource(bridge);
+    if (source == nullptr)
+        return bridge;
+    // Shared generic calls use the exact wrapper for token resolution. The
+    // underlying method owns the code version for that same metadata token.
+    MethodDesc* versionSource = source->IsWrapperStub() ? source->GetWrappedMethodDesc() : source;
+    if (!versionSource->IsEligibleForReJIT())
+        return bridge;
+
+    ILCodeVersion version;
+    {
+        CodeVersionManager::LockHolder lock;
+        version = versionSource->GetCodeVersionManager()->GetActiveILCodeVersion(versionSource);
+    }
+    if (version.IsDefaultVersion())
+        return bridge;
+
+    struct VersionKey : ILStubHashBlobBase
+    {
+        UINT_PTR tag;
+        MethodDesc* bridge;
+        ReJITID version;
+    };
+    VersionKey key{};
+    key.m_cbSizeOfBlob = sizeof(key);
+    key.tag = static_cast<UINT_PTR>(0x534F415F52454A49ull);
+    key.bridge = bridge;
+    key.version = version.GetVersionId();
+    auto blob = reinterpret_cast<ILStubHashBlob*>(&key);
+    LoaderAllocator* allocator = bridge->GetLoaderAllocator();
+    ILStubCache* cache = allocator->GetILStubCache();
+    if (MethodDesc* found = cache->LookupStubMethodDesc(blob))
+        return found;
+
+    // Fetch the profiler body outside the versioning lock. The version owns
+    // the IL, so the stub may keep this exact snapshot for its whole lifetime.
+    IfFailThrow(ReJitManager::ConfigureILCodeVersion(version));
+    COR_ILMETHOD* il = version.GetIL();
+    if (il == nullptr)
+        ThrowHR(COR_E_INVALIDPROGRAM);
+
+    PCCOR_SIGNATURE signature;
+    DWORD signatureSize;
+    bridge->GetSig(&signature, &signatureSize);
+    SigTypeContext context;
+    ILStubLinker linker(source->GetModule(), Signature(signature, signatureSize), &context, source, ILSTUB_LINKER_FLAG_NONE);
+    ILCodeStream* guard = linker.NewCodeStream(ILStubLinker::kDispatch);
+    guard->EmitLDNULL();
+    guard->EmitTHROW();
+    const bool list = bridge->AsDynamicMethodDesc()->GetILStubType() == DynamicMethodDesc::StubSoaRowRefList;
+    MethodDesc* stub = ILStubCache::CreateAndLinkNewILStubMethodDesc(
+        allocator, source->GetMethodTable(), list ? ILSTUB_SOA_ROW_REF_LIST : ILSTUB_SOA_ROW_REF,
+        source->GetModule(), signature, signatureSize, &context, &linker);
+    ILStubResolver* resolver = stub->AsDynamicMethodDesc()->GetILStubResolver();
+    resolver->SetStubTargetMethodDesc(source);
+    resolver->SetSoaSourceIL(il);
+    CORJIT_FLAGS flags = resolver->GetJitFlags();
+    flags.Add(ReJitManager::JitFlagsFromProfCodegenFlags(version.GetJitFlags()));
+    resolver->SetJitFlags(flags);
+    return cache->InsertStubMethodDesc(stub, blob);
+#else
+    return bridge;
+#endif
 }
 
 MethodDesc* GetOrCreateSoaRefBridge(MethodDesc* original, bool dispatchDeclaration, bool mixedResult, bool mixedArgs,
@@ -6138,6 +6210,9 @@ void CEEInfo::getCallInfo(
     pResult->classFlags = getClassAttribsInternal(pResolvedToken->hClass);
 
     pResult->methodFlags = getMethodAttribsInternal(pResult->hMethod);
+    if (pResult->exactContextNeedsRuntimeLookup && (pResult->methodFlags & CORINFO_FLG_STATIC) != 0 &&
+        SoaRefBridgeEnabled() && ReJitManager::IsReJITEnabled())
+        pResult->methodFlags |= CORINFO_FLG_SOA_ROW_REF_VERSIONED;
 
     SignatureKind signatureKind;
     if (flags & CORINFO_CALLINFO_CALLVIRT && !(pResult->kind == CORINFO_CALL))
@@ -6209,6 +6284,8 @@ void CEEInfo::getCallInfo(
                 *pResult = {};
                 pResult->hMethod = (CORINFO_METHOD_HANDLE)bridge;
                 pResult->methodFlags = CORINFO_FLG_STATIC | CORINFO_FLG_DONT_INLINE | CORINFO_FLG_SOA_ROW_REF_BRIDGE;
+                if (ReJitManager::IsReJITEnabled())
+                    pResult->methodFlags |= CORINFO_FLG_SOA_ROW_REF_VERSIONED;
                 if (isDelegate)
                     pResult->methodFlags |= CORINFO_FLG_SOA_ROW_REF_DELEGATE;
                 else if (!target->IsStatic() && !target->GetMethodTable()->IsValueType())
@@ -8155,7 +8232,7 @@ COR_ILMETHOD_DECODER* CEEInfo::getMethodInfoWorker(
     {
         // The bootstrap IL is only a fail-closed stub. Import the source's IL and
         // metadata with the synthetic method's physical argument and result types.
-        COR_ILMETHOD* sourceHeader = source->GetILHeader();
+        COR_ILMETHOD* sourceHeader = GetSoaRefStubIL(ftn, source);
         if (sourceHeader == nullptr)
             ThrowHR(COR_E_INVALIDPROGRAM);
         COR_ILMETHOD_DECODER sourceBody(sourceHeader, source->GetMDImport(), nullptr);
@@ -9132,7 +9209,7 @@ void CEEInfo::getEHinfo(
 
     if (MethodDesc* source = GetSoaRefStubSource(ftn))
     {
-        COR_ILMETHOD_DECODER header(source->GetILHeader(), source->GetMDImport(), NULL);
+        COR_ILMETHOD_DECODER header(GetSoaRefStubIL(ftn, source), source->GetMDImport(), NULL);
         getEHinfoHelper(EHnumber, clause, &header);
     }
     else if (IsDynamicMethodHandle(ftnHnd))
@@ -13831,7 +13908,7 @@ void CEECodeGenInfo::getEHinfo(
     COR_ILMETHOD* pILHeader;
     if (MethodDesc* source = GetSoaRefStubSource(pMD))
     {
-        COR_ILMETHOD_DECODER header(source->GetILHeader(), source->GetMDImport(), NULL);
+        COR_ILMETHOD_DECODER header(GetSoaRefStubIL(pMD, source), source->GetMDImport(), NULL);
         getEHinfoHelper(EHnumber, clause, &header);
     }
     else if (pMD->IsDynamicMethod())
