@@ -217,7 +217,65 @@ EXTERN_C HRESULT QCALLTYPE ThunkBlocks_AllocateThunksMapping(void** ppThunksSect
     return S_OK;
 }
 
-#else // FEATURE_RX_THUNKS
+// FEATURE_RX_THUNKS
+#elif FEATURE_FIXED_POOL_THUNKS
+// This is used by the thunk code to find the stub data for the called thunk slot
+extern "C" uintptr_t g_pThunkStubData;
+uintptr_t g_pThunkStubData = NULL;
+
+FCDECL0(int, RhpGetThunkBlockCount);
+FCDECL0(int, RhpGetNumThunkBlocksPerMapping);
+FCDECL0(int, RhpGetThunkBlockSize);
+FCDECL1(void*, RhpGetThunkDataBlockAddress, void* addr);
+FCDECL1(void*, RhpGetThunkStubsBlockAddress, void* addr);
+
+EXTERN_C HRESULT QCALLTYPE ThunkBlocks_AllocateThunksMapping(void** ppThunksSection)
+{
+    static int nextThunkDataMapping = 0;
+
+    int thunkBlocksPerMapping = RhpGetNumThunkBlocksPerMapping();
+    int thunkBlockSize = RhpGetThunkBlockSize();
+    int blockCount = RhpGetThunkBlockCount();
+
+    ASSERT(blockCount % thunkBlocksPerMapping == 0)
+
+    int thunkDataMappingSize = thunkBlocksPerMapping * thunkBlockSize;
+    int thunkDataMappingCount = blockCount / thunkBlocksPerMapping;
+
+    if (nextThunkDataMapping == thunkDataMappingCount)
+    {
+        return E_FAIL;
+    }
+
+    if (g_pThunkStubData == NULL)
+    {
+        int thunkDataSize = thunkDataMappingSize * thunkDataMappingCount;
+
+        g_pThunkStubData = (uintptr_t)VirtualAlloc(NULL, thunkDataSize, MEM_RESERVE, PAGE_READWRITE);
+
+        if (g_pThunkStubData == NULL)
+        {
+            return E_OUTOFMEMORY;
+        }
+    }
+
+    void* pThunkDataBlock = (int8_t*)g_pThunkStubData + nextThunkDataMapping * thunkDataMappingSize;
+
+    if (VirtualAlloc(pThunkDataBlock, thunkDataMappingSize, MEM_COMMIT, PAGE_READWRITE) == NULL)
+    {
+        return E_OUTOFMEMORY;
+    }
+
+    nextThunkDataMapping++;
+
+    void* pThunks = RhpGetThunkStubsBlockAddress(pThunkDataBlock);
+    ASSERT(RhpGetThunkDataBlockAddress(pThunks) == pThunkDataBlock);
+
+    *ppThunksSection = pThunks;
+    return S_OK;
+}
+
+#else // FEATURE_FIXED_POOL_THUNKS
 
 FCDECL0(void*, RhpGetThunksBase);
 FCDECL0(int, RhpGetNumThunkBlocksPerMapping);
