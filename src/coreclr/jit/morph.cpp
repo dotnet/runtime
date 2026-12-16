@@ -14838,8 +14838,17 @@ void Compiler::fgPreExpandQmarkChecks(GenTree* expr)
         // so let's just assert the cond node of a top level qmark doesn't have further top level qmarks.
         assert(!gtTreeContainsOper(topQmark->gtGetOp1(), GT_QMARK) && "Illegal QMARK");
 
-        fgPreExpandQmarkChecks(topQmark->gtGetOp2()->gtGetOp1());
-        fgPreExpandQmarkChecks(topQmark->gtGetOp2()->gtGetOp2());
+        // Expansion splits the leading commas of each arm into separate statements.
+        auto checkArm = [this](GenTree* arm) {
+            while (arm->OperIs(GT_COMMA))
+            {
+                fgPreExpandQmarkChecks(arm->AsOp()->gtGetOp1());
+                arm = arm->AsOp()->gtGetOp2();
+            }
+            fgPreExpandQmarkChecks(arm);
+        };
+        checkArm(topQmark->gtGetOp2()->gtGetOp1());
+        checkArm(topQmark->gtGetOp2()->gtGetOp2());
     }
 }
 

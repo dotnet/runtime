@@ -387,6 +387,21 @@ struct LcTypeTestOptInfo : public LcOptInfo
     }
 };
 
+struct LcSoaRefDispatchOptInfo : public LcOptInfo
+{
+    BasicBlock* block;
+    unsigned arrayLcl;
+    genTreeOps condition;
+
+    LcSoaRefDispatchOptInfo(BasicBlock* block, unsigned arrayLcl, genTreeOps condition)
+        : LcOptInfo(LcSoaRefDispatch)
+        , block(block)
+        , arrayLcl(arrayLcl)
+        , condition(condition)
+    {
+    }
+};
+
 struct LcMethodAddrTestOptInfo : public LcOptInfo
 {
     // block where statement occurs

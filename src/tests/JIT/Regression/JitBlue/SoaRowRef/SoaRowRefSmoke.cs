@@ -170,6 +170,8 @@ internal static class SoaRowRefSmoke
         var initial = new Ticket { Id = 2, Date = new DateTime(2025, 1, 13), From = 3, To = 8, Cost = 11, Tax = 0.25m };
         CheckReflectionRowRefs(initial);
         CheckInstanceMemberRefs(initial);
+        CheckMixedRefLoops(initial);
+        CheckVirtualRefLoopCache(initial);
         CheckInPlaceSort(args.Length == 0);
         CheckSortOverloads();
         CheckCoreLibSpan(args.Length == 0);
@@ -1241,6 +1243,145 @@ internal static class SoaRowRefSmoke
         long adjusted = observed - 2;
         WriteCost(ref Forward(ref row), adjusted);
         return field + 2;
+    }
+
+    private static void CheckMixedRefLoops(Ticket initial)
+    {
+        Ticket ordinary = initial;
+        Ticket[] rows = [initial];
+        rows[0].Cost += 2;
+        const int iterations = 32;
+
+        if (SumSelectedRowCost(rows, ref ordinary, false, iterations) != initial.Cost * iterations ||
+            SumSelectedRowCost(rows, ref ordinary, true, iterations) != rows[0].Cost * iterations ||
+            SumSelectedRowCost(rows, ref ordinary, true, 0) != 0 ||
+            SumReturnedRowCost(rows, ref ordinary, false, iterations) != initial.Cost * iterations ||
+            SumReturnedRowCost(rows, ref ordinary, true, iterations) != rows[0].Cost * iterations ||
+            SumRowCostsBySelection(rows, ref ordinary, [true, false, true]) != 2 * rows[0].Cost + initial.Cost ||
+            SumRowCostsBySelection(null, ref ordinary, [false, false]) != 2 * initial.Cost ||
+            SumAlternatingRowCost(rows, ref ordinary, iterations) != (initial.Cost + rows[0].Cost) * (iterations / 2))
+        {
+            throw new Exception("A loop used the wrong ABI for a mixed row reference");
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long SumSelectedRowCost(Ticket[] rows, ref Ticket ordinary, bool useArray, int iterations)
+    {
+        ref Ticket row = ref ordinary;
+        if (useArray)
+            row = ref rows[0];
+
+        long sum = 0;
+        for (int i = 0; i < iterations; i++)
+            sum += ReadLoopRowCost(ref row);
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long SumAlternatingRowCost(Ticket[] rows, ref Ticket ordinary, int iterations)
+    {
+        ref Ticket row = ref ordinary;
+        long sum = 0;
+        for (int i = 0; i < iterations; i++)
+        {
+            sum += ReadLoopRowCost(ref row);
+            if ((i & 1) == 0)
+                row = ref rows[0];
+            else
+                row = ref ordinary;
+        }
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long ReadLoopRowCost(ref Ticket row) => row.Cost;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long SumReturnedRowCost(Ticket[] rows, ref Ticket ordinary, bool useArray, int iterations)
+    {
+        ref Ticket row = ref ordinary;
+        if (useArray)
+            row = ref rows[0];
+
+        long sum = 0;
+        for (int i = 0; i < iterations; i++)
+            sum += ForwardLoopRow(ref row).Cost;
+        return sum;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ref Ticket ForwardLoopRow(ref Ticket row) => ref row;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long SumRowCostsBySelection(Ticket[] rows, ref Ticket ordinary, bool[] selections)
+    {
+        long sum = 0;
+        for (int i = 0; i < selections.Length; i++)
+        {
+            ref Ticket row = ref ordinary;
+            if (selections[i])
+                row = ref rows[0];
+            sum += ReadLoopRowCost(ref row);
+        }
+        return sum;
+    }
+
+    private class VirtualLoopReader(long adjustment)
+    {
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public virtual long Read(ref Ticket row)
+        {
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            return row.Cost + adjustment;
+        }
+    }
+
+    private sealed class OtherVirtualLoopReader() : VirtualLoopReader(0)
+    {
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public override long Read(ref Ticket row) => 2 * row.Cost;
+    }
+
+    private static void CheckVirtualRefLoopCache(Ticket initial)
+    {
+        Ticket ordinary = initial;
+        Ticket[] rows = [initial];
+        rows[0].Cost += 2;
+        var first = new VirtualLoopReader(3);
+        var sameType = new VirtualLoopReader(5);
+        var differentType = new OtherVirtualLoopReader();
+        VirtualLoopReader[] readers = [first, first, sameType, differentType, differentType, first];
+
+        long cost = rows[0].Cost;
+        if (SumVirtualRowCosts(rows, ref ordinary, true, readers) != 8 * cost + 14 ||
+            SumVirtualRowCosts(rows, ref ordinary, false, readers) != 8 * ordinary.Cost + 14 ||
+            SumVirtualRowCosts(rows, ref ordinary, true, []) != 0)
+        {
+            throw new Exception("A mixed virtual loop reused the wrong receiver");
+        }
+
+        try
+        {
+            SumVirtualRowCosts(rows, ref ordinary, true, [first, first, null]);
+            throw new Exception("A mixed virtual loop accepted a null receiver after a cache hit");
+        }
+        catch (NullReferenceException)
+        {
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long SumVirtualRowCosts(Ticket[] rows, ref Ticket ordinary, bool useArray, VirtualLoopReader[] readers)
+    {
+        ref Ticket row = ref ordinary;
+        if (useArray)
+            row = ref rows[0];
+
+        long sum = 0;
+        for (int i = 0; i < readers.Length; i++)
+            sum += readers[i].Read(ref row);
+        return sum;
     }
 
     private static long ReadCost(ref Ticket row) => row.Cost;

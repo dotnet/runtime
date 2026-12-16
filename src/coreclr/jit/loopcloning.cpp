@@ -1161,6 +1161,15 @@ bool Compiler::optDeriveLoopCloningConditions(FlowGraphNaturalLoop* loop, LoopCl
                 hasSpans               = true;
                 break;
 
+            case LcOptInfo::LcSoaRefDispatch:
+            {
+                const LcSoaRefDispatchOptInfo* dispatch = optInfo->AsLcSoaRefDispatchOptInfo();
+                LC_Condition cond(dispatch->condition, LC_Expr(LC_Ident::CreateVar(dispatch->arrayLcl, TYP_REF)),
+                                  LC_Expr(LC_Ident::CreateNull()));
+                context->EnsureConditions(loop->GetIndex())->Push(cond);
+                break;
+            }
+
             case LcOptInfo::LcTypeTest:
             {
                 LcTypeTestOptInfo* ttInfo = optInfo->AsLcTypeTestOptInfo();
@@ -2521,6 +2530,24 @@ void Compiler::optCloneLoop(FlowGraphNaturalLoop* loop, LoopCloneContext* contex
     condLast->SetFalseEdge(falseEdge);
     FlowEdge* const trueEdge = condLast->GetTrueEdge();
     falseEdge->setLikelihood(max(0.0, 1.0 - trueEdge->getLikelihood()));
+
+    // The two copies of a mixed call loop are guarded by opposite outcomes.
+    auto* optInfos = context->GetLoopOptInfo(loop->GetIndex());
+    for (unsigned i = 0; i < optInfos->Size(); i++)
+    {
+        LcOptInfo* optInfo = optInfos->Get(i);
+        if (optInfo->GetOptType() == LcOptInfo::LcSoaRefDispatch)
+        {
+            BasicBlock* fast = optInfo->AsLcSoaRefDispatchOptInfo()->block;
+            BasicBlock* slow = nullptr;
+            const bool found = blockMap->Lookup(fast, &slow);
+            assert(found && (slow != nullptr));
+            fast->lastStmt()->GetRootNode()->AsOp()->gtOp1 = gtNewIconNode(1);
+            slow->lastStmt()->GetRootNode()->AsOp()->gtOp1 = gtNewIconNode(0);
+            fgFoldConditional(fast);
+            fgFoldConditional(slow);
+        }
+    }
 }
 
 //-------------------------------------------------------------------------
@@ -3324,6 +3351,55 @@ bool Compiler::optIdentifyLoopOptInfo(FlowGraphNaturalLoop* loop, LoopCloneConte
     const bool           canCloneForArrayBounds = ((optMethodFlags & OMF_HAS_ARRAYREF) != 0) && (iterInfo != nullptr);
     const bool           canCloneForTypeTests   = ((optMethodFlags & OMF_HAS_GUARDEDDEVIRT) != 0);
 
+    if (((optMethodFlags & OMF_HAS_SOA_REF_DISPATCH) != 0) && (loop->GetChild() == nullptr) &&
+        (compHndBBtabCount == 0))
+    {
+        LcSoaRefDispatchOptInfo* dispatch = nullptr;
+        loop->VisitLoopBlocks([&](BasicBlock* block) {
+            if (!block->KindIs(BBJ_COND) || (block->lastStmt() == nullptr))
+            {
+                return BasicBlockVisit::Continue;
+            }
+
+            GenTree* jump = block->lastStmt()->GetRootNode();
+            if (!jump->OperIs(GT_JTRUE))
+            {
+                return BasicBlockVisit::Continue;
+            }
+
+            GenTree* condition = jump->AsOp()->gtGetOp1();
+            if (!condition->OperIs(GT_EQ, GT_NE) || ((condition->gtFlags & GTF_RELOP_SOA_DISPATCH) == 0))
+            {
+                return BasicBlockVisit::Continue;
+            }
+
+            GenTree* array = condition->AsOp()->gtGetOp1();
+            GenTree* other = condition->AsOp()->gtGetOp2();
+            if (array->IsIntegralConst(0))
+            {
+                std::swap(array, other);
+            }
+
+            if (!other->IsIntegralConst(0) || !array->OperIs(GT_LCL_VAR) || !array->TypeIs(TYP_REF))
+            {
+                return BasicBlockVisit::Continue;
+            }
+
+            unsigned lcl = array->AsLclVar()->GetLclNum();
+            if (optIsStackLocalInvariant(loop, lcl))
+            {
+                dispatch = new (this, CMK_LoopOpt) LcSoaRefDispatchOptInfo(block, lcl, condition->OperGet());
+                return BasicBlockVisit::Abort;
+            }
+            return BasicBlockVisit::Continue;
+        });
+        if (dispatch != nullptr)
+        {
+            context->EnsureLoopOptInfo(loop->GetIndex())->Push(dispatch);
+            return true;
+        }
+    }
+
     if (!canCloneForArrayBounds && !canCloneForTypeTests)
     {
         JITDUMP("Not checking loop " FMT_LP " -- no array bounds or type tests in this method\n", loop->GetIndex());
@@ -3472,6 +3548,10 @@ bool Compiler::optCloningHeuristic(FlowGraphNaturalLoop* loop, LoopCloneContext*
                 break;
             case LcOptInfo::LcMdArray:
                 cyclesSaved = 3.0;
+                break;
+            case LcOptInfo::LcSoaRefDispatch:
+                cyclesSaved = 2.0;
+                checkBlock = info->AsLcSoaRefDispatchOptInfo()->block;
                 break;
             case LcOptInfo::LcTypeTest:
                 cyclesSaved = 3.0;

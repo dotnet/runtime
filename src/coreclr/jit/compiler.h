@@ -5877,13 +5877,13 @@ private:
     GenTreeCall* impBuildSoaRefBridgeCall(const CORINFO_CALL_INFO& bridge, unsigned array, unsigned index,
                                           GenTree* receiver, GenTree* value, bool isCallvirt,
                                           const SoaRefOperand* second = nullptr, unsigned raw = BAD_VAR_NUM,
-                                          bool deferDispatch = false);
+                                          bool deferDispatch = false, GenTree** logicalPreparation = nullptr);
     GenTreeCall* impBuildSoaOrdinaryCall(const CORINFO_CALL_INFO& ordinary, GenTree* receiver, unsigned raw,
                                         GenTree* value, var_types retType);
     SoaRefOperand impFinishSoaRefCall(const CORINFO_CALL_INFO& bridge, GenTreeCall* call, CORINFO_CLASS_HANDLE element,
                                      unsigned sourceArray, unsigned sourceRaw, const CORINFO_CALL_INFO* ordinary,
                                      GenTree* ordinaryReceiver, GenTree* ordinaryValue,
-                                     GenTreeCall* ordinaryEntry = nullptr);
+                                     GenTreeCall* ordinaryEntry = nullptr, GenTree* logicalPreparation = nullptr);
     bool impConsumeSoaRefCall(const BYTE* call, const BYTE* end);
     bool impImportSoaSpan(CORINFO_CLASS_HANDLE spanClass, CORINFO_SIG_INFO& signature);
     bool impConsumeSoaRefIdentity(const BYTE* call, const BYTE* end);
@@ -8337,6 +8337,7 @@ public:
 #define OMF_HAS_STACK_ARRAY                    0x00100000 // Method contains stack allocated arrays
 #define OMF_HAS_BOUNDS_CHECKS                  0x00200000 // Method contains bounds checks
 #define OMF_HAS_EARLY_QMARKS                   0x00400000 // Method contains early expandable QMARKs
+#define OMF_HAS_SOA_REF_DISPATCH               0x01000000 // Method contains a mixed SoA ref call
 #define OMF_HAS_SOA_STACK_REF                  0x00800000 // Importer has seen a logical SoA stack reference
 
     // clang-format on

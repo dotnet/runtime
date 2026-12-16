@@ -44,13 +44,20 @@ General multicast signatures use a generated managed dispatcher. It resolves eve
 
 ## Managed reference compatibility
 
-Mixed calls currently dispatch on the active reference representation inside the loop. A future JIT optimization can move dispatch before the loop when the representation is loop-invariant, for example by specializing the loop for each entry. Compare hot-loop time and native code size for both branches before adopting loop duplication.
+The JIT can clone a leaf loop around one direct static mixed-ref call whose representation is invariant. It tests the array reference in the preheader and folds the dispatch to the corresponding entry in each copy. The existing loop-cloning heuristics limit duplication. A reference reassigned in the loop keeps per-iteration dispatch. The smoke test covers both representations, zero iterations and reassignment inside the loop.
+
+The loop optimization also handles direct static calls that return a row reference. The ABI for returning the selected alias still uses the existing scratch outputs, which preserve the caller's alias if the call throws. For class virtual calls through the ordinary arm, when the original call uses a vtable slot, the JIT loads the target from that slot. Optimized mixed virtual calls in loops keep the last receiver and the specialized entry in method-local storage. The SoA arm resolves a cache miss after evaluating the arguments and publishes the receiver only after successful resolution. This cache uses exact receiver identity and lasts for one activation of the method.
 
 A managed reference to an element of a split array can carry the array and logical index. An ordinary reference to a standalone value of that same type still denotes a contiguous value. Code that accepts both must preserve which form it received, including when a reference is selected by a branch, passed to another method, stored in a ref field, or returned. A reference to an individual physical field can use the existing pointer representation.
 
 The automatic entry demonstrates unannotated C# noinline calls and ref returns that preserve the live alias after a compacting collection. An ordinary reference to the same element type exercises the original entry. Broader coverage must still keep any array reference and ordinary managed pointer visible to the GC, including across safepoints and exception edges. Shared generic code, virtual and interface calls, delegates, indirect managed calls, and precompiled callers must use matching conventions or a checked transition.
 
 Unsafe.AreSame compares array identity and row index for split rows and actual byref identity for ordinary references. Unsafe.IsNullRef checks only the ordinary representation for null. The byref overload of Unsafe.AsRef preserves the alias when converting an in parameter. Tests exercise different arrays and indices, movable ordinary fields and null refs.
+
+### Mixed reference performance follow-ups
+
+- Measure the cost of dispatch when a row reference changes representation inside a loop. The direct-call benchmark measured 1.21 ns per iteration with regular AoS/SoA alternation and 4.30 ns with a pseudorandom sequence. These timings include selection of the reference. Isolate that cost before attributing the difference to ABI dispatch.
+- Reproduce the roughly 10% slowdown in the benchmark with two mixed ref inputs and a ref result. The caller and bridge disassembly matched across the two builds. Determine whether code placement or another runtime effect accounts for the timing difference before changing the ABI.
 
 ## Standard spans over SoA arrays
 

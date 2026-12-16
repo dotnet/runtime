@@ -6691,7 +6691,8 @@ bool Compiler::impGetSoaRefBridge(const BYTE* call, const BYTE* end, CORINFO_CLA
 
 GenTreeCall* Compiler::impBuildSoaRefBridgeCall(const CORINFO_CALL_INFO& bridge, unsigned array, unsigned index,
                                                GenTree* receiver, GenTree* value, bool isCallvirt,
-                                               const SoaRefOperand* second, unsigned raw, bool deferDispatch)
+                                               const SoaRefOperand* second, unsigned raw, bool deferDispatch,
+                                               GenTree** logicalPreparation)
 {
     const var_types retType = JITtype2varType(bridge.sig.retType);
     const bool hasReceiver = (bridge.methodFlags & CORINFO_FLG_SOA_ROW_REF_RECEIVER) != 0;
@@ -6726,7 +6727,36 @@ GenTreeCall* Compiler::impBuildSoaRefBridgeCall(const CORINFO_CALL_INFO& bridge,
         unsigned temp = lvaGrabTemp(true DEBUGARG("SoA virtual bridge target"));
         lvaGetDesc(temp)->lvType = TYP_I_IMPL;
         GenTree* target = gtNewLclvNode(temp, TYP_I_IMPL);
-        if (deferDispatch)
+        if (deferDispatch && (logicalPreparation != nullptr) && !isDelegate && opts.OptimizationEnabled() &&
+            !opts.IsOSR() && !compIsForInlining() && fgPredsComputed && compCurBB->HasFlag(BBF_BACKWARD_JUMP))
+        {
+            // Cache a multi-callable entry by receiver identity for this activation only.
+            // A miss resolves at the original call site, after argument evaluation.
+            const unsigned cachedReceiver = lvaGrabTemp(true DEBUGARG("SoA virtual cached receiver"));
+            lvaGetDesc(cachedReceiver)->lvType = TYP_REF;
+            if (!fgFirstBB->HasFlag(BBF_INTERNAL) || (fgFirstBB->bbPreds != nullptr) || fgFirstBB->hasTryIndex())
+            {
+                fgCreateNewInitBB();
+                fgFirstBB->SetFlags(BBF_IMPORTED);
+            }
+            fgNewStmtAtBeg(fgFirstBB, gtNewStoreLclVarNode(temp, gtNewZeroConNode(TYP_I_IMPL)));
+            fgNewStmtAtBeg(fgFirstBB, gtNewStoreLclVarNode(cachedReceiver, gtNewNull()));
+
+            GenTree* differentReceiver =
+                gtNewOperNode(GT_NE, TYP_INT, gtCloneExpr(receiver), gtNewLclvNode(cachedReceiver, TYP_REF));
+            // Guard the initially empty cache against a null receiver.
+            GenTree* empty =
+                gtNewOperNode(GT_EQ, TYP_INT, gtNewLclvNode(temp, TYP_I_IMPL), gtNewZeroConNode(TYP_I_IMPL));
+            GenTree* miss = gtNewOperNode(GT_OR, TYP_INT, differentReceiver, empty);
+            GenTree* publish = gtNewOperNode(GT_COMMA, TYP_VOID, gtNewStoreLclVarNode(temp, lookup),
+                                             gtNewStoreLclVarNode(cachedReceiver, gtCloneExpr(receiver)));
+            GenTreeQmark* update =
+                gtNewQmarkNode(TYP_VOID, miss, gtNewColonNode(TYP_VOID, publish, gtNewNothingNode()));
+            update->SetEarlyExpandableQmark();
+            optMethodFlags |= OMF_HAS_EARLY_QMARKS;
+            *logicalPreparation = update;
+        }
+        else if (deferDispatch)
         {
             // Keep the lookup inside the selected arm without exposing the specialized
             // call to ordinary generic-virtual devirtualization.
@@ -6823,6 +6853,14 @@ GenTreeCall* Compiler::impBuildSoaOrdinaryCall(const CORINFO_CALL_INFO& ordinary
         call->gtCallMoreFlags |= GTF_CALL_M_DELEGATE_INV;
         call->gtArgs.PushBack(this, NewCallArg::Primitive(receiver).WellKnown(WellKnownArg::ThisPointer));
     }
+    else if ((receiver != nullptr) && (ordinary.kind == CORINFO_VIRTUALCALL_VTABLE))
+    {
+        GenTreeCall* virtualCall = gtNewCallNode(CT_USER_FUNC, ordinary.hMethod, retType, impCurStmtDI);
+        virtualCall->gtArgs.PushBack(this, NewCallArg::Primitive(receiver).WellKnown(WellKnownArg::ThisPointer));
+        GenTree* target = fgExpandVirtualVtableCallTarget(virtualCall);
+        call = gtNewIndCallNode(target, retType, impCurStmtDI);
+        call->gtArgs.PushBack(this, NewCallArg::Primitive(receiver));
+    }
     else if (receiver != nullptr)
     {
         CORINFO_CLASS_HANDLE declaringType = reinterpret_cast<CORINFO_CLASS_HANDLE>(
@@ -6863,7 +6901,7 @@ void Compiler::impRequireLogicalSoaRef(unsigned array)
 SoaRefOperand Compiler::impFinishSoaRefCall(const CORINFO_CALL_INFO& bridge, GenTreeCall* call,
                                          CORINFO_CLASS_HANDLE element, unsigned sourceArray, unsigned sourceRaw,
                                          const CORINFO_CALL_INFO* ordinary, GenTree* ordinaryReceiver, GenTree* ordinaryValue,
-                                         GenTreeCall* ordinaryEntry)
+                                         GenTreeCall* ordinaryEntry, GenTree* logicalPreparation)
 {
     const unsigned resultIndex = lvaGrabTemp(true DEBUGARG("SoA ref bridge result index"));
     impStoreToTemp(resultIndex, gtNewZeroConNode(TYP_I_IMPL), CHECK_SPILL_ALL);
@@ -6906,7 +6944,16 @@ SoaRefOperand Compiler::impFinishSoaRefCall(const CORINFO_CALL_INFO& bridge, Gen
             ordinaryStore = gtNewStoreLclVarNode(resultRaw, ordinaryCall);
         }
         GenTree* isLogical = gtNewOperNode(GT_NE, TYP_INT, gtNewLclvNode(sourceArray, TYP_REF), gtNewNull());
+        if ((ordinary != nullptr) && (ordinaryReceiver == nullptr) && (ordinaryEntry == nullptr))
+        {
+            isLogical->gtFlags |= GTF_RELOP_SOA_DISPATCH;
+            optMethodFlags |= OMF_HAS_SOA_REF_DISPATCH;
+        }
         GenTree* logicalStore = gtNewStoreLclVarNode(resultArray, call);
+        if (logicalPreparation != nullptr)
+        {
+            logicalStore = gtNewOperNode(GT_COMMA, TYP_VOID, logicalPreparation, logicalStore);
+        }
         GenTreeQmark* selected = gtNewQmarkNode(TYP_VOID, isLogical,
                                                 gtNewColonNode(TYP_VOID, logicalStore, ordinaryStore));
         selected->SetEarlyExpandableQmark();
@@ -7719,14 +7766,17 @@ bool Compiler::impConsumeSoaRefCall(const BYTE* callCode, const BYTE* end)
         impStoreToTemp(temp, value, CHECK_SPILL_ALL);
         value = gtNewLclvNode(temp, type);
     }
+    GenTree* logicalPreparation = nullptr;
     GenTreeCall* call =
         impBuildSoaRefBridgeCall(bridge, row->array, row->index, receiver,
                                  useOrdinary && value != nullptr ? gtCloneExpr(value) : value,
-                                 *callCode == CEE_CALLVIRT, second, row->raw, ordinaryReceiver != nullptr);
+                                 *callCode == CEE_CALLVIRT, second, row->raw, ordinaryReceiver != nullptr,
+                                 &logicalPreparation);
     if (returnsRef)
     {
         SoaRefOperand* result = new (this, CMK_ImpStack) SoaRefOperand(impFinishSoaRefCall(
-            bridge, call, element, row->array, row->raw, useOrdinary ? &ordinary : nullptr, ordinaryReceiver, value));
+            bridge, call, element, row->array, row->raw, useOrdinary ? &ordinary : nullptr, ordinaryReceiver, value, nullptr,
+            logicalPreparation));
         impPushOnStack(gtNewMustThrowException(CORINFO_HELP_THROW_PLATFORM_NOT_SUPPORTED, TYP_BYREF, nullptr),
                        typeInfo(result));
         return true;
@@ -7738,7 +7788,17 @@ bool Compiler::impConsumeSoaRefCall(const BYTE* callCode, const BYTE* end)
         GenTreeCall* ordinaryCall = impBuildSoaOrdinaryCall(ordinary, ordinaryReceiver, row->raw, value, retType);
 
         GenTree* isLogical = gtNewOperNode(GT_NE, TYP_INT, gtNewLclvNode(row->array, TYP_REF), gtNewNull());
-        GenTreeQmark* selected = gtNewQmarkNode(retType, isLogical, gtNewColonNode(retType, call, ordinaryCall));
+        if (ordinaryReceiver == nullptr)
+        {
+            isLogical->gtFlags |= GTF_RELOP_SOA_DISPATCH;
+            optMethodFlags |= OMF_HAS_SOA_REF_DISPATCH;
+        }
+        GenTree* logicalCall = call;
+        if (logicalPreparation != nullptr)
+        {
+            logicalCall = gtNewOperNode(GT_COMMA, retType, logicalPreparation, logicalCall);
+        }
+        GenTreeQmark* selected = gtNewQmarkNode(retType, isLogical, gtNewColonNode(retType, logicalCall, ordinaryCall));
         selected->SetEarlyExpandableQmark();
         optMethodFlags |= OMF_HAS_EARLY_QMARKS;
         if (retType != TYP_VOID)
