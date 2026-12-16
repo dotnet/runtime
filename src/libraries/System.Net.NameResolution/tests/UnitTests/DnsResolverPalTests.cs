@@ -116,6 +116,23 @@ namespace System.Net.NameResolution.Tests
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMobile), nameof(PlatformDetection.IsNotBrowser), nameof(PlatformDetection.IsNotWasi))]
         [InlineData(false)]
         [InlineData(true)]
+        public async Task ResolveAddresses_QuestionWithDifferentLabelBoundaries_Throws(bool async)
+        {
+            const string Name = "query.test";
+            byte[] singleLabelName = [10, (byte)'q', (byte)'u', (byte)'e', (byte)'r', (byte)'y', (byte)'.', (byte)'t', (byte)'e', (byte)'s', (byte)'t', 0];
+            await using LoopbackDnsServer server = LoopbackDnsServer.Start();
+            server.AddRawResponse(Name, DnsRecordType.A, id =>
+                DnsResponseBuilder.For(id, singleLabelName, DnsRecordType.A)
+                    .Answer(new byte[] { 192, 0, 2, 1 })
+                    .Build());
+
+            await Assert.ThrowsAsync<InvalidDataException>(() => DnsResolverPal.ResolveAddresses(
+                new[] { server.EndPoint }, async, Name, AddressFamily.InterNetwork, CancellationToken.None));
+        }
+
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMobile), nameof(PlatformDetection.IsNotBrowser), nameof(PlatformDetection.IsNotWasi))]
+        [InlineData(false)]
+        [InlineData(true)]
         public async Task ResolveCName_OnlyReturnsQueriedAlias(bool async)
         {
             const string Name = "query.test";

@@ -41,6 +41,14 @@ public class DnsEncodedNameTests
         Assert.Equal(uncompressed.GetComparisonKey(), compressed.GetComparisonKey());
     }
 
+    [Fact]
+    public void Equals_String_RejectsDotInsideWireLabel()
+    {
+        byte[] singleLabel = { 3, (byte)'a', (byte)'.', (byte)'b', 0 };
+        Assert.True(DnsEncodedName.TryParse(singleLabel, 0, out DnsEncodedName name, out _));
+        Assert.False(name.Equals("a.b"));
+    }
+
     [Theory]
     [InlineData("example.com", new byte[] { 7, (byte)'e', (byte)'x', (byte)'a', (byte)'m', (byte)'p', (byte)'l', (byte)'e', 3, (byte)'c', (byte)'o', (byte)'m', 0 })]
     [InlineData("a.b", new byte[] { 1, (byte)'a', 1, (byte)'b', 0 })]

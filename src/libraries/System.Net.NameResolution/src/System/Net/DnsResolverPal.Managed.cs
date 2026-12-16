@@ -485,7 +485,7 @@ namespace System.Net
                                 : SendUdpQuerySync(query, server, responseBuffer);
 
                             ResponseValidation validation = ValidateResponse(
-                                responseBuffer.AsSpan(0, responseLength), queryId, name, qtype, out Exception? validationError);
+                                responseBuffer.AsSpan(0, responseLength), queryId, query.Span, qtype, out Exception? validationError);
 
                             if (validation == ResponseValidation.Retry)
                             {
@@ -505,7 +505,7 @@ namespace System.Net
                                 {
                                     // Validate the TCP response (ID, QR bit, echoed question).
                                     ResponseValidation tcpValidation = ValidateResponse(
-                                        tcpBuffer.AsSpan(0, tcpLength), queryId, name, qtype, out Exception? tcpValidationError);
+                                        tcpBuffer.AsSpan(0, tcpLength), queryId, query.Span, qtype, out Exception? tcpValidationError);
                                     if (tcpValidation != ResponseValidation.Ok)
                                     {
                                         ArrayPool<byte>.Shared.Return(tcpBuffer);
@@ -629,7 +629,7 @@ namespace System.Net
         }
 
         private static ResponseValidation ValidateResponse(
-            ReadOnlySpan<byte> response, ushort expectedId, string expectedName, DnsRecordType expectedType,
+            ReadOnlySpan<byte> response, ushort expectedId, ReadOnlySpan<byte> query, DnsRecordType expectedType,
             out Exception? error)
         {
             error = null;
@@ -645,7 +645,7 @@ namespace System.Net
                 return ResponseValidation.Retry;
             }
 
-            if (!ValidateResponseQuestion(response, header, expectedName, expectedType))
+            if (!ValidateResponseQuestion(response, header, query, expectedType))
             {
                 error = new InvalidDataException();
                 return ResponseValidation.Retry;
@@ -660,7 +660,7 @@ namespace System.Net
         }
 
         private static bool ValidateResponseQuestion(
-            ReadOnlySpan<byte> response, DnsMessageHeader header, string expectedName, DnsRecordType expectedType)
+            ReadOnlySpan<byte> response, DnsMessageHeader header, ReadOnlySpan<byte> query, DnsRecordType expectedType)
         {
             if (header.QuestionCount != 1)
             {
@@ -672,6 +672,9 @@ namespace System.Net
             {
                 return false;
             }
+
+            bool parsedExpected = DnsEncodedName.TryParse(query, DnsMessageHeader.Size, out DnsEncodedName expectedName, out _);
+            Debug.Assert(parsedExpected);
 
             return question.Type == expectedType
                 && question.Class == DnsRecordClass.Internet

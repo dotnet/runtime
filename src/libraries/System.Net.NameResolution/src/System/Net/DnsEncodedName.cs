@@ -216,7 +216,7 @@ namespace System.Net
                 }
                 first = false;
 
-                if (label.Length > name.Length)
+                if (label.Length > name.Length || label.Contains((byte)'.'))
                 {
                     return false;
                 }
