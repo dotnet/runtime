@@ -806,7 +806,7 @@ namespace System.Collections.Generic
         private static int BinarySearch(T[] array, int index, int length, T value)
         {
 #if CORECLR
-            bool canSortStrided = Array.CanSortStrided<T>();
+            bool canSortStrided = Array.CanSortStrided<T>() && Array.CanUseDeclaredMethodBody;
             // Preparing the column costs more than a few inline comparisons on short ranges.
             const int MinColumnSearchLength = 16 * 1024;
             if (canSortStrided && length >= MinColumnSearchLength &&

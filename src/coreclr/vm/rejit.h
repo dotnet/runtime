@@ -98,6 +98,10 @@ public:
 
     static BOOL IsReJITInlineTrackingEnabled();
 
+#ifndef DACCESS_COMPILE
+    static Volatile<LONG> s_hasRequestedReJIT;
+#endif
+
     static HRESULT RequestReJIT(
         ULONG                   cFunctions,
         ModuleID                rgModuleIDs[],

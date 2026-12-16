@@ -10,6 +10,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Intrinsics;
+using System.Threading;
 
 namespace System
 {
@@ -806,6 +807,18 @@ namespace System
             return TryGetSelectorFieldColumn(rows, method, il.AsSpan(fieldInstruction + 1), out column);
         }
 
+        internal static unsafe bool CanUseDeclaredMethodBody =>
+            Volatile.Read(ref *ReJITRequestFlag.Address) == 0;
+
+        private static unsafe class ReJITRequestFlag
+        {
+            internal static readonly int* Address = GetReJITRequestFlag();
+        }
+
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Array_GetReJITRequestFlag")]
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
+        private static unsafe partial int* GetReJITRequestFlag();
+
         [UnconditionalSuppressMessage("Trimming", "IL2026",
             Justification = "The recognizer inspects the actual method body after trimming. Unrecognized bodies use the original delegate.")]
         [UnconditionalSuppressMessage("Trimming", "IL2075",
@@ -816,7 +829,7 @@ namespace System
             target = null;
             il = null;
             next = 0;
-            if (!selector.HasSingleTarget ||
+            if (!CanUseDeclaredMethodBody || !selector.HasSingleTarget ||
                 selector.Method is not RuntimeMethodInfo method || method.IsVirtual || method.IsGenericMethod ||
                 (method.MethodImplementationFlags & MethodImplAttributes.Synchronized) != 0)
             {

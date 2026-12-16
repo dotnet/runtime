@@ -14,6 +14,7 @@
 #include "excep.h"
 #include "field.h"
 #include "invokeutil.h"
+#include "rejit.h"
 
 #include "arraynative.inl"
 
@@ -102,6 +103,20 @@ extern "C" PCODE QCALLTYPE Array_GetElementConstructorEntrypoint(QCall::TypeHand
     END_QCALL;
 
     return ctorEntrypoint;
+}
+
+extern "C" const LONG* QCALLTYPE Array_GetReJITRequestFlag(QCallExceptionStatus* qcallError)
+{
+    QCALL_CONTRACT;
+
+    static const LONG unavailable = 0;
+    const LONG* flag = &unavailable;
+    BEGIN_QCALL;
+#ifdef FEATURE_REJIT
+    flag = const_cast<const LONG*>(ReJitManager::s_hasRequestedReJIT.GetPointer());
+#endif
+    END_QCALL;
+    return flag;
 }
 
 //
