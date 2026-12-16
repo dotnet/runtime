@@ -159,8 +159,7 @@ namespace Microsoft.Extensions.Logging.Generators.Tests
             Assert.Contains("__WriteCallback", generatedCode);
             Assert.Contains("__Write1Callback", generatedCode);
             compilation = compilation.AddSyntaxTrees(generatedSource.SyntaxTree);
-            using var stream = new MemoryStream();
-            Assert.Empty(compilation.Emit(stream).Diagnostics);
+            Assert.Empty(compilation.Emit(Stream.Null).Diagnostics);
         }
 
         [Fact]
@@ -196,8 +195,7 @@ namespace Microsoft.Extensions.Logging.Generators.Tests.TestClasses
             Assert.Contains("__WriteCallback", generatedCode);
             Assert.Contains("__Write1Struct", generatedCode);
             compilation = compilation.AddSyntaxTrees(generatedSource.SyntaxTree);
-            using var stream = new MemoryStream();
-            Assert.Empty(compilation.Emit(stream).Diagnostics);
+            Assert.Empty(compilation.Emit(Stream.Null).Diagnostics);
         }
 
         [Fact]
