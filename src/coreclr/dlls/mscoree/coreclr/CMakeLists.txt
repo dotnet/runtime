@@ -216,6 +216,32 @@ elseif (TARGET coreclrpal)
     )
 endif()
 
+# libunwind, for the native unwinder in vm/unixnativeunwind.cpp
+if (CLR_CMAKE_HOST_UNIX AND NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
+    if (NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND)
+        if (TARGET coreclr)
+            target_sources(coreclr PRIVATE $<TARGET_OBJECTS:libunwind>)
+        endif()
+        if (NOT (CLR_CMAKE_HOST_ANDROID OR CLR_CMAKE_HOST_IOS OR CLR_CMAKE_HOST_TVOS OR CLR_CMAKE_HOST_MACCATALYST))
+            # The mobile coreclr_static links libunwind above.
+            target_sources(coreclr_static PRIVATE $<TARGET_OBJECTS:libunwind>)
+        endif()
+
+        # The bundled libunwind requires libucontext on Alpine and ppc64le
+        if (CLR_CMAKE_TARGET_LINUX_MUSL AND CLR_CMAKE_TARGET_ARCH_POWERPC64)
+            if (TARGET coreclr)
+                target_link_libraries(coreclr PUBLIC ucontext)
+            endif()
+            target_link_libraries(coreclr_static PUBLIC ucontext)
+        endif()
+    elseif (NOT CLR_CMAKE_TARGET_APPLE)
+        if (TARGET coreclr)
+            target_link_libraries(coreclr PUBLIC ${UNWIND_LIBS})
+        endif()
+        target_link_libraries(coreclr_static PUBLIC ${UNWIND_LIBS})
+    endif()
+endif()
+
 if(CLR_CMAKE_TARGET_WIN32)
     set(CLRDEBUGINFO_RESOURCE_PATH ${CMAKE_CURRENT_BINARY_DIR}/clr_debug_resource.bin)
 

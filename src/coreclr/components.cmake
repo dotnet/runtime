@@ -4,14 +4,12 @@ add_component(wasmjit)
 add_component(alljits)
 add_component(hosts)
 add_component(runtime)
-add_component(paltests paltests_install)
 add_component(nativeaot)
 add_component(spmi)
 add_component(debug)
 add_component(cdac)
 
 # Define coreclr_all as the fallback component and make every component depend on this component.
-# paltests should be a minimal subset, so don't add a dependency on coreclr_misc
 set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME coreclr_misc)
 add_component(coreclr_misc)
 add_dependencies(runtime coreclr_misc)

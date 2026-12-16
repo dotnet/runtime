@@ -126,11 +126,9 @@ HRESULT SetThreadName(HANDLE hThread, PCWSTR lpThreadDescription)
     return g_pfnSetThreadDescription(hThread, lpThreadDescription);
 }
 
-#else //!HOST_UNIX
-
-HRESULT SetThreadName(HANDLE hThread, PCWSTR lpThreadDescription)
+HRESULT SetCurrentThreadName(PCWSTR lpThreadDescription)
 {
-    return SetThreadDescription(hThread, lpThreadDescription);
+    return SetThreadName(GetCurrentThread(), lpThreadDescription);
 }
 
 #endif //!HOST_UNIX

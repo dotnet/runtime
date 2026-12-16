@@ -278,6 +278,7 @@ void ShimProcess::Dispose()
 
 
 
+#ifndef TARGET_UNIX
 //---------------------------------------------------------------------------------------
 // Track (and close) file handles from debug events.
 //
@@ -319,6 +320,7 @@ void ShimProcess::TrackFileHandleForDebugEvent(const DEBUG_EVENT * pEvent)
 
     }
 }
+#endif // !TARGET_UNIX
 
 //---------------------------------------------------------------------------------------
 // ThreadProc helper to drain event queue.
@@ -474,10 +476,12 @@ void ShimProcess::DefaultEventHandler(
         *pdwContinueStatus = DBG_CONTINUE;
     }
 
+#ifndef TARGET_UNIX // no native debug events there
     //
     // File handles.
     //
     TrackFileHandleForDebugEvent(pEvent);
+#endif
 }
 
 //---------------------------------------------------------------------------------------

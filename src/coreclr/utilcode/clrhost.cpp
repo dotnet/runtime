@@ -73,7 +73,8 @@ DWORD GetClrModulePathName(SString& buffer)
     return WszGetModuleFileName((HINSTANCE)GetClrModuleBase(), buffer);
 #else
 #ifndef HOST_WASMARCH
-    HMODULE hModule = PAL_GetPalHostModule();
+    // The module that contains this code
+    HMODULE hModule = (HMODULE)GetCurrentModuleBase();
 #else
     // on wasm the PAL library is statically linked
     HMODULE hModule = nullptr;

@@ -1,27 +1,9 @@
-if(CLR_CMAKE_TARGET_APPLE OR CLR_CMAKE_TARGET_FREEBSD OR CLR_CMAKE_TARGET_OPENBSD OR CLR_CMAKE_TARGET_HAIKU)
-  # On OSX and *BSD, we use the libunwind that's part of the OS
-  # On Haiku, we used a special port of libunwind
-  set(CLR_CMAKE_USE_SYSTEM_LIBUNWIND 1)
-endif(CLR_CMAKE_TARGET_APPLE OR CLR_CMAKE_TARGET_FREEBSD OR CLR_CMAKE_TARGET_OPENBSD OR CLR_CMAKE_TARGET_HAIKU)
-
 if(NOT DEFINED ENV{ROOTFS_DIR})
   include_directories(SYSTEM /usr/local/include)
 elseif (CLR_CMAKE_TARGET_FREEBSD OR CLR_CMAKE_TARGET_OPENBSD)
   include_directories(SYSTEM $ENV{ROOTFS_DIR}/usr/local/include)
 endif()
 
-if(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND AND NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
-  include_directories(${CLR_SRC_NATIVE_DIR}/external/libunwind/include)
-  include_directories(${CLR_SRC_NATIVE_DIR}/external/libunwind/include/tdep)
-  include_directories(${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind/include)
-  include_directories(${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind/include/tdep)
-
-  add_subdirectory(${CLR_SRC_NATIVE_DIR}/external/libunwind_extras ${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind)
-elseif(NOT CLR_CMAKE_TARGET_APPLE AND NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
-  find_unwind_libs(UNWIND_LIBS)
-elseif(CLR_CMAKE_TARGET_APPLE)
-  add_subdirectory(${CLR_SRC_NATIVE_DIR}/external/libunwind_extras ${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind)
-endif(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND AND NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
 
 include(configure.cmake)
 
@@ -62,9 +44,6 @@ elseif(CLR_CMAKE_HOST_ARCH_WASMARCH)
   set(PAL_ARCH_SOURCES_DIR wasm)
 endif()
 
-if(CLR_CMAKE_USE_SYSTEM_LIBUNWIND)
-  add_definitions(-DFEATURE_USE_SYSTEM_LIBUNWIND)
-endif(CLR_CMAKE_USE_SYSTEM_LIBUNWIND)
 
 if(CLR_CMAKE_TARGET_OSX)
   add_definitions(-DTARGET_OSX)
@@ -75,16 +54,12 @@ endif()
 
 if(CLR_CMAKE_TARGET_APPLE)
   set(PLATFORM_SOURCES
-    arch/${PAL_ARCH_SOURCES_DIR}/context.S
     arch/${PAL_ARCH_SOURCES_DIR}/dispatchexceptionwrapper.S
     exception/machexception.cpp
     exception/machmessage.cpp
   )
 endif(CLR_CMAKE_TARGET_APPLE)
 
-if (FEATURE_ENABLE_NO_ADDRESS_SPACE_RANDOMIZATION)
-  add_definitions(-DFEATURE_ENABLE_NO_ADDRESS_SPACE_RANDOMIZATION)
-endif(FEATURE_ENABLE_NO_ADDRESS_SPACE_RANDOMIZATION)
 if(NOT CLR_CMAKE_HOST_ARCH_WASMARCH OR FEATURE_MULTITHREADING)
   add_definitions(-DFEATURE_MULTITHREADING)
 endif(NOT CLR_CMAKE_HOST_ARCH_WASMARCH OR FEATURE_MULTITHREADING)
@@ -102,12 +77,6 @@ if(CLR_CMAKE_HOST_ARCH_ARM64 AND CLR_CMAKE_TARGET_LINUX AND NOT CLR_CMAKE_TARGET
   add_definitions(-DXSTATE_SUPPORTED)
 endif(CLR_CMAKE_HOST_ARCH_ARM64 AND CLR_CMAKE_TARGET_LINUX AND NOT CLR_CMAKE_TARGET_LINUX_MUSL)
 
-if(CLR_CMAKE_TARGET_LINUX_MUSL)
-  # On Alpine Linux, we need to ensure that the reported stack range for the primary thread is
-  # larger than the initial committed stack size.
-  add_definitions(-DENSURE_PRIMARY_STACK_SIZE)
-endif(CLR_CMAKE_TARGET_LINUX_MUSL)
-
 if(CLR_CMAKE_TARGET_HAIKU)
   add_definitions(-D_GNU_SOURCE)
 endif(CLR_CMAKE_TARGET_HAIKU)
@@ -119,7 +88,6 @@ if (NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
   set(ARCH_SOURCES
     arch/${PAL_ARCH_SOURCES_DIR}/context2.S
     arch/${PAL_ARCH_SOURCES_DIR}/debugbreak.S
-    arch/${PAL_ARCH_SOURCES_DIR}/exceptionhelper.S
   )
 endif()
 
@@ -149,21 +117,11 @@ endif()
 set(SOURCES
   com/guid.cpp
   exception/seh.cpp
-  handlemgr/handleapi.cpp
-  handlemgr/handlemgr.cpp
-  init/pal.cpp
-  init/sxs.cpp
   loader/module.cpp
-  misc/dbgmsg.cpp
   misc/error.cpp
   misc/utils.cpp
-  objmgr/palobjbase.cpp
-  objmgr/listedobject.cpp
-  objmgr/listedobjectmanager.cpp
   thread/process.cpp
   ${RUNTIME_DIR}/unix/CreateDumpLauncher.cpp
-  thread/thread.cpp
-  thread/threadsusp.cpp
 )
 
 if (NOT CLR_CMAKE_TARGET_WASI)
@@ -180,9 +138,6 @@ set_source_files_properties(
     INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/../inc/rt
 )
 
-if(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND AND NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
-  set(LIBUNWIND_OBJECTS $<TARGET_OBJECTS:libunwind>)
-endif(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND AND NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
 
 add_library(coreclrpal_objects
   OBJECT
@@ -193,7 +148,6 @@ add_library(coreclrpal_objects
 
 add_library(coreclrpal STATIC
   $<TARGET_OBJECTS:coreclrpal_objects>
-  ${LIBUNWIND_OBJECTS}
 )
 if(CLR_CMAKE_TARGET_OSX)
   find_library(COREFOUNDATION CoreFoundation)
@@ -214,7 +168,6 @@ if(CLR_CMAKE_TARGET_FREEBSD)
     PUBLIC
     pthread
     rt
-    ${UNWIND_LIBS}
   )
 endif(CLR_CMAKE_TARGET_FREEBSD)
 
@@ -222,7 +175,6 @@ if(CLR_CMAKE_TARGET_OPENBSD)
   target_link_libraries(coreclrpal
     PUBLIC
     pthread
-    ${UNWIND_LIBS}
   )
 endif(CLR_CMAKE_TARGET_OPENBSD)
 
@@ -230,7 +182,6 @@ if(CLR_CMAKE_TARGET_HAIKU)
   target_link_libraries(coreclrpal
     PUBLIC
     bsd
-    ${UNWIND_LIBS}
   )
 endif(CLR_CMAKE_TARGET_HAIKU)
 
@@ -254,28 +205,15 @@ if(CLR_CMAKE_TARGET_LINUX)
     dl
   )
 
-  if(CLR_CMAKE_USE_SYSTEM_LIBUNWIND)
-    target_link_libraries(coreclrpal PUBLIC ${UNWIND_LIBS})
-  endif(CLR_CMAKE_USE_SYSTEM_LIBUNWIND)
-
-  # bundled libunwind requires using libucontext on alpine and ppc64le
-  if(CLR_CMAKE_TARGET_LINUX_MUSL AND CLR_CMAKE_TARGET_ARCH_POWERPC64)
-    target_link_libraries(coreclrpal PUBLIC ucontext)
-  endif(CLR_CMAKE_TARGET_LINUX_MUSL AND CLR_CMAKE_TARGET_ARCH_POWERPC64)
-
 endif(CLR_CMAKE_TARGET_LINUX)
 
 if(CLR_CMAKE_TARGET_NETBSD)
-  if (CLR_CMAKE_USE_SYSTEM_LIBUNWIND)
-    find_library(UNWIND unwind)
-  endif()
   add_definitions(-D_KMEMUSER)
   find_library(KVM kvm)
   target_link_libraries(coreclrpal
     PUBLIC
     pthread
     rt
-    ${UNWIND}
     ${KVM}
   )
 endif(CLR_CMAKE_TARGET_NETBSD)

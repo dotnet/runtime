@@ -145,88 +145,39 @@ extern bool g_arm64_atomics_present;
 #define DLL_THREAD_DETACH  3
 #define DLL_PROCESS_DETACH 0
 
-#define PAL_INITIALIZE_NONE                         0x00
-#define PAL_INITIALIZE_SYNC_THREAD                  0x01
-#define PAL_INITIALIZE_STD_HANDLES                  0x04
-#define PAL_INITIALIZE_REGISTER_SIGTERM_HANDLER     0x08
-#define PAL_INITIALIZE_DEBUGGER_EXCEPTIONS          0x10
-#define PAL_INITIALIZE_ENSURE_STACK_SIZE            0x20
-#define PAL_INITIALIZE_REGISTER_SIGNALS             0x40
-#define PAL_INITIALIZE_REGISTER_ACTIVATION_SIGNAL   0x80
-#define PAL_INITIALIZE_FLUSH_PROCESS_WRITE_BUFFERS  0x100
-
-// PAL_Initialize() flags
-#define PAL_INITIALIZE                 (PAL_INITIALIZE_SYNC_THREAD | \
-                                        PAL_INITIALIZE_STD_HANDLES)
-
-// PAL_InitializeDLL() flags - don't start any of the helper threads or register any exceptions
-#define PAL_INITIALIZE_DLL              PAL_INITIALIZE_NONE
-
-// PAL_InitializeCoreCLR() flags
-#define PAL_INITIALIZE_CORECLR         (PAL_INITIALIZE | \
-                                        PAL_INITIALIZE_REGISTER_SIGTERM_HANDLER | \
-                                        PAL_INITIALIZE_DEBUGGER_EXCEPTIONS | \
-                                        PAL_INITIALIZE_ENSURE_STACK_SIZE | \
-                                        PAL_INITIALIZE_REGISTER_SIGNALS | \
-                                        PAL_INITIALIZE_REGISTER_ACTIVATION_SIGNAL  | \
-                                        PAL_INITIALIZE_FLUSH_PROCESS_WRITE_BUFFERS)
-
 typedef DWORD (PALAPI_NOEXPORT *PTHREAD_START_ROUTINE)(LPVOID lpThreadParameter);
 typedef PTHREAD_START_ROUTINE LPTHREAD_START_ROUTINE;
 
 /******************* PAL-Specific Entrypoints *****************************/
 
-PALIMPORT
-int
-PALAPI
-PAL_Initialize(
-    int argc,
-    char * const argv[]);
-
-PALIMPORT
-int
-PALAPI
-PAL_InitializeDLL();
-
-PALIMPORT
-void
-PALAPI
-PAL_SetInitializeDLLFlags(
-    DWORD flags);
-
+/// <summary>
+/// Installs the hardware exception and signal handlers, sets up the current thread for
+/// them and prepares the crash dump launcher. Repeated calls are no-ops.
+/// </summary>
 PALIMPORT
 DWORD
 PALAPI
-PAL_InitializeCoreCLR(
+PAL_InitializeExceptionHandling(
     BOOL runningInExe);
 
 /// <summary>
-/// This function shuts down PAL WITHOUT exiting the current process.
+/// Sets up the current thread for hardware exception handling: the alternate signal
+/// stack or, on macOS, the Mach exception ports. Call it on each thread that runs
+/// managed code.
+/// </summary>
+PALIMPORT
+BOOL
+PALAPI
+PAL_InitializeExceptionHandlingForCurrentThread();
+
+/// <summary>
+/// Runs the shutdown callback WITHOUT exiting the current process.
 /// </summary>
 PALIMPORT
 void
 PALAPI
 PAL_Shutdown(
     void);
-
-/// <summary>
-/// This function shuts down PAL and exits the current process.
-/// </summary>
-PALIMPORT
-void
-PALAPI
-PAL_Terminate(
-    void);
-
-/// <summary>
-/// This function shuts down PAL and exits the current process with
-/// the specified exit code.
-/// </summary>
-PALIMPORT
-void
-PALAPI
-PAL_TerminateEx(
-    int exitCode);
 
 typedef VOID (*PSHUTDOWN_CALLBACK)(bool isExecutingOnAltStack);
 
@@ -374,13 +325,6 @@ HANDLE
 PALAPI
 GetCurrentProcess();
 
-// To work around multiply-defined symbols in the Carbon framework.
-#define GetCurrentThread PAL_GetCurrentThread
-PALIMPORT
-HANDLE
-PALAPI
-GetCurrentThread();
-
 
 #define STARTF_USESTDHANDLES       0x00000100
 
@@ -409,59 +353,6 @@ TerminateProcess(
 #define WAIT_FAILED ((DWORD)0xFFFFFFFF)
 
 #define INFINITE 0xFFFFFFFF // Infinite timeout
-
-#define DUPLICATE_CLOSE_SOURCE      0x00000001
-#define DUPLICATE_SAME_ACCESS       0x00000002
-
-PALIMPORT
-BOOL
-PALAPI
-DuplicateHandle(
-        IN HANDLE hSourceProcessHandle,
-        IN HANDLE hSourceHandle,
-        IN HANDLE hTargetProcessHandle,
-        OUT LPHANDLE lpTargetHandle,
-        IN DWORD dwDesiredAccess,
-        IN BOOL bInheritHandle,
-        IN DWORD dwOptions);
-
-#define CREATE_SUSPENDED                  0x00000004
-#define STACK_SIZE_PARAM_IS_A_RESERVATION 0x00010000
-
-PALIMPORT
-HANDLE
-PALAPI
-CreateThread(
-         IN LPSECURITY_ATTRIBUTES lpThreadAttributes,
-         IN DWORD dwStackSize,
-         IN LPTHREAD_START_ROUTINE lpStartAddress,
-         IN LPVOID lpParameter,
-         IN DWORD dwCreationFlags,
-         OUT LPDWORD lpThreadId);
-
-PALIMPORT
-HANDLE
-PALAPI
-PAL_CreateThread64(
-    IN LPSECURITY_ATTRIBUTES lpThreadAttributes,
-    IN DWORD dwStackSize,
-    IN LPTHREAD_START_ROUTINE lpStartAddress,
-    IN LPVOID lpParameter,
-    IN DWORD dwCreationFlags,
-    OUT SIZE_T* pThreadId);
-
-PALIMPORT
-PAL_NORETURN
-VOID
-PALAPI
-ExitThread(
-       IN DWORD dwExitCode);
-
-PALIMPORT
-DWORD
-PALAPI
-ResumeThread(
-         IN HANDLE hThread);
 
 #if defined(HOST_AMD64)
 
@@ -1700,6 +1591,7 @@ typedef struct _KNONVOLATILE_CONTEXT_POINTERS {
 #endif
 
 
+// hThread is the thread's pthread_t.
 PALIMPORT
 BOOL
 PALAPI
@@ -1729,30 +1621,12 @@ SetThreadContext(
 #define THREAD_PRIORITY_TIME_CRITICAL THREAD_BASE_PRIORITY_LOWRT
 #define THREAD_PRIORITY_IDLE          THREAD_BASE_PRIORITY_IDLE
 
-PALIMPORT
-int
-PALAPI
-GetThreadPriority(
-          IN HANDLE hThread);
-
-PALIMPORT
-BOOL
-PALAPI
-SetThreadPriority(
-          IN HANDLE hThread,
-          IN int nPriority);
-
-PALIMPORT
-HRESULT
-PALAPI
-SetThreadDescription(
-    IN HANDLE hThread,
-    IN PCWSTR lpThreadDescription
-);
-
 #define TLS_OUT_OF_INDEXES ((DWORD)0xFFFFFFFF)
 
-PALIMPORT BOOL PALAPI PAL_VirtualUnwind(CONTEXT *context);
+// If the context is at the return address of a hardware exception or activation signal
+// handler trampoline, which libunwind can't cross on some systems, unwinds it to the
+// interrupted context and returns TRUE.
+PALIMPORT BOOL PALAPI PAL_UnwindSignalHandlerFrame(CONTEXT *context);
 
 #define PAGE_NOACCESS                   0x01
 #define PAGE_READONLY                   0x02
@@ -1789,11 +1663,6 @@ LoadLibraryExW(
         IN DWORD dwFlags = 0);
 
 PALIMPORT
-HMODULE
-PALAPI
-PAL_GetPalHostModule();
-
-PALIMPORT
 FARPROC
 PALAPI
 GetProcAddress(
@@ -1806,12 +1675,8 @@ PALAPI
 FreeLibrary(
     IN OUT HMODULE hLibModule);
 
-PALIMPORT
-BOOL
-PALAPI
-DisableThreadLibraryCalls(
-    IN HMODULE hLibModule);
-
+// hModule is NULL for the executable or an address inside the module, such as its
+// base address.
 PALIMPORT
 DWORD
 PALAPI
@@ -1892,12 +1757,6 @@ VOID
 PALAPI
 DebugBreak();
 
-
-PALIMPORT
-BOOL
-PALAPI
-CloseHandle(
-        IN OUT HANDLE hObject) noexcept;
 
 PALIMPORT
 VOID
@@ -2308,7 +2167,6 @@ typedef struct _SYSTEM_INFO {
 #define EVENTLOG_INFORMATION_TYPE       0x0004
 
 #if defined FEATURE_PAL_ANSI
-#include "palprivate.h"
 #endif //FEATURE_PAL_ANSI
 /******************* C Runtime Entrypoints *******************************/
 
@@ -2499,53 +2357,6 @@ PALAPI
 PAL_SetGetGcMarkerExceptionCode(
     IN PGET_GCMARKER_EXCEPTION_CODE getGcMarkerExceptionCode);
 
-PALIMPORT
-VOID
-PALAPI
-PAL_ThrowExceptionFromContext(
-    IN CONTEXT* context,
-    IN PAL_SEHException* ex);
-
-PALIMPORT
-VOID
-PALAPI
-PAL_CatchHardwareExceptionHolderEnter();
-
-PALIMPORT
-VOID
-PALAPI
-PAL_CatchHardwareExceptionHolderExit();
-
-//
-// This holder is used to indicate that a hardware
-// exception should be raised as a C++ exception
-// to better emulate SEH on the xplat platforms.
-//
-class CatchHardwareExceptionHolder
-{
-public:
-    CatchHardwareExceptionHolder()
-    {
-        PAL_CatchHardwareExceptionHolderEnter();
-    }
-
-    ~CatchHardwareExceptionHolder()
-    {
-        PAL_CatchHardwareExceptionHolderExit();
-    }
-
-    static bool IsEnabled();
-};
-
-//
-// NOTE: This is only defined in one PAL test.
-//
-#ifdef FEATURE_ENABLE_HARDWARE_EXCEPTIONS
-#define HardwareExceptionHolder CatchHardwareExceptionHolder __catchHardwareException;
-#else
-#define HardwareExceptionHolder
-#endif // FEATURE_ENABLE_HARDWARE_EXCEPTIONS
-
 // Start of a try block for exceptions raised by RaiseException
 #define PAL_TRY(__ParamType, __paramDef, __paramRef)                            \
 {                                                                               \
@@ -2572,7 +2383,6 @@ public:
     };                                                                          \
     try                                                                         \
     {                                                                           \
-        HardwareExceptionHolder                                                 \
         tryBlock(__param);                                                      \
     }                                                                           \
     catch (PAL_SEHException& ex)                                                \
@@ -2605,7 +2415,6 @@ public:
     {                                   \
         try                             \
         {                               \
-            HardwareExceptionHolder     \
             tryBlock(__param);          \
         }                               \
         catch (...)                     \
@@ -2621,7 +2430,7 @@ public:
 
 #define PAL_CPP_THROW(type, obj) { throw obj; }
 #define PAL_CPP_RETHROW { throw; }
-#define PAL_CPP_TRY                     try { HardwareExceptionHolder
+#define PAL_CPP_TRY                     try {
 #define PAL_CPP_CATCH_DERIVED(type, ident) } catch (type *ident) {
 #define PAL_CPP_CATCH_NON_DERIVED(type, ident) } catch (type ident) {
 #define PAL_CPP_CATCH_NON_DERIVED_NOARG(type) } catch (type) {

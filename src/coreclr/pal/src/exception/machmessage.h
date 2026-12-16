@@ -12,8 +12,8 @@ Abstract:
 #include <mach/mach.h>
 #include <mach/mach_error.h>
 #include <mach/thread_status.h>
+#include "machexception.h"
 
-using namespace CorUnix;
 
 #if HAVE_MACH_EXCEPTIONS
 
@@ -139,7 +139,7 @@ public:
     thread_act_t GetThreadContext(CONTEXT *pContext);
 
     // Returns the pal thread instance for the forward exception message
-    CPalThread *GetPalThread();
+    CThreadMachExceptionHandlers *GetSavedHandlers();
 
     // Returns the exception info from the forward exception message
     MachExceptionInfo *GetExceptionInfo();
@@ -165,7 +165,7 @@ public:
     void SendSetThread(mach_port_t hServerPort, CONTEXT *pContext);
 
     // Initialize and send a request to forward the exception message to the notification thread
-    void SendForwardException(mach_port_t hServerPort, MachExceptionInfo *pExceptionInfo, CPalThread *ppalThread);
+    void SendForwardException(mach_port_t hServerPort, MachExceptionInfo *pExceptionInfo, CThreadMachExceptionHandlers *pSavedHandlers);
 
     // Initialize the message (overwriting any previous content) to represent a forwarded version of the given
     // exception notification message and send that message to the chain-back handler previously registered
@@ -194,7 +194,7 @@ private:
     struct forward_exception_request_t
     {
         thread_act_t thread;
-        CPalThread *ppalThread;
+        CThreadMachExceptionHandlers *pSavedHandlers;
         MachExceptionInfo exception_info;
     };
 

@@ -409,8 +409,186 @@ void SetThread(Thread* t)
     }
 }
 
+#ifdef TARGET_UNIX
+void InitializeCurrentNativeThread()
+{
+    LIMITED_METHOD_CONTRACT;
+
+    if (!PAL_InitializeExceptionHandlingForCurrentThread())
+    {
+        // The thread can't run managed code without it.
+        _ASSERTE(!"Failed to set up hardware exception handling for the thread");
+        RaiseFailFastException(NULL, NULL, 0);
+    }
+}
+
+namespace
+{
+    struct UtilityThreadStartInfo
+    {
+        LPTHREAD_START_ROUTINE start;
+        void* args;
+    };
+
+    DWORD WINAPI UtilityThreadStart(void* param)
+    {
+        UtilityThreadStartInfo info = *(UtilityThreadStartInfo*)param;
+        delete (UtilityThreadStartInfo*)param;
+
+        InitializeCurrentNativeThread();
+        NotifyDllMainModulesOfThreadAttach();
+        return info.start(info.args);
+    }
+}
+
+// Blocks a new thread before its start routine until Thread::StartThread opens it, the way
+// Windows threads created with CREATE_SUSPENDED wait for ResumeThread.
+class ThreadStartGate
+{
+    LPTHREAD_START_ROUTINE m_start;
+    void* m_args;
+    DWORD m_threadId = 0;
+    bool m_threadIdSet = false;
+    bool m_open = false;
+    pthread_mutex_t m_mutex = PTHREAD_MUTEX_INITIALIZER;
+    pthread_cond_t m_cond = PTHREAD_COND_INITIALIZER;
+
+    ~ThreadStartGate()
+    {
+        pthread_cond_destroy(&m_cond);
+        pthread_mutex_destroy(&m_mutex);
+    }
+
+    static void* ThreadEntry(void* param)
+    {
+        ThreadStartGate* gate = (ThreadStartGate*)param;
+
+        InitializeCurrentNativeThread();
+
+        pthread_mutex_lock(&gate->m_mutex);
+        gate->m_threadId = (DWORD)minipal_get_current_thread_id();
+        gate->m_threadIdSet = true;
+        pthread_cond_broadcast(&gate->m_cond);
+        while (!gate->m_open)
+        {
+            pthread_cond_wait(&gate->m_cond, &gate->m_mutex);
+        }
+        pthread_mutex_unlock(&gate->m_mutex);
+
+        LPTHREAD_START_ROUTINE start = gate->m_start;
+        void* args = gate->m_args;
+        delete gate;
+
+        NotifyDllMainModulesOfThreadAttach();
+        start(args);
+        return NULL;
+    }
+
+public:
+    ThreadStartGate(LPTHREAD_START_ROUTINE start, void* args)
+        : m_start(start), m_args(args)
+    {
+    }
+
+    // Starts the thread behind the gate. On success, the gate belongs to the new thread, which
+    // frees it once the gate has been opened.
+    static ThreadStartGate* Create(LPTHREAD_START_ROUTINE start, void* args, SIZE_T stackSize, pthread_t* pThread, DWORD* pThreadId)
+    {
+        ThreadStartGate* gate = new (nothrow) ThreadStartGate(start, args);
+        if (gate == NULL)
+        {
+            return NULL;
+        }
+
+        if (!CreatePThread(ThreadEntry, gate, stackSize, pThread))
+        {
+            delete gate;
+            return NULL;
+        }
+
+        pthread_mutex_lock(&gate->m_mutex);
+        while (!gate->m_threadIdSet)
+        {
+            pthread_cond_wait(&gate->m_cond, &gate->m_mutex);
+        }
+        *pThreadId = gate->m_threadId;
+        pthread_mutex_unlock(&gate->m_mutex);
+
+        return gate;
+    }
+
+    void Open()
+    {
+        pthread_mutex_lock(&m_mutex);
+        m_open = true;
+        pthread_cond_broadcast(&m_cond);
+        pthread_mutex_unlock(&m_mutex);
+    }
+};
+#endif // TARGET_UNIX
+
 #ifdef FEATURE_MULTITHREADING
 extern INT32 MapFromNTPriority(INT32 NTPriority);
+
+#ifdef TARGET_UNIX
+// Maps a Windows thread priority linearly onto the priority range of the thread's scheduling policy
+// and applies it.
+static bool ApplyNativeThreadPriority(pthread_t thread, int nPriority)
+{
+    switch (nPriority)
+    {
+    case THREAD_PRIORITY_IDLE:
+    case THREAD_PRIORITY_LOWEST:
+    case THREAD_PRIORITY_BELOW_NORMAL:
+    case THREAD_PRIORITY_NORMAL:
+    case THREAD_PRIORITY_ABOVE_NORMAL:
+    case THREAD_PRIORITY_HIGHEST:
+    case THREAD_PRIORITY_TIME_CRITICAL:
+        break;
+    default:
+        return false;
+    }
+
+#ifdef TARGET_WASM
+    return true;
+#else
+    int policy;
+    struct sched_param param;
+    if (pthread_getschedparam(thread, &policy, &param) != 0)
+    {
+        return false;
+    }
+
+#ifdef __NetBSD__
+    // NetBSD can't reassign SCHED_OTHER priorities: they're dynamic.
+    if (policy == SCHED_OTHER)
+    {
+        return true;
+    }
+#endif
+
+    int maxPriority = sched_get_priority_max(policy);
+    int minPriority = sched_get_priority_min(policy);
+    if (maxPriority == -1 || minPriority == -1)
+    {
+        return false;
+    }
+
+    float position = (float)(nPriority - THREAD_PRIORITY_IDLE) / (THREAD_PRIORITY_TIME_CRITICAL - THREAD_PRIORITY_IDLE);
+    param.sched_priority = minPriority + (int)(position * (maxPriority - minPriority));
+
+    int error = pthread_setschedparam(thread, policy, &param);
+#ifdef __sun
+    // Changing the priority needs privileges there; keep reporting the requested priority anyway.
+    if (error == EPERM)
+    {
+        return true;
+    }
+#endif
+    return error == 0;
+#endif // TARGET_WASM
+}
+#endif // TARGET_UNIX
 
 BOOL Thread::SetThreadPriority(
     int nPriority   // thread priority level
@@ -424,6 +602,26 @@ BOOL Thread::SetThreadPriority(
     CONTRACTL_END;
 
     BOOL fRet;
+#ifdef TARGET_UNIX
+    {
+        // The handle is the pthread_t, which is only valid while the thread runs; a terminating
+        // thread waits for this counter after invalidating the handle.
+        CounterHolder handleHolder(&m_dwThreadHandleBeingUsed);
+        HANDLE hThread = m_ThreadHandle;
+        if (hThread == INVALID_HANDLE_VALUE) {
+            // When the thread starts running, we will set the thread priority.
+            fRet = TRUE;
+        }
+        else
+        {
+            fRet = ApplyNativeThreadPriority((pthread_t)hThread, nPriority);
+            if (fRet)
+            {
+                m_nativeThreadPriority = nPriority;
+            }
+        }
+    }
+#else
     {
         if (GetThreadHandle() == INVALID_HANDLE_VALUE) {
             // When the thread starts running, we will set the thread priority.
@@ -432,6 +630,7 @@ BOOL Thread::SetThreadPriority(
         else
             fRet = ::SetThreadPriority(GetThreadHandle(), nPriority);
     }
+#endif
 
     if (fRet)
     {
@@ -459,11 +658,43 @@ int Thread::GetThreadPriority()
         nRetVal = FALSE;
     }
     else
+#ifdef TARGET_UNIX
+        nRetVal = m_nativeThreadPriority;
+#else
         nRetVal = ::GetThreadPriority(GetThreadHandle());
+#endif
 
     return nRetVal;
 }
 #endif // FEATURE_MULTITHREADING
+
+void Thread::SetNativeThreadName(LPCWSTR name)
+{
+    CONTRACTL {
+        NOTHROW;
+        GC_NOTRIGGER;
+    }
+    CONTRACTL_END;
+
+    // On Unix the handle is the pthread_t, which is only valid while the thread runs; a terminating
+    // thread waits for this counter after invalidating the handle.
+    CounterHolder handleHolder(&m_dwThreadHandleBeingUsed);
+    HANDLE hThread = m_ThreadHandle;
+    if (hThread == INVALID_HANDLE_VALUE)
+    {
+        return;
+    }
+
+#ifdef TARGET_UNIX
+    // Don't rename the main thread: that changes the value returned by Process.ProcessName.
+    if (m_OSThreadId == minipal_get_current_process_id())
+    {
+        return;
+    }
+#endif
+
+    ::SetThreadName(hThread, name);
+}
 
 void Thread::ChooseThreadCPUGroupAffinity()
 {
@@ -550,8 +781,14 @@ DWORD Thread::StartThread()
 #endif
 
     _ASSERTE (GetThreadHandle() != INVALID_HANDLE_VALUE);
+#ifdef TARGET_UNIX
+    m_pStartGate->Open();
+    m_pStartGate = NULL;
+    return 1; // previous suspend count, as ResumeThread reports it
+#else
     DWORD dwRetVal = ClrResumeThread(GetThreadHandle());
     return dwRetVal;
+#endif
 }
 #endif // FEATURE_MULTITHREADING
 
@@ -1378,6 +1615,10 @@ Thread::Thread()
     m_ThreadHandle = INVALID_HANDLE_VALUE;
     m_ThreadHandleForClose = INVALID_HANDLE_VALUE;
     m_ThreadHandleForResume = INVALID_HANDLE_VALUE;
+#if defined(TARGET_UNIX) && defined(FEATURE_MULTITHREADING)
+    m_pStartGate = NULL;
+    m_nativeThreadPriority = THREAD_PRIORITY_NORMAL;
+#endif
 
 #ifdef _DEBUG
     m_ThreadId = UNINITIALIZED_THREADID;
@@ -1590,7 +1831,9 @@ void Thread::InitThread()
     CONTRACTL_END;
 
 
+#ifndef TARGET_UNIX
     HANDLE  hDup = INVALID_HANDLE_VALUE;
+#endif
     BOOL    ret = TRUE;
 
         // This message actually serves a purpose (which is why it is always run)
@@ -1602,13 +1845,18 @@ void Thread::InitThread()
 
 #ifdef TARGET_UNIX
     m_pthread = pthread_self();
-#endif // TARGET_UNIX
 
-#ifndef TARGET_UNIX
+    // Threads that attach to the runtime weren't created by it, so they may not be set up yet.
+    InitializeCurrentNativeThread();
+
+    if (m_ThreadHandle == INVALID_HANDLE_VALUE)
+    {
+        SetThreadHandle((HANDLE)pthread_self());
+    }
+#else // TARGET_UNIX
     // workaround: Remove this when we flow impersonation token to host.
     BOOL    reverted = FALSE;
     HANDLE  threadToken = INVALID_HANDLE_VALUE;
-#endif // !TARGET_UNIX
 
     if (m_ThreadHandle == INVALID_HANDLE_VALUE)
     {
@@ -1625,8 +1873,6 @@ void Thread::InitThread()
         // first place.
         // Thread is created when or after the physical thread started running
         HANDLE curProcess = ::GetCurrentProcess();
-
-#ifndef TARGET_UNIX
 
         // If we're impersonating on NT, then DuplicateHandle(GetCurrentThread()) is going to give us a handle with only
         // THREAD_TERMINATE, THREAD_QUERY_INFORMATION, and THREAD_SET_INFORMATION. This doesn't include
@@ -1661,8 +1907,6 @@ void Thread::InitThread()
 
         EnsureResetThreadToken resetToken(threadToken, reverted);
 
-#endif // !TARGET_UNIX
-
         if (::DuplicateHandle(curProcess, ::GetCurrentThread(), curProcess, &hDup,
                               0 /*ignored*/, FALSE /*inherit*/, DUPLICATE_SAME_ACCESS))
         {
@@ -1675,6 +1919,7 @@ void Thread::InitThread()
             COMPlusThrowWin32();
         }
     }
+#endif // TARGET_UNIX
 
     if ((m_State & TS_WeOwn) == 0)
     {
@@ -2032,8 +2277,9 @@ void Thread::CleanUpForManagedThreadInNative(_In_ Thread* pThread)
 #endif // FEATURE_OBJCMARSHAL
 }
 
+
 #ifdef FEATURE_MULTITHREADING
-HANDLE Thread::CreateUtilityThread(Thread::StackSizeBucket stackSizeBucket, LPTHREAD_START_ROUTINE start, void *args, LPCWSTR pName, DWORD flags, DWORD* pThreadId)
+bool Thread::CreateUtilityThread(Thread::StackSizeBucket stackSizeBucket, LPTHREAD_START_ROUTINE start, void *args, LPCWSTR pName, DWORD* pThreadId)
 {
     LIMITED_METHOD_CONTRACT;
 
@@ -2044,6 +2290,10 @@ HANDLE Thread::CreateUtilityThread(Thread::StackSizeBucket stackSizeBucket, LPTH
 
     switch (stackSizeBucket)
     {
+    case StackSize_Default:
+        stackSize = 0;
+        break;
+
     case StackSize_Small:
         stackSize = 256 * 1024;
         break;
@@ -2060,20 +2310,23 @@ HANDLE Thread::CreateUtilityThread(Thread::StackSizeBucket stackSizeBucket, LPTH
         break;
     }
 
-    flags |= STACK_SIZE_PARAM_IS_A_RESERVATION;
-
-    DWORD threadId;
-    HANDLE hThread = CreateThread(NULL, stackSize, start, args, flags, &threadId);
-
-    if (hThread != NULL)
+#ifdef TARGET_UNIX
+    UtilityThreadStartInfo* info = new (nothrow) UtilityThreadStartInfo{ start, args };
+    if (info == NULL)
     {
-        SetThreadName(hThread, pName);
-
-        if (pThreadId)
-            *pThreadId = threadId;
+        return false;
     }
 
-    return hThread;
+    if (!CreateNativeThread(UtilityThreadStart, info, stackSize, pName, pThreadId))
+    {
+        delete info;
+        return false;
+    }
+
+    return true;
+#else
+    return CreateNativeThread(start, args, stackSize, pName, pThreadId);
+#endif
 }
 
 SIZE_T GetDefaultStackSizeSetting()
@@ -2102,15 +2355,11 @@ BOOL Thread::CreateNewOSThread(SIZE_T sizeToCommitOrReserve, LPTHREAD_START_ROUT
     }
     CONTRACTL_END;
 
-#ifdef TARGET_UNIX
-    SIZE_T  ourId = 0;
-#else
     DWORD   ourId = 0;
-#endif
     HANDLE  h = NULL;
-    DWORD dwCreationFlags = CREATE_SUSPENDED;
-
-    dwCreationFlags |= STACK_SIZE_PARAM_IS_A_RESERVATION;
+#ifndef TARGET_UNIX
+    DWORD dwCreationFlags = CREATE_SUSPENDED | STACK_SIZE_PARAM_IS_A_RESERVATION;
+#endif
 
     if (sizeToCommitOrReserve == 0)
     {
@@ -2135,18 +2384,23 @@ BOOL Thread::CreateNewOSThread(SIZE_T sizeToCommitOrReserve, LPTHREAD_START_ROUT
     }
 
 #ifdef TARGET_UNIX
-    h = ::PAL_CreateThread64(NULL     /*=SECURITY_ATTRIBUTES*/,
+    pthread_t thread;
+    m_pStartGate = ThreadStartGate::Create(start, args, sizeToCommitOrReserve, &thread, &ourId);
+    if (m_pStartGate == NULL)
+        return FALSE;
+
+    h = (HANDLE)thread;
 #else
-    h = ::CreateThread(      NULL     /*=SECURITY_ATTRIBUTES*/,
-#endif
-                             sizeToCommitOrReserve,
-                             start,
-                             args,
-                             dwCreationFlags,
-                             &ourId);
+    h = ::CreateThread(NULL     /*=SECURITY_ATTRIBUTES*/,
+                       sizeToCommitOrReserve,
+                       start,
+                       args,
+                       dwCreationFlags,
+                       &ourId);
 
     if (h == NULL)
         return FALSE;
+#endif
 
     _ASSERTE(!m_fPreemptiveGCDisabled);     // leave in preemptive until HasStarted.
 
@@ -2287,7 +2541,9 @@ int Thread::DecExternalCount(BOOL holdingLock)
         //_ASSERTE (IsUnstarted() || h != INVALID_HANDLE_VALUE);
         if (h != INVALID_HANDLE_VALUE)
         {
+#ifndef TARGET_UNIX // on Unix, the handle is the pthread_t
             ::CloseHandle(h);
+#endif
             SetThreadHandle(INVALID_HANDLE_VALUE);
         }
         // Switch back to cooperative mode to manipulate the thread.
@@ -2427,6 +2683,7 @@ Thread::~Thread()
     m_pFrame = (Frame *)POISONC;
 #endif
 
+#ifndef TARGET_UNIX // on Unix, the handle is the pthread_t
     // Normally we shouldn't get here with a valid thread handle; however if SetupThread
     // failed (due to an OOM for example) then we need to CloseHandle the thread
     // handle.
@@ -2434,6 +2691,7 @@ Thread::~Thread()
     {
         CloseHandle(GetThreadHandle());
     }
+#endif
 
     if (m_DebugSuspendEvent.IsValid())
     {
@@ -2943,6 +3201,16 @@ void Thread::OnThreadTerminate(BOOL holdingLock)
 
 #ifdef TARGET_UNIX
         m_pthread = (pthread_t)0;
+
+        // The handle was the pthread_t, which other threads may still be using (to set the
+        // priority or the name). Let them finish while this thread is still running.
+        if (CurrentThreadID == ThisThreadID)
+        {
+            while (m_dwThreadHandleBeingUsed > 0)
+            {
+                minipal_sleep(10);
+            }
+        }
 #endif // TARGET_UNIX
 
         m_OSThreadId = 0;

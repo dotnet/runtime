@@ -16,6 +16,9 @@
 #if defined(FEATURE_DBGIPC_TRANSPORT_DI)
 #include "dbgtransportsession.h"
 #include "dbgtransportmanager.h"
+#ifdef HOST_UNIX
+#include <signal.h>
+#endif
 #endif // FEATURE_DBGIPC_TRANSPORT_DI
 
 //-----------------------------------------------------------------------------
@@ -62,7 +65,7 @@
 
 #include <pthread.h>
 
-// Defined later in this file. The DLL_PROCESS_ATTACH path stands up this binary's private PAL.
+// Defined later in this file.
 BOOL WINAPI DbgDllMain(HINSTANCE hInstance, DWORD dwReason, LPVOID lpReserved);
 
 static BOOL s_universalDbiInitSucceeded = FALSE;
@@ -72,11 +75,8 @@ static void UniversalDbiInitOnce()
     s_universalDbiInitSucceeded = DbgDllMain(NULL, DLL_PROCESS_ATTACH, NULL);
 }
 
-// The universal DBI does not export DllMain, so the Unix PAL loader never runs the
-// DLL_PROCESS_ATTACH path that stands up this binary's private PAL. Each public export
-// initializes it on first use through this helper instead.
-// PAL_InitializeDLL is itself idempotent, but the same attach path also performs one-time
-// transport setup.
+// The universal DBI does not export DllMain, so nothing runs its DLL_PROCESS_ATTACH
+// path. Each public export runs it on first use through this helper instead.
 HRESULT EnsureUniversalDbiInitialized()
 {
     static pthread_once_t s_initOnce = PTHREAD_ONCE_INIT;
@@ -277,11 +277,8 @@ BOOL WINAPI DbgDllMain(HINSTANCE hInstance, DWORD dwReason, LPVOID lpReserved)
         case DLL_PROCESS_ATTACH:
         {
 #ifdef HOST_UNIX
-            int err = PAL_InitializeDLL();
-            if(err != 0)
-            {
-                return FALSE;
-            }
+            // Fail writes to closed sockets and pipes with EPIPE instead of terminating the process.
+            signal(SIGPIPE, SIG_IGN);
 #endif
 
 #if defined(_DEBUG)
@@ -298,7 +295,7 @@ BOOL WINAPI DbgDllMain(HINSTANCE hInstance, DWORD dwReason, LPVOID lpReserved)
 #if defined(LOGGING)
             {
                 PathString rcFile;
-                WszGetModuleFileName(hInstance, rcFile);
+                WszGetModuleFileName((HMODULE)GetCurrentModuleBase(), rcFile);
                 LOG((LF_CORDB, LL_INFO10000,
                     "DI::DbgDllMain: load right side support from file '%s'\n",
                      rcFile.GetUTF8()));

@@ -19,7 +19,7 @@
 //-----------------------------------------------------------------------------
 HelperCanary::HelperCanary()
 {
-    m_hCanaryThread = NULL;
+    m_fCanaryThreadCreated = false;
     m_CanaryThreadId = 0;
     m_RequestCounter = 0;
     m_AnswerCounter = 0;
@@ -42,10 +42,9 @@ HelperCanary::~HelperCanary()
         m_hPingEvent.Set();
     }
 
-    if (m_hCanaryThread != NULL)
+    if (m_fCanaryThreadCreated)
     {
         m_hCanaryThreadExitedEvent.Wait(INFINITE);
-        CloseHandle(m_hCanaryThread);
     }
     m_hPingEvent.CloseEvent();
     m_hCanaryThreadExitedEvent.CloseEvent();
@@ -159,27 +158,25 @@ void HelperCanary::Init()
 
     // Spin up the canary. This will call dllmain, but that's ok because it just
     // degenerates to our timeout case.
-    const DWORD flags = CREATE_SUSPENDED;
-    m_hCanaryThread = CreateThread(NULL, 0,
-        HelperCanary::ThreadProc, this,
-        flags, &m_CanaryThreadId);
+    //
+    // The Canary thread's TID is published before the thread runs, so that the RS can mark it as a
+    // can't-stop region. This is essential so that the RS doesn't view it as some external thread to be
+    // suspended when we hit debug events.
+    _ASSERTE(g_pRCThread != NULL);
+    DWORD* pPublishedThreadId = &g_pRCThread->GetDCB()->m_CanaryThreadId;
+    m_fCanaryThreadCreated = Thread::CreateUtilityThread(Thread::StackSize_Default, HelperCanary::ThreadProc, this,
+                                                         NULL, pPublishedThreadId);
 
     // in the past if we failed to start the thread we just assumed it was unsafe
     // so I am preserving that behavior. However I am going to assert that this
     // doesn't really happen
-    if(m_hCanaryThread == NULL)
+    if (!m_fCanaryThreadCreated)
     {
-        _ASSERTE(!"CreateThread() failed to create Canary thread");
+        _ASSERTE(!"CreateUtilityThread() failed to create Canary thread");
         return;
     }
 
-    // Capture the Canary thread's TID so that the RS can mark it as a can't-stop region.
-    // This is essential so that the RS doesn't view it as some external thread to be suspended when we hit
-    // debug events.
-    _ASSERTE(g_pRCThread != NULL);
-    g_pRCThread->GetDCB()->m_CanaryThreadId = m_CanaryThreadId;
-
-    ResumeThread(m_hCanaryThread);
+    m_CanaryThreadId = *pPublishedThreadId;
 }
 
 

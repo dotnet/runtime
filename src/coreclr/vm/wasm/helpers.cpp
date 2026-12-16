@@ -1917,6 +1917,12 @@ TADDR GetWasmFramePointerFromStackPointer(TADDR sp, PCODE controlPC)
     return GetWasmEstablishingFramePointer(internalFunctionFramePointer);
 }
 
+BOOL VirtualUnwindNativeFrame(CONTEXT *context)
+{
+    _ASSERTE(!"VirtualUnwindNativeFrame is not implemented on wasm");
+    return FALSE;
+}
+
 PEXCEPTION_ROUTINE
 RtlVirtualUnwind (
     _In_ DWORD HandlerType,

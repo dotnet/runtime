@@ -55,8 +55,6 @@ DbgTransportSession::~DbgTransportSession()
 
     // No other threads are now using session resources. We're free to deallocate them as we wish (if they
     // were allocated in the first place).
-    if (m_hTransportThread)
-        CloseHandle(m_hTransportThread);
     if (m_rghEventReadyEvent[IPCET_OldStyle])
         delete m_rghEventReadyEvent[IPCET_OldStyle];
     if (m_rghEventReadyEvent[IPCET_DebugEvent])
@@ -162,8 +160,12 @@ HRESULT DbgTransportSession::Init(DebuggerIPCControlBlock *pDCB)
     // Start the transport thread which handles forming and re-forming connections, driving the session
     // state to SS_Open and receiving and initially processing all incoming traffic.
     AddRef();
-    m_hTransportThread = CreateThread(NULL, 0, TransportWorkerStatic, this, 0, NULL);
-    if (m_hTransportThread == NULL)
+#ifdef RIGHT_SIDE_COMPILE
+    m_fTransportThreadCreated = CreateNativeThread(TransportWorkerStatic, this, 0, W(".NET DebugPipe"), NULL);
+#else
+    m_fTransportThreadCreated = Thread::CreateUtilityThread(Thread::StackSize_Default, TransportWorkerStatic, this, W(".NET DebugPipe"));
+#endif
+    if (!m_fTransportThreadCreated)
     {
         Release();
         return E_OUTOFMEMORY;
@@ -186,7 +188,7 @@ void DbgTransportSession::Shutdown()
     // prepares). Don't do any transport related stuff unless this was allocated (which can happen if
     // Shutdown() is called after an Init() failure).
 
-    if (m_hTransportThread)
+    if (m_fTransportThreadCreated)
     {
         // From SS_Open state try a graceful disconnect.
         if (m_eState == SS_Open)
@@ -1308,8 +1310,6 @@ void DbgTransportSession::SetSessionStateUnderLock(SessionState state)
 // instance method version defined below for convenience in the implementation.
 DWORD WINAPI DbgTransportSession::TransportWorkerStatic(LPVOID pvContext)
 {
-    SetThreadName(GetCurrentThread(), W(".NET DebugPipe"));
-
     ((DbgTransportSession*)pvContext)->TransportWorker();
 
     // Nobody looks at this result, the choice of 0 is arbitrary.

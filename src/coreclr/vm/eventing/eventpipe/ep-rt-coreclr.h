@@ -1004,17 +1004,7 @@ ep_rt_thread_create (
 	{
 		if (thread_type == EP_THREAD_TYPE_SERVER)
 		{
-			DWORD thread_id = 0;
-			HANDLE server_thread = ::CreateThread (nullptr, 0, reinterpret_cast<LPTHREAD_START_ROUTINE>(thread_func), nullptr, 0, &thread_id);
-			if (server_thread != NULL)
-			{
-				if (id)
-				{
-					*reinterpret_cast<DWORD *>(id) = thread_id;
-				}
-				::CloseHandle (server_thread);
-				result = true;
-			}
+			result = Thread::CreateUtilityThread (Thread::StackSize_Default, reinterpret_cast<LPTHREAD_START_ROUTINE>(thread_func), nullptr, nullptr, reinterpret_cast<DWORD *>(id));
 		}
 		else if (thread_type == EP_THREAD_TYPE_SESSION)
 		{
@@ -1031,18 +1021,8 @@ ep_rt_thread_create (
 				thread_params->thread_params.thread_func = reinterpret_cast<LPTHREAD_START_ROUTINE>(thread_func);
 				thread_params->thread_params.thread_params = params;
 
-				DWORD native_thread_id = 0;
-				HANDLE native_thread = ::CreateThread (nullptr, 0, reinterpret_cast<LPTHREAD_START_ROUTINE>(ep_rt_thread_coreclr_start_func), thread_params, 0, &native_thread_id);
-				if (native_thread != NULL)
-				{
-					if (id)
-					{
-						*reinterpret_cast<DWORD *>(id) = native_thread_id;
-					}
-					::CloseHandle (native_thread);
-					result = true;
-				}
-				else
+				result = Thread::CreateUtilityThread (Thread::StackSize_Default, reinterpret_cast<LPTHREAD_START_ROUTINE>(ep_rt_thread_coreclr_start_func), thread_params, nullptr, reinterpret_cast<DWORD *>(id));
+				if (!result)
 				{
 					delete thread_params;
 				}
@@ -1143,7 +1123,7 @@ inline
 void
 ep_rt_set_server_name(void)
 {
-	::SetThreadName(GetCurrentThread(), W(".NET EventPipe"));
+	::SetCurrentThreadName(W(".NET EventPipe"));
 }
 
 static

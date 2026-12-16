@@ -588,7 +588,9 @@ protected:
     void DefaultEventHandler(const DEBUG_EVENT * pEvent, DWORD * pdwContinueStatus);
 
     // Given a debug event, track the file handles.
+#ifndef TARGET_UNIX
     void TrackFileHandleForDebugEvent(const DEBUG_EVENT * pEvent);
+#endif
 
     // Have we gotten the loader breakpoint yet?
     // A Debugger needs to do special work to skip the loader breakpoint,

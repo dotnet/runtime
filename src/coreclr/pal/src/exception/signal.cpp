@@ -12,12 +12,7 @@ Abstract:
 #include "pal/dbgmsg.h"
 SET_DEFAULT_DEBUG_CHANNEL(EXCEPT); // some headers have code with asserts, so do this first
 
-#include "pal/corunix.hpp"
-#include "pal/handleapi.hpp"
 #include "pal/process.h"
-#include "pal/thread.hpp"
-#include "pal/threadinfo.hpp"
-#include "pal/threadsusp.hpp"
 #include "pal/seh.hpp"
 #include "pal/signal.hpp"
 
@@ -27,8 +22,11 @@ SET_DEFAULT_DEBUG_CHANNEL(EXCEPT); // some headers have code with asserts, so do
 
 #include <errno.h>
 #include <signal.h>
-#if !HAVE_MACH_EXCEPTIONS
-#include "pal/init.h"
+#include <minipal/thread.h>
+
+#if HAVE_MACH_EXCEPTIONS
+#include "machexception.h"
+#else // HAVE_MACH_EXCEPTIONS
 #include "pal/debug.h"
 #include <minipal/ospagesize.h>
 #include "pal/utils.h"
@@ -52,7 +50,6 @@ SET_DEFAULT_DEBUG_CHANNEL(EXCEPT); // some headers have code with asserts, so do
 #error FEATURE_HIJACK requires INJECT_ACTIVATION_SIGNAL to be defined
 #endif
 
-using namespace CorUnix;
 
 /* local type definitions *****************************************************/
 
@@ -83,7 +80,34 @@ static void restore_signal_and_resend(int code, struct sigaction* action);
 
 /* internal data declarations *********************************************/
 
+// Function to call on activation
+PAL_ActivationFunction g_activationFunction = NULL;
+// Function to check if an activation can be safely injected at a specified context
+PAL_SafeActivationCheckFunction g_safeActivationCheckFunction = NULL;
+
 bool g_registered_signal_handlers = false;
+
+// Whether the current thread was set up for hardware exception handling, i.e. created by or
+// attached to coreclr.
+static thread_local bool t_threadInitialized = false;
+
+#if !HAVE_MACH_EXCEPTIONS && HAVE_SIGALTSTACK && !defined(TARGET_WASMARCH)
+namespace
+{
+    // The alternate stack that SIGSEGV is handled on, so that a stack overflow can be handled.
+    // It's freed when the thread exits.
+    struct SignalAlternateStack
+    {
+        void* m_stack = nullptr;
+        size_t m_size = 0;
+
+        bool Ensure();
+        ~SignalAlternateStack();
+    };
+
+    thread_local SignalAlternateStack t_signalAlternateStack;
+}
+#endif // !HAVE_MACH_EXCEPTIONS && HAVE_SIGALTSTACK && !TARGET_WASMARCH
 #if !HAVE_MACH_EXCEPTIONS
 bool g_enable_alternate_stack_check = false;
 #endif // !HAVE_MACH_EXCEPTIONS
@@ -147,10 +171,8 @@ Parameters :
 Return :
     TRUE in case of a success, FALSE otherwise
 --*/
-BOOL SEHInitializeSignals(CorUnix::CPalThread *pthrCurrent, DWORD flags)
+BOOL SEHInitializeSignals()
 {
-    TRACE("Initializing signal handlers %04x\n", flags);
-
 #if !HAVE_MACH_EXCEPTIONS
     g_enable_alternate_stack_check = false;
 
@@ -163,104 +185,87 @@ BOOL SEHInitializeSignals(CorUnix::CPalThread *pthrCurrent, DWORD flags)
     }
 #endif
 
-    if (flags & PAL_INITIALIZE_REGISTER_SIGNALS)
-    {
-        g_registered_signal_handlers = true;
+    g_registered_signal_handlers = true;
 
-        /* we call handle_signal for every possible signal, even
-           if we don't provide a signal handler.
+    /* we call handle_signal for every possible signal, even
+       if we don't provide a signal handler.
 
-           handle_signal will set SA_RESTART flag for specified signal.
-           Therefore, all signals will have SA_RESTART flag set, preventing
-           slow Unix system calls from being interrupted. On systems without
-           siginfo_t, SIGKILL and SIGSTOP can't be restarted, so we don't
-           handle those signals. Both the Darwin and FreeBSD man pages say
-           that SIGKILL and SIGSTOP can't be handled, but FreeBSD allows us
-           to register a handler for them anyway. We don't do that.
+       handle_signal will set SA_RESTART flag for specified signal.
+       Therefore, all signals will have SA_RESTART flag set, preventing
+       slow Unix system calls from being interrupted. On systems without
+       siginfo_t, SIGKILL and SIGSTOP can't be restarted, so we don't
+       handle those signals. Both the Darwin and FreeBSD man pages say
+       that SIGKILL and SIGSTOP can't be handled, but FreeBSD allows us
+       to register a handler for them anyway. We don't do that.
 
-           see sigaction man page for more details
-           */
-        handle_signal(SIGILL, sigill_handler, &g_previous_sigill);
-        handle_signal(SIGFPE, sigfpe_handler, &g_previous_sigfpe);
-        handle_signal(SIGBUS, sigbus_handler, &g_previous_sigbus);
-        handle_signal(SIGABRT, sigabrt_handler, &g_previous_sigabrt);
-        // We don't setup a handler for SIGINT/SIGQUIT when those signals are ignored.
-        // Otherwise our child processes would reset to the default on exec causing them
-        // to terminate on these signals.
-        handle_signal(SIGINT, sigint_handler, &g_previous_sigint, 0 /* additionalFlags */, true /* skipIgnored */);
-        handle_signal(SIGQUIT, sigquit_handler, &g_previous_sigquit, 0 /* additionalFlags */, true /* skipIgnored */);
+       see sigaction man page for more details
+       */
+    handle_signal(SIGILL, sigill_handler, &g_previous_sigill);
+    handle_signal(SIGFPE, sigfpe_handler, &g_previous_sigfpe);
+    handle_signal(SIGBUS, sigbus_handler, &g_previous_sigbus);
+    handle_signal(SIGABRT, sigabrt_handler, &g_previous_sigabrt);
+    // We don't setup a handler for SIGINT/SIGQUIT when those signals are ignored.
+    // Otherwise our child processes would reset to the default on exec causing them
+    // to terminate on these signals.
+    handle_signal(SIGINT, sigint_handler, &g_previous_sigint, 0 /* additionalFlags */, true /* skipIgnored */);
+    handle_signal(SIGQUIT, sigquit_handler, &g_previous_sigquit, 0 /* additionalFlags */, true /* skipIgnored */);
 
 #if HAVE_MACH_EXCEPTIONS || !HAVE_SIGALTSTACK
-        handle_signal(SIGSEGV, sigsegv_handler, &g_previous_sigsegv);
+    handle_signal(SIGSEGV, sigsegv_handler, &g_previous_sigsegv);
 #else
-        handle_signal(SIGTRAP, sigtrap_handler, &g_previous_sigtrap);
-        int additionalFlagsForSigSegv = 0;
+    handle_signal(SIGTRAP, sigtrap_handler, &g_previous_sigtrap);
+    int additionalFlagsForSigSegv = 0;
 #ifndef TARGET_SUNOS
-        // On platforms that support signal handlers that don't return,
-        // SIGSEGV handler runs on a separate stack so that we can handle stack overflow
-        additionalFlagsForSigSegv |= SA_ONSTACK;
+    // On platforms that support signal handlers that don't return,
+    // SIGSEGV handler runs on a separate stack so that we can handle stack overflow
+    additionalFlagsForSigSegv |= SA_ONSTACK;
 #endif
-        handle_signal(SIGSEGV, sigsegv_handler, &g_previous_sigsegv, additionalFlagsForSigSegv);
-
-        if (!pthrCurrent->EnsureSignalAlternateStack())
-        {
-            return FALSE;
-        }
-
-        // Allocate the minimal stack necessary for handling stack overflow
-        int stackOverflowStackSize = ALIGN_UP(sizeof(SignalHandlerWorkerReturnPoint), 16) + 9 * 4096;
-        // Align the size to virtual page size and add one virtual page as a stack guard
-        stackOverflowStackSize = ALIGN_UP(stackOverflowStackSize, minipal_getpagesize()) + minipal_getpagesize();
-        int flags = MAP_ANONYMOUS | MAP_PRIVATE;
-#ifdef MAP_STACK
-        flags |= MAP_STACK;
-#endif
-        g_stackOverflowHandlerStack = mmap(NULL, stackOverflowStackSize, PROT_READ | PROT_WRITE, flags, -1, 0);
-        if (g_stackOverflowHandlerStack == MAP_FAILED)
-        {
-            return FALSE;
-        }
+    handle_signal(SIGSEGV, sigsegv_handler, &g_previous_sigsegv, additionalFlagsForSigSegv);
 
 #ifndef TARGET_WASMARCH
-        // create a guard page for the alternate stack
-        int st = mprotect((void*)g_stackOverflowHandlerStack, minipal_getpagesize(), PROT_NONE);
-        if (st != 0)
-        {
-            munmap((void*)g_stackOverflowHandlerStack, stackOverflowStackSize);
-            return FALSE;
-        }
+    if (!t_signalAlternateStack.Ensure())
+    {
+        return FALSE;
+    }
+#endif
+
+    // Allocate the minimal stack necessary for handling stack overflow
+    int stackOverflowStackSize = ALIGN_UP(sizeof(SignalHandlerWorkerReturnPoint), 16) + 9 * 4096;
+    // Align the size to virtual page size and add one virtual page as a stack guard
+    stackOverflowStackSize = ALIGN_UP(stackOverflowStackSize, minipal_getpagesize()) + minipal_getpagesize();
+    int flags = MAP_ANONYMOUS | MAP_PRIVATE;
+#ifdef MAP_STACK
+    flags |= MAP_STACK;
+#endif
+    g_stackOverflowHandlerStack = mmap(NULL, stackOverflowStackSize, PROT_READ | PROT_WRITE, flags, -1, 0);
+    if (g_stackOverflowHandlerStack == MAP_FAILED)
+    {
+        return FALSE;
+    }
+
+#ifndef TARGET_WASMARCH
+    // create a guard page for the alternate stack
+    int st = mprotect((void*)g_stackOverflowHandlerStack, minipal_getpagesize(), PROT_NONE);
+    if (st != 0)
+    {
+        munmap((void*)g_stackOverflowHandlerStack, stackOverflowStackSize);
+        return FALSE;
+    }
 #endif // TARGET_WASMARCH
 
-        g_stackOverflowHandlerStack = (void*)((size_t)g_stackOverflowHandlerStack + stackOverflowStackSize);
+    g_stackOverflowHandlerStack = (void*)((size_t)g_stackOverflowHandlerStack + stackOverflowStackSize);
 #endif // HAVE_MACH_EXCEPTIONS
-    }
 
-    /* The default action for SIGPIPE is process termination.
-       Since SIGPIPE can be signaled when trying to write on a socket for which
-       the connection has been dropped, we need to tell the system we want
-       to ignore this signal.
-
-       Instead of terminating the process, the system call which would had
-       issued a SIGPIPE will, instead, report an error and set errno to EPIPE.
-    */
-    signal(SIGPIPE, SIG_IGN);
-
-    if (flags & PAL_INITIALIZE_REGISTER_SIGTERM_HANDLER)
-    {
-        g_registered_sigterm_handler = true;
-        handle_signal(SIGTERM, sigterm_handler, &g_previous_sigterm);
-    }
+    g_registered_sigterm_handler = true;
+    handle_signal(SIGTERM, sigterm_handler, &g_previous_sigterm);
 
 #ifdef INJECT_ACTIVATION_SIGNAL
-    if (flags & PAL_INITIALIZE_REGISTER_ACTIVATION_SIGNAL)
-    {
 #ifdef __APPLE__
-        AllowActivationSignalOnDispatchQueueThreads();
+    AllowActivationSignalOnDispatchQueueThreads();
 #endif // __APPLE__
 
-        handle_signal(INJECT_ACTIVATION_SIGNAL, inject_activation_handler, &g_previous_activation);
-        g_registered_activation_handler = true;
-    }
+    handle_signal(INJECT_ACTIVATION_SIGNAL, inject_activation_handler, &g_previous_activation);
+    g_registered_activation_handler = true;
 #endif
 
     return TRUE;
@@ -277,10 +282,6 @@ Parameters :
 
     (no return value)
 
-note :
-reason for this function is that during PAL_Terminate, we reach a point where
-SEH isn't possible anymore (handle manager is off, etc). Past that point,
-we can't avoid crashing on a signal.
 --*/
 void SEHCleanupSignals(bool isChildProcess)
 {
@@ -496,12 +497,9 @@ Parameters :
 --*/
 static void sigill_handler(int code, siginfo_t *siginfo, void *context)
 {
-    if (PALIsInitialized())
+    if (common_signal_handler(code, siginfo, context, 0))
     {
-        if (common_signal_handler(code, siginfo, context, 0))
-        {
-            return;
-        }
+        return;
     }
 
     invoke_previous_action(&g_previous_sigill, code, siginfo, context);
@@ -520,15 +518,152 @@ Parameters :
 --*/
 static void sigfpe_handler(int code, siginfo_t *siginfo, void *context)
 {
-    if (PALIsInitialized())
+    if (common_signal_handler(code, siginfo, context, 0))
     {
-        if (common_signal_handler(code, siginfo, context, 0))
-        {
-            return;
-        }
+        return;
     }
 
     invoke_previous_action(&g_previous_sigfpe, code, siginfo, context);
+}
+
+#if !HAVE_MACH_EXCEPTIONS && HAVE_SIGALTSTACK && !defined(TARGET_WASMARCH)
+/*++
+Function :
+    SignalAlternateStack::Ensure
+
+    Make sure the current thread has an alternate stack to handle SIGSEGV on. Threads
+    that already have one (e.g. set up by the host) keep it.
+
+Return :
+    true in case of a success, false otherwise
+--*/
+bool SignalAlternateStack::Ensure()
+{
+    if (m_stack != nullptr || !g_registered_signal_handlers)
+    {
+        return true;
+    }
+
+    stack_t oss;
+    // Query the current alternate signal stack
+    int st = sigaltstack(NULL, &oss);
+    if ((st == 0) && (oss.ss_flags == SS_DISABLE))
+    {
+        // There is no alternate stack for SIGSEGV handling installed yet so allocate one
+
+        // We include the size of the SignalHandlerWorkerReturnPoint in the alternate stack size since the
+        // context contained in it is large and the SIGSTKSZ was not sufficient on ARM64 during testing.
+        int altStackSize = SIGSTKSZ + ALIGN_UP(sizeof(SignalHandlerWorkerReturnPoint), 16) + minipal_getpagesize();
+#ifdef HAS_ADDRESS_SANITIZER
+        // Asan also uses alternate stack so we increase its size on the SIGSTKSZ * 4 that enough for asan
+        // (see kAltStackSize in compiler-rt/lib/sanitizer_common/sanitizer_posix_libcdep.cc)
+        altStackSize += SIGSTKSZ * 4;
+#endif
+        altStackSize = ALIGN_UP(altStackSize, minipal_getpagesize());
+        int flags = MAP_ANONYMOUS | MAP_PRIVATE;
+#ifdef MAP_STACK
+        flags |= MAP_STACK;
+#endif
+        void* altStack = mmap(NULL, altStackSize, PROT_READ | PROT_WRITE, flags, -1, 0);
+        if (altStack != MAP_FAILED)
+        {
+            // create a guard page for the alternate stack
+            st = mprotect(altStack, minipal_getpagesize(), PROT_NONE);
+            if (st == 0)
+            {
+                stack_t ss;
+                ss.ss_sp = (char*)altStack;
+                ss.ss_size = altStackSize;
+                ss.ss_flags = 0;
+                st = sigaltstack(&ss, NULL);
+            }
+
+            if (st == 0)
+            {
+                m_stack = altStack;
+                m_size = altStackSize;
+            }
+            else
+            {
+                int st2 = munmap(altStack, altStackSize);
+                _ASSERTE(st2 == 0);
+            }
+        }
+    }
+
+    return (st == 0);
+}
+
+SignalAlternateStack::~SignalAlternateStack()
+{
+    if (m_stack != nullptr)
+    {
+        stack_t ss;
+        if (sigaltstack(nullptr, &ss) == 0 && (ss.ss_flags & SS_DISABLE) == 0 && ss.ss_sp == m_stack)
+        {
+            // The man page for sigaltstack says that when the ss.ss_flags is set to SS_DISABLE,
+            // all other ss fields are ignored. However, MUSL implementation checks that the
+            // ss_size is >= MINSIGSTKSZ even in this case.
+            ss.ss_size = MINSIGSTKSZ;
+            ss.ss_flags = SS_DISABLE;
+            ss.ss_sp = nullptr;
+            sigaltstack(&ss, nullptr);
+        }
+
+        int st = munmap(m_stack, m_size);
+        _ASSERTE(st == 0);
+    }
+}
+#endif // !HAVE_MACH_EXCEPTIONS && HAVE_SIGALTSTACK && !TARGET_WASMARCH
+
+/*++
+Function :
+    PAL_InitializeExceptionHandlingForCurrentThread
+
+    See pal.h.
+--*/
+BOOL
+PALAPI
+PAL_InitializeExceptionHandlingForCurrentThread()
+{
+#if HAVE_MACH_EXCEPTIONS
+    if (!SEHEnableMachExceptionsOnCurrentThread())
+    {
+        return FALSE;
+    }
+#elif HAVE_SIGALTSTACK && !defined(TARGET_WASMARCH)
+    if (!t_signalAlternateStack.Ensure())
+    {
+        return FALSE;
+    }
+#endif
+
+    t_threadInitialized = true;
+    return TRUE;
+}
+
+/*++
+Function:
+    PAL_SetActivationFunction
+
+    Register an activation function that gets called when an activation is injected
+    into a thread.
+
+Parameters:
+    pActivationFunction - activation function
+    pSafeActivationCheckFunction - function to check if an activation can be safely
+                                   injected at a specified context
+Return value:
+    None
+--*/
+VOID
+PALAPI
+PAL_SetActivationFunction(
+    IN PAL_ActivationFunction pActivationFunction,
+    IN PAL_SafeActivationCheckFunction pSafeActivationCheckFunction)
+{
+    g_activationFunction = pActivationFunction;
+    g_safeActivationCheckFunction = pSafeActivationCheckFunction;
 }
 
 void PALAPI PAL_UnmaskActivationSignal()
@@ -663,85 +798,82 @@ Parameters :
 static void sigsegv_handler(int code, siginfo_t *siginfo, void *context)
 {
 #if !HAVE_MACH_EXCEPTIONS
-    if (PALIsInitialized())
+    // First check if we have a stack overflow
+    size_t sp = (size_t)GetNativeContextSP((native_context_t *)context);
+    size_t failureAddress = (size_t)siginfo->si_addr;
+
+    // If the failure address is at most one page above or below the stack pointer,
+    // we have a stack overflow.
+    if ((failureAddress - (sp - minipal_getpagesize())) < 2 * minipal_getpagesize())
     {
-        // First check if we have a stack overflow
-        size_t sp = (size_t)GetNativeContextSP((native_context_t *)context);
-        size_t failureAddress = (size_t)siginfo->si_addr;
-
-        // If the failure address is at most one page above or below the stack pointer,
-        // we have a stack overflow.
-        if ((failureAddress - (sp - minipal_getpagesize())) < 2 * minipal_getpagesize())
+        if (t_threadInitialized)
         {
-            if (GetCurrentPalThread())
-            {
 #if defined(TARGET_TVOS)
-                (void)!write(STDERR_FILENO, StackOverflowMessage, sizeof(StackOverflowMessage) - 1);
-                PROCAbort(SIGSEGV, siginfo, context);
+            (void)!write(STDERR_FILENO, StackOverflowMessage, sizeof(StackOverflowMessage) - 1);
+            PROCAbort(SIGSEGV, siginfo, context);
 #else // TARGET_TVOS
-                size_t handlerStackTop = __sync_val_compare_and_swap((size_t*)&g_stackOverflowHandlerStack, (size_t)g_stackOverflowHandlerStack, 0);
-                if (handlerStackTop == 0)
-                {
-                    // We have only one stack for handling stack overflow preallocated. We let only the first thread that hits stack overflow to
-                    // run the exception handling code on that stack (which ends up just dumping the stack trace and aborting the process).
-                    // Other threads are held spinning and sleeping here until the process exits.
+            size_t handlerStackTop = __sync_val_compare_and_swap((size_t*)&g_stackOverflowHandlerStack, (size_t)g_stackOverflowHandlerStack, 0);
+            if (handlerStackTop == 0)
+            {
+                // We have only one stack for handling stack overflow preallocated. We let only the first thread that hits stack overflow to
+                // run the exception handling code on that stack (which ends up just dumping the stack trace and aborting the process).
+                // Other threads are held spinning and sleeping here until the process exits.
 
-                    // Temporary check to debug issue https://github.com/dotnet/runtime/issues/110173
-                    if (stackOverflowThreadId == THREADSilentGetCurrentThreadId())
-                    {
-                        (void)!write(STDERR_FILENO, StackOverflowOnTheSameThreadMessage, sizeof(StackOverflowOnTheSameThreadMessage) - 1);
-                    }
-
-                    while (true)
-                    {
-                        sleep(1);
-                    }
-                }
-                else
+                // Temporary check to debug issue https://github.com/dotnet/runtime/issues/110173
+                if (stackOverflowThreadId == (SIZE_T)minipal_get_current_thread_id())
                 {
-                    stackOverflowThreadId = THREADSilentGetCurrentThreadId();
+                    (void)!write(STDERR_FILENO, StackOverflowOnTheSameThreadMessage, sizeof(StackOverflowOnTheSameThreadMessage) - 1);
                 }
 
-                if (SwitchStackAndExecuteHandler(code | StackOverflowFlag, siginfo, context, (size_t)handlerStackTop))
+                while (true)
                 {
-                    PROCAbort(SIGSEGV, siginfo, context);
+                    sleep(1);
                 }
-                (void)!write(STDERR_FILENO, StackOverflowHandlerReturnedMessage, sizeof(StackOverflowHandlerReturnedMessage) - 1);
-#endif // TARGET_TVOS
             }
             else
             {
-                (void)!write(STDERR_FILENO, StackOverflowMessage, sizeof(StackOverflowMessage) - 1);
+                stackOverflowThreadId = (SIZE_T)minipal_get_current_thread_id();
             }
 
-            // The current executable (shared library) doesn't have hardware exception handler installed or opted to not to
-            // handle it. So this handler will invoke the previously installed handler at the end of this function.
+            if (SwitchStackAndExecuteHandler(code | StackOverflowFlag, siginfo, context, (size_t)handlerStackTop))
+            {
+                PROCAbort(SIGSEGV, siginfo, context);
+            }
+            (void)!write(STDERR_FILENO, StackOverflowHandlerReturnedMessage, sizeof(StackOverflowHandlerReturnedMessage) - 1);
+#endif // TARGET_TVOS
         }
         else
         {
-            // Now that we know the SIGSEGV didn't happen due to a stack overflow, execute the common
-            // hardware signal handler on the original stack.
+            (void)!write(STDERR_FILENO, StackOverflowMessage, sizeof(StackOverflowMessage) - 1);
+        }
+
+        // The current executable (shared library) doesn't have hardware exception handler installed or opted to not to
+        // handle it. So this handler will invoke the previously installed handler at the end of this function.
+    }
+    else
+    {
+        // Now that we know the SIGSEGV didn't happen due to a stack overflow, execute the common
+        // hardware signal handler on the original stack.
 
 #if HAVE_SIGALTSTACK
-            if (GetCurrentPalThread() && IsRunningOnAlternateStack(context))
+        if (t_threadInitialized && IsRunningOnAlternateStack(context))
+        {
+            if (SwitchStackAndExecuteHandler(code, siginfo, context, 0 /* sp */)) // sp == 0 indicates execution on the original stack
             {
-                if (SwitchStackAndExecuteHandler(code, siginfo, context, 0 /* sp */)) // sp == 0 indicates execution on the original stack
-                {
-                    return;
-                }
+                return;
             }
-            else
+        }
+        else
 #endif
+        {
+            // The code flow gets here when the signal handler is not running on an alternate stack or when it wasn't created
+            // by coreclr. In both cases, we execute the common_signal_handler directly.
+            // If the thread wasn't set up by coreclr, t_threadInitialized is false even if it has an alternate signal stack.
+            // But since in this case we don't handle hardware exceptions (IsSafeToHandleHardwareException returns false)
+            // we can call common_signal_handler on the alternate stack.
+            if (common_signal_handler(code, siginfo, context, 2, (size_t)0, (size_t)siginfo->si_addr))
             {
-                // The code flow gets here when the signal handler is not running on an alternate stack or when it wasn't created
-                // by coreclr. In both cases, we execute the common_signal_handler directly.
-                // If thread isn't created by coreclr and has alternate signal stack GetCurrentPalThread() will return NULL too.
-                // But since in this case we don't handle hardware exceptions (IsSafeToHandleHardwareException returns false)
-                // we can call common_signal_handler on the alternate stack.
-                if (common_signal_handler(code, siginfo, context, 2, (size_t)0, (size_t)siginfo->si_addr))
-                {
-                    return;
-                }
+                return;
             }
         }
     }
@@ -763,12 +895,9 @@ Parameters :
 --*/
 static void sigtrap_handler(int code, siginfo_t *siginfo, void *context)
 {
-    if (PALIsInitialized())
+    if (common_signal_handler(code, siginfo, context, 0))
     {
-        if (common_signal_handler(code, siginfo, context, 0))
-        {
-            return;
-        }
+        return;
     }
 
     // The signal doesn't restart, returning from a SIGTRAP handler continues execution past the trap.
@@ -788,15 +917,12 @@ Parameters :
 --*/
 static void sigbus_handler(int code, siginfo_t *siginfo, void *context)
 {
-    if (PALIsInitialized())
+    // TODO: First variable parameter says whether a read (0) or write (non-0) caused the
+    // fault. We must disassemble the instruction at record.ExceptionAddress
+    // to correctly fill in this value.
+    if (common_signal_handler(code, siginfo, context, 2, (size_t)0, (size_t)siginfo->si_addr))
     {
-        // TODO: First variable parameter says whether a read (0) or write (non-0) caused the
-        // fault. We must disassemble the instruction at record.ExceptionAddress
-        // to correctly fill in this value.
-        if (common_signal_handler(code, siginfo, context, 2, (size_t)0, (size_t)siginfo->si_addr))
-        {
-            return;
-        }
+        return;
     }
 
     invoke_previous_action(&g_previous_sigbus, code, siginfo, context);
@@ -867,15 +993,12 @@ Parameters :
 --*/
 static void sigterm_handler(int code, siginfo_t *siginfo, void *context)
 {
-    if (PALIsInitialized())
+    CLRConfigNoCache enableDumpOnSigTerm = CLRConfigNoCache::Get("EnableDumpOnSigTerm", /*noprefix*/ false, &getenv);
+    DWORD val = 0;
+    if (enableDumpOnSigTerm.IsSet() && enableDumpOnSigTerm.TryAsInteger(10, val) && val == 1)
     {
-        CLRConfigNoCache enableDumpOnSigTerm = CLRConfigNoCache::Get("EnableDumpOnSigTerm", /*noprefix*/ false, &getenv);
-        DWORD val = 0;
-        if (enableDumpOnSigTerm.IsSet() && enableDumpOnSigTerm.TryAsInteger(10, val) && val == 1)
-        {
-            PROCLogManagedCallstackForSignal(code);
-            PROCCreateCrashDumpIfEnabled(code, siginfo, context, CrashDumpSerialize_None);
-        }
+        PROCLogManagedCallstackForSignal(code);
+        PROCCreateCrashDumpIfEnabled(code, siginfo, context, CrashDumpSerialize_None);
     }
 
     restore_signal_and_resend(SIGTERM, &g_previous_sigterm);
@@ -1202,5 +1325,5 @@ Parameters :
 void restore_signal_and_resend(int signal_id, struct sigaction* previousAction)
 {
     restore_signal(signal_id, previousAction);
-    kill(gPID, signal_id);
+    kill(getpid(), signal_id);
 }

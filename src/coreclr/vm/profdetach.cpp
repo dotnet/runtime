@@ -609,19 +609,9 @@ HRESULT ProfilingAPIDetach::CreateDetachThread()
 
         if (!s_profilerDetachThreadCreated)
         {
-            HandleHolder hDetachThread;
-
             // The DetachThread is intentionally not an EE Thread-object thread (it won't
             // execute managed code).
-            hDetachThread = ::CreateThread(
-                NULL,       // lpThreadAttributes; don't want child processes inheriting this handle
-                0,          // dwStackSize (0 = use default)
-                ProfilingAPIDetachThreadStart,
-                NULL,       // lpParameter (none to pass)
-                0,          // dwCreationFlags (0 = use default flags, start thread immediately)
-                NULL        // lpThreadId (don't need therad ID)
-                );
-            if (hDetachThread == NULL)
+            if (!Thread::CreateUtilityThread(Thread::StackSize_Default, ProfilingAPIDetachThreadStart, NULL, NULL))
             {
                 DWORD dwErr = GetLastError();
 

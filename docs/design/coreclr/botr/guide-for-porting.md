@@ -271,9 +271,6 @@ there are also architecture specific components.
    This directory primarily contains assembly stubs for architecture specific
    handling of signals and exceptions.
 
-In addition to the PAL source code, there is a comprehensive set of PAL tests located
-in https://github.com/dotnet/runtime/tree/main/src/coreclr/pal/tests.
-
 CLR VM
 ------
 

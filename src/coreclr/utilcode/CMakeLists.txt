@@ -45,6 +45,7 @@ set(UTILCODE_COMMON_SOURCES
   pedecoder.cpp
   webcildecoder.cpp
   winfix.cpp
+  nativethread.cpp
   longfilepathwrappers.cpp
   yieldprocessornormalized.cpp
 )

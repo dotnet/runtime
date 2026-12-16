@@ -1254,11 +1254,13 @@ void CordbProcess::Neuter()
     m_pMetaDispenser.Clear();
 
 
+#ifndef HOST_UNIX // RS lives without a helper-thread handle there
     if (m_hHelperThread != NULL)
     {
         CloseHandle(m_hHelperThread);
         m_hHelperThread = NULL;
     }
+#endif
 
     {
         lockHolder.Release();
@@ -1522,13 +1524,9 @@ void CordbProcess::FreeDac()
     if (m_hDacModule != NULL)
     {
 #ifdef HOST_UNIX
-        // Release ownership of the DAC without unloading it. The DAC embeds the PAL, whose TLS
-        // initialization registers a pthread key with a destructor that lives in the DAC image,
-        // and nothing deletes that key on unload: the DAC's DLL_PROCESS_DETACH only destroys the
-        // DAC mutex, and the PAL's TLSCleanup is reachable only from the PAL_Initialize failure
-        // path or from PAL_TerminateEx, which exits the process. Unloading would therefore leave
-        // glibc holding a destructor pointer into unmapped memory, and any thread that entered the
-        // DAC's PAL faults in __nptl_deallocate_tsd once it exits.
+        // Release ownership of the DAC without unloading it. Unloading the DAC on Unix hasn't
+        // been validated: a thread-exit callback that the DAC registered would be left pointing
+        // into unmapped memory.
         LOG((LF_CORDB, LL_INFO1000, "Leaving DAC loaded\n"));
         m_hDacModule.Detach();
 #else
@@ -8830,7 +8828,7 @@ CordbRCEventThread::CordbRCEventThread(Cordb* cordb)
     _ASSERTE(cordb != NULL);
 
     m_cordb.Assign(cordb);
-    m_thread = NULL;
+    m_threadCreated = false;
     m_threadId = 0;
     m_run = TRUE;
     m_threadControlEvent = NULL;
@@ -8854,8 +8852,6 @@ CordbRCEventThread::~CordbRCEventThread()
     if (m_threadExitedEvent != NULL)
         delete m_threadExitedEvent;
 
-    if (m_thread != NULL)
-        CloseHandle(m_thread);
 
     g_pRSDebuggingInfo->m_RCET = NULL;
 }
@@ -10149,14 +10145,8 @@ HRESULT CordbRCEventThread::Start()
         return E_INVALIDARG;
     }
 
-    m_thread = CreateThread(NULL,
-                            0,
-                            &CordbRCEventThread::ThreadProc,
-                            (LPVOID) this,
-                            0,
-                            &m_threadId);
-
-    if (m_thread == NULL)
+    m_threadCreated = CreateNativeThread(&CordbRCEventThread::ThreadProc, (LPVOID) this, 0, NULL, &m_threadId);
+    if (!m_threadCreated)
     {
         return HRESULT_FROM_GetLastError();
     }
@@ -10171,7 +10161,7 @@ HRESULT CordbRCEventThread::Start()
 //
 HRESULT CordbRCEventThread::Stop()
 {
-    if (m_thread != NULL)
+    if (m_threadCreated)
     {
         LOG((LF_CORDB, LL_INFO100000, "CRCET::Stop\n"));
 
@@ -10223,7 +10213,7 @@ CordbWin32EventThread::CordbWin32EventThread(
     Cordb * pCordb,
     ShimProcess * pShim
     ) :
-    m_thread(NULL), m_threadControlEvent(NULL), m_threadExitedEvent(NULL), m_run(TRUE),
+    m_threadCreated(false), m_threadControlEvent(NULL), m_threadExitedEvent(NULL), m_run(TRUE),
     m_action(W32ETA_NONE)
 {
     m_cordb.Assign(pCordb);
@@ -10242,8 +10232,6 @@ CordbWin32EventThread::CordbWin32EventThread(
 //
 CordbWin32EventThread::~CordbWin32EventThread()
 {
-    if (m_thread != NULL)
-        CloseHandle(m_thread);
 
     if (m_threadControlEvent != NULL)
         delete m_threadControlEvent;
@@ -14208,18 +14196,12 @@ HRESULT CordbWin32EventThread::Start()
     if (m_threadControlEvent == NULL)
         return E_INVALIDARG;
 
-    // Create the thread suspended to make sure that m_threadId is set
-    // before CordbWin32EventThread::ThreadProc runs
+    // m_threadId is set before CordbWin32EventThread::ThreadProc runs.
     // Stack size = 0x80000 = 512KB
-    m_thread = CreateThread(NULL, 0x80000, &CordbWin32EventThread::ThreadProc,
-                            (LPVOID) this, CREATE_SUSPENDED | STACK_SIZE_PARAM_IS_A_RESERVATION, &m_threadId);
-
-    if (m_thread == NULL)
+    m_threadCreated = CreateNativeThread(&CordbWin32EventThread::ThreadProc, (LPVOID) this, 0x80000, NULL, &m_threadId);
+    if (!m_threadCreated)
         return HRESULT_FROM_GetLastError();
 
-    DWORD succ = ResumeThread(m_thread);
-    if (succ == (DWORD)-1)
-        return HRESULT_FROM_GetLastError();
     return hr;
 }
 
@@ -14237,7 +14219,7 @@ HRESULT CordbWin32EventThread::Stop()
     // Can't block on W32ET while holding the process-lock since the W32ET may need that to exit.
     // But since m_pProcess may be null, we can't enforce that.
 
-    if (m_thread != NULL)
+    if (m_threadCreated)
     {
         LockSendToWin32EventThreadMutex();
         m_action = W32ETA_NONE;

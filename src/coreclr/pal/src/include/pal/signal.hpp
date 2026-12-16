@@ -98,11 +98,6 @@ void ExecuteHandlerOnCustomStack(int code, siginfo_t *siginfo, void *context, si
 
 #endif // !HAVE_MACH_EXCEPTIONS
 
-namespace CorUnix
-{
-    // Keep this header self-contained without including pal/thread.hpp.
-    class CPalThread;
-}
 
 /*++
 Function :
@@ -110,13 +105,10 @@ Function :
 
     Set-up signal handlers to catch signals and translate them to exceptions
 
-Parameters :
-    flags: PAL initialization flags
-
 Return :
     TRUE in case of a success, FALSE otherwise
 --*/
-BOOL SEHInitializeSignals(CorUnix::CPalThread *pthrCurrent, DWORD flags);
+BOOL SEHInitializeSignals();
 
 /*++
 Function :

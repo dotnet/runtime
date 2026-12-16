@@ -2,155 +2,35 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 /*++
-
-
-
 Module Name:
-
-    module.c
+    module.cpp
 
 Abstract:
-
-    Implementation of module related functions in the Win32 API
-
-
-
+    Implementation of the loader functions on top of dlopen. An HMODULE returned by
+    LoadLibraryExW is the dlopen handle.
 --*/
 
 #include "pal/dbgmsg.h"
 SET_DEFAULT_DEBUG_CHANNEL(LOADER); // some headers have code with asserts, so do this first
 
-#include "pal/thread.hpp"
 #include "pal/palinternal.h"
-#include "pal/module.h"
-#include "pal/process.h"
-#include "pal/utils.h"
-#include "pal/init.h"
-#include "pal/stackstring.hpp"
 #include <minipal/utf8.h>
+#include <minipal/getexepath.h>
 
-#include <sys/param.h>
 #include <errno.h>
 #include <string.h>
-#include <limits.h>
 #include <dlfcn.h>
 #include <stdlib.h>
-#include <minipal/ospagesize.h>
 
 #if defined(TARGET_WASI)
 #include "pal/wasi/pal_wasi_missing.h"
 #endif
 
-#include <sys/types.h>
-#include <sys/mman.h>
-
-using namespace CorUnix;
-
-// In safemath.h, Template SafeInt uses macro _ASSERTE, which need to use variable
-// defdbgchan defined by SET_DEFAULT_DEBUG_CHANNEL. Therefore, the include statement
-// should be placed after the SET_DEFAULT_DEBUG_CHANNEL(LOADER)
-#include <safemath.h>
-
-/* macro definitions **********************************************************/
-
-/* get the full name of a module if available, and the short name otherwise*/
-#define MODNAME(x) ((x)->lib_name)
-
-#if _ENABLE_DEBUG_MESSAGES_
-// UTF-8 copy of a UTF-16 name for a trace message, freed at the end of the trace statement.
-class TraceName
-{
-    LPSTR m_name;
-public:
-    TraceName(LPCWSTR name) : m_name(name != nullptr ? UTIL_WCToMB_Alloc(name, -1) : nullptr) {}
-    ~TraceName() { free(m_name); }
-    LPCSTR Get() const { return m_name != nullptr ? m_name : "NULL"; }
-};
-#define TRACE_NAME(name) TraceName(name).Get()
-#endif // _ENABLE_DEBUG_MESSAGES_
-
-// Upper bound on ACP bytes produced per WCHAR by WideCharToMultiByte.
-static const int MaxWCharToAcpLengthFactor = 3;
-
-/* static variables ***********************************************************/
-
-/* critical section that regulates access to the module list */
-minipal_mutex module_critsec;
-
-/* always the first, in the in-load-order list */
-MODSTRUCT exe_module;
-MODSTRUCT *pal_module = nullptr;
-
-char * g_szCoreCLRPath = nullptr;
-bool g_running_in_exe = false;
-
-/* static function declarations ***********************************************/
-
-template<class TChar> static bool LOADVerifyLibraryPath(const TChar *libraryPath);
-static bool LOADConvertLibraryPathWideStringToMultibyteString(
-    LPCWSTR wideLibraryPath,
-    LPSTR multibyteLibraryPath,
-    INT *multibyteLibraryPathLengthRef);
-static BOOL LOADValidateModule(MODSTRUCT *module);
-static LPWSTR LOADGetModuleFileName(MODSTRUCT *module);
-static MODSTRUCT *LOADAddModule(NATIVE_LIBRARY_HANDLE dl_handle, LPCSTR libraryNameOrPath, /*OUT*/ BOOL* pIsAlreadyLoaded);
-static NATIVE_LIBRARY_HANDLE LOADLoadLibraryDirect(LPCSTR libraryNameOrPath);
-static BOOL LOADFreeLibrary(MODSTRUCT *module, BOOL fCallDllMain);
-static HMODULE LOADRegisterLibraryDirect(NATIVE_LIBRARY_HANDLE dl_handle, LPCSTR libraryNameOrPath, BOOL fDynamic);
-static HMODULE LOADLoadLibrary(LPCSTR shortAsciiName, BOOL fDynamic);
-static BOOL LOADCallDllMainSafe(MODSTRUCT *module, DWORD dwReason, LPVOID lpReserved);
-
-/* API function definitions ***************************************************/
-
 /*++
 Function:
-LoadLibraryExA
+  LoadLibraryExW
 
-See MSDN doc.
---*/
-HMODULE
-PALAPI
-LoadLibraryExA(
-    IN LPCSTR lpLibFileName,
-    IN /*Reserved*/ HANDLE hFile,
-    IN DWORD dwFlags)
-{
-    if (dwFlags != 0)
-    {
-        // UNIXTODO: Implement this!
-        ASSERT("Needs Implementation!!!");
-        return nullptr;
-    }
-
-    HMODULE hModule = nullptr;
-
-    PERF_ENTRY(LoadLibraryExA);
-    ENTRY("LoadLibraryExA (lpLibFileName=%p (%s)) \n",
-          (lpLibFileName) ? lpLibFileName : "NULL",
-          (lpLibFileName) ? lpLibFileName : "NULL");
-
-    if (!LOADVerifyLibraryPath(lpLibFileName))
-    {
-        goto Done;
-    }
-
-    /* do the Dos/Unix conversion on our own copy of the name */
-    hModule = LOADLoadLibrary(lpLibFileName, TRUE);
-
-    /* let LOADLoadLibrary call SetLastError */
- Done:
-
-    LOGEXIT("LoadLibraryExA returns HMODULE %p\n", hModule);
-    PERF_EXIT(LoadLibraryExA);
-    return hModule;
-
-}
-
-/*++
-Function:
-LoadLibraryExW
-
-See MSDN doc.
+See MSDN doc. dwFlags must be 0.
 --*/
 HMODULE
 PALAPI
@@ -161,42 +41,36 @@ LoadLibraryExW(
 {
     if (dwFlags != 0)
     {
-        // UNIXTODO: Implement this!
-        ASSERT("Needs Implementation!!!");
+        ASSERT("LoadLibraryExW flags are not supported\n");
+        SetLastError(ERROR_INVALID_PARAMETER);
         return nullptr;
     }
 
-    CHAR * lpstr;
-    INT name_length;
-    PathCharString pathstr;
-    HMODULE hModule = nullptr;
-
-    PERF_ENTRY(LoadLibraryExW);
-    ENTRY("LoadLibraryExW (lpLibFileName=%p (%s)) \n", lpLibFileName, TRACE_NAME(lpLibFileName));
-
-    if (!LOADVerifyLibraryPath(lpLibFileName))
+    if (lpLibFileName == nullptr || lpLibFileName[0] == W('\0'))
     {
-        goto done;
+        SetLastError(ERROR_MOD_NOT_FOUND);
+        return nullptr;
     }
 
-    lpstr = pathstr.OpenStringBuffer((minipal_u16_strlen((const CHAR16_T*)lpLibFileName)+1) * MaxWCharToAcpLengthFactor);
-    if (nullptr == lpstr)
+    size_t length = minipal_u16_strlen((const CHAR16_T*)lpLibFileName) + 1;
+    size_t utf8Length = minipal_get_length_utf16_to_utf8((const CHAR16_T*)lpLibFileName, length, 0);
+    char* utf8Name = utf8Length != 0 ? (char*)malloc(utf8Length) : nullptr;
+    if (utf8Name == nullptr ||
+        minipal_convert_utf16_to_utf8((const CHAR16_T*)lpLibFileName, length, utf8Name, utf8Length, 0) == 0)
     {
-        goto done;
+        free(utf8Name);
+        SetLastError(ERROR_INVALID_PARAMETER);
+        return nullptr;
     }
-    if (!LOADConvertLibraryPathWideStringToMultibyteString(lpLibFileName, lpstr, &name_length))
+
+    HMODULE hModule = (HMODULE)dlopen(utf8Name, RTLD_LAZY);
+    free(utf8Name);
+
+    if (hModule == nullptr)
     {
-        goto done;
+        SetLastError(ERROR_MOD_NOT_FOUND);
     }
 
-    pathstr.CloseBuffer(name_length);
-
-    /* let LOADLoadLibrary call SetLastError in case of failure */
-    hModule = LOADLoadLibrary(lpstr, TRUE);
-
-done:
-    LOGEXIT("LoadLibraryExW returns HMODULE %p\n", hModule);
-    PERF_EXIT(LoadLibraryExW);
     return hModule;
 }
 
@@ -212,107 +86,19 @@ GetProcAddress(
     IN HMODULE hModule,
     IN LPCSTR lpProcName)
 {
-    MODSTRUCT *module;
-    FARPROC ProcAddress = nullptr;
-    LPCSTR symbolName = lpProcName;
-
-    PERF_ENTRY(GetProcAddress);
-    ENTRY("GetProcAddress (hModule=%p, lpProcName=%p (%s))\n",
-          hModule, lpProcName ? lpProcName : "NULL", lpProcName ? lpProcName : "NULL");
-
-    LockModuleList();
-
-    module = (MODSTRUCT *) hModule;
-
-    /* try to assert on attempt to locate symbol by ordinal */
-    /* this can't be an exact test for HIWORD((DWORD)lpProcName) == 0
-       because of the address range reserved for ordinals contain can
-       be a valid string address on non-Windows systems
-    */
-    if ((DWORD_PTR)lpProcName < minipal_getpagesize())
+    if (hModule == nullptr || lpProcName == nullptr || *lpProcName == '\0')
     {
-        ASSERT("Attempt to locate symbol by ordinal?!\n");
-    }
-
-    /* parameter validation */
-
-    if ((lpProcName == nullptr) || (*lpProcName == '\0'))
-    {
-        TRACE("No function name given\n");
         SetLastError(ERROR_INVALID_PARAMETER);
-        goto done;
+        return nullptr;
     }
 
-    if (!LOADValidateModule(module))
+    FARPROC procAddress = (FARPROC)dlsym(hModule, lpProcName);
+    if (procAddress == nullptr)
     {
-        TRACE("Invalid module handle %p\n", hModule);
-        SetLastError(ERROR_INVALID_HANDLE);
-        goto done;
-    }
-
-    // Get the symbol's address.
-
-    // If we're looking for a symbol inside the PAL, we try the PAL_ variant
-    // first because otherwise we run the risk of having the non-PAL_
-    // variant preferred over the PAL's implementation.
-    if (pal_module && module->dl_handle == pal_module->dl_handle)
-    {
-        int iLen = 4 + strlen(lpProcName) + 1;
-        LPSTR lpPALProcName = (LPSTR) alloca(iLen);
-
-        snprintf(lpPALProcName, iLen, "PAL_%s", lpProcName);
-
-        ProcAddress = (FARPROC) dlsym(module->dl_handle, lpPALProcName);
-        symbolName = lpPALProcName;
-    }
-
-    // If we aren't looking inside the PAL or we didn't find a PAL_ variant
-    // inside the PAL, fall back to a normal search.
-    if (ProcAddress == nullptr)
-    {
-        ProcAddress = (FARPROC) dlsym(module->dl_handle, lpProcName);
-    }
-
-    if (ProcAddress)
-    {
-        TRACE("Symbol %s found at address %p in module %p (named %s)\n",
-              lpProcName, ProcAddress, module, TRACE_NAME(MODNAME(module)));
-
-        /* if we don't know the module's full name yet, this is our chance to obtain it */
-        if (!module->lib_name && module->dl_handle)
-        {
-            Dl_info dl_info;
-            if (dladdr((LPVOID)ProcAddress, &dl_info) != 0)
-            {
-                const char* libName = dl_info.dli_fname;
-                module->lib_name = UTIL_MBToWC_Alloc(libName, -1);
-                if (nullptr == module->lib_name)
-                {
-                    ERROR("MBToWC failure; can't save module's full name\n");
-                }
-                else
-                {
-                    TRACE("Saving full path of module %p as %s\n",
-                          module, libName);
-                }
-            }
-            else
-            {
-                TRACE("GetProcAddress: dladdr() call failed!\n");
-            }
-        }
-    }
-    else
-    {
-        TRACE("Symbol %s not found in module %p (named %s)\n",
-              lpProcName, module, TRACE_NAME(MODNAME(module)));
         SetLastError(ERROR_PROC_NOT_FOUND);
     }
-done:
-    UnlockModuleList();
-    LOGEXIT("GetProcAddress returns FARPROC %p\n", ProcAddress);
-    PERF_EXIT(GetProcAddress);
-    return ProcAddress;
+
+    return procAddress;
 }
 
 /*++
@@ -326,30 +112,21 @@ PALAPI
 FreeLibrary(
     IN OUT HMODULE hLibModule)
 {
-    BOOL retval = FALSE;
+    if (hLibModule == nullptr || dlclose(hLibModule) != 0)
+    {
+        SetLastError(ERROR_INVALID_HANDLE);
+        return FALSE;
+    }
 
-    PERF_ENTRY(FreeLibrary);
-    ENTRY("FreeLibrary (hLibModule=%p)\n", hLibModule);
-
-    retval = LOADFreeLibrary((MODSTRUCT *)hLibModule, TRUE /* fCallDllMain */);
-
-    LOGEXIT("FreeLibrary returns BOOL %d\n", retval);
-    PERF_EXIT(FreeLibrary);
-    return retval;
+    return TRUE;
 }
 
 /*++
 Function:
   GetModuleFileNameW
 
-See MSDN doc.
-
-Notes :
-    because of limitations in the dlopen() mechanism, this will only return the
-    full path name if a relative or absolute path was given to LoadLibrary, or
-    if the module was used in a GetProcAddress call. otherwise, this will return
-    the short name as given to LoadLibrary. The exception is if hModule is
-    NULL : in this case, the full path of the executable is always returned.
+See MSDN doc. hModule is NULL for the executable, or an address inside the module,
+such as its base address. It can't be a handle returned by LoadLibraryExW.
 --*/
 DWORD
 PALAPI
@@ -358,1022 +135,79 @@ GetModuleFileNameW(
     OUT LPWSTR lpFileName,
     IN DWORD nSize)
 {
-    INT name_length;
-    DWORD retval = 0;
-    LPWSTR wide_name = nullptr;
-
-    PERF_ENTRY(GetModuleFileNameW);
-    ENTRY("GetModuleFileNameW (hModule=%p, lpFileName=%p, nSize=%u)\n",
-          hModule, lpFileName, nSize);
-
-    LockModuleList();
-
-    // Same as the former wcscpy_s: no write for a null or empty buffer.
-    if (lpFileName != nullptr && nSize != 0)
+    char* exePath = nullptr;
+    const char* path;
+    if (hModule == nullptr)
     {
-        lpFileName[0] = W('\0');
+        exePath = minipal_getexepath();
+        path = exePath;
+    }
+    else
+    {
+        Dl_info info;
+        path = (dladdr(hModule, &info) != 0) ? info.dli_fname : nullptr;
     }
 
-    if (hModule && !LOADValidateModule((MODSTRUCT *)hModule))
+    if (path == nullptr)
     {
-        TRACE("Can't find name for invalid module handle %p\n", hModule);
         SetLastError(ERROR_INVALID_HANDLE);
-        goto done;
-    }
-    wide_name = LOADGetModuleFileName((MODSTRUCT *)hModule);
-
-    if (!wide_name)
-    {
-        TRACE("Can't find name for valid module handle %p\n", hModule);
-        SetLastError(ERROR_INTERNAL_ERROR);
-        goto done;
+        return 0;
     }
 
-    /* Copy module name into supplied buffer */
-
-    name_length = minipal_u16_strlen((const CHAR16_T*)wide_name);
-    if (name_length >= (INT)nSize)
+    size_t length = strlen(path) + 1;
+    size_t utf16Length = minipal_get_length_utf8_to_utf16(path, length, 0);
+    DWORD result = 0;
+    if (utf16Length > nSize)
     {
-        TRACE("Buffer too small (%u) to copy module's file name (%u).\n", nSize, name_length);
-        retval = (INT)nSize;
+        // Like Windows, return nSize when the buffer is too small.
         SetLastError(ERROR_INSUFFICIENT_BUFFER);
-        goto done;
+        result = nSize;
     }
-
-    // name_length < nSize was checked above. Same as the former wcscpy_s: no write for a null buffer.
-    if (lpFileName != nullptr)
+    else if (minipal_convert_utf8_to_utf16(path, length, (CHAR16_T*)lpFileName, nSize, 0) == 0)
     {
-        memcpy(lpFileName, wide_name, (name_length + 1) * sizeof(WCHAR));
+        SetLastError(ERROR_INVALID_PARAMETER);
+    }
+    else
+    {
+        // The returned length doesn't include the terminating null.
+        result = (DWORD)(utf16Length - 1);
     }
 
-    TRACE("file name of module %p is %s\n", hModule, TRACE_NAME(lpFileName));
-    retval = (DWORD)name_length;
-done:
-    UnlockModuleList();
-    LOGEXIT("GetModuleFileNameW returns DWORD %u\n", retval);
-    PERF_EXIT(GetModuleFileNameW);
-    return retval;
-}
-
-/*++
-Function:
-  PAL_GetPalHostModule
-
-  Returns the module that hosts the PAL.
-  That is typically:
-      - coreclr.dll when coreclr is dynamically linked
-      - containing executable in the statically linked case
---*/
-HMODULE
-PALAPI
-PAL_GetPalHostModule()
-{
-    return (HMODULE)LOADGetPalLibrary();
+    free(exePath);
+    return result;
 }
 
 /*++
 Function:
   PAL_RegisterModule
 
-  Register the module with the target module and return a module handle in
-  the target module's context. Doesn't call the DllMain because it is used
-  as part of calling DllMain in the calling module.
-
+  Kept for the diagnostic tools that load the DAC and call its DllMain. Returns the
+  base address of the module that contains this function.
 --*/
 HINSTANCE
 PALAPI
 PAL_RegisterModule(
     IN LPCSTR lpLibFileName)
 {
-    HINSTANCE hinstance = nullptr;
-
-    int err = PAL_InitializeDLL();
-    if (err == 0)
+    Dl_info info;
+    if (dladdr((void*)&PAL_RegisterModule, &info) == 0)
     {
-        PERF_ENTRY(PAL_RegisterModule);
-        ENTRY("PAL_RegisterModule(%s)\n", lpLibFileName ? lpLibFileName : "");
-
-        LockModuleList();
-
-        NATIVE_LIBRARY_HANDLE dl_handle = LOADLoadLibraryDirect(lpLibFileName);
-        if (dl_handle)
-        {
-            // This only creates/adds the module handle and doesn't call DllMain
-            BOOL unused;
-            hinstance = LOADAddModule(dl_handle, lpLibFileName, &unused);
-        }
-
-        UnlockModuleList();
-
-        LOGEXIT("PAL_RegisterModule returns HINSTANCE %p\n", hinstance);
-        PERF_EXIT(PAL_RegisterModule);
+        SetLastError(ERROR_MOD_NOT_FOUND);
+        return nullptr;
     }
 
-    return hinstance;
+    return (HINSTANCE)info.dli_fbase;
 }
 
 /*++
 Function:
   PAL_UnregisterModule
 
-  Used to cleanup the module HINSTANCE from PAL_RegisterModule.
+  Counterpart of PAL_RegisterModule. Does nothing.
 --*/
 VOID
 PALAPI
 PAL_UnregisterModule(
     IN HINSTANCE hInstance)
 {
-    PERF_ENTRY(PAL_UnregisterModule);
-    ENTRY("PAL_UnregisterModule(hInstance=%p)\n", hInstance);
-
-    LOADFreeLibrary((MODSTRUCT *)hInstance, FALSE /* fCallDllMain */);
-
-    LOGEXIT("PAL_UnregisterModule returns\n");
-    PERF_EXIT(PAL_UnregisterModule);
-}
-
-/* Internal PAL functions *****************************************************/
-
-/*++
-Function :
-    LOADInitializeModules
-
-    Initialize the process-wide list of modules
-
-Parameters :
-    None
-
-Return value :
-    TRUE  if initialization succeedded
-    FALSE otherwise
-
---*/
-extern "C"
-BOOL LOADInitializeModules()
-{
-    _ASSERTE(exe_module.prev == nullptr);
-
-    minipal_mutex_init(&module_critsec);
-
-    // Initialize module for main executable
-    TRACE("Initializing module for main executable\n");
-
-    exe_module.self = (HMODULE)&exe_module;
-    exe_module.dl_handle = dlopen(nullptr, RTLD_LAZY);
-#ifndef TARGET_WASMARCH // wasm does not support shared libraries
-    if (exe_module.dl_handle == nullptr)
-    {
-        ERROR("Executable module will be broken : dlopen(nullptr) failed\n");
-        return FALSE;
-    }
-#endif
-    exe_module.lib_name = nullptr;
-    exe_module.refcount = -1;
-    exe_module.next = &exe_module;
-    exe_module.prev = &exe_module;
-    exe_module.pDllMain = (PDLLMAIN)dlsym(exe_module.dl_handle, "DllMain");
-    exe_module.hinstance = (HINSTANCE)&exe_module;
-    exe_module.threadLibCalls = TRUE;
-    return TRUE;
-}
-
-/*++
-Function :
-    LOADSetExeName
-
-    Set the exe name path
-
-Parameters :
-    LPWSTR man exe path and name
-
-Return value :
-    TRUE  if initialization succeedded
-    FALSE otherwise
-
---*/
-extern "C"
-BOOL LOADSetExeName(LPWSTR name)
-{
-#if RETURNS_NEW_HANDLES_ON_REPEAT_DLOPEN
-    LPSTR pszExeName = nullptr;
-#endif
-    BOOL result = FALSE;
-
-    LockModuleList();
-
-    // Save the exe path in the exe module struct
-    free(exe_module.lib_name);
-    exe_module.lib_name = name;
-
-    // For platforms where we can't trust the handle to be constant, we need to
-    // store the inode/device pairs for the modules we just initialized.
-#if RETURNS_NEW_HANDLES_ON_REPEAT_DLOPEN
-    {
-        struct stat stat_buf;
-        pszExeName = UTIL_WCToMB_Alloc(name, -1);
-        if (nullptr == pszExeName)
-        {
-            ERROR("WCToMB failure, unable to get full name of exe\n");
-            goto exit;
-        }
-        if (-1 == stat(pszExeName, &stat_buf))
-        {
-            SetLastError(ERROR_MOD_NOT_FOUND);
-            goto exit;
-        }
-        TRACE("Executable has inode %d and device %d\n", stat_buf.st_ino, stat_buf.st_dev);
-
-        exe_module.inode = stat_buf.st_ino;
-        exe_module.device = stat_buf.st_dev;
-    }
-#endif
-    result = TRUE;
-
-#if RETURNS_NEW_HANDLES_ON_REPEAT_DLOPEN
-exit:
-    if (pszExeName)
-    {
-        free(pszExeName);
-    }
-#endif
-    UnlockModuleList();
-    return result;
-}
-
-/*++
-Function :
-    LOADCallDllMain
-
-    Call DllMain for all modules (that have one) with the given "fwReason"
-
-Parameters :
-    DWORD dwReason : parameter to pass down to DllMain, one of DLL_PROCESS_ATTACH, DLL_PROCESS_DETACH,
-        DLL_THREAD_ATTACH, DLL_THREAD_DETACH
-
-    LPVOID lpReserved : parameter to pass down to DllMain
-        If dwReason is DLL_PROCESS_ATTACH, lpvReserved is NULL for dynamic loads and non-NULL for static loads.
-        If dwReason is DLL_PROCESS_DETACH, lpvReserved is NULL if DllMain has been called by using FreeLibrary
-            and non-NULL if DllMain has been called during process termination.
-
-(no return value)
-
-Notes :
-    This is used to send DLL_THREAD_*TACH messages to modules
---*/
-extern "C"
-void LOADCallDllMain(DWORD dwReason, LPVOID lpReserved)
-{
-    MODSTRUCT *module = nullptr;
-    BOOL InLoadOrder = TRUE; /* true if in load order, false for reverse */
-
-    /* Validate dwReason */
-    switch(dwReason)
-    {
-    case DLL_PROCESS_ATTACH:
-        ASSERT("got called with DLL_PROCESS_ATTACH parameter! Why?\n");
-        break;
-    case DLL_PROCESS_DETACH:
-        ASSERT("got called with DLL_PROCESS_DETACH parameter! Why?\n");
-        InLoadOrder = FALSE;
-        break;
-    case DLL_THREAD_ATTACH:
-        TRACE("Calling DllMain(DLL_THREAD_ATTACH) on all known modules.\n");
-        break;
-    case DLL_THREAD_DETACH:
-        TRACE("Calling DllMain(DLL_THREAD_DETACH) on all known modules.\n");
-        InLoadOrder = FALSE;
-        break;
-    default:
-        ASSERT("LOADCallDllMain called with unknown parameter %d!\n", dwReason);
-        return;
-    }
-
-    LockModuleList();
-
-    module = &exe_module;
-
-    do
-    {
-        if (!InLoadOrder)
-            module = module->prev;
-
-        if (module->threadLibCalls)
-        {
-            if (module->pDllMain)
-            {
-                LOADCallDllMainSafe(module, dwReason, lpReserved);
-            }
-        }
-
-        if (InLoadOrder)
-            module = module->next;
-
-    } while (module != &exe_module);
-
-    UnlockModuleList();
-}
-
-/*++
-Function:
-  LOADFreeLibrary
-
-Parameters:
-  MODSTRUCT * module - module to free
-  BOOL fCallDllMain - if TRUE, call the DllMain function
-
-Returns:
-  TRUE if successful
-
---*/
-static BOOL LOADFreeLibrary(MODSTRUCT *module, BOOL fCallDllMain)
-{
-    BOOL retval = FALSE;
-
-    LockModuleList();
-
-    if (!LOADValidateModule(module))
-    {
-        TRACE("Can't free invalid module %p\n", module);
-        SetLastError(ERROR_INVALID_HANDLE);
-        goto done;
-    }
-
-    if (module->refcount == -1)
-    {
-        /* special module - never released */
-        retval = TRUE;
-        goto done;
-    }
-
-    module->refcount--;
-    TRACE("Reference count for module %p (named %s) decreases to %d\n",
-            module, TRACE_NAME(MODNAME(module)), module->refcount);
-
-    if (module->refcount != 0)
-    {
-        retval = TRUE;
-        goto done;
-    }
-
-    /* Releasing the last reference : call dlclose(), remove module from the
-       process-wide module list */
-
-    TRACE("Reference count for module %p (named %s) now 0; destroying module structure\n",
-        module, TRACE_NAME(MODNAME(module)));
-
-    /* unlink the module structure from the list */
-    module->prev->next = module->next;
-    module->next->prev = module->prev;
-
-    /* remove the circular reference so that LOADValidateModule will fail */
-    module->self = nullptr;
-
-    /* Call DllMain if the module contains one */
-    if (fCallDllMain && module->pDllMain)
-    {
-        LOADCallDllMainSafe(module, DLL_PROCESS_DETACH, nullptr);
-    }
-
-    if (module->hinstance)
-    {
-        PUNREGISTER_MODULE unregisterModule = (PUNREGISTER_MODULE)dlsym(module->dl_handle, "PAL_UnregisterModule");
-        if (unregisterModule != nullptr)
-        {
-             unregisterModule(module->hinstance);
-        }
-        module->hinstance = nullptr;
-    }
-
-    if (module->dl_handle && 0 != dlclose(module->dl_handle))
-    {
-        /* report dlclose() failure, but proceed anyway. */
-        WARN("dlclose() call failed!\n");
-    }
-
-    /* release all memory */
-    free(module->lib_name);
-    free(module);
-
-    retval = TRUE;
-
-done:
-    UnlockModuleList();
-    return retval;
-}
-
-/*++
-Function :
-    LOADCallDllMainSafe
-
-    Exception-safe call to DllMain.
-
-Parameters :
-    MODSTRUCT *module : module whose DllMain must be called
-
-    DWORD dwReason : parameter to pass down to DllMain, one of DLL_PROCESS_ATTACH, DLL_PROCESS_DETACH,
-        DLL_THREAD_ATTACH, DLL_THREAD_DETACH
-
-    LPVOID lpvReserved : parameter to pass down to DllMain,
-        If dwReason is DLL_PROCESS_ATTACH, lpvReserved is NULL for dynamic loads and non-NULL for static loads.
-        If dwReason is DLL_PROCESS_DETACH, lpvReserved is NULL if DllMain has been called by using FreeLibrary
-            and non-NULL if DllMain has been called during process termination.
-
-Returns:
-    BOOL : DllMain's return value
-*/
-static BOOL LOADCallDllMainSafe(MODSTRUCT *module, DWORD dwReason, LPVOID lpReserved)
-{
-#if _ENABLE_DEBUG_MESSAGES_
-    /* reset ENTRY nesting level back to zero while inside the callback... */
-    int old_level = DBG_change_entrylevel(0);
-#endif /* _ENABLE_DEBUG_MESSAGES_ */
-
-    struct Param
-    {
-        MODSTRUCT *module;
-        DWORD dwReason;
-        LPVOID lpReserved;
-        BOOL ret;
-    } param;
-    param.module = module;
-    param.dwReason = dwReason;
-    param.lpReserved = lpReserved;
-    param.ret = FALSE;
-
-    PAL_TRY(Param *, pParam, &param)
-    {
-        TRACE("Calling DllMain (%p) for module %s\n",
-              pParam->module->pDllMain,
-              TRACE_NAME(pParam->module->lib_name));
-
-        pParam->ret = pParam->module->pDllMain(pParam->module->hinstance, pParam->dwReason, pParam->lpReserved);
-    }
-    PAL_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
-    {
-        WARN("Call to DllMain (%p) got an unhandled exception; ignoring.\n", module->pDllMain);
-    }
-    PAL_ENDTRY
-
-#if _ENABLE_DEBUG_MESSAGES_
-    /* ...and set nesting level back to what it was */
-    DBG_change_entrylevel(old_level);
-#endif /* _ENABLE_DEBUG_MESSAGES_ */
-
-    return param.ret;
-}
-
-/*++
-Function:
-    DisableThreadLibraryCalls
-
-See MSDN doc.
---*/
-BOOL
-PALAPI
-DisableThreadLibraryCalls(
-    IN HMODULE hLibModule)
-{
-    BOOL ret = FALSE;
-    MODSTRUCT *module;
-    PERF_ENTRY(DisableThreadLibraryCalls);
-    ENTRY("DisableThreadLibraryCalls(hLibModule=%p)\n", hLibModule);
-
-    LockModuleList();
-
-    module = (MODSTRUCT *) hLibModule;
-
-    if (!LOADValidateModule(module))
-    {
-        // DisableThreadLibraryCalls() does nothing when given
-        // an invalid module handle. This matches the Windows
-        // behavior, though it is counter to MSDN.
-        WARN("Invalid module handle %p\n", hLibModule);
-        ret = TRUE;
-        goto done;
-    }
-
-    module->threadLibCalls = FALSE;
-    ret = TRUE;
-
-done:
-    UnlockModuleList();
-    LOGEXIT("DisableThreadLibraryCalls returns BOOL %d\n", ret);
-    PERF_EXIT(DisableThreadLibraryCalls);
-    return ret;
-}
-
-// Checks the library path for null or empty string. On error, calls SetLastError() and returns false.
-template<class TChar>
-static bool LOADVerifyLibraryPath(const TChar *libraryPath)
-{
-    if (libraryPath == nullptr)
-    {
-        ERROR("libraryPath is null\n");
-        SetLastError(ERROR_MOD_NOT_FOUND);
-        return false;
-    }
-    if (libraryPath[0] == '\0')
-    {
-        ERROR("libraryPath is empty\n");
-        SetLastError(ERROR_INVALID_PARAMETER);
-        return false;
-    }
-    return true;
-}
-
-// Converts the wide char library path string into a multibyte-char string. On error, calls SetLastError() and returns false.
-static bool LOADConvertLibraryPathWideStringToMultibyteString(
-    LPCWSTR wideLibraryPath,
-    LPSTR multibyteLibraryPath,
-    INT *multibyteLibraryPathLengthRef)
-{
-    _ASSERTE(multibyteLibraryPathLengthRef != nullptr);
-    _ASSERTE(wideLibraryPath != nullptr);
-
-    size_t length = (minipal_u16_strlen((const CHAR16_T*)wideLibraryPath)+1) * MaxWCharToAcpLengthFactor;
-    size_t converted = minipal_convert_utf16_to_utf8((const CHAR16_T*)wideLibraryPath, minipal_u16_strlen((const CHAR16_T*)wideLibraryPath) + 1, multibyteLibraryPath, length, 0);
-    *multibyteLibraryPathLengthRef = (INT)converted;
-
-    if (*multibyteLibraryPathLengthRef == 0)
-    {
-        DWORD dwLastError = GetLastError();
-
-        ASSERT("UTF-16 to UTF-8 conversion failure! error is %d\n", dwLastError);
-
-        SetLastError(ERROR_INVALID_PARAMETER);
-        return false;
-    }
-    return true;
-}
-
-/*++
-Function :
-    LOADValidateModule
-
-    Check whether the given MODSTRUCT pointer is valid
-
-Parameters :
-    MODSTRUCT *module : module to check
-
-Return value :
-    TRUE if module is valid, FALSE otherwise
-
-NOTE :
-    The module lock MUST be owned.
-
---*/
-static BOOL LOADValidateModule(MODSTRUCT *module)
-{
-    MODSTRUCT *modlist_enum = &exe_module;
-
-    /* enumerate through the list of modules to make sure the given handle is
-       really a module (HMODULEs are actually MODSTRUCT pointers) */
-    do
-    {
-        if (module == modlist_enum)
-        {
-            /* found it; check its integrity to be on the safe side */
-            if (module->self != module)
-            {
-                ERROR("Found corrupt module %p!\n",module);
-                return FALSE;
-            }
-            TRACE("Module %p is valid (name : %s)\n", module, TRACE_NAME(MODNAME(module)));
-            return TRUE;
-        }
-        modlist_enum = modlist_enum->next;
-    }
-    while (modlist_enum != &exe_module);
-
-    TRACE("Module %p is NOT valid.\n", module);
-    return FALSE;
-}
-
-/*++
-Function :
-    LOADGetModuleFileName [internal]
-
-    Retrieve the module's full path if it is known, the short name given to
-    LoadLibrary otherwise.
-
-Parameters :
-    MODSTRUCT *module : module to check
-
-Return value :
-    pointer to internal buffer with name of module (Unicode)
-
-Notes :
-    this function assumes that the module critical section is held, and that
-    the module has already been validated.
---*/
-static LPWSTR LOADGetModuleFileName(MODSTRUCT *module)
-{
-    LPWSTR module_name;
-    /* special case : if module is NULL, we want the name of the executable */
-    if (!module)
-    {
-        module_name = exe_module.lib_name;
-        TRACE("Returning name of main executable\n");
-        return module_name;
-    }
-
-    /* return "real" name of module if it is known. we have this if LoadLibrary
-       was given an absolute or relative path; we can also determine it at the
-       first GetProcAddress call. */
-    TRACE("Returning full path name of module\n");
-    return module->lib_name;
-}
-
-/*
-Function:
-    LOADLoadLibraryDirect [internal]
-
-    Loads a library using a system call, without registering the library with the module list.
-
-Parameters:
-    LPCSTR libraryNameOrPath:           The library to load.
-
-Return value:
-    System handle to the loaded library, or nullptr upon failure (error is set via SetLastError()).
-*/
-static NATIVE_LIBRARY_HANDLE LOADLoadLibraryDirect(LPCSTR libraryNameOrPath)
-{
-    NATIVE_LIBRARY_HANDLE dl_handle;
-
-    // Getting nullptr as name indicates redirection to current library
-    if (libraryNameOrPath == nullptr)
-    {
-        dl_handle = dlopen(NULL, RTLD_LAZY);
-    }
-    else
-    {
-        _ASSERTE(libraryNameOrPath != nullptr);
-        _ASSERTE(libraryNameOrPath[0] != '\0');
-        dl_handle = dlopen(libraryNameOrPath, RTLD_LAZY);
-    }
-
-    if (dl_handle == nullptr)
-    {
-        SetLastError(ERROR_MOD_NOT_FOUND);
-    }
-    else
-    {
-        TRACE("dlopen() found module %s\n", libraryNameOrPath);
-    }
-
-    return dl_handle;
-}
-
-/*++
-Function :
-    LOADAllocModule
-
-    Allocate and initialize a new MODSTRUCT structure
-
-Parameters :
-    NATIVE_LIBRARY_HANDLE dl_handle :   handle returned by dl_open, goes in MODSTRUCT::dl_handle
-
-    char *name :        name of new module. after conversion to widechar,
-                        goes in MODSTRUCT::lib_name
-
-Return value:
-    a pointer to a new, initialized MODSTRUCT structure, or NULL on failure.
-
-Notes :
-    'name' is used to initialize MODSTRUCT::lib_name. The other member is set to NULL
-    In case of failure (in malloc or MBToWC), this function sets LastError.
---*/
-static MODSTRUCT *LOADAllocModule(NATIVE_LIBRARY_HANDLE dl_handle, LPCSTR name)
-{
-    MODSTRUCT *module;
-    LPWSTR wide_name;
-
-    /* no match found : try to create a new module structure */
-    module = (MODSTRUCT *)malloc(sizeof(MODSTRUCT));
-    if (nullptr == module)
-    {
-        ERROR("malloc() failed! errno is %d (%s)\n", errno, strerror(errno));
-        return nullptr;
-    }
-
-    wide_name = UTIL_MBToWC_Alloc(name, -1);
-    if (nullptr == wide_name)
-    {
-        ERROR("couldn't convert name to a wide-character string\n");
-        free(module);
-        return nullptr;
-    }
-
-    module->dl_handle = dl_handle;
-    module->refcount = 1;
-    module->self = module;
-    module->hinstance = nullptr;
-    module->threadLibCalls = TRUE;
-    module->pDllMain = nullptr;
-    module->next = nullptr;
-    module->prev = nullptr;
-
-    module->lib_name = wide_name;
-
-    return module;
-}
-
-/*
-Function:
-    LOADAddModule [internal]
-
-    Registers a system handle to a loaded library with the module list.
-
-Parameters:
-    NATIVE_LIBRARY_HANDLE dl_handle:    System handle to the loaded library.
-    LPCSTR libraryNameOrPath:           The library that was loaded.
-
-Return value:
-    PAL handle to the loaded library, or nullptr upon failure (error is set via SetLastError()).
-*/
-static MODSTRUCT *LOADAddModule(NATIVE_LIBRARY_HANDLE dl_handle, LPCSTR libraryNameOrPath, /*OUT*/ BOOL* pIsAlreadyLoaded)
-{
-    _ASSERTE(dl_handle != nullptr);
-    _ASSERTE(g_running_in_exe || (libraryNameOrPath != nullptr && libraryNameOrPath[0] != '\0'));
-    *pIsAlreadyLoaded = FALSE;
-
-#if !RETURNS_NEW_HANDLES_ON_REPEAT_DLOPEN
-    /* search module list for a match. */
-    MODSTRUCT *module = &exe_module;
-    do
-    {
-        if (dl_handle == module->dl_handle)
-        {
-            /* found the handle. increment the refcount and return the
-               existing module structure */
-            TRACE("Found matching module %p for module name %s\n", module,
-                (libraryNameOrPath != nullptr) ? libraryNameOrPath : "nullptr");
-
-            if (module->refcount != -1)
-            {
-                module->refcount++;
-            }
-            dlclose(dl_handle);
-            *pIsAlreadyLoaded = TRUE;
-            return module;
-        }
-        module = module->next;
-
-    } while (module != &exe_module);
-#endif
-
-    TRACE("Module doesn't exist : creating %s.\n", libraryNameOrPath);
-
-    module = LOADAllocModule(dl_handle, libraryNameOrPath);
-    if (nullptr == module)
-    {
-        ERROR("couldn't create new module\n");
-        SetLastError(ERROR_NOT_ENOUGH_MEMORY);
-        dlclose(dl_handle);
-        return nullptr;
-    }
-
-    /* We now get the address of DllMain if the module contains one. */
-    module->pDllMain = (PDLLMAIN)dlsym(module->dl_handle, "DllMain");
-
-    /* Add the new module on to the end of the list */
-    module->prev = exe_module.prev;
-    module->next = &exe_module;
-    exe_module.prev->next = module;
-    exe_module.prev = module;
-
-#if RETURNS_NEW_HANDLES_ON_REPEAT_DLOPEN
-    module->inode = stat_buf.st_ino;
-    module->device = stat_buf.st_dev;
-#endif
-
-    return module;
-}
-
-/*
-Function:
-    LOADRegisterLibraryDirect [internal]
-
-    Registers a system handle to a loaded library with the module list.
-
-Parameters:
-    NATIVE_LIBRARY_HANDLE dl_handle:    System handle to the loaded library.
-    LPCSTR libraryNameOrPath:           The library that was loaded.
-    BOOL fDynamic:                      TRUE if dynamic load through LoadLibrary, FALSE if static load through RegisterLibrary.
-
-Return value:
-    PAL handle to the loaded library, or nullptr upon failure (error is set via SetLastError()).
-*/
-static HMODULE LOADRegisterLibraryDirect(NATIVE_LIBRARY_HANDLE dl_handle, LPCSTR libraryNameOrPath, BOOL fDynamic)
-{
-    BOOL isAlreadyLoaded;
-    MODSTRUCT *module = LOADAddModule(dl_handle, libraryNameOrPath, &isAlreadyLoaded);
-    if (module == nullptr)
-    {
-        return nullptr;
-    }
-
-    /* If the module contains a DllMain, call it. */
-    if (module->pDllMain)
-    {
-        if (!isAlreadyLoaded)
-        {
-            TRACE("Calling DllMain (%p) for module %s\n",
-                module->pDllMain,
-                TRACE_NAME(module->lib_name));
-
-            if (nullptr == module->hinstance)
-            {
-                PREGISTER_MODULE registerModule = (PREGISTER_MODULE)dlsym(module->dl_handle, "PAL_RegisterModule");
-                if (registerModule != nullptr)
-                {
-                    module->hinstance = registerModule(libraryNameOrPath);
-                }
-                else
-                {
-                    // If the target module doesn't have the PAL_RegisterModule export, then use this PAL's
-                    // module handle assuming that the target module is referencing this PAL's exported
-                    // functions on said handle.
-                    module->hinstance = (HINSTANCE)module;
-                }
-            }
-
-            BOOL dllMainRetVal = LOADCallDllMainSafe(module, DLL_PROCESS_ATTACH, fDynamic ? nullptr : (LPVOID)-1);
-
-            // If DlMain(DLL_PROCESS_ATTACH) returns FALSE, we must immediately unload the module
-            if (!dllMainRetVal)
-            {
-                ERROR("DllMain returned FALSE; unloading module.\n");
-                module->pDllMain = nullptr;
-                FreeLibrary((HMODULE)module);
-                SetLastError(ERROR_DLL_INIT_FAILED);
-                module = nullptr;
-            }
-        }
-    }
-    else
-    {
-        TRACE("Module does not contain a DllMain function.\n");
-    }
-
-    return module;
-}
-
-/*++
-Function :
-    LOADLoadLibrary [internal]
-
-    implementation of LoadLibrary (for use by the A/W variants)
-
-Parameters :
-    LPSTR shortAsciiName : name of module as specified to LoadLibrary.
-                           Could be nullptr if loading containing executable.
-
-    BOOL fDynamic : TRUE if dynamic load through LoadLibrary, FALSE if static load through RegisterLibrary
-
-Return value :
-    handle to loaded module
-
---*/
-static HMODULE LOADLoadLibrary(LPCSTR shortAsciiName, BOOL fDynamic)
-{
-    HMODULE module = nullptr;
-    NATIVE_LIBRARY_HANDLE dl_handle = nullptr;
-
-    LockModuleList();
-
-    dl_handle = LOADLoadLibraryDirect(shortAsciiName);
-    if (dl_handle)
-    {
-        module = LOADRegisterLibraryDirect(dl_handle, shortAsciiName, fDynamic);
-    }
-
-    UnlockModuleList();
-
-    return module;
-}
-
-/*++
-    LOADInitializeCoreCLRModule
-
-    Run the initialization methods for CoreCLR module (the module containing this PAL).
-
-Parameters:
-    None
-
-Return value:
-    TRUE if successful
-    FALSE if failure
---*/
-BOOL LOADInitializeCoreCLRModule()
-{
-    MODSTRUCT *module = LOADGetPalLibrary();
-    if (!module)
-    {
-        ERROR("Can not load the PAL module\n");
-        return FALSE;
-    }
-    return TRUE;
-}
-
-/*++
-Function :
-    LOADGetPalLibrary
-
-    Load and initialize the PAL module.
-
-Parameters :
-    None
-
-Return value :
-    pointer to module struct
-
---*/
-MODSTRUCT *LOADGetPalLibrary()
-{
-    if (pal_module == nullptr)
-    {
-        // Initialize the pal module (the module containing LOADGetPalLibrary). Assumes that
-        // the PAL is linked into the coreclr module because we use the module name containing
-        // this function for the coreclr path.
-        TRACE("Loading module for PAL library\n");
-
-        Dl_info info;
-        if (dladdr((PVOID)&LOADGetPalLibrary, &info) == 0)
-        {
-            ERROR("LOADGetPalLibrary: dladdr() failed.\n");
-            goto exit;
-        }
-        // Stash a copy of the CoreCLR installation path in a global variable.
-        // Make sure it's terminated with a slash.
-        if (g_szCoreCLRPath == nullptr)
-        {
-            size_t  cbszCoreCLRPath = strlen(info.dli_fname) + 1;
-            g_szCoreCLRPath = (char*) malloc(cbszCoreCLRPath);
-
-            if (g_szCoreCLRPath == nullptr)
-            {
-                ERROR("LOADGetPalLibrary: malloc failed!");
-                goto exit;
-            }
-
-            memcpy(g_szCoreCLRPath, info.dli_fname, cbszCoreCLRPath);
-        }
-
-        if (g_running_in_exe)
-        {
-            pal_module = (MODSTRUCT*)LOADLoadLibrary(nullptr, FALSE);
-        }
-        else
-        {
-            pal_module = (MODSTRUCT*)LOADLoadLibrary(info.dli_fname, FALSE);
-        }
-    }
-
-exit:
-    return pal_module;
-}
-
-/*++
-Function:
-  LockModuleList
-
-Abstract
-  Enter the critical section associated to the module list
-
-Parameter
-  void
-
-Return
-  void
---*/
-extern "C"
-void LockModuleList()
-{
-    CPalThread * pThread =
-        (PALIsThreadDataInitialized() ? InternalGetCurrentThread() : nullptr);
-
-    minipal_mutex_enter(&module_critsec);
-}
-
-/*++
-Function:
-  UnlockModuleList
-
-Abstract
-  Leave the critical section associated to the module list
-
-Parameter
-  void
-
-Return
-  void
---*/
-extern "C"
-void UnlockModuleList()
-{
-    CPalThread * pThread =
-        (PALIsThreadDataInitialized() ? InternalGetCurrentThread() : nullptr);
-
-    minipal_mutex_leave(&module_critsec);
 }

@@ -271,6 +271,7 @@ struct ReleaseHolderTraits final
 template<typename _TYPE>
 using ReleaseHolder = LifetimeHolder<ReleaseHolderTraits<_TYPE>>;
 
+#ifdef HOST_WINDOWS
 //-----------------------------------------------------------------------------
 // Wrap win32 functions using HANDLE
 //-----------------------------------------------------------------------------
@@ -287,7 +288,6 @@ struct HandleTraits final
 };
 using HandleHolder = LifetimeHolder<HandleTraits>;
 
-#ifdef HOST_WINDOWS
 struct MapViewTraits final
 {
     using Type = void*;

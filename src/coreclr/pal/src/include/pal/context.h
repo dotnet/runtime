@@ -35,7 +35,7 @@ typedef ucontext_t native_context_t;
 // is absent and <signal.h> hides siginfo_t/FPE_*/ILL_* behind
 // __wasilibc_unmodified_upstream. PAL declarations still reference these types
 // at the header level even though the call sites are excluded from compilation
-// on WASI (exception/signal.cpp, exception/seh-unwind.cpp). Provide opaque
+// on WASI (exception/signal.cpp, exception/seh.cpp). Provide opaque
 // native_context_t here; siginfo_t lives in pal/wasi/pal_wasi_missing.h
 // which is pulled in below.
 //

@@ -199,6 +199,155 @@ typedef HRESULT __stdcall DLLGETCLASSOBJECT(REFCLSID rclsid,
 EXTERN_C const IID _IID_IClassFactory =
     {0x00000001, 0x0000, 0x0000, {0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}};
 
+#ifdef HOST_UNIX
+// TODO: This keeps the DllMain notifications that the PAL loader used to send to
+// profilers on Unix: PROCESS_ATTACH on load (FALSE fails the load), PROCESS_DETACH
+// on unload, THREAD_ATTACH for runtime-created threads and THREAD_DETACH for all
+// runtime threads. Unix shared libraries don't have DllMain semantics, and the
+// asymmetric thread notifications are an artifact of the old PAL. Consider
+// removing this, with a breaking-change notice for profiler authors.
+namespace
+{
+    typedef BOOL (*PDLLMAIN)(HINSTANCE, DWORD, LPVOID);
+    typedef HINSTANCE (*PREGISTER_MODULE)(LPCSTR);
+    typedef VOID (*PUNREGISTER_MODULE)(HINSTANCE);
+
+    struct DllMainModule
+    {
+        HMODULE Handle;
+        HINSTANCE Instance;
+        PDLLMAIN DllMain;
+        DllMainModule* Next;
+    };
+
+    struct DllMainModuleList
+    {
+        minipal_mutex Lock;
+        DllMainModule* Head = nullptr;
+
+        DllMainModuleList()
+        {
+            minipal_mutex_init(&Lock);
+        }
+
+        static DllMainModuleList& Get()
+        {
+            static DllMainModuleList s_list;
+            return s_list;
+        }
+    };
+
+    void NotifyDllMainModules(DWORD dwReason)
+    {
+        DllMainModuleList& list = DllMainModuleList::Get();
+        minipal_mutex_enter(&list.Lock);
+        for (DllMainModule* module = list.Head; module != nullptr; module = module->Next)
+        {
+            module->DllMain(module->Instance, dwReason, nullptr);
+        }
+        minipal_mutex_leave(&list.Lock);
+    }
+
+    // Calls DllMain(DLL_PROCESS_ATTACH) of the module if it has one, and tracks the module
+    // for the thread notifications. Returns false if DllMain fails the load.
+    bool AttachDllMainModule(HMODULE hModule, LPCWSTR wszDllPath)
+    {
+        PDLLMAIN dllMain = (PDLLMAIN)GetProcAddress(hModule, "DllMain");
+        if (dllMain == nullptr)
+            return true;
+
+        // Modules built against the old PAL create their HINSTANCE in their own PAL.
+        HINSTANCE instance = (HINSTANCE)hModule;
+        PREGISTER_MODULE registerModule = (PREGISTER_MODULE)GetProcAddress(hModule, "PAL_RegisterModule");
+        if (registerModule != nullptr)
+        {
+            instance = registerModule(StackSString(wszDllPath).GetUTF8());
+            if (instance == nullptr)
+                return false;
+        }
+
+        if (!dllMain(instance, DLL_PROCESS_ATTACH, nullptr))
+        {
+            PUNREGISTER_MODULE unregisterModule = (PUNREGISTER_MODULE)GetProcAddress(hModule, "PAL_UnregisterModule");
+            if (unregisterModule != nullptr)
+                unregisterModule(instance);
+            return false;
+        }
+
+        DllMainModule* module = new (nothrow) DllMainModule{ hModule, instance, dllMain, nullptr };
+        if (module == nullptr)
+        {
+            dllMain(instance, DLL_PROCESS_DETACH, nullptr);
+            return false;
+        }
+
+        DllMainModuleList& list = DllMainModuleList::Get();
+        minipal_mutex_enter(&list.Lock);
+        module->Next = list.Head;
+        list.Head = module;
+        minipal_mutex_leave(&list.Lock);
+        return true;
+    }
+}
+
+void NotifyDllMainModulesOfThreadAttach()
+{
+    NotifyDllMainModules(DLL_THREAD_ATTACH);
+}
+
+void NotifyDllMainModulesOfThreadDetach()
+{
+    NotifyDllMainModules(DLL_THREAD_DETACH);
+}
+
+BOOL FreeLibraryWithDllMain(HMODULE hModule)
+{
+    DllMainModuleList& list = DllMainModuleList::Get();
+    minipal_mutex_enter(&list.Lock);
+    DllMainModule* module = nullptr;
+    for (DllMainModule** link = &list.Head; *link != nullptr; link = &(*link)->Next)
+    {
+        if ((*link)->Handle == hModule)
+        {
+            module = *link;
+            *link = module->Next;
+            break;
+        }
+    }
+    minipal_mutex_leave(&list.Lock);
+
+    if (module != nullptr)
+    {
+        module->DllMain(module->Instance, DLL_PROCESS_DETACH, nullptr);
+        PUNREGISTER_MODULE unregisterModule = (PUNREGISTER_MODULE)GetProcAddress(hModule, "PAL_UnregisterModule");
+        if (unregisterModule != nullptr)
+            unregisterModule(module->Instance);
+        delete module;
+    }
+
+    return FreeLibrary(hModule);
+}
+
+namespace
+{
+    struct InProcServerTraits final
+    {
+        using Type = HMODULE;
+        static constexpr Type Default() { return NULL; }
+        static void Free(Type h) noexcept
+        {
+            STATIC_CONTRACT_WRAPPER;
+            if (h != NULL)
+                FreeLibraryWithDllMain(h);
+        }
+    };
+
+    using InProcServerHolder = LifetimeHolder<InProcServerTraits>;
+}
+#else // HOST_UNIX
+using InProcServerHolder = HModuleHolder;
+#endif // HOST_UNIX
+
 namespace
 {
     HRESULT FakeCoCallDllGetClassObject(
@@ -256,6 +405,26 @@ namespace
         _ASSERTE(wszDllPath != nullptr);
 
         // We've got the name of the DLL to load, so load it.
+#ifdef HOST_UNIX
+        HMODULE hLoadedDll = WszLoadLibrary(wszDllPath, nullptr, 0);
+        if (hLoadedDll == nullptr)
+            return HRESULT_FROM_GetLastError();
+
+        if (!AttachDllMainModule(hLoadedDll, wszDllPath))
+        {
+            FreeLibrary(hLoadedDll);
+            return HRESULT_FROM_WIN32(ERROR_DLL_INIT_FAILED);
+        }
+
+        // We've loaded the DLL, so find the DllGetClassObject function.
+        DLLGETCLASSOBJECT *dllGetClassObject = (DLLGETCLASSOBJECT*)GetProcAddress(hLoadedDll, "DllGetClassObject");
+        hr = (dllGetClassObject == nullptr) ? HRESULT_FROM_GetLastError() : dllGetClassObject(rclsid, riid, ppv);
+        if (FAILED(hr))
+        {
+            FreeLibraryWithDllMain(hLoadedDll);
+            return hr;
+        }
+#else // HOST_UNIX
         HModuleHolder hDll{ WszLoadLibrary(wszDllPath, nullptr, GetLoadWithAlteredSearchPathFlag()) };
         if (hDll == nullptr)
             return HRESULT_FROM_GetLastError();
@@ -269,6 +438,7 @@ namespace
         IfFailRet(dllGetClassObject(rclsid, riid, ppv));
 
         HMODULE hLoadedDll = hDll.Detach();
+#endif // HOST_UNIX
 
         if (phmodDll != nullptr)
             *phmodDll = hLoadedDll;
@@ -327,7 +497,7 @@ HRESULT FakeCoCreateInstanceEx(REFCLSID       rclsid,
     HRESULT hr = S_OK;
 
     // Call the function to get a class factory for the rclsid passed in.
-    HModuleHolder hDll;
+    InProcServerHolder hDll;
     ReleaseHolder<IClassFactory> classFactory;
     IfFailRet(FakeCoCallDllGetClassObject(rclsid, wszDllPath, _IID_IClassFactory, (void**)&classFactory, &hDll));
 

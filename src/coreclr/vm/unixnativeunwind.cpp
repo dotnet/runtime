@@ -1,41 +1,14 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-/*++
-Module Name:
+//
+// Virtual unwinding of native frames with libunwind.
+//
 
-    seh-unwind.cpp
-
-Abstract:
-
-    Implementation of exception API functions based on
-    the Unwind API.
---*/
-
-#ifdef HOST_UNIX
-#include "pal/context.h"
-#include "pal.h"
-#include <dlfcn.h>
+#include "common.h"
 
 #define UNW_LOCAL_ONLY
 #include <libunwind.h>
-#else // HOST_UNIX
-
-#include <windows.h>
-#include <inttypes.h>
-#include <libunwind.h>
-#include "debugmacros.h"
-#include "crosscomp.h"
-
-#define KNONVOLATILE_CONTEXT_POINTERS T_KNONVOLATILE_CONTEXT_POINTERS
-#define CONTEXT T_CONTEXT
-
-#define ASSERT(x, ...)
-#define TRACE(x, ...)
-
-#define PALAPI
-
-#endif // HOST_UNIX
 
 #if defined(__APPLE__) && defined(HOST_ARM64) && !defined(HAVE_UNW_AARCH64_X19)
 // MacOS uses ARM64 instead of AARCH64 to describe these registers
@@ -87,8 +60,10 @@ enum
 //----------------------------------------------------------------------
 
 #if UNWIND_CONTEXT_IS_UCONTEXT_T
+#include <ucontext.h>
+#include <unix/NativeContextRegs.h>
 
-#if (defined(HOST_UNIX) && defined(HOST_AMD64)) || (defined(HOST_WINDOWS) && defined(TARGET_AMD64))
+#if defined(HOST_AMD64)
 #define ASSIGN_UNWIND_REGS \
     ASSIGN_REG(Rip)        \
     ASSIGN_REG(Rsp)        \
@@ -98,7 +73,7 @@ enum
     ASSIGN_REG(R13)        \
     ASSIGN_REG(R14)        \
     ASSIGN_REG(R15)
-#elif (defined(HOST_UNIX) && defined(HOST_S390X))
+#elif defined(HOST_S390X)
 #define ASSIGN_UNWIND_REGS \
     ASSIGN_REG(PSWAddr)    \
     ASSIGN_REG(R6)         \
@@ -111,7 +86,7 @@ enum
     ASSIGN_REG(R13)        \
     ASSIGN_REG(R14)        \
     ASSIGN_REG(R15)
-#elif (defined(HOST_UNIX) && defined(HOST_LOONGARCH64))
+#elif defined(HOST_LOONGARCH64)
 #define ASSIGN_UNWIND_REGS \
     ASSIGN_REG(Pc)         \
     ASSIGN_REG(Sp)         \
@@ -126,7 +101,7 @@ enum
     ASSIGN_REG(S6)         \
     ASSIGN_REG(S7)         \
     ASSIGN_REG(S8)
-#elif (defined(HOST_UNIX) && defined(HOST_RISCV64))
+#elif defined(HOST_RISCV64)
 
 // https://github.com/riscv-non-isa/riscv-elf-psabi-doc/blob/2d865a2964fe06bfc569ab00c74e152b582ed764/riscv-cc.adoc
 
@@ -148,7 +123,7 @@ enum
     ASSIGN_REG(S9)         \
     ASSIGN_REG(S10)        \
     ASSIGN_REG(S11)
-#elif (defined(HOST_UNIX) && defined(HOST_POWERPC64))
+#elif defined(HOST_POWERPC64)
 #define ASSIGN_UNWIND_REGS \
     ASSIGN_REG(Nip)        \
     ASSIGN_REG(R14)        \
@@ -218,7 +193,7 @@ static void WinContextToUnwindContext(CONTEXT *winContext, unw_context_t *unwCon
 #else // UNWIND_CONTEXT_IS_UCONTEXT_T
 static void WinContextToUnwindContext(CONTEXT *winContext, unw_context_t *unwContext)
 {
-#if (defined(HOST_UNIX) && defined(HOST_ARM)) || (defined(HOST_WINDOWS) && defined(TARGET_ARM))
+#if defined(HOST_ARM)
     // Assuming that unw_set_reg() on cursor will point the cursor to the
     // supposed stack frame is dangerous for libunwind-arm in Linux.
     // It is because libunwind's unw_cursor_t has other data structure
@@ -270,7 +245,7 @@ static void WinContextToUnwindContext(CONTEXT *winContext, unw_context_t *unwCon
 
 static void WinContextToUnwindCursor(CONTEXT *winContext, unw_cursor_t *cursor)
 {
-#if (defined(HOST_UNIX) && defined(HOST_AMD64)) || (defined(HOST_WINDOWS) && defined(TARGET_AMD64))
+#if defined(HOST_AMD64)
     unw_set_reg(cursor, UNW_REG_IP, winContext->Rip);
     unw_set_reg(cursor, UNW_REG_SP, winContext->Rsp);
     unw_set_reg(cursor, UNW_X86_64_RBP, winContext->Rbp);
@@ -325,9 +300,9 @@ static void WinContextToUnwindCursor(CONTEXT *winContext, unw_cursor_t *cursor)
 }
 #endif // UNWIND_CONTEXT_IS_UCONTEXT_T
 
-void UnwindContextToWinContext(unw_cursor_t *cursor, CONTEXT *winContext)
+static void UnwindContextToWinContext(unw_cursor_t *cursor, CONTEXT *winContext)
 {
-#if (defined(HOST_UNIX) && defined(HOST_AMD64)) || (defined(HOST_WINDOWS) && defined(TARGET_AMD64))
+#if defined(HOST_AMD64)
     unw_get_reg(cursor, UNW_REG_IP, (unw_word_t *) &winContext->Rip);
     unw_get_reg(cursor, UNW_REG_SP, (unw_word_t *) &winContext->Rsp);
     unw_get_reg(cursor, UNW_X86_64_RBP, (unw_word_t *) &winContext->Rbp);
@@ -336,7 +311,7 @@ void UnwindContextToWinContext(unw_cursor_t *cursor, CONTEXT *winContext)
     unw_get_reg(cursor, UNW_X86_64_R13, (unw_word_t *) &winContext->R13);
     unw_get_reg(cursor, UNW_X86_64_R14, (unw_word_t *) &winContext->R14);
     unw_get_reg(cursor, UNW_X86_64_R15, (unw_word_t *) &winContext->R15);
-#elif (defined(HOST_UNIX) && defined(HOST_ARM)) || (defined(HOST_WINDOWS) && defined(TARGET_ARM))
+#elif defined(HOST_ARM)
     unw_get_reg(cursor, UNW_REG_SP, (unw_word_t *) &winContext->Sp);
     unw_get_reg(cursor, UNW_REG_IP, (unw_word_t *) &winContext->Pc);
     unw_get_reg(cursor, UNW_ARM_R14, (unw_word_t *) &winContext->Lr);
@@ -356,7 +331,7 @@ void UnwindContextToWinContext(unw_cursor_t *cursor, CONTEXT *winContext)
     unw_get_fpreg(cursor, UNW_ARM_D13, (unw_fpreg_t *)&winContext->D[13]);
     unw_get_fpreg(cursor, UNW_ARM_D14, (unw_fpreg_t *)&winContext->D[14]);
     unw_get_fpreg(cursor, UNW_ARM_D15, (unw_fpreg_t *)&winContext->D[15]);
-#elif (defined(HOST_UNIX) && defined(HOST_ARM64)) || (defined(HOST_WINDOWS) && defined(TARGET_ARM64))
+#elif defined(HOST_ARM64)
     unw_get_reg(cursor, UNW_REG_IP, (unw_word_t *) &winContext->Pc);
     unw_get_reg(cursor, UNW_REG_SP, (unw_word_t *) &winContext->Sp);
     unw_get_reg(cursor, UNW_AARCH64_X29, (unw_word_t *) &winContext->Fp);
@@ -402,7 +377,7 @@ void UnwindContextToWinContext(unw_cursor_t *cursor, CONTEXT *winContext)
     // errors with "this target does not support pointer authentication"
     winContext->Pc = winContext->Pc & 0x7fffffffffffull;
 #endif // defined(__APPLE__) && defined(TARGET_ARM64)
-#elif (defined(HOST_UNIX) && defined(HOST_S390X))
+#elif defined(HOST_S390X)
     unw_get_reg(cursor, UNW_REG_SP, (unw_word_t *) &winContext->R15);
     unw_get_reg(cursor, UNW_REG_IP, (unw_word_t *) &winContext->PSWAddr);
     unw_get_reg(cursor, UNW_S390X_R6, (unw_word_t *) &winContext->R6);
@@ -414,7 +389,7 @@ void UnwindContextToWinContext(unw_cursor_t *cursor, CONTEXT *winContext)
     unw_get_reg(cursor, UNW_S390X_R12, (unw_word_t *) &winContext->R12);
     unw_get_reg(cursor, UNW_S390X_R13, (unw_word_t *) &winContext->R13);
     unw_get_reg(cursor, UNW_S390X_R14, (unw_word_t *) &winContext->R14);
-#elif (defined(HOST_UNIX) && defined(HOST_LOONGARCH64))
+#elif defined(HOST_LOONGARCH64)
     unw_get_reg(cursor, UNW_REG_IP, (unw_word_t *) &winContext->Pc);
     unw_get_reg(cursor, UNW_REG_SP, (unw_word_t *) &winContext->Sp);
     unw_get_reg(cursor, UNW_LOONGARCH64_R1, (unw_word_t *) &winContext->Ra);
@@ -428,7 +403,7 @@ void UnwindContextToWinContext(unw_cursor_t *cursor, CONTEXT *winContext)
     unw_get_reg(cursor, UNW_LOONGARCH64_R29, (unw_word_t *) &winContext->S6);
     unw_get_reg(cursor, UNW_LOONGARCH64_R30, (unw_word_t *) &winContext->S7);
     unw_get_reg(cursor, UNW_LOONGARCH64_R31, (unw_word_t *) &winContext->S8);
-#elif (defined(HOST_UNIX) && defined(HOST_RISCV64))
+#elif defined(HOST_RISCV64)
     // https://github.com/riscv-non-isa/riscv-elf-psabi-doc/blob/2d865a2964fe06bfc569ab00c74e152b582ed764/riscv-cc.adoc
 
     unw_get_reg(cursor, UNW_REG_IP, (unw_word_t *) &winContext->Pc);
@@ -448,7 +423,7 @@ void UnwindContextToWinContext(unw_cursor_t *cursor, CONTEXT *winContext)
     unw_get_reg(cursor, UNW_RISCV_X25, (unw_word_t *) &winContext->S9);
     unw_get_reg(cursor, UNW_RISCV_X26, (unw_word_t *) &winContext->S10);
     unw_get_reg(cursor, UNW_RISCV_X27, (unw_word_t *) &winContext->S11);
-#elif (defined(HOST_UNIX) && defined(HOST_POWERPC64))
+#elif defined(HOST_POWERPC64)
     unw_get_reg(cursor, UNW_REG_SP, (unw_word_t *) &winContext->R31);
     unw_get_reg(cursor, UNW_REG_IP, (unw_word_t *) &winContext->Nip);
     unw_get_reg(cursor, UNW_PPC64_R14, (unw_word_t *) &winContext->R14);
@@ -469,52 +444,30 @@ void UnwindContextToWinContext(unw_cursor_t *cursor, CONTEXT *winContext)
     unw_get_reg(cursor, UNW_PPC64_R29, (unw_word_t *) &winContext->R29);
     unw_get_reg(cursor, UNW_PPC64_R30, (unw_word_t *) &winContext->R30);
 #elif defined(HOST_WASMARCH)
-    ASSERT("UnwindContextToWinContext not implemented for WASM");
+    _ASSERTE(!"UnwindContextToWinContext not implemented for WASM");
 #else
 #error unsupported architecture
 #endif
 }
 
-#ifndef HOST_WINDOWS
+//----------------------------------------------------------------------
+// VirtualUnwindNativeFrame
+//----------------------------------------------------------------------
 
-// Frame pointer relative offset of a local containing a pointer to the windows style context of a location
-// where a hardware exception occurred.
-int g_hardware_exception_context_locvar_offset = 0;
-// Frame pointer relative offset of a local containing a pointer to the windows style context of a location
-// where an activation signal interrupted the thread.
-int g_inject_activation_context_locvar_offset = 0;
-
-BOOL PAL_VirtualUnwind(CONTEXT *context)
+BOOL VirtualUnwindNativeFrame(CONTEXT *context)
 {
     int st;
     unw_context_t unwContext;
     unw_cursor_t cursor;
 
-    DWORD64 curPc = CONTEXTGetPC(context);
-
-    // Check if the PC is the return address from the SEHProcessException.
-    // If that's the case, extract its local variable containing a pointer to the windows style context of the hardware
-    // exception and return that. This skips the hardware signal handler trampoline that the libunwind
-    // cannot cross on some systems. On macOS, it skips a similar trampoline we create in HijackFaultingThread.
-    if ((void*)curPc == g_SEHProcessExceptionReturnAddress)
+    // libunwind can't cross the trampolines of the hardware exception and activation
+    // signal handlers on some systems, so skip them first.
+    if (PAL_UnwindSignalHandlerFrame(context))
     {
-        CONTEXT* exceptionContext = *(CONTEXT**)(CONTEXTGetFP(context) + g_hardware_exception_context_locvar_offset);
-        memcpy(context, exceptionContext, sizeof(CONTEXT));
-
         return TRUE;
     }
 
-    // Check if the PC is the return address from the InvokeActivationHandler.
-    // If that's the case, extract its local variable containing a pointer to the windows style context of the activation
-    // injection location and return that. This skips the signal handler trampoline that the libunwind
-    // cannot cross on some systems.
-    if ((void*)curPc == g_InvokeActivationHandlerReturnAddress)
-    {
-        CONTEXT* activationContext = (CONTEXT*)(CONTEXTGetFP(context) + g_inject_activation_context_locvar_offset);
-        memcpy(context, activationContext, sizeof(CONTEXT));
-
-        return TRUE;
-    }
+    PCODE curPc = GetIP(context);
 
     if ((context->ContextFlags & CONTEXT_EXCEPTION_ACTIVE) != 0)
     {
@@ -525,7 +478,7 @@ BOOL PAL_VirtualUnwind(CONTEXT *context)
         // So we compensate it by incrementing the PC before passing it to the unwinder.
         // Without it, the unwinder would not find unwind info if the hardware exception
         // happened in the first instruction of a function.
-        CONTEXTSetPC(context, curPc + 1);
+        SetIP(context, (PCODE)curPc + 1);
     }
 #ifndef UNW_VERSION // This is LLVM libunwind
     else
@@ -535,7 +488,7 @@ BOOL PAL_VirtualUnwind(CONTEXT *context)
         // So we compensate it here to have consistent behavior across all platforms.
         // That allows proper unwinding in case a function ends with a call and the
         // address after the call doesn't belong to the same function as the call.
-        CONTEXTSetPC(context, curPc - 1);
+        SetIP(context, (PCODE)curPc - 1);
     }
 #endif // !UNW_VERSION
 
@@ -609,168 +562,10 @@ BOOL PAL_VirtualUnwind(CONTEXT *context)
     // So we detect that here and set the $pc to NULL in that case.
     // This is the default behavior of the libunwind on x64 Linux.
     //
-    if (st >= 0 && CONTEXTGetPC(context) == curPc)
+    if (st >= 0 && GetIP(context) == curPc)
     {
-        CONTEXTSetPC(context, 0);
+        SetIP(context, (PCODE)0);
     }
 
     return TRUE;
 }
-
-struct ExceptionRecords
-{
-    CONTEXT ContextRecord;
-    EXCEPTION_RECORD ExceptionRecord;
-};
-
-// Max number of fallback contexts that are used when malloc fails to allocate ExceptionRecords structure
-static const int MaxFallbackContexts = sizeof(size_t) * 8;
-// Array of fallback contexts
-static ExceptionRecords s_fallbackContexts[MaxFallbackContexts];
-// Bitmap used for allocating fallback contexts - bits set to 1 represent already allocated context.
-static volatile size_t s_allocatedContextsBitmap = 0;
-
-/*++
-Function:
-    AllocateExceptionRecords
-
-    Allocate EXCEPTION_RECORD and CONTEXT structures for an exception.
-Parameters:
-    exceptionRecord - output pointer to the allocated exception record
-    contextRecord - output pointer to the allocated context record
---*/
-VOID
-AllocateExceptionRecords(EXCEPTION_RECORD** exceptionRecord, CONTEXT** contextRecord)
-{
-    ExceptionRecords* records;
-    if (posix_memalign((void**)&records, alignof(ExceptionRecords), sizeof(ExceptionRecords)) != 0)
-    {
-        size_t bitmap;
-        size_t newBitmap;
-        int index;
-
-        do
-        {
-            bitmap = s_allocatedContextsBitmap;
-            index = __builtin_ffsl(~bitmap) - 1;
-            if (index < 0)
-            {
-                PROCAbort();
-            }
-
-            newBitmap = bitmap | ((size_t)1 << index);
-        }
-        while (__sync_val_compare_and_swap(&s_allocatedContextsBitmap, bitmap, newBitmap) != bitmap);
-
-        records = &s_fallbackContexts[index];
-    }
-
-    *contextRecord = &records->ContextRecord;
-    *exceptionRecord = &records->ExceptionRecord;
-}
-
-/*++
-Function:
-    PAL_FreeExceptionRecords
-
-    Free EXCEPTION_RECORD and CONTEXT structures of an exception that were allocated by the
-    AllocateExceptionRecords.
-Parameters:
-    exceptionRecord - exception record
-    contextRecord - context record
---*/
-VOID
-PALAPI
-PAL_FreeExceptionRecords(IN EXCEPTION_RECORD *exceptionRecord, IN CONTEXT *contextRecord) noexcept
-{
-    // Both records are allocated at once and the allocated memory starts at the contextRecord
-    ExceptionRecords* records = (ExceptionRecords*)contextRecord;
-    if ((records >= &s_fallbackContexts[0]) && (records < &s_fallbackContexts[MaxFallbackContexts]))
-    {
-        int index = records - &s_fallbackContexts[0];
-        __sync_fetch_and_and(&s_allocatedContextsBitmap, ~((size_t)1 << index));
-    }
-    else
-    {
-        free(contextRecord);
-    }
-}
-
-/*++
-Function:
-    RtlpRaiseException
-
-Parameters:
-    ExceptionRecord - the Windows exception record to throw
---*/
-PAL_NORETURN
-__attribute__((noinline))
-__attribute__((NOOPT_ATTRIBUTE))
-static void
-RtlpRaiseException(EXCEPTION_RECORD *ExceptionRecord, CONTEXT *ContextRecord)
-{
-    throw PAL_SEHException(ExceptionRecord, ContextRecord);
-}
-
-/*++
-Function:
-  RaiseException
-
-See MSDN doc.
---*/
-// no PAL_NORETURN, as callers must assume this can return for continuable exceptions.
-__attribute__((noinline))
-VOID
-PALAPI
-RaiseException(IN DWORD dwExceptionCode,
-               IN DWORD dwExceptionFlags,
-               IN DWORD nNumberOfArguments,
-               IN CONST ULONG_PTR *lpArguments)
-{
-    // PERF_ENTRY_ONLY is used here because RaiseException may or may not
-    // return. We can not get latency data without PERF_EXIT. For this reason,
-    // PERF_ENTRY_ONLY is used to profile frequency only.
-    PERF_ENTRY_ONLY(RaiseException);
-    ENTRY("RaiseException(dwCode=%#x, dwFlags=%#x, nArgs=%u, lpArguments=%p)\n",
-          dwExceptionCode, dwExceptionFlags, nNumberOfArguments, lpArguments);
-
-    /* Validate parameters */
-    if (dwExceptionCode & RESERVED_SEH_BIT)
-    {
-        WARN("Exception code %08x has bit 28 set; clearing it.\n", dwExceptionCode);
-        dwExceptionCode ^= RESERVED_SEH_BIT;
-    }
-
-    if (nNumberOfArguments > EXCEPTION_MAXIMUM_PARAMETERS)
-    {
-        WARN("Number of arguments (%d) exceeds the limit "
-            "EXCEPTION_MAXIMUM_PARAMETERS (%d); ignoring extra parameters.\n",
-            nNumberOfArguments, EXCEPTION_MAXIMUM_PARAMETERS);
-        nNumberOfArguments = EXCEPTION_MAXIMUM_PARAMETERS;
-    }
-
-    CONTEXT *contextRecord;
-    EXCEPTION_RECORD *exceptionRecord;
-    AllocateExceptionRecords(&exceptionRecord, &contextRecord);
-
-    ZeroMemory(exceptionRecord, sizeof(EXCEPTION_RECORD));
-
-    exceptionRecord->ExceptionCode = dwExceptionCode;
-    exceptionRecord->ExceptionFlags = dwExceptionFlags;
-    exceptionRecord->ExceptionRecord = NULL;
-    exceptionRecord->ExceptionAddress = NULL;
-    exceptionRecord->NumberParameters = nNumberOfArguments;
-    if (nNumberOfArguments)
-    {
-        CopyMemory(exceptionRecord->ExceptionInformation, lpArguments,
-                   nNumberOfArguments * sizeof(ULONG_PTR));
-    }
-
-    ZeroMemory(contextRecord, sizeof(CONTEXT));
-
-    RtlpRaiseException(exceptionRecord, contextRecord);
-
-    LOGEXIT("RaiseException returns\n");
-}
-
-#endif // !HOST_WINDOWS

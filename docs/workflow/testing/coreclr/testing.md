@@ -14,9 +14,6 @@
   * [Test Priorities](#test-priorities)
 * [Running the Tests](#running-the-tests)
   * [Running Individual Tests](#running-individual-tests)
-  * [PAL Tests (macOS and Linux only)](#pal-tests-macos-and-linux-only)
-    * [Building PAL Tests](#building-pal-tests)
-    * [Running PAL Tests](#running-pal-tests)
 * [Modifying Tests](#modifying-tests)
   * [Asynchronous Tests](#asynchronous-tests)
 * [Investigating Test Failures](#investigating-test-failures)
@@ -291,39 +288,6 @@ cd path/to/JIT/Intrinsics/MathRoundDouble_ro
 ```
 
 If you want to run an individual test from a test runner, use the filtering capabilities described in the [Test Executors section](#test-executors).
-
-### PAL Tests (macOS and Linux only)
-
-The PAL layer tests are exclusive to Unix-based operating systems. This section will go on how to work with them.
-
-#### Building PAL Tests
-
-Firstly, build them by passing the `paltests` subset to the main build script of the repo:
-
-```bash
-./build.sh -s clr.paltests
-```
-
-#### Running PAL Tests
-
-Once you're done building them, you can run them all either including or excluding the disabled tests:
-
-_Including Disabled Tests:_
-
-```bash
-./src/coreclr/pal/tests/palsuite/runpaltests.sh artifacts/bin/coreclr/<OS>.<Arch>.<Configuration>/paltests
-```
-
-_Excluding Disabled Tests:_
-
-```bash
-cd artifacts/bin/coreclr/<OS>.<Arch>.<Configuration>
-./paltests/runpaltests.sh paltests
-```
-
-In order to run only specific tests, edit `paltestlist.txt` in under `src/coreclr/pal/tests/palsuite`, and adjust it to your needs (don't check in those changes though). The test(s) results will be output to `/tmp/PalTestOutput/default/pal_tests.xml`.
-
-To disable tests in the CI, edit `src/coreclr/pal/tests/palsuite/issues.targets` accordingly.
 
 ## Modifying Tests
 

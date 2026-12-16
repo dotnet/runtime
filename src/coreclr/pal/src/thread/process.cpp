@@ -12,14 +12,8 @@ Abstract:
 #include "pal/dbgmsg.h"
 SET_DEFAULT_DEBUG_CHANNEL(PROCESS); // some headers have code with asserts, so do this first
 
-#include "pal/procobj.hpp"
-#include "pal/thread.hpp"
-#include "pal/handlemgr.hpp"
-#include "pal/module.h"
-#include "procprivate.hpp"
 #include "pal/palinternal.h"
 #include "pal/process.h"
-#include "pal/init.h"
 #include "pal/debug.h"
 #include "pal/utils.h"
 #include "pal/stackstring.hpp"
@@ -30,6 +24,7 @@ SET_DEFAULT_DEBUG_CHANNEL(PROCESS); // some headers have code with asserts, so d
 #include <clrconfignocache.h>
 #include <unix/CreateDumpLauncher.h>
 #include <minipal/time.h>
+#include <minipal/thread.h>
 
 #include <errno.h>
 #if HAVE_POLL
@@ -101,13 +96,8 @@ extern "C"
 #include <OS.h>
 #endif
 
-extern char *g_szCoreCLRPath;
-extern bool g_running_in_exe;
-
-using namespace CorUnix;
-
-// Thread ID of thread that has started the ExitProcess process
-Volatile<LONG> terminator = 0;
+// Thread ID of the thread that started terminating the process
+static Volatile<LONG> terminator = 0;
 
 static SIZE_T InterlockedCompareExchangeSizeT(SIZE_T volatile* destination, SIZE_T exchange, SIZE_T comparand)
 {
@@ -129,9 +119,6 @@ static SIZE_T InterlockedCompareExchangeSizeT(SIZE_T volatile* destination, SIZE
 // Id of thread generating a core dump
 SIZE_T g_crashingThreadId = 0;
 
-// Process ID of this process.
-DWORD gPID = (DWORD) -1;
-
 // Function to call during PAL/process shutdown/abort
 Volatile<PSHUTDOWN_CALLBACK> g_shutdownCallback = nullptr;
 
@@ -150,17 +137,30 @@ Volatile<PLOGMANAGEDCALLSTACKFORSIGNAL_CALLBACK> g_logManagedCallstackForSignalC
 // builds.
 static Volatile<PINPROCCRASHREPORT_CALLBACK> g_inProcCrashReportCallback = nullptr;
 
-//
-// Key used for associating CPalThread's with the underlying pthread
-// (through pthread_setspecific)
-//
-pthread_key_t CorUnix::thObjKey;
-
-static BOOL PROCEndProcess(UINT uExitCode, BOOL bTerminateUnconditionally);
-
 static bool TryEnterCrashDumpGate(CrashDumpSerializeMode serializeMode);
 
 static void ExitCrashDumpGate(CrashDumpSerializeMode serializeMode);
+
+/*++
+Function:
+  PROCEnterTermination
+
+  Makes the calling thread the one that terminates the process. If another
+  thread is already terminating the process, blocks forever.
+--*/
+static void PROCEnterTermination()
+{
+    LONG currentThreadId = (LONG)minipal_get_current_thread_id();
+    LONG oldTerminator = InterlockedCompareExchange(&terminator, currentThreadId, 0);
+    if (oldTerminator != 0 && oldTerminator != currentThreadId)
+    {
+        // Another thread is terminating the process; wait for it.
+        while (true)
+        {
+            poll(NULL, 0, INFTIM);
+        }
+    }
+}
 
 /*++
 Function:
@@ -173,17 +173,9 @@ PALAPI
 GetCurrentProcess(
           VOID)
 {
-    PERF_ENTRY(GetCurrentProcess);
-    ENTRY("GetCurrentProcess()\n" );
-
-    LOGEXIT("GetCurrentProcess returns HANDLE %p\n", hPseudoCurrentProcess);
-    PERF_EXIT(GetCurrentProcess);
-
-    /* return a pseudo handle */
-    return hPseudoCurrentProcess;
+    // Return a pseudo handle
+    return (HANDLE)(INT_PTR)-1;
 }
-
-
 
 /*++
 Function:
@@ -197,69 +189,9 @@ PALAPI
 ExitProcess(
     IN UINT uExitCode)
 {
-    DWORD old_terminator;
-
-    PERF_ENTRY_ONLY(ExitProcess);
-    ENTRY("ExitProcess(uExitCode=0x%x)\n", uExitCode );
-
-    old_terminator = InterlockedCompareExchange(&terminator, (DWORD)THREADSilentGetCurrentThreadId(), 0);
-
-    if ((DWORD)THREADSilentGetCurrentThreadId() == old_terminator)
-    {
-        // This thread has already initiated termination. This can happen
-        // in two ways:
-        // 1) DllMain(DLL_PROCESS_DETACH) triggers a call to ExitProcess.
-        // 2) PAL_exit() is called after the last PALTerminate().
-        // If the PAL is still initialized, we go straight through to
-        // PROCEndProcess. If it isn't, we simply exit.
-        if (!PALIsInitialized())
-        {
-            exit(uExitCode);
-            ASSERT("exit has returned\n");
-        }
-        else
-        {
-            WARN("thread re-called ExitProcess\n");
-            PROCEndProcess(uExitCode, FALSE);
-        }
-    }
-    else if (0 != old_terminator)
-    {
-        /* another thread has already initiated the termination process. we
-           could just block on the PALInitLock critical section, but then
-           PROCSuspendOtherThreads would hang... so sleep forever here, we're
-           terminating anyway
-
-           Update: [TODO] PROCSuspendOtherThreads has been removed. Can this
-           code be changed? */
-        WARN("termination already started from another thread; blocking.\n");
-        while (true)
-        {
-            poll(NULL, 0, INFTIM);
-        }
-    }
-
-    /* ExitProcess may be called even if PAL is not initialized.
-       Verify if process structure exist
-    */
-    if (PALInitLock() && PALIsInitialized())
-    {
-        PROCEndProcess(uExitCode, FALSE);
-
-        /* Should not get here, because we terminate the current process */
-        ASSERT("PROCEndProcess has returned\n");
-    }
-    else
-    {
-        exit(uExitCode);
-
-        /* Should not get here, because we terminate the current process */
-        ASSERT("exit has returned\n");
-    }
-
-    /* this should never get executed */
-    ASSERT("ExitProcess should not return!\n");
-    while (true);
+    PROCEnterTermination();
+    PROCNotifyProcessShutdown();
+    exit(uExitCode);
 }
 
 /*++
@@ -267,7 +199,7 @@ Function:
   TerminateProcess
 
 Note:
-  hProcess is a handle on the current process.
+  hProcess must be the current process pseudo-handle.
 
 See MSDN doc.
 --*/
@@ -277,18 +209,14 @@ TerminateProcess(
     IN HANDLE hProcess,
     IN UINT uExitCode)
 {
-    BOOL ret;
+    _ASSERTE(hProcess == GetCurrentProcess());
 
-    _ASSERTE(hProcess == hPseudoCurrentProcess);
+    PROCEnterTermination();
 
-    PERF_ENTRY(TerminateProcess);
-    ENTRY("TerminateProcess(hProcess=%p, uExitCode=%u)\n",hProcess, uExitCode );
-
-    ret = PROCEndProcess(uExitCode, TRUE);
-
-    LOGEXIT("TerminateProcess returns BOOL %d\n", ret);
-    PERF_EXIT(TerminateProcess);
-    return ret;
+    // abort() doesn't run atexit handlers and can produce a core dump, which is appropriate
+    // here. The exit code 128 + SIGTERM means that the process was terminated by SIGTERM.
+    PROCAbort(uExitCode == (128 + SIGTERM) ? SIGTERM : SIGABRT);
+    return FALSE;
 }
 
 /*++
@@ -305,66 +233,24 @@ RaiseFailFastException(
     IN PCONTEXT pContextRecord,
     IN DWORD dwFlags)
 {
-    PERF_ENTRY(RaiseFailFastException);
-    ENTRY("RaiseFailFastException");
-
-    TerminateCurrentProcessNoExit(TRUE);
+    PROCEnterTermination();
     for (;;) PROCAbort();
-
-    LOGEXIT("RaiseFailFastException");
-    PERF_EXIT(RaiseFailFastException);
 }
 
 /*++
 Function:
-  PROCEndProcess
+  PAL_Shutdown
 
-  Called from TerminateProcess and ExitProcess. This does the work of
-  TerminateProcess, but also takes a flag that determines whether we
-  shut down unconditionally. If the flag is set, the PAL will do very
-  little extra work before exiting. Most importantly, it won't shut
-  down any DLLs that are loaded.
-
-  Only terminating current process is supported.
-
+Abstract:
+  Runs the shutdown callback without exiting the current process.
 --*/
-static BOOL PROCEndProcess(UINT uExitCode, BOOL bTerminateUnconditionally)
+void
+PALAPI
+PAL_Shutdown(
+    void)
 {
-    BOOL ret = FALSE;
-
-    // WARN/ERROR before starting the termination process and/or leaving the PAL.
-    if (bTerminateUnconditionally)
-    {
-        WARN("exit code 0x%x ignored for terminate.\n", uExitCode);
-    }
-    else if ((uExitCode & 0xff) != uExitCode)
-    {
-        // TODO: Convert uExitCodes into sysexits(3)?
-        ERROR("exit() only supports the lower 8-bits of an exit code. "
-            "status will only see error 0x%x instead of 0x%x.\n", uExitCode & 0xff, uExitCode);
-    }
-
-    TerminateCurrentProcessNoExit(bTerminateUnconditionally);
-
-    LOGEXIT("PROCEndProcess will not return\n");
-
-    if (bTerminateUnconditionally)
-    {
-        // abort() has the semantics that
-        // (1) it doesn't run atexit handlers
-        // (2) can invoke CrashReporter or produce a coredump, which is appropriate for TerminateProcess calls
-        // TerminationRequestHandlingRoutine in synchmanager.cpp sets the exit code to this special value. The
-        // Watson analyzer needs to know that the process was terminated with a SIGTERM.
-        PROCAbort(uExitCode == (128 + SIGTERM) ? SIGTERM : SIGABRT);
-    }
-    else
-    {
-        exit(uExitCode);
-    }
-
-    ASSERT(FALSE); // we shouldn't get here
-
-    return ret;
+    PROCEnterTermination();
+    PROCNotifyProcessShutdown();
 }
 
 /*++
@@ -373,7 +259,7 @@ Function:
 
 Abstract:
   Sets a callback that is executed when the PAL is shut down because of
-  ExitProcess, TerminateProcess or PAL_Shutdown but not PAL_Terminate/Ex.
+  ExitProcess, TerminateProcess or PAL_Shutdown.
 
   NOTE: Currently only one callback can be set at a time.
 --*/
@@ -504,8 +390,8 @@ Function
   PROCAbortInitialize()
 
 Abstract
-  Initialize the createdump launcher and, if enabled, the command line used
-  when the process crashes. Doing all of this ahead of time so nothing is
+  Initialize the createdump launcher for the module at modulePath and, if
+  enabled, the command line used when the process crashes. Doing all of this ahead of time so nothing is
   allocated or copied in PROCAbort/signal handler.
 
 Return
@@ -513,17 +399,14 @@ Return
 
 --*/
 BOOL
-PROCAbortInitialize()
+PROCAbortInitialize(const char* modulePath, BOOL runningInExe)
 {
-    if (g_szCoreCLRPath != nullptr)
+    // createdump lives next to modulePath.
+    const char* last = strrchr(modulePath, '/');
+    size_t directoryLength = last != nullptr ? (size_t)(last - modulePath + 1) : 0;
+    if (!CreateDumpInitialize(modulePath, directoryLength, runningInExe ? "--singlefile" : nullptr))
     {
-        // createdump lives next to libcoreclr.
-        const char* last = strrchr(g_szCoreCLRPath, '/');
-        size_t directoryLength = last != nullptr ? (size_t)(last - g_szCoreCLRPath + 1) : 0;
-        if (!CreateDumpInitialize(g_szCoreCLRPath, directoryLength, g_running_in_exe ? "--singlefile" : nullptr))
-        {
-            return FALSE;
-        }
+        return FALSE;
     }
 
     CLRConfigNoCache enabledCfg = CLRConfigNoCache::Get("DbgEnableMiniDump", /*noprefix*/ false, &getenv);
@@ -676,7 +559,7 @@ TryEnterCrashDumpGate(CrashDumpSerializeMode serializeMode)
         return true;
     }
 
-    SIZE_T currentThreadId = THREADSilentGetCurrentThreadId();
+    SIZE_T currentThreadId = (SIZE_T)minipal_get_current_thread_id();
     SIZE_T previousThreadId = InterlockedCompareExchangeSizeT(&g_crashingThreadId, currentThreadId, 0);
     if (previousThreadId == 0)
     {
@@ -723,7 +606,7 @@ ExitCrashDumpGate(CrashDumpSerializeMode serializeMode)
 
     // Re-arm the gate so a later crash can generate diagnostics again, but only
     // if this thread still owns it.
-    SIZE_T currentThreadId = THREADSilentGetCurrentThreadId();
+    SIZE_T currentThreadId = (SIZE_T)minipal_get_current_thread_id();
     InterlockedCompareExchangeSizeT(&g_crashingThreadId, 0, currentThreadId);
 }
 
@@ -833,113 +716,4 @@ PROCAbort(int signal, siginfo_t* siginfo, void* context)
 
     // Abort the process after waiting for the core dump to complete
     abort();
-}
-
-/*++
-Function:
-  CreateInitialProcessAndThreadObjects
-
-Abstract
-  Creates the IPalObjects that represent the current process
-  and the initial thread
-
-Parameter
-  pThread - the initial thread
-
-Return
-  PAL_ERROR
---*/
-
-PAL_ERROR
-CorUnix::CreateInitialProcessAndThreadObjects(
-    CPalThread *pThread
-    )
-{
-    PAL_ERROR palError = NO_ERROR;
-    HANDLE hThread;
-
-    //
-    // Create initial thread object
-    //
-
-    palError = CreateThreadObject(pThread, pThread, &hThread);
-    if (NO_ERROR != palError)
-    {
-        goto CreateInitialProcessAndThreadObjectsExit;
-    }
-
-    //
-    // This handle isn't needed
-    //
-
-    (void) g_pObjectManager->RevokeHandle(pThread, hThread);
-
-CreateInitialProcessAndThreadObjectsExit:
-
-    return palError;
-}
-
-
-/*++
-Function:
-  TerminateCurrentProcessNoExit
-
-Abstract:
-    Terminate current Process, but leave the caller alive
-
-Parameters:
-    BOOL bTerminateUnconditionally - If this is set, the PAL will exit as
-    quickly as possible. In particular, it will not unload DLLs.
-
-Return value :
-    No return
-
-Note:
-  This function is used in ExitThread and TerminateProcess
-
---*/
-VOID
-CorUnix::TerminateCurrentProcessNoExit(BOOL bTerminateUnconditionally)
-{
-    BOOL locked;
-    DWORD old_terminator;
-
-    old_terminator = InterlockedCompareExchange(&terminator, (DWORD)THREADSilentGetCurrentThreadId(), 0);
-
-    if (0 != old_terminator && (DWORD)THREADSilentGetCurrentThreadId() != old_terminator)
-    {
-        /* another thread has already initiated the termination process. we
-           could just block on the PALInitLock critical section, but then
-           PROCSuspendOtherThreads would hang... so sleep forever here, we're
-           terminating anyway
-
-           Update: [TODO] PROCSuspendOtherThreads has been removed. Can this
-           code be changed? */
-
-        /* note that if *this* thread has already started the termination
-           process, we want to proceed. the only way this can happen is if a
-           call to DllMain (from ExitProcess) brought us here (because DllMain
-           called ExitProcess, or TerminateProcess, or ExitThread);
-           TerminateProcess won't call DllMain, so there's no danger to get
-           caught in an infinite loop */
-        WARN("termination already started from another thread; blocking.\n");
-        while (true)
-        {
-            poll(NULL, 0, INFTIM);
-        }
-    }
-
-    /* Try to lock the initialization count to prevent multiple threads from
-       terminating/initializing the PAL simultaneously */
-
-    /* note : it's also important to take this lock before the process lock,
-       because Init/Shutdown take the init lock, and the functions they call
-       may take the process lock. We must do it in the same order to avoid
-       deadlocks */
-
-    locked = PALInitLock();
-    if(locked && PALIsInitialized())
-    {
-        PROCNotifyProcessShutdown();
-    }
 }

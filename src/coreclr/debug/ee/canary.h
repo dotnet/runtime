@@ -58,7 +58,7 @@ protected:
     bool m_fCachedValid;
     bool m_fCachedAnswer;
 
-    HANDLE m_hCanaryThread; // handle for canary thread
+    bool m_fCanaryThreadCreated;
     DWORD m_CanaryThreadId; // canary thread OS Thread ID
 
     // These counters are read + written by both helper and canary thread.
