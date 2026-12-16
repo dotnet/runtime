@@ -1008,6 +1008,9 @@ namespace System.Runtime.CompilerServices
 
         public bool IsArray => (Flags & enum_flag_Category_Array_Mask) == enum_flag_Category_Array;
 
+        // See enum_flag_SoaPrototypeArray in methodtable.h.
+        public bool IsSoaPrototypeArray => (Flags & 0x00400000) != 0;
+
         public bool HasInstantiation => (Flags & enum_flag_HasComponentSize) == 0 && (Flags & enum_flag_GenericsMask) != enum_flag_GenericsMask_NonGeneric;
 
         public bool IsGenericTypeDefinition => (Flags & (enum_flag_HasComponentSize | enum_flag_GenericsMask)) == enum_flag_GenericsMask_TypicalInst;

@@ -208,6 +208,90 @@ static void InitArrayMethodDesc(
 }
 
 /*****************************************************************************************/
+unsigned MethodTable::GetSoaPrototypeElementShape()
+{
+#if defined(TARGET_WINDOWS) && defined(TARGET_AMD64)
+    // The experiment uses JIT-compiled array access nodes.
+    static const bool enabled = []()
+    {
+        WCHAR value[2];
+        return GetEnvironmentVariableW(W("DOTNET_ExperimentalSoa"), value, ARRAY_SIZE(value)) == 1 &&
+               value[0] == W('1');
+    }();
+#ifdef FEATURE_INTERPRETER
+    if (g_pConfig->EnableInterpreter())
+        return 0;
+#endif
+    if (IsValueType() && IsManagedSequential() && !HasInstantiation() && !GetClass()->IsInlineArray() &&
+        !IsByRefLike() && !ContainsGCPointers() && enabled && !g_pConfig->ReadyToRun())
+    {
+        unsigned fieldCount = GetNumInstanceFields();
+        unsigned rowSize = GetNumInstanceFieldBytes();
+        if (fieldCount == 0 || rowSize > 128 || rowSize % sizeof(INT32) != 0)
+            return 0;
+
+        IMDInternalImport* metadata = GetModule()->GetMDImport();
+        FieldDesc* fields = GetApproxFieldDescListRaw();
+        unsigned firstColumnOffset = rowSize;
+        unsigned endOfOrdinaryFields = 0;
+        unsigned ordinaryAlignment = sizeof(INT32);
+        for (unsigned i = 0; i < fieldCount; i++)
+        {
+            const unsigned offset = fields[i].GetOffset();
+            const CorElementType fieldType = fields[i].GetFieldType();
+            unsigned fieldWidthCode;
+            switch (fieldType)
+            {
+                case ELEMENT_TYPE_I4:
+                case ELEMENT_TYPE_R4:
+                    fieldWidthCode = 1;
+                    break;
+                case ELEMENT_TYPE_I8:
+                case ELEMENT_TYPE_R8:
+                    fieldWidthCode = 2;
+                    break;
+                case ELEMENT_TYPE_VALUETYPE:
+                {
+                    MethodTable* fieldMT = fields[i].GetApproxFieldTypeHandleThrowing().AsMethodTable();
+                    if (CoreLibBinder::IsClass(fieldMT, CLASS__DATE_TIME))
+                        fieldWidthCode = 2;
+                    else if (CoreLibBinder::IsClass(fieldMT, CLASS__DECIMAL))
+                        fieldWidthCode = 3;
+                    else
+                        return 0;
+                    break;
+                }
+                default:
+                    return 0;
+            }
+
+            const unsigned fieldSize = 2u << fieldWidthCode;
+            const unsigned fieldAlignment = min(fieldSize, 8u);
+            if (offset % fieldAlignment != 0 || offset + fieldSize > rowSize)
+                return 0;
+            if (metadata->GetCustomAttributeByName(fields[i].GetMemberDef(), "SoaPrototype.SoaAttribute",
+                                                   nullptr, nullptr) == S_OK)
+            {
+                firstColumnOffset = min(firstColumnOffset, offset);
+            }
+            else
+            {
+                ordinaryAlignment = max(ordinaryAlignment, fieldAlignment);
+                endOfOrdinaryFields = max(endOfOrdinaryFields, offset + fieldSize);
+            }
+        }
+
+        // The first marked field offset is the stride of the ordinary row. Each
+        // column starts at length * its managed field offset, leaving any layout
+        // padding between columns instead of interleaving it with their elements.
+        if (firstColumnOffset < rowSize && endOfOrdinaryFields <= firstColumnOffset &&
+            firstColumnOffset % ordinaryAlignment == 0)
+            return 1 + firstColumnOffset / sizeof(INT32);
+    }
+#endif
+    return 0;
+}
+
 MethodTable* Module::CreateArrayMethodTable(TypeHandle elemTypeHnd, CorElementType arrayKind, unsigned Rank, AllocMemTracker *pamTracker)
 {
     CONTRACTL {
@@ -380,6 +464,13 @@ MethodTable* Module::CreateArrayMethodTable(TypeHandle elemTypeHnd, CorElementTy
 
     _ASSERTE(FitsIn<WORD>(dwComponentSize));
     pMT->SetComponentSize(static_cast<WORD>(dwComponentSize));
+
+    if (arrayKind == ELEMENT_TYPE_SZARRAY && !elemTypeHnd.IsTypeDesc())
+    {
+        unsigned shape = elemTypeHnd.AsMethodTable()->GetSoaPrototypeElementShape();
+        if (shape != 0)
+            pMT->SetIsSoaPrototypeArray();
+    }
 
     pMT->SetModule(elemTypeHnd.GetModule());
 

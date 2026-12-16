@@ -3971,6 +3971,15 @@ GenTree* Compiler::impIntrinsic(CORINFO_CLASS_HANDLE    clsHnd,
                     jitType = info.compCompHnd->getChildType(arrayHnd, &elemHnd);
                 }
 
+                if (jitType == CORINFO_TYPE_VALUECLASS && !IsAot() &&
+                    (info.compCompHnd->getClassAttribs(elemHnd) & CORINFO_FLG_SOA_PROTOTYPE) != 0)
+                {
+                    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA raw array operand"));
+                    impPopStack();
+                    retNode = gtNewMustThrowException(CORINFO_HELP_THROW_PLATFORM_NOT_SUPPORTED, TYP_BYREF, nullptr);
+                    break;
+                }
+
                 array = impPopStack().val;
 
                 assert(jitType != CORINFO_TYPE_UNDEF);

@@ -4057,6 +4057,8 @@ MethodTableBuilder::EnumerateClassFields()
 
     DWORD   dwFieldLiteralInitOnly = fdLiteral | fdInitOnly;
     DWORD   dwMaxFieldDefRid = pMDInternalImport->GetCountWithTokenKind(mdtFieldDef);
+    const bool validateSoaFields = IsValueClass() && !GetModule()->IsSystem();
+    bool sawSoaInstanceField = false;
 
     for (i = 0; hEnumField.EnumNext(&tok); i++)
     {
@@ -4072,6 +4074,42 @@ MethodTableBuilder::EnumerateClassFields()
         if (FAILED(pMDInternalImport->GetFieldDefProps(tok, &dwMemberAttrs)))
         {
             BuildMethodTableThrowException(COR_E_BADIMAGEFORMAT, BFA_BAD_FIELD_TOKEN, tok);
+        }
+
+        if (validateSoaFields)
+        {
+            hr = pMDInternalImport->GetCustomAttributeByName(tok, "SoaPrototype.SoaAttribute", nullptr, nullptr);
+            IfFailThrow(hr);
+            const bool isSoaField = hr == S_OK;
+            UINT error = 0;
+            if (isSoaField)
+            {
+                // FieldOffsetAttribute normally appears as a FieldLayout row, not a custom attribute.
+                ULONG offset;
+                hr = pMDInternalImport->GetFieldOffset(tok, &offset);
+                IfFailThrow(hr);
+                if (hr != S_OK)
+                {
+                    hr = pMDInternalImport->GetCustomAttributeByName(
+                        tok, "System.Runtime.InteropServices.FieldOffsetAttribute", nullptr, nullptr);
+                    IfFailThrow(hr);
+                }
+                if (hr == S_OK)
+                    error = IDS_CLASSLOAD_SOA_FIELD_OFFSET;
+
+                sawSoaInstanceField |= !IsFdStatic(dwMemberAttrs);
+            }
+            else if (sawSoaInstanceField && !IsFdStatic(dwMemberAttrs))
+            {
+                error = IDS_CLASSLOAD_SOA_FIELD_ORDER;
+            }
+
+            if (error != 0)
+            {
+                LPCUTF8 fieldName;
+                IfFailThrow(pMDInternalImport->GetNameOfFieldDef(tok, &fieldName));
+                BuildMethodTableThrowException(error, fieldName);
+            }
         }
 
         //

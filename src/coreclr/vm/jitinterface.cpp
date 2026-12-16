@@ -3805,6 +3805,15 @@ uint32_t CEEInfo::getClassAttribsInternal (CORINFO_CLASS_HANDLE clsHnd)
         {
             ret |= CORINFO_FLG_VALUECLASS;
 
+            unsigned soaShape = pMT->GetSoaPrototypeElementShape();
+            if (soaShape != 0)
+            {
+                unsigned offset = soaShape - 1;
+                ret |= CORINFO_FLG_SOA_PROTOTYPE |
+                       (offset & CORINFO_FLG_SOA_OFFSET_LOW_MASK) |
+                       ((offset << 4) & CORINFO_FLG_SOA_OFFSET_HIGH_MASK);
+            }
+
             if (pMT->IsByRefLike())
                 ret |= CORINFO_FLG_BYREF_LIKE;
 

@@ -1128,7 +1128,12 @@ namespace System.Collections.Generic
 
             if (_size > 1)
             {
-                ArraySortHelper<T>.Sort(new Span<T>(_items, 0, _size), comparison);
+#if CORECLR
+                if (Array.HasSoaLayout(_items))
+                    Array.SortSoa(_items, 0, _size, comparison);
+                else
+#endif
+                    ArraySortHelper<T>.Sort(new Span<T>(_items, 0, _size), comparison);
             }
             _version++;
         }

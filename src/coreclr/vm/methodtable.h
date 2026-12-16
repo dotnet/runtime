@@ -1216,6 +1216,18 @@ public:
     // Init the m_dwFlags field for an array
     void SetIsArray(CorElementType arrayType);
 
+    // Zero means AoS. Otherwise, shape - 1 is the first column's offset in units of four bytes.
+    unsigned GetSoaPrototypeElementShape();
+    bool IsSoaPrototypeArray() const
+    {
+        return GetFlag(enum_flag_SoaPrototypeArray) != 0;
+    }
+
+    void SetIsSoaPrototypeArray()
+    {
+        SetFlag(enum_flag_SoaPrototypeArray);
+    }
+
     // mark the class as having its cctor run.
 #ifndef DACCESS_COMPILE
     void SetClassInited()
@@ -3841,7 +3853,7 @@ private:
 
         enum_flag_HasFinalizer                = 0x00100000, // instances require finalization. GC depends on this bit.
         enum_flag_Collectible                 = 0x00200000, // GC depends on this bit. [cDAC] [RuntimeTypeSystem]: Contract depends on this value
-        // enum_flag_unused                   = 0x00400000,
+        enum_flag_SoaPrototypeArray           = 0x00400000, // mirrored by CoreLib MethodTable
 
 #ifdef FEATURE_64BIT_ALIGNMENT
         enum_flag_RequiresAlign8              = 0x00800000, // Type requires 8-byte alignment (only set on platforms that require this and don't get it implicitly) [cDAC] [RuntimeTypeSystem]: Contract depends on this value

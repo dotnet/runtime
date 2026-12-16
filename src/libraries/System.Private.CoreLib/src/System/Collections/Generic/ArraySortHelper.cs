@@ -330,6 +330,10 @@ namespace System.Collections.Generic
             {
                 if (comparer == null || comparer == Comparer<T>.Default)
                 {
+#if CORECLR
+                    if (Array.HasSoaLayout(array))
+                        return ArraySortHelper<T>.InternalBinarySearch(array, index, length, value, Comparer<T>.Default);
+#endif
                     return BinarySearch(array, index, length, value);
                 }
                 else

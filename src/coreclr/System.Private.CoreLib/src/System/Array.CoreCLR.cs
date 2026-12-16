@@ -15,6 +15,41 @@ namespace System
     // IList<U> and IReadOnlyList<U>, where T : U dynamically.  See the SZArrayHelper class for details.
     public abstract partial class Array : ICloneable, IList, IStructuralComparable, IStructuralEquatable
     {
+        internal static unsafe bool HasSoaLayout(Array array) =>
+            RuntimeHelpers.GetMethodTable(array)->IsSoaPrototypeArray;
+
+        internal static void SortSoa<T>(T[] array, int index, int length, Comparison<T> comparison)
+        {
+            if (length < 2)
+                return;
+
+            // The wrapper array stores each logical row contiguously for the existing sort helper.
+            var rows = new ValueTuple<T>[length];
+            for (int i = 0; i < length; i++)
+                rows[i].Item1 = array[index + i];
+
+            ArraySortHelper<ValueTuple<T>>.Sort(rows, (left, right) => comparison(left.Item1, right.Item1));
+
+            for (int i = 0; i < length; i++)
+                array[index + i] = rows[i].Item1;
+        }
+
+        private static void SortSoa<TKey, TValue>(TKey[] keys, TValue[] items, int index, int length, IComparer<TKey>? comparer)
+        {
+            comparer ??= Comparer<TKey>.Default;
+            var rows = new (TKey Key, TValue Item)[length];
+            for (int i = 0; i < length; i++)
+                rows[i] = (keys[index + i], items[index + i]);
+
+            ArraySortHelper<(TKey Key, TValue Item)>.Sort(rows, (left, right) => comparer.Compare(left.Key, right.Key));
+
+            for (int i = 0; i < length; i++)
+            {
+                keys[index + i] = rows[i].Key;
+                items[index + i] = rows[i].Item;
+            }
+        }
+
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Array_CreateInstance")]
         private static unsafe partial void CreateInstance(QCallTypeHandle type, int rank, int* pLengths, int* pLowerBounds,
@@ -156,10 +191,19 @@ namespace System
 
             Debug.Assert((nuint)flattenedIndex < NativeLength);
 
+            MethodTable* pElementMethodTable = arrayElementTypeHandle.AsMethodTable();
+            if (pMethodTable->IsSoaPrototypeArray)
+            {
+                Span<byte> fields = stackalloc byte[pMethodTable->ComponentSize];
+                MoveSoaPrototypeValue((int)flattenedIndex, ref fields[0], store: false);
+                object? boxed = RuntimeHelpers.Box(pElementMethodTable, ref fields[0]);
+                GC.KeepAlive(this);
+                return boxed;
+            }
+
             ref byte arrayDataRef = ref MemoryMarshal.GetArrayDataReference(this);
             object? result;
 
-            MethodTable* pElementMethodTable = arrayElementTypeHandle.AsMethodTable();
 
             if (pElementMethodTable->IsValueType)
             {
@@ -197,9 +241,23 @@ namespace System
 
             Debug.Assert((nuint)flattenedIndex < NativeLength);
 
-            ref byte arrayDataRef = ref MemoryMarshal.GetArrayDataReference(this);
-
             MethodTable* pElementMethodTable = arrayElementTypeHandle.AsMethodTable();
+            if (pMethodTable->IsSoaPrototypeArray)
+            {
+                if (value == null)
+                {
+                    ClearSoaPrototype(this, (int)flattenedIndex, 1);
+                    return;
+                }
+
+                if (CastHelpers.IsInstanceOfAny(pElementMethodTable, value) == null)
+                    throw new InvalidCastException(SR.InvalidCast_StoreArrayElement);
+
+                MoveSoaPrototypeValue((int)flattenedIndex, ref value.GetRawData(), store: true);
+                return;
+            }
+
+            ref byte arrayDataRef = ref MemoryMarshal.GetArrayDataReference(this);
 
             if (value == null)
             {
@@ -345,6 +403,135 @@ namespace System
                 constructorFtn(ref arrayRef);
                 arrayRef = ref Unsafe.Add(ref arrayRef, elementSize);
             }
+        }
+
+        // Each segment is contiguous and contains no GC references.
+        private static void CopySoaPrototype(Array source, int sourceIndex, Array destination, int destinationIndex, int length)
+        {
+            foreach (var segment in source.GetSoaPrototypeFieldLayout().Segments)
+            {
+                ref byte src = ref GetSoaPrototypeSegment(source, segment, sourceIndex);
+                ref byte dst = ref GetSoaPrototypeSegment(destination, segment, destinationIndex);
+                SpanHelpers.Memmove(ref dst, ref src, (nuint)(uint)length * segment.Width);
+            }
+        }
+
+        private static void ClearSoaPrototype(Array array, int index, int length)
+        {
+            foreach (var segment in array.GetSoaPrototypeFieldLayout().Segments)
+            {
+                ref byte start = ref GetSoaPrototypeSegment(array, segment, index);
+                SpanHelpers.ClearWithoutReferences(ref start, (nuint)(uint)length * segment.Width);
+            }
+        }
+
+        private static ref byte GetSoaPrototypeSegment(Array array, SoaPrototypeSegment segment, int index)
+        {
+            nuint offset = array.NativeLength * segment.Offset + (nuint)(uint)index * segment.Width;
+            return ref Unsafe.AddByteOffset(ref Unsafe.As<RawArrayData>(array).Data, offset);
+        }
+
+        private void MoveSoaPrototypeValue(int index, ref byte value, bool store)
+        {
+            foreach (var segment in GetSoaPrototypeFieldLayout().Segments)
+            {
+                ref byte data = ref GetSoaPrototypeSegment(this, segment, index);
+                ref byte rowBytes = ref Unsafe.Add(ref value, segment.Offset);
+                if (store)
+                    SpanHelpers.Memmove(ref data, ref rowBytes, segment.Width);
+                else
+                    SpanHelpers.Memmove(ref rowBytes, ref data, segment.Width);
+            }
+        }
+
+        private SoaPrototypeFieldLayout GetSoaPrototypeFieldLayout() =>
+            ((RuntimeType)GetType()).GetOrCreateCacheEntry<SoaPrototypeFieldLayout>();
+
+        internal readonly record struct SoaPrototypeSegment(uint Offset, uint Width);
+
+        internal sealed class SoaPrototypeFieldLayout(
+            (FieldInfo Field, SoaPrototypeSegment Segment)[] columns,
+            SoaPrototypeSegment[] segments) : RuntimeType.IGenericCacheEntry<SoaPrototypeFieldLayout>
+        {
+            internal (FieldInfo Field, SoaPrototypeSegment Segment)[] Columns { get; } = columns;
+            internal SoaPrototypeSegment[] Segments { get; } = segments;
+
+            public static unsafe SoaPrototypeFieldLayout Create(RuntimeType arrayType)
+            {
+                var columns = new List<(FieldInfo Field, SoaPrototypeSegment Segment)>();
+                foreach (FieldInfo field in arrayType.GetElementType()!.GetFields(
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                {
+                    foreach (CustomAttributeData attribute in field.GetCustomAttributesData())
+                    {
+                        if (attribute.AttributeType.FullName != "SoaPrototype.SoaAttribute")
+                            continue;
+
+                        uint offset = (uint)RuntimeFieldHandle.GetInstanceFieldOffset((RtFieldInfo)field);
+                        uint width = ((RuntimeType)field.FieldType).GetNativeTypeHandle()
+                            .AsMethodTable()->GetNumInstanceFieldBytes();
+                        columns.Add((field, new(offset, width)));
+                        break;
+                    }
+                }
+
+                columns.Sort(static (left, right) => left.Segment.Offset.CompareTo(right.Segment.Offset));
+                var segments = new List<SoaPrototypeSegment>();
+                uint end = 0;
+                foreach (var (_, column) in columns)
+                {
+                    if (column.Offset > end)
+                        segments.Add(new(end, column.Offset - end));
+                    segments.Add(column);
+                    end = column.Offset + column.Width;
+                }
+
+                uint rowSize = arrayType.GetNativeTypeHandle().AsMethodTable()->ComponentSize;
+                if (rowSize > end)
+                    segments.Add(new(end, rowSize - end));
+
+                return new(columns.ToArray(), segments.ToArray());
+            }
+
+            public void InitializeCompositeCache(RuntimeType.CompositeCacheEntry compositeEntry) =>
+                compositeEntry._soaPrototypeFieldLayout = this;
+
+            public static ref SoaPrototypeFieldLayout? GetStorageRef(RuntimeType.CompositeCacheEntry compositeEntry) =>
+                ref compositeEntry._soaPrototypeFieldLayout;
+        }
+
+        internal static unsafe Span<T> GetSoaPrototypeColumn<T>(Array array, int column) where T : unmanaged
+        {
+            ArgumentNullException.ThrowIfNull(array);
+            if (!RuntimeHelpers.GetMethodTable(array)->IsSoaPrototypeArray)
+                throw new PlatformNotSupportedException();
+
+            var columns = array.GetSoaPrototypeFieldLayout().Columns;
+            if ((uint)column >= (uint)columns.Length)
+                throw new ArgumentOutOfRangeException(nameof(column));
+            var (field, segment) = columns[column];
+            if (typeof(T) != field.FieldType)
+                throw new ArgumentException("The requested type does not match the field type.");
+
+            ref byte start = ref GetSoaPrototypeSegment(array, segment, 0);
+            return MemoryMarshal.CreateSpan(ref Unsafe.As<byte, T>(ref start), array.Length);
+        }
+
+        internal static unsafe Span<T> GetSoaPrototypeColumnByField<T>(Array array, string fieldName) where T : unmanaged
+        {
+            ArgumentNullException.ThrowIfNull(array);
+            ArgumentNullException.ThrowIfNull(fieldName);
+            if (!RuntimeHelpers.GetMethodTable(array)->IsSoaPrototypeArray)
+                throw new PlatformNotSupportedException();
+
+            var columns = array.GetSoaPrototypeFieldLayout().Columns;
+            for (int i = 0; i < columns.Length; i++)
+            {
+                if (columns[i].Field.Name == fieldName)
+                    return GetSoaPrototypeColumn<T>(array, i);
+            }
+
+            throw new ArgumentException("The selected field is not a SoA column.", nameof(fieldName));
         }
 
         internal sealed unsafe partial class ArrayInitializeCache : RuntimeType.IGenericCacheEntry<ArrayInitializeCache>

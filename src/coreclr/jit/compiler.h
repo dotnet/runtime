@@ -5850,6 +5850,8 @@ private:
 
     bool impBlockIsInALoop(BasicBlock* block);
     void impImportBlockCode(BasicBlock* block);
+    GenTree* impSoaArrayAccess(CORINFO_CLASS_HANDLE elementClass, unsigned flags, bool store);
+    GenTree* impSoaFieldAddress(unsigned flags, unsigned fieldOffset, unsigned fieldSize);
 
     void impReimportMarkBlock(BasicBlock* block);
 

@@ -301,6 +301,8 @@ BEGIN
     IDS_CLASSLOAD_INLINE_ARRAY_LENGTH       "InlineArrayAttribute requires that the length argument is greater than 0. Type: '%1'. Assembly: '%2'."
     IDS_CLASSLOAD_INLINE_ARRAY_EXPLICIT     "InlineArrayAttribute cannot be applied to a type with explicit layout. Type: '%1'. Assembly: '%2'."
     IDS_CLASSLOAD_INLINE_ARRAY_EXPLICIT_SIZE   "InlineArrayAttribute cannot be applied to a type with explicit size. Type: '%1'. Assembly: '%2'."
+    IDS_CLASSLOAD_SOA_FIELD_ORDER           "Could not load type '%1' from assembly '%2' because instance field '%3' is not marked with SoaAttribute and follows a field marked with SoaAttribute."
+    IDS_CLASSLOAD_SOA_FIELD_OFFSET          "Could not load type '%1' from assembly '%2' because field '%3' specifies both SoaAttribute and FieldOffsetAttribute."
 
     IDS_CLASSLOAD_BYREF_OF_BYREF            "Could not create a ByRef of a ByRef. Type: '%1'. Assembly: '%2'."
     IDS_CLASSLOAD_POINTER_OF_BYREF          "Could not create a pointer to a ByRef. Type: '%1'. Assembly: '%2'."

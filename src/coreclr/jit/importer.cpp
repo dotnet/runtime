@@ -6250,6 +6250,158 @@ bool Compiler::impMatchAsyncVersionTailCall(const BYTE* codeAddr,
     return false;
 }
 
+// Import a direct address to a field in the row prefix or in a contiguous column.
+GenTree* Compiler::impSoaFieldAddress(unsigned flags, unsigned fieldOffset, unsigned fieldSize)
+{
+    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA field operands"));
+    GenTree* index = impPopStack().val;
+    GenTree* array = impPopStack().val;
+    const var_types indexType = genActualType(index);
+    unsigned arrayTemp = lvaGrabTemp(true DEBUGARG("SoA field array"));
+    unsigned indexTemp = lvaGrabTemp(true DEBUGARG("SoA field index"));
+    impStoreToTemp(arrayTemp, array, CHECK_SPILL_ALL);
+    impStoreToTemp(indexTemp, index, CHECK_SPILL_ALL);
+
+    const unsigned rowStride =
+        ((flags & CORINFO_FLG_SOA_OFFSET_LOW_MASK) | ((flags & CORINFO_FLG_SOA_OFFSET_HIGH_MASK) >> 4)) * 4;
+    const bool column = fieldOffset >= rowStride;
+    const unsigned stride = column ? fieldSize : rowStride;
+    const unsigned indexScale = stride == 8 ? 8 : 4;
+    GenTree* address = gtNewArrayIndexAddr(gtNewLclvNode(arrayTemp, TYP_REF), gtNewLclvNode(indexTemp, indexType),
+                                           indexScale == 8 ? TYP_LONG : TYP_INT, nullptr);
+    if (stride != indexScale)
+    {
+        GenTree* nativeIndex = impImplicitIorI4Cast(gtNewLclvNode(indexTemp, indexType), TYP_I_IMPL);
+        GenTree* adjustment =
+            gtNewOperNode(GT_MUL, TYP_I_IMPL, nativeIndex, gtNewIconNode(stride - indexScale, TYP_I_IMPL));
+        address = gtNewOperNode(GT_ADD, TYP_BYREF, address, adjustment);
+    }
+    if (fieldOffset != 0)
+    {
+        GenTree* offset = gtNewIconNode(fieldOffset, TYP_I_IMPL);
+        if (column)
+        {
+            GenTree* length = gtNewArrLen(TYP_INT, gtNewLclvNode(arrayTemp, TYP_REF), OFFSETOF__CORINFO_Array__length);
+            offset = gtNewOperNode(GT_MUL, TYP_I_IMPL, gtNewCastNode(TYP_I_IMPL, length, true, TYP_I_IMPL), offset);
+        }
+        address = gtNewOperNode(GT_ADD, TYP_BYREF, address, offset);
+    }
+    return address;
+}
+
+// Import a by-value access to a prototype SoA array.
+GenTree* Compiler::impSoaArrayAccess(CORINFO_CLASS_HANDLE elementClass, unsigned flags, bool store)
+{
+    // Evaluate the IL operands before the array access can throw.
+    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA array operands"));
+    GenTree* value = store ? impPopStack().val : nullptr;
+    GenTree* index = impPopStack().val;
+    GenTree* array = impPopStack().val;
+
+    unsigned arrayTemp = lvaGrabTemp(true DEBUGARG("SoA array"));
+    impStoreToTemp(arrayTemp, array, CHECK_SPILL_ALL);
+
+    unsigned rowTemp = lvaGrabTemp(true DEBUGARG("SoA row value"));
+    lvaSetStruct(rowTemp, elementClass, false);
+    if (store)
+    {
+        impStoreToTemp(rowTemp, value, CHECK_SPILL_ALL);
+    }
+
+    const unsigned rowSize = info.compCompHnd->getClassSize(elementClass);
+    const unsigned coldRowSize =
+        ((flags & CORINFO_FLG_SOA_OFFSET_LOW_MASK) | ((flags & CORINFO_FLG_SOA_OFFSET_HIGH_MASK) >> 4)) * 4;
+    assert(rowSize <= 128 && rowSize % 4 == 0 && coldRowSize < rowSize);
+
+    // Both VM and CoreLib use the managed field offsets as the segment prefixes.
+    // The width of a column is its field size. A gap is a separate padding segment.
+    unsigned columnWidths[32] = {};
+    uint32_t wideFields = 0;
+    const unsigned fieldCount = info.compCompHnd->getClassNumInstanceFields(elementClass);
+    for (unsigned i = 0; i < fieldCount; i++)
+    {
+        CORINFO_FIELD_HANDLE field = info.compCompHnd->getFieldInClass(elementClass, i);
+        CORINFO_CLASS_HANDLE fieldClass = nullptr;
+        CorInfoType fieldType = info.compCompHnd->getFieldType(field, &fieldClass, elementClass);
+        const unsigned offset = info.compCompHnd->getFieldOffset(field);
+        const bool wide = fieldType == CORINFO_TYPE_LONG || fieldType == CORINFO_TYPE_DOUBLE;
+        if (wide)
+            wideFields |= 1u << (offset / 4);
+        if (offset >= coldRowSize)
+        {
+            columnWidths[offset / 4] =
+                fieldType == CORINFO_TYPE_VALUECLASS ? info.compCompHnd->getClassSize(fieldClass) : (wide ? 8 : 4);
+        }
+    }
+
+    // Preserve a narrow int index for range analysis. Widen only for the address arithmetic.
+    const var_types indexType = genActualType(index);
+    unsigned indexTemp = lvaGrabTemp(true DEBUGARG("SoA row index"));
+    impStoreToTemp(indexTemp, index, CHECK_SPILL_ALL);
+
+    unsigned firstAddressTemp = lvaGrabTemp(true DEBUGARG("SoA checked data address"));
+    GenTree* checkedAddress = gtNewArrayIndexAddr(gtNewLclvNode(arrayTemp, TYP_REF),
+                                                  gtNewLclvNode(indexTemp, indexType), TYP_INT, nullptr);
+    impStoreToTemp(firstAddressTemp, checkedAddress, CHECK_SPILL_ALL);
+
+    for (unsigned prefix = 0; prefix < rowSize;)
+    {
+        unsigned width = prefix < coldRowSize ? coldRowSize : columnWidths[prefix / 4];
+        if (width == 0)
+        {
+            // Coalesce contiguous padding into a segment, including explicit trailing Size.
+            width = 4;
+            while (prefix + width < rowSize && columnWidths[(prefix + width) / 4] == 0)
+                width += 4;
+        }
+
+        GenTree* address = gtNewLclvNode(firstAddressTemp, TYP_BYREF);
+        if (prefix != 0)
+        {
+            GenTree* length = gtNewArrLen(TYP_INT, gtNewLclvNode(arrayTemp, TYP_REF), OFFSETOF__CORINFO_Array__length);
+            GenTree* nativeLength = gtNewCastNode(TYP_I_IMPL, length, true, TYP_I_IMPL);
+            GenTree* offset = gtNewOperNode(GT_MUL, TYP_I_IMPL, nativeLength, gtNewIconNode(prefix, TYP_I_IMPL));
+            address = gtNewOperNode(GT_ADD, TYP_BYREF, address, offset);
+        }
+        if (width != 4)
+        {
+            // The checked address already includes index * 4.
+            GenTree* nativeIndex = impImplicitIorI4Cast(gtNewLclvNode(indexTemp, indexType), TYP_I_IMPL);
+            GenTree* adjustment = gtNewOperNode(GT_MUL, TYP_I_IMPL, nativeIndex, gtNewIconNode(width - 4, TYP_I_IMPL));
+            address = gtNewOperNode(GT_ADD, TYP_BYREF, address, adjustment);
+        }
+        unsigned segmentTemp = lvaGrabTemp(true DEBUGARG("SoA segment address"));
+        impStoreToTemp(segmentTemp, address, CHECK_SPILL_ALL);
+
+        for (unsigned offset = 0; offset < width;)
+        {
+            const unsigned fieldOffset = prefix + offset;
+            const bool wide = (wideFields & (1u << (fieldOffset / 4))) != 0;
+            const var_types transferType = wide ? TYP_LONG : TYP_INT;
+            address = gtNewLclvNode(segmentTemp, TYP_BYREF);
+            if (offset != 0)
+                address = gtNewOperNode(GT_ADD, TYP_BYREF, address, gtNewIconNode(offset, TYP_I_IMPL));
+
+            GenTree* transfer;
+            if (store)
+            {
+                GenTree* field = gtNewLclFldNode(rowTemp, transferType, fieldOffset);
+                transfer = gtNewStoreIndNode(transferType, address, field, GTF_IND_NONFAULTING);
+            }
+            else
+            {
+                GenTree* field = gtNewIndir(transferType, address, GTF_IND_NONFAULTING);
+                transfer = gtNewStoreLclFldNode(rowTemp, transferType, fieldOffset, field);
+            }
+            impAppendTree(transfer, CHECK_SPILL_ALL, impCurStmtDI);
+            offset += wide ? 8 : 4;
+        }
+        prefix += width;
+    }
+
+    return store ? nullptr : gtNewLclvNode(rowTemp, TYP_STRUCT);
+}
+
 /*****************************************************************************
  *  Import the instr for the given basic block
  */
@@ -6271,6 +6423,7 @@ void Compiler::impImportBlockCode(BasicBlock* block)
     CorInfoIsAccessAllowedResult accessAllowedResult;
     CORINFO_HELPER_DESC          calloutHelper;
     const BYTE*                  lastLoadToken = nullptr;
+    const BYTE*                  soaStoreToken = nullptr;
 
     /* Get the tree list started */
 
@@ -7470,6 +7623,125 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 ldelemClsHnd = resolvedToken.hClass;
                 lclTyp       = JITtype2varType(info.compCompHnd->asCorInfoType(ldelemClsHnd));
 
+                const unsigned soaFlags = lclTyp == TYP_STRUCT && !IsAot()
+                    ? info.compCompHnd->getClassAttribs(ldelemClsHnd) : 0;
+                if ((soaFlags & CORINFO_FLG_SOA_PROTOTYPE) != 0)
+                {
+                    const BYTE* next = codeAddr + sz;
+                    if (codeEndp - next >= 1 + sizeof(mdToken) && (*next == CEE_LDFLD || *next == CEE_LDFLDA) &&
+                        ((*next == CEE_LDFLD) || (prefixFlags & PREFIX_READONLY) == 0))
+                    {
+                        const bool addressOnly = *next == CEE_LDFLDA;
+                        CORINFO_RESOLVED_TOKEN fieldToken;
+                        impResolveToken(next + 1, &fieldToken, CORINFO_TOKENKIND_Field);
+                        CORINFO_FIELD_INFO field;
+                        eeGetFieldInfo(&fieldToken, addressOnly ? CORINFO_ACCESS_ADDRESS : CORINFO_ACCESS_GET, &field);
+                        if (field.fieldAccessor == CORINFO_FIELD_INSTANCE &&
+                            field.accessAllowed == CORINFO_ACCESS_ALLOWED &&
+                            info.compCompHnd->getFieldClass(fieldToken.hField) == ldelemClsHnd)
+                        {
+                            ClassLayout* layout = nullptr;
+                            var_types fieldType = TypeHandleToVarType(field.fieldType, field.structType, &layout);
+                            unsigned fieldSize = layout != nullptr ? layout->GetSize() : genTypeSize(fieldType);
+                            op1 = impSoaFieldAddress(soaFlags, field.offset, fieldSize);
+                            if (!addressOnly)
+                            {
+                                op1 = fieldType == TYP_STRUCT ? gtNewBlkIndir(layout, op1) : gtNewIndir(fieldType, op1);
+                            }
+                            impPushOnStack(op1, addressOnly ? typeInfo(TYP_BYREF) : makeTypeInfo(field.fieldType, field.structType));
+                            sz += 1 + sizeof(mdToken);
+                            break;
+                        }
+                    }
+
+                    // For a straight-line assignment, compute and check the destination before importing the RHS.
+                    // The field address stays on the evaluation stack until the matching stfld.
+                    if ((prefixFlags & PREFIX_READONLY) == 0 && next < codeEndp)
+                    {
+                        const BYTE* store = next;
+                        unsigned rhsDepth = 0;
+                        while (store < codeEndp)
+                        {
+                            const OPCODE rhs = static_cast<OPCODE>(*store);
+                            if ((rhs >= CEE_LDARG_0 && rhs <= CEE_LDLOC_3) || rhs == CEE_LDARG_S ||
+                                rhs == CEE_LDLOC_S || rhs == CEE_LDARGA_S || rhs == CEE_LDLOCA_S ||
+                                rhs == CEE_LDSFLD || (rhs >= CEE_LDC_I4_M1 && rhs <= CEE_LDC_R8))
+                            {
+                                const unsigned size = 1 + opcodeSizes[rhs];
+                                if (codeEndp - store < size)
+                                    break;
+                                store += size;
+                                rhsDepth++;
+                                continue;
+                            }
+                            if (rhsDepth >= 2 && rhs >= CEE_ADD && rhs <= CEE_SHR_UN)
+                            {
+                                store++;
+                                rhsDepth--;
+                                continue;
+                            }
+                            if (rhsDepth >= 1 && rhs >= CEE_NEG && rhs <= CEE_CONV_U8)
+                            {
+                                store++;
+                                continue;
+                            }
+                            if ((rhs == CEE_LDFLD && rhsDepth >= 1) || (rhs == CEE_LDELEMA && rhsDepth >= 2))
+                            {
+                                if (codeEndp - store < 1 + sizeof(mdToken))
+                                    break;
+                                store += 1 + sizeof(mdToken);
+                                rhsDepth -= rhs == CEE_LDELEMA ? 1 : 0;
+                                continue;
+                            }
+                            if ((rhs == CEE_CALL || rhs == CEE_CALLVIRT || rhs == CEE_NEWOBJ) &&
+                                codeEndp - store >= 1 + sizeof(mdToken))
+                            {
+                                CORINFO_RESOLVED_TOKEN method;
+                                impResolveToken(store + 1, &method, CORINFO_TOKENKIND_Method);
+                                CORINFO_SIG_INFO sig;
+                                info.compCompHnd->getMethodSig(method.hMethod, &sig);
+                                const bool constructor = rhs == CEE_NEWOBJ;
+                                const unsigned argCount = constructor ? sig.numArgs : sig.totalILArgs();
+                                if (sig.isVarArg() || argCount > rhsDepth || (!constructor && sig.retType == CORINFO_TYPE_VOID))
+                                    break;
+                                store += 1 + sizeof(mdToken);
+                                rhsDepth = rhsDepth - argCount + 1;
+                                continue;
+                            }
+                            break;
+                        }
+
+                        if (rhsDepth == 1 && codeEndp - store >= 1 + sizeof(mdToken) && *store == CEE_STFLD)
+                        {
+                            CORINFO_RESOLVED_TOKEN fieldToken;
+                            impResolveToken(store + 1, &fieldToken, CORINFO_TOKENKIND_Field);
+                            CORINFO_FIELD_INFO field;
+                            eeGetFieldInfo(&fieldToken, CORINFO_ACCESS_SET, &field);
+                            if (field.fieldAccessor == CORINFO_FIELD_INSTANCE &&
+                                field.accessAllowed == CORINFO_ACCESS_ALLOWED &&
+                                (field.fieldFlags & CORINFO_FLG_FIELD_INITCLASS) == 0 &&
+                                info.compCompHnd->getFieldClass(fieldToken.hField) == ldelemClsHnd)
+                            {
+                                ClassLayout* layout = nullptr;
+                                var_types fieldType = TypeHandleToVarType(field.fieldType, field.structType, &layout);
+                                unsigned fieldSize = layout != nullptr ? layout->GetSize() : genTypeSize(fieldType);
+                                GenTree* address = impSoaFieldAddress(soaFlags, field.offset, fieldSize);
+                                unsigned temp = lvaGrabTemp(true DEBUGARG("SoA store address"));
+                                impStoreToTemp(temp, address, CHECK_SPILL_ALL);
+                                impPushOnStack(gtNewLclvNode(temp, TYP_BYREF), typeInfo(TYP_BYREF));
+                                soaStoreToken = store + 1;
+                                break;
+                            }
+                        }
+                    }
+
+                    impSpillSideEffects(true, CHECK_SPILL_ALL DEBUGARG("SoA ldelema operands"));
+                    impPopStack(2);
+                    op1 = gtNewMustThrowException(CORINFO_HELP_THROW_PLATFORM_NOT_SUPPORTED, TYP_BYREF, nullptr);
+                    impPushOnStack(op1, tiRetVal);
+                    break;
+                }
+
                 // If it's a value class / pointer array, or a readonly access, we don't need a type check.
                 // TODO-CQ: adapt "gtCanSkipCovariantStoreCheck" to handle "ldelema"s and call it here to
                 // skip using the helper in more cases.
@@ -7516,6 +7788,15 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                 ldelemClsHnd = resolvedToken.hClass;
                 lclTyp       = TypeHandleToVarType(ldelemClsHnd);
                 tiRetVal     = makeTypeInfo(ldelemClsHnd);
+                if (lclTyp == TYP_STRUCT && !IsAot())
+                {
+                    unsigned flags = info.compCompHnd->getClassAttribs(ldelemClsHnd);
+                    if ((flags & CORINFO_FLG_SOA_PROTOTYPE) != 0)
+                    {
+                        impPushOnStack(impSoaArrayAccess(ldelemClsHnd, flags, false), tiRetVal);
+                        break;
+                    }
+                }
                 goto ARR_LD;
 
             case CEE_LDELEM_I1:
@@ -7593,6 +7874,16 @@ void Compiler::impImportBlockCode(BasicBlock* block)
 
                 stelemClsHnd = resolvedToken.hClass;
                 lclTyp       = TypeHandleToVarType(stelemClsHnd);
+
+                if (lclTyp == TYP_STRUCT && !IsAot())
+                {
+                    unsigned flags = info.compCompHnd->getClassAttribs(stelemClsHnd);
+                    if ((flags & CORINFO_FLG_SOA_PROTOTYPE) != 0)
+                    {
+                        impSoaArrayAccess(stelemClsHnd, flags, true);
+                        break;
+                    }
+                }
 
                 if (lclTyp != TYP_REF)
                 {
@@ -10079,7 +10370,12 @@ void Compiler::impImportBlockCode(BasicBlock* block)
                                                                       FieldSeq::FieldKind::Instance);
                             }
 
-                            if (fieldInfo.offset != 0)
+                            if (codeAddr == soaStoreToken)
+                            {
+                                op1 = obj;
+                                soaStoreToken = nullptr;
+                            }
+                            else if (fieldInfo.offset != 0)
                             {
                                 if (obj->OperIs(GT_LCL_ADDR) &&
                                     IsValidLclAddr(obj->AsLclFld()->GetLclNum(),

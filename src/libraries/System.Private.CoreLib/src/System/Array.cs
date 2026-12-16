@@ -63,7 +63,7 @@ namespace System
             return array;
         }
 
-        public static void Resize<T>([NotNull] ref T[]? array, int newSize)
+        public static unsafe void Resize<T>([NotNull] ref T[]? array, int newSize)
         {
             if (newSize < 0)
                 ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.newSize, ExceptionResource.ArgumentOutOfRange_NeedNonNegNum);
@@ -84,6 +84,14 @@ namespace System
                 // other way around), we can use SpanHelpers.Memmove here.
 
                 T[] newArray = new T[newSize];
+#if CORECLR
+                if (RuntimeHelpers.GetMethodTable(larray)->IsSoaPrototypeArray)
+                {
+                    Copy(larray, newArray, Math.Min(newSize, larray.Length));
+                    array = newArray;
+                    return;
+                }
+#endif
                 Buffer.Memmove(
                     ref MemoryMarshal.GetArrayDataReference(newArray),
                     ref MemoryMarshal.GetArrayDataReference(larray),
@@ -395,6 +403,9 @@ namespace System
             {
                 MethodTable* pMT = RuntimeHelpers.GetMethodTable(sourceArray);
                 if (MethodTable.AreSameType(pMT, RuntimeHelpers.GetMethodTable(destinationArray)) &&
+#if CORECLR
+                    !pMT->IsSoaPrototypeArray &&
+#endif
                     pMT->IsSzArray &&
                     (uint)length <= sourceArray.NativeLength &&
                     (uint)length <= destinationArray.NativeLength)
@@ -430,6 +441,9 @@ namespace System
             {
                 MethodTable* pMT = RuntimeHelpers.GetMethodTable(sourceArray);
                 if (MethodTable.AreSameType(pMT, RuntimeHelpers.GetMethodTable(destinationArray)) &&
+#if CORECLR
+                    !pMT->IsSoaPrototypeArray &&
+#endif
                     pMT->IsSzArray &&
                     length >= 0 && sourceIndex >= 0 && destinationIndex >= 0 &&
                     (uint)(sourceIndex + length) <= sourceArray.NativeLength &&
@@ -478,6 +492,19 @@ namespace System
             destinationIndex -= dstLB;
             if ((destinationIndex < 0) || ((uint)(destinationIndex + length) > destinationArray.NativeLength))
                 throw new ArgumentException(SR.Arg_LongerThanDestArray, nameof(destinationArray));
+
+#if CORECLR
+            MethodTable* sourceType = RuntimeHelpers.GetMethodTable(sourceArray);
+            MethodTable* destinationType = RuntimeHelpers.GetMethodTable(destinationArray);
+            if (sourceType->IsSoaPrototypeArray || destinationType->IsSoaPrototypeArray)
+            {
+                if (!MethodTable.AreSameType(sourceType, destinationType))
+                    throw new PlatformNotSupportedException();
+
+                CopySoaPrototype(sourceArray, sourceIndex, destinationArray, destinationIndex, length);
+                return;
+            }
+#endif
 
             ArrayAssignType assignType;
 
@@ -691,6 +718,13 @@ namespace System
 
             MethodTable* pMT = RuntimeHelpers.GetMethodTable(array);
             nuint totalByteLength = pMT->ComponentSize * array.NativeLength;
+#if CORECLR
+            if (pMT->IsSoaPrototypeArray)
+            {
+                SpanHelpers.ClearWithoutReferences(ref Unsafe.As<RawArrayData>(array).Data, totalByteLength);
+                return;
+            }
+#endif
             ref byte pStart = ref MemoryMarshal.GetArrayDataReference(array);
 
             if (!pMT->ContainsGCPointers)
@@ -729,6 +763,14 @@ namespace System
 
             if (index < lowerBound || offset < 0 || length < 0 || (uint)(offset + length) > array.NativeLength)
                 ThrowHelper.ThrowIndexOutOfRangeException();
+
+#if CORECLR
+            if (pMT->IsSoaPrototypeArray)
+            {
+                ClearSoaPrototype(array, offset, length);
+                return;
+            }
+#endif
 
             nuint elementSize = pMT->ComponentSize;
 
@@ -1945,7 +1987,11 @@ namespace System
                 ThrowHelper.ThrowCountArgumentOutOfRange_ArgumentOutOfRange_Count();
             }
 
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsBitwiseEquatable<T>()
+#if CORECLR
+                && !HasSoaLayout(array)
+#endif
+                )
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -2189,7 +2235,11 @@ namespace System
                 ThrowHelper.ThrowCountArgumentOutOfRange_ArgumentOutOfRange_Count();
             }
 
-            if (RuntimeHelpers.IsBitwiseEquatable<T>())
+            if (RuntimeHelpers.IsBitwiseEquatable<T>()
+#if CORECLR
+                && !HasSoaLayout(array)
+#endif
+                )
             {
                 if (sizeof(T) == sizeof(byte))
                 {
@@ -2546,6 +2596,13 @@ namespace System
 
             if (array.Length > 1)
             {
+#if CORECLR
+                if (HasSoaLayout(array))
+                {
+                    SortSoa(array, 0, array.Length, Comparer<T>.Default.Compare);
+                    return;
+                }
+#endif
                 var span = new Span<T>(ref MemoryMarshal.GetArrayDataReference(array), array.Length);
                 ArraySortHelper<T>.Default.Sort(span, null);
             }
@@ -2595,6 +2652,13 @@ namespace System
 
             if (length > 1)
             {
+#if CORECLR
+                if (HasSoaLayout(array))
+                {
+                    SortSoa(array, index, length, (comparer ?? Comparer<T>.Default).Compare);
+                    return;
+                }
+#endif
                 var span = new Span<T>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(array), index), length);
                 ArraySortHelper<T>.Default.Sort(span, comparer);
             }
@@ -2619,6 +2683,13 @@ namespace System
                     return;
                 }
 
+#if CORECLR
+                if (HasSoaLayout(keys) || HasSoaLayout(items))
+                {
+                    SortSoa(keys, items, index, length, comparer);
+                    return;
+                }
+#endif
                 var spanKeys = new Span<TKey>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(keys), index), length);
                 var spanItems = new Span<TValue>(ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(items), index), length);
                 ArraySortHelper<TKey, TValue>.Default.Sort(spanKeys, spanItems, comparer);
@@ -2637,6 +2708,13 @@ namespace System
                 ThrowHelper.ThrowArgumentNullException(ExceptionArgument.comparison);
             }
 
+#if CORECLR
+            if (HasSoaLayout(array))
+            {
+                SortSoa(array, 0, array.Length, comparison);
+                return;
+            }
+#endif
             var span = new Span<T>(ref MemoryMarshal.GetArrayDataReference(array), array.Length);
             ArraySortHelper<T>.Sort(span, comparison);
         }

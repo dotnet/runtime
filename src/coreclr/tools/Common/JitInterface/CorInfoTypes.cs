@@ -680,7 +680,9 @@ namespace Internal.JitInterface
         CORINFO_FLG_DELEGATE = 0x02000000, // is this a subclass of delegate or multicast delegate ?
         CORINFO_FLG_INDEXABLE_FIELDS = 0x04000000, // struct fields may be accessed via indexing (used for inline arrays)
         CORINFO_FLG_BYREF_LIKE = 0x08000000, // it is byref-like value type
-        //  CORINFO_FLG_UNUSED = 0x10000000,
+        CORINFO_FLG_SOA_PROTOTYPE = 0x10000000,
+        CORINFO_FLG_SOA_OFFSET_LOW_MASK = 0x00000007,
+        CORINFO_FLG_SOA_OFFSET_HIGH_MASK = 0x00000180,
         CORINFO_FLG_BEFOREFIELDINIT = 0x20000000, // Additional flexibility for when to run .cctor (see code:#ClassConstructionFlags)
         CORINFO_FLG_GENERIC_TYPE_VARIABLE = 0x40000000, // This is really a handle for a variable type
         CORINFO_FLG_UNSAFE_VALUECLASS = 0x80000000, // Unsafe (C++'s /GS) value type
