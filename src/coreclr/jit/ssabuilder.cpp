@@ -1439,6 +1439,9 @@ void IncrementalLiveInBuilder::MarkLiveInBackwards(unsigned              lclNum,
                                                    const UseDefLocation& use,
                                                    const UseDefLocation& reachingDef)
 {
+    assert(m_compiler->lvaGetDesc(lclNum)->GetPerSsaData(reachingDef.Tree->GetSsaNum())->GetBlock() ==
+           reachingDef.Block);
+
     if (use.Block == reachingDef.Block)
     {
         // No work to be done
@@ -1628,7 +1631,7 @@ bool IncrementalSsaBuilder::FindReachingDefInBlock(const UseDefLocation& use, Ba
         assert(latestTree != nullptr);
     }
 
-    *def = UseDefLocation(use.Block, latestDefStmt, latestTree);
+    *def = UseDefLocation(block, latestDefStmt, latestTree);
     return true;
 }
 
