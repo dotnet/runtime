@@ -1402,7 +1402,7 @@ inline GenTreeUnOp* Compiler::gtNewOperNode(genTreeOps oper, var_types type, Gen
     assert((GenTree::OperKind(oper) & (GTK_UNOP | GTK_BINOP)) != 0);
     assert((GenTree::OperKind(oper) & GTK_EXOP) == 0); // Can't use this to construct any types that extend unary/binary
                                                        // operator.
-    assert(op1 != nullptr || oper == GT_RETFILT || (oper == GT_RETURN && type == TYP_VOID));
+    assert(op1 != nullptr || (oper == GT_RETURN && type == TYP_VOID));
 
     GenTreeUnOp* node = new (this, oper) GenTreeOp(oper, type, op1, nullptr);
 
@@ -1536,7 +1536,7 @@ inline GenTreeCall* Compiler::gtNewHelperCallNode(
 {
     GenTreeCall* const result = gtNewCallNode(CT_HELPER, eeFindHelper(helper), type);
 
-    if (!s_helperCallProperties.NoThrow((CorInfoHelpFunc)helper, IsNativeAot()))
+    if (!s_helperCallProperties.NoThrow((CorInfoHelpFunc)helper))
     {
         result->gtFlags |= GTF_EXCEPT;
 
@@ -1599,7 +1599,7 @@ inline GenTreeCall* Compiler::gtNewVirtualFunctionLookupHelperCallNode(
 {
     GenTreeCall* const result = gtNewCallNode(CT_HELPER, eeFindHelper(helper), type);
 
-    if (!s_helperCallProperties.NoThrow((CorInfoHelpFunc)helper, IsNativeAot()))
+    if (!s_helperCallProperties.NoThrow((CorInfoHelpFunc)helper))
     {
         result->gtFlags |= GTF_EXCEPT;
 
@@ -2992,7 +2992,7 @@ inline unsigned Compiler::compMapILargNum(unsigned ILargNum)
 {
     assert(ILargNum < info.compILargsCount);
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     if ((ILargNum >= lvaWasmSpArg) && (lvaWasmSpArg != BAD_VAR_NUM) && lvaGetDesc(lvaWasmSpArg)->lvIsParam)
     {
         ILargNum++;
@@ -4240,11 +4240,11 @@ bool Compiler::fgVarNeedsExplicitZeroInit(unsigned varNum, bool bbInALoop, bool 
         // Below conditions guarantee block initialization, which will initialize
         // all struct fields. If the logic for block initialization in CodeGen::genCheckUseBlockInit()
         // changes, these conditions need to be updated.
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         // On WASM the prolog always uses a single memory.fill to zero any
         // locals that need initialization, regardless of size.
         return false;
-#else // !TARGET_WASM
+#else // !TARGET_WASMARCH
         unsigned stackHomeSize = lvaLclStackHomeSize(varNum);
 #ifdef TARGET_64BIT
 #if defined(TARGET_AMD64)
@@ -4260,7 +4260,7 @@ bool Compiler::fgVarNeedsExplicitZeroInit(unsigned varNum, bool bbInALoop, bool 
         {
             return false;
         }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
     }
 
     return !info.compInitMem || (varDsc->lvIsTemp && !varDsc->HasGCPtr());
@@ -4432,7 +4432,7 @@ GenTree::VisitResult GenTree::VisitOperandUses(TVisitor visitor)
             return visitor(&cond->gtOp2);
         }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         case GT_WASM_SELECT:
         {
             GenTreeConditional* const select = this->AsConditional();

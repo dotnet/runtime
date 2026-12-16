@@ -17,7 +17,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public unsafe void ToManaged(out string? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
@@ -45,11 +45,11 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             if (value == null)
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
             }
             else
             {
-                slot.Type = MarshalerType.String;
+                slot.Kind = MarshalerKind.String;
 #if ENABLE_JS_INTEROP_BY_VALUE
                 slot.IntPtrValue = Marshal.StringToHGlobalUni(value); // alloc, JS side will free
                 slot.Length = value.Length;
@@ -78,7 +78,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public unsafe void ToManaged(out string?[]? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
@@ -111,12 +111,12 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             if (value == null)
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
                 return;
             }
             slot.Length = value.Length;
             int bytes = value.Length * sizeof(JSMarshalerArgument);
-            slot.Type = MarshalerType.Array;
+            slot.Kind = MarshalerKind.Array;
             JSMarshalerArgument* payload = (JSMarshalerArgument*)NativeMemory.Alloc((nuint)bytes);
             Unsafe.InitBlock(payload, 0, (uint)bytes);
 #if !ENABLE_JS_INTEROP_BY_VALUE
@@ -130,7 +130,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 value[i] = val;
             }
             slot.IntPtrValue = (IntPtr)payload;
-            slot.ElementType = MarshalerType.String;
+            slot.ElementKind = MarshalerKind.String;
         }
     }
 }
