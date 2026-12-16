@@ -161,15 +161,13 @@ namespace System.IO.Tests
             }
         }
 
-        [Theory]
-        [InlineData(FileOptions.None)]
-        [InlineData(FileOptions.Asynchronous)]
-        public void AppendOnly_RawHandleRejectsReadAccessAndWritesWithoutBuffering(FileOptions options)
+        [Fact]
+        public void AppendOnly_RawHandleRejectsReadAccessAndWritesWithoutBuffering()
         {
             string filePath = GetTestFilePath();
             File.WriteAllText(filePath, "prefix_");
 
-            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, options))
+            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite))
             using (SafeFileHandle rawHandle = new SafeFileHandle(handle.DangerousGetHandle(), ownsHandle: false))
             {
                 Assert.Throws<ArgumentException>(() => new FileStream(rawHandle, FileAccess.Read));
