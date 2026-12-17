@@ -5,12 +5,14 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Diagnostics.Tracing;
 using Microsoft.Diagnostics.Tracing.Etlx;
+using Microsoft.NET.Sdk.WebAssembly;
 using Microsoft.Playwright;
 using Xunit;
 using Xunit.Abstractions;
@@ -71,14 +73,26 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         string extraBuildArgs = readyToRun
             ? $"{GetR2RBuildArgs(config)} -p:UsingBrowserRuntimeWorkload=false"
             : string.Empty;
-        BlazorPublish(info, config, new PublishOptions(
+        (_, string publishOutput) = BlazorPublish(info, config, new PublishOptions(
             UseCache: false,
             AssertAppBundle: false,
             ExtraMSBuildArgs: extraBuildArgs));
 
+        if (readyToRun && config == Configuration.Release)
+        {
+            Assert.DoesNotContain("Linking browser WASM", publishOutput);
+            string frameworkDir = GetBlazorBinFrameworkDir(config, forPublish: true);
+            var bootConfig = _provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir));
+            var wasm = Assert.Single(Assert.IsType<AssetsData>(bootConfig.resources).wasmNative);
+            var runtimePack = new RuntimePackAssets(Assert.IsType<string>(ProjectProviderBase.TryGetRuntimePackDirFromBuildOutput(publishOutput)));
+            string expected = RuntimePackAssets.GetPrelinkedNativePath("dotnet.native.wasm", diagnostics: true);
+            using FileStream actual = File.OpenRead(Path.Combine(frameworkDir, wasm.name));
+            Assert.Equal(SHA256.HashData(runtimePack.ReadBytes(expected)), SHA256.HashData(actual));
+        }
+
         async Task CollectCpuSamplesTest(IPage page)
         {
-            await SetupCounterPage(page, "cpuprofile.nettrace", "globalThis.getDotnetRuntime(0).collectCpuSamples({ durationSeconds: 5.0 })", uploadTrace: false);
+            await SetupCounterPage(page, "cpuprofile.nettrace", "collectCpuSamples", uploadTrace: false);
             await ClickAndCollect(page, Path.Combine(info.LogPath, "cpuprofile.nettrace"));
         }
 
@@ -150,7 +164,7 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
 
         async Task CollectInterpPgoTest(IPage page)
         {
-            await SetupCounterPage(page, "pgo.nettrace", "globalThis.getDotnetRuntime(0).collectPgoTrace({ durationSeconds: 5.0, skipDownload: true })");
+            await SetupCounterPage(page, "pgo.nettrace", "collectPgoTrace");
             await ClickAndCollect(page);
         }
 
@@ -186,7 +200,7 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
 
         async Task CollectMetricsTest(IPage page)
         {
-            await SetupCounterPage(page, "metrics.nettrace", "globalThis.getDotnetRuntime(0).collectMetrics({ durationSeconds: 5.0, skipDownload: true })");
+            await SetupCounterPage(page, "metrics.nettrace", "collectMetrics");
             await ClickAndCollect(page);
         }
 
@@ -251,7 +265,7 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         // click the button, and upload the trace
         async Task CollectGcDumpTest(IPage page)
         {
-            await SetupCounterPage(page, "gcdump.nettrace", "globalThis.getDotnetRuntime(0).collectGcDump({ durationSeconds: 5.0, skipDownload: true })");
+            await SetupCounterPage(page, "gcdump.nettrace", "collectGcDump");
             await ClickAndCollect(page);
         }
 
@@ -390,140 +404,23 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
 
     private void UpdateCounterPage(bool useCpuSamplingTarget = false)
     {
-        var replacements = new Dictionary<string, string> {
-                {
-                    @"currentCount++;",
-                    """
-                    for(int i = 0; i < 100; i++)
-                    {
-                        var sb = new System.Text.StringBuilder();
-                        sb.Append("Incrementing count: ");
-                        sb.Append(i);
-                        sb.Append(" ");
-                        sb.Append(DateTime.Now.ToString("O"));
-                        if( i % 50 == 0)
-                        {
-                            Console.WriteLine(sb.ToString());
-                        }
-                    }
-                    ${increment}
-                    """.Replace("${increment}", useCpuSamplingTarget ? "currentCount = CpuSamplingTarget(currentCount);" : "currentCount++;")
-                }
-            };
-
+        ReplaceFile("CounterTracing.cs", Path.Combine(BuildEnvironment.TestAssetsPath, "BlazorProbes", "CounterTracing.cs"));
         if (useCpuSamplingTarget)
         {
-            replacements.Add(
-                @"private async Task IncrementCount()",
-                """
-                [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-                private static int CpuSamplingTarget(int value)
-                {
-                    for (int i = 0; i < 100_000; i++)
-                    {
-                        value = unchecked((value * 31) + i);
-                    }
-                    return value;
-                }
-
-                private async Task IncrementCount()
-                """);
+            ReplaceFile("CounterCpuSampling.cs", Path.Combine(BuildEnvironment.TestAssetsPath, "BlazorProbes", "CounterCpuSampling.cs"));
         }
 
-        UpdateFile(Path.Combine("Pages", "Counter.razor"), replacements);
-    }
-
-    private void AddCpuSamplingScenarios()
-    {
+        string increment = useCpuSamplingTarget ? "currentCount = CpuSamplingTarget(currentCount);" : "currentCount++;";
         UpdateFile(Path.Combine("Pages", "Counter.razor"), new Dictionary<string, string>
         {
-            ["for (int i = 0; i < 100_000; i++)"] = """
-                BlazorBasicTestApp.CpuSamplingScenarios.Run(value);
-                for (int i = 0; i < 100_000; i++)
-                """
+            ["currentCount++;"] = $"CounterTracing.LogIncrement();\n        {increment}"
         });
-        File.WriteAllText(Path.Combine(_projectDir, "CpuSamplingScenarios.cs"), """
-            using System;
-            using System.Runtime.CompilerServices;
-            using System.Runtime.InteropServices;
-
-            namespace BlazorBasicTestApp;
-
-            public static unsafe class CpuSamplingScenarios
-            {
-                private struct References
-                {
-                    public object First, Second, Third, Fourth;
-                }
-
-                private sealed class Holder
-                {
-                    public References Value;
-                }
-
-                public static void Run(int value)
-                {
-                    var marker = new object();
-                    var source = new Holder { Value = new References { First = marker, Second = marker, Third = marker, Fourth = marker } };
-                    var destination = new Holder();
-                    if (!ReferenceEquals(CopyReferences(destination, source, value != 0), marker) ||
-                        !ReferenceEquals(destination.Value.Second, marker) ||
-                        !ReferenceEquals(destination.Value.Third, marker))
-                        throw new Exception("NoGC reference copy failed");
-
-                    if (FinallyAndFilter() != 11)
-                        throw new Exception("Nested finally/filter failed");
-
-                    delegate* unmanaged<int, int> callback = &ReversePInvokeTarget;
-                    if (callback(value) != unchecked(value + 1))
-                        throw new Exception("Reverse P/Invoke callback failed");
-                }
-
-                [MethodImpl(MethodImplOptions.NoInlining)]
-                private static object CopyReferences(Holder destination, Holder source, bool first)
-                {
-                    destination.Value = source.Value;
-                    if (first)
-                        return destination.Value.First;
-                    return destination.Value.Fourth;
-                }
-
-                [MethodImpl(MethodImplOptions.NoInlining)]
-                private static int FinallyAndFilter()
-                {
-                    int state = 0;
-                    try
-                    {
-                        try
-                        {
-                            throw new InvalidOperationException();
-                        }
-                        finally
-                        {
-                            state++;
-                        }
-                    }
-                    catch (InvalidOperationException exception) when (Filter(exception, ref state))
-                    {
-                        return state;
-                    }
-                }
-
-                [MethodImpl(MethodImplOptions.NoInlining)]
-                private static bool Filter(Exception exception, ref int state)
-                {
-                    state += 10;
-                    return exception is InvalidOperationException;
-                }
-
-                [UnmanagedCallersOnly]
-                [MethodImpl(MethodImplOptions.NoInlining)]
-                private static int ReversePInvokeTarget(int value) => unchecked(value + 1);
-            }
-            """);
     }
 
-    private async Task SetupCounterPage(IPage page, string fileName, string traceCommand, bool uploadTrace = true)
+    private void AddCpuSamplingScenarios() =>
+        ReplaceFile("CpuSamplingScenarios.cs", Path.Combine(BuildEnvironment.TestAssetsPath, "BlazorProbes", "CpuSamplingScenarios.cs"));
+
+    private async Task SetupCounterPage(IPage page, string fileName, string traceMethod, bool uploadTrace = true)
     {
         await Task.Delay(500);
         // Navigate to the Counter page
@@ -533,46 +430,8 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         var txt = await page.Locator("p[role='status']").InnerHTMLAsync();
         Assert.Equal("Current count: 0", txt);
 
-        var up = """
-        globalThis.collectAndUpload = async () => {
-            console.log(`Tracing ${filename} started ${new Date().toISOString()}`);
-            
-            const traces = await ${traceCommand};
-
-            console.log(`Tracing done ${new Date().toISOString()}`);
-
-            if (!${uploadTrace}) {
-                console.log(`WASM EXIT 0`);
-                return;
-            }
-
-            // concatenate the buffers into a single Uint8Array
-            const concatenated = new Uint8Array(traces.reduce((acc, curr) => acc + curr.byteLength, 0));
-            let offset = 0;
-            for (const trace of traces) {
-                concatenated.set(new Uint8Array(trace), offset);
-                offset += trace.byteLength;
-            }
-
-            console.log(`File ${filename} size to upload: ${concatenated.byteLength} bytes ${new Date().toISOString()}`);
-            await fetch(`/upload/${filename}`, {
-                headers: {
-                    'Content-Type': 'application/octet-stream'
-                },
-                method: 'POST',
-                body: concatenated
-            });
-            console.log(`File uploaded successfully: ${new Date().toISOString()}`);
-            await new Promise(resolve => setTimeout(resolve, 1000));
-            console.log(`Shutting down: ${new Date().toISOString()}`);
-            console.log(`WASM EXIT 0`);
-        };
-        console.log(`globalThis.collectAndUpload method created ${new Date().toISOString()}`);
-        """;
-        up = up.Replace("${traceCommand}", traceCommand)
-            .Replace("${filename}", fileName)
-            .Replace("${uploadTrace}", uploadTrace ? "true" : "false");
-        await page.EvaluateAsync(up);
+        string setupTraceCollection = File.ReadAllText(Path.Combine(BuildEnvironment.TestAssetsPath, "BlazorProbes", "setupTraceCollection.js"));
+        await page.EvaluateAsync(setupTraceCollection, new { fileName, traceMethod, uploadTrace });
     }
 
     private async Task ClickAndCollect(IPage page, string? downloadPath = null)

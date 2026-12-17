@@ -630,8 +630,9 @@
   </ItemGroup>
 
   <ItemGroup Condition="$(_subset.Contains('+host.pkg+'))">
-    <PkgprojProjectToBuild Include="$(InstallerProjectRoot)pkg\projects\host-packages.proj" />
-    <ProjectToBuild Include="@(PkgprojProjectToBuild)" Category="host" />
+    <HostPackageProjectToBuild Include="$(InstallerProjectRoot)pkg\projects\Microsoft.NETCore.DotNetAppHost\Microsoft.NETCore.DotNetAppHost.proj;
+                                        $(InstallerProjectRoot)pkg\projects\Microsoft.NETCore.DotNetAppHost\runtime.Microsoft.NETCore.DotNetAppHost.proj" />
+    <ProjectToBuild Include="@(HostPackageProjectToBuild)" Category="host" />
   </ItemGroup>
 
   <!-- Libraries test sets -->
@@ -670,8 +671,12 @@
         <_BuildBundle Condition="'$(TargetsMobile)' != 'true' and '$(CoreCLRSupported)' == 'true'">true</_BuildBundle>
       </PropertyGroup>
 
+      <ItemGroup Condition="'$(NativeAotSupported)' == 'true' and '$(TargetsMobile)' != 'true' and '$(TargetsLinuxBionic)' != 'true'">
+        <ProjectToBuild Include="$(InstallerProjectRoot)pkg\projects\Microsoft.DotNet.ILCompiler\Microsoft.DotNet.ILCompiler.proj;
+                                 $(InstallerProjectRoot)pkg\projects\Microsoft.DotNet.ILCompiler\runtime.Microsoft.DotNet.ILCompiler.proj" Category="packs" />
+        <ProjectToBuild Condition="'$(BuildHostTools)' == 'true'" Include="$(InstallerProjectRoot)pkg\projects\Microsoft.DotNet.ILCompiler\runtime.Microsoft.DotNet.ILCompiler.proj" AdditionalProperties="PackageTargetRuntime=$(NETCoreSdkRuntimeIdentifier);PackHostILCompiler=true" Category="packs" />
+      </ItemGroup>
       <ItemGroup>
-        <ProjectToBuild Condition="'$(NativeAotSupported)' == 'true' and '$(TargetsMobile)' != 'true' and '$(TargetsLinuxBionic)' != 'true'" Include="$(InstallerProjectRoot)\pkg\projects\nativeaot-packages.proj" Category="packs" />
         <ProjectToBuild Condition="'$(_BuildCdacPack)' == 'true'" Include="$(InstallerProjectRoot)pkg\cdac\Microsoft.DotNet.Cdac.Transport.proj" Category="packs" />
       </ItemGroup>
       <ItemGroup>

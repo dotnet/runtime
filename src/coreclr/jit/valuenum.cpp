@@ -13956,6 +13956,24 @@ void Compiler::fgValueNumberTree(GenTree* tree)
         {
             fgValueNumberCastTree(tree);
         }
+#ifndef TARGET_64BIT
+        else if (tree->OperIs(GT_MUL_LONG))
+        {
+            ValueNumPair op1vnp;
+            ValueNumPair op1Xvnp;
+            vnStore->VNPUnpackExc(tree->AsOp()->gtOp1->gtVNPair, &op1vnp, &op1Xvnp);
+
+            ValueNumPair op2vnp;
+            ValueNumPair op2Xvnp;
+            vnStore->VNPUnpackExc(tree->AsOp()->gtOp2->gtVNPair, &op2vnp, &op2Xvnp);
+            ValueNumPair excSetPair = vnStore->VNPExcSetUnion(op1Xvnp, op2Xvnp);
+
+            ValueNumPair castOp1VNP = vnStore->VNPairForCast(op1vnp, TYP_LONG, TYP_INT, tree->IsUnsigned(), false);
+            ValueNumPair castOp2VNP = vnStore->VNPairForCast(op2vnp, TYP_LONG, TYP_INT, tree->IsUnsigned(), false);
+            ValueNumPair normalPair = vnStore->VNPairForFunc(TYP_LONG, VNFunc(GT_MUL), castOp1VNP, castOp2VNP);
+            tree->gtVNPair          = vnStore->VNPWithExc(normalPair, excSetPair);
+        }
+#endif
         else if (tree->OperIs(GT_INTRINSIC))
         {
             fgValueNumberIntrinsic(tree);
