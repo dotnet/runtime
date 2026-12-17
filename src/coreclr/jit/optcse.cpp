@@ -5076,11 +5076,14 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     }
 
 #ifdef TARGET_WASMARCH
-    // Tracked non-GC Wasm locals survive calls. Keep the stack estimate when EH may require a stack home.
-    if ((CodeOptKind() != Compiler::SMALL_CODE) && candidate->LiveAcrossCall() && canEnregister &&
-        !varTypeIsGC(candidate->Expr()) && m_compiler->compEnregLocals() && (m_compiler->compHndBBtabCount == 0) &&
+    // A Wasm local survives calls. The store and immediate read introduced at a CSE definition
+    // normally fold to local.tee, and each subsequent use needs a local.get. Keep the stack
+    // estimate when the temp may need a shadow stack home.
+    if ((CodeOptKind() != Compiler::SMALL_CODE) && canEnregister && !varTypeIsGC(candidate->Expr()) &&
+        m_compiler->compEnregLocals() && (m_compiler->compHndBBtabCount == 0) &&
         (m_compiler->lvaTrackedCount < (unsigned)JitConfig.JitMaxLocalsToTrack()))
     {
+        cse_def_cost   = 1;
         cse_use_cost   = 1;
         extra_yes_cost = 0;
     }
