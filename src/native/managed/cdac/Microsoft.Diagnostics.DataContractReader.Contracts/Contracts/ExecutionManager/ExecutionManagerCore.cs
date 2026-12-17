@@ -372,19 +372,20 @@ internal sealed partial class ExecutionManagerCore<T> : IExecutionManager
             throw new InvalidOperationException("Unable to get runtime function address");
 
         JitManager? jitManager = GetJitManager(range);
+        if (jitManager is InterpreterJitManager)
+            return GetInterpreterFuncletStartAddress(codeInfoHandle);
+
         TargetPointer runtimeFunctionPtr = jitManager?.GetUnwindInfo(range, codeInfoHandle.Address.Value) ?? TargetPointer.Null;
 
         if (runtimeFunctionPtr == TargetPointer.Null)
             throw new InvalidOperationException("Unable to get runtime function address");
 
-        Data.RuntimeFunction runtimeFunction = _target.ProcessedData.GetOrAdd<Data.RuntimeFunction>(runtimeFunctionPtr);
-
         // TODO(cdac): EXCEPTION_DATA_SUPPORTS_FUNCTION_FRAGMENTS, implement iterating over fragments until finding
         // non-fragment RuntimeFunction
 
         uint beginAddress = range.IsVirtualIP
-            ? runtimeFunction.BeginAddress & 0x7fff_ffff
-            : runtimeFunction.BeginAddress;
+            ? _target.ProcessedData.GetOrAdd<Data.WasmRuntimeFunction>(runtimeFunctionPtr).BeginAddress
+            : _target.ProcessedData.GetOrAdd<Data.RuntimeFunction>(runtimeFunctionPtr).BeginAddress;
         return CodePointerUtils.AddressFromCodePointer(
             new TargetCodePointer(range.Data.RangeBegin + beginAddress), _target);
     }
@@ -502,12 +503,28 @@ internal sealed partial class ExecutionManagerCore<T> : IExecutionManager
 
     bool IExecutionManager.IsFunclet(CodeBlockHandle codeInfoHandle)
     {
-        // Interpreter code has no native unwind info and therefore no funclets.
         TargetPointer startAddress = ((IExecutionManager)this).GetStartAddress(codeInfoHandle);
-        if (((IExecutionManager)this).GetCodeKind(new TargetCodePointer(startAddress.Value)) == CodeKind.Interpreter)
-            return false;
-
         return startAddress != ((IExecutionManager)this).GetFuncletStartAddress(codeInfoHandle);
+    }
+
+    // Mirrors InterpreterJitManager::GetFuncletStartAddress (codeman.cpp): interpreted funclets are not separate
+    // code regions, so the funclet containing an IP is the handler (or filter) range of the EH clause it falls in.
+    private TargetPointer GetInterpreterFuncletStartAddress(CodeBlockHandle codeInfoHandle)
+    {
+        IExecutionManager eman = this;
+        TargetPointer methodStart = eman.GetStartAddress(codeInfoHandle);
+        ulong relOffset = eman.GetRelativeOffset(codeInfoHandle).Value;
+        foreach (ExceptionClauseInfo clause in eman.GetExceptionClauses(codeInfoHandle))
+        {
+            if (clause.HandlerStartPC <= relOffset && relOffset < clause.HandlerEndPC)
+                return methodStart + clause.HandlerStartPC;
+
+            // A filter funclet is stored right before its handler funclet (ECMA-335).
+            if (clause.FilterOffset is uint filterOffset && filterOffset <= relOffset && relOffset < clause.HandlerStartPC)
+                return methodStart + filterOffset;
+        }
+
+        return methodStart;
     }
 
     bool IExecutionManager.IsFilterFunclet(CodeBlockHandle codeInfoHandle)
@@ -567,12 +584,16 @@ internal sealed partial class ExecutionManagerCore<T> : IExecutionManager
         if (range.Data == null)
             throw new InvalidOperationException($"{nameof(RangeSection)} not found for {codeInfoHandle.Address}");
 
-        if (!range.IsVirtualIP)
-            return range.Data.RangeBegin;
+        // Virtual IP ranges are only used for WebAssembly ReadyToRun code. Their unwind data offsets
+        // are relative to the ReadyToRun GC-info base rather than to the start of the range.
+        if (range.IsVirtualIP)
+        {
+            Data.Module module = _target.ProcessedData.GetOrAdd<Data.Module>(range.Data.R2RModule);
+            Data.ReadyToRunInfo r2rInfo = _target.ProcessedData.GetOrAdd<Data.ReadyToRunInfo>(module.ReadyToRunInfo);
+            return r2rInfo.GetWasmGCInfoBase();
+        }
 
-        Data.Module module = _target.ProcessedData.GetOrAdd<Data.Module>(range.Data.R2RModule);
-        Data.ReadyToRunInfo r2rInfo = _target.ProcessedData.GetOrAdd<Data.ReadyToRunInfo>(module.ReadyToRunInfo);
-        return r2rInfo.LoadedImageBase;
+        return range.Data.RangeBegin;
     }
 
     TargetPointer IExecutionManager.GetDebugInfo(CodeBlockHandle codeInfoHandle, out bool hasFlagByte)

@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 
 internal static partial class Interop
 {
-    internal unsafe partial class Sys
+    internal partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_CreateThread")]
         [return: MarshalAs(UnmanagedType.Bool)]

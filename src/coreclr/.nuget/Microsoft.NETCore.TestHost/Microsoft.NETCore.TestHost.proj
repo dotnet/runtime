@@ -1,8 +1,17 @@
-<Project Sdk="Microsoft.Build.Traversal">
-  <ItemGroup>
-    <!-- identity project, runtime specific projects are included by props above -->
-    <Project Include="$(MSBuildProjectName).pkgproj" />
-  </ItemGroup>
+<Project Sdk="Microsoft.Build.NoTargets">
 
-  <Import Project="$([MSBuild]::GetPathOfFileAbove(builds.targets))" />
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <!-- This is not a product assembly, nor is it a shipping package. It's only meant for testing consumption in upstack repos. -->
+    <IsShipping>false</IsShipping>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageDescription>CoreCLR application host for test applications.</PackageDescription>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <EnablePackageValidation>false</EnablePackageValidation>
+    <IncludeDesignerMarker>false</IncludeDesignerMarker>
+    <IncludeRuntimeJson>true</IncludeRuntimeJson>
+  </PropertyGroup>
+
+  <Import Project="..\package-rids.props" />
+
 </Project>

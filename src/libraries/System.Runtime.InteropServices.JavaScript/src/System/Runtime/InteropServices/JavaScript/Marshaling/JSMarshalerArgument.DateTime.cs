@@ -17,12 +17,12 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out DateTimeOffset value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = default;
                 return;
             }
-            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.DoubleValue);
+            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue);
         }
 
         /// <summary>
@@ -35,8 +35,8 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToJS(DateTimeOffset value)
         {
-            slot.Type = MarshalerType.DateTimeOffset;
-            slot.DoubleValue = (double)value.ToUnixTimeMilliseconds();
+            slot.Kind = MarshalerKind.DateTimeOffset;
+            slot.Value.DoubleValue = (double)value.ToUnixTimeMilliseconds();
         }
 
         /// <summary>
@@ -49,12 +49,12 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out DateTimeOffset? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
             }
-            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.DoubleValue);
+            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue);
         }
 
         /// <summary>
@@ -69,12 +69,12 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             if (value.HasValue)
             {
-                slot.Type = MarshalerType.DateTimeOffset;
-                slot.DoubleValue = value.Value.ToUnixTimeMilliseconds(); ;
+                slot.Kind = MarshalerKind.DateTimeOffset;
+                slot.Value.DoubleValue = value.Value.ToUnixTimeMilliseconds(); ;
             }
             else
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
             }
         }
 
@@ -88,12 +88,12 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out DateTime value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = default;
                 return;
             }
-            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.DoubleValue).UtcDateTime;
+            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue).UtcDateTime;
         }
 
         /// <summary>
@@ -106,8 +106,8 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToJS(DateTime value)
         {
-            slot.Type = MarshalerType.DateTime;
-            slot.DoubleValue = new DateTimeOffset(value.Ticks, TimeSpan.Zero).ToUnixTimeMilliseconds();
+            slot.Kind = MarshalerKind.DateTime;
+            slot.Value.DoubleValue = new DateTimeOffset(value.Ticks, TimeSpan.Zero).ToUnixTimeMilliseconds();
         }
 
         /// <summary>
@@ -120,12 +120,12 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
         public void ToManaged(out DateTime? value)
         {
-            if (slot.Type == MarshalerType.None)
+            if (slot.Kind == MarshalerKind.None)
             {
                 value = null;
                 return;
             }
-            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.DoubleValue).UtcDateTime;
+            value = DateTimeOffset.FromUnixTimeMilliseconds((long)slot.Value.DoubleValue).UtcDateTime;
         }
 
         /// <summary>
@@ -140,12 +140,12 @@ namespace System.Runtime.InteropServices.JavaScript
         {
             if (value.HasValue)
             {
-                slot.Type = MarshalerType.DateTime;
-                slot.DoubleValue = new DateTimeOffset(value.Value.Ticks, TimeSpan.Zero).ToUnixTimeMilliseconds();
+                slot.Kind = MarshalerKind.DateTime;
+                slot.Value.DoubleValue = new DateTimeOffset(value.Value.Ticks, TimeSpan.Zero).ToUnixTimeMilliseconds();
             }
             else
             {
-                slot.Type = MarshalerType.None;
+                slot.Kind = MarshalerKind.None;
             }
         }
     }

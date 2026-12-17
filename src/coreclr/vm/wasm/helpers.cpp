@@ -14,6 +14,20 @@
 #define WASM_STRINGIFY_HELPER(value) #value
 #define WASM_STRINGIFY(value) WASM_STRINGIFY_HELPER(value)
 
+#ifdef TARGET_BROWSER
+// emscripten libc before 6.0.10 implements overlapping memmove and memset with scalar loops.
+// Compiling these wrappers with -mbulk-memory lowers the builtins to memory.copy and memory.fill.
+// TODO: Remove once emsdk is 6.0.10 or later (https://github.com/dotnet/runtime/issues/136012).
+extern "C" void* QCall_memmove(void* dest, const void* src, size_t len)
+{
+    return __builtin_memmove(dest, src, len);
+}
+
+extern "C" void* QCall_memset(void* dest, int value, size_t len)
+{
+    return __builtin_memset(dest, value, len);
+}
+#endif // TARGET_BROWSER
 
 extern "C" void STDCALL CallCountingStubCode()
 {
@@ -146,9 +160,9 @@ void InlinedCallFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateF
     }
     else
     {
-        pRD->pCurrentContext->InterpreterIP = *(DWORD *)&m_pCallerReturnAddress;
-        pRD->pCurrentContext->InterpreterSP = *(DWORD *)&m_pCallSiteSP;
-        pRD->pCurrentContext->InterpreterFP = *(DWORD *)&m_pCalleeSavedFP;
+        pRD->pCurrentContext->InterpreterIP = m_pCallerReturnAddress;
+        pRD->pCurrentContext->InterpreterSP = dac_cast<TADDR>(m_pCallSiteSP);
+        pRD->pCurrentContext->InterpreterFP = reinterpret_cast<TADDR>(m_pCalleeSavedFP);
     }
 
     SyncRegDisplayToCurrentContext(pRD);
@@ -193,7 +207,6 @@ void TransitionFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFl
     LOG((LF_GCROOTS, LL_INFO100000, "STACKWALK    TransitionFrame::UpdateRegDisplay_Impl(rip:%p, rsp:%p)\n", (void*)(size_t)pRD->ControlPC, (void*)(size_t)pRD->SP));
 }
 
-size_t CallDescrWorkerInternalReturnAddressOffset = 0;
 
 // File-local WebAssembly exception tag used only by RtlRestoreContext. Carries
 // no payload; the resume IP is communicated via the JIT-managed resumeIP local.
@@ -211,16 +224,20 @@ __attribute__((naked)) void ThrowRtlRestoreContextTag()
 // value. Exported so every R2R webcil imports this same global (see libCorerun.js).
 // Single-threaded today; like __stack_pointer it becomes per-thread once wasm threads land.
 asm(".globl __async_continuation\n"
+#ifdef TARGET_64BIT
+    ".globaltype __async_continuation, i64\n"
+#else
     ".globaltype __async_continuation, i32\n"
+#endif
     "__async_continuation:\n");
 
-extern "C" __attribute__((naked)) uint32_t RuntimeAsync_LoadAsyncContinuation()
+extern "C" __attribute__((naked)) uintptr_t RuntimeAsync_LoadAsyncContinuation()
 {
     asm("global.get __async_continuation\n"
         "return\n" ::);
 }
 
-extern "C" __attribute__((naked)) void RuntimeAsync_StoreAsyncContinuation(uint32_t value)
+extern "C" __attribute__((naked)) void RuntimeAsync_StoreAsyncContinuation(uintptr_t value)
 {
     asm("local.get 0\n"
         "global.set __async_continuation\n"
@@ -275,29 +292,35 @@ VOID PALAPI RtlRestoreContext(IN PCONTEXT ContextRecord, IN PEXCEPTION_RECORD Ex
 // These CallFunclet functions are used to call funclets from the VM.
 // They set up a new stack frame for calling a function which provides the TERMINATE_R2R_STACK_WALK flag so that unwinds from the funclet terminate correctly.
 // then invoke the new funclet with SP pointing to the top of the new frame.
-// There are two versions of the function, one for funclets that need to pass a Throwable (catch/finally), and 1 for those do not (finally/fault)
-__attribute__((naked)) DWORD_PTR CallFuncletWithThrowable(UINT_PTR pFuncletToInvoke, TADDR fp, Object *pThrowable, UINT_PTR *pFuncletCallerSP)
+// There are two versions of the function, one for funclets that need to pass a Throwable (catch/filter), and one for those that do not (finally/fault)
+#ifdef TARGET_WASM64
+#define WASM_FUNCLET_PTR "i64"
+#else
+#define WASM_FUNCLET_PTR "i32"
+#endif
+static __attribute__((naked)) UINT_PTR CallFuncletWithThrowable(UINT_PTR pFuncletToInvoke, TADDR fp, Object *pThrowable, UINT_PTR *pFuncletCallerSP)
 {
     asm ("global.get      __stack_pointer\n" // Capture original value of stack pointer
          "local.get       3\n"               // Get pFuncletCallerSP address to store the new stack pointer for the caller of the funclet
          "global.get      __stack_pointer\n" // Setup the frame chain, by allocating a new frame and adjusting the stack pointer to point to it. The frame size adjusts in units of 16 bytes.
-         "i32.const       16\n"
-         "i32.sub \n"
-         "i32.store       0\n"               // Store the updated stack pointer into pFuncletCallerSP
+         WASM_FUNCLET_PTR ".const 16\n"
+         WASM_FUNCLET_PTR ".sub\n"
+         WASM_FUNCLET_PTR ".store 0\n"      // Store the updated stack pointer into pFuncletCallerSP
          "local.get       3\n"               // Get pFuncletCallerSP address to load the value we just stored
-         "i32.load        0\n"               // Load the stack pointer for the caller of the funclet and store it in the new frame
+         WASM_FUNCLET_PTR ".load 0\n"       // Load the stack pointer for the caller of the funclet and store it in the new frame
          "local.tee       3\n"               // Tee the stack pointer into a local so that we can use it again.
 
          "global.set      __stack_pointer\n" // Update the global stack pointer
          "local.get       3\n"               // Get the stack pointer
-         "i32.const       " WASM_STRINGIFY(TERMINATE_R2R_STACK_WALK) "\n"
-         "i32.store       0\n"               // And save a terminator to the stack frame.
+         WASM_FUNCLET_PTR ".const " WASM_STRINGIFY(TERMINATE_R2R_STACK_WALK) "\n"
+         WASM_FUNCLET_PTR ".store 0\n"      // And save a terminator to the stack frame.
 
          "local.get       3\n"               // Get the stack pointer
          "local.get       1\n"               // Get the frame pointer argument for the original function
          "local.get       2\n"               // Get the exception object for the funclet
          "local.get       0\n"               // Get the funclet address to call
-         "call_indirect    __indirect_function_table, (i32, i32, i32) -> (i32)\n"
+         "call_indirect    __indirect_function_table, (" WASM_FUNCLET_PTR ", " WASM_FUNCLET_PTR ", "
+             WASM_FUNCLET_PTR ") -> (" WASM_FUNCLET_PTR ")\n"
          "local.set       0\n"               // Capture the return into a local so that we can return it after restoring the original stack pointer
          "global.set      __stack_pointer\n" // Restore the original stack pointer before returning to the caller of the funclet
          "local.get       0\n"               // Return the value from the funclet call
@@ -305,31 +328,53 @@ __attribute__((naked)) DWORD_PTR CallFuncletWithThrowable(UINT_PTR pFuncletToInv
 }
 
 // Finally/fault version of the CallFunclet function which does not need to pass a Throwable
-__attribute__((naked)) DWORD_PTR CallFuncletWithoutThrowable(UINT_PTR pFuncletToInvoke, TADDR fp, UINT_PTR *pFuncletCallerSP)
+static __attribute__((naked)) UINT_PTR CallFuncletWithoutThrowable(UINT_PTR pFuncletToInvoke, TADDR fp, UINT_PTR *pFuncletCallerSP)
 {
     asm ("global.get      __stack_pointer\n" // Capture original value of stack pointer
          "local.get       2\n"               // Get pFuncletCallerSP address to store the new stack pointer for the caller of the funclet
          "global.get      __stack_pointer\n" // Setup the frame chain, by allocating a new frame and adjusting the stack pointer to point to it. The frame size adjusts in units of 16 bytes.
-         "i32.const       16\n"
-         "i32.sub \n"
-         "i32.store       0\n"               // Store the updated stack pointer into pFuncletCallerSP
+         WASM_FUNCLET_PTR ".const 16\n"
+         WASM_FUNCLET_PTR ".sub\n"
+         WASM_FUNCLET_PTR ".store 0\n"      // Store the updated stack pointer into pFuncletCallerSP
          "local.get       2\n"               // Get pFuncletCallerSP address to load the value we just stored
-         "i32.load        0\n"               // Load the stack pointer for the caller of the funclet and store it in the new frame
+         WASM_FUNCLET_PTR ".load 0\n"       // Load the stack pointer for the caller of the funclet and store it in the new frame
          "local.tee       2\n"               // Tee the stack pointer into a local so that we can use it again.
 
          "global.set      __stack_pointer\n" // Update the global stack pointer
          "local.get       2\n"               // Get the stack pointer
-         "i32.const       " WASM_STRINGIFY(TERMINATE_R2R_STACK_WALK) "\n"
-         "i32.store       0\n"               // And save a terminator to the stack frame.
+         WASM_FUNCLET_PTR ".const " WASM_STRINGIFY(TERMINATE_R2R_STACK_WALK) "\n"
+         WASM_FUNCLET_PTR ".store 0\n"      // And save a terminator to the stack frame.
 
          "local.get       2\n"               // Get the stack pointer
          "local.get       1\n"               // Get the frame pointer argument for the original function
          "local.get       0\n"               // Get the funclet address to call
-         "call_indirect    __indirect_function_table, (i32, i32) -> ()\n"
+         "call_indirect    __indirect_function_table, (" WASM_FUNCLET_PTR ", " WASM_FUNCLET_PTR ") -> ()\n"
          "global.set      __stack_pointer\n" // Restore the original stack pointer before returning to the caller of the funclet
-         "i32.const       0\n"
+         WASM_FUNCLET_PTR ".const 0\n"
          "return\n"
           ::);
+}
+#undef WASM_FUNCLET_PTR
+
+EXTERN_C UINT_PTR CallEHFunclet(Object *pThrowable, UINT_PTR pFuncletToInvoke, CONTEXT *pContext, UINT_PTR *pFuncletCallerSP)
+{
+    TADDR fp = GetFP(pContext);
+    _ASSERTE(fp != 0);
+
+    if (pThrowable != NULL)
+    {
+        return CallFuncletWithThrowable(pFuncletToInvoke, fp, pThrowable, pFuncletCallerSP);
+    }
+
+    return CallFuncletWithoutThrowable(pFuncletToInvoke, fp, pFuncletCallerSP);
+}
+
+EXTERN_C int CallEHFilterFunclet(Object *pThrowable, CONTEXT *pContext, UINT_PTR pFuncletToInvoke, UINT_PTR *pFuncletCallerSP)
+{
+    TADDR fp = GetFP(pContext);
+    _ASSERTE(fp != 0);
+
+    return (int)CallFuncletWithThrowable(pFuncletToInvoke, fp, pThrowable, pFuncletCallerSP);
 }
 
 extern "C" void TheUMEntryPrestub(void)
@@ -474,7 +519,11 @@ EXTERN_C FCDECL0(void, RhpGcPoll);
 EXTERN_C __attribute__((naked)) void F_CALL_CONV RhpGcPoll(uintptr_t callersStackPointer, PCODE portableEntryPointContext)
 {
     asm(
+#ifdef TARGET_WASM64
+        "i64.const 0\n"
+#else
         "i32.const 0\n"
+#endif
         "i32.load %[g_TrapReturningThreads]\n"
         "if\n"
         "  global.get __stack_pointer\n"
@@ -490,6 +539,45 @@ EXTERN_C __attribute__((naked)) void F_CALL_CONV RhpGcPoll(uintptr_t callersStac
         :: [g_TrapReturningThreads] "i" (&g_TrapReturningThreads),
            [JIT_PollGCRarePath] "i" (JIT_PollGCRarePath));
 }
+
+// EventPipe CPU-sampling samplepoint helper for R2R (native wasm) code on single-threaded WASM.
+// Emitted by the JIT at method entry and loop back-edges when a method matches the
+// WasmPerformanceInstrumentation filter. Cooperative throughout; when a sample is due it
+// anchors a managed stack walk with an InlinedCallFrame derived from the caller's shadow SP, then
+// delegates to the shared sample collection implementation.
+#if defined(FEATURE_PERFTRACING) && defined(PERFTRACING_DISABLE_THREADS)
+EXTERN_C bool SamplingProfiler_ShouldSample();
+EXTERN_C void SamplingProfiler_CollectSample();
+#endif
+
+FCIMPL0(void, JIT_WasmProfSamplepoint)
+{
+    FCALL_CONTRACT;
+
+#if defined(FEATURE_PERFTRACING) && defined(PERFTRACING_DISABLE_THREADS)
+    if (!SamplingProfiler_ShouldSample())
+        return;
+
+    Thread* pThread = GetThread();
+
+    // Anchor the walk with a cooperative InlinedCallFrame (JIT_PInvokeBeginImpl's setup minus the
+    // preemptive transition): StackWalkFrames starts from a zeroed context and walks the Frame chain.
+    InlinedCallFrame inlinedCallFrame;
+    ::new ((void*)&inlinedCallFrame) InlinedCallFrame();
+    inlinedCallFrame.m_pCallSiteSP          = (void*)callersStackPointer;
+    inlinedCallFrame.m_pCallerReturnAddress = INLINED_PINVOKE_FROM_R2R;
+    inlinedCallFrame.m_pCalleeSavedFP       = 0;
+    inlinedCallFrame.m_pThread              = pThread;
+    inlinedCallFrame.Push();
+
+    SamplingProfiler_CollectSample();
+
+    inlinedCallFrame.Pop();
+#else
+    UNREFERENCED_PARAMETER(callersStackPointer);
+#endif // FEATURE_PERFTRACING && PERFTRACING_DISABLE_THREADS
+}
+FCIMPLEND
 
 void InitJITHelpers1()
 {
@@ -624,23 +712,13 @@ void FlushWriteBarrierInstructionCache()
     // Nothing to do - wasm has static write barriers
 }
 
-ULONG
-RtlpGetFunctionEndAddress (
-    _In_ PT_RUNTIME_FUNCTION FunctionEntry,
-    _In_ TADDR ImageBase
-    )
-{
-    PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(FunctionEntry->UnwindData + ImageBase);
-    DecodeULEB128AsU32(&pUnwindData); // Skip the count of bytes to unwind
-    uint32_t logicalVirtualIPLength = DecodeULEB128AsU32(&pUnwindData) * 2; // Read the function length in virtual IP units, then multiply by 2 to report them as even numbers.
-    return logicalVirtualIPLength + RUNTIME_FUNCTION__BeginAddress(FunctionEntry);
-}
-
+#ifndef HOST_64BIT
 EXTERN_C Thread * JIT_InitPInvokeFrame(InlinedCallFrame *pFrame)
 {
     PORTABILITY_ASSERT("JIT_InitPInvokeFrame is not implemented on wasm");
     return nullptr;
 }
+#endif
 
 void _DacGlobals::Initialize()
 {
@@ -695,6 +773,7 @@ namespace
         ToSlotsV128, // Passed by value as several v128 slots (Vector256<T>, Vector512<T>)
         ToStruct,   // S<N>/A<N> — multi-field struct passed by pointer
         ToEmpty,    // e — empty struct, takes no wasm argument
+        ToPointer = TARGET_POINTER_SIZE == 8 ? ToI64 : ToI32,
     };
 
     struct ConvertResult
@@ -839,12 +918,13 @@ namespace
             case ELEMENT_TYPE_I2: case ELEMENT_TYPE_U2:
             case ELEMENT_TYPE_I1: case ELEMENT_TYPE_U1:
             case ELEMENT_TYPE_BOOLEAN: case ELEMENT_TYPE_CHAR:
+                return { ConvertType::ToI32, 0 };
             case ELEMENT_TYPE_I: case ELEMENT_TYPE_U:
             case ELEMENT_TYPE_PTR: case ELEMENT_TYPE_BYREF:
             case ELEMENT_TYPE_FNPTR:
-            case ELEMENT_TYPE_CLASS: case ELEMENT_TYPE_STRING:
+            case ELEMENT_TYPE_OBJECT: case ELEMENT_TYPE_CLASS: case ELEMENT_TYPE_STRING:
             case ELEMENT_TYPE_ARRAY: case ELEMENT_TYPE_SZARRAY:
-                return { ConvertType::ToI32, 0 };
+                return { ConvertType::ToPointer, 0 };
             case ELEMENT_TYPE_I8: case ELEMENT_TYPE_U8:
                 return { ConvertType::ToI64, 0 };
             case ELEMENT_TYPE_R4:
@@ -915,34 +995,8 @@ namespace
 
     static ConvertResult ConvertibleTo(CorElementType argType, MetaSig& sig, bool isReturn)
     {
-        // See https://github.com/WebAssembly/tool-conventions/blob/main/BasicCABI.md
         switch (argType)
         {
-            case ELEMENT_TYPE_BOOLEAN:
-            case ELEMENT_TYPE_CHAR:
-            case ELEMENT_TYPE_I1:
-            case ELEMENT_TYPE_U1:
-            case ELEMENT_TYPE_I2:
-            case ELEMENT_TYPE_U2:
-            case ELEMENT_TYPE_I4:
-            case ELEMENT_TYPE_U4:
-            case ELEMENT_TYPE_STRING:
-            case ELEMENT_TYPE_PTR:
-            case ELEMENT_TYPE_BYREF:
-            case ELEMENT_TYPE_CLASS:
-            case ELEMENT_TYPE_ARRAY:
-            case ELEMENT_TYPE_I:
-            case ELEMENT_TYPE_U:
-            case ELEMENT_TYPE_FNPTR:
-            case ELEMENT_TYPE_SZARRAY:
-                return { ConvertType::ToI32, 0 };
-            case ELEMENT_TYPE_I8:
-            case ELEMENT_TYPE_U8:
-                return { ConvertType::ToI64, 0 };
-            case ELEMENT_TYPE_R4:
-                return { ConvertType::ToF32, 0 };
-            case ELEMENT_TYPE_R8:
-                return { ConvertType::ToF64, 0 };
             case ELEMENT_TYPE_TYPEDBYREF:
             case ELEMENT_TYPE_VALUETYPE:
             {
@@ -952,7 +1006,7 @@ namespace
                 return LowerTypeHandle(vt);
             }
             default:
-                return { ConvertType::NotConvertible, 0 };
+                return LowerPrimitiveType(argType);
         }
     }
 
@@ -1048,7 +1102,8 @@ namespace
         uint32_t maxSize,
         bool wasmCallingConventionOnly = false,
         bool suppressGenericContext = false,
-        bool encodeReturnBuffer = false)
+        bool encodeReturnBuffer = false,
+        bool stringConstructorFactory = false)
     {
         CONTRACTL
         {
@@ -1068,7 +1123,11 @@ namespace
         }
 
         bool hasReturnBuffer = false;
-        if (sig.IsReturnTypeVoid())
+        if (stringConstructorFactory)
+        {
+            pos += AppendWasmTypeCode(ConvertType::ToPointer, keyBuffer, pos, maxSize);
+        }
+        else if (sig.IsReturnTypeVoid())
         {
             if (pos < maxSize)
                 keyBuffer[pos] = 'v';
@@ -1123,13 +1182,13 @@ namespace
         }
 
         if (wasmCallingConventionOnly)
-            pos += AppendWasmTypeCode(ConvertType::ToI32, keyBuffer, pos, maxSize);
+            pos += AppendWasmTypeCode(ConvertType::ToPointer, keyBuffer, pos, maxSize);
 
-        if (sig.HasThis())
+        if (sig.HasThis() && !stringConstructorFactory)
         {
             if (wasmCallingConventionOnly)
             {
-                pos += AppendWasmTypeCode(ConvertType::ToI32, keyBuffer, pos, maxSize);
+                pos += AppendWasmTypeCode(ConvertType::ToPointer, keyBuffer, pos, maxSize);
             }
             else
             {
@@ -1140,18 +1199,18 @@ namespace
         }
 
         if (hasReturnBuffer)
-            pos += AppendWasmTypeCode(ConvertType::ToI32, keyBuffer, pos, maxSize);
+            pos += AppendWasmTypeCode(ConvertType::ToPointer, keyBuffer, pos, maxSize);
 
         if (sig.HasGenericContextArg() && !suppressGenericContext)
         {
-            pos += AppendWasmTypeCode(ConvertType::ToI32, keyBuffer, pos, maxSize);
+            pos += AppendWasmTypeCode(ConvertType::ToPointer, keyBuffer, pos, maxSize);
         }
 
         if (sig.HasAsyncContinuation())
         {
             if (wasmCallingConventionOnly)
             {
-                pos += AppendWasmTypeCode(ConvertType::ToI32, keyBuffer, pos, maxSize);
+                pos += AppendWasmTypeCode(ConvertType::ToPointer, keyBuffer, pos, maxSize);
             }
             else
             {
@@ -1175,7 +1234,7 @@ namespace
                     case ConvertType::ToEmpty:
                         break;
                     case ConvertType::ToStruct:
-                        pos += AppendWasmTypeCode(ConvertType::ToI32, keyBuffer, pos, maxSize);
+                        pos += AppendWasmTypeCode(ConvertType::ToPointer, keyBuffer, pos, maxSize);
                         break;
                     case ConvertType::ToSlotsI64:
                     case ConvertType::ToSlotsV128:
@@ -1205,7 +1264,7 @@ namespace
         {
             if (wasmCallingConventionOnly)
             {
-                pos += AppendWasmTypeCode(ConvertType::ToI32, keyBuffer, pos, maxSize);
+                pos += AppendWasmTypeCode(ConvertType::ToPointer, keyBuffer, pos, maxSize);
             }
             else
             {
@@ -1219,12 +1278,6 @@ namespace
             keyBuffer[pos] = 0;
 
         return pos;
-    }
-
-    static uint32_t GetSignatureKey(MetaSig& sig, char prefix, char* keyBuffer, uint32_t maxSize)
-    {
-        char prefixString[] = { prefix, '\0' };
-        return GetSignatureKey(sig, prefixString, keyBuffer, maxSize);
     }
 
     typedef StringToThunkHash StringToPortableSigThunkHash;
@@ -1245,7 +1298,7 @@ namespace
     }
 
     // For a managed method the interp->R2R thunk is emitted into the R2R image by crossgen2
-    // (WasmInterpreterToR2RThunkNode, keyed "M"+signature) for every R2R-compiled method body. Prefer that
+    // (WasmInterpreterToCompiledCodeThunkNode, keyed "M"+signature) for every R2R-compiled method body. Prefer that
     // image (the common case with R2R), then fall back to g_portableCallHelperThunks, which is the only source for managed
     // methods whose native code is not R2R (FCall/QCall/pinvoke/runtime stubs).
     static InterpreterCalliCookie LookupManagedThunk(const char* key)
@@ -1265,10 +1318,9 @@ namespace
     }
 
     // This is a simple signature computation routine for signatures currently supported in the wasm environment.
-    static InterpreterCalliCookie ComputeCalliSigThunk(MetaSig& sig)
+    static InterpreterCalliCookie ComputeCalliSigThunk(MetaSig& sig, bool stringConstructorFactory = false)
     {
         STANDARD_VM_CONTRACT;
-        _ASSERTE(sizeof(int32_t) == sizeof(void*));
 
         BYTE callConv = sig.GetCallingConvention();
         switch (callConv)
@@ -1287,7 +1339,7 @@ namespace
         char fixedBuffer[64];
         char* keyBuffer = fixedBuffer;
         uint32_t keyBufferLen = sizeof(fixedBuffer);
-        uint32_t needed = GetSignatureKey(sig, 'M', keyBuffer, keyBufferLen);
+        uint32_t needed = GetSignatureKey(sig, "M", keyBuffer, keyBufferLen, false, false, false, stringConstructorFactory);
         if (needed == UINT32_MAX)
             return NULL;
         if (needed >= keyBufferLen)
@@ -1295,7 +1347,7 @@ namespace
             keyBufferLen = needed + 1;
             keyBuffer = (char*)alloca(keyBufferLen);
             sig.Reset();
-            needed = GetSignatureKey(sig, 'M', keyBuffer, keyBufferLen);
+            needed = GetSignatureKey(sig, "M", keyBuffer, keyBufferLen, false, false, false, stringConstructorFactory);
             if (needed == UINT32_MAX || needed >= keyBufferLen)
                 return NULL;
         }
@@ -1313,7 +1365,7 @@ namespace
         return thunk;
     }
 
-    static void* ComputePortableEntryPointThunk(MetaSig& sig, const char* prefix, bool wasmCallingConventionOnly = false)
+    static void* ComputePortableEntryPointThunk(MetaSig& sig, const char* prefix, bool wasmCallingConventionOnly = false, bool stringConstructorFactory = false)
     {
         CONTRACTL
         {
@@ -1323,7 +1375,6 @@ namespace
         }
         CONTRACTL_END;
 
-        _ASSERTE(sizeof(int32_t) == sizeof(void*));
 
         BYTE callConv = sig.GetCallingConvention();
         switch (callConv)
@@ -1338,7 +1389,7 @@ namespace
         char fixedBuffer[64];
         char* keyBuffer = fixedBuffer;
         uint32_t keyBufferLen = sizeof(fixedBuffer);
-        uint32_t needed = GetSignatureKey(sig, prefix, keyBuffer, keyBufferLen, wasmCallingConventionOnly);
+        uint32_t needed = GetSignatureKey(sig, prefix, keyBuffer, keyBufferLen, wasmCallingConventionOnly, false, false, stringConstructorFactory);
         if (needed == UINT32_MAX)
             return NULL;
         if (needed >= keyBufferLen)
@@ -1346,7 +1397,7 @@ namespace
             keyBufferLen = needed + 1;
             keyBuffer = (char*)alloca(keyBufferLen);
             sig.Reset();
-            needed = GetSignatureKey(sig, prefix, keyBuffer, keyBufferLen, wasmCallingConventionOnly);
+            needed = GetSignatureKey(sig, prefix, keyBuffer, keyBufferLen, wasmCallingConventionOnly, false, false, stringConstructorFactory);
             if (needed == UINT32_MAX || needed >= keyBufferLen)
                 return NULL;
         }
@@ -1478,50 +1529,8 @@ InterpreterCalliCookie GetCookieForManagedMethod(MethodDesc *pMD)
 
     MetaSig metaSig(pMD);
 
-    if (pMD->IsStringCtor())
-    {
-        const char *thunkKey = nullptr;
-
-        if (metaSig.NumFixedArgs() == 1)
-        {
-            MetaSig ctorSig = metaSig;
-            if (ctorSig.NextArg() == ELEMENT_TYPE_VALUETYPE)
-            {
-                thunkKey = "MiS8p"; // String constructor with a single argument of type System.ReadOnlySpan<char>
-            }
-        }
-
-        if (thunkKey == nullptr)
-        {
-            switch (metaSig.NumFixedArgs())
-            {
-                case 1:
-                    thunkKey = "Miip";
-                    break;
-                case 2:
-                    thunkKey = "Miiip";
-                    break;
-                case 3:
-                    thunkKey = "Miiiip";
-                    break;
-                case 4:
-                    thunkKey = "Miiiiip";
-                    break;
-                default:
-                    _ASSERT(!"GetCookieForManagedMethod: unknown thunk for string constructor");
-                    return nullptr;
-            }
-        }
-
-        InterpreterCalliCookie stringCtorThunk = LookupManagedThunk(thunkKey);
-        if (stringCtorThunk == NULL)
-        {
-            _ASSERT(!"GetCookieForManagedMethod: unknown thunk signature");
-        }
-        return stringCtorThunk;
-    }
-
-    InterpreterCalliCookie thunk = ComputeCalliSigThunk(metaSig);
+    // String constructors run as static factories returning the new string; key them on that signature.
+    InterpreterCalliCookie thunk = ComputeCalliSigThunk(metaSig, pMD->IsStringCtor());
     if (thunk == NULL)
     {
         _ASSERT(!"GetCookieForManagedMethod: unknown thunk signature");
@@ -1586,47 +1595,9 @@ void* GetPortableEntryPointToInterpreterThunk(MethodDesc *pMD)
     }
 
     MetaSig sig(pMD);
-    void* thunk;
-
-    if (pMD->IsStringCtor())
-    {
-        const char *thunkKey = nullptr;
-
-        // String constructors are special-cased in the interpreter and have special thunks that don't match the normal signature.
-        if (sig.NumFixedArgs() == 1 && sig.NextArg() == ELEMENT_TYPE_VALUETYPE)
-        {
-            thunkKey = "IiS8p"; // String constructor with a single argument of type System.ReadOnlySpan<char>
-        }
-        else
-        {
-            switch (sig.NumFixedArgs())
-            {
-                case 1:
-                    thunkKey = "Iiip";
-                    break;
-                case 2:
-                    thunkKey = "Iiiip";
-                    break;
-                case 3:
-                    thunkKey = "Iiiiip";
-                    break;
-                case 4:
-                    thunkKey = "Iiiiiip";
-                    break;
-                default:
-                    _ASSERT(!"GetPortableEntryPointToInterpreterThunk: unknown signature of a string constructor");
-                    return nullptr;
-            }
-        }
-
-        thunk = LookupPortableEntryPointThunk(thunkKey);
-    }
-    else
-    {
-        thunk = ComputePortableEntryPointThunk(sig, "I");
-    }
-
-    return thunk;
+    // String constructors run as static factories returning the new string, so key the thunk on
+    // that lowered signature, as crossgen2 does.
+    return ComputePortableEntryPointThunk(sig, "I", false, pMD->IsStringCtor());
 }
 
 void* GetVirtualDispatchThunk(MethodDesc *pMD)
@@ -1876,33 +1847,35 @@ TADDR GetWasmVirtualIPFromStackPointer(TADDR sp)
     }
     else
     {
-        uint32_t functionLocalVirtualIP = (*(uint32_t*)(fp + WASM_STACKFRAME_VIRTUALIP_OFFSET)) * 2;
         TADDR establishingFrame = GetWasmEstablishingFramePointer(fp);
         UINT_PTR identity = *reinterpret_cast<UINT_PTR*>(establishingFrame + WASM_STACKFRAME_FUNCTION_INDEX_OFFSET);
         TADDR baseVirtualIP;
+        bool hasSingleVirtualIP;
         if ((identity & 1) == 0)
         {
             _ASSERTE(identity != STACK_WALK_INDIRECT_TO_FRAMEPOINTER);
             DWORD functionIndex = static_cast<DWORD>(reinterpret_cast<UINT_PTR>(PortableEntryPoint::GetActualCode(identity)));
-            baseVirtualIP = ExecutionManager::GetWasmVirtualIPFromFunctionTableIndex(functionIndex);
+            baseVirtualIP = ExecutionManager::GetWasmVirtualIPFromFunctionTableIndex(functionIndex, &hasSingleVirtualIP);
         }
         else if (static_cast<INT_PTR>(identity) < 0)
         {
             DWORD functionIndex = static_cast<DWORD>((~identity) >> 1);
-            baseVirtualIP = ExecutionManager::GetWasmVirtualIPFromCoreLibRuntimeFunctionIndex(functionIndex);
+            baseVirtualIP = ExecutionManager::GetWasmVirtualIPFromCoreLibRuntimeFunctionIndex(functionIndex, &hasSingleVirtualIP);
         }
         else
         {
             _ASSERTE(identity != TERMINATE_R2R_STACK_WALK);
-            baseVirtualIP = ExecutionManager::GetWasmVirtualIPFromFunctionTableIndex(static_cast<DWORD>(identity >> 1));
+            baseVirtualIP = ExecutionManager::GetWasmVirtualIPFromFunctionTableIndex(static_cast<DWORD>(identity >> 1), &hasSingleVirtualIP);
         }
         if (baseVirtualIP == 0)
             return 0;
+        uint32_t functionLocalVirtualIP = hasSingleVirtualIP ? 2 :
+            (*reinterpret_cast<uint32_t*>(fp + WASM_STACKFRAME_VIRTUALIP_OFFSET)) * 2;
         return baseVirtualIP + functionLocalVirtualIP;
     }
 }
 
-static void WasmUnwindStackFrameCore(TADDR* pSP, TADDR* pIP, UINT_PTR ImageBase, PRUNTIME_FUNCTION FunctionEntry, bool callerIsNative = false)
+static void WasmUnwindStackFrameCore(TADDR* pSP, TADDR* pIP, UINT_PTR GCInfoBase, PRUNTIME_FUNCTION FunctionEntry, bool callerIsNative = false)
 {
     TADDR sp = *pSP;
     TADDR fp = GetWasmFramePointerFromStackPointer_Internal(sp);
@@ -1913,7 +1886,7 @@ static void WasmUnwindStackFrameCore(TADDR* pSP, TADDR* pIP, UINT_PTR ImageBase,
     }
     else
     {
-        PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(FunctionEntry->UnwindData + ImageBase);
+        PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(RUNTIME_FUNCTION__GetUnwindDataOffset(FunctionEntry) + GCInfoBase);
         *pSP = fp + DecodeULEB128AsU32(&pUnwindData); // Unwind the frame pointer to the callers stack pointer
         // A reverse-pinvoke frame's caller is native, not an R2R shadow frame; leave the IP unset so the walk
         // continues via the Frame chain instead of reading the native caller SP as a shadow frame.
@@ -1937,19 +1910,19 @@ TADDR GetWasmFramePointerFromStackPointer(TADDR sp, PCODE controlPC)
 PEXCEPTION_ROUTINE
 RtlVirtualUnwind (
     _In_ DWORD HandlerType,
-    _In_ DWORD ImageBase,
-    _In_ DWORD ControlPc,
+    _In_ UINT_PTR GCInfoBase,
+    _In_ UINT_PTR ControlPc,
     _In_ PRUNTIME_FUNCTION FunctionEntry,
     __inout PT_CONTEXT ContextRecord,
     _Out_ PVOID *HandlerData,
-    _Out_ PDWORD EstablisherFrame,
+    _Out_ UINT_PTR *EstablisherFrame,
     __inout_opt PT_KNONVOLATILE_CONTEXT_POINTERS ContextPointers
     )
 {
     _ASSERTE(FunctionEntry != NULL);
     _ASSERTE(HandlerType == 0);
     _ASSERTE(ExecutionManager::IsVirtualIP(ControlPc));
-    _ASSERTE(ImageBase != 0);
+    _ASSERTE(GCInfoBase != 0);
 
     // CoreCLR callers currently do not use HandlerData or EstablisherFrame on WASM,
     // so we set them to 0. If future callers require them, proper unwinding support
@@ -1973,7 +1946,7 @@ RtlVirtualUnwind (
         }
     }
 
-    WasmUnwindStackFrameCore((TADDR*)&ContextRecord->InterpreterSP, (TADDR*)&ContextRecord->InterpreterIP, ImageBase, FunctionEntry, callerIsNative);
+    WasmUnwindStackFrameCore((TADDR*)&ContextRecord->InterpreterSP, (TADDR*)&ContextRecord->InterpreterIP, GCInfoBase, FunctionEntry, callerIsNative);
 
     if (ContextRecord->InterpreterSP != 0)
     {

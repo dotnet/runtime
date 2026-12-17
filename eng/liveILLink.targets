@@ -17,6 +17,10 @@
   <PropertyGroup Condition="'$(_RequiresLiveILLink)' == 'true'">
     <_ILLinkTasksSourceDir>$(ToolsProjectRoot)illink\src\ILLink.Tasks\</_ILLinkTasksSourceDir>
     <ILLinkAnalyzersPropsPath>$(ToolsProjectRoot)illink\src\ILLink.RoslynAnalyzer\build\Microsoft.NET.ILLink.Analyzers.props</ILLinkAnalyzersPropsPath>
+    <!-- Global properties that subsets pass to their projects but that don't affect the ILLink build. Removing them makes
+         every referencing project share a single ILLink project instance instead of building (and writing the same
+         outputs from) one instance per distinct set of global properties. Keep in sync with Subsets.props. -->
+    <_ILLinkGlobalPropertiesToRemove>RuntimeIdentifier;NativeLib</_ILLinkGlobalPropertiesToRemove>
   </PropertyGroup>
 
   <Import Project="$(_ILLinkTasksSourceDir)build\Microsoft.NET.ILLink.Tasks.props" Condition="'$(_RequiresLiveILLink)' == 'true'" />
@@ -39,7 +43,7 @@
                       PrivateAssets="all"
                       Private="false"
                       SetConfiguration="Configuration=$(ToolsConfiguration)"
-                      GlobalPropertiesToRemove="RuntimeIdentifier">
+                      GlobalPropertiesToRemove="$(_ILLinkGlobalPropertiesToRemove)">
         <!-- Keep TFMs in sync with ILLink.Tasks.csproj -->
         <SetTargetFramework Condition="'$(MSBuildRuntimeType)' == 'Core'">TargetFramework=$(NetCoreAppToolCurrent)</SetTargetFramework>
         <SetTargetFramework Condition="'$(MSBuildRuntimeType)' != 'Core'">TargetFramework=$(NetFrameworkToolCurrent)</SetTargetFramework>
@@ -50,14 +54,16 @@
                       ReferenceOutputAssembly="false"
                       Private="false"
                       OutputItemType="Analyzer"
-                      SetConfiguration="Configuration=$(ToolsConfiguration)" />
+                      SetConfiguration="Configuration=$(ToolsConfiguration)"
+                      GlobalPropertiesToRemove="$(_ILLinkGlobalPropertiesToRemove)" />
 
     <!-- Add the code fix provider for IDE fix suggestions -->
     <ProjectReference Include="$(_ILLinkTasksSourceDir)..\ILLink.CodeFix\ILLink.CodeFixProvider.csproj"
                       ReferenceOutputAssembly="false"
                       Private="false"
                       OutputItemType="Analyzer"
-                      SetConfiguration="Configuration=$(ToolsConfiguration)" />
+                      SetConfiguration="Configuration=$(ToolsConfiguration)"
+                      GlobalPropertiesToRemove="$(_ILLinkGlobalPropertiesToRemove)" />
   </ItemGroup>
 
 </Project>

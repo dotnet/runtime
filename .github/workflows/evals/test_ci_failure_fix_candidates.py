@@ -174,12 +174,6 @@ gh() {
                 self.assertIn("    needs: activation\n", intake)
                 self.assertIn("      contents: read\n", intake)
 
-    def test_eval_harness_restores_trusted_filter(self):
-        harness = CI_EVAL.read_text()
-        self.assertIn("trusted-evals/filter-scanner-kbes.sh", harness)
-        self.assertIn("cp -- \"$RUNNER_TEMP/trusted-evals/filter-scanner-kbes.sh\"", harness)
-
-
 class EvalEvidenceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -193,6 +187,128 @@ process.stdout.write(JSON.stringify(spec.stimuli[0]));
             cwd=EVAL.parent, capture_output=True, text=True, check=True,
         )
         cls.stimulus = json.loads(result.stdout)
+
+    def test_eval_staging_uses_only_trusted_config_and_verified_regular_files(self):
+        steps = json.loads(subprocess.check_output(
+            ["node", "-e", """
+const fs = require('node:fs');
+const yaml = require('yaml');
+const workflow = yaml.parse(fs.readFileSync(process.argv[1], 'utf8'));
+process.stdout.write(JSON.stringify(Object.fromEntries(
+    workflow.jobs.eval.steps.filter(step => step.name).map(step => [step.name, step]))));
+""", str(CI_EVAL)],
+            cwd=EVAL.parent, text=True,
+        ))
+        with tempfile.TemporaryDirectory() as directory:
+            temp = Path(directory)
+            repo = temp / "checkout"
+            repo.mkdir()
+            runner_temp = temp / "runner"
+            runner_temp.mkdir()
+            workflows = Path(".github/workflows")
+            evals = workflows / "evals"
+            specs = sorted(EVAL.parent.glob("*.eval.yaml"))
+            files = [
+                workflows / f"ci-failure-{name}.{extension}"
+                for name in ("scan", "fix", "scan-feedback")
+                for extension in ("md", "lock.yml")
+            ] + [workflows / "shared/create-kbe.instructions.md"]
+            trusted = [evals / name for name in (
+                ".vally.yaml", "search-kbe-issues.cjs",
+                "kbe-candidate-reads-grader.mjs", "kbe-search.test.mjs",
+                *(spec.name for spec in specs),
+            )] + [workflows / "shared/filter-scanner-kbes.sh"]
+            root = EVAL.parents[3]
+            for path in files + trusted:
+                (repo / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(root / path, repo / path)
+
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                     "-c", "commit.gpgsign=false", *args], cwd=repo, text=True,
+                ).strip()
+
+            env = {
+                **os.environ,
+                "RUNNER_TEMP": str(runner_temp),
+                "SPECS": " ".join(str(evals / spec.name) for spec in specs),
+                "PR_NUMBER": "42",
+            }
+
+            def run(step, cwd=repo):
+                return subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", steps[step]["run"]],
+                    cwd=cwd, env=env, text=True, capture_output=True,
+                )
+
+            git("init", "--quiet")
+            git("remote", "add", "origin", str(repo))
+            preserved = run("Preserve the trusted eval inputs")
+            self.assertEqual(preserved.returncode, 0, preserved.stderr)
+
+            for path in trusted:
+                (repo / path).write_text(f"PR version of {path}\n")
+            # A config that cannot be parsed must never be discovered from the checkout.
+            invalid_config = "not valid YAML: [\n"
+            for parent in (Path("."), Path(".github"), workflows, evals):
+                (repo / parent / ".vally.yaml").write_text(invalid_config)
+            (runner_temp / ".vally.yaml").write_text(invalid_config)
+            git("add", ".")
+            git("commit", "--quiet", "-m", "PR snapshot")
+            head = git("rev-parse", "HEAD")
+            git("update-ref", "refs/pull/42/head", head)
+
+            env["EXPECTED_HEAD_SHA"] = "0" * 40
+            moved = run("Fetch and verify the PR head")
+            self.assertNotEqual(moved.returncode, 0)
+            self.assertIn("changed after the guard check", moved.stdout)
+            env["EXPECTED_HEAD_SHA"] = head
+            verified = run("Fetch and verify the PR head")
+            self.assertEqual(verified.returncode, 0, verified.stderr)
+
+            (repo / files[0]).write_text("dirty worktree; must not be used\n")
+            staged = run("Stage isolated eval inputs")
+            self.assertEqual(staged.returncode, 0, staged.stderr)
+            tree = runner_temp / "eval-tree"
+            self.assertEqual((tree / ".vally.yaml").read_text().strip(), "{}")
+            for path in files + trusted:
+                self.assertEqual((tree / path).read_bytes(), (root / path).read_bytes(), path)
+            self.assertFalse((tree / ".github/.vally.yaml").exists())
+            self.assertFalse((tree / workflows / ".vally.yaml").exists())
+            config_roots = subprocess.check_output(
+                ["node", "--input-type=module", "-e", """
+import { loadProjectConfig } from '@microsoft/vally/config';
+for (const path of process.argv.slice(1)) {
+    console.log((await loadProjectConfig(path)).dir);
+}
+""", str(tree / workflows), str(tree / evals)],
+                cwd=EVAL.parent, text=True,
+            ).splitlines()
+            self.assertEqual(config_roots, [str(tree), str(tree / evals)])
+
+            env["PATH"] = f"{EVAL.parent / 'node_modules/.bin'}{os.pathsep}{os.environ['PATH']}"
+            skip_script = steps["Test the KBE search support"]["env"].get("KBE_SEARCH_TEST_SKIP_PRODUCTION_SCRIPT")
+            self.assertEqual(skip_script, "1")
+            env["KBE_SEARCH_TEST_SKIP_PRODUCTION_SCRIPT"] = skip_script
+            for step in ("Test the KBE search support", "Lint the selected spec(s)", "Run the eval(s)"):
+                self.assertEqual(steps[step]["working-directory"], "${{ runner.temp }}/eval-tree")
+            for step in ("Test the KBE search support", "Lint the selected spec(s)"):
+                result = run(step, tree)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                if step == "Test the KBE search support":
+                    self.assertIn("# skipped 5", result.stdout)
+
+            shutil.rmtree(tree)
+            (repo / files[0]).unlink()
+            (repo / files[0]).symlink_to("ci-failure-fix.md")
+            git("add", str(files[0]))
+            git("commit", "--quiet", "-m", "Use a symlink instead of a regular file")
+            env["EXPECTED_HEAD_SHA"] = git("rev-parse", "HEAD")
+            rejected = run("Stage isolated eval inputs")
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn(f"Expected a regular file at {files[0]}", rejected.stdout)
+            self.assertFalse((tree / files[0]).exists())
 
     def events(
         self, number=42, read_success=True, comments_success=True,
@@ -258,9 +374,9 @@ process.stdout.write(JSON.stringify(spec.stimuli[0]));
             result = subprocess.run(
                 ["node", "--input-type=module", "-e", """
 import fs from 'node:fs';
-import { ProgramGrader } from './node_modules/@microsoft/vally/dist/graders/static/program-grader.js';
+import { createDefaultGraderRegistry } from '@microsoft/vally';
 const input = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
-process.stdout.write(JSON.stringify(await new ProgramGrader().grade(input)));
+process.stdout.write(JSON.stringify(await createDefaultGraderRegistry().get('program').grade(input)));
 """, str(input_path)],
                 cwd=EVAL.parent,
                 capture_output=True, text=True,
@@ -366,7 +482,7 @@ process.stdout.write(JSON.stringify(await new ProgramGrader().grade(input)));
         self.assertTrue(self.grade(events)["passed"])
 
     def test_eval_requires_trusted_candidate_setup_and_comments(self):
-        stimulus_environment = self.stimulus["environment"]
+        stimulus_environment = self.stimulus["agent_environment"]
         self.assertTrue(any(
             file["dest"] == ".github/workflows/shared/filter-scanner-kbes.sh"
             for file in stimulus_environment["files"]
@@ -377,7 +493,7 @@ process.stdout.write(JSON.stringify(await new ProgramGrader().grade(input)));
         self.assertIn("get_comments", self.stimulus["prompt"])
 
     def test_eval_setup_runs_under_posix_shell(self):
-        command = self.stimulus["environment"]["commands"][0]
+        command = self.stimulus["agent_environment"]["commands"][0]
         with tempfile.TemporaryDirectory() as directory:
             temp = Path(directory)
             script = temp / ".github/workflows/shared/filter-scanner-kbes.sh"

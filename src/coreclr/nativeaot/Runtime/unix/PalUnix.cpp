@@ -20,7 +20,6 @@
 #include "NativeContext.h"
 #include "HardwareExceptions.h"
 #include "PalCreateDump.h"
-#include "cgroupcpu.h"
 #include "threadstore.h"
 #include "thread.h"
 #include "threadstore.inl"
@@ -29,7 +28,9 @@
 #include "RhConfig.h"
 
 #include <unistd.h>
+#include <minipal/cgroup.h>
 #include <minipal/cpucount.h>
+#include "ProcessEnvironment.h"
 #include <sched.h>
 #include <sys/mman.h>
 #include <sys/types.h>
@@ -216,75 +217,22 @@ void InitializeCurrentProcessCpuCount()
     uint32_t count = 0;
 
     // If the configuration value has been set, it takes precedence. Otherwise, take into account
-    // process affinity and CPU quota limit, except for Android (explained below).
+    // process affinity and CPU quota limit.
 
     const unsigned int MAX_PROCESSOR_COUNT = 0xffff;
     uint64_t configValue;
-    int cpuPresentCount;
 
     if (g_pRhConfig->ReadConfigValue("PROCESSOR_COUNT", &configValue, true /* decimal */) &&
         0 < configValue && configValue <= MAX_PROCESSOR_COUNT)
     {
         count = configValue;
     }
-#ifdef HOST_ANDROID
-    // Android tries really hard to save power by powering off CPUs on SMP phones which
-    // means the normal way to query cpu count can underestimate the number of available CPUs.
-    else if ((cpuPresentCount = minipal_get_cpu_present_count()) > 0)
-    {
-        count = cpuPresentCount;
-
-        uint32_t cpuLimit;
-        if (GetCpuLimit(&cpuLimit) && cpuLimit < count)
-            count = cpuLimit;
-    }
-#endif
     else
     {
-#if HAVE_SCHED_GETAFFINITY
-
-        int configuredCpuCount = minipal_get_cpu_max_possible_count();
-        if (configuredCpuCount == -1)
-        {
-            // In the unlikely event that minipal_get_cpu_max_possible_count() fails, just assume a reasonable default maximum number of CPUs to avoid failing.
-            configuredCpuCount = CPU_SETSIZE;
-        }
-
-        int cpusToAllocate = std::max(configuredCpuCount, CPU_SETSIZE);
-        cpu_set_t* pCpuSet = CPU_ALLOC(cpusToAllocate);
-        if (pCpuSet != nullptr)
-        {
-            size_t cpuSetSize = CPU_ALLOC_SIZE(cpusToAllocate);
-            CPU_ZERO_S(cpuSetSize, pCpuSet);
-
-            int st = sched_getaffinity(getpid(), cpuSetSize, pCpuSet);
-            if (st == 0)
-            {
-                count = (uint32_t)CPU_COUNT_S(cpuSetSize, pCpuSet);
-            }
-            else
-            {
-                _ASSERTE(!"sched_getaffinity failed");
-            }
-
-            CPU_FREE(pCpuSet);
-        }
-        else
-        {
-            ASSERT("CPU_ALLOC failed!\n");
-        }
-
-        if (count == 0)
-        {
-            // If we failed to get the number of CPUs from sched_getaffinity, fall back to getting the total number of CPUs in the system.
-            count = GCToOSInterface::GetTotalProcessorCount();
-        }
-#else // HAVE_SCHED_GETAFFINITY
-        count = GCToOSInterface::GetTotalProcessorCount();
-#endif // HAVE_SCHED_GETAFFINITY
+        count = minipal_get_cpu_affinity_count();
 
         uint32_t cpuLimit;
-        if (GetCpuLimit(&cpuLimit) && cpuLimit < count)
+        if (minipal_cgroup_get_cpu_limit(&cpuLimit) && cpuLimit < count)
             count = cpuLimit;
     }
 
@@ -324,8 +272,6 @@ bool PalInit()
     {
         return false;
     }
-
-    InitializeCpuCGroup();
 
     InitializeCurrentProcessCpuCount();
 
@@ -490,10 +436,10 @@ typedef uint32_t(__stdcall *BackgroundCallback)(_In_opt_ void* pCallbackContext)
 
 bool PalStartBackgroundWork(_In_ BackgroundCallback callback, _In_opt_ void* pCallbackContext, UInt32_BOOL highPriority)
 {
-#ifdef HOST_WASM
+#ifdef HOST_WASMARCH
     // No threads, so we can't start one
     ASSERT(false);
-#endif // HOST_WASM
+#endif // HOST_WASMARCH
     pthread_attr_t attrs;
 
     int st = pthread_attr_init(&attrs);
@@ -538,7 +484,7 @@ bool PalSetCurrentThreadName(const char* name)
 {
     // Ignore requests to set the main thread name because
     // it causes the value returned by Process.ProcessName to change.
-    if ((pid_t)PalGetCurrentOSThreadId() != getpid())
+    if (minipal_get_current_thread_id() != minipal_get_current_process_id())
     {
         int setNameResult = minipal_set_thread_name(pthread_self(), name);
         (void)setNameResult; // used
@@ -568,7 +514,7 @@ HANDLE PalGetModuleHandleFromPointer(_In_ void* pointer, bool pinModule)
 
     // Emscripten's implementation of dladdr corrupts memory,
     // but always returns 0 for the module handle, so just skip the call
-#if !defined(HOST_WASM)
+#if !defined(HOST_WASMARCH)
     Dl_info info;
     int st = dladdr(pointer, &info);
     if (st != 0)
@@ -585,7 +531,7 @@ HANDLE PalGetModuleHandleFromPointer(_In_ void* pointer, bool pinModule)
 
         moduleHandle = info.dli_fbase;
     }
-#endif //!defined(HOST_WASM)
+#endif //!defined(HOST_WASMARCH)
 
     return moduleHandle;
 }
@@ -711,33 +657,14 @@ void PalFlushInstructionCache(_In_ void* pAddress, size_t size)
     }
 #elif (defined(HOST_MACCATALYST) || defined(HOST_IOS) || defined(HOST_TVOS)) && defined(HOST_ARM64)
     sys_icache_invalidate (pAddress, size);
-#elif !defined(HOST_WASM)
+#elif !defined(HOST_WASMARCH)
     __builtin___clear_cache((char *)pAddress, (char *)pAddress + size);
 #endif
 }
 
-uint32_t PalGetCurrentProcessId()
-{
-    return getpid();
-}
-
 uint32_t PalGetEnvironmentVariable(const char * name, char * buffer, uint32_t size)
 {
-    const char* value = getenv(name);
-    if (value == NULL)
-    {
-        return 0;
-    }
-
-    size_t valueLen = strlen(value);
-    if (valueLen < size)
-    {
-        strcpy(buffer, value);
-        return valueLen;
-    }
-
-    // return required size including the null character or 0 if the size doesn't fit into uint32_t
-    return (valueLen < UINT32_MAX) ? (valueLen + 1) : 0;
+    return ProcessEnvironment_GetVariableUtf8(name, buffer, size);
 }
 
 uint16_t PalCaptureStackBackTrace(uint32_t arg1, uint32_t arg2, void* arg3, uint32_t* arg4)
@@ -811,24 +738,7 @@ static void ActivationHandler(int code, siginfo_t* siginfo, void* context)
 bool InitializeSignalHandling()
 {
 #ifdef __APPLE__
-    void *libSystem = dlopen("/usr/lib/libSystem.dylib", RTLD_LAZY);
-    if (libSystem != NULL)
-    {
-        int (*dispatch_allow_send_signals_ptr)(int) = (int (*)(int))dlsym(libSystem, "dispatch_allow_send_signals");
-        if (dispatch_allow_send_signals_ptr != NULL)
-        {
-            int status = dispatch_allow_send_signals_ptr(INJECT_ACTIVATION_SIGNAL);
-            _ASSERTE(status == 0);
-        }
-    }
-
-    // TODO: Once our CI tools can get upgraded to xcode >= 15.3, replace the code above by this:
-    // if (__builtin_available(macOS 14.4, iOS 17.4, tvOS 17.4, *))
-    // {
-    //    // Allow sending the activation signal to dispatch queue threads
-    //    int status = dispatch_allow_send_signals(INJECT_ACTIVATION_SIGNAL);
-    //    _ASSERTE(status == 0);
-    // }
+    AllowActivationSignalOnDispatchQueueThreads();
 #endif // __APPLE__
 
     return AddSignalHandler(INJECT_ACTIVATION_SIGNAL, ActivationHandler, &g_previousActivationHandler);
@@ -848,33 +758,18 @@ void PalHijack(Thread* pThreadToHijack)
 
     pThreadToHijack->SetActivationPending(true);
 
-    int status = pthread_kill(pThreadToHijack->GetOSThreadHandle(), INJECT_ACTIVATION_SIGNAL);
-
-    // We can get EAGAIN when printing stack overflow stack trace and when other threads hit
-    // stack overflow too. Those are held in the sigsegv_handler with blocked signals until
-    // the process exits.
-    // ESRCH may happen on some OSes when the thread is exiting.
-    if ((status == EAGAIN)
-     || (status == ESRCH)
-#ifdef __APPLE__
-        // On Apple, pthread_kill is not allowed to be sent to dispatch queue threads on macOS older than 14.4 or iOS/tvOS older than 17.4
-     || (status == ENOTSUP)
-#endif
-       )
-    {
-        pThreadToHijack->SetActivationPending(false);
-        return;
-    }
-
-    if (status != 0)
+    ActivationSignalResult result = SendActivationSignal(pThreadToHijack->GetOSThreadHandle());
+    if (result == ActivationSignalResult::Failed)
     {
         // Causes creation of a crash dump if enabled
         PalCreateCrashDumpIfEnabled();
 
-        // Failure to send the signal is fatal. There are only two cases when sending
-        // the signal can fail. First, if the signal ID is invalid and second,
-        // if the thread doesn't exist anymore.
         abort();
+    }
+
+    if (result != ActivationSignalResult::Sent)
+    {
+        pThreadToHijack->SetActivationPending(false);
     }
 }
 #endif // FEATURE_HIJACK
@@ -883,16 +778,6 @@ HANDLE PalCreateLowMemoryResourceNotification()
 {
     return NULL;
 }
-
-#if !__has_builtin(_mm_pause)
-extern "C" void _mm_pause()
-// Defined for implementing PalYieldProcessor in Pal.h
-{
-#if defined(HOST_AMD64) || defined(HOST_X86)
-  __asm__ volatile ("pause");
-#endif
-}
-#endif
 
 int32_t _stricmp(const char *string1, const char *string2)
 {
@@ -912,54 +797,9 @@ int32_t PalGetProcessCpuCount()
 // the maximum bounds.
 bool PalGetMaximumStackBounds(_Out_ void** ppStackLowOut, _Out_ void** ppStackHighOut)
 {
-    void* pStackHighOut = NULL;
-    void* pStackLowOut = NULL;
-
-#ifdef __APPLE__
-    // This is a Mac specific method
-    pStackHighOut = pthread_get_stackaddr_np(pthread_self());
-    pStackLowOut = ((uint8_t *)pStackHighOut - pthread_get_stacksize_np(pthread_self()));
-#elif defined(__OpenBSD__)
-    // OpenBSD provides the stack segment of the current thread via pthread_stackseg_np.
-    // ss_sp points to the top (highest address) of the stack.
-    stack_t stack;
-    int status = pthread_stackseg_np(pthread_self(), &stack);
-    ASSERT_MSG(status == 0, "pthread_stackseg_np call failed");
-
-    pStackHighOut = stack.ss_sp;
-    pStackLowOut = (uint8_t*)stack.ss_sp - stack.ss_size;
-#else // __APPLE__
-    pthread_attr_t attr;
-    size_t stackSize;
-    int status;
-
-    pthread_t thread = pthread_self();
-
-    status = pthread_attr_init(&attr);
-    ASSERT_MSG(status == 0, "pthread_attr_init call failed");
-
-#if HAVE_PTHREAD_ATTR_GET_NP
-    status = pthread_attr_get_np(thread, &attr);
-#elif HAVE_PTHREAD_GETATTR_NP
-    status = pthread_getattr_np(thread, &attr);
-#else
-#error Dont know how to get thread attributes on this platform!
-#endif
-    ASSERT_MSG(status == 0, "pthread_getattr_np call failed");
-
-    status = pthread_attr_getstack(&attr, &pStackLowOut, &stackSize);
-    ASSERT_MSG(status == 0, "pthread_attr_getstack call failed");
-
-    status = pthread_attr_destroy(&attr);
-    ASSERT_MSG(status == 0, "pthread_attr_destroy call failed");
-
-    pStackHighOut = (uint8_t*)pStackLowOut + stackSize;
-#endif // __APPLE__
-
-    *ppStackLowOut = pStackLowOut;
-    *ppStackHighOut = pStackHighOut;
-
-    return true;
+    bool success = minipal_get_current_thread_stack_bounds(ppStackLowOut, ppStackHighOut);
+    ASSERT_MSG(success, "minipal_get_current_thread_stack_bounds failed");
+    return success;
 }
 
 // retrieves the full path to the specified module, if moduleBase is NULL retreieves the full path to the
@@ -969,12 +809,12 @@ bool PalGetMaximumStackBounds(_Out_ void** ppStackLowOut, _Out_ void** ppStackHi
 //
 int32_t PalGetModuleFileName(_Out_ const TCHAR** pModuleNameOut, HANDLE moduleBase)
 {
-#if defined(HOST_WASM)
+#if defined(HOST_WASMARCH)
     // Emscripten's implementation of dladdr corrupts memory and doesn't have the real name, so make up a name instead
     const TCHAR* wasmModuleName = "WebAssemblyModule";
     *pModuleNameOut = wasmModuleName;
     return strlen(wasmModuleName);
-#else // HOST_WASM
+#else // HOST_WASMARCH
     Dl_info dl;
     if (dladdr(moduleBase, &dl) == 0)
     {
@@ -984,10 +824,5 @@ int32_t PalGetModuleFileName(_Out_ const TCHAR** pModuleNameOut, HANDLE moduleBa
 
     *pModuleNameOut = dl.dli_fname;
     return strlen(dl.dli_fname);
-#endif // defined(HOST_WASM)
-}
-
-uint64_t PalGetCurrentOSThreadId()
-{
-    return (uint64_t)minipal_get_current_thread_id();
+#endif // defined(HOST_WASMARCH)
 }

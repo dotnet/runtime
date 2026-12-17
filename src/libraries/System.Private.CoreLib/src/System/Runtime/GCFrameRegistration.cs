@@ -31,12 +31,10 @@ namespace System.Runtime
 #endif
         }
 
-#if CORECLR
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern void RegisterForGCReporting(GCFrameRegistration* pRegistration);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern void UnregisterForGCReporting(GCFrameRegistration* pRegistration);
-#endif
     }
 }

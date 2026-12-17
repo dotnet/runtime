@@ -58,8 +58,14 @@ void InitEventForDebuggerNotification(DEBUG_EVENT *      pDebugEvent,
 // CORDbgCopyThreadContext() does an intelligent copy from pSrc to pDst,
 // respecting the ContextFlags of both contexts.
 //
+// The source and destination are opaque byte buffers with an associated size.
+// Each buffer must satisfy CheckContextSizeForBuffer for its ContextFlags.
+// On x86, the trailing ExtendedRegisters region may be omitted when
+// CONTEXT_EXTENDED_REGISTERS is not set. Only flagged regions within DT_CONTEXT
+// are copied; any trailing XSTATE/SVE state is left untouched.
+//
 
-extern void CORDbgCopyThreadContext(DT_CONTEXT* pDst, const DT_CONTEXT* pSrc);
+extern void CORDbgCopyThreadContext(BYTE* pDst, ULONG32 cbDst, const BYTE* pSrc, ULONG32 cbSrc);
 
 //---------------------------------------------------------------------------------------
 //
@@ -219,6 +225,37 @@ struct DebuggerILToNativeMap
     ULONG nativeEndOffset;
     ICorDebugInfo::SourceTypes source;
 };
+
+// Sort order for DebuggerILToNativeMap entries: PROLOG first, then normal IL offsets,
+// then EPILOG, then NO_MAPPING, and CALL_INSTRUCTION entries at the very end.
+// Entries within the same group (or with the same normal IL offset) are ordered by native offset.
+inline bool DebuggerILToNativeMapLess(const DebuggerILToNativeMap& first, const DebuggerILToNativeMap& second)
+{
+    auto group = [](const DebuggerILToNativeMap& map)
+    {
+        const DWORD call_inst = (DWORD)ICorDebugInfo::CALL_INSTRUCTION;
+
+        if (map.ilOffset == (ULONG)ICorDebugInfo::PROLOG)
+            return 0;
+        if ((map.source & call_inst) == call_inst)
+            return 4;
+        if (map.ilOffset == (ULONG)ICorDebugInfo::NO_MAPPING)
+            return 3;
+        if (map.ilOffset == (ULONG)ICorDebugInfo::EPILOG)
+            return 2;
+        return 1;
+    };
+
+    int firstGroup = group(first);
+    int secondGroup = group(second);
+    if (firstGroup != secondGroup)
+        return firstGroup < secondGroup;
+
+    if (firstGroup == 1 && first.ilOffset != second.ilOffset)
+        return first.ilOffset < second.ilOffset;
+
+    return first.nativeStartOffset < second.nativeStartOffset;
+}
 
 void ExportILToNativeMap(ULONG32 cMap,
              COR_DEBUG_IL_TO_NATIVE_MAP mapExt[],

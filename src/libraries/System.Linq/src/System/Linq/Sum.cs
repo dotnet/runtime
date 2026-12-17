@@ -59,11 +59,19 @@ namespace System.Linq
 
                 if (typeof(T) == typeof(long))
                 {
-                    return (TResult)(object)SumSignedIntegersVectorized(Unsafe.BitCast<ReadOnlySpan<T>, ReadOnlySpan<long>>(span));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return (TResult)(object)SumSignedIntegersVectorized(Unsafe.BitCast<ReadOnlySpan<T>, ReadOnlySpan<long>>(span));
+                    }
                 }
                 if (typeof(T) == typeof(int))
                 {
-                    return (TResult)(object)SumSignedIntegersVectorized(Unsafe.BitCast<ReadOnlySpan<T>, ReadOnlySpan<int>>(span));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        return (TResult)(object)SumSignedIntegersVectorized(Unsafe.BitCast<ReadOnlySpan<T>, ReadOnlySpan<int>>(span));
+                    }
                 }
             }
 
@@ -228,6 +236,30 @@ namespace System.Linq
                 ThrowHelper.ThrowArgumentNullException(ExceptionArgument.selector);
             }
 
+            // The two loops are separate methods so that each is optimized based on its own use,
+            // rather than one of them being treated as cold if the other is all that's been seen.
+            return source.TryGetSpan(out ReadOnlySpan<TSource> span) ?
+                Sum<TSource, TResult, TAccumulator>(span, selector) :
+                SumEnumerable<TSource, TResult, TAccumulator>(source, selector);
+        }
+
+        private static TResult Sum<TSource, TResult, TAccumulator>(ReadOnlySpan<TSource> span, Func<TSource, TResult> selector)
+            where TResult : struct, INumber<TResult>
+            where TAccumulator : struct, INumber<TAccumulator>
+        {
+            TAccumulator sum = TAccumulator.Zero;
+            foreach (TSource value in span)
+            {
+                checked { sum += TAccumulator.CreateChecked(selector(value)); }
+            }
+
+            return TResult.CreateTruncating(sum);
+        }
+
+        private static TResult SumEnumerable<TSource, TResult, TAccumulator>(IEnumerable<TSource> source, Func<TSource, TResult> selector)
+            where TResult : struct, INumber<TResult>
+            where TAccumulator : struct, INumber<TAccumulator>
+        {
             TAccumulator sum = TAccumulator.Zero;
             foreach (TSource value in source)
             {
@@ -262,6 +294,35 @@ namespace System.Linq
                 ThrowHelper.ThrowArgumentNullException(ExceptionArgument.selector);
             }
 
+            // The loops return the accumulator rather than a TResult? so that the value merged here is a
+            // primitive and the nullable result is created once, without going through memory.
+            TAccumulator sum = source.TryGetSpan(out ReadOnlySpan<TSource> span) ?
+                Sum<TSource, TResult, TAccumulator>(span, selector) :
+                SumEnumerable<TSource, TResult, TAccumulator>(source, selector);
+
+            return TResult.CreateTruncating(sum);
+        }
+
+        private static TAccumulator Sum<TSource, TResult, TAccumulator>(ReadOnlySpan<TSource> span, Func<TSource, TResult?> selector)
+            where TResult : struct, INumber<TResult>
+            where TAccumulator : struct, INumber<TAccumulator>
+        {
+            TAccumulator sum = TAccumulator.Zero;
+            foreach (TSource item in span)
+            {
+                if (selector(item) is TResult selectedValue)
+                {
+                    checked { sum += TAccumulator.CreateChecked(selectedValue); }
+                }
+            }
+
+            return sum;
+        }
+
+        private static TAccumulator SumEnumerable<TSource, TResult, TAccumulator>(IEnumerable<TSource> source, Func<TSource, TResult?> selector)
+            where TResult : struct, INumber<TResult>
+            where TAccumulator : struct, INumber<TAccumulator>
+        {
             TAccumulator sum = TAccumulator.Zero;
             foreach (TSource item in source)
             {
@@ -271,7 +332,7 @@ namespace System.Linq
                 }
             }
 
-            return TResult.CreateTruncating(sum);
+            return sum;
         }
     }
 }

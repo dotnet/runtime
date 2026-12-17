@@ -17,7 +17,7 @@ scriptroot="$( cd -P "$( dirname "$source" )" && pwd )"
 usage()
 {
   echo "Common settings:"
-  echo "  --arch (-a)                     Target platform: x86, x64, arm, armv6, armel, arm64, loongarch64, riscv64, s390x, ppc64le or wasm."
+  echo "  --arch (-a)                     Target platform: x86, x64, arm, armv6, armel, arm64, loongarch64, riscv64, s390x, ppc64le, wasm or wasm64."
   echo "                                  [Default: Your machine's architecture.]"
   echo "  --binaryLog (-bl)               Output binary log."
   echo "  --cross                         Optional argument to signify cross compilation."
@@ -40,16 +40,13 @@ usage()
   echo "                                  Checked is exclusive to the CLR runtime. It is the same as Debug, except code is"
   echo "                                  compiled with optimizations enabled."
   echo "                                  [Default: Debug]"
-  echo "  -runtimeFlavor (-rf)            Runtime flavor: CoreCLR or Mono."
-  echo "                                  [Default: CoreCLR]"
   echo "  --subset (-s)                   Build a subset, print available subsets with -subset help."
   echo "                                 '--subset' can be omitted if the subset is given as the first argument."
   echo "                                  [Default: Builds the entire repo.]"
-  echo "  --usemonoruntime                Product a .NET runtime with Mono as the underlying runtime."
   echo "  --clrinterpreter                Enables CoreCLR interpreter for Release builds of targets where it is a Debug only feature."
   echo "  --dynamiccodecompiled           Enable or disable dynamic code compilation support. Accepts true or false."
   echo "                                  Also enables the interpreter when dynamic code compilation is disabled."
-  echo "                                  [Default: true for most platforms, false for ios/tvos/browser/wasi]"
+  echo "                                  [Default: true for most platforms, false for ios/tvos/maccatalyst/browser/wasi]"
   echo "  --verbosity (-v)                MSBuild verbosity: q[uiet], m[inimal], n[ormal], d[etailed], and diag[nostic]."
   echo "                                  [Default: Minimal]"
   echo "  --use-bootstrap                 Use the results of building the bootstrap subset to build published tools on the target machine."
@@ -72,8 +69,8 @@ usage()
 
   echo "Libraries settings:"
   echo "  --coverage                 Collect code coverage when testing."
-  echo "  --framework (-f)           Build framework: net11.0 or net481."
-  echo "                             [Default: net11.0]"
+  echo "  --framework (-f)           Build framework: net12.0 or net481."
+  echo "                             [Default: net12.0]"
   echo "  --testnobuild              Skip building tests when invoking -test."
   echo "  --testscope                Test scope, allowed values: innerloop, outerloop, all."
   echo ""
@@ -123,14 +120,8 @@ usage()
   echo "Further information on this can be found here:"
   echo "https://github.com/dotnet/runtime/blob/main/docs/workflow/building/coreclr/cross-building.md"
   echo ""
-  echo "* Build Mono runtime for Linux x64 on Release configuration."
-  echo "./build.sh mono -c release"
-  echo ""
   echo "* Build Release coreclr corelib, crossgen corelib and update Debug libraries testhost to run test on an updated corelib."
   echo "./build.sh clr.corelib+clr.nativecorelib+libs.pretest -rc release"
-  echo ""
-  echo "* Build Debug mono corelib and update Release libraries testhost to run test on an updated corelib."
-  echo "./build.sh mono.corelib+libs.pretest -rc debug -c release"
   echo ""
   echo ""
   echo "For more general information, check out https://github.com/dotnet/runtime/blob/main/docs/workflow/README.md"
@@ -223,12 +214,12 @@ while [[ $# -gt 0 ]]; do
       fi
       passedArch="$(echo "$2" | tr "[:upper:]" "[:lower:]")"
       case "$passedArch" in
-        x64|x86|arm|armv6|armel|arm64|loongarch64|riscv64|s390x|ppc64le|wasm)
+        x64|x86|arm|armv6|armel|arm64|loongarch64|riscv64|s390x|ppc64le|wasm|wasm64)
           arch=$passedArch
           ;;
         *)
           echo "Unsupported target architecture '$2'."
-          echo "The allowed values are x86, x64, arm, armv6, armel, arm64, loongarch64, riscv64, s390x, ppc64le and wasm."
+          echo "The allowed values are x86, x64, arm, armv6, armel, arm64, loongarch64, riscv64, s390x, ppc64le, wasm and wasm64."
           exit 1
           ;;
       esac
@@ -367,31 +358,6 @@ while [[ $# -gt 0 ]]; do
       esac
       arguments+=("/p:RuntimeConfiguration=$val")
       shift 2
-      ;;
-
-     -runtimeflavor|-rf)
-      if [ -z ${2+x} ]; then
-        echo "No runtime flavor supplied. See help (--help) for supported runtime flavors." 1>&2
-        exit 1
-      fi
-      passedRuntimeFlav="$(echo "$2" | tr "[:upper:]" "[:lower:]")"
-      case "$passedRuntimeFlav" in
-        coreclr|mono)
-          val="$(tr '[:lower:]' '[:upper:]' <<< ${passedRuntimeFlav:0:1})${passedRuntimeFlav:1}"
-          ;;
-        *)
-          echo "Unsupported runtime flavor '$2'."
-          echo "The allowed values are CoreCLR and Mono."
-          exit 1
-          ;;
-      esac
-      arguments+=("/p:RuntimeFlavor=$val")
-      shift 2
-      ;;
-
-     -usemonoruntime)
-      arguments+=("/p:PrimaryRuntimeFlavor=Mono")
-      shift 1
       ;;
 
      -clrinterpreter)
@@ -576,33 +542,19 @@ if [ ${#actInt[@]} -eq 0 ]; then
     arguments=("-restore" "-build" ${arguments[@]+"${arguments[@]}"})
 fi
 
-if [[ "$os" == "browser" ]]; then
-    # override default arch for Browser, we only support wasm
+if [[ -z "${passedArch:-}" && ( "$os" == "browser" || "$os" == "wasi" ) ]]; then
+    # the host arch default doesn't apply to WebAssembly targets
     arch=wasm
+fi
+if [[ "$os" == "browser" ]]; then
     # because on docker instance without swap file, MSBuild nodes need to make some room for LLVM
     # https://github.com/dotnet/runtime/issues/113724
     # this is hexa percentage: 46-> 70%
     export DOTNET_GCHeapHardLimitPercent="46"
 fi
-if [[ "$os" == "wasi" ]]; then
-    # override default arch for wasi, we only support wasm
-    arch=wasm
-fi
 
-# Default dynamiccodecompiled based on target OS if not explicitly set
-if [[ -z "$dynamiccodecompiled" ]]; then
-    case "$os" in
-        maccatalyst|ios|iossimulator|tvos|tvossimulator|browser|wasi)
-            dynamiccodecompiled="false"
-            ;;
-        *)
-            dynamiccodecompiled="true"
-            ;;
-    esac
-fi
-arguments+=("/p:FeatureDynamicCodeCompiled=$dynamiccodecompiled")
-if [[ "$dynamiccodecompiled" == "false" ]]; then
-    arguments+=("/p:FeatureInterpreter=true")
+if [[ -n "$dynamiccodecompiled" ]]; then
+    arguments+=("/p:FeatureDynamicCodeCompiled=$dynamiccodecompiled")
 fi
 
 if [[ "${TreatWarningsAsErrors:-}" == "false" ]]; then
@@ -633,18 +585,32 @@ arguments+=("/p:CMakeArgs=\"$cmakeargs\"" ${extraargs[@]+"${extraargs[@]}"})
 
 if [[ "$bootstrap" == "1" ]]; then
   # Strip build actions other than -restore and -build from the arguments for the bootstrap build.
+  # Also strip /p:BuildAllConfigurations=true which gets added together with -pack, and
+  # /p:BuildTargetFramework=* (from --framework) as the bootstrap tools need their own target frameworks.
   bootstrapArguments=()
   for argument in "${arguments[@]}"; do
     add=1
-    for flag in --sign --publish --pack --test -sign -publish -pack -test; do
+    for flag in --sign --publish --pack --test -sign -publish -pack -test /p:BuildAllConfigurations=true; do
       if [[ "$argument" == "$flag" ]]; then
         add=0
       fi
     done
+    if [[ "$argument" == /p:BuildTargetFramework=* ]]; then
+      add=0
+    fi
     if [[ $add == 1 ]]; then
       bootstrapArguments+=("$argument")
     fi
   done
+
+  # The bootstrap build only needs to restore and build. Explicitly disable the other actions
+  # as they can be implied by other switches, i.e. -productBuild and -sourceBuild imply -pack.
+  bootstrapArguments+=("/p:Pack=false" "/p:Sign=false" "/p:Publish=false")
+
+  # Don't trim the libraries in the bootstrap build. Its outputs are only consumed by tools that are
+  # NativeAOT compiled or published trimmed, which trim the whole program again.
+  bootstrapArguments+=("/p:ILLinkTrimAssembly=false")
+  bootstrapArguments+=("/p:ApiCompatValidateAssemblies=false")
 
   # Set a different path for prebuilt usage tracking for the bootstrap build.
   "$scriptroot/common/build.sh" ${bootstrapArguments[@]+"${bootstrapArguments[@]}"} /p:Subset=bootstrap /p:TrackPrebuiltUsageReportFile="$scriptroot/../artifacts/log/bootstrap-prebuilt-usage.xml" -bl:"$scriptroot/../artifacts/log/$bootstrapConfig/bootstrap.binlog"
