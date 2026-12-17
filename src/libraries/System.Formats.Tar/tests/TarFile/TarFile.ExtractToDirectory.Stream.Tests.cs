@@ -131,6 +131,40 @@ namespace System.Formats.Tar.Tests
         }
 
         [Theory]
+        [InlineData("../dest/pwn.txt", false, false)]
+        [InlineData("../dest/pwn.txt", false, true)]
+        [InlineData("../dest", false, false)]
+        [InlineData("../dest", false, true)]
+        [InlineData("dest/pwn.txt", true, false)]
+        [InlineData("dest/pwn.txt", true, true)]
+        [InlineData("dest", true, false)]
+        [InlineData("dest", true, true)]
+        public async Task ExtractToDirectory_SymlinkToDifferentlyCasedSiblingDirectory_Throws(string target, bool absolute, bool async)
+        {
+            using TempDirectory root = new TempDirectory();
+            string destinationPath = Path.Join(root.Path, "Dest");
+            Directory.CreateDirectory(destinationPath);
+
+            string linkTarget = absolute ? Path.Join(root.Path, target) : target;
+
+            using MemoryStream archive = new MemoryStream();
+            {
+                await using TarWriterHolder writerHolder = CreateTarWriter(archive, async, TarEntryFormat.Pax, leaveOpen: true);
+                TarWriter writer = writerHolder;
+                PaxTarEntry entry = new PaxTarEntry(TarEntryType.SymbolicLink, "link")
+                {
+                    LinkName = linkTarget
+                };
+                await WriteEntry(writer, entry, async);
+            }
+
+            archive.Position = 0;
+
+            await Assert.ThrowsAsync<IOException>(() => ExtractToDirectory(archive, destinationPath, overwriteFiles: false, async));
+            Assert.False(Path.Exists(Path.Join(destinationPath, "link")));
+        }
+
+        [Theory]
         [MemberData(nameof(GetNormalizedPathAndBooleanData))]
         public async Task ExtractToDirectory_NormalizedInRootPath_Succeeds(string entryName, string extractedPath, bool async)
         {
