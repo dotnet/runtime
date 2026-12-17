@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+.assembly extern TestLibrary { .ver 0:0:0:0 }
 .assembly extern System.Console
 {
   .publickeytoken = (B0 3F 5F 7F 11 D5 0A 3A )
@@ -18,9 +19,10 @@
   .field private static int32 locallocSize
   .method public hidebysig static int32  Main() cil managed
   {
-    .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = (
-        01 00 00 00
-    )
+    .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ConditionalFactAttribute::.ctor(class [mscorlib]System.Type, string[]) = {
+        type([TestLibrary]TestLibrary.PlatformDetection)
+        string[1] ('IsJmpInstructionSupported')
+    }
     .entrypoint
     .maxstack  11
     .locals (int32* intArray1,

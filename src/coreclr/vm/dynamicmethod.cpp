@@ -36,14 +36,18 @@ DynamicMethodTable* Module::GetDynamicMethodTable()
     return m_pDynamicMethodTable;
 }
 
-void ReleaseDynamicMethodTable(DynamicMethodTable *pDynMT)
+struct DynamicMethodTableHolderTraits final
 {
-    WRAPPER_NO_CONTRACT;
-    if (pDynMT)
+    using Type = DynamicMethodTable*;
+    static constexpr Type Default() { return NULL; }
+
+    static void Free(Type pDynMT) noexcept
     {
-        pDynMT->Destroy();
+        WRAPPER_NO_CONTRACT;
+        if (pDynMT != NULL)
+            pDynMT->Destroy();
     }
-}
+};
 
 void DynamicMethodTable::CreateDynamicMethodTable(DynamicMethodTable **ppLocation, Module *pModule, AppDomain *pDomain)
 {
@@ -74,7 +78,7 @@ void DynamicMethodTable::CreateDynamicMethodTable(DynamicMethodTable **ppLocatio
 
     LOG((LF_BCL, LL_INFO100, "Level2 - Creating DynamicMethodTable {0x%p}...\n", pDynMT));
 
-    Holder<DynamicMethodTable*, DoNothing, ReleaseDynamicMethodTable> dynMTHolder(pDynMT);
+    LifetimeHolder<DynamicMethodTableHolderTraits> dynMTHolder(pDynMT);
     pDynMT->m_Crst.Init(CrstDynamicMT);
     pDynMT->m_Module = pModule;
     pDynMT->m_pDomain = pDomain;
@@ -88,7 +92,7 @@ void DynamicMethodTable::CreateDynamicMethodTable(DynamicMethodTable **ppLocatio
         return;
     }
 
-    dynMTHolder.SuppressRelease();
+    dynMTHolder.Detach();
 
     amt.SuppressRelease();
     LOG((LF_BCL, LL_INFO10, "Level1 - DynamicMethodTable created {0x%p}...\n", pDynMT));
@@ -388,7 +392,7 @@ HeapList* HostCodeHeap::InitializeHeapList(CodeHeapRequestInfo *pInfo)
     // Add TrackAllocation, HeapList and very conservative padding to make sure we have enough for the allocation
     ReserveBlockSize += sizeof(TrackAllocation) + HOST_CODEHEAP_SIZE_ALIGN + 0x100;
 
-#if defined(TARGET_64BIT)
+#if defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
     ReserveBlockSize += JUMP_ALLOCATE_SIZE;
 #endif
 
@@ -421,7 +425,7 @@ HeapList* HostCodeHeap::InitializeHeapList(CodeHeapRequestInfo *pInfo)
 
     TrackAllocation *pTracker = NULL;
 
-#if defined(TARGET_64BIT)
+#if defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
 #ifdef FEATURE_INTERPRETER
     if (pInfo->IsInterpreted())
     {
@@ -458,7 +462,7 @@ HeapList* HostCodeHeap::InitializeHeapList(CodeHeapRequestInfo *pInfo)
 
     pHp->maxCodeHeapSize = m_TotalBytesAvailable - (pTracker ? pTracker->size : 0);
 
-#if defined(TARGET_64BIT)
+#if defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
     if (pHp->CLRPersonalityRoutine != NULL)
     {
         ExecutableWriterHolder<BYTE> personalityRoutineWriterHolder(pHp->CLRPersonalityRoutine, 12);
@@ -833,6 +837,15 @@ HostCodeHeap* HostCodeHeap::GetCodeHeap(TADDR codeStart)
     return HostCodeHeap::GetTrackAllocation(codeStart)->pHeap;
 }
 
+size_t HostCodeHeap::GetCodeSize(TADDR codeStart)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    TrackAllocation* pTracker = GetTrackAllocation(codeStart);
+    // The tracked size includes the tracker, code header, and alignment padding.
+    return pTracker->size - (codeStart - reinterpret_cast<TADDR>(pTracker));
+}
+
 #ifndef DACCESS_COMPILE
 
 void HostCodeHeap::FreeMemForCode(void * codeStart)
@@ -984,7 +997,7 @@ bool LCGMethodResolver::TryDestroyCodeHeapMemory()
         if (recordCodePointer != NULL)
         {
             // Remove the unwind information (if applicable)
-            UnwindInfoTable::UnpublishUnwindInfoForMethod((TADDR)recordCodePointer);
+            UnwindInfoTable::UnpublishUnwindInfoForMethod((TADDR)recordCodePointer, HostCodeHeap::GetCodeSize((TADDR)recordCodePointer));
 
             HostCodeHeap *pHeap = HostCodeHeap::GetCodeHeap((TADDR)recordCodePointer);
             LOG((LF_BCL, LL_INFO1000, "Level3 - Resolver {0x%p} - Release reference to heap {%p, vt(0x%zx)} \n", this, pHeap, *(size_t*)pHeap));

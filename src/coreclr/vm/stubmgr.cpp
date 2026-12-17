@@ -249,7 +249,9 @@ class StubManagerIterator
 
     SMI_State               m_state;
     PTR_StubManager m_pCurMgr;
+#ifndef DACCESS_COMPILE
     SimpleReadLockHolder    m_lh;
+#endif // DACCESS_COMPILE
 };
 
 //-----------------------------------------------------------
@@ -290,7 +292,7 @@ BOOL StubManagerIterator::Next()
         GC_NOTRIGGER;
         MODE_ANY;
 #ifndef DACCESS_COMPILE
-        CAN_TAKE_LOCK;         // because of m_lh.Assign()
+        CAN_TAKE_LOCK;         // because of SimpleRWLock::TakeReadLock()
 #else
         CANNOT_TAKE_LOCK;
 #endif
@@ -316,16 +318,16 @@ BOOL StubManagerIterator::Next()
                 VirtualCallStubManagerManager *pVCSMMgr = VirtualCallStubManagerManager::GlobalManager();
                 m_pCurMgr = PTR_StubManager(pVCSMMgr);
 #ifndef DACCESS_COMPILE
-                m_lh.Assign(&pVCSMMgr->m_RWLock);
-#endif
+                m_lh = SimpleRWLock::TakeReadLock(&pVCSMMgr->m_RWLock);
+#endif // DACCESS_COMPILE
             }
         }
         else if (m_state == SMI_VIRTUALCALLSTUBMANAGER) {
             m_state = SMI_END;
             m_pCurMgr = NULL;
 #ifndef DACCESS_COMPILE
-            m_lh.Clear();
-#endif
+            m_lh.Free();
+#endif // DACCESS_COMPILE
         }
     } while (m_state != SMI_END && m_pCurMgr == NULL);
 
@@ -442,24 +444,9 @@ BOOL StubManager::CheckIsStub_Worker(PCODE stubStartAddress)
         return FALSE;
     }
 
-    struct Param
-    {
-        BOOL fIsStub;
-        StubManager *pThis;
-        TADDR stubStartAddress;
-    } param;
-    param.fIsStub = FALSE;
-    param.pThis = this;
-    param.stubStartAddress = stubStartAddress;
+    BOOL fIsStub = FALSE;
 
-    // This may be called from DAC, and DAC + non-DAC have very different
-    // exception handling.
-#ifdef DACCESS_COMPILE
-    PAL_TRY(Param *, pParam, &param)
-#else
-    Param *pParam = &param;
     EX_TRY
-#endif
     {
         SUPPORTS_DAC;
 
@@ -472,25 +459,17 @@ BOOL StubManager::CheckIsStub_Worker(PCODE stubStartAddress)
         // Try to see if this address is for a stub. If the address is
         // completely bogus, then this might fault, so we protect it
         // with SEH.
-        pParam->fIsStub = pParam->pThis->CheckIsStub_Internal(pParam->stubStartAddress);
+        fIsStub = CheckIsStub_Internal(stubStartAddress);
     }
-#ifdef DACCESS_COMPILE
-    PAL_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
-#else
     EX_CATCH
-#endif
     {
         LOG((LF_CORDB, LL_INFO10000, "SM::CISWorker: exception indicated addr is bad.\n"));
 
-        param.fIsStub = FALSE;
+        fIsStub = FALSE;
     }
-#ifdef DACCESS_COMPILE
-    PAL_ENDTRY
-#else
     EX_END_CATCH
-#endif
 
-    return param.fIsStub;
+    return fIsStub;
 }
 
 //-----------------------------------------------------------
@@ -2261,7 +2240,7 @@ BOOL AsyncThunkStubManager::CheckIsStub_Internal(PCODE stubStartAddress)
 
     MethodDesc *pMD = ExecutionManager::GetCodeMethodDesc(stubStartAddress);
 
-    return (pMD != NULL) && (pMD->IsAsyncThunkMethod());
+    return (pMD != NULL) && pMD->IsAsyncThunkMethod() && !pMD->SupportsAsyncVersionCodegen();
 }
 
 BOOL AsyncThunkStubManager::DoTraceStub(PCODE stubStartAddress, TraceDestination *trace)

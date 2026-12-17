@@ -87,12 +87,6 @@ namespace CorUnix
         HANDLE *phThread
         );
 
-    BOOL
-    GetThreadTimesInternal(
-        IN HANDLE hThread,
-        OUT LPFILETIME lpKernelTime,
-        OUT LPFILETIME lpUserTime);
-
 #if HAVE_MACH_EXCEPTIONS
 
     // Structure used to return data about a single handler to a caller.
@@ -243,10 +237,6 @@ namespace CorUnix
         bool m_fStartStatus;
         bool m_fStartStatusSet;
 
-        // Base address of the stack of this thread
-        void* m_stackBase;
-        // Limit address of the stack of this thread
-        void* m_stackLimit;
         // Signal handler's alternate stack to help with stack overflow
         void* m_alternateStack;
         size_t m_alternateStackSize;
@@ -300,8 +290,6 @@ namespace CorUnix
             m_fStartItemsInitialized(FALSE),
             m_fStartStatus(FALSE),
             m_fStartStatusSet(FALSE),
-            m_stackBase(NULL),
-            m_stackLimit(NULL),
             m_alternateStack(NULL),
             m_alternateStackSize(0)
         {
@@ -539,34 +527,6 @@ namespace CorUnix
 
         void
         ReleaseThreadReference(
-            void
-            );
-
-        // Get base address of the current thread's stack
-        static
-        void *
-        GetStackBase(
-            void
-            );
-
-        // Get cached base address of this thread's stack
-        // Can be called only for the current thread.
-        void *
-        GetCachedStackBase(
-            void
-            );
-
-        // Get limit address of the current thread's stack
-        static
-        void *
-        GetStackLimit(
-            void
-            );
-
-        // Get cached limit address of this thread's stack
-        // Can be called only for the current thread.
-        void *
-        GetCachedStackLimit(
             void
             );
 

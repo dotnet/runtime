@@ -8,6 +8,7 @@
 // (class Thread, class ThreadStore, etc.). They should be eventually refactored into class ThreadSuspend.
 
 #include "common.h"
+#include <minipal/instructioncache.h>
 #include "CLREventBase.h"
 
 #include "threadsuspend.h"
@@ -19,6 +20,10 @@
 
 #include "exinfo.h"
 #include "gccover.h"
+
+#if defined(TARGET_UNIX) && defined(FEATURE_THREAD_ACTIVATION)
+#include <unix/ActivationSignal.h>
+#endif // TARGET_UNIX && FEATURE_THREAD_ACTIVATION
 
 #define HIJACK_NONINTERRUPTIBLE_THREADS
 
@@ -656,7 +661,7 @@ static StackWalkAction TAStackCrawlCallBackWorker(CrawlFrame* pCf, StackCrawlCon
         // we can't use it to directly compare against the EH ranges because we
         // may be in an cloned finally which has a call as the last instruction.
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         // On Wasm, R2R code with virtual ips should not have its ip adjusted
         if (!ExecutionManager::IsVirtualIP(GetControlPC(pCf->GetRegisterSet())))
 #endif
@@ -1083,7 +1088,7 @@ void Thread::SetAbortEndTime(ULONGLONG endTime, BOOL fRudeAbort)
     LIMITED_METHOD_CONTRACT;
 
     {
-        AbortRequestLockHolder lh(this);
+        AbortRequestLockHolder lh = TakeAbortRequestLock();
         if (fRudeAbort)
         {
             if (endTime < m_RudeAbortEndTime)
@@ -1127,7 +1132,7 @@ Thread::UserAbort(EEPolicy::ThreadAbortTypes abortType, DWORD timeout)
 
     BOOL fHoldingThreadStoreLock = ThreadStore::HoldingThreadStore();
 
-    AbortControlHolder AbortController(this);
+    AbortControlHolder AbortController = TakeAbortControl();
 
     // Swap in timeout
     if (timeout != INFINITE)
@@ -1637,7 +1642,7 @@ void Thread::MarkThreadForAbort(EEPolicy::ThreadAbortTypes abortType)
     }
     CONTRACTL_END;
 
-    AbortRequestLockHolder lh(this);
+    AbortRequestLockHolder lh = TakeAbortRequestLock();
 
 #ifdef _DEBUG
     if (abortType == EEPolicy::TA_Rude)
@@ -1724,7 +1729,7 @@ void Thread::UnmarkThreadForAbort(EEPolicy::ThreadAbortTypes abortType /* = EEPo
     }
     CONTRACTL_END;
 
-    AbortRequestLockHolder lh(this);
+    AbortRequestLockHolder lh = TakeAbortRequestLock();
 
     if (m_AbortType > (DWORD)abortType)
     {
@@ -3291,7 +3296,7 @@ void ThreadSuspend::SuspendAllThreads()
         // We will not do this often though, since this can introduce arbitrary delays.
         if (usecsSinceYield > 1000)
         {
-            SwitchToThread();
+            minipal_switch_to_thread(0);
             usecsSinceYield = 0;
         }
     }
@@ -3485,7 +3490,7 @@ void Thread::CommitGCStressInstructionUpdate()
 
 #endif
 
-        FlushInstructionCache(GetCurrentProcess(), (LPCVOID)pbDestCode, 4);
+        minipal_flush_instruction_cache((LPCVOID)pbDestCode, 4);
     }
 }
 
@@ -5793,7 +5798,10 @@ void HandleSuspensionForInterruptedThread(CONTEXT *interruptedContext)
     ICodeManager *pEECM = codeInfo.GetCodeManager();
     _ASSERTE(pEECM != NULL);
 
+    BOOL unused;
+    BOOL isInEpilog = IsIPInEpilog(interruptedContext, &codeInfo, &unused);
     bool isAtSafePoint = pEECM->IsGcSafe(&codeInfo, addrOffset);
+
     if (isAtSafePoint)
     {
         // If the thread is at a GC safe point, push a RedirectedThreadFrame with
@@ -5804,15 +5812,21 @@ void HandleSuspensionForInterruptedThread(CONTEXT *interruptedContext)
 
         pThread->PulseGCMode();
 
-        INSTALL_RESUME_AFTER_CATCH_HANDLER_WITH_FRAME(&frame);
-        INSTALL_MANAGED_EXCEPTION_DISPATCHER;
-        INSTALL_UNWIND_AND_CONTINUE_HANDLER;
+        // Thread abort exception cannot be thrown when the managed method was interrupted
+        // in the epilog. Its personality routine on Windows that EH relies on would not get called.
+        if (!isInEpilog)
+        {
 
-        pThread->HandleThreadAbort();
+            INSTALL_RESUME_AFTER_CATCH_HANDLER_WITH_FRAME(&frame);
+            INSTALL_MANAGED_EXCEPTION_DISPATCHER;
+            INSTALL_UNWIND_AND_CONTINUE_HANDLER;
 
-        UNINSTALL_UNWIND_AND_CONTINUE_HANDLER;
-        UNINSTALL_MANAGED_EXCEPTION_DISPATCHER;
-        UNINSTALL_RESUME_AFTER_CATCH_HANDLER_WITH_FRAME;
+            pThread->HandleThreadAbort();
+
+            UNINSTALL_UNWIND_AND_CONTINUE_HANDLER;
+            UNINSTALL_MANAGED_EXCEPTION_DISPATCHER;
+            UNINSTALL_RESUME_AFTER_CATCH_HANDLER_WITH_FRAME;
+        }
 
         frame.Pop(pThread);
     }
@@ -5824,9 +5838,7 @@ void HandleSuspensionForInterruptedThread(CONTEXT *interruptedContext)
         REGDISPLAY regDisplay;
         pThread->InitRegDisplay(&regDisplay, interruptedContext, true /* validContext */);
 
-        BOOL unused;
-
-        if (IsIPInEpilog(interruptedContext, &codeInfo, &unused))
+        if (isInEpilog)
             return;
 
         // Use StackWalkFramesEx to find the location of the return address. This will locate the
@@ -5944,17 +5956,25 @@ bool Thread::InjectActivation(ActivationReason reason)
     static ConfigDWORD injectionEnabled;
     if (injectionEnabled.val(CLRConfig::INTERNAL_ThreadSuspendInjection) != 0)
     {
-        HANDLE hThread = GetThreadHandle();
-        if (hThread != INVALID_HANDLE_VALUE)
+        // The target cannot exit between reading m_pthread and sending the signal:
+        // suspension holds it in cooperative mode, and abort callers keep it alive.
+        pthread_t thread = m_pthread;
+        if ((void*)thread != NULL)
         {
             m_hasPendingActivation = true;
-            BOOL success = ::PAL_InjectActivation(hThread);
-            if (!success)
+            ActivationSignalResult result = SendActivationSignal(thread);
+            if (result == ActivationSignalResult::Failed)
             {
-                m_hasPendingActivation = false;
+                EEPOLICY_HANDLE_FATAL_ERROR(COR_E_EXECUTIONENGINE);
             }
 
-            return success;
+            if (result != ActivationSignalResult::Sent)
+            {
+                m_hasPendingActivation = false;
+                return false;
+            }
+
+            return true;
         }
     }
 

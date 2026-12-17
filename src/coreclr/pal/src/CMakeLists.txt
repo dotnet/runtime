@@ -10,18 +10,18 @@ elseif (CLR_CMAKE_TARGET_FREEBSD OR CLR_CMAKE_TARGET_OPENBSD)
   include_directories(SYSTEM $ENV{ROOTFS_DIR}/usr/local/include)
 endif()
 
-if(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND AND NOT CLR_CMAKE_HOST_ARCH_WASM)
+if(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND AND NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
   include_directories(${CLR_SRC_NATIVE_DIR}/external/libunwind/include)
   include_directories(${CLR_SRC_NATIVE_DIR}/external/libunwind/include/tdep)
   include_directories(${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind/include)
   include_directories(${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind/include/tdep)
 
   add_subdirectory(${CLR_SRC_NATIVE_DIR}/external/libunwind_extras ${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind)
-elseif(NOT CLR_CMAKE_TARGET_APPLE AND NOT CLR_CMAKE_HOST_ARCH_WASM)
+elseif(NOT CLR_CMAKE_TARGET_APPLE AND NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
   find_unwind_libs(UNWIND_LIBS)
 elseif(CLR_CMAKE_TARGET_APPLE)
   add_subdirectory(${CLR_SRC_NATIVE_DIR}/external/libunwind_extras ${CLR_ARTIFACTS_OBJ_DIR}/external/libunwind)
-endif(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND AND NOT CLR_CMAKE_HOST_ARCH_WASM)
+endif(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND AND NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
 
 include(configure.cmake)
 
@@ -37,6 +37,7 @@ endif(CORECLR_SET_RPATH)
 # Include directories
 
 include_directories(include)
+include_directories(${RUNTIME_DIR})
 
 # Compile options
 
@@ -57,7 +58,7 @@ elseif(CLR_CMAKE_HOST_ARCH_S390X)
   set(PAL_ARCH_SOURCES_DIR s390x)
 elseif(CLR_CMAKE_HOST_ARCH_POWERPC64)
   set(PAL_ARCH_SOURCES_DIR ppc64le)
-elseif(CLR_CMAKE_HOST_ARCH_WASM)
+elseif(CLR_CMAKE_HOST_ARCH_WASMARCH)
   set(PAL_ARCH_SOURCES_DIR wasm)
 endif()
 
@@ -84,9 +85,9 @@ endif(CLR_CMAKE_TARGET_APPLE)
 if (FEATURE_ENABLE_NO_ADDRESS_SPACE_RANDOMIZATION)
   add_definitions(-DFEATURE_ENABLE_NO_ADDRESS_SPACE_RANDOMIZATION)
 endif(FEATURE_ENABLE_NO_ADDRESS_SPACE_RANDOMIZATION)
-if(NOT CLR_CMAKE_HOST_ARCH_WASM OR FEATURE_MULTITHREADING)
+if(NOT CLR_CMAKE_HOST_ARCH_WASMARCH OR FEATURE_MULTITHREADING)
   add_definitions(-DFEATURE_MULTITHREADING)
-endif(NOT CLR_CMAKE_HOST_ARCH_WASM OR FEATURE_MULTITHREADING)
+endif(NOT CLR_CMAKE_HOST_ARCH_WASMARCH OR FEATURE_MULTITHREADING)
 add_definitions(-DLP64COMPATIBLE)
 add_definitions(-DCORECLR)
 add_definitions(-DPIC)
@@ -114,7 +115,7 @@ endif(CLR_CMAKE_TARGET_HAIKU)
 # turn off capability to remove unused functions (which was enabled in debug build with sanitizers)
 set(CMAKE_SHARED_LINKER_FLAGS_DEBUG "${CMAKE_SHARED_LINKER_FLAGS_DEBUG} -Wl,--no-gc-sections")
 
-if (NOT CLR_CMAKE_HOST_ARCH_WASM)
+if (NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
   set(ARCH_SOURCES
     arch/${PAL_ARCH_SOURCES_DIR}/context2.S
     arch/${PAL_ARCH_SOURCES_DIR}/debugbreak.S
@@ -122,18 +123,18 @@ if (NOT CLR_CMAKE_HOST_ARCH_WASM)
   )
 endif()
 
-if (CLR_CMAKE_HOST_ARCH_WASM)
+if (CLR_CMAKE_HOST_ARCH_WASMARCH)
   set(PLATFORM_SOURCES
   arch/${PAL_ARCH_SOURCES_DIR}/stubs.cpp
   )
 endif()
 
-if(NOT CLR_CMAKE_TARGET_APPLE AND NOT CLR_CMAKE_HOST_ARCH_WASM)
+if(NOT CLR_CMAKE_TARGET_APPLE AND NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
   list(APPEND PLATFORM_SOURCES
     arch/${PAL_ARCH_SOURCES_DIR}/callsignalhandlerwrapper.S
     arch/${PAL_ARCH_SOURCES_DIR}/signalhandlerhelper.cpp
   )
-endif(NOT CLR_CMAKE_TARGET_APPLE AND NOT CLR_CMAKE_HOST_ARCH_WASM)
+endif(NOT CLR_CMAKE_TARGET_APPLE AND NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
 
 if(CLR_CMAKE_HOST_ARCH_ARM)
   if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -155,36 +156,12 @@ set(SOURCES
   loader/module.cpp
   misc/dbgmsg.cpp
   misc/error.cpp
-  misc/errorstrings.cpp
-  misc/fmtmessage.cpp
-  misc/perfjitdump.cpp
-  misc/strutil.cpp
-  misc/sysinfo.cpp
-  misc/time.cpp
   misc/utils.cpp
   objmgr/palobjbase.cpp
   objmgr/listedobject.cpp
   objmgr/listedobjectmanager.cpp
-  safecrt/memcpy_s.cpp
-  safecrt/memmove_s.cpp
-  safecrt/mbusafecrt.cpp
-  safecrt/safecrt_input_s.cpp
-  safecrt/safecrt_winput_s.cpp
-  safecrt/sprintf_s.cpp
-  safecrt/sscanf_s.cpp
-  safecrt/strcat_s.cpp
-  safecrt/strcpy_s.cpp
-  safecrt/strncat_s.cpp
-  safecrt/strncpy_s.cpp
-  safecrt/vsprintf.cpp
-  safecrt/wcscat_s.cpp
-  safecrt/wcscpy_s.cpp
-  safecrt/wcslen_s.cpp
-  safecrt/wcslwr_s.cpp
-  safecrt/wcsncat_s.cpp
-  safecrt/wcsncpy_s.cpp
-  safecrt/wmakepath_s.cpp
   thread/process.cpp
+  ${RUNTIME_DIR}/unix/CreateDumpLauncher.cpp
   thread/thread.cpp
   thread/threadsusp.cpp
 )
@@ -203,9 +180,9 @@ set_source_files_properties(
     INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/../inc/rt
 )
 
-if(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND AND NOT CLR_CMAKE_HOST_ARCH_WASM)
+if(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND AND NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
   set(LIBUNWIND_OBJECTS $<TARGET_OBJECTS:libunwind>)
-endif(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND AND NOT CLR_CMAKE_HOST_ARCH_WASM)
+endif(NOT CLR_CMAKE_USE_SYSTEM_LIBUNWIND AND NOT CLR_CMAKE_HOST_ARCH_WASMARCH)
 
 add_library(coreclrpal_objects
   OBJECT
@@ -218,16 +195,6 @@ add_library(coreclrpal STATIC
   $<TARGET_OBJECTS:coreclrpal_objects>
   ${LIBUNWIND_OBJECTS}
 )
-# There is only one function exported in 'tracepointprovider.cpp' namely 'PAL_InitializeTracing',
-# which is guarded with '#if defined(__linux__)'. On macOS, Xcode issues the following warning:
-#
-# > warning: /Applications/Xcode-9.4.1.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ranlib:
-# > warning for library: libtracepointprovider.a the table of contents is empty (no object file members in the library define global symbols)
-#
-if(CLR_CMAKE_TARGET_LINUX)
-  add_library(tracepointprovider OBJECT misc/tracepointprovider.cpp)
-endif(CLR_CMAKE_TARGET_LINUX)
-
 if(CLR_CMAKE_TARGET_OSX)
   find_library(COREFOUNDATION CoreFoundation)
   find_library(CORESERVICES CoreServices)
@@ -276,11 +243,11 @@ if(CLR_CMAKE_TARGET_LINUX)
       pthread
       rt
     )
-  else(NOT CLR_CMAKE_TARGET_ANDROID)
+  else()
     target_link_libraries(coreclrpal
       PUBLIC
       ${ANDROID_GLOB})
-  endif(NOT CLR_CMAKE_TARGET_ANDROID)
+  endif()
 
   target_link_libraries(coreclrpal
     PUBLIC
@@ -323,14 +290,9 @@ endif(CLR_CMAKE_TARGET_SUNOS)
 
 target_link_libraries(coreclrpal
   PRIVATE minipal)
-
-if(FEATURE_EVENT_TRACE)
-  add_subdirectory(eventprovider)
-endif(FEATURE_EVENT_TRACE)
-
 # Install the static PAL library for VS
 install_clr (TARGETS coreclrpal DESTINATIONS lib)
 
-if (CLR_CMAKE_TARGET_ARCH_WASM)
+if (CLR_CMAKE_TARGET_ARCH_WASMARCH)
   install_clr(TARGETS coreclrpal DESTINATIONS sharedFramework COMPONENT runtime)
-endif (CLR_CMAKE_TARGET_ARCH_WASM)
+endif (CLR_CMAKE_TARGET_ARCH_WASMARCH)

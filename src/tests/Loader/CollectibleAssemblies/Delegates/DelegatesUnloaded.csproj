@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="DelegatesUnloaded.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="DelegateTargets.csproj" />
+  </ItemGroup>
+</Project>

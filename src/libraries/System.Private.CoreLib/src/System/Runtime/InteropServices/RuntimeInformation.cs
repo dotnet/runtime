@@ -43,7 +43,7 @@ namespace System.Runtime.InteropServices
                 Architecture.Arm64
 #elif TARGET_WASM64
                 Architecture.Wasm64
-#elif TARGET_WASM
+#elif TARGET_WASMARCH
                 Architecture.Wasm
 #elif TARGET_S390X
                 Architecture.S390x

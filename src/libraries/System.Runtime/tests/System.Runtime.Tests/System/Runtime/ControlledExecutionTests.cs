@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.DotNet.RemoteExecutor;
@@ -20,7 +21,7 @@ namespace System.Runtime.Tests
         private volatile int _counter;
 
         // Tests that the Run method finishes normally if no cancellation is requested
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot))]
         public void RunWithoutCancelling()
         {
             var cts = new CancellationTokenSource();
@@ -36,7 +37,7 @@ namespace System.Runtime.Tests
         }
 
         // Tests that a nested invocation of the Run method throws an InvalidOperationException
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot))]
         public void TestNestedRunInvocation()
         {
             bool nestedExecution = false;
@@ -55,7 +56,7 @@ namespace System.Runtime.Tests
 
         // Tests that an infinite loop may be aborted and that the ThreadAbortException is translated
         // to an OperationCanceledException.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void CancelOutsideOfTryCatchFinally()
         {
             var cts = new CancellationTokenSource();
@@ -73,7 +74,7 @@ namespace System.Runtime.Tests
             }
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void CancelRepeatedlyOnSameThread()
         {
             if (!RemoteExecutor.IsSupported)
@@ -98,9 +99,44 @@ namespace System.Runtime.Tests
             }).Dispose();
         }
 
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsCoreCLR), nameof(PlatformDetection.IsX64Process))]
+        [PlatformSpecific(TestPlatforms.Windows)]
+        public void CancelAtStartOfTryRunsHandlers()
+        {
+            using var cts = new CancellationTokenSource();
+            RunTest(() => SpinInTry(cts), cts.Token);
+
+            Assert.IsType<OperationCanceledException>(_exception);
+            Assert.True(_finishedExecution);
+            Assert.True(_caughtException);
+
+            [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+            void SpinInTry(CancellationTokenSource source)
+            {
+                source.CancelAfter(100);
+                try
+                {
+                    try
+                    {
+                        // The loop is a single backward branch at the start of the inner try.
+                        while (true) { }
+                    }
+                    finally
+                    {
+                        _finishedExecution = true;
+                    }
+                }
+                catch (ThreadAbortException)
+                {
+                    _caughtException = true;
+                    throw;
+                }
+            }
+        }
+
         // Tests that an infinite loop may be aborted, that the ThreadAbortException is automatically rethrown,
         // and that it is eventually translated to an OperationCanceledException.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void CancelInTryAndExitCatchNormally()
         {
             var cts = new CancellationTokenSource();
@@ -129,7 +165,7 @@ namespace System.Runtime.Tests
         }
 
         // Tests that catch blocks are not aborted. The catch block swallows the ThreadAbortException and throws a different exception.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void CancelInTryAndThrowFromCatch()
         {
             var cts = new CancellationTokenSource();
@@ -157,7 +193,7 @@ namespace System.Runtime.Tests
         }
 
         // Tests that finally blocks are not aborted. The finally block exits normally.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void CancelInFinallyThatSleeps()
         {
             var cts = new CancellationTokenSource();
@@ -186,7 +222,7 @@ namespace System.Runtime.Tests
         }
 
         // Tests that finally blocks are not aborted. The finally block throws an exception.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot), nameof(PlatformDetection.IsMultithreadingSupported))]
         public void CancelInFinallyThatSleepsAndThrows()
         {
             var cts = new CancellationTokenSource();
@@ -214,7 +250,7 @@ namespace System.Runtime.Tests
         }
 
         // Tests cancellation before calling the Run method. The action must never start.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot))]
         public void CancelBeforeRun()
         {
             var cts = new CancellationTokenSource();
@@ -231,7 +267,7 @@ namespace System.Runtime.Tests
         }
 
         // Tests cancellation by the action itself
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot))]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/135914", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsCoreCLR))]
         public void CancelItselfOutsideOfTryCatchFinally()
         {
@@ -251,7 +287,7 @@ namespace System.Runtime.Tests
         }
 
         // Tests cancellation by the action itself. Finally blocks must be executed except the one that triggered cancellation.
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime), nameof(PlatformDetection.IsNotNativeAot))]
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotNativeAot))]
         public void CancelItselfFromFinally()
         {
             bool finishedContainingFinally = false;

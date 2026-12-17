@@ -1,23 +1,27 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Runtime.CompilerServices;
+
 namespace System.Runtime
 {
     public static partial class GCSettings
     {
-        public static bool IsServerGC =>
-            RuntimeImports.RhIsServerGc();
+        public static bool IsServerGC => IsServerGCInternal();
 
-        private static GCLatencyMode GetGCLatencyMode() =>
-            RuntimeImports.RhGetGcLatencyMode();
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern bool IsServerGCInternal();
 
-        private static SetLatencyModeStatus SetGCLatencyMode(GCLatencyMode value) =>
-            (SetLatencyModeStatus)RuntimeImports.RhSetGcLatencyMode(value);
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern GCLatencyMode GetGCLatencyMode();
 
-        private static GCLargeObjectHeapCompactionMode GetLOHCompactionMode() =>
-            (GCLargeObjectHeapCompactionMode)RuntimeImports.RhGetLohCompactionMode();
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern SetLatencyModeStatus SetGCLatencyMode(GCLatencyMode value);
 
-        private static void SetLOHCompactionMode(GCLargeObjectHeapCompactionMode value) =>
-            RuntimeImports.RhSetLohCompactionMode((int)value);
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern GCLargeObjectHeapCompactionMode GetLOHCompactionMode();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        private static extern void SetLOHCompactionMode(GCLargeObjectHeapCompactionMode value);
     }
 }

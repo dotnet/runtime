@@ -49,6 +49,11 @@ public class BootJsonData
     public bool? cacheBootResources { get; set; }
 
     /// <summary>
+    /// Gets or sets whether to disable integrity checks when fetching resources.
+    /// </summary>
+    public bool? disableIntegrityCheck { get; set; }
+
+    /// <summary>
     /// Gets a value that determines if this is a debug build.
     /// </summary>
     public bool? debugBuild { get; set; }
@@ -141,6 +146,12 @@ public class BootJsonData
     /// </summary>
     [DataMember(EmitDefaultValue = false)]
     public bool? asyncFlushOnExit { get; set; }
+
+    /// <summary>
+    /// Gets a value that determines whether the JS interop records a performance.measure entry per call.
+    /// </summary>
+    [DataMember(EmitDefaultValue = false)]
+    public bool? devToolsInstrumentation { get; set; }
 }
 
 /// <summary>
@@ -426,6 +437,9 @@ public class WebcilAsset : GeneralAsset
     /// </summary>
     [DataMember(EmitDefaultValue = false)]
     public bool? isCompositeImage { get; set; }
+
+    [DataMember(EmitDefaultValue = false)]
+    public bool? isBundle { get; set; }
 }
 
 [DataContract]

@@ -419,14 +419,14 @@ enum GenTreeFlags : unsigned
 //  well to make sure it's the right operator for the particular flag.
 //---------------------------------------------------------------------
 
-    GTF_VAR_DEF             = 0x80000000, // GT_STORE_LCL_VAR/GT_STORE_LCL_FLD/GT_LCL_ADDR -- this is a definition
+    GTF_VAR_DEF             = 0x80000000, // GT_STORE_LCL_VAR/GT_STORE_LCL_FLD/GT_STORE_LCL_VARS/GT_LCL_ADDR -- definition
     GTF_VAR_USEASG          = 0x40000000, // GT_STORE_LCL_FLD/GT_STORE_LCL_FLD/GT_LCL_ADDR -- this is a partial definition, a use of
                                           // the previous definition is implied. A partial definition usually occurs when a struct
                                           // field is assigned to (s.f = ...) or when a scalar typed variable is assigned to via a
                                           // narrow store (*((byte*)&i) = ...).
 
 // Last-use bits. Also used by GenTreeCopyOrReload.
-// Note that a node marked GTF_VAR_MULTIREG can only be a pure definition of all the fields, or a pure use of all the fields,
+// Note that a node marked GTF_VAR_MULTIREG can only be a pure definition of all the fields,
 // so we don't need the equivalent of GTF_VAR_USEASG.
 
     GTF_VAR_FIELD_DEATH0 = 0x04000000, // The last-use bit for the first field of a promoted local.
@@ -1598,6 +1598,7 @@ public:
     bool isEvexCompatibleHWIntrinsic(Compiler* comp) const;
     bool isEmbeddedBroadcastCompatibleHWIntrinsic(Compiler* comp) const;
     bool isEmbeddedMaskingCompatible(Compiler*  comp,
+                                     unsigned   tgtSimdSize,
                                      unsigned   tgtMaskSize,
                                      var_types& tgtSimdBaseType,
                                      size_t*    broadcastOpIndex = nullptr);
@@ -1775,7 +1776,7 @@ public:
 
     bool OperIsSsaDef() const
     {
-        return OperIsLocalStore() || OperIs(GT_CALL);
+        return OperIsLocalStore() || OperIs(GT_CALL, GT_STORE_LCL_VARS);
     }
 
     static bool OperIsHWIntrinsic(genTreeOps gtOper)
@@ -1796,7 +1797,7 @@ public:
     bool OperIsConvertMaskToVector() const;
     bool OperIsConvertVectorToMask() const;
 #if defined(TARGET_ARM64) && defined(FEATURE_MASKED_HW_INTRINSICS)
-    bool IsSveMaskOperand() const;
+    bool CanBeSveMask() const;
 #endif // TARGET_ARM64 && FEATURE_MASKED_HW_INTRINSICS
     bool OperIsVectorFusedMultiplyOp() const;
 
@@ -1863,7 +1864,6 @@ public:
         switch (gtOper)
         {
             case GT_LEA:
-            case GT_RETFILT:
             case GT_FIELD_ADDR:
                 return true;
             case GT_RETURN:
@@ -1964,8 +1964,8 @@ public:
     // Returns true if it is a call node returning its value in more than one register
     inline bool IsMultiRegCall() const;
 
-    // Returns true if it is a struct lclVar node residing in multiple registers.
-    inline bool IsMultiRegLclVar() const;
+    // Returns true if it is a struct store lclVar node residing in multiple registers.
+    inline bool IsMultiRegStoreLclVar() const;
 
     // Returns true if it is a node returning its value in more than one register
     bool IsMultiRegNode() const;
@@ -1978,6 +1978,9 @@ public:
 
     // Returns the type of the regIndex'th register defined by a multi-reg node.
     var_types GetRegTypeByIndex(int regIndex) const;
+
+    // Returns the byte offset of the regIndex'th register within the struct value produced by this node.
+    unsigned GetSourceRegisterOffset(Compiler* comp, int regIndex) const;
 
     // Returns the GTF flag equivalent for the regIndex'th register of a multi-reg node.
     GenTreeFlags GetRegSpillFlagByIdx(int regIndex) const;
@@ -2140,6 +2143,8 @@ public:
 
     template <typename TVisitor>
     VisitResult VisitLogicalLocalDefs(Compiler* comp, TVisitor visitor);
+    template <typename TVisitor>
+    VisitResult VisitLogicalLocalDefsInternal(Compiler* comp, TVisitor visitor);
 
     bool HasAnyLocalDefs(Compiler* comp);
 
@@ -3036,6 +3041,9 @@ class GenTreeUseEdgeIterator final
     void AdvanceFieldList();
     void AdvancePhi();
     void AdvanceConditional();
+#ifdef TARGET_WASMARCH
+    void AdvanceWasmSelect();
+#endif
 
     template <bool ReverseOperands>
     void AdvanceBinOp();
@@ -3206,7 +3214,7 @@ struct GenTreeOp : public GenTreeUnOp
         , gtOp2(nullptr)
     {
         // Unary operators with optional arguments:
-        assert(oper == GT_RETURN || oper == GT_RETFILT || OperIsBlk(oper));
+        assert(oper == GT_RETURN || OperIsBlk(oper));
     }
 
     // returns true if we will use the division by constant optimization for this node.
@@ -3942,17 +3950,19 @@ private:
 public:
     INDEBUG(IL_OFFSET gtLclILoffs = BAD_IL_OFFSET;) // instr offset of ref (only for JIT dumps)
 
-    // Multireg support
-    bool IsMultiReg() const
+    // Multireg store support
+    bool IsMultiRegStore() const
     {
+        assert(((gtFlags & GTF_VAR_MULTIREG) == 0) || OperIs(GT_STORE_LCL_VAR));
         return ((gtFlags & GTF_VAR_MULTIREG) != 0);
     }
-    void ClearMultiReg()
+    void ClearMultiRegStore()
     {
         gtFlags &= ~GTF_VAR_MULTIREG;
     }
-    void SetMultiReg()
+    void SetMultiRegStore()
     {
+        assert(OperIs(GT_STORE_LCL_VAR));
         gtFlags |= GTF_VAR_MULTIREG;
         ClearOtherRegFlags();
     }
@@ -3987,7 +3997,6 @@ public:
     }
 
     unsigned int GetFieldCount(Compiler* compiler) const;
-    var_types    GetFieldTypeByIndex(Compiler* compiler, unsigned idx);
 
     bool IsNeverNegative(Compiler* comp) const;
 
@@ -4042,6 +4051,50 @@ public:
 #if DEBUGGABLE_GENTREE
     GenTreeLclVar()
         : GenTreeLclVarCommon()
+    {
+    }
+#endif
+};
+
+// Represents a definition of multiple scalar locals from a single source value.
+// Destinations are defined in gtDestinations order. Each destination's Offset is within the source value,
+// not within the destination local. See gtlist.h for full semantics.
+struct GenTreeStoreLclVars : public GenTreeUnOp
+{
+    struct Destination
+    {
+        unsigned       LclNum = BAD_VAR_NUM;
+        unsigned       Offset = 0;
+        unsigned       SsaNum = SsaConfig::RESERVED_SSA_NUM;
+        GenTreeFlags   Flags  = GTF_VAR_DEF;
+        regNumberSmall RegNum = REG_NA;
+    };
+
+    Destination* gtDestinations;
+    unsigned     gtCount;
+
+    GenTreeStoreLclVars(GenTree* source, Destination* destinations, unsigned count)
+        : GenTreeUnOp(GT_STORE_LCL_VARS, TYP_VOID, source)
+        , gtDestinations(destinations)
+        , gtCount(count)
+    {
+        assert(count > 0);
+        gtFlags |= GTF_ASG | GTF_VAR_DEF;
+    }
+
+    GenTree*& Data()
+    {
+        return gtOp1;
+    }
+
+    Destination& GetDestination(unsigned index) const
+    {
+        assert(index < gtCount);
+        return gtDestinations[index];
+    }
+#if DEBUGGABLE_GENTREE
+    GenTreeStoreLclVars()
+        : GenTreeUnOp()
     {
     }
 #endif
@@ -4413,6 +4466,7 @@ enum GenTreeCallFlags : unsigned int
     GTF_CALL_M_CAST_CAN_BE_EXPANDED    = 0x02000000, // this cast (helper call) can be expanded if it's profitable. To be removed.
     GTF_CALL_M_CAST_OBJ_NONNULL        = 0x04000000, // if we expand this specific cast we don't need to check the input object for null
                                                      // NOTE: if needed, this flag can be removed, and we can introduce new _NONNUL cast helpers
+    GTF_CALL_M_R2R_INTERFACE_LDVIRTFTN  = 0x08000000, // call via ldvirtftn to a non-generic R2R interface method
 };
 
 inline constexpr GenTreeCallFlags operator ~(GenTreeCallFlags a)
@@ -5004,6 +5058,10 @@ public:
     void ArgsComplete(Compiler* comp, GenTreeCall* call);
     void EvalArgsToTemps(Compiler* comp, GenTreeCall* call);
     void SetNeedsTemp(CallArg* arg);
+    bool IsArgEvaluatedBefore(CallArg& prevArg, CallArg& arg);
+#if defined(TARGET_WASM)
+    bool CanEvaluateWasmCallArgInPlace(CallArg* arg);
+#endif
     bool IsNonStandard(Compiler* comp, GenTreeCall* call, CallArg* arg);
 
     // clang-format off
@@ -5135,7 +5193,7 @@ struct GenTreeCall final : public GenTree
 {
     CallArgs gtArgs;
 
-#if defined(DEBUG) || defined(TARGET_WASM)
+#if defined(DEBUG) || defined(TARGET_WASMARCH)
     // Used to register callsites with the EE
     CORINFO_SIG_INFO* callSig;
 #endif
@@ -5398,6 +5456,10 @@ struct GenTreeCall final : public GenTree
     bool IsVirtualVtable() const
     {
         return (gtFlags & GTF_CALL_VIRT_KIND_MASK) == GTF_CALL_VIRT_VTABLE;
+    }
+    bool IsR2RInterfaceLdvirtftn() const
+    {
+        return (gtCallMoreFlags & GTF_CALL_M_R2R_INTERFACE_LDVIRTFTN) != 0;
     }
     bool IsGenericVirtual(Compiler* compiler) const
     {
@@ -5887,7 +5949,7 @@ struct GenTreeCall final : public GenTree
 
     CorInfoHelpFunc GetHelperNum() const;
 
-    ExceptionSetFlags CallExceptions(Compiler* comp) const;
+    ExceptionSetFlags CallExceptions() const;
 
     bool AreArgsComplete() const;
 
@@ -6763,9 +6825,9 @@ struct GenTreeHWIntrinsic : public GenTreeJitIntrinsic
 
     NamedIntrinsic GetHWIntrinsicId() const;
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     GenTree* GetImmOp() const;
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     //---------------------------------------------------------------------------------------
     // ChangeHWIntrinsicId: Change the intrinsic id for this node.
@@ -8227,7 +8289,7 @@ public:
         BlkOpKindLoop,
         BlkOpKindUnroll,
         BlkOpKindUnrollMemmove,
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
         BlkOpKindNativeOpcode,
 #endif
     } gtBlkOpKind;
@@ -8577,6 +8639,45 @@ public:
     unsigned GetAccessSize(Compiler* compiler) const;
 };
 
+class StoreLclVarsOccurrence
+{
+    GenTreeStoreLclVars* m_store;
+    unsigned             m_index;
+
+public:
+    StoreLclVarsOccurrence(GenTreeStoreLclVars* store, unsigned index)
+        : m_store(store)
+        , m_index(index)
+    {
+    }
+
+    GenTree* GetNode() const
+    {
+        return m_store;
+    }
+
+    unsigned GetLclNum() const
+    {
+        return m_store->GetDestination(m_index).LclNum;
+    }
+
+    GenTreeFlags GetFlags() const
+    {
+        return m_store->GetDestination(m_index).Flags;
+    }
+
+    unsigned GetLclOffs() const
+    {
+        return 0;
+    }
+
+    var_types GetAccessType(Compiler* compiler) const;
+
+    unsigned GetAccessSize(Compiler* compiler) const;
+};
+
+// Local references and local-definition owners in execution order. A
+// STORE_LCL_VARS occupies one position, after all references in its source.
 class LocalsGenTreeList
 {
     Statement* m_stmt;
@@ -8599,14 +8700,16 @@ public:
 
         iterator& operator++()
         {
-            assert((m_tree->gtNext == nullptr) || m_tree->gtNext->OperIsLocal() || m_tree->gtNext->OperIs(GT_LCL_ADDR));
+            assert((m_tree->gtNext == nullptr) || m_tree->gtNext->OperIsAnyLocal() ||
+                   m_tree->gtNext->OperIs(GT_STORE_LCL_VARS));
             m_tree = m_tree->gtNext;
             return *this;
         }
 
         iterator& operator--()
         {
-            assert((m_tree->gtPrev == nullptr) || m_tree->gtPrev->OperIsLocal() || m_tree->gtPrev->OperIs(GT_LCL_ADDR));
+            assert((m_tree->gtPrev == nullptr) || m_tree->gtPrev->OperIsAnyLocal() ||
+                   m_tree->gtPrev->OperIs(GT_STORE_LCL_VARS));
             m_tree = m_tree->gtPrev;
             return *this;
         }
@@ -10128,6 +10231,10 @@ inline GenTree* GenTree::gtGetOp2IfPresent() const
 inline GenTree*& GenTree::Data()
 {
     assert(OperIsStore());
+    if (OperIs(GT_STORE_LCL_VARS))
+    {
+        return AsStoreLclVars()->Data();
+    }
     return OperIsLocalStore() ? AsLclVarCommon()->Data() : AsIndir()->Data();
 }
 
@@ -10206,19 +10313,19 @@ inline bool GenTree::IsMultiRegCall() const
 }
 
 //-----------------------------------------------------------------------------------
-// IsMultiRegLclVar: whether a local var node defines multiple registers
+// IsMultiRegStoreLclVar: whether a store local var node defines multiple registers
 //
 // Arguments:
 //     None
 //
 // Return Value:
-//     Returns true if this GenTree is a multi register defining local var
+//     Returns true if this GenTree is a multi register defining store local var
 //
-inline bool GenTree::IsMultiRegLclVar() const
+inline bool GenTree::IsMultiRegStoreLclVar() const
 {
-    if (OperIsScalarLocal())
+    if (OperIs(GT_STORE_LCL_VAR))
     {
-        return AsLclVar()->IsMultiReg();
+        return AsLclVar()->IsMultiRegStore();
     }
     return false;
 }
@@ -10239,6 +10346,7 @@ inline bool GenTree::IsMultiRegLclVar() const
 //
 inline regNumber GenTree::GetRegByIndex(int regIndex) const
 {
+    assert(!OperIs(GT_STORE_LCL_VARS));
     if (regIndex == 0)
     {
         return GetRegNum();
@@ -10342,11 +10450,6 @@ inline var_types GenTree::GetRegTypeByIndex(int regIndex) const
         {
             return TYP_INT;
         }
-        assert(TypeIs(TYP_STRUCT));
-        assert((gtFlags & GTF_VAR_MULTIREG) != 0);
-        // The register type for a multireg lclVar requires looking at the LclVarDsc,
-        // which requires a Compiler instance. The caller must use the GetFieldTypeByIndex
-        // on GenTreeLclVar.
         assert(!"GetRegTypeByIndex for LclVar");
     }
 
@@ -10483,6 +10586,10 @@ inline GenTreeFlags GenTree::GetLastUseBit(int fieldIndex) const
 //
 inline bool GenTree::IsLastUse(int fieldIndex) const
 {
+    if (OperIs(GT_STORE_LCL_VARS))
+    {
+        return (AsStoreLclVars()->GetDestination(fieldIndex).Flags & GTF_VAR_DEATH) != 0;
+    }
     assert(OperIs(GT_LCL_VAR, GT_STORE_LCL_VAR, GT_LCL_FLD, GT_STORE_LCL_FLD, GT_LCL_ADDR, GT_COPY, GT_RELOAD));
     return (gtFlags & GetLastUseBit(fieldIndex)) != 0;
 }
@@ -10498,6 +10605,17 @@ inline bool GenTree::IsLastUse(int fieldIndex) const
 //
 inline bool GenTree::HasLastUse() const
 {
+    if (OperIs(GT_STORE_LCL_VARS))
+    {
+        for (unsigned i = 0; i < AsStoreLclVars()->gtCount; i++)
+        {
+            if (IsLastUse(i))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
     assert(OperIs(GT_LCL_VAR, GT_STORE_LCL_VAR, GT_LCL_FLD, GT_STORE_LCL_FLD, GT_LCL_ADDR, GT_COPY, GT_RELOAD));
     return (gtFlags & (GTF_VAR_DEATH_MASK)) != 0;
 }
@@ -10513,6 +10631,11 @@ inline bool GenTree::HasLastUse() const
 //
 inline void GenTree::SetLastUse(int fieldIndex)
 {
+    if (OperIs(GT_STORE_LCL_VARS))
+    {
+        AsStoreLclVars()->GetDestination(fieldIndex).Flags |= GTF_VAR_DEATH;
+        return;
+    }
     gtFlags |= GetLastUseBit(fieldIndex);
 }
 
@@ -10527,6 +10650,11 @@ inline void GenTree::SetLastUse(int fieldIndex)
 //
 inline void GenTree::ClearLastUse(int fieldIndex)
 {
+    if (OperIs(GT_STORE_LCL_VARS))
+    {
+        AsStoreLclVars()->GetDestination(fieldIndex).Flags &= ~GTF_VAR_DEATH;
+        return;
+    }
     gtFlags &= ~GetLastUseBit(fieldIndex);
 }
 

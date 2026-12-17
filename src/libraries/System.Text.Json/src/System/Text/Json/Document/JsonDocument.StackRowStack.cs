@@ -47,7 +47,11 @@ namespace System.Text.Json
                 }
 
                 _topOfStack -= StackRow.Size;
-                MemoryMarshal.Write(_rentedBuffer.AsSpan(_topOfStack), ref row);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    MemoryMarshal.Write(_rentedBuffer.AsSpan(_topOfStack), ref row);
+                }
             }
 
             internal StackRow Pop()
@@ -55,7 +59,12 @@ namespace System.Text.Json
                 Debug.Assert(_rentedBuffer is not null);
                 Debug.Assert(_topOfStack <= _rentedBuffer!.Length - StackRow.Size);
 
-                StackRow row = MemoryMarshal.Read<StackRow>(_rentedBuffer.AsSpan(_topOfStack));
+                StackRow row;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    row = MemoryMarshal.Read<StackRow>(_rentedBuffer.AsSpan(_topOfStack));
+                }
                 _topOfStack += StackRow.Size;
                 return row;
             }
