@@ -103,7 +103,7 @@ namespace System.Net.Http
                             // Resolve host names to their canonical DNS name, following CNAMEs.
                             // Check the normalized host for IP literals to avoid unintended reverse lookups.
                             string normalizedHost = authUri.IdnHost;
-                            if (IPAddress.TryParse(normalizedHost, out _))
+                            if (IPAddress.IsValid(normalizedHost))
                             {
                                 hostName = normalizedHost;
                             }
