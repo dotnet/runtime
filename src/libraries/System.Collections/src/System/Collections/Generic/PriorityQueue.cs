@@ -439,6 +439,32 @@ namespace System.Collections.Generic
                     Heapify();
                 }
             }
+            else if (collection is not null && count > 0 && count >= _size)
+            {
+                // For a sufficiently large batch, appending and heapifying is O(n + m),
+                // whereas enqueuing each item individually is O(m log(n + m)).
+                int oldSize = _size;
+
+                try
+                {
+                    collection.CopyTo(_nodes, oldSize);
+                }
+                catch
+                {
+                    // CopyTo may have partially populated the unused portion of the array.
+                    // Clear those slots so references are not retained if the operation fails.
+                    if (RuntimeHelpers.IsReferenceOrContainsReferences<(TElement, TPriority)>())
+                    {
+                        Array.Clear(_nodes, oldSize, count);
+                    }
+
+                    throw;
+                }
+
+                _size = checked(oldSize + count);
+                _version++;
+                Heapify();
+            }
             else
             {
                 foreach ((TElement element, TPriority priority) in items)
