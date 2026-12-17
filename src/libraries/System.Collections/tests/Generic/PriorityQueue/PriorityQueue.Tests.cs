@@ -193,6 +193,29 @@ namespace System.Collections.Tests
         }
 
         [Fact]
+        public void PriorityQueue_Generic_EnqueueRange_EqualPriorityLargeBatchIntoNonEmptyQueue()
+        {
+            PriorityQueue<int, int> queue = new();
+
+            for (int i = 100; i >= 1; i--)
+            {
+                queue.Enqueue(i, i);
+            }
+
+            int[] batch = Enumerable.Range(101, 200).ToArray();
+            queue.EnqueueRange(batch, priority: 0);
+
+            Assert.Equal(300, queue.Count);
+            Assert.Equal(batch.Order(), Enumerable.Range(0, 200).Select(_ => queue.Dequeue()));
+            for (int expected = 1; expected <= 100; expected++)
+            {
+                Assert.Equal(expected, queue.Dequeue());
+            }
+
+            Assert.Empty(queue);
+        }
+
+        [Fact]
         public void PriorityQueue_Generic_Remove_MatchingElement()
         {
             PriorityQueue<string, int> queue = new PriorityQueue<string, int>();
