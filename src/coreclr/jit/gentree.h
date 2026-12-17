@@ -4004,7 +4004,7 @@ struct GenTreeStoreLclVars : public GenTreeUnOp
         return gtDestinations[index];
     }
 
-    static bool EqualDestinations(const GenTreeStoreLclVars* first, const GenTreeStoreLclVars* second);
+    static bool AreDestinationsEqual(const GenTreeStoreLclVars* first, const GenTreeStoreLclVars* second);
 
 #if DEBUGGABLE_GENTREE
     GenTreeStoreLclVars()
