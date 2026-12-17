@@ -9,18 +9,18 @@ namespace System.Runtime
     {
         public static bool IsServerGC => IsServerGCInternal();
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads configuration set during runtime initialization.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe bool IsServerGCInternal();
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads GC settings.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe GCLatencyMode GetGCLatencyMode();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern SetLatencyModeStatus SetGCLatencyMode(GCLatencyMode value);
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads GC settings.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe GCLargeObjectHeapCompactionMode GetLOHCompactionMode();
 

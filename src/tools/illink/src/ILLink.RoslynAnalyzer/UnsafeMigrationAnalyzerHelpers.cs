@@ -87,6 +87,28 @@ namespace ILLink.RoslynAnalyzer
         }
 
         /// <summary>
+        /// Finds the justification of an explicit <c>safe</c> modifier: a <c>// SAFETY:</c> comment or, if already
+        /// present, <c>&lt;safety&gt;</c> documentation on this declaration, another partial part, or an associated
+        /// property.
+        /// </summary>
+        internal static bool HasSafeJustification(
+            SyntaxNode declaration,
+            ISymbol symbol,
+            CancellationToken cancellationToken)
+        {
+            if (UnsafeMigrationSyntaxHelpers.HasSafetyComment(declaration)
+                || HasSafetyDocumentation(declaration, symbol, cancellationToken))
+            {
+                return true;
+            }
+
+            return GetDocumentationSymbols(symbol)
+                .SelectMany(static relatedSymbol => relatedSymbol.DeclaringSyntaxReferences)
+                .Select(reference => reference.GetSyntax(cancellationToken))
+                .Any(UnsafeMigrationSyntaxHelpers.HasSafetyComment);
+        }
+
+        /// <summary>
         /// Determines whether the declaration must keep an explicit <c>safe</c> or <c>unsafe</c> modifier, so removing
         /// <c>unsafe</c> would only recreate <c>CS9389</c>, <c>SYSLIB1064</c> or <c>CS9392</c> for another fixer to
         /// add it back.

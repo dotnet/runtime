@@ -10,7 +10,7 @@ internal static partial class Interop
 {
     internal static unsafe partial class Kernel32
     {
-        /// <safety>P/Invoke that terminates the process with the given exit code; ExitProcess accepts any value and no caller-supplied memory is accessed.</safety>
+        // SAFETY: Terminates the process.
         [DoesNotReturn]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "ExitProcess")]

@@ -32,7 +32,7 @@ namespace System.Runtime.Intrinsics
     public readonly unsafe struct Vector64<T> : ISimdVector<Vector64<T>, T>
     {
         // This field allows the debug view to work https://github.com/dotnet/runtime/issues/9495)
-        /// <safety>Size only pads the end of this sequential layout, so the field overlaps no other field.</safety>
+        // SAFETY: Size only pads the end of this sequential layout, so the field overlaps no other field.
         internal readonly safe ulong _00;
 
         /// <summary>Gets a new <see cref="Vector64{T}" /> with all bits set to 1.</summary>

@@ -49,7 +49,7 @@ internal static partial class Interop
             while (true);
         }
 
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Returns the effective group ID.
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetEGid")]
         private static safe partial uint GetEGid();
 

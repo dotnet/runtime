@@ -298,7 +298,7 @@ internal static partial class Interop
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_SslSetClientSigalgs")]
         internal static unsafe partial int SslSetClientSigalgs(SafeSslHandle ssl, byte* str);
 
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Checks whether an OpenSSL export is available.
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_Tls13Supported")]
         private static safe partial int Tls13SupportedImpl();
 

@@ -92,7 +92,7 @@ namespace System
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern ulong GetGenerationSize(int gen);
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern safe int GetLastGCPercentTimeInGC();
 
@@ -313,7 +313,7 @@ namespace System
             }
         }
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Only updates GC notification state.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe bool TryCancelFullGCNotification();
 
@@ -511,7 +511,7 @@ namespace System
         }
 
         // Exits a no GC region, possibly doing a GC to clean up the garbage that the caller allocated.
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Ends the no-GC region only if one is in progress.
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_EndNoGCRegion")]
         private static safe partial int EndNoGCRegionInternal();
 
@@ -559,7 +559,7 @@ namespace System
             get { return GetMaxGeneration(); }
         }
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads configuration set during runtime initialization.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern safe int GetMaxGeneration();
 
@@ -573,11 +573,11 @@ namespace System
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern int _CollectionCount(int generation, bool getSpecialGCCount);
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe long GetCurrentObjSize();
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe long GetGCNow();
 
@@ -689,7 +689,7 @@ namespace System
             return size;
         }
 
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_GetTotalMemory")]
         private static safe partial long GetTotalMemory();
 
@@ -712,7 +712,7 @@ namespace System
             UnregisterFrozenSegment(segmentHandle);
         }
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe long GetAllocatedBytesForCurrentThread();
 
@@ -721,11 +721,11 @@ namespace System
             return precise ? GetTotalAllocatedBytesPrecise() : GetTotalAllocatedBytesApproximate();
         }
 
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [LibraryImport(RuntimeImports.RuntimeLibrary, EntryPoint = "GC_GetTotalAllocatedBytesPrecise")]
         private static safe partial long GetTotalAllocatedBytesPrecise();
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe long GetTotalAllocatedBytesApproximate();
 
@@ -760,7 +760,7 @@ namespace System
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void GetMemoryInfo(ref byte info, GCKind kind);
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads configuration set during runtime initialization.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern safe ulong GetSegmentSize();
 
@@ -842,7 +842,7 @@ namespace System
             return new TimeSpan(GetTotalPauseDurationTicks());
         }
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe long GetTotalPauseDurationTicks();
 

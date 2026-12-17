@@ -13,7 +13,7 @@ namespace System.Runtime.InteropServices
         private static bool HasReferenceTrackerManager
             => HasReferenceTrackerManagerInternal();
 
-        /// <safety>QCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads global interop state.
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TrackerObjectManager_HasReferenceTrackerManager")]
         [SuppressGCTransition]
         [return: MarshalAs(UnmanagedType.U1)]
@@ -27,7 +27,7 @@ namespace System.Runtime.InteropServices
         internal static bool IsGlobalPeggingEnabled
             => IsGlobalPeggingEnabledInternal();
 
-        /// <safety>QCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads global interop state.
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TrackerObjectManager_IsGlobalPeggingEnabled")]
         [SuppressGCTransition]
         [return: MarshalAs(UnmanagedType.U1)]

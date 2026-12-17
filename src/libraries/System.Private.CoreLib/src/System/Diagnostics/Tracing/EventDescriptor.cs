@@ -11,28 +11,28 @@ namespace System.Diagnostics.Tracing
     internal readonly struct EventDescriptor : IEquatable<EventDescriptor>
     {
         #region private
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+        // SAFETY: The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.
         [FieldOffset(0)]
         private readonly safe int m_traceloggingId;
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+        // SAFETY: The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.
         [FieldOffset(0)]
         private readonly safe ushort m_id;
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+        // SAFETY: The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.
         [FieldOffset(2)]
         private readonly safe byte m_version;
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+        // SAFETY: The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.
         [FieldOffset(3)]
         private readonly safe byte m_channel;
-        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+        // SAFETY: The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.
         [FieldOffset(4)]
         private readonly safe byte m_level;
-        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+        // SAFETY: The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.
         [FieldOffset(5)]
         private readonly safe byte m_opcode;
-        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+        // SAFETY: The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.
         [FieldOffset(6)]
         private readonly safe ushort m_task;
-        /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+        // SAFETY: The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.
         [FieldOffset(8)]
         private readonly safe long m_keywords;
         #endregion

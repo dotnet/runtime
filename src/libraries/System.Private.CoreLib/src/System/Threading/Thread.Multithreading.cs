@@ -44,7 +44,7 @@ namespace System.Threading
             }
         }
 
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Yields the current thread.
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Thread_Yield")]
         private static safe partial Interop.BOOL YieldInternal();
 
@@ -54,12 +54,12 @@ namespace System.Threading
         /// Max value to be passed into <see cref="SpinWait(int)"/> for optimal delaying. This value is normalized to be
         /// appropriate for the processor.
         /// </summary>
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads a cached measurement.
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Thread_GetOptimalMaxSpinWaitsPerSpinIteration")]
         [SuppressGCTransition]
         internal static safe partial int GetOptimalMaxSpinWaitsPerSpinIteration();
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Compares the current thread with the finalizer thread.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern safe bool CurrentThreadIsFinalizerThread();
 

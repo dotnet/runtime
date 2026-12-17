@@ -11,18 +11,14 @@ namespace System.Xml.Schema
     [StructLayout(LayoutKind.Explicit)]
     internal struct StateUnion
     {
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
         [FieldOffset(0)]
-        public safe int State;  //DFA
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+        public int State;  //DFA
         [FieldOffset(0)]
-        public safe int AllElementsRequired; //AllContentValidator
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+        public int AllElementsRequired; //AllContentValidator
         [FieldOffset(0)]
-        public safe int CurPosIndex; //NFAContentValidator
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+        public int CurPosIndex; //NFAContentValidator
         [FieldOffset(0)]
-        public safe int NumberOfRunningPos; //RangeContentValidator
+        public int NumberOfRunningPos; //RangeContentValidator
     }
 
     internal sealed class ValidationState

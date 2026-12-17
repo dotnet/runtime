@@ -867,7 +867,7 @@ namespace System.Threading
         #endregion
 
         #region MemoryBarrierProcessWide
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Issues a process-wide memory barrier.
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "Interlocked_MemoryBarrierProcessWide")]
         private static safe partial void _MemoryBarrierProcessWide();
 

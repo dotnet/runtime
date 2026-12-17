@@ -189,35 +189,35 @@ namespace System
         [StructLayout(LayoutKind.Explicit)]
         private struct GuidResult
         {
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            // SAFETY: The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.
             [FieldOffset(0)]
             internal safe uint _a;
-            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+            // SAFETY: The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.
             [FieldOffset(4)]
             internal safe uint _bc;
-            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+            // SAFETY: The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.
             [FieldOffset(4)]
             internal safe ushort _b;
-            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+            // SAFETY: The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.
             [FieldOffset(6)]
             internal safe ushort _c;
-            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+            // SAFETY: The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.
             [FieldOffset(8)]
             internal safe uint _defg;
-            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+            // SAFETY: The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.
             [FieldOffset(8)]
             internal safe ushort _de;
-            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+            // SAFETY: The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.
             [FieldOffset(8)]
             internal safe byte _d;
-            /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+            // SAFETY: The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.
             [FieldOffset(10)]
             internal safe ushort _fg;
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            // SAFETY: The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.
             [FieldOffset(12)]
             internal safe uint _hijk;
 
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            // SAFETY: The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.
             [FieldOffset(16)]
             private readonly safe GuidParseThrowStyle _throwStyle;
 

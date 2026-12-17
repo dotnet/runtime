@@ -100,7 +100,7 @@ internal static partial class Interop
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static unsafe partial bool QueueUserAPC(delegate* unmanaged<nuint, void> pfnAPC, SafeHandle hThread, nuint dwData);
 
-        /// <safety>P/Invoke that suspends the current thread, optionally alertable; any millisecond count is valid (0 yields, INFINITE waits forever) and no caller-supplied memory is accessed.</safety>
+        // SAFETY: Suspends the current thread; any timeout is valid.
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32)]
         internal static safe partial uint SleepEx(uint dwMilliseconds, [MarshalAs(UnmanagedType.Bool)] bool bAlertable);

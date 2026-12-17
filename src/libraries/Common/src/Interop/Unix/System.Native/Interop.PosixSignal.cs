@@ -25,7 +25,7 @@ internal static partial class Interop
         [SuppressGCTransition]
         internal static partial int GetPlatformSignalNumber(PosixSignal signal);
 
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Returns a constant.
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetPlatformSIGSTOP")]
         [SuppressGCTransition]
         internal static safe partial int GetPlatformSIGSTOP();

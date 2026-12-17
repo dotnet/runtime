@@ -41,7 +41,7 @@ namespace System.Threading
         }
 #endif
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads the current thread's state.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe bool CatchAtSafePoint();
 
@@ -61,7 +61,7 @@ namespace System.Threading
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void PollGCWorker() => PollGCInternal();
 
-        /// <safety>QCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: No-op; only the GC transition matters.
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ThreadNative_PollGC")]
         private static safe partial void PollGCInternal();
 

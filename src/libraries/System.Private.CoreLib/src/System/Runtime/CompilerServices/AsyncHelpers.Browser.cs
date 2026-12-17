@@ -64,7 +64,7 @@ namespace System.Runtime.CompilerServices
             SystemJS_RejectMainPromise(message, message.Length, stackTrace, stackTrace.Length);
         }
 
-        /// <safety>QCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Sets a JS flag.
         [LibraryImport(RuntimeHelpers.QCall)]
         private static safe partial void SystemJS_MarkAsyncMain();
 

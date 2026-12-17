@@ -31,9 +31,9 @@ namespace System.Runtime.Intrinsics
     [StructLayout(LayoutKind.Sequential, Size = Vector512.Size)]
     public readonly unsafe struct Vector512<T> : ISimdVector<Vector512<T>, T>
     {
-        /// <safety>Size only pads the end of this sequential layout, so the field overlaps no other field.</safety>
+        // SAFETY: Size only pads the end of this sequential layout, so the field overlaps no other field.
         internal readonly safe Vector256<T> _lower;
-        /// <safety>Size only pads the end of this sequential layout, so the field overlaps no other field.</safety>
+        // SAFETY: Size only pads the end of this sequential layout, so the field overlaps no other field.
         internal readonly safe Vector256<T> _upper;
 
         /// <summary>Gets a new <see cref="Vector512{T}" /> with all bits set to 1.</summary>

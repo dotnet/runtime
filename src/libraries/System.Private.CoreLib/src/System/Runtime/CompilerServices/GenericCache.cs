@@ -28,15 +28,15 @@ namespace System.Runtime.CompilerServices
         // Readers will read the version twice before and after retrieving the entry.
         // To have a usable entry both reads must yield the same even version.
         //
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+        // SAFETY: The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.
         [FieldOffset(0)]
         internal safe uint _version;
 
         // AuxData  (to store some data specific to the table in the element #0 )
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+        // SAFETY: The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.
         [FieldOffset(0)]
         internal safe byte hashShift;
-        /// <safety>The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.</safety>
+        // SAFETY: The field overlaps only integer or floating-point data, so any bit pattern is a valid value and the overlap cannot forge a managed reference.
         [FieldOffset(1)]
         internal safe byte victimCounter;
     }

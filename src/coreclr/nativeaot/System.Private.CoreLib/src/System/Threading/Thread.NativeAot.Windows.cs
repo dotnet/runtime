@@ -404,7 +404,7 @@ namespace System.Threading
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern unsafe delegate* unmanaged<nuint, void> GetInterruptApcCallback();
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads and clears the current thread's interrupt flag.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe bool CheckAndClearPendingInterrupt();
 

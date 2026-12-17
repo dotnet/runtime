@@ -131,7 +131,7 @@ namespace System
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern void PrepareForForeignExceptionRaise();
 
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads a global counter.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern safe uint GetExceptionCount();
 

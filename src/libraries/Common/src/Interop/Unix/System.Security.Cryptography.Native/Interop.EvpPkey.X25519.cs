@@ -11,7 +11,7 @@ internal static partial class Interop
 {
     internal static partial class Crypto
     {
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Only uses a local OpenSSL context.
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_X25519Available")]
         [return: MarshalAs(UnmanagedType.Bool)]
         internal static safe partial bool X25519Available();

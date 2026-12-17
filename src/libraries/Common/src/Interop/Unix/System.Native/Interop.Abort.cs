@@ -9,7 +9,7 @@ internal static partial class Interop
 {
     internal unsafe partial class Sys
     {
-        /// <safety>P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Terminates the process.
         [DoesNotReturn]
         [LibraryImport(Interop.Libraries.SystemNative, EntryPoint = "SystemNative_Abort")]
         internal static safe partial void Abort();

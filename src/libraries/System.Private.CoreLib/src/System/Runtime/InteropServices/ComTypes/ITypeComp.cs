@@ -20,13 +20,13 @@ namespace System.Runtime.InteropServices.ComTypes
     [StructLayout(LayoutKind.Explicit, CharSet = CharSet.Unicode)]
     public struct BINDPTR
     {
-        /// <safety>Overlaps only same-width IntPtr fields, so the union cannot forge a managed reference.</safety>
+        // SAFETY: Overlaps only same-width IntPtr fields, so the union cannot forge a managed reference.
         [FieldOffset(0)]
         public safe IntPtr lpfuncdesc;
-        /// <safety>Overlaps only same-width IntPtr fields, so the union cannot forge a managed reference.</safety>
+        // SAFETY: Overlaps only same-width IntPtr fields, so the union cannot forge a managed reference.
         [FieldOffset(0)]
         public safe IntPtr lpvardesc;
-        /// <safety>Overlaps only same-width IntPtr fields, so the union cannot forge a managed reference.</safety>
+        // SAFETY: Overlaps only same-width IntPtr fields, so the union cannot forge a managed reference.
         [FieldOffset(0)]
         public safe IntPtr lptcomp;
     }

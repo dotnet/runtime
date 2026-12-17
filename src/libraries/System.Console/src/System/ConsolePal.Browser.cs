@@ -72,7 +72,7 @@ namespace System
 
     internal static partial class ConsolePal
     {
-        /// <safety>Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         public static extern safe void Clear();
 

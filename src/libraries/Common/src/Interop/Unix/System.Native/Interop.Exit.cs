@@ -9,7 +9,7 @@ internal static partial class Interop
 {
     internal unsafe partial class Sys
     {
-        /// <safety>P/Invoke that passes the argument to exit(); exit accepts any int status and no caller-supplied memory is accessed.</safety>
+        // SAFETY: Terminates the process.
         [DoesNotReturn]
         [LibraryImport(Interop.Libraries.SystemNative, EntryPoint = "SystemNative_Exit")]
         internal static safe partial void Exit(int exitCode);
