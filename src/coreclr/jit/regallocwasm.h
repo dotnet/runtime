@@ -264,6 +264,7 @@ class WasmRegAlloc : public RegAllocInterface
             , m_virtualRegRefs(nullptr)
             , m_physicalRegAssignments(comp->lvaTrackedCount, REG_STK, comp->getAllocator(CMK_LSRA))
             , m_needingReg(VarSetOps::MakeEmpty(comp))
+            , m_allocatedRegs(VarSetOps::MakeEmpty(comp))
             , m_willEnregister(willEnregister)
             , indexBase(0)
         {
@@ -296,6 +297,7 @@ class WasmRegAlloc : public RegAllocInterface
         InterferenceGraph* m_interferenceGraph;
         VARSET_TP          m_needingReg;
         VARSET_TP          candidateSet;
+        VARSET_TP          m_allocatedRegs;
         bool               m_willEnregister;
         unsigned           indexBase;
     };

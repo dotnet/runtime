@@ -1356,7 +1356,6 @@ unsigned int WasmRegAlloc::ComputeIndexBase(FuncInfoDsc* funcInfo, regNumber spV
     return indexBase;
 }
 
-// TODO: Ensure we aren't coloring SP or anything else we shouldn't be.
 void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
                                       FuncInfoDsc*     funcInfo,
                                       PerFuncletData*  perFuncletData,
@@ -1453,6 +1452,7 @@ void WasmRegAlloc::AssignABIRegisters(PhysicalRegBank* physRegMap,
             JITDUMP("Assigning ABI V%02u to register %s\n", m_compiler->lvaTrackedIndexToLclNum(varDsc->lvVarIndex),
                     getRegName(physReg));
             perFuncletData->m_physicalRegAssignments[varDsc->lvVarIndex] = physReg;
+            VarSetOps::AddElemD(m_compiler, perFuncletData->m_allocatedRegs, varDsc->lvVarIndex);
         }
         return physReg;
     };
@@ -1674,6 +1674,7 @@ void WasmRegAlloc::MapColorsToLocals(PhysicalRegBank*          regBankByType,
             regNumber physReg = colorToPhysReg[static_cast<unsigned>(regColor)];
             assert(WasmRegToType(physReg) == WasmRegToType(virtReg));
             perFuncletData->m_physicalRegAssignments[candidateIndex] = physReg;
+            VarSetOps::AddElemD(m_compiler, perFuncletData->m_allocatedRegs, candidateIndex);
         }
     }
 }
@@ -1715,15 +1716,16 @@ void WasmRegAlloc::ResolveReferences()
         PerFuncletData* srcData  = m_perFuncletData[srcIdx];
         PerFuncletData* destData = m_perFuncletData[destIdx];
 
-        for (unsigned i = 0; i < m_compiler->lvaTrackedCount; i++)
-        {
+        VarSetOps::VisitBits(m_compiler, srcData->m_allocatedRegs, [&](unsigned i) {
             regNumber srcAssigned  = srcData->m_physicalRegAssignments[i];
             regNumber destAssigned = destData->m_physicalRegAssignments[i];
             if (srcAssigned != REG_STK && destAssigned == REG_STK)
             {
                 destData->m_physicalRegAssignments[i] = srcAssigned;
             }
-        }
+
+            return true;
+        });
     };
 
     // Resolve funclet by funclet, in reverse order, so that we process the main method region last.
