@@ -1419,11 +1419,7 @@ namespace Internal.JitInterface
             // Add an early CanInline check to see if referring to the IL of the target methods is
             // permitted from within this MethodBeingCompiled, the full CanInline check will be performed
             // later.
-#if READYTORUN
-            if (!CanInlineInCurrentMethod(MethodBeingCompiled, method))
-#else
-            if (!_compilation.CanInline(MethodBeingCompiled, method))
-#endif
+            if (!_compilation.CanInline(MethodBeingCompiled, method, _methodCodeNode))
                 return false;
 
 
@@ -1475,11 +1471,7 @@ namespace Internal.JitInterface
                 }
             }
 
-#if READYTORUN
-            if (CanInlineInCurrentMethod(callerMethod, calleeMethod))
-#else
-            if (_compilation.CanInline(callerMethod, calleeMethod))
-#endif
+            if (_compilation.CanInline(callerMethod, calleeMethod, _methodCodeNode))
             {
                 // No restrictions on inlining
                 return CorInfoInline.INLINE_PASS;

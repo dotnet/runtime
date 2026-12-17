@@ -319,11 +319,13 @@ public class ReadyToRunLibraryRootProviderTests
     }
 
     [Theory]
-    [InlineData(false, false, true)]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
+    [InlineData(false, false, true, true)]
+    [InlineData(true, false, true, false)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, false, false, true)]
     public void MandatoryEagerCoreLibMethodsRejectExternalInlineAndProfileTargets(
-        bool isJitHelper, bool isStartupEager, bool allowExternal)
+        bool isJitHelper, bool isStartupEager, bool deferredCalls, bool allowExternal)
     {
         string workingDirectory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         Directory.CreateDirectory(workingDirectory);
@@ -374,11 +376,13 @@ public class ReadyToRunLibraryRootProviderTests
             SetField(compilation, "_nodeFactory", factory);
             SetField(compilation, "<CompilationModuleGroup>k__BackingField", group);
 
-            DeferredWasmCallProcessor processor = (DeferredWasmCallProcessor)RuntimeHelpers.GetUninitializedObject(
-                typeof(DeferredWasmCallProcessor));
-            SetField(processor, "_compilation", compilation);
-            SetField(processor, "_startupEagerMethods", isStartupEager ? new HashSet<MethodDesc> { coreLibCaller } : new HashSet<MethodDesc>());
-            SetField(compilation, "<DeferredWasmCalls>k__BackingField", processor);
+            if (deferredCalls)
+            {
+                DeferredWasmCallProcessor processor = (DeferredWasmCallProcessor)RuntimeHelpers.GetUninitializedObject(
+                    typeof(DeferredWasmCallProcessor));
+                SetField(processor, "_startupEagerMethods", isStartupEager ? new HashSet<MethodDesc> { coreLibCaller } : new HashSet<MethodDesc>());
+                SetField(compilation, "<DeferredWasmCalls>k__BackingField", processor);
+            }
 
             FieldInfo jitConfigField = typeof(JitConfigProvider).GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)!;
             if (jitConfigField.GetValue(null) is null)
@@ -391,12 +395,12 @@ public class ReadyToRunLibraryRootProviderTests
             SetField(corInfo, "_compilation", compilation);
             SetField(corInfo, "_methodCodeNode", callerNode);
 
-            MethodInfo canInline = typeof(CorInfoImpl).GetMethod("CanInlineInCurrentMethod", BindingFlags.Instance | BindingFlags.NonPublic)!;
             MethodInfo canRefType = typeof(CorInfoImpl).GetMethod("CanReferenceTypeProfileTarget", BindingFlags.Instance | BindingFlags.NonPublic)!;
             MethodInfo canRefDelegate = typeof(CorInfoImpl).GetMethod("CanReferenceDelegateProfileTarget", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-            Assert.True((bool)canInline.Invoke(corInfo, [coreLibCaller, coreLibCallee])!);
-            Assert.Equal(allowExternal, (bool)canInline.Invoke(corInfo, [coreLibCaller, externalMethod])!);
+            Assert.True(compilation.CanInline(coreLibCaller, coreLibCallee, callerNode));
+            Assert.Equal(allowExternal, compilation.CanInline(coreLibCaller, externalMethod, callerNode));
+            Assert.Equal(allowExternal, compilation.CanInline(coreLibCallee, externalMethod, callerNode));
 
             Assert.True((bool)canRefType.Invoke(corInfo, [context.GetWellKnownType(WellKnownType.String)])!);
             Assert.Equal(allowExternal, (bool)canRefType.Invoke(corInfo, [externalType])!);
