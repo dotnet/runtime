@@ -7,6 +7,7 @@ import { saveProfile } from './profiler.js'
 // Read test case from query string
 const params = new URLSearchParams(location.search);
 const testCase = params.get("test");
+const exitNotifications = [];
 if (testCase == null) {
     exit(2, new Error("Missing test scenario. Supply query argument 'test'."));
 }
@@ -373,6 +374,9 @@ switch (testCase) {
     case "MainWithArgs":
         dotnet.withApplicationArgumentsFromQuery();
         break;
+    case "NonzeroExitCode":
+        dotnet.withModuleConfig({ onExit: code => exitNotifications.push(code) });
+        break;
     case "BufferedAssetsTest":
         const originalFetch4 = globalThis.fetch.bind(globalThis);
         dotnet.withConfigLoaded((config) => {
@@ -523,6 +527,24 @@ try {
         case "MainWithArgs":
             await dotnet.runMainAndExit();
             break;
+        case "NonzeroExitCode": {
+            const mode = params.get("mode");
+            const code = Number(params.get("code"));
+            const failure = mode === "error" ? new Error("Intentional test failure") : undefined;
+            try {
+                if (mode === "managed") {
+                    await dotnet.runMainAndExit();
+                } else {
+                    exit(code, failure);
+                }
+            } catch (error) {
+                if (error !== failure && error?.status !== code) {
+                    throw error;
+                }
+            }
+            globalThis.exitNotifications = exitNotifications;
+            break;
+        }
         case "DebugLevelTest":
             testOutput("WasmDebugLevel: " + config.debugLevel);
             exit(42);
