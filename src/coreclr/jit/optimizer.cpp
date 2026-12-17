@@ -2144,11 +2144,6 @@ bool Compiler::optTryInvertWhileLoop(FlowGraphNaturalLoop* loop)
     // block will be the new preheader.
     BasicBlock* const newPreheader = fgSplitBlockAtEnd(preheader);
 
-    // 'preheader' stays the entry of any EH region it begins, so the new block does not
-    // need the BBF_DONT_REMOVE it inherited; keeping it would leave an unremovable block
-    // behind if the loop later becomes unreachable.
-    newPreheader->RemoveFlags(BBF_DONT_REMOVE);
-
     // Make sure exit stays canonical
     BasicBlock* nonEnterBlock = fgSplitBlockAtBeginning(exit);
 
@@ -5312,6 +5307,18 @@ void Compiler::optComputeLoopSideEffectsOfBlock(BasicBlock* blk, FlowGraphNatura
             // that the compiler creates.
             switch (oper)
             {
+                case GT_STORE_LCL_VARS:
+                    tree->VisitLogicalLocalDefs(this, [&](const auto& def) {
+                        if (lvaVarAddrExposed(def.GetLclNum()))
+                        {
+                            memoryHavoc |= memoryKindSet(ByrefExposed);
+                            return GenTree::VisitResult::Abort;
+                        }
+                        return GenTree::VisitResult::Continue;
+                    });
+                    // A source VN cannot be propagated without selecting the individual slice.
+                    break;
+
                 case GT_STORE_LCL_VAR:
                 case GT_STORE_LCL_FLD:
                 {

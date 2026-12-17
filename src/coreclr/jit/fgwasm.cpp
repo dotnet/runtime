@@ -3481,6 +3481,11 @@ void Compiler::fgWasmEhTransformTry(ArrayStack<BasicBlock*>* catchRetBlocks,
     //
     FlowEdge* const normalEntryEdge = regionEntryBlock->GetTargetEdge();
 
+    // Codegen expects the GT_WASM_JEXCEPT false target to be within the try and
+    // laid out next, so don't let flow opts remove it if it ends up empty.
+    //
+    normalEntryEdge->getDestinationBlock()->SetFlags(BBF_DONT_REMOVE);
+
     // Insert a branch to the switch block: "branch if exception"
     //
     FlowEdge* const resumptionEdge = fgAddRefPred(switchBlock, regionEntryBlock);

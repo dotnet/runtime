@@ -195,7 +195,7 @@ inline void minipal_yield_processor(void)
 #elif defined(HOST_RISCV64)
     // Encoding of `pause` (Zihintpause). It is a FENCE hint, so it executes as a no-op on cores without the extension.
     __asm__ __volatile__(".word 0x0100000f");
-#elif defined(HOST_S390X) || defined(HOST_POWERPC64) || defined(HOST_MIPS64) || defined(HOST_WASM)
+#elif defined(HOST_S390X) || defined(HOST_POWERPC64) || defined(HOST_MIPS64) || defined(HOST_WASMARCH)
     // No spin-wait hint is used on these architectures.
 #else
 #error Unsupported architecture
