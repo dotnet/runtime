@@ -5082,14 +5082,21 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     // Equal VNs need not have equally expensive trees. Price the expressions
     // actually removed at uses, not the candidate's first occurrence (often a def).
     // Earlier CSEs may also have reduced these trees' costs.
-    CSEdsc*    dsc         = candidate->CseDsc();
-    unsigned   useCount    = 0;
+    constexpr unsigned sizeWeight = 2;
+    CSEdsc*            dsc        = candidate->CseDsc();
+    unsigned           useCount   = 0;
     const bool canDiscount = canEnregister && !candidate->LiveAcrossCall() && (CodeOptKind() != Compiler::SMALL_CODE);
     const bool canDiscountUse = canDiscount && (cse_use_cost > 1);
     const bool canDiscountDef = canDiscount && (cse_def_cost > 1);
     const bool replacesInput  = canDiscountUse && candidate->IsConservative() && CanReplaceInput(m_compiler, dsc);
     weight_t   useDiscount    = 0;
     weight_t   defDiscount    = 0;
+#ifdef TARGET_ARM64
+    // A multi-instruction literal already needs a register. A shared base
+    // can also represent nearby constants that require offset adjustments.
+    GenTree* const expr            = candidate->Expr();
+    bool           canReuseLiteral = canDiscount && expr->IsIntegralConst();
+#endif
 
     for (treeStmtLst* occurrence = &dsc->csdTreeList; occurrence != nullptr; occurrence = occurrence->tslNext)
     {
@@ -5099,8 +5106,32 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         {
             continue;
         }
+#ifdef TARGET_ARM64
+        if (canReuseLiteral)
+        {
+            // Hoisting introduces a materialization of its own.
+            canReuseLiteral = tree->IsIntegralConst() && !tree->IsIconHandle() && (tree->GetCostEx() > 1) &&
+                              ((tree->gtFlags & GTF_MAKE_CSE) == 0) &&
+                              (tree->GetVN(VNK_Liberal) == expr->GetVN(VNK_Liberal));
+            assert(!canReuseLiteral || (tree->GetCostSz() >= cse_use_cost));
+        }
+#endif
         if (IS_CSE_DEF(tree->gtCSEnum))
         {
+#ifdef TARGET_ARM64
+            if (canDiscount && candidate->IsAggressive() && (dsc->csdDefCount == 1) && tree->OperIs(GT_IND) &&
+                varTypeIsIntegral(tree))
+            {
+                // The load already produces a register value. Credit the capture only as often as it can be reused.
+                defDiscount += min(candidate->DefCount(), candidate->UseCount());
+            }
+            if ((CodeOptKind() != Compiler::SMALL_CODE) && candidate->IsSharedConst() && (cse_def_cost > 1) &&
+                tree->IsIntegralConst() && (tree->GetCostEx() > 1) && ((tree->gtFlags & GTF_MAKE_CSE) == 0))
+            {
+                // The constant already needs a register for its instruction sequence.
+                defDiscount += occurrence->tslBlock->getBBWeight(m_compiler);
+            }
+#endif
             if (canDiscountDef && StoreNeedsRegisterValue(occurrence->tslStmt->GetRootNode(), tree))
             {
                 // The store already needs the result. Retain the remaining cost of keeping the temp live.
@@ -5132,10 +5163,29 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         }
         if (tree->GetCostSz() > cse_use_cost)
         {
-            extra_no_cost += (tree->GetCostSz() - cse_use_cost) * 2;
+            extra_no_cost += (tree->GetCostSz() - cse_use_cost) * sizeWeight;
         }
     }
     assert(useCount == dsc->csdUseCount);
+
+#ifdef TARGET_ARM64
+    if (canReuseLiteral)
+    {
+        // Identical literals reuse the register at both defs and uses. This
+        // replaces any credit for a shared base or a use feeding a store.
+        defDiscount = candidate->DefCount();
+        useDiscount = candidate->UseCount();
+
+        // Reducing the use cost by one also increases the size savings at each use.
+        extra_no_cost += sizeWeight * useCount;
+    }
+    else if (candidate->IsSharedConst())
+    {
+        // Reserve the first weighted use per definition for the cost of keeping the base live.
+        weight_t repeatUses = max(0.0, candidate->UseCount() - candidate->DefCount());
+        defDiscount         = min(defDiscount, repeatUses);
+    }
+#endif
 
     yes_cse_cost = (candidate->DefCount() * cse_def_cost) + (candidate->UseCount() * cse_use_cost);
 
