@@ -247,17 +247,7 @@ namespace Test.Cryptography
         /// </summary>
         internal static bool IsRsaPssSupported => s_isRsaPssSupported ??= CheckIfRsaPssSupported();
 
-        internal static bool IsPqcMLKemX509Supported
-        {
-            get
-            {
-#if NETFRAMEWORK
-                return false;
-#else
-                return MLKem.IsSupported && !PlatformDetection.IsApplePlatform;
-#endif
-            }
-        }
+        internal static bool IsPqcMLKemX509Supported => MLKem.IsSupported && !PlatformDetection.IsApplePlatform;
 
         public static bool IsMLKem512Supported
         {
