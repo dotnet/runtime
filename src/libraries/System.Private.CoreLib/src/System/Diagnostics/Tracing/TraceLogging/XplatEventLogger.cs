@@ -44,7 +44,7 @@ namespace System.Diagnostics.Tracing
         }
 
 #if CORECLR
-        /// <safety>QCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.</safety>
+        // SAFETY: Reads the EnableEventLog runtime configuration.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
 #endif
         [LibraryImport(RuntimeHelpers.QCall)]

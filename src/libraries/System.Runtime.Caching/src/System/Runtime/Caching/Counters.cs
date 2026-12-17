@@ -45,18 +45,18 @@ namespace System.Runtime.Caching
         [StructLayout(LayoutKind.Explicit, Size = CacheLineSize * 4)]
         private struct CounterValues
         {
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            // SAFETY: Overlaps no other field.
             [FieldOffset(CacheLineSize * 0)] public safe long Entries;
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            // SAFETY: Overlaps no other field.
             [FieldOffset(CacheLineSize * 0 + 8)] public safe long Turnover;
 
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            // SAFETY: Overlaps no other field.
             [FieldOffset(CacheLineSize * 1)] public safe long Hits;
 
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            // SAFETY: Overlaps no other field.
             [FieldOffset(CacheLineSize * 2)] public safe long Misses;
 
-            /// <safety>The field overlaps no other field in the explicit layout, so accessing it cannot reinterpret another field's data.</safety>
+            // SAFETY: Overlaps no other field.
             [FieldOffset(CacheLineSize * 3)] public safe long Trims;
         }
 
