@@ -1,6 +1,9 @@
 ﻿// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+// This task is replicated in dotnet/sdk at src/Tasks/Microsoft.NET.Build.Tasks/ResolveReadyToRunCompilers.cs.
+// Keep both copies synchronized.
+
 #nullable disable
 
 using Microsoft.Build.Framework;
@@ -210,19 +213,11 @@ namespace Microsoft.NET.Build.Tasks
             string portablePlatform = NuGetUtils.GetBestMatchingRid(
                     runtimeGraph,
                     _targetRuntimeIdentifier,
-                    new[] { "linux", "android", "osx", "win", "freebsd", "illumos" },
+                    new[] { "linux", "android", "osx", "win", "ios", "iossimulator", "tvos", "tvossimulator", "maccatalyst", "freebsd", "openbsd", "illumos", "solaris", "haiku", "browser", "wasi", "openharmony" },
                     out _);
 
-            targetOS = portablePlatform switch
-            {
-                "linux" => "linux",
-                "android" => "android",
-                "osx" => "osx",
-                "win" => "windows",
-                "freebsd" => "freebsd",
-                "illumos" => "illumos",
-                _ => null
-            };
+            // Older versions of crossgen2 do not recognize `win` as a valid OS name.
+            targetOS = portablePlatform == "win" ? "windows" : portablePlatform;
 
             return targetOS != null;
         }
@@ -280,6 +275,11 @@ namespace Microsoft.NET.Build.Tasks
                 case "x86":
                     architecture = Architecture.X86;
                     break;
+#if !NETFRAMEWORK
+                case "wasm":
+                    architecture = Architecture.Wasm;
+                    break;
+#endif
                 default:
                     return false;
             }
@@ -290,7 +290,7 @@ namespace Microsoft.NET.Build.Tasks
 
         private bool GetCrossgenComponentsPaths()
         {
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            if (OperatingSystem.IsWindows())
             {
                 if (_targetArchitecture == Architecture.Arm)
                 {
@@ -344,7 +344,7 @@ namespace Microsoft.NET.Build.Tasks
                     }
                 }
             }
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+            else if (OperatingSystem.IsLinux())
             {
                 if (_targetArchitecture == Architecture.Arm || _targetArchitecture == Architecture.Arm64)
                 {
@@ -370,7 +370,7 @@ namespace Microsoft.NET.Build.Tasks
                     _crossgenTool.ClrJitPath = Path.Combine(_crossgenTool.PackagePath, "runtimes", _targetRuntimeIdentifier, "native", "libclrjit.so");
                 }
             }
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            else if (OperatingSystem.IsMacOS())
             {
                 // Only x64 supported for OSX
                 if (_targetArchitecture != Architecture.X64 || RuntimeInformation.OSArchitecture != Architecture.X64)
@@ -394,12 +394,12 @@ namespace Microsoft.NET.Build.Tasks
         {
             string toolFileName, v5_clrJitFileNamePattern;
 
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            if (OperatingSystem.IsWindows())
             {
                 toolFileName = "crossgen2.exe";
                 v5_clrJitFileNamePattern = "clrjit-{0}.dll";
             }
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            else if (OperatingSystem.IsMacOS())
             {
                 toolFileName = "crossgen2";
                 v5_clrJitFileNamePattern = "libclrjit-{0}.dylib";
@@ -444,6 +444,7 @@ namespace Microsoft.NET.Build.Tasks
 #if !NETFRAMEWORK
                 Architecture.RiscV64 => "riscv64",
                 Architecture.LoongArch64 => "loongarch64",
+                Architecture.Wasm => "wasm",
 #endif
                 _ => null
             };

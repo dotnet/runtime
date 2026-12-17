@@ -179,9 +179,10 @@ namespace Microsoft.NET.HostModel.Bundle
             }
         }
 
-        private static bool IsAssembly(string path, out bool isPE)
+        private static bool IsAssembly(string path, out bool isPE, out bool isMixedMode)
         {
             isPE = false;
+            isMixedMode = false;
 
             using (FileStream file = File.OpenRead(path))
             {
@@ -191,7 +192,18 @@ namespace Microsoft.NET.HostModel.Bundle
                     CorHeader? corHeader = peReader.PEHeaders.CorHeader;
 
                     isPE = true; // If peReader.PEHeaders doesn't throw, it is a valid PEImage
-                    return corHeader != null;
+                    if (corHeader is null)
+                    {
+                        return false;
+                    }
+
+                    // Identify mixed-mode assemblies, which have neither ILOnly nor ILLibrary set.
+                    // ReadyToRun component images clear ILOnly but set ILLibrary. A composite
+                    // ReadyToRun image sets neither flag, but it populates the ManagedNativeHeader
+                    // directory with its ReadyToRun header, so a non-empty directory excludes it.
+                    isMixedMode = (corHeader.Flags & (CorFlags.ILOnly | CorFlags.ILLibrary)) == 0
+                        && corHeader.ManagedNativeHeaderDirectory.Size == 0;
+                    return true;
                 }
                 catch (BadImageFormatException)
                 {
@@ -218,10 +230,11 @@ namespace Microsoft.NET.HostModel.Bundle
                 return FileType.Symbols;
             }
 
-            bool isPE;
-            if (IsAssembly(fileSpec.SourcePath, out isPE))
+            if (IsAssembly(fileSpec.SourcePath, out bool isPE, out bool isMixedMode))
             {
-                return FileType.Assembly;
+                // Mixed-mode (C++/CLI) images must be loaded by the OS loader and cannot be
+                // loaded from memory by the runtime, so treat them as native binaries.
+                return isMixedMode ? FileType.NativeBinary : FileType.Assembly;
             }
 
             bool isNativeBinary = _target.IsWindows ? isPE : _target.IsNativeBinary(fileSpec.SourcePath);
@@ -399,26 +412,24 @@ namespace Microsoft.NET.HostModel.Bundle
                         }
                     }
 
-                    // MacOS keeps a cache of file signatures, so we must create a new inode to ensure the file signature is properly updated.
-                    if (_macosCodesign && File.Exists(bundlePath))
+                    // On non-Windows, delete any existing bundle so the output is written to a new inode.
+                    // FileStreamOptions.UnixCreateMode only applies when a file is created, not when an
+                    // existing file is truncated in place, so without this an existing non-executable
+                    // bundle would keep its permissions and require a chmod (which can fail on some
+                    // filesystems, e.g. bind-mounted volumes in rootless containers). On macOS this also
+                    // ensures the kernel's code signature cache is not reused for the new contents.
+                    if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && File.Exists(bundlePath))
                     {
-                        _tracer.Log($"Removing existing bundle file to clear signature cache: {bundlePath}");
+                        _tracer.Log($"Removing existing bundle file: {bundlePath}");
                         File.Delete(bundlePath);
                     }
-                    using (FileStream bundleOutputStream = File.Open(bundlePath, FileMode.Create, FileAccess.Write, FileShare.None))
+                    using (FileStream bundleOutputStream = HostModelUtils.CreateFileStreamForHost(bundlePath, FileAccess.Write, FileShare.None))
                     {
                         BinaryUtils.WriteToStream(accessor, bundleOutputStream, (long)endOfBundle);
                     }
                 }
             }
-            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                // chmod +755
-                File.SetUnixFileMode(bundlePath,
-                     UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
-                     UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
-                     UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
-            }
+            HostModelUtils.SetPermissionsForHost(bundlePath);
             return bundlePath;
         }
 

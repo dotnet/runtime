@@ -20,7 +20,9 @@ using System.Xml.Schema;
 using Xunit;
 using System.Runtime.Serialization.Tests;
 using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using System.Runtime.Loader;
+using System.Threading;
 
 public static partial class DataContractSerializerTests
 {
@@ -1199,13 +1201,10 @@ public static partial class DataContractSerializerTests
     }
 
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
-    // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
-    // loaded in the default ALC, which causes problems for this test.
-    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "Collectible AssemblyLoadContext scenarios are not tested on Browser/WASI/iOS/tvOS/MacCatalyst")]
     public static void DCS_TypeInCollectibleALC()
     {
-        ExecuteAndUnload("SerializableAssembly.dll", "SerializationTypes.SimpleType", makeCollection: false, out var weakRef);
+        ExecuteAndUnload("SerializableAssembly.dll", "SerializationTypes.SimpleType", makeCollection: false, makeGenericList: false, out var weakRef);
 
         for (int i = 0; weakRef.IsAlive && i < 10; i++)
         {
@@ -1216,13 +1215,38 @@ public static partial class DataContractSerializerTests
     }
 
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
-    // Lack of AssemblyDependencyResolver results in assemblies that are not loaded by path to get
-    // loaded in the default ALC, which causes problems for this test.
-    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "AssemblyDependencyResolver not supported on Browser/iOS/tvOS/MacCatalyst")]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "Collectible AssemblyLoadContext scenarios are not tested on Browser/WASI/iOS/tvOS/MacCatalyst")]
     public static void DCS_CollectionTypeInCollectibleALC()
     {
-        ExecuteAndUnload("SerializableAssembly.dll", "SerializationTypes.SimpleType", makeCollection: true, out var weakRef);
+        ExecuteAndUnload("SerializableAssembly.dll", "SerializationTypes.SimpleType", makeCollection: true, makeGenericList: false, out var weakRef);
+
+        for (int i = 0; weakRef.IsAlive && i < 10; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.True(!weakRef.IsAlive);
+    }
+
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "Collectible AssemblyLoadContext scenarios are not tested on Browser/WASI/iOS/tvOS/MacCatalyst")]
+    public static void DCS_GenericListOfTypeInCollectibleALC()
+    {
+        ExecuteAndUnload("SerializableAssembly.dll", "SerializationTypes.SimpleType", makeCollection: false, makeGenericList: true, out var weakRef);
+
+        for (int i = 0; weakRef.IsAlive && i < 10; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        Assert.True(!weakRef.IsAlive);
+    }
+
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "Collectible AssemblyLoadContext scenarios are not tested on Browser/WASI/iOS/tvOS/MacCatalyst")]
+    public static void DCS_NullableRootOfTypeInCollectibleALC()
+    {
+        SerializeNullableRootsAndUnload(out var weakRef);
 
         for (int i = 0; weakRef.IsAlive && i < 10; i++)
         {
@@ -1233,10 +1257,48 @@ public static partial class DataContractSerializerTests
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void ExecuteAndUnload(string assemblyfile, string typename, bool makeCollection, out WeakReference wref)
+    private static void SerializeNullableRootsAndUnload(out WeakReference wref)
+    {
+        var fullPath = Path.GetFullPath("SerializableAssembly.dll");
+        var alc = new AssemblyLoadContext("DataContractSerializerTests", isCollectible: true);
+        wref = new WeakReference(alc);
+
+        var type = alc.LoadFromAssemblyPath(fullPath).GetType("SerializationTypes.DCStruct");
+        Assert.Equal(alc, AssemblyLoadContext.GetLoadContext(type.Assembly));
+
+        // T and Nullable<T> get different data contract ids but contracts with the same underlying type
+        foreach (Type t in new[] { type, typeof(ValueTuple<>).MakeGenericType(type) })
+        {
+            new DataContractSerializer(t).WriteObject(new MemoryStream(), Activator.CreateInstance(t));
+            new DataContractSerializer(typeof(Nullable<>).MakeGenericType(t)).WriteObject(new MemoryStream(), null);
+        }
+
+        alc.Unload();
+    }
+
+    [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.HasAssemblyFiles))]
+    [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS | TestPlatforms.MacCatalyst, "Collectible AssemblyLoadContext scenarios are not tested on Browser/WASI/iOS/tvOS/MacCatalyst")]
+    public static void DCS_InvalidKnownTypeInCollectibleALC()
+    {
+        var fullPath = typeof(Invalid_Class_KnownType_Missing_Method).Assembly.Location;
+        var alc = new AssemblyLoadContext("DataContractSerializerTests", isCollectible: true);
+
+        var type = alc.LoadFromAssemblyPath(fullPath).GetType(typeof(Invalid_Class_KnownType_Missing_Method).FullName);
+        Assert.Equal(alc, AssemblyLoadContext.GetLoadContext(type.Assembly));
+
+        Assert.Throws<InvalidDataContractException>(() => new DataContractSerializer(type).WriteObject(new MemoryStream(), Activator.CreateInstance(type)));
+
+        // The first attempt removed the type's id, so this creates a second contract for the same type
+        Assert.Throws<InvalidDataContractException>(() => new DataContractSerializer(type).WriteObject(new MemoryStream(), Activator.CreateInstance(type)));
+
+        alc.Unload();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ExecuteAndUnload(string assemblyfile, string typename, bool makeCollection, bool makeGenericList, out WeakReference wref)
     {
         var fullPath = Path.GetFullPath(assemblyfile);
-        var alc = new TestAssemblyLoadContext("DataContractSerializerTests", true, fullPath);
+        var alc = new AssemblyLoadContext("DataContractSerializerTests", isCollectible: true);
         object obj;
         wref = new WeakReference(alc);
 
@@ -1259,6 +1321,13 @@ public static partial class DataContractSerializerTests
             type = array.GetType();
             obj = array;
         }
+        else if (makeGenericList)
+        {
+            var list = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(type));
+            list.Add(Activator.CreateInstance(type));
+            type = list.GetType();
+            obj = list;
+        }
         else
         {
             obj = Activator.CreateInstance(type);
@@ -1268,7 +1337,7 @@ public static partial class DataContractSerializerTests
         var dcs = new DataContractSerializer(type);
         var rtobj = DataContractSerializerHelper.SerializeAndDeserialize<object>(obj, null, null, () => dcs, true, false);
         Assert.NotNull(rtobj);
-        if (makeCollection)
+        if (makeCollection || makeGenericList)
             Assert.Equal(obj, rtobj);
         else
             Assert.True(rtobj.Equals(obj));
@@ -1489,6 +1558,22 @@ public static partial class DataContractSerializerTests
     }
 
     [Fact]
+    public static void DCS_NullableDataContractStructAsRoot_DeserializesWithoutPriorInitialization()
+    {
+        // Regression: cold-cache deserialization of Nullable<T> for a [DataContract] struct
+        // must not throw SerializationException ("DataContract cache overflow").
+        const string xml = "<DataContractSerializerTests.NullableRootDataContractStruct" +
+            " xmlns=\"http://schemas.datacontract.org/2004/07/\"" +
+            " xmlns:i=\"http://www.w3.org/2001/XMLSchema-instance\"/>";
+        var serializer = new DataContractSerializer(typeof(NullableRootDataContractStruct?));
+
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(xml));
+        var deserialized = (NullableRootDataContractStruct?)serializer.ReadObject(stream);
+
+        Assert.True(deserialized.HasValue);
+    }
+
+    [Fact]
     public static void DCS_SimpleStructWithProperties()
     {
         SimpleStructWithProperties x = new SimpleStructWithProperties() { Num = 1, Text = "Foo" };
@@ -1545,6 +1630,11 @@ public static partial class DataContractSerializerTests
     }
 
 #region private type has to be in with in the class
+    [DataContract]
+    private struct NullableRootDataContractStruct
+    {
+    }
+
     [DataContract]
     private class PrivateType
     {
@@ -1855,7 +1945,7 @@ public static partial class DataContractSerializerTests
         Queue<int> value = new Queue<int>();
         value.Enqueue(1);
         object syncRoot = ((ICollection)value).SyncRoot;
-        var deserializedValue = DataContractSerializerHelper.SerializeAndDeserialize<Queue<int>>(value, @"<QueueOfint xmlns=""http://schemas.datacontract.org/2004/07/System.Collections.Generic"" xmlns:i=""http://www.w3.org/2001/XMLSchema-instance""><_array xmlns:a=""http://schemas.microsoft.com/2003/10/Serialization/Arrays""><a:int>1</a:int><a:int>0</a:int><a:int>0</a:int><a:int>0</a:int></_array><_head>0</_head><_size>1</_size><_tail>1</_tail><_version>2</_version></QueueOfint>");
+        var deserializedValue = DataContractSerializerHelper.SerializeAndDeserialize<Queue<int>>(value, @"<QueueOfint xmlns=""http://schemas.datacontract.org/2004/07/System.Collections.Generic"" xmlns:i=""http://www.w3.org/2001/XMLSchema-instance""><_array xmlns:a=""http://schemas.microsoft.com/2003/10/Serialization/Arrays""><a:int>1</a:int><a:int>0</a:int><a:int>0</a:int><a:int>0</a:int></_array><_head>0</_head><_size>1</_size><_tail>1</_tail><_version>1</_version></QueueOfint>");
         var a1 = value.ToArray();
         var a2 = deserializedValue.ToArray();
         Assert.Equal(a1.Length, a2.Length);
@@ -2852,6 +2942,39 @@ public static partial class DataContractSerializerTests
         string expectedxmlstring = "<ObjectContainer xmlns =\"http://schemas.datacontract.org/2004/07/\" xmlns:i=\"http://www.w3.org/2001/XMLSchema-instance\"><_data i:type=\"a:DTOContainer\" xmlns:a=\"http://www.default.com\"><nDTO i:type=\"a:DTO\"><DateTime xmlns=\"http://schemas.datacontract.org/2004/07/System\">9999-12-31T23:59:59.9999999Z</DateTime><OffsetMinutes xmlns=\"http://schemas.datacontract.org/2004/07/System\">0</OffsetMinutes></nDTO></_data></ObjectContainer>";
         ObjectContainer deserialized = DataContractSerializerHelper.SerializeAndDeserialize(instance, expectedxmlstring, null, serializerfunc, false);
         Assert.Equal(DateTimeOffset.MaxValue, ((DTOContainer)deserialized.Data).nDTO);
+    }
+
+    [Fact]
+    public static void DCS_ExtensionData_UnknownElementWithCData()
+    {
+        // An unknown member that carries its value in a CDATA section, as can be produced by a
+        // newer contract version or an external system.
+        string sourceXml =
+            "<CdataVersioned xmlns=\"http://example.com/cdata\" xmlns:i=\"http://www.w3.org/2001/XMLSchema-instance\">" +
+            "<Prop1>hello</Prop1>" +
+            "<Prop2><![CDATA[<InnerTag2></InnerTag2>]]></Prop2>" +
+            "</CdataVersioned>";
+
+        // A version that knows Prop2 reads the CDATA content as the member value.
+        var directReader = XmlDictionaryReader.CreateTextReader(Encoding.UTF8.GetBytes(sourceXml), XmlDictionaryReaderQuotas.Max);
+        var direct = (CdataVersionedV2)new DataContractSerializer(typeof(CdataVersionedV2)).ReadObject(directReader);
+        Assert.Equal("<InnerTag2></InnerTag2>", direct.Prop2);
+
+        // A down-level version stores the unknown Prop2 (with CDATA) in ExtensionData. This used to
+        // throw a SerializationException because CDATA content was not handled while reading extension data.
+        var serV1 = new DataContractSerializer(typeof(CdataVersionedV1));
+        var v1Reader = XmlDictionaryReader.CreateTextReader(Encoding.UTF8.GetBytes(sourceXml), XmlDictionaryReaderQuotas.Max);
+        var v1 = (CdataVersionedV1)serV1.ReadObject(v1Reader);
+        Assert.Equal("hello", v1.Prop1);
+        Assert.NotNull(v1.ExtensionData);
+
+        // Round-trip the down-level object and read it back as the new version; Prop2 is preserved.
+        var ms = new MemoryStream();
+        serV1.WriteObject(ms, v1);
+        ms.Position = 0;
+        var v2 = (CdataVersionedV2)new DataContractSerializer(typeof(CdataVersionedV2)).ReadObject(ms);
+        Assert.Equal("hello", v2.Prop1);
+        Assert.Equal("<InnerTag2></InnerTag2>", v2.Prop2);
     }
 
     [Fact]
@@ -4061,7 +4184,7 @@ public static partial class DataContractSerializerTests
         Queue<string> q = new Queue<string>();
         q.Enqueue("first");
         q.Enqueue("second");
-        Queue<string> q2 = DataContractSerializerHelper.SerializeAndDeserialize<Queue<string>>(q, "<QueueOfstring xmlns=\"http://schemas.datacontract.org/2004/07/System.Collections.Generic\" xmlns:i=\"http://www.w3.org/2001/XMLSchema-instance\"><_array xmlns:a=\"http://schemas.microsoft.com/2003/10/Serialization/Arrays\"><a:string>first</a:string><a:string>second</a:string><a:string i:nil=\"true\"/><a:string i:nil=\"true\"/></_array><_head>0</_head><_size>2</_size><_tail>2</_tail><_version>3</_version></QueueOfstring>");
+        Queue<string> q2 = DataContractSerializerHelper.SerializeAndDeserialize<Queue<string>>(q, "<QueueOfstring xmlns=\"http://schemas.datacontract.org/2004/07/System.Collections.Generic\" xmlns:i=\"http://www.w3.org/2001/XMLSchema-instance\"><_array xmlns:a=\"http://schemas.microsoft.com/2003/10/Serialization/Arrays\"><a:string>first</a:string><a:string>second</a:string><a:string i:nil=\"true\"/><a:string i:nil=\"true\"/></_array><_head>0</_head><_size>2</_size><_tail>2</_tail><_version>2</_version></QueueOfstring>");
         Assert.Equal(q, q2);
         Assert.Equal(q.Count, q2.Count);
         Assert.Equal(q.Dequeue(), q2.Dequeue());
@@ -4214,10 +4337,12 @@ public static partial class DataContractSerializerTests
         for (int i = 0; i < myFamily.Members.Length; ++i)
         {
             Assert.Equal(myFamily.Members[i].Name, newFamily.Members[i].Name);
+            Assert.Equal(myFamily.Members[i].Age, newFamily.Members[i].Age);
         }
     }
 
     [Fact]
+    [SkipOnPlatform(TestPlatforms.Wasi, "/tmp is not preopened in the wasmtime '--dir .' sandbox, so temp files cannot be created.")]
     public static void DCS_FileStreamSurrogate()
     {
         using (var testFile = TempFile.Create())
@@ -4567,21 +4692,48 @@ public static partial class DataContractSerializerTests
     // Random OSR might cause a stack overflow on Windows x64
     private static bool IsNotWindowsRandomOSR => !PlatformDetection.IsWindows || (Environment.GetEnvironmentVariable("DOTNET_JitRandomOnStackReplacement") == null);
 
+    // DCS_DeeplyLinkedData runs the test body on a worker thread for stack-size control,
+    // so it requires multithreading support in addition to the OSR guard.
+    private static bool IsDeeplyLinkedDataSupported => IsNotWindowsRandomOSR && PlatformDetection.IsMultithreadingSupported;
+
     [SkipOnPlatform(TestPlatforms.Browser, "Causes a stack overflow")]
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/127463", typeof(PlatformDetection), nameof(PlatformDetection.IsAppleMobile), nameof(PlatformDetection.IsCoreCLR))]
-    [ConditionalFact(typeof(DataContractSerializerTests), nameof(IsNotWindowsRandomOSR))]
+    [ConditionalFact(typeof(DataContractSerializerTests), nameof(IsDeeplyLinkedDataSupported))]
     public static void DCS_DeeplyLinkedData()
     {
-        TypeWithLinkedProperty head = new TypeWithLinkedProperty();
-        TypeWithLinkedProperty cur = head;
-        for (int i = 0; i < 513; i++)
+        // The serializer recurses through dynamic-code paths roughly once per linked node.
+        // Default thread stacks on some platforms (notably Apple mobile) are not large enough
+        // for ~513 frames of dynamic-method-driven recursion, so run the body on a worker
+        // thread with an explicit 16 MB stack to keep the test platform-portable. 16 MB
+        // matches the maxStackSize used elsewhere in System.Threading.Thread tests.
+        const int StackSize = 16 * 1024 * 1024;
+        ExceptionDispatchInfo edi = null;
+        Thread t = new Thread(() =>
         {
-            cur.Child = new TypeWithLinkedProperty();
-            cur = cur.Child;
-        }
-        cur.Children = new List<TypeWithLinkedProperty> { new TypeWithLinkedProperty() };
-        TypeWithLinkedProperty actual = DataContractSerializerHelper.SerializeAndDeserialize(head, baseline: null, skipStringCompare: true);
-        Assert.NotNull(actual);
+            try
+            {
+                TypeWithLinkedProperty head = new TypeWithLinkedProperty();
+                TypeWithLinkedProperty cur = head;
+                for (int i = 0; i < 513; i++)
+                {
+                    cur.Child = new TypeWithLinkedProperty();
+                    cur = cur.Child;
+                }
+                cur.Children = new List<TypeWithLinkedProperty> { new TypeWithLinkedProperty() };
+                TypeWithLinkedProperty actual = DataContractSerializerHelper.SerializeAndDeserialize(head, baseline: null, skipStringCompare: true);
+                Assert.NotNull(actual);
+            }
+            catch (Exception ex)
+            {
+                edi = ExceptionDispatchInfo.Capture(ex);
+            }
+        }, StackSize)
+        {
+            IsBackground = true,
+        };
+        t.Start();
+        // Bounded join so a runtime-side deadlock can't hang the entire Helix work item.
+        Assert.True(t.Join(TimeSpan.FromMinutes(2)), "DCS_DeeplyLinkedData worker thread did not complete within timeout.");
+        edi?.Throw();
     }
 
     [Fact]
@@ -4604,6 +4756,28 @@ public static partial class DataContractSerializerTests
         XmlDictionaryReader reader = XmlDictionaryReader.CreateTextReader(ms, new System.Xml.XmlDictionaryReaderQuotas() { MaxStringContentLength = maxStringContentLength });
 
         Assert.Throws<System.Runtime.Serialization.SerializationException>(() => { dcs.ReadObject(reader); });
+    }
+
+    [Theory]
+    [InlineData("<s:")]
+    [InlineData("<s:1")]
+    public static void DCS_ReadObject_MalformedPrefix_InvalidLocalName_ThrowsSerializationException(string malformedElement)
+    {
+        var serializer = new DataContractSerializer(typeof(MalformedPrefixObject));
+
+        SerializationException ex = Assert.Throws<SerializationException>(() => serializer.ReadObject(CreateMalformedPrefixStream(malformedElement)));
+        Assert.IsType<XmlException>(ex.InnerException);
+    }
+
+    private static MemoryStream CreateMalformedPrefixStream(string malformedElement)
+    {
+        string xml = $@"<Program.Obj xmlns=""http://schemas.datacontract.org/2004/07/CoreFX.Fuzz"">{malformedElement}";
+        return new MemoryStream(Encoding.UTF8.GetBytes(xml));
+    }
+
+    [DataContract(Name = "Program.Obj", Namespace = "http://schemas.datacontract.org/2004/07/CoreFX.Fuzz")]
+    private sealed class MalformedPrefixObject
+    {
     }
 
     private static T DeserializeString<T>(string stringToDeserialize, bool shouldReportDeserializationExceptions = true, DataContractSerializerSettings settings = null, Func<DataContractSerializer> serializerFactory = null)

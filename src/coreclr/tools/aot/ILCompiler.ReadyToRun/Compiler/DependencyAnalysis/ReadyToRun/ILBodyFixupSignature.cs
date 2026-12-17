@@ -32,7 +32,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
     /// For most methods, _signatureMethod is already the EcmaMethod. For runtime-async methods, the JIT inlines
     /// an AsyncMethodVariant. The EcmaMethod for AsyncMethodVariant can be retrieved with GetPrimaryMethodDesc().
     /// </remarks>
-    public class ILBodyFixupSignature : Signature, IEquatable<ILBodyFixupSignature>
+    public class ILBodyFixupSignature : Signature
     {
         private readonly ReadyToRunFixupKind _fixupKind;
 
@@ -49,6 +49,15 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             Debug.Assert(signatureMethod.GetPrimaryMethodDesc() is EcmaMethod);
             _fixupKind = fixupKind;
             _signatureMethod = signatureMethod;
+        }
+
+        /// <summary>
+        /// Returns the method a compiled method's own IL body fixup is created for, or null if the compiled method cannot have one.
+        /// </summary>
+        public static MethodDesc GetSignatureMethodForCompiledMethod(MethodDesc compiledMethod)
+        {
+            MethodDesc typicalDef = compiledMethod.GetTypicalMethodDefinition();
+            return typicalDef is EcmaMethod or AsyncMethodVariant ? typicalDef : null;
         }
 
         public override int ClassCode => 308579267;
@@ -115,6 +124,8 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             sb.Append(nameMangler.CompilationUnitPrefix);
             sb.Append($@"ILBodyFixupSignature({_fixupKind.ToString()}): ");
             sb.Append(nameMangler.GetMangledMethodName(ILMethod));
+            sb.Append(" for ");
+            sb.Append(nameMangler.GetMangledMethodName(_signatureMethod));
         }
 
         public override int CompareToImpl(ISortableNode other, CompilerComparer comparer)
@@ -131,7 +142,5 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         {
             return $"ILBodyFixupSignature {_fixupKind} {_signatureMethod}";
         }
-
-        public bool Equals(ILBodyFixupSignature other) => object.ReferenceEquals(other, this);
     }
 }

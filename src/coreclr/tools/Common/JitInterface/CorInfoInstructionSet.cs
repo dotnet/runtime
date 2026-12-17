@@ -23,6 +23,7 @@ namespace Internal.JitInterface
         ARM64_Crc32 = InstructionSet_ARM64.Crc32,
         ARM64_Dp = InstructionSet_ARM64.Dp,
         ARM64_Rdm = InstructionSet_ARM64.Rdm,
+        ARM64_Fp16 = InstructionSet_ARM64.Fp16,
         ARM64_Sha1 = InstructionSet_ARM64.Sha1,
         ARM64_Sha256 = InstructionSet_ARM64.Sha256,
         ARM64_Atomics = InstructionSet_ARM64.Atomics,
@@ -38,14 +39,17 @@ namespace Internal.JitInterface
         ARM64_Sha3 = InstructionSet_ARM64.Sha3,
         ARM64_Sm4 = InstructionSet_ARM64.Sm4,
         ARM64_SveAes = InstructionSet_ARM64.SveAes,
+        ARM64_SvePmull128 = InstructionSet_ARM64.SvePmull128,
         ARM64_SveSha3 = InstructionSet_ARM64.SveSha3,
         ARM64_SveSm4 = InstructionSet_ARM64.SveSm4,
+        ARM64_Cssc = InstructionSet_ARM64.Cssc,
         ARM64_ArmBase_Arm64 = InstructionSet_ARM64.ArmBase_Arm64,
         ARM64_AdvSimd_Arm64 = InstructionSet_ARM64.AdvSimd_Arm64,
         ARM64_Aes_Arm64 = InstructionSet_ARM64.Aes_Arm64,
         ARM64_Crc32_Arm64 = InstructionSet_ARM64.Crc32_Arm64,
         ARM64_Dp_Arm64 = InstructionSet_ARM64.Dp_Arm64,
         ARM64_Rdm_Arm64 = InstructionSet_ARM64.Rdm_Arm64,
+        ARM64_Fp16_Arm64 = InstructionSet_ARM64.Fp16_Arm64,
         ARM64_Sha1_Arm64 = InstructionSet_ARM64.Sha1_Arm64,
         ARM64_Sha256_Arm64 = InstructionSet_ARM64.Sha256_Arm64,
         ARM64_Sve_Arm64 = InstructionSet_ARM64.Sve_Arm64,
@@ -53,12 +57,22 @@ namespace Internal.JitInterface
         ARM64_Sha3_Arm64 = InstructionSet_ARM64.Sha3_Arm64,
         ARM64_Sm4_Arm64 = InstructionSet_ARM64.Sm4_Arm64,
         ARM64_SveAes_Arm64 = InstructionSet_ARM64.SveAes_Arm64,
+        ARM64_SvePmull128_Arm64 = InstructionSet_ARM64.SvePmull128_Arm64,
         ARM64_SveSha3_Arm64 = InstructionSet_ARM64.SveSha3_Arm64,
         ARM64_SveSm4_Arm64 = InstructionSet_ARM64.SveSm4_Arm64,
         RiscV64_RiscV64Base = InstructionSet_RiscV64.RiscV64Base,
         RiscV64_Zba = InstructionSet_RiscV64.Zba,
         RiscV64_Zbb = InstructionSet_RiscV64.Zbb,
         RiscV64_Zbs = InstructionSet_RiscV64.Zbs,
+        RiscV64_Zicond = InstructionSet_RiscV64.Zicond,
+        Wasm32_WasmBase = InstructionSet_Wasm32.WasmBase,
+        Wasm32_PackedSimd = InstructionSet_Wasm32.PackedSimd,
+        Wasm32_Vector128 = InstructionSet_Wasm32.Vector128,
+        Wasm32_RelaxedSimd = InstructionSet_Wasm32.RelaxedSimd,
+        Wasm64_WasmBase = InstructionSet_Wasm64.WasmBase,
+        Wasm64_PackedSimd = InstructionSet_Wasm64.PackedSimd,
+        Wasm64_Vector128 = InstructionSet_Wasm64.Vector128,
+        Wasm64_RelaxedSimd = InstructionSet_Wasm64.RelaxedSimd,
         X64_X86Base = InstructionSet_X64.X86Base,
         X64_AVX = InstructionSet_X64.AVX,
         X64_AVX2 = InstructionSet_X64.AVX2,
@@ -162,38 +176,43 @@ namespace Internal.JitInterface
         Crc32 = 4,
         Dp = 5,
         Rdm = 6,
-        Sha1 = 7,
-        Sha256 = 8,
-        Atomics = 9,
-        Vector64 = 10,
-        Vector128 = 11,
-        VectorT = 12,
-        Dczva = 13,
-        Rcpc = 14,
-        VectorT128 = 15,
-        Rcpc2 = 16,
-        Sve = 17,
-        Sve2 = 18,
-        Sha3 = 19,
-        Sm4 = 20,
-        SveAes = 21,
-        SveSha3 = 22,
-        SveSm4 = 23,
-        ArmBase_Arm64 = 24,
-        AdvSimd_Arm64 = 25,
-        Aes_Arm64 = 26,
-        Crc32_Arm64 = 27,
-        Dp_Arm64 = 28,
-        Rdm_Arm64 = 29,
-        Sha1_Arm64 = 30,
-        Sha256_Arm64 = 31,
-        Sve_Arm64 = 32,
-        Sve2_Arm64 = 33,
-        Sha3_Arm64 = 34,
-        Sm4_Arm64 = 35,
-        SveAes_Arm64 = 36,
-        SveSha3_Arm64 = 37,
-        SveSm4_Arm64 = 38,
+        Fp16 = 7,
+        Sha1 = 8,
+        Sha256 = 9,
+        Atomics = 10,
+        Vector64 = 11,
+        Vector128 = 12,
+        VectorT = 13,
+        Dczva = 14,
+        Rcpc = 15,
+        VectorT128 = 16,
+        Rcpc2 = 17,
+        Sve = 18,
+        Sve2 = 19,
+        Sha3 = 20,
+        Sm4 = 21,
+        SveAes = 22,
+        SvePmull128 = 23,
+        SveSha3 = 24,
+        SveSm4 = 25,
+        Cssc = 26,
+        ArmBase_Arm64 = 27,
+        AdvSimd_Arm64 = 28,
+        Aes_Arm64 = 29,
+        Crc32_Arm64 = 30,
+        Dp_Arm64 = 31,
+        Rdm_Arm64 = 32,
+        Fp16_Arm64 = 33,
+        Sha1_Arm64 = 34,
+        Sha256_Arm64 = 35,
+        Sve_Arm64 = 36,
+        Sve2_Arm64 = 37,
+        Sha3_Arm64 = 38,
+        Sm4_Arm64 = 39,
+        SveAes_Arm64 = 40,
+        SvePmull128_Arm64 = 41,
+        SveSha3_Arm64 = 42,
+        SveSm4_Arm64 = 43,
     }
 
     public enum InstructionSet_RiscV64
@@ -204,6 +223,27 @@ namespace Internal.JitInterface
         Zba = 2,
         Zbb = 3,
         Zbs = 4,
+        Zicond = 5,
+    }
+
+    public enum InstructionSet_Wasm32
+    {
+        ILLEGAL = InstructionSet.ILLEGAL,
+        NONE = InstructionSet.NONE,
+        WasmBase = 1,
+        PackedSimd = 2,
+        Vector128 = 3,
+        RelaxedSimd = 4,
+    }
+
+    public enum InstructionSet_Wasm64
+    {
+        ILLEGAL = InstructionSet.ILLEGAL,
+        NONE = InstructionSet.NONE,
+        WasmBase = 1,
+        PackedSimd = 2,
+        Vector128 = 3,
+        RelaxedSimd = 4,
     }
 
     public enum InstructionSet_X64
@@ -319,6 +359,10 @@ namespace Internal.JitInterface
 
         public IEnumerable<InstructionSet_RiscV64> RiscV64Flags => this.Select((x) => (InstructionSet_RiscV64)x);
 
+        public IEnumerable<InstructionSet_Wasm32> Wasm32Flags => this.Select((x) => (InstructionSet_Wasm32)x);
+
+        public IEnumerable<InstructionSet_Wasm64> Wasm64Flags => this.Select((x) => (InstructionSet_Wasm64)x);
+
         public IEnumerable<InstructionSet_X64> X64Flags => this.Select((x) => (InstructionSet_X64)x);
 
         public IEnumerable<InstructionSet_X86> X86Flags => this.Select((x) => (InstructionSet_X86)x);
@@ -430,30 +474,42 @@ namespace Internal.JitInterface
         {
             switch (architecture)
             {
-            case TargetArchitecture.ARM64:
-                switch (input)
-                {
-                case InstructionSet.ARM64_Vector64: return InstructionSet.ARM64_AdvSimd;
-                case InstructionSet.ARM64_Vector128: return InstructionSet.ARM64_AdvSimd;
-                case InstructionSet.ARM64_VectorT: return InstructionSet.ARM64_Sve;
-                }
-                break;
-            case TargetArchitecture.X64:
-                switch (input)
-                {
-                case InstructionSet.X64_Vector128: return InstructionSet.X64_X86Base;
-                case InstructionSet.X64_Vector256: return InstructionSet.X64_AVX;
-                case InstructionSet.X64_Vector512: return InstructionSet.X64_AVX512;
-                }
-                break;
-            case TargetArchitecture.X86:
-                switch (input)
-                {
-                case InstructionSet.X86_Vector128: return InstructionSet.X86_X86Base;
-                case InstructionSet.X86_Vector256: return InstructionSet.X86_AVX;
-                case InstructionSet.X86_Vector512: return InstructionSet.X86_AVX512;
-                }
-                break;
+                case TargetArchitecture.ARM64:
+                    switch (input)
+                    {
+                        case InstructionSet.ARM64_Vector64: return InstructionSet.ARM64_AdvSimd;
+                        case InstructionSet.ARM64_Vector128: return InstructionSet.ARM64_AdvSimd;
+                        case InstructionSet.ARM64_VectorT: return InstructionSet.ARM64_Sve;
+                    }
+                    break;
+                case TargetArchitecture.Wasm32:
+                    switch (input)
+                    {
+                        case InstructionSet.Wasm32_Vector128: return InstructionSet.Wasm32_PackedSimd;
+                    }
+                    break;
+                case TargetArchitecture.Wasm64:
+                    switch (input)
+                    {
+                        case InstructionSet.Wasm64_Vector128: return InstructionSet.Wasm64_PackedSimd;
+                    }
+                    break;
+                case TargetArchitecture.X64:
+                    switch (input)
+                    {
+                        case InstructionSet.X64_Vector128: return InstructionSet.X64_X86Base;
+                        case InstructionSet.X64_Vector256: return InstructionSet.X64_AVX;
+                        case InstructionSet.X64_Vector512: return InstructionSet.X64_AVX512;
+                    }
+                    break;
+                case TargetArchitecture.X86:
+                    switch (input)
+                    {
+                        case InstructionSet.X86_Vector128: return InstructionSet.X86_X86Base;
+                        case InstructionSet.X86_Vector256: return InstructionSet.X86_AVX;
+                        case InstructionSet.X86_Vector512: return InstructionSet.X86_AVX512;
+                    }
+                    break;
             }
             return input;
         }
@@ -467,320 +523,352 @@ namespace Internal.JitInterface
                 oldflags = resultflags;
                 switch (architecture)
                 {
+                    case TargetArchitecture.ARM64:
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Aes))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Aes_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Aes_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Aes);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Crc32))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Crc32_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Crc32_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Crc32);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Dp))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Dp_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Dp_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Dp);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Rdm))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Rdm_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Rdm_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Rdm);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Fp16))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Fp16_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Fp16_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Fp16);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha1))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sha1_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha1_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sha1);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha256))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sha256_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha256_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sha256);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sve_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve2))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sve2_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve2_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sve2);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha3))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sha3_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha3_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sha3);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sm4))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sm4_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sm4_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sm4);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveAes))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveAes_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveAes_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveAes);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SvePmull128))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SvePmull128_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SvePmull128_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SvePmull128);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSha3))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveSha3_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSha3_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveSha3);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSm4))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveSm4_Arm64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSm4_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveSm4);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Aes))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Crc32))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Dp))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Rdm))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Fp16))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha1))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha256))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Vector64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Vector128))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_VectorT))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_VectorT128))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve2))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha3))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sm4))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveAes))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveAes))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Aes);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SvePmull128))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSha3))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSha3))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sha3);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSm4))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSm4))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sm4);
+                        break;
 
-                case TargetArchitecture.ARM64:
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase_Arm64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd_Arm64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Aes))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Aes_Arm64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Aes_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Aes);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Crc32))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Crc32_Arm64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Crc32_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Crc32);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Dp))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Dp_Arm64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Dp_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Dp);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Rdm))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Rdm_Arm64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Rdm_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Rdm);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha1))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sha1_Arm64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha1_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sha1);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha256))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sha256_Arm64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha256_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sha256);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sve_Arm64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve2))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sve2_Arm64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve2_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sve2);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha3))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sha3_Arm64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha3_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sha3);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sm4))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sm4_Arm64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sm4_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sm4);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveAes))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_SveAes_Arm64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveAes_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_SveAes);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSha3))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_SveSha3_Arm64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSha3_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_SveSha3);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSm4))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_SveSm4_Arm64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSm4_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_SveSm4);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Aes))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Crc32))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Dp))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Rdm))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha1))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha256))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Vector64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Vector128))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_VectorT))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_VectorT128))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve2))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha3))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sm4))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveAes))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveAes))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Aes);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSha3))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSha3))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sha3);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSm4))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSm4))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sm4);
-                    break;
+                    case TargetArchitecture.RiscV64:
+                        if (resultflags.HasInstructionSet(InstructionSet.RiscV64_Zbb))
+                            resultflags.AddInstructionSet(InstructionSet.RiscV64_RiscV64Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.RiscV64_Zba))
+                            resultflags.AddInstructionSet(InstructionSet.RiscV64_RiscV64Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.RiscV64_Zbs))
+                            resultflags.AddInstructionSet(InstructionSet.RiscV64_RiscV64Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.RiscV64_Zicond))
+                            resultflags.AddInstructionSet(InstructionSet.RiscV64_RiscV64Base);
+                        break;
 
-                case TargetArchitecture.RiscV64:
-                    if (resultflags.HasInstructionSet(InstructionSet.RiscV64_Zbb))
-                        resultflags.AddInstructionSet(InstructionSet.RiscV64_RiscV64Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.RiscV64_Zba))
-                        resultflags.AddInstructionSet(InstructionSet.RiscV64_RiscV64Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.RiscV64_Zbs))
-                        resultflags.AddInstructionSet(InstructionSet.RiscV64_RiscV64Base);
-                    break;
+                    case TargetArchitecture.Wasm32:
+                        if (resultflags.HasInstructionSet(InstructionSet.Wasm32_Vector128))
+                            resultflags.AddInstructionSet(InstructionSet.Wasm32_PackedSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.Wasm32_RelaxedSimd))
+                            resultflags.AddInstructionSet(InstructionSet.Wasm32_PackedSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.Wasm32_PackedSimd))
+                            resultflags.AddInstructionSet(InstructionSet.Wasm32_WasmBase);
+                        break;
 
-                case TargetArchitecture.X64:
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X64_X86Base_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX2_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v2))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512v2_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v2_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512v2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v3))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512v3_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v3_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512v3);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v1))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX10v1_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v1_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX10v1);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v2))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX10v2_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v2_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX10v2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AES))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AES_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AES_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AES);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVXIFMA))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVXIFMA_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVXIFMA_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVXIFMA);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVXVNNI))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVXVNNI_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVXVNNI_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVXVNNI);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI))
-                        resultflags.AddInstructionSet(InstructionSet.X64_GFNI_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_GFNI);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_SHA))
-                        resultflags.AddInstructionSet(InstructionSet.X64_SHA_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_SHA_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_SHA);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_WAITPKG))
-                        resultflags.AddInstructionSet(InstructionSet.X64_WAITPKG_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_WAITPKG_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_WAITPKG);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_X86Serialize))
-                        resultflags.AddInstructionSet(InstructionSet.X64_X86Serialize_X64);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_X86Serialize_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_X86Serialize);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX))
-                        resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v2))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v3))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512v2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v1))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512v3);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v2))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX10v1);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AES))
-                        resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AES_V256))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AES);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AES_V256))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AES_V512))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AES_V256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AES_V512))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVXIFMA))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVXVNNI))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI))
-                        resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI_V256))
-                        resultflags.AddInstructionSet(InstructionSet.X64_GFNI);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI_V256))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI_V512))
-                        resultflags.AddInstructionSet(InstructionSet.X64_GFNI_V256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI_V512))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_SHA))
-                        resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_WAITPKG))
-                        resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_X86Serialize))
-                        resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVXVNNIINT))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVXVNNIINT_V512))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX10v2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_Vector128))
-                        resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_Vector256))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_Vector512))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_VectorT128))
-                        resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_VectorT256))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_VectorT512))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
-                    break;
+                    case TargetArchitecture.Wasm64:
+                        if (resultflags.HasInstructionSet(InstructionSet.Wasm64_Vector128))
+                            resultflags.AddInstructionSet(InstructionSet.Wasm64_PackedSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.Wasm64_RelaxedSimd))
+                            resultflags.AddInstructionSet(InstructionSet.Wasm64_PackedSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.Wasm64_PackedSimd))
+                            resultflags.AddInstructionSet(InstructionSet.Wasm64_WasmBase);
+                        break;
 
-                case TargetArchitecture.X86:
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX))
-                        resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX2))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512v2))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512v3))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX512v2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX10v1))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX512v3);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX10v2))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX10v1);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AES))
-                        resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AES_V256))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AES);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AES_V256))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AES_V512))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AES_V256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AES_V512))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512VP2INTERSECT))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVXIFMA))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVXVNNI))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_GFNI))
-                        resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_GFNI_V256))
-                        resultflags.AddInstructionSet(InstructionSet.X86_GFNI);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_GFNI_V256))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_GFNI_V512))
-                        resultflags.AddInstructionSet(InstructionSet.X86_GFNI_V256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_GFNI_V512))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_SHA))
-                        resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_WAITPKG))
-                        resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_X86Serialize))
-                        resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVXVNNIINT))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVXVNNIINT_V512))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX10v2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_Vector128))
-                        resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_Vector256))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_Vector512))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_VectorT128))
-                        resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_VectorT256))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_VectorT512))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX512);
-                    break;
+                    case TargetArchitecture.X64:
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Base_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX2_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v2))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512v2_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v2_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512v2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v3))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512v3_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v3_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512v3);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v1))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX10v1_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v1_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX10v1);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v2))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX10v2_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v2_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX10v2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AES))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AES_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AES_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AES);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVXIFMA))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVXIFMA_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVXIFMA_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVXIFMA);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVXVNNI))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVXVNNI_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVXVNNI_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVXVNNI);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI))
+                            resultflags.AddInstructionSet(InstructionSet.X64_GFNI_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_GFNI);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_SHA))
+                            resultflags.AddInstructionSet(InstructionSet.X64_SHA_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_SHA_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_SHA);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_WAITPKG))
+                            resultflags.AddInstructionSet(InstructionSet.X64_WAITPKG_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_WAITPKG_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_WAITPKG);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Serialize))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Serialize_X64);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Serialize_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Serialize);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v2))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v3))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512v2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v1))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512v3);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v2))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX10v1);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AES))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AES_V256))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AES);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AES_V256))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AES_V512))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AES_V256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AES_V512))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVXIFMA))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVXVNNI))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI_V256))
+                            resultflags.AddInstructionSet(InstructionSet.X64_GFNI);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI_V256))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI_V512))
+                            resultflags.AddInstructionSet(InstructionSet.X64_GFNI_V256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI_V512))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_SHA))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_WAITPKG))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Serialize))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVXVNNIINT))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVXVNNIINT_V512))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX10v2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_Vector128))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_Vector256))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_Vector512))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_VectorT128))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_VectorT256))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_VectorT512))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
+                        break;
+
+                    case TargetArchitecture.X86:
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX))
+                            resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX2))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512v2))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512v3))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX512v2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX10v1))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX512v3);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX10v2))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX10v1);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AES))
+                            resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AES_V256))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AES);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AES_V256))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AES_V512))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AES_V256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AES_V512))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512VP2INTERSECT))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVXIFMA))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVXVNNI))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_GFNI))
+                            resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_GFNI_V256))
+                            resultflags.AddInstructionSet(InstructionSet.X86_GFNI);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_GFNI_V256))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_GFNI_V512))
+                            resultflags.AddInstructionSet(InstructionSet.X86_GFNI_V256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_GFNI_V512))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_SHA))
+                            resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_WAITPKG))
+                            resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_X86Serialize))
+                            resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVXVNNIINT))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVXVNNIINT_V512))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX10v2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_Vector128))
+                            resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_Vector256))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_Vector512))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_VectorT128))
+                            resultflags.AddInstructionSet(InstructionSet.X86_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_VectorT256))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_VectorT512))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX512);
+                        break;
                 }
             } while (!oldflags.Equals(resultflags));
 
             return resultflags;
         }
 
+        // Expands unsupported instruction sets. If A implies B and B is unsupported, A is unsupported too.
         public void ExpandInstructionSetByReverseImplication(TargetArchitecture architecture)
         {
             this = ExpandInstructionSetByReverseImplicationHelper(architecture, this);
@@ -796,251 +884,279 @@ namespace Internal.JitInterface
                 switch (architecture)
                 {
 
-                case TargetArchitecture.ARM64:
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Aes_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Aes);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Crc32_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Crc32);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Dp_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Dp);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Rdm_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Rdm);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha1_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sha1);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha256_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sha256);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve2_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sve2);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha3_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sha3);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sm4_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sm4);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveAes_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_SveAes);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSha3_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_SveSha3);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSm4_Arm64))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_SveSm4);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Aes);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Crc32);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Dp);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Rdm);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sha1);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sha256);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Vector64);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Vector128);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_VectorT);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_VectorT128);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sve2);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sha3);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_Sm4);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_SveAes);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Aes))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_SveAes);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_SveSha3);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha3))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_SveSha3);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_SveSm4);
-                    if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sm4))
-                        resultflags.AddInstructionSet(InstructionSet.ARM64_SveSm4);
-                    break;
+                    case TargetArchitecture.ARM64:
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_ArmBase);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Aes_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Aes);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Crc32_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Crc32);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Dp_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Dp);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Rdm_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Rdm);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Fp16_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Fp16);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha1_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sha1);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha256_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sha256);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve2_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sve2);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha3_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sha3);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sm4_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sm4);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveAes_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveAes);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SvePmull128_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SvePmull128);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSha3_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveSha3);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_SveSm4_Arm64))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveSm4);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_AdvSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Aes);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Crc32);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Dp);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Rdm);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Fp16);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sha1);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sha256);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Vector64);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Vector128);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_VectorT);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_VectorT128);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_AdvSimd))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sve);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sve2);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sha3);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_ArmBase))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_Sm4);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveAes);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Aes))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveAes);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SvePmull128);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveSha3);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sha3))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveSha3);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sve))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveSm4);
+                        if (resultflags.HasInstructionSet(InstructionSet.ARM64_Sm4))
+                            resultflags.AddInstructionSet(InstructionSet.ARM64_SveSm4);
+                        break;
 
-                case TargetArchitecture.RiscV64:
-                    if (resultflags.HasInstructionSet(InstructionSet.RiscV64_RiscV64Base))
-                        resultflags.AddInstructionSet(InstructionSet.RiscV64_Zbb);
-                    if (resultflags.HasInstructionSet(InstructionSet.RiscV64_RiscV64Base))
-                        resultflags.AddInstructionSet(InstructionSet.RiscV64_Zba);
-                    if (resultflags.HasInstructionSet(InstructionSet.RiscV64_RiscV64Base))
-                        resultflags.AddInstructionSet(InstructionSet.RiscV64_Zbs);
-                    break;
+                    case TargetArchitecture.RiscV64:
+                        if (resultflags.HasInstructionSet(InstructionSet.RiscV64_RiscV64Base))
+                            resultflags.AddInstructionSet(InstructionSet.RiscV64_Zbb);
+                        if (resultflags.HasInstructionSet(InstructionSet.RiscV64_RiscV64Base))
+                            resultflags.AddInstructionSet(InstructionSet.RiscV64_Zba);
+                        if (resultflags.HasInstructionSet(InstructionSet.RiscV64_RiscV64Base))
+                            resultflags.AddInstructionSet(InstructionSet.RiscV64_Zbs);
+                        if (resultflags.HasInstructionSet(InstructionSet.RiscV64_RiscV64Base))
+                            resultflags.AddInstructionSet(InstructionSet.RiscV64_Zicond);
+                        break;
 
-                case TargetArchitecture.X64:
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v2_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512v2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v3_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512v3);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v1_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX10v1);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v2_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX10v2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AES_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AES);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVXIFMA_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVXIFMA);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVXVNNI_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVXVNNI);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_GFNI);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_SHA_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_SHA);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_WAITPKG_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_WAITPKG);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_X86Serialize_X64))
-                        resultflags.AddInstructionSet(InstructionSet.X64_X86Serialize);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512v2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v2))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512v3);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v3))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX10v1);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v1))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX10v2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AES);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AES))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AES_V256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AES_V256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AES_V256))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AES_V512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AES_V512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVXIFMA);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVXVNNI);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X64_GFNI);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI))
-                        resultflags.AddInstructionSet(InstructionSet.X64_GFNI_V256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX))
-                        resultflags.AddInstructionSet(InstructionSet.X64_GFNI_V256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI_V256))
-                        resultflags.AddInstructionSet(InstructionSet.X64_GFNI_V512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
-                        resultflags.AddInstructionSet(InstructionSet.X64_GFNI_V512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X64_SHA);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X64_WAITPKG);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X64_X86Serialize);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVXVNNIINT);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v2))
-                        resultflags.AddInstructionSet(InstructionSet.X64_AVXVNNIINT_V512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X64_Vector128);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX))
-                        resultflags.AddInstructionSet(InstructionSet.X64_Vector256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
-                        resultflags.AddInstructionSet(InstructionSet.X64_Vector512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X64_VectorT128);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2))
-                        resultflags.AddInstructionSet(InstructionSet.X64_VectorT256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
-                        resultflags.AddInstructionSet(InstructionSet.X64_VectorT512);
-                    break;
+                    case TargetArchitecture.Wasm32:
+                        if (resultflags.HasInstructionSet(InstructionSet.Wasm32_PackedSimd))
+                            resultflags.AddInstructionSet(InstructionSet.Wasm32_Vector128);
+                        if (resultflags.HasInstructionSet(InstructionSet.Wasm32_PackedSimd))
+                            resultflags.AddInstructionSet(InstructionSet.Wasm32_RelaxedSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.Wasm32_WasmBase))
+                            resultflags.AddInstructionSet(InstructionSet.Wasm32_PackedSimd);
+                        break;
 
-                case TargetArchitecture.X86:
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX2))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX512v2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512v2))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX512v3);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512v3))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX10v1);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX10v1))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX10v2);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AES);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AES))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AES_V256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AES_V256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AES_V256))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AES_V512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AES_V512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVX512VP2INTERSECT);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX2))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVXIFMA);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX2))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVXVNNI);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X86_GFNI);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_GFNI))
-                        resultflags.AddInstructionSet(InstructionSet.X86_GFNI_V256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX))
-                        resultflags.AddInstructionSet(InstructionSet.X86_GFNI_V256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_GFNI_V256))
-                        resultflags.AddInstructionSet(InstructionSet.X86_GFNI_V512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512))
-                        resultflags.AddInstructionSet(InstructionSet.X86_GFNI_V512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X86_SHA);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X86_WAITPKG);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X86_X86Serialize);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX2))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVXVNNIINT);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX10v2))
-                        resultflags.AddInstructionSet(InstructionSet.X86_AVXVNNIINT_V512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X86_Vector128);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX))
-                        resultflags.AddInstructionSet(InstructionSet.X86_Vector256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512))
-                        resultflags.AddInstructionSet(InstructionSet.X86_Vector512);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
-                        resultflags.AddInstructionSet(InstructionSet.X86_VectorT128);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX2))
-                        resultflags.AddInstructionSet(InstructionSet.X86_VectorT256);
-                    if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512))
-                        resultflags.AddInstructionSet(InstructionSet.X86_VectorT512);
-                    break;
+                    case TargetArchitecture.Wasm64:
+                        if (resultflags.HasInstructionSet(InstructionSet.Wasm64_PackedSimd))
+                            resultflags.AddInstructionSet(InstructionSet.Wasm64_Vector128);
+                        if (resultflags.HasInstructionSet(InstructionSet.Wasm64_PackedSimd))
+                            resultflags.AddInstructionSet(InstructionSet.Wasm64_RelaxedSimd);
+                        if (resultflags.HasInstructionSet(InstructionSet.Wasm64_WasmBase))
+                            resultflags.AddInstructionSet(InstructionSet.Wasm64_PackedSimd);
+                        break;
+
+                    case TargetArchitecture.X64:
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Base);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v2_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512v2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v3_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512v3);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v1_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX10v1);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v2_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX10v2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AES_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AES);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVXIFMA_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVXIFMA);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVXVNNI_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVXVNNI);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_GFNI);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_SHA_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_SHA);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_WAITPKG_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_WAITPKG);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Serialize_X64))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Serialize);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512v2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v2))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512v3);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512v3))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX10v1);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v1))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX10v2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AES);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AES))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AES_V256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AES_V256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AES_V256))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AES_V512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AES_V512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVX512VP2INTERSECT);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVXIFMA);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVXVNNI);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X64_GFNI);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI))
+                            resultflags.AddInstructionSet(InstructionSet.X64_GFNI_V256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX))
+                            resultflags.AddInstructionSet(InstructionSet.X64_GFNI_V256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_GFNI_V256))
+                            resultflags.AddInstructionSet(InstructionSet.X64_GFNI_V512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
+                            resultflags.AddInstructionSet(InstructionSet.X64_GFNI_V512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X64_SHA);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X64_WAITPKG);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X64_X86Serialize);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVXVNNIINT);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX10v2))
+                            resultflags.AddInstructionSet(InstructionSet.X64_AVXVNNIINT_V512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X64_Vector128);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX))
+                            resultflags.AddInstructionSet(InstructionSet.X64_Vector256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
+                            resultflags.AddInstructionSet(InstructionSet.X64_Vector512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X64_VectorT128);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX2))
+                            resultflags.AddInstructionSet(InstructionSet.X64_VectorT256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X64_AVX512))
+                            resultflags.AddInstructionSet(InstructionSet.X64_VectorT512);
+                        break;
+
+                    case TargetArchitecture.X86:
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX2))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX512v2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512v2))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX512v3);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512v3))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX10v1);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX10v1))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX10v2);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AES);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AES))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AES_V256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AES_V256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AES_V256))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AES_V512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AES_V512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVX512VP2INTERSECT);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX2))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVXIFMA);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX2))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVXVNNI);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X86_GFNI);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_GFNI))
+                            resultflags.AddInstructionSet(InstructionSet.X86_GFNI_V256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX))
+                            resultflags.AddInstructionSet(InstructionSet.X86_GFNI_V256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_GFNI_V256))
+                            resultflags.AddInstructionSet(InstructionSet.X86_GFNI_V512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512))
+                            resultflags.AddInstructionSet(InstructionSet.X86_GFNI_V512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X86_SHA);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X86_WAITPKG);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X86_X86Serialize);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX2))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVXVNNIINT);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX10v2))
+                            resultflags.AddInstructionSet(InstructionSet.X86_AVXVNNIINT_V512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X86_Vector128);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX))
+                            resultflags.AddInstructionSet(InstructionSet.X86_Vector256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512))
+                            resultflags.AddInstructionSet(InstructionSet.X86_Vector512);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_X86Base))
+                            resultflags.AddInstructionSet(InstructionSet.X86_VectorT128);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX2))
+                            resultflags.AddInstructionSet(InstructionSet.X86_VectorT256);
+                        if (resultflags.HasInstructionSet(InstructionSet.X86_AVX512))
+                            resultflags.AddInstructionSet(InstructionSet.X86_VectorT512);
+                        break;
                 }
             } while (!oldflags.Equals(resultflags));
 
@@ -1062,7 +1178,14 @@ namespace Internal.JitInterface
                 { ("armv8.4-a",  TargetArchitecture.ARM64), "armv8.3-a dotprod rcpc2" },
                 { ("armv8.5-a",  TargetArchitecture.ARM64), "armv8.4-a" },
                 { ("armv8.6-a",  TargetArchitecture.ARM64), "armv8.5-a" },
+                { ("armv8.7-a",  TargetArchitecture.ARM64), "armv8.6-a" },
+                { ("armv8.8-a",  TargetArchitecture.ARM64), "armv8.7-a" },
+                { ("armv8.9-a",  TargetArchitecture.ARM64), "armv8.8-a cssc" },
                 { ("apple-m1",   TargetArchitecture.ARM64), "armv8.5-a" },
+                { ("apple-m2",   TargetArchitecture.ARM64), "armv8.6-a" },
+                { ("apple-m3",   TargetArchitecture.ARM64), "armv8.6-a" },
+                { ("apple-m4",   TargetArchitecture.ARM64), "armv8.7-a" },
+                { ("apple-m5",   TargetArchitecture.ARM64), "armv8.9-a" },
             };
 
         public static IEnumerable<string> AllCpuNames =>
@@ -1099,6 +1222,7 @@ namespace Internal.JitInterface
                     yield return new InstructionSetInfo("crc", "Crc32", InstructionSet.ARM64_Crc32, true);
                     yield return new InstructionSetInfo("dotprod", "Dp", InstructionSet.ARM64_Dp, true);
                     yield return new InstructionSetInfo("rdma", "Rdm", InstructionSet.ARM64_Rdm, true);
+                    yield return new InstructionSetInfo("fp16", "", InstructionSet.ARM64_Fp16, true);
                     yield return new InstructionSetInfo("sha1", "Sha1", InstructionSet.ARM64_Sha1, true);
                     yield return new InstructionSetInfo("sha2", "Sha256", InstructionSet.ARM64_Sha256, true);
                     yield return new InstructionSetInfo("lse", "", InstructionSet.ARM64_Atomics, true);
@@ -1114,8 +1238,10 @@ namespace Internal.JitInterface
                     yield return new InstructionSetInfo("sha3", "Sha3", InstructionSet.ARM64_Sha3, true);
                     yield return new InstructionSetInfo("sm4", "Sm4", InstructionSet.ARM64_Sm4, true);
                     yield return new InstructionSetInfo("sve_aes", "SveAes", InstructionSet.ARM64_SveAes, true);
+                    yield return new InstructionSetInfo("sve_pmull128", "SvePmull128", InstructionSet.ARM64_SvePmull128, true);
                     yield return new InstructionSetInfo("sve_sha3", "SveSha3", InstructionSet.ARM64_SveSha3, true);
                     yield return new InstructionSetInfo("sve_sm4", "SveSm4", InstructionSet.ARM64_SveSm4, true);
+                    yield return new InstructionSetInfo("cssc", "", InstructionSet.ARM64_Cssc, true);
                     break;
 
                 case TargetArchitecture.RiscV64:
@@ -1123,6 +1249,21 @@ namespace Internal.JitInterface
                     yield return new InstructionSetInfo("zba", "", InstructionSet.RiscV64_Zba, true);
                     yield return new InstructionSetInfo("zbb", "", InstructionSet.RiscV64_Zbb, true);
                     yield return new InstructionSetInfo("zbs", "", InstructionSet.RiscV64_Zbs, true);
+                    yield return new InstructionSetInfo("zicond", "", InstructionSet.RiscV64_Zicond, true);
+                    break;
+
+                case TargetArchitecture.Wasm32:
+                    yield return new InstructionSetInfo("base", "WasmBase", InstructionSet.Wasm32_WasmBase, true);
+                    yield return new InstructionSetInfo("simd128", "PackedSimd", InstructionSet.Wasm32_PackedSimd, true);
+                    yield return new InstructionSetInfo("Vector128", "", InstructionSet.Wasm32_Vector128, false);
+                    yield return new InstructionSetInfo("relaxed-simd", "RelaxedSimd", InstructionSet.Wasm32_RelaxedSimd, true);
+                    break;
+
+                case TargetArchitecture.Wasm64:
+                    yield return new InstructionSetInfo("base", "WasmBase", InstructionSet.Wasm64_WasmBase, true);
+                    yield return new InstructionSetInfo("simd128", "PackedSimd", InstructionSet.Wasm64_PackedSimd, true);
+                    yield return new InstructionSetInfo("Vector128", "", InstructionSet.Wasm64_Vector128, false);
+                    yield return new InstructionSetInfo("relaxed-simd", "RelaxedSimd", InstructionSet.Wasm64_RelaxedSimd, true);
                     break;
 
                 case TargetArchitecture.X64:
@@ -1158,7 +1299,7 @@ namespace Internal.JitInterface
                     yield return new InstructionSetInfo("avx512v3", "", InstructionSet.X64_AVX512v3, true);
                     yield return new InstructionSetInfo("avx512v3", "Avx512Vbmi2", InstructionSet.X64_AVX512v3, true);
                     yield return new InstructionSetInfo("avx512v3", "Avx512Vbmi2_VL", InstructionSet.X64_AVX512v3, true);
-                    yield return new InstructionSetInfo("avx512v3", "", InstructionSet.X64_AVX512v3, true);
+                    yield return new InstructionSetInfo("avx512v3", "AvxVnni_V512", InstructionSet.X64_AVX512v3, true);
                     yield return new InstructionSetInfo("avx512v3", "", InstructionSet.X64_AVX512v3, true);
                     yield return new InstructionSetInfo("avx512v3", "", InstructionSet.X64_AVX512v3, true);
                     yield return new InstructionSetInfo("avx10v1", "", InstructionSet.X64_AVX10v1, true);
@@ -1232,7 +1373,7 @@ namespace Internal.JitInterface
                     yield return new InstructionSetInfo("avx512v3", "", InstructionSet.X86_AVX512v3, true);
                     yield return new InstructionSetInfo("avx512v3", "Avx512Vbmi2", InstructionSet.X86_AVX512v3, true);
                     yield return new InstructionSetInfo("avx512v3", "Avx512Vbmi2_VL", InstructionSet.X86_AVX512v3, true);
-                    yield return new InstructionSetInfo("avx512v3", "", InstructionSet.X86_AVX512v3, true);
+                    yield return new InstructionSetInfo("avx512v3", "AvxVnni_V512", InstructionSet.X86_AVX512v3, true);
                     yield return new InstructionSetInfo("avx512v3", "", InstructionSet.X86_AVX512v3, true);
                     yield return new InstructionSetInfo("avx512v3", "", InstructionSet.X86_AVX512v3, true);
                     yield return new InstructionSetInfo("avx10v1", "", InstructionSet.X86_AVX10v1, true);
@@ -1293,6 +1434,8 @@ namespace Internal.JitInterface
                         AddInstructionSet(InstructionSet.ARM64_Dp_Arm64);
                     if (HasInstructionSet(InstructionSet.ARM64_Rdm))
                         AddInstructionSet(InstructionSet.ARM64_Rdm_Arm64);
+                    if (HasInstructionSet(InstructionSet.ARM64_Fp16))
+                        AddInstructionSet(InstructionSet.ARM64_Fp16_Arm64);
                     if (HasInstructionSet(InstructionSet.ARM64_Sha1))
                         AddInstructionSet(InstructionSet.ARM64_Sha1_Arm64);
                     if (HasInstructionSet(InstructionSet.ARM64_Sha256))
@@ -1307,6 +1450,8 @@ namespace Internal.JitInterface
                         AddInstructionSet(InstructionSet.ARM64_Sm4_Arm64);
                     if (HasInstructionSet(InstructionSet.ARM64_SveAes))
                         AddInstructionSet(InstructionSet.ARM64_SveAes_Arm64);
+                    if (HasInstructionSet(InstructionSet.ARM64_SvePmull128))
+                        AddInstructionSet(InstructionSet.ARM64_SvePmull128_Arm64);
                     if (HasInstructionSet(InstructionSet.ARM64_SveSha3))
                         AddInstructionSet(InstructionSet.ARM64_SveSha3_Arm64);
                     if (HasInstructionSet(InstructionSet.ARM64_SveSm4))
@@ -1314,6 +1459,12 @@ namespace Internal.JitInterface
                     break;
 
                 case TargetArchitecture.RiscV64:
+                    break;
+
+                case TargetArchitecture.Wasm32:
+                    break;
+
+                case TargetArchitecture.Wasm64:
                     break;
 
                 case TargetArchitecture.X64:
@@ -1368,6 +1519,7 @@ namespace Internal.JitInterface
                     AddInstructionSet(InstructionSet.ARM64_Crc32_Arm64);
                     AddInstructionSet(InstructionSet.ARM64_Dp_Arm64);
                     AddInstructionSet(InstructionSet.ARM64_Rdm_Arm64);
+                    AddInstructionSet(InstructionSet.ARM64_Fp16_Arm64);
                     AddInstructionSet(InstructionSet.ARM64_Sha1_Arm64);
                     AddInstructionSet(InstructionSet.ARM64_Sha256_Arm64);
                     AddInstructionSet(InstructionSet.ARM64_Sve_Arm64);
@@ -1375,11 +1527,18 @@ namespace Internal.JitInterface
                     AddInstructionSet(InstructionSet.ARM64_Sha3_Arm64);
                     AddInstructionSet(InstructionSet.ARM64_Sm4_Arm64);
                     AddInstructionSet(InstructionSet.ARM64_SveAes_Arm64);
+                    AddInstructionSet(InstructionSet.ARM64_SvePmull128_Arm64);
                     AddInstructionSet(InstructionSet.ARM64_SveSha3_Arm64);
                     AddInstructionSet(InstructionSet.ARM64_SveSm4_Arm64);
                     break;
 
                 case TargetArchitecture.RiscV64:
+                    break;
+
+                case TargetArchitecture.Wasm32:
+                    break;
+
+                case TargetArchitecture.Wasm64:
                     break;
 
                 case TargetArchitecture.X64:
@@ -1419,1997 +1578,6 @@ namespace Internal.JitInterface
                     AddInstructionSet(InstructionSet.X86_WAITPKG_X64);
                     AddInstructionSet(InstructionSet.X86_X86Serialize_X64);
                     break;
-            }
-        }
-    }
-    public static class InstructionSetParser
-    {
-        public static InstructionSet LookupPlatformIntrinsicInstructionSet(TargetArchitecture targetArch, TypeDesc intrinsicType)
-        {
-            MetadataType metadataType = intrinsicType.GetTypeDefinition() as MetadataType;
-            if (metadataType == null)
-                return InstructionSet.ILLEGAL;
-
-            string namespaceName = metadataType.GetNamespace();
-            string typeName = metadataType.GetName();
-            string nestedTypeName = null;
-            while (metadataType.ContainingType != null)
-            {
-                var enclosingType = metadataType.ContainingType;
-                namespaceName = enclosingType.GetNamespace();
-                nestedTypeName = nestedTypeName is null ? metadataType.GetName() : $"{metadataType.GetName()}_{nestedTypeName}";
-                typeName = enclosingType.GetName();
-                metadataType = enclosingType;
-            }
-
-            string platformIntrinsicNamespace;
-
-            switch (targetArch)
-            {
-                case TargetArchitecture.ARM64:
-                    platformIntrinsicNamespace = "System.Runtime.Intrinsics.Arm";
-                    break;
-
-                case TargetArchitecture.X64:
-                    platformIntrinsicNamespace = "System.Runtime.Intrinsics.X86";
-                    break;
-
-                case TargetArchitecture.X86:
-                    platformIntrinsicNamespace = "System.Runtime.Intrinsics.X86";
-                    break;
-
-                default:
-                    return InstructionSet.ILLEGAL;
-            }
-
-            if (namespaceName != platformIntrinsicNamespace)
-                return InstructionSet.ILLEGAL;
-
-            switch (targetArch)
-            {
-
-                case TargetArchitecture.ARM64:
-                switch (typeName)
-                {
-
-                    case "ArmBase":
-                        if (nestedTypeName == "Arm64")
-                        { return InstructionSet.ARM64_ArmBase_Arm64; }
-                        else
-                        { return InstructionSet.ARM64_ArmBase; }
-
-                    case "AdvSimd":
-                        if (nestedTypeName == "Arm64")
-                        { return InstructionSet.ARM64_AdvSimd_Arm64; }
-                        else
-                        { return InstructionSet.ARM64_AdvSimd; }
-
-                    case "Aes":
-                        if (nestedTypeName == "Arm64")
-                        { return InstructionSet.ARM64_Aes_Arm64; }
-                        else
-                        { return InstructionSet.ARM64_Aes; }
-
-                    case "Crc32":
-                        if (nestedTypeName == "Arm64")
-                        { return InstructionSet.ARM64_Crc32_Arm64; }
-                        else
-                        { return InstructionSet.ARM64_Crc32; }
-
-                    case "Dp":
-                        if (nestedTypeName == "Arm64")
-                        { return InstructionSet.ARM64_Dp_Arm64; }
-                        else
-                        { return InstructionSet.ARM64_Dp; }
-
-                    case "Rdm":
-                        if (nestedTypeName == "Arm64")
-                        { return InstructionSet.ARM64_Rdm_Arm64; }
-                        else
-                        { return InstructionSet.ARM64_Rdm; }
-
-                    case "Sha1":
-                        if (nestedTypeName == "Arm64")
-                        { return InstructionSet.ARM64_Sha1_Arm64; }
-                        else
-                        { return InstructionSet.ARM64_Sha1; }
-
-                    case "Sha256":
-                        if (nestedTypeName == "Arm64")
-                        { return InstructionSet.ARM64_Sha256_Arm64; }
-                        else
-                        { return InstructionSet.ARM64_Sha256; }
-
-                    case "Sve":
-                        if (nestedTypeName == "Arm64")
-                        { return InstructionSet.ARM64_Sve_Arm64; }
-                        else
-                        { return InstructionSet.ARM64_Sve; }
-
-                    case "Sve2":
-                        if (nestedTypeName == "Arm64")
-                        { return InstructionSet.ARM64_Sve2_Arm64; }
-                        else
-                        { return InstructionSet.ARM64_Sve2; }
-
-                    case "Sha3":
-                        if (nestedTypeName == "Arm64")
-                        { return InstructionSet.ARM64_Sha3_Arm64; }
-                        else
-                        { return InstructionSet.ARM64_Sha3; }
-
-                    case "Sm4":
-                        if (nestedTypeName == "Arm64")
-                        { return InstructionSet.ARM64_Sm4_Arm64; }
-                        else
-                        { return InstructionSet.ARM64_Sm4; }
-
-                    case "SveAes":
-                        if (nestedTypeName == "Arm64")
-                        { return InstructionSet.ARM64_SveAes_Arm64; }
-                        else
-                        { return InstructionSet.ARM64_SveAes; }
-
-                    case "SveSha3":
-                        if (nestedTypeName == "Arm64")
-                        { return InstructionSet.ARM64_SveSha3_Arm64; }
-                        else
-                        { return InstructionSet.ARM64_SveSha3; }
-
-                    case "SveSm4":
-                        if (nestedTypeName == "Arm64")
-                        { return InstructionSet.ARM64_SveSm4_Arm64; }
-                        else
-                        { return InstructionSet.ARM64_SveSm4; }
-
-                    default:
-                        return InstructionSet.ILLEGAL;
-                }
-                case TargetArchitecture.RiscV64:
-                switch (typeName)
-                {
-
-                    default:
-                        return InstructionSet.ILLEGAL;
-                }
-                case TargetArchitecture.X64:
-                switch (typeName)
-                {
-
-                    case "X86Base":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_X86Base_X64; }
-                        else
-                        { return InstructionSet.X64_X86Base; }
-
-                    case "Sse":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_X86Base_X64; }
-                        else
-                        { return InstructionSet.X64_X86Base; }
-
-                    case "Sse2":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_X86Base_X64; }
-                        else
-                        { return InstructionSet.X64_X86Base; }
-
-                    case "Sse42":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_X86Base_X64; }
-                        else
-                        { return InstructionSet.X64_X86Base; }
-
-                    case "Sse3":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_X86Base_X64; }
-                        else
-                        { return InstructionSet.X64_X86Base; }
-
-                    case "Ssse3":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_X86Base_X64; }
-                        else
-                        { return InstructionSet.X64_X86Base; }
-
-                    case "Sse41":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_X86Base_X64; }
-                        else
-                        { return InstructionSet.X64_X86Base; }
-
-                    case "Popcnt":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_X86Base_X64; }
-                        else
-                        { return InstructionSet.X64_X86Base; }
-
-                    case "Avx":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AVX_X64; }
-                        else
-                        { return InstructionSet.X64_AVX; }
-
-                    case "Avx2":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AVX2_X64; }
-                        else
-                        { return InstructionSet.X64_AVX2; }
-
-                    case "Bmi1":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AVX2_X64; }
-                        else
-                        { return InstructionSet.X64_AVX2; }
-
-                    case "Bmi2":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AVX2_X64; }
-                        else
-                        { return InstructionSet.X64_AVX2; }
-
-                    case "Fma":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AVX2_X64; }
-                        else
-                        { return InstructionSet.X64_AVX2; }
-
-                    case "Lzcnt":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AVX2_X64; }
-                        else
-                        { return InstructionSet.X64_AVX2; }
-
-                    case "Avx512F":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AVX512_X64; }
-                        else
-                        if (nestedTypeName == "VL_X64")
-                        { return InstructionSet.X64_AVX512_X64; }
-                        else
-                        if (nestedTypeName == "VL")
-                        { return InstructionSet.X64_AVX512; }
-                        else
-                        { return InstructionSet.X64_AVX512; }
-
-                    case "Avx512BW":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AVX512_X64; }
-                        else
-                        if (nestedTypeName == "VL_X64")
-                        { return InstructionSet.X64_AVX512_X64; }
-                        else
-                        if (nestedTypeName == "VL")
-                        { return InstructionSet.X64_AVX512; }
-                        else
-                        { return InstructionSet.X64_AVX512; }
-
-                    case "Avx512CD":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AVX512_X64; }
-                        else
-                        if (nestedTypeName == "VL_X64")
-                        { return InstructionSet.X64_AVX512_X64; }
-                        else
-                        if (nestedTypeName == "VL")
-                        { return InstructionSet.X64_AVX512; }
-                        else
-                        { return InstructionSet.X64_AVX512; }
-
-                    case "Avx512DQ":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AVX512_X64; }
-                        else
-                        if (nestedTypeName == "VL_X64")
-                        { return InstructionSet.X64_AVX512_X64; }
-                        else
-                        if (nestedTypeName == "VL")
-                        { return InstructionSet.X64_AVX512; }
-                        else
-                        { return InstructionSet.X64_AVX512; }
-
-                    case "Avx512Vbmi":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AVX512v2_X64; }
-                        else
-                        if (nestedTypeName == "VL_X64")
-                        { return InstructionSet.X64_AVX512v2_X64; }
-                        else
-                        if (nestedTypeName == "VL")
-                        { return InstructionSet.X64_AVX512v2; }
-                        else
-                        { return InstructionSet.X64_AVX512v2; }
-
-                    case "Avx512Vbmi2":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AVX512v3_X64; }
-                        else
-                        if (nestedTypeName == "VL_X64")
-                        { return InstructionSet.X64_AVX512v3_X64; }
-                        else
-                        if (nestedTypeName == "VL")
-                        { return InstructionSet.X64_AVX512v3; }
-                        else
-                        { return InstructionSet.X64_AVX512v3; }
-
-                    case "Avx10v1":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AVX10v1_X64; }
-                        else
-                        if (nestedTypeName == "V512_X64")
-                        { return InstructionSet.X64_AVX10v1_X64; }
-                        else
-                        if (nestedTypeName == "V512")
-                        { return InstructionSet.X64_AVX10v1; }
-                        else
-                        { return InstructionSet.X64_AVX10v1; }
-
-                    case "Avx10v2":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AVX10v2_X64; }
-                        else
-                        if (nestedTypeName == "V512_X64")
-                        { return InstructionSet.X64_AVX10v2_X64; }
-                        else
-                        if (nestedTypeName == "V512")
-                        { return InstructionSet.X64_AVX10v2; }
-                        else
-                        { return InstructionSet.X64_AVX10v2; }
-
-                    case "Aes":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AES_X64; }
-                        else
-                        { return InstructionSet.X64_AES; }
-
-                    case "Pclmulqdq":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AES_X64; }
-                        else
-                        if (nestedTypeName == "V256")
-                        { return InstructionSet.X64_AES_V256; }
-                        else
-                        if (nestedTypeName == "V512")
-                        { return InstructionSet.X64_AES_V512; }
-                        else
-                        { return InstructionSet.X64_AES; }
-
-                    case "AvxVnni":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_AVXVNNI_X64; }
-                        else
-                        { return InstructionSet.X64_AVXVNNI; }
-
-                    case "Avx512Bmm":
-                        { return InstructionSet.X64_AVX512BMM; }
-
-                    case "Gfni":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_GFNI_X64; }
-                        else
-                        if (nestedTypeName == "V256")
-                        { return InstructionSet.X64_GFNI_V256; }
-                        else
-                        if (nestedTypeName == "V512")
-                        { return InstructionSet.X64_GFNI_V512; }
-                        else
-                        { return InstructionSet.X64_GFNI; }
-
-                    case "X86Serialize":
-                        if (nestedTypeName == "X64")
-                        { return InstructionSet.X64_X86Serialize_X64; }
-                        else
-                        { return InstructionSet.X64_X86Serialize; }
-
-                    case "AvxVnniInt8":
-                        if (nestedTypeName == "V512")
-                        { return InstructionSet.X64_AVXVNNIINT_V512; }
-                        else
-                        { return InstructionSet.X64_AVXVNNIINT; }
-
-                    case "AvxVnniInt16":
-                        if (nestedTypeName == "V512")
-                        { return InstructionSet.X64_AVXVNNIINT_V512; }
-                        else
-                        { return InstructionSet.X64_AVXVNNIINT; }
-
-                    default:
-                        return InstructionSet.ILLEGAL;
-                }
-                case TargetArchitecture.X86:
-                switch (typeName)
-                {
-
-                    case "X86Base":
-                        { return InstructionSet.X86_X86Base; }
-
-                    case "Sse":
-                        { return InstructionSet.X86_X86Base; }
-
-                    case "Sse2":
-                        { return InstructionSet.X86_X86Base; }
-
-                    case "Sse42":
-                        { return InstructionSet.X86_X86Base; }
-
-                    case "Sse3":
-                        { return InstructionSet.X86_X86Base; }
-
-                    case "Ssse3":
-                        { return InstructionSet.X86_X86Base; }
-
-                    case "Sse41":
-                        { return InstructionSet.X86_X86Base; }
-
-                    case "Popcnt":
-                        { return InstructionSet.X86_X86Base; }
-
-                    case "Avx":
-                        { return InstructionSet.X86_AVX; }
-
-                    case "Avx2":
-                        { return InstructionSet.X86_AVX2; }
-
-                    case "Bmi1":
-                        { return InstructionSet.X86_AVX2; }
-
-                    case "Bmi2":
-                        { return InstructionSet.X86_AVX2; }
-
-                    case "Fma":
-                        { return InstructionSet.X86_AVX2; }
-
-                    case "Lzcnt":
-                        { return InstructionSet.X86_AVX2; }
-
-                    case "Avx512F":
-                        if (nestedTypeName == "VL")
-                        { return InstructionSet.X86_AVX512; }
-                        else
-                        { return InstructionSet.X86_AVX512; }
-
-                    case "Avx512BW":
-                        if (nestedTypeName == "VL")
-                        { return InstructionSet.X86_AVX512; }
-                        else
-                        { return InstructionSet.X86_AVX512; }
-
-                    case "Avx512CD":
-                        if (nestedTypeName == "VL")
-                        { return InstructionSet.X86_AVX512; }
-                        else
-                        { return InstructionSet.X86_AVX512; }
-
-                    case "Avx512DQ":
-                        if (nestedTypeName == "VL")
-                        { return InstructionSet.X86_AVX512; }
-                        else
-                        { return InstructionSet.X86_AVX512; }
-
-                    case "Avx512Vbmi":
-                        if (nestedTypeName == "VL")
-                        { return InstructionSet.X86_AVX512v2; }
-                        else
-                        { return InstructionSet.X86_AVX512v2; }
-
-                    case "Avx512Vbmi2":
-                        if (nestedTypeName == "VL")
-                        { return InstructionSet.X86_AVX512v3; }
-                        else
-                        { return InstructionSet.X86_AVX512v3; }
-
-                    case "Avx10v1":
-                        if (nestedTypeName == "V512")
-                        { return InstructionSet.X86_AVX10v1; }
-                        else
-                        { return InstructionSet.X86_AVX10v1; }
-
-                    case "Avx10v2":
-                        if (nestedTypeName == "V512")
-                        { return InstructionSet.X86_AVX10v2; }
-                        else
-                        { return InstructionSet.X86_AVX10v2; }
-
-                    case "Aes":
-                        { return InstructionSet.X86_AES; }
-
-                    case "Pclmulqdq":
-                        if (nestedTypeName == "V256")
-                        { return InstructionSet.X86_AES_V256; }
-                        else
-                        if (nestedTypeName == "V512")
-                        { return InstructionSet.X86_AES_V512; }
-                        else
-                        { return InstructionSet.X86_AES; }
-
-                    case "AvxVnni":
-                        { return InstructionSet.X86_AVXVNNI; }
-
-                    case "Avx512Bmm":
-                        { return InstructionSet.X86_AVX512BMM; }
-
-                    case "Gfni":
-                        if (nestedTypeName == "V256")
-                        { return InstructionSet.X86_GFNI_V256; }
-                        else
-                        if (nestedTypeName == "V512")
-                        { return InstructionSet.X86_GFNI_V512; }
-                        else
-                        { return InstructionSet.X86_GFNI; }
-
-                    case "X86Serialize":
-                        { return InstructionSet.X86_X86Serialize; }
-
-                    case "AvxVnniInt8":
-                        if (nestedTypeName == "V512")
-                        { return InstructionSet.X86_AVXVNNIINT_V512; }
-                        else
-                        { return InstructionSet.X86_AVXVNNIINT; }
-
-                    case "AvxVnniInt16":
-                        if (nestedTypeName == "V512")
-                        { return InstructionSet.X86_AVXVNNIINT_V512; }
-                        else
-                        { return InstructionSet.X86_AVXVNNIINT; }
-
-                    default:
-                        return InstructionSet.ILLEGAL;
-                }
-            }
-            return InstructionSet.ILLEGAL;
-        }
-
-        public static IEnumerable<MetadataType> LookupPlatformIntrinsicTypes(TypeSystemContext context, InstructionSet instructionSet)
-        {
-            switch ((instructionSet, context.Target.Architecture))
-            {
-                case (InstructionSet.ARM64_ArmBase, TargetArchitecture.ARM64):
-                case (InstructionSet.ARM64_ArmBase_Arm64, TargetArchitecture.ARM64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Arm"u8, "ArmBase"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.ARM64_ArmBase_Arm64)
-                        {
-                            var nestedType = type.GetNestedType("Arm64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.ARM64_AdvSimd, TargetArchitecture.ARM64):
-                case (InstructionSet.ARM64_AdvSimd_Arm64, TargetArchitecture.ARM64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Arm"u8, "AdvSimd"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.ARM64_AdvSimd_Arm64)
-                        {
-                            var nestedType = type.GetNestedType("Arm64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.ARM64_Aes, TargetArchitecture.ARM64):
-                case (InstructionSet.ARM64_Aes_Arm64, TargetArchitecture.ARM64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Arm"u8, "Aes"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.ARM64_Aes_Arm64)
-                        {
-                            var nestedType = type.GetNestedType("Arm64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.ARM64_Crc32, TargetArchitecture.ARM64):
-                case (InstructionSet.ARM64_Crc32_Arm64, TargetArchitecture.ARM64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Arm"u8, "Crc32"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.ARM64_Crc32_Arm64)
-                        {
-                            var nestedType = type.GetNestedType("Arm64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.ARM64_Dp, TargetArchitecture.ARM64):
-                case (InstructionSet.ARM64_Dp_Arm64, TargetArchitecture.ARM64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Arm"u8, "Dp"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.ARM64_Dp_Arm64)
-                        {
-                            var nestedType = type.GetNestedType("Arm64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.ARM64_Rdm, TargetArchitecture.ARM64):
-                case (InstructionSet.ARM64_Rdm_Arm64, TargetArchitecture.ARM64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Arm"u8, "Rdm"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.ARM64_Rdm_Arm64)
-                        {
-                            var nestedType = type.GetNestedType("Arm64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.ARM64_Sha1, TargetArchitecture.ARM64):
-                case (InstructionSet.ARM64_Sha1_Arm64, TargetArchitecture.ARM64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Arm"u8, "Sha1"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.ARM64_Sha1_Arm64)
-                        {
-                            var nestedType = type.GetNestedType("Arm64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.ARM64_Sha256, TargetArchitecture.ARM64):
-                case (InstructionSet.ARM64_Sha256_Arm64, TargetArchitecture.ARM64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Arm"u8, "Sha256"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.ARM64_Sha256_Arm64)
-                        {
-                            var nestedType = type.GetNestedType("Arm64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.ARM64_Sve, TargetArchitecture.ARM64):
-                case (InstructionSet.ARM64_Sve_Arm64, TargetArchitecture.ARM64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Arm"u8, "Sve"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.ARM64_Sve_Arm64)
-                        {
-                            var nestedType = type.GetNestedType("Arm64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.ARM64_Sve2, TargetArchitecture.ARM64):
-                case (InstructionSet.ARM64_Sve2_Arm64, TargetArchitecture.ARM64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Arm"u8, "Sve2"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.ARM64_Sve2_Arm64)
-                        {
-                            var nestedType = type.GetNestedType("Arm64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.ARM64_Sha3, TargetArchitecture.ARM64):
-                case (InstructionSet.ARM64_Sha3_Arm64, TargetArchitecture.ARM64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Arm"u8, "Sha3"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.ARM64_Sha3_Arm64)
-                        {
-                            var nestedType = type.GetNestedType("Arm64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.ARM64_Sm4, TargetArchitecture.ARM64):
-                case (InstructionSet.ARM64_Sm4_Arm64, TargetArchitecture.ARM64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Arm"u8, "Sm4"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.ARM64_Sm4_Arm64)
-                        {
-                            var nestedType = type.GetNestedType("Arm64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.ARM64_SveAes, TargetArchitecture.ARM64):
-                case (InstructionSet.ARM64_SveAes_Arm64, TargetArchitecture.ARM64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Arm"u8, "SveAes"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.ARM64_SveAes_Arm64)
-                        {
-                            var nestedType = type.GetNestedType("Arm64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.ARM64_SveSha3, TargetArchitecture.ARM64):
-                case (InstructionSet.ARM64_SveSha3_Arm64, TargetArchitecture.ARM64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Arm"u8, "SveSha3"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.ARM64_SveSha3_Arm64)
-                        {
-                            var nestedType = type.GetNestedType("Arm64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.ARM64_SveSm4, TargetArchitecture.ARM64):
-                case (InstructionSet.ARM64_SveSm4_Arm64, TargetArchitecture.ARM64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.Arm"u8, "SveSm4"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.ARM64_SveSm4_Arm64)
-                        {
-                            var nestedType = type.GetNestedType("Arm64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_X86Base, TargetArchitecture.X64):
-                case (InstructionSet.X64_X86Base_X64, TargetArchitecture.X64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "X86Base"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_X86Base_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Sse"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_X86Base_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Sse2"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_X86Base_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Sse42"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_X86Base_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Sse3"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_X86Base_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Ssse3"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_X86Base_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Sse41"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_X86Base_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Popcnt"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_X86Base_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_AVX, TargetArchitecture.X64):
-                case (InstructionSet.X64_AVX_X64, TargetArchitecture.X64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AVX_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_AVX2, TargetArchitecture.X64):
-                case (InstructionSet.X64_AVX2_X64, TargetArchitecture.X64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx2"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AVX2_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Bmi1"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AVX2_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Bmi2"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AVX2_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Fma"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AVX2_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Lzcnt"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AVX2_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_AVX512, TargetArchitecture.X64):
-                case (InstructionSet.X64_AVX512_X64, TargetArchitecture.X64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512F"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AVX512_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512F"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("VL"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                            if (instructionSet == InstructionSet.X64_AVX512_X64)
-                            {
-                                var nestedType64 = parentType.GetNestedType("VL_X64"u8);
-                                if (nestedType64 != null)
-                                {
-                                    yield return nestedType64;
-                                }
-                            }
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512BW"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AVX512_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512BW"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("VL"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                            if (instructionSet == InstructionSet.X64_AVX512_X64)
-                            {
-                                var nestedType64 = parentType.GetNestedType("VL_X64"u8);
-                                if (nestedType64 != null)
-                                {
-                                    yield return nestedType64;
-                                }
-                            }
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512CD"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AVX512_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512CD"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("VL"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                            if (instructionSet == InstructionSet.X64_AVX512_X64)
-                            {
-                                var nestedType64 = parentType.GetNestedType("VL_X64"u8);
-                                if (nestedType64 != null)
-                                {
-                                    yield return nestedType64;
-                                }
-                            }
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512DQ"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AVX512_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512DQ"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("VL"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                            if (instructionSet == InstructionSet.X64_AVX512_X64)
-                            {
-                                var nestedType64 = parentType.GetNestedType("VL_X64"u8);
-                                if (nestedType64 != null)
-                                {
-                                    yield return nestedType64;
-                                }
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_AVX512v2, TargetArchitecture.X64):
-                case (InstructionSet.X64_AVX512v2_X64, TargetArchitecture.X64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512Vbmi"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AVX512v2_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512Vbmi"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("VL"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                            if (instructionSet == InstructionSet.X64_AVX512v2_X64)
-                            {
-                                var nestedType64 = parentType.GetNestedType("VL_X64"u8);
-                                if (nestedType64 != null)
-                                {
-                                    yield return nestedType64;
-                                }
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_AVX512v3, TargetArchitecture.X64):
-                case (InstructionSet.X64_AVX512v3_X64, TargetArchitecture.X64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512Vbmi2"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AVX512v3_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512Vbmi2"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("VL"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                            if (instructionSet == InstructionSet.X64_AVX512v3_X64)
-                            {
-                                var nestedType64 = parentType.GetNestedType("VL_X64"u8);
-                                if (nestedType64 != null)
-                                {
-                                    yield return nestedType64;
-                                }
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_AVX10v1, TargetArchitecture.X64):
-                case (InstructionSet.X64_AVX10v1_X64, TargetArchitecture.X64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx10v1"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AVX10v1_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx10v1"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V512"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                            if (instructionSet == InstructionSet.X64_AVX10v1_X64)
-                            {
-                                var nestedType64 = parentType.GetNestedType("V512_X64"u8);
-                                if (nestedType64 != null)
-                                {
-                                    yield return nestedType64;
-                                }
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_AVX10v2, TargetArchitecture.X64):
-                case (InstructionSet.X64_AVX10v2_X64, TargetArchitecture.X64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx10v2"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AVX10v2_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx10v2"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V512"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                            if (instructionSet == InstructionSet.X64_AVX10v2_X64)
-                            {
-                                var nestedType64 = parentType.GetNestedType("V512_X64"u8);
-                                if (nestedType64 != null)
-                                {
-                                    yield return nestedType64;
-                                }
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_AES, TargetArchitecture.X64):
-                case (InstructionSet.X64_AES_X64, TargetArchitecture.X64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Aes"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AES_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Pclmulqdq"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AES_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_AES_V256, TargetArchitecture.X64):
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Pclmulqdq"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V256"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_AES_V512, TargetArchitecture.X64):
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Pclmulqdq"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V512"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_AVXVNNI, TargetArchitecture.X64):
-                case (InstructionSet.X64_AVXVNNI_X64, TargetArchitecture.X64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "AvxVnni"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_AVXVNNI_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_AVX512BMM, TargetArchitecture.X64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512Bmm"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_GFNI, TargetArchitecture.X64):
-                case (InstructionSet.X64_GFNI_X64, TargetArchitecture.X64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Gfni"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_GFNI_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_GFNI_V256, TargetArchitecture.X64):
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Gfni"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V256"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_GFNI_V512, TargetArchitecture.X64):
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Gfni"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V512"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_X86Serialize, TargetArchitecture.X64):
-                case (InstructionSet.X64_X86Serialize_X64, TargetArchitecture.X64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "X86Serialize"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                        if (instructionSet == InstructionSet.X64_X86Serialize_X64)
-                        {
-                            var nestedType = type.GetNestedType("X64"u8);
-                            if (nestedType != null)
-                            {
-                                yield return nestedType;
-                            }
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_AVXVNNIINT, TargetArchitecture.X64):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "AvxVnniInt8"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "AvxVnniInt16"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                break;
-
-                case (InstructionSet.X64_AVXVNNIINT_V512, TargetArchitecture.X64):
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "AvxVnniInt8"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V512"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "AvxVnniInt16"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V512"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_X86Base, TargetArchitecture.X86):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "X86Base"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Sse"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Sse2"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Sse42"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Sse3"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Ssse3"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Sse41"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Popcnt"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_AVX, TargetArchitecture.X86):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_AVX2, TargetArchitecture.X86):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx2"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Bmi1"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Bmi2"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Fma"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Lzcnt"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_AVX512, TargetArchitecture.X86):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512F"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512F"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("VL"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512BW"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512BW"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("VL"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512CD"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512CD"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("VL"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512DQ"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512DQ"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("VL"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_AVX512v2, TargetArchitecture.X86):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512Vbmi"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512Vbmi"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("VL"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_AVX512v3, TargetArchitecture.X86):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512Vbmi2"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512Vbmi2"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("VL"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_AVX10v1, TargetArchitecture.X86):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx10v1"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx10v1"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V512"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_AVX10v2, TargetArchitecture.X86):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx10v2"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx10v2"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V512"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_AES, TargetArchitecture.X86):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Aes"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Pclmulqdq"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_AES_V256, TargetArchitecture.X86):
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Pclmulqdq"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V256"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_AES_V512, TargetArchitecture.X86):
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Pclmulqdq"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V512"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_AVXVNNI, TargetArchitecture.X86):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "AvxVnni"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_AVX512BMM, TargetArchitecture.X86):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Avx512Bmm"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_GFNI, TargetArchitecture.X86):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Gfni"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_GFNI_V256, TargetArchitecture.X86):
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Gfni"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V256"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_GFNI_V512, TargetArchitecture.X86):
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "Gfni"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V512"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_X86Serialize, TargetArchitecture.X86):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "X86Serialize"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_AVXVNNIINT, TargetArchitecture.X86):
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "AvxVnniInt8"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                {
-                    var type = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "AvxVnniInt16"u8, false);
-                    if (type != null)
-                    {
-                        yield return type;
-                    }
-                }
-                break;
-
-                case (InstructionSet.X86_AVXVNNIINT_V512, TargetArchitecture.X86):
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "AvxVnniInt8"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V512"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                {
-                    var parentType = context.SystemModule.GetType("System.Runtime.Intrinsics.X86"u8, "AvxVnniInt16"u8, false);
-                    if (parentType != null)
-                    {
-                        yield return parentType;
-                        var nestedType = parentType.GetNestedType("V512"u8);
-                        if (nestedType != null)
-                        {
-                            yield return nestedType;
-                        }
-                    }
-                }
-                break;
-
             }
         }
     }

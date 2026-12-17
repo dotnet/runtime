@@ -12,6 +12,7 @@ internal static partial class Interop
         /// <summary>
         /// WARNING: This method does not implicitly handle long paths. Use CreateDirectory.
         /// </summary>
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "CreateDirectoryW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static unsafe partial bool CreateDirectoryPrivate(
@@ -22,7 +23,11 @@ internal static partial class Interop
         {
             // We always want to add for CreateDirectory to get around the legacy 248 character limitation
             path = PathInternal.EnsureExtendedPrefix(path);
-            return CreateDirectoryPrivate(path, lpSecurityAttributes);
+            // SAFETY: To be audited
+            unsafe
+            {
+                return CreateDirectoryPrivate(path, lpSecurityAttributes);
+            }
         }
     }
 }

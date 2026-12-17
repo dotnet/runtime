@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -30,6 +31,7 @@ namespace System.Runtime.Intrinsics
     // the internal inlining limits of the JIT.
 
     /// <summary>Provides a collection of static methods for creating, manipulating, and otherwise operating on 128-bit vectors.</summary>
+    [SuppressReadyToRunCanonicalRooting]
     public static partial class Vector128
     {
         internal const int Size = 16;
@@ -133,6 +135,15 @@ namespace System.Runtime.Intrinsics
             {
                 [Intrinsic]
                 get => Create(T.NegativeOne);
+            }
+
+            /// <summary>Gets a new vector with elements that alternate between <see cref="INumberBase{TSelf}.One" /> and <see cref="ISignedNumber{TSelf}.NegativeOne" />, starting with one.</summary>
+            /// <exception cref="NotSupportedException">The type of the vector (<typeparamref name="T" />) is not supported.</exception>
+            public static Vector128<T> SignSequence
+            {
+                [Intrinsic]
+                [MethodImpl(MethodImplOptions.AggressiveInlining)]
+                get => CreateAlternatingSequence(T.One, T.NegativeOne);
             }
         }
 
@@ -1561,6 +1572,164 @@ namespace System.Runtime.Intrinsics
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static Vector128<T> CreateSequence<T>(T start, T step) => (Vector128<T>.Indices * step) + Create(start);
 
+        /// <summary>Creates a new <see cref="Vector128{T}" /> instance where the elements begin at a specified value and are multiplied by another specified value.</summary>
+        /// <typeparam name="T">The type of the elements in the vector.</typeparam>
+        /// <param name="initial">The value that element 0 will be initialized to.</param>
+        /// <param name="multiplier">The value that indicates how each element should be scaled from the previous.</param>
+        /// <returns>A new <see cref="Vector128{T}" /> instance with each element initialized to <paramref name="initial" /> multiplied by <paramref name="multiplier" /> raised to the element index.</returns>
+        /// <exception cref="NotSupportedException">The type of <paramref name="initial"/> and <paramref name="multiplier"/> (<typeparamref name="T" />) is not supported.</exception>
+        [Intrinsic]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<T> CreateGeometricSequence<T>(T initial, [ConstantExpected] T multiplier)
+        {
+            Unsafe.SkipInit(out Vector128<T> result);
+
+            if (Scalar<T>.IsFloatingPoint)
+            {
+                for (int index = 0; index < Vector128<T>.Count; index++)
+                {
+                    T power = Scalar<T>.Pow(multiplier, Scalar<T>.Convert(index));
+                    T value = Scalar<T>.Multiply(initial, power);
+                    result.SetElementUnsafe(index, value);
+                }
+
+                return result;
+            }
+
+            result.SetElementUnsafe(0, initial);
+
+            for (int index = 1; index < Vector128<T>.Count; index++)
+            {
+                initial = Scalar<T>.Multiply(initial, multiplier);
+                result.SetElementUnsafe(index, initial);
+            }
+
+            return result;
+        }
+
+        /// <summary>Creates a new <see cref="Vector128{T}" /> instance whose elements alternate between two specified values.</summary>
+        /// <typeparam name="T">The type of the elements in the vector.</typeparam>
+        /// <param name="even">The value assigned to even-indexed elements.</param>
+        /// <param name="odd">The value assigned to odd-indexed elements.</param>
+        /// <returns>A new <see cref="Vector128{T}" /> instance whose even-indexed elements are initialized to <paramref name="even" /> and odd-indexed elements are initialized to <paramref name="odd" />.</returns>
+        /// <exception cref="NotSupportedException">The type of <paramref name="even"/> and <paramref name="odd"/> (<typeparamref name="T" />) is not supported.</exception>
+        [Intrinsic]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<T> CreateAlternatingSequence<T>(T even, T odd)
+        {
+            if (Vector64<T>.Count == 1)
+            {
+                return Create(Vector64.Create(even), Vector64.Create(odd));
+            }
+
+            Vector64<T> sequence = Vector64.CreateAlternatingSequence(even, odd);
+            return Create(sequence);
+        }
+
+        /// <summary>Creates a new <see cref="Vector128{T}" /> instance whose elements are the reciprocal of an arithmetic sequence.</summary>
+        /// <typeparam name="T">The type of the elements in the vector.</typeparam>
+        /// <param name="start">The value that element 0 of the arithmetic sequence will be initialized to.</param>
+        /// <param name="step">The value that indicates how far apart each element of the arithmetic sequence should be from the previous.</param>
+        /// <returns>A new <see cref="Vector128{T}" /> instance whose elements are initialized to one divided by the corresponding element of the arithmetic sequence.</returns>
+        /// <exception cref="NotSupportedException">The type of <paramref name="start"/> and <paramref name="step"/> (<typeparamref name="T" />) is not supported.</exception>
+        [Intrinsic]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<T> CreateHarmonicSequence<T>(T start, T step) => Vector128<T>.One / CreateSequence(start, step);
+
+        /// <inheritdoc cref="Vector.ConcatLowerLower{T}(Vector{T}, Vector{T})" />
+        [Intrinsic]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<T> ConcatLowerLower<T>(Vector128<T> left, Vector128<T> right) => Create(left.GetLower(), right.GetLower());
+
+        /// <inheritdoc cref="Vector.ConcatUpperLower{T}(Vector{T}, Vector{T})" />
+        [Intrinsic]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<T> ConcatUpperLower<T>(Vector128<T> left, Vector128<T> right) => Create(left.GetUpper(), right.GetLower());
+
+        /// <inheritdoc cref="Vector.ConcatUpperUpper{T}(Vector{T}, Vector{T})" />
+        [Intrinsic]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<T> ConcatUpperUpper<T>(Vector128<T> left, Vector128<T> right) => Create(left.GetUpper(), right.GetUpper());
+
+        /// <inheritdoc cref="Vector.ConcatLowerUpper{T}(Vector{T}, Vector{T})" />
+        [Intrinsic]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<T> ConcatLowerUpper<T>(Vector128<T> left, Vector128<T> right) => Create(left.GetLower(), right.GetUpper());
+
+        /// <inheritdoc cref="Vector.ZipLower{T}(Vector{T}, Vector{T})" />
+        [Intrinsic]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<T> ZipLower<T>(Vector128<T> left, Vector128<T> right)
+        {
+            if (Vector64<T>.Count == 1)
+            {
+                return Create(left.GetLower(), right.GetLower());
+            }
+
+            return Create(
+                Vector64.ZipLower(left.GetLower(), right.GetLower()),
+                Vector64.ZipUpper(left.GetLower(), right.GetLower())
+            );
+        }
+
+        /// <inheritdoc cref="Vector.ZipUpper{T}(Vector{T}, Vector{T})" />
+        [Intrinsic]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<T> ZipUpper<T>(Vector128<T> left, Vector128<T> right)
+        {
+            if (Vector64<T>.Count == 1)
+            {
+                return Create(left.GetUpper(), right.GetUpper());
+            }
+
+            return Create(
+                Vector64.ZipLower(left.GetUpper(), right.GetUpper()),
+                Vector64.ZipUpper(left.GetUpper(), right.GetUpper())
+            );
+        }
+
+        /// <inheritdoc cref="Vector.Zip{T}(Vector{T}, Vector{T})" />
+        [Intrinsic]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static (Vector128<T> Lower, Vector128<T> Upper) Zip<T>(Vector128<T> left, Vector128<T> right) => (ZipLower(left, right), ZipUpper(left, right));
+
+        /// <inheritdoc cref="Vector.UnzipEven{T}(Vector{T}, Vector{T})" />
+        [Intrinsic]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<T> UnzipEven<T>(Vector128<T> left, Vector128<T> right) => Create(
+            Vector64.UnzipEven(left.GetLower(), left.GetUpper()),
+            Vector64.UnzipEven(right.GetLower(), right.GetUpper())
+        );
+
+        /// <inheritdoc cref="Vector.UnzipOdd{T}(Vector{T}, Vector{T})" />
+        [Intrinsic]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<T> UnzipOdd<T>(Vector128<T> left, Vector128<T> right)
+        {
+            if (Vector64<T>.Count == 1)
+            {
+                return Create(left.GetUpper(), right.GetUpper());
+            }
+
+            return Create(
+                Vector64.UnzipOdd(left.GetLower(), left.GetUpper()),
+                Vector64.UnzipOdd(right.GetLower(), right.GetUpper())
+            );
+        }
+
+        /// <inheritdoc cref="Vector.Unzip{T}(Vector{T}, Vector{T})" />
+        [Intrinsic]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static (Vector128<T> Even, Vector128<T> Odd) Unzip<T>(Vector128<T> left, Vector128<T> right) => (UnzipEven(left, right), UnzipOdd(left, right));
+
+        /// <inheritdoc cref="Vector.Reverse{T}(Vector{T})" />
+        [Intrinsic]
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static Vector128<T> Reverse<T>(Vector128<T> vector) => Create(
+            Vector64.Reverse(vector.GetUpper()),
+            Vector64.Reverse(vector.GetLower())
+        );
+
         /// <inheritdoc cref="Vector64.DegreesToRadians(Vector64{double})" />
         [Intrinsic]
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1568,7 +1737,7 @@ namespace System.Runtime.Intrinsics
         {
             if (IsHardwareAccelerated)
             {
-                return VectorMath.DegreesToRadians<Vector128<double>, double>(degrees);
+                return VectorMath.DegreesToRadiansDouble<Vector128<double>, Vector128<ulong>>(degrees);
             }
             else
             {
@@ -1586,7 +1755,14 @@ namespace System.Runtime.Intrinsics
         {
             if (IsHardwareAccelerated)
             {
-                return VectorMath.DegreesToRadians<Vector128<float>, float>(degrees);
+                if (Vector256.IsHardwareAccelerated)
+                {
+                    return VectorMath.DegreesToRadiansSingle<Vector128<float>, Vector256<double>>(degrees);
+                }
+                else
+                {
+                    return VectorMath.DegreesToRadiansSingle<Vector128<float>, Vector128<double>>(degrees);
+                }
             }
             else
             {
@@ -1981,11 +2157,11 @@ namespace System.Runtime.Intrinsics
         {
             if (typeof(T) == typeof(float))
             {
-                return VectorMath.IsEvenIntegerSingle<Vector128<float>, Vector128<uint>>(vector.AsSingle()).As<float, T>();
+                return VectorMath.IsEvenInteger<Vector128<float>, float>(vector.AsSingle()).As<float, T>();
             }
             else if (typeof(T) == typeof(double))
             {
-                return VectorMath.IsEvenIntegerDouble<Vector128<double>, Vector128<ulong>>(vector.AsDouble()).As<double, T>();
+                return VectorMath.IsEvenInteger<Vector128<double>, double>(vector.AsDouble()).As<double, T>();
             }
             return IsZero(vector & Vector128<T>.One);
         }
@@ -2025,7 +2201,7 @@ namespace System.Runtime.Intrinsics
         {
             if ((typeof(T) == typeof(float)) || (typeof(T) == typeof(double)))
             {
-                return IsFinite(vector) & Equals(vector, Truncate(vector));
+                return IsZero(vector - Truncate(vector));
             }
             return Vector128<T>.AllBitsSet;
         }
@@ -2104,11 +2280,11 @@ namespace System.Runtime.Intrinsics
         {
             if (typeof(T) == typeof(float))
             {
-                return VectorMath.IsOddIntegerSingle<Vector128<float>, Vector128<uint>>(vector.AsSingle()).As<float, T>();
+                return VectorMath.IsOddInteger<Vector128<float>, float>(vector.AsSingle()).As<float, T>();
             }
             else if (typeof(T) == typeof(double))
             {
-                return VectorMath.IsOddIntegerDouble<Vector128<double>, Vector128<ulong>>(vector.AsDouble()).As<double, T>();
+                return VectorMath.IsOddInteger<Vector128<double>, double>(vector.AsDouble()).As<double, T>();
             }
             return ~IsZero(vector & Vector128<T>.One);
         }
@@ -2530,6 +2706,14 @@ namespace System.Runtime.Intrinsics
         {
             if (IsHardwareAccelerated)
             {
+                if (typeof(T) == typeof(float))
+                {
+                    return MaxNative(left.AsSingle(), right.AsSingle()).As<float, T>();
+                }
+                if (typeof(T) == typeof(double))
+                {
+                    return MaxNative(left.AsDouble(), right.AsDouble()).As<double, T>();
+                }
                 return ConditionalSelect(GreaterThan(left, right), left, right);
             }
             else
@@ -2620,6 +2804,14 @@ namespace System.Runtime.Intrinsics
         {
             if (IsHardwareAccelerated)
             {
+                if (typeof(T) == typeof(float))
+                {
+                    return MinNative(left.AsSingle(), right.AsSingle()).As<float, T>();
+                }
+                if (typeof(T) == typeof(double))
+                {
+                    return MinNative(left.AsDouble(), right.AsDouble()).As<double, T>();
+                }
                 return ConditionalSelect(LessThan(left, right), left, right);
             }
             else
@@ -2942,7 +3134,7 @@ namespace System.Runtime.Intrinsics
         {
             if (IsHardwareAccelerated)
             {
-                return VectorMath.RadiansToDegrees<Vector128<double>, double>(radians);
+                return VectorMath.RadiansToDegreesDouble<Vector128<double>, Vector128<ulong>>(radians);
             }
             else
             {
@@ -2960,7 +3152,14 @@ namespace System.Runtime.Intrinsics
         {
             if (IsHardwareAccelerated)
             {
-                return VectorMath.RadiansToDegrees<Vector128<float>, float>(radians);
+                if (Vector256.IsHardwareAccelerated)
+                {
+                    return VectorMath.RadiansToDegreesSingle<Vector128<float>, Vector256<double>>(radians);
+                }
+                else
+                {
+                    return VectorMath.RadiansToDegreesSingle<Vector128<float>, Vector128<double>>(radians);
+                }
             }
             else
             {
@@ -4148,10 +4347,7 @@ namespace System.Runtime.Intrinsics
             // not produce correct results for arbitrary inputs. It adjusts the bit count
             // assuming that sequences of 1 or 0 were in groups of 4 bits per byte.
 
-            unsafe
-            {
-                return bitCount >>> (2 + int.Log2(sizeof(T)));
-            }
+            return bitCount >>> (2 + int.Log2(sizeof(T)));
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -4164,6 +4360,144 @@ namespace System.Runtime.Intrinsics
             else
             {
                 return BitOperations.PopCount(vector.ExtractMostSignificantBits());
+            }
+        }
+
+        /// <summary>Enumerates element indices with all bits set in ascending order; each lane must be Zero or AllBitsSet.</summary>
+        internal static MatchEnumerator<T> EnumerateMatches<T>(this Vector128<T> vector) => new MatchEnumerator<T>(vector);
+
+        /// <summary>Enumerates element indices with all bits set in descending order; each lane must be Zero or AllBitsSet.</summary>
+        internal static ReverseMatchEnumerator<T> EnumerateMatchesReverse<T>(this Vector128<T> vector) => new ReverseMatchEnumerator<T>(vector);
+
+        internal unsafe struct MatchEnumerator<T>
+        {
+            // AdvSimd uses a 64-bit nibble mask; other platforms keep a 32-bit mask to avoid widening on the hot path.
+            private ulong _mask;
+            private uint _mask32;
+            private int _current;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            internal MatchEnumerator(Vector128<T> vector)
+            {
+                Debug.Assert(sizeof(T) <= sizeof(ulong));
+
+                if (AdvSimd.IsSupported && BitConverter.IsLittleEndian)
+                {
+                    _mask = AdvSimdExtractBitMask(vector);
+                }
+                else
+                {
+                    _mask32 = vector.AsByte().ExtractMostSignificantBits();
+                }
+            }
+
+            public readonly int Current => _current;
+
+            public readonly MatchEnumerator<T> GetEnumerator() => this;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public bool MoveNext()
+            {
+                if (AdvSimd.IsSupported && BitConverter.IsLittleEndian)
+                {
+                    ulong mask = _mask;
+                    if (mask == 0)
+                    {
+                        return false;
+                    }
+
+                    int bitPos = BitOperations.TrailingZeroCount(mask);
+                    _current = AdvSimdFixupBitCount<T>(bitPos);
+                    ulong elementMask = (1UL << (4 * sizeof(T))) - 1;
+                    _mask = mask & ~(elementMask << bitPos);
+                }
+                else
+                {
+                    uint mask = _mask32;
+                    if (mask == 0)
+                    {
+                        return false;
+                    }
+
+                    int bitPos = BitOperations.TrailingZeroCount(mask);
+                    _current = bitPos >>> int.Log2(sizeof(T));
+
+                    if (sizeof(T) == 1)
+                    {
+                        _mask32 = BitOperations.ResetLowestSetBit(mask);
+                    }
+                    else if (sizeof(T) == 2)
+                    {
+                        _mask32 = BitOperations.ResetLowestSetBit(BitOperations.ResetLowestSetBit(mask));
+                    }
+                    else
+                    {
+                        uint elementMask = (1u << sizeof(T)) - 1;
+                        _mask32 = mask & ~(elementMask << bitPos);
+                    }
+                }
+
+                return true;
+            }
+        }
+
+        internal unsafe struct ReverseMatchEnumerator<T>
+        {
+            // AdvSimd uses a 64-bit nibble mask; other platforms keep a 32-bit mask to avoid widening on the hot path.
+            private ulong _mask;
+            private uint _mask32;
+            private int _current;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            internal ReverseMatchEnumerator(Vector128<T> vector)
+            {
+                Debug.Assert(sizeof(T) <= sizeof(ulong));
+
+                if (AdvSimd.IsSupported && BitConverter.IsLittleEndian)
+                {
+                    _mask = AdvSimdExtractBitMask(vector);
+                }
+                else
+                {
+                    _mask32 = vector.AsByte().ExtractMostSignificantBits();
+                }
+            }
+
+            public readonly int Current => _current;
+
+            public readonly ReverseMatchEnumerator<T> GetEnumerator() => this;
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public bool MoveNext()
+            {
+                if (AdvSimd.IsSupported && BitConverter.IsLittleEndian)
+                {
+                    ulong mask = _mask;
+                    if (mask == 0)
+                    {
+                        return false;
+                    }
+
+                    int lz = BitOperations.LeadingZeroCount(mask);
+                    _current = (Vector128<T>.Count - 1) - AdvSimdFixupBitCount<T>(lz);
+                    ulong highElementMask = ((1UL << (4 * sizeof(T))) - 1) << (64 - (4 * sizeof(T)));
+                    _mask = mask & ~(highElementMask >>> lz);
+                }
+                else
+                {
+                    uint mask = _mask32;
+                    if (mask == 0)
+                    {
+                        return false;
+                    }
+
+                    int lz = BitOperations.LeadingZeroCount(mask);
+                    _current = ((32 - sizeof(T)) - lz) >>> int.Log2(sizeof(T));
+                    uint highElementMask = ((1u << sizeof(T)) - 1) << (32 - sizeof(T));
+                    _mask32 = mask & ~(highElementMask >>> lz);
+                }
+
+                return true;
             }
         }
 
@@ -4220,33 +4554,47 @@ namespace System.Runtime.Intrinsics
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         [CompExactlyDependsOn(typeof(AdvSimd.Arm64))]
         [CompExactlyDependsOn(typeof(Sse2))]
+        [CompExactlyDependsOn(typeof(PackedSimd))]
         internal static Vector128<byte> UnpackLow(Vector128<byte> left, Vector128<byte> right)
         {
             if (Sse2.IsSupported)
             {
                 return Sse2.UnpackLow(left, right);
             }
-            else if (!AdvSimd.Arm64.IsSupported)
+            else if (AdvSimd.Arm64.IsSupported)
             {
-                ThrowHelper.ThrowNotSupportedException();
+                return AdvSimd.Arm64.ZipLow(left, right);
             }
-            return AdvSimd.Arm64.ZipLow(left, right);
+            else if (PackedSimd.IsSupported)
+            {
+                return PackedSimd.Shuffle(left, right,
+                    Vector128.Create((byte)0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23));
+            }
+            ThrowHelper.ThrowNotSupportedException();
+            return default;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         [CompExactlyDependsOn(typeof(AdvSimd.Arm64))]
         [CompExactlyDependsOn(typeof(Sse2))]
+        [CompExactlyDependsOn(typeof(PackedSimd))]
         internal static Vector128<byte> UnpackHigh(Vector128<byte> left, Vector128<byte> right)
         {
             if (Sse2.IsSupported)
             {
                 return Sse2.UnpackHigh(left, right);
             }
-            else if (!AdvSimd.Arm64.IsSupported)
+            else if (AdvSimd.Arm64.IsSupported)
             {
-                ThrowHelper.ThrowNotSupportedException();
+                return AdvSimd.Arm64.ZipHigh(left, right);
             }
-            return AdvSimd.Arm64.ZipHigh(left, right);
+            else if (PackedSimd.IsSupported)
+            {
+                return PackedSimd.Shuffle(left, right,
+                    Vector128.Create((byte)8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31));
+            }
+            ThrowHelper.ThrowNotSupportedException();
+            return default;
         }
     }
 }

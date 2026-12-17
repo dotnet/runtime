@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import aiohttp
 import gzip
+import hashlib
 import os
 import re
 import shutil
@@ -16,7 +17,7 @@ import zstandard
 from collections import deque
 from functools import cmp_to_key
 
-async def download_file(session, url, dest_path, max_retries=3, retry_delay=2, timeout=60):
+async def download_file(session, url, dest_path, max_retries=3, retry_delay=2, timeout=60, checksum=None):
     """Asynchronous file download with retries."""
     attempt = 0
     while attempt < max_retries:
@@ -25,19 +26,28 @@ async def download_file(session, url, dest_path, max_retries=3, retry_delay=2, t
                 if response.status == 200:
                     with open(dest_path, "wb") as f:
                         content = await response.read()
+
+                        # verify checksum if provided
+                        if checksum:
+                            sha256 = hashlib.sha256(content).hexdigest()
+                            if sha256 != checksum:
+                                raise Exception(f"SHA256 mismatch for {url}: expected {checksum}, got {sha256}")
+
                         f.write(content)
                     print(f"Downloaded {url} at {dest_path}")
                     return
+                elif response.status >= 500 or response.status in (408, 429):
+                    response.raise_for_status()
                 else:
-                    print(f"Failed to download {url}, Status Code: {response.status}")
-                    break
+                    raise Exception(f"Failed to download {url}, Status Code: {response.status}")
         except (asyncio.CancelledError, asyncio.TimeoutError, aiohttp.ClientError) as e:
             print(f"Error downloading {url}: {type(e).__name__} - {e}. Retrying...")
 
         attempt += 1
-        await asyncio.sleep(retry_delay)
+        if attempt < max_retries:
+            await asyncio.sleep(retry_delay)
 
-    print(f"Failed to download {url} after {max_retries} attempts.")
+    raise Exception(f"Failed to download {url} after {max_retries} attempts.")
 
 async def download_deb_files_parallel(mirror, packages, tmp_dir):
     """Download .deb files in parallel."""
@@ -51,46 +61,196 @@ async def download_deb_files_parallel(mirror, packages, tmp_dir):
             if filename:
                 url = f"{mirror}/{filename}"
                 dest_path = os.path.join(tmp_dir, os.path.basename(filename))
-                tasks.append(asyncio.create_task(download_file(session, url, dest_path)))
+                tasks.append(asyncio.create_task(download_file(session, url, dest_path, checksum=info.get("SHA256"))))
 
         await asyncio.gather(*tasks)
 
-async def download_package_index_parallel(mirror, arch, suites):
+async def download_package_index_parallel(mirror, arch, suites, check_sig, keyring):
     """Download package index files for specified suites and components entirely in memory."""
-    tasks = []
     timeout = aiohttp.ClientTimeout(total=60)
 
     async with aiohttp.ClientSession(timeout=timeout) as session:
-        for suite in suites:
-            for component in ["main", "universe"]:
-                url = f"{mirror}/dists/{suite}/{component}/binary-{arch}/Packages.gz"
-                tasks.append(fetch_and_decompress(session, url))
-
-        results = await asyncio.gather(*tasks, return_exceptions=True)
+        tasks = [fetch_suite_indexes(session, mirror, arch, suite, ["main", "universe"], check_sig, keyring) for suite in suites]
+        # Let every task finish before the session closes so one failure doesn't
+        # surface as noisy "Session is closed" errors from the others.
+        suite_results = await gather_all(*tasks)
 
     merged_content = ""
-    for result in results:
-        if isinstance(result, str):
-            if merged_content:
-                merged_content += "\n\n"
-            merged_content += result
+    for results in suite_results:
+        for result in results:
+            if isinstance(result, str):
+                if merged_content:
+                    merged_content += "\n\n"
+                merged_content += result
 
     return merged_content
 
-async def fetch_and_decompress(session, url):
-    """Fetch and decompress the Packages.gz file."""
-    try:
-        async with session.get(url) as response:
-            if response.status == 200:
-                compressed_data = await response.read()
-                decompressed_data = gzip.decompress(compressed_data).decode('utf-8')
-                print(f"Downloaded index: {url}")
-                return decompressed_data
-            else:
-                print(f"Skipped index: {url} (doesn't exist)")
-                return None
-    except Exception as e:
-        print(f"Error fetching {url}: {e}")
+async def fetch_url(session, url, max_retries=3, retry_delay=2):
+    """Fetch a URL with retries on transient failures. Returns None on 404."""
+    for attempt in range(max_retries):
+        try:
+            async with session.get(url) as response:
+                if response.status == 200:
+                    return await response.read()
+                if response.status == 404:
+                    return None
+                if response.status < 500 and response.status not in (408, 429):
+                    raise Exception(f"Failed to download {url}, Status Code: {response.status}")
+                print(f"Error downloading {url}: Status Code {response.status}. Retrying...")
+        except (asyncio.TimeoutError, aiohttp.ClientError) as e:
+            print(f"Error downloading {url}: {type(e).__name__} - {e}. Retrying...")
+
+        if attempt < max_retries - 1:
+            await asyncio.sleep(retry_delay * (attempt + 1))
+
+    raise Exception(f"Failed to download {url} after {max_retries} attempts.")
+
+async def gather_all(*coroutines):
+    """Run coroutines concurrently, letting all finish before raising the first failure."""
+    results = await asyncio.gather(*coroutines, return_exceptions=True)
+    for result in results:
+        if isinstance(result, BaseException):
+            raise result
+    return results
+
+async def fetch_suite_indexes(session, mirror, arch, suite, components, check_sig, keyring, max_attempts=5, retry_delay=10):
+    """Fetch the package indexes for one suite.
+
+    With signature checking, every index is verified against a single signed
+    Release snapshot. Mirrors behind load balancers can serve different
+    snapshots on consecutive requests while they sync, so a mismatch restarts
+    the whole suite from a fresh signed Release.
+    """
+    if not check_sig:
+        return await gather_all(*(fetch_unverified_index(session, mirror, arch, suite, component) for component in components))
+
+    for attempt in range(1, max_attempts + 1):
+        try:
+            release_content = await fetch_release_file(session, mirror, suite, keyring)
+            if release_content is None:
+                # Suites such as Debian's <codename>-security live in a separate
+                # archive, so the mirror may not carry them at all.
+                print(f"Skipped suite: {mirror}/dists/{suite} (doesn't exist)")
+                return []
+            return await gather_all(*(fetch_verified_index(session, mirror, arch, suite, component, release_content) for component in components))
+        except Exception as e:
+            if attempt == max_attempts:
+                raise
+            print(f"Inconsistent metadata for {suite} (attempt {attempt}/{max_attempts}): {e}. Retrying with a fresh Release file...")
+            await asyncio.sleep(retry_delay * attempt)
+
+async def fetch_unverified_index(session, mirror, arch, suite, component):
+    path = f"{component}/binary-{arch}/Packages.gz"
+    url = f"{mirror}/dists/{suite}/{path}"
+
+    compressed_data = await fetch_url(session, url)
+    if compressed_data is None:
+        print(f"Skipped index: {url} (doesn't exist)")
+        return None
+
+    print(f"Downloaded index: {url}")
+    return gzip.decompress(compressed_data).decode('utf-8')
+
+async def fetch_verified_index(session, mirror, arch, suite, component, release_content):
+    """Fetch Packages.gz and verify it against the sha256 recorded in the signed Release file."""
+    path = f"{component}/binary-{arch}/Packages.gz"
+    expected_sha = find_release_checksum(release_content, path)
+    if expected_sha is None:
+        print(f"Skipped index: {mirror}/dists/{suite}/{path} (not listed in Release)")
+        return None
+
+    urls = []
+    # by-hash paths are immutable, so they can't change between fetching the
+    # Release file and fetching the index.
+    if re.search(r'^Acquire-By-Hash:\s*yes\s*$', release_content, re.MULTILINE | re.IGNORECASE):
+        urls.append(f"{mirror}/dists/{suite}/{component}/binary-{arch}/by-hash/SHA256/{expected_sha}")
+    urls.append(f"{mirror}/dists/{suite}/{path}")
+
+    for url in urls:
+        compressed_data = await fetch_url(session, url)
+        if compressed_data is None:
+            continue
+
+        sha256 = hashlib.sha256(compressed_data).hexdigest()
+        if sha256 != expected_sha:
+            raise Exception(f"SHA256 mismatch for {url}: expected {expected_sha}, got {sha256}")
+
+        print(f"Downloaded index: {url}")
+        print(f"Checksum verified for {path}")
+        return gzip.decompress(compressed_data).decode('utf-8')
+
+    raise Exception(f"Index {path} listed in Release for {suite} was not found on the mirror")
+
+async def fetch_release_file(session, mirror, suite, keyring):
+    """Fetch the Release file for a suite and verify its signature.
+
+    Prefer the inline-signed InRelease, which carries content and signature in
+    one file. The detached Release and Release.gpg pair can come from two
+    different snapshots when the mirror updates between requests.
+
+    Returns None when the mirror doesn't carry the suite.
+    """
+    inrelease = await fetch_url(session, f"{mirror}/dists/{suite}/InRelease")
+    if inrelease is not None:
+        with tempfile.NamedTemporaryFile() as inrelease_file:
+            inrelease_file.write(inrelease)
+            inrelease_file.flush()
+
+            print(f"Verifying signature of {suite}/InRelease.")
+            # Use gpgv rather than gpg for verification. gpgv verifies against a
+            # fixed keyring without involving gpg-agent or keyboxd, which makes it
+            # robust on hosts running GnuPG 2.4+ (e.g. Azure Linux) where
+            # "gpg --keyring" routes through keyboxd and can fail.
+            result = subprocess.run(gpgv_command(keyring) + ["--output", "-", inrelease_file.name], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+        if result.returncode != 0:
+            raise Exception(f"Signature verification failed: {result.stderr.decode('utf-8')}")
+
+        print("Signature verified successfully.")
+        return result.stdout.decode('utf-8')
+
+    release = await fetch_url(session, f"{mirror}/dists/{suite}/Release")
+    if release is None:
+        return None
+
+    release_gpg = await fetch_url(session, f"{mirror}/dists/{suite}/Release.gpg")
+    if release_gpg is None:
+        raise Exception(f"Release for {suite} has no InRelease or Release.gpg signature")
+
+    with tempfile.NamedTemporaryFile() as release_file, tempfile.NamedTemporaryFile() as release_gpg_file:
+        release_file.write(release)
+        release_file.flush()
+        release_gpg_file.write(release_gpg)
+        release_gpg_file.flush()
+
+        print(f"Verifying signature of {suite}/Release with Release.gpg.")
+        result = subprocess.run(gpgv_command(keyring) + [release_gpg_file.name, release_file.name], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    if result.returncode != 0:
+        raise Exception(f"Signature verification failed: {result.stderr.decode('utf-8')}")
+
+    print("Signature verified successfully.")
+    return release.decode('utf-8')
+
+def gpgv_command(keyring):
+    command = ["gpgv"]
+    if keyring:
+        command += ["--keyring", keyring]
+    return command
+
+def find_release_checksum(content, path):
+    """Returns the sha256 checksum of the specified path in the Release file, or None."""
+
+    # data looks like this:
+    # <checksum>  <size>  <path>
+    matches = re.findall(r'^ (\S*) +(\S*) +(\S*)$', content, re.MULTILINE)
+
+    for entry in matches:
+        # the file has both md5 and sha256 checksums, we want sha256 which has a length of 64
+        if entry[2] == path and len(entry[0]) == 64:
+            return entry[0]
+
+    return None
 
 def parse_debian_version(version):
     """Parse a Debian package version into epoch, upstream version, and revision."""
@@ -171,13 +331,15 @@ def parse_package_index(content):
             filename = fields.get("Filename")
             depends = fields.get("Depends")
             provides = fields.get("Provides", None)
+            sha256 = fields.get("SHA256")
 
             # Only update if package_name is not in packages or if the new version is higher
             if package_name not in packages or compare_debian_versions(version, packages[package_name]["Version"]) > 0:
                 packages[package_name] = {
                     "Version": version,
                     "Filename": filename,
-                    "Depends": depends
+                    "Depends": depends,
+                    "SHA256": sha256
                 }
 
                 # Update aliases if package provides any alternatives
@@ -233,7 +395,7 @@ def extract_deb_file(deb_file, tmp_dir, extract_dir, ar_tool):
     os.makedirs(extract_dir, exist_ok=True)
 
     with tempfile.TemporaryDirectory(dir=tmp_dir) as tmp_subdir:
-        result = subprocess.run(f"{ar_tool} t {os.path.abspath(deb_file)}", cwd=tmp_subdir, check=True, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        result = subprocess.run([ar_tool, "t", os.path.abspath(deb_file)], cwd=tmp_subdir, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
         tar_filename = None
         for line in result.stdout.decode().splitlines():
@@ -247,7 +409,8 @@ def extract_deb_file(deb_file, tmp_dir, extract_dir, ar_tool):
         tar_file_path = os.path.join(tmp_subdir, tar_filename)
         print(f"Extracting {tar_filename} from {deb_file}..")
 
-        subprocess.run(f"{ar_tool} p {os.path.abspath(deb_file)} {tar_filename} > {tar_file_path}", check=True, shell=True)
+        with open(tar_file_path, "wb") as outfile:
+            subprocess.run([ar_tool, "p", os.path.abspath(deb_file), tar_filename], check=True, stdout=outfile, stderr=subprocess.PIPE)
 
         file_extension = os.path.splitext(tar_file_path)[1].lower()
 
@@ -268,7 +431,18 @@ def extract_deb_file(deb_file, tmp_dir, extract_dir, ar_tool):
             raise ValueError(f"Unsupported compression format: {file_extension}")
 
         with tarfile.open(tar_file_path, mode) as tar:
-            tar.extractall(path=extract_dir, filter='fully_trusted')
+            tar.extractall(path=extract_dir, filter=_rootfs_extraction_filter)
+
+def _rootfs_extraction_filter(member, dest_path):
+    """Tarfile extraction filter based on the 'data' filter that additionally
+    rewrites absolute-target symlinks/hardlinks into rootfs-relative paths.
+    """
+    if (member.issym() or member.islnk()) and os.path.isabs(member.linkname):
+        link_dir = os.path.dirname(member.name)
+        new_linkname = os.path.relpath(member.linkname.lstrip('/'),
+                                       start=link_dir or '.')
+        member = member.replace(linkname=new_linkname, deep=False)
+    return tarfile.data_filter(member, dest_path)
 
 def finalize_setup(rootfsdir):
     lib_dir = os.path.join(rootfsdir, 'lib')
@@ -295,23 +469,16 @@ def finalize_setup(rootfsdir):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Generate rootfs for .NET runtime on Debian-like OS")
-    parser.add_argument("--distro", required=False, help="Distro name (e.g., debian, ubuntu, etc.)")
     parser.add_argument("--arch", required=True, help="Architecture (e.g., amd64, loong64, etc.)")
     parser.add_argument("--rootfsdir", required=True, help="Destination directory.")
     parser.add_argument('--suite', required=True, action='append', help='Specify one or more repository suites to collect index data.')
-    parser.add_argument("--mirror", required=False, help="Mirror (e.g., http://ftp.debian.org/debian-ports etc.)")
+    parser.add_argument("--mirror", required=True, help="Mirror (e.g., http://ftp.debian.org/debian-ports etc.)")
     parser.add_argument("--artool", required=False, default="ar", help="ar tool to extract debs (e.g., ar, llvm-ar etc.)")
+    parser.add_argument("--force-check-gpg", required=False, action='store_true', help="Verify the packages against signatures in Release file.")
+    parser.add_argument("--keyring", required=False, default='', help="Keyring file to check signature of Release file.")
     parser.add_argument("packages", nargs="+", help="List of package names to be installed.")
 
     args = parser.parse_args()
-
-    if args.mirror is None:
-        if args.distro == "ubuntu":
-            args.mirror = "http://archive.ubuntu.com/ubuntu" if args.arch in ["amd64", "i386"] else "http://ports.ubuntu.com/ubuntu-ports"
-        elif args.distro == "debian":
-            args.mirror = "http://ftp.debian.org/debian-ports"
-        else:
-            raise Exception("Unsupported distro")
 
     DESIRED_PACKAGES = args.packages + [ # base packages
         "dpkg",
@@ -322,9 +489,16 @@ if __name__ == "__main__":
         "debianutils"
     ]
 
-    print(f"Creating rootfs. rootfsdir: {args.rootfsdir}, distro: {args.distro}, arch: {args.arch}, suites: {args.suite}, mirror: {args.mirror}")
+    print(f"Creating rootfs. rootfsdir: {args.rootfsdir}, arch: {args.arch}, suites: {args.suite}, mirror: {args.mirror}")
 
-    package_index_content = asyncio.run(download_package_index_parallel(args.mirror, args.arch, args.suite))
+    check_sig = args.force_check_gpg
+    if check_sig and not args.keyring:
+        print("ERROR: --force-check-gpg requires --keyring to specify a keyring file for signature verification.")
+        print("Install the appropriate keyring package (e.g., debian-ports-archive-keyring, ubuntu-archive-keyring)")
+        print("or pass --skipsigcheck to build-rootfs.sh to disable signature checking.")
+        sys.exit(1)
+
+    package_index_content = asyncio.run(download_package_index_parallel(args.mirror, args.arch, args.suite, check_sig, args.keyring))
 
     packages_info, aliases = parse_package_index(package_index_content)
 

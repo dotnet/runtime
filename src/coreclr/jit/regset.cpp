@@ -144,8 +144,9 @@ void RegSet::rsSetRegsModified(regMaskTP mask DEBUGARG(bool suppressDump))
     // code generation isn't actually adding to set of modified registers.
     // Frame layout is only affected by callee-saved registers, so only ensure that callee-saved
     // registers aren't modified after final frame layout.
-    assert((m_compiler->lvaDoneFrameLayout < Compiler::FINAL_FRAME_LAYOUT) || m_compiler->compGeneratingProlog ||
-           m_compiler->compGeneratingEpilog ||
+    assert((m_compiler->lvaDoneFrameLayout < Compiler::FINAL_FRAME_LAYOUT) ||
+           m_compiler->GetEmitter()->emitGeneratingPrologOrFuncletProlog() ||
+           m_compiler->GetEmitter()->emitGeneratingEpilogOrFuncletEpilog() ||
            (((rsModifiedRegsMask | mask) & RBM_CALLEE_SAVED) == (rsModifiedRegsMask & RBM_CALLEE_SAVED)));
 
 #ifdef DEBUG
@@ -173,8 +174,9 @@ void RegSet::rsRemoveRegsModified(regMaskTP mask)
     assert(rsModifiedRegsMaskInitialized);
 
     // See comment in rsSetRegsModified().
-    assert((m_compiler->lvaDoneFrameLayout < Compiler::FINAL_FRAME_LAYOUT) || m_compiler->compGeneratingProlog ||
-           m_compiler->compGeneratingEpilog ||
+    assert((m_compiler->lvaDoneFrameLayout < Compiler::FINAL_FRAME_LAYOUT) ||
+           m_compiler->GetEmitter()->emitGeneratingPrologOrFuncletProlog() ||
+           m_compiler->GetEmitter()->emitGeneratingEpilogOrFuncletEpilog() ||
            (((rsModifiedRegsMask & ~mask) & RBM_CALLEE_SAVED) == (rsModifiedRegsMask & RBM_CALLEE_SAVED)));
 
 #ifdef DEBUG
@@ -335,13 +337,7 @@ void RegSet::rsSpillTree(regNumber reg, GenTree* tree, unsigned regIdx /* =0 */)
     var_types treeType       = TYP_UNDEF;
     bool      isMultiRegTree = false;
 
-    if (tree->IsMultiRegLclVar())
-    {
-        LclVarDsc* varDsc = m_compiler->lvaGetDesc(tree->AsLclVar());
-        treeType          = varDsc->TypeGet();
-        isMultiRegTree    = true;
-    }
-    else if (tree->IsMultiRegNode())
+    if (tree->IsMultiRegNode())
     {
         treeType       = tree->GetRegTypeByIndex(regIdx);
         isMultiRegTree = true;

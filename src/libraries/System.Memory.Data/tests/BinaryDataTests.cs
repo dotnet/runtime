@@ -28,7 +28,12 @@ namespace System.Tests
             data = new BinaryData(payload);
             Assert.Equal(payload, data.ToArray());
 
-            MemoryMarshal.TryGetArray<byte>(payload, out ArraySegment<byte> array);
+            ArraySegment<byte> array;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MemoryMarshal.TryGetArray<byte>(payload, out array);
+            }
             Assert.Same(payload, array.Array);
 
             // using implicit conversion
@@ -59,13 +64,22 @@ namespace System.Tests
             BinaryData data = new BinaryData(payload, mediaType);
             Assert.Equal(payload, data.ToArray());
             Assert.Equal(mediaType, data.MediaType);
-            MemoryMarshal.TryGetArray(data.ToMemory(), out ArraySegment<byte> array);
+            ArraySegment<byte> array;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MemoryMarshal.TryGetArray(data.ToMemory(), out array);
+            }
             Assert.Same(payload, array.Array);
 
             data = BinaryData.FromBytes(payload, mediaType);
             Assert.Equal(payload, data.ToArray());
             Assert.Equal(mediaType, data.MediaType);
-            MemoryMarshal.TryGetArray(data.ToMemory(), out array);
+            // SAFETY: To be audited
+            unsafe
+            {
+                MemoryMarshal.TryGetArray(data.ToMemory(), out array);
+            }
             Assert.Same(payload, array.Array);
         }
 
@@ -80,13 +94,22 @@ namespace System.Tests
             BinaryData data = new BinaryData(rom, mediaType);
             Assert.Equal(payload, data.ToArray());
             Assert.Equal(mediaType, data.MediaType);
-            MemoryMarshal.TryGetArray(data.ToMemory(), out ArraySegment<byte> array);
+            ArraySegment<byte> array;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MemoryMarshal.TryGetArray(data.ToMemory(), out array);
+            }
             Assert.Same(payload, array.Array);
 
             data = BinaryData.FromBytes(rom, mediaType);
             Assert.Equal(payload, data.ToArray());
             Assert.Equal(mediaType, data.MediaType);
-            MemoryMarshal.TryGetArray(data.ToMemory(), out array);
+            // SAFETY: To be audited
+            unsafe
+            {
+                MemoryMarshal.TryGetArray(data.ToMemory(), out array);
+            }
             Assert.Same(payload, array.Array);
         }
 
@@ -136,7 +159,12 @@ namespace System.Tests
             Assert.NotSame(data, withMedia); // should be new instance
             Assert.Same(MediaTypeNames.Application.Soap, withMedia.MediaType);
 
-            MemoryMarshal.TryGetArray(withMedia.ToMemory(), out ArraySegment<byte> array);
+            ArraySegment<byte> array;
+            // SAFETY: To be audited
+            unsafe
+            {
+                MemoryMarshal.TryGetArray(withMedia.ToMemory(), out array);
+            }
             Assert.Same(payload, array.Array);
         }
 
@@ -679,7 +707,7 @@ namespace System.Tests
             Assert.Throws<IOException>(() => stream.Seek(-1, SeekOrigin.Begin));
 
             Assert.Throws<ArgumentOutOfRangeException>(() => stream.Seek((long)int.MaxValue + 1, SeekOrigin.Begin));
-            Assert.Throws<ArgumentOutOfRangeException>(() => stream.Seek(0, (SeekOrigin)3));
+            Assert.ThrowsAny<ArgumentException>(() => stream.Seek(0, (SeekOrigin)3));
         }
 
 
@@ -715,7 +743,7 @@ namespace System.Tests
             byte[] buffer = "some data"u8.ToArray();
             Stream stream = new BinaryData(buffer).ToStream();
             stream.Dispose();
-            Assert.Throws<ObjectDisposedException>(() => stream.Position = -1);
+            Assert.Throws<ObjectDisposedException>(() => stream.Position = 0);
             Assert.Throws<ObjectDisposedException>(() => stream.Position);
             Assert.Throws<ObjectDisposedException>(() => stream.Seek(0, SeekOrigin.Begin));
             Assert.Throws<ObjectDisposedException>(() => stream.Read(buffer, 0, buffer.Length));

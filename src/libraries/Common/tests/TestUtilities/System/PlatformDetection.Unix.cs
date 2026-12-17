@@ -24,7 +24,6 @@ namespace System
         public static bool IsUbuntu24OrHigher => IsDistroAndVersionOrHigher("ubuntu", 24);
         public static bool IsDebian => IsDistroAndVersion("debian");
         public static bool IsAlpine => IsDistroAndVersion("alpine");
-        public static bool IsMariner => IsDistroAndVersion("mariner");
         public static bool IsSLES => IsDistroAndVersion("sles");
         public static bool IsTizen => IsDistroAndVersion("tizen");
         public static bool IsFedora => IsDistroAndVersion("fedora");
@@ -33,8 +32,6 @@ namespace System
         public static bool IsAzureLinux => IsDistroAndVersionOrHigher("azurelinux", 3);
         public static bool IsAzureLinux4OrHigher => IsDistroAndVersionOrHigher("azurelinux", 4);
 
-        public static bool IsMonoLinuxArm64 => IsMonoRuntime && IsLinux && IsArm64Process;
-        public static bool IsNotMonoLinuxArm64 => !IsMonoLinuxArm64;
         public static bool IsQemuLinux => IsLinux && Environment.GetEnvironmentVariable("DOTNET_RUNNING_UNDER_QEMU") != null;
         public static bool IsNotQemuLinux => !IsQemuLinux;
 
@@ -124,7 +121,7 @@ namespace System
         {
             get
             {
-                if (IsWindows || IsAndroid || IsApplePlatform || IsBrowser)
+                if (IsWindows || IsAndroid || IsApplePlatform || IsWasm)
                 {
                     return false;
                 }
@@ -161,7 +158,7 @@ namespace System
         // as they are answering the question "is OpenSSL the primary crypto provider".
         private static bool IsOpenSslVersionAtLeast(Version minVersion)
         {
-            if (IsApplePlatform || IsWindows || IsAndroid || IsBrowser)
+            if (IsApplePlatform || IsWindows || IsAndroid || IsWasm)
             {
                 return false;
             }

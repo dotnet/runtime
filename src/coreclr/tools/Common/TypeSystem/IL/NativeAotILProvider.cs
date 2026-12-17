@@ -16,7 +16,7 @@ namespace Internal.IL
 {
     public sealed class NativeAotILProvider : ILProvider
     {
-        private static MethodIL TryGetRuntimeImplementedMethodIL(MethodDesc method)
+        private static MethodIL TryGetRuntimeImplementedMethodIL(EcmaMethod method)
         {
             // Provides method bodies for runtime implemented methods. It can return null for
             // methods that are treated specially by the codegen.
@@ -43,41 +43,39 @@ namespace Internal.IL
         /// It can return null if it's not an intrinsic recognized by the compiler,
         /// but an intrinsic e.g. recognized by codegen.
         /// </summary>
-        private static MethodIL TryGetIntrinsicMethodIL(MethodDesc method)
+        private static MethodIL TryGetIntrinsicMethodIL(EcmaMethod method)
         {
             Debug.Assert(method.IsIntrinsic);
 
-            MetadataType owningType = method.OwningType as MetadataType;
-            if (owningType == null)
-                return null;
+            EcmaType owningType = method.OwningType;
 
-            if (owningType.Name.SequenceEqual("Unsafe"u8))
+            if (owningType.Name == "Unsafe"u8)
             {
-                if (owningType.Namespace.SequenceEqual("System.Runtime.CompilerServices"u8))
+                if (owningType.Namespace == "System.Runtime.CompilerServices"u8)
                     return UnsafeIntrinsics.EmitIL(method);
             }
-            else if (owningType.Name.SequenceEqual("Debug"u8))
+            else if (owningType.Name == "Debug"u8)
             {
-                if (owningType.Namespace.SequenceEqual("System.Diagnostics"u8) && method.Name.SequenceEqual("DebugBreak"u8))
+                if (owningType.Namespace == "System.Diagnostics"u8 && method.Name == "DebugBreak"u8)
                     return new ILStubMethodIL(method, new byte[] { (byte)ILOpcode.break_, (byte)ILOpcode.ret }, Array.Empty<LocalVariableDefinition>(), null);
             }
-            else if (owningType.Name.SequenceEqual("RuntimeAugments"u8))
+            else if (owningType.Name == "RuntimeAugments"u8)
             {
-                if (owningType.Namespace.SequenceEqual("Internal.Runtime.Augments"u8) && method.Name.SequenceEqual("GetCanonType"u8))
+                if (owningType.Namespace == "Internal.Runtime.Augments"u8 && method.Name == "GetCanonType"u8)
                     return GetCanonTypeIntrinsic.EmitIL(method);
             }
-            else if (owningType.Name.SequenceEqual("MethodTable"u8))
+            else if (owningType.Name == "MethodTable"u8)
             {
-                if (owningType.Namespace.SequenceEqual("Internal.Runtime"u8) && method.Name.SequenceEqual("get_SupportsRelativePointers"u8))
+                if (owningType.Namespace == "Internal.Runtime"u8 && method.Name == "get_SupportsRelativePointers"u8)
                 {
                     ILOpcode value = method.Context.Target.SupportsRelativePointers ?
                         ILOpcode.ldc_i4_1 : ILOpcode.ldc_i4_0;
                     return new ILStubMethodIL(method, new byte[] { (byte)value, (byte)ILOpcode.ret }, Array.Empty<LocalVariableDefinition>(), null);
                 }
             }
-            else if (owningType.Name.SequenceEqual("Stream"u8))
+            else if (owningType.Name == "Stream"u8)
             {
-                if (owningType.Namespace.SequenceEqual("System.IO"u8))
+                if (owningType.Namespace == "System.IO"u8)
                     return StreamIntrinsics.EmitIL(method);
             }
 
@@ -97,15 +95,15 @@ namespace Internal.IL
             if (owningType == null)
                 return null;
 
-            if (owningType.Name.SequenceEqual("Interlocked"u8))
+            if (owningType.Name == "Interlocked"u8)
             {
-                if (owningType.Namespace.SequenceEqual("System.Threading"u8))
+                if (owningType.Namespace == "System.Threading"u8)
                     return InterlockedIntrinsics.EmitIL(method);
             }
-            else if (owningType.Name.SequenceEqual("Activator"u8))
+            else if (owningType.Name == "Activator"u8)
             {
                 TypeSystemContext context = owningType.Context;
-                if (method.Name.SequenceEqual("CreateInstance"u8) && method.Signature.Length == 0 && method.HasInstantiation
+                if (method.Name == "CreateInstance"u8 && method.Signature.Length == 0 && method.HasInstantiation
                     && method.Instantiation[0] is TypeDesc activatedType
                     && activatedType != context.UniversalCanonType
                     && activatedType.IsValueType
@@ -123,27 +121,27 @@ namespace Internal.IL
                     return new InstantiatedMethodIL(method, emit.Link(method.GetMethodDefinition()));
                 }
             }
-            else if (owningType.Name.SequenceEqual("RuntimeHelpers"u8))
+            else if (owningType.Name == "RuntimeHelpers"u8)
             {
-                if (owningType.Namespace.SequenceEqual("System.Runtime.CompilerServices"u8))
+                if (owningType.Namespace == "System.Runtime.CompilerServices"u8)
                     return RuntimeHelpersIntrinsics.EmitIL(method);
             }
-            else if (owningType.Name.SequenceEqual("Comparer`1"u8))
+            else if (owningType.Name == "Comparer`1"u8)
             {
-                if (method.Name.SequenceEqual("Create"u8) && owningType.Namespace.SequenceEqual("System.Collections.Generic"u8))
+                if (method.Name == "Create"u8 && owningType.Namespace == "System.Collections.Generic"u8)
                     return ComparerIntrinsics.EmitComparerCreate(method);
             }
-            else if (owningType.Name.SequenceEqual("EqualityComparer`1"u8))
+            else if (owningType.Name == "EqualityComparer`1"u8)
             {
-                if (method.Name.SequenceEqual("Create"u8) && owningType.Namespace.SequenceEqual("System.Collections.Generic"u8))
+                if (method.Name == "Create"u8 && owningType.Namespace == "System.Collections.Generic"u8)
                     return ComparerIntrinsics.EmitEqualityComparerCreate(method);
             }
-            else if (owningType.Name.SequenceEqual("ComparerHelpers"u8))
+            else if (owningType.Name == "ComparerHelpers"u8)
             {
-                if (!owningType.Namespace.SequenceEqual("Internal.IntrinsicSupport"u8))
+                if (owningType.Namespace != "Internal.IntrinsicSupport"u8)
                     return null;
 
-                if (method.Name.SequenceEqual("EnumOnlyCompare"u8))
+                if (method.Name == "EnumOnlyCompare"u8)
                 {
                     //calls CompareTo for underlyingType to avoid boxing
 
@@ -171,12 +169,12 @@ namespace Internal.IL
                     return emitter.Link(method);
                 }
             }
-            else if (owningType.Name.SequenceEqual("EqualityComparerHelpers"u8))
+            else if (owningType.Name == "EqualityComparerHelpers"u8)
             {
-                if (!owningType.Namespace.SequenceEqual("Internal.IntrinsicSupport"u8))
+                if (owningType.Namespace != "Internal.IntrinsicSupport"u8)
                     return null;
 
-                if (method.Name.SequenceEqual("EnumOnlyEquals"u8))
+                if (method.Name == "EnumOnlyEquals"u8)
                 {
                     // EnumOnlyEquals would basically like to do this:
                     // static bool EnumOnlyEquals<T>(T x, T y) where T: struct => x == y;
@@ -211,7 +209,7 @@ namespace Internal.IL
                     },
                     Array.Empty<LocalVariableDefinition>(), null);
                 }
-                else if (method.Name.SequenceEqual("GetComparerForReferenceTypesOnly"u8))
+                else if (method.Name == "GetComparerForReferenceTypesOnly"u8)
                 {
                     TypeDesc elementType = method.Instantiation[0];
                     if (!elementType.IsRuntimeDeterminedSubtype
@@ -225,7 +223,7 @@ namespace Internal.IL
                         Array.Empty<LocalVariableDefinition>(), null);
                     }
                 }
-                else if (method.Name.SequenceEqual("StructOnlyEquals"u8))
+                else if (method.Name == "StructOnlyEquals"u8)
                 {
                     TypeDesc elementType = method.Instantiation[0];
                     if (!elementType.IsRuntimeDeterminedSubtype
@@ -362,41 +360,20 @@ namespace Internal.IL
             else
             if (method is AsyncMethodVariant asyncVariantImpl)
             {
-                if (asyncVariantImpl.IsAsync)
-                {
-                    return new AsyncEcmaMethodIL(asyncVariantImpl, EcmaMethodIL.Create(asyncVariantImpl.Target));
-                }
-                else
-                {
-                    return AsyncThunkILEmitter.EmitAsyncMethodThunk(asyncVariantImpl, asyncVariantImpl.Target);
-                }
+                MethodIL wrappedIL = asyncVariantImpl.IsAsync
+                    ? EcmaMethodIL.Create(asyncVariantImpl.Target)
+                    : GetMethodIL(asyncVariantImpl.Target);
+
+                if (wrappedIL == null)
+                    return null;
+
+                return AsyncMethodIL.Create(asyncVariantImpl, wrappedIL);
             }
             else
             {
                 Debug.Assert(!(method is PInvokeTargetNativeMethod), "Who is asking for IL of PInvokeTargetNativeMethod?");
                 return null;
             }
-        }
-
-        private sealed class AsyncEcmaMethodIL : MethodIL
-        {
-            private readonly AsyncMethodVariant _variant;
-            private readonly EcmaMethodIL _ecmaIL;
-
-            public AsyncEcmaMethodIL(AsyncMethodVariant variant, EcmaMethodIL ecmaIL)
-                => (_variant, _ecmaIL) = (variant, ecmaIL);
-
-            // This is the reason we need this class - the method that owns the IL is the variant.
-            public override MethodDesc OwningMethod => _variant;
-
-            // Everything else dispatches to EcmaMethodIL
-            public override MethodDebugInformation GetDebugInfo() => _ecmaIL.GetDebugInfo();
-            public override ILExceptionRegion[] GetExceptionRegions() => _ecmaIL.GetExceptionRegions();
-            public override byte[] GetILBytes() => _ecmaIL.GetILBytes();
-            public override LocalVariableDefinition[] GetLocals() => _ecmaIL.GetLocals();
-            public override object GetObject(int token, NotFoundBehavior notFoundBehavior = NotFoundBehavior.Throw) => _ecmaIL.GetObject(token, notFoundBehavior);
-            public override bool IsInitLocals => _ecmaIL.IsInitLocals;
-            public override int MaxStack => _ecmaIL.MaxStack;
         }
     }
 }

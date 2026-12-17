@@ -7,6 +7,7 @@ using System.Diagnostics;
 using System.Linq;
 using Internal.Text;
 using Internal.TypeSystem;
+using ILCompiler.DependencyAnalysisFramework;
 
 namespace ILCompiler.DependencyAnalysis.ReadyToRun
 {
@@ -23,6 +24,18 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override int ClassCode => 892356612;
 
+        public int GetWasmDataSize()
+        {
+            Debug.Assert(_methodNode.ColdCodeNode is null);
+            int size = _methodNode.GCInfo?.Length ?? 0;
+            foreach (FrameInfo frame in _methodNode.FrameInfos)
+            {
+                size = checked(size + frame.BlobData.Length);
+            }
+
+            return size;
+        }
+
         public void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
         {
             sb.Append("MethodGCInfoNode->"u8);
@@ -31,11 +44,18 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         protected override void OnMarked(NodeFactory factory)
         {
-            if (factory.RuntimeFunctionsGCInfo.Deduplicator == null)
-            {
-                factory.RuntimeFunctionsGCInfo.Deduplicator = new HashSet<MethodGCInfoNode>(new MethodGCInfoNodeDeduplicatingComparer(factory));
-            }
+            factory.RuntimeFunctionsGCInfo.Deduplicator ??= new HashSet<MethodGCInfoNode>(new MethodGCInfoNodeDeduplicatingComparer(factory));
             factory.RuntimeFunctionsGCInfo.AddEmbeddedObject(this);
+        }
+
+        private static bool TargetUsesPersonalityRoutines(TargetArchitecture targetArch)
+        {
+            return targetArch != TargetArchitecture.X86 && targetArch != TargetArchitecture.Wasm32;
+        }
+
+        private static bool TargetAlignsGCInfoComponents(TargetArchitecture targetArch)
+        {
+            return targetArch != TargetArchitecture.Wasm32;
         }
 
         public int[] CalculateFuncletOffsets(NodeFactory factory)
@@ -53,19 +73,27 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
 
             int offset = deduplicatedResult.OffsetFromBeginningOfArray;
+            bool targetAlignsGCInfoComponents = TargetAlignsGCInfoComponents(factory.Target.Architecture);
+            bool targetUsesPersonalityRoutines = TargetUsesPersonalityRoutines(factory.Target.Architecture);
             for (int frameInfoIndex = 0; frameInfoIndex < deduplicatedResult._methodNode.FrameInfos.Length; frameInfoIndex++)
             {
                 offsets[frameInfoIndex] = offset;
                 offset += deduplicatedResult._methodNode.FrameInfos[frameInfoIndex].BlobData.Length;
-                offset += (-offset & 3); // 4-alignment for the personality routine
-                if (factory.Target.Architecture != TargetArchitecture.X86)
+                if (targetAlignsGCInfoComponents)
+                {
+                    offset += (-offset & 3); // 4-alignment for the personality routine
+                }
+                if (targetUsesPersonalityRoutines)
                 {
                     offset += sizeof(uint); // personality routine
                 }
                 if (frameInfoIndex == 0 && deduplicatedResult._methodNode.GCInfo != null)
                 {
                     offset += deduplicatedResult._methodNode.GCInfo.Length;
-                    offset += (-offset & 3); // 4-alignment after GC info in 1st funclet
+                    if (targetAlignsGCInfoComponents)
+                    {
+                        offset += (-offset & 3); // 4-alignment after GC info in 1st funclet
+                    }
                 }
             }
 
@@ -79,8 +107,11 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                     if (blobData != null)
                     {
                         offset += blobData.Length;
-                        offset += (-offset & 3); // 4-alignment for the personality routine
-                        if (factory.Target.Architecture != TargetArchitecture.X86)
+                        if (targetAlignsGCInfoComponents)
+                        {
+                            offset += (-offset & 3); // 4-alignment for the personality routine
+                        }
+                        if (targetUsesPersonalityRoutines)
                         {
                             offset += sizeof(uint); // personality routine
                         }
@@ -96,7 +127,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return offsets;
         }
 
-        struct GCInfoComponent : IEquatable<GCInfoComponent>
+        private struct GCInfoComponent : IEquatable<GCInfoComponent>
         {
             public GCInfoComponent(byte[] bytes)
             {
@@ -120,7 +151,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             public override int GetHashCode()
             {
-                HashCode hashCode = new HashCode();
+                HashCode hashCode = default(HashCode);
                 if (Bytes != null)
                 {
                     foreach (byte b in Bytes)
@@ -170,6 +201,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             const byte UNW_FLAG_UHANDLER = 2;
             const byte UNW_FLAG_CHAININFO = 4;
             const byte FlagsShift = 3;
+            bool targetUsesPersonalityRoutines = TargetUsesPersonalityRoutines(targetArch);
 
             for (int frameInfoIndex = 0; frameInfoIndex < numFrameInfos; frameInfoIndex++)
             {
@@ -208,7 +240,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
                     yield return new GCInfoComponent(unwindInfo);
 
-                    if ((targetArch != TargetArchitecture.X86) && (targetArch != TargetArchitecture.Wasm32))
+                    if (targetUsesPersonalityRoutines)
                     {
                         bool isFilterFunclet = (frameInfo.Flags & FrameInfoFlags.Filter) != 0;
                         ISymbolNode personalityRoutine = (isFilterFunclet ? factory.FilterFuncletPersonalityRoutine : factory.PersonalityRoutine);
@@ -223,21 +255,21 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
         }
 
-        class MethodGCInfoNodeDeduplicatingComparer : IEqualityComparer<MethodGCInfoNode>
+        private class MethodGCInfoNodeDeduplicatingComparer : IEqualityComparer<MethodGCInfoNode>
         {
             public MethodGCInfoNodeDeduplicatingComparer(NodeFactory factory)
             {
                 _factory = factory;
             }
 
-            NodeFactory _factory;
+            private NodeFactory _factory;
             public bool Equals(MethodGCInfoNode a, MethodGCInfoNode b)
             {
                 return a.EncodeDataCore(_factory).SequenceEqual(b.EncodeDataCore(_factory));
             }
             public int GetHashCode(MethodGCInfoNode node)
             {
-                HashCode hashcode = new HashCode();
+                HashCode hashcode = default(HashCode);
                 foreach (var item in node.EncodeDataCore(_factory))
                 {
                     hashcode.Add(item);
@@ -261,15 +293,19 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
 
             factory.RuntimeFunctionsGCInfo.Deduplicator.Add(this);
+            bool targetAlignsGCInfoComponents = TargetAlignsGCInfoComponents(factory.Target.Architecture);
 
             foreach (var item in EncodeDataCore(factory))
             {
                 if (item.Bytes != null)
                 {
                     dataBuilder.EmitBytes(item.Bytes);
-                    // Maintain 4-alignment for the next unwind / GC info block
-                    int align4Pad = -item.Bytes.Length & 3;
-                    dataBuilder.EmitZeros(align4Pad);
+                    if (targetAlignsGCInfoComponents)
+                    {
+                        // Maintain 4-alignment for the personality routine
+                        int align4Pad = -item.Bytes.Length & 3;
+                        dataBuilder.EmitZeros(align4Pad);
+                    }
                 }
                 else
                 {
@@ -286,7 +322,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return sb.ToString();
         }
 
-        public override IEnumerable<DependencyListEntry> GetStaticDependencies(NodeFactory context) => null;
+        public override void AddStaticDependencies(DependencySink sink, NodeFactory context) { }
 
         public override int CompareToImpl(ISortableNode other, CompilerComparer comparer)
         {

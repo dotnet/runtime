@@ -9,15 +9,19 @@ namespace Microsoft.Diagnostics.DataContractReader.RuntimeTypeSystemHelpers;
 internal sealed class TypeValidation
 {
     private readonly Target _target;
-    private readonly TargetPointer _continuationMethodTablePointer;
-    private readonly TargetPointer _continuationSingletonEEClassPointer;
+    private readonly CachedValue<TargetPointer> _continuationMethodTablePointer;
+    private readonly CachedValue<TargetPointer> _continuationSingletonEEClassPointer;
 
-    internal TypeValidation(Target target, TargetPointer continuationMethodTablePointer, TargetPointer continuationSingletonEEClassPointer)
+    internal TypeValidation(Target target, CachedValue<TargetPointer> continuationMethodTablePointer, CachedValue<TargetPointer> continuationSingletonEEClassPointer)
     {
         _target = target;
         _continuationMethodTablePointer = continuationMethodTablePointer;
         _continuationSingletonEEClassPointer = continuationSingletonEEClassPointer;
     }
+
+    private TargetPointer ContinuationMethodTablePointer => _continuationMethodTablePointer;
+
+    private TargetPointer ContinuationSingletonEEClassPointer => _continuationSingletonEEClassPointer;
 
     // This doesn't need as many properties as MethodTable because we don't want to be operating on
     // a NonValidatedMethodTable for too long
@@ -72,7 +76,8 @@ internal sealed class TypeValidation
             }
         }
 
-        internal readonly bool ValidateReadable() => ValidateDataReadable<MethodTable>(_target, Address);
+        internal readonly void ValidateReadable() => new MethodTable(_target, Address).ReadAllFields();
+
         internal TargetPointer ParentMethodTable => _target.ReadPointer(Address + (ulong)_type.Fields[nameof(ParentMethodTable)].Offset);
     }
 
@@ -92,7 +97,7 @@ internal sealed class TypeValidation
 
         internal TargetPointer MethodTable => _target.ReadPointer(Address + (ulong)_type.Fields[nameof(MethodTable)].Offset);
 
-        internal readonly bool ValidateReadable() => ValidateDataReadable<EEClass>(_target, Address);
+        internal readonly void ValidateReadable() => new EEClass(_target, Address).ReadAllFields();
     }
 
     internal static NonValidatedMethodTable GetMethodTableData(Target target, TargetPointer methodTablePointer)
@@ -118,10 +123,7 @@ internal sealed class TypeValidation
         try
         {
             // Make sure that we can read the method table's data.
-            if (!umt.ValidateReadable())
-            {
-                return false;
-            }
+            umt.ValidateReadable();
             if (!ValidateThrowing(umt))
             {
                 return false;
@@ -131,12 +133,8 @@ internal sealed class TypeValidation
                 return false;
             }
         }
-        catch (System.Exception)
+        catch (System.Exception ex) when (ex is not VirtualReadException)
         {
-            // TODO(cdac): maybe don't swallow all exceptions? We could consider a richer contract that
-            // helps to track down what sort of memory corruption caused the validation to fail.
-            // TODO(cdac): we could also consider a more fine-grained exception type so we don't mask
-            // programmer mistakes in the cdac.
             return false;
         }
         return true;
@@ -160,10 +158,7 @@ internal sealed class TypeValidation
         if (eeClassPtr != TargetPointer.Null)
         {
             NonValidatedEEClass eeClass = GetEEClassData(_target, eeClassPtr);
-            if (!eeClass.ValidateReadable())
-            {
-                return false;
-            }
+            eeClass.ValidateReadable();
             TargetPointer methodTablePtrFromClass = eeClass.MethodTable;
             if (methodTable.Address == methodTablePtrFromClass)
             {
@@ -172,10 +167,7 @@ internal sealed class TypeValidation
             if (methodTable.Flags.HasInstantiation || methodTable.Flags.IsArray || IsContinuationWithoutMetadata(methodTable))
             {
                 NonValidatedMethodTable methodTableFromClass = GetMethodTableData(_target, methodTablePtrFromClass);
-                if (!methodTableFromClass.ValidateReadable())
-                {
-                    return false;
-                }
+                methodTableFromClass.ValidateReadable();
                 TargetPointer classFromMethodTable = GetClassThrowing(methodTableFromClass);
                 return classFromMethodTable == eeClassPtr;
             }
@@ -196,19 +188,6 @@ internal sealed class TypeValidation
         return true;
     }
 
-    private static bool ValidateDataReadable<T>(Target target, TargetPointer dataAddress) where T : IData<T>
-    {
-        try
-        {
-            T dataClass = T.Create(target, dataAddress);
-            return true;
-        }
-        catch (VirtualReadException)
-        {
-            return false;
-        }
-    }
-
     private TargetPointer GetClassThrowing(NonValidatedMethodTable methodTable)
     {
         TargetPointer eeClassOrCanonMT = methodTable.EEClassOrCanonMT;
@@ -221,10 +200,7 @@ internal sealed class TypeValidation
         {
             TargetPointer canonicalMethodTablePtr = methodTable.CanonMT;
             NonValidatedMethodTable umt = GetMethodTableData(_target, canonicalMethodTablePtr);
-            if (!umt.ValidateReadable())
-            {
-                throw new InvalidOperationException("canon MT is not readable");
-            }
+            umt.ValidateReadable();
             return umt.EEClass;
         }
     }
@@ -235,10 +211,10 @@ internal sealed class TypeValidation
     // duplicate the check using the raw ParentMethodTable read from target memory.
     private bool IsContinuationWithoutMetadata(NonValidatedMethodTable methodTable)
     {
-        return _continuationMethodTablePointer != TargetPointer.Null
-            && methodTable.ParentMethodTable == _continuationMethodTablePointer
-            && _continuationSingletonEEClassPointer != TargetPointer.Null
-            && GetClassThrowing(methodTable) == _continuationSingletonEEClassPointer;
+        return ContinuationMethodTablePointer != TargetPointer.Null
+            && methodTable.ParentMethodTable == ContinuationMethodTablePointer
+            && ContinuationSingletonEEClassPointer != TargetPointer.Null
+            && GetClassThrowing(methodTable) == ContinuationSingletonEEClassPointer;
     }
 
     internal bool TryValidateMethodTablePointer(TargetPointer methodTablePointer)

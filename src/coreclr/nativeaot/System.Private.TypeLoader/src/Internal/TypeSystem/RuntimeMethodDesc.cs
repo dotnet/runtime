@@ -4,6 +4,7 @@
 
 using System;
 
+using Internal.Text;
 using Internal.Runtime.CompilerServices;
 using Internal.Runtime.TypeLoader;
 
@@ -12,7 +13,7 @@ namespace Internal.TypeSystem.NoMetadata
     /// <summary>
     /// Represents a method within the NativeAOT runtime
     /// </summary>
-    internal sealed partial class RuntimeMethodDesc : NoMetadataMethodDesc
+    internal sealed partial class RuntimeMethodDesc : MethodDesc
     {
         public RuntimeMethodDesc(bool unboxingStub, bool asyncVariant, bool returnDroppingAsyncThunk, DefType owningType,
             MethodNameAndSignature nameAndSignature, int hashcode)
@@ -91,7 +92,7 @@ namespace Internal.TypeSystem.NoMetadata
             }
         }
 
-        public override ReadOnlySpan<byte> Name
+        public override Utf8Span Name
         {
             get
             {

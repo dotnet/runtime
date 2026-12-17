@@ -143,14 +143,12 @@ namespace System.Runtime.InteropServices.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/123011", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsCoreCLR))]
         public void VTVariantNotSupported()
         {
             Assert.Throws<ArgumentException>("vt", () => ComVariant.CreateRaw(VarEnum.VT_VARIANT, 1));
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/123011", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsCoreCLR))]
         public void Unknown_NotSupported()
         {
             UnknownWrapper wrapper = new(new TestObject());
@@ -488,7 +486,7 @@ namespace System.Runtime.InteropServices.Tests
         public void Raw_Int_WrongSize(VarEnum vt)
         {
             // Validate that we follow the spec and map VT_INT and VT_UINT to 4-byte integers
-            // and that we don't allow pointer-sized integers (as built-in interop does in some cases). 
+            // and that we don't allow pointer-sized integers (as built-in interop does in some cases).
             Assert.Throws<ArgumentException>(() => ComVariant.CreateRaw(vt, (nint)42));
         }
     }

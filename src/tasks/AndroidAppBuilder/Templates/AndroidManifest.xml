@@ -9,7 +9,7 @@
   <uses-permission a:name="android.permission.WRITE_EXTERNAL_STORAGE"/>
   <application a:label="%PackageName%"
                a:largeHeap="true"
-               a:usesCleartextTraffic="true">
+               a:usesCleartextTraffic="true"%NetworkSecurityConfig%>
     <activity a:name="net.dot.MainActivity" a:exported="true">
       <intent-filter>
         <category a:name="android.intent.category.LAUNCHER"/>
@@ -19,6 +19,6 @@
   </application>
 
   <instrumentation
-      a:name="net.dot.MonoRunner"
+      a:name="net.dot.RuntimeRunner"
       a:targetPackage="%PackageName%" />
 </manifest>

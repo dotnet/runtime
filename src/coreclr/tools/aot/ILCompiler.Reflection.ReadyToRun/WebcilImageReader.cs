@@ -10,6 +10,7 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
 
+using ILCompiler.ObjectWriter;
 using Microsoft.NET.WebAssembly.Webcil;
 
 namespace ILCompiler.Reflection.ReadyToRun
@@ -28,7 +29,7 @@ namespace ILCompiler.Reflection.ReadyToRun
         private readonly CorFlags _corFlags;
         private readonly DirectoryEntry _managedNativeHeaderDirectory;
 
-        public Machine Machine => Machine.I386; // Webcil doesn't encode machine type; wasm targets use a placeholder
+        public Machine Machine => WasmMachine.Wasm32; // Webcil doesn't encode machine type; wasm targets use a placeholder
         public OperatingSystem OperatingSystem => OperatingSystem.Unknown;
         public ulong ImageBase => 0;
 
@@ -140,6 +141,8 @@ namespace ILCompiler.Reflection.ReadyToRun
         }
 
         private WasmFunctionInfo[] _wasmFunctionCache;
+        private uint[] _elemTable;
+        private uint _numImportedFunctions;
 
         /// <summary>
         /// Gets the full function info for a WASM function by its index in the code section.
@@ -156,6 +159,224 @@ namespace ILCompiler.Reflection.ReadyToRun
                 return null;
 
             return _wasmFunctionCache[functionIndex];
+        }
+
+        /// <summary>
+        /// Resolves a WASM function table index to a code section function index.
+        /// Returns -1 if the table index is out of range or does not map to a code section function.
+        /// </summary>
+        public int GetFunctionIndexFromTableIndex(uint tableIndex)
+        {
+            if (!IsWasmWrapped)
+                return -1;
+
+            EnsureElemTable();
+
+            if (tableIndex >= (uint)_elemTable.Length)
+                return -1;
+
+            uint globalFuncIndex = _elemTable[tableIndex];
+            if (globalFuncIndex < _numImportedFunctions)
+                return -1;
+
+            return (int)(globalFuncIndex - _numImportedFunctions);
+        }
+
+        private void EnsureElemTable()
+        {
+            if (_elemTable is not null)
+                return;
+
+            ReadOnlySpan<byte> imageSpan = _image.AsSpan();
+            int offset = 8; // Skip WASM magic + version
+            uint numImports = 0;
+            uint[] elemEntries = null;
+
+            while (offset < imageSpan.Length)
+            {
+                byte sectionId = imageSpan[offset++];
+                uint sectionSize = ReadLebU32(imageSpan, ref offset);
+                int sectionEnd = offset + (int)sectionSize;
+
+                if (sectionEnd > imageSpan.Length)
+                    break;
+
+                switch (sectionId)
+                {
+                    case 2: // Import section
+                        numImports = CountFunctionImports(imageSpan, ref offset, sectionEnd);
+                        break;
+                    case 9: // Elem section
+                        elemEntries = ParseElemSection(imageSpan, ref offset, sectionEnd);
+                        break;
+                }
+
+                offset = sectionEnd;
+            }
+
+            _numImportedFunctions = numImports;
+            _elemTable = elemEntries ?? [];
+        }
+
+        private static uint CountFunctionImports(ReadOnlySpan<byte> data, ref int offset, int end)
+        {
+            uint count = ReadLebU32(data, ref offset);
+            uint funcImports = 0;
+            for (uint i = 0; i < count && offset < end; i++)
+            {
+                // module name
+                uint modLen = ReadLebU32(data, ref offset);
+                offset += (int)modLen;
+                // field name
+                uint fieldLen = ReadLebU32(data, ref offset);
+                offset += (int)fieldLen;
+                // import kind
+                byte kind = data[offset++];
+                switch (kind)
+                {
+                    case 0: // function
+                        ReadLebU32(data, ref offset); // type index
+                        funcImports++;
+                        break;
+                    case 1: // table
+                        SkipRefType(data, ref offset);
+                        SkipLimits(data, ref offset);
+                        break;
+                    case 2: // memory
+                        SkipLimits(data, ref offset);
+                        break;
+                    case 3: // global
+                        SkipValType(data, ref offset);
+                        offset++; // mutability
+                        break;
+                    case 4: // tag
+                        if (data[offset++] != 0) // attribute byte for exception tag must be 0
+                            throw new BadImageFormatException("Invalid WASM tag import with non-zero attribute");
+                        ReadLebU32(data, ref offset); // type index
+                        break;
+                    default:
+                        throw new BadImageFormatException($"Invalid WASM import kind: {kind}");
+                }
+            }
+            return funcImports;
+        }
+
+        private static void SkipValType(ReadOnlySpan<byte> data, ref int offset)
+        {
+            if (data[offset] >= 0x7B && data[offset] <= 0x7F)
+            {
+                offset++; // numtype or vectype
+            }
+            else
+            {
+                SkipRefType(data, ref offset);
+            }
+        }
+
+        private static void SkipRefType(ReadOnlySpan<byte> data, ref int offset)
+        {
+            byte refType = data[offset];
+            if (refType >= 0x69 && refType <= 0x74) // ref null absheaptype
+            {
+                offset++;
+                return;
+            }
+
+            if (refType == 0x63 || refType == 0x64) // ref null or ref heaptype
+            {
+                offset++;
+
+                refType = data[offset];
+                if (refType >= 0x69 && refType <= 0x74) // absheaptype
+                {
+                    offset++;
+                    return;
+                }
+                if (ReadSleb33(data, ref offset) < 0) // heaptype index (signed LEB128 with up to 33 bits)
+                {
+                    throw new BadImageFormatException("Invalid WASM reftype with negative heaptype index");
+                }
+                // The heaptype index was positive, and therefore parseable
+                return;
+            }
+            throw new BadImageFormatException("Invalid WASM reftype");
+        }
+
+        private static long ReadSleb33(ReadOnlySpan<byte> data, ref int offset)
+        {
+            // SLEB128 with up to 33 bits to accommodate signed 32-bit values and the special -0 case
+            long result = 0;
+            int shift = 0;
+            byte b;
+            do
+            {
+                if (offset >= data.Length)
+                    throw new BadImageFormatException("Unexpected end of image while reading SLEB128");
+                b = data[offset++];
+                result |= ((long)(b & 0x7F)) << shift;
+                shift += 7;
+            } while ((b & 0x80) != 0);
+
+            // Sign extend if negative
+            if ((b & 0x40) != 0 && shift < 64)
+            {
+                result |= -1L << shift;
+            }
+
+            return result;
+        }
+
+        private static void SkipLimits(ReadOnlySpan<byte> data, ref int offset)
+        {
+            uint flags = ReadLebU32(data, ref offset);
+            ReadLebU32(data, ref offset); // min
+            if ((flags & 0x01) != 0)
+            {
+                ReadLebU32(data, ref offset); // max
+            }
+        }
+
+        private static uint[] ParseElemSection(ReadOnlySpan<byte> data, ref int offset, int end)
+        {
+            // We're looking for the first elem segment that contains a plain
+            // function index vector. The segment may be active (flags==0) or
+            // passive (flags==1). In the R2R WASM case the compiler arranges
+            // the entries so that position in the vector == table index.
+            uint segCount = ReadLebU32(data, ref offset);
+            if (segCount == 0 || offset >= end)
+                return [];
+
+            if (segCount != 1)
+            {
+                throw new BadImageFormatException("WASM element section contains multiple segments, which is not supported by R2RDump.");
+            }
+
+            uint flags = ReadLebU32(data, ref offset);
+            switch (flags)
+            {
+                case 0:
+                    // Active segment, table 0, offset expr, vec of funcidx
+                    SkipConstExpr(data, ref offset);
+                    break;
+                case 1:
+                    // Passive segment: elemkind byte, then vec of funcidx
+                    if (data[offset] != 0x00) // Only funcref elemkind is supported
+                    {
+                        throw new BadImageFormatException($"Unsupported WASM element segment with flags={flags} and elemkind={data[offset]}");
+                    }
+                    offset++; // skip elemkind (0x00 = funcref)
+                    break;
+                default:
+                    throw new BadImageFormatException($"Unsupported WASM element segment with flags={flags}");
+            }
+
+            uint numElems = ReadLebU32(data, ref offset);
+            uint[] entries = new uint[numElems];
+            for (uint i = 0; i < numElems && offset < end; i++)
+            {
+                entries[i] = ReadLebU32(data, ref offset);
+            }
+            return entries;
         }
 
         private WasmFunctionInfo[] BuildWasmFunctionCache()
@@ -294,17 +515,8 @@ namespace ILCompiler.Reflection.ReadyToRun
 
         private static uint ReadLebU32(ReadOnlySpan<byte> data, ref int offset)
         {
-            uint result = 0;
-            int shift = 0;
-            byte b;
-            do
-            {
-                if (offset >= data.Length)
-                    return result;
-                b = data[offset++];
-                result |= (uint)(b & 0x7F) << shift;
-                shift += 7;
-            } while ((b & 0x80) != 0);
+            uint result = (uint)DwarfHelper.ReadULEB128(data.Slice(offset), out int bytesRead);
+            offset += bytesRead;
             return result;
         }
 
@@ -344,11 +556,15 @@ namespace ILCompiler.Reflection.ReadyToRun
 
         public bool TryGetReadyToRunHeader(out int rva, out bool isComposite)
         {
-            // Check the ManagedNativeHeaderDirectory (same as PE's CorHeader.ManagedNativeHeaderDirectory)
-            if ((_corFlags & CorFlags.ILLibrary) != 0 && _managedNativeHeaderDirectory.Size != 0)
+            // Unlike PE, Webcil has no export table, so composite images cannot publish an
+            // RTR_HEADER export. Both single-assembly and composite Webcil images instead locate
+            // the ReadyToRun header through the CLI header's ManagedNativeHeader directory, which
+            // is what WebcilDecoder::FindReadyToRunHeader does in the runtime.
+            if (_managedNativeHeaderDirectory.Size != 0)
             {
                 rva = _managedNativeHeaderDirectory.RelativeVirtualAddress;
-                isComposite = false;
+                // As with PE, an image that is not marked as an IL library is a composite image.
+                isComposite = (_corFlags & CorFlags.ILLibrary) == 0;
                 return true;
             }
 
@@ -523,7 +739,9 @@ namespace ILCompiler.Reflection.ReadyToRun
             webcilOffset = 0;
 
             // Parse WASM module structure to find the data section (id=11)
-            // which contains the Webcil payload as a passive data segment.
+            // which contains the Webcil payload. The payload segment is active in a self-installing
+            // (wrapper version 2) image and passive in the legacy version 0 wrapper, so both kinds
+            // have to be inspected.
             int offset = 8; // Skip WASM magic + version
             while (offset < image.Length)
             {
@@ -540,45 +758,39 @@ namespace ILCompiler.Reflection.ReadyToRun
                 if (sectionId == 11) // Data section
                 {
                     // Data section contains: count(LEB128) then count segments.
-                    // Each passive segment: kind=1(byte) + size(LEB128) + bytes
-                    // The Webcil payload is in the second passive data segment.
+                    // Passive segment: kind=1(byte) + size(LEB128) + bytes
+                    // Active segment:  kind=0(byte) [+ memidx if kind=2] + offset expr + size + bytes
                     uint segmentCount = ReadLebU32(image, ref offset);
                     for (uint i = 0; i < segmentCount && offset < sectionEnd; i++)
                     {
                         byte kind = image[offset++];
-                        if (kind == 1) // Passive segment
-                        {
-                            uint dataSize = ReadLebU32(image, ref offset);
-                            // Check if this segment starts with the Webcil magic
-                            if (dataSize >= 4 && offset + dataSize <= image.Length)
-                            {
-                                uint magic = BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(offset));
-                                if (magic == WebcilConstants.WEBCIL_MAGIC && TryReadHeader(image, offset, out _))
-                                {
-                                    webcilOffset = offset;
-                                    return true;
-                                }
-                            }
-                            offset += (int)dataSize;
-                        }
-                        else if (kind == 0) // Active segment (memory 0)
-                        {
-                            // Skip the init expression + data
-                            SkipConstExpr(image, ref offset);
-                            uint dataSize = ReadLebU32(image, ref offset);
-                            offset += (int)dataSize;
-                        }
-                        else if (kind == 2) // Active segment (explicit memory index)
+                        if (kind == 2) // Active segment with an explicit memory index
                         {
                             ReadLebU32(image, ref offset); // memory index
-                            SkipConstExpr(image, ref offset);
-                            uint dataSize = ReadLebU32(image, ref offset);
-                            offset += (int)dataSize;
                         }
-                        else
+                        else if (kind is not (0 or 1))
                         {
                             return false; // Unknown segment kind
                         }
+
+                        if (kind != 1) // Active segments carry an offset constant expression
+                        {
+                            SkipConstExpr(image, ref offset);
+                        }
+
+                        uint dataSize = ReadLebU32(image, ref offset);
+                        // Check if this segment starts with the Webcil magic
+                        if (dataSize >= 4 && offset + dataSize <= image.Length)
+                        {
+                            uint magic = BinaryPrimitives.ReadUInt32LittleEndian(image.AsSpan(offset));
+                            if (magic == WebcilConstants.WEBCIL_MAGIC && TryReadHeader(image, offset, out _))
+                            {
+                                webcilOffset = offset;
+                                return true;
+                            }
+                        }
+
+                        offset += (int)dataSize;
                     }
                     return false;
                 }

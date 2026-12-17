@@ -9,9 +9,10 @@ internal static partial class Interop
 {
     internal static partial class Crypt32
     {
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Crypt32, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool CryptUnprotectData(
+        internal static unsafe partial bool CryptUnprotectData(
             in DATA_BLOB pDataIn,
             IntPtr ppszDataDescr,
             ref DATA_BLOB pOptionalEntropy,

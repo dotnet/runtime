@@ -3,6 +3,12 @@
 
 #include "common.h"
 #include "nativelibrary.h"
+#ifdef HOST_UNIX
+#include <dlfcn.h>
+#if __has_include(<gnu/lib-names.h>)
+#include <gnu/lib-names.h>
+#endif
+#endif
 
 #include "clr/fs/path.h"
 using namespace clr::fs;
@@ -63,7 +69,7 @@ namespace
             DWORD priority;
 
 #ifdef TARGET_UNIX
-            SetMessage(PAL_GetLoadLibraryError());
+            SetMessage(dlerror());
 #else
             DWORD dwLastError = GetLastError();
 
@@ -157,6 +163,30 @@ namespace
         SString  m_message;
     };  // class LoadLibErrorTracker
 
+#ifdef TARGET_UNIX
+    // dlopen("libc.so") fails on glibc because libc.so is a linker script, so map
+    // "libc" to the name of the actual library.
+    LPCSTR FixLibCName(LPCSTR name)
+    {
+        if (strcmp(name, "libc") != 0)
+        {
+            return name;
+        }
+#if defined(__APPLE__)
+        return "/usr/lib/libc.dylib";
+#elif defined(__FreeBSD__)
+        return "libc.so.7";
+#elif defined(__HAIKU__)
+        return "libroot.so";
+#elif defined(LIBC_SO)
+        return LIBC_SO;
+#else
+        return "libc.so";
+#endif
+    }
+
+#endif // TARGET_UNIX
+
     // Load the library directly and return the raw system handle
     NATIVE_LIBRARY_HANDLE LocalLoadLibraryHelper( LPCWSTR name, DWORD flags, LoadLibErrorTracker *pErrorTracker )
     {
@@ -184,7 +214,8 @@ namespace
         hmod = CLRLoadLibraryEx(name, NULL, flags & 0xFF);
 
 #else // !TARGET_UNIX
-        hmod = PAL_LoadLibraryDirect(name);
+        StackSString nameString(name);
+        hmod = dlopen(FixLibCName(nameString.GetUTF8()), RTLD_LAZY);
 #endif // !TARGET_UNIX
 
         if (hmod == NULL)
@@ -389,7 +420,7 @@ namespace
         _ASSERTE(!Path::IsRelative(path));
 
         SString::Iterator lastPathSeparatorIter = path.End();
-        if (PEAssembly::FindLastPathSeparator(path, lastPathSeparatorIter))
+        if (path.FindBack(lastPathSeparatorIter, DIRECTORY_SEPARATOR_CHAR_A))
         {
             lastPathSeparatorIter++;
             path.Truncate(lastPathSeparatorIter);
@@ -569,7 +600,7 @@ namespace
 #else
             if (u16_strcmp(wszLibName, W("libhostpolicy")) == 0)
             {
-                return PAL_LoadLibraryDirect(NULL);
+                return dlopen(NULL, RTLD_LAZY);
             }
 #endif
         }
@@ -728,7 +759,7 @@ NATIVE_LIBRARY_HANDLE NativeLibrary::LoadLibraryByName(LPCWSTR libraryName, Asse
 
 namespace
 {
-    NATIVE_LIBRARY_HANDLE LoadNativeLibrary(PInvokeMethodDesc * pMD, LoadLibErrorTracker * pErrorTracker)
+    NativeLibraryHandleHolder LoadNativeLibrary(PInvokeMethodDesc * pMD, LoadLibErrorTracker * pErrorTracker)
     {
         CONTRACTL
         {
@@ -739,15 +770,17 @@ namespace
 
         LPCUTF8 name = pMD->GetLibName();
         if ( !name || !*name )
-            return NULL;
+        {
+            return {};
+        }
 
         _ASSERTE( name != NULL );
         MAKE_WIDEPTR_FROMUTF8( wszLibName, name );
 
-        NativeLibraryHandleHolder hmod = LoadNativeLibraryViaDllImportResolver(pMD, wszLibName);
+        NativeLibraryHandleHolder hmod{ LoadNativeLibraryViaDllImportResolver(pMD, wszLibName) };
         if (hmod != NULL)
         {
-            return hmod.Extract();
+            return hmod;
         }
 
         AppDomain* pDomain = GetAppDomain();
@@ -756,13 +789,13 @@ namespace
         hmod = LoadNativeLibraryViaAssemblyLoadContext(pAssembly, wszLibName);
         if (hmod != NULL)
         {
-            return hmod.Extract();
+            return hmod;
         }
 
         hmod = pDomain->FindUnmanagedImageInCache(wszLibName);
         if (hmod != NULL)
         {
-            return hmod.Extract();
+            return hmod;
         }
 
         hmod = LoadNativeLibraryBySearch(pMD, pErrorTracker, wszLibName);
@@ -770,31 +803,25 @@ namespace
         {
             // If we have a handle add it to the cache.
             pDomain->AddUnmanagedImageToCache(wszLibName, hmod);
-            return hmod.Extract();
+            return hmod;
         }
 
         hmod = LoadNativeLibraryViaAssemblyLoadContextEvent(pAssembly, wszLibName);
-        if (hmod != NULL)
-        {
-            return hmod.Extract();
-        }
-
-        return hmod.Extract();
+        return hmod;
     }
 }
 
 NATIVE_LIBRARY_HANDLE NativeLibrary::LoadLibraryFromMethodDesc(PInvokeMethodDesc * pMD)
 {
-    CONTRACT(NATIVE_LIBRARY_HANDLE)
+    CONTRACTL
     {
         STANDARD_VM_CHECK;
         PRECONDITION(CheckPointer(pMD));
-        POSTCONDITION(RETVAL != NULL);
     }
-    CONTRACT_END;
+    CONTRACTL_END;
 
     LoadLibErrorTracker errorTracker;
-    NATIVE_LIBRARY_HANDLE hmod = LoadNativeLibrary(pMD, &errorTracker);
+    NativeLibraryHandleHolder hmod = LoadNativeLibrary(pMD, &errorTracker);
     if (hmod == NULL)
     {
         if (pMD->GetLibName() == NULL)
@@ -804,5 +831,5 @@ NATIVE_LIBRARY_HANDLE NativeLibrary::LoadLibraryFromMethodDesc(PInvokeMethodDesc
         errorTracker.Throw(ssLibName);
     }
 
-    RETURN hmod;
+    return hmod.Detach();
 }

@@ -272,7 +272,6 @@ namespace System.Collections.Tests
     }
     #endregion
 
-    [ActiveIssue("https://github.com/dotnet/runtime/issues/123011", typeof(PlatformDetection), nameof(PlatformDetection.IsBrowser), nameof(PlatformDetection.IsCoreCLR))]
     public abstract class InternalHashCodeTests<TCollection>
     {
         protected static Type nonRandomizedOrdinalComparerType = typeof(object).Assembly.GetType("System.Collections.Generic.NonRandomizedStringEqualityComparer+OrdinalComparer", throwOnError: true);
@@ -407,18 +406,22 @@ namespace System.Collections.Tests
             {
                 return string.Create(8, seed, (span, seed) =>
                 {
-                    Span<byte> asBytes = MemoryMarshal.AsBytes(span);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Span<byte> asBytes = MemoryMarshal.AsBytes(span);
 
-                    uint hash1 = (5381 << 16) + 5381;
-                    uint hash2 = BitOperations.RotateLeft(hash1, 5) + hash1;
+                        uint hash1 = (5381 << 16) + 5381;
+                        uint hash2 = BitOperations.RotateLeft(hash1, 5) + hash1;
 
-                    MemoryMarshal.Write(asBytes, in seed);
-                    MemoryMarshal.Write(asBytes.Slice(4), in hash2); // set hash2 := 0 (for Ordinal)
+                        MemoryMarshal.Write(asBytes, in seed);
+                        MemoryMarshal.Write(asBytes.Slice(4), in hash2); // set hash2 := 0 (for Ordinal)
 
-                    hash1 = (BitOperations.RotateLeft(hash1, 5) + hash1) ^ (uint)seed;
-                    hash1 = (BitOperations.RotateLeft(hash1, 5) + hash1);
+                        hash1 = (BitOperations.RotateLeft(hash1, 5) + hash1) ^ (uint)seed;
+                        hash1 = (BitOperations.RotateLeft(hash1, 5) + hash1);
 
-                    MemoryMarshal.Write(asBytes.Slice(8), in hash1); // set hash1 := 0 (for Ordinal)
+                        MemoryMarshal.Write(asBytes.Slice(8), in hash1); // set hash1 := 0 (for Ordinal)
+                    }
                 });
             }
         }

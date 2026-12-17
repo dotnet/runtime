@@ -4,6 +4,7 @@
 using System;
 using System.Linq;
 using Microsoft.Diagnostics.DataContractReader.Contracts;
+using Microsoft.Diagnostics.DataContractReader.TestInfrastructure;
 using Microsoft.DotNet.XUnitExtensions;
 using Xunit;
 
@@ -67,6 +68,23 @@ public class InterpreterStackDumpTests : DumpTestBase
         CodeBlockHandle? codeBlock = executionManager.GetCodeBlockHandle(nativeCode);
         Assert.NotNull(codeBlock);
         Assert.Equal(CodeKind.Jitted, executionManager.GetCodeKind(nativeCode));
+    }
+
+    [ConditionalTheory]
+    [MemberData(nameof(TestConfigurations))]
+    public void ExecutionManager_EnumeratesInterpreterCodeHeaps(TestConfiguration config)
+    {
+        InitializeDumpTest(config);
+        SkipIfInterpreterNotAvailable();
+
+        IExecutionManager executionManager = Target.Contracts.ExecutionManager;
+        JitManagerInfo? managerInfo = executionManager.GetJitManagerInfo(JitManagerKind.Interpreter);
+
+        Assert.NotNull(managerInfo);
+        Assert.NotEqual(TargetPointer.Null, managerInfo.Value.ManagerAddress);
+        Assert.Equal(2u, managerInfo.Value.CodeType); // miManaged | miIL | miOPTIL
+        Assert.NotEqual(TargetPointer.Null, managerInfo.Value.HeapListAddress);
+        Assert.NotEmpty(executionManager.GetCodeHeapInfos(JitManagerKind.Interpreter));
     }
 
     [ConditionalTheory]

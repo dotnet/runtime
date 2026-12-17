@@ -14,8 +14,10 @@ using Internal.TypeSystem;
 
 namespace ILCompiler
 {
-    internal class Crossgen2RootCommand : RootCommand
+    internal sealed class Crossgen2RootCommand : RootCommand
     {
+        private static readonly string[] s_reproInputOptions = ["-r", "--reference", "-u", "--unrooted-input-file-paths", "-m", "--mibc", "--inputbubbleref", "--directpinvokelist"];
+
         public Argument<Dictionary<string, string>> InputFilePaths { get; } =
             new("input-file-path") { CustomParser = result => Helpers.BuildPathDictionary(result.Tokens, true), Description = "Input file(s)", Arity = ArgumentArity.OneOrMore };
         public Option<Dictionary<string, string>> UnrootedInputFilePaths { get; } =
@@ -34,6 +36,8 @@ namespace ILCompiler
             new("--obj-format", "-f") { CustomParser = MakeOutputFormat, DefaultValueFactory = MakeOutputFormat, Description = SR.OutputFormat, HelpName = "arg" };
         public Option<string> CompositeRootPath { get; } =
             new("--compositerootpath", "--crp") { Description = SR.CompositeRootPath };
+        public Option<string> WebcilComponentBundle { get; } =
+            new("--webcil-component-bundle") { Description = SR.WebcilComponentBundle };
         public Option<bool> Optimize { get; } =
             new("--optimize", "-O") { Description = SR.EnableOptimizationsOption };
         public Option<bool> OptimizeDisabled { get; } =
@@ -44,6 +48,8 @@ namespace ILCompiler
             new("--optimize-time", "--Ot") { Description = SR.OptimizeSpeedOption };
         public Option<bool?> EnableCachedInterfaceDispatchSupport { get; } =
             new("--enable-cached-interface-dispatch-support", "--CID") { Description = SR.EnableCachedInterfaceDispatchSupport };
+        public Option<bool?> GenerateUnboxingStubs { get; } =
+            new("--generate-unboxing-stubs") { Description = SR.GenerateUnboxingStubsOption };
         public Option<TypeValidationRule> TypeValidation { get; } =
             new("--type-validation") { DefaultValueFactory = _ => TypeValidationRule.Automatic, Description = SR.TypeValidation, HelpName = "arg" };
         public Option<bool> InputBubble { get; } =
@@ -88,18 +94,24 @@ namespace ILCompiler
             new("--imagebase") { Description = SR.ImageBase };
         public Option<string> TargetArchitecture { get; } =
             new("--targetarch") { Description = SR.TargetArchOption };
-        public Option<bool> EnableGenericCycleDetection { get; } =
-            new("--enable-generic-cycle-detection") { Description = SR.EnableGenericCycleDetection };
         public Option<int> GenericCycleDepthCutoff { get; } =
             new("--maxgenericcycle") { DefaultValueFactory = _ => ReadyToRunCompilerContext.DefaultGenericCycleDepthCutoff, Description = SR.GenericCycleDepthCutoff };
         public Option<int> GenericCycleBreadthCutoff { get; } =
             new("--maxgenericcyclebreadth") { DefaultValueFactory = _ => ReadyToRunCompilerContext.DefaultGenericCycleBreadthCutoff, Description = SR.GenericCycleBreadthCutoff };
         public Option<string> TargetOS { get; } =
             new("--targetos") { Description = SR.TargetOSOption };
+        public Option<bool?> TargetAllowsRuntimeCodeGeneration { get; } =
+            new("--target-allows-runtime-code-generation") { Description = SR.TargetAllowsRuntimeCodeGenerationOption };
         public Option<string> JitPath { get; } =
             new("--jitpath") { Description = SR.JitPathOption };
         public Option<bool> PrintReproInstructions { get; } =
             new("--print-repro-instructions") { Description = SR.PrintReproInstructionsOption };
+        public Option<string> GeneratePortableCallHelpers { get; } =
+            new("--generate-portable-callhelpers") { Description = SR.GeneratePortableCallHelpersOption };
+        public Option<string[]> DirectPInvoke { get; } =
+            new("--directpinvoke") { DefaultValueFactory = _ => Array.Empty<string>(), Description = SR.DirectPInvokeOption };
+        public Option<string[]> DirectPInvokeList { get; } =
+            new("--directpinvokelist") { DefaultValueFactory = _ => Array.Empty<string>(), Description = SR.DirectPInvokeListOption };
         public Option<string> SingleMethodTypeName { get; } =
             new("--singlemethodtypename") { Description = SR.SingleMethodTypeName };
         public Option<string> SingleMethodName { get; } =
@@ -126,6 +138,12 @@ namespace ILCompiler
             new("--perfmap-path") { Description = SR.PerfMapFilePathOption };
         public Option<int> PerfMapFormatVersion { get; } =
             new("--perfmap-format-version") { DefaultValueFactory = _ => 0, Description = SR.PerfMapFormatVersionOption };
+        public Option<WasmDebugInfo> WasmDebugInfoOption { get; } =
+            new("--wasm-debug-info") { CustomParser = MakeWasmDebugInfo, DefaultValueFactory = MakeWasmDebugInfo, Description = SR.WasmDebugInfoOption, HelpName = "formats" };
+        public Option<bool> DisableDeferredWasmCalls { get; } =
+            new("--disable-deferred-wasm-calls") { Description = SR.DisableDeferredWasmCallsOption };
+        public Option<bool> AuxiliaryModules { get; } =
+            new("--auxiliary-modules") { Description = SR.AuxiliaryModulesOption };
         public Option<string[]> CrossModuleInlining { get; } =
             new("--opt-cross-module") { Description = SR.CrossModuleInlining };
         public Option<bool> AsyncMethodOptimization { get; } =
@@ -144,12 +162,18 @@ namespace ILCompiler
             new("--make-repro-path") { Description = "Path where to place a repro package" };
         public Option<bool> HotColdSplitting { get; } =
             new("--hot-cold-splitting") { Description = SR.HotColdSplittingOption };
+        public Option<bool> VerifyGCModeTransitions { get; } =
+            new("--verify-gc-mode-transitions") { Description = SR.VerifyGCModeTransitionsOption };
+        public Option<bool?> TargetSingleThreaded { get; } =
+            new("--target-single-threaded") { Description = SR.TargetSingleThreadedOption };
         public Option<bool> StripInliningInfo { get; } =
             new("--strip-inlining-info") { Description = SR.StripInliningInfoOption };
         public Option<bool> StripDebugInfo { get; } =
             new("--strip-debug-info") { Description = SR.StripDebugInfoOption };
         public Option<bool> StripILBodies { get; } =
             new("--strip-il-bodies") { Description = SR.StripILBodiesOption };
+        public Option<bool> PgoInstrumentation { get; } =
+            new("--pgo-instrumentation") { Description = SR.PgoInstrumentationOption };
         public Option<bool> SynthesizeRandomMibc { get; } =
             new("--synthesize-random-mibc");
 
@@ -171,11 +195,15 @@ namespace ILCompiler
             Options.Add(OutputFilePath);
             Options.Add(OutputFormat);
             Options.Add(CompositeRootPath);
+            Options.Add(WebcilComponentBundle);
             Options.Add(Optimize);
             Options.Add(OptimizeDisabled);
             Options.Add(OptimizeSpace);
             Options.Add(OptimizeTime);
+            Options.Add(DisableDeferredWasmCalls);
+            Options.Add(AuxiliaryModules);
             Options.Add(EnableCachedInterfaceDispatchSupport);
+            Options.Add(GenerateUnboxingStubs);
             Options.Add(TypeValidation);
             Options.Add(InputBubble);
             Options.Add(InputBubbleReferenceFilePaths);
@@ -197,13 +225,16 @@ namespace ILCompiler
             Options.Add(SupportIbc);
             Options.Add(Resilient);
             Options.Add(ImageBase);
-            Options.Add(EnableGenericCycleDetection);
             Options.Add(GenericCycleDepthCutoff);
             Options.Add(GenericCycleBreadthCutoff);
             Options.Add(TargetArchitecture);
             Options.Add(TargetOS);
+            Options.Add(TargetAllowsRuntimeCodeGeneration);
             Options.Add(JitPath);
             Options.Add(PrintReproInstructions);
+            Options.Add(GeneratePortableCallHelpers);
+            Options.Add(DirectPInvoke);
+            Options.Add(DirectPInvokeList);
             Options.Add(SingleMethodTypeName);
             Options.Add(SingleMethodName);
             Options.Add(SingleMethodIndex);
@@ -217,18 +248,22 @@ namespace ILCompiler
             Options.Add(PerfMap);
             Options.Add(PerfMapPath);
             Options.Add(PerfMapFormatVersion);
+            Options.Add(WasmDebugInfoOption);
             Options.Add(CrossModuleInlining);
             Options.Add(AsyncMethodOptimization);
             Options.Add(NonLocalGenericsModule);
             Options.Add(MethodLayout);
             Options.Add(FileLayout);
             Options.Add(VerifyTypeAndFieldLayout);
+            Options.Add(VerifyGCModeTransitions);
+            Options.Add(TargetSingleThreaded);
             Options.Add(CallChainProfileFile);
             Options.Add(MakeReproPath);
             Options.Add(HotColdSplitting);
             Options.Add(StripInliningInfo);
             Options.Add(StripDebugInfo);
             Options.Add(StripILBodies);
+            Options.Add(PgoInstrumentation);
             Options.Add(SynthesizeRandomMibc);
             Options.Add(DeterminismStress);
 
@@ -272,7 +307,7 @@ namespace ILCompiler
                         // + a rsp file that should work to directly run out of the zip file
 
                         Helpers.MakeReproPackage(makeReproPath, result.GetValue(OutputFilePath), args,
-                            result, new[] { "-r", "--reference", "-u", "--unrooted-input-file-paths", "-m", "--mibc", "--inputbubbleref" });
+                            result, s_reproInputOptions);
                     }
 
                     return new Program(this).Run();
@@ -306,23 +341,23 @@ namespace ILCompiler
             Console.WriteLine(SR.DashDashHelp);
             Console.WriteLine();
 
-            Console.WriteLine(String.Format(SR.SwitchWithDefaultHelp, "--targetos", String.Join("', '", Helpers.ValidOS), Helpers.GetTargetOS(null).ToString().ToLowerInvariant()));
+            Console.WriteLine(string.Format(SR.SwitchWithDefaultHelp, "--targetos", string.Join("', '", Helpers.ValidOS), Helpers.GetTargetOS(null).ToString().ToLowerInvariant()));
             Console.WriteLine();
-            Console.WriteLine(String.Format(SR.SwitchWithDefaultHelp, "--targetarch", String.Join("', '", Helpers.ValidArchitectures), Helpers.GetTargetArchitecture(null).ToString().ToLowerInvariant()));
+            Console.WriteLine(string.Format(SR.SwitchWithDefaultHelp, "--targetarch", string.Join("', '", Helpers.ValidArchitectures), Helpers.GetTargetArchitecture(null).ToString().ToLowerInvariant()));
             Console.WriteLine();
 
             string[] ValidObjFormats = ["pe", "macho", "wasm"];
-            Console.WriteLine(String.Format(SR.SwitchWithDefaultHelp, "--obj-format", String.Join("', '", ValidObjFormats), "pe"));
+            Console.WriteLine(string.Format(SR.SwitchWithDefaultHelp, "--obj-format", string.Join("', '", ValidObjFormats), "pe"));
             Console.WriteLine();
 
-            Console.WriteLine(String.Format(SR.SwitchWithDefaultHelp, "--type-validation", String.Join("', '", Enum.GetNames<TypeValidationRule>()), nameof(TypeValidationRule.Automatic)));
+            Console.WriteLine(string.Format(SR.SwitchWithDefaultHelp, "--type-validation", string.Join("', '", Enum.GetNames<TypeValidationRule>()), nameof(TypeValidationRule.Automatic)));
             Console.WriteLine();
 
             Console.WriteLine(SR.CrossModuleInliningExtraHelp);
             Console.WriteLine();
-            Console.WriteLine(String.Format(SR.LayoutOptionExtraHelp, "--method-layout", String.Join("', '", Enum.GetNames<MethodLayoutAlgorithm>())));
+            Console.WriteLine(string.Format(SR.LayoutOptionExtraHelp, "--method-layout", string.Join("', '", Enum.GetNames<MethodLayoutAlgorithm>())));
             Console.WriteLine();
-            Console.WriteLine(String.Format(SR.LayoutOptionExtraHelp, "--file-layout", String.Join("', '", Enum.GetNames<FileLayoutAlgorithm>())));
+            Console.WriteLine(string.Format(SR.LayoutOptionExtraHelp, "--file-layout", string.Join("', '", Enum.GetNames<FileLayoutAlgorithm>())));
             Console.WriteLine();
 
             Console.WriteLine(SR.InstructionSetHelp);
@@ -419,6 +454,34 @@ namespace ILCompiler
                 "wasm" => ReadyToRunContainerFormat.Wasm,
                 _ => throw new CommandLineException(SR.InvalidOutputFormat)
             };
+        }
+
+        private static WasmDebugInfo MakeWasmDebugInfo(ArgumentResult result)
+        {
+            if (result.Tokens.Count == 0)
+                return WasmDebugInfo.NameSection;
+
+            string value = result.Tokens[0].Value;
+            if (value.Equals("none", StringComparison.OrdinalIgnoreCase))
+                return WasmDebugInfo.None;
+            if (value.Equals("all", StringComparison.OrdinalIgnoreCase))
+                return WasmDebugInfo.All;
+
+            WasmDebugInfo debugInfo = WasmDebugInfo.None;
+            foreach (string format in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                debugInfo |= format.ToLowerInvariant() switch
+                {
+                    "name" => WasmDebugInfo.NameSection,
+                    "symbol-map" => WasmDebugInfo.SymbolMap,
+                    _ => throw new CommandLineException(SR.InvalidWasmDebugInfo)
+                };
+            }
+
+            if (debugInfo == WasmDebugInfo.None)
+                throw new CommandLineException(SR.InvalidWasmDebugInfo);
+
+            return debugInfo;
         }
 
 #if DEBUG

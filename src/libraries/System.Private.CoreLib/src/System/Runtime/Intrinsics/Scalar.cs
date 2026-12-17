@@ -11,6 +11,7 @@ using System.Runtime.CompilerServices;
 
 namespace System.Runtime.Intrinsics
 {
+    [SuppressReadyToRunCanonicalRooting]
     internal static class Scalar<T>
     {
         public static bool IsFloatingPoint
@@ -1363,6 +1364,24 @@ namespace System.Runtime.Intrinsics
             else if (typeof(T) == typeof(ulong))
             {
                 return (T)(object)((ulong)(object)left * (ulong)(object)right);
+            }
+            else
+            {
+                ThrowHelper.ThrowNotSupportedException(ExceptionResource.Arg_TypeNotSupported);
+                return default!;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static T Pow(T left, T right)
+        {
+            if (typeof(T) == typeof(double))
+            {
+                return (T)(object)double.Pow((double)(object)left, (double)(object)right);
+            }
+            else if (typeof(T) == typeof(float))
+            {
+                return (T)(object)float.Pow((float)(object)left, (float)(object)right);
             }
             else
             {

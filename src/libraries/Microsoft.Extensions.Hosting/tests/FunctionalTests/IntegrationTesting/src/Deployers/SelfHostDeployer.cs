@@ -20,6 +20,7 @@ namespace Microsoft.Extensions.Hosting.IntegrationTesting
         private const string ApplicationStartedMessage = "Application started. Press Ctrl+C to shut down.";
 
         public Process HostProcess { get; private set; }
+        internal event DataReceivedEventHandler OutputReceived;
 
         public SelfHostDeployer(DeploymentParameters deploymentParameters, ILoggerFactory loggerFactory)
             : base(deploymentParameters, loggerFactory)
@@ -33,15 +34,7 @@ namespace Microsoft.Extensions.Hosting.IntegrationTesting
                 // Start timer
                 StartTimer();
 
-                if (DeploymentParameters.RuntimeFlavor == RuntimeFlavor.Clr
-                        && DeploymentParameters.RuntimeArchitecture == RuntimeArchitecture.x86)
-                {
-                    // Publish is required to rebuild for the right bitness
-                    DeploymentParameters.PublishApplicationBeforeDeployment = true;
-                }
-
-                if (DeploymentParameters.RuntimeFlavor == RuntimeFlavor.CoreClr
-                        && DeploymentParameters.ApplicationType == ApplicationType.Standalone)
+                if (DeploymentParameters.ApplicationType == ApplicationType.Standalone)
                 {
                     // Publish is required to get the correct files in the output directory
                     DeploymentParameters.PublishApplicationBeforeDeployment = true;
@@ -81,11 +74,10 @@ namespace Microsoft.Extensions.Hosting.IntegrationTesting
                 }
                 else
                 {
-                    // Core+Standalone always publishes. This must be Clr+Standalone or Core+Portable.
+                    // Standalone always publishes, so this must be Portable.
                     // Run from the pre-built bin/{config}/{tfm} directory.
                     Version version = Environment.Version;
-                    var targetFramework = DeploymentParameters.TargetFramework
-                        ?? (DeploymentParameters.RuntimeFlavor == RuntimeFlavor.Clr ? "net481" : $"net{version.Major}.{version.Minor}");
+                    var targetFramework = DeploymentParameters.TargetFramework ?? $"net{version.Major}.{version.Minor}";
                     workingDirectory = Path.Combine(DeploymentParameters.ApplicationPath, "bin", DeploymentParameters.Configuration, targetFramework);
                     // CurrentDirectory will point to bin/{config}/{tfm}, but the config and static files aren't copied, point to the app base instead.
                     DeploymentParameters.EnvironmentVariables["DOTNET_CONTENTROOT"] = DeploymentParameters.ApplicationPath;
@@ -93,9 +85,9 @@ namespace Microsoft.Extensions.Hosting.IntegrationTesting
 
                 var executable = Path.Combine(workingDirectory, DeploymentParameters.ApplicationName + executableExtension);
 
-                if (DeploymentParameters.RuntimeFlavor == RuntimeFlavor.CoreClr && DeploymentParameters.ApplicationType == ApplicationType.Portable)
+                if (DeploymentParameters.ApplicationType == ApplicationType.Portable)
                 {
-                    executableName = GetDotNetExeForArchitecture();
+                    executableName = GetDotNetMuxerPath();
                     executableArgs = executable;
                 }
                 else
@@ -120,7 +112,8 @@ namespace Microsoft.Extensions.Hosting.IntegrationTesting
 
                 AddEnvironmentVariablesToProcess(startInfo, DeploymentParameters.EnvironmentVariables);
 
-                var started = new TaskCompletionSource<object>();
+                var started = new TaskCompletionSource<object>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var hostExitTokenSource = new CancellationTokenSource();
 
                 HostProcess = new Process() { StartInfo = startInfo };
                 HostProcess.EnableRaisingEvents = true;
@@ -130,8 +123,9 @@ namespace Microsoft.Extensions.Hosting.IntegrationTesting
                     {
                         started.TrySetResult(null);
                     }
+
+                    OutputReceived?.Invoke(sender, dataArgs);
                 };
-                var hostExitTokenSource = new CancellationTokenSource();
                 HostProcess.Exited += (sender, e) =>
                 {
                     Logger.LogInformation("host process ID {pid} shut down", HostProcess.Id);
@@ -148,7 +142,9 @@ namespace Microsoft.Extensions.Hosting.IntegrationTesting
                 }
                 catch (Exception ex)
                 {
+                    // Surface the real launch failure instead of letting it be masked later during disposal.
                     Logger.LogError("Error occurred while starting the process. Exception: {exception}", ex.ToString());
+                    throw;
                 }
 
                 if (HostProcess.HasExited)

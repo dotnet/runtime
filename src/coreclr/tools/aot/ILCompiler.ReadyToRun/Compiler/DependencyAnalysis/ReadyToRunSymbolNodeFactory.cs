@@ -41,6 +41,7 @@ namespace ILCompiler.DependencyAnalysis
     {
         private readonly NodeFactory _codegenNodeFactory;
         private readonly bool _verifyTypeAndFieldLayout;
+        private readonly bool _compilesCoreLib;
 
         public bool VerifyTypeAndFieldLayout => _verifyTypeAndFieldLayout;
 
@@ -48,6 +49,14 @@ namespace ILCompiler.DependencyAnalysis
         {
             _codegenNodeFactory = codegenNodeFactory;
             _verifyTypeAndFieldLayout = verifyTypeAndFieldLayout;
+            foreach (EcmaModule module in codegenNodeFactory.CompilationModuleGroup.CompilationModuleSet)
+            {
+                if (module == codegenNodeFactory.TypeSystemContext.SystemModule)
+                {
+                    _compilesCoreLib = true;
+                    break;
+                }
+            }
             CreateNodeCaches();
         }
 
@@ -58,7 +67,37 @@ namespace ILCompiler.DependencyAnalysis
                 return new StringImport(_codegenNodeFactory.StringImports, key);
             });
 
+            // TypeHandle keys use the resolved TypeDesc, not the original IL token.
+            // Thus typeof(T) specialized with T = int shares the typeof(int) import
+            // and encodes ELEMENT_TYPE_I4, not a context-dependent parameter token.
+            // Shared-generic dictionary lookups use GenericLookupHelper and retain
+            // their runtime lookup.
             _r2rHelpers = new NodeCache<ReadyToRunHelperKey, Import>(CreateReadyToRunHelper);
+
+            _eagerReadyToRunMethodEntries = new NodeCache<MethodWithToken, Import>(method =>
+            {
+                // These fixups must be sorted last: running one permanently commits the
+                // target method to using R2R code. Every other eager fixup in the module must
+                // run first, since those are what establish whether it is even legal to use any
+                // R2R code in the module at all.
+                return new Import(
+                    _codegenNodeFactory.EagerMethodImports,
+                    _codegenNodeFactory.MethodSignature(
+                        ReadyToRunFixupKind.MethodEntry_ReadyToRun,
+                        method,
+                        isInstantiatingStub: false),
+                    sortLast: true);
+            });
+
+            _precodeReadyToRunMethodEntries = new NodeCache<MethodWithToken, Import>(method =>
+            {
+                return new PrecodeHelperImport(
+                    _codegenNodeFactory,
+                    _codegenNodeFactory.MethodSignature(
+                        ReadyToRunFixupKind.MethodEntry_ReadyToRun,
+                        method,
+                        isInstantiatingStub: false));
+            });
 
             _instructionSetSupportFixups = new NodeCache<string, Import>(key =>
             {
@@ -116,7 +155,7 @@ namespace ILCompiler.DependencyAnalysis
                 );
             });
 
-            _interfaceDispatchCells = new NodeCache<MethodAndCallSite, Import>(cellKey =>
+            _dispatchCells = new NodeCache<MethodAndCallSite, Import>(cellKey =>
             {
                 return new DelayLoadHelperMethodImport(
                     _codegenNodeFactory,
@@ -139,9 +178,12 @@ namespace ILCompiler.DependencyAnalysis
                     isPrecodeImportRequired: false,
                     isJumpableImportRequired: false);
 
+                // The runtime reads a GCRefMap before the fixup to avoid loading the target's signature layouts.
+                bool emitGCRefMap = !_codegenNodeFactory.Target.IsWasm && DelegateCtorSignature.CanEmitGCRefMap(ctorKey.Method);
+
                 return new DelayLoadHelperImport(
                     _codegenNodeFactory,
-                    _codegenNodeFactory.HelperImports,
+                    emitGCRefMap ? _codegenNodeFactory.DelegateCtorImports : _codegenNodeFactory.HelperImports,
                     ReadyToRunHelper.DelayLoad_Helper_ObjObj,
                     new DelegateCtorSignature(ctorKey.Type, targetMethodNode, ctorKey.Method));
             });
@@ -216,7 +258,7 @@ namespace ILCompiler.DependencyAnalysis
             return _importStrings.GetOrAdd(moduleToken);
         }
 
-        private struct ReadyToRunHelperKey
+        private struct ReadyToRunHelperKey : IEquatable<ReadyToRunHelperKey>
         {
             public readonly ReadyToRunHelperId Id;
             public readonly object Target;
@@ -276,6 +318,9 @@ namespace ILCompiler.DependencyAnalysis
                 case ReadyToRunHelperId.TypeHandle:
                     return CreateTypeHandleHelper((TypeDesc)key.Target);
 
+                case ReadyToRunHelperId.DeclaringTypeHandle:
+                    return CreateDeclaringTypeHandleHelper((MethodWithToken)key.Target);
+
                 case ReadyToRunHelperId.MethodHandle:
                     return CreateMethodHandleHelper((MethodWithToken)key.Target);
 
@@ -301,8 +346,20 @@ namespace ILCompiler.DependencyAnalysis
             return _r2rHelpers.GetOrAdd(new ReadyToRunHelperKey(id, target));
         }
 
+        private NodeCache<MethodWithToken, Import> _eagerReadyToRunMethodEntries;
+        private NodeCache<MethodWithToken, Import> _precodeReadyToRunMethodEntries;
         private NodeCache<string, Import> _instructionSetSupportFixups;
         private NodeCache<MethodWithGCInfo, Import> _resumptionStubEntryPointFixups;
+
+        public Import EagerReadyToRunMethodEntry(MethodWithToken method)
+        {
+            return _eagerReadyToRunMethodEntries.GetOrAdd(method);
+        }
+
+        public Import PrecodeReadyToRunMethodEntry(MethodWithToken method)
+        {
+            return _precodeReadyToRunMethodEntries.GetOrAdd(method);
+        }
 
         public Import PerMethodInstructionSetSupportFixup(InstructionSetSupport instructionSetSupport)
         {
@@ -310,7 +367,7 @@ namespace ILCompiler.DependencyAnalysis
             return _instructionSetSupportFixups.GetOrAdd(key);
         }
 
-        private Import CreateNewHelper(TypeDesc type)
+        private DelayLoadHelperImport CreateNewHelper(TypeDesc type)
         {
             return new DelayLoadHelperImport(
                 _codegenNodeFactory,
@@ -319,7 +376,7 @@ namespace ILCompiler.DependencyAnalysis
                 new NewObjectFixupSignature(type));
         }
 
-        private Import CreateNewArrayHelper(ArrayType type)
+        private DelayLoadHelperImport CreateNewArrayHelper(ArrayType type)
         {
             return new DelayLoadHelperImport(
                 _codegenNodeFactory,
@@ -328,7 +385,7 @@ namespace ILCompiler.DependencyAnalysis
                 new NewArrayFixupSignature(type));
         }
 
-        private Import CreateGCStaticBaseHelper(TypeDesc type)
+        private DelayLoadHelperImport CreateGCStaticBaseHelper(TypeDesc type)
         {
             return new DelayLoadHelperImport(
                 _codegenNodeFactory,
@@ -337,7 +394,7 @@ namespace ILCompiler.DependencyAnalysis
                 _codegenNodeFactory.TypeSignature(ReadyToRunFixupKind.StaticBaseGC, type));
         }
 
-        private Import CreateNonGCStaticBaseHelper(TypeDesc type)
+        private DelayLoadHelperImport CreateNonGCStaticBaseHelper(TypeDesc type)
         {
             return new DelayLoadHelperImport(
                 _codegenNodeFactory,
@@ -346,7 +403,7 @@ namespace ILCompiler.DependencyAnalysis
                 _codegenNodeFactory.TypeSignature(ReadyToRunFixupKind.StaticBaseNonGC, type));
         }
 
-        private Import CreateThreadGcStaticBaseHelper(TypeDesc type)
+        private DelayLoadHelperImport CreateThreadGcStaticBaseHelper(TypeDesc type)
         {
             return new DelayLoadHelperImport(
                 _codegenNodeFactory,
@@ -355,7 +412,7 @@ namespace ILCompiler.DependencyAnalysis
                 _codegenNodeFactory.TypeSignature(ReadyToRunFixupKind.ThreadStaticBaseGC, type));
         }
 
-        private Import CreateThreadNonGcStaticBaseHelper(TypeDesc type)
+        private DelayLoadHelperImport CreateThreadNonGcStaticBaseHelper(TypeDesc type)
         {
             return new DelayLoadHelperImport(
                 _codegenNodeFactory,
@@ -364,7 +421,7 @@ namespace ILCompiler.DependencyAnalysis
                 _codegenNodeFactory.TypeSignature(ReadyToRunFixupKind.ThreadStaticBaseNonGC, type));
         }
 
-        private Import CreateIsInstanceOfHelper(TypeDesc type)
+        private DelayLoadHelperImport CreateIsInstanceOfHelper(TypeDesc type)
         {
             return new DelayLoadHelperImport(
                 _codegenNodeFactory,
@@ -373,7 +430,7 @@ namespace ILCompiler.DependencyAnalysis
                 _codegenNodeFactory.TypeSignature(ReadyToRunFixupKind.IsInstanceOf, type));
         }
 
-        private Import CreateCastClassHelper(TypeDesc type)
+        private DelayLoadHelperImport CreateCastClassHelper(TypeDesc type)
         {
             return new DelayLoadHelperImport(
                 _codegenNodeFactory,
@@ -384,12 +441,36 @@ namespace ILCompiler.DependencyAnalysis
 
         private Import CreateTypeHandleHelper(TypeDesc type)
         {
+            TypeDesc elementType = type;
+            // Other modules forbid type loading during eager fixups, and array types may not exist yet.
+            if (_compilesCoreLib && type is ArrayType { IsSzArray: true } arrayType)
+            {
+                elementType = arrayType.ElementType;
+            }
+
+            TypeFixupSignature signature = _codegenNodeFactory.TypeSignature(ReadyToRunFixupKind.TypeHandle, type);
+            if (elementType.IsPrimitive || elementType.IsString || elementType.IsObject ||
+                elementType.IsWellKnownType(WellKnownType.TypedReference))
+            {
+                return new Import(_codegenNodeFactory.EagerImports, signature);
+            }
+
             return new PrecodeHelperImport(
                 _codegenNodeFactory,
-                _codegenNodeFactory.TypeSignature(ReadyToRunFixupKind.TypeHandle, type));
+                signature);
         }
 
-        private Import CreateMethodHandleHelper(MethodWithToken method)
+        private PrecodeHelperImport CreateDeclaringTypeHandleHelper(MethodWithToken method)
+        {
+            return new PrecodeHelperImport(
+                _codegenNodeFactory,
+                _codegenNodeFactory.MethodSignature(
+                    ReadyToRunFixupKind.DeclaringTypeHandle,
+                    method,
+                    isInstantiatingStub: false));
+        }
+
+        private PrecodeHelperImport CreateMethodHandleHelper(MethodWithToken method)
         {
             bool useInstantiatingStub = method.Method.GetCanonMethodTarget(CanonicalFormKind.Specific) != method.Method;
 
@@ -401,14 +482,14 @@ namespace ILCompiler.DependencyAnalysis
                     isInstantiatingStub: useInstantiatingStub));
         }
 
-        private Import CreateFieldHandleHelper(FieldWithToken field)
+        private PrecodeHelperImport CreateFieldHandleHelper(FieldWithToken field)
         {
             return new PrecodeHelperImport(
                 _codegenNodeFactory,
                 new FieldFixupSignature(ReadyToRunFixupKind.FieldHandle, field, _codegenNodeFactory));
         }
 
-        private Import CreateCctorTrigger(TypeDesc type)
+        private DelayLoadHelperImport CreateCctorTrigger(TypeDesc type)
         {
             return new DelayLoadHelperImport(
                 _codegenNodeFactory,
@@ -417,7 +498,7 @@ namespace ILCompiler.DependencyAnalysis
                 _codegenNodeFactory.TypeSignature(ReadyToRunFixupKind.CctorTrigger, type));
         }
 
-        private Import CreateTypeDictionary(TypeDesc type)
+        private PrecodeHelperImport CreateTypeDictionary(TypeDesc type)
         {
             return new PrecodeHelperImport(
                 _codegenNodeFactory,
@@ -425,7 +506,7 @@ namespace ILCompiler.DependencyAnalysis
             );
         }
 
-        private Import CreateMethodDictionary(MethodWithToken method)
+        private PrecodeHelperImport CreateMethodDictionary(MethodWithToken method)
         {
             return new PrecodeHelperImport(
                 _codegenNodeFactory,
@@ -470,15 +551,15 @@ namespace ILCompiler.DependencyAnalysis
             return _rvaFieldAddressCache.GetOrAdd(fieldWithToken);
         }
 
-        private NodeCache<MethodAndCallSite, Import> _interfaceDispatchCells = new NodeCache<MethodAndCallSite, Import>();
+        private NodeCache<MethodAndCallSite, Import> _dispatchCells;
 
-        public Import InterfaceDispatchCell(MethodWithToken method, MethodDesc callingMethod)
+        public Import DispatchCell(MethodWithToken method, MethodDesc callingMethod)
         {
             MethodAndCallSite cellKey = new MethodAndCallSite(method, null);
-            return _interfaceDispatchCells.GetOrAdd(cellKey);
+            return _dispatchCells.GetOrAdd(cellKey);
         }
 
-        private NodeCache<TypeAndMethod, Import> _delegateCtors = new NodeCache<TypeAndMethod, Import>();
+        private NodeCache<TypeAndMethod, Import> _delegateCtors;
 
         public Import DelegateCtor(TypeDesc delegateType, MethodWithToken method)
         {
@@ -523,7 +604,7 @@ namespace ILCompiler.DependencyAnalysis
             return _ecmaModuleFixupCache.GetOrAdd(module);
         }
 
-        struct MethodAndCallSite : IEquatable<MethodAndCallSite>
+        private struct MethodAndCallSite : IEquatable<MethodAndCallSite>
         {
             public readonly MethodWithToken Method;
             public readonly MethodDesc CallingMethod;
@@ -619,6 +700,13 @@ namespace ILCompiler.DependencyAnalysis
                         helperArgument,
                         methodContext);
 
+                case ReadyToRunHelperId.DeclaringTypeHandle:
+                    return GenericLookupMethodHelper(
+                        runtimeLookupKind,
+                        ReadyToRunFixupKind.DeclaringTypeHandle,
+                        (MethodWithToken)helperArgument,
+                        methodContext);
+
                 case ReadyToRunHelperId.MethodHandle:
                     return GenericLookupMethodHelper(
                         runtimeLookupKind,
@@ -631,20 +719,6 @@ namespace ILCompiler.DependencyAnalysis
                         runtimeLookupKind,
                         ReadyToRunFixupKind.MethodEntry,
                         (MethodWithToken)helperArgument,
-                        methodContext);
-
-                case ReadyToRunHelperId.MethodDictionary:
-                    return GenericLookupMethodHelper(
-                        runtimeLookupKind,
-                        ReadyToRunFixupKind.MethodHandle,
-                        (MethodWithToken)helperArgument,
-                        methodContext);
-
-                case ReadyToRunHelperId.TypeDictionary:
-                    return GenericLookupTypeHelper(
-                        runtimeLookupKind,
-                        ReadyToRunFixupKind.TypeDictionary,
-                        (TypeDesc)helperArgument,
                         methodContext);
 
                 case ReadyToRunHelperId.VirtualDispatchCell:
@@ -737,7 +811,7 @@ namespace ILCompiler.DependencyAnalysis
             }
         }
 
-        private NodeCache<PInvokeTargetKey, Import> _pInvokeTargetNodes = new NodeCache<PInvokeTargetKey, Import>();
+        private NodeCache<PInvokeTargetKey, Import> _pInvokeTargetNodes;
 
         public Import GetIndirectPInvokeTargetNode(MethodWithToken methodWithToken)
         {

@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using Microsoft.Diagnostics.DataContractReader.Contracts;
 using Microsoft.Diagnostics.DataContractReader.Legacy;
+using Microsoft.Diagnostics.DataContractReader.TestInfrastructure;
 using Xunit;
 
 namespace Microsoft.Diagnostics.DataContractReader.DumpTests;
@@ -19,7 +20,7 @@ public class DacDbiMultiModuleDumpTests : DumpTestBase
 {
     protected override string DebuggeeName => "MultiModule";
 
-    private DacDbiImpl CreateDacDbi() => new DacDbiImpl(Target, legacyObj: null);
+    private DacDbiImpl CreateDacDbi() => new DacDbiImpl(Target, legacyObj: null, new());
 
     private IEnumerable<ModuleHandle> GetAllModules()
     {

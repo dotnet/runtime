@@ -415,7 +415,7 @@ void CodeGen::genLclHeap(GenTree* tree)
         assert(size->isContained());
 
         // If amount is zero then return null in regCnt
-        size_t amount = size->AsIntCon()->gtIconVal;
+        size_t amount = size->AsIntCon()->IconValue();
         if (amount == 0)
         {
             instGen_Set_Reg_To_Zero(EA_PTRSIZE, regCnt);
@@ -454,7 +454,7 @@ void CodeGen::genLclHeap(GenTree* tree)
     if (size->IsCnsIntOrI())
     {
         // 'amount' is the total number of bytes to localloc to properly STACK_ALIGN
-        target_size_t amount = (target_size_t)size->AsIntCon()->gtIconVal;
+        target_size_t amount = (target_size_t)size->AsIntCon()->IconValue();
         amount               = AlignUp(amount, STACK_ALIGN);
 
         // For small allocations we will generate up to four push instructions (either 2 or 4, exactly,
@@ -542,7 +542,7 @@ void CodeGen::genLclHeap(GenTree* tree)
         // illegal pages at any time during the tickling process
         //
         //       subs  regCnt, SP, regCnt      // regCnt now holds ultimate SP
-        //       bvc   Loop                    // result is smaller than original SP (no wrap around)
+        //       bhs   Loop                    // result is smaller than original SP (no wrap around)
         //       mov   regCnt, #0              // Overflow, pick lowest possible value
         //
         //  Loop:
@@ -563,7 +563,7 @@ void CodeGen::genLclHeap(GenTree* tree)
         //       subs  regCnt, SP, regCnt      // regCnt now holds ultimate SP
         GetEmitter()->emitIns_R_R_R(INS_sub, EA_PTRSIZE, regCnt, REG_SPBASE, regCnt, INS_FLAGS_SET);
 
-        inst_JMP(EJ_vc, loop); // branch if the V flag is not set
+        inst_JMP(EJ_hs, loop); // branch if the subtraction didn't borrow (C flag set)
 
         // Overflow, set regCnt to lowest possible value
         instGen_Set_Reg_To_Zero(EA_PTRSIZE, regCnt);
@@ -715,9 +715,12 @@ instruction CodeGen::genGetInsForOper(genTreeOps oper, var_types type)
         case GT_MUL:
             ins = INS_MUL;
             break;
-#if !defined(USE_HELPERS_FOR_INT_DIV)
+#if !USE_HELPERS_FOR_INT_DIV
         case GT_DIV:
             ins = INS_sdiv;
+            break;
+        case GT_UDIV:
+            ins = INS_udiv;
             break;
 #endif // !USE_HELPERS_FOR_INT_DIV
         case GT_LSH:
@@ -887,7 +890,7 @@ void CodeGen::genCodeForLclVar(GenTreeLclVar* tree)
     // If this is a register candidate that has been spilled, genConsumeReg() will
     // reload it at the point of use.  Otherwise, if it's not in a register, we load it here.
 
-    if (!isRegCandidate && !tree->IsMultiReg() && !(tree->gtFlags & GTF_SPILLED))
+    if (!isRegCandidate && !(tree->gtFlags & GTF_SPILLED))
     {
         const LclVarDsc* varDsc = m_compiler->lvaGetDesc(tree);
         var_types        type   = varDsc->GetRegisterType(tree);
@@ -1047,6 +1050,7 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* tree)
             }
 
             genUpdateLifeStore(tree, targetReg, varDsc);
+            genReportSameRegGCStore(targetType, data, dataReg, targetReg);
         }
     }
 }
@@ -1066,7 +1070,7 @@ void CodeGen::genCodeForDivMod(GenTreeOp* tree)
     // on float/double args.
     noway_assert(tree->OperIs(GT_DIV) || !varTypeIsFloating(tree));
 
-#if defined(USE_HELPERS_FOR_INT_DIV)
+#if USE_HELPERS_FOR_INT_DIV
     noway_assert(!varTypeIsIntOrI(tree));
 #endif // USE_HELPERS_FOR_INT_DIV
 
@@ -1097,9 +1101,37 @@ void CodeGen::genCodeForDivMod(GenTreeOp* tree)
 
         emit->emitIns_R_R_R(ins, attr, dst->GetRegNum(), src1->GetRegNum(), src2->GetRegNum());
     }
-    else // an signed integer divide operation
+    else // an integer divide operation
     {
-        // TODO-ARM-Bug: handle zero division exception.
+        // Generate the required runtime checks for the integer divide.
+        ExceptionSetFlags exSetFlags = tree->OperExceptions(m_compiler);
+
+        // (AnyVal / 0) => DivideByZeroException
+        if ((exSetFlags & ExceptionSetFlags::DivideByZeroException) != ExceptionSetFlags::None)
+        {
+            if (src2->IsIntegralConst(0))
+            {
+                // We unconditionally throw a divide by zero exception
+                genJumpToThrowHlpBlk(EJ_jmp, SCK_DIV_BY_ZERO);
+
+                // We still need to call genProduceReg
+                genProduceReg(tree);
+
+                return;
+            }
+            else
+            {
+                // Check whether the divisor is zero and, if so, branch to the throw helper
+                emit->emitIns_R_I(INS_cmp, attr, src2->GetRegNum(), 0);
+                genJumpToThrowHlpBlk(EJ_eq, SCK_DIV_BY_ZERO);
+            }
+        }
+
+        // (MinInt / -1) => ArithmeticException
+        if ((exSetFlags & ExceptionSetFlags::ArithmeticException) != ExceptionSetFlags::None)
+        {
+            genCodeForDivModOverflowCheck(tree);
+        }
 
         emit->emitIns_R_R_R(ins, attr, dst->GetRegNum(), src1->GetRegNum(), src2->GetRegNum());
     }
@@ -1282,7 +1314,7 @@ void CodeGen::genCodeForStoreInd(GenTreeStoreInd* tree)
         // data goes in REG_ARG_1
         inst_Mov(data->TypeGet(), REG_ARG_1, data->GetRegNum(), /* canSkip */ true);
 
-        genGCWriteBarrier(tree, writeBarrierForm);
+        genGCWriteBarrier(writeBarrierForm);
     }
     else // A normal store, not a WriteBarrier store
     {
@@ -1603,7 +1635,7 @@ void CodeGen::genEmitHelperCall(unsigned helper, int argSize, emitAttr retSize, 
 //
 void CodeGen::genProfilingEnterCallback(regNumber initReg, bool* pInitRegZeroed)
 {
-    assert(m_compiler->compGeneratingProlog);
+    assert(GetEmitter()->emitGeneratingPrologOrFuncletProlog());
 
     // Give profiler a chance to back out of hooking this method
     if (!m_compiler->compIsProfilerHookNeeded())
@@ -1771,7 +1803,7 @@ void CodeGen::genOSRHandleTier0CalleeSavedRegistersAndFrame()
 //
 void CodeGen::genEstablishFramePointer(int delta, bool reportUnwindData)
 {
-    assert(m_compiler->compGeneratingProlog);
+    assert(GetEmitter()->emitGeneratingPrologOrFuncletProlog());
 
     assert(arm_Valid_Imm_For_Add_SP(delta));
     GetEmitter()->emitIns_R_R_I(INS_add, EA_PTRSIZE, REG_FPBASE, REG_SPBASE, delta);
@@ -1805,7 +1837,7 @@ void CodeGen::genEstablishFramePointer(int delta, bool reportUnwindData)
 //
 void CodeGen::genAllocLclFrame(unsigned frameSize, regNumber initReg, bool* pInitRegZeroed, regMaskTP maskArgRegsLiveIn)
 {
-    assert(m_compiler->compGeneratingProlog);
+    assert(GetEmitter()->emitGeneratingPrologOrFuncletProlog());
 
     if (frameSize == 0)
     {
@@ -1814,7 +1846,7 @@ void CodeGen::genAllocLclFrame(unsigned frameSize, regNumber initReg, bool* pIni
 
     const target_size_t pageSize = m_compiler->eeGetPageSize();
 
-    assert(!m_compiler->info.compPublishStubParam || (REG_SECRET_STUB_PARAM != initReg));
+    assert(!m_compiler->compHasSecretStubArgument() || (REG_SECRET_STUB_PARAM != initReg));
 
     if (frameSize < pageSize)
     {
@@ -1906,7 +1938,7 @@ void CodeGen::genPopFltRegs(regMaskTP regMask)
 //
 void CodeGen::genFreeLclFrame(unsigned frameSize, /* IN OUT */ bool* pUnwindStarted)
 {
-    assert(m_compiler->compGeneratingEpilog);
+    assert(GetEmitter()->emitGeneratingEpilogOrFuncletEpilog());
 
     if (frameSize == 0)
         return;
@@ -2015,7 +2047,7 @@ void CodeGen::genMov32RelocatableImmediate(emitAttr size, BYTE* addr, regNumber 
  */
 regMaskTP CodeGen::genStackAllocRegisterMask(unsigned frameSize, regMaskTP maskCalleeSavedFloat)
 {
-    assert(m_compiler->compGeneratingProlog || m_compiler->compGeneratingEpilog);
+    assert(GetEmitter()->emitGeneratingPrologOrFuncletProlog() || GetEmitter()->emitGeneratingEpilogOrFuncletEpilog());
 
     // We can't do this optimization with callee saved floating point registers because
     // the stack would be allocated in a wrong spot.
@@ -2104,7 +2136,7 @@ void CodeGen::instGen_MemoryBarrier(BarrierKind barrierKind)
 
 bool CodeGen::genCanUsePopToReturn(regMaskTP maskPopRegsInt, bool jmpEpilog)
 {
-    assert(m_compiler->compGeneratingEpilog);
+    assert(GetEmitter()->emitGeneratingEpilogOrFuncletEpilog());
 
     if (!jmpEpilog && regSet.rsMaskPreSpillRegs(true) == RBM_NONE)
         return true;
@@ -2114,7 +2146,7 @@ bool CodeGen::genCanUsePopToReturn(regMaskTP maskPopRegsInt, bool jmpEpilog)
 
 void CodeGen::genPopCalleeSavedRegisters(bool jmpEpilog)
 {
-    assert(m_compiler->compGeneratingEpilog);
+    assert(GetEmitter()->emitGeneratingEpilogOrFuncletEpilog());
 
     regMaskTP maskPopRegs      = regSet.rsGetModifiedCalleeSavedRegsMask();
     regMaskTP maskPopRegsFloat = maskPopRegs & RBM_ALLFLOAT;
@@ -2176,43 +2208,41 @@ void CodeGen::genPopCalleeSavedRegisters(bool jmpEpilog)
  *      filter:         r0 = non-zero if the handler should handle the exception, zero otherwise (see GT_RETFILT)
  *      finally/fault:  none
  *
- *  The ARM funclet prolog sequence is:
+ *  The runtime calls funclets with r11 set to the frame pointer of the parent function, and the funclet does not
+ *  change it. Funclets access the locals of the parent function relative to r11. Funclets do not save the
+ *  callee-saved registers: the runtime preserves them around funclets that it calls, and the main function saves
+ *  the ones used by the funclets in its own prolog. Call-to-finally sites do not keep any values in registers
+ *  across the call. All temps are allocated in the parent frame, so the funclet frame only needs to hold LR and
+ *  the outgoing argument space.
  *
- *     push {regs,lr}   ; We push the callee-saved regs and 'lr'.
- *                      ;   TODO-ARM-CQ: We probably only need to save lr, plus any callee-save registers that we
- *                      ;         actually use in the funclet. Currently, we save the same set of callee-saved regs
- *                      ;         calculated for the entire function.
- *     sub sp, XXX      ; Establish the rest of the frame.
- *                      ;   XXX is determined by lvaOutgoingArgSpaceSize, aligned up to preserve stack alignment.
- *                      ;   If we push an odd number of registers, we also generate this, to keep the stack aligned.
+ *  The funclet prolog sequence is (Note: #outsz is the outgoing argument space plus padding that keeps the stack
+ *  aligned to 8):
  *
+ *     push {lr}                    ; save LR
+ *     sub sp,sp,#outsz             ; create space for outgoing argument space
  *
- *  The epilog sequence is then:
- *
- *     add sp, XXX      ; if necessary
- *     pop {regs,pc}
- *
- *  If it is worth it, we could push r0, r1, r2, r3 instead of using an additional add/sub instruction.
- *  Code size would be smaller, but we would be writing to / reading from the stack, which might be slow.
+ *  Small frames are allocated by pushing r3 (and r2) along with LR instead.
  *
  *  The funclet frame is thus:
  *
  *      |                       |
  *      |-----------------------|
- *      |       incoming        |
- *      |       arguments       |
+ *      |  incoming arguments   |
  *      +=======================+ <---- Caller's SP
- *      |Callee saved registers |
- *      |-----------------------|
- *      ~  possible 4 byte pad  ~
- *      ~     for alignment     ~
+ *      |       Saved LR        |
  *      |-----------------------|
  *      |   Outgoing arg space  |
+ *      |    and alignment      |
  *      |-----------------------| <---- Ambient SP
  *      |       |               |
  *      ~       | Stack grows   ~
  *      |       | downward      |
  *              V
+ *
+ *  The epilog sequence is then:
+ *
+ *     add sp,sp,#outsz
+ *     pop {pc}
  */
 
 void CodeGen::genFuncletProlog(BasicBlock* block)
@@ -2225,43 +2255,18 @@ void CodeGen::genFuncletProlog(BasicBlock* block)
     assert(block != NULL);
     assert(m_compiler->bbIsFuncletBeg(block));
 
-    ScopedSetVariable<bool> _setGeneratingProlog(&m_compiler->compGeneratingProlog, true);
-
     gcInfo.gcResetForBB();
 
     m_compiler->unwindBegProlog();
 
-    regMaskTP maskPushRegsFloat = genFuncletInfo.fiSaveRegs & RBM_ALLFLOAT;
-    regMaskTP maskPushRegsInt   = genFuncletInfo.fiSaveRegs & ~maskPushRegsFloat;
+    regMaskTP maskStackAlloc = genStackAllocRegisterMask(genFuncletInfo.fiSpDelta, RBM_NONE);
+    regMaskTP maskPushRegs   = RBM_LR | maskStackAlloc;
 
-    regMaskTP maskStackAlloc = genStackAllocRegisterMask(genFuncletInfo.fiSpDelta, maskPushRegsFloat);
-    maskPushRegsInt |= maskStackAlloc;
+    assert(FitsIn<int>(maskPushRegs.getLow()));
+    inst_IV(INS_push, (int)maskPushRegs);
+    m_compiler->unwindPushMaskInt(maskPushRegs);
 
-    assert(FitsIn<int>(maskPushRegsInt.getLow()));
-    inst_IV(INS_push, (int)maskPushRegsInt);
-    m_compiler->unwindPushMaskInt(maskPushRegsInt);
-
-    if (maskPushRegsFloat != RBM_NONE)
-    {
-        genPushFltRegs(maskPushRegsFloat);
-        m_compiler->unwindPushMaskFloat(maskPushRegsFloat);
-    }
-
-    bool isFilter = block->CatchTypeIs(BBCT_FILTER);
-
-    regMaskTP maskArgRegsLiveIn;
-    if (isFilter)
-    {
-        maskArgRegsLiveIn = RBM_R0 | RBM_R1;
-    }
-    else if (block->CatchTypeIs(BBCT_FINALLY, BBCT_FAULT))
-    {
-        maskArgRegsLiveIn = RBM_NONE;
-    }
-    else
-    {
-        maskArgRegsLiveIn = RBM_R0;
-    }
+    regMaskTP maskArgRegsLiveIn = block->CatchTypeIs(BBCT_FINALLY, BBCT_FAULT) ? RBM_NONE : RBM_R0;
 
     regNumber initReg       = REG_R3; // R3 is never live on entry to a funclet, so it can be trashed
     bool      initRegZeroed = false;
@@ -2287,8 +2292,6 @@ void CodeGen::genFuncletEpilog(BasicBlock* /* block */)
         printf("*************** In genFuncletEpilog()\n");
 #endif
 
-    ScopedSetVariable<bool> _setGeneratingEpilog(&m_compiler->compGeneratingEpilog, true);
-
     // Just as for the main function, we delay starting the unwind codes until we have
     // an instruction which we know needs an unwind code. This is to support code like
     // this:
@@ -2299,14 +2302,7 @@ void CodeGen::genFuncletEpilog(BasicBlock* /* block */)
 
     bool unwindStarted = false;
 
-    /* The saved regs info saves the LR register. We need to pop the PC register to return */
-    assert(genFuncletInfo.fiSaveRegs & RBM_LR);
-
-    regMaskTP maskPopRegsFloat = genFuncletInfo.fiSaveRegs & RBM_ALLFLOAT;
-    regMaskTP maskPopRegsInt   = genFuncletInfo.fiSaveRegs & ~maskPopRegsFloat;
-
-    regMaskTP maskStackAlloc = genStackAllocRegisterMask(genFuncletInfo.fiSpDelta, maskPopRegsFloat);
-    maskPopRegsInt |= maskStackAlloc;
+    regMaskTP maskStackAlloc = genStackAllocRegisterMask(genFuncletInfo.fiSpDelta, RBM_NONE);
 
     if (maskStackAlloc == RBM_NONE)
     {
@@ -2320,18 +2316,12 @@ void CodeGen::genFuncletEpilog(BasicBlock* /* block */)
         unwindStarted = true;
     }
 
-    maskPopRegsInt &= ~RBM_LR;
-    maskPopRegsInt |= RBM_PC;
+    // Pop the saved LR into PC to return
+    regMaskTP maskPopRegs = RBM_PC | maskStackAlloc;
 
-    if (maskPopRegsFloat != RBM_NONE)
-    {
-        genPopFltRegs(maskPopRegsFloat);
-        m_compiler->unwindPopMaskFloat(maskPopRegsFloat);
-    }
-
-    assert(FitsIn<int>(maskPopRegsInt.getLow()));
-    inst_IV(INS_pop, (int)maskPopRegsInt);
-    m_compiler->unwindPopMaskInt(maskPopRegsInt);
+    assert(FitsIn<int>(maskPopRegs.getLow()));
+    inst_IV(INS_pop, (int)maskPopRegs);
+    m_compiler->unwindPopMaskInt(maskPopRegs);
 
     m_compiler->unwindEndEpilog();
 }
@@ -2348,63 +2338,26 @@ void CodeGen::genFuncletEpilog(BasicBlock* /* block */)
 
 void CodeGen::genCaptureFuncletPrologEpilogInfo()
 {
-    if (m_compiler->ehAnyFunclets())
-    {
-        assert(isFramePointerUsed());
-        assert(m_compiler->lvaDoneFrameLayout == Compiler::FINAL_FRAME_LAYOUT); // The frame size and offsets must be
-                                                                                // finalized
+    if (!m_compiler->ehAnyFunclets())
+        return;
 
-        // Frame pointer doesn't point at the end, it points at the pushed r11. So, instead
-        // of adding the number of callee-saved regs to CallerSP, we add 1 for lr and 1 for r11
-        // (plus the "pre spill regs"). Note that we assume r12 and r13 aren't saved
-        // (also assumed in genFnProlog()).
-        assert((regSet.rsMaskCalleeSaved & (RBM_R12 | RBM_R13)) == 0);
-        unsigned preSpillRegArgSize = genCountBits(regSet.rsMaskPreSpillRegs(true)) * REGSIZE_BYTES;
+    assert(isFramePointerUsed());
 
-        regMaskTP rsMaskSaveRegs  = regSet.rsMaskCalleeSaved;
-        unsigned  saveRegsCount   = genCountBits(rsMaskSaveRegs);
-        unsigned  saveRegsSize    = saveRegsCount * REGSIZE_BYTES; // bytes of regs we're saving
-        unsigned  saveSizeWithPSP = saveRegsSize + REGSIZE_BYTES /* PSP sym */;
-        if (m_compiler->lvaMonAcquired != BAD_VAR_NUM)
-        {
-            saveSizeWithPSP += TARGET_POINTER_SIZE;
-        }
-        if (m_compiler->lvaAsyncThreadObjectVar != BAD_VAR_NUM)
-        {
-            saveSizeWithPSP += TARGET_POINTER_SIZE;
-        }
-        if (m_compiler->lvaAsyncExecutionContextVar != BAD_VAR_NUM)
-        {
-            saveSizeWithPSP += TARGET_POINTER_SIZE;
-        }
-        if (m_compiler->lvaAsyncSynchronizationContextVar != BAD_VAR_NUM)
-        {
-            saveSizeWithPSP += TARGET_POINTER_SIZE;
-        }
-        assert(m_compiler->lvaOutgoingArgSpaceSize % REGSIZE_BYTES == 0);
-        unsigned funcletFrameSize = preSpillRegArgSize + saveSizeWithPSP + m_compiler->lvaOutgoingArgSpaceSize;
+    // The frame size and offsets must be finalized
+    assert(m_compiler->lvaDoneFrameLayout == Compiler::FINAL_FRAME_LAYOUT);
 
-        unsigned funcletFrameSizeAligned  = roundUp(funcletFrameSize, STACK_ALIGN);
-        unsigned funcletFrameAlignmentPad = funcletFrameSizeAligned - funcletFrameSize;
-        unsigned spDelta                  = funcletFrameSizeAligned - saveRegsSize;
-
-        /* Now save it for future use */
-
-        genFuncletInfo.fiSaveRegs = rsMaskSaveRegs;
-        genFuncletInfo.fiSpDelta  = spDelta;
+    assert(m_compiler->lvaOutgoingArgSpaceSize % REGSIZE_BYTES == 0);
+    genFuncletInfo.fiSpDelta =
+        roundUp(REGSIZE_BYTES + m_compiler->lvaOutgoingArgSpaceSize, STACK_ALIGN) - REGSIZE_BYTES;
 
 #ifdef DEBUG
-        if (verbose)
-        {
-            printf("\n");
-            printf("Funclet prolog / epilog info\n");
-            printf("                        Save regs: ");
-            dspRegMask(rsMaskSaveRegs);
-            printf("\n");
-            printf("                         SP delta: %d\n", genFuncletInfo.fiSpDelta);
-        }
-#endif // DEBUG
+    if (verbose)
+    {
+        printf("\n");
+        printf("Funclet prolog / epilog info\n");
+        printf("                         SP delta: %u\n", genFuncletInfo.fiSpDelta);
     }
+#endif // DEBUG
 }
 
 //-----------------------------------------------------------------------------
@@ -2422,7 +2375,7 @@ void CodeGen::genCaptureFuncletPrologEpilogInfo()
 //
 void CodeGen::genZeroInitFrameUsingBlockInit(int untrLclHi, int untrLclLo, regNumber initReg, bool* pInitRegZeroed)
 {
-    assert(m_compiler->compGeneratingProlog);
+    assert(GetEmitter()->emitGeneratingPrologOrFuncletProlog());
     assert(genUseBlockInit);
     assert(untrLclHi > untrLclLo);
 

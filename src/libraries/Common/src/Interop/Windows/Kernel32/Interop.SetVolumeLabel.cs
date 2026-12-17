@@ -7,8 +7,9 @@ internal static partial class Interop
 {
     internal static partial class Kernel32
     {
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "SetVolumeLabelW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        internal static partial bool SetVolumeLabel(string driveLetter, string? volumeName);
+        internal static unsafe partial bool SetVolumeLabel(string driveLetter, string? volumeName);
     }
 }

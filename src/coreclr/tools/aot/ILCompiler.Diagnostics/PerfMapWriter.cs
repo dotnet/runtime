@@ -18,7 +18,7 @@ namespace ILCompiler.Diagnostics
 
         public const int CurrentFormatVersion = 1;
 
-        const int HeaderEntriesPseudoLength = 0;
+        private const int HeaderEntriesPseudoLength = 0;
 
         private TextWriter _writer;
 
@@ -99,7 +99,11 @@ namespace ILCompiler.Diagnostics
             }
 
             inputHash.AddRange(buffer);
+            // The perfmap format defines its signature as an MD5 hash; it identifies the image and is not
+            // a security boundary, so changing the algorithm would break perfmap consumers.
+#pragma warning disable CA5351 // Do Not Use Broken Cryptographic Algorithms
             byte[] hash = MD5.HashData(inputHash.ToArray());
+#pragma warning restore CA5351
 
             return hash;
         }
@@ -116,7 +120,10 @@ namespace ILCompiler.Diagnostics
                 TargetOS.OSX => PerfMapOSToken.OSX,
                 TargetOS.FreeBSD => PerfMapOSToken.FreeBSD,
                 TargetOS.NetBSD => PerfMapOSToken.NetBSD,
+                TargetOS.OpenBSD => PerfMapOSToken.OpenBSD,
                 TargetOS.SunOS => PerfMapOSToken.SunOS,
+                TargetOS.Browser => PerfMapOSToken.Browser,
+                TargetOS.Wasi => PerfMapOSToken.Wasi,
                 _ => throw new NotImplementedException(details.OperatingSystem.ToString())
             };
 
@@ -137,6 +144,7 @@ namespace ILCompiler.Diagnostics
                 TargetArchitecture.X86 => PerfMapArchitectureToken.X86,
                 TargetArchitecture.RiscV64 => PerfMapArchitectureToken.RiscV64,
                 TargetArchitecture.LoongArch64 => PerfMapArchitectureToken.LoongArch64,
+                TargetArchitecture.Wasm32 => PerfMapArchitectureToken.Wasm,
                 _ => throw new NotImplementedException(details.Architecture.ToString())
             };
 

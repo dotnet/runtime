@@ -16,7 +16,6 @@ namespace System.Runtime.Loader
 {
     public partial class AssemblyLoadContext
     {
-        // Keep in sync with MonoAssemblyLoadContextInternalState in object-internals.h
         private enum InternalState
         {
             /// <summary>
@@ -43,7 +42,6 @@ namespace System.Runtime.Loader
 #region private data members
         // If you modify this field, you must also update the
         // AssemblyLoadContextBaseObject structure in object.h
-        // and MonoAssemblyLoadContext in object-internals.h
 
         // Contains the reference to VM's representation of the AssemblyLoadContext
         private readonly IntPtr _nativeAssemblyLoadContext;
@@ -189,9 +187,6 @@ namespace System.Runtime.Loader
         // Returns: A handle to the loaded native library
         public event Func<Assembly, string, IntPtr>? ResolvingUnmanagedDll
         {
-#if MONO
-            [DynamicDependency(nameof(MonoResolveUnmanagedDllUsingEvent))]
-#endif
             add
             {
                 _resolvingUnmanagedDll += value;
@@ -210,9 +205,6 @@ namespace System.Runtime.Loader
         // Returns: The Loaded assembly object.
         public event Func<AssemblyLoadContext, AssemblyName, Assembly?>? Resolving
         {
-#if MONO
-            [DynamicDependency(nameof(MonoResolveUsingResolvingEvent))]
-#endif
             add
             {
                 _resolving += value;
@@ -237,28 +229,16 @@ namespace System.Runtime.Loader
 
 #region AppDomainEvents
         // Occurs when an Assembly is loaded
-#if MONO
-        [method: DynamicDependency(nameof(OnAssemblyLoad))]
-#endif
         internal static event AssemblyLoadEventHandler? AssemblyLoad;
 
         // Occurs when resolution of type fails
-#if MONO
-        [method: DynamicDependency(nameof(OnTypeResolve))]
-#endif
         internal static event ResolveEventHandler? TypeResolve;
 
         // Occurs when resolution of resource fails
-#if MONO
-        [method: DynamicDependency(nameof(OnResourceResolve))]
-#endif
         internal static event ResolveEventHandler? ResourceResolve;
 
         // Occurs when resolution of assembly fails
         // This event is fired after resolve events of AssemblyLoadContext fails
-#if MONO
-        [method: DynamicDependency(nameof(OnAssemblyResolve))]
-#endif
         internal static event ResolveEventHandler? AssemblyResolve;
 #endregion
 
@@ -309,6 +289,45 @@ namespace System.Runtime.Loader
             return AssemblyName.GetAssemblyName(assemblyPath);
         }
 
+        // Callback that, when set, can override the value returned by Assembly.Location.
+        private static Func<Assembly, string, string>? s_assemblyLocationOverride;
+
+        /// <summary>
+        /// Sets a process-wide callback that overrides the value returned by <see cref="Assembly.Location"/>.
+        /// </summary>
+        /// <remarks>
+        /// The callback can only be set once for the lifetime of the process. The callback should not
+        /// call <see cref="Assembly.Location"/> on the provided assembly to avoid recursion.
+        /// </remarks>
+        /// <param name="locationOverride">
+        /// A callback that receives an <see cref="Assembly"/> and the location the runtime computed for it, and
+        /// returns the value that <see cref="Assembly.Location"/> should report.
+        /// </param>
+        /// <exception cref="ArgumentNullException"><paramref name="locationOverride"/> is <see langword="null"/>.</exception>
+        /// <exception cref="InvalidOperationException">The location override has already been set.</exception>
+        public static void SetAssemblyLocationOverride(Func<Assembly, string, string> locationOverride)
+        {
+            ArgumentNullException.ThrowIfNull(locationOverride);
+
+            if (Interlocked.CompareExchange(ref s_assemblyLocationOverride, locationOverride, null) is not null)
+            {
+                throw new InvalidOperationException(SR.InvalidOperation_AssemblyLocationOverrideAlreadySet);
+            }
+        }
+
+        // Applies the location override callback (if any) to the location the runtime computed for the assembly.
+        // Called from each runtime's RuntimeAssembly.Location implementation.
+        internal static string ResolveAssemblyLocation(Assembly assembly, string originalLocation)
+        {
+            Func<Assembly, string, string>? locationOverride = s_assemblyLocationOverride;
+            if (locationOverride is null)
+            {
+                return originalLocation;
+            }
+
+            return locationOverride(assembly, originalLocation);
+        }
+
         // Custom AssemblyLoadContext implementations can override this
         // method to perform custom processing and use one of the protected
         // helpers above to load the assembly.
@@ -345,7 +364,7 @@ namespace System.Runtime.Loader
             {
                 VerifyIsAlive();
 
-                return InternalLoadFromPath(assemblyPath, null);
+                return InternalLoadFromPath(assemblyPath);
             }
         }
 
@@ -368,7 +387,7 @@ namespace System.Runtime.Loader
             {
                 VerifyIsAlive();
 
-                return InternalLoadFromPath(assemblyPath, nativeImagePath);
+                return InternalLoadFromPath(assemblyPath);
             }
         }
 
@@ -858,11 +877,29 @@ namespace System.Runtime.Loader
             AssemblyLoadContext parentALC = GetLoadContext(parentAssembly)!;
 
             string? parentDirectory = Path.GetDirectoryName(parentAssembly.Location);
+
+#if TARGET_BROWSER
+            // On Browser/WASM, assemblies loaded via external_assembly_probe have empty Location
+            // (PEAssembly::GetPath returns empty for IsExternalData). Satellite assemblies are
+            // registered in JS loadedAssemblies with virtual paths like "/{culture}/{name}.dll".
+            // Construct the path matching the JS loader's normalizeVirtualPath format.
+            string assemblyPath = string.IsNullOrEmpty(parentDirectory)
+                ? $"/{assemblyName.CultureName}/{assemblyName.Name}.dll"
+                : Path.Combine(parentDirectory, assemblyName.CultureName!, $"{assemblyName.Name}.dll");
+
+            try
+            {
+                return (RuntimeAssembly?)parentALC.LoadFromAssemblyPath(assemblyPath);
+            }
+            catch (FileNotFoundException)
+            {
+                return null;
+            }
+#else
             if (parentDirectory == null)
                 return null;
 
             string assemblyPath = Path.Combine(parentDirectory, assemblyName.CultureName!, $"{assemblyName.Name}.dll");
-
             bool exists = FileSystem.FileExists(assemblyPath);
             if (!exists && PathInternal.IsCaseSensitive)
             {
@@ -885,6 +922,7 @@ namespace System.Runtime.Loader
 #endif // CORECLR
 
             return asm;
+#endif // TARGET_BROWSER
         }
 
         internal IntPtr GetResolvedUnmanagedDll(Assembly assembly, string unmanagedDllName)

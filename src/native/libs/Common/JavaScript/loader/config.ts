@@ -14,8 +14,9 @@ export function validateLoaderConfig(): void {
     if (!loaderConfig.mainAssemblyName) {
         throw new Error("Loader configuration error: 'mainAssemblyName' is required.");
     }
-    if (!loaderConfig.resources || !loaderConfig.resources.coreAssembly || loaderConfig.resources.coreAssembly.length === 0) {
-        throw new Error("Loader configuration error: 'resources.coreAssembly' is required and must contain at least one assembly.");
+    // NativeAOT applications have no assemblies, they are compiled into the native module.
+    if (!loaderConfig.resources || !loaderConfig.resources.coreAssembly) {
+        throw new Error("Loader configuration error: 'resources.coreAssembly' is required.");
     }
 }
 
@@ -36,11 +37,13 @@ function mergeConfigs(target: LoaderConfigInternal, source: Partial<LoaderConfig
     source.appendElementOnExit = source.appendElementOnExit !== undefined ? source.appendElementOnExit : target.appendElementOnExit;
     source.logExitCode = source.logExitCode !== undefined ? source.logExitCode : target.logExitCode;
     source.exitOnUnhandledError = source.exitOnUnhandledError !== undefined ? source.exitOnUnhandledError : target.exitOnUnhandledError;
+    source.devToolsInstrumentation = source.devToolsInstrumentation !== undefined ? source.devToolsInstrumentation : target.devToolsInstrumentation;
     source.loadAllSatelliteResources = source.loadAllSatelliteResources !== undefined ? source.loadAllSatelliteResources : target.loadAllSatelliteResources;
     source.mainAssemblyName = source.mainAssemblyName !== undefined ? source.mainAssemblyName : target.mainAssemblyName;
     source.virtualWorkingDirectory = source.virtualWorkingDirectory !== undefined ? source.virtualWorkingDirectory : target.virtualWorkingDirectory;
     source.debugLevel = source.debugLevel !== undefined ? source.debugLevel : target.debugLevel;
     source.diagnosticTracing = source.diagnosticTracing !== undefined ? source.diagnosticTracing : target.diagnosticTracing;
+    source.applicationEnvironment = source.applicationEnvironment !== undefined ? source.applicationEnvironment : target.applicationEnvironment;
     // Merge maps and arrays: target values first, source values merged on top.
     source.environmentVariables = { ...target.environmentVariables, ...source.environmentVariables };
     source.runtimeOptions = [...target.runtimeOptions!, ...source.runtimeOptions!];
@@ -59,27 +62,27 @@ function mergeResources(target: Assets, source: Assets): Assets {
     // no need to merge the same object
     if (target === source || source === undefined || source === null) return target;
 
-    target.hash = source.hash ?? target.hash;
-    target.coreAssembly = [...target.coreAssembly!, ...source.coreAssembly || []];
-    target.assembly = [...target.assembly!, ...source.assembly || []];
-    target.lazyAssembly = [...target.lazyAssembly!, ...source.lazyAssembly || []];
-    target.corePdb = [...target.corePdb!, ...source.corePdb || []];
-    target.pdb = [...target.pdb!, ...source.pdb || []];
-    target.jsModuleWorker = [...target.jsModuleWorker!, ...source.jsModuleWorker || []];
-    target.jsModuleNative = [...target.jsModuleNative!, ...source.jsModuleNative || []];
-    target.jsModuleDiagnostics = [...target.jsModuleDiagnostics!, ...source.jsModuleDiagnostics || []];
-    target.jsModuleRuntime = [...target.jsModuleRuntime!, ...source.jsModuleRuntime || []];
-    target.wasmSymbols = [...target.wasmSymbols!, ...source.wasmSymbols || []];
-    target.wasmNative = [...target.wasmNative!, ...source.wasmNative || []];
-    target.icu = [...target.icu!, ...source.icu || []];
-    target.vfs = [...target.vfs!, ...source.vfs || []];
-    target.coreVfs = [...target.coreVfs!, ...source.coreVfs || []];
-    target.modulesAfterConfigLoaded = [...target.modulesAfterConfigLoaded!, ...source.modulesAfterConfigLoaded || []];
-    target.modulesAfterRuntimeReady = [...target.modulesAfterRuntimeReady!, ...source.modulesAfterRuntimeReady || []];
-    target.extensions = { ...target.extensions!, ...source.extensions || {} };
-    for (const key in source.satelliteResources || {}) {
-        target.satelliteResources![key] = [...target.satelliteResources![key] || [], ...source.satelliteResources![key] || []];
+    source.hash = source.hash ?? target.hash;
+    source.coreAssembly = [...target.coreAssembly!, ...source.coreAssembly || []];
+    source.assembly = [...target.assembly!, ...source.assembly || []];
+    source.lazyAssembly = [...target.lazyAssembly!, ...source.lazyAssembly || []];
+    source.corePdb = [...target.corePdb!, ...source.corePdb || []];
+    source.pdb = [...target.pdb!, ...source.pdb || []];
+    source.jsModuleNative = [...target.jsModuleNative!, ...source.jsModuleNative || []];
+    source.jsModuleDiagnostics = [...target.jsModuleDiagnostics!, ...source.jsModuleDiagnostics || []];
+    source.jsModuleRuntime = [...target.jsModuleRuntime!, ...source.jsModuleRuntime || []];
+    source.wasmSymbols = [...target.wasmSymbols!, ...source.wasmSymbols || []];
+    source.wasmNative = [...target.wasmNative!, ...source.wasmNative || []];
+    source.icu = [...target.icu!, ...source.icu || []];
+    source.vfs = [...target.vfs!, ...source.vfs || []];
+    source.appsettings = [...target.appsettings!, ...source.appsettings || []];
+    source.modulesAfterConfigLoaded = [...target.modulesAfterConfigLoaded!, ...source.modulesAfterConfigLoaded || []];
+    source.modulesAfterRuntimeReady = [...target.modulesAfterRuntimeReady!, ...source.modulesAfterRuntimeReady || []];
+    source.extensions = { ...target.extensions!, ...source.extensions || {} };
+    for (const key in { ...target.satelliteResources!, ...source.satelliteResources || {} }) {
+        source.satelliteResources![key] = [...target.satelliteResources![key] || [], ...source.satelliteResources![key] || []];
     }
+    Object.assign(target, source);
     return target;
 }
 
@@ -87,12 +90,14 @@ function defaultConfig(target: LoaderConfigInternal) {
     if (target.appendElementOnExit === undefined) target.appendElementOnExit = false;
     if (target.logExitCode === undefined) target.logExitCode = false;
     if (target.exitOnUnhandledError === undefined) target.exitOnUnhandledError = false;
+    if (target.devToolsInstrumentation === undefined) target.devToolsInstrumentation = false;
     if (target.loadAllSatelliteResources === undefined) target.loadAllSatelliteResources = false;
     if (target.debugLevel === undefined) target.debugLevel = 0;
     if (target.diagnosticTracing === undefined) target.diagnosticTracing = false;
     if (target.virtualWorkingDirectory === undefined) target.virtualWorkingDirectory = browserVirtualAppBase;
     if (target.maxParallelDownloads === undefined) target.maxParallelDownloads = 16;
     if (target.enableDownloadRetry === undefined) target.enableDownloadRetry = true;
+    if (target.applicationEnvironment === undefined) target.applicationEnvironment = "Production";
     normalizeConfig(target);
 }
 
@@ -116,7 +121,6 @@ function normalizeResources(target: Assets) {
     if (!target.lazyAssembly) target.lazyAssembly = [];
     if (!target.corePdb) target.corePdb = [];
     if (!target.pdb) target.pdb = [];
-    if (!target.jsModuleWorker) target.jsModuleWorker = [];
     if (!target.jsModuleNative) target.jsModuleNative = [];
     if (!target.jsModuleDiagnostics) target.jsModuleDiagnostics = [];
     if (!target.jsModuleRuntime) target.jsModuleRuntime = [];
@@ -128,5 +132,5 @@ function normalizeResources(target: Assets) {
     if (!target.satelliteResources) target.satelliteResources = {};
     if (!target.extensions) target.extensions = {};
     if (!target.vfs) target.vfs = [];
-    if (!target.coreVfs) target.coreVfs = [];
+    if (!target.appsettings) target.appsettings = [];
 }

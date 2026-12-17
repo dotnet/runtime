@@ -195,6 +195,33 @@ namespace System.Tests
             }).Dispose();
         }
 
+        [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        public void FirstChanceException_HandlerThrows_DoesNotRecurse()
+        {
+            // A handler that throws must not cause the runtime to recursively deliver
+            // first-chance notifications for the exceptions it throws, which would
+            // otherwise recurse until the stack overflows. The handler should be
+            // invoked exactly once for the original exception.
+            RemoteExecutor.Invoke(() => {
+                int count = 0;
+                EventHandler<FirstChanceExceptionEventArgs> handler = (sender, e) =>
+                {
+                    count++;
+                    throw new FirstChanceTestException("from handler");
+                };
+                AppDomain.CurrentDomain.FirstChanceException += handler;
+                try
+                {
+                    throw new FirstChanceTestException("outer");
+                }
+                catch
+                {
+                }
+                AppDomain.CurrentDomain.FirstChanceException -= handler;
+                Assert.Equal(1, count);
+            }).Dispose();
+        }
+
         class FirstChanceTestException : Exception
         {
             public FirstChanceTestException(string message) : base(message)
@@ -261,8 +288,6 @@ namespace System.Tests
             }).Dispose();
         }
 
-        // In Mono AOT, loading assemblies can happen, but they need to be AOT'd and registered on startup.  That is not the case
-        // with TestAppOutsideOfTPA.dll
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNonBundledAssemblyLoadingSupported))]
         public void ExecuteAssembly()
         {
@@ -513,13 +538,9 @@ namespace System.Tests
         {
             RemoteExecutor.Invoke(() => {
                 bool AssemblyLoadFlag = false;
-                bool isMono = PlatformDetection.IsMonoRuntime;
                 AssemblyLoadEventHandler handler = (sender, args) =>
                 {
-                    if (isMono)
-                        Assert.True(AppDomain.CurrentDomain == sender);
-                    else
-                        Assert.Equal(AppDomain.CurrentDomain, sender);
+                    Assert.Equal(AppDomain.CurrentDomain, sender);
 
                     Assert.NotNull(args);
                     Assert.NotNull(args.LoadedAssembly);
@@ -680,7 +701,6 @@ namespace System.Tests
         }
 
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsAssemblyLoadingSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/43909", TestRuntimes.Mono)]
         [InlineData(true)]
         [InlineData(false)]
         public void AssemblyResolve_ExceptionPropagatesCorrectly(bool throwOnError)
@@ -880,16 +900,7 @@ namespace System.Tests
 
         public static IEnumerable<object[]> TestingCreateInstanceFromObjectHandleData()
         {
-            Type exceptionType;
-
-            if (PlatformDetection.IsCaseSensitiveOS && PlatformDetection.IsMonoRuntime)
-            {
-                exceptionType = typeof(FileNotFoundException);
-            }
-            else
-            {
-                exceptionType = typeof(TypeLoadException);
-            }
+            Type exceptionType = typeof(TypeLoadException);
 
             // string physicalFileName, string assemblyFile, string typeName, returnedFullNameType, expectedException
             yield return new object[] { "AssemblyResolveTestApp.dll", "AssemblyResolveTestApp.dll", "AssemblyResolveTestApp.PublicClassSample", "AssemblyResolveTestApp.PublicClassSample", null };
@@ -1019,7 +1030,6 @@ namespace System.Tests
         }
 
         [ConditionalFact(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/37871", TestRuntimes.Mono)]
         public void AssemblyResolve_FirstChanceException()
         {
             RemoteExecutor.Invoke(() => {

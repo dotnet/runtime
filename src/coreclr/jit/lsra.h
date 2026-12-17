@@ -561,11 +561,11 @@ inline bool leafInRange(GenTree* leaf, int lower, int upper)
     {
         return false;
     }
-    if (leaf->AsIntCon()->gtIconVal < lower)
+    if (leaf->AsIntCon()->IconValue() < lower)
     {
         return false;
     }
-    if (leaf->AsIntCon()->gtIconVal > upper)
+    if (leaf->AsIntCon()->IconValue() > upper)
     {
         return false;
     }
@@ -579,21 +579,12 @@ inline bool leafInRange(GenTree* leaf, int lower, int upper, int multiple)
     {
         return false;
     }
-    if (leaf->AsIntCon()->gtIconVal % multiple)
+    if (leaf->AsIntCon()->IconValue() % multiple)
     {
         return false;
     }
 
     return true;
-}
-
-inline bool leafAddInRange(GenTree* leaf, int lower, int upper, int multiple = 1)
-{
-    if (!leaf->OperIs(GT_ADD))
-    {
-        return false;
-    }
-    return leafInRange(leaf->gtGetOp2(), lower, upper, multiple);
 }
 
 inline bool isCandidateVar(const LclVarDsc* varDsc)
@@ -694,6 +685,8 @@ public:
                                   RefPosition* refPosition,
                                   Interval*    upperVectorInterval,
                                   BasicBlock*  block);
+    // Check for an unnecessary UpperVectorSave ref position around profiler hooks
+    bool CanSkipUpperVectorSave(RefPosition* refPosition, Interval* lclVarInterval);
 #endif // FEATURE_PARTIAL_SIMD_CALLEE_SAVE
 
     // resolve along one block-block edge
@@ -954,15 +947,6 @@ private:
     {
         return false;
     }
-    // In a retail build we support only the default traversal order
-    bool isTraversalLayoutOrder()
-    {
-        return false;
-    }
-    bool isTraversalPredFirstOrder()
-    {
-        return true;
-    }
     bool getLsraExtendLifeTimes()
     {
         return false;
@@ -1032,6 +1016,7 @@ private:
     void     updatePreviousInterval(RegRecord* reg, Interval* interval ARM_ARG(RegisterType regType));
     bool     canRestorePreviousInterval(RegRecord* regRec, Interval* assignedInterval);
     bool     isAssignedToInterval(Interval* interval, RegRecord* regRec);
+    bool     isHomeReg(RegRecord* regRec);
     bool     isRefPositionActive(RefPosition* refPosition, LsraLocation refLocation);
     bool     canSpillReg(RegRecord* physRegRecord, LsraLocation refLocation);
     weight_t getSpillWeight(RegRecord* physRegRecord);
@@ -1120,8 +1105,8 @@ private:
 #endif
     void buildInternalRegisterUses();
 
-    void writeLocalReg(GenTreeLclVar* lclNode, unsigned varNum, regNumber reg);
-    void resolveLocalRef(BasicBlock* block, GenTreeLclVar* treeNode, RefPosition* currentRefPosition);
+    void writeLocalReg(GenTree* node, unsigned varNum, regNumber reg, unsigned index);
+    void resolveLocalRef(BasicBlock* block, GenTree* treeNode, RefPosition* currentRefPosition);
 
     void insertMove(BasicBlock* block, GenTree* insertionPoint, unsigned lclNum, regNumber inReg, regNumber outReg);
 
@@ -1434,7 +1419,7 @@ private:
     FORCEINLINE RefPosition* getNextConsecutiveRefPosition(RefPosition* refPosition);
     FORCEINLINE regNumber    getNextFPRegWraparound(regNumber reg);
     SingleTypeRegSet         getOperandCandidates(GenTreeHWIntrinsic* intrinsicTree, HWIntrinsic intrin, size_t opNum);
-    GenTree*                 getDelayFreeOperand(GenTreeHWIntrinsic* intrinsicTree, bool embedded = false);
+    GenTree*                 getDelayFreeOperand(GenTreeHWIntrinsic* intrinsicTree, GenTreeHWIntrinsic* user = nullptr);
     GenTree*                 getVectorAddrOperand(GenTreeHWIntrinsic* intrinsicTree);
     GenTree*                 getConsecutiveRegistersOperand(const HWIntrinsic intrin, bool* destIsConsecutive);
     GenTreeHWIntrinsic*      getEmbeddedMaskOperand(const HWIntrinsic intrin);
@@ -1894,11 +1879,6 @@ private:
     {
         regsBusyUntilKill.AddRegNum(reg, regType);
     }
-    void clearRegBusyUntilKill(regNumber reg)
-    {
-        regsBusyUntilKill.RemoveRegNumFromMask(reg);
-    }
-
     bool isRegInUse(regNumber reg, var_types regType)
     {
         return regsInUseThisLocation.IsRegNumPresent(reg, regType);
@@ -1966,7 +1946,7 @@ private:
         pendingDelayFree         = false;
     }
 
-    bool isCandidateMultiRegLclVar(GenTreeLclVar* lclNode);
+    bool isCandidateMultiRegStoreLclVar(GenTreeLclVar* lclNode);
     bool checkContainedOrCandidateLclVar(GenTreeLclVar* lclNode);
 
     RefPosition* BuildUse(GenTree* operand, SingleTypeRegSet candidates = RBM_NONE, int multiRegIdx = 0);
@@ -2034,8 +2014,9 @@ private:
     int  BuildBlockStore(GenTreeBlk* blkNode);
     int  BuildModDiv(GenTree* tree);
     int  BuildIntrinsic(GenTree* tree);
-    void BuildStoreLocDef(GenTreeLclVarCommon* storeLoc, LclVarDsc* varDsc, RefPosition* singleUseRef, int index);
+    void BuildStoreLocDef(GenTree* storeLoc, LclVarDsc* varDsc, RefPosition* singleUseRef, int index);
     int  BuildMultiRegStoreLoc(GenTreeLclVar* storeLoc);
+    int  BuildStoreLclVars(GenTreeStoreLclVars* store);
     int  BuildStoreLoc(GenTreeLclVarCommon* tree);
     int  BuildIndir(GenTreeIndir* indirTree);
     int  BuildGCWriteBarrier(GenTree* tree);
@@ -2076,6 +2057,9 @@ private:
     int  BuildConsecutiveRegistersForUse(GenTree* treeNode, GenTree* rmwNode = nullptr);
     void BuildConsecutiveRegistersForDef(GenTree* treeNode, int fieldCount);
     void BuildHWIntrinsicImmediate(GenTreeHWIntrinsic* intrinsicTree, const HWIntrinsic intrin);
+    void BuildHWIntrinsicTempRegs(GenTreeHWIntrinsic* intrinsicTree,
+                                  const HWIntrinsic   intrin,
+                                  GenTreeHWIntrinsic* embeddedOp);
     int  BuildEmbeddedOperandUses(GenTreeHWIntrinsic* embeddedOpNode, GenTree* embeddedDelayFreeOp);
     int  BuildContainedCselUses(GenTreeHWIntrinsic* containedCselOpNode,
                                 GenTree*            delayFreeOp,
@@ -2358,14 +2342,6 @@ public:
         LclVarDsc* varDsc = getLocalVar(comp);
         assert(varDsc->lvTracked); // If this isn't true, we shouldn't be calling this function!
         return varDsc->lvVarIndex;
-    }
-
-    bool isAssignedTo(regNumber regNum)
-    {
-        // This uses regMasks to handle the case where a double actually occupies two registers
-        // TODO-Throughput: This could/should be done more cheaply.
-        return (physReg != REG_NA &&
-                (genSingleTypeRegMask(physReg, registerType) & genSingleTypeRegMask(regNum)) != RBM_NONE);
     }
 
     // Assign the related interval.

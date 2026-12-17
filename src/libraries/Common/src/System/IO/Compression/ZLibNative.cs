@@ -33,6 +33,7 @@ namespace System.IO.Compression
         {
             Ok = 0,
             StreamEnd = 1,
+            NeedDict = 2,
             StreamError = -2,
             DataError = -3,
             MemError = -4,
@@ -158,36 +159,6 @@ namespace System.IO.Compression
         public const byte GZip_Header_ID1 = 31;
         public const byte GZip_Header_ID2 = 139;
 
-        /**
-         * Do not remove the nested typing of types inside of <see cref="ZLibNative" />.
-         * This was done on purpose to:
-         *
-         * - Achieve the right encapsulation in a situation where <see cref="ZLibNative" /> may be compiled division-wide
-         *   into different assemblies that wish to consume <c>System.IO.Compression.Native</c>. Since <c>internal</c>
-         *   scope is effectively like <c>public</c> scope when compiling <see cref="ZLibNative" /> into a higher
-         *   level assembly, we need a combination of inner types and <c>private</c>-scope members to achieve
-         *   the right encapsulation.
-         *
-         * - Achieve late dynamic loading of <c>System.IO.Compression.Native.dll</c> at the right time.
-         *   The native assembly will not be loaded unless it is actually used since the loading is performed by a static
-         *   constructor of an inner type that is not directly referenced by user code.
-         *
-         *   In Dev12 we would like to create a proper feature for loading native assemblies from user-specified
-         *   directories in order to PInvoke into them. This would preferably happen in the native interop/PInvoke
-         *   layer; if not we can add a Framework level feature.
-         */
-
-        /// <summary>
-        /// The <see cref="ZLibStreamHandle" /> could be a <see cref="System.Runtime.ConstrainedExecution.CriticalFinalizerObject" /> rather than a
-        /// <see cref="SafeHandle" />. This would save an <see cref="IntPtr" /> field since
-        /// <see cref="ZLibStreamHandle" /> does not actually use its <see cref="SafeHandle.handle" /> field.
-        /// Instead it uses a private <see cref="_zStream" /> field which is the actual handle data
-        /// structure requiring critical finalization.
-        /// However, we would like to take advantage if the better debugability offered by the fact that a
-        /// <em>releaseHandleFailed MDA</em> is raised if the <see cref="ReleaseHandle" /> method returns
-        /// <c>false</c>, which can for instance happen if the underlying ZLib <see cref="Interop.ZLib.InflateEnd"/>
-        /// or <see cref="Interop.ZLib.DeflateEnd"/> routines return an failure error code.
-        /// </summary>
         public sealed class ZLibStreamHandle : SafeHandle
         {
             public enum State
@@ -288,11 +259,6 @@ namespace System.IO.Compression
                 set { _zStream.availOut = value; }
             }
 
-            private void EnsureNotDisposed()
-            {
-                ObjectDisposedException.ThrowIf(InitializationState == State.Disposed, this);
-            }
-
             private void EnsureState(State requiredState)
             {
                 if (InitializationState != requiredState)
@@ -324,7 +290,7 @@ namespace System.IO.Compression
                 }
             }
 
-            private unsafe void DeflateInit2_(CompressionLevel level, int windowBits, int memLevel, CompressionStrategy strategy)
+            private void DeflateInit2_(CompressionLevel level, int windowBits, int memLevel, CompressionStrategy strategy)
             {
                 Debug.Assert(InitializationState == State.NotInitialized);
 
@@ -334,7 +300,11 @@ namespace System.IO.Compression
                 {
                     fixed (ZStream* stream = &_zStream)
                     {
-                        errC = Interop.ZLib.DeflateInit2_(stream, level, CompressionMethod.Deflated, windowBits, memLevel, strategy);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            errC = Interop.ZLib.DeflateInit2_(stream, level, CompressionMethod.Deflated, windowBits, memLevel, strategy);
+                        }
                     }
                 }
                 catch (Exception e) // Could not load the ZLib dll
@@ -346,32 +316,77 @@ namespace System.IO.Compression
                 _initializationState = State.InitializedForDeflate;
             }
 
-            public unsafe ErrorCode Deflate(FlushCode flush)
+            public ErrorCode Deflate(FlushCode flush)
             {
-                EnsureNotDisposed();
-                EnsureState(State.InitializedForDeflate);
-
-                fixed (ZStream* stream = &_zStream)
+                bool refAdded = false;
+                try
                 {
-                    return Interop.ZLib.Deflate(stream, flush);
+                    DangerousAddRef(ref refAdded);
+                    EnsureState(State.InitializedForDeflate);
+
+                    fixed (ZStream* stream = &_zStream)
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return Interop.ZLib.Deflate(stream, flush);
+                        }
+                    }
+                }
+                finally
+                {
+                    if (refAdded)
+                    {
+                        DangerousRelease();
+                    }
                 }
             }
 
-            public unsafe ErrorCode DeflateEnd()
+            public ErrorCode DeflateReset()
             {
-                EnsureNotDisposed();
+                bool refAdded = false;
+                try
+                {
+                    DangerousAddRef(ref refAdded);
+                    EnsureState(State.InitializedForDeflate);
+
+                    fixed (ZStream* stream = &_zStream)
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return Interop.ZLib.DeflateReset(stream);
+                        }
+                    }
+                }
+                finally
+                {
+                    if (refAdded)
+                    {
+                        DangerousRelease();
+                    }
+                }
+            }
+
+            private ErrorCode DeflateEnd()
+            {
                 EnsureState(State.InitializedForDeflate);
 
                 fixed (ZStream* stream = &_zStream)
                 {
-                    ErrorCode errC = Interop.ZLib.DeflateEnd(stream);
+                    ErrorCode errC;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        errC = Interop.ZLib.DeflateEnd(stream);
+                    }
                     _initializationState = State.Disposed;
 
                     return errC;
                 }
             }
 
-            private unsafe void InflateInit2_(int windowBits)
+            private void InflateInit2_(int windowBits)
             {
                 Debug.Assert(InitializationState == State.NotInitialized);
 
@@ -381,7 +396,11 @@ namespace System.IO.Compression
                 {
                     fixed (ZStream* stream = &_zStream)
                     {
-                        errC = Interop.ZLib.InflateInit2_(stream, windowBits);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            errC = Interop.ZLib.InflateInit2_(stream, windowBits);
+                        }
                     }
                 }
                 catch (Exception e) // Could not load the ZLib dll
@@ -393,36 +412,70 @@ namespace System.IO.Compression
                 _initializationState = State.InitializedForInflate;
             }
 
-            public unsafe ErrorCode InflateReset2_(int windowBits)
+            public ErrorCode InflateReset2_(int windowBits)
             {
-                EnsureNotDisposed();
-                EnsureState(State.InitializedForInflate);
-
-                fixed (ZStream* stream = &_zStream)
+                bool refAdded = false;
+                try
                 {
-                    return Interop.ZLib.InflateReset2_(stream, windowBits);
+                    DangerousAddRef(ref refAdded);
+                    EnsureState(State.InitializedForInflate);
+
+                    fixed (ZStream* stream = &_zStream)
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return Interop.ZLib.InflateReset2_(stream, windowBits);
+                        }
+                    }
+                }
+                finally
+                {
+                    if (refAdded)
+                    {
+                        DangerousRelease();
+                    }
                 }
             }
 
-            public unsafe ErrorCode Inflate(FlushCode flush)
+            public ErrorCode Inflate(FlushCode flush)
             {
-                EnsureNotDisposed();
-                EnsureState(State.InitializedForInflate);
-
-                fixed (ZStream* stream = &_zStream)
+                bool refAdded = false;
+                try
                 {
-                    return Interop.ZLib.Inflate(stream, flush);
+                    DangerousAddRef(ref refAdded);
+                    EnsureState(State.InitializedForInflate);
+
+                    fixed (ZStream* stream = &_zStream)
+                    {
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            return Interop.ZLib.Inflate(stream, flush);
+                        }
+                    }
+                }
+                finally
+                {
+                    if (refAdded)
+                    {
+                        DangerousRelease();
+                    }
                 }
             }
 
-            public unsafe ErrorCode InflateEnd()
+            private ErrorCode InflateEnd()
             {
-                EnsureNotDisposed();
                 EnsureState(State.InitializedForInflate);
 
                 fixed (ZStream* stream = &_zStream)
                 {
-                    ErrorCode errC = Interop.ZLib.InflateEnd(stream);
+                    ErrorCode errC;
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        errC = Interop.ZLib.InflateEnd(stream);
+                    }
                     _initializationState = State.Disposed;
 
                     return errC;
@@ -430,7 +483,14 @@ namespace System.IO.Compression
             }
 
             // This can work even after XxflateEnd(). Gets the error message from the native library.
-            public unsafe string GetErrorMessage() => Utf8StringMarshaller.ConvertToManaged(_zStream.msg) ?? string.Empty;
+            public string GetErrorMessage()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return Utf8StringMarshaller.ConvertToManaged(_zStream.msg) ?? string.Empty;
+                }
+            }
         }
     }
 }

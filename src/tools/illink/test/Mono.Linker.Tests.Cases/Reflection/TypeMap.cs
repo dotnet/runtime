@@ -69,6 +69,7 @@ using Mono.Linker.Tests.Cases.Reflection.Dependencies.Library;
 [assembly: TypeMap<UnusedTypeMap>("UnusedName", typeof(UnusedTargetType), typeof(TrimTarget))]
 [assembly: TypeMapAssociation<UsedTypeMap>(typeof(UnusedSourceClass), typeof(UnusedProxyType))]
 [assembly: TypeMap<UsedTypeMap>("ClassWithStaticMethod", typeof(TargetType4), typeof(ClassWithStaticMethod))]
+[assembly: KeptAttributeAttribute(typeof(TypeMapAttribute<UsedTypeMap>), "ClassWithStaticMethod", typeof(TargetType4), typeof(ClassWithStaticMethod), By = Tool.Trimmer)]
 [assembly: TypeMap<UsedTypeMap>("ClassWithStaticMethodAndField", typeof(TargetType5), typeof(ClassWithStaticMethodAndField))]
 
 [assembly: TypeMap<UsedWithoutAssemblyTargetUniverse>("UnimportantString", typeof(PreservedTargetType))]
@@ -97,6 +98,10 @@ using Mono.Linker.Tests.Cases.Reflection.Dependencies.Library;
 [assembly: TypeMapAssociation<UsedTypeMap>(typeof(ProxyTargetIsAlsoTrimTargetSource), typeof(ProxyTargetIsAlsoTrimTarget))] // Kept
 [assembly: KeptAttributeAttribute(typeof(TypeMapAttribute<UsedTypeMap>), "ProxyTargetIsAlsoTrimTarget", typeof(ProxyTargetIsAlsoTrimTargetTarget), typeof(ProxyTargetIsAlsoTrimTarget))]
 [assembly: KeptAttributeAttribute(typeof(TypeMapAssociationAttribute<UsedTypeMap>), typeof(ProxyTargetIsAlsoTrimTargetSource), typeof(ProxyTargetIsAlsoTrimTarget))]
+
+// Verify that a type only reachable through typeof (and therefore relevant to variant casting) also processes the type map entries of its base types.
+[assembly: TypeMap<UsedTypeMap>("BaseOfTypeofOnlyDerived", typeof(BaseOfTypeofOnlyDerivedTarget), typeof(BaseOfTypeofOnlyDerived))] // Kept
+[assembly: KeptAttributeAttribute(typeof(TypeMapAttribute<UsedTypeMap>), "BaseOfTypeofOnlyDerived", typeof(BaseOfTypeofOnlyDerivedTarget), typeof(BaseOfTypeofOnlyDerived), By = Tool.Trimmer)]
 
 namespace Mono.Linker.Tests.Cases.Reflection
 {
@@ -255,6 +260,10 @@ namespace Mono.Linker.Tests.Cases.Reflection
             // is processed first via MarkTypeMapAttribute → MarkRequirementsForInstantiatedTypes.
             _ = new ProxyTargetIsAlsoTrimTargetSource();
             Console.WriteLine(new ProxyTargetIsAlsoTrimTarget());
+
+            // Neither type is instantiated, but typeof makes TypeofOnlyDerived relevant to variant casting,
+            // which makes its base type relevant to variant casting too, so the base type's type map entries must be kept.
+            Console.WriteLine(typeof(TypeofOnlyDerived));
         }
 
         [ExpectBodyModified]
@@ -420,6 +429,12 @@ namespace Mono.Linker.Tests.Cases.Reflection
     [Kept(By = Tool.NativeAot)] // Kept by NativeAot by the scanner. It is not kept during codegen.
     class TypeCheckOnlyClass;
 
+    // Kept by Trimmer only: ILLink conservatively marks ldftn targets as reflection-visible
+    // (see https://github.com/dotnet/runtime/commit/33a30bc0b01), which cascades to the
+    // declaring type via MarkTypeVisibleToReflection, triggering TypeMap processing.
+    // NativeAOT handles ldftn more precisely and waits for `Delegate.get_Method` being called
+    // before declaring the method reflection visible.
+    [Kept(By = Tool.Trimmer)]
     class TargetType4;
 
     [Kept]
@@ -608,4 +623,12 @@ namespace Mono.Linker.Tests.Cases.Reflection
     [Kept]
     [KeptMember(".ctor()")]
     class ProxyTargetIsAlsoTrimTargetSource;
+
+    [Kept]
+    class BaseOfTypeofOnlyDerived;
+    [Kept]
+    class BaseOfTypeofOnlyDerivedTarget;
+    [Kept]
+    [KeptBaseType(typeof(BaseOfTypeofOnlyDerived))]
+    class TypeofOnlyDerived : BaseOfTypeofOnlyDerived;
 }

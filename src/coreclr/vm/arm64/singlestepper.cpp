@@ -7,6 +7,8 @@
 //
 
 #include "common.h"
+#include <minipal/instructioncache.h>
+#include <inttypes.h>
 #include "arm64singlestepper.h"
 
 inline uint64_t SignExtend(uint64_t value, unsigned int signbit)
@@ -104,7 +106,7 @@ void Arm64SingleStepper::Bypass(uint64_t ip, uint32_t opcode)
     }
 
 
-    LOG((LF_CORDB, LL_INFO100000, "Arm64SingleStepper::Bypass(pc=%lx, opcode=%x)\n", ip, opcode));
+    LOG((LF_CORDB, LL_INFO100000, "Arm64SingleStepper::Bypass(pc=%" PRIx64 ", opcode=%x)\n", ip, opcode));
 
     m_fBypass = true;
     m_originalPc = ip;
@@ -133,7 +135,7 @@ void Arm64SingleStepper::Apply(T_CONTEXT *pCtx)
 
     uint32_t opcode = m_opcodes[0];
 
-    LOG((LF_CORDB, LL_INFO100000, "Arm64SingleStepper::Apply(pc=%lx, opcode=%x)\n", (uint64_t)pCtx->Pc, opcode));
+    LOG((LF_CORDB, LL_INFO100000, "Arm64SingleStepper::Apply(pc=%" PRIx64 ", opcode=%x)\n", (uint64_t)pCtx->Pc, opcode));
 
 #ifdef _DEBUG
     // Make sure that we aren't trying to step through our own buffer.  If this asserts, something is horribly
@@ -222,7 +224,7 @@ void Arm64SingleStepper::Apply(T_CONTEXT *pCtx)
     pCtx->Pc = (uint64_t)m_rgCode;
 
     // Make sure the CPU sees the updated contents of the buffer.
-    FlushInstructionCache(GetCurrentProcess(), m_rgCode, kMaxCodeBuffer * sizeof(m_rgCode[0]));
+    minipal_flush_instruction_cache(m_rgCode, kMaxCodeBuffer * sizeof(m_rgCode[0]));
 
     // Done, set the state.
     m_state = Applied;
@@ -276,7 +278,7 @@ bool Arm64SingleStepper::Fixup(T_CONTEXT *pCtx, DWORD dwExceptionCode)
         {
             if (m_rgCode[0] != kBreakpointOp)
             {
-                LOG((LF_CORDB, LL_INFO100000, "Arm64SingleStepper::Fixup executed code, ip = %lx\n", m_targetPc));
+                LOG((LF_CORDB, LL_INFO100000, "Arm64SingleStepper::Fixup executed code, ip = %" PRIx64 "\n", m_targetPc));
 
                 pCtx->Pc = m_targetPc;
             }
@@ -299,7 +301,7 @@ bool Arm64SingleStepper::Fixup(T_CONTEXT *pCtx, DWORD dwExceptionCode)
 
             pCtx->Pc = m_targetPc;
 
-            LOG((LF_CORDB, LL_INFO100000, "Arm64SingleStepper::Fixup emulated, ip = %lx\n", pCtx->Pc));
+            LOG((LF_CORDB, LL_INFO100000, "Arm64SingleStepper::Fixup emulated, ip = %" PRIx64 "\n", pCtx->Pc));
         }
     }
     else
@@ -309,7 +311,7 @@ bool Arm64SingleStepper::Fixup(T_CONTEXT *pCtx, DWORD dwExceptionCode)
         _ASSERTE(m_fEmulate == false);
         pCtx->Pc = m_originalPc;
 
-        LOG((LF_CORDB, LL_INFO100000, "Arm64SingleStepper::Fixup hit exception pc = %lx ex = %x\n", pCtx->Pc, dwExceptionCode));
+        LOG((LF_CORDB, LL_INFO100000, "Arm64SingleStepper::Fixup hit exception pc = %" PRIx64 " ex = %x\n", pCtx->Pc, dwExceptionCode));
     }
 
     _ASSERTE((pCtx->Pc & 0x3) == 0);
@@ -393,45 +395,22 @@ void Arm64SingleStepper::SetFPReg(T_CONTEXT *pCtx, uint64_t reg, uint64_t valueL
 // caused a fault.
 bool Arm64SingleStepper::GetMem(uint64_t *pdwResult, uint8_t* pAddress, int cbSize, bool fSignExtend)
 {
-    struct Param
+    switch (cbSize)
     {
-        uint64_t *pdwResult;
-        uint8_t *pAddress;
-        int cbSize;
-        bool fSignExtend;
-        bool bReturnValue;
-    } param;
-
-    param.pdwResult = pdwResult;
-    param.pAddress = pAddress;
-    param.cbSize = cbSize;
-    param.fSignExtend = fSignExtend;
-    param.bReturnValue = true;
-
-    PAL_TRY(Param *, pParam, &param)
-    {
-        switch (pParam->cbSize)
-        {
-        case 4:
-            *pParam->pdwResult = *(uint32_t*)pParam->pAddress;
-            if (pParam->fSignExtend && (*pParam->pdwResult & 0x80000000))
-                *pParam->pdwResult |= 0xffffffff00000000;
-            break;
-        case 8:
-            *pParam->pdwResult = *(uint64_t*)pParam->pAddress;
-            break;
-        default:
-            UNREACHABLE();
-            pParam->bReturnValue = false;
-        }
+    case 4:
+        *pdwResult = *(uint32_t*)pAddress;
+        if (fSignExtend && (*pdwResult & 0x80000000))
+            *pdwResult |= 0xffffffff00000000;
+        break;
+    case 8:
+        *pdwResult = *(uint64_t*)pAddress;
+        break;
+    default:
+        UNREACHABLE();
+        return false;
     }
-    PAL_EXCEPT(EXCEPTION_EXECUTE_HANDLER)
-    {
-        param.bReturnValue = false;
-    }
-    PAL_ENDTRY;
 
-    return param.bReturnValue;
+    return true;
 }
 
 // Wrapper around GetMem above that will automatically return from TryEmulate() indicating the instruction

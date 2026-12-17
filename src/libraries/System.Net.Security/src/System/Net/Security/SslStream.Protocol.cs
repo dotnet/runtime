@@ -11,6 +11,8 @@ using System.Security.Authentication;
 using System.Security.Authentication.ExtendedProtection;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace System.Net.Security
 {
@@ -19,6 +21,8 @@ namespace System.Net.Security
 
 
         private SafeFreeCredentials? _credentialsHandle;
+        // Keeps a cache hit alive until SSPI has retained its own credential reference.
+        private SafeFreeCredentials? _cachedCredentialsHandle;
 
 #if TARGET_APPLE
         // on OSX, we have two implementations of SafeDeleteContext, so store a reference to the base class
@@ -103,7 +107,9 @@ namespace System.Net.Security
             ChannelBinding? result = null;
             if (_securityContext != null)
             {
-                result = SslStreamPal.QueryContextChannelBinding(_securityContext, kind);
+                bool isServer = IsServer;
+                X509Certificate2? serverCertificate = isServer ? _sslAuthenticationOptions.CertificateContext?.TargetCertificate : null;
+                result = SslStreamPal.QueryContextChannelBinding(_securityContext, kind, isServer, serverCertificate);
             }
 
             return result;
@@ -144,9 +150,13 @@ namespace System.Net.Security
 
             _securityContext?.Dispose();
             _credentialsHandle?.Dispose();
+            ReleaseCachedCredentials();
 
             _sslAuthenticationOptions.Dispose();
         }
+
+        private void ReleaseCachedCredentials() =>
+            Interlocked.Exchange(ref _cachedCredentialsHandle, null)?.DangerousRelease();
 
         //
         // SECURITY: we open a private key container on behalf of the caller
@@ -543,6 +553,8 @@ namespace System.Net.Security
 
         internal bool AcquireClientCredentials(ref byte[]? thumbPrint, bool newCredentialsRequested = false)
         {
+            ReleaseCachedCredentials();
+
             // Acquire possible Client Certificate information and set it on the handle.
             bool cachedCred = false;                   // this is a return result from this method.
 
@@ -559,6 +571,7 @@ namespace System.Net.Security
                 }
             }
 
+            SslStreamCertificateContext? certificateContextToRestore = null;
             try
             {
                 // Try to locate cached creds first.
@@ -576,6 +589,7 @@ namespace System.Net.Security
                     sendTrustList: false,
                     _sslAuthenticationOptions.AllowRsaPssPadding,
                     _sslAuthenticationOptions.AllowRsaPkcs1Padding);
+                Volatile.Write(ref _cachedCredentialsHandle, cachedCredentialHandle);
 
                 // We can probably do some optimization here. If the selectedCert is returned by the delegate
                 // we can always go ahead and use the certificate to create our credential
@@ -600,6 +614,8 @@ namespace System.Net.Security
                     guessedThumbPrint = null;
                     selectedCert = null;
                     _selectedClientCertificate = null;
+                    certificateContextToRestore = _sslAuthenticationOptions.CertificateContext;
+                    _sslAuthenticationOptions.CertificateContext = null;
                 }
 
                 if (cachedCredentialHandle != null)
@@ -621,6 +637,11 @@ namespace System.Net.Security
             finally
             {
                 UpdateCertificateContext(selectedCert);
+                if (certificateContextToRestore is not null)
+                {
+                    Debug.Assert(_sslAuthenticationOptions.CertificateContext is null);
+                    _sslAuthenticationOptions.CertificateContext = certificateContextToRestore;
+                }
             }
 
             return cachedCred;
@@ -641,6 +662,8 @@ namespace System.Net.Security
         //
         private bool AcquireServerCredentials(ref byte[]? thumbPrint)
         {
+            ReleaseCachedCredentials();
+
             X509Certificate? localCertificate = null;
             X509Certificate2? selectedCert = null;
             bool cachedCred = false;
@@ -722,6 +745,7 @@ namespace System.Net.Security
                                                                 sendTrustedList,
                                                                 _sslAuthenticationOptions.AllowRsaPssPadding,
                                                                 _sslAuthenticationOptions.AllowRsaPkcs1Padding);
+            Volatile.Write(ref _cachedCredentialsHandle, cachedCredentialHandle);
             if (cachedCredentialHandle != null)
             {
                 _credentialsHandle = cachedCredentialHandle;
@@ -786,6 +810,16 @@ namespace System.Net.Security
         //
         internal ProtocolToken NextMessage(ReadOnlySpan<byte> incomingBuffer, out int consumed)
         {
+            if (!LocalAppContextSwitches.UseLegacySslStreamHandshake &&
+                TryNextMessageViaTlsSession(incomingBuffer, out ProtocolToken wedged, out consumed))
+            {
+                if (NetEventSource.Log.IsEnabled() && wedged.Failed)
+                {
+                    NetEventSource.Error(this, $"Authentication failed. Status: {wedged.Status}, Exception message: {wedged.GetException()!.Message}");
+                }
+                return wedged;
+            }
+
             ProtocolToken token = GenerateToken(incomingBuffer, out consumed);
             if (NetEventSource.Log.IsEnabled())
             {
@@ -797,6 +831,8 @@ namespace System.Net.Security
 
             return token;
         }
+
+        private partial bool TryNextMessageViaTlsSession(ReadOnlySpan<byte> incomingBuffer, out ProtocolToken token, out int consumed);
 
         /*++
             GenerateToken - Called after each successive state
@@ -824,10 +860,6 @@ namespace System.Net.Security
             // _credentialsHandle may be always null on some platforms but
             // _securityContext will be allocated on first call.
             bool refreshCredentialNeeded = _securityContext == null;
-            //
-            // Looping through ASC or ISC with potentially cached credential that could have been
-            // already disposed from a different thread before ISC or ASC dir increment a cred ref count.
-            //
             try
             {
                 do
@@ -897,10 +929,18 @@ namespace System.Net.Security
                                        _sslAuthenticationOptions);
                         }
                     }
+
+#if TARGET_APPLE
+                    if (token.Status.ErrorCode == SecurityStatusPalErrorCode.CertValidationNeeded)
+                    {
+                        token = VerifyRemoteCertificateAndGenerateNextToken(token);
+                    }
+#endif
                 } while (cachedCreds && _credentialsHandle == null);
             }
             finally
             {
+                ReleaseCachedCredentials();
                 if (refreshCredentialNeeded)
                 {
                     //
@@ -932,6 +972,29 @@ namespace System.Net.Security
 
             return token;
         }
+
+#if TARGET_APPLE
+        private ProtocolToken VerifyRemoteCertificateAndGenerateNextToken(ProtocolToken token)
+        {
+            // SecureTransport pauses the handshake (errSSL{Server,Client}AuthCompleted) before
+            // any bytes are produced for the next handshake flight, so the pending-writes buffer
+            // drained into token should be empty here. Assert to catch any future regression
+            // that would silently drop handshake bytes.
+            Debug.Assert(token.Size == 0, "Expected empty payload at CertValidationNeeded pause; dropping non-empty payload would lose handshake bytes.");
+            token.ReleasePayload();
+
+            ProtocolToken alertToken = default;
+            SslPolicyErrors sslPolicyErrors = SslPolicyErrors.None;
+
+            if (!VerifyRemoteCertificate(_sslAuthenticationOptions.CertificateContext?.Trust, ref alertToken, ref sslPolicyErrors, out X509ChainStatusFlags chainStatus))
+            {
+                alertToken.Status = new SecurityStatusPal(SecurityStatusPalErrorCode.CertValidationFailed, CreateCertificateValidationException(_sslAuthenticationOptions, sslPolicyErrors, chainStatus));
+                return alertToken;
+            }
+
+            return GenerateToken(ReadOnlySpan<byte>.Empty, out _);
+        }
+#endif
 
         internal ProtocolToken Renegotiate()
         {
@@ -970,30 +1033,100 @@ namespace System.Net.Security
 #endif
         }
 
-        internal ProtocolToken Encrypt(ReadOnlyMemory<byte> buffer)
+        private ProtocolToken EncryptData(ReadOnlyMemory<byte> buffer)
         {
-            if (NetEventSource.Log.IsEnabled()) NetEventSource.DumpBuffer(this, buffer.Span);
+            ThrowIfExceptionalOrNotAuthenticated();
 
-            ProtocolToken token = SslStreamPal.EncryptMessage(
-                _securityContext!,
-                buffer,
-                _headerSize,
-                _trailerSize);
-
-            if (token.Status.ErrorCode != SecurityStatusPalErrorCode.OK)
+            lock (_handshakeLock)
             {
-                if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(this, $"ERROR {token.Status}");
-            }
+                if (_handshakeWaiter != null)
+                {
+                    ProtocolToken waitToken = default;
+                    // avoid waiting under lock.
+                    waitToken.Status = new SecurityStatusPal(SecurityStatusPalErrorCode.TryAgain);
+                    return waitToken;
+                }
 
-            return token;
+                if (NetEventSource.Log.IsEnabled()) NetEventSource.DumpBuffer(this, buffer.Span);
+
+                ProtocolToken token = SslStreamPal.EncryptMessage(
+                    _securityContext!,
+                    buffer,
+                    _headerSize,
+                    _trailerSize);
+
+                if (token.Status.ErrorCode != SecurityStatusPalErrorCode.OK)
+                {
+                    if (NetEventSource.Log.IsEnabled()) NetEventSource.Error(this, $"ERROR {token.Status}");
+                }
+
+                return token;
+            }
         }
 
-        internal SecurityStatusPal Decrypt(Span<byte> buffer, out int outputOffset, out int outputCount)
+        // On some platforms, the platform APIs decrypt in-place via single
+        // call (Schannel), while others have separate write-ciphertext +
+        // read-plaintext primitives. To allow the most efficient thing (copying
+        // plaintext straight to the `destination` buffer provided by the
+        // SslStream caller) on platforms that support it, the contract of this
+        // method is as follows:
+        //  - After the call, first `bytesWritten` bytes of `destination` contain decrypted plaintext
+        //  - Rest of the decrypted plaintext, if any, is stored in `_buffer.DecryptedSpan`.
+        private SecurityStatusPal DecryptData(int frameSize, Span<byte> destination, out int bytesWritten)
         {
-            SecurityStatusPal status = SslStreamPal.DecryptMessage(_securityContext!, buffer, out outputOffset, out outputCount);
-            if (NetEventSource.Log.IsEnabled() && status.ErrorCode == SecurityStatusPalErrorCode.OK)
+            SecurityStatusPal status;
+
+            lock (_handshakeLock)
             {
-                NetEventSource.DumpBuffer(this, buffer.Slice(outputOffset, outputCount));
+                ThrowIfExceptionalOrNotAuthenticated();
+
+                status = SslStreamPal.DecryptMessage(
+                    _securityContext!,
+                    _buffer.EncryptedSpanSliced(frameSize),
+                    destination,
+                    out bytesWritten,
+                    out int leftoverOffset,
+                    out int leftoverLength);
+
+                _buffer.OnDecrypted(leftoverOffset, leftoverLength, frameSize);
+
+                if (NetEventSource.Log.IsEnabled() && status.ErrorCode == SecurityStatusPalErrorCode.OK)
+                {
+                    if (bytesWritten > 0)
+                    {
+                        NetEventSource.DumpBuffer(this, destination.Slice(0, bytesWritten));
+                    }
+
+                    if (_buffer.DecryptedSpan.Length > 0)
+                    {
+                        NetEventSource.DumpBuffer(this, _buffer.DecryptedSpan);
+                    }
+                }
+
+                if (status.ErrorCode == SecurityStatusPalErrorCode.Renegotiate)
+                {
+                    // The status indicates that the peer or TLS implementation requires additional
+                    // handshake/session processing. In practice, there can be other reasons too,
+                    // like TLS1.3 session creation or alert handling. We need to pass the data to
+                    // the underlying security provider and it is not safe to do parallel write any
+                    // more as that can change TLS state and the EncryptData() can fail in strange ways.
+
+                    // To handle this we call DecryptData() under lock and we create TCS waiter.
+                    // EncryptData() checks that under same lock and if it exist it will not call low-level crypto.
+                    // Instead it will wait synchronously or asynchronously and it will try again after the wait.
+                    // The result will be set when ReplyOnReAuthenticationAsync() is finished e.g. lsass business is over.
+                    // If that happen before EncryptData() runs, _handshakeWaiter will be set to null
+                    // and EncryptData() will work normally e.g. no waiting, just exclusion with DecryptData()
+
+                    if (_sslAuthenticationOptions.AllowRenegotiation || SslProtocol == SslProtocols.Tls13 || _nestedAuth != NestedState.StreamNotInUse)
+                    {
+                        // create TCS only if we plan to proceed. If not, we will throw later outside of the lock.
+                        // Tls1.3 does not have renegotiation. However on Windows this error code is used
+                        // for session management e.g. anything lsass needs to see.
+                        // We also allow it when explicitly requested using RenegotiateAsync().
+                        _handshakeWaiter = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    }
+                }
             }
 
             return status;
@@ -1007,7 +1140,7 @@ namespace System.Net.Security
         --*/
 
         //This method validates a remote certificate.
-        internal bool VerifyRemoteCertificate(SslCertificateTrust? trust, ref ProtocolToken alertToken, out SslPolicyErrors sslPolicyErrors, out X509ChainStatusFlags chainStatus)
+        internal bool VerifyRemoteCertificate(SslCertificateTrust? trust, ref ProtocolToken alertToken, ref SslPolicyErrors sslPolicyErrors, out X509ChainStatusFlags chainStatus)
         {
             // We need to note the number of certs in ExtraStore that were
             // provided (by the user), we will add more from the received peer
@@ -1017,12 +1150,28 @@ namespace System.Net.Security
             int preexistingExtraCertsCount = _sslAuthenticationOptions.CertificateChainPolicy?.ExtraStore?.Count ?? 0;
 
             X509Chain? chain = null;
+            bool certificateValidationSkippedOnResume = false;
 
             try
             {
                 X509Certificate2? certificate = CertificateValidationPal.GetRemoteCertificate(_securityContext, ref chain, _sslAuthenticationOptions.CertificateChainPolicy);
 
-                return VerifyRemoteCertificate(certificate, chain, trust, ref alertToken, out sslPolicyErrors, out chainStatus);
+                return VerifyRemoteCertificateCore(
+                    this,
+                    !_isRenego && !_isReAuthentication,
+                    _sslAuthenticationOptions,
+                    _securityContext,
+                    ref _remoteCertificate,
+                    ref _connectionInfo,
+                    certificate,
+                    chain,
+                    trust,
+                    ref alertToken,
+                    ref sslPolicyErrors,
+                    out chainStatus,
+                    out certificateValidationSkippedOnResume,
+                    peerCertificateChain: null,
+                    cloneCertificateChainPolicy: false);
             }
             finally
             {
@@ -1034,7 +1183,11 @@ namespace System.Net.Security
                     // Only cleanup certificates if no user callback was provided.
                     // When a callback is provided, users might add their own certificates to ExtraStore
                     // or keep references to certificates from ChainElements.
-                    if (_sslAuthenticationOptions.CertValidationDelegate == null)
+                    // On a resumed handshake we skip the callback entirely (see the resumption shortcut
+                    // in VerifyRemoteCertificateCore), so nothing else adopts the peer-sent intermediates
+                    // GetRemoteCertificate appended; dispose them here even when a callback is configured
+                    // to avoid leaking X509Certificate2 handles across repeated resumptions.
+                    if (_sslAuthenticationOptions.CertValidationDelegate == null || certificateValidationSkippedOnResume)
                     {
                         // Dispose only the certificates that were added by GetRemoteCertificate
                         for (int i = preexistingExtraCertsCount; i < chain.ChainPolicy.ExtraStore.Count; i++)
@@ -1059,19 +1212,58 @@ namespace System.Net.Security
             X509Chain? chain,
             SslCertificateTrust? trust,
             ref ProtocolToken alertToken,
-            out SslPolicyErrors sslPolicyErrors,
+            ref SslPolicyErrors sslPolicyErrors,
             out X509ChainStatusFlags chainStatus)
         {
-            sslPolicyErrors = SslPolicyErrors.None;
+            return VerifyRemoteCertificateCore(
+                this,
+                !_isRenego && !_isReAuthentication,
+                _sslAuthenticationOptions,
+                _securityContext,
+                ref _remoteCertificate,
+                ref _connectionInfo,
+                certificate,
+                chain,
+                trust,
+                ref alertToken,
+                ref sslPolicyErrors,
+                out chainStatus,
+                out _,
+                peerCertificateChain: null,
+                cloneCertificateChainPolicy: false);
+        }
+
+        internal static bool VerifyRemoteCertificateCore(
+            object sender,
+            bool isInitialHandshake,
+            SslAuthenticationOptions sslAuthenticationOptions,
+#if TARGET_APPLE
+            SafeDeleteContext? securityContext,
+#else
+            SafeDeleteSslContext? securityContext,
+#endif
+            ref X509Certificate2? remoteCertificateSlot,
+            ref SslConnectionInfo connectionInfo,
+            X509Certificate2? certificate,
+            X509Chain? chain,
+            SslCertificateTrust? trust,
+            ref ProtocolToken alertToken,
+            ref SslPolicyErrors sslPolicyErrors,
+            out X509ChainStatusFlags chainStatus,
+            out bool certificateValidationSkippedOnResume,
+            X509Certificate2Collection? peerCertificateChain,
+            bool cloneCertificateChainPolicy)
+        {
             chainStatus = X509ChainStatusFlags.NoError;
+            certificateValidationSkippedOnResume = false;
 
             bool success = false;
 
-            RemoteCertificateValidationCallback? remoteCertValidationCallback = _sslAuthenticationOptions.CertValidationDelegate;
+            RemoteCertificateValidationCallback? remoteCertValidationCallback = sslAuthenticationOptions.CertValidationDelegate;
 
-            if (_remoteCertificate != null &&
+            if (remoteCertificateSlot != null &&
                 certificate != null &&
-                certificate.RawDataMemory.Span.SequenceEqual(_remoteCertificate.RawDataMemory.Span))
+                certificate.RawDataMemory.Span.SequenceEqual(remoteCertificateSlot.RawDataMemory.Span))
             {
                 // This is renegotiation or TLS 1.3 post-handshake auth and the (remote) certificate did not change.
                 // Revalidating the same certificate MAY fail for a couple of reasons (expiration, revocation,
@@ -1081,13 +1273,41 @@ namespace System.Net.Security
                 return true;
             }
 
-            // don't assign to _remoteCertificate yet, this prevents weird exceptions if SslStream is disposed in parallel with X509Chain building
+            if (certificate != null &&
+                isInitialHandshake &&
+                connectionInfo.TlsResumed &&
+                !LocalAppContextSwitches.RevalidateCertificateOnTlsResume)
+            {
+                // The initial TLS handshake was a resumption via an abbreviated handshake. The
+                // peer did not send its certificate again; its identity was established and
+                // validated during the original full handshake that produced the session ticket
+                // / session id. Common TLS stacks (e.g. OpenSSL, SChannel) do not re-run
+                // certificate verification on resumption, so by default neither do we: adopt the
+                // cached peer certificate for the RemoteCertificate property but skip rebuilding
+                // the chain and invoking the user validation callback. Set the
+                // System.Net.Security.RevalidateCertificateOnTlsResume switch to opt back into
+                // re-validating the peer certificate on every resumption.
+                //
+                // This shortcut is gated on the initial handshake: during renegotiation or
+                // TLS 1.3 post-handshake authentication the peer can present a new certificate,
+                // which must always be validated (the identical-certificate case above is handled
+                // separately).
+                remoteCertificateSlot = certificate;
+                certificateValidationSkippedOnResume = true;
+                if (NetEventSource.Log.IsEnabled())
+                {
+                    NetEventSource.Info(sender, "Skipping remote certificate validation on resumed TLS session.");
+                }
+                return true;
+            }
+
+            // don't assign to remoteCertificateSlot yet, this prevents weird exceptions if SslStream is disposed in parallel with X509Chain building
 
             if (certificate == null)
             {
-                if (NetEventSource.Log.IsEnabled() && RemoteCertRequired)
+                if (NetEventSource.Log.IsEnabled() && sslAuthenticationOptions.RemoteCertRequired)
                 {
-                    NetEventSource.Error(this, $"Remote certificate required, but no remote certificate received");
+                    NetEventSource.Error(sender, $"Remote certificate required, but no remote certificate received");
                 }
                 sslPolicyErrors |= SslPolicyErrors.RemoteCertificateNotAvailable;
             }
@@ -1095,16 +1315,18 @@ namespace System.Net.Security
             {
                 chain ??= new X509Chain();
 
-                if (_sslAuthenticationOptions.CertificateChainPolicy != null)
+                if (sslAuthenticationOptions.CertificateChainPolicy != null)
                 {
-                    chain.ChainPolicy = _sslAuthenticationOptions.CertificateChainPolicy;
+                    chain.ChainPolicy = cloneCertificateChainPolicy
+                        ? sslAuthenticationOptions.CertificateChainPolicy.Clone()
+                        : sslAuthenticationOptions.CertificateChainPolicy;
                 }
                 else
                 {
-                    chain.ChainPolicy.RevocationMode = _sslAuthenticationOptions.CertificateRevocationCheckMode;
+                    chain.ChainPolicy.RevocationMode = sslAuthenticationOptions.CertificateRevocationCheckMode;
                     chain.ChainPolicy.RevocationFlag = X509RevocationFlag.ExcludeRoot;
 
-                    if (_sslAuthenticationOptions.IsServer && !LocalAppContextSwitches.EnableServerAiaDownloads)
+                    if (sslAuthenticationOptions.IsServer && !LocalAppContextSwitches.EnableServerAiaDownloads)
                     {
                         chain.ChainPolicy.DisableCertificateDownloads = true;
                     }
@@ -1123,40 +1345,49 @@ namespace System.Net.Security
                     }
                 }
 
+                if (peerCertificateChain is { Count: > 0 })
+                {
+                    chain.ChainPolicy.ExtraStore.AddRange(peerCertificateChain);
+                }
+
                 // set ApplicationPolicy unless already provided.
                 if (chain.ChainPolicy.ApplicationPolicy.Count == 0)
                 {
                     // Authenticate the remote party: (e.g. when operating in server mode, authenticate the client).
-                    chain.ChainPolicy.ApplicationPolicy.Add(_sslAuthenticationOptions.IsServer ? s_clientAuthOid : s_serverAuthOid);
+                    chain.ChainPolicy.ApplicationPolicy.Add(sslAuthenticationOptions.IsServer ? s_clientAuthOid : s_serverAuthOid);
                 }
 
                 sslPolicyErrors |= CertificateValidationPal.VerifyCertificateProperties(
-                    _securityContext!,
+                    securityContext!,
                     chain,
                     certificate,
-                    _sslAuthenticationOptions.CheckCertName,
-                    _sslAuthenticationOptions.IsServer,
-                    TargetHostNameHelper.NormalizeHostName(_sslAuthenticationOptions.TargetHost));
+                    sslAuthenticationOptions.CheckCertName,
+                    sslAuthenticationOptions.IsServer,
+                    TargetHostNameHelper.NormalizeHostName(sslAuthenticationOptions.TargetHost));
             }
 
-            _remoteCertificate = certificate;
+            remoteCertificateSlot = certificate;
 
             if (remoteCertValidationCallback != null)
             {
                 // Ensure connection info is populated before calling the user callback,
                 // which may access properties like SslProtocol or CipherAlgorithm.
                 // During inline cert validation the handshake hasn't completed yet, so
-                // _connectionInfo may not have been set by ProcessHandshakeSuccess.
-                if (_connectionInfo.Protocol == 0 && _securityContext is not null)
+                // connectionInfo may not have been set by ProcessHandshakeSuccess.
+                if (connectionInfo.Protocol == 0 && securityContext is not null
+#if TARGET_ANDROID
+                    && CanQueryConnectionInfoDuringCertificateValidation()
+#endif
+                    )
                 {
-                    SslStreamPal.QueryContextConnectionInfo(_securityContext, ref _connectionInfo);
+                    SslStreamPal.QueryContextConnectionInfo(securityContext, ref connectionInfo);
                 }
 
-                success = remoteCertValidationCallback(this, certificate, chain, sslPolicyErrors);
+                success = remoteCertValidationCallback(sender, certificate, chain, sslPolicyErrors);
             }
             else
             {
-                if (!RemoteCertRequired)
+                if (!sslAuthenticationOptions.RemoteCertRequired)
                 {
                     sslPolicyErrors &= ~SslPolicyErrors.RemoteCertificateNotAvailable;
                 }
@@ -1166,16 +1397,16 @@ namespace System.Net.Security
 
             if (NetEventSource.Log.IsEnabled())
             {
-                LogCertificateValidation(remoteCertValidationCallback, sslPolicyErrors, success, chain);
-                NetEventSource.Info(this, $"Cert validation, remote cert = {_remoteCertificate}");
+                LogCertificateValidation(sender, remoteCertValidationCallback, sslPolicyErrors, success, chain);
+                NetEventSource.Info(sender, $"Cert validation, remote cert = {remoteCertificateSlot}");
             }
 
             if (!success)
             {
 #pragma warning disable CS0162 // unreachable code detected (compile time const)
-                if (SslStreamPal.CanGenerateCustomAlerts && !SslStreamPal.CertValidationInCallback)
+                if (SslStreamPal.CanGenerateCustomAlertsForContext(securityContext) && !SslStreamPal.CertValidationInCallback && sender is SslStream sslStream)
                 {
-                    CreateFatalHandshakeAlertToken(sslPolicyErrors, chain!, ref alertToken);
+                    sslStream.CreateFatalHandshakeAlertToken(sslPolicyErrors, chain!, ref alertToken);
                 }
 #pragma warning restore CS0162 // unreachable code detected (compile time const)
 
@@ -1227,6 +1458,17 @@ namespace System.Net.Security
                 }
             }
 
+#if TARGET_APPLE
+            if (_securityContext is not null && !SslStreamPal.IsAsyncSecurityContext(_securityContext))
+            {
+                byte[] alertFrame = TlsFrameHelper.CreateAlertFrame(_lastFrame.Header.Version, (TlsAlertDescription)alertMessage);
+                if (alertFrame.Length != 0)
+                {
+                    alertToken.SetPayload(alertFrame);
+                    return;
+                }
+            }
+#endif
             alertToken = GenerateAlertToken();
         }
 
@@ -1305,22 +1547,22 @@ namespace System.Net.Security
             return TlsAlertMessage.BadCertificate;
         }
 
-        private void LogCertificateValidation(RemoteCertificateValidationCallback? remoteCertValidationCallback, SslPolicyErrors sslPolicyErrors, bool success, X509Chain? chain)
+        private static void LogCertificateValidation(object sender, RemoteCertificateValidationCallback? remoteCertValidationCallback, SslPolicyErrors sslPolicyErrors, bool success, X509Chain? chain)
         {
             if (!NetEventSource.Log.IsEnabled())
                 return;
 
             if (sslPolicyErrors != SslPolicyErrors.None)
             {
-                NetEventSource.Log.RemoteCertificateError(this, SR.net_log_remote_cert_has_errors);
+                NetEventSource.Log.RemoteCertificateError(sender, SR.net_log_remote_cert_has_errors);
                 if ((sslPolicyErrors & SslPolicyErrors.RemoteCertificateNotAvailable) != 0)
                 {
-                    NetEventSource.Log.RemoteCertificateError(this, SR.net_log_remote_cert_not_available);
+                    NetEventSource.Log.RemoteCertificateError(sender, SR.net_log_remote_cert_not_available);
                 }
 
                 if ((sslPolicyErrors & SslPolicyErrors.RemoteCertificateNameMismatch) != 0)
                 {
-                    NetEventSource.Log.RemoteCertificateError(this, SR.net_log_remote_cert_name_mismatch);
+                    NetEventSource.Log.RemoteCertificateError(sender, SR.net_log_remote_cert_name_mismatch);
                 }
 
                 if ((sslPolicyErrors & SslPolicyErrors.RemoteCertificateChainErrors) != 0)
@@ -1331,7 +1573,7 @@ namespace System.Net.Security
                     {
                         chainStatusString += "\t" + chainStatus.StatusInformation;
                     }
-                    NetEventSource.Log.RemoteCertificateError(this, chainStatusString);
+                    NetEventSource.Log.RemoteCertificateError(sender, chainStatusString);
                 }
             }
 
@@ -1339,18 +1581,18 @@ namespace System.Net.Security
             {
                 if (remoteCertValidationCallback != null)
                 {
-                    NetEventSource.Log.RemoteCertDeclaredValid(this);
+                    NetEventSource.Log.RemoteCertDeclaredValid(sender);
                 }
                 else
                 {
-                    NetEventSource.Log.RemoteCertHasNoErrors(this);
+                    NetEventSource.Log.RemoteCertHasNoErrors(sender);
                 }
             }
             else
             {
                 if (remoteCertValidationCallback != null)
                 {
-                    NetEventSource.Log.RemoteCertUserDeclaredInvalid(this);
+                    NetEventSource.Log.RemoteCertUserDeclaredInvalid(sender);
                 }
             }
         }

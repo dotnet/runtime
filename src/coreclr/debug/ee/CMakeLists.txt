@@ -10,7 +10,6 @@ set(CORDBEE_SOURCES_DAC_AND_WKS
   controller.cpp
   debugger.cpp
   debuggermessagebox.cpp
-  debuggermodule.cpp
   executioncontrol.cpp
   functioninfo.cpp
 )
@@ -56,7 +55,7 @@ if(FEATURE_INTERPRETER)
 endif(FEATURE_INTERPRETER)
 
 if (CLR_CMAKE_TARGET_ARCH_AMD64 OR CLR_CMAKE_TARGET_ARCH_I386)
-  list(APPEND CORDBEE_SOURCES_WKS ${ARCH_SOURCES_DIR}/debuggerregdisplayhelper.cpp)
+  list(APPEND CORDBEE_SOURCES_WKS ${ARCH_SOURCES_DIR}/regdisplayhelper.cpp)
 endif ()
 
 convert_to_absolute_path(CORDBEE_SOURCES_DAC ${CORDBEE_SOURCES_DAC})

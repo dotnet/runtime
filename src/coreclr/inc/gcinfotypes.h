@@ -305,7 +305,8 @@ enum infoHdrAdjustConstants {
     SET_EPILOGSIZE_MAX = 10,  // Change to 6
     SET_EPILOGCNT_MAX = 4,
     SET_UNTRACKED_MAX = 3,
-    SET_RET_KIND_MAX = 3,   // 2 bits for ReturnKind
+    SET_RET_KIND_MAX_V4 = 3,   // 2 bits for ReturnKind
+    SET_RET_KIND_MAX_V5 = 7,   // 3 bits for ReturnKind + isAsync
     SET_NOGCREGIONS_MAX = 4,
     ADJ_ENCODING_MAX = 0x7f, // Maximum valid encoding in a byte
                              // Also used to mask off next bit from each encoding byte.
@@ -358,8 +359,10 @@ enum infoHdrAdjust {
 // Second set of opcodes, when first code is 0x4F
 enum infoHdrAdjust2 {
     SET_RETURNKIND = 0,  // 0x00-SET_RET_KIND_MAX Set ReturnKind to value
-    SET_NOGCREGIONS_CNT = SET_RETURNKIND + SET_RET_KIND_MAX + 1,        // 0x04
-    FFFF_NOGCREGION_CNT = SET_NOGCREGIONS_CNT + SET_NOGCREGIONS_MAX + 1 // 0x09 There is a count (>SET_NOGCREGIONS_MAX) after the header encoding
+    SET_NOGCREGIONS_CNT_V4 = SET_RETURNKIND + SET_RET_KIND_MAX_V4 + 1,        // 0x04
+    FFFF_NOGCREGION_CNT_V4 = SET_NOGCREGIONS_CNT_V4 + SET_NOGCREGIONS_MAX + 1, // 0x09 There is a count (>SET_NOGCREGIONS_MAX) after the header encoding
+    SET_NOGCREGIONS_CNT_V5 = SET_RETURNKIND + SET_RET_KIND_MAX_V5 + 1,        // 0x08
+    FFFF_NOGCREGION_CNT_V5 = SET_NOGCREGIONS_CNT_V5 + SET_NOGCREGIONS_MAX + 1, // 0x0D There is a count (>SET_NOGCREGIONS_MAX) after the header encoding
 };
 
 #define HAS_UNTRACKED               ((unsigned int) -1)
@@ -378,7 +381,7 @@ enum infoHdrAdjust2 {
 #define HAS_GS_COOKIE_OFFSET        ((unsigned int) -1)
 
 // 0 is not a valid sync offset
-#define INVALID_SYNC_OFFSET         0
+#define INVALID_SYNC_OFFSET         0 // [cDAC] [GCInfo]: Contract depends on this value.
 // Temporary value to indicate that the offset needs to be read after the header
 #define HAS_SYNC_OFFSET             ((unsigned int) -1)
 
@@ -410,6 +413,7 @@ struct InfoHdrSmall {
     unsigned char  genericsContext : 1;//4 [1]      function reports a generics context parameter is present
     unsigned char  genericsContextIsMethodDesc : 1;//4[2]
     unsigned char  returnKind : 2; // 4 [4]  Available GcInfo v2 onwards, previously undefined
+    unsigned char  isAsync : 1;    // 4 [5]
     unsigned short argCount;          // 5,6        in bytes
     unsigned int   frameSize;         // 7,8,9,10   in bytes
     unsigned int   untrackedCnt;      // 11,12,13,14
@@ -614,6 +618,7 @@ struct AMD64GcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = true;
+    static const bool HAS_INTERRUPTIBLE_RANGES = true;
 };
 
 #elif defined(TARGET_ARM)
@@ -672,6 +677,7 @@ struct ARM32GcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = true;
+    static const bool HAS_INTERRUPTIBLE_RANGES = true;
 };
 
 #elif defined(TARGET_ARM64)
@@ -733,6 +739,7 @@ struct ARM64GcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = true;
+    static const bool HAS_INTERRUPTIBLE_RANGES = true;
 };
 
 #elif defined(TARGET_LOONGARCH64)
@@ -792,6 +799,7 @@ struct LoongArch64GcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = true;
+    static const bool HAS_INTERRUPTIBLE_RANGES = true;
 };
 
 #elif defined(TARGET_RISCV64)
@@ -852,6 +860,7 @@ struct RISCV64GcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = true;
+    static const bool HAS_INTERRUPTIBLE_RANGES = true;
 };
 
 #elif defined(TARGET_X86)
@@ -907,19 +916,24 @@ struct X86GcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = true;
+    static const bool HAS_INTERRUPTIBLE_RANGES = true;
 };
 
-#elif defined(TARGET_WASM) && !defined(TARGET_64BIT)
+#elif defined(TARGET_WASMARCH)
 
 #ifndef TARGET_POINTER_SIZE
-#define TARGET_POINTER_SIZE 4   // equal to sizeof(void*) and the managed pointer size in bytes for this target
+#ifdef TARGET_64BIT
+#define TARGET_POINTER_SIZE 8
+#else
+#define TARGET_POINTER_SIZE 4
+#endif
 #endif
 
-#define TargetGcInfoEncoding Wasm32GcInfoEncoding
+#define TargetGcInfoEncoding WasmGcInfoEncoding
 
 // TODO-WASM: Investigate normalizing stack slots to save space based on wasm stack alignment
 
-struct Wasm32GcInfoEncoding {
+struct WasmGcInfoEncoding {
     static const uint32_t NUM_NORM_CODE_OFFSETS_PER_CHUNK = (64);
     static const uint32_t NUM_NORM_CODE_OFFSETS_PER_CHUNK_LOG2 = (6);
     static inline constexpr int32_t NORMALIZE_STACK_SLOT (int32_t x) { return (x); }
@@ -964,6 +978,7 @@ struct Wasm32GcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = false;
+    static const bool HAS_INTERRUPTIBLE_RANGES = false;
 };
 
 #else // No target defined
@@ -1027,6 +1042,7 @@ struct InterpreterGcInfoEncoding {
     static const int LIVESTATE_RLE_RUN_ENCBASE = 2;
     static const int LIVESTATE_RLE_SKIP_ENCBASE = 4;
     static const bool HAS_FIXED_STACK_PARAMETER_SCRATCH_AREA = false;
+    static const bool HAS_INTERRUPTIBLE_RANGES = true;
 };
 
 #endif // FEATURE_INTERPRETER

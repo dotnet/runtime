@@ -53,7 +53,7 @@ int LinearScan::BuildLclHeap(GenTree* tree)
         assert(size->isContained());
         srcCount = 0;
 
-        size_t sizeVal = size->AsIntCon()->gtIconVal;
+        size_t sizeVal = size->AsIntCon()->IconValue();
         if (sizeVal == 0)
         {
             internalIntCount = 0;
@@ -247,7 +247,7 @@ int LinearScan::BuildNode(GenTree* tree)
         break;
 
         case GT_STORE_LCL_VAR:
-            if (tree->IsMultiRegLclVar() && isCandidateMultiRegLclVar(tree->AsLclVar()))
+            if (tree->IsMultiRegStoreLclVar() && isCandidateMultiRegStoreLclVar(tree->AsLclVar()))
             {
                 dstCount = m_compiler->lvaGetDesc(tree->AsLclVar())->lvFieldCnt;
             }
@@ -255,6 +255,10 @@ int LinearScan::BuildNode(GenTree* tree)
 
         case GT_STORE_LCL_FLD:
             srcCount = BuildStoreLoc(tree->AsLclVarCommon());
+            break;
+
+        case GT_STORE_LCL_VARS:
+            srcCount = BuildStoreLclVars(tree->AsStoreLclVars());
             break;
 
         case GT_NOP:
@@ -270,11 +274,7 @@ int LinearScan::BuildNode(GenTree* tree)
 
         case GT_INTRINSIC:
         {
-            // TODO-ARM: Implement other type of intrinsics (round, sqrt and etc.)
-            // Both operand and its result must be of the same floating point type.
             GenTree* op1 = tree->gtGetOp1();
-            assert(varTypeIsFloating(op1));
-            assert(op1->TypeGet() == tree->TypeGet());
             BuildUse(op1);
             srcCount = 1;
 
@@ -282,6 +282,19 @@ int LinearScan::BuildNode(GenTree* tree)
             {
                 case NI_System_Math_Abs:
                 case NI_System_Math_Sqrt:
+                    // Both operand and result must be of the same floating-point type.
+                    assert(varTypeIsFloating(op1));
+                    assert(op1->TypeGet() == tree->TypeGet());
+                    assert(dstCount == 1);
+                    BuildDef(tree);
+                    break;
+                case NI_PRIMITIVE_SaturateToInt8:
+                case NI_PRIMITIVE_SaturateToInt16:
+                case NI_PRIMITIVE_SaturateToUInt8:
+                case NI_PRIMITIVE_SaturateToUInt16:
+                    // Integer-domain saturation via SSAT/USAT: operand and result are TYP_INT.
+                    assert(op1->TypeGet() == TYP_INT);
+                    assert(tree->TypeGet() == TYP_INT);
                     assert(dstCount == 1);
                     BuildDef(tree);
                     break;
@@ -474,16 +487,9 @@ int LinearScan::BuildNode(GenTree* tree)
 
         case GT_RETFILT:
             assert(dstCount == 0);
-            if (tree->TypeIs(TYP_VOID))
-            {
-                srcCount = 0;
-            }
-            else
-            {
-                assert(tree->TypeIs(TYP_INT));
-                srcCount = 1;
-                BuildUse(tree->gtGetOp1(), RBM_INTRET.GetIntRegSet());
-            }
+            assert(tree->TypeIs(TYP_INT));
+            srcCount = 1;
+            BuildUse(tree->gtGetOp1(), RBM_INTRET.GetIntRegSet());
             break;
 
         case GT_BOUNDS_CHECK:

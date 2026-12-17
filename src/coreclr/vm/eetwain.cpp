@@ -31,7 +31,9 @@
 #pragma optimize("tg", on)
 #endif
 
+#ifdef FEATURE_VARARGS
 void promoteVarArgs(PTR_BYTE argsStart, PTR_VASigCookie varArgSig, GCCONTEXT* ctx);
+#endif // FEATURE_VARARGS
 
 #include "gc_unwind_x86.inl"
 
@@ -712,7 +714,7 @@ bool EECodeManager::IsGcSafe( EECodeInfo     *pCodeInfo,
     return false;
 }
 
-// FIXME-WASM: Add TARGET_WASM once we implement tail calls on Wasm.
+// FIXME-WASM: Add TARGET_WASMARCH once we implement tail calls on Wasm.
 #if defined(TARGET_ARM) || defined(TARGET_ARM64) || defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
 bool EECodeManager::HasTailCalls( EECodeInfo     *pCodeInfo)
 {
@@ -767,6 +769,26 @@ bool EECodeManager::IsGcSafe( EECodeInfo     *pCodeInfo,
 
 #endif // !USE_GC_INFO_DECODER
 
+static inline void CopyCallerContextForGCScan(T_CONTEXT *pDst, const T_CONTEXT *pSrc)
+{
+#if defined(TARGET_AMD64)
+    pDst->ContextFlags = pSrc->ContextFlags & ~(CONTEXT_FLOATING_POINT & CONTEXT_AREA_MASK);
+    pDst->EFlags = pSrc->EFlags;
+    memcpy(&pDst->Rax, &pSrc->Rax, offsetof(T_CONTEXT, FltSave) - offsetof(T_CONTEXT, Rax));
+#elif defined(TARGET_ARM64)
+    memcpy(pDst, pSrc, offsetof(T_CONTEXT, V));
+    pDst->ContextFlags &= ~(CONTEXT_FLOATING_POINT & CONTEXT_AREA_MASK);
+#elif defined(TARGET_ARM)
+    memcpy(pDst, pSrc, offsetof(T_CONTEXT, Fpscr));
+    pDst->ContextFlags &= ~(CONTEXT_FLOATING_POINT & CONTEXT_AREA_MASK);
+#elif defined(TARGET_LOONGARCH64) || defined(TARGET_RISCV64)
+    memcpy(pDst, pSrc, offsetof(T_CONTEXT, F));
+    pDst->ContextFlags &= ~(CONTEXT_FLOATING_POINT & CONTEXT_AREA_MASK);
+#else
+    *pDst = *pSrc;
+#endif
+}
+
 void EECodeManager::EnsureCallerContextIsValid( PREGDISPLAY  pRD, EECodeInfo * pCodeInfo /*= NULL*/, unsigned flags /*= 0*/)
 {
     CONTRACTL
@@ -788,14 +810,30 @@ void EECodeManager::EnsureCallerContextIsValid( PREGDISPLAY  pRD, EECodeInfo * p
             *(pRD->pCallerContext) = *(pRD->pCurrentContext);
             // Skip updating context registers for light unwind
             Thread::VirtualUnwindCallFrame(pRD->pCallerContext, NULL, pCodeInfo);
+#if defined(TARGET_ARM64)
+            pRD->CallerContextSpForPacSign = 0;
+#endif // TARGET_ARM64
 #endif
         }
         else
         {
             // We need to make a copy here (instead of switching the pointers), in order to preserve the current context
-            *(pRD->pCallerContext) = *(pRD->pCurrentContext);
+            if (flags & GcRootScan)
+            {
+                CopyCallerContextForGCScan(pRD->pCallerContext, pRD->pCurrentContext);
+            }
+            else
+            {
+                *(pRD->pCallerContext) = *(pRD->pCurrentContext);
+            }
             *(pRD->pCallerContextPointers) = *(pRD->pCurrentContextPointers);
-            Thread::VirtualUnwindCallFrame(pRD->pCallerContext, pRD->pCallerContextPointers, pCodeInfo);
+#if defined(TARGET_ARM64)
+            pRD->CallerContextSpForPacSign = 0;
+#endif // TARGET_ARM64
+            Thread::VirtualUnwindCallFrame(pRD->pCallerContext,
+                                           pRD->pCallerContextPointers,
+                                           pCodeInfo
+                                           ARM64_ARG(&pRD->CallerContextSpForPacSign));
         }
 
         pRD->IsCallerContextValid = TRUE;
@@ -804,7 +842,7 @@ void EECodeManager::EnsureCallerContextIsValid( PREGDISPLAY  pRD, EECodeInfo * p
     _ASSERTE( pRD->IsCallerContextValid );
 }
 
-size_t EECodeManager::GetCallerSp( PREGDISPLAY  pRD )
+size_t EECodeManager::GetCallerSp( PREGDISPLAY  pRD, EECodeInfo * pCodeInfo, unsigned flags )
 {
     CONTRACTL {
         NOTHROW;
@@ -812,11 +850,12 @@ size_t EECodeManager::GetCallerSp( PREGDISPLAY  pRD )
         SUPPORTS_DAC;
     } CONTRACTL_END;
 
-    // Don't add usage of this field.  This is only temporary.
-    // See ExInfo::InitializeCrawlFrame() for more information.
-    if (!pRD->IsCallerSPValid)
+    if (!pRD->IsCallerContextValid)
     {
-        ExecutionManager::GetDefaultCodeManager()->EnsureCallerContextIsValid(pRD, NULL);
+        ICodeManager * pCM = (pCodeInfo != NULL && pCodeInfo->IsValid())
+            ? pCodeInfo->GetCodeManager()
+            : ExecutionManager::GetDefaultCodeManager();
+        pCM->EnsureCallerContextIsValid(pRD, pCodeInfo, flags);
     }
 
     return GetSP(pRD->pCallerContext);
@@ -882,7 +921,6 @@ void EECodeManager::LightUnwindStackFrame(PREGDISPLAY pRD, EECodeInfo* pCodeInfo
     {
         SyncRegDisplayToCurrentContext(pRD);
         pRD->IsCallerContextValid = FALSE;
-        pRD->IsCallerSPValid      = FALSE;        // Don't add usage of this field.  This is only temporary.
     }
 #else
     PORTABILITY_ASSERT("EECodeManager::LightUnwindStackFrame is not implemented on this platform.");
@@ -961,6 +999,7 @@ void EECodeManager::UnwindStackFrame(T_CONTEXT  *pContext)
     Thread::VirtualUnwindCallFrame(pContext, NULL, &codeInfo);
 }
 
+#ifdef FEATURE_VARARGS
 /* report args in 'msig' to the GC.
    'argsStart' is start of the stack-based arguments
    'varArgSig' describes the arguments
@@ -1006,9 +1045,10 @@ void promoteVarArgs(PTR_BYTE argsStart, PTR_VASigCookie varArgSig, GCCONTEXT* ct
         }
     }
 }
+#endif // FEATURE_VARARGS
 
 #ifndef DACCESS_COMPILE
-FCIMPL1(void, GCReporting::Register, GCFrame* frame)
+FCIMPL1(void, GCFrameRegistration_RegisterForGCReporting, GCFrame* frame)
 {
     FCALL_CONTRACT;
 
@@ -1033,7 +1073,7 @@ FCIMPL1(void, GCReporting::Register, GCFrame* frame)
 }
 FCIMPLEND
 
-FCIMPL1(void, GCReporting::Unregister, GCFrame* frame)
+FCIMPL1(void, GCFrameRegistration_UnregisterForGCReporting, GCFrame* frame)
 {
     FCALL_CONTRACT;
 
@@ -1043,6 +1083,37 @@ FCIMPL1(void, GCReporting::Unregister, GCFrame* frame)
 }
 FCIMPLEND
 #endif // !DACCESS_COMPILE
+
+#if defined(USE_GC_INFO_DECODER) && !defined(DACCESS_COMPILE)
+template <typename GcInfoEncoding>
+static void ReportGenericsContext(TGcInfoDecoder<GcInfoEncoding>& gcInfoDecoder,
+                                  TADDR baseStackSlot,
+                                  EECodeInfo* pCodeInfo,
+                                  GCCONTEXT* gcctx)
+{
+    LIMITED_METHOD_CONTRACT;
+
+    bool isMethodDesc = gcInfoDecoder.HasMethodDescGenericsInstContext();
+    if (!isMethodDesc && !gcInfoDecoder.HasMethodTableGenericsInstContext())
+    {
+        return;
+    }
+
+    INT32 spOffsetGenericsContext = gcInfoDecoder.GetGenericsInstContextStackSlot();
+    _ASSERTE(spOffsetGenericsContext != NO_GENERICS_INST_CONTEXT);
+    PTR_VOID paramTypeArg = PTR_VOID(*PTR_TADDR(baseStackSlot + spOffsetGenericsContext));
+
+    // Async methods can restore this context from the continuation after resuming.
+    _ASSERTE(paramTypeArg != NULL || pCodeInfo->GetMethodDesc()->IsAsyncMethod());
+    if (paramTypeArg != NULL)
+    {
+        LoaderAllocator* pLoaderAllocator = isMethodDesc
+            ? static_cast<MethodDesc*>(paramTypeArg)->GetLoaderAllocator()
+            : static_cast<MethodTable*>(paramTypeArg)->GetLoaderAllocator();
+        GcReportLoaderAllocator(gcctx->f, gcctx->sc, pLoaderAllocator);
+    }
+}
+#endif // USE_GC_INFO_DECODER && !DACCESS_COMPILE
 
 #ifndef USE_GC_INFO_DECODER
 
@@ -1158,7 +1229,15 @@ bool EECodeManager::EnumGcRefs( PREGDISPLAY     pRD,
         // Filters are the only funclet that run during the 1st pass, and must have
         // both the leaf and the parent frame reported.  In order to avoid double
         // reporting of the untracked variables, do not report them for the filter.
-        flags |= NoReportUntracked;
+        // Wasm R2R does not have fully interruptible reporting, so the aborted
+        // parent frame cannot report its roots. Report the always-live untracked
+        // slots from the filter instead.
+#ifdef TARGET_WASMARCH
+        if (!ExecutionManager::IsVirtualIP(pCodeInfo->GetCodeAddress()))
+#endif // TARGET_WASMARCH
+        {
+            flags |= NoReportUntracked;
+        }
     }
 
     bool reportScratchSlots;
@@ -1173,9 +1252,25 @@ bool EECodeManager::EnumGcRefs( PREGDISPLAY     pRD,
 
     GcInfoDecoder gcInfoDecoder(
                         gcInfoToken,
-                        GcInfoDecoderFlags (DECODE_GC_LIFETIMES | DECODE_SECURITY_OBJECT | DECODE_VARARG),
+                        GcInfoDecoderFlags (DECODE_GC_LIFETIMES | DECODE_SECURITY_OBJECT | DECODE_VARARG | DECODE_GENERICS_INST_CONTEXT),
                         curOffs
                         );
+
+#ifndef DACCESS_COMPILE
+    if ((flags & GcRootScan) != 0)
+    {
+        GCCONTEXT* gcctx = static_cast<GCCONTEXT*>(hCallBack);
+        if (gcctx->sc->promotion &&
+            (gcInfoDecoder.HasMethodDescGenericsInstContext() || gcInfoDecoder.HasMethodTableGenericsInstContext()))
+        {
+            TADDR baseStackSlot = gcInfoDecoder.HasStackBaseRegister()
+                ? GetFP(pRD->pCurrentContext)
+                : GetSP(pRD->pCurrentContext);
+            // The context is live even when live-slot enumeration skips the frame.
+            ReportGenericsContext(gcInfoDecoder, baseStackSlot, pCodeInfo, gcctx);
+        }
+    }
+#endif // !DACCESS_COMPILE
 
     if (!gcInfoDecoder.EnumerateLiveSlots(
                         pRD,
@@ -1198,6 +1293,7 @@ bool EECodeManager::EnumGcRefs( PREGDISPLAY     pRD,
         return true;
     }
 
+#ifdef FEATURE_VARARGS
     if (gcInfoDecoder.GetIsVarArg())
     {
         MethodDesc* pMD = pCodeInfo->GetMethodDesc();
@@ -1240,7 +1336,7 @@ bool EECodeManager::EnumGcRefs( PREGDISPLAY     pRD,
             VASigCookieOffset = argit.GetVASigCookieOffset() - TransitionBlock::GetOffsetOfArgs();
         }
 
-        PTR_BYTE prevSP = dac_cast<PTR_BYTE>(GetCallerSp(pRD));
+        PTR_BYTE prevSP = dac_cast<PTR_BYTE>(GetCallerSp(pRD, pCodeInfo, flags));
 
         _ASSERTE(prevSP + VASigCookieOffset >= dac_cast<PTR_BYTE>(GetSP(pRD->pCurrentContext)));
 
@@ -1256,6 +1352,9 @@ bool EECodeManager::EnumGcRefs( PREGDISPLAY     pRD,
 
         promoteVarArgs(prevSP, varArgSig, pCtx);
     }
+#else // !FEATURE_VARARGS
+    _ASSERTE(!gcInfoDecoder.GetIsVarArg());
+#endif // FEATURE_VARARGS
 
     return true;
 
@@ -1361,7 +1460,8 @@ OBJECTREF EECodeManager::GetInstance( PREGDISPLAY    pContext,
 
     return NULL;
 #else // !USE_GC_INFO_DECODER
-    PTR_VOID token = EECodeManager::GetExactGenericsToken(pContext, pCodeInfo);
+    PTR_VOID token = NULL;
+    GetParamContextType(pContext, pCodeInfo, &token);
 
     OBJECTREF oRef = ObjectToOBJECTREF(PTR_Object(dac_cast<TADDR>(token)));
     VALIDATEOBJECTREF(oRef);
@@ -1370,9 +1470,15 @@ OBJECTREF EECodeManager::GetInstance( PREGDISPLAY    pContext,
 }
 
 GenericParamContextType EECodeManager::GetParamContextType(PREGDISPLAY     pContext,
-                                                           EECodeInfo *    pCodeInfo)
+                                                           EECodeInfo *    pCodeInfo,
+                                                           PTR_VOID *      ppGenericsToken /*= NULL*/)
 {
     LIMITED_METHOD_DAC_CONTRACT;
+
+    if (ppGenericsToken != NULL)
+    {
+        *ppGenericsToken = NULL;
+    }
 
 #ifndef USE_GC_INFO_DECODER
     /* Extract the necessary information from the info block header */
@@ -1381,11 +1487,18 @@ GenericParamContextType EECodeManager::GetParamContextType(PREGDISPLAY     pCont
     hdrInfo    *hdrInfoBody;
     PTR_CBYTE   table = pCodeInfo->DecodeGCHdrInfo(&hdrInfoBody);
 
-    if (!hdrInfoBody->genericsContext ||
-        hdrInfoBody->prologOffs != hdrInfo::NOT_IN_PROLOG ||
-        hdrInfoBody->epilogOffs != hdrInfo::NOT_IN_EPILOG)
+    bool inPrologOrEpilog = (hdrInfoBody->prologOffs != hdrInfo::NOT_IN_PROLOG ||
+                             hdrInfoBody->epilogOffs != hdrInfo::NOT_IN_EPILOG);
+    if (!hdrInfoBody->genericsContext || inPrologOrEpilog)
     {
         return GENERIC_PARAM_CONTEXT_NONE;
+    }
+
+    if (ppGenericsToken != NULL)
+    {
+        TADDR fp = GetRegdisplayFP(pContext);
+        TADDR taParamTypeArg = *PTR_TADDR(fp - GetParamTypeArgOffset(hdrInfoBody));
+        *ppGenericsToken = PTR_VOID(taParamTypeArg);
     }
 
     if (hdrInfoBody->genericsContextIsMethodDesc)
@@ -1401,21 +1514,36 @@ GenericParamContextType EECodeManager::GetParamContextType(PREGDISPLAY     pCont
 
     GcInfoDecoder gcInfoDecoder(
             gcInfoToken,
-            GcInfoDecoderFlags (DECODE_GENERICS_INST_CONTEXT)
+            DECODE_GENERICS_INST_CONTEXT
             );
 
     INT32 spOffsetGenericsContext = gcInfoDecoder.GetGenericsInstContextStackSlot();
     if (spOffsetGenericsContext != NO_GENERICS_INST_CONTEXT)
     {
+        GenericParamContextType paramContextType;
         if (gcInfoDecoder.HasMethodDescGenericsInstContext())
         {
-            return GENERIC_PARAM_CONTEXT_METHODDESC;
+            paramContextType = GENERIC_PARAM_CONTEXT_METHODDESC;
         }
         else if (gcInfoDecoder.HasMethodTableGenericsInstContext())
         {
-            return GENERIC_PARAM_CONTEXT_METHODTABLE;
+            paramContextType = GENERIC_PARAM_CONTEXT_METHODTABLE;
         }
-        return GENERIC_PARAM_CONTEXT_THIS;
+        else
+        {
+            paramContextType = GENERIC_PARAM_CONTEXT_THIS;
+        }
+
+        if (ppGenericsToken != NULL)
+        {
+            TADDR baseStackSlot = gcInfoDecoder.HasStackBaseRegister()
+                ? GetFP(pContext->pCurrentContext)
+                : GetSP(pContext->pCurrentContext);
+            TADDR taSlot = (TADDR)(spOffsetGenericsContext + baseStackSlot);
+            *ppGenericsToken = PTR_VOID(*PTR_TADDR(taSlot));
+        }
+
+        return paramContextType;
     }
     return GENERIC_PARAM_CONTEXT_NONE;
 #endif // USE_GC_INFO_DECODER
@@ -1451,26 +1579,14 @@ PTR_VOID EECodeManager::GetParamTypeArg(PREGDISPLAY     pContext,
     return PTR_VOID(taParamTypeArg);
 
 #else // !USE_GC_INFO_DECODER
-    return EECodeManager::GetExactGenericsToken(pContext, pCodeInfo);
+    PTR_VOID token = NULL;
+    GetParamContextType(pContext, pCodeInfo, &token);
+    return token;
 
 #endif // USE_GC_INFO_DECODER
 }
 
 #if defined(USE_GC_INFO_DECODER)
-/*
-    Returns the generics token.  This is used by GetInstance() and GetParamTypeArg() on WIN64.
-*/
-//static
-PTR_VOID EECodeManager::GetExactGenericsToken(PREGDISPLAY     pContext,
-                                              EECodeInfo *    pCodeInfo)
-{
-    LIMITED_METHOD_DAC_CONTRACT;
-
-    return EECodeManager::GetExactGenericsToken(GetSP(pContext->pCurrentContext),
-                                                GetFP(pContext->pCurrentContext),
-                                                pCodeInfo);
-}
-
 //static
 PTR_VOID EECodeManager::GetExactGenericsToken(TADDR           sp,
                                               TADDR           fp,
@@ -1562,7 +1678,7 @@ void * EECodeManager::GetGSCookieAddr(PREGDISPLAY     pContext,
     {
         if(relOffset >= gcInfoDecoder.GetGSCookieValidRangeStart())
         {
-            TADDR ptr = GetCallerSp(pContext) + spOffsetGSCookie;
+            TADDR ptr = GetCallerSp(pContext, pCodeInfo, flags) + spOffsetGSCookie;
 
             // Detect the end of GS cookie scope by comparing its address with SP
             // gcInfoDecoder.GetGSCookieValidRangeEnd() is not accurate. It does not
@@ -1638,7 +1754,7 @@ size_t EECodeManager::GetFunctionSize(GCInfoToken gcInfoToken)
 *  returns true.
 *  If hijacking is not possible for some reason, it return false.
 */
-bool EECodeManager::GetReturnAddressHijackInfo(GCInfoToken gcInfoToken X86_ARG(ReturnKind * returnKind))
+bool EECodeManager::GetReturnAddressHijackInfo(GCInfoToken gcInfoToken X86_ARG(ReturnKind * returnKind) X86_ARG(bool* hasAsyncRet))
 {
     CONTRACTL{
         NOTHROW;
@@ -1658,6 +1774,7 @@ bool EECodeManager::GetReturnAddressHijackInfo(GCInfoToken gcInfoToken X86_ARG(R
     }
 
     *returnKind = info.returnKind;
+    *hasAsyncRet = info.isAsync;
     return true;
 #else // !USE_GC_INFO_DECODER
 
@@ -1700,38 +1817,38 @@ unsigned int EECodeManager::GetFrameSize(GCInfoToken gcInfoToken)
 
 /*****************************************************************************/
 
-#ifndef TARGET_WASM
+// Calls a catch or finally funclet.
+EXTERN_C UINT_PTR F_CALL_CONV CallEHFunclet(Object *pThrowable, UINT_PTR pFuncletToInvoke, CONTEXT *pContext, UINT_PTR *pFuncletCallerSP);
 
-// This is an assembly helper that enables us to call into EH funclets.
-EXTERN_C DWORD_PTR STDCALL CallEHFunclet(Object *pThrowable, UINT_PTR pFuncletToInvoke, CONTEXT *pContext, UINT_PTR *pFuncletCallerSP);
+// Calls a filter funclet.
+EXTERN_C int F_CALL_CONV CallEHFilterFunclet(Object *pThrowable, CONTEXT *pContext, UINT_PTR pFuncletToInvoke, UINT_PTR *pFuncletCallerSP);
 
-// This is an assembly helper that enables us to call into EH filter funclets.
-EXTERN_C DWORD_PTR STDCALL CallEHFilterFunclet(Object *pThrowable, TADDR FP, UINT_PTR pFuncletToInvoke, UINT_PTR *pFuncletCallerSP);
-
-typedef DWORD_PTR (HandlerFn)(UINT_PTR uStackFrame, Object* pExceptionObj);
+#ifndef TARGET_WASMARCH
+typedef UINT_PTR (HandlerFn)(UINT_PTR uStackFrame, Object* pExceptionObj);
+#else
+typedef TADDR HandlerFn;
+#endif // TARGET_WASMARCH
 
 static inline UINT_PTR CastHandlerFn(HandlerFn *pfnHandler)
 {
 #ifdef TARGET_ARM
     return DataPointerToThumbCode<UINT_PTR, HandlerFn *>(pfnHandler);
+#elif defined(TARGET_WASMARCH)
+    return (TADDR)ExecutionManager::GetWasmFunctionTableIndexFromVirtualIP((TADDR)pfnHandler);
 #else
     return (UINT_PTR)pfnHandler;
 #endif
 }
 
-#endif // TARGET_WASM
 
 // Call catch, finally or filter funclet.
 // Return value:
 // * Catch funclet: address to resume at after the catch returns
 // * Finally funclet: unused
 // * Filter funclet: result of the filter funclet (EXCEPTION_CONTINUE_SEARCH (0) or EXCEPTION_EXECUTE_HANDLER (1))
-DWORD_PTR EECodeManager::CallFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilterFunclet)
+UINT_PTR EECodeManager::CallFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilterFunclet)
 {
-    DWORD_PTR dwResult = 0;
-#ifdef TARGET_WASM
-    _ASSERTE(!"CallFunclet for WASM not implemented yet");
-#else
+    UINT_PTR dwResult = 0;
     HandlerFn* pfnHandler = (HandlerFn*)pHandler;
 
     // Since the actual caller of the funclet is the assembly helper, pass the reference
@@ -1740,11 +1857,8 @@ DWORD_PTR EECodeManager::CallFunclet(OBJECTREF throwable, void* pHandler, REGDIS
 
     if (isFilterFunclet)
     {
-        // For invoking IL filter funclet, we pass the CallerSP to the funclet using which
-        // it will retrieve the framepointer for accessing the locals in the parent
-        // method.
         dwResult = CallEHFilterFunclet(OBJECTREFToObject(throwable),
-                                       GetFP(pRD->pCurrentContext),
+                                       pRD->pCurrentContext,
                                        CastHandlerFn(pfnHandler),
                                        pFuncletCallerSP);
     }
@@ -1756,7 +1870,6 @@ DWORD_PTR EECodeManager::CallFunclet(OBJECTREF throwable, void* pHandler, REGDIS
                                  pFuncletCallerSP);
     }
 
-#endif // TARGET_WASM
     return dwResult;
 }
 
@@ -1773,7 +1886,8 @@ void EECodeManager::ResumeAfterCatch(CONTEXT *pContext, size_t targetSSP, bool f
 
     if (uAbortAddr)
     {
-        STRESS_LOG2(LF_EH, LL_INFO10, "Thread abort in progress, resuming under control: IP=%p, SP=%p\n", dwResumePC, GetSP(pContext));
+        STRESS_LOG2(LF_EH, LL_INFO10, "Thread abort in progress, resuming under control: IP=%p, SP=%p\n",
+                (void*)dwResumePC, (void*)GetSP(pContext));
 
         // The dwResumePC is passed to the THROW_CONTROL_FOR_THREAD_FUNCTION ASM helper so that
         // it can establish it as its return address and native stack unwinding can work properly.
@@ -1795,7 +1909,8 @@ void EECodeManager::ResumeAfterCatch(CONTEXT *pContext, size_t targetSSP, bool f
     }
     else
     {
-        STRESS_LOG2(LF_EH, LL_INFO100, "Resuming after exception at IP=%p, SP=%p\n", GetIP(pContext), GetSP(pContext));
+        STRESS_LOG2(LF_EH, LL_INFO100, "Resuming after exception at IP=%p, SP=%p\n", (void*)GetIP(pContext),
+                    (void*)GetSP(pContext));
     }
 
     ClrRestoreNonvolatileContext(pContext, targetSSP);
@@ -1827,10 +1942,10 @@ void EECodeManager::UpdateSSP(PREGDISPLAY pRD)
 
 #ifdef FEATURE_INTERPRETER
 
-#if !defined(TARGET_WASM)
+#if !defined(TARGET_WASMARCH)
 // ASM helper that creates a TransitionBlock and calls CallInterpreterFuncletWorker
 extern "C" DWORD_PTR STDCALL CallInterpreterFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilter);
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 
 // Worker function that executes an interpreter funclet with a TransitionBlock
 // On non-WASM platforms, this is called from the ASM helper CallInterpreterFunclet
@@ -1892,9 +2007,9 @@ extern "C" DWORD_PTR STDCALL CallInterpreterFuncletWorker(OBJECTREF throwable, v
     }
 }
 
-DWORD_PTR InterpreterCodeManager::CallFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilter)
+UINT_PTR InterpreterCodeManager::CallFunclet(OBJECTREF throwable, void* pHandler, REGDISPLAY *pRD, ExInfo *pExInfo, bool isFilter)
 {
-#if !defined(TARGET_WASM)
+#if !defined(TARGET_WASMARCH)
     // Call the ASM helper which creates a real TransitionBlock
     return CallInterpreterFunclet(throwable, pHandler, pRD, pExInfo, isFilter);
 #else
@@ -1910,41 +2025,7 @@ void InterpreterCodeManager::ResumeAfterCatch(CONTEXT *pContext, size_t targetSS
 {
     TADDR resumeSP = GetSP(pContext);
     TADDR resumeIP = GetIP(pContext);
-#ifdef TARGET_WASM
-    throw ResumeAfterCatchException(resumeSP, resumeIP);
-#else
-    Thread *pThread = GetThread();
-    InterpreterFrame * pInterpreterFrame = (InterpreterFrame*)pThread->GetFrame();
-
-    ClrCaptureContext(pContext);
-
-    TADDR targetSP = pInterpreterFrame->GetInterpExecMethodSP();
-
-    // We are resuming in interpreter frame. So we need to skip all native, JIT and AOT generated frames until we reach
-    // the resumeSP
-    do
-    {
-        if (ExecutionManager::IsManagedCode(GetIP(pContext)))
-        {
-            // JIT / AOT generated managed code
-            Thread::VirtualUnwindCallFrame(pContext);
-        }
-        else
-        {
-#ifdef TARGET_UNIX
-            PAL_VirtualUnwind(pContext);
-#else
-            Thread::VirtualUnwindCallFrame(pContext);
-#endif
-        }
-    }
-    while (GetSP(pContext) != targetSP);
-
-#if defined(HOST_AMD64) && defined(HOST_WINDOWS)
-    targetSSP = pInterpreterFrame->GetInterpExecMethodSSP();
-#endif
-    ExecuteFunctionBelowContext((PCODE)ThrowResumeAfterCatchException, pContext, targetSSP, resumeSP, resumeIP);
-#endif // TARGET_WASM
+    ThrowResumeAfterCatchException(resumeSP, resumeIP);
 }
 
 #if defined(HOST_AMD64) && defined(HOST_WINDOWS)
@@ -2149,7 +2230,6 @@ bool InterpreterCodeManager::UnwindStackFrame(PREGDISPLAY     pRD,
 
     SyncRegDisplayToCurrentContext(pRD);
     pRD->IsCallerContextValid = FALSE;
-    pRD->IsCallerSPValid = FALSE;
 
     return true;
 }
@@ -2181,7 +2261,14 @@ void InterpreterCodeManager::EnsureCallerContextIsValid(PREGDISPLAY  pRD, EECode
     if( !pRD->IsCallerContextValid )
     {
         // We need to make a copy here (instead of switching the pointers), in order to preserve the current context
-        *(pRD->pCallerContext) = *(pRD->pCurrentContext);
+        if (flags & GcRootScan)
+        {
+            CopyCallerContextForGCScan(pRD->pCallerContext, pRD->pCurrentContext);
+        }
+        else
+        {
+            *(pRD->pCallerContext) = *(pRD->pCurrentContext);
+        }
         TADDR sp = (TADDR)GetRegdisplaySP(pRD);
         VirtualUnwindInterpreterCallFrame(sp, pRD->pCallerContext);
         // Preserve the context pointers, they are used by floating point registers unwind starting at the original context.
@@ -2265,9 +2352,23 @@ bool InterpreterCodeManager::EnumGcRefs(PREGDISPLAY     pContext,
 
     InterpreterGcInfoDecoder gcInfoDecoder(
                                            gcInfoToken,
-                                           GcInfoDecoderFlags (DECODE_GC_LIFETIMES | DECODE_SECURITY_OBJECT | DECODE_VARARG),
+                                           GcInfoDecoderFlags (DECODE_GC_LIFETIMES | DECODE_SECURITY_OBJECT | DECODE_VARARG | DECODE_GENERICS_INST_CONTEXT),
                                            curOffs
                                            );
+
+#ifndef DACCESS_COMPILE
+    if ((flags & GcRootScan) != 0)
+    {
+        GCCONTEXT* gcctx = static_cast<GCCONTEXT*>(hCallBack);
+        if (gcctx->sc->promotion &&
+            (gcInfoDecoder.HasMethodDescGenericsInstContext() || gcInfoDecoder.HasMethodTableGenericsInstContext()))
+        {
+            PTR_InterpMethodContextFrame frame = dac_cast<PTR_InterpMethodContextFrame>(GetSP(pContext->pCurrentContext));
+            TADDR baseStackSlot = dac_cast<TADDR>((uintptr_t)frame->pStack);
+            ReportGenericsContext(gcInfoDecoder, baseStackSlot, pCodeInfo, gcctx);
+        }
+    }
+#endif // !DACCESS_COMPILE
 
     if (!gcInfoDecoder.EnumerateLiveSlots(
                                           pContext,
@@ -2305,7 +2406,9 @@ OBJECTREF InterpreterCodeManager::GetInstance(PREGDISPLAY     pContext,
 {
     PTR_InterpMethodContextFrame frame = dac_cast<PTR_InterpMethodContextFrame>(GetSP(pContext->pCurrentContext));
     TADDR baseStackSlot = dac_cast<TADDR>((uintptr_t)frame->pStack);
-    return *dac_cast<PTR_OBJECTREF>(baseStackSlot);
+    // Read the slot as a raw pointer: interpreter stack slots are not viewed through checked
+    // OBJECTREFs (see LOCAL_VAR_OBJREF in interpexec.cpp).
+    return ObjectToOBJECTREF(*dac_cast<PTR_PTR_Object>(baseStackSlot));
 }
 
 PTR_VOID InterpreterCodeManager::GetParamTypeArg(PREGDISPLAY     pContext,
@@ -2333,8 +2436,14 @@ PTR_VOID InterpreterCodeManager::GetParamTypeArg(PREGDISPLAY     pContext,
 }
 
 GenericParamContextType InterpreterCodeManager::GetParamContextType(PREGDISPLAY     pContext,
-                                            EECodeInfo *    pCodeInfo)
+                                                                    EECodeInfo *    pCodeInfo,
+                                                                    PTR_VOID *      ppGenericsToken /*= NULL*/)
 {
+    if (ppGenericsToken != NULL)
+    {
+        *ppGenericsToken = NULL;
+    }
+
     MethodDesc *pMD = pCodeInfo->GetMethodDesc();
     GenericParamContextType paramContextType = GENERIC_PARAM_CONTEXT_NONE;
 
@@ -2344,6 +2453,24 @@ GenericParamContextType InterpreterCodeManager::GetParamContextType(PREGDISPLAY 
         paramContextType = GENERIC_PARAM_CONTEXT_METHODTABLE;
     else if (pMD->AcquiresInstMethodTableFromThis())
         paramContextType = GENERIC_PARAM_CONTEXT_THIS;
+
+    if (paramContextType != GENERIC_PARAM_CONTEXT_NONE && ppGenericsToken != NULL)
+    {
+        GCInfoToken gcInfoToken = pCodeInfo->GetGCInfoToken();
+        InterpreterGcInfoDecoder gcInfoDecoder(
+                gcInfoToken,
+                DECODE_GENERICS_INST_CONTEXT
+                );
+
+        INT32 spOffsetGenericsContext = gcInfoDecoder.GetGenericsInstContextStackSlot();
+        if (spOffsetGenericsContext != NO_GENERICS_INST_CONTEXT)
+        {
+            PTR_InterpMethodContextFrame frame = dac_cast<PTR_InterpMethodContextFrame>(GetSP(pContext->pCurrentContext));
+            TADDR baseStackSlot = dac_cast<TADDR>((uintptr_t)frame->pStack);
+            TADDR taSlot = (TADDR)(spOffsetGenericsContext + baseStackSlot);
+            *ppGenericsToken = PTR_VOID(*PTR_TADDR(taSlot));
+        }
+    }
 
     return paramContextType;
 }

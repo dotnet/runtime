@@ -1,6 +1,9 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+// This task is replicated in dotnet/sdk at src/Tasks/Microsoft.NET.Build.Tasks/PrepareForReadyToRunCompilation.cs.
+// Keep both copies synchronized.
+
 #nullable disable
 
 using System.Reflection;
@@ -80,7 +83,7 @@ namespace Microsoft.NET.Build.Tasks
                 if (ReadyToRunUseCrossgen2 && !string.IsNullOrEmpty(Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS)))
                     return Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS) == "windows";
                 else
-                    return RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
+                    return OperatingSystem.IsWindows();
             }
         }
 
@@ -92,7 +95,7 @@ namespace Microsoft.NET.Build.Tasks
                 if (ReadyToRunUseCrossgen2 && !string.IsNullOrEmpty(Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS)))
                     return Crossgen2Tool.GetMetadata(MetadataKeys.TargetOS) == "linux";
                 else
-                    return RuntimeInformation.IsOSPlatform(OSPlatform.Linux);
+                    return OperatingSystem.IsLinux();
             }
         }
 
@@ -142,6 +145,7 @@ namespace Microsoft.NET.Build.Tasks
             var exclusionSet = ExcludeList == null || Crossgen2Composite ? null : new HashSet<string>(ExcludeList, StringComparer.OrdinalIgnoreCase);
             var compositeExclusionSet = PublishReadyToRunCompositeExclusions == null || !Crossgen2Composite ? null : new HashSet<string>(PublishReadyToRunCompositeExclusions, StringComparer.OrdinalIgnoreCase);
             var compositeRootSet = PublishReadyToRunCompositeRoots == null || !Crossgen2Composite ? null : new HashSet<string>(PublishReadyToRunCompositeRoots, StringComparer.OrdinalIgnoreCase);
+            List<string> compositeComponentOutputs = new();
 
             foreach (var file in inputFiles)
             {
@@ -163,8 +167,12 @@ namespace Microsoft.NET.Build.Tasks
                     continue;
                 }
 
-                var outputR2RImageRelativePath = file.GetMetadata(MetadataKeys.RelativePath);
-                var outputR2RImage = Path.Combine(OutputPath, outputR2RImageRelativePath);
+                TaskItem r2rFileToPublish = CreateReadyToRunFileToPublish(
+                    file,
+                    file.GetMetadata(MetadataKeys.RelativePath),
+                    isCompositeImage: false,
+                    out string outputR2RImageRelativePath,
+                    out string outputR2RImage);
 
                 string outputPDBImage = null;
                 string outputPDBImageRelativePath = null;
@@ -222,19 +230,24 @@ namespace Microsoft.NET.Build.Tasks
                 else if (eligibility.CompileUnrootedIntoCompositeImage)
                 {
                     r2rCompositeUnrootedInput.Add(file);
+
+                    // crossgen2 emits component assemblies flat into the composite output directory using only their
+                    // file names, so the publish source path must use just the file name. The RelativePath metadata
+                    // continues to drive the final publish destination.
+                    r2rFileToPublish.ItemSpec = Path.Combine(OutputPath, Path.GetFileName(outputR2RImageRelativePath));
+                    compositeComponentOutputs.Add(r2rFileToPublish.ItemSpec);
                 }
                 else if (eligibility.CompileIntoCompositeImage)
                 {
                     r2rCompositeInputList.Add(file);
+
+                    // crossgen2 emits component assemblies flat into the composite output directory using only their
+                    // file names, so the publish source path must use just the file name. The RelativePath metadata
+                    // continues to drive the final publish destination.
+                    r2rFileToPublish.ItemSpec = Path.Combine(OutputPath, Path.GetFileName(outputR2RImageRelativePath));
+                    compositeComponentOutputs.Add(r2rFileToPublish.ItemSpec);
                 }
 
-                // This TaskItem corresponds to the output R2R image. It is equivalent to the input TaskItem, only the ItemSpec for it points to the new path
-                // for the newly created R2R image
-                TaskItem r2rFileToPublish = new(file)
-                {
-                    ItemSpec = outputR2RImage
-                };
-                r2rFileToPublish.RemoveMetadata(MetadataKeys.OriginalItemSpec);
                 r2rFilesPublishList.Add(r2rFileToPublish);
 
                 // Note: ReadyToRun PDB/Map files are not needed for debugging. They are only used for profiling, therefore the default behavior is to not generate them
@@ -277,23 +290,16 @@ namespace Microsoft.NET.Build.Tasks
             {
                 MainAssembly.SetMetadata(MetadataKeys.RelativePath, Path.GetFileName(MainAssembly.ItemSpec));
 
-                var compositeR2RImageRelativePath = MainAssembly.GetMetadata(MetadataKeys.RelativePath);
-                compositeR2RImageRelativePath = Path.ChangeExtension(compositeR2RImageRelativePath, "r2r" + Path.GetExtension(compositeR2RImageRelativePath));
-
-                // For non-PE formats, we may need to do a post-processing step to get the final R2R image
-                // after running crossgen2. In this case, compositeR2RImageRelativePath is the intermediate file
-                // produced by crossgen2, and compositeR2RFinalImageRelativePath is the final file to be published
-                // by any post-crossgen2 linking steps and used at runtime.
-                var compositeR2RFinalImageRelativePath = compositeR2RImageRelativePath;
-
-                if (Crossgen2ContainerFormat == "macho")
-                {
-                    compositeR2RImageRelativePath = Path.ChangeExtension(compositeR2RImageRelativePath, ".o");
-                    compositeR2RFinalImageRelativePath = Path.ChangeExtension(compositeR2RImageRelativePath, ".dylib");
-                }
-
-                var compositeR2RImage = Path.Combine(OutputPath, compositeR2RImageRelativePath);
-                var compositeR2RImageFinal = Path.Combine(OutputPath, compositeR2RFinalImageRelativePath);
+                string mainAssemblyRelativePath = MainAssembly.GetMetadata(MetadataKeys.RelativePath);
+                string compositeR2RImageBaseRelativePath = Path.ChangeExtension(
+                    mainAssemblyRelativePath,
+                    "r2r" + Path.GetExtension(mainAssemblyRelativePath));
+                TaskItem compositeR2RFileToPublish = CreateReadyToRunFileToPublish(
+                    MainAssembly,
+                    compositeR2RImageBaseRelativePath,
+                    isCompositeImage: true,
+                    out string compositeR2RImageRelativePath,
+                    out string compositeR2RImage);
 
                 TaskItem r2rCompilationEntry = new(MainAssembly)
                 {
@@ -301,6 +307,7 @@ namespace Microsoft.NET.Build.Tasks
                 };
                 r2rCompilationEntry.SetMetadata(MetadataKeys.OutputR2RImage, compositeR2RImage);
                 r2rCompilationEntry.SetMetadata(MetadataKeys.CreateCompositeImage, "true");
+                r2rCompilationEntry.SetMetadata(MetadataKeys.AdditionalOutputs, string.Join(";", compositeComponentOutputs));
                 r2rCompilationEntry.RemoveMetadata(MetadataKeys.OriginalItemSpec);
 
                 if (EmitSymbols)
@@ -345,22 +352,49 @@ namespace Microsoft.NET.Build.Tasks
 
                 imageCompilationList.Add(r2rCompilationEntry);
 
-                // Publish it
-                TaskItem compositeR2RFileToPublish = new(MainAssembly)
-                {
-                    ItemSpec = compositeR2RImageFinal
-                };
-                compositeR2RFileToPublish.RemoveMetadata(MetadataKeys.OriginalItemSpec);
-                compositeR2RFileToPublish.SetMetadata(MetadataKeys.RelativePath, compositeR2RFinalImageRelativePath);
-
-                if (compositeR2RImageFinal != compositeR2RImage)
-                {
-                    compositeR2RFileToPublish.SetMetadata(MetadataKeys.RequiresNativeLink, "true");
-                    compositeR2RFileToPublish.SetMetadata(MetadataKeys.NativeLinkerInputPath, compositeR2RImage);
-                }
-
                 r2rFilesPublishList.Add(compositeR2RFileToPublish);
             }
+        }
+
+        private TaskItem CreateReadyToRunFileToPublish(
+            ITaskItem inputFile,
+            string relativePath,
+            bool isCompositeImage,
+            out string compilerOutputRelativePath,
+            out string compilerOutputPath)
+        {
+            // Crossgen2 emits WebAssembly directly, while Mach-O composite output is an object file
+            // that must be linked into the dylib published by the SDK.
+            (string compilerExtension, string publishExtension) = Crossgen2ContainerFormat switch
+            {
+                "macho" when isCompositeImage => (".o", ".dylib"),
+                "wasm" => (".wasm", ".wasm"),
+                _ => (null, null),
+            };
+
+            compilerOutputRelativePath = compilerExtension is null
+                ? relativePath
+                : Path.ChangeExtension(relativePath, compilerExtension);
+            string publishOutputRelativePath = publishExtension is null
+                ? relativePath
+                : Path.ChangeExtension(relativePath, publishExtension);
+
+            compilerOutputPath = Path.Combine(OutputPath, compilerOutputRelativePath);
+            string publishOutputPath = Path.Combine(OutputPath, publishOutputRelativePath);
+            TaskItem fileToPublish = new(inputFile)
+            {
+                ItemSpec = publishOutputPath
+            };
+            fileToPublish.RemoveMetadata(MetadataKeys.OriginalItemSpec);
+            fileToPublish.SetMetadata(MetadataKeys.RelativePath, publishOutputRelativePath);
+
+            if (publishOutputPath != compilerOutputPath)
+            {
+                fileToPublish.SetMetadata(MetadataKeys.RequiresNativeLink, "true");
+                fileToPublish.SetMetadata(MetadataKeys.NativeLinkerInputPath, compilerOutputPath);
+            }
+
+            return fileToPublish;
         }
 
         private struct Eligibility

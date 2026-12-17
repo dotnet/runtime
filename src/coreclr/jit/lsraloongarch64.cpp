@@ -103,7 +103,7 @@ int LinearScan::BuildNode(GenTree* tree)
         break;
 
         case GT_STORE_LCL_VAR:
-            if (tree->IsMultiRegLclVar() && isCandidateMultiRegLclVar(tree->AsLclVar()))
+            if (tree->IsMultiRegStoreLclVar() && isCandidateMultiRegStoreLclVar(tree->AsLclVar()))
             {
                 dstCount = m_compiler->lvaGetDesc(tree->AsLclVar())->lvFieldCnt;
             }
@@ -111,6 +111,10 @@ int LinearScan::BuildNode(GenTree* tree)
 
         case GT_STORE_LCL_FLD:
             srcCount = BuildStoreLoc(tree->AsLclVarCommon());
+            break;
+
+        case GT_STORE_LCL_VARS:
+            srcCount = BuildStoreLclVars(tree->AsStoreLclVars());
             break;
 
         case GT_FIELD_LIST:
@@ -175,16 +179,9 @@ int LinearScan::BuildNode(GenTree* tree)
 
         case GT_RETFILT:
             assert(dstCount == 0);
-            if (tree->TypeIs(TYP_VOID))
-            {
-                srcCount = 0;
-            }
-            else
-            {
-                assert(tree->TypeIs(TYP_INT));
-                srcCount = 1;
-                BuildUse(tree->gtGetOp1(), RBM_INTRET.GetIntRegSet());
-            }
+            assert(tree->TypeIs(TYP_INT));
+            srcCount = 1;
+            BuildUse(tree->gtGetOp1(), RBM_INTRET.GetIntRegSet());
             break;
 
         case GT_NOP:
@@ -310,19 +307,48 @@ int LinearScan::BuildNode(GenTree* tree)
 
         case GT_INTRINSIC:
         {
-            noway_assert((tree->AsIntrinsic()->gtIntrinsicName == NI_System_Math_Abs) ||
-                         (tree->AsIntrinsic()->gtIntrinsicName == NI_System_Math_Ceiling) ||
-                         (tree->AsIntrinsic()->gtIntrinsicName == NI_System_Math_Floor) ||
-                         (tree->AsIntrinsic()->gtIntrinsicName == NI_System_Math_Round) ||
-                         (tree->AsIntrinsic()->gtIntrinsicName == NI_System_Math_Sqrt));
+            NamedIntrinsic intrinsicName = tree->AsIntrinsic()->gtIntrinsicName;
+            noway_assert((intrinsicName == NI_System_Math_Abs) || (intrinsicName == NI_System_Math_Ceiling) ||
+                         (intrinsicName == NI_System_Math_Floor) || (intrinsicName == NI_System_Math_MaxNative) ||
+                         (intrinsicName == NI_System_Math_MinNative) || (intrinsicName == NI_System_Math_Round) ||
+                         (intrinsicName == NI_System_Math_Sqrt) || (intrinsicName == NI_PRIMITIVE_SaturateToInt8) ||
+                         (intrinsicName == NI_PRIMITIVE_SaturateToInt16) ||
+                         (intrinsicName == NI_PRIMITIVE_SaturateToUInt8) ||
+                         (intrinsicName == NI_PRIMITIVE_SaturateToUInt16));
 
-            // Both operand and its result must be of the same floating point type.
             GenTree* op1 = tree->gtGetOp1();
-            assert(varTypeIsFloating(op1));
-            assert(op1->TypeGet() == tree->TypeGet());
+            GenTree* op2 = tree->gtGetOp2IfPresent();
 
             BuildUse(op1);
             srcCount = 1;
+
+            if (op2 != nullptr)
+            {
+                BuildUse(op2);
+                srcCount++;
+            }
+
+            // Integer-domain saturation intrinsics need a temp register for bound constants.
+            if ((intrinsicName == NI_PRIMITIVE_SaturateToInt8) || (intrinsicName == NI_PRIMITIVE_SaturateToInt16) ||
+                (intrinsicName == NI_PRIMITIVE_SaturateToUInt8) || (intrinsicName == NI_PRIMITIVE_SaturateToUInt16))
+            {
+                assert(op2 == nullptr);
+                assert(varTypeIsIntegral(op1));
+                assert(varTypeIsIntegral(tree));
+                buildInternalIntRegisterDefForNode(tree);
+                setInternalRegsDelayFree = true;
+                buildInternalRegisterUses();
+            }
+            else
+            {
+                assert(varTypeIsFloating(op1));
+                assert(op1->TypeGet() == tree->TypeGet());
+                if (op2 != nullptr)
+                {
+                    assert(op2->TypeGet() == tree->TypeGet());
+                }
+            }
+
             assert(dstCount == 1);
             BuildDef(tree);
         }
@@ -436,7 +462,7 @@ int LinearScan::BuildNode(GenTree* tree)
                 assert(size->isContained());
                 srcCount = 0;
 
-                size_t sizeVal = size->AsIntCon()->gtIconVal;
+                size_t sizeVal = size->AsIntCon()->IconValue();
 
                 if (sizeVal != 0)
                 {

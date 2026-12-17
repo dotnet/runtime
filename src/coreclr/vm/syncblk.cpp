@@ -124,7 +124,7 @@ RCW* InteropSyncBlockInfo::GetRCWAndIncrementUseCount()
         }
 
         // somebody else holds the lock, retry
-        __SwitchToThread(0, ++dwSwitchCount);
+        minipal_switch_to_thread(++dwSwitchCount);
     }
 }
 
@@ -164,7 +164,7 @@ void InteropSyncBlockInfo::SetRawRCW(RCW* pRCW)
             }
 
             // somebody else holds the lock, retry
-            __SwitchToThread(0, ++dwSwitchCount);
+            minipal_switch_to_thread(++dwSwitchCount);
         }
     }
 }
@@ -254,7 +254,7 @@ inline
 BOOL  SyncBlockCache::CardSetP (size_t card)
 {
     WRAPPER_NO_CONTRACT;
-    return ( m_EphemeralBitmap [ CardWord (card) ] & (1 << CardBit (card)));
+    return  m_EphemeralBitmap [ CardWord (card) ] & (1 << CardBit (card));
 }
 
 inline
@@ -282,11 +282,9 @@ void SyncBlockCache::Init()
 {
     CONTRACTL
     {
-        CONSTRUCTOR_CHECK;
         THROWS;
         GC_NOTRIGGER;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
     }
     CONTRACTL_END;
 
@@ -366,77 +364,94 @@ void SyncBlockCache::CleanupSyncBlocks()
     // IMPORTANT: This must be set before the sync block cleanup bit is reset on the thread.
     m_bSyncBlockCleanupInProgress = TRUE;
 
-    struct Param
+    // Runs on both normal and exceptional exit. On exceptional exit, the GC mode is restored first.
+    struct CleanupHolder
     {
         SyncBlockCache *pThis;
         SyncBlock* psb;
 #ifdef FEATURE_COMINTEROP
         RCW* pRCW;
 #endif
-    } param;
-    param.pThis = this;
-    param.psb = NULL;
-#ifdef FEATURE_COMINTEROP
-    param.pRCW = NULL;
-#endif
+        BOOL fGCDisabled;
+        bool fCompleted;
 
-    EE_TRY_FOR_FINALLY(Param *, pParam, &param)
-    {
-        // reset the flag
-        FinalizerThread::GetFinalizerThread()->ResetSyncBlockCleanup();
-
-        // walk the cleanup list and cleanup 'em up
-        while ((pParam->psb = pParam->pThis->GetNextCleanupSyncBlock()) != NULL)
+        ~CleanupHolder()
         {
-#ifdef FEATURE_COMINTEROP
-            InteropSyncBlockInfo* pInteropInfo = pParam->psb->GetInteropInfoNoCreate();
-            if (pInteropInfo)
+            if (!fCompleted)
             {
-                pParam->pRCW = pInteropInfo->GetRawRCW();
-                if (pParam->pRCW)
+                Thread *pThread = GetThread();
+                if (fGCDisabled != pThread->PreemptiveGCDisabled())
                 {
-                    // We should have initialized the cleanup list with the
-                    // first RCW cache we created
-                    _ASSERTE(g_pRCWCleanupList != NULL);
-
-                    g_pRCWCleanupList->AddWrapper(pParam->pRCW);
-
-                    pParam->pRCW = NULL;
-                    pInteropInfo->SetRawRCW(NULL);
+                    if (fGCDisabled)
+                        pThread->DisablePreemptiveGC();
+                    else
+                        pThread->EnablePreemptiveGC();
                 }
             }
-#endif // FEATURE_COMINTEROP
 
-            // Delete the sync block.
-            pParam->pThis->DeleteSyncBlock(pParam->psb);
-            pParam->psb = NULL;
-
-            // pulse GC mode to allow GC to perform its work
-            if (FinalizerThread::GetFinalizerThread()->CatchAtSafePoint())
-            {
-                FinalizerThread::GetFinalizerThread()->PulseGCMode();
-            }
-        }
+            // We are finished cleaning up the sync blocks.
+            pThis->m_bSyncBlockCleanupInProgress = FALSE;
 
 #ifdef FEATURE_COMINTEROP
-        // Now clean up the rcw's sorted by context
-        if (g_pRCWCleanupList != NULL)
-            g_pRCWCleanupList->CleanupAllWrappers();
-#endif // FEATURE_COMINTEROP
-    }
-    EE_FINALLY
-    {
-        // We are finished cleaning up the sync blocks.
-        m_bSyncBlockCleanupInProgress = FALSE;
-
-#ifdef FEATURE_COMINTEROP
-        if (param.pRCW)
-            param.pRCW->Cleanup();
+            if (pRCW)
+                pRCW->Cleanup();
 #endif
 
-        if (param.psb)
-            DeleteSyncBlock(param.psb);
-    } EE_END_FINALLY;
+            if (psb)
+                pThis->DeleteSyncBlock(psb);
+        }
+    } holder;
+    holder.pThis = this;
+    holder.psb = NULL;
+#ifdef FEATURE_COMINTEROP
+    holder.pRCW = NULL;
+#endif
+    holder.fGCDisabled = GetThread()->PreemptiveGCDisabled();
+    holder.fCompleted = false;
+
+    // reset the flag
+    FinalizerThread::GetFinalizerThread()->ResetSyncBlockCleanup();
+
+    // walk the cleanup list and cleanup 'em up
+    while ((holder.psb = GetNextCleanupSyncBlock()) != NULL)
+    {
+#ifdef FEATURE_COMINTEROP
+        InteropSyncBlockInfo* pInteropInfo = holder.psb->GetInteropInfoNoCreate();
+        if (pInteropInfo)
+        {
+            holder.pRCW = pInteropInfo->GetRawRCW();
+            if (holder.pRCW)
+            {
+                // We should have initialized the cleanup list with the
+                // first RCW cache we created
+                _ASSERTE(g_pRCWCleanupList != NULL);
+
+                g_pRCWCleanupList->AddWrapper(holder.pRCW);
+
+                holder.pRCW = NULL;
+                pInteropInfo->SetRawRCW(NULL);
+            }
+        }
+#endif // FEATURE_COMINTEROP
+
+        // Delete the sync block.
+        DeleteSyncBlock(holder.psb);
+        holder.psb = NULL;
+
+        // pulse GC mode to allow GC to perform its work
+        if (FinalizerThread::GetFinalizerThread()->CatchAtSafePoint())
+        {
+            FinalizerThread::GetFinalizerThread()->PulseGCMode();
+        }
+    }
+
+#ifdef FEATURE_COMINTEROP
+    // Now clean up the rcw's sorted by context
+    if (g_pRCWCleanupList != NULL)
+        g_pRCWCleanupList->CleanupAllWrappers();
+#endif // FEATURE_COMINTEROP
+
+    holder.fCompleted = true;
 }
 
 // create the sync block cache
@@ -448,7 +463,6 @@ void SyncBlockCache::Start()
         THROWS;
         GC_NOTRIGGER;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM(););
     }
     CONTRACTL_END;
 
@@ -555,7 +569,6 @@ SyncBlock *SyncBlockCache::GetNextFreeSyncBlock()
 {
     CONTRACTL
     {
-        INJECT_FAULT(COMPlusThrowOM());
         THROWS;
         GC_NOTRIGGER;
         MODE_ANY;
@@ -612,15 +625,14 @@ void SyncBlockCache::Grow()
         THROWS;
         GC_NOTRIGGER;
         MODE_COOPERATIVE;
-        INJECT_FAULT(COMPlusThrowOM(););
     }
     CONTRACTL_END;
 
     STRESS_LOG0(LF_SYNC, LL_INFO10000, "SyncBlockCache::NewSyncBlockSlot growing SyncBlockCache \n");
 
-    NewArrayHolder<SyncTableEntry> newSyncTable (NULL);
-    NewArrayHolder<DWORD>          newBitMap    (NULL);
-    DWORD *                        oldBitMap;
+    NewArrayHolder<SyncTableEntry> newSyncTable;
+    NewArrayHolder<DWORD> newBitMap;
+    DWORD* oldBitMap;
 
     // Compute the size of the new synctable. Normally, we double it - unless
     // doing so would create slots with indices too high to fit within the
@@ -649,11 +661,6 @@ void SyncBlockCache::Grow()
         //! From here on, we assume that we will succeed and start doing global side-effects.
         //! Any operation that could fail must occur before this point.
         CANNOTTHROWCOMPLUSEXCEPTION();
-        FAULT_FORBID();
-
-        newSyncTable.SuppressRelease();
-        newBitMap.SuppressRelease();
-
 
         // We chain old table because we can't delete
         // them before all the threads are stopped
@@ -670,14 +677,14 @@ void SyncBlockCache::Grow()
                     BitMapSize (m_SyncTableSize)*sizeof (DWORD));
 
         oldBitMap = m_EphemeralBitmap;
-        m_EphemeralBitmap = newBitMap;
+        m_EphemeralBitmap = newBitMap.Detach();
         delete[] oldBitMap;
 
         _ASSERTE((m_SyncTableSize & MASK_SYNCBLOCKINDEX) == m_SyncTableSize);
         // note: we do not care if another thread does not see the new size
         // however we really do not want it to see the new size without seeing the new array
         //@TODO do we still leak here if two threads come here at the same time ?
-        InterlockedExchangeT(&SyncTableEntry::GetSyncTableEntryByRef(), newSyncTable.GetValue());
+        InterlockedExchangeT(&SyncTableEntry::GetSyncTableEntryByRef(), newSyncTable.Detach());
 
         m_FreeSyncTableIndex++;
 
@@ -706,7 +713,6 @@ DWORD SyncBlockCache::NewSyncBlockSlot(Object *obj)
         THROWS;
         GC_NOTRIGGER;
         MODE_COOPERATIVE;
-        INJECT_FAULT(COMPlusThrowOM(););
     }
     CONTRACTL_END;
     _ASSERTE(m_CacheLock.OwnedByCurrentThread()); // GetSyncBlock takes the lock, make sure no one else does.
@@ -764,8 +770,7 @@ void SyncBlockCache::DeleteSyncBlock(SyncBlock *psb)
         INSTANCE_CHECK;
         THROWS;
         GC_TRIGGERS;
-        MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM());
+        MODE_COOPERATIVE;
     }
     CONTRACTL_END;
 
@@ -816,7 +821,6 @@ void    SyncBlockCache::DeleteSyncBlockMemory(SyncBlock *psb)
         INSTANCE_CHECK;
         NOTHROW;
         GC_NOTRIGGER;
-        FORBID_FAULT;
     }
     CONTRACTL_END
 
@@ -826,29 +830,6 @@ void    SyncBlockCache::DeleteSyncBlockMemory(SyncBlock *psb)
     psb->m_pNext = m_FreeBlockList;
     m_FreeBlockList = psb;
 
-}
-
-// free a used sync block
-void SyncBlockCache::GCDeleteSyncBlock(SyncBlock *psb)
-{
-    CONTRACTL
-    {
-        INSTANCE_CHECK;
-        NOTHROW;
-        GC_NOTRIGGER;
-        MODE_ANY;
-    }
-    CONTRACTL_END;
-
-    // Destruct the SyncBlock, but don't reclaim its memory.  (Overridden
-    // operator delete).
-    delete psb;
-
-    m_ActiveCount--;
-    m_FreeCount++;
-
-    psb->m_pNext = m_FreeBlockList;
-    m_FreeBlockList = psb;
 }
 
 void SyncBlockCache::GCWeakPtrScan(HANDLESCANPROC scanProc, uintptr_t lp1, uintptr_t lp2)
@@ -961,8 +942,7 @@ void SyncBlockCache::GCWeakPtrScan(HANDLESCANPROC scanProc, uintptr_t lp1, uintp
                     if (((size_t) *keyv & 1) == 0)
                     {
                         (*scanProc) (keyv, NULL, lp1, lp2);
-                        SyncBlock   *pSB = syncTableShadow[nb].m_SyncBlock;
-                        if (*keyv != 0 && (!pSB || !pSB->IsIDisposable()))
+                        if (*keyv != 0)
                         {
                             if (syncTableShadow[nb].m_Object != SyncTableEntry::GetSyncTableEntry()[nb].m_Object)
                                 DebugBreak ();
@@ -1031,64 +1011,35 @@ BOOL SyncBlockCache::GCWeakPtrScanElement (int nb, HANDLESCANPROC scanProc, LPAR
 
     Object **keyv = (Object **) &SyncTableEntry::GetSyncTableEntry()[nb].m_Object;
 
-#ifdef DUMP_SB
-    struct Param
-    {
-        Object **keyv;
-        char *name;
-    } param;
-    param.keyv = keyv;
-
-    PAL_TRY(Param *, pParam, &param) {
-        if (! *pParam->keyv)
-            pParam->name = "null";
-        else if ((size_t) *pParam->keyv & 1)
-            pParam->name = "free";
-        else {
-            pParam->name = (*pParam->keyv)->GetClass()->GetDebugClassName();
-            if (strlen(pParam->name) == 0)
-                pParam->name = "<INVALID>";
-        }
-    } PAL_EXCEPT(EXCEPTION_EXECUTE_HANDLER) {
-        param.name = "<INVALID>";
-    }
-    PAL_ENDTRY
-    LogSpewAlways("[%4.4d]: %8.8x, %s\n", nb, *keyv, param.name);
-#endif
 
     if (((size_t) *keyv & 1) == 0)
     {
 #ifdef VERIFY_HEAP
         if (g_pConfig->GetHeapVerifyLevel () & EEConfig::HEAPVERIFY_SYNCBLK)
         {
-            STRESS_LOG3 (LF_GC | LF_SYNC, LL_INFO100000, "scanning syncblk[%d, %p, %p]\n", nb, (size_t)SyncTableEntry::GetSyncTableEntry()[nb].m_SyncBlock, (size_t)*keyv);
+              STRESS_LOG3 (LF_GC | LF_SYNC, LL_INFO100000, "scanning syncblk[%d, %p, %p]\n", nb,
+                           (void*)(size_t)SyncTableEntry::GetSyncTableEntry()[nb].m_SyncBlock,
+                           (void*)(size_t)*keyv);
         }
 #endif
 
         (*scanProc) (keyv, NULL, lp1, lp2);
-        SyncBlock   *pSB = SyncTableEntry::GetSyncTableEntry()[nb].m_SyncBlock;
-        if ((*keyv == 0 ) || (pSB && pSB->IsIDisposable()))
+        if (*keyv == 0)
         {
+            SyncBlock   *pSB = SyncTableEntry::GetSyncTableEntry()[nb].m_SyncBlock;
 #ifdef VERIFY_HEAP
             if (g_pConfig->GetHeapVerifyLevel () & EEConfig::HEAPVERIFY_SYNCBLK)
             {
-                STRESS_LOG3 (LF_GC | LF_SYNC, LL_INFO100000, "freeing syncblk[%d, %p, %p]\n", nb, (size_t)pSB, (size_t)*keyv);
+                  STRESS_LOG3 (LF_GC | LF_SYNC, LL_INFO100000, "freeing syncblk[%d, %p, %p]\n", nb,
+                               (void*)(size_t)pSB, (void*)(size_t)*keyv);
             }
 #endif
 
-            if (*keyv)
+            if (pSB)
             {
-                _ASSERTE (pSB);
-                GCDeleteSyncBlock(pSB);
-                //clean the object syncblock header
-                ((Object*)(*keyv))->GetHeader()->GCResetIndex();
-            }
-            else if (pSB)
-            {
-
                 cleanup = TRUE;
                 // insert block into cleanup list
-                InsertCleanupSyncBlock (SyncTableEntry::GetSyncTableEntry()[nb].m_SyncBlock);
+                InsertCleanupSyncBlock (pSB);
 #ifdef DUMP_SB
                 LogSpewAlways("       Cleaning up block at %4.4d\n", nb);
 #endif
@@ -1218,7 +1169,7 @@ void SyncBlockCache::VerifySyncTableEntry()
                 {
                     break;
                 }
-                __SwitchToThread(0, CALLER_LIMITS_SPINNING);
+                minipal_switch_to_thread(0);
             }
 
             DWORD idx = o->GetHeader()->GetHeaderSyncBlockIndex();
@@ -1297,7 +1248,7 @@ void DumpSyncBlockCache()
             descrip = buffer;
         }
         if (dumpSBStyle < 2)
-            LogSpewAlways("[%4.4d]: %zx %s\n", nb, oref, descrip);
+            LogSpewAlways("[%4.4d]: %p %s\n", nb, (void*)oref, descrip);
         else if (dumpSBStyle == 2)
             LogSpewAlways("[%4.4d]: %s\n", nb, descrip);
     }
@@ -1342,10 +1293,10 @@ namespace
                     YieldProcessorNormalized(); // indicate to the processor that we are spinning
                 }
                 if  (*pLock & BIT_SBLK_SPIN_LOCK)
-                    __SwitchToThread(0, ++dwSwitchCount);
+                    minipal_switch_to_thread(++dwSwitchCount);
             }
             else
-                __SwitchToThread(0, ++dwSwitchCount);
+                minipal_switch_to_thread(++dwSwitchCount);
         }
     }
 
@@ -1414,58 +1365,6 @@ DEBUG_NOINLINE void ObjHeader::ReleaseSpinLock()
     ::ReleaseSpinLock(std::addressof(m_SyncBlockValue));
 }
 
-DWORD ObjHeader::GetSyncBlockIndex()
-{
-    CONTRACTL
-    {
-        INSTANCE_CHECK;
-        THROWS;
-        GC_NOTRIGGER;
-        MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM(););
-    }
-    CONTRACTL_END;
-
-    DWORD   indx;
-
-    if ((indx = GetHeaderSyncBlockIndex()) == 0)
-    {
-        BOOL fMustCreateSyncBlock = FALSE;
-        {
-            //Need to get it from the cache
-            SyncBlockCache::LockHolder lh(SyncBlockCache::GetSyncBlockCache());
-
-            //Try one more time
-            if (GetHeaderSyncBlockIndex() == 0)
-            {
-                EnterSpinLock();
-                // Now the header will be stable - check whether hashcode, appdomain index or lock information is stored in it.
-                DWORD bits = GetBits();
-                if (((bits & (BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX | BIT_SBLK_IS_HASHCODE)) == (BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX | BIT_SBLK_IS_HASHCODE)) ||
-                    ((bits & BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX) == 0))
-                {
-                    // Need a sync block to store this info
-                    fMustCreateSyncBlock = TRUE;
-                }
-                else
-                {
-                    SetIndex(BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX | SyncBlockCache::GetSyncBlockCache()->NewSyncBlockSlot(GetBaseObject()));
-                }
-                ReleaseSpinLock();
-            }
-            // SyncBlockCache::LockHolder goes out of scope here
-        }
-
-        if (fMustCreateSyncBlock)
-            GetSyncBlock();
-
-        if ((indx = GetHeaderSyncBlockIndex()) == 0)
-            COMPlusThrowOM();
-    }
-
-    return indx;
-}
-
 #if defined (VERIFY_HEAP)
 
 BOOL ObjHeader::Validate (BOOL bVerifySyncBlkIndex)
@@ -1474,7 +1373,7 @@ BOOL ObjHeader::Validate (BOOL bVerifySyncBlkIndex)
     STATIC_CONTRACT_GC_NOTRIGGER;
     STATIC_CONTRACT_MODE_COOPERATIVE;
 
-    DWORD bits = GetBits ();
+    DWORD bits = GetBitsAcquire ();
     Object * obj = GetBaseObject ();
     BOOL bVerifyMore = g_pConfig->GetHeapVerifyLevel() & EEConfig::HEAPVERIFY_SYNCBLK;
     //the highest 2 bits have reloaded meaning
@@ -1490,12 +1389,7 @@ BOOL ObjHeader::Validate (BOOL bVerifySyncBlkIndex)
     {
         if (!GCHeapUtilities::IsGCInProgress () && !GCHeapUtilities::GetGCHeap()->IsConcurrentGCInProgress ())
         {
-#ifdef FEATURE_BASICFREEZE
             ASSERT_AND_CHECK (GCHeapUtilities::GetGCHeap()->IsInFrozenSegment(obj));
-#else //FEATURE_BASICFREEZE
-            _ASSERTE(!"Reserve bit not cleared");
-            return FALSE;
-#endif //FEATURE_BASICFREEZE
         }
     }
 
@@ -1542,44 +1436,44 @@ BOOL ObjHeader::Validate (BOOL bVerifySyncBlkIndex)
 //
 // This holder really just meets GetSyncBlock()'s special requirements. It's not a general purpose holder.
 
-
-// Do not inline this call. (fyuan)
-// SyncBlockMemoryHolder is normally a check for empty pointer and return. Inlining VoidDeleteSyncBlockMemory adds expensive exception handling.
-void VoidDeleteSyncBlockMemory(SyncBlock* psb)
+struct SyncBlockMemoryTraits final
 {
-    LIMITED_METHOD_CONTRACT;
-    SyncBlockCache::GetSyncBlockCache()->DeleteSyncBlockMemory(psb);
-}
+    using Type = SyncBlock*;
+    static constexpr Type Default() { return NULL; }
+    static void Free(Type value) noexcept
+    {
+        WRAPPER_NO_CONTRACT;
+        if (value != NULL)
+            SyncBlockCache::GetSyncBlockCache()->DeleteSyncBlockMemory(value);
+    }
+};
 
-typedef Wrapper<SyncBlock*, DoNothing<SyncBlock*>, VoidDeleteSyncBlockMemory, 0> SyncBlockMemoryHolder;
+using SyncBlockMemoryHolder = LifetimeHolder<SyncBlockMemoryTraits>;
 
 
 // get the sync block for an existing object
 SyncBlock *ObjHeader::GetSyncBlock()
 {
-    CONTRACT(SyncBlock *)
+    CONTRACTL
     {
         INSTANCE_CHECK;
         THROWS;
         GC_NOTRIGGER;
         MODE_ANY;
-        INJECT_FAULT(COMPlusThrowOM(););
-        POSTCONDITION(CheckPointer(RETVAL));
     }
-    CONTRACT_END;
+    CONTRACTL_END;
 
     PTR_SyncBlock syncBlock = GetBaseObject()->PassiveGetSyncBlock();
     DWORD      indx = 0;
-    BOOL indexHeld = FALSE;
-
     if (syncBlock)
     {
 #ifdef _DEBUG
         // Has our backpointer been correctly updated through every GC?
+        DWORD index = GetBitsAcquire() & MASK_SYNCBLOCKINDEX;
         PTR_SyncTableEntry pEntries(SyncTableEntry::GetSyncTableEntry());
-        _ASSERTE(pEntries[GetHeaderSyncBlockIndex()].m_Object == GetBaseObject());
+        _ASSERTE(pEntries[index].m_Object == GetBaseObject());
 #endif // _DEBUG
-        RETURN syncBlock;
+        return syncBlock;
     }
 
     //Need to get it from the cache
@@ -1589,7 +1483,9 @@ SyncBlock *ObjHeader::GetSyncBlock()
         //Try one more time
         syncBlock = GetBaseObject()->PassiveGetSyncBlock();
         if (syncBlock)
-            RETURN syncBlock;
+        {
+            return syncBlock;
+        }
 
         SyncBlockMemoryHolder syncBlockMemoryHolder(SyncBlockCache::GetSyncBlockCache()->GetNextFreeSyncBlock());
         syncBlock = syncBlockMemoryHolder;
@@ -1598,20 +1494,12 @@ SyncBlock *ObjHeader::GetSyncBlock()
         {
             indx = SyncBlockCache::GetSyncBlockCache()->NewSyncBlockSlot(GetBaseObject());
         }
-        else
-        {
-            //We already have an index, we need to hold the syncblock
-            indexHeld = TRUE;
-        }
-
         {
             //! NewSyncBlockSlot has side-effects that we don't have backout for - thus, that must be the last
             //! failable operation called.
             CANNOTTHROWCOMPLUSEXCEPTION();
-            FAULT_FORBID();
 
-
-            syncBlockMemoryHolder.SuppressRelease();
+            syncBlockMemoryHolder.Detach();
 
             new (syncBlock) SyncBlock(indx);
 
@@ -1641,7 +1529,8 @@ SyncBlock *ObjHeader::GetSyncBlock()
                     }
                 }
 
-                SyncTableEntry::GetSyncTableEntry() [indx].m_SyncBlock = syncBlock;
+                // Publish the fully initialized block before any reader can discover it.
+                VolatileStore(&SyncTableEntry::GetSyncTableEntry()[indx].m_SyncBlock, syncBlock);
 
                 // in order to avoid a race where some thread tries to get the AD index and we've already zapped it,
                 // make sure the syncblock etc is all setup with the AD index prior to replacing the index
@@ -1652,18 +1541,13 @@ SyncBlock *ObjHeader::GetSyncBlock()
                     SetIndex(BIT_SBLK_IS_HASH_OR_SYNCBLKINDEX | indx);
                 }
 
-                //If we had already an index, hold the syncblock
-                //for the lifetime of the object.
-                if (indexHeld)
-                    syncBlock->SetPrecious();
-
                 ReleaseSpinLock();
             }
         }
         // SyncBlockCache::LockHolder goes out of scope here
     }
 
-    RETURN syncBlock;
+    return syncBlock;
 }
 
 // ***************************************************************************
@@ -1675,8 +1559,6 @@ SyncBlock *ObjHeader::GetSyncBlock()
 bool SyncBlock::SetInteropInfo(InteropSyncBlockInfo* pInteropInfo)
 {
     WRAPPER_NO_CONTRACT;
-    SetPrecious();
-
     // We could be agile, but not have noticed yet.  We can't assert here
     //  that we live in any given domain, nor is this an appropriate place
     //  to re-parent the syncblock.
@@ -1696,9 +1578,6 @@ bool SyncBlock::SetInteropInfo(InteropSyncBlockInfo* pInteropInfo)
 void SyncBlock::SetEnCInfo(EnCSyncBlockInfo *pEnCInfo)
 {
     WRAPPER_NO_CONTRACT;
-
-    // We can't recreate the field contents, so this SyncBlock can never go away
-    SetPrecious();
 
     // Store the field info (should only ever happen once)
     _ASSERTE( m_pEnCInfo == NULL );
@@ -1730,8 +1609,6 @@ OBJECTHANDLE SyncBlock::GetOrCreateLock(OBJECTREF lockObj)
     {
         return existingLock;
     }
-
-    SetPrecious();
 
     // We'll likely need to put this lock object into the sync block.
     // Create the handle here.
@@ -1832,7 +1709,7 @@ BOOL SyncBlock::TryGetLockInfo(DWORD *pThreadId, DWORD *pRecursionLevel)
         *pThreadId = threadId;
         *pRecursionLevel = (m_thinLock & SBLK_MASK_LOCK_RECLEVEL) >> SBLK_RECLEVEL_SHIFT;
 
-        return (threadId != 0);
+        return threadId != 0;
     }
     else
     {
@@ -1854,4 +1731,3 @@ void ObjHeader::IllegalAlignPad()
     _ASSERTE(m_alignpad == 0);
 }
 #endif // HOST_64BIT && _DEBUG
-

@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.10..3.26)
 
 project(System.Security.Cryptography.Native C)
 
-if(CLR_CMAKE_TARGET_ARCH_WASM)
+if(CLR_CMAKE_TARGET_ARCH_WASMARCH)
     message(FATAL_ERROR "Not implemented for WASM")
 endif()
 
@@ -19,7 +19,7 @@ add_definitions(-DOPENSSL_API_COMPAT=0x10100000L)
 # is installed under versioned eopenssl* prefixes. In distro-agnostic mode,
 # prefer the newest packaged OpenSSL discovered in the sysroot.
 if (CLR_CMAKE_TARGET_OPENBSD AND FEATURE_DISTRO_AGNOSTIC_SSL)
-    file(GLOB _openbsd_eopenssl_configs "${CMAKE_SYSROOT}/lib/eopenssl*/cmake/OpenSSL/OpenSSLConfig.cmake")
+    file(GLOB _openbsd_eopenssl_configs "${CMAKE_SYSROOT}/usr/local/lib/eopenssl*/cmake/OpenSSL/OpenSSLConfig.cmake")
     if (_openbsd_eopenssl_configs)
         list(SORT _openbsd_eopenssl_configs)
         list(REVERSE _openbsd_eopenssl_configs)
@@ -34,8 +34,8 @@ if (CLR_CMAKE_TARGET_OPENBSD AND FEATURE_DISTRO_AGNOSTIC_SSL)
         unset(OPENSSL_SSL_LIBRARY CACHE)
         set(OpenSSL_DIR "${_openbsd_openssl_dir}" CACHE PATH "OpenSSL config directory" FORCE)
 
-        if (EXISTS "${CMAKE_SYSROOT}/include/${_openbsd_openssl_name}")
-            set(OPENSSL_INCLUDE_DIR "${CMAKE_SYSROOT}/include/${_openbsd_openssl_name}" CACHE PATH "OpenSSL include directory" FORCE)
+        if (EXISTS "${CMAKE_SYSROOT}/usr/local/include/${_openbsd_openssl_name}")
+            set(OPENSSL_INCLUDE_DIR "${CMAKE_SYSROOT}/usr/local/include/${_openbsd_openssl_name}" CACHE PATH "OpenSSL include directory" FORCE)
         endif()
     endif()
 endif()
@@ -124,24 +124,6 @@ add_library(System.Security.Cryptography.Native.OpenSsl-Static
 set_target_properties(System.Security.Cryptography.Native.OpenSsl-Static PROPERTIES OUTPUT_NAME System.Security.Cryptography.Native.OpenSsl CLEAN_DIRECT_OUTPUT 1)
 
 if (GEN_SHARED_LIB)
-    if (FEATURE_DISTRO_AGNOSTIC_SSL)
-        # on macOS, Haiku, and Alpine the link step fails with undefined symbols, and the script
-        # doesn't run.
-        # if the build succeeds, the script would succeed, except it uses a Linux-only command.
-        #
-        # on Linux, the build will succeed with undefined symbols, then the script reports them
-        # and fails the build for us.
-        if (NOT APPLE AND NOT CLR_CMAKE_TARGET_LINUX_MUSL AND NOT CLR_CMAKE_TARGET_HAIKU)
-            add_custom_command(TARGET System.Security.Cryptography.Native.OpenSsl POST_BUILD
-                COMMENT "Verifying System.Security.Cryptography.Native.OpenSsl.so dependencies"
-                COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/../verify-so.sh
-                    $<TARGET_FILE:System.Security.Cryptography.Native.OpenSsl>
-                    "Verification failed. System.Security.Cryptography.Native.OpenSsl.so has undefined dependencies. These are likely OpenSSL APIs that need to be added to opensslshim.h"
-                VERBATIM
-            )
-        endif()
-    endif()
-
     add_custom_command(TARGET System.Security.Cryptography.Native.OpenSsl POST_BUILD
         COMMENT "Verifying System.Security.Cryptography.Native.OpenSsl entry points against entrypoints.c "
         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/../verify-entrypoints.sh

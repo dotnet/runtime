@@ -76,6 +76,11 @@ namespace System.Net.Security.Tests
         [SkipOnPlatform(TestPlatforms.iOS | TestPlatforms.tvOS, "X509 certificate store is not supported on iOS or tvOS.")]
         public async Task SslStream_StreamToStream_Authentication_Success(X509Certificate serverCert = null, X509Certificate clientCert = null)
         {
+            if (PlatformDetection.IsNetworkFrameworkEnabled() && clientCert is not null && clientCert is not X509Certificate2)
+            {
+                throw new SkipTestException("Network.framework PAL does not yet support legacy X509Certificate client certificates for mTLS (SecIdentityRef cannot be reconstructed from the legacy handle).");
+            }
+
             (Stream stream1, Stream stream2) = TestHelper.GetConnectedStreams();
             using (var client = new SslStream(stream1, false, AllowAnyServerCertificate))
             using (var server = new SslStream(stream2, false, delegate { return true; }))
@@ -98,7 +103,7 @@ namespace System.Net.Security.Tests
             using (var server = new SslStream(stream2))
             using (var certificate = Configuration.Certificates.GetServerCertificate())
             {
-                Name = "incorrectServer";
+                Name = $"incorrectServer-{Guid.NewGuid():N}";
                 Task t1 = client.AuthenticateAsClientAsync(Name);
                 Task t2 = server.AuthenticateAsServerAsync(certificate);
 
@@ -191,9 +196,14 @@ namespace System.Net.Security.Tests
             }
         }
 
-        [Fact]
+        [ConditionalFact]
         public async Task Read_InvokedSynchronously()
         {
+            if (PlatformDetection.IsNetworkFrameworkEnabled())
+            {
+                throw new SkipTestException("Reads from the inner stream happen on the Network.framework transport pump thread.");
+            }
+
             (Stream stream1, Stream stream2) = TestHelper.GetConnectedStreams();
             var clientStream = new PreReadWriteActionDelegatingStream(stream1);
             using (var clientSslStream = new SslStream(clientStream, false, AllowAnyServerCertificate))
@@ -297,57 +307,93 @@ namespace System.Net.Security.Tests
             }
         }
 
-        [Fact]
-        public async Task SslStream_StreamToStream_EOFDuringFrameRead_ThrowsIOException()
+        [ConditionalTheory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task SslStream_StreamToStream_TransportEof_HandlesTlsRecordBoundary(bool truncateRecord)
         {
             (Stream clientStream, Stream serverStream) = TestHelper.GetConnectedStreams();
             using (clientStream)
             using (serverStream)
             {
                 int readMode = 0;
+                byte[] tlsHeader = new byte[TlsFrameHelper.HeaderSize];
+                int tlsHeaderBytes = 0;
+                int bytesRemaining = -1;
+
+                int ReadFromTransport(byte[] buffer, int offset, int count)
+                {
+                    if (readMode == 0)
+                    {
+                        return serverStream.Read(buffer, offset, count);
+                    }
+
+                    if (bytesRemaining == 0)
+                    {
+                        return 0;
+                    }
+
+                    if (tlsHeaderBytes < tlsHeader.Length)
+                    {
+                        count = Math.Min(count, tlsHeader.Length - tlsHeaderBytes);
+                        int bytesRead = serverStream.Read(buffer, offset, count);
+                        Buffer.BlockCopy(buffer, offset, tlsHeader, tlsHeaderBytes, bytesRead);
+                        tlsHeaderBytes += bytesRead;
+                        if (tlsHeaderBytes == tlsHeader.Length)
+                        {
+                            int recordLength = tlsHeader.Length + (tlsHeader[3] << 8) + tlsHeader[4];
+                            bytesRemaining = (truncateRecord ? Math.Min(10, recordLength - 1) : recordLength) - tlsHeader.Length;
+                        }
+
+                        return bytesRead;
+                    }
+
+                    count = Math.Min(count, bytesRemaining);
+                    int read = serverStream.Read(buffer, offset, count);
+                    bytesRemaining -= read;
+                    return read;
+                }
+
+                async Task<int> ReadFromTransportAsync(byte[] buffer, int offset, int count)
+                {
+                    if (readMode == 0)
+                    {
+                        return await serverStream.ReadAsync(buffer, offset, count);
+                    }
+
+                    if (bytesRemaining == 0)
+                    {
+                        return 0;
+                    }
+
+                    if (tlsHeaderBytes < tlsHeader.Length)
+                    {
+                        count = Math.Min(count, tlsHeader.Length - tlsHeaderBytes);
+                        int bytesRead = await serverStream.ReadAsync(buffer, offset, count);
+                        Buffer.BlockCopy(buffer, offset, tlsHeader, tlsHeaderBytes, bytesRead);
+                        tlsHeaderBytes += bytesRead;
+                        if (tlsHeaderBytes == tlsHeader.Length)
+                        {
+                            int recordLength = tlsHeader.Length + (tlsHeader[3] << 8) + tlsHeader[4];
+                            bytesRemaining = (truncateRecord ? Math.Min(10, recordLength - 1) : recordLength) - tlsHeader.Length;
+                        }
+
+                        return bytesRead;
+                    }
+
+                    count = Math.Min(count, bytesRemaining);
+                    int read = await serverStream.ReadAsync(buffer, offset, count);
+                    bytesRemaining -= read;
+                    return read;
+                }
+
                 var serverWrappedNetworkStream = new DelegateStream(
                     canWriteFunc: () => true,
                     canReadFunc: () => true,
                     writeFunc: (buffer, offset, count) => serverStream.Write(buffer, offset, count),
                     writeAsyncFunc: (buffer, offset, count, token) => serverStream.WriteAsync(buffer, offset, count, token),
-                    readFunc: (buffer, offset, count) =>
-                    {
-                        // Do normal reads as requested until the read mode is set
-                        // to 1.  Then do a single read of only 10 bytes to read only
-                        // part of the message, and subsequently return EOF.
-                        if (readMode == 0)
-                        {
-                            return serverStream.Read(buffer, offset, count);
-                        }
-                        else if (readMode == 1)
-                        {
-                            readMode = 2;
-                            return serverStream.Read(buffer, offset, 10); // read at least header but less than full frame
-                        }
-                        else
-                        {
-                            return 0;
-                        }
-                    },
-                    readAsyncFunc: (buffer, offset, count, token) =>
-                    {
-                        // Do normal reads as requested until the read mode is set
-                        // to 1.  Then do a single read of only 10 bytes to read only
-                        // part of the message, and subsequently return EOF.
-                        if (readMode == 0)
-                        {
-                            return serverStream.ReadAsync(buffer, offset, count);
-                        }
-                        else if (readMode == 1)
-                        {
-                            readMode = 2;
-                            return serverStream.ReadAsync(buffer, offset, 10); // read at least header but less than full frame
-                        }
-                        else
-                        {
-                            return Task.FromResult(0);
-                        }
-                    });
+                    readFunc: ReadFromTransport,
+                    readAsyncFunc: (buffer, offset, count, token) => ReadFromTransportAsync(buffer, offset, count));
 
                 using (var clientSslStream = new SslStream(clientStream, false, AllowAnyServerCertificate))
                 using (var serverSslStream = new SslStream(serverWrappedNetworkStream))
@@ -355,7 +401,24 @@ namespace System.Net.Security.Tests
                     await DoHandshake(clientSslStream, serverSslStream);
                     await WriteAsync(clientSslStream, new byte[20], 0, 20);
                     readMode = 1;
-                    await Assert.ThrowsAsync<IOException>(() => ReadAsync(serverSslStream, new byte[1], 0, 1));
+
+                    if (truncateRecord)
+                    {
+                        await Assert.ThrowsAsync<IOException>(() => ReadAsync(serverSslStream, new byte[1], 0, 1));
+                    }
+                    else
+                    {
+                        byte[] plaintext = new byte[20];
+                        int plaintextBytes = 0;
+                        while (plaintextBytes < plaintext.Length)
+                        {
+                            int read = await ReadAsync(serverSslStream, plaintext, plaintextBytes, plaintext.Length - plaintextBytes);
+                            Assert.NotEqual(0, read);
+                            plaintextBytes += read;
+                        }
+
+                        Assert.Equal(0, await ReadAsync(serverSslStream, new byte[1], 0, 1));
+                    }
                 }
             }
         }
@@ -756,6 +819,43 @@ namespace System.Net.Security.Tests
                 Task t = serverSslStream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions() { ServerCertificate = certificate }, cts.Token);
                 cts.Cancel();
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() => t);
+            }
+        }
+
+        [ConditionalFact(typeof(TestConfiguration), nameof(TestConfiguration.SupportsRenegotiation))]
+        public async Task MalformedPacketsDuringRenegotiation_ThrowsAuthenticationException()
+        {
+            (Stream client, Stream server) = TestHelper.GetConnectedStreams();
+
+            using (client)
+            using (server)
+            using (var clientSslStream = new SslStream(client, false, AllowAnyServerCertificate))
+            using (var serverSslStream = new SslStream(server))
+            using (X509Certificate2 serverCert = Configuration.Certificates.GetServerCertificate())
+            using (X509Certificate2 clientCert = Configuration.Certificates.GetClientCertificate())
+            {
+                Task t1 = clientSslStream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions()
+                {
+                    TargetHost = serverCert.GetNameInfo(X509NameType.SimpleName, false),
+                    ClientCertificates = new X509CertificateCollection() { clientCert },
+                    // Force TLS 1.2 so the test exercises renegotiation rather than TLS 1.3 post-handshake auth.
+                    EnabledSslProtocols = SslProtocols.Tls12,
+                    CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+                }, CancellationToken.None);
+                Task t2 = serverSslStream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions()
+                {
+                    ServerCertificate = serverCert,
+                    EnabledSslProtocols = SslProtocols.Tls12,
+                    CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+                }, CancellationToken.None);
+
+                await TestConfiguration.WhenAllOrAnyFailedWithTimeout(t1, t2);
+
+                // Write malformed data to the server stream to cause the handshake to fail.
+                byte[] payload = [21, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0];
+                await client.WriteAsync(payload);
+
+                await Assert.ThrowsAsync<AuthenticationException>(() => serverSslStream.NegotiateClientCertificateAsync());
             }
         }
     }

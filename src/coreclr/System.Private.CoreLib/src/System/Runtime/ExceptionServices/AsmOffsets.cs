@@ -26,22 +26,22 @@ class AsmOffsets
 #endif // TARGET_UNIX
 #elif TARGET_ARM64
 #if TARGET_UNIX
-    public const int SIZEOF__REGDISPLAY = 0x9e0;
-    public const int OFFSETOF__REGDISPLAY__SP = 0x938;
-    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x940;
+    public const int SIZEOF__REGDISPLAY = 0x970;
+    public const int OFFSETOF__REGDISPLAY__SP = 0x8b8;
+    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x8c0;
 #else // TARGET_UNIX
-    public const int SIZEOF__REGDISPLAY = 0x940;
+    public const int SIZEOF__REGDISPLAY = 0x950;
     public const int OFFSETOF__REGDISPLAY__SP = 0x898;
     public const int OFFSETOF__REGDISPLAY__ControlPC = 0x8a0;
 #endif // TARGET_UNIX
 #elif TARGET_ARM
-    public const int SIZEOF__REGDISPLAY = 0x410;
-    public const int OFFSETOF__REGDISPLAY__SP = 0x3ec;
-    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x3f0;
+    public const int SIZEOF__REGDISPLAY = 0x408;
+    public const int OFFSETOF__REGDISPLAY__SP = 0x3e4;
+    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x3e8;
 #elif TARGET_X86
-    public const int SIZEOF__REGDISPLAY = 0x5fc;
-    public const int OFFSETOF__REGDISPLAY__SP = 0x5f0;
-    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x5f4;
+    public const int SIZEOF__REGDISPLAY = 0x5f8;
+    public const int OFFSETOF__REGDISPLAY__SP = 0x5ec;
+    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x5f0;
 #elif TARGET_RISCV64
     public const int SIZEOF__REGDISPLAY = 0x6C0;
     public const int OFFSETOF__REGDISPLAY__SP = 0x628;
@@ -50,27 +50,31 @@ class AsmOffsets
     public const int SIZEOF__REGDISPLAY = 0xc60;
     public const int OFFSETOF__REGDISPLAY__SP = 0xba8;
     public const int OFFSETOF__REGDISPLAY__ControlPC = 0xbb0;
-#elif TARGET_WASM
-    public const int SIZEOF__REGDISPLAY = 0x58;
-    public const int OFFSETOF__REGDISPLAY__SP = 0x50;
-    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x54;
+#elif TARGET_WASM64
+    public const int SIZEOF__REGDISPLAY = 0xa0;
+    public const int OFFSETOF__REGDISPLAY__SP = 0x90;
+    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x98;
+#elif TARGET_WASMARCH
+    public const int SIZEOF__REGDISPLAY = 0x54;
+    public const int OFFSETOF__REGDISPLAY__SP = 0x4c;
+    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x50;
 #endif
 
 #if TARGET_64BIT
     public const int OFFSETOF__REGDISPLAY__m_pCurrentContext = 0x8;
-    public const int SIZEOF__StackFrameIterator = 0x150;
-    public const int OFFSETOF__StackFrameIterator__m_AdjustedControlPC = 0x148;
-    public const int OFFSETOF__StackFrameIterator__m_isRuntimeWrappedExceptions = 0x132;
+    public const int SIZEOF__StackFrameIterator = 0x168;
+    public const int OFFSETOF__StackFrameIterator__m_AdjustedControlPC = 0x160;
+    public const int OFFSETOF__StackFrameIterator__m_isRuntimeWrappedExceptions = 0x14a;
 #elif TARGET_X86
     public const int OFFSETOF__REGDISPLAY__m_pCurrentContext = 0x4;
-    public const int SIZEOF__StackFrameIterator = 0x3d0;
-    public const int OFFSETOF__StackFrameIterator__m_isRuntimeWrappedExceptions = 0x3c2;
-    public const int OFFSETOF__StackFrameIterator__m_AdjustedControlPC = 0x3cc;
+    public const int SIZEOF__StackFrameIterator = 0x3dc;
+    public const int OFFSETOF__StackFrameIterator__m_isRuntimeWrappedExceptions = 0x3ce;
+    public const int OFFSETOF__StackFrameIterator__m_AdjustedControlPC = 0x3d8;
 #else // TARGET_64BIT
     public const int OFFSETOF__REGDISPLAY__m_pCurrentContext = 0x4;
-    public const int SIZEOF__StackFrameIterator = 0xc8;
-    public const int OFFSETOF__StackFrameIterator__m_AdjustedControlPC = 0xc4;
-    public const int OFFSETOF__StackFrameIterator__m_isRuntimeWrappedExceptions = 0xba;
+    public const int SIZEOF__StackFrameIterator = 0xd4;
+    public const int OFFSETOF__StackFrameIterator__m_AdjustedControlPC = 0xd0;
+    public const int OFFSETOF__StackFrameIterator__m_isRuntimeWrappedExceptions = 0xc6;
 #endif // TARGET_64BIT
 
 #else // DEBUG
@@ -87,22 +91,22 @@ class AsmOffsets
 #endif // TARGET_UNIX
 #elif TARGET_ARM64
 #if TARGET_UNIX
-    public const int SIZEOF__REGDISPLAY = 0x9d0;
-    public const int OFFSETOF__REGDISPLAY__SP = 0x930;
-    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x938;
+    public const int SIZEOF__REGDISPLAY = 0x960;
+    public const int OFFSETOF__REGDISPLAY__SP = 0x8b0;
+    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x8b8;
 #else // TARGET_UNIX
-    public const int SIZEOF__REGDISPLAY = 0x930;
+    public const int SIZEOF__REGDISPLAY = 0x940;
     public const int OFFSETOF__REGDISPLAY__SP = 0x890;
     public const int OFFSETOF__REGDISPLAY__ControlPC = 0x898;
 #endif // TARGET_UNIX
 #elif TARGET_ARM
-    public const int SIZEOF__REGDISPLAY = 0x408;
-    public const int OFFSETOF__REGDISPLAY__SP = 0x3e8;
-    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x3ec;
+    public const int SIZEOF__REGDISPLAY = 0x400;
+    public const int OFFSETOF__REGDISPLAY__SP = 0x3e0;
+    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x3e4;
 #elif TARGET_X86
-    public const int SIZEOF__REGDISPLAY = 0x5f8;
-    public const int OFFSETOF__REGDISPLAY__SP = 0x5ec;
-    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x5f0;
+    public const int SIZEOF__REGDISPLAY = 0x5f4;
+    public const int OFFSETOF__REGDISPLAY__SP = 0x5e8;
+    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x5ec;
 #elif TARGET_RISCV64
     public const int SIZEOF__REGDISPLAY = 0x6B0;
     public const int OFFSETOF__REGDISPLAY__SP = 0x620;
@@ -111,27 +115,31 @@ class AsmOffsets
     public const int SIZEOF__REGDISPLAY = 0xc50;
     public const int OFFSETOF__REGDISPLAY__SP = 0xba0;
     public const int OFFSETOF__REGDISPLAY__ControlPC = 0xba8;
-#elif TARGET_WASM
-    public const int SIZEOF__REGDISPLAY = 0x54;
-    public const int OFFSETOF__REGDISPLAY__SP = 0x4c;
-    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x50;
+#elif TARGET_WASM64
+    public const int SIZEOF__REGDISPLAY = 0x98;
+    public const int OFFSETOF__REGDISPLAY__SP = 0x88;
+    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x90;
+#elif TARGET_WASMARCH
+    public const int SIZEOF__REGDISPLAY = 0x50;
+    public const int OFFSETOF__REGDISPLAY__SP = 0x48;
+    public const int OFFSETOF__REGDISPLAY__ControlPC = 0x4c;
 #endif
 
 #if TARGET_64BIT
     public const int OFFSETOF__REGDISPLAY__m_pCurrentContext = 0x8;
-    public const int SIZEOF__StackFrameIterator = 0x148;
-    public const int OFFSETOF__StackFrameIterator__m_AdjustedControlPC = 0x140;
-    public const int OFFSETOF__StackFrameIterator__m_isRuntimeWrappedExceptions = 0x12a;
+    public const int SIZEOF__StackFrameIterator = 0x160;
+    public const int OFFSETOF__StackFrameIterator__m_AdjustedControlPC = 0x158;
+    public const int OFFSETOF__StackFrameIterator__m_isRuntimeWrappedExceptions = 0x142;
 #elif TARGET_X86
     public const int OFFSETOF__REGDISPLAY__m_pCurrentContext = 0x4;
-    public const int SIZEOF__StackFrameIterator = 0x3c8;
-    public const int OFFSETOF__StackFrameIterator__m_isRuntimeWrappedExceptions = 0x3ba;
-    public const int OFFSETOF__StackFrameIterator__m_AdjustedControlPC = 0x3c4;
+    public const int SIZEOF__StackFrameIterator = 0x3d4;
+    public const int OFFSETOF__StackFrameIterator__m_isRuntimeWrappedExceptions = 0x3c6;
+    public const int OFFSETOF__StackFrameIterator__m_AdjustedControlPC = 0x3d0;
 #else // TARGET_64BIT
     public const int OFFSETOF__REGDISPLAY__m_pCurrentContext = 0x4;
-    public const int SIZEOF__StackFrameIterator = 0xc0;
-    public const int OFFSETOF__StackFrameIterator__m_AdjustedControlPC = 0xbc;
-    public const int OFFSETOF__StackFrameIterator__m_isRuntimeWrappedExceptions = 0xb2;
+    public const int SIZEOF__StackFrameIterator = 0xcc;
+    public const int OFFSETOF__StackFrameIterator__m_AdjustedControlPC = 0xc8;
+    public const int OFFSETOF__StackFrameIterator__m_isRuntimeWrappedExceptions = 0xbe;
 #endif // TARGET_64BIT
 
 #endif // DEBUG
@@ -144,7 +152,7 @@ class AsmOffsets
 #endif // TARGET_UNIX
 #elif TARGET_ARM64
 #if TARGET_UNIX
-    public const int SIZEOF__PAL_LIMITED_CONTEXT = 0x3e0;
+    public const int SIZEOF__PAL_LIMITED_CONTEXT = 0x3a0;
 #else // TARGET_UNIX
     public const int SIZEOF__PAL_LIMITED_CONTEXT = 0x390;
 #endif // TARGET_UNIX
@@ -156,7 +164,9 @@ class AsmOffsets
     public const int SIZEOF__PAL_LIMITED_CONTEXT = 0x220;
 #elif TARGET_LOONGARCH64
     public const int SIZEOF__PAL_LIMITED_CONTEXT = 0x520;
-#elif TARGET_WASM
+#elif TARGET_WASM64
+    public const int SIZEOF__PAL_LIMITED_CONTEXT = 0x28;
+#elif TARGET_WASMARCH
     public const int SIZEOF__PAL_LIMITED_CONTEXT = 0x14;
 #endif
 
@@ -178,7 +188,10 @@ class AsmOffsets
 #elif TARGET_LOONGARCH64
     public const int OFFSETOF__PAL_LIMITED_CONTEXT__IP = 0x108;
     public const int OFFSETOF__PAL_LIMITED_CONTEXT__FP = 0xb8;
-#elif TARGET_WASM
+#elif TARGET_WASM64
+    public const int OFFSETOF__PAL_LIMITED_CONTEXT__IP = 0x20;
+    public const int OFFSETOF__PAL_LIMITED_CONTEXT__FP = 0x18;
+#elif TARGET_WASMARCH
     public const int OFFSETOF__PAL_LIMITED_CONTEXT__IP = 0x10;
     public const int OFFSETOF__PAL_LIMITED_CONTEXT__FP = 0x0c;
 #endif
@@ -254,7 +267,7 @@ class AsmOffsets
 #elif TARGET_LOONGARCH64
     static_assert(offsetof(CONTEXT, Pc) == AsmOffsets::OFFSETOF__PAL_LIMITED_CONTEXT__IP);
     static_assert(offsetof(CONTEXT, Fp) == AsmOffsets::OFFSETOF__PAL_LIMITED_CONTEXT__FP);
-#elif TARGET_WASM
+#elif TARGET_WASMARCH
     static_assert(offsetof(CONTEXT, InterpreterIP) == AsmOffsets::OFFSETOF__PAL_LIMITED_CONTEXT__IP);
     static_assert(offsetof(CONTEXT, InterpreterFP) == AsmOffsets::OFFSETOF__PAL_LIMITED_CONTEXT__FP);
 #endif

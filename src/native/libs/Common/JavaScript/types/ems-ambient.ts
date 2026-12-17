@@ -6,7 +6,8 @@ import type {
     EmscriptenModuleInternal, InternalExchange, InternalExchangeSubscriber,
     RuntimeAPI, LoaderExports, BrowserUtilsExports, RuntimeExports,
     VoidPtr, JSMarshalerArguments, CSFnHandle, TypedArray,
-    MemOffset, CharPtrPtr
+    MemOffset, CharPtrPtr,
+    CharPtr
 } from "../types";
 
 // we want to use the cross-module symbols defined in closure of dotnet.native.js
@@ -29,7 +30,8 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     _SystemJS_ExecuteBackgroundJobCallback: () => void;
     _SystemJS_ExecuteFinalizationCallback: () => void;
     _SystemJS_ExecuteDiagnosticServerCallback: () => void;
-    _SystemJS_ScheduleDiagnosticServer: () => void;
+    _SystemJS_ScheduleDiagnosticServer: (delayMs: number) => void;
+    _SystemJS_GetMethodName: (pMethodDesc: number) => CharPtr;
     _BrowserHost_CreateHostContract: () => VoidPtr;
     _BrowserHost_InitializeDotnet: (propertiesCount: number, propertyKeys: CharPtrPtr, propertyValues: CharPtrPtr) => number;
     _BrowserHost_ExecuteAssembly: (mainAssemblyNamePtr: number, argsLength: number, argsPtr: number) => number;
@@ -52,6 +54,8 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     DOTNET: {
         lastScheduledTimerId?: number;
         lastScheduledThreadPoolId?: number;
+        backgroundJobChannel?: MessageChannel | null;
+        isBackgroundJobPending?: boolean;
         lastScheduledFinalizationId?: number;
         lastScheduledDiagnosticServerId?: number;
         cryptoWarnOnce?: boolean;
@@ -78,6 +82,7 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
     HEAP16: Int16Array;
     HEAP32: Int32Array;
     HEAP64: BigInt64Array;
+    HEAPU64: BigUint64Array;
     HEAPU8: Uint8Array;
     HEAPU16: Uint16Array;
     HEAPU32: Uint32Array;
@@ -102,4 +107,9 @@ export type EmsAmbientSymbolsType = EmscriptenModuleInternal & {
 
     wasmMemory: WebAssembly.Memory;
     wasmTable: WebAssembly.Table;
+    wasmExports: {
+        __stack_pointer: WebAssembly.Global;
+        __coreclr_wasm_rtlrestorecontext_tag: object;
+        [key: string]: unknown;
+    };
 }

@@ -158,6 +158,7 @@
 // Defines the type SmallHashTable.
 #include "compiler.h"
 #include "smallhash.h"
+#include "simd.h"
 
 // A "ValueNumStore" represents the "universe" of value numbers used in a single
 // compilation.
@@ -182,9 +183,36 @@ VNFunc GetVNFuncForNode(GenTree* node);
 // "m_func" to the first "m_arity" (<= 4) argument values in "m_args."
 struct VNFuncApp
 {
+private:
     VNFunc    m_func;
     unsigned  m_arity;
     ValueNum* m_args;
+
+    friend class ValueNumStore;
+
+public:
+    VNFuncApp(VNFunc func = VNF_COUNT)
+        : m_func(func)
+        , m_arity(0)
+        , m_args(nullptr)
+    {
+    }
+
+    VNFunc GetFunc() const
+    {
+        return m_func;
+    }
+
+    unsigned GetArity() const
+    {
+        return m_arity;
+    }
+
+    ValueNum GetArg(unsigned index) const
+    {
+        assert(index < m_arity);
+        return m_args[index];
+    }
 
     bool FuncIs(VNFunc func) const
     {
@@ -197,7 +225,7 @@ struct VNFuncApp
         return FuncIs(func) || FuncIs(rest...);
     }
 
-    bool Equals(const VNFuncApp& funcApp)
+    bool Equals(const VNFuncApp& funcApp) const
     {
         if (m_func != funcApp.m_func)
         {
@@ -243,6 +271,49 @@ static const var_types TYP_MEM = TYP_UNDEF;
 // We will use this placeholder type for memory maps representing "the heap" (GcHeap/ByrefExposed).
 static const var_types TYP_HEAP = TYP_UNKNOWN;
 
+#if defined(FEATURE_MASKED_HW_INTRINSICS)
+// Wrapper to hold a mask. The VN can only store a single type for each TYP (in order for
+// VarTypConv and others to work), but on ARM64 the mask can be scalable or fixed.
+struct simdmaskvalue_t
+{
+#if defined(TARGET_ARM64)
+    bool               isScalable;
+    simdmaskscalable_t scalable;
+#endif // TARGET_ARM64
+    simdmask_t fixed;
+
+    static simdmaskvalue_t FromFixed(const simdmask_t& mask)
+    {
+        simdmaskvalue_t result = {};
+
+#if defined(TARGET_ARM64)
+        result.isScalable = false;
+#endif // TARGET_ARM64
+        result.fixed = mask;
+
+        return result;
+    }
+
+#if defined(TARGET_ARM64)
+    static simdmaskvalue_t FromScalable(const simdmaskscalable_t& mask)
+    {
+        simdmaskvalue_t result = {};
+
+        result.isScalable = true;
+        result.scalable   = mask;
+        result.fixed      = simdmask_t::Zero();
+
+        return result;
+    }
+
+    inline bool IsScalable() const
+    {
+        return isScalable;
+    }
+#endif // TARGET_ARM64
+};
+#endif // FEATURE_MASKED_HW_INTRINSICS
+
 class ValueNumStore
 {
 
@@ -287,6 +358,10 @@ public:
 private:
     Compiler* m_compiler;
 
+    // Loops computed for the most recent value numbering pass. Loop indices in memory and
+    // opaque VNs refer to these loops.
+    class FlowGraphNaturalLoops* m_loops = nullptr;
+
     // For allocations.  (Other things?)
     CompAllocator m_alloc;
 
@@ -324,6 +399,12 @@ private:
         VCA_BitCount     = 1,    // the number of reserved bits
         VCA_ReservedBits = 0x01, // i.e. (VCA_UnsignedSrc)
     };
+
+#ifdef FEATURE_SIMD
+    static constexpr unsigned SimdTypeBits = 8;
+    static constexpr unsigned SimdTypeMask = (1 << SimdTypeBits) - 1;
+    static_assert(TYP_COUNT <= SimdTypeMask);
+#endif
 
     // Helpers and an array of length GT_COUNT, mapping genTreeOp values to their VNFOpAttrib.
     static constexpr uint8_t GetOpAttribsForArity(genTreeOps oper, GenTreeOperKind kind);
@@ -394,9 +475,15 @@ public:
 #if defined(TARGET_XARCH)
     simd32_t GetConstantSimd32(ValueNum argVN);
     simd64_t GetConstantSimd64(ValueNum argVN);
+#elif defined(TARGET_ARM64)
+    simdscalable_t GetConstantSimdScalable(ValueNum argVN);
 #endif // TARGET_XARCH
 #if defined(FEATURE_MASKED_HW_INTRINSICS)
-    simdmask_t GetConstantSimdMask(ValueNum argVN);
+    simdmask_t      GetConstantSimdMask(ValueNum argVN);
+    simdmaskvalue_t GetConstantSimdMaskValue(ValueNum argVN);
+#if defined(TARGET_ARM64)
+    simdmaskscalable_t GetConstantSimdMaskScalable(ValueNum argVN);
+#endif // TARGET_ARM64
 #endif // FEATURE_MASKED_HW_INTRINSICS
 #endif // FEATURE_SIMD
 
@@ -480,6 +567,9 @@ public:
 #if defined(TARGET_XARCH)
     ValueNum VNForSimd32Con(const simd32_t& cnsVal);
     ValueNum VNForSimd64Con(const simd64_t& cnsVal);
+#elif defined(TARGET_ARM64)
+    ValueNum VNForSimdScalableCon(const simdscalable_t& cnsVal);
+    ValueNum VNForSimdMaskScalableCon(const simdmaskscalable_t& cnsVal);
 #endif // TARGET_XARCH
 #if defined(FEATURE_MASKED_HW_INTRINSICS)
     ValueNum VNForSimdMaskCon(const simdmask_t& cnsVal);
@@ -712,7 +802,7 @@ public:
     ValueNum VNOneForSimdType(var_types simdType, var_types simdBaseType);
 
     // A helper function for constructing VNF_SimdType VNs.
-    ValueNum VNForSimdType(unsigned simdSize, var_types simdBaseType);
+    ValueNum VNForSimdType(unsigned simdSize, var_types simdBaseType, var_types auxiliaryType);
 
     // Returns if a value number represents NaN in all elements
     bool VNIsVectorNaN(var_types simdType, var_types simdBaseType, ValueNum valVN);
@@ -755,7 +845,7 @@ public:
     bool VNHasExc(ValueNum vn)
     {
         VNFuncApp funcApp;
-        return GetVNFunc(vn, &funcApp) && funcApp.m_func == VNF_ValWithExc;
+        return GetVNFunc(vn, &funcApp) && funcApp.FuncIs(VNF_ValWithExc);
     }
 
     // If vn "excSet" is "VNForEmptyExcSet()" we just return "vn"
@@ -1052,6 +1142,18 @@ public:
     // Returns nullptr if the given value number is not dependent on memory defined in a loop.
     class FlowGraphNaturalLoop* LoopOfVN(ValueNum vn);
 
+    // The loops computed for the most recent value numbering pass; loop indices in memory
+    // and opaque VNs refer to these. Remains usable while value numbers are valid.
+    class FlowGraphNaturalLoops* GetLoops() const
+    {
+        return m_loops;
+    }
+
+    void SetLoops(class FlowGraphNaturalLoops* loops)
+    {
+        m_loops = loops;
+    }
+
     // Returns true iff the VN represents a constant.
     bool IsVNConstant(ValueNum vn);
 
@@ -1073,12 +1175,15 @@ public:
     // of the length argument to a GT_BOUNDS_CHECK node.
     bool IsVNCheckedBound(ValueNum vn);
 
+    // Returns true if the VN appears as the index argument to a GT_BOUNDS_CHECK node.
+    bool IsVNCheckedBoundIndex(ValueNum vn);
+
     // Returns true if the VN is known to be a cast to ulong
     bool IsVNCastToULong(ValueNum vn, ValueNum* castedOp);
 
-    // Record that a VN is known to appear as the conservative value number of the length
-    // argument to a GT_BOUNDS_CHECK node.
-    void SetVNIsCheckedBound(ValueNum vn);
+    // Record that a VN is known to appear as the conservative value number of an argument
+    // to a GT_BOUNDS_CHECK node.
+    void SetVNIsCheckedBound(ValueNum vn, bool isIndex = false);
 
     // Information about the individual components of a value number representing an unsigned
     // comparison of some value against a checked bound VN.
@@ -1282,15 +1387,16 @@ public:
         return ConstantValueInternal<T>(vn DEBUGARG(true));
     }
 
+    // Returns true if vn is a non-handle integral constant that fits in T.
     template <typename T>
     bool IsVNIntegralConstant(ValueNum vn, T* value)
     {
-        if (!IsVNConstant(vn) || !varTypeIsIntegral(TypeOfVN(vn)))
+        if (!IsVNConstantNonHandle(vn) || !varTypeIsIntegral(TypeOfVN(vn)))
         {
             *value = 0;
             return false;
         }
-        ssize_t val = CoercedConstantValue<ssize_t>(vn);
+        int64_t val = CoercedConstantValue<int64_t>(vn);
         if (FitsIn<T>(val))
         {
             *value = static_cast<T>(val);
@@ -1317,14 +1423,36 @@ public:
 
     ValueNumPair EvalMathFuncUnary(var_types typ, NamedIntrinsic mthFunc, ValueNumPair arg0VNP)
     {
-        return ValueNumPair(EvalMathFuncUnary(typ, mthFunc, arg0VNP.GetLiberal()),
-                            EvalMathFuncUnary(typ, mthFunc, arg0VNP.GetConservative()));
+        ValueNum liberalFuncVN = EvalMathFuncUnary(typ, mthFunc, arg0VNP.GetLiberal());
+        ValueNum conservativeFuncVN;
+
+        if (arg0VNP.BothEqual())
+        {
+            conservativeFuncVN = liberalFuncVN;
+        }
+        else
+        {
+            conservativeFuncVN = EvalMathFuncUnary(typ, mthFunc, arg0VNP.GetConservative());
+        }
+
+        return ValueNumPair(liberalFuncVN, conservativeFuncVN);
     }
 
     ValueNumPair EvalMathFuncBinary(var_types typ, NamedIntrinsic mthFunc, ValueNumPair arg0VNP, ValueNumPair arg1VNP)
     {
-        return ValueNumPair(EvalMathFuncBinary(typ, mthFunc, arg0VNP.GetLiberal(), arg1VNP.GetLiberal()),
-                            EvalMathFuncBinary(typ, mthFunc, arg0VNP.GetConservative(), arg1VNP.GetConservative()));
+        ValueNum liberalFuncVN = EvalMathFuncBinary(typ, mthFunc, arg0VNP.GetLiberal(), arg1VNP.GetLiberal());
+        ValueNum conservativeFuncVN;
+
+        if (arg0VNP.BothEqual() && arg1VNP.BothEqual())
+        {
+            conservativeFuncVN = liberalFuncVN;
+        }
+        else
+        {
+            conservativeFuncVN = EvalMathFuncBinary(typ, mthFunc, arg0VNP.GetConservative(), arg1VNP.GetConservative());
+        }
+
+        return ValueNumPair(liberalFuncVN, conservativeFuncVN);
     }
 
 #if defined(FEATURE_HW_INTRINSICS)
@@ -1356,6 +1484,10 @@ public:
     // Returns "true" iff "vn" is a function application for a HWIntrinsic
     bool IsVNHWIntrinsicFunc(
         ValueNum vn, VNFuncApp* funcApp, NamedIntrinsic* intrinsicId, unsigned* simdSize, var_types* simdBaseType);
+
+#if defined(FEATURE_HW_INTRINSICS)
+    uint32_t GetVNHWIntrinsicSizeAndBaseType(const VNFuncApp& funcApp, var_types* simdBaseType);
+#endif // FEATURE_HW_INTRINSICS
 
     // Returns "true" iff "vn" is a function application of the form "func(op, cns)"
     // the cns can be on the left side if the function is commutative.
@@ -1458,6 +1590,11 @@ public:
     static bool isReservedVN(ValueNum);
 
 private:
+#if defined(FEATURE_HW_INTRINSICS)
+    bool IsVectorPerElementMask(
+        ValueNum vn, var_types simdBaseType, unsigned simdSize, SmallValueNumSet& knownMasks, unsigned depth);
+#endif // FEATURE_HW_INTRINSICS
+
     struct VNDefFuncAppFlexible
     {
         VNFunc   m_func;
@@ -1627,8 +1764,9 @@ private:
     // Returns true if "sel(map, ind)" is a member of "m_fixedPointMapSels".
     bool SelectIsBeingEvaluatedRecursively(ValueNum map, ValueNum ind);
 
-    // This is the set of value numbers that have been flagged as arguments to bounds checks, in the length position.
+    // These are the value numbers flagged as length and index arguments to bounds checks.
     CheckedBoundVNSet m_checkedBoundVNs;
+    CheckedBoundVNSet m_checkedBoundIndexVNs;
 
     // This is a map from "chunk number" to the attributes of the chunk.
     JitExpandArrayStack<Chunk*> m_chunks;
@@ -1926,30 +2064,100 @@ private:
         }
         return m_simd64CnsMap;
     }
-#endif // TARGET_XARCH
-
-#if defined(FEATURE_MASKED_HW_INTRINSICS)
-    struct SimdMaskPrimitiveKeyFuncs : public JitKeyFuncsDefEquals<simdmask_t>
+#elif defined(TARGET_ARM64)
+    struct SimdScalablePrimitiveKeyFuncs : public JitKeyFuncsDefEquals<simdscalable_t>
     {
-        static bool Equals(const simdmask_t& x, const simdmask_t& y)
+        static bool Equals(const simdscalable_t& x, const simdscalable_t& y)
         {
             return x == y;
         }
 
-        static unsigned GetHashCode(const simdmask_t& val)
+        static unsigned GetHashCode(const simdscalable_t& val)
         {
             unsigned hash = 0;
 
-            hash = static_cast<unsigned>(hash ^ val.u32[0]);
-            hash = static_cast<unsigned>(hash ^ val.u32[1]);
+            if (val.IsZero())
+            {
+                // Canonicalize zero so all encodings hash the same.
+                hash = static_cast<unsigned>(hash ^ TYP_BYTE);
+                hash = static_cast<unsigned>(hash ^ SimdScalableRepeated);
+                return hash;
+            }
+
+            hash = static_cast<unsigned>(hash ^ val.gtSimdScalableBaseType);
+            hash = static_cast<unsigned>(hash ^ val.gtSimdScalableKind);
+            hash = static_cast<unsigned>(hash ^ val.gtSimdScalableIndexU32[0]);
+            hash = static_cast<unsigned>(hash ^ val.gtSimdScalableIndexU32[1]);
+            hash = static_cast<unsigned>(hash ^ val.gtSimdScalableStepU32[0]);
+            hash = static_cast<unsigned>(hash ^ val.gtSimdScalableStepU32[1]);
 
             return hash;
         }
     };
 
-    typedef VNMap<simdmask_t, SimdMaskPrimitiveKeyFuncs> SimdMaskToValueNumMap;
-    SimdMaskToValueNumMap*                               m_simdMaskCnsMap;
-    SimdMaskToValueNumMap*                               GetSimdMaskCnsMap()
+    typedef VNMap<simdscalable_t, SimdScalablePrimitiveKeyFuncs> SimdScalableToValueNumMap;
+    SimdScalableToValueNumMap*                                   m_simdScalableCnsMap;
+    SimdScalableToValueNumMap*                                   GetSimdScalableCnsMap()
+    {
+        if (m_simdScalableCnsMap == nullptr)
+        {
+            m_simdScalableCnsMap = new (m_alloc) SimdScalableToValueNumMap(m_alloc);
+        }
+        return m_simdScalableCnsMap;
+    }
+#endif // TARGET_XARCH
+
+#if defined(FEATURE_MASKED_HW_INTRINSICS)
+    struct SimdMaskPrimitiveKeyFuncs : public JitKeyFuncsDefEquals<simdmaskvalue_t>
+    {
+        static bool Equals(const simdmaskvalue_t& x, const simdmaskvalue_t& y)
+        {
+#if defined(TARGET_ARM64)
+            if (x.IsScalable() != y.IsScalable())
+            {
+                return false;
+            }
+
+            return x.IsScalable() ? (x.scalable == y.scalable) : (x.fixed == y.fixed);
+#else
+            return x.fixed == y.fixed;
+#endif // TARGET_ARM64
+        }
+
+        static unsigned GetHashCode(const simdmaskvalue_t& val)
+        {
+            unsigned hash = 0;
+
+#if defined(TARGET_ARM64)
+            if (val.IsScalable())
+            {
+                hash = static_cast<unsigned>(hash ^ static_cast<unsigned>(val.isScalable));
+                // simdmaskscalable_t::operator== treats all-zero scalable masks as equal
+                // regardless of base type, so canonicalize that case in the hash as well.
+                if (!val.scalable.IsZero())
+                {
+                    hash = static_cast<unsigned>(hash ^ val.scalable.gtSimdMaskScalableBaseType);
+                    hash = static_cast<unsigned>(hash ^ val.scalable.gtSimdMaskScalableIndex);
+                }
+            }
+            else
+            {
+                hash = static_cast<unsigned>(hash ^ static_cast<unsigned>(val.isScalable));
+                hash = static_cast<unsigned>(hash ^ val.fixed.u32[0]);
+                hash = static_cast<unsigned>(hash ^ val.fixed.u32[1]);
+            }
+#else
+            hash = static_cast<unsigned>(hash ^ val.fixed.u32[0]);
+            hash = static_cast<unsigned>(hash ^ val.fixed.u32[1]);
+#endif // TARGET_ARM64
+
+            return hash;
+        }
+    };
+
+    typedef VNMap<simdmaskvalue_t, SimdMaskPrimitiveKeyFuncs> SimdMaskToValueNumMap;
+    SimdMaskToValueNumMap*                                    m_simdMaskCnsMap;
+    SimdMaskToValueNumMap*                                    GetSimdMaskCnsMap()
     {
         if (m_simdMaskCnsMap == nullptr)
         {
@@ -1958,6 +2166,7 @@ private:
         return m_simdMaskCnsMap;
     }
 #endif // FEATURE_MASKED_HW_INTRINSICS
+
 #endif // FEATURE_SIMD
 
     template <size_t NumArgs>
@@ -2049,14 +2258,19 @@ private:
     };
 
     typedef JitHashTable<VNDefFuncApp<2>, VNDefFuncAppKeyFuncs<2>, MapSelectWorkCacheEntry> MapSelectWorkCache;
-    MapSelectWorkCache* m_mapSelectWorkCache = nullptr;
-    MapSelectWorkCache* GetMapSelectWorkCache()
+    // The value of a map select through a phi depends on the VN kind used for its arguments.
+    MapSelectWorkCache* m_mapSelectWorkCacheLiberal      = nullptr;
+    MapSelectWorkCache* m_mapSelectWorkCacheConservative = nullptr;
+    MapSelectWorkCache* GetMapSelectWorkCache(ValueNumKind vnk)
     {
-        if (m_mapSelectWorkCache == nullptr)
+        assert((vnk == VNK_Liberal) || (vnk == VNK_Conservative));
+        MapSelectWorkCache*& cache =
+            (vnk == VNK_Liberal) ? m_mapSelectWorkCacheLiberal : m_mapSelectWorkCacheConservative;
+        if (cache == nullptr)
         {
-            m_mapSelectWorkCache = new (m_alloc) MapSelectWorkCache(m_alloc);
+            cache = new (m_alloc) MapSelectWorkCache(m_alloc);
         }
-        return m_mapSelectWorkCache;
+        return cache;
     }
 
     // We reserve Chunk 0 for "special" VNs.
@@ -2140,14 +2354,21 @@ struct ValueNumStore::VarTypConv<TYP_SIMD64>
     typedef simd64_t Type;
     typedef simd64_t Lang;
 };
+#elif defined(TARGET_ARM64)
+template <>
+struct ValueNumStore::VarTypConv<TYP_SIMD>
+{
+    typedef simdscalable_t Type;
+    typedef simdscalable_t Lang;
+};
 #endif // TARGET_XARCH
 
 #if defined(FEATURE_MASKED_HW_INTRINSICS)
 template <>
 struct ValueNumStore::VarTypConv<TYP_MASK>
 {
-    typedef simdmask_t Type;
-    typedef simdmask_t Lang;
+    typedef simdmaskvalue_t Type;
+    typedef simdmaskvalue_t Lang;
 };
 #endif // FEATURE_MASKED_HW_INTRINSICS
 #endif // FEATURE_SIMD
@@ -2225,15 +2446,44 @@ FORCEINLINE simd64_t ValueNumStore::SafeGetConstantValue<simd64_t>(Chunk* c, uns
     assert(c->m_typ == TYP_SIMD64);
     return reinterpret_cast<VarTypConv<TYP_SIMD64>::Lang*>(c->m_defs)[offset];
 }
+#elif defined(TARGET_ARM64)
+template <>
+FORCEINLINE simdscalable_t ValueNumStore::SafeGetConstantValue<simdscalable_t>(Chunk* c, unsigned offset)
+{
+    assert(c->m_typ == TYP_SIMD);
+    return reinterpret_cast<VarTypConv<TYP_SIMD>::Lang*>(c->m_defs)[offset];
+}
 #endif // TARGET_XARCH
 
 #if defined(FEATURE_MASKED_HW_INTRINSICS)
 template <>
-FORCEINLINE simdmask_t ValueNumStore::SafeGetConstantValue<simdmask_t>(Chunk* c, unsigned offset)
+FORCEINLINE simdmaskvalue_t ValueNumStore::SafeGetConstantValue<simdmaskvalue_t>(Chunk* c, unsigned offset)
 {
     assert(c->m_typ == TYP_MASK);
     return reinterpret_cast<VarTypConv<TYP_MASK>::Lang*>(c->m_defs)[offset];
 }
+
+template <>
+FORCEINLINE simdmask_t ValueNumStore::SafeGetConstantValue<simdmask_t>(Chunk* c, unsigned offset)
+{
+    assert(c->m_typ == TYP_MASK);
+    simdmaskvalue_t storage = SafeGetConstantValue<simdmaskvalue_t>(c, offset);
+#if defined(TARGET_ARM64)
+    assert(!storage.IsScalable());
+#endif // TARGET_ARM64
+    return storage.fixed;
+}
+
+#if defined(TARGET_ARM64)
+template <>
+FORCEINLINE simdmaskscalable_t ValueNumStore::SafeGetConstantValue<simdmaskscalable_t>(Chunk* c, unsigned offset)
+{
+    assert(c->m_typ == TYP_MASK);
+    simdmaskvalue_t storage = SafeGetConstantValue<simdmaskvalue_t>(c, offset);
+    assert(storage.IsScalable());
+    return storage.scalable;
+}
+#endif // TARGET_ARM64
 #endif // FEATURE_MASKED_HW_INTRINSICS
 
 template <>
@@ -2306,6 +2556,20 @@ FORCEINLINE simd64_t ValueNumStore::ConstantValueInternal<simd64_t>(ValueNum vn 
 
     return SafeGetConstantValue<simd64_t>(c, offset);
 }
+#elif defined(TARGET_ARM64)
+template <>
+FORCEINLINE simdscalable_t ValueNumStore::ConstantValueInternal<simdscalable_t>(ValueNum vn DEBUGARG(bool coerce))
+{
+    Chunk* c = m_chunks.GetNoExpand(GetChunkNum(vn));
+    assert(c->m_attribs == CEA_Const);
+
+    unsigned offset = ChunkOffset(vn);
+
+    assert(c->m_typ == TYP_SIMD);
+    assert(!coerce);
+
+    return SafeGetConstantValue<simdscalable_t>(c, offset);
+}
 #endif // TARGET_XARCH
 
 #if defined(FEATURE_MASKED_HW_INTRINSICS)
@@ -2322,6 +2586,37 @@ FORCEINLINE simdmask_t ValueNumStore::ConstantValueInternal<simdmask_t>(ValueNum
 
     return SafeGetConstantValue<simdmask_t>(c, offset);
 }
+
+template <>
+FORCEINLINE simdmaskvalue_t ValueNumStore::ConstantValueInternal<simdmaskvalue_t>(ValueNum vn DEBUGARG(bool coerce))
+{
+    Chunk* c = m_chunks.GetNoExpand(GetChunkNum(vn));
+    assert(c->m_attribs == CEA_Const);
+
+    unsigned offset = ChunkOffset(vn);
+
+    assert(c->m_typ == TYP_MASK);
+    assert(!coerce);
+
+    return SafeGetConstantValue<simdmaskvalue_t>(c, offset);
+}
+
+#if defined(TARGET_ARM64)
+template <>
+FORCEINLINE simdmaskscalable_t
+ValueNumStore::ConstantValueInternal<simdmaskscalable_t>(ValueNum vn DEBUGARG(bool coerce))
+{
+    Chunk* c = m_chunks.GetNoExpand(GetChunkNum(vn));
+    assert(c->m_attribs == CEA_Const);
+
+    unsigned offset = ChunkOffset(vn);
+
+    assert(c->m_typ == TYP_MASK);
+    assert(!coerce);
+
+    return SafeGetConstantValue<simdmaskscalable_t>(c, offset);
+}
+#endif // TARGET_ARM64
 #endif // FEATURE_MASKED_HW_INTRINSICS
 #endif // FEATURE_SIMD
 

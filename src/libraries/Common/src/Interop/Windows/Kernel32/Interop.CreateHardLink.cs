@@ -15,14 +15,19 @@ internal static partial class Interop
             hardLinkFilePath = PathInternal.EnsureExtendedPrefix(hardLinkFilePath);
             targetFilePath = PathInternal.EnsureExtendedPrefix(targetFilePath);
 
-            if (!CreateHardLinkPrivate(hardLinkFilePath, targetFilePath, IntPtr.Zero))
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Win32Marshal.GetExceptionForLastWin32Error(originalPath);
+                if (!CreateHardLinkPrivate(hardLinkFilePath, targetFilePath, IntPtr.Zero))
+                {
+                    throw Win32Marshal.GetExceptionForLastWin32Error(originalPath);
+                }
             }
         }
 
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "CreateHardLinkW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
         [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool CreateHardLinkPrivate(string lpFileName, string lpExistingFileName, IntPtr lpSecurityAttributes);
+        private static unsafe partial bool CreateHardLinkPrivate(string lpFileName, string lpExistingFileName, IntPtr lpSecurityAttributes);
     }
 }

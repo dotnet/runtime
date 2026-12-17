@@ -4,11 +4,12 @@
 import type { InternalExchange, BrowserHostExports, RuntimeAPI, BrowserHostExportsTable, LoaderConfigInternal } from "./types";
 import { InternalExchangeIndex } from "./types";
 import { _ems_ } from "../ems-ambient";
+import { ENVIRONMENT_IS_NODE } from "../per-module";
 
 import GitHash from "consts:gitHash";
 
 import { runMain, runMainAndExit, initializeCoreCLR } from "./host";
-import { registerPdbBytes, instantiateWebcilModule, registerDllBytes, installVfsFile, loadIcuData, instantiateWasm, } from "./assets";
+import { getLoadedAssemblyBytes, registerPdbBytes, instantiateWebcilModule, registerDllBytes, installVfsFile, loadIcuData } from "./assets";
 
 export function dotnetInitializeModule(internals: InternalExchange): void {
     if (!Array.isArray(internals)) throw new Error("Expected internals to be an array");
@@ -29,8 +30,8 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
         loadIcuData,
         initializeCoreCLR,
         registerPdbBytes,
-        instantiateWasm,
         instantiateWebcilModule,
+        getLoadedAssemblyBytes,
     });
     _ems_.dotnetUpdateInternals(internals, _ems_.dotnetUpdateInternalsSubscriber);
 
@@ -44,8 +45,8 @@ export function dotnetInitializeModule(internals: InternalExchange): void {
             map.loadIcuData,
             map.initializeCoreCLR,
             map.registerPdbBytes,
-            map.instantiateWasm,
             map.instantiateWebcilModule,
+            map.getLoadedAssemblyBytes,
         ];
     }
 }
@@ -55,11 +56,22 @@ function setupEmscripten() {
     if (!loaderConfig.resources ||
         !loaderConfig.resources.assembly ||
         !loaderConfig.resources.coreAssembly ||
-        loaderConfig.resources.coreAssembly.length === 0 ||
         !loaderConfig.mainAssemblyName ||
         !loaderConfig.virtualWorkingDirectory ||
         !loaderConfig.environmentVariables) {
         throw new Error("Invalid runtime config, cannot initialize the runtime.");
+    }
+
+    const globalThisAny = globalThis as any;
+    // On Node.js, process.env is the lowest-precedence source of environment variables: it must not
+    // override values from the generated manifest (dotnet.js) or from withEnvironmentVariable().
+    if (ENVIRONMENT_IS_NODE && globalThisAny.process && globalThisAny.process.env) {
+        const processEnv = globalThisAny.process.env;
+        for (const key in processEnv) {
+            if (loaderConfig.environmentVariables[key] === undefined) {
+                loaderConfig.environmentVariables[key] = processEnv[key];
+            }
+        }
     }
 
     for (const key in loaderConfig.environmentVariables) {

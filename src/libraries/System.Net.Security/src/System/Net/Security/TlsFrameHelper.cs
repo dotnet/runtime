@@ -2,10 +2,12 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Security.Authentication;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace System.Net.Security
 {
@@ -94,6 +96,31 @@ namespace System.Net.Security
 
     internal static class TlsFrameHelper
     {
+        internal sealed class TlsRecordReadBuffer(Memory<byte> buffer)
+        {
+            public int Length { get; private set; }
+            public ReadOnlyMemory<byte> BufferedData => buffer.Slice(0, Length);
+
+            public async ValueTask<bool> FillAsync(Stream stream, int minimumBytes, CancellationToken cancellationToken)
+            {
+                while (Length < minimumBytes)
+                {
+                    int read = await stream.ReadAsync(buffer.Slice(Length, minimumBytes - Length), cancellationToken).ConfigureAwait(false);
+                    if (read == 0)
+                    {
+                        return false;
+                    }
+
+                    // Progress must survive cancellation of the next read.
+                    Length += read;
+                }
+
+                return true;
+            }
+
+            public void Clear() => Length = 0;
+        }
+
         public const int HeaderSize = 5;
 
         [Flags]
@@ -158,6 +185,7 @@ namespace System.Net.Security
 
         private const int UInt24Size = 3;
         private const int RandomSize = 32;
+        private const int MaxHostNameLength = 255;
         private const int ProtocolVersionMajorOffset = 0;
         private const int ProtocolVersionMinorOffset = 1;
         private const int ProtocolVersionSize = 2;
@@ -211,7 +239,9 @@ namespace System.Net.Security
             }
             else
             {
+                // unknown format
                 header.Length = -1;
+                return false;
             }
 
             return true;
@@ -231,9 +261,11 @@ namespace System.Net.Security
                 return false;
             }
 
-            // This will not fail since we have enough data.
-            bool gotHeader = TryGetFrameHeader(frame, ref info.Header);
-            Debug.Assert(gotHeader);
+            if (!TryGetFrameHeader(frame, ref info.Header))
+            {
+                // Unknown or malformed frame format.
+                return false;
+            }
 
             info.SupportedVersions = info.Header.Version;
 
@@ -335,7 +367,7 @@ namespace System.Net.Security
                 return CreateProtocolVersionAlert(version);
             }
 #pragma warning disable SYSLIB0039 // TLS 1.0 and 1.1 are obsolete
-            else if ((int)version > (int)SslProtocols.Tls)
+            else if ((int)version >= (int)SslProtocols.Tls)
 #pragma warning restore SYSLIB0039
             {
                 // Create TLS1.2 alert
@@ -638,7 +670,7 @@ namespace System.Net.Security
             }
 
             invalid = false;
-            return DecodeString(hostName);
+            return hostNameLength <= MaxHostNameLength ? DecodeString(hostName) : null;
         }
 
         private static bool TryGetSupportedVersionsFromExtension(ReadOnlySpan<byte> extensionData, out SslProtocols protocols)
@@ -764,7 +796,7 @@ namespace System.Net.Security
             };
         }
 
-        private static string? DecodeString(ReadOnlySpan<byte> bytes)
+        internal static string? DecodeString(ReadOnlySpan<byte> bytes)
         {
             // https://tools.ietf.org/html/rfc3546#section-3.1
             // Per spec:

@@ -26,12 +26,24 @@ namespace System.SpanTests
 
             try
             {
-                memory = Marshal.AllocHGlobal(size);
+                // .NETFramework has no IntPtr -> nuint conversion; round-trip through a pointer instead.
+                // SAFETY: To be audited
+                unsafe
+                {
+                    memory = (IntPtr)NativeMemory.Alloc((nuint)(void*)size);
+                }
             }
             catch (OutOfMemoryException)
             {
                 memory = IntPtr.Zero;
-                s_memoryLock.ReleaseMutex();
+            }
+            finally
+            {
+                // Only a successful allocation keeps the mutex; the matching ReleaseNative frees it.
+                // Any failure (OOM, a null result, or an unexpected throw) must release it here so a
+                // later large allocation doesn't hang waiting on a mutex that will never be freed.
+                if (memory == IntPtr.Zero)
+                    s_memoryLock.ReleaseMutex();
             }
 
             return memory != IntPtr.Zero;
@@ -41,7 +53,11 @@ namespace System.SpanTests
         {
             try
             {
-                Marshal.FreeHGlobal(memory);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    NativeMemory.Free((void*)memory);
+                }
                 memory = IntPtr.Zero;
             }
             finally

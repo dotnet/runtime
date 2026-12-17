@@ -7,17 +7,11 @@ using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
 using System.IO;
 using System.IO.Compression;
-using System.Runtime.InteropServices;
 
 using Internal.TypeSystem;
 
 namespace System.CommandLine
 {
-    internal sealed class CommandLineException : Exception
-    {
-        public CommandLineException(string message) : base(message) { }
-    }
-
     //
     // Helpers for command line processing
     //
@@ -25,8 +19,8 @@ namespace System.CommandLine
     {
         public const string DefaultSystemModule = "System.Private.CoreLib";
 
-        public static string[] ValidOS { get; } = ["windows", "linux", "freebsd", "osx", "maccatalyst", "ios", "iossimulator", "tvos", "tvossimulator", "android", "browser", "wasi"];
-        public static string[] ValidArchitectures { get; } = ["arm", "armel", "arm64", "x86", "x64", "riscv64", "loongarch64", "wasm"];
+        public static string[] ValidOS { get; } = ["windows", "linux", "freebsd", "openbsd", "osx", "maccatalyst", "ios", "iossimulator", "tvos", "tvossimulator", "android", "browser", "wasi"];
+        public static string[] ValidArchitectures { get; } = ["arm", "armel", "arm64", "x86", "x64", "riscv64", "loongarch64", "wasm", "wasm64"];
 
         public static Dictionary<string, string> BuildPathDictionary(IReadOnlyList<Token> tokens, bool strict)
         {
@@ -62,24 +56,26 @@ namespace System.CommandLine
         {
             if (string.IsNullOrEmpty(token))
             {
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                if (OperatingSystem.IsWindows())
                     return TargetOS.Windows;
-                else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
+                else if (OperatingSystem.IsLinux())
                     return TargetOS.Linux;
-                else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+                else if (OperatingSystem.IsMacOS())
                     return TargetOS.OSX;
-                else if (RuntimeInformation.IsOSPlatform(OSPlatform.FreeBSD))
+                else if (OperatingSystem.IsFreeBSD())
                     return TargetOS.FreeBSD;
-
+                else if (OperatingSystem.IsOpenBSD())
+                    return TargetOS.OpenBSD;
                 throw new NotImplementedException();
             }
 
             return token.ToLowerInvariant() switch
             {
-                "linux" or "android" => TargetOS.Linux,
+                "linux" or "android" or "openharmony" => TargetOS.Linux,
                 "win" or "windows" => TargetOS.Windows,
                 "osx" => TargetOS.OSX,
                 "freebsd" => TargetOS.FreeBSD,
+                "openbsd" => TargetOS.OpenBSD,
                 "maccatalyst" => TargetOS.MacCatalyst,
                 "iossimulator" => TargetOS.iOSSimulator,
                 "ios" => TargetOS.iOS,
@@ -91,38 +87,6 @@ namespace System.CommandLine
             };
         }
 
-        public static TargetArchitecture GetTargetArchitecture(string token)
-        {
-            if (string.IsNullOrEmpty(token))
-            {
-                return RuntimeInformation.ProcessArchitecture switch
-                {
-                    Architecture.X86 => TargetArchitecture.X86,
-                    Architecture.X64 => TargetArchitecture.X64,
-                    Architecture.Arm => TargetArchitecture.ARM,
-                    Architecture.Arm64 => TargetArchitecture.ARM64,
-                    Architecture.Wasm => TargetArchitecture.Wasm32,
-                    Architecture.LoongArch64 => TargetArchitecture.LoongArch64,
-                    Architecture.RiscV64 => TargetArchitecture.RiscV64,
-                    _ => throw new NotImplementedException()
-                };
-            }
-            else
-            {
-                return token.ToLowerInvariant() switch
-                {
-                    "x86" => TargetArchitecture.X86,
-                    "x64" => TargetArchitecture.X64,
-                    "arm" or "armel" => TargetArchitecture.ARM,
-                    "arm64" => TargetArchitecture.ARM64,
-                    "wasm" => TargetArchitecture.Wasm32,
-                    "loongarch64" => TargetArchitecture.LoongArch64,
-                    "riscv64" => TargetArchitecture.RiscV64,
-                    _ => throw new CommandLineException($"Target architecture '{token}' is not supported")
-                };
-            }
-        }
-
         public static (TargetArchitecture, TargetOS, TargetAbi) GetTargetSpec(string targetArchitectureToken, string targetOSToken)
         {
             targetArchitectureToken = targetArchitectureToken?.ToLowerInvariant();
@@ -130,6 +94,9 @@ namespace System.CommandLine
 
             TargetArchitecture targetArchitecture = GetTargetArchitecture(targetArchitectureToken);
             TargetOS targetOS = GetTargetOS(targetOSToken);
+            if (targetArchitecture == TargetArchitecture.X86 && targetOS != TargetOS.Windows)
+                throw new CommandLineException("Target architecture 'x86' is only supported on Windows");
+
             TargetAbi targetAbi = (targetOSToken, targetArchitectureToken) switch
             {
                 (_, "armel") => TargetAbi.NativeAotArmel,

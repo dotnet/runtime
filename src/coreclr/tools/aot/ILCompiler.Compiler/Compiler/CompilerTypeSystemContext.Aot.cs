@@ -37,6 +37,7 @@ namespace ILCompiler
         private readonly VectorOfTFieldLayoutAlgorithm _vectorOfTFieldLayoutAlgorithm;
         private readonly VectorFieldLayoutAlgorithm _vectorFieldLayoutAlgorithm;
         private readonly Int128FieldLayoutAlgorithm _int128FieldLayoutAlgorithm;
+        private readonly DecimalFieldLayoutAlgorithm _decimalFieldLayoutAlgorithm;
         private readonly TypeWithRepeatedFieldsFieldLayoutAlgorithm _typeWithRepeatedFieldsFieldLayoutAlgorithm;
 
         private TypeDesc[] _arrayOfTInterfaces;
@@ -48,16 +49,19 @@ namespace ILCompiler
 
         public CompilerTypeSystemContext(TargetDetails details, SharedGenericsMode genericsMode, DelegateFeature delegateFeatures,
             int genericCycleDepthCutoff = DefaultGenericCycleDepthCutoff,
-            int genericCycleBreadthCutoff = DefaultGenericCycleBreadthCutoff)
+            int genericCycleBreadthCutoff = DefaultGenericCycleBreadthCutoff,
+            bool targetIsSingleThreaded = false)
             : base(details)
         {
             _genericsMode = genericsMode;
+            _targetIsSingleThreaded = targetIsSingleThreaded;
 
             _virtualMethodAlgorithm = new AsyncAwareVirtualMethodResolutionAlgorithm(this);
 
             _vectorOfTFieldLayoutAlgorithm = new VectorOfTFieldLayoutAlgorithm(_metadataFieldLayoutAlgorithm);
             _vectorFieldLayoutAlgorithm = new VectorFieldLayoutAlgorithm(_metadataFieldLayoutAlgorithm);
             _int128FieldLayoutAlgorithm = new Int128FieldLayoutAlgorithm(_metadataFieldLayoutAlgorithm);
+            _decimalFieldLayoutAlgorithm = new DecimalFieldLayoutAlgorithm(_metadataFieldLayoutAlgorithm);
             _typeWithRepeatedFieldsFieldLayoutAlgorithm = new TypeWithRepeatedFieldsFieldLayoutAlgorithm(_metadataFieldLayoutAlgorithm);
 
             _delegateInfoHashtable = new DelegateInfoHashtable(delegateFeatures);
@@ -116,24 +120,25 @@ namespace ILCompiler
                 return _vectorFieldLayoutAlgorithm;
             else if (Int128FieldLayoutAlgorithm.IsIntegerType(type))
                 return _int128FieldLayoutAlgorithm;
+            else if (DecimalFieldLayoutAlgorithm.IsDecimalFloatingPointType(type))
+                return _decimalFieldLayoutAlgorithm;
             else if (type is TypeWithRepeatedFields)
                 return _typeWithRepeatedFieldsFieldLayoutAlgorithm;
             else
                 return _metadataFieldLayoutAlgorithm;
         }
 
-        protected override bool ComputeHasGCStaticBase(FieldDesc field)
+        protected override StaticBaseKind ComputeStaticBase(FieldDesc field)
         {
             Debug.Assert(field.IsStatic);
 
-            if (field.IsThreadStatic)
-                return true;
+            // Single-threaded targets lay out thread statics as regular statics.
+            if (field.IsThreadStatic && !_targetIsSingleThreaded)
+                return StaticBaseKind.ThreadGC;
 
             TypeDesc fieldType = field.FieldType;
-            if (fieldType.IsValueType)
-                return ((DefType)fieldType).ContainsGCPointers;
-            else
-                return fieldType.IsGCPointer;
+            bool hasGCPointers = fieldType.IsValueType ? ((DefType)fieldType).ContainsGCPointers : fieldType.IsGCPointer;
+            return hasGCPointers ? StaticBaseKind.GC : StaticBaseKind.NonGC;
         }
 
         /// <summary>

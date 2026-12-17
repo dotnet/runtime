@@ -86,9 +86,26 @@ namespace ILCompiler.Reflection.ReadyToRun
                     return ((LoongArch64.Registers)regnum).ToString();
                 case Machine.RiscV64:
                     return ((RiscV64.Registers)regnum).ToString();
+                case WasmMachine.Wasm32:
+                    return GetWasmRegister(regnum);
                 default:
                     throw new NotImplementedException($"No implementation for machine type {machine}.");
             }
+        }
+
+        private static string GetWasmRegister(int regnum)
+        {
+            // Keep in sync with ICorDebugInfo::WASM_LOCAL_REGNUM_BASE in cordebuginfo.h.
+            const int WasmLocalRegisterBase = 3;
+
+            return regnum switch
+            {
+                0 => "PC",
+                1 => "REGNUM_COUNT",
+                2 => "ambient SP",
+                >= WasmLocalRegisterBase => $"${regnum - WasmLocalRegisterBase}",
+                _ => $"Unknown '{regnum}'",
+            };
         }
 
         private void EnsureInitialized()
@@ -119,8 +136,8 @@ namespace ILCompiler.Reflection.ReadyToRun
 
             uint boundsByteCountOrIndicator = reader.ReadUInt();
 
-            uint boundsByteCount = 0;
-            uint variablesByteCount = 0;
+            uint boundsByteCount;
+            uint variablesByteCount;
 
             const int DebugInfoFat = 0;
             if (_runtimeFunction.ReadyToRunReader.ReadyToRunHeader.MajorVersion >= 17 && boundsByteCountOrIndicator == DebugInfoFat)
@@ -193,7 +210,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                         bitTemp >>= (int)bitsPerEntry;
                         bitsCollected -= bitsPerEntry;
 
-                        var entry = new DebugInfoBoundsEntry();
+                        var entry = default(DebugInfoBoundsEntry);
                         if ((mappingDataEncoded & 0x1) != 0)
                             entry.SourceTypes |= SourceTypes.CallInstruction;
                         if ((mappingDataEncoded & 0x2) != 0)
@@ -223,7 +240,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 uint previousNativeOffset = 0;
                 for (int i = 0; i < boundsEntryCount; ++i)
                 {
-                    var entry = new DebugInfoBoundsEntry();
+                    var entry = default(DebugInfoBoundsEntry);
                     previousNativeOffset += reader.ReadUInt();
                     entry.NativeOffset = previousNativeOffset;
                     entry.ILOffset = reader.ReadUInt() + (uint)DebugInfoBoundsType.MaxMappingValue;
@@ -243,12 +260,39 @@ namespace ILCompiler.Reflection.ReadyToRun
             NibbleReader reader = new NibbleReader(imageReader, offset);
             uint nativeVarCount = reader.ReadUInt();
 
+            int version = _runtimeFunction.ReadyToRunReader.ReadyToRunHeader.MajorVersion;
+            int implicitILAdjust = version switch
+            {
+                >= 22 => (int)ImplicitILArguments.MaxV22,
+                >= 20 => (int)ImplicitILArguments.MaxV20,
+                <  20 => (int)ImplicitILArguments.MaxV19,
+            };
+
             for (int i = 0; i < nativeVarCount; ++i)
             {
-                var entry = new NativeVarInfo();
-                entry.StartOffset = reader.ReadUInt();
-                entry.EndOffset = entry.StartOffset + reader.ReadUInt();
-                entry.VariableNumber = (uint)(reader.ReadUInt() + (int)ImplicitILArguments.Max);
+                var entry = default(NativeVarInfo);
+
+                if (version >= 22)
+                {
+                    entry.VariableNumber = (uint)(reader.ReadUInt() + implicitILAdjust);
+                    entry.StartOffset = reader.ReadUInt();
+
+                    if (entry.VariableNumber == unchecked((uint)ImplicitILArguments.CallReturnValue))
+                    {
+                        entry.CallReturnValueILOffset = reader.ReadUInt();
+                        entry.EndOffset = entry.StartOffset + 1;
+                    }
+                    else
+                    {
+                        entry.EndOffset = entry.StartOffset + reader.ReadUInt();
+                    }
+                }
+                else
+                {
+                    entry.StartOffset = reader.ReadUInt();
+                    entry.EndOffset = entry.StartOffset + reader.ReadUInt();
+                    entry.VariableNumber = (uint)(reader.ReadUInt() + implicitILAdjust);
+                }
                 entry.Variable = new Variable();
                 // TODO: This is probably incomplete
                 // This does not handle any implicit arguments or var args
@@ -263,7 +307,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                     entry.Variable.Index = (int)entry.VariableNumber - this._runtimeFunction.Method.Signature.ParameterTypes.Length;
                 }
 
-                var varLoc = new VarLoc();
+                var varLoc = default(VarLoc);
                 varLoc.VarLocType = (VarLocType)reader.ReadUInt();
                 switch (varLoc.VarLocType)
                 {

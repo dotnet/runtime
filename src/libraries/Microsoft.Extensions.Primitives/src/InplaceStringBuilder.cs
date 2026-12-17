@@ -26,10 +26,7 @@ namespace Microsoft.Extensions.Primitives
         /// <param name="capacity">The suggested starting size of the <see cref="InplaceStringBuilder"/> instance.</param>
         public InplaceStringBuilder(int capacity) : this()
         {
-            if (capacity < 0)
-            {
-                ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.capacity);
-            }
+            ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 0);
 
             _capacity = capacity;
         }
@@ -42,15 +39,12 @@ namespace Microsoft.Extensions.Primitives
             get => _capacity;
             set
             {
-                if (value < 0)
-                {
-                    ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.value);
-                }
+                ArgumentOutOfRangeException.ThrowIfLessThan(value, 0);
 
                 // _offset > 0 indicates writing state
                 if (_offset > 0)
                 {
-                    ThrowHelper.ThrowInvalidOperationException(ExceptionResource.Capacity_CannotChangeAfterWriteStarted);
+                    throw new InvalidOperationException(SR.Capacity_CannotChangeAfterWriteStarted);
                 }
 
                 _capacity = value;
@@ -63,10 +57,7 @@ namespace Microsoft.Extensions.Primitives
         /// <param name="value">The string to append.</param>
         public void Append(string? value)
         {
-            if (value == null)
-            {
-                ThrowHelper.ThrowArgumentNullException(ExceptionArgument.value);
-            }
+            ArgumentNullException.ThrowIfNull(value);
 
             Append(value, 0, value.Length);
         }
@@ -87,22 +78,27 @@ namespace Microsoft.Extensions.Primitives
         /// <param name="offset">The starting position of the substring within value.</param>
         /// <param name="count">The number of characters in value to append.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public unsafe void Append(string? value, int offset, int count)
+        public void Append(string? value, int offset, int count)
         {
             EnsureValueIsInitialized();
 
-            if (value == null
-                || offset < 0
-                || value.Length - offset < count
-                || Capacity - _offset < count)
+            ArgumentNullException.ThrowIfNull(value);
+            ArgumentOutOfRangeException.ThrowIfLessThan(offset, 0);
+            ArgumentOutOfRangeException.ThrowIfLessThan(count, 0);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(count, value.Length - offset, nameof(offset));
+            if (Capacity - _offset < count)
             {
-                ThrowValidationError(value, offset, count);
+                throw new InvalidOperationException(SR.Format(SR.Capacity_NotEnough, count, Capacity - _offset));
             }
 
             fixed (char* destination = _value)
             fixed (char* source = value)
             {
-                Unsafe.CopyBlockUnaligned(destination + _offset, source + offset, (uint)count * 2);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Unsafe.CopyBlockUnaligned(destination + _offset, source + offset, (uint)count * 2);
+                }
                 _offset += count;
             }
         }
@@ -112,18 +108,22 @@ namespace Microsoft.Extensions.Primitives
         /// </summary>
         /// <param name="c">The character to append.</param>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public unsafe void Append(char c)
+        public void Append(char c)
         {
             EnsureValueIsInitialized();
 
             if (_offset >= Capacity)
             {
-                ThrowHelper.ThrowInvalidOperationException(ExceptionResource.Capacity_NotEnough, 1, Capacity - _offset);
+                throw new InvalidOperationException(SR.Format(SR.Capacity_NotEnough, 1, Capacity - _offset));
             }
 
             fixed (char* destination = _value)
             {
-                destination[_offset++] = c;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    destination[_offset++] = c;
+                }
             }
         }
 
@@ -135,7 +135,7 @@ namespace Microsoft.Extensions.Primitives
         {
             if (Capacity != _offset)
             {
-                ThrowHelper.ThrowInvalidOperationException(ExceptionResource.Capacity_NotUsedEntirely, Capacity, _offset);
+                throw new InvalidOperationException(SR.Format(SR.Capacity_NotUsedEntirely, Capacity, _offset));
             }
 
             return _value;
@@ -144,24 +144,6 @@ namespace Microsoft.Extensions.Primitives
         private void EnsureValueIsInitialized()
         {
             _value ??= new string('\0', _capacity);
-        }
-
-        private void ThrowValidationError(string? value, int offset, int count)
-        {
-            if (value == null)
-            {
-                ThrowHelper.ThrowArgumentNullException(ExceptionArgument.value);
-            }
-
-            if (offset < 0 || value.Length - offset < count)
-            {
-                ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.offset);
-            }
-
-            if (Capacity - _offset < count)
-            {
-                ThrowHelper.ThrowInvalidOperationException(ExceptionResource.Capacity_NotEnough, value.Length, Capacity - _offset);
-            }
         }
     }
 }

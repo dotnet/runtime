@@ -4,8 +4,9 @@
 using System.Linq;
 using Microsoft.Diagnostics.DataContractReader.Contracts;
 using Microsoft.Diagnostics.DataContractReader.Legacy;
+using Microsoft.Diagnostics.DataContractReader.TestInfrastructure;
 using Xunit;
-using static Microsoft.Diagnostics.DataContractReader.Tests.TestHelpers;
+using static Microsoft.Diagnostics.DataContractReader.TestInfrastructure.TestHelpers;
 
 namespace Microsoft.Diagnostics.DataContractReader.DumpTests;
 
@@ -34,7 +35,7 @@ public class ISOSDacInterfaceTests : DumpTestBase
 
         IRuntimeTypeSystem rts = Target.Contracts.RuntimeTypeSystem;
         IPrecodeStubs precodeStubs = Target.Contracts.PrecodeStubs;
-        ISOSDacInterface sosDac = new SOSDacImpl(Target, legacyObj: null);
+        ISOSDacInterface sosDac = new SOSDacImpl(Target, legacyObj: null, new());
 
         ThreadData crashingThread = DumpTestHelpers.FindFailFastThread(Target);
         DumpTestStackWalker walker = DumpTestStackWalker.Walk(Target, crashingThread);

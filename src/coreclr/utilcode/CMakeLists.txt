@@ -1,12 +1,14 @@
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 
 set(UTILCODE_COMMON_SOURCES
+  dn_xxhash.cpp
   clrhost_nodependencies.cpp
   ccomprc.cpp
+  cxxexception.cpp
+  errorstrings.cpp
   ex.cpp
   sbuffer.cpp
   sstring_com.cpp
-  fstring.cpp
   namespaceutil.cpp
   makepath.cpp
   splitpath.cpp
@@ -15,7 +17,6 @@ set(UTILCODE_COMMON_SOURCES
   collections.cpp
   posterror.cpp
   clrhelpers.cpp
-  utsem.cpp
   check.cpp
   log.cpp
   arraylist.cpp
@@ -41,7 +42,6 @@ set(UTILCODE_COMMON_SOURCES
   util_nodependencies.cpp
   safewrap.cpp
   clrhost.cpp
-  cycletimer.cpp
   md5.cpp
   util.cpp
   stresslog.cpp
@@ -52,6 +52,8 @@ set(UTILCODE_COMMON_SOURCES
   longfilepathwrappers.cpp
   yieldprocessornormalized.cpp
 )
+
+set_source_files_properties(cxxexception.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
 # These source file do not yet compile on Linux.
 # They should be moved out from here into the declaration
@@ -67,8 +69,9 @@ endif(CLR_CMAKE_TARGET_WIN32)
 set(UTILCODE_SOURCES
   ${UTILCODE_COMMON_SOURCES}
   allocmemtracker.cpp
-  executableallocator.cpp
 )
+
+list(APPEND UTILCODE_SOURCES executableallocator.cpp)
 
 set(UTILCODE_DAC_SOURCES
   ${UTILCODE_COMMON_SOURCES}
@@ -81,13 +84,11 @@ set(UTILCODE_STATICNOHOST_SOURCES
   hostimpl.cpp
 )
 
-set (UTILCODE_DEPENDENCIES eventing_headers)
-
 convert_to_absolute_path(UTILCODE_SOURCES ${UTILCODE_SOURCES})
 convert_to_absolute_path(UTILCODE_DAC_SOURCES ${UTILCODE_DAC_SOURCES})
 convert_to_absolute_path(UTILCODE_STATICNOHOST_SOURCES ${UTILCODE_STATICNOHOST_SOURCES})
 
-if(NOT CLR_CMAKE_TARGET_ARCH_WASM)
+if(NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
 add_library_clr(utilcode_dac STATIC ${UTILCODE_DAC_SOURCES})
 endif()
 add_library_clr(utilcode OBJECT ${UTILCODE_SOURCES})
@@ -97,7 +98,7 @@ target_link_libraries(utilcodestaticnohost PUBLIC coreclrminipal)
 
 if(CLR_CMAKE_HOST_UNIX)
   target_link_libraries(utilcodestaticnohost PUBLIC nativeresourcestring)
-  if (NOT CLR_CMAKE_TARGET_ARCH_WASM)
+  if (NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
     target_link_libraries(utilcode_dac PUBLIC nativeresourcestring)
     add_dependencies(utilcode_dac coreclrpal)
   endif()
@@ -110,20 +111,19 @@ if(CLR_CMAKE_HOST_WIN32)
     target_compile_definitions(utilcodestaticnohost PRIVATE _CRTIMP=) # use static version of crt
 
     link_natvis_sources_for_target(utilcodestaticnohost INTERFACE utilcode.natvis)
-    if (NOT CLR_CMAKE_TARGET_ARCH_WASM)
+    if (NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
       link_natvis_sources_for_target(utilcode_dac INTERFACE utilcode.natvis)
     endif()
     link_natvis_sources_for_target(utilcode INTERFACE utilcode.natvis)
 endif(CLR_CMAKE_HOST_WIN32)
 
-if (NOT CLR_CMAKE_TARGET_ARCH_WASM)
+if (NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
   set_target_properties(utilcode_dac PROPERTIES DAC_COMPONENT TRUE)
   target_compile_definitions(utilcode_dac PRIVATE SELF_NO_HOST)
-  add_dependencies(utilcode_dac ${UTILCODE_DEPENDENCIES})
   target_precompile_headers(utilcode_dac PRIVATE [["stdafx.h"]])
   endif()
+target_compile_definitions(utilcode PRIVATE DISABLE_ETW_CALLBACK_HOOKS)
 target_compile_definitions(utilcodestaticnohost PRIVATE SELF_NO_HOST)
-add_dependencies(utilcode ${UTILCODE_DEPENDENCIES})
-add_dependencies(utilcodestaticnohost ${UTILCODE_DEPENDENCIES})
+add_dependencies(utilcode eventing_headers)
 target_precompile_headers(utilcode PRIVATE [["stdafx.h"]])
 target_precompile_headers(utilcodestaticnohost PRIVATE [["stdafx.h"]])

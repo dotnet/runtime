@@ -22,33 +22,33 @@
         //  refReg: objectref to be stored
         //
         // On exit:
-        //  t3,t4: trashed
+        //  t2,t6: trashed
         //  other registers are preserved
         //
         .macro UPDATE_GC_SHADOW destReg, refReg
 
         // If g_GCShadow is 0, don't perform the check.
-        la    t3, g_GCShadow
-        ld    t3, 0(t3)
-        beq  t3, zero, 1f
+        la    t2, g_GCShadow
+        ld    t2, 0(t2)
+        beq  t2, zero, 1f
 
         // Save destReg since we're about to modify it (and we need the original value both within the macro and
         // once we exit the macro).
-        mv   t4, \destReg
+        mv   t6, \destReg
 
         // Transform destReg into the equivalent address in the shadow heap.
-        la    t3, g_lowest_address
-        ld    t3, 0(t3)
-        sub  \destReg, \destReg, t3
+        la    t2, g_lowest_address
+        ld    t2, 0(t2)
+        sub  \destReg, \destReg, t2
         bltz \destReg, 0f
 
-        la    t3, g_GCShadow
-        ld    t3, 0(t3)
-        add  \destReg, \destReg, t3
+        la    t2, g_GCShadow
+        ld    t2, 0(t2)
+        add  \destReg, \destReg, t2
 
-        la    t3, g_GCShadowEnd
-        ld    t3, 0(t3)
-        bgeu \destReg, t3, 0f
+        la    t2, g_GCShadowEnd
+        ld    t2, 0(t2)
+        bgeu \destReg, t2, 0f
 
         // Update the shadow heap.
         sd   \refReg, 0(\destReg)
@@ -58,18 +58,18 @@
         fence rw, rw
 
         // Now check that the real heap location still contains the value we just wrote into the shadow heap.
-        mv   t3, t4
-        ld   t3, 0(t3)
-        beq  t3, \refReg, 0f
+        mv   t2, t6
+        ld   t2, 0(t2)
+        beq  t2, \refReg, 0f
 
         // Someone went and updated the real heap. We need to invalidate INVALIDGCVALUE the shadow location since we cannot
         // guarantee whose shadow update won.
-        li   t3, INVALIDGCVALUE
-        sd   t3, 0(\destReg)
+        li   t2, INVALIDGCVALUE
+        sd   t2, 0(\destReg)
 
 0:
         // Restore original destReg value
-        mv   \destReg, t4
+        mv   \destReg, t6
 
 1:
     .endm
@@ -187,32 +187,6 @@
         // Exit label
     .endm
 
-// void RhpByRefAssignRef
-// On entry:
-//   t5  : the source address (points to object reference to write)
-//   t3  : the destination address (object reference written here)
-//
-// On exit:
-//   t5  : incremented by 8
-//   t3  : incremented by 8
-//   t4  : trashed
-//   t2, t3  : trashed
-//
-//   NOTE: Keep in sync with RBM_CALLEE_TRASH_WRITEBARRIER_BYREF and RBM_CALLEE_GCTRASH_WRITEBARRIER_BYREF
-//         if you add more trashed registers.
-//
-// WARNING: Code in EHHelpers.cpp makes assumptions about write barrier code, in particular:
-// - Function "InWriteBarrierHelper" assumes an AV due to passed in null pointer will happen at RhpByRefAssignRefAVLocation1
-// - Function "UnwindSimpleHelperToCaller" assumes no registers were pushed and RA contains the return address
-LEAF_ENTRY RhpByRefAssignRef, _TEXT
-
-    ALTERNATE_ENTRY RhpByRefAssignRefAVLocation1
-        ld    t4, 0(t5)
-        addi  t5, t5, 8
-        j C_FUNC(RhpCheckedAssignRef)
-
-LEAF_END RhpByRefAssignRef, _TEXT
-
 // RhpCheckedAssignRef(Object** dst, Object* src)
 //
 // Write barrier for writes to objects that may reside
@@ -225,7 +199,7 @@ LEAF_END RhpByRefAssignRef, _TEXT
 //
 // On exit:
 //   t2, t6 : trashed
-//   t3      : incremented by 8
+//   t3      : preserved (the destination address is not modified)
 LEAF_ENTRY RhpCheckedAssignRef, _TEXT
 
         # Check if the destination is within the heap bounds
@@ -242,7 +216,6 @@ LEAF_ENTRY RhpCheckedAssignRef, _TEXT
 LOCAL_LABEL(NotInHeap):
         ALTERNATE_ENTRY RhpCheckedAssignRefAVLocation
         sd      t4, 0(t3)
-        addi    t3, t3, 8
 
         ret
 
@@ -259,7 +232,7 @@ LEAF_END RhpCheckedAssignRef, _TEXT
 //
 // On exit:
 //  t2, t6 : trashed
-//  t3 : incremented by 8
+//  t3 : preserved (the destination address is not modified)
 LEAF_ENTRY RhpAssignRefRiscV64, _TEXT
         fence rw, rw
 
@@ -267,8 +240,6 @@ LEAF_ENTRY RhpAssignRefRiscV64, _TEXT
         sd    t4, 0(t3)
 
         INSERT_UNCHECKED_WRITE_BARRIER_CORE t3, t4
-
-        addi  t3, t3, 8
 
         ret
 

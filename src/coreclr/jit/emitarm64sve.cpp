@@ -2322,6 +2322,17 @@ void emitter::emitInsSve_R_R(instruction     ins,
             fmt = IF_SVE_BI_2A;
             break;
 
+        case INS_sve_aesimc:
+        case INS_sve_aesmc:
+            assert(insScalableOptsNone(sopt));
+            assert(insOptsNone(opt) || (opt == INS_OPTS_SCALABLE_B));
+            assert(isVectorRegister(reg1));
+            assert(isVectorRegister(reg2));
+            assert(isScalableVectorSize(size));
+            emitInsSve_Mov(INS_sve_mov, EA_SCALABLE, reg1, reg2, /* canSkip */ true, INS_OPTS_SCALABLE_B);
+            emitInsSve_R(ins, attr, reg1, opt);
+            return;
+
         case INS_sve_fmov:
             assert(insOptsScalableAtLeastHalf(opt));
             assert(isVectorRegister(reg1));                        // ddddd
@@ -2741,26 +2752,11 @@ void emitter::emitInsSve_R_R_I(instruction     ins,
         case INS_sve_ldr:
             assert(insOptsNone(opt));
             assert(isScalableVectorSize(size));
-            assert(isGeneralRegister(reg2)); // nnnnn
+            assert(isGeneralRegisterOrSP(reg2)); // nnnnn
             assert(insScalableOptsNone(sopt));
-
-            // imm is the number of bytes to offset by. The instruction requires a multiple of the
-            // vector length ([#imm mul vl]). If it doesn't fit then stash the resulting address
-            // into a register.
-            if (emitIns_valid_imm_for_scaled_sve_ldst_offset(imm))
-            {
-                // TODO-SVE: This assumes 128bit SVE.
-                imm = imm / 16;
-            }
-            else
-            {
-                regNumber rsvdReg = codeGen->rsGetRsvdReg();
-                codeGen->instGen_Set_Reg_To_Base_Plus_Imm(EA_PTRSIZE, rsvdReg, reg2, imm);
-                reg2 = rsvdReg;
-                imm  = 0;
-            }
-
             assert(isValidSimm<9>(imm));
+
+            reg2 = encodingSPtoZR(reg2);
 
             if (isVectorRegister(reg1))
             {
@@ -2776,26 +2772,11 @@ void emitter::emitInsSve_R_R_I(instruction     ins,
         case INS_sve_str:
             assert(insOptsNone(opt));
             assert(isScalableVectorSize(size));
-            assert(isGeneralRegister(reg2)); // nnnnn
+            assert(isGeneralRegisterOrSP(reg2)); // nnnnn
             assert(insScalableOptsNone(sopt));
-
-            // imm is the number of bytes to offset by. The instruction requires a multiple of the
-            // vector length ([#imm mul vl]). If it doesn't fit then stash the resulting address
-            // into a register.
-            if (emitIns_valid_imm_for_scaled_sve_ldst_offset(imm))
-            {
-                // TODO-SVE: This assumes 128bit SVE.
-                imm = imm / 16;
-            }
-            else
-            {
-                regNumber rsvdReg = codeGen->rsGetRsvdReg();
-                codeGen->instGen_Set_Reg_To_Base_Plus_Imm(EA_PTRSIZE, rsvdReg, reg2, imm);
-                reg2 = rsvdReg;
-                imm  = 0;
-            }
-
             assert(isValidSimm<9>(imm));
+
+            reg2 = encodingSPtoZR(reg2);
 
             if (isVectorRegister(reg1))
             {
@@ -3043,6 +3024,18 @@ void emitter::emitInsSve_R_R_R(instruction     ins,
             assert(insSveMovOptsUnpredicated(mopt));
             assert(isValidMovprfxReg(mopt, reg1, reg2, reg3));
             emitInsSve_Mov(INS_sve_movprfx, EA_SCALABLE, reg1, reg2, /* canSkip */ true, INS_OPTS_NONE, mopt);
+            emitInsSve_R_R(ins, attr, reg1, reg3, opt, sopt);
+            return;
+
+        case INS_sve_aesd:
+        case INS_sve_aese:
+        case INS_sve_sm4e:
+        case INS_sve_sqxtnt:
+        case INS_sve_uqxtnt:
+        case INS_sve_sqxtunt:
+            // RMW instructions without movprfx support, use mov instead
+            assert(insSveMovOptsUnpredicated(mopt));
+            emitIns_Mov(INS_sve_mov, attr, reg1, reg2, /* canSkip */ true, opt);
             emitInsSve_R_R(ins, attr, reg1, reg3, opt, sopt);
             return;
 
@@ -4042,6 +4035,7 @@ void emitter::emitInsSve_R_R_R(instruction     ins,
             assert(isPredicateRegister(reg1)); // MMMM
             assert(isPredicateRegister(reg2)); // gggg
             assert(isPredicateRegister(reg3)); // NNNN
+            opt = INS_OPTS_SCALABLE_B;
             fmt = IF_SVE_DC_3A;
             break;
 
@@ -6336,11 +6330,15 @@ void emitter::emitInsSve_R_R_R_R(instruction     ins,
             }
             else
             {
-                assert(opt == INS_OPTS_SCALABLE_B);
+                assert(insOptsScalable(opt));
                 assert(isPredicateRegister(reg1)); // dddd
                 assert(isPredicateRegister(reg2)); // gggg
                 assert(isPredicateRegister(reg3)); // nnnn
                 assert(isPredicateRegister(reg4)); // mmmm
+                // We support all lane arrangements, although we require byte arrangement for the
+                // encoding as there is only one encoding. This operation is bitwise, so it will
+                // preserve other lane arrangements anyway.
+                opt = INS_OPTS_SCALABLE_B;
                 fmt = IF_SVE_CZ_4A;
             }
             break;
@@ -12722,7 +12720,7 @@ void emitter::emitDispSveImmIndex(regNumber reg1, insOpts opt, ssize_t imm)
 void emitter::emitDispSveReg(regNumber reg, bool addComma)
 {
     assert(isVectorRegister(reg));
-    printf(emitSveRegName(reg));
+    printf("%s", emitSveRegName(reg));
 
     if (addComma)
         emitDispComma();
@@ -12734,7 +12732,7 @@ void emitter::emitDispSveReg(regNumber reg, bool addComma)
 void emitter::emitDispSveReg(regNumber reg, insOpts opt, bool addComma)
 {
     assert(isVectorRegister(reg));
-    printf(emitSveRegName(reg));
+    printf("%s", emitSveRegName(reg));
 
     if (opt != INS_OPTS_NONE)
     {
@@ -12752,7 +12750,7 @@ void emitter::emitDispSveReg(regNumber reg, insOpts opt, bool addComma)
 void emitter::emitDispSveRegIndex(regNumber reg, ssize_t index, bool addComma)
 {
     assert(isVectorRegister(reg));
-    printf(emitSveRegName(reg));
+    printf("%s", emitSveRegName(reg));
     emitDispElementIndex(index, addComma);
 }
 
@@ -12836,7 +12834,7 @@ const char* emitter::emitPredicateRegName(regNumber reg, PredicateType ptype)
 void emitter::emitDispPredicateReg(regNumber reg, PredicateType ptype, insOpts opt, bool addComma)
 {
     assert(isPredicateRegister(reg));
-    printf(emitPredicateRegName(reg, ptype));
+    printf("%s", emitPredicateRegName(reg, ptype));
 
     if (ptype == PREDICATE_MERGE)
     {
@@ -19339,7 +19337,10 @@ void emitter::emitInsPairSanityCheck(instrDesc* firstId, instrDesc* secondId)
         assert(firstId->idReg2() == secondId->idReg2());
 
         // "predicated using the same governing predicate register and source element size as this instruction."
-        assert(firstId->idInsOpt() == secondId->idInsOpt());
+        emitAttr dstSize1 = optGetSveElemsize(firstId->idInsOpt());
+        emitAttr dstSize2 = insOptsScalableStandard(secondId->idInsOpt()) ? optGetSveElemsize(secondId->idInsOpt())
+                                                                          : optGetDstsize(secondId->idInsOpt());
+        assert(dstSize1 == dstSize2);
     }
 
     // The following instructions cannot use predicated movprfx, else the behaviour will be unpredictable.

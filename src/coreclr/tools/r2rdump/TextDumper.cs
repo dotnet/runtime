@@ -15,9 +15,21 @@ using Internal.Runtime;
 
 namespace R2RDump
 {
-    internal sealed class TextDumper : Dumper
+    /// <summary>
+    /// Writes ReadyToRun dump output as text.
+    /// </summary>
+    public sealed class TextDumper : Dumper
     {
-        public TextDumper(ReadyToRunReader r2r, TextWriter writer, Disassembler disassembler, DumpModel model)
+        /// <summary>Initializes a text dumper for a ReadyToRun image.</summary>
+        /// <param name="r2r">The image reader.</param>
+        /// <param name="writer">The destination for dump output.</param>
+        /// <param name="model">The output options.</param>
+        public TextDumper(ReadyToRunReader r2r, TextWriter writer, DumpModel model)
+            : this(r2r, writer, disassembler: null, model)
+        {
+        }
+
+        internal TextDumper(ReadyToRunReader r2r, TextWriter writer, Disassembler disassembler, DumpModel model)
             : base(r2r, writer, disassembler, model)
         {
         }
@@ -260,7 +272,7 @@ namespace R2RDump
             {
                 _writer.WriteLine("UnwindInfo:");
                 _writer.Write(rtf.UnwindInfo);
-                if (_model.Raw && !isWasm)
+                if (_model.Raw)
                 {
                     DumpBytes(rtf.UnwindRVA, (uint)rtf.UnwindInfo.Size);
                 }
@@ -271,15 +283,28 @@ namespace R2RDump
         private void DumpWasmDisasm(RuntimeFunction rtf)
         {
             var webcilReader = (WebcilImageReader)_r2r.CompositeReader;
-            var body = webcilReader.GetWasmFunctionBody(rtf.StartAddress);
+
+            // The function table index for this runtime function is minFunctionTableIndex + rtf.Id.
+            // The elem section maps table indices to global function indices.
+            uint minTableIndex = _r2r.WasmMinFunctionTableIndex;
+            uint tableIndex = checked(minTableIndex + (uint)rtf.Id);
+            int functionIndex = webcilReader.GetFunctionIndexFromTableIndex(tableIndex);
+
+            if (functionIndex < 0)
+            {
+                _writer.WriteLine($"    ; WASM table index: {tableIndex} (could not resolve to function body)");
+                return;
+            }
+
+            var body = webcilReader.GetWasmFunctionBody(functionIndex);
             if (body is null)
             {
-                _writer.WriteLine($"    ; WASM function index: {rtf.StartAddress} (function body not found)");
+                _writer.WriteLine($"    ; WASM table index: {tableIndex}, function index: {functionIndex} (function body not found)");
                 return;
             }
 
             var info = body.Value;
-            _writer.WriteLine($"    ; WASM function index: {rtf.StartAddress}");
+            _writer.WriteLine($"    ; WASM table index: {tableIndex}, function index: {functionIndex}");
 
             // Print parameters with their local indices
             int localIdx = 0;
@@ -493,6 +518,12 @@ namespace R2RDump
                     }
                     break;
                 case ReadyToRunSectionType.RuntimeFunctions:
+                    if (_r2r.Machine == WasmMachine.Wasm32)
+                    {
+                        DumpWasmRuntimeFunctions(section);
+                        break;
+                    }
+
                     int rtfOffset = _r2r.GetOffset(section.RelativeVirtualAddress);
                     int rtfEndOffset = rtfOffset + section.Size;
                     int rtfIndex = 0;
@@ -511,6 +542,9 @@ namespace R2RDump
                         _writer.WriteLine($"{rtfIndex,7} | {startRva:X8} | {endRvaText} | {unwindRva:X8}");
                         rtfIndex++;
                     }
+                    break;
+                case ReadyToRunSectionType.WasmGCInfo:
+                    DumpWasmGCInfo(section);
                     break;
                 case ReadyToRunSectionType.CompilerIdentifier:
                     _writer.WriteLine(_r2r.CompilerIdentifier);
@@ -704,10 +738,90 @@ namespace R2RDump
                     }
                     break;
                 }
+                case ReadyToRunSectionType.AuxiliaryModuleMetadata:
+                {
+                    int auxOffset = _r2r.GetOffset(section.RelativeVirtualAddress);
+                    AuxiliaryModuleMetadataSection auxiliaryModuleMetadata = new AuxiliaryModuleMetadataSection(_r2r, auxOffset, auxOffset + section.Size);
+                    _writer.Write(auxiliaryModuleMetadata.ToString());
+                    break;
+                }
 
                 default:
                     _writer.WriteLine("Unsupported section type {0}", section.Type);
                     break;
+            }
+        }
+
+        private void DumpWasmRuntimeFunctions(ReadyToRunSection section)
+        {
+            int count = ReadyToRunReader.GetWasmRuntimeFunctionCount(section);
+            _writer.WriteLine("  Index | VirtualIP  | Funclet | UnwindRVA");
+            _writer.WriteLine("-------------------------------------------");
+            for (int ordinal = 0; ordinal < count; ordinal++)
+            {
+                if (_r2r.TryReadWasmRuntimeFunction(ordinal, out int virtualIP, out int unwindRva, out bool isFunclet))
+                {
+                    _writer.WriteLine($"{ordinal,7} | {virtualIP,10} | {(isFunclet ? "  yes  " : "  no   ")} | {unwindRva:X8}");
+                }
+                else
+                {
+                    _writer.WriteLine($"{ordinal,7} | (skip)");
+                }
+            }
+
+            int offset = checked(_r2r.GetOffset(section.RelativeVirtualAddress) + section.Size);
+            uint sentinel = _r2r.ImageReader.ReadUInt32(ref offset);
+            uint minFuncTableIndex = _r2r.ImageReader.ReadUInt32(ref offset);
+            _writer.WriteLine($"Sentinel: 0x{sentinel:X8}");
+            _writer.WriteLine($"MinFunctionTableIndex: {minFuncTableIndex}");
+        }
+
+        private void DumpWasmGCInfo(ReadyToRunSection section)
+        {
+            if (_r2r.Machine != WasmMachine.Wasm32)
+            {
+                throw new BadImageFormatException("WasmGCInfo section found in a non-Wasm image.");
+            }
+
+            if (!_r2r.ReadyToRunHeader.Sections.TryGetValue(ReadyToRunSectionType.RuntimeFunctions, out ReadyToRunSection runtimeFunctions))
+            {
+                throw new BadImageFormatException("WasmGCInfo section has no runtime function table.");
+            }
+
+            int count = ReadyToRunReader.GetWasmRuntimeFunctionCount(runtimeFunctions);
+            int gcInfoVersion = BaseGcInfo.ReadyToRunVersionToGcInfoVersion(
+                _r2r.ReadyToRunHeader.MajorVersion, _r2r.ReadyToRunHeader.MinorVersion);
+            using MemoryStream stream = new(_r2r.Image, _r2r.GetOffset(section.RelativeVirtualAddress), section.Size, writable: false);
+            NativeReader reader = new(stream);
+            HashSet<(int UnwindRva, bool IsFunclet)> dumped = new();
+
+            for (int ordinal = 0; ordinal < count; ordinal++)
+            {
+                if (!_r2r.TryReadWasmRuntimeFunction(ordinal, out _, out int unwindRva, out bool isFunclet))
+                {
+                    continue;
+                }
+
+                int offset = checked(unwindRva - section.RelativeVirtualAddress);
+                if ((uint)offset >= (uint)section.Size)
+                {
+                    throw new BadImageFormatException("Wasm runtime function points outside the GC info section.");
+                }
+                if (!dumped.Add((unwindRva, isFunclet)))
+                {
+                    continue;
+                }
+
+                ILCompiler.Reflection.ReadyToRun.Wasm32.UnwindInfo unwindInfo = new(reader, offset);
+                _writer.WriteLine($"Runtime function {ordinal} ({(isFunclet ? "funclet" : "root")}):");
+                _writer.WriteLine($"  Unwind RVA: 0x{unwindRva:X8}");
+                _writer.Write(unwindInfo);
+                if (!isFunclet)
+                {
+                    BaseGcInfo gcInfo = ILCompiler.Reflection.ReadyToRun.Cdac.CdacGcInfo.Decode(reader, offset + unwindInfo.Size, _r2r.Machine, gcInfoVersion);
+                    _writer.WriteLine("  GC info:");
+                    _writer.Write(gcInfo);
+                }
             }
         }
 

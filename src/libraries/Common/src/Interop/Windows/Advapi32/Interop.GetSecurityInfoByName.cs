@@ -8,8 +8,9 @@ internal static partial class Interop
 {
     internal static partial class Advapi32
     {
+        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Interop.Libraries.Advapi32, EntryPoint = "GetNamedSecurityInfoW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
-        internal static partial uint GetSecurityInfoByName(
+        internal static unsafe partial uint GetSecurityInfoByName(
             string name,
             /*DWORD*/ uint objectType,
             /*DWORD*/ uint securityInformation,
