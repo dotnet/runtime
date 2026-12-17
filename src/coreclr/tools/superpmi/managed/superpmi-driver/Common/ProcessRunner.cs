@@ -110,7 +110,7 @@ internal static class ProcessRunner
     {
         Log.Write(level, "Invoking: " + string.Join(" ", command));
         (int exitCode, string output) = RunMerged(command, workingDirectory, environment);
-        List<string> lines = TextLines.Split(output);
+        List<string> lines = [.. output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n')];
         foreach (string line in lines)
         {
             Log.Write(level, line);

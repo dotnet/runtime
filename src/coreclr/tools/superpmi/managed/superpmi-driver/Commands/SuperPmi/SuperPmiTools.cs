@@ -287,7 +287,7 @@ internal static partial class SuperPmiTools
                 throw new SpmiException("Couldn't determine list of JIT changes starting with baseline hash");
             }
 
-            changeListHashes = TextLines.Split(stdout.Trim());
+            changeListHashes = [.. stdout.Trim().ReplaceLineEndings("\n").Split('\n')];
             if (changeListHashes.Count == 0)
             {
                 throw new SpmiException("No JIT changes found starting with baseline hash");

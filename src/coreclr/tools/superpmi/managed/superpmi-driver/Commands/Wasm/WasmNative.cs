@@ -278,7 +278,7 @@ internal static partial class WasmNative
     /// <summary>Finds and normalizes the fixture method's dump in a d8 run's output (between the managed markers).</summary>
     public static (long Size, string Code) ParseNative(string log, long index, string tier, IReadOnlyList<LibraryRange>? libraries = null)
     {
-        List<string> lines = TextLines.Split(log);
+        List<string> lines = [.. log.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n')];
         int begin = lines.IndexOf(Begin), result = lines.IndexOf(Result);
         if (lines.Count(line => line == Begin) != 1 || lines.Count(line => line == Result) != 1 || begin >= result)
         {

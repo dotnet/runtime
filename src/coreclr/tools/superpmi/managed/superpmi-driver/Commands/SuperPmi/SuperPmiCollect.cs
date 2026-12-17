@@ -294,7 +294,7 @@ internal sealed class SuperPmiCollect
                 Log.Info($"  {_s.CollectionCommand} {string.Join(" ", _s.CollectionArgs)}");
 
                 (_, string output) = ProcessRunner.RunMerged([_s.CollectionCommand, .. _s.CollectionArgs], null, env);
-                foreach (string line in TextLines.Split(output))
+                foreach (string line in output.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n'))
                 {
                     Log.Debug(line);
                 }

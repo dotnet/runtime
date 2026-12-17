@@ -438,8 +438,8 @@ internal static class WasmNativeCorpus
                 if (aSize != bSize || aCode != bCode)
                 {
                     totals["changed"]++;
-                    List<string> before = [$"Instruction bytes: {aSize}", .. TextLines.Split(aCode)];
-                    List<string> after = [$"Instruction bytes: {bSize}", .. TextLines.Split(bCode)];
+                    List<string> before = [$"Instruction bytes: {aSize}", .. aCode.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n')];
+                    List<string> after = [$"Instruction bytes: {bSize}", .. bCode.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n')];
                     foreach (string line in UnifiedDiff.Generate(before, after, $"base/{capturesName}/{name}", $"diff/{capturesName}/{name}"))
                     {
                         patch.Write(line);

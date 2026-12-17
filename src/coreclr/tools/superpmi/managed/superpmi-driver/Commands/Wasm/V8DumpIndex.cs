@@ -183,7 +183,7 @@ internal static partial class V8DumpIndex
         stream.Seek(start, SeekOrigin.Begin);
         byte[] block = new byte[length];
         int read = stream.ReadAtLeast(block, block.Length, throwOnEndOfStream: false);
-        return WasmNative.NormalizeNativeBlock(TextLines.Split(s_utf8.GetString(block, 0, read)), index, tier, ranges, jumpTarget);
+        return WasmNative.NormalizeNativeBlock(s_utf8.GetString(block, 0, read).ReplaceLineEndings("\n").TrimEnd('\n').Split('\n'), index, tier, ranges, jumpTarget);
     }
 
     /// <summary>The line without trailing whitespace (including its "\n" or "\r\n").</summary>

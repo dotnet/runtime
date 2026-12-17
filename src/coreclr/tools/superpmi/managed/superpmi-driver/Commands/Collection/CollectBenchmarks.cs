@@ -306,7 +306,7 @@ internal static partial class CollectBenchmarks
 
         Console.WriteLine("Method indices to strip:");
         List<string> filteredContextList = [];
-        foreach (string entry in TextLines.Split(dumpMap.Stdout))
+        foreach (string entry in dumpMap.Stdout.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n'))
         {
             Match match = BoilerplateMethodRegex().Match(entry);
             if (match.Success)

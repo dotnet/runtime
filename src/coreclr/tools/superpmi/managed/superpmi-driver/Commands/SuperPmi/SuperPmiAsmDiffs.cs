@@ -648,7 +648,7 @@ internal sealed class SuperPmiAsmDiffs(SuperPmiSettings s, List<string> mchFiles
                     CommandResult result = ProcessRunner.RunCapturedAsync(gitDiffCommand).GetAwaiter().GetResult();
 
                     // Without the patch header.
-                    List<string> diffLines = [.. TextLines.Split(result.Stdout).Skip(4)];
+                    List<string> diffLines = [.. result.Stdout.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n').Skip(4)];
 
                     // git diff --no-index exits with 0 for no differences, 1 for differences, and anything else on failure.
                     if (result.ExitCode is not (0 or 1))

@@ -15,13 +15,6 @@ public sealed class ParsingTests
     }
 
     [Fact]
-    public void SplitsLinesWithAnyTerminator()
-    {
-        Assert.Equal(["a", "b", "", "c"], TextLines.Split("a\r\nb\n\nc\n"));
-        Assert.Empty(TextLines.Split(""));
-    }
-
-    [Fact]
     public void ParsesV8Hex()
     {
         Assert.Equal(0xffffffffffffffffUL, WasmNative.ParseHex("FFFFFFFFFFFFFFFF"));

@@ -142,7 +142,7 @@ internal static partial class DiffsSummarize
         Console.WriteLine(consolidated);
 
         Console.WriteLine("Coloring for AzDO...");
-        List<string> newLines = ColorDiffBlocks(TextLines.Split(consolidated));
+        List<string> newLines = ColorDiffBlocks([.. consolidated.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n')]);
         File.WriteAllText(finalMdPath, string.Concat(newLines.Select(line => line + "\n")));
 
         Console.WriteLine($"##vso[task.uploadsummary]{finalMdPath}");

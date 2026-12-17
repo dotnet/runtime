@@ -168,7 +168,7 @@ internal static partial class WasmNativeDiffs
                 string links = $"[base](base/{stage}.{suffix}), [diff](diff/{stage}.{suffix})";
                 if (changed)
                 {
-                    List<string> delta = UnifiedDiff.Generate(TextLines.Split(a.Code), TextLines.Split(b.Code), $"base/{stage}", $"diff/{stage}");
+                    List<string> delta = UnifiedDiff.Generate(a.Code.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n'), b.Code.ReplaceLineEndings("\n").TrimEnd('\n').Split('\n'), $"base/{stage}", $"diff/{stage}");
                     if (delta.Count == 0 && stage == "Wasm")
                     {
                         delta = UnifiedDiff.Generate([Convert.ToHexStringLower(a.Body!)], [Convert.ToHexStringLower(b.Body!)], "base/Wasm bytes", "diff/Wasm bytes");
