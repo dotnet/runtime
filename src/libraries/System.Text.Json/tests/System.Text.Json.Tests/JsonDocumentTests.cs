@@ -3923,6 +3923,16 @@ namespace System.Text.Json.Tests
             AssertDuplicateProperty(json, isValidJson: true);
         }
 
+        [Fact]
+        public static void ParseJsonDocumentLargeObjectFollowedByEscapedProperty()
+        {
+            const int PropertyCount = 10_001;
+            string json = $"[{CreatePayload(PropertyCount, 0, "notduplicate")},{{\"\\u0061\":1}}]";
+
+            using JsonDocument document = JsonDocument.Parse(json, s_noDuplicateParamsOptions);
+            Assert.Equal(2, document.RootElement.GetArrayLength());
+        }
+
         private static string CreatePayload(int count, int insertPosition, string insertProperty)
         {
             StringBuilder builder = new();

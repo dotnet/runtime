@@ -114,13 +114,17 @@ namespace System.Net.Security
                 _ => new SecurityStatusPal(SecurityStatusPalErrorCode.InternalError, new Interop.OpenSsl.SslException((int)errorCode))
             };
 
-        public static ChannelBinding? QueryContextChannelBinding(SafeDeleteSslContext securityContext, ChannelBindingKind attribute)
+        public static ChannelBinding? QueryContextChannelBinding(
+            SafeDeleteSslContext securityContext,
+            ChannelBindingKind attribute,
+            bool isServer,
+            X509Certificate2? serverCertificate)
         {
             ChannelBinding? bindingHandle;
 
             if (attribute == ChannelBindingKind.Endpoint)
             {
-                bindingHandle = EndpointChannelBindingToken.Build(securityContext);
+                bindingHandle = EndpointChannelBindingToken.Build(securityContext, isServer, serverCertificate);
 
                 if (bindingHandle == null)
                 {

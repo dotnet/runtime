@@ -98,6 +98,7 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
         internal string CdpUri { get; }
         internal string OcspUri { get; }
 
+        internal bool CorruptSignatureAlgorithmId { get; set; }
         internal bool CorruptRevocationSignature { get; set; }
         internal DateTimeOffset? RevocationExpiration { get; set; }
         internal bool CorruptRevocationIssuerName { get; set; }
@@ -133,6 +134,15 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
         internal X509Certificate2 CloneIssuerCert()
         {
             return X509CertificateLoader.LoadCertificate(_cert.RawData);
+        }
+
+        internal X509Certificate2 CloneIssuerCertWithPrivateKey()
+        {
+            using (X509Certificate2 temp = CloneIssuerCert())
+            using (KeyHolder key = new KeyHolder(_cert))
+            {
+                return key.OntoCertificate(temp);
+            }
         }
 
         internal void Revoke(X509Certificate2 certificate, DateTimeOffset revocationTime)
@@ -637,7 +647,18 @@ SingleResponse ::= SEQUENCE {
 
                 using (KeyHolder key = new KeyHolder(responder))
                 {
-                    writer.WriteEncodedValue(key.GetSignatureAlgorithmIdentifier());
+                    if (CorruptSignatureAlgorithmId)
+                    {
+                        using (writer.PushSequence())
+                        {
+                            // X.500 DN "Common Name" attribute is not a valid signature algorithm.
+                            writer.WriteObjectIdentifier("2.5.4.3");
+                        }
+                    }
+                    else
+                    {
+                        writer.WriteEncodedValue(key.GetSignatureAlgorithmIdentifier());
+                    }
 
                     byte[] signature = key.Sign(tbsResponseData);
 

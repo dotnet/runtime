@@ -757,7 +757,10 @@ namespace System.IO.Compression
                     // IsOpenable is checked before this function is called
                     Debug.Assert(CompressionMethod == CompressionMethodValues.Stored);
 
-                    uncompressedStream = compressedStreamToRead;
+                    // Unlike Deflate/Deflate64, Stored data passes through unchanged, so nothing else
+                    // stops reads at _uncompressedSize. Without this clamp, callers could read up to
+                    // _compressedSize bytes, which is wrong whenever the two sizes disagree.
+                    uncompressedStream = new SubReadStream(compressedStreamToRead, 0, _uncompressedSize);
                     break;
             }
 
