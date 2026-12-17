@@ -68,10 +68,12 @@ namespace ILCompiler.DependencyAnalysis
         public bool PrintReproArgs;
         public bool EnableCachedInterfaceDispatchSupport;
         public bool GenerateUnboxingStubs;
+        public bool AuxiliaryModules;
         public bool IsComponentModule;
         public bool StripInliningInfo;
         public bool StripDebugInfo;
         public bool StripILBodies;
+        public bool PgoInstrumentation;
         public HashSet<MethodDesc> CompiledMethodDefs;
     }
 
@@ -616,6 +618,7 @@ namespace ILCompiler.DependencyAnalysis
         public ImportSectionsTableNode ImportSectionsTable;
 
         public InstrumentationDataTableNode InstrumentationDataTable;
+        public PgoInstrumentationSchemaTableNode PgoInstrumentationSchemas { get; private set; }
         public InliningInfoNode CrossModuleInlningInfo;
         public ImportReferenceProvider ImportReferenceProvider;
 
@@ -1103,11 +1106,19 @@ namespace ILCompiler.DependencyAnalysis
         {
             graph.ComputingDependencyPhaseChange += Graph_ComputingDependencyPhaseChange;
 
-            var compilerIdentifierNode = new CompilerIdentifierNode(Target);
+            var compilerIdentifierNode = new CompilerIdentifierNode();
             Header.Add(Internal.Runtime.ReadyToRunSectionType.CompilerIdentifier, compilerIdentifierNode);
 
             RuntimeFunctionsTable = new RuntimeFunctionsTableNode(this);
             Header.Add(Internal.Runtime.ReadyToRunSectionType.RuntimeFunctions, RuntimeFunctionsTable);
+
+            if (OptimizationFlags.AuxiliaryModules &&
+                Target.Architecture == TargetArchitecture.Wasm32 &&
+                Target.OperatingSystem == TargetOS.Browser)
+            {
+                AuxiliaryModuleMetadataNode auxiliaryModuleMetadata = new AuxiliaryModuleMetadataNode();
+                Header.Add(Internal.Runtime.ReadyToRunSectionType.AuxiliaryModuleMetadata, auxiliaryModuleMetadata);
+            }
 
             if (Target.IsWasm)
             {
@@ -1225,6 +1236,11 @@ namespace ILCompiler.DependencyAnalysis
 
             ImportSectionsTable = new ImportSectionsTableNode(this);
             Header.Add(Internal.Runtime.ReadyToRunSectionType.ImportSections, ImportSectionsTable);
+            if (OptimizationFlags.PgoInstrumentation)
+            {
+                PgoInstrumentationSchemas = new PgoInstrumentationSchemaTableNode();
+                Header.Add(Internal.Runtime.ReadyToRunSectionType.PgoInstrumentationSchemas, PgoInstrumentationSchemas);
+            }
 
             if (!OptimizationFlags.StripDebugInfo)
             {
@@ -1402,7 +1418,7 @@ namespace ILCompiler.DependencyAnalysis
             CompilationCurrentPhase = newPhase;
         }
 
-        private ReadyToRunHelper GetGenericStaticHelper(ReadyToRunHelperId helperId)
+        private static ReadyToRunHelper GetGenericStaticHelper(ReadyToRunHelperId helperId)
         {
             ReadyToRunHelper r2rHelper;
 

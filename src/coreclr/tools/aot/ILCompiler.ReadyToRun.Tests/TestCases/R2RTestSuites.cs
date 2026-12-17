@@ -129,6 +129,52 @@ public class R2RTestSuites
         }
     }
 
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    [InlineData(null)]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions(bool? auxiliaryModules)
+    {
+        List<string> additionalArgs = ["--unrooted-input-file-paths", TestPaths.SystemPrivateCoreLibPath];
+        if (auxiliaryModules.HasValue)
+        {
+            additionalArgs.Add("--auxiliary-modules");
+            if (auxiliaryModules is false)
+            {
+                additionalArgs.Add("false");
+            }
+        }
+
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions),
+            SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
+        };
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions),
+            [
+                new(nameof(AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    AdditionalArgs = additionalArgs,
+                    OutputFileExtension = ".wasm",
+                    Validate = Validate,
+                },
+            ]));
+
+        void Validate(ReadyToRunReader reader)
+        {
+            if (auxiliaryModules is true)
+            {
+                WasmR2RAssert.AssertPrimaryOnlyAuxiliaryMetadata(reader);
+            }
+            else
+            {
+                Assert.False(reader.ReadyToRunHeader.Sections.ContainsKey(ReadyToRunSectionType.AuxiliaryModuleMetadata));
+            }
+        }
+    }
+
     [Theory]
     [InlineData("--two-phase-compilation")]
     [InlineData("--deferred-wasm-calls")]
@@ -314,8 +360,17 @@ public class R2RTestSuites
             SignatureFormattingOptions formattingOptions = new();
             HashSet<string> compiledSignatures = new(methods.Select(method => method.SignatureString));
             List<string> eagerSpanConstructors = new();
+            bool foundExternalSignature = false;
             foreach (ReadyToRunImportSection section in reader.ImportSections)
             {
+                foreach (ReadyToRunImportSection.ImportSectionEntry entry in section.Entries)
+                {
+                    if (entry.Signature?.ToString(formattingOptions).Contains("ExternalElement", StringComparison.Ordinal) == true)
+                    {
+                        foundExternalSignature = true;
+                        Assert.Equal(ReadyToRunImportSectionFlags.None, section.Flags & ReadyToRunImportSectionFlags.Eager);
+                    }
+                }
                 if ((section.Flags & ReadyToRunImportSectionFlags.Eager) == 0)
                 {
                     continue;
@@ -335,6 +390,7 @@ public class R2RTestSuites
                     }
                 }
             }
+            Assert.True(foundExternalSignature);
             Assert.NotEmpty(eagerSpanConstructors);
             Assert.All(eagerSpanConstructors, signature =>
                 Assert.True(compiledSignatures.Contains(signature),

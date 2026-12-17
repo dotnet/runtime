@@ -300,7 +300,7 @@ namespace System.Text.Json
 
         internal delegate T WriteCallback<T>(ReadOnlySpan<byte> serializedValue);
 
-        internal static unsafe T WriteString<T>(ReadOnlySpan<byte> utf8Value, WriteCallback<T> writeCallback)
+        internal static T WriteString<T>(ReadOnlySpan<byte> utf8Value, WriteCallback<T> writeCallback)
         {
             int firstByteToEscape = JsonWriterHelper.NeedsEscaping(utf8Value, encoder: null);
 

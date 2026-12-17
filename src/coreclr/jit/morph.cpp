@@ -857,8 +857,7 @@ void CallArgs::ArgsComplete(Compiler* comp, GenTreeCall* call)
 #if defined(TARGET_WASM)
                 // Wasm pushes arguments onto the operand stack in order, so an argument containing a call
                 // can be evaluated in place, after the preceding arguments. Values on the operand stack are
-                // not reported to the GC, so this is only safe if none of the preceding arguments can be a
-                // GC reference.
+                // not reported to the GC, so preceding GC references must be cheap to protect across the call.
                 if (m_hasStackArgs || !CanEvaluateWasmCallArgInPlace(&arg))
                 {
                     SetNeedsTemp(&arg);
@@ -1664,8 +1663,9 @@ bool CallArgs::IsArgEvaluatedBefore(CallArg& prevArg, CallArg& arg)
 //    arg - The argument containing a call
 //
 // Return Value:
-//    True if no preceding argument can leave a GC reference on the Wasm
-//    operand stack while the call in "arg" executes.
+//    True if every preceding argument is a non-GC value, a local address, or a
+//    read of a GC-typed local, so any GC reference left on the Wasm operand
+//    stack can be protected cheaply while the call in "arg" executes.
 //
 bool CallArgs::CanEvaluateWasmCallArgInPlace(CallArg* arg)
 {
@@ -1683,8 +1683,12 @@ bool CallArgs::CanEvaluateWasmCallArgInPlace(CallArg* arg)
             return false;
         }
 
-        // Addresses of locals refer to the shadow stack frame and need not be reported.
-        if (!varTypeIsArithmetic(prevNode) && !prevNode->OperIs(GT_LCL_ADDR))
+        // Addresses of locals refer to the shadow stack frame and need not be reported. A GC ref
+        // read from a local is protected across the call by fgWasmSpillRefs, which gives the
+        // local a pinned shadow-stack home or spills the value to a pinned slot. Other GC refs
+        // would always need such a spill, which is more expensive than evaluating the call first.
+        if (!varTypeIsArithmetic(prevNode) && !prevNode->OperIs(GT_LCL_ADDR) &&
+            !(prevNode->OperIs(GT_LCL_VAR) && varTypeIsGC(prevNode)))
         {
             return false;
         }
@@ -2296,7 +2300,7 @@ bool Compiler::fgTryMorphStructArg(CallArg* arg)
         // these as arbitrary struct operands that can be expanded into
         // FIELD_LIST. The async transformation will later store the value into
         // the continuation, so FIELD_LIST allows using decomposed stores.
-        fgTryReplaceStructLocalWithFields(&arg->NodeRef());
+        fgTryReplaceStructLocalWithFields(use);
         return true;
     }
 
@@ -4979,53 +4983,6 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
 
     fgValidateIRForTailCall(call);
 
-    // If this block has a flow successor, make suitable updates.
-    //
-    if (compCurBB->KindIs(BBJ_ALWAYS))
-    {
-        BasicBlock* const curBlock    = compCurBB;
-        BasicBlock* const targetBlock = curBlock->GetTarget();
-
-        // Flow no longer reaches the target from here.
-        //
-        fgRemoveRefPred(curBlock->GetTargetEdge());
-
-        // Adjust profile weights of the successor block.
-        //
-        // Note if this is a tail call to loop, further updates
-        // are needed once we install the loop edge.
-        //
-        if (curBlock->hasProfileWeight() && targetBlock->hasProfileWeight())
-        {
-            targetBlock->decreaseBBProfileWeight(curBlock->bbWeight);
-
-            if (targetBlock->NumSucc() > 0)
-            {
-                JITDUMP("Flow removal out of " FMT_BB " needs to be propagated. Data %s inconsistent.\n",
-                        curBlock->bbNum, fgPgoConsistent ? "is now" : "was already");
-                fgPgoConsistent = false;
-            }
-        }
-    }
-    else
-    {
-        // No unique successor. compCurBB should be a return.
-        //
-        assert(compCurBB->KindIs(BBJ_RETURN));
-    }
-
-#if !FEATURE_TAILCALL_OPT_SHARED_RETURN
-    // We enable shared-ret tail call optimization for recursive calls even if
-    // FEATURE_TAILCALL_OPT_SHARED_RETURN is not defined.
-    if (gtIsRecursiveCall(call))
-#endif
-    {
-        // Many tailcalls will have call and ret in the same block, and thus be
-        // BBJ_RETURN, but if the call falls through to a ret, and we are doing a
-        // tailcall, change it here.
-        compCurBB->SetKindAndTargetEdge(BBJ_RETURN);
-    }
-
     GenTree* stmtExpr = fgMorphStmt->GetRootNode();
 
 #ifdef DEBUG
@@ -5033,6 +4990,7 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
     //    Either a call stmt or
     //    GT_RETURN(GT_CALL(..)) or GT_RETURN(GT_CAST(GT_CALL(..)))
     //    var = GT_CALL(..) or var = (GT_CAST(GT_CALL(..)))
+    //    GT_STORE_LCL_VARS(GT_CALL(..)) or GT_STORE_LCL_VARS(GT_CAST(GT_CALL(..)))
     //    GT_COMMA(GT_CALL(..), GT_NOP) or GT_COMMA(GT_CAST(GT_CALL(..)), GT_NOP)
     // In the above,
     //    GT_CASTS may be nested.
@@ -5043,7 +5001,8 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
     }
     else
     {
-        assert(stmtOper == GT_RETURN || stmtOper == GT_STORE_LCL_VAR || stmtOper == GT_COMMA);
+        assert(stmtOper == GT_RETURN || stmtOper == GT_STORE_LCL_VAR || stmtOper == GT_STORE_LCL_VARS ||
+               stmtOper == GT_COMMA);
         GenTree* treeWithCall;
         if (stmtOper == GT_RETURN)
         {
@@ -5054,6 +5013,10 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
             // Second operation must be nop.
             assert(stmtExpr->gtGetOp2()->IsNothingNode());
             treeWithCall = stmtExpr->gtGetOp1();
+        }
+        else if (stmtOper == GT_STORE_LCL_VARS)
+        {
+            treeWithCall = stmtExpr->AsStoreLclVars()->Data();
         }
         else
         {
@@ -5085,8 +5048,47 @@ GenTree* Compiler::fgMorphPotentialTailCall(GenTreeCall* call)
     {
         // Otherwise we will transform into something that does not return. For
         // fast tailcalls a "jump" and for tailcall via JIT helper a call to a
-        // JIT helper that does not return. So peel off everything after the
-        // call.
+        // JIT helper that does not return. If this block has a flow successor,
+        // remove it and convert the block to BBJ_RETURN, and peel off everything
+        // after the call.
+        if (compCurBB->KindIs(BBJ_ALWAYS))
+        {
+            BasicBlock* const curBlock    = compCurBB;
+            BasicBlock* const targetBlock = curBlock->GetTarget();
+
+            // Flow no longer reaches the target from here.
+            //
+            fgRemoveRefPred(curBlock->GetTargetEdge());
+
+            // Adjust profile weights of the successor block.
+            //
+            // Note if this is a tail call to loop, further updates
+            // are needed once we install the loop edge.
+            //
+            if (curBlock->hasProfileWeight() && targetBlock->hasProfileWeight())
+            {
+                targetBlock->decreaseBBProfileWeight(curBlock->bbWeight);
+
+                if (targetBlock->NumSucc() > 0)
+                {
+                    JITDUMP("Flow removal out of " FMT_BB " needs to be propagated. Data %s inconsistent.\n",
+                            curBlock->bbNum, fgPgoConsistent ? "is now" : "was already");
+                    fgPgoConsistent = false;
+                }
+            }
+
+            // Many tailcalls will have call and ret in the same block, and thus be
+            // BBJ_RETURN, but if the call falls through to a ret, and we are doing a
+            // tailcall, change it here.
+            compCurBB->SetKindAndTargetEdge(BBJ_RETURN);
+        }
+        else
+        {
+            // No unique successor. compCurBB should be a return.
+            //
+            assert(compCurBB->KindIs(BBJ_RETURN));
+        }
+
         Statement* nextMorphStmt = fgMorphStmt->GetNextStmt();
         JITDUMP("Remove all stmts after the call.\n");
         while (nextMorphStmt != nullptr)
@@ -6478,10 +6480,11 @@ GenTree* Compiler::fgMorphCall(GenTreeCall* call)
 #if FEATURE_MULTIREG_RET
         GenTree* stmtRoot = compCurStmt->GetRootNode();
         if (fgGlobalMorph && call->HasMultiRegRetVal() && varTypeIsStruct(call->TypeGet()) &&
-            !(stmtRoot->OperIs(GT_STORE_LCL_VAR) && (stmtRoot->Data() == call)))
+            !(stmtRoot->OperIs(GT_STORE_LCL_VAR, GT_STORE_LCL_VARS) && (stmtRoot->Data() == call)))
         {
-            // The tail call has been rejected so we must finish the work deferred
-            // by impFixupCallStructReturn for multi-reg-returning calls and transform
+            // After tail call rejection, materialize the temp deferred by impFixupCallStructReturn.
+            // A call directly stored by a STORE_LCL_VAR or STORE_LCL_VARS statement root
+            // already has a destination local and needs no temp. For example, transform
             //     ret call
             // into
             //     temp = call
@@ -7153,6 +7156,13 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
         }
         break;
 
+        case GT_STORE_LCL_VARS:
+            if (tree->OperRequiresGlobRefFlag(this))
+            {
+                tree->AddAllEffectsFlags(GTF_GLOB_REF);
+            }
+            break;
+
         case GT_QMARK:
         case GT_JTRUE:
 
@@ -7551,7 +7561,7 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
                     retVal = fgMorphRetInd(tree->AsOp());
                 }
 
-                fgTryReplaceStructLocalWithFields(&retVal);
+                fgTryReplaceStructLocalWithFields(GenTree::EffectiveUse(&retVal));
             }
 
             // normalize small integer return values
@@ -8497,9 +8507,17 @@ DONE_MORPHING_CHILDREN:
             GenTree*& retVal = tree->AsOp()->ReturnValueRef();
             if ((retVal != nullptr) && ((genReturnBB == nullptr) || (compCurBB == genReturnBB)))
             {
-                if (fgTryReplaceStructLocalWithFields(&retVal))
+                GenTree** effectiveRetVal = GenTree::EffectiveUse(&retVal);
+                if (fgTryReplaceStructLocalWithFields(effectiveRetVal))
                 {
-                    retVal = fgMorphTree(retVal);
+                    *effectiveRetVal = fgMorphTree(*effectiveRetVal);
+
+                    GenTreeFlags newEffects = (*effectiveRetVal)->gtFlags & GTF_ALL_EFFECT;
+                    for (GenTree* comma = retVal; comma->OperIs(GT_COMMA); comma = comma->AsOp()->gtOp2)
+                    {
+                        comma->gtFlags |= newEffects;
+                    }
+                    tree->gtFlags |= newEffects;
                 }
             }
             break;
@@ -11318,7 +11336,10 @@ GenTree* Compiler::fgMorphRetInd(GenTreeOp* ret)
 
 #if defined(TARGET_64BIT)
         bool canFold = (indSize == lclVarSize);
-#else // !TARGET_64BIT
+#elif defined(TARGET_WASMARCH)
+        // TODO-WASM: Wasm codegen does not support bitcasts between SIMD and scalar values.
+        bool canFold = (indSize == lclVarSize) && !varTypeIsSIMD(varDsc);
+#else // !TARGET_64BIT && !TARGET_WASMARCH
       // TODO: improve 32 bit targets handling for LONG returns if necessary, nowadays we do not support `BITCAST
       // long<->double` there.
         bool canFold = (indSize == lclVarSize) && (lclVarSize <= REGSIZE_BYTES);

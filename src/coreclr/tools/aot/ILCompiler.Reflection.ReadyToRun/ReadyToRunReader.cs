@@ -466,7 +466,7 @@ namespace ILCompiler.Reflection.ReadyToRun
             Initialize(metadata: null);
         }
 
-        private unsafe byte[] ConvertToArray(ReadOnlyMemory<byte> content)
+        private static unsafe byte[] ConvertToArray(ReadOnlyMemory<byte> content)
         {
             if (MemoryMarshal.TryGetArray(content, out ArraySegment<byte> segment) && (segment.Offset == 0) && (segment.Count == content.Length))
             {
@@ -599,7 +599,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 int runtimeFunctionSize = CalculateRuntimeFunctionSize();
                 int nRuntimeFunctions = runtimeFunctionSection.Size / runtimeFunctionSize;
                 bool[] isEntryPoint = new bool[nRuntimeFunctions];
-                IDictionary<int, int[]> dHotColdMap = new Dictionary<int, int[]>();
+                Dictionary<int, int[]> dHotColdMap = new Dictionary<int, int[]>();
                 int firstColdRuntimeFunction = nRuntimeFunctions;
 
                 if (ReadyToRunHeader.Sections.TryGetValue(ReadyToRunSectionType.HotColdMap, out ReadyToRunSection hotColdMapSection))
@@ -1352,7 +1352,7 @@ namespace ILCompiler.Reflection.ReadyToRun
             }
         }
 
-        private void CountRuntimeFunctions(bool[] isEntryPoint, IDictionary<int, int[]> dHotColdMap, int firstColdRuntimeFunction)
+        private void CountRuntimeFunctions(bool[] isEntryPoint, Dictionary<int, int[]> dHotColdMap, int firstColdRuntimeFunction)
         {
             foreach (ReadyToRunMethod method in Methods)
             {
