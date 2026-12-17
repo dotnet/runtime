@@ -9,7 +9,6 @@ namespace System
 {
     public static partial class GC
     {
-#if !MONO
         public static void AddMemoryPressure(long bytesAllocated)
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(bytesAllocated);
@@ -162,7 +161,6 @@ namespace System
                 InterlockedAddMemoryPressure(ref s_removePressure[p], bytesAllocated);
             }
         }
-#endif
 
         /// <summary>
         /// Returns, in a specified time-out period, the status of a registered notification for determining whether a full,

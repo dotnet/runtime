@@ -67,7 +67,11 @@ namespace System.IO.Compression.Tests
         {
             RemoteExecutor.Invoke(() =>
             {
-                umask(0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    umask(0);
+                }
                 new ZipFile_Unix().UnixCreateSetsPermissionsInExternalAttributes();
             }).Dispose();
         }
@@ -111,7 +115,11 @@ namespace System.IO.Compression.Tests
         {
             RemoteExecutor.Invoke(() =>
             {
-                umask(0);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    umask(0);
+                }
                 new ZipFile_Unix().UnixExtractSetsFilePermissionsFromExternalAttributes();
             }).Dispose();
         }
@@ -142,7 +150,11 @@ namespace System.IO.Compression.Tests
             Assert.True(File.Exists(filename));
 
             Interop.Sys.FileStatus status;
-            Assert.Equal(0, Interop.Sys.Stat(filename, out status));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, Interop.Sys.Stat(filename, out status));
+            }
             Assert.Equal(Convert.ToInt32(expectedPermissions, 8), status.Mode & 0xFFF);
         }
 
@@ -190,7 +202,11 @@ namespace System.IO.Compression.Tests
                 // To workaround this, read the file mode back, and if it has changed, update the file name
                 // since the name is used to compare the file mode.
                 Interop.Sys.FileStatus status;
-                Assert.Equal(0, Interop.Sys.Stat(filename, out status));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    Assert.Equal(0, Interop.Sys.Stat(filename, out status));
+                }
                 string updatedPermissions = Convert.ToString(status.Mode & 0xFFF, 8);
                 if (updatedPermissions != permissions)
                 {
@@ -211,7 +227,11 @@ namespace System.IO.Compression.Tests
             permissions = GetExpectedPermissions(permissions);
 
             Interop.Sys.FileStatus status;
-            Assert.Equal(0, Interop.Sys.Stat(filename, out status));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, Interop.Sys.Stat(filename, out status));
+            }
 
             // note that we don't extract S_ISUID, S_ISGID, and S_ISVTX bits,
             // so only use the last 3 numbers of permissions to verify the file permissions
@@ -264,7 +284,11 @@ namespace System.IO.Compression.Tests
             string subFolderPath = Path.Combine(TestDirectory, "subfolder");
             string fifoPath = Path.Combine(subFolderPath, "namedPipe");
             Directory.CreateDirectory(subFolderPath); // mandatory before calling mkfifo
-            Assert.Equal(0, mkfifo(fifoPath, 438 /* 666 in octal */));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, mkfifo(fifoPath, 438 /* 666 in octal */));
+            }
 
             await Assert.ThrowsAsync<IOException>(() => CallZipFileCreateFromDirectory(async, subFolderPath, destPath));
         }
@@ -312,9 +336,9 @@ namespace System.IO.Compression.Tests
         }
 
         [LibraryImport("libc", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
-        private static partial int mkfifo(string path, int mode);
+        private static unsafe partial int mkfifo(string path, int mode);
 
         [LibraryImport("libc", StringMarshalling = StringMarshalling.Utf8)]
-        private static partial int umask(int umask);
+        private static unsafe partial int umask(int umask);
     }
 }

@@ -8,6 +8,7 @@
 // ===========================================================================
 
 #include "common.h"
+#include <minipal/thread.h>
 
 #include "dbginterface.h"
 #include "versionresilienthashcode.h"
@@ -427,7 +428,7 @@ static void LogR2r(const char *msg, PEAssembly *pPEAssembly)
             fullname.Append(wszReadyToRunLogFile);
 
             WCHAR pidSuffix[ARRAY_SIZE(".") + MaxUnsigned32BitDecString] = W(".");
-            DWORD pid = GetCurrentProcessId();
+            DWORD pid = minipal_get_current_process_id();
             FormatInteger(pidSuffix + 1, ARRAY_SIZE(pidSuffix) - 1, "%u", pid);
             fullname.Append(pidSuffix);
             if (fopen_lp(&r2rLogFile, fullname.GetUnicode(), W("w")) != 0)
@@ -671,13 +672,13 @@ PTR_ReadyToRunInfo ReadyToRunInfo::Initialize(Module * pModule, AllocMemTracker 
         return NULL;
     }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     if (pHeader->MajorVersion < 32)
     {
         DoLog("Ready to Run disabled - unsupported Wasm frame identity encoding");
         return NULL;
     }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
     LoaderHeap *pHeap = pModule->GetLoaderAllocator()->GetHighFrequencyHeap();
 
@@ -921,7 +922,23 @@ ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocat
         m_nRuntimeFunctions = 0;
     }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
+    if (pRuntimeFunctionsDir != nullptr &&
+        ((pRuntimeFunctionsDir->Size % 128) != 0 || (dac_cast<TADDR>(m_pRuntimeFunctions) & 127) != 0))
+    {
+        ThrowHR(COR_E_BADIMAGEFORMAT);
+    }
+    m_gcInfoBase = 0;
+    if (m_nRuntimeFunctions > 0)
+    {
+        IMAGE_DATA_DIRECTORY* pGCInfoDir = m_pComposite->FindSection(ReadyToRunSectionType::WasmGCInfo);
+        if (pGCInfoDir == nullptr)
+        {
+            ThrowHR(COR_E_BADIMAGEFORMAT);
+        }
+        m_gcInfoBase = dac_cast<TADDR>(m_pComposite->GetLayout()->GetDirectoryData(pGCInfoDir));
+    }
+
     // For WASM, the min function table index is stored as a u32 immediately after the
     // sentinel entry (0xFFFFFFFF) at the end of the RUNTIME_FUNCTION table.
     if (m_nRuntimeFunctions > 0)
@@ -934,7 +951,7 @@ ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocat
     {
         m_minFunctionTableIndex = 0;
     }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #ifdef FEATURE_COLD_R2R_CODE
     IMAGE_DATA_DIRECTORY * pHotColdMapDir = m_pComposite->FindSection(ReadyToRunSectionType::HotColdMap);
@@ -968,7 +985,7 @@ ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocat
         m_methodDefEntryPoints = NativeArray(&m_nativeReader, pEntryPointsDir->VirtualAddress);
     }
 
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
     m_pSectionDelayLoadMethodCallThunks = m_pComposite->FindSection(ReadyToRunSectionType::DelayLoadMethodCallThunks);
 #endif
 
@@ -1079,6 +1096,17 @@ ReadyToRunInfo::ReadyToRunInfo(Module * pModule, LoaderAllocator* pLoaderAllocat
     {
         pModule->m_pMethodIsGenericMap = (ReadyToRun_MethodIsGenericMap*)m_pComposite->GetImage()->GetDirectoryData(methodIsGenericMap);
     }
+
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+    if (m_isComponentAssembly)
+        m_pAuxiliaryModuleMetadata = m_pCompositeInfo->GetAuxiliaryModuleMetadata();
+
+    IMAGE_DATA_DIRECTORY *auxiliaryModuleMetadata = m_component.FindSection(ReadyToRunSectionType::AuxiliaryModuleMetadata);
+    if (m_pAuxiliaryModuleMetadata == nullptr && auxiliaryModuleMetadata != NULL)
+    {
+        m_pAuxiliaryModuleMetadata = (ReadyToRun_AuxiliaryModuleMetadata*)m_pComposite->GetImage()->GetDirectoryData(auxiliaryModuleMetadata);
+    }
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
 }
 
 static bool SigMatchesMethodDesc(MethodDesc* pMD, SigPointer &sig, ModuleBase * pModule)
@@ -1292,7 +1320,7 @@ void ReadyToRunInfo::RegisterResumptionStub(PCODE stubEntryPoint)
         sizeof(s_resumptionStubSig),
         &amTracker);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // SetMethodDescForEntryPointInNativeImage needs to have the virtual IP
     uint32_t id = stubEntryPoint - m_pCompositeInfo->GetMinFunctionTableIndex();
     stubEntryPoint = R2RRelativeFunctionIndexToVirtualIP(id);
@@ -1349,33 +1377,46 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
         || pMD->IsAsyncVariantMethod()
         || pMD->IsUnboxingStub())
     {
-        if (m_instMethodEntryPoints.IsNull())
-            goto done;
-
-        NativeHashtable::Enumerator lookup = m_instMethodEntryPoints.Lookup(GetVersionResilientMethodHashCode(pMD));
-        NativeParser entryParser;
         offset = (uint)-1;
-        while (lookup.GetNext(entryParser))
+        if (!m_instMethodEntryPoints.IsNull())
         {
-            PCCOR_SIGNATURE pBlob = (PCCOR_SIGNATURE)entryParser.GetBlob();
-            SigPointer sig(pBlob);
-            if (SigMatchesMethodDesc(pMD, sig, m_pModule))
+            NativeHashtable::Enumerator lookup = m_instMethodEntryPoints.Lookup(GetVersionResilientMethodHashCode(pMD));
+            NativeParser entryParser;
+            while (lookup.GetNext(entryParser))
             {
-                // Get the updated SigPointer location, so we can calculate the size of the blob,
-                // in order to skip the blob and find the entry point data.
-                offset = entryParser.GetOffset() + (uint)(sig.GetPtr() - pBlob);
-                break;
+                PCCOR_SIGNATURE pBlob = (PCCOR_SIGNATURE)entryParser.GetBlob();
+                SigPointer sig(pBlob);
+                if (SigMatchesMethodDesc(pMD, sig, m_pModule))
+                {
+                    // Get the updated SigPointer location, so we can calculate the size of the blob,
+                    // in order to skip the blob and find the entry point data.
+                    offset = entryParser.GetOffset() + (uint)(sig.GetPtr() - pBlob);
+                    break;
+                }
             }
         }
-
-        if (offset == (uint)-1)
-            goto done;
     }
     else
     {
         if (!m_methodDefEntryPoints.TryGetAt(rid - 1, &offset))
-            goto done;
+            offset = (uint)-1;
     }
+
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+    if (offset == (uint)-1 && m_pAuxiliaryModuleMetadata != nullptr &&
+        VolatileLoad(&m_pAuxiliaryModuleMetadata->EntryPointsModuleActivationStatus) == 0)
+    {
+        if (pMD->GetModule() == m_pModule)
+        {
+            pConfig->SetAuxiliaryActivationFlag(&m_pAuxiliaryModuleMetadata->EntryPointsModuleActivationStatus);
+        }
+        goto done;
+    }
+    // TODO: Lookup in auxiliary EntryPoints module's MethodDefEntryPoints and InstanceMethodEntryPoints
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+
+    if (offset == (uint)-1)
+        goto done;
 
 #ifdef PROFILING_SUPPORTED
         {
@@ -1397,27 +1438,17 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
 #endif // PROFILING_SUPPORTED
 
     uint id;
+    bool hasFixups;
     offset = m_nativeReader.DecodeUnsigned(offset, &id);
+    hasFixups = (id & 1) != 0;
 
-    if (id & 1)
+    if (hasFixups)
     {
         if (id & 2)
         {
             uint val;
             m_nativeReader.DecodeUnsigned(offset, &val);
             offset -= val;
-        }
-
-        if (fFixups)
-        {
-            BOOL mayUsePrecompiledPInvokeMethods = TRUE;
-            mayUsePrecompiledPInvokeMethods = !pConfig->IsForMulticoreJit();
-
-            if (!m_pModule->FixupDelayList(dac_cast<TADDR>(GetImage()->GetBase()) + offset, mayUsePrecompiledPInvokeMethods))
-            {
-                pConfig->SetReadyToRunRejectedPrecompiledCode();
-                goto done;
-            }
         }
 
         id >>= 2;
@@ -1428,6 +1459,49 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
     }
 
     _ASSERTE(id < m_nRuntimeFunctions);
+
+#ifdef FEATURE_READYTORUN_AUXILIARY_MODULES
+    // Ensure the auxiliary module is activated before attempting fixups
+    if (m_pAuxiliaryModuleMetadata != nullptr && id >= m_pAuxiliaryModuleMetadata->PrimaryModuleMethodCount)
+    {
+        uint32_t auxModuleCount = m_pAuxiliaryModuleMetadata->AuxiliaryModuleCount;
+        _ASSERTE(auxModuleCount == 1); // Only one auxiliary module is currently supported
+        ReadyToRun_AuxiliaryModuleMetadataEntry* entries = m_pAuxiliaryModuleMetadata->GetAuxiliaryModuleMetadataEntries();
+        uint32_t entryBase = m_pAuxiliaryModuleMetadata->PrimaryModuleMethodCount;
+        if (auxModuleCount == 1 && id - entryBase < entries[0].MethodCount)
+        {
+            if (VolatileLoad(&entries[0].ActivationStatus) == 0)
+            {
+                if (pMD->GetModule() == m_pModule)
+                {
+                    pConfig->SetAuxiliaryActivationFlag(entries[0].GetActivationFlag());
+                }
+                goto done;
+            }
+            // Module is activated, continue
+        }
+        else
+        {
+            // AuxModuleMetadata says it's nowhere to be found
+            // This maybe should be validated at image load time to ensure all method IDs are accounted for
+            pConfig->SetReadyToRunRejectedPrecompiledCode();
+            goto done;
+        }
+    }
+#endif // FEATURE_READYTORUN_AUXILIARY_MODULES
+
+    if (hasFixups && fFixups)
+    {
+        BOOL mayUsePrecompiledPInvokeMethods = TRUE;
+        mayUsePrecompiledPInvokeMethods = !pConfig->IsForMulticoreJit();
+
+        if (!m_pModule->FixupDelayList(dac_cast<TADDR>(GetImage()->GetBase()) + offset, mayUsePrecompiledPInvokeMethods))
+        {
+            pConfig->SetReadyToRunRejectedPrecompiledCode();
+            goto done;
+        }
+    }
+
 #ifndef FEATURE_PORTABLE_ENTRYPOINTS
     pEntryPoint = dac_cast<TADDR>(GetImage()->GetBase()) + RUNTIME_FUNCTION__BeginAddress(&m_pRuntimeFunctions[id]);
 #ifdef TARGET_ARM
@@ -1439,9 +1513,9 @@ PCODE ReadyToRunInfo::GetEntryPoint(MethodDesc * pMD, PrepareCodeConfig* pConfig
 #ifdef FEATURE_TIERED_COMPILATION
 #error "Portable entry points are not currently supported with tiered compilation, as the interaction between the two is not yet fully worked out."
 #endif
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     void* actualEntryPoint;
-    actualEntryPoint = (void*)(GetMinFunctionTableIndex() + id);
+    actualEntryPoint = reinterpret_cast<void *>(static_cast<uintptr_t>(GetMinFunctionTableIndex()) + id);
     PCODE virtualEntrypointIP;
     virtualEntrypointIP = R2RRelativeFunctionIndexToVirtualIP(id);
     pEntryPoint = pMD->GetTemporaryEntryPoint();
@@ -1653,7 +1727,7 @@ MethodDesc * ReadyToRunInfo::MethodIterator::GetMethodDesc_NoRestore()
     }
 
     _ASSERTE(id < m_pInfo->m_nRuntimeFunctions);
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     PCODE pEntryPoint = m_pInfo->R2RRelativeFunctionIndexToVirtualIP(id);
 #else
     PCODE pEntryPoint = dac_cast<TADDR>(m_pInfo->GetImage()->GetBase()) + RUNTIME_FUNCTION__BeginAddress(&m_pInfo->m_pRuntimeFunctions[id]);
@@ -2857,7 +2931,7 @@ PCODE DynamicHelpers::CreateDictionaryLookupHelper(LoaderAllocator * pAllocator,
 }
 #endif // FEATURE_STUBPRECODE_DYNAMIC_HELPERS
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
 // Decode a ULEB128-encoded value that must fit in a UINT32.
 // Advances *ppData past the encoded bytes. Asserts if the value overflows 32 bits.
 UINT32 DecodeULEB128AsU32(PTR_BYTE* ppData)
@@ -2903,7 +2977,7 @@ static void ProcessWasmAsyncResumeInfoFixups(
     TADDR imageBase,
     SIZE_T imageSize,
     IMAGE_DATA_DIRECTORY* pFixupSection,
-    DWORD virtualIPBase,
+    TADDR virtualIPBase,
     bool applyFixups)
 {
     SIZE_T sectionRva = pFixupSection->VirtualAddress;
@@ -2939,27 +3013,34 @@ static void ProcessWasmAsyncResumeInfoFixups(
 
         currentFixupRva += delta;
         if ((currentFixupRva > imageSize) ||
-            (sizeof(DWORD) > imageSize - currentFixupRva))
+            (sizeof(TADDR) > imageSize - currentFixupRva))
         {
             COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
         }
 
         SIZE_T maximumFixupCount =
-            1 + (imageSize - currentFixupRva - sizeof(DWORD)) / fixupStride;
+            1 + (imageSize - currentFixupRva - sizeof(TADDR)) / fixupStride;
         if (fixupCount > maximumFixupCount)
             COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
 
         for (UINT32 fixupIndex = 0; fixupIndex < fixupCount; fixupIndex++)
         {
             SIZE_T diagnosticIPRva = currentFixupRva + (SIZE_T)fixupIndex * fixupStride;
-            PTR_DWORD pDiagnosticIP = dac_cast<PTR_DWORD>(imageBase + diagnosticIPRva);
-            if (*pDiagnosticIP > UINT32_MAX - virtualIPBase)
+            // The image stores a 32-bit method-relative virtual IP in the low half of the
+            // pointer-sized DiagnosticIP; the upper half, present on Wasm64, is zero.
+            PTR_TADDR pDiagnosticIP = dac_cast<PTR_TADDR>(imageBase + diagnosticIPRva);
+            TADDR relativeVirtualIP = *dac_cast<PTR_DWORD>(pDiagnosticIP);
+            if ((*pDiagnosticIP != relativeVirtualIP) ||
+                (relativeVirtualIP > static_cast<TADDR>(-1) - virtualIPBase))
+            {
                 COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+            }
 
             if (applyFixups)
-                *pDiagnosticIP += virtualIPBase;
+                *pDiagnosticIP = virtualIPBase + relativeVirtualIP;
         }
 
+        // Chunk deltas are measured from the end of the 32-bit relative value, as crossgen2 encodes them.
         currentFixupRva += (SIZE_T)(fixupCount - 1) * fixupStride + sizeof(DWORD);
     }
 }
@@ -2982,11 +3063,15 @@ void ReadyToRunInfo::RegisterVirtualIPRange(Module* pModule)
         // The last RUNTIME_FUNCTION entry's BeginAddress is the virtual IP index of that entry.
         // Total virtual IPs = lastEntry.BeginAddress + virtualIPCount(lastEntry)
         T_RUNTIME_FUNCTION* pLastEntry = &m_pRuntimeFunctions[m_nRuntimeFunctions - 1];
+        while (RUNTIME_FUNCTION__Skip(pLastEntry))
+        {
+            pLastEntry--;
+        }
         UINT32 lastEntryVirtualIPIndex = RUNTIME_FUNCTION__BeginAddress(pLastEntry);
 
         // Decode the virtual IP count from the last entry's unwind data.
         // Unwind format: ULEB128(frameSize) ULEB128(virtualIPCount)
-        PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(imageBase + pLastEntry->UnwindData);
+        PTR_BYTE pUnwindData = dac_cast<PTR_BYTE>(GetGCInfoBase() + RUNTIME_FUNCTION__GetUnwindDataOffset(pLastEntry));
         DecodeULEB128AsU32(&pUnwindData); // skip frame size
         UINT32 lastEntryVIPCount = DecodeULEB128AsU32(&pUnwindData) * 2; // Multiply by 2 to force all virtual IPs to be an even number.
 
@@ -3001,7 +3086,7 @@ void ReadyToRunInfo::RegisterVirtualIPRange(Module* pModule)
             m_pComposite->FindSection(ReadyToRunSectionType::WasmAsyncResumeInfo);
         if (pAsyncResumeInfoFixups != nullptr)
         {
-            DWORD virtualIPBase = static_cast<DWORD>(m_pComposite->GetMinVirtualIP());
+            TADDR virtualIPBase = m_pComposite->GetMinVirtualIP();
             SIZE_T imageSize = m_pComposite->GetLayout()->GetVirtualSize();
             ProcessWasmAsyncResumeInfoFixups(
                 imageBase, imageSize, pAsyncResumeInfoFixups, virtualIPBase, false);
@@ -3017,6 +3102,6 @@ void ReadyToRunInfo::RegisterVirtualIPRange(Module* pModule)
 
     m_minVirtualIP = m_pComposite->GetMinVirtualIP();
 }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #endif // DACCESS_COMPILE

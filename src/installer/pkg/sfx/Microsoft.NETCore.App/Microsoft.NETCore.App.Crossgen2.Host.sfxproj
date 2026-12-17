@@ -7,4 +7,9 @@
   </PropertyGroup>
 
   <Import Project="$(MSBuildThisFileDirectory)Microsoft.NETCore.App.Crossgen2.props" />
+
+  <ItemGroup>
+    <ProjectReference Update="$(CrossgenPublishProject)"
+                      GlobalPropertiesToRemove="$(BuildMachineProjectPropertiesToRemove)" />
+  </ItemGroup>
 </Project>

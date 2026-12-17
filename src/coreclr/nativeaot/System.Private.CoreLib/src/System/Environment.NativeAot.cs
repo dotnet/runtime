@@ -45,7 +45,8 @@ namespace System
         internal static void FailFast(string? message, Exception? exception, string errorSource) =>
             RuntimeExceptionHelpers.FailFast(message, exception, errorSource: errorSource, reason: RhFailFastReason.AssertionFailure);
 
-        internal static int GetProcessorCount() => Runtime.RuntimeImports.RhGetProcessCpuCount();
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        internal static extern int GetProcessorCount();
 
         internal static void ShutdownCore()
         {

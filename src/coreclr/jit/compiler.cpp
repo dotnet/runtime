@@ -438,7 +438,7 @@ Compiler::Compiler(ArenaAllocator*       arena,
 
     compMaxUncheckedOffsetForNullObject = eeInfo->maxUncheckedOffsetForNullObject;
 
-#if defined(DEBUG) && defined(TARGET_WASM)
+#if defined(DEBUG) && defined(TARGET_WASMARCH)
     // TODO-WASM: remove once we no longer need to use x86/arm collections for wasm replay
     // if we are cross-replaying wasm, override compMaxUncheckedOffsetForNullObject
     if (!info.compMatchedVM)
@@ -756,7 +756,7 @@ var_types Compiler::getReturnTypeForStruct(CORINFO_CLASS_HANDLE     clsHnd,
     }
     assert(structSize > 0);
 
-#if defined(TARGET_WASM)
+#if defined(TARGET_WASMARCH)
     CorInfoWasmType abiType = info.compCompHnd->getWasmLowering(clsHnd);
 
     // A struct wider than the wasm value it lowers to is split across several of them when
@@ -790,7 +790,7 @@ var_types Compiler::getReturnTypeForStruct(CORINFO_CLASS_HANDLE     clsHnd,
         });
     }
 #endif // DEBUG
-#endif // defined(TARGET_WASM)
+#endif // defined(TARGET_WASMARCH)
 
 #ifdef SWIFT_SUPPORT
     if (callConv == CorInfoCallConvExtension::Swift)
@@ -1199,12 +1199,19 @@ void DisplayNowayAssertMap()
         }
 
         // Iterate noway assert map, create sorted table by occurrence, dump it.
-        unsigned             count = NowayAssertMap->GetCount();
-        NowayAssertCountMap* nacp  = new NowayAssertCountMap[count];
-        unsigned             i     = 0;
+        unsigned             count         = NowayAssertMap->GetCount();
+        HostAllocator        hostAllocator = HostAllocator::getHostAllocator();
+        NowayAssertCountMap* nacp          = hostAllocator.allocate<NowayAssertCountMap>(count);
+        if (nacp == nullptr)
+        {
+            throw std::bad_alloc{};
+        }
+
+        unsigned i = 0;
 
         for (FileLineToCountMap::Node* const iter : FileLineToCountMap::KeyValueIteration(NowayAssertMap))
         {
+            new (&nacp[i], jitstd::placement_t()) NowayAssertCountMap();
             nacp[i].count = iter->GetValue();
             nacp[i].fl    = iter->GetKey();
             ++i;
@@ -1230,6 +1237,8 @@ void DisplayNowayAssertMap()
             fclose(fout);
             fout = nullptr;
         }
+
+        hostAllocator.deallocate(nacp);
     }
 }
 
@@ -1927,7 +1936,7 @@ void Compiler::compSetProcessor()
     // Add virtual vector ISAs. These are both supported as part of the required baseline.
     instructionSetFlags.AddInstructionSet(InstructionSet_Vector64);
     instructionSetFlags.AddInstructionSet(InstructionSet_Vector128);
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
     // Ensure required baseline ISAs are supported in JIT code, even if not passed in by the VM.
     instructionSetFlags.AddInstructionSet(InstructionSet_WasmBase);
     instructionSetFlags.AddInstructionSet(InstructionSet_PackedSimd);
@@ -2381,7 +2390,7 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
     fgPgoConsistent  = false;
     fgPgoDynamic     = false;
 
-    if (jitFlags->IsSet(JitFlags::JIT_FLAG_BBOPT))
+    if (jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_OPT))
     {
         fgPgoQueryResult =
             info.compCompHnd->getPgoInstrumentationResults(info.compMethodHnd, &fgPgoSchema, &fgPgoSchemaCount,
@@ -2481,8 +2490,27 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
 
     if (compIsForInlining())
     {
+        opts.compCollect64BitCounts = impInlineRoot()->opts.compCollect64BitCounts;
         return;
     }
+
+#if defined(TARGET_64BIT) || defined(TARGET_WASM)
+    opts.compCollect64BitCounts = JitConfig.JitCollect64BitCounts() != 0;
+#else
+    opts.compCollect64BitCounts = false;
+#endif // TARGET_64BIT || TARGET_WASM
+
+#if defined(TARGET_64BIT) && defined(DEBUG)
+    if (JitConfig.JitRandomlyCollect64BitCounts() != 0)
+    {
+        CLRRandom rng;
+        rng.Init(info.compMethodHash() ^ JitConfig.JitRandomlyCollect64BitCounts() ^ 0x3485e20e);
+        opts.compCollect64BitCounts = rng.Next(2) == 0;
+    }
+#endif // TARGET_64BIT && DEBUG
+
+    // The current R2R schema table and exporter require 64-bit counts.
+    opts.compCollect64BitCounts |= compR2RPgoInstrumentation();
 
     // The rest of the opts fields that we initialize here
     // should only be used when we generate code for the method
@@ -2963,21 +2991,6 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
 #endif
     }
 
-#ifdef TARGET_64BIT
-    opts.compCollect64BitCounts = JitConfig.JitCollect64BitCounts() != 0;
-
-#ifdef DEBUG
-    if (JitConfig.JitRandomlyCollect64BitCounts() != 0)
-    {
-        CLRRandom rng;
-        rng.Init(info.compMethodHash() ^ JitConfig.JitRandomlyCollect64BitCounts() ^ 0x3485e20e);
-        opts.compCollect64BitCounts = rng.Next(2) == 0;
-    }
-#endif
-#else
-    opts.compCollect64BitCounts = false;
-#endif
-
 #ifdef DEBUG
 
     // Now, set compMaxUncheckedOffsetForNullObject for STRESS_NULL_OBJECT_CHECK
@@ -3037,7 +3050,7 @@ void Compiler::compInitOptions(JitFlags* jitFlags)
         }
 #endif
 
-        if (jitFlags->IsSet(JitFlags::JIT_FLAG_BBOPT))
+        if (jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_OPT))
         {
             printf("OPTIONS: optimizer should use profile data\n");
         }
@@ -3738,7 +3751,7 @@ _SetMinOpts:
     {
         info.compCompHnd->setMethodAttribs(info.compMethodHnd, CORINFO_FLG_SWITCHED_TO_MIN_OPT);
         opts.jitFlags->Clear(JitFlags::JIT_FLAG_TIER1);
-        opts.jitFlags->Clear(JitFlags::JIT_FLAG_BBOPT);
+        opts.jitFlags->Clear(JitFlags::JIT_FLAG_PGO_OPT);
         compSwitchedToMinOpts = true;
     }
 
@@ -4049,7 +4062,7 @@ const char* Compiler::compGetTieringName(bool wantShortName) const
 {
     const bool tier0         = opts.jitFlags->IsSet(JitFlags::JIT_FLAG_TIER0);
     const bool tier1         = opts.jitFlags->IsSet(JitFlags::JIT_FLAG_TIER1);
-    const bool instrumenting = opts.jitFlags->IsSet(JitFlags::JIT_FLAG_BBINSTR);
+    const bool instrumenting = opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR);
 
     if (!opts.compMinOptsIsSet)
     {
@@ -4304,7 +4317,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     // If we're going to instrument code, we may need to prepare before
     // we import. Also do this before we read in any profile data.
     //
-    if (compileFlags->IsSet(JitFlags::JIT_FLAG_BBINSTR))
+    if (compileFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR))
     {
         DoPhase(this, PHASE_IBCPREP, &Compiler::fgPrepareToInstrumentMethod);
     }
@@ -4360,7 +4373,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
 
     // If instrumenting, add block and class probes.
     //
-    if (compileFlags->IsSet(JitFlags::JIT_FLAG_BBINSTR))
+    if (compileFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR))
     {
         DoPhase(this, PHASE_IBCINSTR, &Compiler::fgInstrumentMethod);
     }
@@ -4769,13 +4782,23 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 // Optimize redundant branches
                 //
                 DoPhase(this, PHASE_OPTIMIZE_BRANCHES, &Compiler::optRedundantBranches);
+
+                // Jump threading invalidates SSA and value numbers, so rebuild them.
+                //
+                if (optRboNeedsSsaRebuild)
+                {
+                    DoPhase(this, PHASE_BUILD_SSA, &Compiler::fgSsaBuild);
+                    DoPhase(this, PHASE_VALUE_NUMBER, &Compiler::fgValueNumber);
+                }
             }
             else
             {
-                // DFS tree is always invalid after this point.
-                //
                 fgInvalidateDfsTree();
             }
+
+            // Later phases do not maintain SSA.
+            //
+            fgSsaValid = false;
 
             if (doCse)
             {
@@ -4988,7 +5011,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     //
     DoPhase(this, PHASE_GS_COOKIE, &Compiler::gsPhase);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // Make EH continuation flow explicit
     //
     DoPhase(this, PHASE_WASM_EH_FLOW, &Compiler::fgWasmEhFlow);
@@ -5033,7 +5056,13 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     //
     DoPhase(this, PHASE_LCLVARLIVENESS, &Compiler::fgLateLiveness);
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
+    // Forward single-use local copies and rematerialize single-use invariant
+    // locals recorded by lowering, using the ref counts and last-use flags
+    // computed by late liveness.
+    //
+    DoPhase(this, PHASE_WASM_FORWARD_LOCAL_COPIES, &Compiler::fgWasmForwardLocalCopies);
+
     // Determine if a Virtual IP is needed and add code as needed to
     // keep the Virtual IP updated.
     //
@@ -5047,9 +5076,17 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     // to pinned stack slots so the objects aren't moved.
     //
     DoPhase(this, PHASE_WASM_SPILL_REFS, &Compiler::fgWasmSpillRefs);
+
 #endif
 
     FinalizeEH();
+
+#ifdef TARGET_WASMARCH
+    // Reorder blocks for wasm and figure out wasm control flow nesting.
+    // Note: This phase is ordered after FinalizeEH since the
+    // pass shouldn't alter EH structure.
+    DoPhase(this, PHASE_WASM_CONTROL_FLOW, &Compiler::fgWasmControlFlow);
+#endif
 
     // We can not add any new tracked variables after this point.
     lvaTrackedFixed = true;
@@ -5068,11 +5105,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
     // Copied from rpPredictRegUse()
     SetFullPtrRegMapRequired(codeGen->GetInterruptible() || !codeGen->isFramePointerUsed());
 
-#ifdef TARGET_WASM
-    // Reorder blocks for wasm and figure out wasm control flow nesting
-    //
-    DoPhase(this, PHASE_WASM_CONTROL_FLOW, &Compiler::fgWasmControlFlow);
-#else
+#ifndef TARGET_WASMARCH
     if (opts.OptimizationEnabled())
     {
         // We won't introduce new blocks from here on out,
@@ -5088,7 +5121,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
         //
         DoPhase(this, PHASE_DETERMINE_FIRST_COLD_BLOCK, &Compiler::fgDetermineFirstColdBlock);
     }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
 
 #if FEATURE_LOOP_ALIGN
     // Place loop alignment instructions
@@ -5833,13 +5866,8 @@ void Compiler::ResetOptAnnotations()
     assert(opts.optRepeat);
     assert(JitConfig.JitOptRepeatCount() > 0);
     fgResetForSsa(/* deepClean */ true);
-    vnStore                    = nullptr;
-    m_blockToEHPreds           = nullptr;
-    m_dominancePreds           = nullptr;
-    fgSsaPassesCompleted       = 0;
-    fgVNPassesCompleted        = 0;
-    fgSsaValid                 = false;
-    m_nodeToLoopMemoryBlockMap = nullptr;
+    fgSsaPassesCompleted = 0;
+    fgSsaValid           = false;
 
     for (BasicBlock* const block : Blocks())
     {
@@ -5847,7 +5875,6 @@ void Compiler::ResetOptAnnotations()
         {
             for (GenTree* const tree : stmt->TreeList())
             {
-                tree->ClearVN();
                 tree->ClearAssertion();
                 tree->gtCSEnum = NO_CSE;
             }
@@ -6353,55 +6380,25 @@ int Compiler::compCompileAfterInit(CORINFO_MODULE_HANDLE classPtr,
 
 #endif // DEBUG
 
-    /* Setup an error trap */
-
-    struct Param
+    // Clean up even if the compilation throws.
+    struct CleanUp
     {
-        Compiler* pThis;
+        Compiler* compiler;
 
-        CORINFO_MODULE_HANDLE classPtr;
-        COMP_HANDLE           compHnd;
-        CORINFO_METHOD_INFO*  methodInfo;
-        void**                methodCodePtr;
-        uint32_t*             methodCodeSize;
-        JitFlags*             compileFlags;
-
-        int result;
-    } param;
-    param.pThis          = this;
-    param.classPtr       = classPtr;
-    param.compHnd        = info.compCompHnd;
-    param.methodInfo     = info.compMethodInfo;
-    param.methodCodePtr  = methodCodePtr;
-    param.methodCodeSize = methodCodeSize;
-    param.compileFlags   = compileFlags;
-    param.result         = CORJIT_INTERNALERROR;
-
-    setErrorTrap(info.compCompHnd, Param*, pParam, &param) // ERROR TRAP: Start normal block
-    {
-        pParam->result =
-            pParam->pThis->compCompileHelper(pParam->classPtr, pParam->compHnd, pParam->methodInfo,
-                                             pParam->methodCodePtr, pParam->methodCodeSize, pParam->compileFlags);
-    }
-    finallyErrorTrap() // ERROR TRAP: The following block handles errors
-    {
-        /* Cleanup  */
-
-        if (compIsForInlining())
+        ~CleanUp()
         {
-            goto DoneCleanUp;
+            if (!compiler->compIsForInlining())
+            {
+                // Tell the emitter that we're done with this function
+                compiler->GetEmitter()->emitEndCG();
+            }
+
+            compiler->compDone();
         }
+    } cleanUp{this};
 
-        /* Tell the emitter that we're done with this function */
-
-        GetEmitter()->emitEndCG();
-
-    DoneCleanUp:
-        compDone();
-    }
-    endErrorTrap() // ERROR TRAP: End
-
-        return param.result;
+    return compCompileHelper(classPtr, info.compCompHnd, info.compMethodInfo, methodCodePtr, methodCodeSize,
+                             compileFlags);
 }
 
 #if defined(DEBUG)
@@ -7004,9 +7001,9 @@ int Compiler::compCompileHelper(CORINFO_MODULE_HANDLE classPtr,
         //
         const char* reason = nullptr;
 
-        if (compTailPrefixSeen && !opts.jitFlags->IsSet(JitFlags::JIT_FLAG_BBINSTR))
+        if (compTailPrefixSeen && !opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR))
         {
-            reason = "tail.call and not BBINSTR";
+            reason = "tail.call and not PGO_INSTR";
         }
         else if (compHasBackwardJump && ((info.compFlags & CORINFO_FLG_DISABLE_TIER0_FOR_LOOPS) != 0))
         {
@@ -7038,10 +7035,10 @@ int Compiler::compCompileHelper(CORINFO_MODULE_HANDLE classPtr,
             {
                 JITDUMP("\nOSR enabled for this method\n");
                 if (compHasBackwardJump && !compTailPrefixSeen &&
-                    opts.jitFlags->IsSet(JitFlags::JIT_FLAG_BBINSTR_IF_LOOPS) && opts.IsTier0())
+                    opts.jitFlags->IsSet(JitFlags::JIT_FLAG_PGO_INSTR_IF_LOOPS) && opts.IsTier0())
                 {
                     assert((info.compFlags & CORINFO_FLG_DISABLE_TIER0_FOR_LOOPS) == 0);
-                    opts.jitFlags->Set(JitFlags::JIT_FLAG_BBINSTR);
+                    opts.jitFlags->Set(JitFlags::JIT_FLAG_PGO_INSTR);
                     JITDUMP("\nEnabling instrumentation for this method so OSR'd version will have a profile.\n");
                 }
             }
@@ -7071,7 +7068,7 @@ int Compiler::compCompileHelper(CORINFO_MODULE_HANDLE classPtr,
         if (JitInstrumentIfOptimizingRange.Contains(hash))
         {
             JITDUMP("\nEnabling instrumentation\n");
-            opts.jitFlags->Set(JitFlags::JIT_FLAG_BBINSTR);
+            opts.jitFlags->Set(JitFlags::JIT_FLAG_PGO_INSTR);
         }
     }
 #endif
@@ -7647,10 +7644,39 @@ START:
     param.result = result;
 
     // clang-format off
-    setErrorTrap(compHnd, Param*, pParamOuter, &param)
+    setErrorTrap(compHnd, Param*, pParam, &param)
     {
-        setErrorTrap(nullptr, Param*, pParam, pParamOuter)
-        {
+        // A separate function, because MSVC doesn't allow objects with destructors in a function that uses __try.
+        [](Param* pParam) {
+            // Clean up even if the compilation throws.
+            struct CleanUp
+            {
+                Param* pParam;
+
+                ~CleanUp()
+                {
+                    Compiler* pCompiler = pParam->pComp;
+
+                    // If OOM is thrown when allocating memory for a pComp, we will end up here.
+                    // For this case, pComp and also pCompiler will be a nullptr
+                    //
+                    if (pCompiler != nullptr)
+                    {
+                        pCompiler->info.compCode = nullptr;
+
+                        // pop the compiler off the TLS stack only if it was linked above
+                        assert(JitTls::GetCompiler() == pCompiler);
+                        JitTls::SetCompiler(pParam->pPrevComp);
+                    }
+
+                    if (pParam->inlineInfo == nullptr)
+                    {
+                        // Free up the allocator we were using
+                        pParam->pAlloc->destroy();
+                    }
+                }
+            } cleanUp{pParam};
+
             void* compilerMem;
             if (pParam->inlineInfo)
             {
@@ -7689,30 +7715,7 @@ START:
             // Now generate the code
             pParam->result =
                 pParam->pComp->compCompileAfterInit(pParam->classPtr, pParam->methodCodePtr, pParam->methodCodeSize, pParam->compileFlags);
-        }
-        finallyErrorTrap()
-        {
-            Compiler* pCompiler = pParamOuter->pComp;
-
-            // If OOM is thrown when allocating memory for a pComp, we will end up here.
-            // For this case, pComp and also pCompiler will be a nullptr
-            //
-            if (pCompiler != nullptr)
-            {
-                pCompiler->info.compCode = nullptr;
-
-                // pop the compiler off the TLS stack only if it was linked above
-                assert(JitTls::GetCompiler() == pCompiler);
-                JitTls::SetCompiler(pParamOuter->pPrevComp);
-            }
-
-            if (pParamOuter->inlineInfo == nullptr)
-            {
-                // Free up the allocator we were using
-                pParamOuter->pAlloc->destroy();
-            }
-        }
-        endErrorTrap()
+        }(pParam);
     }
     impJitErrorTrap()
     {
@@ -7726,28 +7729,28 @@ START:
         param.result = __errc;
     }
     endErrorTrap()
-    // clang-format on
+        // clang-format on
 
-    result = param.result;
+        result = param.result;
 
-if (!inlineInfo &&
-    (result == CORJIT_INTERNALERROR || result == CORJIT_RECOVERABLEERROR || result == CORJIT_IMPLLIMITATION ||
-     result == CORJIT_R2R_UNSUPPORTED) &&
-    !jitFallbackCompile)
-{
-    // If we failed the JIT, reattempt with debuggable code.
-    jitFallbackCompile = true;
+    if (!inlineInfo &&
+        (result == CORJIT_INTERNALERROR || result == CORJIT_RECOVERABLEERROR || result == CORJIT_IMPLLIMITATION ||
+         result == CORJIT_R2R_UNSUPPORTED) &&
+        !jitFallbackCompile)
+    {
+        // If we failed the JIT, reattempt with debuggable code.
+        jitFallbackCompile = true;
 
-    // Update the flags for 'safer' code generation.
-    compileFlags->Set(JitFlags::JIT_FLAG_MIN_OPT);
-    compileFlags->Clear(JitFlags::JIT_FLAG_SIZE_OPT);
-    compileFlags->Clear(JitFlags::JIT_FLAG_SPEED_OPT);
-    compileFlags->Clear(JitFlags::JIT_FLAG_BBOPT);
+        // Update the flags for 'safer' code generation.
+        compileFlags->Set(JitFlags::JIT_FLAG_MIN_OPT);
+        compileFlags->Clear(JitFlags::JIT_FLAG_SIZE_OPT);
+        compileFlags->Clear(JitFlags::JIT_FLAG_SPEED_OPT);
+        compileFlags->Clear(JitFlags::JIT_FLAG_PGO_OPT);
 
-    goto START;
-}
+        goto START;
+    }
 
-return result;
+    return result;
 }
 
 #if defined(UNIX_AMD64_ABI)

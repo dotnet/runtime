@@ -27,24 +27,7 @@ SET_DEFAULT_DEBUG_CHANNEL(THREAD); // some headers have code with asserts, so do
 #include "pal/utils.h"
 
 #include <minipal/thread.h>
-#include <minipal/cpucount.h>
 #include <minipal/ospagesize.h>
-
-#if defined(__NetBSD__) && !HAVE_PTHREAD_GETCPUCLOCKID
-#include <sys/cdefs.h>
-#include <sys/param.h>
-#include <sys/sysctl.h>
-#include <kvm.h>
-#endif
-
-#if defined(__sun)
-#include <procfs.h>
-#include <fcntl.h>
-#endif
-
-#if defined(TARGET_BROWSER)
-#include <emscripten/stack.h>
-#endif
 
 #include <signal.h>
 #include <pthread.h>
@@ -65,17 +48,12 @@ SET_DEFAULT_DEBUG_CHANNEL(THREAD); // some headers have code with asserts, so do
 #include "pal/fakepoll.h"
 #endif  // HAVE_POLL
 #include <limits.h>
-#include <algorithm>
 
 #if HAVE_SYS_LWP_H
 #include <sys/lwp.h>
 #endif
 #if HAVE_LWP_H
 #include <lwp.h>
-#endif
-
-#if HAVE_CPUSET_T
-typedef cpuset_t cpu_set_t;
 #endif
 
 using namespace CorUnix;
@@ -204,63 +182,6 @@ static void FreeTHREAD(CPalThread *pThread)
 
 /*++
 Function:
-  GetCurrentThreadId
-
-See MSDN doc.
---*/
-DWORD
-PALAPI
-GetCurrentThreadId(
-            VOID)
-{
-    DWORD dwThreadId;
-
-    PERF_ENTRY(GetCurrentThreadId);
-    ENTRY("GetCurrentThreadId()\n");
-
-    //
-    // TODO: should do perf test to see how this compares
-    // with calling InternalGetCurrentThread (i.e., is our lookaside
-    // cache faster on average than pthread_self?)
-    //
-
-    dwThreadId = (DWORD)THREADSilentGetCurrentThreadId();
-
-    LOGEXIT("GetCurrentThreadId returns DWORD %#x\n", dwThreadId);
-    PERF_EXIT(GetCurrentThreadId);
-
-    return dwThreadId;
-}
-
-/*++
-Function:
-  PAL_GetCurrentOSThreadId
-
-Returns the current thread's OS thread ID.
-This API is functionally equivalent to GetCurrentThreadId, but does not truncate the return value to 32-bits.
-This is needed to ensure that we can provide the correct OS thread ID on platforms such as OSX that have a 64-bit thread ID.
---*/
-size_t
-PALAPI
-PAL_GetCurrentOSThreadId(
-            VOID)
-{
-    size_t threadId;
-
-    PERF_ENTRY(PAL_GetCurrentOSThreadId);
-    ENTRY("PAL_GetCurrentOSThreadId()\n");
-
-    threadId = THREADSilentGetCurrentThreadId();
-
-    LOGEXIT("PAL_GetCurrentOSThreadId returns %p\n", threadId);
-    PERF_EXIT(GetCurrentThreadId);
-
-    return threadId;
-}
-
-
-/*++
-Function:
   GetCurrentThread
 
 See MSDN doc.
@@ -278,32 +199,6 @@ PAL_GetCurrentThread(
 
     /* return a pseudo handle */
     return (HANDLE) hPseudoCurrentThread;
-}
-
-/*++
-Function:
-  SwitchToThread
-
-See MSDN doc.
---*/
-BOOL
-PALAPI
-SwitchToThread(
-    VOID)
-{
-    BOOL ret;
-
-    PERF_ENTRY(SwitchToThread);
-    ENTRY("SwitchToThread(VOID)\n");
-
-    /* sched_yield yields to another thread in the current process. This implementation
-       won't work well for cross-process synchronization. */
-    ret = (sched_yield() == 0);
-
-    LOGEXIT("SwitchToThread returns BOOL %d\n", ret);
-    PERF_EXIT(SwitchToThread);
-
-    return ret;
 }
 
 /*++
@@ -435,7 +330,6 @@ CorUnix::InternalCreateThread(
 #else // !FEATURE_MULTITHREADING
     PAL_ERROR palError;
     CPalThread *pNewThread = NULL;
-    CObjectAttributes oa;
     bool fAttributesInitialized = FALSE;
     HANDLE hNewThread = NULL;
 
@@ -1018,277 +912,6 @@ InternalSetThreadPriorityExit:
     return palError;
 }
 
-#define SECS_TO_NS 1000000000 /* 10^9 */
-#define USECS_TO_NS 1000 /* 10^3 */
-
-BOOL
-CorUnix::GetThreadTimesInternal(
-    IN HANDLE hThread,
-    OUT LPFILETIME lpKernelTime,
-    OUT LPFILETIME lpUserTime)
-{
-    int64_t calcTime;
-    BOOL retval = FALSE;
-
-#if HAVE_MACH_THREADS
-    thread_basic_info resUsage;
-    PAL_ERROR palError = NO_ERROR;
-    CPalThread *pthrCurrent = NULL;
-    CPalThread *pthrTarget = NULL;
-    IPalObject *pobjThread = NULL;
-    mach_msg_type_number_t resUsage_count = THREAD_BASIC_INFO_COUNT;
-
-    pthrCurrent = InternalGetCurrentThread();
-    palError = InternalGetThreadDataFromHandle(
-        pthrCurrent,
-        hThread,
-        &pthrTarget,
-        &pobjThread
-        );
-
-    if (palError != NO_ERROR)
-    {
-        ASSERT("Unable to get thread data from handle %p"
-              "thread\n", hThread);
-        SetLastError(ERROR_INTERNAL_ERROR);
-        goto SetTimesToZero;
-    }
-
-    pthrTarget->Lock(pthrCurrent);
-
-    mach_port_t mhThread;
-    mhThread = pthread_mach_thread_np(pthrTarget->GetPThreadSelf());
-
-    kern_return_t status;
-    status = thread_info(
-        mhThread,
-        THREAD_BASIC_INFO,
-        (thread_info_t)&resUsage,
-        &resUsage_count);
-
-    pthrTarget->Unlock(pthrCurrent);
-
-    if (status != KERN_SUCCESS)
-    {
-        ASSERT("Unable to get resource usage information for the current "
-              "thread\n");
-        SetLastError(ERROR_INTERNAL_ERROR);
-        goto SetTimesToZero;
-    }
-
-    /* Get the time of user mode execution, in nanoseconds */
-    calcTime = (int64_t)resUsage.user_time.seconds * SECS_TO_NS;
-    calcTime += (int64_t)resUsage.user_time.microseconds * USECS_TO_NS;
-    /* Assign the time into lpUserTime */
-    lpUserTime->dwLowDateTime = (DWORD)calcTime;
-    lpUserTime->dwHighDateTime = (DWORD)(calcTime >> 32);
-
-    /* Get the time of kernel mode execution, in nanoseconds */
-    calcTime = (int64_t)resUsage.system_time.seconds * SECS_TO_NS;
-    calcTime += (int64_t)resUsage.system_time.microseconds * USECS_TO_NS;
-    /* Assign the time into lpKernelTime */
-    lpKernelTime->dwLowDateTime = (DWORD)calcTime;
-    lpKernelTime->dwHighDateTime = (DWORD)(calcTime >> 32);
-
-    retval = TRUE;
-
-    goto GetThreadTimesInternalExit;
-
-#elif defined(__NetBSD__) && !HAVE_PTHREAD_GETCPUCLOCKID /* Currently unimplemented */
-
-    PAL_ERROR palError;
-    CPalThread *pThread;
-    CPalThread *pTargetThread;
-    IPalObject *pobjThread = NULL;
-    kvm_t *kd;
-    int cnt, nlwps;
-    struct kinfo_lwp *klwp;
-    int i;
-    bool found = false;
-
-    pThread = InternalGetCurrentThread();
-
-    palError = InternalGetThreadDataFromHandle(
-        pThread,
-        hThread,
-        &pTargetThread,
-        &pobjThread
-        );
-    if (palError != NO_ERROR)
-    {
-        ASSERT("Unable to get thread data from handle %p"
-              "thread\n", hThread);
-        SetLastError(ERROR_INTERNAL_ERROR);
-        goto SetTimesToZero;
-    }
-
-    kd = kvm_open(NULL, NULL, NULL, KVM_NO_FILES, "kvm_open");
-    if (kd == NULL)
-    {
-        ASSERT("kvm_open(3) error");
-        SetLastError(ERROR_INTERNAL_ERROR);
-        goto SetTimesToZero;
-    }
-
-    pTargetThread->Lock(pThread);
-
-    klwp = kvm_getlwps(kd, getpid(), 0, sizeof(struct kinfo_lwp), &nlwps);
-    if (klwp == NULL || nlwps < 1)
-    {
-        kvm_close(kd);
-        ASSERT("Unable to get clock from %p thread\n", hThread);
-        SetLastError(ERROR_INTERNAL_ERROR);
-        pTargetThread->Unlock(pThread);
-        goto SetTimesToZero;
-    }
-
-    for (i = 0; i < nlwps; i++)
-    {
-        if (klwp[i].l_lid == THREADSilentGetCurrentThreadId())
-        {
-            found = true;
-            break;
-        }
-    }
-
-    if (!found)
-    {
-        kvm_close(kd);
-        ASSERT("Unable to get clock from %p thread\n", hThread);
-        SetLastError(ERROR_INTERNAL_ERROR);
-        pTargetThread->Unlock(pThread);
-        goto SetTimesToZero;
-    }
-
-    pTargetThread->Unlock(pThread);
-
-    kvm_close(kd);
-
-    calcTime = (int64_t) klwp[i].l_rtime_sec * SECS_TO_NS;
-    calcTime += (int64_t) klwp[i].l_rtime_usec * USECS_TO_NS;
-    lpUserTime->dwLowDateTime = (DWORD)calcTime;
-    lpUserTime->dwHighDateTime = (DWORD)(calcTime >> 32);
-
-    /* NetBSD as of (7.0) doesn't differentiate used time in user/kernel for lwp */
-    lpKernelTime->dwLowDateTime = 0;
-    lpKernelTime->dwHighDateTime = 0;
-
-    retval = TRUE;
-    goto GetThreadTimesInternalExit;
-
-#else //HAVE_MACH_THREADS
-
-    PAL_ERROR palError;
-    CPalThread *pThread;
-    CPalThread *pTargetThread;
-    IPalObject *pobjThread = NULL;
-    clockid_t cid;
-#ifdef __sun
-    int fd;
-#endif // __sun
-
-    pThread = InternalGetCurrentThread();
-
-    palError = InternalGetThreadDataFromHandle(
-        pThread,
-        hThread,
-        &pTargetThread,
-        &pobjThread
-        );
-    if (palError != NO_ERROR)
-    {
-        ASSERT("Unable to get thread data from handle %p"
-              "thread\n", hThread);
-        SetLastError(ERROR_INTERNAL_ERROR);
-        goto SetTimesToZero;
-    }
-
-    pTargetThread->Lock(pThread);
-
-#if HAVE_PTHREAD_GETCPUCLOCKID || HAVE_CLOCK_THREAD_CPUTIME
-#if HAVE_PTHREAD_GETCPUCLOCKID
-    if (pthread_getcpuclockid(pTargetThread->GetPThreadSelf(), &cid) != 0)
-    {
-        ASSERT("Unable to get clock from thread\n", hThread);
-        SetLastError(ERROR_INTERNAL_ERROR);
-        pTargetThread->Unlock(pThread);
-        goto SetTimesToZero;
-    }
-#else // HAVE_PTHREAD_GETCPUCLOCKID
-    cid = CLOCK_THREAD_CPUTIME_ID;
-#endif // HAVE_PTHREAD_GETCPUCLOCKID
-
-    struct timespec ts;
-    if (clock_gettime(cid, &ts) != 0)
-    {
-        ASSERT("clock_gettime() failed; errno is %d (%s)\n", errno, strerror(errno));
-        SetLastError(ERROR_INTERNAL_ERROR);
-        pTargetThread->Unlock(pThread);
-        goto SetTimesToZero;
-    }
-#elif defined(__sun)
-    timestruc_t ts;
-    int readResult;
-    char statusFilename[64];
-    snprintf(statusFilename, sizeof(statusFilename), "/proc/%d/lwp/%d/lwpstatus", getpid(), pTargetThread->GetLwpId());
-    fd = open(statusFilename, O_RDONLY);
-    if (fd == -1)
-    {
-       ASSERT("open(%s) failed; errno is %d (%s)\n", statusFilename, errno, strerror(errno));
-       SetLastError(ERROR_INTERNAL_ERROR);
-       pTargetThread->Unlock(pThread);
-       goto SetTimesToZero;
-    }
-
-    lwpstatus_t status;
-    do
-    {
-        readResult = read(fd, &status, sizeof(status));
-    }
-    while ((readResult == -1) && (errno == EINTR));
-
-    close(fd);
-
-    ts = status.pr_utime;
-#elif defined(TARGET_WASI)
-    // WASI 0.2.8 has no per-thread CPU time clock. Report zero rather than
-    // fail the build.
-    struct timespec ts;
-    ts.tv_sec = 0;
-    ts.tv_nsec = 0;
-#else // HAVE_PTHREAD_GETCPUCLOCKID || HAVE_CLOCK_THREAD_CPUTIME
-#error "Don't know how to obtain user cpu time on this platform."
-#endif // HAVE_PTHREAD_GETCPUCLOCKID || HAVE_CLOCK_THREAD_CPUTIME
-
-    pTargetThread->Unlock(pThread);
-
-    /* Calculate time in nanoseconds and assign to user time */
-    calcTime = (int64_t) ts.tv_sec * SECS_TO_NS;
-    calcTime += (int64_t) ts.tv_nsec;
-    lpUserTime->dwLowDateTime = (DWORD)calcTime;
-    lpUserTime->dwHighDateTime = (DWORD)(calcTime >> 32);
-
-    /* Set kernel time to zero, for now */
-    lpKernelTime->dwLowDateTime = 0;
-    lpKernelTime->dwHighDateTime = 0;
-
-    retval = TRUE;
-    goto GetThreadTimesInternalExit;
-
-#endif //HAVE_MACH_THREADS
-
-SetTimesToZero:
-
-    lpUserTime->dwLowDateTime = 0;
-    lpUserTime->dwHighDateTime = 0;
-    lpKernelTime->dwLowDateTime = 0;
-    lpKernelTime->dwHighDateTime = 0;
-    goto GetThreadTimesInternalExit;
-
-GetThreadTimesInternalExit:
-    return retval;
-}
-
 HRESULT
 PALAPI
 SetThreadDescription(
@@ -1310,7 +933,7 @@ SetThreadDescription(
     {
         // Ignore requests to set the main thread name because
         // it causes the value returned by Process.ProcessName to change.
-        if ((pid_t)pTargetThread->GetThreadId() != getpid())
+        if (pTargetThread->GetThreadId() != minipal_get_current_process_id())
         {
             nameSize = lpThreadDescription != NULL ? minipal_get_length_utf16_to_utf8((const CHAR16_T*)lpThreadDescription, minipal_u16_strlen((const CHAR16_T*)lpThreadDescription) + 1, 0) : 0;
             if (nameSize > 0)
@@ -1356,9 +979,6 @@ CPalThread::ThreadEntry(
     PTHREAD_START_ROUTINE pfnStartRoutine;
     LPVOID pvPar;
     DWORD retValue;
-#if HAVE_SCHED_GETAFFINITY && HAVE_SCHED_SETAFFINITY
-    int st;
-#endif
 
     pThread = reinterpret_cast<CPalThread*>(pvParam);
 
@@ -1367,74 +987,6 @@ CPalThread::ThreadEntry(
         ASSERT("THREAD pointer is NULL!\n");
         goto fail;
     }
-
-#if HAVE_SCHED_GETAFFINITY && HAVE_SCHED_SETAFFINITY
-    // Threads inherit their parent's affinity mask on Linux. This is not desired, so we reset
-    // the current thread's affinity mask to the mask of the current process.
-    //
-    // Typically, we would use pthread_attr_setaffinity_np() and have pthread_create() create the thread with the specified
-    // affinity. At least one implementation of pthread_create() following a pthread_attr_setaffinity_np() calls
-    // sched_setaffinity(<newThreadPid>, ...), which is not allowed under Snap's default strict confinement without manually
-    // connecting the process-control plug. To work around that, have the thread set the affinity after it starts.
-    // sched_setaffinity(<currentThreadPid>, ...) is also currently not allowed, only sched_setaffinity(0, ...).
-    // pthread_setaffinity_np(pthread_self(), ...) seems to call sched_setaffinity(<currentThreadPid>, ...) in at least one
-    // implementation, and does not work. Use sched_setaffinity(0, ...) instead. See the following for more information:
-    // - https://github.com/dotnet/runtime/pull/38795
-    // - https://github.com/dotnet/runtime/issues/1634
-    // - https://forum.snapcraft.io/t/requesting-autoconnect-for-interfaces-in-pigmeat-process-control-home/17987/13
-
-    {
-        int configuredCpuCount = minipal_get_cpu_max_possible_count();
-        if (configuredCpuCount == -1)
-        {
-            // In the unlikely event that minipal_get_cpu_max_possible_count() fails, just assume a reasonable default maximum number of CPUs to avoid failing thread creation.
-            configuredCpuCount = CPU_SETSIZE;
-        }
-
-        int cpusToAllocate = std::max(configuredCpuCount, CPU_SETSIZE);
-        cpu_set_t* pCpuSet = CPU_ALLOC(cpusToAllocate);
-        if (pCpuSet == nullptr)
-        {
-            ASSERT("CPU_ALLOC failed!\n");
-            palError = ERROR_OUTOFMEMORY;
-            goto fail;
-        }
-
-        size_t cpuSetSize = CPU_ALLOC_SIZE(cpusToAllocate);
-        CPU_ZERO_S(cpuSetSize, pCpuSet);
-
-        st = sched_getaffinity(gPID, cpuSetSize, pCpuSet);
-        if (st == 0)
-        {
-            st = sched_setaffinity(0, cpuSetSize, pCpuSet);
-            if (st != 0)
-            {
-                if (errno == EPERM || errno == EACCES)
-                {
-                    // Some sandboxed or restricted environments (snap strict confinement,
-                    // vendor-modified Android kernels with strict SELinux policy) block
-                    // sched_setaffinity even when passed a mask extracted via sched_getaffinity.
-                    // Treat this as non-fatal — the thread will continue running on any
-                    // available CPU rather than the originally affinitized one.
-                    WARN("sched_setaffinity failed with EPERM/EACCES, ignoring\n");
-                }
-                else
-                {
-                    ASSERT("sched_setaffinity failed!\n");
-                    CPU_FREE(pCpuSet);
-                    palError = ERROR_INTERNAL_ERROR;
-                    goto fail;
-                }
-            }
-        }
-        else
-        {
-            // Treat failure to get the affinity mask in release build as non-fatal.
-            ASSERT("sched_getaffinity failed!\n");
-        }
-        CPU_FREE(pCpuSet);
-    }
-#endif // HAVE_SCHED_GETAFFINITY && HAVE_SCHED_SETAFFINITY
 
 #if !HAVE_MACH_EXCEPTIONS && HAVE_SIGALTSTACK
     if (!pThread->EnsureSignalAlternateStack())
@@ -1625,7 +1177,6 @@ CorUnix::CreateThreadObject(
     IDataLock *pDataLock;
     HANDLE hThread = NULL;
     CThreadProcessLocalData *pLocalData = NULL;
-    CObjectAttributes oa;
     BOOL fThreadDataStoredInObject = FALSE;
     IPalObject *pobjRegisteredThread = NULL;
 
@@ -1636,7 +1187,6 @@ CorUnix::CreateThreadObject(
     palError = g_pObjectManager->AllocateObject(
         pThread,
         &otThread,
-        &oa,
         &pobjThread
         );
 
@@ -2032,10 +1582,10 @@ Return :
 BOOL
 CPalThread::EnsureSignalAlternateStack()
 {
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
     // WebAssembly does not support alternate signal stacks.
     return TRUE;
-#else // !TARGET_WASM
+#else // !TARGET_WASMARCH
     int st = 0;
 
     if (g_registered_signal_handlers)
@@ -2090,7 +1640,7 @@ CPalThread::EnsureSignalAlternateStack()
     }
 
     return (st == 0);
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 }
 
 /*++
@@ -2108,7 +1658,7 @@ Return :
 void
 CPalThread::FreeSignalAlternateStack()
 {
-#ifndef TARGET_WASM // WebAssembly does not support alternate signal stacks.
+#ifndef TARGET_WASMARCH // WebAssembly does not support alternate signal stacks.
     void *altstack = m_alternateStack;
     size_t altStackSize = m_alternateStackSize;
     m_alternateStack = nullptr;
@@ -2130,7 +1680,7 @@ CPalThread::FreeSignalAlternateStack()
         int st = munmap(altstack, altStackSize);
         _ASSERTE(st == 0);
     }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 }
 
 #endif // !HAVE_MACH_EXCEPTIONS
@@ -2182,175 +1732,6 @@ ThreadCleanupRoutine(
 
 }
 
-// Get base address of the current thread's stack
-void *
-CPalThread::GetStackBase()
-{
-    void* stackBase;
-#ifdef TARGET_APPLE
-    // This is a Mac specific method
-    stackBase = pthread_get_stackaddr_np(pthread_self());
-#elif defined(TARGET_OPENBSD)
-    stack_t stack;
-    int status = pthread_stackseg_np(pthread_self(), &stack);
-    _ASSERT_MSG(status == 0, "pthread_stackseg_np call failed");
-
-    stackBase = stack.ss_sp;
-#else
-    pthread_attr_t attr;
-    void* stackAddr;
-    size_t stackSize;
-    int status;
-
-    pthread_t thread = pthread_self();
-
-    status = pthread_attr_init(&attr);
-    _ASSERT_MSG(status == 0, "pthread_attr_init call failed");
-
-#if defined(TARGET_WASI)
-    // wasm-component-ld places the stack first with -Wl,-z,stack-size (see
-    // corerun CMakeLists.txt). Keep in sync with that value.
-    (void)thread; (void)stackAddr; (void)stackSize; (void)status;
-    pthread_attr_destroy(&attr);
-    constexpr size_t s_wasiStackSize = 8 * 1024 * 1024;
-    stackBase = (void*)s_wasiStackSize;
-#elif !defined(TARGET_BROWSER)
-#if HAVE_PTHREAD_ATTR_GET_NP
-    status = pthread_attr_get_np(thread, &attr);
-#elif HAVE_PTHREAD_GETATTR_NP
-    status = pthread_getattr_np(thread, &attr);
-#else
-#error Dont know how to get thread attributes on this platform!
-#endif
-    _ASSERT_MSG(status == 0, "pthread_getattr_np call failed");
-
-    status = pthread_attr_getstack(&attr, &stackAddr, &stackSize);
-    _ASSERT_MSG(status == 0, "pthread_attr_getstack call failed");
-
-    status = pthread_attr_destroy(&attr);
-    _ASSERT_MSG(status == 0, "pthread_attr_destroy call failed");
-
-    stackBase = (void*)((size_t)stackAddr + stackSize);
-#else // TARGET_BROWSER
-    stackBase = (void*)emscripten_stack_get_base();
-#endif // TARGET_BROWSER
-#endif // !TARGET_APPLE
-
-    return stackBase;
-}
-
-// Get limit address of the current thread's stack
-void *
-CPalThread::GetStackLimit()
-{
-    void* stackLimit;
-#ifdef TARGET_APPLE
-    // This is a Mac specific method
-    stackLimit = ((BYTE *)pthread_get_stackaddr_np(pthread_self()) -
-                   pthread_get_stacksize_np(pthread_self()));
-#elif defined(TARGET_OPENBSD)
-    stack_t stack;
-    int status = pthread_stackseg_np(pthread_self(), &stack);
-    _ASSERT_MSG(status == 0, "pthread_stackseg_np call failed");
-
-    // ss_sp is the stack base (highest address) and ss_size is the size, so the
-    // limit (lowest address) is ss_sp - ss_size. The stack grows down from ss_sp.
-    stackLimit = (void*)((size_t)stack.ss_sp - stack.ss_size);
-#else
-    pthread_attr_t attr;
-    size_t stackSize;
-    int status;
-
-    pthread_t thread = pthread_self();
-
-    status = pthread_attr_init(&attr);
-    _ASSERT_MSG(status == 0, "pthread_attr_init call failed");
-
-#if defined(TARGET_WASI)
-    // See GetStackBase. CoreCLR rejects NULL stack limits, so return a
-    // small non-null placeholder.
-    (void)thread; (void)stackSize; (void)status;
-    pthread_attr_destroy(&attr);
-    stackLimit = (void*)4096;
-#elif !defined(TARGET_BROWSER)
-#if HAVE_PTHREAD_ATTR_GET_NP
-    status = pthread_attr_get_np(thread, &attr);
-#elif HAVE_PTHREAD_GETATTR_NP
-    status = pthread_getattr_np(thread, &attr);
-#else
-#error Dont know how to get thread attributes on this platform!
-#endif
-    _ASSERT_MSG(status == 0, "pthread_getattr_np call failed");
-
-    status = pthread_attr_getstack(&attr, &stackLimit, &stackSize);
-    _ASSERT_MSG(status == 0, "pthread_attr_getstack call failed");
-
-    status = pthread_attr_destroy(&attr);
-    _ASSERT_MSG(status == 0, "pthread_attr_destroy call failed");
-#else // TARGET_BROWSER
-    uintptr_t stackLimitMaybe = emscripten_stack_get_end();
-    if (stackLimitMaybe == 0) // emscripten_stack_get_end can return 0.
-    {
-        stackLimitMaybe += sizeof(size_t);
-
-        // CoreCLR doesn't like using 0 as a limit address.
-        // So we bump it up a bit and tell emscripten about it.
-        emscripten_stack_set_limits(GetStackBase(), (void*)stackLimitMaybe);
-    }
-    stackLimit = (void*)stackLimitMaybe;
-#endif // TARGET_BROWSER
-#endif // !TARGET_APPLE
-
-    return stackLimit;
-}
-
-// Get cached base address of this thread's stack
-// Can be called only for the current thread.
-void *
-CPalThread::GetCachedStackBase()
-{
-    _ASSERT_MSG(this == InternalGetCurrentThread(), "CPalThread::GetStackBase called from foreign thread");
-
-    if (m_stackBase == NULL)
-    {
-        m_stackBase = GetStackBase();
-    }
-
-    return m_stackBase;
-}
-
-// Get cached limit address of this thread's stack.
-// Can be called only for the current thread.
-void *
-CPalThread::GetCachedStackLimit()
-{
-    _ASSERT_MSG(this == InternalGetCurrentThread(), "CPalThread::GetCachedStackLimit called from foreign thread");
-
-    if (m_stackLimit == NULL)
-    {
-        m_stackLimit = GetStackLimit();
-    }
-
-    return m_stackLimit;
-}
-
-PVOID
-PALAPI
-PAL_GetStackBase()
-{
-    CPalThread* thread = InternalGetCurrentThread();
-    return thread->GetCachedStackBase();
-}
-
-PVOID
-PALAPI
-PAL_GetStackLimit()
-{
-    CPalThread* thread = InternalGetCurrentThread();
-    return thread->GetCachedStackLimit();
-}
-
-PAL_ERROR InjectActivationInternal(CorUnix::CPalThread* pThread);
 
 /*++
 Function:
@@ -2375,62 +1756,6 @@ PAL_SetActivationFunction(
 {
     g_activationFunction = pActivationFunction;
     g_safeActivationCheckFunction = pSafeActivationCheckFunction;
-}
-
-/*++
-Function:
-PAL_InjectActivation
-
-Interrupt the specified thread and have it call an activation function registered
-using the PAL_SetActivationFunction
-
-Parameters:
-hThread            - handle of the target thread
-
-Return:
-TRUE if it succeeded, FALSE otherwise.
---*/
-BOOL
-PALAPI
-PAL_InjectActivation(
-    IN HANDLE hThread)
-{
-    PERF_ENTRY(PAL_InjectActivation);
-    ENTRY("PAL_InjectActivation(hThread=%p)\n", hThread);
-
-    CPalThread *pCurrentThread;
-    CPalThread *pTargetThread;
-    IPalObject *pobjThread = NULL;
-
-    pCurrentThread = InternalGetCurrentThread();
-
-    PAL_ERROR palError = InternalGetThreadDataFromHandle(
-        pCurrentThread,
-        hThread,
-        &pTargetThread,
-        &pobjThread
-        );
-
-    if (palError == NO_ERROR)
-    {
-        palError = InjectActivationInternal(pTargetThread);
-    }
-
-    if (palError != NO_ERROR)
-    {
-        pCurrentThread->SetLastError(palError);
-    }
-
-    if (pobjThread != NULL)
-    {
-        pobjThread->ReleaseReference(pCurrentThread);
-    }
-
-    BOOL success = (palError == NO_ERROR);
-    LOGEXIT("PAL_InjectActivation returns:d\n", success);
-    PERF_EXIT(PAL_InjectActivation);
-
-    return success;
 }
 
 #if HAVE_MACH_EXCEPTIONS

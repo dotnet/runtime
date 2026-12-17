@@ -6,6 +6,7 @@ using Microsoft.Diagnostics.DataContractReader.Contracts.GCInfoHelpers;
 using Microsoft.Diagnostics.DataContractReader.TestInfrastructure;
 using Moq;
 using Xunit;
+using Amd64Decoder = Microsoft.Diagnostics.DataContractReader.Contracts.GCInfoHelpers.GcInfoDecoder<Microsoft.Diagnostics.DataContractReader.Contracts.GCInfoHelpers.AMD64GCInfoTraits>;
 
 namespace Microsoft.Diagnostics.DataContractReader.Tests;
 
@@ -49,6 +50,91 @@ public class GCInfoHeaderTests
         GCInfoHeader header = decoder.GetHeader();
         Assert.Equal(8u, header.CodeSize);
         Assert.Equal(0u, header.SizeOfStackParameterArea);
+    }
+
+    [Fact]
+    public void ReadyToRunAccessorsExposeHeaderAndSlotTable()
+    {
+        // Fat AMD64 header: stack base register RBP, EnC preserved area 2, reverse P/Invoke slot -7,
+        // then RAX (interior), sp+8 and an untracked pinned caller.sp-16.
+        Amd64Decoder decoder = (Amd64Decoder)CreateDecoder(RuntimeInfoArchitecture.X64,
+            [0x81, 0x46, 0x00, 0x22, 0x07, 0x60, 0x26, 0xA8, 0x00, 0xF8, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00]);
+
+        Assert.False(decoder.IsSlimHeader);
+        Assert.True(decoder.HasStackBaseRegister);
+        Assert.Equal(2u, decoder.SizeOfEditAndContinuePreservedArea);
+        Assert.Equal(-56, decoder.ReversePInvokeFrameStackSlot);
+        Assert.Equal(1u, decoder.NumRegisters);
+        Assert.Equal(1u, decoder.NumUntrackedSlots);
+        Assert.Equal(2u, decoder.NumTrackedSlots);
+        Assert.Equal(new Amd64Decoder.GcSlotDesc[]
+        {
+            Amd64Decoder.GcSlotDesc.CreateRegisterSlot(0, Amd64Decoder.GcSlotFlags.GC_SLOT_INTERIOR),
+            Amd64Decoder.GcSlotDesc.CreateStackSlot(8, Amd64Decoder.GcStackSlotBase.GC_SP_REL, Amd64Decoder.GcSlotFlags.GC_SLOT_BASE),
+            Amd64Decoder.GcSlotDesc.CreateStackSlot(-16, Amd64Decoder.GcStackSlotBase.GC_CALLER_SP_REL, Amd64Decoder.GcSlotFlags.GC_SLOT_PINNED),
+        }, decoder.Slots);
+    }
+
+    [Fact]
+    public void ReadyToRunAccessorsReportAbsentOptionalFields()
+    {
+        Amd64Decoder decoder = (Amd64Decoder)CreateDecoder(RuntimeInfoArchitecture.X64,
+            [0x03, 0x40, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00]);
+
+        Assert.False(decoder.HasStackBaseRegister);
+        Assert.Null(decoder.SizeOfEditAndContinuePreservedArea);
+        Assert.Null(decoder.ReversePInvokeFrameStackSlot);
+        Assert.Empty(decoder.Slots);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(0, true)]
+    [InlineData(1, false)]
+    [InlineData(1, true)]
+    [InlineData(3, false)]
+    [InlineData(3, true)]
+    public void LiveSlotsSkipSafePointTable(int bitsPerOffset, bool executionAborted)
+    {
+        IGCInfoDecoder decoder = CreateDecoder(RuntimeInfoArchitecture.X64, MixedSafePointsAndRanges(bitsPerOffset));
+        GcSlotEnumerationOptions options = new() { IsActiveFrame = true, IsExecutionAborted = executionAborted };
+
+        if (!executionAborted)
+        {
+            foreach (uint safePoint in new uint[] { 4, 8, 12 })
+            {
+                Assert.Equal(new LiveSlot(true, 3, 0, 0, 0),
+                    Assert.Single(decoder.EnumerateLiveSlots(safePoint, options)));
+            }
+        }
+
+        Assert.Equal(new LiveSlot(true, 3, 0, 0, 0),
+            Assert.Single(decoder.EnumerateLiveSlots(20, options)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void SlotLifetimesSkipSafePointTable(int bitsPerOffset)
+    {
+        IGCInfoDecoder decoder = CreateDecoder(RuntimeInfoArchitecture.X64, MixedSafePointsAndRanges(bitsPerOffset));
+
+        Assert.Equal(new GCSlotLifetime(true, 3, 0, 0, 0, 16, 64),
+            Assert.Single(decoder.GetSlotLifetimes()));
+    }
+
+    private static byte[] MixedSafePointsAndRanges(int bitsPerOffset)
+    {
+        // Synthetic AMD64 GC info with three safe points, an interruptible range [16, 64),
+        // and two tracked registers. Current encoders do not emit this combination.
+        return bitsPerOffset switch
+        {
+            0 => [0x01, 0x00, 0x02, 0x8B, 0x40, 0x18, 0xC8, 0xAB, 0x0C, 0x51, 0x45, 0x0A, 0, 0, 0, 0],
+            1 => [0x01, 0x00, 0x02, 0x8B, 0x40, 0x18, 0xC8, 0xAB, 0x0C, 0x09, 0x18, 0x02, 0x52, 0, 0, 0],
+            3 => [0x01, 0x00, 0x02, 0x8B, 0x40, 0x18, 0xC8, 0xAB, 0x0C, 0x29, 0x00, 0x86, 0x52, 0, 0, 0],
+            _ => throw new System.ArgumentOutOfRangeException(nameof(bitsPerOffset)),
+        };
     }
 
     private static IGCInfoDecoder CreateDecoder(RuntimeInfoArchitecture architecture, byte[] encoded)

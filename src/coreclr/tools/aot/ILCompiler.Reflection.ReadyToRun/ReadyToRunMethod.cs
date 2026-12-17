@@ -79,7 +79,11 @@ namespace ILCompiler.Reflection.ReadyToRun
         public Dictionary<int, List<BaseGcTransition>> Transitions { get; set; }
         public List<List<BaseGcSlot>> LiveSlotsAtSafepoints { get; set; }
 
-        internal static int ReadyToRunVersionToGcInfoVersion(int readyToRunMajorVersion, int readyToRunMinorVersion)
+        /// <summary>Gets the GC-info version associated with a ReadyToRun format version.</summary>
+        /// <param name="readyToRunMajorVersion">The major ReadyToRun format version.</param>
+        /// <param name="readyToRunMinorVersion">The minor ReadyToRun format version.</param>
+        /// <returns>The corresponding GC-info version.</returns>
+        public static int ReadyToRunVersionToGcInfoVersion(int readyToRunMajorVersion, int readyToRunMinorVersion)
         {
             if (readyToRunMajorVersion == 1)
                 return 1;
@@ -279,7 +283,6 @@ namespace ILCompiler.Reflection.ReadyToRun
 
     public class ReadyToRunMethod
     {
-        private const int _mdtMethodDef = 0x06000000;
 
         /// <summary>
         /// MSIL module containing the method.
@@ -489,18 +492,18 @@ namespace ILCompiler.Reflection.ReadyToRun
                 foreach (var prefix in SignaturePrefixes)
                 {
                     sb.Append(prefix);
-                    sb.Append(" ");
+                    sb.Append(' ');
                 }
             }
             sb.Append(Signature.ReturnType);
-            sb.Append(" ");
+            sb.Append(' ');
             sb.Append(DeclaringType);
-            sb.Append(".");
+            sb.Append('.');
             sb.Append(Name);
 
             if (Signature.GenericParameterCount != 0)
             {
-                sb.Append("<");
+                sb.Append('<');
                 for (int i = 0; i < Signature.GenericParameterCount; i++)
                 {
                     if (i > 0)
@@ -513,14 +516,14 @@ namespace ILCompiler.Reflection.ReadyToRun
                     }
                     else
                     {
-                        sb.Append("!");
+                        sb.Append('!');
                         sb.Append(i);
                     }
                 }
-                sb.Append(">");
+                sb.Append('>');
             }
 
-            sb.Append("(");
+            sb.Append('(');
             for (int i = 0; i < Signature.ParameterTypes.Length; i++)
             {
                 if (i > 0)
@@ -529,7 +532,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 }
                 sb.Append($"{Signature.ParameterTypes[i]}");
             }
-            sb.Append(")");
+            sb.Append(')');
 
             SignatureString = sb.ToString();
         }
@@ -546,25 +549,10 @@ namespace ILCompiler.Reflection.ReadyToRun
                         _readyToRunReader.ReadyToRunHeader.MajorVersion,
                         _readyToRunReader.ReadyToRunHeader.MinorVersion);
 
-                    if (_readyToRunReader.Machine == Machine.I386)
-                    {
-                        _gcInfo = new x86.GcInfo(_readyToRunReader.ImageReader, gcInfoOffset, gcInfoVersion);
-                    }
-                    else
-                    {
-                        // Arm, Arm64, LoongArch64 and RISCV64 use the same GcInfo format as Amd64
-                        _gcInfo = new Amd64.GcInfo(_readyToRunReader.ImageReader, gcInfoOffset, _readyToRunReader.Machine, gcInfoVersion);
-                    }
+                    _gcInfo = Cdac.CdacGcInfo.Decode(_readyToRunReader.ImageReader, gcInfoOffset, _readyToRunReader.Machine, gcInfoVersion);
                 }
             }
-            if (_pgoInfo == null)
-            {
-                _pgoInfo = _readyToRunReader.GetPgoInfoByKey(PgoInfoKey.FromReadyToRunMethod(this));
-                if (_pgoInfo == null)
-                {
-                    _pgoInfo = PgoInfo.EmptySingleton;
-                }
-            }
+            _pgoInfo ??= _readyToRunReader.GetPgoInfoByKey(PgoInfoKey.FromReadyToRunMethod(this)) ?? PgoInfo.EmptySingleton;
         }
 
         private void EnsureFixupCells()
@@ -608,10 +596,13 @@ namespace ILCompiler.Reflection.ReadyToRun
                 if (tableIndex == 0)
                     break;
 
-                curTableIndex = curTableIndex + tableIndex;
+                curTableIndex += tableIndex;
 
             } // Done with all entries in this table
         }
+
+        // R2R version 14 changed x86 code generation to use funclets, which added an UNWIND_INFO before the GC info.
+        private bool X86HasFuncletUnwindInfo => _readyToRunReader.ReadyToRunHeader.MajorVersion >= 14;
 
         /// <summary>
         /// Get the RVAs of the runtime functions for each method
@@ -636,32 +627,38 @@ namespace ILCompiler.Reflection.ReadyToRun
                     curOffset = coldOffset;
                     runtimeFunctionId = coldRuntimeFunctionId;
                 }
-                int startRva = _readyToRunReader.ImageReader.ReadInt32(ref curOffset);
+                int startRva;
+                int unwindRva;
                 bool isFunclet = false;
-                if (_readyToRunReader.Machine == Machine.ArmThumb2)
-                {
-                    // The low bit of this address is set since the function contains thumb code.
-                    // Clear this bit in order to get the "real" RVA of the start of the function.
-                    startRva = (int)(startRva & ~1);
-                }
-                else if (_readyToRunReader.Machine == WasmMachine.Wasm32)
-                {
-                    // On WASM, bit 31 is the funclet flag and bits 30:0 are the virtual IP.
-                    isFunclet = (startRva & unchecked((int)0x80000000)) != 0;
-                    startRva = (int)(startRva & 0x7FFFFFFF);
-                }
                 int endRva = -1;
-                if (_readyToRunReader.Machine == Machine.Amd64)
+                if (_readyToRunReader.Machine == WasmMachine.Wasm32)
                 {
-                    endRva = _readyToRunReader.ImageReader.ReadInt32(ref curOffset);
+                    while (!_readyToRunReader.TryReadWasmRuntimeFunction(runtimeFunctionId, out startRva, out unwindRva, out isFunclet))
+                    {
+                        runtimeFunctionId++;
+                    }
                 }
-                int unwindRva = _readyToRunReader.ImageReader.ReadInt32(ref curOffset);
+                else
+                {
+                    startRva = _readyToRunReader.ImageReader.ReadInt32(ref curOffset);
+                    if (_readyToRunReader.Machine == Machine.ArmThumb2)
+                    {
+                        // The low bit of this address is set since the function contains thumb code.
+                        // Clear this bit in order to get the "real" RVA of the start of the function.
+                        startRva = (int)(startRva & ~1);
+                    }
+                    if (_readyToRunReader.Machine == Machine.Amd64)
+                    {
+                        endRva = _readyToRunReader.ImageReader.ReadInt32(ref curOffset);
+                    }
+                    unwindRva = _readyToRunReader.ImageReader.ReadInt32(ref curOffset);
+                }
                 int unwindOffset = _readyToRunReader.CompositeReader.GetOffset(unwindRva);
 
                 BaseUnwindInfo unwindInfo = null;
                 if (_readyToRunReader.Machine == Machine.I386)
                 {
-                    unwindInfo = new x86.UnwindInfo(_readyToRunReader.ImageReader, unwindOffset);
+                    unwindInfo = new x86.UnwindInfo(_readyToRunReader.ImageReader, unwindOffset, X86HasFuncletUnwindInfo);
                 }
                 else if (_readyToRunReader.Machine == Machine.Amd64)
                 {
@@ -690,7 +687,7 @@ namespace ILCompiler.Reflection.ReadyToRun
 
                 if (i == 0 && unwindInfo != null)
                 {
-                    if (_readyToRunReader.Machine == Machine.I386)
+                    if (_readyToRunReader.Machine == Machine.I386 && !X86HasFuncletUnwindInfo)
                     {
                         GcInfoRva = unwindRva;
                     }

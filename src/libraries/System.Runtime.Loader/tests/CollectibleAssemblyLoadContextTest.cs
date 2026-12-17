@@ -32,7 +32,6 @@ namespace System.Runtime.Loader.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
         public static void Unload_CollectibleWithNoAssemblyLoaded()
         {
@@ -45,7 +44,6 @@ namespace System.Runtime.Loader.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
         public static void DoubleUnload_CollectibleWithNoAssemblyLoaded()
         {
@@ -128,7 +126,6 @@ namespace System.Runtime.Loader.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
         public static void Unload_CollectibleWithOneAssemblyLoaded()
         {
@@ -156,7 +153,6 @@ namespace System.Runtime.Loader.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
         public static void Unload_CollectibleWithOneAssemblyLoadedWithStatic()
         {
@@ -189,7 +185,6 @@ namespace System.Runtime.Loader.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
         public static void Unload_CollectibleWithOneAssemblyLoadedWithWeakReferenceToType()
         {
@@ -224,7 +219,6 @@ namespace System.Runtime.Loader.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
         public static void Unload_CollectibleWithOneAssemblyLoadedWithWeakReferenceToInstance()
         {
@@ -257,7 +251,11 @@ namespace System.Runtime.Loader.Tests
                 _weakRef = new WeakReference(_handle.Target);
 
                 // Release the strong handle
-                _handle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _handle.Free();
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining)]
@@ -277,7 +275,6 @@ namespace System.Runtime.Loader.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
         public static void Unload_CollectibleWithOneAssemblyLoadedWithStrongReferenceToType()
         {
@@ -319,7 +316,11 @@ namespace System.Runtime.Loader.Tests
                 _weakRef = new WeakReference(_handle.Target);
 
                 // Release the strong handle
-                _handle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _handle.Free();
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining)]
@@ -339,7 +340,6 @@ namespace System.Runtime.Loader.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
         public static void Unload_CollectibleWithOneAssemblyLoadedWithStrongReferenceToInstance()
         {
@@ -374,7 +374,6 @@ namespace System.Runtime.Loader.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
         public static void Unload_CollectibleWithTwoAssemblies()
         {
@@ -436,7 +435,6 @@ namespace System.Runtime.Loader.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
         public static void Unload_TwoCollectibleWithOneAssemblyAndOneInstanceReferencingAnother()
         {
@@ -506,7 +504,6 @@ namespace System.Runtime.Loader.Tests
 
         // Test may fail when running on a different runtime
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", TestRuntimes.Mono)]
         [ActiveIssue("https://github.com/dotnet/runtime/issues/34072", typeof(PlatformDetection), nameof(PlatformDetection.IsWasm))]
         public static void Unload_TwoCollectibleWithOneAssemblyAndOneInstanceReferencingAnotherThroughGenericStatic()
         {

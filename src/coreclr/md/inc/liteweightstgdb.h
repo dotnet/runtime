@@ -22,9 +22,6 @@
 class StgIO;
 
 #include "mdcommon.h"
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-#include "pdbheap.h"
-#endif
 
 class TiggerStorage;
 
@@ -97,9 +94,6 @@ public:
         m_pImage = NULL;
         m_dwImageSize = 0;
         m_dwPEKind = (DWORD)(-1);
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-        m_pPdbHeap = NULL;
-#endif
     }
     ~CLiteWeightStgdbRW();
 
@@ -111,7 +105,8 @@ public:
     HRESULT InitOnMem(
         ULONG   cbData,
         LPCVOID pbData,
-        int     bReadOnly);
+        int     bReadOnly,
+        bool    fIsDelta = false);
 
     __checkReturn
     HRESULT GetSaveSize(
@@ -204,7 +199,8 @@ protected:
     __checkReturn
     HRESULT InitFileForRead(
         StgIO       *pStgIO,            // For file i/o.
-        int         bReadOnly=true);    // If read-only.
+        int         bReadOnly=true,     // If read-only.
+        bool        fIsDelta=false);    // Is this metadata being loaded to apply an EnC delta?
 
     // Set file name of this database (makes copy of the file name).
     __checkReturn HRESULT SetFileName(const WCHAR * wszFileName);
@@ -220,9 +216,6 @@ private:
     FILETYPE m_eFileType;
     WCHAR *  m_wszFileName;     // Database file name (NULL or non-empty string)
     StgIO *  m_pStgIO;          // For file i/o.
-#ifdef FEATURE_METADATA_EMIT_PORTABLE_PDB
-    PdbHeap *m_pPdbHeap;
-#endif
 };  // class CLiteWeightStgdbRW
 
 template<>

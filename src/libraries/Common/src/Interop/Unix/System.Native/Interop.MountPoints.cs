@@ -28,18 +28,26 @@ internal static partial class Interop
             AllMountPointsContext* callbackContext = (AllMountPointsContext*)context;
             try
             {
-                callbackContext->_results.Add(Utf8StringMarshaller.ConvertToManaged(name)!);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    callbackContext->_results.Add(Utf8StringMarshaller.ConvertToManaged(name)!);
+                }
             }
             catch (Exception e)
             {
-                callbackContext->_exception = ExceptionDispatchInfo.Capture(e);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    callbackContext->_exception = ExceptionDispatchInfo.Capture(e);
+                }
             }
         }
 
         internal static string[] GetAllMountPoints()
         {
             // Prefer using proc mountinfo as the mount point paths are relative to the process's root.
-            if (OperatingSystem.IsLinux())
+            if (OperatingSystem.IsLinux() || OperatingSystem.IsAndroid())
             {
                 if (File.Exists(Interop.procfs.ProcMountInfoFilePath))
                 {
@@ -63,6 +71,7 @@ internal static partial class Interop
             AllMountPointsContext context = default;
             context._results = new List<string>();
 
+            // SAFETY: To be audited
             unsafe
             {
                 GetAllMountPoints(&AddMountPoint, &context);

@@ -417,31 +417,14 @@ namespace Internal.JitInterface
 
                 DefaultInterfaceMethodResolution staticResolution = default;
                 MethodDesc directMethod = canonConstrainedType.GetClosestDefType().TryResolveConstraintMethodApprox(interfaceType, interfaceMethod, out bool forceRuntimeLookup, ref staticResolution);
-                if (directMethod != null && !directMethod.IsCanonicalMethod(CanonicalFormKind.Any))
+                if (directMethod != null && directMethod.IsCanonicalMethod(CanonicalFormKind.Any))
+                {
+                    Debug.Assert(!forceRuntimeLookup);
+                    directMethod = constrainedType.TryGetRuntimeDeterminedConstrainedMethod(directMethod, targetMethod.Instantiation);
+                }
+                if (directMethod != null)
                 {
                     targetMethod = directMethod;
-
-                    // We resolved the constraint
-                    constrainedType = null;
-                }
-                else if (directMethod != null)
-                {
-                    // We resolved on a canonical form. Now find the method on the runtime determined form.
-                    Debug.Assert(directMethod.OwningType.IsValueType || directMethod.Signature.IsStatic);
-                    Debug.Assert(!forceRuntimeLookup);
-
-                    MethodDesc targetOfLookup;
-                    if (constrainedType.IsRuntimeDeterminedType)
-                        targetOfLookup = _compilation.TypeSystemContext.GetMethodForRuntimeDeterminedType(directMethod.GetTypicalMethodDefinition(), (RuntimeDeterminedType)constrainedType);
-                    else if (constrainedType.HasInstantiation)
-                        targetOfLookup = _compilation.TypeSystemContext.GetMethodForInstantiatedType(directMethod.GetTypicalMethodDefinition(), (InstantiatedType)constrainedType);
-                    else
-                        targetOfLookup = directMethod.GetMethodDefinition();
-
-                    if (targetOfLookup.HasInstantiation)
-                        targetOfLookup = targetOfLookup.MakeInstantiatedMethod(targetMethod.Instantiation);
-
-                    targetMethod = targetOfLookup;
 
                     // We resolved the constraint
                     constrainedType = null;
@@ -1233,6 +1216,7 @@ namespace Internal.JitInterface
             bool targetIsFatFunctionPointer = false;
             bool useFatCallTransform = false;
             DefaultInterfaceMethodResolution staticResolution = default;
+            MethodDesc runtimeDeterminedTarget = null;
 
             MethodDesc methodAfterConstraintResolution = method;
             if (constrainedType == null)
@@ -1259,6 +1243,15 @@ namespace Internal.JitInterface
                 }
 
                 MethodDesc directMethod = constrainedType.GetClosestDefType().TryResolveConstraintMethodApprox(exactType, method, out forceUseRuntimeLookup, ref staticResolution);
+                if (directMethod != null && !forceUseRuntimeLookup && directMethod.IsCanonicalMethod(CanonicalFormKind.Any))
+                {
+                    TypeDesc runtimeConstraint = (TypeDesc)GetRuntimeDeterminedObjectForToken(ref *pConstrainedResolvedToken);
+                    Instantiation methodInstantiation = directMethod.HasInstantiation
+                        ? ((MethodDesc)GetRuntimeDeterminedObjectForToken(ref pResolvedToken)).Instantiation : default;
+                    runtimeDeterminedTarget = runtimeConstraint.TryGetRuntimeDeterminedConstrainedMethod(directMethod, methodInstantiation);
+                    if (runtimeDeterminedTarget == null)
+                        directMethod = null;
+                }
                 if (directMethod != null)
                 {
                     // Either
@@ -1392,37 +1385,19 @@ namespace Internal.JitInterface
                 pResult->codePointerOrStubLookup.constLookup.accessType = InfoAccessType.IAT_VALUE;
                 pResult->nullInstanceCheck = !targetMethod.Signature.IsStatic;
 
-                TypeDesc runtimeDeterminedConstrainedType = (TypeDesc)GetRuntimeDeterminedObjectForToken(ref *pConstrainedResolvedToken);
-
                 object targetOfLookup;
                 ReadyToRunHelperId lookupHelper;
                 if (forceUseRuntimeLookup)
                 {
+                    TypeDesc runtimeDeterminedConstrainedType = (TypeDesc)GetRuntimeDeterminedObjectForToken(ref *pConstrainedResolvedToken);
                     MethodDesc runtimeDeterminedInterfaceMethod = (MethodDesc)GetRuntimeDeterminedObjectForToken(ref pResolvedToken);
                     targetOfLookup = new ConstrainedCallInfo(runtimeDeterminedConstrainedType, runtimeDeterminedInterfaceMethod);
                     lookupHelper = ReadyToRunHelperId.ConstrainedDirectCall;
                 }
                 else
                 {
-                    // We have the canonical version of the method - find the runtime determined version.
-                    // For now simplify it by assuming the resolved method is on the same type as the constraint.
-                    Debug.Assert(targetMethod.OwningType.GetTypeDefinition() == constrainedType.GetTypeDefinition());
-
-                    MethodDesc lookupMethod;
-                    if (runtimeDeterminedConstrainedType.IsRuntimeDeterminedType)
-                        lookupMethod = _compilation.TypeSystemContext.GetMethodForRuntimeDeterminedType(targetMethod.GetTypicalMethodDefinition(), (RuntimeDeterminedType)runtimeDeterminedConstrainedType);
-                    else if (runtimeDeterminedConstrainedType.HasInstantiation)
-                        lookupMethod = _compilation.TypeSystemContext.GetMethodForInstantiatedType(targetMethod.GetTypicalMethodDefinition(), (InstantiatedType)runtimeDeterminedConstrainedType);
-                    else
-                        lookupMethod = targetMethod.GetMethodDefinition();
-                    if (lookupMethod.HasInstantiation)
-                    {
-                        var methodToGetInstantiation = (MethodDesc)GetRuntimeDeterminedObjectForToken(ref pResolvedToken);
-                        lookupMethod = lookupMethod.MakeInstantiatedMethod(methodToGetInstantiation.Instantiation);
-                    }
-                    Debug.Assert(lookupMethod.GetCanonMethodTarget(CanonicalFormKind.Specific) == targetMethod.GetCanonMethodTarget(CanonicalFormKind.Specific));
-
-                    targetOfLookup = lookupMethod;
+                    Debug.Assert(runtimeDeterminedTarget != null);
+                    targetOfLookup = runtimeDeterminedTarget;
                     lookupHelper = ReadyToRunHelperId.MethodEntry;
                 }
 
@@ -1605,7 +1580,7 @@ namespace Internal.JitInterface
                     targetOfLookup.GetCanonMethodTarget(CanonicalFormKind.Specific));
 
 
-                if (pResult->exactContextNeedsRuntimeLookup)
+                if (_compilation.NeedsRuntimeLookup(ReadyToRunHelperId.DispatchCell, targetOfLookup))
                 {
                     ComputeLookup(ref pResolvedToken,
                         targetOfLookup,
@@ -1635,10 +1610,12 @@ namespace Internal.JitInterface
             }
             else if (targetMethod.OwningType.IsInterface
                 && ((flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) == 0
-                    || _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32))
+                    || _compilation.TypeSystemContext.Target.Architecture is TargetArchitecture.Wasm32 or TargetArchitecture.X86))
             {
-                bool isWasm = _compilation.TypeSystemContext.Target.Architecture == TargetArchitecture.Wasm32;
-                pResult->kind = isWasm
+                // On x86, the interface dispatch slow path cannot unwind to the caller since it does not know the size of
+                // the callee-popped arguments, so the target is resolved with a helper call instead.
+                bool resolveWithHelper = _compilation.TypeSystemContext.Target.Architecture is TargetArchitecture.Wasm32 or TargetArchitecture.X86;
+                pResult->kind = resolveWithHelper
                     ? CORINFO_CALL_KIND.CORINFO_VIRTUALCALL_LDVIRTFTN
                     : CORINFO_CALL_KIND.CORINFO_VIRTUALCALL_STUB;
 
@@ -1655,7 +1632,7 @@ namespace Internal.JitInterface
                 {
                     pResult->codePointerOrStubLookup.lookupKind.needsRuntimeLookup = false;
                     pResult->codePointerOrStubLookup.constLookup.accessType =
-                        isWasm ? InfoAccessType.IAT_VALUE : InfoAccessType.IAT_PVALUE;
+                        resolveWithHelper ? InfoAccessType.IAT_VALUE : InfoAccessType.IAT_PVALUE;
 #pragma warning disable SA1001, SA1113, SA1115 // Commas should be spaced correctly
                     pResult->codePointerOrStubLookup.constLookup.addr = (void*)ObjectToHandle(
                         _compilation.NodeFactory.DispatchCell(targetMethod
@@ -1666,7 +1643,7 @@ namespace Internal.JitInterface
 #pragma warning restore SA1001, SA1113, SA1115 // Commas should be spaced correctly
                 }
 
-                pResult->nullInstanceCheck = isWasm;
+                pResult->nullInstanceCheck = resolveWithHelper;
             }
             else if ((flags & CORINFO_CALLINFO_FLAGS.CORINFO_CALLINFO_LDFTN) == 0)
             {
@@ -2119,7 +2096,7 @@ namespace Internal.JitInterface
             CORINFO_FIELD_FLAGS fieldFlags = (CORINFO_FIELD_FLAGS)0;
             uint fieldOffset = (field.IsStatic && field.HasRva ? 0xBAADF00D : (uint)field.Offset.AsInt);
 
-            if (field.IsThreadStatic && field.OwningType is MetadataType mt)
+            if (field.IsStatic && field.StaticBase.IsThreadLocal() && field.OwningType is MetadataType mt)
             {
                 fieldOffset += _compilation.NodeFactory.ThreadStaticBaseOffset(mt);
             }
@@ -2155,21 +2132,14 @@ namespace Internal.JitInterface
 
                     FieldDesc runtimeDeterminedField = (FieldDesc)GetRuntimeDeterminedObjectForToken(ref pResolvedToken);
 
-                    ReadyToRunHelperId helperId;
-
                     // Find out what kind of base do we need to look up.
-                    if (field.IsThreadStatic)
+                    ReadyToRunHelperId helperId = field.StaticBase switch
                     {
-                        helperId = ReadyToRunHelperId.GetThreadStaticBase;
-                    }
-                    else if (field.HasGCStaticBase)
-                    {
-                        helperId = ReadyToRunHelperId.GetGCStaticBase;
-                    }
-                    else
-                    {
-                        helperId = ReadyToRunHelperId.GetNonGCStaticBase;
-                    }
+                        StaticBaseKind.ThreadGC => ReadyToRunHelperId.GetThreadStaticBase,
+                        StaticBaseKind.GC => ReadyToRunHelperId.GetGCStaticBase,
+                        StaticBaseKind.NonGC => ReadyToRunHelperId.GetNonGCStaticBase,
+                        _ => throw new UnreachableException(),
+                    };
 
                     // What generic context do we look up the base from.
                     ISymbolNode helper;
@@ -2200,7 +2170,7 @@ namespace Internal.JitInterface
                     {
                         fieldAccessor = intrinsicAccessor;
                     }
-                    else if (field.IsThreadStatic)
+                    else if (field.StaticBase == StaticBaseKind.ThreadGC)
                     {
                         var target = MethodBeingCompiled.Context.Target;
                         if ((target.IsWindows && target.Architecture is TargetArchitecture.X64 or TargetArchitecture.ARM64) ||
@@ -2228,7 +2198,7 @@ namespace Internal.JitInterface
                     {
                         fieldAccessor = CORINFO_FIELD_ACCESSOR.CORINFO_FIELD_STATIC_RELOCATABLE;
                         ISymbolNode baseAddr;
-                        if (field.HasGCStaticBase)
+                        if (field.StaticBase == StaticBaseKind.GC)
                         {
                             pResult->fieldLookup.accessType = InfoAccessType.IAT_PVALUE;
                             baseAddr = _compilation.NodeFactory.TypeGCStaticsSymbol(field.OwningType);
@@ -2346,7 +2316,7 @@ namespace Internal.JitInterface
             Debug.Assert(field.IsStatic);
 
 
-            if (!field.IsThreadStatic && _compilation.IsInitOnly(field) && field.OwningType is MetadataType owningType)
+            if (!field.StaticBase.IsThreadLocal() && _compilation.IsInitOnly(field) && field.OwningType is MetadataType owningType)
             {
                 if (field.HasRva)
                 {

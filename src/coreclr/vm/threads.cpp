@@ -59,7 +59,7 @@
 #ifndef DACCESS_COMPILE
 Thread* GetThreadAsyncSafe()
 {
-#if defined(TARGET_UNIX) && !defined(TARGET_WASM)
+#if defined(TARGET_UNIX) && !defined(TARGET_WASMARCH)
     return (Thread*)FindThreadInSignalSafeMap(minipal_get_current_thread_id_no_cache());
 #else
     return GetThreadNULLOk();
@@ -386,7 +386,7 @@ void SetThread(Thread* t)
     if (t != NULL)
     {
         t_CurrentThreadInfo.m_pAppDomain = AppDomain::GetCurrentDomain();
-#if defined(TARGET_UNIX) && !defined(TARGET_WASM)
+#if defined(TARGET_UNIX) && !defined(TARGET_WASMARCH)
         if (!InsertThreadIntoSignalSafeMap(t->GetOSThreadId64(), t))
         {
             EEPOLICY_HANDLE_FATAL_ERROR_WITH_MESSAGE(COR_E_EXECUTIONENGINE, W("Failed to insert thread into signal-safe map due to out of memory."));
@@ -395,17 +395,17 @@ void SetThread(Thread* t)
         // Native threads may enter with the GC activation signal blocked.
         // Unmask it on CLR attachment so GC can interrupt managed execution.
         PAL_UnmaskActivationSignal();
-#endif // TARGET_UNIX && !TARGET_WASM
+#endif // TARGET_UNIX && !TARGET_WASMARCH
     }
     else
     {
         t_CurrentThreadInfo.m_pAppDomain = NULL;
-#if defined(TARGET_UNIX) && !defined(TARGET_WASM)
+#if defined(TARGET_UNIX) && !defined(TARGET_WASMARCH)
         if (origThread != NULL)
         {
             RemoveThreadFromSignalSafeMap(origThread->GetOSThreadId64(), origThread);
         }
-#endif // TARGET_UNIX && !TARGET_WASM
+#endif // TARGET_UNIX && !TARGET_WASMARCH
     }
 }
 
@@ -593,6 +593,19 @@ static void DeleteThread(Thread* pThread)
     }
 }
 
+struct SetupThreadHolderTraits final
+{
+    using Type = Thread*;
+    static constexpr Type Default() { return NULL; }
+
+    static void Free(Type pThread) noexcept
+    {
+        WRAPPER_NO_CONTRACT;
+        if (pThread != NULL)
+            DeleteThread(pThread);
+    }
+};
+
 static void EnsurePreemptive()
 {
     WRAPPER_NO_CONTRACT;
@@ -643,13 +656,13 @@ Thread* SetupThread()
 
     if (ThreadStore::s_pThreadStore->GetPendingThreadCount() != 0)
     {
-        DWORD  ourOSThreadId = ::GetCurrentThreadId();
+        size_t ourOSThreadId = minipal_get_current_thread_id();
         {
             ThreadStoreLockHolder TSLockHolder;
             _ASSERTE(pThread == NULL);
             while ((pThread = ThreadStore::s_pThreadStore->GetAllThreadList(pThread, Thread::TS_Unstarted | Thread::TS_FailStarted, Thread::TS_Unstarted)) != NULL)
             {
-                if (pThread->GetOSThreadId() == ourOSThreadId)
+                if (pThread->GetOSThreadId64() == ourOSThreadId)
                 {
                     break;
                 }
@@ -676,30 +689,30 @@ Thread* SetupThread()
     // First time we've seen this thread in the runtime:
     pThread = new Thread();
 
-// What state are we in here? COOP???
+    {
+        LifetimeHolder<SetupThreadHolderTraits> threadHolder(pThread);
 
-    Holder<Thread*,DoNothing<Thread*>,DeleteThread> threadHolder(pThread);
+        SetupTLSForThread();
+        pThread->InitThread();
+        pThread->PrepareApartmentAndContext();
 
-    SetupTLSForThread();
-    pThread->InitThread();
-    pThread->PrepareApartmentAndContext();
+        // reset any unstarted bits on the thread object
+        pThread->ResetThreadState(Thread::TS_Unstarted);
 
-    // reset any unstarted bits on the thread object
-    pThread->ResetThreadState(Thread::TS_Unstarted);
+        ThreadStore::AddThread(pThread);
 
-    ThreadStore::AddThread(pThread);
-
-    SetThread(pThread);
+        SetThread(pThread);
 
 #ifdef FEATURE_INTEROP_DEBUGGING
-    // Ensure that debugger word slot is allocated
-    TlsSetValue(g_debuggerWordTLSIndex, 0);
+        // Ensure that debugger word slot is allocated
+        TlsSetValue(g_debuggerWordTLSIndex, 0);
 #endif
 
-    // We now have a Thread object visable to the RS. unmark special status.
-    hCantStop.Release();
+        // We now have a Thread object visable to the RS. unmark special status.
+        hCantStop.Release();
 
-    threadHolder.SuppressRelease();
+        threadHolder.Detach();
+    }
 
     pThread->SetThreadState(Thread::TS_FullyInitialized);
 
@@ -730,7 +743,7 @@ Thread* SetupThread()
                 (ThreadID)pThread);
         }
 
-        DWORD osThreadId = ::GetCurrentThreadId();
+        DWORD osThreadId = (DWORD)minipal_get_current_thread_id();
         (&g_profControlBlock)->ThreadAssignedToOSThread(
             (ThreadID)pThread, osThreadId);
         END_PROFILER_CALLBACK();
@@ -915,6 +928,9 @@ HRESULT Thread::DetachThread(BOOL inTerminationCallback)
 
     HANDLE hThread = GetThreadHandle();
     SetThreadHandle (INVALID_HANDLE_VALUE);
+#ifdef TARGET_UNIX
+    m_pthread = (pthread_t)0;
+#endif // TARGET_UNIX
     while (m_dwThreadHandleBeingUsed > 0)
     {
         // Another thread is using the handle now.
@@ -1545,6 +1561,10 @@ Thread::Thread()
     m_isInForbidSuspendForDebuggerRegion = false;
     m_hasPendingActivation = false;
 
+#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
+    m_pthread = (pthread_t)0;
+#endif // TARGET_UNIX && !DACCESS_COMPILE
+
 #ifdef FEATURE_MULTITHREADING
     m_ThreadLocalDataPtr = NULL;
 #endif // FEATURE_MULTITHREADING
@@ -1579,6 +1599,10 @@ void Thread::InitThread()
         // all memory allocations).  By sending a message now, we ensure that the stress
         // log will not allocate memory at these critical times an avoid deadlock.
     STRESS_LOG2(LF_ALWAYS, LL_ALWAYS, "SetupThread  managed Thread %p Thread Id = %x\n", this, GetThreadId());
+
+#ifdef TARGET_UNIX
+    m_pthread = pthread_self();
+#endif // TARGET_UNIX
 
 #ifndef TARGET_UNIX
     // workaround: Remove this when we flow impersonation token to host.
@@ -1831,7 +1855,7 @@ BOOL Thread::HasStarted()
 
         GC_ON_TRANSITIONS(gcOnTransition);
 
-        DWORD osThreadId = ::GetCurrentThreadId();
+        DWORD osThreadId = (DWORD)minipal_get_current_thread_id();
         (&g_profControlBlock)->ThreadAssignedToOSThread(
             (ThreadID) this, osThreadId);
         END_PROFILER_CALLBACK();
@@ -2917,6 +2941,10 @@ void Thread::OnThreadTerminate(BOOL holdingLock)
             SetThreadHandle (INVALID_HANDLE_VALUE);
         }
 
+#ifdef TARGET_UNIX
+        m_pthread = (pthread_t)0;
+#endif // TARGET_UNIX
+
         m_OSThreadId = 0;
 
         // If nobody else is holding onto the thread, we may destruct it here:
@@ -3599,11 +3627,7 @@ void Thread::PrepareApartmentAndContext()
 {
     STANDARD_VM_CONTRACT;
 
-#ifdef TARGET_UNIX
-    m_OSThreadId = ::PAL_GetCurrentOSThreadId();
-#else
-    m_OSThreadId = ::GetCurrentThreadId();
-#endif
+    m_OSThreadId = minipal_get_current_thread_id();
 
 #ifdef FEATURE_COMINTEROP_APARTMENT_SUPPORT
     // Be very careful in here because we haven't set up e.g. TLS yet.
@@ -3772,7 +3796,7 @@ Thread::ApartmentState Thread::SetApartment(ApartmentState state)
     CONTRACTL_END;
 
     // This method can be called on current thread only
-    _ASSERTE(m_OSThreadId == ::GetCurrentThreadId());
+    _ASSERTE(m_OSThreadId == minipal_get_current_thread_id());
 
     // Setting the state to AS_Unknown indicates we should CoUninitialize
     // the thread.
@@ -5068,7 +5092,7 @@ void * Thread::GetStackLowerBound()
         return NULL;
     }
 #else // !TARGET_UNIX
-    return PAL_GetStackLimit();
+    return ClrTeb::GetStackLimit();
 #endif // !TARGET_UNIX
 }
 
@@ -5769,7 +5793,7 @@ void CheckRegDisplaySP (REGDISPLAY *pRD)
 {
 // on wasm the SP is address to interpreter stack, which is located on heap and not on C runtime stack
 // WASM-TODO: update this when we will have codegen
-#ifndef TARGET_WASM
+#ifndef TARGET_WASMARCH
     if (pRD->SP && pRD->_pThread)
     {
 #ifndef NO_FIXED_STACK_LIMIT
@@ -5777,7 +5801,7 @@ void CheckRegDisplaySP (REGDISPLAY *pRD)
 #endif // NO_FIXED_STACK_LIMIT
         _ASSERTE(pRD->_pThread->IsExecutingOnAltStack() || PTR_VOID(pRD->SP) <  pRD->_pThread->GetCachedStackBase());
     }
-#endif // !TARGET_WASM
+#endif // !TARGET_WASMARCH
 }
 
 #endif // DEBUG_REGDISPLAY
@@ -6044,6 +6068,40 @@ static LONG ThreadBaseRedirectingFilter(PEXCEPTION_POINTERS pExceptionInfo, LPVO
     return ret;
 }
 
+struct ManagedThreadBaseTryArgs
+{
+    TryParam *pTryParam;
+    Thread *pThread;
+    Frame *pFrame;
+};
+
+static void ManagedThreadBase_DispatchWithFilter(ManagedThreadBaseTryArgs *pArgs)
+{
+    STATIC_CONTRACT_GC_TRIGGERS;
+    STATIC_CONTRACT_THROWS;
+    STATIC_CONTRACT_MODE_COOPERATIVE;
+
+    PAL_TRY(TryParam *, pParam, pArgs->pTryParam)
+    {
+        ManagedThreadBase_DispatchMiddle(pParam->m_pCallState);
+    }
+    PAL_EXCEPT_FILTER(ThreadBaseRedirectingFilter)
+    {
+        // Note: one of our C++ exceptions will never reach this filter because they're always caught by
+        // the EX_CATCH in ManagedThreadBase_DispatchMiddle().
+        //
+        // If eCLRDeterminedPolicy, we only swallow for TA, RTA, and ADU exception.
+        // For eHostDeterminedPolicy, we will swallow all the managed exception.
+        // this must be done after the second pass has run, it does not
+        // reference anything on the stack, so it is safe to run in an
+        // SEH __except clause as well as a C++ catch clause.
+        ExInfo::PopTrackers(pArgs->pFrame);
+
+        _ASSERTE(!pArgs->pThread->IsAbortRequested());
+    }
+    PAL_ENDTRY;
+}
+
 static void ManagedThreadBase_DispatchOuter(ManagedThreadCallState *pCallState)
 {
     STATIC_CONTRACT_GC_TRIGGERS;
@@ -6061,56 +6119,18 @@ static void ManagedThreadBase_DispatchOuter(ManagedThreadCallState *pCallState)
     // CatchHandlerFound (CHF) notification.
     DebuggerU2MCatchHandlerFrame catchFrame;
 
+    // Pop the frame on both normal and exceptional exit.
+    struct CatchFramePopper
+    {
+        DebuggerU2MCatchHandlerFrame *m_pFrame;
+        ~CatchFramePopper() { m_pFrame->Pop(); }
+    } catchFramePopper = { &catchFrame };
+
     TryParam param(pCallState);
     param.pFrame = &catchFrame;
 
-    struct TryArgs
-    {
-        TryParam *pTryParam;
-        Thread *pThread;
-
-        BOOL *pfHadException;
-
-        Frame *pFrame;
-    }args;
-
-    args.pTryParam = &param;
-    args.pThread = pThread;
-
-    BOOL fHadException = TRUE;
-    args.pfHadException = &fHadException;
-
-    args.pFrame = pFrame;
-
-    PAL_TRY(TryArgs *, pArgs, &args)
-    {
-        PAL_TRY(TryParam *, pParam, pArgs->pTryParam)
-        {
-            ManagedThreadBase_DispatchMiddle(pParam->m_pCallState);
-        }
-        PAL_EXCEPT_FILTER(ThreadBaseRedirectingFilter)
-        {
-            // Note: one of our C++ exceptions will never reach this filter because they're always caught by
-            // the EX_CATCH in ManagedThreadBase_DispatchMiddle().
-            //
-            // If eCLRDeterminedPolicy, we only swallow for TA, RTA, and ADU exception.
-            // For eHostDeterminedPolicy, we will swallow all the managed exception.
-            // this must be done after the second pass has run, it does not
-            // reference anything on the stack, so it is safe to run in an
-            // SEH __except clause as well as a C++ catch clause.
-            ExInfo::PopTrackers(pArgs->pFrame);
-
-            _ASSERTE(!pArgs->pThread->IsAbortRequested());
-        }
-        PAL_ENDTRY;
-
-        *(pArgs->pfHadException) = FALSE;
-    }
-    PAL_FINALLY
-    {
-        catchFrame.Pop();
-    }
-    PAL_ENDTRY;
+    ManagedThreadBaseTryArgs args = { &param, pThread, pFrame };
+    ManagedThreadBase_DispatchWithFilter(&args);
 }
 
 void ManagedThreadBase::KickOff(ADCallBackFcnType pTarget, LPVOID args)
@@ -6552,7 +6572,7 @@ void DeadlockAwareLock::LeaveLock()
 // DLL_THREAD_ATTACH notification of an (IJW?) module calls into managed code.  This
 // is incredibly dangerous.  If a GC is provoked, the system may have trouble performing
 // the GC because its threads aren't available yet.
-static DWORD SpecialEEThreads[10];
+static size_t SpecialEEThreads[10];
 static LONG  cnt_SpecialEEThreads = 0;
 
 void dbgOnly_IdentifySpecialEEThread()
@@ -6562,14 +6582,14 @@ void dbgOnly_IdentifySpecialEEThread()
     LONG  ourCount = InterlockedIncrement(&cnt_SpecialEEThreads);
 
     _ASSERTE(ourCount < (LONG) ARRAY_SIZE(SpecialEEThreads));
-    SpecialEEThreads[ourCount-1] = ::GetCurrentThreadId();
+    SpecialEEThreads[ourCount-1] = minipal_get_current_thread_id();
 }
 
 BOOL dbgOnly_IsSpecialEEThread()
 {
     WRAPPER_NO_CONTRACT;
 
-    DWORD   ourId = ::GetCurrentThreadId();
+    size_t  ourId = minipal_get_current_thread_id();
 
     for (LONG i=0; i<cnt_SpecialEEThreads; i++)
         if (ourId == SpecialEEThreads[i])
@@ -6582,7 +6602,7 @@ BOOL dbgOnly_IsSpecialEEThread()
     {
         //<TODO>We probably should use Thread::GetThreadId</TODO>
         DWORD helperID = g_pDebugInterface->GetHelperThreadID();
-        if (helperID == ourId)
+        if (helperID == (DWORD)ourId)
             return TRUE;
     }
     #endif
@@ -7066,8 +7086,8 @@ Thread::EnumMemoryRegionsWorker(CLRDataEnumMemoryFlags flags)
         PCODE callEnd = GetControlPC(&regDisp);
         DacEnumCodeForStackwalk(callEnd);
 
-        // To stackwalk through funceval frames, we need to be sure to preserve the
-        // DebuggerModule's m_pRuntimeAssembly.  This is the only case that doesn't use the current
+        // To stackwalk through funceval frames, preserve the assembly pointer in
+        // the DebuggerEval. This is the only case that doesn't use the current
         // vmAssembly in code:DacDbiInterfaceImpl::EnumerateInternalFrames.  The following
         // code mimics that function.
         // Allow failure, since we want to continue attempting to walk the stack regardless of the outcome.
