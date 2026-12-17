@@ -12,17 +12,17 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetsBrowser)' == 'true'">
-    <ProjectReference Include="$(WasmPackagingRoot)Microsoft.NET.Runtime.WebAssembly.Sdk\Microsoft.NET.Runtime.WebAssembly.Sdk.pkgproj" />
+    <ProjectReference Include="$(WasmPackagingRoot)Microsoft.NET.Runtime.WebAssembly.Sdk\Microsoft.NET.Runtime.WebAssembly.Sdk.proj" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetsWasi)' == 'true'">
-    <ProjectReference Include="$(WasmPackagingRoot)Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk\Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk.pkgproj" />
+    <ProjectReference Include="$(WasmPackagingRoot)Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk\Microsoft.NET.Runtime.WebAssembly.Wasi.Sdk.proj" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetsWasmArch)' == 'true'">
     <ProjectReference Include="$(WasmProjectRoot)templates\Microsoft.NET.Runtime.WebAssembly.Templates.csproj" />
-    <ProjectReference Include="$(WasmPackagingRoot)Microsoft.NET.Sdk.WebAssembly.Pack\Microsoft.NET.Sdk.WebAssembly.Pack.pkgproj" />
-    <ProjectReference Include="$(WasmPackagingRoot)Microsoft.NET.Workload.Mono.Toolchain.Current.Manifest\Microsoft.NET.Workload.Mono.Toolchain.Current.Manifest.pkgproj" />
+    <ProjectReference Include="$(WasmPackagingRoot)Microsoft.NET.Sdk.WebAssembly.Pack\Microsoft.NET.Sdk.WebAssembly.Pack.proj" />
+    <ProjectReference Include="$(WasmPackagingRoot)Microsoft.NET.Workload.Mono.Toolchain.Current.Manifest\Microsoft.NET.Workload.Mono.Toolchain.Current.Manifest.proj" />
   </ItemGroup>
 
 </Project>

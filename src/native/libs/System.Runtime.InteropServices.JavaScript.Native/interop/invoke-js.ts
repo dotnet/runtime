@@ -123,7 +123,7 @@ function bindJsImport(signature: JSFunctionSignature): Function {
             const url = `//# sourceURL=https://dotnet/JSImport/${fname}`;
             const body = `return (function JSImport_${fname}(){ return fn.apply(this, arguments)});`;
             wrappedFn = new Function("fn", url + "\r\n" + body)(wrappedFn);
-        } catch (ex) {
+        } catch {
             jsInteropState.cspPolicy = true;
         }
     }
