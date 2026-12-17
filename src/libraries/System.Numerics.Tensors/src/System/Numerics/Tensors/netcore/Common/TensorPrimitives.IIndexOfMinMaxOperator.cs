@@ -163,16 +163,8 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(sizeof(T) == 2);
 
-            // Initialize result by reading first vector and quick return if possible.
+            // Initialize result by reading first vector.
             Vector128<T> result = Vector128.Create(x);
-            if (TOperator.ShouldEarlyExitOnNan && (typeof(T) == typeof(float) || typeof(T) == typeof(double)))
-            {
-                Vector128<T> nanMask = Vector128.IsNaN(result);
-                if (nanMask != Vector128<T>.Zero)
-                {
-                    return IndexOfFirstMatch(nanMask);
-                }
-            }
 
             // Initialize indices.
             Vector128<uint> indexIncrement = Vector128.Create((uint)Vector128<uint>.Count);
@@ -198,16 +190,6 @@ namespace System.Numerics.Tensors
                     span = ReadOnlySpan<T>.Empty;
                 }
 
-                // Quick return if possible.
-                if (TOperator.ShouldEarlyExitOnNan && (typeof(T) == typeof(float) || typeof(T) == typeof(double)))
-                {
-                    Vector128<T> nanMask = Vector128.IsNaN(current);
-                    if (nanMask != Vector128<T>.Zero)
-                    {
-                        return (int)currentIndex.ToScalar() + IndexOfFirstMatch(nanMask);
-                    }
-                }
-
                 // Get mask for which lanes that should have result updated, also widen it for updating the indices.
                 Vector128<T> mask = TOperator.Compare(current, result);
                 (Vector128<int> mask1, Vector128<int> mask2) = Vector128.Widen(mask.AsInt16());
@@ -223,10 +205,6 @@ namespace System.Numerics.Tensors
             {
                 // Where result does not bitwise-equal the aggregate min/max value; replace indices with uint.MaxValue. Then find the min index.
                 T aggResult = TOperator.Aggregate(result);
-                if (!TOperator.ShouldEarlyExitOnNan && T.IsNaN(aggResult))
-                {
-                    return -1;
-                }
 
                 Vector128<short> aggMask = ~Vector128.Equals(result.AsInt16(), Vector128.Create(aggResult).AsInt16());
                 (Vector128<int> mask1, Vector128<int> mask2) = Vector128.Widen(aggMask);
@@ -242,16 +220,8 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(sizeof(T) == 1);
 
-            // Initialize result by reading first vector and quick return if possible.
+            // Initialize result by reading first vector.
             Vector128<T> result = Vector128.Create(x);
-            if (TOperator.ShouldEarlyExitOnNan && (typeof(T) == typeof(float) || typeof(T) == typeof(double)))
-            {
-                Vector128<T> nanMask = Vector128.IsNaN(result);
-                if (nanMask != Vector128<T>.Zero)
-                {
-                    return IndexOfFirstMatch(nanMask);
-                }
-            }
 
             // Initialize indices.
             Vector128<uint> indexIncrement = Vector128.Create((uint)Vector128<uint>.Count);
@@ -279,16 +249,6 @@ namespace System.Numerics.Tensors
                     span = ReadOnlySpan<T>.Empty;
                 }
 
-                // Quick return if possible.
-                if (TOperator.ShouldEarlyExitOnNan && (typeof(T) == typeof(float) || typeof(T) == typeof(double)))
-                {
-                    Vector128<T> nanMask = Vector128.IsNaN(current);
-                    if (nanMask != Vector128<T>.Zero)
-                    {
-                        return (int)currentIndex.ToScalar() + IndexOfFirstMatch(nanMask);
-                    }
-                }
-
                 // Get mask for which lanes that should have result updated, also widen it for updating the indices.
                 Vector128<T> mask = TOperator.Compare(current, result);
                 (Vector128<short> lowerMask, Vector128<short> upperMask) = Vector128.Widen(mask.AsSByte());
@@ -310,10 +270,6 @@ namespace System.Numerics.Tensors
             {
                 // Where result does not bitwise-equal the aggregate min/max value; replace indices with uint.MaxValue. Then find the min index.
                 T aggResult = TOperator.Aggregate(result);
-                if (!TOperator.ShouldEarlyExitOnNan && T.IsNaN(aggResult))
-                {
-                    return -1;
-                }
 
                 Vector128<sbyte> aggMask = ~Vector128.Equals(result.AsSByte(), Vector128.Create(aggResult).AsSByte());
                 (Vector128<short> lowerMask, Vector128<short> upperMask) = Vector128.Widen(aggMask);
@@ -408,16 +364,8 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(sizeof(T) == 2);
 
-            // Initialize result by reading first vector and quick return if possible.
+            // Initialize result by reading first vector.
             Vector256<T> result = Vector256.Create(x);
-            if (TOperator.ShouldEarlyExitOnNan && (typeof(T) == typeof(float) || typeof(T) == typeof(double)))
-            {
-                Vector256<T> nanMask = Vector256.IsNaN(result);
-                if (nanMask != Vector256<T>.Zero)
-                {
-                    return IndexOfFirstMatch(nanMask);
-                }
-            }
 
             // Initialize indices.
             Vector256<uint> indexIncrement = Vector256.Create((uint)Vector256<uint>.Count);
@@ -443,16 +391,6 @@ namespace System.Numerics.Tensors
                     span = ReadOnlySpan<T>.Empty;
                 }
 
-                // Quick return if possible.
-                if (TOperator.ShouldEarlyExitOnNan && (typeof(T) == typeof(float) || typeof(T) == typeof(double)))
-                {
-                    Vector256<T> nanMask = Vector256.IsNaN(current);
-                    if (nanMask != Vector256<T>.Zero)
-                    {
-                        return (int)currentIndex.ToScalar() + IndexOfFirstMatch(nanMask);
-                    }
-                }
-
                 // Get mask for which lanes that should have result updated, also widen it for updating the indices.
                 Vector256<T> mask = TOperator.Compare(current, result);
                 (Vector256<int> mask1, Vector256<int> mask2) = Vector256.Widen(mask.AsInt16());
@@ -468,10 +406,6 @@ namespace System.Numerics.Tensors
             {
                 // Where result does not bitwise-equal the aggregate min/max value; replace indices with uint.MaxValue. Then find the min index.
                 T aggResult = TOperator.Aggregate(result);
-                if (!TOperator.ShouldEarlyExitOnNan && T.IsNaN(aggResult))
-                {
-                    return -1;
-                }
 
                 Vector256<short> aggMask = ~Vector256.Equals(result.AsInt16(), Vector256.Create(aggResult).AsInt16());
                 (Vector256<int> mask1, Vector256<int> mask2) = Vector256.Widen(aggMask);
@@ -487,16 +421,8 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(sizeof(T) == 1);
 
-            // Initialize result by reading first vector and quick return if possible.
+            // Initialize result by reading first vector.
             Vector256<T> result = Vector256.Create(x);
-            if (TOperator.ShouldEarlyExitOnNan && (typeof(T) == typeof(float) || typeof(T) == typeof(double)))
-            {
-                Vector256<T> nanMask = Vector256.IsNaN(result);
-                if (nanMask != Vector256<T>.Zero)
-                {
-                    return IndexOfFirstMatch(nanMask);
-                }
-            }
 
             // Initialize indices.
             Vector256<uint> indexIncrement = Vector256.Create((uint)Vector256<uint>.Count);
@@ -524,16 +450,6 @@ namespace System.Numerics.Tensors
                     span = ReadOnlySpan<T>.Empty;
                 }
 
-                // Quick return if possible.
-                if (TOperator.ShouldEarlyExitOnNan && (typeof(T) == typeof(float) || typeof(T) == typeof(double)))
-                {
-                    Vector256<T> nanMask = Vector256.IsNaN(current);
-                    if (nanMask != Vector256<T>.Zero)
-                    {
-                        return (int)currentIndex.ToScalar() + IndexOfFirstMatch(nanMask);
-                    }
-                }
-
                 // Get mask for which lanes that should have result updated, also widen it for updating the indices.
                 Vector256<T> mask = TOperator.Compare(current, result);
                 (Vector256<short> lowerMask, Vector256<short> upperMask) = Vector256.Widen(mask.AsSByte());
@@ -555,10 +471,6 @@ namespace System.Numerics.Tensors
             {
                 // Where result does not bitwise-equal the aggregate min/max value; replace indices with uint.MaxValue. Then find the min index.
                 T aggResult = TOperator.Aggregate(result);
-                if (!TOperator.ShouldEarlyExitOnNan && T.IsNaN(aggResult))
-                {
-                    return -1;
-                }
 
                 Vector256<sbyte> aggMask = ~Vector256.Equals(result.AsSByte(), Vector256.Create(aggResult).AsSByte());
                 (Vector256<short> lowerMask, Vector256<short> upperMask) = Vector256.Widen(aggMask);
@@ -653,16 +565,8 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(sizeof(T) == 2);
 
-            // Initialize result by reading first vector and quick return if possible.
+            // Initialize result by reading first vector.
             Vector512<T> result = Vector512.Create(x);
-            if (TOperator.ShouldEarlyExitOnNan && (typeof(T) == typeof(float) || typeof(T) == typeof(double)))
-            {
-                Vector512<T> nanMask = Vector512.IsNaN(result);
-                if (nanMask != Vector512<T>.Zero)
-                {
-                    return IndexOfFirstMatch(nanMask);
-                }
-            }
 
             // Initialize indices.
             Vector512<uint> indexIncrement = Vector512.Create((uint)Vector512<uint>.Count);
@@ -688,16 +592,6 @@ namespace System.Numerics.Tensors
                     span = ReadOnlySpan<T>.Empty;
                 }
 
-                // Quick return if possible.
-                if (TOperator.ShouldEarlyExitOnNan && (typeof(T) == typeof(float) || typeof(T) == typeof(double)))
-                {
-                    Vector512<T> nanMask = Vector512.IsNaN(current);
-                    if (nanMask != Vector512<T>.Zero)
-                    {
-                        return (int)currentIndex.ToScalar() + IndexOfFirstMatch(nanMask);
-                    }
-                }
-
                 // Get mask for which lanes that should have result updated, also widen it for updating the indices.
                 Vector512<T> mask = TOperator.Compare(current, result);
                 (Vector512<int> mask1, Vector512<int> mask2) = Vector512.Widen(mask.AsInt16());
@@ -713,10 +607,6 @@ namespace System.Numerics.Tensors
             {
                 // Where result does not bitwise-equal the aggregate min/max value; replace indices with uint.MaxValue. Then find the min index.
                 T aggResult = TOperator.Aggregate(result);
-                if (!TOperator.ShouldEarlyExitOnNan && T.IsNaN(aggResult))
-                {
-                    return -1;
-                }
 
                 Vector512<short> aggMask = ~Vector512.Equals(result.AsInt16(), Vector512.Create(aggResult).AsInt16());
                 (Vector512<int> mask1, Vector512<int> mask2) = Vector512.Widen(aggMask);
@@ -732,16 +622,8 @@ namespace System.Numerics.Tensors
         {
             Debug.Assert(sizeof(T) == 1);
 
-            // Initialize result by reading first vector and quick return if possible.
+            // Initialize result by reading first vector.
             Vector512<T> result = Vector512.Create(x);
-            if (TOperator.ShouldEarlyExitOnNan && (typeof(T) == typeof(float) || typeof(T) == typeof(double)))
-            {
-                Vector512<T> nanMask = Vector512.IsNaN(result);
-                if (nanMask != Vector512<T>.Zero)
-                {
-                    return IndexOfFirstMatch(nanMask);
-                }
-            }
 
             // Initialize indices.
             Vector512<uint> indexIncrement = Vector512.Create((uint)Vector512<uint>.Count);
@@ -769,16 +651,6 @@ namespace System.Numerics.Tensors
                     span = ReadOnlySpan<T>.Empty;
                 }
 
-                // Quick return if possible.
-                if (TOperator.ShouldEarlyExitOnNan && (typeof(T) == typeof(float) || typeof(T) == typeof(double)))
-                {
-                    Vector512<T> nanMask = Vector512.IsNaN(current);
-                    if (nanMask != Vector512<T>.Zero)
-                    {
-                        return (int)currentIndex.ToScalar() + IndexOfFirstMatch(nanMask);
-                    }
-                }
-
                 // Get mask for which lanes that should have result updated, also widen it for updating the indices.
                 Vector512<T> mask = TOperator.Compare(current, result);
                 (Vector512<short> lowerMask, Vector512<short> upperMask) = Vector512.Widen(mask.AsSByte());
@@ -800,10 +672,6 @@ namespace System.Numerics.Tensors
             {
                 // Where result does not bitwise-equal the aggregate min/max value; replace indices with uint.MaxValue. Then find the min index.
                 T aggResult = TOperator.Aggregate(result);
-                if (!TOperator.ShouldEarlyExitOnNan && T.IsNaN(aggResult))
-                {
-                    return -1;
-                }
 
                 Vector512<sbyte> aggMask = ~Vector512.Equals(result.AsSByte(), Vector512.Create(aggResult).AsSByte());
                 (Vector512<short> lowerMask, Vector512<short> upperMask) = Vector512.Widen(aggMask);
