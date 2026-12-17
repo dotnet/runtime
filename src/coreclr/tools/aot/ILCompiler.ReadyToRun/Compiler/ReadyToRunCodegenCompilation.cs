@@ -326,6 +326,26 @@ namespace ILCompiler
         public ReadyToRunSymbolNodeFactory SymbolNodeFactory { get; }
         public ReadyToRunCompilationModuleGroupBase CompilationModuleGroup { get; }
 
+        internal bool RequiresCoreLibOnlyFixups(MethodWithGCInfo method) =>
+            (method.IsJitHelper || DeferredWasmCalls?.IsStartupEagerMethod(method.Method) == true) &&
+            CoreLibFixupValidator.RequiresCoreLibOnlyEagerFixups(NodeFactory);
+
+        internal bool CanInline(MethodDesc caller, MethodDesc callee, MethodWithGCInfo compilationRoot)
+        {
+            if (!base.CanInline(caller, callee))
+            {
+                return false;
+            }
+
+            // A nested inline adds fixups to the compiled root, not to the immediate caller.
+            if (RequiresCoreLibOnlyFixups(compilationRoot))
+            {
+                return new CoreLibFixupValidator((IEcmaModule)TypeSystemContext.SystemModule).CheckMethodDesc(callee);
+            }
+
+            return true;
+        }
+
         internal bool IsDirectManagedHelperEligible(MethodDesc method)
         {
             if (NodeFactory.Target.Architecture is TargetArchitecture.ARM or TargetArchitecture.ARM64)
