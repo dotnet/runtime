@@ -40,8 +40,12 @@ namespace System.Runtime.InteropServices.RuntimeInformationTests
                     }
                     break;
 
+                case Architecture.Wasm64:
+                    Assert.Equal(Architecture.Wasm64, processArch);
+                    break;
+
                 case Architecture.Wasm:
-                    Assert.Equal(Environment.Is64BitProcess ? Architecture.Wasm64 : Architecture.Wasm, processArch);
+                    Assert.Equal(Architecture.Wasm, processArch);
                     break;
 
                 case Architecture.S390x:
@@ -85,7 +89,7 @@ namespace System.Runtime.InteropServices.RuntimeInformationTests
         [PlatformSpecific(TestPlatforms.Browser)]
         public void VerifyBrowserWasm64Architecture()
         {
-            Assert.Equal(Architecture.Wasm, RuntimeInformation.OSArchitecture);
+            Assert.Equal(Architecture.Wasm64, RuntimeInformation.OSArchitecture);
             Assert.Equal(Architecture.Wasm64, RuntimeInformation.ProcessArchitecture);
         }
     }
