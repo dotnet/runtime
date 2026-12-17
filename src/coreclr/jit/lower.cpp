@@ -8285,9 +8285,9 @@ bool Lowering::TryCreateAddrMode(GenTree* addr, bool isContainable, GenTree* par
     // An extended index leaves no room for an additional scale or displacement.
     if ((index != nullptr) && (scale == 1) && (offset == 0) && !varTypeIsStruct(targetType))
     {
-        // SXTW/UXTW extend a 32-bit index without performing an overflow check.
-        if (index->OperIs(GT_CAST) && varTypeIsByte(targetType) && index->TypeIs(TYP_I_IMPL) &&
-            !index->gtOverflow() && genActualTypeIsInt(index->AsCast()->CastOp()))
+        // SXTW/UXTW extend a 32-bit byte offset without performing an overflow check.
+        if (index->OperIs(GT_CAST) && index->TypeIs(TYP_I_IMPL) && !index->gtOverflow() &&
+            genActualTypeIsInt(index->AsCast()->CastOp()))
         {
             if (IsInvariantInRange(index, parent))
             {
