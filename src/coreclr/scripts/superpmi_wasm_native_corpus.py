@@ -22,8 +22,8 @@ EAGER_FLAGS = [flag for flag in COMMON_V8_FLAGS if flag != "--wasm-lazy-compilat
 EAGER_FLAGS += ["--no-wasm-lazy-compilation", "--print-wasm-code", "--trace-wasm-native-heap", "--single-threaded"]
 COUNT_FIELDS = ("selected", "matched", "changed", "base_bytes", "diff_bytes", "base_only", "diff_only", "ambiguous", "missing_dumps")
 CORPUS_PROCESS_TIMEOUT = 30 * 60
-# BuiltinLookup::BuiltinCount() in the pinned V8 16.0.141 wasm-builtin-list.h.
-FAR_BUILTIN_SLOTS = 155
+# BuiltinLookup::BuiltinCount() in the pinned Windows x64 debug build includes the Intl slot.
+FAR_BUILTIN_SLOTS = 156
 
 
 def add_arguments(parser):

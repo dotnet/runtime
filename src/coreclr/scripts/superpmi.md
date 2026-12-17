@@ -165,9 +165,10 @@ python .\src\coreclr\scripts\superpmi.py wasm-native-corpus `
   -v8_path $d8
 ```
 
-The command builds both finalized Wasm module sets, then asks the pinned V8
-16.0.141 debug shell to compile each module eagerly, once per tier. It neither
-instantiates the modules nor calls managed methods. It compares all uniquely
+The command builds both finalized Wasm module sets, then asks the pinned
+Windows x64 V8 16.0.141 debug shell (with Intl support) to compile each module
+eagerly, once per tier. It neither instantiates the modules nor calls managed
+methods. It compares all uniquely
 named finalized functions, including generated thunks, not just methods with
 SuperPMI diffs. The report counts functions present on one side, ambiguous
 symbols and missing dumps separately and exits nonzero for incomplete coverage.
@@ -182,8 +183,10 @@ in the existing Windows x64 asm-diff summary, set
 `spmi_wasm_native_diff_corpus_run` to a collection pipeline run in the same
 Azure DevOps project that published both artifacts. This takes precedence over
 the single-method fixture pack version. Helix runs one work item per original
-partition; the summary gives coverage, byte totals for matched functions and
-examples. `WasmNativeDiffs-*.zip` contains the complete per-module patches.
+partition; the summary identifies incomplete shards and module comparison
+errors separately from the function match counts. It includes byte totals for
+matched functions and examples. `WasmNativeDiffs-*.zip` contains the complete
+per-module patches.
 
 This reuses the **inputs and partitioning** of the Wasm SuperPMI corpus. It does
 not infer `.mch` context IDs from function names, and does not retroactively

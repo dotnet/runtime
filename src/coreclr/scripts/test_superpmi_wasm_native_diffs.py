@@ -60,9 +60,22 @@ class NativeDumpTests(unittest.TestCase):
             self.assertEqual(targets(0x101008), targets(0x201008))
             self.assertEqual(targets(0x101050), targets(0x201050))
             self.assertNotEqual(targets(0x201050), targets(0x201060))
-            for address in (0x201040 + 155 * 16, 0x301408):
+            for address in (0x201040 + 156 * 16, 0x301408):
                 with self.assertRaises(ComparisonError):
                     targets(address)
+
+    def test_eager_dump_resolves_last_builtin_in_windows_debug_layout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "d8.log"
+            log.write_text("VMem alloc: 0x100000:0x190000 (589824)\n"
+                           "Code alloc for 001: 0x100000,+4096\n"
+                           "Code alloc for 001: 0x101000,+1728\n"
+                           "Code alloc for 001: 0x1016c0,+5952\n", encoding="utf-8")
+            _, targets = index_dumps(log, {i: f"function{i}" for i in range(213)}, "Liftoff")
+            self.assertEqual(targets(0x101000 + 212 * 8), "function212")
+            self.assertEqual(targets(0x1016c0 + 155 * 16), "wasm-stub-slot:155")
+            with self.assertRaises(ComparisonError):
+                targets(0x1016c0 + 156 * 16)
 
     def test_normalizes_v8_annotated_wasm_table_base_but_not_other_immediates(self):
         def capture(table_address, constant):
@@ -144,21 +157,27 @@ class CiSummaryTests(unittest.TestCase):
     def test_corpus_summary_sums_shards_and_reports_missing_or_partial_results(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "WasmNativeDiffShards.json").write_text(json.dumps(["libraries-0", "coreclr_tests-0", "coreclr_tests-1"]),
-                                                         encoding="utf-8")
+            shards = ["libraries-0", "coreclr_tests-0", "coreclr_tests-1", "coreclr_tests-2"]
+            (root / "WasmNativeDiffShards.json").write_text(json.dumps(shards), encoding="utf-8")
             full = dict(dict.fromkeys(COUNT_FIELDS, 0), selected=3, matched=3, base_bytes=100, diff_bytes=100)
             partial = dict(full, selected=5, matched=2, base_bytes=70, diff_bytes=80, diff_only=2, missing_dumps=1)
-            for name, status, counts in [("libraries-0", "unchanged", full), ("coreclr_tests-0", "partial", partial)]:
+            for name, status, counts, failed_modules in [
+                ("libraries-0", "unchanged", full, 0),
+                ("coreclr_tests-0", "partial", partial, 0),
+                ("coreclr_tests-1", "partial", full, 4),
+            ]:
                 (root / f"WasmNativeDiffs-{name}.json").write_text(json.dumps({
                     "schema_version": 1, "status": status, "stages": dict(Liftoff=counts, TurboFan=counts),
+                    "failed_modules": failed_modules,
                 }), encoding="utf-8")
             output = io.StringIO()
             append_wasm_corpus_diffs(output, root)
             report = output.getvalue()
-            self.assertIn("1/3 complete shards", report)
-            self.assertIn("| Liftoff | 5/8 | 0 | 170 | 180 | +10 | 0 | 2 | 0 | 1 |", report)
+            self.assertIn("1/4 complete shards", report)
+            self.assertIn("| Liftoff | 8/11 | 0 | 270 | 280 | +10 | 0 | 2 | 0 | 1 |", report)
             self.assertIn("coreclr_tests-0: not all functions matched", report)
-            self.assertIn("coreclr_tests-1: expected one result, found 0", report)
+            self.assertIn("coreclr_tests-1: 4 module pair(s) with comparison errors", report)
+            self.assertIn("coreclr_tests-2: expected one result, found 0", report)
 
     def test_includes_bounded_example_for_changed_native_tier_even_at_equal_size(self):
         body = {"matched": 1, "selected": 1, "changed": 0, "base_bytes": 4, "diff_bytes": 4, "delta_bytes": 0}

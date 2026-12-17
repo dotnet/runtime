@@ -188,13 +188,16 @@ def append_wasm_corpus_diffs(output, directory):
                 incomplete.append(f"{shard}: {result['error']}")
                 continue
             stages = {tier: {name: result["stages"][tier][name] for name in fields} for tier in totals}
-            if any(type(value) is not int or value < 0 for data in stages.values() for value in data.values()):
+            failed_modules = result["failed_modules"]
+            if (type(failed_modules) is not int or failed_modules < 0
+                    or any(type(value) is not int or value < 0 for data in stages.values() for value in data.values())):
                 raise ValueError("Invalid corpus counts")
         except (OSError, KeyError, TypeError, ValueError) as error:
             incomplete.append(f"{shard}: {error}")
             continue
         if result["status"] == "partial":
-            incomplete.append(f"{shard}: not all functions matched")
+            reason = f"{failed_modules} module pair(s) with comparison errors" if failed_modules else "not all functions matched"
+            incomplete.append(f"{shard}: {reason}")
         else:
             completed += 1
         for tier, data in stages.items():
