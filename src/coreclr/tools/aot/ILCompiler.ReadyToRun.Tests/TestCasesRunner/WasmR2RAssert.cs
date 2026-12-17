@@ -663,8 +663,8 @@ internal static class WasmR2RAssert
     public static bool WasmImageHasBranchHintSection(WebcilImageReader reader) =>
         TryGetWasmCustomSectionBounds(reader.GetEntireImage().AsSpan(), BranchHintSectionName, out _, out _);
 
-    // Validate the branch-hint section against the code section and count likely and unlikely hints.
-    public static (int Likely, int Unlikely) AssertBranchHintsTargetConditionalBranches(WebcilImageReader reader)
+    // Validate the branch-hint section against the code section and count likely, unlikely, and `if` hints.
+    public static (int Likely, int Unlikely, int OnIf) AssertBranchHintsTargetConditionalBranches(WebcilImageReader reader)
     {
         const byte IfOpcode = 0x04;
         const byte BrIfOpcode = 0x0D;
@@ -687,6 +687,7 @@ internal static class WasmR2RAssert
         uint hintedFunctionCount = ReadWasmUleb32(image, ref hintOffset, hintEnd);
         int likely = 0;
         int unlikely = 0;
+        int onIf = 0;
         long previousFunction = -1;
         for (uint i = 0; i < hintedFunctionCount; i++)
         {
@@ -711,6 +712,8 @@ internal static class WasmR2RAssert
                 byte opcode = image[start + (int)offset];
                 Assert.True(opcode is BrIfOpcode or IfOpcode,
                     $"Branch hint at function {functionIndex}, offset {offset} targets opcode 0x{opcode:X2}.");
+                if (opcode == IfOpcode)
+                    onIf++;
                 if (hint == 1)
                     likely++;
                 else
@@ -719,7 +722,7 @@ internal static class WasmR2RAssert
         }
 
         Assert.Equal(hintEnd, hintOffset);
-        return (likely, unlikely);
+        return (likely, unlikely, onIf);
     }
 
     private static bool TryGetWasmCustomSectionBounds(

@@ -47,6 +47,8 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(TargetOS)' == 'browser'">
+    <!-- Preserve native tracing in the repository's test and developer host. -->
+    <EnableDiagnostics>true</EnableDiagnostics>
     <_WasmNativeOutputName>corerun</_WasmNativeOutputName>
     <_WasmHostExportedRuntimeMethods>CORERUN,ENV</_WasmHostExportedRuntimeMethods>
     <!-- pinvoke_override.cpp provides the JavaScript interop entry points corerun needs. -->

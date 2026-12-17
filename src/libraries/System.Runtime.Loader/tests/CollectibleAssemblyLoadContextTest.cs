@@ -251,7 +251,11 @@ namespace System.Runtime.Loader.Tests
                 _weakRef = new WeakReference(_handle.Target);
 
                 // Release the strong handle
-                _handle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _handle.Free();
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining)]
@@ -312,7 +316,11 @@ namespace System.Runtime.Loader.Tests
                 _weakRef = new WeakReference(_handle.Target);
 
                 // Release the strong handle
-                _handle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _handle.Free();
+                }
             }
 
             [MethodImpl(MethodImplOptions.NoInlining)]

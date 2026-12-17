@@ -3243,6 +3243,10 @@ void Compiler::fgMakeBasicBlocks(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
                 jmpKind = BBJ_THROW;
                 break;
 
+            case CEE_NEWOBJ: // CTRL_CALL
+                opts.callInstrCount++;
+                break;
+
 #ifdef DEBUG
 // make certain we did not forget any flow of control instructions
 // by checking the 'ctrl' field in opcode.def. First filter out all
@@ -3275,11 +3279,6 @@ void Compiler::fgMakeBasicBlocks(const BYTE* codeAddr, IL_OFFSET codeSize, Fixed
 #undef META
 #undef BRANCH
 #undef COND_BRANCH
-
-            // These ctrl-flow opcodes don't need any special handling
-            case CEE_NEWOBJ: // CTRL_CALL
-                opts.callInstrCount++;
-                break;
 
             // what's left are forgotten instructions
             default:

@@ -8,7 +8,11 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetsMobile)' != 'true' ">
-    <ProjectReference Include="Microsoft.NETCore.TestHost\Microsoft.NETCore.TestHost.proj" />
+    <!-- During an official build, only build the identity package on the Windows x64 leg. -->
+    <ProjectReference Include="Microsoft.NETCore.TestHost\Microsoft.NETCore.TestHost.proj"
+                      Condition="'$(BuildingAnOfficialBuildLeg)' != 'true' or ('$(OS)' == 'Windows_NT' and '$(TargetArchitecture)' == 'x64')" />
+    <ProjectReference Include="Microsoft.NETCore.TestHost\runtime.Microsoft.NETCore.TestHost.proj"
+                      Condition="'$(SdkToolsSupported)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetsBrowser)' == 'true'">

@@ -349,9 +349,7 @@ namespace Microsoft.Extensions.FileProviders.Physical
                 try
                 {
                     // If the renamed entity is a directory then notify tokens for every sub item.
-                    foreach (
-                        string newLocation in
-                        Directory.EnumerateFileSystemEntries(e.FullPath, "*", SearchOption.AllDirectories))
+                    foreach (string newLocation in EnumerateEntriesRecursively(e.FullPath))
                     {
                         // Calculated previous path of this moved item.
                         string oldLocation = Path.Combine(e.OldFullPath, newLocation.Substring(e.FullPath.Length + 1));
@@ -575,8 +573,7 @@ namespace Microsoft.Extensions.FileProviders.Physical
                 {
                     // This iterates through all file system entries under the root directory, which can be expensive if there are many of them.
                     // However, this is only called if the root directory was missing and was just created, so it is expected that there won't be many entries at this point.
-                    foreach (string fullPath in
-                        Directory.EnumerateFileSystemEntries(_root, "*", SearchOption.AllDirectories))
+                    foreach (string fullPath in EnumerateEntriesRecursively(_root))
                     {
                         OnFileSystemEntryChange(fullPath);
 
@@ -591,6 +588,76 @@ namespace Microsoft.Extensions.FileProviders.Physical
                     // Swallow - the directory may have been deleted or become inaccessible.
                 }
             }
+        }
+
+        // Enumerates everything under a directory, which can itself be a link. The links under it are
+        // included, but not followed, because a cycle of links would make the enumeration endless.
+        // Each directory is read as the caller iterates, so a caller that stops early reads no further.
+        private static IEnumerable<string> EnumerateEntriesRecursively(string directory)
+        {
+            var pending = new Queue<string>();
+            pending.Enqueue(PathUtils.EnsureTrailingSlash(directory));
+
+            while (pending.Count > 0)
+            {
+                string current = pending.Dequeue();
+                IEnumerator<FileSystemInfo>? entries = null;
+
+                try
+                {
+                    while (true)
+                    {
+                        FileSystemInfo entry;
+
+                        // A yield can't be inside a try block that has a catch, so only reading the entry is.
+                        try
+                        {
+                            entries ??= new DirectoryInfo(current).EnumerateFileSystemInfos().GetEnumerator();
+
+                            if (!entries.MoveNext())
+                            {
+                                break;
+                            }
+
+                            entry = entries.Current;
+                        }
+                        catch (DirectoryNotFoundException)
+                        {
+                            // The directory was removed after it was queued, or while it was read.
+                            break;
+                        }
+
+                        string path = current + entry.Name;
+
+                        if (entry is DirectoryInfo subdirectory && !IsLink(subdirectory))
+                        {
+                            // The trailing slash also keeps Windows from turning a directory named "..." into its parent.
+                            pending.Enqueue(PathUtils.EnsureTrailingSlash(path));
+                        }
+
+                        yield return path;
+                    }
+                }
+                finally
+                {
+                    entries?.Dispose();
+                }
+            }
+        }
+
+        private static bool IsLink(DirectoryInfo directory)
+        {
+            if ((directory.Attributes & FileAttributes.ReparsePoint) == 0)
+            {
+                return false;
+            }
+
+#if NET
+            // Not every reparse point is a link. For example, OneDrive directories can be reparse points too.
+            return directory.LinkTarget is not null;
+#else
+            return true;
+#endif
         }
 
         [UnsupportedOSPlatform("browser")]

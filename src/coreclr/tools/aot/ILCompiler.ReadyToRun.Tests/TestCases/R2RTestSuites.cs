@@ -79,7 +79,7 @@ public class R2RTestSuites
                         if (enableBranchHints)
                         {
                             // HelperCalls.Sum's checked add branches to an overflow throw helper.
-                            (int likely, int unlikely) = WasmR2RAssert.AssertBranchHintsTargetConditionalBranches(webcilReader);
+                            (int likely, int unlikely, _) = WasmR2RAssert.AssertBranchHintsTargetConditionalBranches(webcilReader);
                             Assert.Equal(0, likely);
                             Assert.NotEqual(0, unlikely);
                         }
@@ -143,10 +143,12 @@ public class R2RTestSuites
                     Validate = reader =>
                     {
                         WebcilImageReader webcilReader = Assert.IsType<WebcilImageReader>(reader.CompositeReader);
-                        (int likely, int unlikely) = WasmR2RAssert.AssertBranchHintsTargetConditionalBranches(webcilReader);
+                        (int likely, int unlikely, int onIf) = WasmR2RAssert.AssertBranchHintsTargetConditionalBranches(webcilReader);
                         Assert.NotEqual(0, unlikely);
                         // Throw-helper hints are unlikely, so a likely hint must come from profile weights.
                         Assert.NotEqual(0, likely);
+                        // Forward conditional branches into the next block become `if`, which must keep its hint.
+                        Assert.NotEqual(0, onIf);
                     },
                 },
             ]));
