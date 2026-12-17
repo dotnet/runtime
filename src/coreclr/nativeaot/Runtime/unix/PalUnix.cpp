@@ -47,11 +47,6 @@
 #include <minipal/ospagesize.h>
 #include <minipal/thread.h>
 
-#ifdef TARGET_WASI
-extern "C" char __stack_low;
-extern "C" char __stack_high;
-#endif
-
 #ifdef TARGET_LINUX
 #include <sys/syscall.h>
 #include <link.h>
@@ -743,24 +738,7 @@ static void ActivationHandler(int code, siginfo_t* siginfo, void* context)
 bool InitializeSignalHandling()
 {
 #ifdef __APPLE__
-    void *libSystem = dlopen("/usr/lib/libSystem.dylib", RTLD_LAZY);
-    if (libSystem != NULL)
-    {
-        int (*dispatch_allow_send_signals_ptr)(int) = (int (*)(int))dlsym(libSystem, "dispatch_allow_send_signals");
-        if (dispatch_allow_send_signals_ptr != NULL)
-        {
-            int status = dispatch_allow_send_signals_ptr(INJECT_ACTIVATION_SIGNAL);
-            _ASSERTE(status == 0);
-        }
-    }
-
-    // TODO: Once our CI tools can get upgraded to xcode >= 15.3, replace the code above by this:
-    // if (__builtin_available(macOS 14.4, iOS 17.4, tvOS 17.4, *))
-    // {
-    //    // Allow sending the activation signal to dispatch queue threads
-    //    int status = dispatch_allow_send_signals(INJECT_ACTIVATION_SIGNAL);
-    //    _ASSERTE(status == 0);
-    // }
+    AllowActivationSignalOnDispatchQueueThreads();
 #endif // __APPLE__
 
     return AddSignalHandler(INJECT_ACTIVATION_SIGNAL, ActivationHandler, &g_previousActivationHandler);
@@ -780,38 +758,18 @@ void PalHijack(Thread* pThreadToHijack)
 
     pThreadToHijack->SetActivationPending(true);
 
-    int status = pthread_kill(pThreadToHijack->GetOSThreadHandle(), INJECT_ACTIVATION_SIGNAL);
-
-    // We can get EAGAIN when printing stack overflow stack trace and when other threads hit
-    // stack overflow too. Those are held in the sigsegv_handler with blocked signals until
-    // the process exits.
-    // ESRCH may happen on some OSes when the thread is exiting.
-    if ((status == EAGAIN)
-     || (status == ESRCH)
-#ifdef __APPLE__
-        // On Apple, pthread_kill is not allowed to be sent to dispatch queue threads on macOS older than 14.4 or iOS/tvOS older than 17.4
-     || (status == ENOTSUP)
-#endif
-       )
+    ActivationSignalResult result = SendActivationSignal(pThreadToHijack->GetOSThreadHandle());
+    if (result == ActivationSignalResult::Failed)
     {
-        pThreadToHijack->SetActivationPending(false);
-        return;
-    }
-
-    if (status != 0)
-    {
-        // Failure to send the signal is fatal. Sending the signal can fail if the signal ID
-        // is invalid, if the thread doesn't exist anymore, or if the environment denies
-        // sending signals to threads of this process (e.g. a restrictive AppArmor/seccomp
-        // policy returning EACCES or EPERM). Report the reason, since the resulting abort
-        // is otherwise very hard to diagnose.
-        fprintf(stderr, "Failed to inject activation signal %d into thread: %s (%d)\n",
-            INJECT_ACTIVATION_SIGNAL, strerror(status), status);
-
         // Causes creation of a crash dump if enabled
         PalCreateCrashDumpIfEnabled();
 
         abort();
+    }
+
+    if (result != ActivationSignalResult::Sent)
+    {
+        pThreadToHijack->SetActivationPending(false);
     }
 }
 #endif // FEATURE_HIJACK
@@ -820,16 +778,6 @@ HANDLE PalCreateLowMemoryResourceNotification()
 {
     return NULL;
 }
-
-#if !__has_builtin(_mm_pause)
-extern "C" void _mm_pause()
-// Defined for implementing PalYieldProcessor in Pal.h
-{
-#if defined(HOST_AMD64)
-  __asm__ volatile ("pause");
-#endif
-}
-#endif
 
 int32_t _stricmp(const char *string1, const char *string2)
 {
@@ -849,57 +797,9 @@ int32_t PalGetProcessCpuCount()
 // the maximum bounds.
 bool PalGetMaximumStackBounds(_Out_ void** ppStackLowOut, _Out_ void** ppStackHighOut)
 {
-    void* pStackHighOut = NULL;
-    void* pStackLowOut = NULL;
-
-#ifdef TARGET_WASI
-    pStackLowOut = &__stack_low;
-    pStackHighOut = &__stack_high;
-#elif defined(__APPLE__)
-    // This is a Mac specific method
-    pStackHighOut = pthread_get_stackaddr_np(pthread_self());
-    pStackLowOut = ((uint8_t *)pStackHighOut - pthread_get_stacksize_np(pthread_self()));
-#elif defined(__OpenBSD__)
-    // OpenBSD provides the stack segment of the current thread via pthread_stackseg_np.
-    // ss_sp points to the top (highest address) of the stack.
-    stack_t stack;
-    int status = pthread_stackseg_np(pthread_self(), &stack);
-    ASSERT_MSG(status == 0, "pthread_stackseg_np call failed");
-
-    pStackHighOut = stack.ss_sp;
-    pStackLowOut = (uint8_t*)stack.ss_sp - stack.ss_size;
-#else // __APPLE__
-    pthread_attr_t attr;
-    size_t stackSize;
-    int status;
-
-    pthread_t thread = pthread_self();
-
-    status = pthread_attr_init(&attr);
-    ASSERT_MSG(status == 0, "pthread_attr_init call failed");
-
-#if HAVE_PTHREAD_ATTR_GET_NP
-    status = pthread_attr_get_np(thread, &attr);
-#elif HAVE_PTHREAD_GETATTR_NP
-    status = pthread_getattr_np(thread, &attr);
-#else
-#error Dont know how to get thread attributes on this platform!
-#endif
-    ASSERT_MSG(status == 0, "pthread_getattr_np call failed");
-
-    status = pthread_attr_getstack(&attr, &pStackLowOut, &stackSize);
-    ASSERT_MSG(status == 0, "pthread_attr_getstack call failed");
-
-    status = pthread_attr_destroy(&attr);
-    ASSERT_MSG(status == 0, "pthread_attr_destroy call failed");
-
-    pStackHighOut = (uint8_t*)pStackLowOut + stackSize;
-#endif // __APPLE__
-
-    *ppStackLowOut = pStackLowOut;
-    *ppStackHighOut = pStackHighOut;
-
-    return true;
+    bool success = minipal_get_current_thread_stack_bounds(ppStackLowOut, ppStackHighOut);
+    ASSERT_MSG(success, "minipal_get_current_thread_stack_bounds failed");
+    return success;
 }
 
 // retrieves the full path to the specified module, if moduleBase is NULL retreieves the full path to the

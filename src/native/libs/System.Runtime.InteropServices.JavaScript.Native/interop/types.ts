@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 import { NativePointer, JSMarshalerArguments, CSFnHandle } from "../types";
+import Wasm64 from "consts:wasm64";
 
 export interface JSFunctionSignature extends NativePointer {
     __brand: "JSFunctionSignatures"
@@ -43,12 +44,12 @@ export const JSHandleNull: JSHandle = <JSHandle><any>0;
 export const GCHandleNull: GCHandle = <GCHandle><any>0;
 export const GCHandleInvalid: GCHandle = <GCHandle><any>-1;
 
-export type MarshalerToJs = (arg: JSMarshalerArgument, elementType?: MarshalerType, resConverter?: MarshalerToJs, arg1Converter?: MarshalerToCs, arg2Converter?: MarshalerToCs, arg3Converter?: MarshalerToCs) => any;
-export type MarshalerToCs = (arg: JSMarshalerArgument, value: any, elementType?: MarshalerType, resConverter?: MarshalerToCs, arg1Converter?: MarshalerToJs, arg2Converter?: MarshalerToJs, arg3Converter?: MarshalerToJs) => void;
+export type MarshalerToJs = (arg: JSMarshalerArgument, elementKind?: MarshalerKind, resConverter?: MarshalerToJs, arg1Converter?: MarshalerToCs, arg2Converter?: MarshalerToCs, arg3Converter?: MarshalerToCs) => any;
+export type MarshalerToCs = (arg: JSMarshalerArgument, value: any, elementKind?: MarshalerKind, resConverter?: MarshalerToCs, arg1Converter?: MarshalerToJs, arg2Converter?: MarshalerToJs, arg3Converter?: MarshalerToJs) => void;
 export type BoundMarshalerToJs = (args: JSMarshalerArguments) => any;
 export type BoundMarshalerToCs = (args: JSMarshalerArguments, value: any) => void;
-// please keep in sync with src\libraries\System.Runtime.InteropServices.JavaScript\src\System\Runtime\InteropServices\JavaScript\MarshalerType.cs
-export const enum MarshalerType {
+// please keep in sync with src\libraries\System.Runtime.InteropServices.JavaScript\src\System\Runtime\InteropServices\JavaScript\MarshalerKind.cs
+export const enum MarshalerKind {
     None = 0,
     Void = 1,
     Discard,
@@ -118,37 +119,37 @@ export const enum MeasuredBlock {
     callCsFunction = "clr.callCsFunction:",
 }
 
-export const JavaScriptMarshalerArgSize = 32;
-// keep in sync with JSMarshalerArgumentImpl offsets
-export const enum JSMarshalerArgumentOffsets {
-    /* eslint-disable @typescript-eslint/no-duplicate-enum-values */
-    BooleanValue = 0,
-    ByteValue = 0,
-    CharValue = 0,
-    Int16Value = 0,
-    Int32Value = 0,
-    Int64Value = 0,
-    SingleValue = 0,
-    DoubleValue = 0,
-    IntPtrValue = 0,
-    JSHandle = 4,
-    GCHandle = 4,
-    Length = 8,
-    Type = 12,
-    ElementType = 13,
-    ContextHandle = 16,
-    ReceiverShouldFree = 20,
-    CallerNativeTID = 24,
-    SyncDoneSemaphorePtr = 28,
-}
+export const JavaScriptMarshalerArgSize = Wasm64 ? 56 : 32;
+// keep in sync with JSMarshalerArgumentImpl offsets; values are at offset 0
+export const JSMarshalerArgumentOffsets = Wasm64 ? {
+    JSHandle: 8,
+    GCHandle: 8,
+    Length: 16,
+    Kind: 20,
+    ElementKind: 21,
+    ContextHandle: 24,
+    ReceiverShouldFree: 32,
+    CallerNativeTID: 40,
+    SyncDoneSemaphorePtr: 48,
+} as const : {
+    JSHandle: 4,
+    GCHandle: 4,
+    Length: 8,
+    Kind: 12,
+    ElementKind: 13,
+    ContextHandle: 16,
+    ReceiverShouldFree: 20,
+    CallerNativeTID: 24,
+    SyncDoneSemaphorePtr: 28,
+} as const;
 export const JSMarshalerTypeSize = 32;
 // keep in sync with JSFunctionBinding.JSBindingType
 export const enum JSBindingTypeOffsets {
-    Type = 0,
-    ResultMarshalerType = 16,
-    Arg1MarshalerType = 20,
-    Arg2MarshalerType = 24,
-    Arg3MarshalerType = 28,
+    Kind = 0,
+    ResultMarshalerKind = 16,
+    Arg1MarshalerKind = 20,
+    Arg2MarshalerKind = 24,
+    Arg3MarshalerKind = 28,
 }
 export const JSMarshalerSignatureHeaderSize = 4 * 8; // without Exception and Result
 // keep in sync with JSFunctionBinding.JSBindingHeader

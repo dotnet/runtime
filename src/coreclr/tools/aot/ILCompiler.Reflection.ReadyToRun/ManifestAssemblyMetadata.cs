@@ -12,7 +12,7 @@ namespace ILCompiler.Reflection.ReadyToRun
     /// <summary>
     /// Reader for the metadata associated with the R2R manifest
     /// </summary>
-    internal class ManifestAssemblyMetadata : IAssemblyMetadata
+    internal sealed class ManifestAssemblyMetadata : IAssemblyMetadata
     {
         /// <summary>
         /// Reader representing the MSIL assembly file.

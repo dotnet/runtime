@@ -81,18 +81,18 @@ namespace ILCompiler.Reflection.ReadyToRun
                 foreach (var prefix in signaturePrefixes)
                 {
                     sb.Append(prefix);
-                    sb.Append(" ");
+                    sb.Append(' ');
                 }
             }
             sb.Append(Signature.ReturnType);
-            sb.Append(" ");
+            sb.Append(' ');
             sb.Append(DeclaringType);
-            sb.Append(".");
+            sb.Append('.');
             sb.Append(Name);
 
             if (Signature.GenericParameterCount != 0)
             {
-                sb.Append("<");
+                sb.Append('<');
                 for (int i = 0; i < Signature.GenericParameterCount; i++)
                 {
                     if (i > 0)
@@ -105,14 +105,14 @@ namespace ILCompiler.Reflection.ReadyToRun
                     }
                     else
                     {
-                        sb.Append("!");
+                        sb.Append('!');
                         sb.Append(i);
                     }
                 }
-                sb.Append(">");
+                sb.Append('>');
             }
 
-            sb.Append("(");
+            sb.Append('(');
             for (int i = 0; i < Signature.ParameterTypes.Length; i++)
             {
                 if (i > 0)
@@ -121,7 +121,7 @@ namespace ILCompiler.Reflection.ReadyToRun
                 }
                 sb.Append($"{Signature.ParameterTypes[i]}");
             }
-            sb.Append(")");
+            sb.Append(')');
 
             SignatureString = sb.ToString();
         }

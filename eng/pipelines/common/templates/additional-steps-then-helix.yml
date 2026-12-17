@@ -9,7 +9,6 @@ parameters:
   osGroup: ''
   additionalSteps: []
   runTests: true
-  runtimeFlavor: ''
   shouldContinueOnError: false
   targetRid: ''
   testRunNamePrefixSuffix: ''
@@ -24,7 +23,6 @@ steps:
   - ${{ if eq(parameters.runTests, true) }}:
     - template: /eng/pipelines/libraries/helix.yml
       parameters:
-        runtimeFlavor: ${{ parameters.runtimeFlavor }}
         archType: ${{ parameters.archType }}
         buildConfig: ${{ parameters.buildConfig }}
         helixQueues: ${{ parameters.helixQueues }}

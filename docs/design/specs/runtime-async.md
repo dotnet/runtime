@@ -16,7 +16,7 @@ Methods may be either 'sync' or 'async'. Async method definitions are methods at
 Applicability of `MethodImplOptions.Async`:
 * The `[MethodImpl(MethodImplOptions.Async)]` only has effect when applied to method definitions that return generic or nongeneric variants of Task or ValueTask.
 * The `[MethodImpl(MethodImplOptions.Async)]` only has effect when applied to method definitions with CIL implementation.
-* Async method definitions are only valid inside async-capable assemblies. An async-capable assembly is one which references a corlib containing an `abstract sealed class RuntimeFeature` with a `public const string` field member named `Async`.
+* Async method definitions are only valid inside async-capable assemblies. An async-capable assembly is one which references a corlib containing the `System.Runtime.CompilerServices.AsyncHelpers` class.
 * Combining `MethodImplOptions.Async` with `MethodImplOptions.Synchronized` is invalid.
 * Applying `MethodImplOptions.Async` to methods with a `byref` or `ref-like` return value is invalid.
 * Applying `MethodImplOptions.Async` to vararg methods is invalid.
