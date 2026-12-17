@@ -2464,6 +2464,7 @@ void DecomposeLongs::DecomposeMultiRegStore(GenTreeLclVar* store)
         assert(dsc->lvFieldCnt == 2);
         GenTreeStoreLclVars* defs      = m_compiler->gtNewStoreLclVarsNode(store->Data(), 2);
         defs->GetDestination(0).LclNum = dsc->lvFieldLclStart;
+        defs->GetDestination(0).Offset = 0;
         defs->GetDestination(1).LclNum = dsc->lvFieldLclStart + 1;
         defs->GetDestination(1).Offset = genTypeSize(TYP_INT);
         m_compiler->gtUpdateNodeSideEffects(defs);

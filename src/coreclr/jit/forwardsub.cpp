@@ -921,12 +921,11 @@ bool Compiler::fgForwardSubStatement(Statement* stmt)
         return false;
     }
 
-    // A "CanBeReplacedWithItsField" SDSU can serve as a sort of "BITCAST<primitive>(struct)"
-    // device, forwarding it risks forcing things to memory.
-    //
-    if (fwdSubNode->IsCall() && varDsc->CanBeReplacedWithItsField(this))
+    // Keep the call assignment so morph can define independently promoted fields directly
+    // from return registers via GT_STORE_LCL_VARS. Forwarding may force the result into memory.
+    if (fwdSubNode->IsCall() && varDsc->lvPromoted && !varDsc->lvDoNotEnregister)
     {
-        JITDUMP(" fwd sub local is 'CanBeReplacedWithItsField'\n");
+        JITDUMP(" call result is independently promoted\n");
         return false;
     }
 

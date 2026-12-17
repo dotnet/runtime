@@ -1252,8 +1252,6 @@ public:
         return IsLiveInOutOfHandler() || lvSpillAtSingleDef;
     }
 
-    bool CanBeReplacedWithItsField(Compiler* comp) const;
-
 #ifdef DEBUG
 public:
     const char* lvReason;
