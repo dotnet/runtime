@@ -3005,9 +3005,6 @@ LONG WatsonLastChance(                  // EXCEPTION_CONTINUE_SEARCH, _CONTINUE_
             // Logic to avoid double prompt if more than one threads calling into WatsonLastChance
             if (!fWatsonAlreadyLaunched)
             {
-                // enable preemptive mode before call into OS to allow runtime suspend to finish
-                GCX_PREEMP();
-
 #ifdef HOST_WINDOWS
                 CreateCrashDumpIfEnabled(fSOException, pExceptionInfo);
 #endif
@@ -3023,6 +3020,9 @@ LONG WatsonLastChance(                  // EXCEPTION_CONTINUE_SEARCH, _CONTINUE_
                 }
 
                 LOG((LF_EH, LL_INFO10, "D::WLC: Call RaiseFailFastException\n"));
+
+                // enable preemptive mode before call into OS to allow runtime suspend to finish
+                GCX_PREEMP();
 
                 STRESS_LOG0(LF_CORDB, LL_INFO10, "D::RFFE: About to call RaiseFailFastException\n");
                 // RaiseFailFastException validates that the context matches a valid return address on the stack as part of CET.

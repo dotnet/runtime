@@ -92,6 +92,21 @@ CreateDump(const CreateDumpOptions& options)
             if (err != ERROR_PARTIAL_COPY || i == retryCount)
             {
                 printf_error("MiniDumpWriteDump - %s\n", GetLastErrorString().c_str());
+                if (pExceptionInfo != nullptr)
+                {
+                    printf_error("Retrying MiniDumpWriteDump without exception info\n");
+                    pExceptionInfo = nullptr;
+                    SetFilePointer(hFile, 0, NULL, FILE_BEGIN);
+                    SetEndOfFile(hFile);
+                    if (MiniDumpWriteDump(hProcess, pid, hFile, GetMiniDumpType(options.DumpType), NULL, NULL, NULL))
+                    {
+                        result = true;
+                    }
+                    else
+                    {
+                        printf_error("MiniDumpWriteDump - %s\n", GetLastErrorString().c_str());
+                    }
+                }
                 break;
             }
             else
