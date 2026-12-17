@@ -1419,9 +1419,13 @@ namespace Internal.JitInterface
             // Add an early CanInline check to see if referring to the IL of the target methods is
             // permitted from within this MethodBeingCompiled, the full CanInline check will be performed
             // later.
-            if (!_compilation.CanInline(MethodBeingCompiled, method, _methodCodeNode))
+            if (!_compilation.CanInline(MethodBeingCompiled, method))
                 return false;
 
+#if READYTORUN
+            if (!_compilation.CanInlineForEagerActivation(_methodCodeNode, method))
+                return false;
+#endif
 
             MethodIL methodIL = method.IsUnboxingThunk() ? null : _compilation.GetMethodIL(method);
             return Get_CORINFO_METHOD_INFO(method, methodIL, info);
@@ -1471,7 +1475,11 @@ namespace Internal.JitInterface
                 }
             }
 
-            if (_compilation.CanInline(callerMethod, calleeMethod, _methodCodeNode))
+            bool canInlineCallee = _compilation.CanInline(callerMethod, calleeMethod);
+#if READYTORUN
+            canInlineCallee = canInlineCallee && _compilation.CanInlineForEagerActivation(_methodCodeNode, calleeMethod);
+#endif
+            if (canInlineCallee)
             {
                 // No restrictions on inlining
                 return CorInfoInline.INLINE_PASS;
