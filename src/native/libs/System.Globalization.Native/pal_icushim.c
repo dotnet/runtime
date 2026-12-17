@@ -33,7 +33,7 @@ FOR_ALL_ICU_FUNCTIONS
 #define SYMBOL_NAME_SIZE (128 + SYMBOL_CUSTOM_SUFFIX_SIZE)
 #define MaxICUVersionStringWithSuffixLength (MaxICUVersionStringLength + SYMBOL_CUSTOM_SUFFIX_SIZE)
 
-#if defined(TARGET_WINDOWS) || defined(TARGET_OSX) || defined(TARGET_ANDROID) || defined(TARGET_OPENBSD) || defined(TARGET_OPENHARMONY)
+#if defined(TARGET_WINDOWS) || defined(TARGET_OSX) || defined(TARGET_ANDROID) || defined(TARGET_OPENBSD)
 
 #define MaxICUVersionStringLength 33
 
@@ -234,68 +234,6 @@ static int FindICULibs(char* symbolName, char* symbolVersion)
     return false;
 }
 
-#elif defined(TARGET_OPENHARMONY)
-
-// OpenHarmony provides the device ICU libraries as libhmicuuc.z.so / libhmicui18n.z.so.
-// Their public symbols carry a version suffix (u_strlen_72, u_strlen_74, ...), and the HAP host
-// preloads both libraries before the runtime starts. RTLD_NOLOAD first keeps that preloaded
-// instance; a direct launch falls back to a normal dlopen.
-static int OpenOpenHarmonyIcuLibrary(void** handle, const char* name)
-{
-    *handle = NULL;
-    void* preloaded = dlopen(name, RTLD_LAZY | RTLD_NOLOAD);
-    if (preloaded != NULL)
-    {
-        *handle = preloaded;
-        return true;
-    }
-
-    void* loaded = dlopen(name, RTLD_LAZY | RTLD_GLOBAL);
-    if (loaded == NULL)
-    {
-        fprintf(stderr, "OpenHarmony ICU: cannot load %s: %s\n", name, dlerror());
-        return false;
-    }
-
-    *handle = loaded;
-    return true;
-}
-
-static int FindICULibs(char* symbolName, char* symbolVersion)
-{
-    // ICU versions observed on OpenHarmony 6.0/6.1 (72 and 74) and future releases.
-    const int minVersion = 50;
-    const int maxVersion = 255;
-
-    if (!OpenOpenHarmonyIcuLibrary(&libicui18n, "libhmicui18n.z.so"))
-    {
-        return false;
-    }
-
-    if (!OpenOpenHarmonyIcuLibrary(&libicuuc, "libhmicuuc.z.so"))
-    {
-        dlclose(libicui18n);
-        libicui18n = NULL;
-        return false;
-    }
-
-    char symbolSuffix[SYMBOL_CUSTOM_SUFFIX_SIZE] = "";
-    for (int i = maxVersion; i >= minVersion; i--)
-    {
-        if (FindSymbolVersion(i, -1, -1, symbolName, symbolVersion, MaxICUVersionStringLength, symbolSuffix))
-        {
-            return true;
-        }
-    }
-
-    fprintf(stderr, "OpenHarmony ICU: no versioned ICU symbol (u_strlen_<version>) found in libhmicuuc.z.so\n");
-    dlclose(libicuuc);
-    dlclose(libicui18n);
-    libicuuc = NULL;
-    libicui18n = NULL;
-    return false;
-}
-
 #elif defined(TARGET_OPENBSD)
 
 // OpenBSD uses ABI versioning in SONAME, not ICU version. Use unversioned dlopen.
@@ -324,7 +262,7 @@ static int FindICULibs(char* symbolName, char* symbolVersion)
     return false;
 }
 
-#else // !TARGET_WINDOWS && !TARGET_OSX && !TARGET_ANDROID && !TARGET_OPENBSD
+#else // !TARGET_WINDOWS && !TARGET_OSX && !TARGET_ANDROID && !TARGET_OPENBSD (includes OpenHarmony)
 
 // Version ranges to search for each of the three version components
 // The rationale for major version range is that we support versions higher or
@@ -499,6 +437,70 @@ static int FindICULibs(const char* versionPrefix, char* symbolName, char* symbol
 
 #endif
 
+#if defined(TARGET_OPENHARMONY)
+
+// OpenHarmony provides the device ICU libraries as libhmicuuc.z.so / libhmicui18n.z.so.
+// Their public symbols carry a version suffix (u_strlen_72, u_strlen_74, ...), and the HAP host
+// preloads both libraries before the runtime starts. RTLD_NOLOAD first keeps that preloaded
+// instance; a direct launch falls back to a normal dlopen. If the device pair is unavailable,
+// GlobalizationNative_LoadICU falls back to the generic versioned-library probe (including
+// DOTNET_ICU_VERSION_OVERRIDE).
+static int OpenOpenHarmonyIcuLibrary(void** handle, const char* name)
+{
+    *handle = NULL;
+    void* preloaded = dlopen(name, RTLD_LAZY | RTLD_NOLOAD);
+    if (preloaded != NULL)
+    {
+        *handle = preloaded;
+        return true;
+    }
+
+    void* loaded = dlopen(name, RTLD_LAZY | RTLD_GLOBAL);
+    if (loaded == NULL)
+    {
+        return false;
+    }
+
+    *handle = loaded;
+    return true;
+}
+
+static int TryOpenOpenHarmonyICULibs(char* symbolName, char* symbolVersion)
+{
+    // ICU versions observed on OpenHarmony 6.0/6.1 (72 and 74) and future releases.
+    const int minVersion = 50;
+    const int maxVersion = 255;
+
+    if (!OpenOpenHarmonyIcuLibrary(&libicui18n, "libhmicui18n.z.so"))
+    {
+        return false;
+    }
+
+    if (!OpenOpenHarmonyIcuLibrary(&libicuuc, "libhmicuuc.z.so"))
+    {
+        dlclose(libicui18n);
+        libicui18n = NULL;
+        return false;
+    }
+
+    char symbolSuffix[SYMBOL_CUSTOM_SUFFIX_SIZE] = "";
+    for (int i = maxVersion; i >= minVersion; i--)
+    {
+        if (FindSymbolVersion(i, -1, -1, symbolName, symbolVersion, MaxICUVersionStringLength, symbolSuffix))
+        {
+            return true;
+        }
+    }
+
+    dlclose(libicuuc);
+    dlclose(libicui18n);
+    libicuuc = NULL;
+    libicui18n = NULL;
+    return false;
+}
+
+#endif
+
 static void ValidateICUDataCanLoad(void)
 {
     UVersionInfo version;
@@ -557,7 +559,18 @@ int32_t GlobalizationNative_LoadICU(void)
         return false;
     }
 
-#elif defined(TARGET_ANDROID) || defined(TARGET_OPENBSD) || defined(TARGET_OPENHARMONY)
+#elif defined(TARGET_OPENHARMONY)
+    if (!TryOpenOpenHarmonyICULibs(symbolName, symbolVersion))
+    {
+        if (!FindICULibs(VERSION_PREFIX_NONE, symbolName, symbolVersion))
+        {
+            if (!FindICULibs(VERSION_PREFIX_SUSE, symbolName, symbolVersion))
+            {
+                return false;
+            }
+        }
+    }
+#elif defined(TARGET_ANDROID) || defined(TARGET_OPENBSD)
     if (!FindICULibs(symbolName, symbolVersion))
     {
         return false;
