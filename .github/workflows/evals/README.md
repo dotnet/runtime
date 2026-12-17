@@ -24,9 +24,12 @@ evidence that the agent really engaged live data, and a few `prompt` LLM judges
 for conformance, behavior, and constructiveness. Every grader must pass, and
 the workflow uses `vally eval --require-pass` to fail on a rejected verdict.
 
-The workflow preserves the eval specs and installs Vally from the trusted base
-branch before it checks out the PR head. This lets it evaluate PR changes to the
-workflow prompts without allowing the PR to weaken its graders or toolchain.
+The workflow takes the eval specs, Vally config, and tooling from the trusted
+base branch. It stages them outside the checkout with only allowlisted workflow
+files read from the verified PR commit. This lets it evaluate prompt changes
+without loading Vally configuration or grader code from the PR. The KBE
+preflight runs static checks on staged PR files, but does not execute embedded
+PR scripts. The local test suite also exercises those scripts.
 Each eval attaches a read-only GitHub MCP server with the toolsets its scenario
 needs. The `GITHUB_TOKEN` that the eval job supplies to that server has only the
 job's read permissions. The scanner eval omits the built-in `search` toolset and
