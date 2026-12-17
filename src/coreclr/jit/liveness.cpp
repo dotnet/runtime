@@ -2040,14 +2040,8 @@ bool Liveness<TLiveness>::ComputeLifeUntrackedLocal(VARSET_TP&           life,
                 return true;
             }
         }
-        else if (varTypeIsPromotable(varDsc.lvType))
-        {
-            if (m_compiler->lvaGetPromotionType(&varDsc) != Compiler::PROMOTION_TYPE_INDEPENDENT)
-            {
-                return true;
-            }
-        }
-        else
+        else if (lclVarNode->OperIs(GT_STORE_LCL_VAR) || !varTypeIsPromotable(varDsc.lvType) ||
+                 (m_compiler->lvaGetPromotionType(&varDsc) != Compiler::PROMOTION_TYPE_INDEPENDENT))
         {
             return true;
         }

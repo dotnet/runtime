@@ -950,7 +950,7 @@ bool Compiler::fgForwardSubStatement(Statement* stmt)
         LclVarDsc* const dstVarDsc = lvaGetDesc(dstLclNum);
 
         JITDUMP(" [marking V%02u as multi-reg-dest]", dstLclNum);
-        dstVarDsc->SetIsMultiRegDest();
+        dstVarDsc->lvIsMultiRegRet = true;
     }
 
     // Avoid forward substituting promoted locals if they are not DNER.
