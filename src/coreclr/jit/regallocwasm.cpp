@@ -1023,10 +1023,12 @@ void WasmRegAlloc::BuildInterference()
         return;
     }
 
+    VARSET_TP candidateSet = GetCandidateSet(m_compiler);
     for (FuncInfoDsc* const funcInfo : m_compiler->Funcs())
     {
         m_currentFunclet                  = funcInfo->GetFuncletIdx(m_compiler);
         PerFuncletData* const funcletData = m_perFuncletData[m_currentFunclet];
+        funcletData->candidateSet         = candidateSet;
         BuildFuncInterference(funcInfo, funcletData);
     }
 
@@ -1090,7 +1092,7 @@ bool WasmRegAlloc::isReuseCandidate(LclVarDsc* varDsc)
     return varDsc->lvIsRegCandidate() && m_compiler->lvaGetLclNum(varDsc) != m_compiler->lvaWasmSpArg;
 }
 
-VARSET_TP WasmRegAlloc::GetCandidateSet(Compiler* comp, PerFuncletData* funcletData)
+VARSET_TP WasmRegAlloc::GetCandidateSet(Compiler* comp)
 {
     VARSET_TP candidateSet = VarSetOps::MakeEmpty(comp);
     for (unsigned i = 0; i < comp->lvaTrackedCount; i++)
@@ -1202,23 +1204,24 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
         }
     };
 
-    VARSET_TP candidateSet = GetCandidateSet(m_compiler, funcletData);
     for (BasicBlock* const block : funcInfo->Blocks(m_compiler))
     {
-        VARSET_TP curLive = VarSetOps::Intersection(m_compiler, block->bbLiveOut, candidateSet);
+        VARSET_TP curLive = VarSetOps::Intersection(m_compiler, block->bbLiveOut, funcletData->candidateSet);
 
         JITDUMP("BB%02u ", block->bbNum);
         JITDUMP("liveOut=");
         JITDUMPEXEC(dumpConvertedVarSet(m_compiler, curLive));
         JITDUMP("\n");
 
+#if DEBUG
         unsigned length = 0;
         for (const auto block : LIR::AsRange(block))
         {
             length++;
         }
-
         unsigned pos = length;
+#endif
+
         // Iterate block's trees in reverse LIR order; This is using Chaitin's criteria
         // to determine interference
         for (GenTree* tree = block->lastNode(); tree != nullptr; tree = tree->gtPrev)
@@ -1287,13 +1290,15 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
                     });
                 }
             }
+#if DEBUG
             pos--;
+#endif
         }
 
         JITDUMP("End BB%02u ", block->bbNum);
         JITDUMP("liveIn=");
-        JITDUMPEXEC(
-            dumpConvertedVarSet(m_compiler, VarSetOps::Intersection(m_compiler, block->bbLiveIn, candidateSet)));
+        JITDUMPEXEC(dumpConvertedVarSet(m_compiler, VarSetOps::Intersection(m_compiler, block->bbLiveIn,
+                                                                            funcletData->candidateSet)));
         JITDUMP("\n");
     }
 

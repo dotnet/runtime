@@ -258,6 +258,7 @@ class WasmRegAlloc : public RegAllocInterface
 
         InterferenceGraph* m_interferenceGraph;
         VARSET_TP          m_needingReg;
+        VARSET_TP          candidateSet;
         bool               m_willEnregister;
         unsigned           indexBase;
     };
@@ -341,7 +342,7 @@ private:
     void      ConsumeTemporaryRegForOperand(GenTree* consumer, GenTree* operand DEBUGARG(const char* reason));
 
     unsigned int ComputeIndexBase(FuncInfoDsc* funcInfo, regNumber spVirtReg, regNumber fpVirtReg);
-    VARSET_TP    GetCandidateSet(Compiler* comp, PerFuncletData* funcletData);
+    VARSET_TP    GetCandidateSet(Compiler* comp);
     void         BuildInterference();
     void         BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* funcletData);
     void         BuildParamInterference(FuncInfoDsc* funcInfo, PerFuncletData* funcletData);
