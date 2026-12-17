@@ -14,6 +14,9 @@ public class FinalizeTimeout
     [Fact]
     public static void TestEntryPoint()
     {
+        if (!RuntimeFeature.IsMultithreadingSupported)
+            return;
+
         Console.WriteLine("Main start");
 
         // Run the finalizer at least once to have its code be jitted
