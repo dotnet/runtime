@@ -2510,9 +2510,10 @@ void Compiler::optAssertionGen(GenTree* tree)
 
         case GT_LCL_VAR:
             if (!optLocalAssertionProp && tree->TypeIs(TYP_INT) &&
-                lvaGetDesc(tree->AsLclVarCommon())->IsNeverNegative())
+                lvaGetDesc(tree->AsLclVarCommon())->IsNeverNegative() && !lvaGetDesc(tree->AsLclVarCommon())->lvIsCSE)
             {
                 // Create "LCL_VAR >= 0" assertions for locals that are never negative.
+                // CSE temps are skipped as VN already knows that, so it would only waste assertion slots.
                 ValueNum opVN = optConservativeNormalVN(tree);
                 if (opVN != ValueNumStore::NoVN)
                 {
