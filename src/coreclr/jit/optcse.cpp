@@ -5075,13 +5075,21 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         }
     }
 
+    CSEdsc* dsc = candidate->CseDsc();
+
 #ifdef TARGET_WASMARCH
+    // Discovery appends occurrences in block order. A temp confined to one block
+    // does not need a stack home to communicate with a handler.
+    const bool mayCrossHandler =
+        (m_compiler->compHndBBtabCount != 0) && (dsc->csdTreeList.tslBlock != dsc->csdTreeLast->tslBlock);
+
+    // Estimate GC exposure from call liveness. Wasm checks actual safepoints after lowering.
+    const bool gcLiveAcrossCall = varTypeIsGC(candidate->Expr()) && candidate->LiveAcrossCall();
+
     // A Wasm local survives calls. The store and immediate read introduced at a CSE definition
-    // normally fold to local.tee, and each subsequent use needs a local.get. Keep the stack
-    // estimate when the temp may need a shadow stack home.
-    if ((CodeOptKind() != Compiler::SMALL_CODE) && canEnregister && !varTypeIsGC(candidate->Expr()) &&
-        m_compiler->compEnregLocals() && (m_compiler->compHndBBtabCount == 0) &&
-        (m_compiler->lvaTrackedCount < (unsigned)JitConfig.JitMaxLocalsToTrack()))
+    // normally fold to local.tee, and each subsequent use needs a local.get.
+    if ((CodeOptKind() != Compiler::SMALL_CODE) && canEnregister && m_compiler->compEnregLocals() && !mayCrossHandler &&
+        !gcLiveAcrossCall && (m_compiler->lvaTrackedCount < (unsigned)JitConfig.JitMaxLocalsToTrack()))
     {
         cse_def_cost   = 1;
         cse_use_cost   = 1;
@@ -5093,7 +5101,6 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     // actually removed at uses, not the candidate's first occurrence (often a def).
     // Earlier CSEs may also have reduced these trees' costs.
     constexpr unsigned sizeWeight = 2;
-    CSEdsc*            dsc        = candidate->CseDsc();
     unsigned           useCount   = 0;
     const bool canDiscount = canEnregister && !candidate->LiveAcrossCall() && (CodeOptKind() != Compiler::SMALL_CODE);
     const bool canDiscountUse = canDiscount && (cse_use_cost > 1);
