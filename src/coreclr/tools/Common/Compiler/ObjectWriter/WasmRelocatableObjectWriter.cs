@@ -275,6 +275,8 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
+        private bool Is64Bit => _nodeFactory.Target.PointerSize == 8;
+
         private MemoryStream CreateTargetFeaturesSectionPayload()
         {
             // https://github.com/WebAssembly/tool-conventions/blob/main/Linking.md#target-features-section
@@ -291,9 +293,14 @@ namespace ILCompiler.ObjectWriter
                 "simd128",
                 "tail-call",
             ];
-            if (_instructionSetSupport.IsInstructionSetOptimisticallySupported(InstructionSet.Wasm32_RelaxedSimd))
+            if (_instructionSetSupport.IsInstructionSetOptimisticallySupported(InstructionSet.Wasm32_RelaxedSimd)
+                || _instructionSetSupport.IsInstructionSetOptimisticallySupported(InstructionSet.Wasm64_RelaxedSimd))
             {
                 features.Add("relaxed-simd");
+            }
+            if (Is64Bit)
+            {
+                features.Add("memory64");
             }
 
             MemoryStream payload = new();
@@ -516,10 +523,13 @@ namespace ILCompiler.ObjectWriter
                         RelocType.WASM_MEMORY_ADDR_SLEB => WasmRelocationType.MemoryAddrSleb,
                         RelocType.WASM_MEMORY_ADDR_REL_SLEB when isFunction => WasmRelocationType.TableIndexSleb,
                         RelocType.WASM_MEMORY_ADDR_REL_SLEB => WasmRelocationType.MemoryAddrRelSleb,
+                        RelocType.WASM_MEMORY_ADDR_SLEB64 => WasmRelocationType.MemoryAddrSleb64,
+                        RelocType.WASM_TABLE_INDEX_SLEB64 => WasmRelocationType.TableIndexSleb64,
                         RelocType.IMAGE_REL_BASED_HIGHLOW when isFunction && section is WasmCustomSection => WasmRelocationType.FunctionOffsetI32,
                         RelocType.IMAGE_REL_BASED_HIGHLOW when isSection => WasmRelocationType.SectionOffsetI32,
                         RelocType.IMAGE_REL_BASED_HIGHLOW when isFunction => WasmRelocationType.TableIndexI32,
                         RelocType.IMAGE_REL_BASED_HIGHLOW => WasmRelocationType.MemoryAddrI32,
+                        RelocType.IMAGE_REL_BASED_DIR64 when isFunction => WasmRelocationType.TableIndexI64,
                         RelocType.IMAGE_REL_BASED_DIR64 => WasmRelocationType.MemoryAddrI64,
                         RelocType.IMAGE_REL_BASED_RELPTR32 => WasmRelocationType.MemoryAddrLocrelI32,
                         _ => throw new NotSupportedException($"Relocation type {reloc.Type} for symbol '{reloc.SymbolName}' in section {section.SectionName} not yet implemented"),
@@ -602,10 +612,12 @@ namespace ILCompiler.ObjectWriter
 
         private protected override void WriteImports()
         {
-            WriteImport(new WasmImport("env", WasmWellKnownGlobalSymbolNode.StackPointerName, import: new WasmGlobalImportType(WasmValueType.I32, WasmMutabilityType.Mut)));
-            WriteImport(new WasmImport("env", WasmWellKnownGlobalSymbolNode.AsyncContinuationName, import: new WasmGlobalImportType(WasmValueType.I32, WasmMutabilityType.Mut)));
-            WriteImport(new WasmImport("env", "__indirect_function_table", new WasmTableImportType()));
-            WriteImport(new WasmImport("env", "memory", new WasmMemoryImportType(WasmLimitType.HasMin, 0)));
+            WasmValueType pointerType = Is64Bit ? WasmValueType.I64 : WasmValueType.I32;
+            WasmLimitType limitType = Is64Bit ? WasmLimitType.HasMin64 : WasmLimitType.HasMin;
+            WriteImport(new WasmImport("env", WasmWellKnownGlobalSymbolNode.StackPointerName, import: new WasmGlobalImportType(pointerType, WasmMutabilityType.Mut)));
+            WriteImport(new WasmImport("env", WasmWellKnownGlobalSymbolNode.AsyncContinuationName, import: new WasmGlobalImportType(pointerType, WasmMutabilityType.Mut)));
+            WriteImport(new WasmImport("env", "__indirect_function_table", new WasmTableImportType(limitType)));
+            WriteImport(new WasmImport("env", "memory", new WasmMemoryImportType(limitType, 0)));
 #if !READYTORUN
             int tagType = RegisterSignature(new WasmFuncType(new([]), new([])));
             WriteImport(new WasmImport("env", RestoreContextTagName.ToString(), new WasmTagImportType(tagType)));

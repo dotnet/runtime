@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Generic;
 
 using ILCompiler.ObjectWriter;
 using ILCompiler.ObjectWriter.WasmInstructions;
@@ -39,6 +40,34 @@ namespace ILCompiler.DependencyAnalysis.Wasm
 
         public WasmExpr Sub => Is64Bit ? I64.Sub : I32.Sub;
 
+        /// <summary>Adds a constant to the pointer on top of the stack, omitting a zero.</summary>
+        public void AddConst(List<WasmExpr> expressions, int value)
+        {
+            if (!Is64Bit)
+            {
+                I32.AddConst(expressions, value);
+            }
+            else if (value != 0)
+            {
+                expressions.Add(I64.Const(value));
+                expressions.Add(I64.Add);
+            }
+        }
+
+        /// <summary>Subtracts a constant from the pointer on top of the stack, omitting a zero.</summary>
+        public void SubConst(List<WasmExpr> expressions, int value)
+        {
+            if (!Is64Bit)
+            {
+                I32.SubConst(expressions, value);
+            }
+            else if (value != 0)
+            {
+                expressions.Add(I64.Const(value));
+                expressions.Add(I64.Sub);
+            }
+        }
+
         public WasmExpr Eq => Is64Bit ? I64.Eq : Linked.I32Eq;
 
         /// <summary>Tests a pointer for null, leaving an <c>i32</c> condition.</summary>
@@ -53,13 +82,10 @@ namespace ILCompiler.DependencyAnalysis.Wasm
 
         /// <summary>The address of <paramref name="data"/>, relocated by the linker.</summary>
         public WasmExpr ConstAddress(ISymbolNode data)
-            => Is64Bit ? throw NotSupported() : Linked.I32ConstAddress(data);
+            => Is64Bit ? Linked.I64ConstAddress(data) : Linked.I32ConstAddress(data);
 
         /// <summary>The table index of <paramref name="function"/>, which is its function pointer, relocated by the linker.</summary>
         public WasmExpr ConstTableIndex(ISymbolNode function)
-            => Is64Bit ? throw NotSupported() : Linked.I32ConstTableIndex(function);
-
-        private static NotSupportedException NotSupported()
-            => new NotSupportedException("Relocated 64-bit wasm constants are not supported yet.");
+            => Is64Bit ? Linked.I64ConstTableIndex(function) : Linked.I32ConstTableIndex(function);
     }
 }

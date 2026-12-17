@@ -138,7 +138,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             int? retBufParamIndex = layout.EmitArgumentSpill(expressions, () => Local.Get(0), transitionBlockOffset);
 
             // Zero the local return buffer
-            WasmThunkArgLayout.EmitZeroReturnBuffer(expressions, () => Local.Get(0), localRetBufOffset, retBufSize);
+            layout.EmitZeroReturnBuffer(expressions, () => Local.Get(0), localRetBufOffset, retBufSize);
 
             // Prepare helper call arguments:
             //   arg1: portable entrypoint

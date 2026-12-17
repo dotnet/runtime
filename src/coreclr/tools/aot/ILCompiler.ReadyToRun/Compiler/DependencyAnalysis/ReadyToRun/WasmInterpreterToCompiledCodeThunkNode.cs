@@ -33,8 +33,14 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public override string LookupString => "M" + _wasmSignature.SignatureString;
 
-        private static WasmSignature sigForInterpToR2RThunks = new WasmSignature(new WasmFuncType(new WasmResultType(new WasmValueType[]{WasmValueType.I32, WasmValueType.I32, WasmValueType.I32}), new WasmResultType(Array.Empty<WasmValueType>())), "viii");
-        MethodSignature INodeWithTypeSignature.Signature => WasmLowering.RaiseSignature(sigForInterpToR2RThunks, _context);
+        // (pcode, pArgs, pRet), each pointer-sized.
+        private static readonly WasmSignature s_sigForInterpToR2RThunks32 = new WasmSignature(new WasmFuncType(new WasmResultType(new WasmValueType[]{WasmValueType.I32, WasmValueType.I32, WasmValueType.I32}), new WasmResultType(Array.Empty<WasmValueType>())), "viii");
+        private static readonly WasmSignature s_sigForInterpToR2RThunks64 = new WasmSignature(new WasmFuncType(new WasmResultType(new WasmValueType[]{WasmValueType.I64, WasmValueType.I64, WasmValueType.I64}), new WasmResultType(Array.Empty<WasmValueType>())), "vlll");
+
+        private static WasmSignature GetThunkSignature(TargetDetails target)
+            => target.PointerSize == 8 ? s_sigForInterpToR2RThunks64 : s_sigForInterpToR2RThunks32;
+
+        MethodSignature INodeWithTypeSignature.Signature => WasmLowering.RaiseSignature(GetThunkSignature(_context.Target), _context);
         bool INodeWithTypeSignature.IsUnmanagedCallersOnly => false;
         bool INodeWithTypeSignature.IsAsyncCall => false;
         bool INodeWithTypeSignature.HasGenericContextArg => false;
@@ -72,16 +78,15 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         {
             base.ComputeNonRelocationBasedDependencies(sink, factory);
             sink.Add(_targetTypeNode, "Wasm interpreter-to-R2R thunk requires target type node");
-            sink.Add(factory.WasmTypeNode(sigForInterpToR2RThunks), "Wasm interpreter-to-R2R thunk requires type for the function entry point");
+            sink.Add(factory.WasmTypeNode(GetThunkSignature(factory.Target)), "Wasm interpreter-to-R2R thunk requires type for the function entry point");
         }
 
         protected override void EmitCode(NodeFactory factory, ref Wasm.WasmEmitter instructionEncoder, bool relocsOnly)
         {
-            Debug.Assert(!instructionEncoder.Is64Bit);
-
             ISymbolNode targetTypeIndex = _targetTypeNode;
 
             WasmThunkArgLayout layout = new WasmThunkArgLayout(_wasmSignature, _context);
+            WasmPointerType ptr = layout.Pointer;
 
             // The interpreter buffer has no TransitionBlock, so pArgs offsets are ArgIterator offsets
             // less SizeOfTransitionBlock.
@@ -91,10 +96,10 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             bool hasWasmReturn = targetFuncType.Returns.Types.Length > 0;
 
             // Wasm locals for this thunk:
-            //   local 0: pcode (I32) - the portable entry point, or the native function
-            //   local 1: pArgs (I32)
-            //   local 2: pRet (I32)
-            //   local 3: savedSp (I32) - save/restore SP global, managed targets only
+            //   local 0: pcode (pointer) - the portable entry point, or the native function
+            //   local 1: pArgs (pointer)
+            //   local 2: pRet (pointer)
+            //   local 3: savedSp (pointer) - save/restore SP global, managed targets only
             const int LocalPCode = 0;
             const int LocalPArgs = 1;
             const int LocalPRet = 2;
@@ -117,7 +122,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
                 // Allocate the 16-byte aligned framePointer: sp -= StackAlignment
                 expressions.Add(Local.Get(localSavedSp));
-                I32.SubConst(expressions, WasmThunkConstants.StackAlignment);
+                ptr.SubConst(expressions, WasmThunkConstants.StackAlignment);
                 expressions.Add(Linked.GlobalSet(stackPointer));
 
                 // Write TERMINATE_R2R_STACK_WALK into the framePointer at new SP
@@ -150,13 +155,13 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 }
                 else if (arg.Kind == WasmThunkArgKind.AsyncContinuation)
                 {
-                    expressions.Add(I32.Const(0));
+                    expressions.Add(ptr.Const(0));
                 }
                 else if (arg.IsIndirectStruct)
                 {
                     // Byreference struct — pass a pointer into the incoming pArgs buffer
                     expressions.Add(Local.Get(LocalPArgs));
-                    I32.AddConst(expressions, interpOffset);
+                    ptr.AddConst(expressions, interpOffset);
                 }
                 else
                 {
@@ -176,7 +181,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
                 // load the actual function index from the portable entrypoint
                 expressions.Add(Local.Get(LocalPCode));
-                expressions.Add(I32.Load(0));
+                expressions.Add(ptr.Load(0));
             }
             else
             {
@@ -206,8 +211,8 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
 
             instructionEncoder.FunctionBody = new WasmFunctionBody(
-                sigForInterpToR2RThunks.FuncType,
-                isManaged ? new[] { WasmValueType.I32 } : Array.Empty<WasmValueType>(),
+                GetThunkSignature(factory.Target).FuncType,
+                isManaged ? new[] { ptr.ValueType } : Array.Empty<WasmValueType>(),
                 expressions.ToArray());
         }
 

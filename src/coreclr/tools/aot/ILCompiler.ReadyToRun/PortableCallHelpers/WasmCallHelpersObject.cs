@@ -411,7 +411,7 @@ namespace ILCompiler.PortableCallHelpers
                 body.AddRange([Linked.GlobalGet(sp), Local.Tee(savedSp), ptr.Const(frameSize), ptr.Sub, Linked.GlobalSet(sp)]);
                 int? retBufParam = _layout.EmitArgumentSpill(body, () => Linked.GlobalGet(sp), -_layout.TransitionBlock.SizeOfTransitionBlock);
                 if (hasResult)
-                    WasmThunkArgLayout.EmitZeroReturnBuffer(body, () => Linked.GlobalGet(sp), resultOffset, resultSize);
+                    _layout.EmitZeroReturnBuffer(body, () => Linked.GlobalGet(sp), resultOffset, resultSize);
 
                 body.AddRange([ptr.ConstAddress(_state), ptr.Load(MethodDescOffset)]);
                 body.AddRange(argsSize > 0 ? [Linked.GlobalGet(sp), ptr.Const(argsSize)] : [ptr.Const(0), ptr.Const(0)]);

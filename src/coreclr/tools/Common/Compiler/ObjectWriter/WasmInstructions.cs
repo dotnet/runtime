@@ -385,6 +385,8 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
                 case RelocType.WASM_TABLE_INDEX_SLEB:
                 case RelocType.WASM_MEMORY_ADDR_SLEB:
                 case RelocType.WASM_MEMORY_ADDR_REL_SLEB:
+                case RelocType.WASM_MEMORY_ADDR_SLEB64:
+                case RelocType.WASM_TABLE_INDEX_SLEB64:
                     DwarfHelper.WritePaddedSLEB128(buffer.Slice(0, relocSize), 0);
                     break;
 
@@ -1040,6 +1042,8 @@ namespace ILCompiler.ObjectWriter.WasmInstructions
         public static WasmExpr GlobalSet(ISymbolNode global) => new WasmLEBConstantReloc(WasmExprKind.GlobalSet, global, RelocType.WASM_GLOBAL_INDEX_LEB);
         public static WasmExpr I32ConstAddress(ISymbolNode data) => new WasmLEBConstantReloc(WasmExprKind.I32Const, data, RelocType.WASM_MEMORY_ADDR_SLEB);
         public static WasmExpr I32ConstTableIndex(ISymbolNode function) => new WasmLEBConstantReloc(WasmExprKind.I32Const, function, RelocType.WASM_TABLE_INDEX_SLEB);
+        public static WasmExpr I64ConstAddress(ISymbolNode data) => new WasmLEBConstantReloc(WasmExprKind.I64Const, data, RelocType.WASM_MEMORY_ADDR_SLEB64);
+        public static WasmExpr I64ConstTableIndex(ISymbolNode function) => new WasmLEBConstantReloc(WasmExprKind.I64Const, function, RelocType.WASM_TABLE_INDEX_SLEB64);
         public static WasmExpr Br(uint labelDepth) => new WasmBranchExpr(WasmExprKind.Br, labelDepth);
         public static WasmExpr BrIf(uint labelDepth) => new WasmBranchExpr(WasmExprKind.BrIf, labelDepth);
         public static WasmExpr Return => new WasmUnaryExpr(WasmExprKind.Return);

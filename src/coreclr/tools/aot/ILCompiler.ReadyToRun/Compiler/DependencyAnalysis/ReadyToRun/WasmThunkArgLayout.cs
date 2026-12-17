@@ -86,6 +86,9 @@ internal readonly struct WasmThunkArg
 internal sealed class WasmThunkArgLayout
 {
     public TransitionBlock TransitionBlock { get; }
+
+    /// <summary>The target's pointer type, used for addresses into linear memory.</summary>
+    public WasmPointerType Pointer { get; }
     public int SizeOfFrameArgumentArray { get; }
     public WasmThunkArg[] Args { get; }
 
@@ -102,6 +105,7 @@ internal sealed class WasmThunkArgLayout
     {
         (MethodSignature signature, ArgIterator<TypeHandle> argit, TransitionBlock transitionBlock) = BuildArgIterator(wasmSignature, context);
         TransitionBlock = transitionBlock;
+        Pointer = new WasmPointerType(context.Target);
         SizeOfFrameArgumentArray = argit.SizeOfFrameArgumentArray();
         IsUnmanaged = IsUnmanagedSignature(wasmSignature);
 
@@ -235,9 +239,9 @@ internal sealed class WasmThunkArgLayout
 
                 // memory.copy: (dst, src, len) -> ()
                 expressions.Add(baseAddress());
-                I32.AddConst(expressions, currentOffset);
+                Pointer.AddConst(expressions, currentOffset);
                 expressions.Add(Local.Get(arg.WasmParamIndex));
-                expressions.Add(I32.Const(structSize));
+                expressions.Add(Pointer.Const(structSize));
                 expressions.Add(Memory.Copy());
 
                 // Pad remaining bytes to alignment boundary with zeros
@@ -247,9 +251,9 @@ internal sealed class WasmThunkArgLayout
                 {
                     // memory.fill: (dst, val, len) -> ()
                     expressions.Add(baseAddress());
-                    I32.AddConst(expressions, currentOffset + structSize);
+                    Pointer.AddConst(expressions, currentOffset + structSize);
                     expressions.Add(I32.Const(0));
-                    expressions.Add(I32.Const(padding));
+                    expressions.Add(Pointer.Const(padding));
                     expressions.Add(Memory.Fill());
                 }
             }
@@ -278,7 +282,7 @@ internal sealed class WasmThunkArgLayout
     /// Zeroes the buffer the interpreter returns a value into, so a result narrower than its Wasm type
     /// reads back with zeroed upper bytes.
     /// </summary>
-    public static void EmitZeroReturnBuffer(List<WasmExpr> expressions, Func<WasmExpr> baseAddress, int offset, int size)
+    public void EmitZeroReturnBuffer(List<WasmExpr> expressions, Func<WasmExpr> baseAddress, int offset, int size)
     {
         if (size <= 8)
         {
@@ -289,9 +293,9 @@ internal sealed class WasmThunkArgLayout
         else
         {
             expressions.Add(baseAddress());
-            I32.AddConst(expressions, offset);
+            Pointer.AddConst(expressions, offset);
             expressions.Add(I32.Const(0));
-            expressions.Add(I32.Const(size));
+            expressions.Add(Pointer.Const(size));
             expressions.Add(Memory.Fill());
         }
     }
