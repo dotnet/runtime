@@ -77,7 +77,6 @@ This file should be imported by eng/Versions.props
     <optimizationPGOCoreCLRPackageVersion>1.0.0-prerelease.26451.1</optimizationPGOCoreCLRPackageVersion>
     <optimizationwindows_ntarm64MIBCRuntimePackageVersion>1.0.0-prerelease.26451.1</optimizationwindows_ntarm64MIBCRuntimePackageVersion>
     <optimizationwindows_ntx64MIBCRuntimePackageVersion>1.0.0-prerelease.26451.1</optimizationwindows_ntx64MIBCRuntimePackageVersion>
-    <optimizationwindows_ntx86MIBCRuntimePackageVersion>1.0.0-prerelease.26451.1</optimizationwindows_ntx86MIBCRuntimePackageVersion>
     <!-- dotnet-runtime-assets dependencies -->
     <MicrosoftDotnetFuzzingTestDataPackageVersion>12.0.0-beta.26610.1</MicrosoftDotnetFuzzingTestDataPackageVersion>
     <MicrosoftNETHostModelTestDataPackageVersion>12.0.0-beta.26610.1</MicrosoftNETHostModelTestDataPackageVersion>
@@ -173,7 +172,6 @@ This file should be imported by eng/Versions.props
     <optimizationPGOCoreCLRVersion>$(optimizationPGOCoreCLRPackageVersion)</optimizationPGOCoreCLRVersion>
     <optimizationwindows_ntarm64MIBCRuntimeVersion>$(optimizationwindows_ntarm64MIBCRuntimePackageVersion)</optimizationwindows_ntarm64MIBCRuntimeVersion>
     <optimizationwindows_ntx64MIBCRuntimeVersion>$(optimizationwindows_ntx64MIBCRuntimePackageVersion)</optimizationwindows_ntx64MIBCRuntimeVersion>
-    <optimizationwindows_ntx86MIBCRuntimeVersion>$(optimizationwindows_ntx86MIBCRuntimePackageVersion)</optimizationwindows_ntx86MIBCRuntimeVersion>
     <!-- dotnet-runtime-assets dependencies -->
     <MicrosoftDotnetFuzzingTestDataVersion>$(MicrosoftDotnetFuzzingTestDataPackageVersion)</MicrosoftDotnetFuzzingTestDataVersion>
     <MicrosoftNETHostModelTestDataVersion>$(MicrosoftNETHostModelTestDataPackageVersion)</MicrosoftNETHostModelTestDataVersion>
