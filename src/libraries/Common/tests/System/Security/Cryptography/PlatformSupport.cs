@@ -254,7 +254,7 @@ namespace Test.Cryptography
 #if NETFRAMEWORK
                 return false;
 #else
-                return MLKem.IsSupported && !RuntimeInformation.IsOSPlatform(OSPlatform.Windows) && !PlatformDetection.IsApplePlatform;
+                return MLKem.IsSupported && !PlatformDetection.IsApplePlatform;
 #endif
             }
         }
