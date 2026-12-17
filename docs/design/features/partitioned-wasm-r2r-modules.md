@@ -140,9 +140,12 @@ Entries:                                     ┌─┤  3        │ Aux A      
 
 The diagram shows ownership; group boundaries are omitted. The method in slot 9 is still "owned" by Auxiliary module B, and is included in its MethodCount, even though its group stays populated in the primary module for VirtualIP sizing. MethodCount counts table slots, including the skip entries that pad the last group, so the last auxiliary module's range always extends to the end of the table.
 
+To enable crossgen2 to enforce the method sorting that produces this layout, auxiliary modules are only compatible with
+`DefaultSort`.
+
 ### MethodDefEntryPoints and InstanceMethodEntryPoints
 
-Each `MethodDefEntryPoints` section (one for each assembly in the R2R image), as well as the image-wide `InstanceMethodEntryPoints` section (shared by all assemblies in the R2R image), will have a partial copy in each of the primary module and the Auxiliary EntryPoints Module. Fixup lists for the entries in the Auxiliary EntryPoints Module exist in the auxiliary modules. The runtime must check both sections when the Auxiliary EntryPoints Module is downloaded. The primary module will allocate space in empty `AuxiliaryMethodDefEntryPoints` and `AuxiliaryInstanceMethodEntryPoints` sections (section IDs 131 and 130, respectively). The entries for each method and their RuntimeFunctions index are present in the Auxiliary EntryPoints Module, but the fixup lists are placed in the auxiliary modules and copied during activation.
+Each `MethodDefEntryPoints` section (one for each assembly in the R2R image), as well as the image-wide `InstanceMethodEntryPoints` section (shared by all assemblies in the R2R image), will have a partial copy in each of the primary module and the Auxiliary EntryPoints Module. Fixup lists for the entries in the Auxiliary EntryPoints Module exist in the auxiliary modules. The runtime must check both sections when the Auxiliary EntryPoints Module is downloaded. The primary module will allocate space in empty `AuxiliaryMethodDefEntryPoints` and `AuxiliaryInstanceMethodEntryPoints` sections (section IDs 132 and 131, respectively). The entries for each method and their RuntimeFunctions index are present in the Auxiliary EntryPoints Module, but the fixup lists are placed in the auxiliary modules and copied during activation.
 
 ### ImportSection
 
@@ -317,10 +320,9 @@ The design also permits future arrangements such as:
 - Hot/warm/cold modules.
 - A hot primary module plus per-assembly auxiliary modules.
 
-Crossgen2 currently emits at most one auxiliary module. Pass its filename with
-`--auxiliary-modules`, for example `--auxiliary-modules app.r2r.cold.wasm`, to
-write it next to the primary output. Pass only a filename, and use a different
-name before the extension so the primary and auxiliary maps stay separate.
+The auxiliary module file name is passed to crossgen2 via the `--auxiliary-modules` argument. If extended to support
+multiple auxiliary modules, the argument can be repeated to shard the auxiliary data. In this scenario, the EntryPoints
+module also must be provided.
 
 ### Partition tables and generate fallback thunks
 
