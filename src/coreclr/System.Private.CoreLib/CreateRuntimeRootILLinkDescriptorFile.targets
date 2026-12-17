@@ -11,6 +11,7 @@
     <_CortypeFilePath Condition=" '$(_CortypeFilePath)' == '' ">$(MSBuildThisFileDirectory)..\inc\cortypeinfo.h</_CortypeFilePath>
     <_RexcepFilePath Condition=" '$(_RexcepFilePath)' == '' ">$(MSBuildThisFileDirectory)..\vm\rexcep.h</_RexcepFilePath>
     <_ILLinkDescriptorsIntermediatePath>$(IntermediateOutputPath)ILLink.Descriptors.Combined.xml</_ILLinkDescriptorsIntermediatePath>
+    <_ILLinkDescriptorInputsPath>$(IntermediateOutputPath)ILLink.Descriptors.Inputs.txt</_ILLinkDescriptorInputsPath>
   </PropertyGroup>
 
   <ItemGroup>
@@ -50,9 +51,20 @@
              AssemblyFile="$(ILLinkTasksAssembly)"
              TaskFactory="TaskHostFactory"
              Condition="'$(ILLinkTasksAssembly)' != ''" />
+  <Target Name="_WriteILLinkDescriptorInputs">
+    <!-- A removed descriptor no longer participates in MSBuild's timestamp check. -->
+    <WriteLinesToFile File="$(_ILLinkDescriptorInputsPath)"
+                      Lines="@(_ILLinkDescriptorsFilePaths)"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <FileWrites Include="$(_ILLinkDescriptorInputsPath)" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="_CombineILLinkTrimXmlFilePaths"
-          DependsOnTargets="ResolveProjectReferences"
-          Inputs="@(_ILLinkDescriptorsFilePaths)"
+          DependsOnTargets="ResolveProjectReferences;_WriteILLinkDescriptorInputs"
+          Inputs="@(_ILLinkDescriptorsFilePaths);$(_ILLinkDescriptorInputsPath)"
           Outputs="$(_ILLinkDescriptorsIntermediatePath)">
     <CombineLinkerXmlFiles LinkerXmlFiles="@(_ILLinkDescriptorsFilePaths)"
                            CombinedLinkerXmlFile="$(_ILLinkDescriptorsIntermediatePath)" />

@@ -9,6 +9,6 @@ internal static partial class Interop
     internal static partial class Sys
     {
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_Close", SetLastError = true)]
-        internal static partial int Close(IntPtr fd);
+        internal static unsafe partial int Close(IntPtr fd);
     }
 }

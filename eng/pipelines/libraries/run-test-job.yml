@@ -6,7 +6,6 @@ parameters:
   targetRid: ''
   isOfficialBuild: false
   liveRuntimeBuildConfig: ''
-  runtimeFlavor: 'coreclr'
   runtimeDisplayName: 'coreclr'
   interpreter: ''
   timeoutInMinutes: 150
@@ -80,7 +79,6 @@ jobs:
               buildConfig: ${{ parameters.buildConfig }}
               osGroup: ${{ parameters.osGroup }}
               archType: ${{ parameters.archType }}
-              runtimeFlavor: ${{ parameters.runtimeFlavor }}
 
         - ${{ parameters.variables }}
 
@@ -114,7 +112,6 @@ jobs:
 
       - template: /eng/pipelines/libraries/helix.yml
         parameters:
-          runtimeFlavor: ${{ parameters.runtimeFlavor }}
           osGroup: ${{ parameters.osGroup }}
           targetRid: ${{ parameters.targetRid }}
           archType: ${{ parameters.archType }}
@@ -125,7 +122,7 @@ jobs:
           shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
           creator: dotnet-bot
           ${{ if eq(parameters.interpreter, 'true') }}:
-            testRunNamePrefixSuffix: ${{ parameters.runtimeFlavor }}_interpreter_${{ parameters.liveRuntimeBuildConfig }}
+            testRunNamePrefixSuffix: coreclr_interpreter_${{ parameters.liveRuntimeBuildConfig }}
           ${{ else }}:
             testRunNamePrefixSuffix: ${{ parameters.runtimeDisplayName }}_${{ parameters.liveRuntimeBuildConfig }}
           SuperPmiCollect: ${{ parameters.SuperPmiCollect }}

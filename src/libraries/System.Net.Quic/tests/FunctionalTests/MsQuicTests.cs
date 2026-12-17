@@ -48,7 +48,7 @@ namespace System.Net.Quic.Tests
     }
 
     [Collection(nameof(QuicTestCollection))]
-    [ConditionalClass(typeof(QuicTestBase), nameof(QuicTestBase.IsSupported), nameof(QuicTestBase.IsNotArm32CoreClrStressTest), nameof(QuicTestBase.IsNotOSXMono))]
+    [ConditionalClass(typeof(QuicTestBase), nameof(QuicTestBase.IsSupported), nameof(QuicTestBase.IsNotArm32CoreClrStressTest))]
     public class MsQuicTests : QuicTestBase, IClassFixture<CertificateSetup>
     {
         private static byte[] s_data = "Hello world!"u8.ToArray();
@@ -59,7 +59,7 @@ namespace System.Net.Quic.Tests
             _certificates = setup;
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime))]
+        [Fact]
         [SkipOnCoreClr("Object lifetime assertions are unreliable under JIT stress", RuntimeTestModes.JitStress | RuntimeTestModes.JitStressRegs)]
         public async Task QuicRootedObjectGetReleased()
         {
@@ -139,7 +139,7 @@ namespace System.Net.Quic.Tests
             Assert.False(wrServerStream.TryGetTarget(out _));
         }
 
-        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMonoRuntime))]
+        [Fact]
         public async Task QuicRootedConnectionGetsReleased_ConnectFails()
         {
             WeakReference<QuicConnection> wrServerConnection = default;
@@ -340,6 +340,49 @@ namespace System.Net.Quic.Tests
             catch (Exception ex)
             {
                 _output.WriteLine($"Ignored exception:{Environment.NewLine}{ex}");
+            }
+        }
+
+        [Fact]
+        [PlatformSpecific(TestPlatforms.Linux)]
+        public async Task ClientCertificateChainDisposedAfterValidation()
+        {
+            using Configuration.Certificates.PkiHolder pkiHolder =
+                Configuration.Certificates.GenerateCertificates("localhost", longChain: true, serverCertificate: false);
+            List<X509Certificate2> peerCertificates = new List<X509Certificate2>();
+            using X509Certificate2 callbackCertificate = Configuration.Certificates.GetServerCertificate();
+
+            var listenerOptions = new QuicListenerOptions()
+            {
+                ListenEndPoint = new IPEndPoint(IPAddress.Loopback, 0),
+                ApplicationProtocols = new List<SslApplicationProtocol>() { ApplicationProtocol },
+                ConnectionOptionsCallback = (_, _, _) =>
+                {
+                    var serverOptions = CreateQuicServerOptions();
+                    serverOptions.ServerAuthenticationOptions.ClientCertificateRequired = true;
+                    serverOptions.ServerAuthenticationOptions.RemoteCertificateValidationCallback = (_, _, chain, _) =>
+                    {
+                        Assert.NotNull(chain);
+                        Assert.NotEmpty(chain.ChainPolicy.ExtraStore);
+
+                        peerCertificates.AddRange(chain.ChainPolicy.ExtraStore);
+                        chain.ChainPolicy.ExtraStore.Add(callbackCertificate);
+                        return true;
+                    };
+                    return ValueTask.FromResult(serverOptions);
+                }
+            };
+
+            await using QuicListener listener = await CreateQuicListener(listenerOptions);
+            QuicClientConnectionOptions clientOptions = CreateQuicClientOptions(listener.LocalEndPoint);
+            clientOptions.ClientAuthenticationOptions.ClientCertificateContext = pkiHolder.CreateSslStreamCertificateContext();
+
+            (QuicConnection clientConnection, QuicConnection serverConnection) = await CreateConnectedQuicConnection(clientOptions, listener);
+            await using (clientConnection)
+            await using (serverConnection)
+            {
+                Assert.All(peerCertificates, certificate => Assert.Equal(IntPtr.Zero, certificate.Handle));
+                Assert.NotEqual(IntPtr.Zero, callbackCertificate.Handle);
             }
         }
 

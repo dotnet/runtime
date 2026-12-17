@@ -138,7 +138,7 @@ namespace System.Reflection.Emit.Tests
             }
         }
 
-        public static unsafe byte[] GetFieldValueBytes(FieldInfo field, int size)
+        public static byte[] GetFieldValueBytes(FieldInfo field, int size)
         {
             object value = field.GetValue(null);
             Assert.NotNull(value);
@@ -146,12 +146,20 @@ namespace System.Reflection.Emit.Tests
             try
             {
                 byte[] bytes = new byte[size];
-                new ReadOnlySpan<byte>(handle.AddrOfPinnedObject().ToPointer(), size).CopyTo(bytes);
+                // SAFETY: To be audited
+                unsafe
+                {
+                    new ReadOnlySpan<byte>(handle.AddrOfPinnedObject().ToPointer(), size).CopyTo(bytes);
+                }
                 return bytes;
             }
             finally
             {
-                handle.Free();
+                // SAFETY: To be audited
+                unsafe
+                {
+                    handle.Free();
+                }
             }
         }
 
@@ -302,14 +310,21 @@ namespace System.Reflection.Emit.Tests
         }
     }
 
-    public unsafe class ClassWithFunctionPointers
+    public class ClassWithFunctionPointers
     {
-        public static delegate*<int, int, int> FuncManaged;
+        public static unsafe delegate*<int, int, int> FuncManaged;
         public static int Add(int a, int b) => a + b;
-        public static void Init() => FuncManaged = &Add;
+        public static void Init()
+        {
+            // SAFETY: To be audited
+            unsafe
+            {
+                FuncManaged = &Add;
+            }
+        }
 
-        public static delegate* unmanaged[Cdecl]<string, bool> FuncUnmanaged1;
-        public static delegate* unmanaged[Fastcall, SuppressGCTransition]<int, void> FuncUnmanaged2;
-        public static delegate* unmanaged[Swift]<delegate* unmanaged[Stdcall, MemberFunction]<short, bool>, string> FuncUnmanaged3;
+        public static unsafe delegate* unmanaged[Cdecl]<string, bool> FuncUnmanaged1;
+        public static unsafe delegate* unmanaged[Fastcall, SuppressGCTransition]<int, void> FuncUnmanaged2;
+        public static unsafe delegate* unmanaged[Swift]<delegate* unmanaged[Stdcall, MemberFunction]<short, bool>, string> FuncUnmanaged3;
     }
 }

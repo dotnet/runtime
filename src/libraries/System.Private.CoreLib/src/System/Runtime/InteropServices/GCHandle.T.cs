@@ -32,7 +32,7 @@ namespace System.Runtime.InteropServices
         /// <param name="target">The object that uses the <see cref="GCHandle{T}"/>.</param>
         public GCHandle(T target)
         {
-            _handle = GCHandle.InternalAlloc(target, GCHandleType.Normal);
+            _handle = GCHandle.AllocHandle(target, GCHandleType.Normal);
         }
 
         private GCHandle(IntPtr handle) => _handle = handle;
@@ -49,13 +49,13 @@ namespace System.Runtime.InteropServices
                 IntPtr handle = _handle;
                 GCHandle.CheckUninitialized(handle);
                 // Skip the type check to provide lowest overhead.
-                return Unsafe.As<T>(GCHandle.InternalGet(handle)!);
+                return Unsafe.As<T>(GCHandle.GetTarget(handle)!);
             }
             set
             {
                 IntPtr handle = _handle;
                 GCHandle.CheckUninitialized(handle);
-                GCHandle.InternalSet(handle, value);
+                GCHandle.SetTarget(handle, value);
             }
         }
 
@@ -94,7 +94,7 @@ namespace System.Runtime.InteropServices
             if (handle != IntPtr.Zero)
             {
                 _handle = IntPtr.Zero;
-                GCHandle.InternalFree(handle);
+                GCHandle.FreeHandle(handle);
             }
         }
 

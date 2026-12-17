@@ -20,7 +20,12 @@ namespace System.Formats.Tar.Tests
 
         private static (long dev, long ino) GetFileId(string path)
         {
-            Assert.Equal(0, Interop.Sys.LStat(path, out Interop.Sys.FileStatus status));
+            Interop.Sys.FileStatus status;
+            // SAFETY: To be audited
+            unsafe
+            {
+                Assert.Equal(0, Interop.Sys.LStat(path, out status));
+            }
 
             return (status.Dev, status.Ino);
         }

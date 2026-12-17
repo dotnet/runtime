@@ -10,7 +10,7 @@ namespace System.Runtime.InteropServices.Marshalling
     /// Marshaller for ReadOnlySpan&lt;char&gt; to UTF-8 strings.
     /// </summary>
     [CustomMarshaller(typeof(ReadOnlySpan<char>), MarshalMode.ManagedToUnmanagedIn, typeof(ManagedToUnmanagedIn))]
-    internal static unsafe class SpanOfCharAsUtf8StringMarshaller
+    internal static class SpanOfCharAsUtf8StringMarshaller
     {
         /// <summary>
         /// Custom marshaller to marshal a ReadOnlySpan&lt;char&gt; as a UTF-8 unmanaged string.
@@ -22,7 +22,7 @@ namespace System.Runtime.InteropServices.Marshalling
             /// </summary>
             public static int BufferSize => 0x100;
 
-            private byte* _unmanagedValue;
+            private unsafe byte* _unmanagedValue;
             private bool _allocated;
 
             /// <summary>
@@ -44,13 +44,21 @@ namespace System.Runtime.InteropServices.Marshalling
                     int exactByteCount = checked(Encoding.UTF8.GetByteCount(managed) + 1); // + 1 for null terminator
                     if (exactByteCount > buffer.Length)
                     {
-                        buffer = new Span<byte>((byte*)NativeMemory.Alloc((nuint)exactByteCount), exactByteCount);
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            buffer = new Span<byte>((byte*)NativeMemory.Alloc((nuint)exactByteCount), exactByteCount);
+                        }
                         _allocated = true;
                     }
                 }
 
                 // Unsafe.AsPointer is safe since buffer must be pinned
-                _unmanagedValue = (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(buffer));
+                // SAFETY: To be audited
+                unsafe
+                {
+                    _unmanagedValue = (byte*)Unsafe.AsPointer(ref MemoryMarshal.GetReference(buffer));
+                }
 
                 int byteCount = Encoding.UTF8.GetBytes(managed, buffer);
                 buffer[byteCount] = 0; // null-terminate
@@ -60,7 +68,14 @@ namespace System.Runtime.InteropServices.Marshalling
             /// Converts the current managed ReadOnlySpan&lt;char&gt; to an unmanaged string.
             /// </summary>
             /// <returns>An unmanaged string.</returns>
-            public byte* ToUnmanaged() => _unmanagedValue;
+            public unsafe byte* ToUnmanaged()
+            {
+                // SAFETY: To be audited
+                unsafe
+                {
+                    return _unmanagedValue;
+                }
+            }
 
             /// <summary>
             /// Frees any allocated unmanaged memory.
@@ -68,7 +83,13 @@ namespace System.Runtime.InteropServices.Marshalling
             public void Free()
             {
                 if (_allocated)
-                    NativeMemory.Free(_unmanagedValue);
+                {
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        NativeMemory.Free(_unmanagedValue);
+                    }
+                }
             }
         }
     }
