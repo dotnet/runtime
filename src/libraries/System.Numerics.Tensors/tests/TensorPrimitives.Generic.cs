@@ -502,7 +502,7 @@ namespace System.Numerics.Tensors.Tests
                 T ulp = T.BitIncrement(T.One) - T.One;
                 int precision = 1 - T.ILogB(ulp);
                 T epsilon = T.Epsilon;
-                T minNormal = T.ScaleB(epsilon, T.ILogB(ulp) - 1);
+                T minNormal = T.ScaleB(epsilon, precision - 1);
                 T half = T.CreateChecked(0.5);
                 T twoEpsilon = epsilon + epsilon;
 
@@ -510,8 +510,10 @@ namespace System.Numerics.Tensors.Tests
                 yield return new object[] { -T.CreateChecked(3) * minNormal, T.ScaleB(T.One, -precision), -epsilon, -twoEpsilon };
                 yield return new object[] { epsilon, half, minNormal - epsilon, minNormal };
             }
-            
         }
+
+        // Covers the scalar path, each Vector128/256/512 path with full, partial and unrolled blocks, for 2-, 4- and 8-byte T.
+        private static readonly int[] s_fusedMultiplyAddRoundingLengths = [1, 3, 7, 8, 9, 15, 16, 17, 31, 32, 33, 65, 257];
 
         [Theory]
         [MemberData(nameof(FusedMultiplyAddGenericRoundingData))]
@@ -519,21 +521,27 @@ namespace System.Numerics.Tensors.Tests
         {
             Assert.Equal(expected, T.FusedMultiplyAdd(xValue, yValue, addendValue));
 
-            Assert.All(Helpers.TensorLengths, tensorLength =>
+            Assert.All(s_fusedMultiplyAddRoundingLengths, tensorLength =>
             {
-                T[] xs = Enumerable.Repeat(xValue, tensorLength).ToArray();
-                T[] ys = Enumerable.Repeat(yValue, tensorLength).ToArray();
-                T[] addends = Enumerable.Repeat(addendValue, tensorLength).ToArray();
-                T[] destination = new T[tensorLength];
+                using BoundedMemory<T> x = CreateTensor(tensorLength);
+                using BoundedMemory<T> y = CreateTensor(tensorLength);
+                using BoundedMemory<T> addend = CreateTensor(tensorLength);
+                using BoundedMemory<T> destination = CreateTensor(tensorLength);
+                x.Span.Fill(xValue);
+                y.Span.Fill(yValue);
+                addend.Span.Fill(addendValue);
 
-                TensorPrimitives.FusedMultiplyAdd(xs, ys, addends, destination);
-                Assert.All(destination, result => Assert.Equal(expected, result));
+                destination.Span.Clear();
+                TensorPrimitives.FusedMultiplyAdd(x.Span, y.Span, addend.Span, destination.Span);
+                Assert.All(destination.Span.ToArray(), result => Assert.Equal(expected, result));
 
-                TensorPrimitives.FusedMultiplyAdd(xs, ys, addendValue, destination);
-                Assert.All(destination, result => Assert.Equal(expected, result));
+                destination.Span.Clear();
+                TensorPrimitives.FusedMultiplyAdd(x.Span, y.Span, addendValue, destination.Span);
+                Assert.All(destination.Span.ToArray(), result => Assert.Equal(expected, result));
 
-                TensorPrimitives.FusedMultiplyAdd(xs, yValue, addends, destination);
-                Assert.All(destination, result => Assert.Equal(expected, result));
+                destination.Span.Clear();
+                TensorPrimitives.FusedMultiplyAdd(x.Span, yValue, addend.Span, destination.Span);
+                Assert.All(destination.Span.ToArray(), result => Assert.Equal(expected, result));
             });
         }
 
