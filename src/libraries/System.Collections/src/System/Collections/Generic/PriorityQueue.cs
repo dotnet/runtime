@@ -524,9 +524,21 @@ namespace System.Collections.Generic
 
                 try
                 {
-                    foreach (TElement element in collection)
+                    if (elements is TElement[] array)
                     {
-                        nodes[i++] = (element, priority);
+                        // Avoid the interface enumerator for the common array input case.
+                        int end = oldSize + count;
+                        for (; i < end; i++)
+                        {
+                            nodes[i] = (array[i - oldSize], priority);
+                        }
+                    }
+                    else
+                    {
+                        foreach (TElement element in collection)
+                        {
+                            nodes[i++] = (element, priority);
+                        }
                     }
                 }
                 catch
