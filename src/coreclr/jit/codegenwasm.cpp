@@ -3735,6 +3735,8 @@ void CodeGen::genCodeForCompare(GenTreeOp* tree)
 void CodeGen::genCompareInt(GenTreeOp* treeNode)
 {
     assert(treeNode->OperIsCmpCompare());
+    // Wasm compares produce an i32; lowering keeps relops TYP_INT.
+    assert(genActualType(treeNode) == TYP_INT);
 
     GenTree* const op1   = treeNode->gtGetOp1();
     GenTree* const op2   = treeNode->gtGetOp2();
@@ -3771,7 +3773,6 @@ void CodeGen::genCompareInt(GenTreeOp* treeNode)
             }
         }
 
-        genWidenCompareResult(treeNode);
         WasmProduceReg(treeNode);
         return;
     }
@@ -3826,25 +3827,7 @@ void CodeGen::genCompareInt(GenTreeOp* treeNode)
     }
 
     GetEmitter()->emitIns(ins);
-    genWidenCompareResult(treeNode);
     WasmProduceReg(treeNode);
-}
-
-//------------------------------------------------------------------------
-// genWidenCompareResult: Zero-extend an i32 compare result when the node produces a long
-//
-// Arguments:
-//    treeNode - the compare tree
-//
-// Notes:
-//    On 64-bit targets lowering can turn a TYP_LONG GT_UDIV into a GT_GE that keeps its type.
-//
-void CodeGen::genWidenCompareResult(GenTreeOp* treeNode)
-{
-    if (genActualType(treeNode->TypeGet()) == TYP_LONG)
-    {
-        GetEmitter()->emitIns(INS_i64_extend_i32_u);
-    }
 }
 
 //------------------------------------------------------------------------
