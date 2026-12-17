@@ -339,7 +339,7 @@ inline DWORD UnsafeGetConfigDWORD(const CLRConfig::ConfigDWORDInfo & info)
     (__d)->UnrecoverableError((__hr), \
                                (__hr), FILE_DEBUG, LINE_DEBUG, (__w))
 
-#define CORDBUnrecoverableError(__d) ((__d)->m_unrecoverableError == TRUE)
+#define CORDBUnrecoverableError(__d) FAILED((__d)->m_unrecoverableErrorHR)
 
 /* ------------------------------------------------------------------------ *
  * Helpers used for contract preconditions.
@@ -2191,6 +2191,16 @@ public:
     void SyncAllThreads(DebuggerLockHolder *dbgLockHolder);
     void SendSyncCompleteIPCEvent(bool isEESuspendedForGC = false);
 
+#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+    HRESULT GetUnrecoverableError() const
+    {
+        LIMITED_METHOD_CONTRACT;
+        return m_unrecoverableErrorHR;
+    }
+
+    void PauseSingleThreadedDebugger();
+#endif
+
     // Helper for sending a single pre-baked IPC event and blocking on the continue.
     // See definition of SENDIPCEVENT_BEGIN for usage pattern.
     void SendSimpleIPCEventAndBlock();
@@ -2646,7 +2656,7 @@ private:
     DWORD                 m_processId; // our pid
     BOOL                  m_trappingRuntimeThreads;
     BOOL                  m_stopped;
-    BOOL                  m_unrecoverableError;
+    HRESULT               m_unrecoverableErrorHR;
     BOOL                  m_ignoreThreadDetach;
     PTR_DebuggerMethodInfoTable   m_pMethodInfos;
     #ifdef DACCESS_COMPILE

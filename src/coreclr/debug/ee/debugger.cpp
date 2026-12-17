@@ -777,7 +777,6 @@ ShutdownTransport()
 #ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 DebuggerIPCEvent* GetSingleThreadedDebuggerIPCEventBuffer();
 HRESULT SendSingleThreadedDebuggerIPCEvent(DebuggerIPCEvent* event);
-void PauseSingleThreadedDebugger();
 #endif
 
 //
@@ -800,7 +799,7 @@ Debugger::Debugger()
     m_pRCThread(NULL),
     m_trappingRuntimeThreads(FALSE),
     m_stopped(FALSE),
-    m_unrecoverableError(FALSE),
+    m_unrecoverableErrorHR(S_OK),
     m_ignoreThreadDetach(FALSE),
     m_pMethodInfos(NULL),
     m_pForceCatchHandlerFoundEventsTable(NULL),
@@ -2586,10 +2585,20 @@ DebuggerIPCEvent* Debugger::GetIPCEventSendBuffer()
 HRESULT Debugger::SendIPCEvent()
 {
 #ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
-    return SendSingleThreadedDebuggerIPCEvent(GetSingleThreadedDebuggerIPCEventBuffer());
-#else
+    if (CORDBUnrecoverableError(this))
+    {
+        return m_unrecoverableErrorHR;
+    }
+
+    HRESULT hr = SendSingleThreadedDebuggerIPCEvent(GetSingleThreadedDebuggerIPCEventBuffer());
+    if (FAILED(hr))
+    {
+        UnrecoverableError(hr, 0, FILE_DEBUG, LINE_DEBUG, false);
+    }
+    return hr;
+#else // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
     return m_pRCThread->SendIPCEvent();
-#endif
+#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 }
 
 /******************************************************************************
@@ -12342,25 +12351,21 @@ void Debugger::UnrecoverableError(HRESULT errorHR,
     }
     CONTRACTL_END;
 
+    // GetLastError() may be zero even when an operation failed.
+    errorHR = FAILED(errorHR) ? errorHR : CORDBG_E_UNRECOVERABLE_ERROR;
+
     LOG((LF_CORDB, LL_INFO10,
          "Unrecoverable error: hr=0x%08x, code=%d, file=%s, line=%d\n",
          errorHR, errorCode, errorFile, errorLine));
 
-    //
-    // Setting this will ensure that not much else happens...
-    //
-    m_unrecoverableError = TRUE;
+    m_unrecoverableErrorHR = errorHR;
 
-#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
-    // Fill out the control block with the error. In-proc will find out when
-    // the function fails.
-    DebuggerIPCControlBlock *pDCB = m_pRCThread->GetDCB();
-
-    _ASSERTE(pDCB != NULL);
-
-    pDCB->m_errorHR = errorHR;
-    pDCB->m_errorCode = errorCode;
-#endif
+    DebuggerIPCControlBlock* pDCB = m_pRCThread != nullptr ? m_pRCThread->GetDCB() : nullptr;
+    if (pDCB != nullptr)
+    {
+        pDCB->m_errorHR = errorHR;
+        pDCB->m_errorCode = errorCode;
+    }
 
     //
     // If we're told to, exit the thread.

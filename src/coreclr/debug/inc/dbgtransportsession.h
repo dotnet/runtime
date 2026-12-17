@@ -373,11 +373,9 @@ public:
     // calling thread (replies are written to the channel before it returns). Fails with
     // HRESULT_FROM_WIN32(ERROR_NOT_READY) if the channel is not already connected.
     HRESULT InitCooperative(DebuggerIPCControlBlock* pDCB, IDebugChannel* channel);
-    // Accepts arbitrary fragments of the incoming byte stream. Apart from E_POINTER and E_UNEXPECTED (no
-    // cooperative session) any failure is fatal: the session is closed and the error is returned.
-    // Parsing stops after each queued event so the caller can dispatch it before later messages (such as
-    // SessionClose) are handled; call again with no data to continue with the buffered bytes (a no-op
-    // when nothing is buffered).
+    // Accepts stream fragments and stops after queuing an event. Call with no data
+    // to drain the buffer; S_FALSE means no new or buffered bytes.
+    // Errors after the pointer and session checks close the session.
     HRESULT ProcessIncomingBytes(const BYTE* data, DWORD size);
     // Returns true if an event from the RS is queued; retrieve it with GetNextEvent(). Never blocks.
     bool HasPendingEvent();

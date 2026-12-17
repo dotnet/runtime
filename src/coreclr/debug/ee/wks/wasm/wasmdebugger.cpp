@@ -245,9 +245,20 @@ HRESULT SendSingleThreadedDebuggerIPCEvent(DebuggerIPCEvent* event)
     return g_pDbgTransport->SendDebugEvent(event);
 }
 
-void PauseSingleThreadedDebugger()
+void Debugger::PauseSingleThreadedDebugger()
 {
-    emscripten_debugger();
+    WRAPPER_NO_CONTRACT;
+
+    if (!CORDBUnrecoverableError(this))
+    {
+        emscripten_debugger();
+    }
+
+    // A send can fail while the host handles the pause.
+    if (CORDBUnrecoverableError(this))
+    {
+        ResumeThreads(nullptr);
+    }
 }
 
 extern "C" int CoreClrWasmDebuggerTransportPump()
@@ -270,9 +281,16 @@ extern "C" int CoreClrWasmDebuggerTransportPump()
             }
 
             HRESULT hr = g_pDbgTransport->ProcessIncomingBytes(buffer, static_cast<DWORD>(readSize));
-            if (FAILED(hr))
+            if (FAILED(hr) || hr == S_FALSE)
             {
-                return hr;
+                HRESULT debuggerError = g_pDebugger->GetUnrecoverableError();
+                if (FAILED(debuggerError))
+                {
+                    return debuggerError;
+                }
+
+                // To the host, S_FALSE means resume, not idle.
+                return hr == S_FALSE ? S_OK : hr;
             }
             if (!g_pDbgTransport->HasPendingEvent())
             {
@@ -286,6 +304,12 @@ extern "C" int CoreClrWasmDebuggerTransportPump()
 
         DebuggerIPCEvent* event = g_pRCThread->GetIPCEventReceiveBuffer();
         g_pDbgTransport->GetNextEvent(event, CorDBIPC_BUFFER_SIZE);
+        HRESULT hr = g_pDebugger->GetUnrecoverableError();
+        if (FAILED(hr))
+        {
+            return hr;
+        }
+
         Debugger::DebuggerLockHolder debuggerLock(g_pDebugger, FALSE);
         DebuggerIPCEventType eventType =
             static_cast<DebuggerIPCEventType>(event->type & DB_IPCE_TYPE_MASK);
@@ -313,6 +337,11 @@ extern "C" int CoreClrWasmDebuggerTransportPump()
         else
         {
             wasContinue = HandleIPCEventWrapper(g_pDebugger, event);
+        }
+        hr = g_pDebugger->GetUnrecoverableError();
+        if (FAILED(hr))
+        {
+            return hr;
         }
         if (wasContinue)
         {

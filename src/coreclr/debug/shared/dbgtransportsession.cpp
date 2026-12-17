@@ -409,13 +409,13 @@ HRESULT DbgTransportSession::ProcessIncomingBytes(const BYTE* data, DWORD size)
     {
         return E_UNEXPECTED;
     }
-    if (size == 0 && m_cbCooperativeReceiveBuffer == 0)
-    {
-        return S_OK;
-    }
     if (m_eState == SS_Closed)
     {
         return E_UNEXPECTED;
+    }
+    if (size == 0 && m_cbCooperativeReceiveBuffer == 0)
+    {
+        return S_FALSE;
     }
     if (size > maxDataBlockSize ||
         m_cbCooperativeReceiveBuffer > maxDataBlockSize - size)
