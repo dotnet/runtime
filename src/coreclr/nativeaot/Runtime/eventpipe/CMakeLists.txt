@@ -101,7 +101,7 @@ list(APPEND EVENTPIPE_SOURCES
 )
 
 list(APPEND AOT_EVENTPIPE_DISABLED_SOURCES
-  ${NATIVEAOT_RUNTIME_DIR}/DisabledEventPipeInterface.cpp
+  ${CLR_SRC_NATIVE_DIR}/eventpipe/eventpipe-interface-disabled.cpp
   ${NATIVEAOT_RUNTIME_DIR}/disabledeventpipeinternal.cpp
   ${NATIVEAOT_RUNTIME_DIR}/disabledeventtrace.cpp
   ${NATIVEAOT_RUNTIME_DIR}/disabledruntimeeventinternal.cpp

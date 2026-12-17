@@ -572,6 +572,20 @@ GenTree* Compiler::fgMorphExpandCast(GenTreeCast* tree)
         //
         if (fgGlobalMorph && !tree->gtOverflow() && !oper->gtOverflowEx())
         {
+#ifndef TARGET_64BIT
+            if (oper->OperIs(GT_MUL_LONG))
+            {
+                DEBUG_DESTROY_NODE(tree);
+                GenTree* mul = gtNewOperNode(GT_MUL, TYP_INT, oper->AsOp()->gtOp1, oper->AsOp()->gtOp2);
+                if (oper->IsReverseOp())
+                {
+                    mul->gtFlags |= GTF_REVERSE_OPS;
+                }
+                DEBUG_DESTROY_NODE(oper);
+                return fgMorphTree(mul);
+            }
+#endif
+
             // For these operations the lower 32 bits of the result only depends
             // upon the lower 32 bits of the operands.
             //
@@ -658,12 +672,6 @@ GenTree* Compiler::fgMorphExpandCast(GenTreeCast* tree)
                 if (oper->AsOp()->gtOp2 != nullptr)
                 {
                     oper->AsOp()->gtOp2 = gtNewCastNode(TYP_INT, oper->AsOp()->gtOp2, false, dstType);
-                }
-
-                // Clear the GT_MUL_64RSLT if it is set.
-                if (oper->OperIs(GT_MUL) && (oper->gtFlags & GTF_MUL_64RSLT))
-                {
-                    oper->gtFlags &= ~GTF_MUL_64RSLT;
                 }
 
                 // The operation now produces a 32-bit result.
@@ -2905,11 +2913,6 @@ void Compiler::fgMoveOpsLeft(GenTree* tree)
         // Commutativity doesn't hold if overflow checks are needed
 
         if (tree->gtOverflowEx() || op2->gtOverflowEx())
-        {
-            return;
-        }
-
-        if (oper == GT_MUL && (op2->gtFlags & GTF_MUL_64RSLT))
         {
             return;
         }
@@ -7218,34 +7221,25 @@ GenTree* Compiler::fgMorphSmpOp(GenTree* tree, bool* optAssertionPropDone)
                 // For (long)int1 * (long)int2, we dont actually do the
                 // casts, and just multiply the 32 bit values, which will
                 // give us the 64 bit result in edx:eax.
-
-                if (tree->Is64RsltMul())
+                GenTree* longMul = fgRecognizeAndMorphLongMul(tree->AsOp());
+                if (longMul != nullptr)
                 {
-                    // We are seeing this node again.
-                    // Morph only the children of casts,
-                    // so as to avoid losing them.
-                    tree = fgMorphLongMul(tree->AsOp());
-
+                    tree = longMul;
+                    oper = tree->OperGet();
+                    op1  = tree->AsOp()->gtGetOp1();
+                    op2  = tree->AsOp()->gtGetOp2();
                     goto DONE_MORPHING_CHILDREN;
                 }
 
-                tree = fgRecognizeAndMorphLongMul(tree->AsOp());
-                op1  = tree->AsOp()->gtGetOp1();
-                op2  = tree->AsOp()->gtGetOp2();
+                op1 = tree->AsOp()->gtGetOp1();
+                op2 = tree->AsOp()->gtGetOp2();
 
-                if (tree->Is64RsltMul())
-                {
-                    goto DONE_MORPHING_CHILDREN;
-                }
+                if (tree->gtOverflow())
+                    helper = tree->IsUnsigned() ? CORINFO_HELP_ULMUL_OVF : CORINFO_HELP_LMUL_OVF;
                 else
-                {
-                    if (tree->gtOverflow())
-                        helper = tree->IsUnsigned() ? CORINFO_HELP_ULMUL_OVF : CORINFO_HELP_LMUL_OVF;
-                    else
-                        helper = CORINFO_HELP_LMUL;
+                    helper = CORINFO_HELP_LMUL;
 
-                    goto USE_HELPER_FOR_ARITH;
-                }
+                goto USE_HELPER_FOR_ARITH;
             }
 #endif // !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
 
@@ -7961,12 +7955,7 @@ DONE_MORPHING_CHILDREN:
         case GT_MUL:
 
 #if !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
-            if (typ == TYP_LONG)
-            {
-                // This must be GTF_MUL_64RSLT
-                INDEBUG(tree->AsOp()->DebugCheckLongMul());
-                return tree;
-            }
+            assert(typ != TYP_LONG);
 #endif // !defined(TARGET_64BIT) && !defined(TARGET_WASMARCH)
             goto CM_OVF_OP;
 
@@ -12701,21 +12690,21 @@ GenTree* Compiler::fgRecognizeAndMorphBitwiseRotation(GenTree* tree)
 }
 
 #if !defined(TARGET_64BIT)
-//------------------------------------------------------------------------------
-// fgRecognizeAndMorphLongMul : Check for and morph long multiplication with 32 bit operands.
-//
-// Uses "GenTree::IsValidLongMul" to check for the long multiplication pattern. Will swap
-// operands if the first one is a constant and the second one is not, even for trees which
-// end up not being eligibile for long multiplication.
+//------------------------------------------------------------------------
+// fgRecognizeAndMorphLongMul: Recognize and morph a widening 32x32->64 multiply.
 //
 // Arguments:
-//    mul  -  GT_MUL tree to check for a long multiplication opportunity
+//    mul - A TYP_LONG GT_MUL node.
 //
 // Return Value:
-//    The original tree, with operands possibly swapped, if it is not eligible for long multiplication.
-//    Tree with GTF_MUL_64RSLT set, side effect flags propagated, and children morphed if it is.
+//    A new GT_MUL_LONG GenTreeMultiRegOp, or nullptr if recognition fails.
 //
-GenTreeOp* Compiler::fgRecognizeAndMorphLongMul(GenTreeOp* mul)
+// Remarks:
+//    Validates with IsValidLongMul, swapping a constant op1 to op2 as needed.
+//    Unwraps and morphs the TYP_INT operands, narrowing a fitting constant op2
+//    to GT_CNS_INT. Sets GTF_UNSIGNED to match op1's extension.
+//
+GenTree* Compiler::fgRecognizeAndMorphLongMul(GenTreeOp* mul)
 {
     assert(mul->OperIs(GT_MUL));
     assert(mul->TypeIs(TYP_LONG));
@@ -12723,67 +12712,45 @@ GenTreeOp* Compiler::fgRecognizeAndMorphLongMul(GenTreeOp* mul)
     GenTree* op1 = mul->gtGetOp1();
     GenTree* op2 = mul->gtGetOp2();
 
-    // "IsValidLongMul" and decomposition do not handle constant op1.
     if (op1->IsIntegralConst())
     {
         std::swap(op1, op2);
         mul->gtOp1 = op1;
         mul->gtOp2 = op2;
+        mul->gtFlags &= ~GTF_REVERSE_OPS;
     }
 
     if (!mul->IsValidLongMul())
     {
-        return mul;
+        return nullptr;
     }
 
-    // MUL_LONG needs to do the work the casts would have done.
-    mul->ClearUnsigned();
-    if (op1->IsUnsigned())
+    const bool isUnsigned = op1->IsUnsigned();
+    const bool reverseOps = mul->IsReverseOp();
+
+    GenTree* intOp1 = op1->AsCast()->CastOp();
+    GenTree* intOp2 = op2->OperIs(GT_CAST)
+                          ? op2->AsCast()->CastOp()
+                          : gtNewIconNode(static_cast<int32_t>(op2->AsIntConCommon()->IntegralValue()));
+
+    DEBUG_DESTROY_NODE(op1);
+    DEBUG_DESTROY_NODE(op2);
+    DEBUG_DESTROY_NODE(mul);
+
+    intOp1 = fgMorphTree(intOp1);
+    intOp2 = fgMorphTree(intOp2);
+
+    GenTreeMultiRegOp* mulLong = new (this, GT_MUL_LONG) GenTreeMultiRegOp(GT_MUL_LONG, TYP_LONG, intOp1, intOp2);
+    if (isUnsigned)
     {
-        mul->SetUnsigned();
+        mulLong->SetUnsigned();
     }
-
-    // "IsValidLongMul" returned "true", so this GT_MUL cannot overflow.
-    mul->ClearOverflow();
-    mul->Set64RsltMul();
-
-    return fgMorphLongMul(mul);
-}
-
-//------------------------------------------------------------------------------
-// fgMorphLongMul : Morphs GT_MUL nodes marked with GTF_MUL_64RSLT.
-//
-// Morphs *only* the operands of casts that compose the long mul to
-// avoid them being folded always.
-//
-// Arguments:
-//    mul  -  GT_MUL tree to morph operands of
-//
-// Return Value:
-//    The original tree, with operands morphed and flags propagated.
-//
-GenTreeOp* Compiler::fgMorphLongMul(GenTreeOp* mul)
-{
-    INDEBUG(mul->DebugCheckLongMul());
-
-    GenTree* op1 = mul->gtGetOp1();
-    GenTree* op2 = mul->gtGetOp2();
-
-    // Morph the operands. We cannot allow the casts to go away, so we morph their operands directly.
-    op1->AsCast()->CastOp() = fgMorphTree(op1->AsCast()->CastOp());
-    op1->SetAllEffectsFlags(op1->AsCast()->CastOp());
-
-    if (op2->OperIs(GT_CAST))
+    if (reverseOps)
     {
-        op2->AsCast()->CastOp() = fgMorphTree(op2->AsCast()->CastOp());
-        op2->SetAllEffectsFlags(op2->AsCast()->CastOp());
+        mulLong->gtFlags |= GTF_REVERSE_OPS;
     }
 
-    mul->SetAllEffectsFlags(op1, op2);
-    op1->SetDoNotCSE();
-    op2->SetDoNotCSE();
-
-    return mul;
+    return mulLong;
 }
 #endif // !defined(TARGET_64BIT)
 

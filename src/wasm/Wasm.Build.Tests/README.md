@@ -57,6 +57,8 @@ For this, the builds get cached using `ProjectInfo` as the key.
 
     - Bundle checks read original native and prebuilt ReadyToRun assets from the pack,
       decoding manifest-listed gzip entries when the raw files aren't present.
+      For CoreCLR prelinks, they compare against the production or diagnostics flavor
+      selected by the build or publish.
 
     - Keep in mind, that if you have any non-test changes, and don't regenerate
       the nuget packages, then you will still be running tests against the
@@ -163,7 +165,16 @@ barrier at that point would deadlock. Optional HTTP failures permit startup,
 while rejected fetches retain their existing fatal-error behavior. Native Wasm
 cache recovery remains covered by `Blazor.AssetCachingTests`.
 
-If you want to test templating mechanism, use `CreateWasmTemplateProject`. Otherwise, use `CopyTestAsset` with either `WasmBasicTestApp` or `BlazorBasicTestApp`, adding your custom `TestScenario` or using a generic `DotnetRun` scenario in case of WASM app and adding a page with test in case of Blazor app. Bigger snippets of code should be saved in `src/wasm/testassets` and placed in the application using methods: `ReplaceFile` or `File.Move`. Replacing existing small parts of code with custom lines is done with `UpdateFile`.
+If you want to test templating mechanism, use `CreateWasmTemplateProject`. Otherwise, use `CopyTestAsset` with either `WasmBasicTestApp` or `BlazorBasicTestApp`, adding your custom `TestScenario` or using a generic `DotnetRun` scenario in case of WASM app and adding a page with test in case of Blazor app.
+
+Keep application source and project fixtures in `src/wasm/testassets`;
+copy the appropriate fixture with `ReplaceFile` or `File.Move`. Do not embed
+source snippets or use inline text replacements to customize fixtures, even
+for small changes. Prefer scenarios, separate asset variants and existing
+project-configuration helpers over `UpdateFile` or string replacement.
+If changing file contents between builds is itself the behavior under test,
+prefer replacing the file with an asset variant; justify any unavoidable
+inline replacement in the test.
 
 ## Reviewing test changes
 
@@ -175,6 +186,10 @@ category conventions above.
   or reproducing the output protocol in a test. Dedicated assets are appropriate
   for substantially different applications. Reuse runtime/pack setup helpers
   before adding properties to a shared client asset.
+- Flag inline source and text-based fixture rewrites, including small
+  `UpdateFile` replacements. Ask for asset files, scenarios or configuration
+  helpers instead; an inline replacement needs a test-specific justification
+  when the file-change behavior cannot be exercised with asset variants.
 - Use `TestCategory` for runtime/workload selection already expressed by that
   category instead of duplicating it in a condition. Check the actual lane
   filters first; keep guards for independent unsupported feature combinations.
@@ -193,6 +208,16 @@ category conventions above.
   that state but cannot create it. Prefer external observations for assertions.
   Preserve binlog artifacts for diagnosis. Property/argument checks do not
   replace browser execution or bundle checks for changed runtime behavior.
+- Review changed integration assertions as well as missing tests. For each
+  generated-file existence, content or property assertion, name the regression
+  it catches that the app's output or bundle check would not. If it only pins an
+  intermediate filename or implementation detail, ask whether the behavioral
+  check is sufficient; this is a non-blocking simplification question, not an
+  instruction to remove the assertion.
+  Keep independently useful build/artifact assertions: an unchanged object
+  timestamp proves no-op reuse, independent pack bytes prove provenance, and a
+  required bundle file proves deployment completeness. Runtime output alone
+  cannot establish those contracts.
 - Keep detailed generated-source shape assertions in generator unit tests.
   Integration tests should exercise trimming, loading, binding and invocation,
   with only the output-shape checks needed to establish compatibility, such as

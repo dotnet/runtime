@@ -87,7 +87,7 @@ export function httpAbort(controller: HttpController): void {
             }
         }
         if (!controller.isAborted && !controller.abortController.signal.aborted) {
-            controller.abortController.abort("AbortError");
+            controller.abortController.abort();
         }
     } catch {
         // ignore

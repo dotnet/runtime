@@ -7379,8 +7379,7 @@ private:
 
 #if !defined(TARGET_64BIT)
     //                  Recognize and morph a long multiplication with 32 bit operands.
-    GenTreeOp* fgRecognizeAndMorphLongMul(GenTreeOp* mul);
-    GenTreeOp* fgMorphLongMul(GenTreeOp* mul);
+    GenTree* fgRecognizeAndMorphLongMul(GenTreeOp* mul);
 #endif
 
     //-------- Determine the order in which the trees will be evaluated -------
