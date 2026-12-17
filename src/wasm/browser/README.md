@@ -280,6 +280,14 @@ runtime is available.
 (`WasmPerformanceInstrumentation`) must explicitly opt into diagnostics via
 `WasmNativeFlavor=Development` or `EnableDiagnostics=true`.
 
+## CoreCLR browser debugger
+
+Set `EnableBrowserDebugger=true` on the runtime build and the `browser-wasm`
+app. The app must be single-threaded with `DebuggerSupport=true`.
+
+The default Debug build uses app IL and prebuilt ReadyToRun framework assemblies.
+To debug a published app, set `PublishReadyToRun=false` to use IL for both.
+
 ## Upgrading Emscripten
 
 Bumping Emscripten version involves these steps:

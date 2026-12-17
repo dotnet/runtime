@@ -41,7 +41,9 @@
 
     <Error Condition="'$(EnableBrowserDebugger)' == 'true' and ('$(FeatureMultithreading)' == 'true' or '$(WasmEnableThreads)' == 'true')"
            Text="EnableBrowserDebugger requires a single-threaded browser-wasm build." />
-    <ItemGroup Condition="'$(EnableBrowserDebugger)' == 'true' and '$(DebuggerSupport)' != 'false'">
+    <Error Condition="'$(EnableBrowserDebugger)' == 'true' and '$(DebuggerSupport)' == 'false'"
+           Text="EnableBrowserDebugger requires DebuggerSupport=true." />
+    <ItemGroup Condition="'$(EnableBrowserDebugger)' == 'true'">
       <EmccExportedFunction Include="_CoreClrWasmDebuggerTransportDequeueOutgoing" />
       <EmccExportedFunction Include="_CoreClrWasmDebuggerTransportEnqueueIncoming" />
       <EmccExportedFunction Include="_CoreClrWasmDebuggerTransportPump" />

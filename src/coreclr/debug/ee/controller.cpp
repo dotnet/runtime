@@ -9177,14 +9177,6 @@ protected:
     {
         _ASSERTE(pInfo != NULL);
 
-        // A FrameInfo may have both Method + Chain rolled into one.
-        if (!pInfo->HasMethodFrame() && !pInfo->HasStubFrame())
-        {
-            // We're  a chain. Ignore it and keep looking.
-            return SWA_CONTINUE;
-        }
-
-        // So now this is the first non-chain, non-Debugger namespace frame.
         // LW frames don't have a name, so we check if it's LW first.
         if (pInfo->eStubFrameType == STUBFRAME_LIGHTWEIGHT_FUNCTION)
         {
@@ -9192,9 +9184,8 @@ protected:
             return SWA_ABORT;
         }
 
-        // Ignore Debugger.Break() frames.
-        // All Debugger.Break calls will have this on the stack.
-        if (DebuggerUserBreakpoint::IsFrameInDebuggerNamespace(pInfo))
+        // Namespace lookup requires a method frame.
+        if (!pInfo->HasMethodFrame() || DebuggerUserBreakpoint::IsFrameInDebuggerNamespace(pInfo))
         {
             return SWA_CONTINUE;
         }
