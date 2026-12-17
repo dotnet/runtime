@@ -7,15 +7,11 @@ internal static partial class Interop
 {
     internal static partial class Kernel32
     {
-        // https://learn.microsoft.com/windows/win32/devio/storage-read-capacity
+        // https://learn.microsoft.com/windows/win32/api/winioctl/ns-winioctl-get_length_information
         [StructLayout(LayoutKind.Sequential)]
-        internal struct STORAGE_READ_CAPACITY
+        internal struct GET_LENGTH_INFORMATION
         {
-            internal uint Version;
-            internal uint Size;
-            internal uint BlockLength;
-            internal long NumberOfBlocks;
-            internal long DiskLength;
+            internal long Length;
         }
     }
 }

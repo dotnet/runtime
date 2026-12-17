@@ -1,9 +1,49 @@
 <Project>
-  <Import Project="..\..\..\Directory.Build.targets" />
+  <Import Project="..\Directory.Build.targets" />
 
   <PropertyGroup>
-    <StableVersion Condition="'$(DotNetFinalVersionKind)' == 'release' and '$(IsShipping)' == 'true'">$(ProductVersion)</StableVersion>
+    <!-- IncludeBuildOutput needs to be set to true to make NuGet include the passed in debug symbol files. -->
+    <IncludeBuildOutput>true</IncludeBuildOutput>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddProjectReferenceFilesToPackage</TargetsForTfmSpecificContentInPackage>
+    <TargetsForTfmSpecificDebugSymbolsInPackage>$(TargetsForTfmSpecificDebugSymbolsInPackage);AddProjectReferenceSymbolsToPackage</TargetsForTfmSpecificDebugSymbolsInPackage>
   </PropertyGroup>
 
-  <Import Project="$(NuGetPackageRoot)\microsoft.dotnet.build.tasks.packaging\$(MicrosoftDotNetBuildTasksPackagingVersion)\build\Microsoft.DotNet.Build.Tasks.Packaging.targets" />
+  <PropertyGroup Condition="'$(IsGraphBuild)' == 'true'">
+    <!-- The referenced projects are only built and queried for their files to package. Their references aren't needed. -->
+    <AddTransitiveProjectReferencesInStaticGraph>false</AddTransitiveProjectReferencesInStaticGraph>
+  </PropertyGroup>
+
+  <!-- Pack depends on Build. The references are called without target framework negotiation, so their outer builds are called. -->
+  <ItemGroup Condition="'$(IsGraphBuild)' == 'true'">
+    <ProjectReferenceTargets Include="Pack" Targets=".projectReferenceTargetsOrDefaultTargets;GetFilesToPackage" OuterBuild="true" />
+    <ProjectReferenceTargets Include="Pack" Targets="GetNativeManifest" OuterBuild="true" SkipNonexistentTargets="true" />
+  </ItemGroup>
+
+  <!-- Referenced projects return the files to package with their package folder in the TargetPath metadata. -->
+  <Target Name="GetProjectReferenceFilesToPackage"
+          Condition="'@(ProjectReference)' != ''">
+    <MSBuild Projects="@(ProjectReference)"
+             Targets="GetFilesToPackage"
+             BuildInParallel="$(BuildInParallel)">
+      <Output TaskParameter="TargetOutputs" ItemName="_ProjectReferenceFileToPackage" />
+    </MSBuild>
+  </Target>
+
+  <Target Name="AddProjectReferenceFilesToPackage"
+          DependsOnTargets="GetProjectReferenceFilesToPackage">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(_ProjectReferenceFileToPackage)"
+                              Exclude="@(_ProjectReferenceFileToPackage->WithMetadataValue('Extension', '.pdb'))"
+                              PackagePath="%(_ProjectReferenceFileToPackage.TargetPath)/" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="AddProjectReferenceSymbolsToPackage"
+          DependsOnTargets="GetProjectReferenceFilesToPackage">
+    <ItemGroup>
+      <TfmSpecificDebugSymbolsFile Include="@(_ProjectReferenceFileToPackage->WithMetadataValue('Extension', '.pdb'))"
+                                   TargetPath="/%(_ProjectReferenceFileToPackage.TargetPath)/%(Filename)%(Extension)"
+                                   TargetFramework="$(TargetFramework)" />
+    </ItemGroup>
+  </Target>
 </Project>

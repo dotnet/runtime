@@ -209,6 +209,33 @@ validates that the loaded table address is aligned to a group. Since the table's
 aligned within the image, aligning the payload base keeps the loaded table address aligned as well.
 This alignment also satisfies the 16-byte alignment used for vector constants.)
 
+##### Memory64 IL-only wrappers
+
+For a memory64 (wasm64) host, the version 2 IL-only wrapper imports an `i64` memory and an
+immutable `i64` `__memory_base` global. The destination pointer parameter of `getWebcilSize` is
+also `i64`. The host supplies `__memory_base` as an immutable `WebAssembly.Global` with value
+type `i64` and a JavaScript `BigInt` value.
+
+``` wat
+(module
+  (import "webcil" "memory" (memory (;0;) i64 1))
+  (import "webcil" "__memory_base" (global (;0;) i64))
+  (global (export "webcilVersion") i32 (i32.const 2))
+  (func (export "getWebcilSize") (param $destPtr i64) (result)
+    local.get $destPtr
+    i32.const 0
+    i32.const 4
+    memory.init 0)
+  (data "\0f\00\00\00") ;; data segment 0: payloadSize - passive
+  (data (global.get 0) "webcil Payload\cc")) ;; data segment 1: active at __memory_base
+```
+
+The wrapper version remains 2, and `webcilVersion` remains an `i32` global. Both data segments,
+the Webcil payload format, and the 4-byte payload alignment within the module are unchanged.
+In particular, `payloadSize` is still a little-endian `u32`; `getWebcilSize` writes those same
+4 bytes, and its `memory.init` source offset and length operands remain `i32`.
+Memory64 is not supported by the passive version 0 wrapper.
+
 ##### WASI host composition
 
 WASI hosts use offline composition rather than instantiating R2R modules at runtime.
@@ -239,6 +266,48 @@ Placing a composite on disk without composing it into the host does not satisfy 
 Publishing sizes the host reservations from the generated app/framework composite. Runtime tests
 instead use the shared corerun's fixed reservations and compose only their test assemblies.
 See [the WASI R2R workflow](../../workflow/building/coreclr/wasi-r2r.md) for usage and diagnostics.
+
+### Composite component bundle
+
+A browser composite ReadyToRun build may package its component images together in one version 2
+self-installing wrapper with `tableSize` zero. Its payload is not itself a Webcil image. It starts with
+the following little-endian header and directory:
+
+```c
+struct WebcilBundleHeader {
+    uint8_t id[4];            // "WbIB"
+    uint16_t versionMajor;    // 1
+    uint16_t versionMinor;    // 0
+    uint32_t entryCount;
+    uint32_t stringTableOffset;
+    uint32_t stringTableSize;
+};
+
+struct WebcilBundleEntry {
+    uint32_t nameOffset;      // relative to the string table
+    uint32_t nameLength;      // UTF-8 bytes
+    uint32_t imageOffset;     // relative to the bundle payload
+    uint32_t imageSize;
+};
+```
+
+The directory immediately follows the header. Each name is a relative, slash-separated assembly path
+ending in `.dll`; empty, `.` and `..` path components, backslashes, control characters, and duplicate
+assembly file names are invalid. Each image starts at a 16-byte-aligned offset after the string table,
+and images must not overlap. Images are independent version 1 Webcil component payloads with their
+own RVA spaces and no function-table relocations.
+
+The host allocates a 16-byte-aligned range for the whole payload, instantiates the wrapper once, and
+validates the directory before exposing each image as a separate `(address, size)` assembly view. It
+keeps that memory alive for the lifetime of those views. Composite code remains in a separate
+ReadyToRun module. Bundling is enabled by default for browser composite publishing; set
+`WasmBundleCompositeComponents=false` to emit separate component wrappers if the bundle is too
+large for a browser's per-entry HTTP cache limit. Lazy-loaded assemblies are excluded from the
+composite and are compiled separately. The composite is compiled without references to lazy-loaded
+assemblies, so composite methods that use them are not precompiled and run in the interpreter.
+The CoreCLR browser host exposes `getDotnetRuntime(id).INTERNAL.getLoadedAssemblyBytes(path)` for
+consumers that need the individual image bytes. It returns a copy of the registered assembly or PDB
+view, or `undefined` if the asset has not been loaded; it does not fetch lazy assets.
 
 ### Webcil payload
 

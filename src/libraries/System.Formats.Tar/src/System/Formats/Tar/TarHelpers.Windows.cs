@@ -41,9 +41,14 @@ namespace System.Formats.Tar
         internal static FileId GetFileId(string filePath)
         {
             using SafeFileHandle handle = File.OpenHandle(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            if (!Interop.Kernel32.GetFileInformationByHandle(handle, out Interop.Kernel32.BY_HANDLE_FILE_INFORMATION fileInfo))
+            Interop.Kernel32.BY_HANDLE_FILE_INFORMATION fileInfo;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError(), filePath);
+                if (!Interop.Kernel32.GetFileInformationByHandle(handle, out fileInfo))
+                {
+                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError(), filePath);
+                }
             }
             ulong fileIndex = ((ulong)fileInfo.nFileIndexHigh << 32) | fileInfo.nFileIndexLow;
             return new FileId((long)fileInfo.dwVolumeSerialNumber, (long)fileIndex);
@@ -70,9 +75,14 @@ namespace System.Formats.Tar
                 throw Win32Marshal.GetExceptionForWin32Error(error, path);
             }
 
-            if (!Interop.Kernel32.GetFileInformationByHandle(handle, out Interop.Kernel32.BY_HANDLE_FILE_INFORMATION fileInfo))
+            Interop.Kernel32.BY_HANDLE_FILE_INFORMATION fileInfo;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError(), path);
+                if (!Interop.Kernel32.GetFileInformationByHandle(handle, out fileInfo))
+                {
+                    throw Win32Marshal.GetExceptionForWin32Error(Marshal.GetLastPInvokeError(), path);
+                }
             }
 
             ulong fileIndex = ((ulong)fileInfo.nFileIndexHigh << 32) | fileInfo.nFileIndexLow;
