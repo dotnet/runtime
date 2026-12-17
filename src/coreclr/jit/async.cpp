@@ -2512,7 +2512,7 @@ bool AsyncTransformation::IsReusableSuspension(const AsyncState*          state,
             return GenTreeLclVarCommon::EqualsLocal(first->AsLclVarCommon(), second->AsLclVarCommon());
         }
 
-        return GenTreeStoreLclVars::EqualsDestinations(first->AsStoreLclVars(), second->AsStoreLclVars());
+        return GenTreeStoreLclVars::EqualDestinations(first->AsStoreLclVars(), second->AsStoreLclVars());
     };
 
     if ((defInfo.DefinitionNode != nullptr) &&

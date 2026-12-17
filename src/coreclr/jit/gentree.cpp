@@ -2936,7 +2936,7 @@ AGAIN:
             switch (oper)
             {
                 case GT_STORE_LCL_VARS:
-                    if (!GenTreeStoreLclVars::EqualsDestinations(op1->AsStoreLclVars(), op2->AsStoreLclVars()))
+                    if (!GenTreeStoreLclVars::EqualDestinations(op1->AsStoreLclVars(), op2->AsStoreLclVars()))
                     {
                         return false;
                     }
@@ -36114,7 +36114,7 @@ bool GenTreeLclVarCommon::EqualsLocal(GenTreeLclVarCommon* lcl1, GenTreeLclVarCo
 }
 
 //------------------------------------------------------------------------
-// EqualsDestinations:
+// EqualDestinations:
 //   Check if two stores have equal ordered destination local numbers and source offsets.
 //
 // Arguments:
@@ -36127,7 +36127,7 @@ bool GenTreeLclVarCommon::EqualsLocal(GenTreeLclVarCommon* lcl1, GenTreeLclVarCo
 // Remarks:
 //   Does not check the data node for equality.
 //
-bool GenTreeStoreLclVars::EqualsDestinations(const GenTreeStoreLclVars* first, const GenTreeStoreLclVars* second)
+bool GenTreeStoreLclVars::EqualDestinations(const GenTreeStoreLclVars* first, const GenTreeStoreLclVars* second)
 {
     if (first->gtCount != second->gtCount)
     {
