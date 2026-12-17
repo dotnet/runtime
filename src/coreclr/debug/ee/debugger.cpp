@@ -6611,6 +6611,9 @@ HRESULT Debugger::LaunchDebuggerForUser(Thread * pThread, EXCEPTION_POINTERS * p
 {
     WRAPPER_NO_CONTRACT;
 
+#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+    return E_NOTIMPL;
+#else // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
     LOG((LF_CORDB, LL_INFO10000, "D::LDFU: Attaching Debugger.\n"));
 
     //
@@ -6649,6 +6652,7 @@ HRESULT Debugger::LaunchDebuggerForUser(Thread * pThread, EXCEPTION_POINTERS * p
     }
 
     return S_OK;
+#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 }
 
 
