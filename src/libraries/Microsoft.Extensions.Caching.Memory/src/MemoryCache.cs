@@ -555,7 +555,13 @@ namespace Microsoft.Extensions.Caching.Memory
 
             long priorSize = priorEntry?.Size ?? 0;
             long sizeRead = coherentState.Size;
-            for (int i = 0; i < 100; i++)
+            SpinWait spinWait = default;
+
+            // No attempt limit. A bounded loop ends its last lost race by answering "does not fit",
+            // and the caller treats that answer as a capacity eviction, so the bound is exactly how a
+            // lost race turns into an eviction. Here a lost race only means the decision has to be
+            // made again against the value the compare-exchange returned.
+            while (true)
             {
                 // The capacity decision still accounts for the prior entry being replaced (its size is
                 // freed by the replace), so a same-or-smaller replacement at the size limit is admitted.
@@ -568,7 +574,10 @@ namespace Microsoft.Extensions.Caching.Memory
 
                 if ((ulong)sizeAfterReplace > (ulong)sizeLimit)
                 {
-                    // Exceeds the limit (or overflow); return true without updating the cache size.
+                    // The total this thread read has no room for the entry, and that read is the value
+                    // the compare-exchange below has to match, so the answer is about the total as it
+                    // stands rather than about a race this thread lost. Overflow lands here too, as it
+                    // did before: the unsigned comparison treats it as "does not fit".
                     return true;
                 }
 
@@ -578,10 +587,17 @@ namespace Microsoft.Extensions.Caching.Memory
                 {
                     return false;
                 }
-                sizeRead = original;
-            }
 
-            return true;
+                // The exchange returned the value another writer left there, which is the total this
+                // thread's decision has to be made against, so the loop reads it back rather than
+                // answering. Every failed attempt here is another writer's committed insert, so this
+                // is not a spin on a state nobody can change; it is a re-read of a total that another
+                // writer is moving forward. Back off between attempts instead of spinning on the cache
+                // line: SpinOnce spins briefly, then yields, then sleeps as the contention persists, so
+                // a writer that keeps losing stops competing with the writers that are winning.
+                sizeRead = original;
+                spinWait.SpinOnce();
+            }
         }
 
         private int lockFlag;

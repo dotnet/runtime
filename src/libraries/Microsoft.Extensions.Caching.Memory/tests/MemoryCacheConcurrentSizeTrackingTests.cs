@@ -2,6 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Collections.Concurrent;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
@@ -116,6 +118,449 @@ namespace Microsoft.Extensions.Caching.Memory
             }
 
             Assert.Equal(Probe, retained);
+        }
+
+        // The admission check used to give up after a fixed number of CompareExchange attempts and
+        // report "over capacity" when it did. With the working set well under the limit, no entry can
+        // be legitimately rejected, so every insert must be admitted and the tracked size must match
+        // the sum of the entry sizes exactly.
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [OuterLoop]
+        public void ConcurrentSet_WithRoomUnderLimit_AdmitsEveryEntryAndTracksSizeExactly()
+        {
+            const int EntriesPerThread = 20_000;
+            const int EntrySize = 8;
+            int threadCount = Math.Min(Math.Max(4, Environment.ProcessorCount), 16);
+            long expectedSize = (long)threadCount * EntriesPerThread * EntrySize;
+
+            using MemoryCache cache = new(new MemoryCacheOptions
+            {
+                SizeLimit = expectedSize * 2, // twice the working set, so nothing can be rejected
+                TrackStatistics = true
+            });
+
+            Task[] workers = new Task[threadCount];
+            for (int t = 0; t < threadCount; t++)
+            {
+                int threadId = t;
+                workers[t] = Task.Factory.StartNew(
+                    () =>
+                    {
+                        for (int i = 0; i < EntriesPerThread; i++)
+                        {
+                            using ICacheEntry entry = cache.CreateEntry((threadId * EntriesPerThread) + i);
+                            entry.Size = EntrySize;
+                            entry.Value = i;
+                        }
+                    },
+                    TaskCreationOptions.LongRunning);
+            }
+
+            Task.WaitAll(workers);
+
+            Assert.Equal(threadCount * EntriesPerThread, cache.Count);
+            Assert.Equal(expectedSize, cache.GetCurrentStatistics()!.CurrentEstimatedSize);
+        }
+
+        // The working set is far below the limit, so nothing may be rejected, and the tracked size has
+        // to match the sum of the entry sizes exactly. Every Set takes the same path here, because
+        // admission no longer has a contended path to take.
+        [ConditionalFact]
+        public void Admission_AdmitsEveryEntryAndTracksSizeExactly()
+        {
+            const int EntryCount = 10_000;
+            const int EntrySize = 8;
+
+            using MemoryCache cache = new(new MemoryCacheOptions
+            {
+                SizeLimit = (long)EntryCount * EntrySize * 2,
+                TrackStatistics = true
+            });
+
+            for (int i = 0; i < EntryCount; i++)
+            {
+                using ICacheEntry entry = cache.CreateEntry(i);
+                entry.Size = EntrySize;
+                entry.Value = i;
+            }
+
+            Assert.Equal(EntryCount, cache.Count);
+            Assert.Equal((long)EntryCount * EntrySize, cache.Size);
+            Assert.Equal((long)EntryCount * EntrySize, cache.GetCurrentStatistics()!.CurrentEstimatedSize);
+        }
+
+        // The admission can also answer "does not fit". Nothing about that answer may depend on
+        // contention: the entry is refused with Capacity, the tracked size is untouched, and an entry
+        // that does fit is still admitted.
+        [ConditionalFact]
+        public void Admission_RefusesEntryThatDoesNotFitAndAdmitsTheNextOne()
+        {
+            const int SizeLimit = 10;
+
+            using MemoryCache cache = new(new MemoryCacheOptions
+            {
+                SizeLimit = SizeLimit,
+            });
+
+            // The refusal is asserted on the cache state rather than on the post-eviction callback: the
+            // callback is dispatched to the thread pool by design, so waiting for it here would make the
+            // test depend on thread pool scheduling instead of on the admission decision.
+            cache.Set("too-big", "value", new MemoryCacheEntryOptions { Size = SizeLimit + 1 });
+
+            Assert.False(cache.TryGetValue("too-big", out _));
+            Assert.Equal(0, cache.Count);
+            Assert.Equal(0, cache.Size);
+
+            cache.Set("fits", "value", new MemoryCacheEntryOptions { Size = SizeLimit });
+
+            Assert.True(cache.TryGetValue("fits", out object? admitted));
+            Assert.Equal("value", admitted);
+            Assert.Equal(SizeLimit, cache.Size);
+        }
+
+        // The same key from several threads. A replace that is admitted must leave the cache holding one
+        // entry of that size, and no Set may be reported as a capacity eviction while the cache is far
+        // below its limit: a lost race is not a full cache.
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [OuterLoop]
+        public void ConcurrentReplace_KeepsSizeExactAndEvictsNothing()
+        {
+            const int ThreadCount = 8;
+            const int SetsPerThread = 2_000;
+            const int EntrySize = 4;
+
+            ConcurrentQueue<EvictionReason> evictionReasons = new();
+
+            using MemoryCache cache = new(new MemoryCacheOptions
+            {
+                SizeLimit = 1_000_000, // far larger than the working set below
+                TrackStatistics = true
+            });
+
+            MemoryCacheEntryOptions options = new() { Size = EntrySize };
+            options.RegisterPostEvictionCallback((_, _, reason, _) => evictionReasons.Enqueue(reason));
+
+            Task[] workers = new Task[ThreadCount];
+            for (int t = 0; t < ThreadCount; t++)
+            {
+                int threadId = t;
+                workers[t] = Task.Factory.StartNew(
+                    () =>
+                    {
+                        for (int i = 0; i < SetsPerThread; i++)
+                        {
+                            cache.Set("key", (threadId, i), options);
+                        }
+                    },
+                    TaskCreationOptions.LongRunning);
+            }
+
+            Task.WaitAll(workers);
+
+            // The callbacks run on the thread pool, so they are not joined by waiting for the workers.
+            WaitForEvictionCallbacksToSettle(evictionReasons);
+            Assert.Equal(1, cache.Count);
+            Assert.True(cache.TryGetValue("key", out object? retained));
+            Assert.IsType<(int, int)>(retained);
+            Assert.Equal(EntrySize, cache.Size);
+            Assert.DoesNotContain(EvictionReason.Capacity, evictionReasons);
+        }
+
+        // The same shape across many keys. Which interleaving an individual Set meets depends on
+        // timing; the invariants do not: every entry is counted once, and nothing is evicted for
+        // capacity while the cache is far below its limit.
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [OuterLoop]
+        public void ConcurrentSetReplace_KeepsSizeExactAndEvictsNothing()
+        {
+            const int KeyCount = 32;
+            const int SetsPerThread = 2_000;
+            const int EntrySize = 4;
+
+            ConcurrentQueue<EvictionReason> evictionReasons = new();
+
+            using MemoryCache cache = new(new MemoryCacheOptions
+            {
+                SizeLimit = 1_000_000, // far larger than the working set below
+                TrackStatistics = true
+            });
+
+            MemoryCacheEntryOptions options = new() { Size = EntrySize };
+            options.RegisterPostEvictionCallback((_, _, reason, _) => evictionReasons.Enqueue(reason));
+
+            Task[] workers = new Task[Math.Min(Math.Max(4, Environment.ProcessorCount), 16)];
+            for (int t = 0; t < workers.Length; t++)
+            {
+                int threadId = t;
+                workers[t] = Task.Factory.StartNew(
+                    () =>
+                    {
+                        for (int i = 0; i < SetsPerThread; i++)
+                        {
+                            cache.Set("key" + ((threadId + i) % KeyCount), i, options);
+                        }
+                    },
+                    TaskCreationOptions.LongRunning);
+            }
+
+            Task.WaitAll(workers);
+
+            WaitForEvictionCallbacksToSettle(evictionReasons);
+            Assert.Equal(KeyCount, cache.Count);
+            Assert.Equal((long)KeyCount * EntrySize, cache.Size);
+            Assert.DoesNotContain(EvictionReason.Capacity, evictionReasons);
+        }
+
+        // An admission must not answer "does not fit" because another write committed first. Every
+        // insert here fits on its own and the limit is far above the working set, so a Capacity answer
+        // can only come from a decision that was not made against a current total.
+        [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsMultithreadingSupported))]
+        [OuterLoop]
+        public void Admission_WithConcurrentRemovals_NeverRefusesAnEntryThatFits()
+        {
+            const int KeyCount = 512;
+            const int EntrySize = 4;
+            const int SetsPerThread = 5_000;
+
+            ConcurrentQueue<EvictionReason> evictionReasons = new();
+            using MemoryCache cache = new(new MemoryCacheOptions
+            {
+                SizeLimit = (long)KeyCount * EntrySize * 64, // room for every key many times over
+                TrackStatistics = true
+            });
+
+            MemoryCacheEntryOptions options = new() { Size = EntrySize };
+            options.RegisterPostEvictionCallback((_, _, reason, _) => evictionReasons.Enqueue(reason));
+
+            using CancellationTokenSource stop = new();
+            Task remover = Task.Factory.StartNew(
+                () =>
+                {
+                    int key = 0;
+                    while (!stop.IsCancellationRequested)
+                    {
+                        cache.Remove(key++ % KeyCount);
+                    }
+                },
+                TaskCreationOptions.LongRunning);
+
+            Task[] workers = new Task[Math.Min(Math.Max(4, Environment.ProcessorCount), 16)];
+            for (int t = 0; t < workers.Length; t++)
+            {
+                int threadId = t;
+                workers[t] = Task.Factory.StartNew(
+                    () =>
+                    {
+                        for (int i = 0; i < SetsPerThread; i++)
+                        {
+                            cache.Set((threadId * 7) + (i % KeyCount), i, options);
+                        }
+                    },
+                    TaskCreationOptions.LongRunning);
+            }
+
+            Task.WaitAll(workers);
+            stop.Cancel();
+            remover.Wait();
+
+            WaitForEvictionCallbacksToSettle(evictionReasons);
+            Assert.DoesNotContain(EvictionReason.Capacity, evictionReasons);
+        }
+
+        // A replacement is decided against the total with the entry it replaces accounted for, so a
+        // replacement that fits at the limit is admitted, and the tracked size ends up as the new
+        // entry's size alone.
+        [Fact]
+        public void Admission_ReplacementThatFitsAtTheLimitIsAdmitted()
+        {
+            const int SizeLimit = 10;
+
+            using MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = SizeLimit });
+
+            cache.Set("key", "first", new MemoryCacheEntryOptions { Size = 6 });
+            cache.Set("key", "second", new MemoryCacheEntryOptions { Size = 5 });
+
+            Assert.True(cache.TryGetValue("key", out object? value));
+            Assert.Equal("second", value);
+            Assert.Equal(5, cache.Size);
+            Assert.Equal(1, cache.Count);
+        }
+
+        // Entries that together exactly fill the limit must all be admitted: the decision comes from the
+        // total the add returned, so no write can be refused because a concurrent write was in flight.
+        [Fact]
+        public void Admission_AdmitsEntriesThatExactlyFillTheLimit()
+        {
+            const int EntryCount = 64;
+            const int EntrySize = 3;
+            const long SizeLimit = (long)EntryCount * EntrySize;
+
+            using MemoryCache cache = new(new MemoryCacheOptions
+            {
+                SizeLimit = SizeLimit,
+                TrackStatistics = true
+            });
+
+            for (int i = 0; i < EntryCount; i++)
+            {
+                cache.Set(i, i, new MemoryCacheEntryOptions { Size = EntrySize });
+                Assert.True(cache.TryGetValue(i, out _), $"entry {i} was refused while the total was still under the limit");
+            }
+
+            Assert.Equal(EntryCount, cache.Count);
+            Assert.Equal(SizeLimit, cache.Size);
+            Assert.Equal(SizeLimit, cache.GetCurrentStatistics()!.CurrentEstimatedSize);
+        }
+
+        // Pins the bound this design accepts, in both directions: a reservation that is in the tracked total
+        // but not yet committed can make an entry that fits on its own be refused for capacity, and once the
+        // reservation is released the same Set is admitted. What it proves is that bound and the accounting
+        // around it, not the original race: the refused entry here genuinely did not fit alongside the
+        // reservation, and the sizes are exact afterwards. A counter that dips negative and recovers would
+        // pass a final-value check, so the tracked size is sampled for the whole test and its minimum is
+        // asserted as well.
+        [ConditionalFact]
+        public void Admission_WithAnInFlightReservation_RefusesUntilTheReservationIsReleased()
+        {
+            const int SizeLimit = 10;
+            const int EntrySize = 7;
+            const int Reservation = 4;
+
+            using MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = SizeLimit });
+
+            SizeWatcher watcher = new(cache);
+            long minimum;
+            try
+            {
+                // The state an in-flight reservation produces: counted in the total, not committed to the
+                // dictionary, and not yet given back.
+                AddToTrackedSize(cache, Reservation);
+                Assert.Equal(Reservation, cache.Size);
+
+                cache.Set("key", "value", new MemoryCacheEntryOptions { Size = EntrySize });
+
+                Assert.False(cache.TryGetValue("key", out _));
+                Assert.Equal(Reservation, cache.Size);
+
+                // The other writer finished and took its reservation back out, so the same Set fits.
+                AddToTrackedSize(cache, -Reservation);
+
+                cache.Set("key", "value", new MemoryCacheEntryOptions { Size = EntrySize });
+
+                Assert.True(cache.TryGetValue("key", out object? admitted));
+                Assert.Equal("value", admitted);
+                Assert.Equal(EntrySize, cache.Size);
+            }
+            finally
+            {
+                watcher.Stop();
+                minimum = watcher.Minimum;
+            }
+
+            Assert.True(minimum >= 0, $"the tracked size reached {minimum}");
+        }
+
+        // Reads the tracked size for as long as the test runs, so a value that dips negative and comes back
+        // to a correct total cannot pass a final-value check. It is stopped and joined before anything is
+        // asserted, so its timing never decides the outcome.
+        //
+        // It samples, so it cannot see a value that appears between two reads: this is a detector with a
+        // known blind spot, not a proof. The non-negative invariant is structural rather than sampled,
+        // because every increment is paired with exactly one decrement on every path: the caller's rollback
+        // when the entry never reaches the dictionary, or the removal of the entry that the write replaced,
+        // and there is no third path. The watcher is here to catch drift that the final assertion would
+        // miss, and on its own it proves nothing.
+        //
+        // Browsers have no threads to sample from, and starting one throws there. The sampler then runs on
+        // the test's own thread instead, at the two points the test controls: once up front and once after
+        // the run, so on that platform it sees only those readings and the structural argument above is all
+        // that carries the invariant between them.
+        private sealed class SizeWatcher
+        {
+            private readonly MemoryCache _cache;
+            private readonly Thread? _thread;
+            private volatile bool _stop;
+            private long _minimum = long.MaxValue;
+
+            public SizeWatcher(MemoryCache cache)
+            {
+                _cache = cache;
+
+                if (PlatformDetection.IsMultithreadingSupported)
+                {
+                    _thread = new Thread(Loop) { IsBackground = true };
+                    _thread.Start();
+                }
+                else
+                {
+                    Sample();
+                }
+            }
+
+            public long Minimum => Interlocked.Read(ref _minimum);
+
+            public void Stop()
+            {
+                _stop = true;
+                _thread?.Join();
+                Sample();
+            }
+
+            private void Loop()
+            {
+                while (!_stop)
+                {
+                    Sample();
+                }
+            }
+
+            private void Sample()
+            {
+                long size = _cache.Size;
+                if (size < Interlocked.Read(ref _minimum))
+                {
+                    Interlocked.Exchange(ref _minimum, size);
+                }
+            }
+        }
+
+        // Adds to the tracked size the way admission does, so the test produces the state a reservation
+        // produces without a production hook for it.
+        private static void AddToTrackedSize(MemoryCache cache, long delta)
+        {
+            object coherentState = typeof(MemoryCache)
+                .GetField("_coherentState", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(cache)!;
+
+            // The total lives in a padded struct so the write-hot atomic does not share a cache line with
+            // the dictionary references, so the value is reached through that struct's field.
+            FieldInfo padded = coherentState.GetType()
+                .GetField("_cacheSizePadded", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            object box = padded.GetValue(coherentState)!;
+            FieldInfo value = box.GetType().GetField("Value", BindingFlags.Instance | BindingFlags.Public)!;
+            value.SetValue(box, (long)value.GetValue(box)! + delta);
+            padded.SetValue(coherentState, box);
+        }
+
+        // Eviction callbacks are dispatched to the thread pool, so a reason recorded straight after the
+        // workers finish can still be missing. Wait until the recorded reasons stop growing, and let the
+        // cache settle with them, before anything is asserted about them.
+        private static void WaitForEvictionCallbacksToSettle(ConcurrentQueue<EvictionReason> reasons)
+        {
+            int seen = -1;
+            DateTime deadline = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < deadline)
+            {
+                int count = reasons.Count;
+                if (count == seen)
+                {
+                    return;
+                }
+
+                seen = count;
+                Thread.Sleep(50);
+            }
         }
     }
 }
