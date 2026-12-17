@@ -8286,6 +8286,21 @@ bool Lowering::TryLowerConstIntUDivOrUMod(GenTreeOp* divMod)
         {
             divMod->ChangeOper(GT_GE);
             divMod->SetUnsigned();
+#if defined(TARGET_WASMARCH) && defined(TARGET_64BIT)
+            // Wasm compares produce an i32, so keep the relop TYP_INT and zero-extend its result.
+            if (type == TYP_LONG)
+            {
+                divMod->gtType = TYP_INT;
+
+                LIR::Use use;
+                if (BlockRange().TryGetUse(divMod, &use))
+                {
+                    GenTree* cast = m_compiler->gtNewCastNode(TYP_LONG, divMod, /* fromUnsigned */ true, TYP_LONG);
+                    BlockRange().InsertAfter(divMod, cast);
+                    use.ReplaceWith(cast);
+                }
+            }
+#endif
             LowerNode(divMod);
             return true;
         }
