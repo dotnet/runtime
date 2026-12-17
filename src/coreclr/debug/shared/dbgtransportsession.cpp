@@ -21,6 +21,115 @@ public:
     BYTE             m_event[CorDBIPC_BUFFER_SIZE];     // buffer for the IPC event
 };
 
+#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+// Events historically travel in the sender's native DebuggerIPCEvent layout. Peers that negotiate minor
+// version 1 may use an architecture-neutral header instead; each MT_Event records which layout it uses.
+// The portable header is followed by the event's union payload at offset TransportEventHeaderSize.
+static constexpr DWORD TransportEventHeaderSize = 40;
+static constexpr DWORD TransportEventTypeOffset = 0;
+static constexpr DWORD TransportProcessIdOffset = 4;
+static constexpr DWORD TransportThreadIdOffset = 8;
+static constexpr DWORD TransportAppDomainOffset = 12;
+static constexpr DWORD TransportThreadOffset = 20;
+static constexpr DWORD TransportHResultOffset = 28;
+static constexpr DWORD TransportReplyRequiredOffset = 32;
+static constexpr DWORD TransportAsyncSendOffset = 33;
+
+static constexpr DWORD NativeEventFormat = 0;
+static constexpr DWORD PortableEventFormat = 1;
+
+#if defined(TARGET_WASMARCH)
+static_assert(offsetof(DebuggerIPCEvent, MetadataUpdateData) == TransportEventHeaderSize);
+// A WASM LS always sends the portable event layout.
+static constexpr DWORD SentEventFormat = PortableEventFormat;
+#else
+// Native left sides keep their historical layout so existing debuggers remain compatible.
+static constexpr DWORD SentEventFormat = NativeEventFormat;
+#endif
+
+static DWORD GetTransportEventSize(DWORD nativeEventSize, DWORD format)
+{
+    DWORD nativeHeaderSize = offsetof(DebuggerIPCEvent, MetadataUpdateData);
+    _ASSERTE(nativeEventSize >= nativeHeaderSize);
+    return format == PortableEventFormat
+        ? nativeEventSize - nativeHeaderSize + TransportEventHeaderSize
+        : nativeEventSize;
+}
+
+static bool MarshalEventToTransport(DebuggerIPCEvent* event, BYTE* buffer, DWORD eventSize, DWORD format)
+{
+    if (format == NativeEventFormat)
+    {
+        if (eventSize > CorDBIPC_BUFFER_SIZE)
+        {
+            return false;
+        }
+        memcpy(buffer, event, eventSize);
+        return true;
+    }
+
+    DWORD nativeHeaderSize = offsetof(DebuggerIPCEvent, MetadataUpdateData);
+    if (format != PortableEventFormat ||
+        eventSize < TransportEventHeaderSize ||
+        eventSize - TransportEventHeaderSize > CorDBIPC_BUFFER_SIZE - nativeHeaderSize)
+    {
+        return false;
+    }
+
+    memset(buffer, 0, eventSize);
+    memcpy(buffer + TransportEventTypeOffset, &event->type, sizeof(event->type));
+    memcpy(buffer + TransportProcessIdOffset, &event->processId, sizeof(event->processId));
+    memcpy(buffer + TransportThreadIdOffset, &event->threadId, sizeof(event->threadId));
+    memcpy(buffer + TransportAppDomainOffset, &event->vmAppDomain, sizeof(event->vmAppDomain));
+    memcpy(buffer + TransportThreadOffset, &event->vmThread, sizeof(event->vmThread));
+    memcpy(buffer + TransportHResultOffset, &event->hr, sizeof(event->hr));
+    memcpy(buffer + TransportReplyRequiredOffset, &event->replyRequired, sizeof(event->replyRequired));
+    memcpy(buffer + TransportAsyncSendOffset, &event->asyncSend, sizeof(event->asyncSend));
+    memcpy(
+        buffer + TransportEventHeaderSize,
+        reinterpret_cast<BYTE*>(event) + nativeHeaderSize,
+        eventSize - TransportEventHeaderSize);
+    return true;
+}
+
+static bool MarshalEventFromTransport(const BYTE* buffer, DWORD eventSize, DWORD format, DebuggerIPCEvent* event)
+{
+    DWORD nativeHeaderSize = offsetof(DebuggerIPCEvent, MetadataUpdateData);
+    if (format == NativeEventFormat)
+    {
+        if (eventSize < nativeHeaderSize || eventSize > CorDBIPC_BUFFER_SIZE)
+        {
+            return false;
+        }
+        memset(event, 0, CorDBIPC_BUFFER_SIZE);
+        memcpy(event, buffer, eventSize);
+        return true;
+    }
+
+    if (format != PortableEventFormat ||
+        eventSize < TransportEventHeaderSize ||
+        eventSize - TransportEventHeaderSize > CorDBIPC_BUFFER_SIZE - nativeHeaderSize)
+    {
+        return false;
+    }
+
+    memset(event, 0, CorDBIPC_BUFFER_SIZE);
+    memcpy(&event->type, buffer + TransportEventTypeOffset, sizeof(event->type));
+    memcpy(&event->processId, buffer + TransportProcessIdOffset, sizeof(event->processId));
+    memcpy(&event->threadId, buffer + TransportThreadIdOffset, sizeof(event->threadId));
+    memcpy(&event->vmAppDomain, buffer + TransportAppDomainOffset, sizeof(event->vmAppDomain));
+    memcpy(&event->vmThread, buffer + TransportThreadOffset, sizeof(event->vmThread));
+    memcpy(&event->hr, buffer + TransportHResultOffset, sizeof(event->hr));
+    memcpy(&event->replyRequired, buffer + TransportReplyRequiredOffset, sizeof(event->replyRequired));
+    memcpy(&event->asyncSend, buffer + TransportAsyncSendOffset, sizeof(event->asyncSend));
+    memcpy(
+        reinterpret_cast<BYTE*>(event) + nativeHeaderSize,
+        buffer + TransportEventHeaderSize,
+        eventSize - TransportEventHeaderSize);
+    return true;
+}
+#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+
 #define INITGUID
 #include <guiddef.h>
 
@@ -63,6 +172,12 @@ DbgTransportSession::~DbgTransportSession()
         delete m_rghEventReadyEvent[IPCET_DebugEvent];
     if (m_pEventBuffers)
         delete [] m_pEventBuffers;
+#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+    delete [] m_pbCooperativeReceiveBuffer;
+    // A cooperative session has no transport thread to drain unacknowledged sends.
+    if (m_fCooperative)
+        DrainCooperativeSendQueue();
+#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 
 #ifdef RIGHT_SIDE_COMPILE
     if (m_fInitSessionStateCondition)
@@ -91,6 +206,63 @@ HRESULT DbgTransportSession::Init(const ProcessDescriptor& pd, const WaitHandle&
 HRESULT DbgTransportSession::Init(DebuggerIPCControlBlock *pDCB)
 #endif // RIGHT_SIDE_COMPILE
 {
+    HRESULT hr = InitCommon();
+    if (FAILED(hr))
+        return hr;
+
+#ifdef RIGHT_SIDE_COMPILE
+    m_pd = pd;
+    m_hProcessExited = new (nothrow) WaitHandle(processExited);
+    if ((m_hProcessExited == nullptr) || !m_hProcessExited->IsValid())
+    {
+        delete m_hProcessExited;
+        m_hProcessExited = nullptr;
+        return E_FAIL;
+    }
+#else // RIGHT_SIDE_COMPILE
+    m_pDCB = pDCB;
+
+    hr = CreateChannel(ProcessDescriptor::FromCurrentProcess(), &m_channel);
+    if (FAILED(hr))
+        return hr;
+#endif // RIGHT_SIDE_COMPILE
+
+    return StartTransportThread();
+}
+
+#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+HRESULT DbgTransportSession::InitCooperative(DebuggerIPCControlBlock* pDCB, IDebugChannel* channel)
+{
+    // InitCommon() takes the owning reference that Shutdown() releases, so it runs even if the channel is missing.
+    HRESULT hr = InitCommon();
+    if (FAILED(hr))
+        return hr;
+    if (channel == nullptr)
+        return E_INVALIDARG;
+
+    m_pDCB = pDCB;
+    m_fCooperative = true;
+    channel->AddRef();
+    m_channel = channel;
+
+    BOOL isConnected = FALSE;
+    hr = m_channel->WaitForConnection(0, &isConnected);
+    if (SUCCEEDED(hr) && !isConnected)
+        hr = HRESULT_FROM_WIN32(ERROR_NOT_READY);
+    if (FAILED(hr))
+    {
+        SetSessionState(SS_Closed);
+        return hr;
+    }
+
+    SetSessionState(SS_Opening);
+    return S_OK;
+}
+#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+
+// Allocates the per-session resources shared by all Init() flavors.
+HRESULT DbgTransportSession::InitCommon()
+{
     _ASSERTE(m_eState == SS_Closed);
 
     m_ref = 1;
@@ -112,23 +284,7 @@ HRESULT DbgTransportSession::Init(DebuggerIPCControlBlock *pDCB)
     if (!minipal_guid_v4_create(&m_sSessionID))
         return E_FAIL;
 
-    m_pd = pd;
-    m_hProcessExited = new (nothrow) WaitHandle(processExited);
-    if ((m_hProcessExited == nullptr) || !m_hProcessExited->IsValid())
-    {
-        delete m_hProcessExited;
-        m_hProcessExited = nullptr;
-        return E_FAIL;
-    }
-
     m_fDebuggerAttached = false;
-#else // RIGHT_SIDE_COMPILE
-    m_pDCB = pDCB;
-
-    HRESULT hr = CreateChannel(ProcessDescriptor::FromCurrentProcess(), &m_channel);
-    if (FAILED(hr))
-        return hr;
-
 #endif // RIGHT_SIDE_COMPILE
 
     // Allocate some buffers to receive incoming events. The initial number is chosen arbitrarily, tune as
@@ -159,8 +315,13 @@ HRESULT DbgTransportSession::Init(DebuggerIPCControlBlock *pDCB)
         return E_OUTOFMEMORY;
     }
 
-    // Start the transport thread which handles forming and re-forming connections, driving the session
-    // state to SS_Open and receiving and initially processing all incoming traffic.
+    return S_OK;
+}
+
+// Starts the transport thread which handles forming and re-forming connections, driving the session state
+// to SS_Open and receiving and initially processing all incoming traffic.
+HRESULT DbgTransportSession::StartTransportThread()
+{
     AddRef();
     m_hTransportThread = CreateThread(NULL, 0, TransportWorkerStatic, this, 0, NULL);
     if (m_hTransportThread == NULL)
@@ -184,9 +345,14 @@ void DbgTransportSession::Shutdown()
 
     // The transport thread is allocated last in Init() (since it uses all the other resources that Init()
     // prepares). Don't do any transport related stuff unless this was allocated (which can happen if
-    // Shutdown() is called after an Init() failure).
+    // Shutdown() is called after an Init() failure). A cooperative session has no transport thread, so it is
+    // active as soon as InitCooperative() succeeds.
 
+#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+    if (m_hTransportThread || (m_fCooperative && m_eState != SS_Closed))
+#else
     if (m_hTransportThread)
+#endif
     {
         // From SS_Open state try a graceful disconnect.
         if (m_eState == SS_Open)
@@ -219,6 +385,393 @@ void DbgTransportSession::Shutdown()
 }
 
 #ifndef RIGHT_SIDE_COMPILE
+
+#if defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+
+void MarshalDCBTransportToDCB(DebuggerIPCControlBlockTransport* pIn, DebuggerIPCControlBlock* pOut);
+void MarshalDCBToDCBTransport(DebuggerIPCControlBlock* pIn, DebuggerIPCControlBlockTransport* pOut);
+
+bool DbgTransportSession::HasPendingEvent()
+{
+    TransportLockHolder lock(m_sStateLock);
+    return m_cValidEventBuffers != 0;
+}
+
+HRESULT DbgTransportSession::ProcessIncomingBytes(const BYTE* data, DWORD size)
+{
+    const DWORD maxDataBlockSize = 64 * 1024 * 1024;
+
+    if (size != 0 && data == nullptr)
+    {
+        return E_POINTER;
+    }
+    if (!m_fCooperative)
+    {
+        return E_UNEXPECTED;
+    }
+    if (size == 0 && m_cbCooperativeReceiveBuffer == 0)
+    {
+        return S_OK;
+    }
+    if (m_eState == SS_Closed)
+    {
+        return E_UNEXPECTED;
+    }
+    if (size > maxDataBlockSize ||
+        m_cbCooperativeReceiveBuffer > maxDataBlockSize - size)
+    {
+        HandleNetworkError(false);
+        return HRESULT_FROM_WIN32(ERROR_ARITHMETIC_OVERFLOW);
+    }
+
+    DWORD requiredCapacity = m_cbCooperativeReceiveBuffer + size;
+    if (requiredCapacity > m_cbCooperativeReceiveBufferCapacity)
+    {
+        DWORD newCapacity = max(requiredCapacity, max(m_cbCooperativeReceiveBufferCapacity * 2, (DWORD)4096));
+        if (newCapacity > maxDataBlockSize)
+        {
+            newCapacity = requiredCapacity;
+        }
+
+        BYTE* newBuffer = new (nothrow) BYTE[newCapacity];
+        if (newBuffer == nullptr)
+        {
+            HandleNetworkError(false);
+            return E_OUTOFMEMORY;
+        }
+
+        if (m_cbCooperativeReceiveBuffer != 0)
+        {
+            memcpy(newBuffer, m_pbCooperativeReceiveBuffer, m_cbCooperativeReceiveBuffer);
+        }
+        delete [] m_pbCooperativeReceiveBuffer;
+        m_pbCooperativeReceiveBuffer = newBuffer;
+        m_cbCooperativeReceiveBufferCapacity = newCapacity;
+    }
+
+    if (size != 0)
+    {
+        memcpy(
+            m_pbCooperativeReceiveBuffer + m_cbCooperativeReceiveBuffer,
+            data,
+            size);
+        m_cbCooperativeReceiveBuffer += size;
+    }
+
+    while (m_cbCooperativeReceiveBuffer >= sizeof(MessageHeader))
+    {
+        MessageHeader header;
+        memcpy(&header, m_pbCooperativeReceiveBuffer, sizeof(header));
+
+        DWORD dataSize = header.m_cbDataBlock;
+        if (dataSize > maxDataBlockSize - sizeof(MessageHeader))
+        {
+            HandleNetworkError(false);
+            return E_INVALIDARG;
+        }
+
+        DWORD messageSize = sizeof(MessageHeader) + dataSize;
+        if (m_cbCooperativeReceiveBuffer < messageSize)
+        {
+            break;
+        }
+
+        HRESULT hr = ProcessCooperativeMessage(
+            header,
+            m_pbCooperativeReceiveBuffer + sizeof(MessageHeader));
+        if (FAILED(hr))
+        {
+            HandleNetworkError(false);
+            return hr;
+        }
+
+        m_cbCooperativeReceiveBuffer -= messageSize;
+        if (m_cbCooperativeReceiveBuffer != 0)
+        {
+            memmove(
+                m_pbCooperativeReceiveBuffer,
+                m_pbCooperativeReceiveBuffer + messageSize,
+                m_cbCooperativeReceiveBuffer);
+        }
+
+        if (header.m_eType == MT_Event)
+        {
+            break;
+        }
+    }
+
+    return S_OK;
+}
+
+HRESULT DbgTransportSession::ProcessCooperativeMessage(
+    const MessageHeader& incomingHeader,
+    const BYTE* data)
+{
+    MessageHeader header = incomingHeader;
+    DbgTransportLogMessageReceived(&header);
+
+    if (m_eState == SS_Opening)
+    {
+        if (header.m_eType != MT_SessionRequest ||
+            header.TypeSpecificData.VersionInfo.m_dwMajorVersion != kCurrentMajorVersion ||
+            header.TypeSpecificData.VersionInfo.m_dwMinorVersion < 1 ||
+            static_cast<DWORD>(header.m_cbDataBlock) != sizeof(SessionRequestData))
+        {
+            return CORDBG_E_INCOMPATIBLE_PROTOCOL;
+        }
+
+        const SessionRequestData* request = reinterpret_cast<const SessionRequestData*>(data);
+        memcpy(&m_sSessionID, &request->m_sSessionID, sizeof(m_sSessionID));
+        DWORD requestedMinorVersion = header.TypeSpecificData.VersionInfo.m_dwMinorVersion;
+        m_dwMinorVersion =
+            requestedMinorVersion < kCurrentMinorVersion ? requestedMinorVersion : kCurrentMinorVersion;
+
+        MessageHeader accept;
+        memset(&accept, 0, sizeof(accept));
+        accept.m_eType = MT_SessionAccept;
+        accept.TypeSpecificData.VersionInfo.m_dwMajorVersion = kCurrentMajorVersion;
+        accept.TypeSpecificData.VersionInfo.m_dwMinorVersion = m_dwMinorVersion;
+        if (!SendBlock(reinterpret_cast<PBYTE>(&accept), sizeof(accept)))
+        {
+            return E_FAIL;
+        }
+
+        {
+            TransportLockHolder lock(m_sStateLock);
+            Message* message = m_pSendQueueFirst;
+            while (message != nullptr)
+            {
+                if (!SendBlock(
+                        reinterpret_cast<PBYTE>(&message->m_sHeader),
+                        sizeof(MessageHeader)) ||
+                    (message->m_pbDataBlock != nullptr &&
+                     !SendBlock(message->m_pbDataBlock, message->m_cbDataBlock)))
+                {
+                    return E_FAIL;
+                }
+                message = message->m_pNext;
+            }
+            SetSessionStateUnderLock(SS_Open);
+        }
+
+        return S_OK;
+    }
+
+    if (m_eState != SS_Open)
+    {
+        return E_UNEXPECTED;
+    }
+
+    DWORD messageId = header.m_dwId;
+    DWORD replyId = header.m_dwReplyId;
+    DWORD lastSeenId = header.m_dwLastSeenId;
+    if ((messageId <= m_dwLastMessageIdSeen && messageId != 0) ||
+        (replyId >= m_dwNextMessageId && replyId != 0) ||
+        (lastSeenId >= m_dwNextMessageId && lastSeenId != 0))
+    {
+        return E_INVALIDARG;
+    }
+
+    FlushSendQueue(header.m_dwLastSeenId);
+
+    bool replyRequired = false;
+    PBYTE replyData = nullptr;
+    DWORD replyDataSize = 0;
+    DebuggerIPCControlBlockTransport dcbt;
+    HRESULT hr = S_OK;
+
+    switch (header.m_eType)
+    {
+        case MT_SessionClose:
+        {
+            TransportLockHolder lock(m_sStateLock);
+            if (m_pSendQueueFirst != nullptr || m_pSendQueueLast != nullptr)
+            {
+                return E_UNEXPECTED;
+            }
+
+            InitSessionState();
+            SetSessionStateUnderLock(SS_Opening);
+            return S_OK;
+        }
+
+        case MT_Event:
+            hr = QueueEvent(header, data);
+            break;
+
+        case MT_ReadMemory:
+        {
+            replyRequired = true;
+            PBYTE leftSideBuffer;
+            hr = TryGetLeftSideBuffer(header, &leftSideBuffer)
+                ? CheckBufferAccess(
+                    leftSideBuffer,
+                    header.TypeSpecificData.MemoryAccess.m_cbLeftSideBuffer,
+                    false)
+                : E_INVALIDARG;
+            header.TypeSpecificData.MemoryAccess.m_hrResult = hr;
+            if (SUCCEEDED(hr))
+            {
+                replyData = leftSideBuffer;
+                replyDataSize = header.TypeSpecificData.MemoryAccess.m_cbLeftSideBuffer;
+            }
+            hr = S_OK;
+            break;
+        }
+
+        case MT_WriteMemory:
+        {
+            if (header.m_cbDataBlock != header.TypeSpecificData.MemoryAccess.m_cbLeftSideBuffer)
+            {
+                return E_INVALIDARG;
+            }
+            replyRequired = true;
+            PBYTE leftSideBuffer;
+            hr = TryGetLeftSideBuffer(header, &leftSideBuffer)
+                ? CheckBufferAccess(
+                    leftSideBuffer,
+                    header.TypeSpecificData.MemoryAccess.m_cbLeftSideBuffer,
+                    true)
+                : E_INVALIDARG;
+            header.TypeSpecificData.MemoryAccess.m_hrResult = hr;
+            if (SUCCEEDED(hr))
+            {
+                memcpy(
+                    leftSideBuffer,
+                    data,
+                    header.TypeSpecificData.MemoryAccess.m_cbLeftSideBuffer);
+            }
+            hr = S_OK;
+            break;
+        }
+
+        case MT_GetDCB:
+            replyRequired = true;
+            MarshalDCBToDCBTransport(m_pDCB, &dcbt);
+            replyData = reinterpret_cast<PBYTE>(&dcbt);
+            replyDataSize = sizeof(dcbt);
+            break;
+
+        case MT_SetDCB:
+            if (static_cast<DWORD>(header.m_cbDataBlock) != sizeof(dcbt))
+            {
+                return E_INVALIDARG;
+            }
+            replyRequired = true;
+            memcpy(&dcbt, data, sizeof(dcbt));
+            MarshalDCBTransportToDCB(&dcbt, m_pDCB);
+            break;
+
+        case MT_SessionRequest:
+        case MT_SessionAccept:
+        case MT_SessionReject:
+        case MT_SessionResync:
+        default:
+            return E_INVALIDARG;
+    }
+
+    if (FAILED(hr))
+    {
+        return hr;
+    }
+
+    if (replyRequired)
+    {
+        Message reply;
+        reply.Init(header.m_eType, replyData, replyDataSize);
+        reply.m_sHeader.m_dwReplyId = header.m_dwId;
+        reply.m_sHeader.TypeSpecificData = header.TypeSpecificData;
+        hr = SendMessage(&reply, false);
+        if (FAILED(hr))
+        {
+            return hr;
+        }
+    }
+
+    if (messageId != 0)
+    {
+        m_dwLastMessageIdSeen = messageId;
+    }
+
+    return S_OK;
+}
+
+HRESULT DbgTransportSession::QueueEvent(const MessageHeader& header, const BYTE* data)
+{
+    if (header.m_cbDataBlock > CorDBIPC_BUFFER_SIZE ||
+        header.TypeSpecificData.Event.m_eIPCEventType >= IPCET_Max)
+    {
+        return E_INVALIDARG;
+    }
+
+    TransportLockHolder lock(m_sStateLock);
+
+    if (m_cValidEventBuffers == m_cEventBuffers)
+    {
+        DWORD newEntryCount = m_cEventBuffers + 4;
+        DbgEventBufferEntry* newBuffers =
+            reinterpret_cast<DbgEventBufferEntry*>(
+                new (nothrow) BYTE[newEntryCount * sizeof(DbgEventBufferEntry)]);
+        if (newBuffers == nullptr)
+        {
+            return E_OUTOFMEMORY;
+        }
+
+        for (DWORD index = 0; index < m_cValidEventBuffers; index++)
+        {
+            DWORD oldIndex = (m_idxEventBufferHead + index) % m_cEventBuffers;
+            memcpy(
+                &newBuffers[index],
+                &m_pEventBuffers[oldIndex],
+                sizeof(DbgEventBufferEntry));
+        }
+
+        delete [] m_pEventBuffers;
+        m_pEventBuffers = newBuffers;
+        m_cEventBuffers = newEntryCount;
+        m_idxEventBufferHead = 0;
+        m_idxEventBufferTail = m_cValidEventBuffers;
+    }
+
+    DbgEventBufferEntry* entry = &m_pEventBuffers[m_idxEventBufferTail];
+    if (!MarshalEventFromTransport(
+            data,
+            header.m_cbDataBlock,
+            header.TypeSpecificData.Event.m_dwEventFormat,
+            reinterpret_cast<DebuggerIPCEvent *>(&entry->m_event)))
+    {
+        return E_INVALIDARG;
+    }
+    entry->m_type = header.TypeSpecificData.Event.m_eIPCEventType;
+
+    m_cValidEventBuffers++;
+    m_idxEventBufferTail = (m_idxEventBufferTail + 1) % m_cEventBuffers;
+    m_rghEventReadyEvent[entry->m_type]->Set();
+
+    return S_OK;
+}
+
+// Caller holds m_sStateLock or is the destructor.
+void DbgTransportSession::DrainCooperativeSendQueue()
+{
+    while (m_pSendQueueFirst != nullptr)
+    {
+        Message* message = m_pSendQueueFirst;
+        m_pSendQueueFirst = message->m_pNext;
+        if (message->m_pOrigMessage != message)
+        {
+            delete [] message->m_pbDataBlock;
+            delete message;
+        }
+        else
+        {
+            message->m_fAborted = true;
+        }
+    }
+    m_pSendQueueLast = nullptr;
+}
+
+#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 
 // API used only by the LS to drive the transport into a state where it won't accept connections. This is used
 // when no proxy is detected at startup but it's too late to shutdown all of the debugging system easily. It's
@@ -427,7 +980,7 @@ void DbgTransportSession::GetNextEvent(DebuggerIPCEvent *pEvent, DWORD cbEvent)
 
 void MarshalDCBTransportToDCB(DebuggerIPCControlBlockTransport* pIn, DebuggerIPCControlBlock* pOut)
 {
-    pOut->m_DCBSize =                         pIn->m_DCBSize;
+    pOut->m_DCBSize =                         static_cast<SIZE_T>(pIn->m_DCBSize);
     pOut->m_verMajor =                        pIn->m_verMajor;
     pOut->m_verMinor =                        pIn->m_verMinor;
     pOut->m_checkedBuild =                    pIn->m_checkedBuild;
@@ -460,10 +1013,21 @@ void MarshalDCBTransportToDCB(DebuggerIPCControlBlockTransport* pIn, DebuggerIPC
     pOut->m_helperThreadId =                 pIn->m_helperThreadId;
     pOut->m_temporaryHelperThreadId =        pIn->m_temporaryHelperThreadId;
     pOut->m_CanaryThreadId =                 pIn->m_CanaryThreadId;
+#if defined(TARGET_WASMARCH)
+    pOut->m_pRuntimeOffsets =
+        reinterpret_cast<DebuggerIPCRuntimeOffsets*>(static_cast<UINT_PTR>(pIn->m_pRuntimeOffsets));
+    pOut->m_helperThreadStartAddr =
+        reinterpret_cast<void*>(static_cast<UINT_PTR>(pIn->m_helperThreadStartAddr));
+    pOut->m_helperRemoteStartAddr =
+        reinterpret_cast<void*>(static_cast<UINT_PTR>(pIn->m_helperRemoteStartAddr));
+    pOut->m_specialThreadList =
+        reinterpret_cast<DWORD*>(static_cast<UINT_PTR>(pIn->m_specialThreadList));
+#else
     pOut->m_pRuntimeOffsets =                pIn->m_pRuntimeOffsets;
     pOut->m_helperThreadStartAddr =          pIn->m_helperThreadStartAddr;
     pOut->m_helperRemoteStartAddr =          pIn->m_helperRemoteStartAddr;
     pOut->m_specialThreadList =              pIn->m_specialThreadList;
+#endif
 
     //
     //pOut->m_receiveBuffer
@@ -498,16 +1062,29 @@ void MarshalDCBToDCBTransport(DebuggerIPCControlBlock* pIn, DebuggerIPCControlBl
 
 #if defined(TARGET_64BIT)
     pOut->padding4 =                          pIn->padding4;
+#elif defined(TARGET_WASMARCH)
+    pOut->padding4 =                          0;
 #endif // TARGET_64BIT
 
     pOut->m_realHelperThreadId =             pIn->m_realHelperThreadId;
     pOut->m_helperThreadId =                 pIn->m_helperThreadId;
     pOut->m_temporaryHelperThreadId =        pIn->m_temporaryHelperThreadId;
     pOut->m_CanaryThreadId =                 pIn->m_CanaryThreadId;
+#if defined(TARGET_WASMARCH)
+    pOut->m_pRuntimeOffsets =
+        static_cast<UINT64>(reinterpret_cast<UINT_PTR>(pIn->m_pRuntimeOffsets));
+    pOut->m_helperThreadStartAddr =
+        static_cast<UINT64>(reinterpret_cast<UINT_PTR>(pIn->m_helperThreadStartAddr));
+    pOut->m_helperRemoteStartAddr =
+        static_cast<UINT64>(reinterpret_cast<UINT_PTR>(pIn->m_helperRemoteStartAddr));
+    pOut->m_specialThreadList =
+        static_cast<UINT64>(reinterpret_cast<UINT_PTR>(pIn->m_specialThreadList));
+#else
     pOut->m_pRuntimeOffsets =                pIn->m_pRuntimeOffsets;
     pOut->m_helperThreadStartAddr =          pIn->m_helperThreadStartAddr;
     pOut->m_helperRemoteStartAddr =          pIn->m_helperRemoteStartAddr;
     pOut->m_specialThreadList =              pIn->m_specialThreadList;
+#endif
 
     pOut->m_specialThreadListLength =        pIn->m_specialThreadListLength;
     pOut->m_shutdownBegun =                  pIn->m_shutdownBegun;
@@ -597,7 +1174,16 @@ HRESULT DbgTransportSession::SendEventWorker(DebuggerIPCEvent * pEvent, IPCEvent
     _ASSERTE(cbEvent <= CorDBIPC_BUFFER_SIZE);
 
     Message sMessage;
+#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+    BYTE eventBuffer[CorDBIPC_BUFFER_SIZE];
+    cbEvent = GetTransportEventSize(cbEvent, SentEventFormat);
+    if (!MarshalEventToTransport(pEvent, eventBuffer, cbEvent, SentEventFormat))
+        return E_INVALIDARG;
+    sMessage.Init(MT_Event, eventBuffer, cbEvent);
+    sMessage.m_sHeader.TypeSpecificData.Event.m_dwEventFormat = SentEventFormat;
+#else
     sMessage.Init(MT_Event, (PBYTE)pEvent, cbEvent);
+#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 
     // Store the event type in the header as well, it's sometimes useful for debugging.
     sMessage.m_sHeader.TypeSpecificData.Event.m_eIPCEventType = type;
@@ -688,6 +1274,16 @@ HRESULT DbgTransportSession::SendMessage(Message *pMessage, bool fWaitsForReply)
             if (SendBlock((PBYTE)&pMessage->m_sHeader, sizeof(MessageHeader)) && pMessage->m_pbDataBlock)
                 SendBlock(pMessage->m_pbDataBlock, pMessage->m_cbDataBlock);
         }
+
+#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+        // A failed cooperative send closes the session instead of waiting to resend.
+        if (m_fCooperative && m_eState == SS_Closed)
+        {
+            delete pMessageCopy;
+            delete [] pDataBlockCopy;
+            return E_ABORT;
+        }
+#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 
         // Don't queue session management messages. We always recreate these if we need to re-send them.
         if (pMessage->m_sHeader.m_eType > MT_SessionClose)
@@ -903,6 +1499,24 @@ void DbgTransportSession::HandleNetworkError(bool fCallerHoldsStateLock)
     // We need the state lock to perform a state transition.
     if (!fCallerHoldsStateLock)
         m_sStateLock.Enter();
+
+#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+    if (m_fCooperative)
+    {
+        // A cooperative session has no transport thread to reform the connection, so the error is fatal.
+        if (m_eState != SS_Closed)
+        {
+            SetSessionStateUnderLock(SS_Closed);
+            m_channel->CloseConnection();
+        }
+        m_cbCooperativeReceiveBuffer = 0;
+        DrainCooperativeSendQueue();
+
+        if (!fCallerHoldsStateLock)
+            m_sStateLock.Leave();
+        return;
+    }
+#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 
     switch (m_eState)
     {
@@ -1158,7 +1772,8 @@ static bool ProbeMemory(const void *start, size_t len, bool writeAccess)
     LIMITED_METHOD_CONTRACT;
 
 #if defined(TARGET_BROWSER)
-    return (uintptr_t)start + len <= emscripten_get_heap_size();
+    size_t heapSize = emscripten_get_heap_size();
+    return len <= heapSize && (uintptr_t)start <= heapSize - len;
 #elif defined(TARGET_WASMARCH)
     // wasm linear memory is one contiguous region (64 KiB pages).
     return (uintptr_t)start + len <= __builtin_wasm_memory_size(0) * 65536;
@@ -1985,16 +2600,20 @@ void DbgTransportSession::TransportWorker()
                 // readable. If that succeeds we simply set the optional reply block to match the request region
                 // (i.e. we send the memory directly).
                 fReplyRequired = true;
-
-                hr = CheckBufferAccess(sReceiveHeader.TypeSpecificData.MemoryAccess.m_pbLeftSideBuffer,
-                                       sReceiveHeader.TypeSpecificData.MemoryAccess.m_cbLeftSideBuffer,
-                                       false);
+            {
+                PBYTE leftSideBuffer;
+                hr = TryGetLeftSideBuffer(sReceiveHeader, &leftSideBuffer)
+                    ? CheckBufferAccess(leftSideBuffer,
+                                        sReceiveHeader.TypeSpecificData.MemoryAccess.m_cbLeftSideBuffer,
+                                        false)
+                    : E_INVALIDARG;
                 sReceiveHeader.TypeSpecificData.MemoryAccess.m_hrResult = hr;
                 if (SUCCEEDED(hr))
                 {
-                    pbOptReplyData = sReceiveHeader.TypeSpecificData.MemoryAccess.m_pbLeftSideBuffer;
+                    pbOptReplyData = leftSideBuffer;
                     cbOptReplyData = sReceiveHeader.TypeSpecificData.MemoryAccess.m_cbLeftSideBuffer;
                 }
+            }
 #endif // RIGHT_SIDE_COMPILE
                 break;
 
@@ -2014,12 +2633,15 @@ void DbgTransportSession::TransportWorker()
 
                 // Check the range requested is both committed and writeable. If that succeeds we simply read
                 // the next incoming block into the destination buffer.
-                hr = CheckBufferAccess(sReceiveHeader.TypeSpecificData.MemoryAccess.m_pbLeftSideBuffer,
-                                       sReceiveHeader.TypeSpecificData.MemoryAccess.m_cbLeftSideBuffer,
-                                       true);
+                PBYTE leftSideBuffer;
+                hr = TryGetLeftSideBuffer(sReceiveHeader, &leftSideBuffer)
+                    ? CheckBufferAccess(leftSideBuffer,
+                                        sReceiveHeader.TypeSpecificData.MemoryAccess.m_cbLeftSideBuffer,
+                                        true)
+                    : E_INVALIDARG;
                 if (SUCCEEDED(hr))
                 {
-                    if (!ReceiveBlock(sReceiveHeader.TypeSpecificData.MemoryAccess.m_pbLeftSideBuffer,
+                    if (!ReceiveBlock(leftSideBuffer,
                                       sReceiveHeader.TypeSpecificData.MemoryAccess.m_cbLeftSideBuffer))
                         HANDLE_TRANSIENT_ERROR();
                 }
@@ -2607,13 +3229,13 @@ void DbgTransportSession::DbgTransportLogMessageReceived(MessageHeader *pHeader)
 #else // RIGHT_SIDE_COMPILE
     case MT_ReadMemory:
         DbgTransportLog(LC_Requests,  "Received 'ReadMemory(0x%08X, %u)'",
-                        (PBYTE)pHeader->TypeSpecificData.MemoryAccess.m_pbLeftSideBuffer,
+                        GetLeftSideBufferForLogging(*pHeader),
                         (DWORD)pHeader->TypeSpecificData.MemoryAccess.m_cbLeftSideBuffer);
         DBG_TRANSPORT_INC_STAT(ReceivedReadMemory);
         return;
     case MT_WriteMemory:
         DbgTransportLog(LC_Requests,  "Received 'WriteMemory(0x%08X, %u)'",
-                        (PBYTE)pHeader->TypeSpecificData.MemoryAccess.m_pbLeftSideBuffer,
+                        GetLeftSideBufferForLogging(*pHeader),
                         (DWORD)pHeader->TypeSpecificData.MemoryAccess.m_cbLeftSideBuffer);
         DBG_TRANSPORT_INC_STAT(ReceivedWriteMemory);
         return;

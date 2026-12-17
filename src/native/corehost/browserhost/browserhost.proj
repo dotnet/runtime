@@ -1,4 +1,5 @@
-<Project Sdk="Microsoft.Build.NoTargets">
+<Project Sdk="Microsoft.Build.NoTargets"
+         TreatAsLocalProperty="EnableBrowserDebugger">
   <PropertyGroup>
     <IsBrowserWasmProject>false</IsBrowserWasmProject>
     <RequiresCrossgen2Pack>false</RequiresCrossgen2Pack>
@@ -14,6 +15,7 @@
     <InvariantGlobalization>$(BrowserHostInvariantGlobalization)</InvariantGlobalization>
     <InvariantTimezone>$(BrowserHostInvariantTimezone)</InvariantTimezone>
     <EnableDiagnostics>$(BrowserHostEnableDiagnostics)</EnableDiagnostics>
+    <EnableBrowserDebugger>$(BrowserHostEnableBrowserDebugger)</EnableBrowserDebugger>
     <WasmInitialHeapSize>$(BrowserHostInitialHeapSize)</WasmInitialHeapSize>
     <EmccMaximumHeapSize>$(BrowserHostMaximumHeapSize)</EmccMaximumHeapSize>
     <EmccStackSize>$(BrowserHostStackSize)</EmccStackSize>

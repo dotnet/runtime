@@ -29,9 +29,12 @@ set(CORDBEE_SOURCES_WKS
   canary.cpp
   shared.cpp
   frameinfo.cpp
-  dactable.cpp
   ${ARCH_SOURCES_DIR}/primitives.cpp
 )
+
+if(NOT FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+  list(APPEND CORDBEE_SOURCES_WKS dactable.cpp ${ARCH_SOURCES_DIR}/walker.cpp)
+endif()
 
 set(CORDBEE_HEADERS_WKS
   ${CORDBEE_HEADERS_DAC_AND_WKS}
@@ -46,8 +49,6 @@ set(CORDBEE_SOURCES_DAC
 set(CORDBEE_HEADERS_DAC
   ${CORDBEE_HEADERS_DAC_AND_WKS}
 )
-
-list(APPEND CORDBEE_SOURCES_WKS ${ARCH_SOURCES_DIR}/walker.cpp)
 
 if(FEATURE_INTERPRETER)
   list(APPEND CORDBEE_SOURCES_WKS interpreterwalker.cpp)
@@ -68,5 +69,7 @@ endif (CLR_CMAKE_TARGET_WIN32)
 
 set(CORDBEE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
-add_subdirectory(dac)
+if(NOT FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+  add_subdirectory(dac)
+endif()
 add_subdirectory(wks)

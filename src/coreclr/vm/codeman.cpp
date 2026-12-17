@@ -28,9 +28,9 @@
 #include "strsafe.h"
 
 #include "configuration.h"
-#if !defined(DACCESS_COMPILE) && !defined(TARGET_WASMARCH)
+#if !defined(DACCESS_COMPILE) && (!defined(TARGET_WASMARCH) || defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER))
 #include "../debug/ee/executioncontrol.h"
-#endif // !DACCESS_COMPILE && !TARGET_WASMARCH
+#endif // !DACCESS_COMPILE && (!TARGET_WASMARCH || FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
 
 #include <minipal/cpufeatures.h>
 #include <minipal/cpuid.h>
@@ -4809,13 +4809,13 @@ void InterpreterJitManager::JitTokenToMethodRegionInfo(const METHODTOKEN& Method
     methodRegionInfo->coldSize         = 0;
 }
 
-#if !defined(DACCESS_COMPILE) && !defined(TARGET_WASMARCH)
+#if !defined(DACCESS_COMPILE) && (!defined(TARGET_WASMARCH) || defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER))
 IExecutionControl* InterpreterJitManager::GetExecutionControl()
 {
     LIMITED_METHOD_CONTRACT;
     return InterpreterExecutionControl::GetInstance();
 }
-#endif // !DACCESS_COMPILE && !TARGET_WASMARCH
+#endif // !DACCESS_COMPILE && (!TARGET_WASMARCH || FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
 
 #endif // FEATURE_INTERPRETER
 

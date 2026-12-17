@@ -3,7 +3,7 @@
 
 import type { JsModuleExports, EmscriptenModuleInternal, JsAsset, PromiseCompletionSource } from "./types";
 
-import { dotnetAssert, dotnetInternals, dotnetBrowserHostExports, Module } from "./cross-module";
+import { dotnetApi, dotnetAssert, dotnetInternals, dotnetBrowserHostExports, dotnetNativeBrowserExports, Module } from "./cross-module";
 import { exit, isExited, runtimeState } from "./exit";
 import { createPromiseCompletionSource, observeRejection } from "./promise-completion-source";
 import { getIcuResourceName } from "./icu";
@@ -15,6 +15,20 @@ import { loaderCallbacks } from "./callbacks";
 import { getAppSettingsAssets } from "../appsettings";
 
 const runMainPromiseController = createPromiseCompletionSource<number>();
+
+// Version 3 publishes only the Emscripten module; the debugger host adapter drives the
+// CoreClrWasmDebuggerTransport* native exports and owns buffer marshaling.
+type CoreClrDebuggerTransport = {
+    version: 3;
+    module: typeof Module;
+};
+
+type CoreClrDebugGlobal = typeof globalThis & {
+    __coreclrWasmDebugMemory?: WebAssembly.Memory;
+    __coreclrWasmRuntimeApi?: typeof dotnetApi;
+    __coreclrWasmRuntimeInitializing?: boolean;
+    __coreclrWasmDebuggerTransport?: CoreClrDebuggerTransport;
+};
 
 type DownloadMode = "none" | "cacheOnly" | "intoMemory";
 let downloadMode: DownloadMode = "none";
@@ -45,6 +59,7 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         if (downloadedIntoMemory && !downloadOnly) {
             Module.runtimeKeepalivePush();
             await initializeCoreCLR();
+            pauseForCoreClrDebugger();
 
             await loaderCallbacks.dotnetReady?.();
 
@@ -166,6 +181,8 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
             return;
         }
 
+        pauseForCoreClrDebugger();
+
         await loaderCallbacks.dotnetReady?.();
 
         await Promise.all([...modulesAfterConfigLoadedPromises, ...modulesAfterRuntimeReadyPromises].map(callLibraryInitializerOnRuntimeReady));
@@ -217,8 +234,32 @@ function throwIfExited(): void {
     }
 }
 
+function initializeCoreClrDebuggerTransport(): void {
+    if (!("_CoreClrWasmDebuggerTransportPump" in Module)) {
+        return;
+    }
+
+    const coreClrDebugGlobal = globalThis as CoreClrDebugGlobal;
+    coreClrDebugGlobal.__coreclrWasmDebugMemory = dotnetNativeBrowserExports.getWasmMemory();
+    coreClrDebugGlobal.__coreclrWasmDebuggerTransport = Object.freeze({ version: 3, module: Module });
+}
+
+function pauseForCoreClrDebugger(): void {
+    const coreClrDebugGlobal = globalThis as CoreClrDebugGlobal;
+    if (coreClrDebugGlobal.__coreclrWasmDebuggerTransport?.module !== Module) {
+        return;
+    }
+
+    coreClrDebugGlobal.__coreclrWasmRuntimeApi = dotnetApi;
+    coreClrDebugGlobal.__coreclrWasmRuntimeInitializing = true;
+    // eslint-disable-next-line no-debugger
+    debugger;
+    coreClrDebugGlobal.__coreclrWasmRuntimeInitializing = false;
+}
+
 async function initializeCoreCLR(): Promise<void> {
     dotnetAssert.check(!runtimeState.dotnetReady, "CoreCLR should be initialized just once");
+    initializeCoreClrDebuggerTransport();
     const res = dotnetBrowserHostExports.initializeCoreCLR();
     if (res != 0) {
         const reason = new Error("Failed to initialize CoreCLR");

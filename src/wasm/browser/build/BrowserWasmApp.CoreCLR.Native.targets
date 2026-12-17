@@ -18,12 +18,14 @@
     <BrowserHostInvariantGlobalization Condition="'$(BrowserHostInvariantGlobalization)' == ''">false</BrowserHostInvariantGlobalization>
     <BrowserHostInvariantTimezone Condition="'$(BrowserHostInvariantTimezone)' == ''">false</BrowserHostInvariantTimezone>
     <BrowserHostEnableDiagnostics Condition="'$(BrowserHostEnableDiagnostics)' == ''">false</BrowserHostEnableDiagnostics>
+    <BrowserHostEnableBrowserDebugger Condition="'$(BrowserHostEnableBrowserDebugger)' == ''">false</BrowserHostEnableBrowserDebugger>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(TargetsBrowser)' == 'true'">
     <_CoreCLRPropertyThatTriggersRelinking Include="InvariantGlobalization" RuntimePackValue="$(BrowserHostInvariantGlobalization)" />
     <_CoreCLRPropertyThatTriggersRelinking Include="InvariantTimezone" RuntimePackValue="$(BrowserHostInvariantTimezone)" />
     <_CoreCLRPropertyThatTriggersRelinking Include="EnableDiagnostics" RuntimePackValue="$(BrowserHostEnableDiagnostics)" />
+    <_CoreCLRPropertyThatTriggersRelinking Include="EnableBrowserDebugger" RuntimePackValue="$(BrowserHostEnableBrowserDebugger)" />
     <_CoreCLRPropertyThatTriggersRelinking Include="WasmInitialHeapSize" RuntimePackValue="$(BrowserHostInitialHeapSize)" />
     <_CoreCLRPropertyThatTriggersRelinking Include="EmccMaximumHeapSize" RuntimePackValue="$(BrowserHostMaximumHeapSize)" />
     <_CoreCLRPropertyThatTriggersRelinking Include="EmccStackSize" RuntimePackValue="$(BrowserHostStackSize)" />
@@ -37,6 +39,14 @@
       <EmccExportedFunction Include="___stack_pointer" />
       <EmccExportedFunction Include="___coreclr_wasm_rtlrestorecontext_tag" />
       <EmccExportedFunction Include="___async_continuation" />
+    </ItemGroup>
+
+    <Error Condition="'$(EnableBrowserDebugger)' == 'true' and ('$(FeatureMultithreading)' == 'true' or '$(WasmEnableThreads)' == 'true')"
+           Text="EnableBrowserDebugger requires a single-threaded browser-wasm build." />
+    <ItemGroup Condition="'$(EnableBrowserDebugger)' == 'true' and '$(DebuggerSupport)' != 'false'">
+      <EmccExportedFunction Include="_CoreClrWasmDebuggerTransportDequeueOutgoing" />
+      <EmccExportedFunction Include="_CoreClrWasmDebuggerTransportEnqueueIncoming" />
+      <EmccExportedFunction Include="_CoreClrWasmDebuggerTransportPump" />
     </ItemGroup>
 
     <PropertyGroup>

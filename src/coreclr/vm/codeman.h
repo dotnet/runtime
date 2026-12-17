@@ -3113,10 +3113,10 @@ public:
         return STUB_CODE_BLOCK_UNKNOWN;
     }
 
-#if !defined(DACCESS_COMPILE) && !defined(TARGET_WASMARCH)
+#if !defined(DACCESS_COMPILE) && (!defined(TARGET_WASMARCH) || defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER))
     // Return execution control for interpreter bytecode breakpoints
     virtual IExecutionControl* GetExecutionControl();
-#endif // !DACCESS_COMPILE && !TARGET_WASMARCH
+#endif // !DACCESS_COMPILE && (!TARGET_WASMARCH || FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
 
 #if defined(DACCESS_COMPILE)
 

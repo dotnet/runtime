@@ -112,6 +112,7 @@ extern "C" void RhpInitialInterfaceDispatch()
     PORTABILITY_ASSERT("RhpInitialInterfaceDispatch is not implemented on wasm");
 }
 
+#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 unsigned FuncEvalFrame::GetFrameAttribs_Impl(void)
 {
     PORTABILITY_ASSERT("FuncEvalFrame::GetFrameAttribs_Impl is not implemented on wasm");
@@ -128,6 +129,7 @@ void FuncEvalFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFloa
 {
     PORTABILITY_ASSERT("FuncEvalFrame::UpdateRegDisplay_Impl is not implemented on wasm");
 }
+#endif // !FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 
 void InlinedCallFrame::UpdateRegDisplay_Impl(const PREGDISPLAY pRD, bool updateFloats)
 {
@@ -584,11 +586,13 @@ void InitJITHelpers1()
     /* no-op WASM-TODO do we need to do anything for the interpreter? */
 }
 
+#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 extern "C" HRESULT __cdecl CorDBGetInterface(DebugInterface** rcInterface)
 {
     PORTABILITY_ASSERT("CorDBGetInterface is not implemented on wasm");
     return 0;
 }
+#endif // !FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 
 extern "C" void RhpInterfaceDispatch1()
 {
@@ -725,12 +729,14 @@ void _DacGlobals::Initialize()
     /* no-op on wasm */
 }
 
+#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 // The in-process debugger (src/coreclr/debug/ee) is not built for wasm. These definitions back the
 // declarations in debug/ee/debugger.h so the cDAC Debugger contract can be advertised: g_pDebugger
 // stays null (no debugger, so no hijacks) and CLRJitAttachState stays 0 (no JIT attach).
 class Debugger;
 Debugger* g_pDebugger = nullptr;
 ULONG CLRJitAttachState = 0;
+#endif // !FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 
 void InvokeCalliStub(PCODE ftn, InterpreterCalliCookie cookie, int8_t *pArgs, int8_t *pRet, Object** pContinuationRet)
 {

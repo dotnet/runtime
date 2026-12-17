@@ -367,6 +367,21 @@ public:
     HRESULT Init(const ProcessDescriptor& pd, const WaitHandle& processExited);
 #else
     HRESULT Init(DebuggerIPCControlBlock * pDCB);
+#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+    // Cooperative mode: no transport thread is created and the channel is never read. The host feeds
+    // received bytes through ProcessIncomingBytes(), which handles complete messages synchronously on the
+    // calling thread (replies are written to the channel before it returns). Fails with
+    // HRESULT_FROM_WIN32(ERROR_NOT_READY) if the channel is not already connected.
+    HRESULT InitCooperative(DebuggerIPCControlBlock* pDCB, IDebugChannel* channel);
+    // Accepts arbitrary fragments of the incoming byte stream. Apart from E_POINTER and E_UNEXPECTED (no
+    // cooperative session) any failure is fatal: the session is closed and the error is returned.
+    // Parsing stops after each queued event so the caller can dispatch it before later messages (such as
+    // SessionClose) are handled; call again with no data to continue with the buffered bytes (a no-op
+    // when nothing is buffered).
+    HRESULT ProcessIncomingBytes(const BYTE* data, DWORD size);
+    // Returns true if an event from the RS is queued; retrieve it with GetNextEvent(). Never blocks.
+    bool HasPendingEvent();
+#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 #endif // RIGHT_SIDE_COMPILE
 
     // Drive the session to the SS_Closed state, which will deallocate all remaining transport resources
@@ -454,7 +469,12 @@ private:
     // m_dwMajorVersion/m_dwMinorVersion fields for a detailed explanation and the actual version being used
     // by the session (if it is formed).
     static const DWORD kCurrentMajorVersion = 2;
+#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+    // Minor version 1 adds the architecture-neutral MT_Event header (see Event.m_dwEventFormat).
+    static const DWORD kCurrentMinorVersion = 1;
+#else
     static const DWORD kCurrentMinorVersion = 0;
+#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 
     // Session states. These determine which action is taken on a SendMessage (message is sent, queued or an
     // error is raised) and which incoming messages are valid.
@@ -535,7 +555,11 @@ private:
             // Used by MT_ReadMemory and MT_WriteMemory.
             struct
             {
+#if defined(TARGET_WASMARCH)
+                Portable<UINT64>        m_pbLeftSideBuffer; // Address of memory to read/write on the LS
+#else
                 Portable<PBYTE>         m_pbLeftSideBuffer; // Address of memory to read/write on the LS
+#endif
                 Portable<DWORD>         m_cbLeftSideBuffer; // Size in bytes of memory to read/write
                 Portable<HRESULT>       m_hrResult;         // Result from LS (access can fail due to unmapped memory etc.)
             } MemoryAccess;
@@ -545,12 +569,41 @@ private:
             {
                 Portable<IPCEventType>  m_eIPCEventType;    // multiplexing type of this IPC event
                 Portable<DWORD>         m_eType;            // Event type (useful for debugging)
+#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+                Portable<DWORD>         m_dwEventFormat;    // 0 = sender-native layout, 1 = portable header
+#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
             } Event;
 
         } TypeSpecificData;
 
         BYTE                    m_sMustBeZero[8];   // Set this to zero when initializing and never read the contents
     };
+
+#if defined(TARGET_WASMARCH)
+    static_assert(sizeof(MessageHeader) == 48);
+#endif
+
+    static bool TryGetLeftSideBuffer(const MessageHeader &header, PBYTE *ppBuffer)
+    {
+#if defined(TARGET_WASMARCH)
+        UINT64 address = header.TypeSpecificData.MemoryAccess.m_pbLeftSideBuffer;
+        if (address > static_cast<UINT64>(UINTPTR_MAX))
+        {
+            return false;
+        }
+        *ppBuffer = reinterpret_cast<PBYTE>(static_cast<UINT_PTR>(address));
+#else
+        *ppBuffer = header.TypeSpecificData.MemoryAccess.m_pbLeftSideBuffer;
+#endif
+        return true;
+    }
+
+    static PBYTE GetLeftSideBufferForLogging(const MessageHeader &header)
+    {
+        PBYTE buffer = nullptr;
+        TryGetLeftSideBuffer(header, &buffer);
+        return buffer;
+    }
 
     // Struct defining the format of the data block sent with a SessionRequest.
     struct SessionRequestData
@@ -657,6 +710,14 @@ private:
     HANDLE          m_hTransportThread = NULL;
 
     IDebugChannel* m_channel = NULL;
+#if !defined(RIGHT_SIDE_COMPILE) && defined(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+    // The session is driven by ProcessIncomingBytes() over a host-supplied channel (see InitCooperative()).
+    bool m_fCooperative = false;
+    // Incoming bytes of a cooperative session that do not yet form a complete message.
+    BYTE* m_pbCooperativeReceiveBuffer = NULL;
+    DWORD m_cbCooperativeReceiveBuffer = 0;
+    DWORD m_cbCooperativeReceiveBufferCapacity = 0;
+#endif // !RIGHT_SIDE_COMPILE && FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 
 #ifdef RIGHT_SIDE_COMPILE
     // On the RS the transport thread needs to know the IP address and port number to Connect() to.
@@ -812,7 +873,16 @@ private:
     // Check read and optionally write memory access to the specified range of bytes. Used to check
     // ReadProcessMemory and WriteProcessMemory requests.
     HRESULT CheckBufferAccess(PBYTE pbBuffer, DWORD cbBuffer, bool fWriteAccess);
+#ifdef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+    HRESULT ProcessCooperativeMessage(const MessageHeader& header, const BYTE* data);
+    HRESULT QueueEvent(const MessageHeader& header, const BYTE* data);
+    void DrainCooperativeSendQueue();
+#endif // FEATURE_COOPERATIVE_BROWSER_DEBUGGER
 #endif // !RIGHT_SIDE_COMPILE
+
+    // Allocates the per-session resources shared by all Init() flavors.
+    HRESULT InitCommon();
+    HRESULT StartTransportThread();
 
     // Initialize all session state to correct starting values. Used during Init() and on the LS when we
     // gracefully close one session and prepare for another.

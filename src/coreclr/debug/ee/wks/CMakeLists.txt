@@ -11,7 +11,7 @@ if (CLR_CMAKE_TARGET_WIN32)
 
     add_library_clr(cordbee_wks OBJECT ${CORDBEE_SOURCES_WKS} ${ASM_FILE} ${ASM_OBJECTS})
 
-  else ()
+  else()
     set(ASM_OPTIONS /c /W3 /errorReport:prompt)
 
     if (CLR_CMAKE_HOST_ARCH_I386)
@@ -23,14 +23,19 @@ if (CLR_CMAKE_TARGET_WIN32)
 
   endif()
 
-else ()
+elseif(FEATURE_COOPERATIVE_BROWSER_DEBUGGER)
+  add_library_clr(cordbee_wks OBJECT ${CORDBEE_SOURCES_WKS} wasm/wasmdebugger.cpp)
+  if (FEATURE_PERFTRACING AND FEATURE_PERFTRACING_DISABLE_THREADS)
+    target_compile_definitions(cordbee_wks PRIVATE PERFTRACING_DISABLE_THREADS)
+  endif()
+else()
   add_library_clr(cordbee_wks
       OBJECT
       ${CORDBEE_SOURCES_WKS}
       ../${ARCH_SOURCES_DIR}/dbghelpers.S
   )
 
-endif (CLR_CMAKE_TARGET_WIN32)
+endif()
 
 target_precompile_headers(cordbee_wks PRIVATE [["stdafx.h"]])
 add_dependencies(cordbee_wks eventing_headers)
