@@ -3188,6 +3188,12 @@ Compiler::ReachabilityResult Compiler::optReachableWithBudget(BasicBlock* const 
         return ReachabilityResult::Reachable;
     }
 
+    // Account for per-query setup before initializing or clearing the reachability bit vector.
+    if ((pBudget != nullptr) && (--(*pBudget) <= 0))
+    {
+        return ReachabilityResult::BudgetExceeded;
+    }
+
     if (optReachableBitVecTraits == nullptr)
     {
         optReachableBitVecTraits = new (this, CMK_Reachability) BitVecTraits(fgBBNumMax + 1, this);
@@ -3197,12 +3203,6 @@ Compiler::ReachabilityResult Compiler::optReachableWithBudget(BasicBlock* const 
     {
         assert(BitVecTraits::GetSize(optReachableBitVecTraits) == fgBBNumMax + 1);
         BitVecOps::ClearD(optReachableBitVecTraits, optReachableBitVec);
-    }
-
-    // Account for per-query setup as well as the blocks visited below.
-    if ((pBudget != nullptr) && (--(*pBudget) <= 0))
-    {
-        return ReachabilityResult::BudgetExceeded;
     }
 
     ArrayStack<BasicBlock*> stack(getAllocator(CMK_Reachability));
