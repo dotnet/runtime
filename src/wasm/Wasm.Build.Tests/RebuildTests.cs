@@ -178,6 +178,7 @@ namespace Wasm.Build.Tests
         {
             ProjectInfo info = CopyTestAsset(config, aot: false, TestAsset.WasmBasicTestApp, "publish_recovered_assets",
                 extraProperties: """
+                    <PublishReadyToRun>false</PublishReadyToRun>
                     <WasmEnableWebcil>false</WasmEnableWebcil>
                     <WasmFingerprintAssets>true</WasmFingerprintAssets>
                     """,
