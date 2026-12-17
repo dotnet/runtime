@@ -272,6 +272,7 @@ Libraries.DefaultLibraryLinkBehavior
 Libraries.LibraryModeFeatureSwitchConstants
 Libraries.LibraryModeForwarderIsRemoved
 Libraries.LibraryModeSkippedForwarderIsReferenced
+Libraries.LibraryModeValueTypeMap
 Libraries.LibraryWithUnresolvedInterfaces
 Libraries.RootAllLibraryBehavior
 Libraries.RootAllLibraryCopyBehavior
@@ -355,6 +356,7 @@ Reflection.TypeMap
 Reflection.TypeMapAssemblyTargetRemovedWhenAllEntriesTrimmed
 Reflection.TypeUsedViaReflection
 Reflection.UnsafeAccessor
+Reflection.ValueTypeMap
 RequiresCapability.BasicRequires
 RequiresCapability.ReflectionAccessFromCompilerGeneratedCode
 RequiresCapability.RequiresAccessedThrough

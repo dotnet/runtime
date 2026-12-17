@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
+using ILCompiler.Dataflow;
 using ILCompiler.DependencyAnalysis;
 
 using Internal.IL;
@@ -47,9 +48,14 @@ namespace ILCompiler
         private readonly Dictionary<AllocationSite, ForeignTypeInstance> _foreignInstances = new Dictionary<AllocationSite, ForeignTypeInstance>();
         private readonly Dictionary<MetadataType, NestedPreinitResult> _nestedPreinitResults = new Dictionary<MetadataType, NestedPreinitResult>();
         private readonly Dictionary<EcmaField, byte[]> _rvaFieldDatas = new Dictionary<EcmaField, byte[]>();
+        private readonly bool _isTypeMapValueGetter;
+        private readonly bool _isNestedCctor;
+        private readonly Dictionary<ReferenceTypeValue, FieldDesc> _loadedStaticReferences = new Dictionary<ReferenceTypeValue, FieldDesc>();
 
-        private TypePreinit(MetadataType owningType, CompilationModuleGroup compilationGroup, ILProvider ilProvider, TypePreinitializationPolicy policy, ReadOnlyFieldPolicy readOnlyPolicy, FlowAnnotations flowAnnotations)
+        private TypePreinit(MetadataType owningType, CompilationModuleGroup compilationGroup, ILProvider ilProvider, TypePreinitializationPolicy policy, ReadOnlyFieldPolicy readOnlyPolicy, FlowAnnotations flowAnnotations, bool isTypeMapValueGetter = false, bool isNestedCctor = false)
         {
+            _isTypeMapValueGetter = isTypeMapValueGetter;
+            _isNestedCctor = isNestedCctor;
             _type = owningType;
             _compilationGroup = compilationGroup;
             _ilProvider = ilProvider;
@@ -57,13 +63,16 @@ namespace ILCompiler
             _readOnlyPolicy = readOnlyPolicy;
             _flowAnnotations = flowAnnotations;
 
-            // Zero initialize all fields we model.
-            foreach (var field in owningType.GetFields())
+            if (!_isTypeMapValueGetter || _isNestedCctor)
             {
-                if (!field.IsStatic || field.IsLiteral || field.HasRva || field.StaticBase.IsThreadLocal())
-                    continue;
+                // Zero initialize all fields we model.
+                foreach (var field in owningType.GetFields())
+                {
+                    if (!field.IsStatic || field.IsLiteral || field.HasRva || field.StaticBase.IsThreadLocal())
+                        continue;
 
-                _fieldValues.Add(field, NewUninitializedLocationValue(field.FieldType, field));
+                    _fieldValues.Add(field, NewUninitializedLocationValue(field.FieldType, field));
+                }
             }
         }
 
@@ -115,11 +124,174 @@ namespace ILCompiler
             return new PreinitializationInfo(type, status.FailureReason);
         }
 
+        public static GetterEvaluationResult ScanGetter(
+            CompilationModuleGroup compilationGroup,
+            ILProvider ilProvider,
+            TypePreinitializationPolicy policy,
+            ReadOnlyFieldPolicy readOnlyPolicy,
+            FlowAnnotations flowAnnotations,
+            MethodDesc getter)
+        {
+            Debug.Assert(getter.Signature.IsStatic && getter.Signature.Length == 0 && !getter.Signature.ReturnType.IsVoid);
+
+            if (getter.OwningType is not MetadataType owningType
+                || owningType.IsGenericDefinition
+                || owningType.IsRuntimeDeterminedSubtype
+                || getter.IsCanonicalMethod(CanonicalFormKind.Any)
+                || getter.HasInstantiation)
+            {
+                return new GetterEvaluationResult("Unsupported entry method");
+            }
+
+            if (policy is DisabledPreinitializationPolicy)
+            {
+                return new GetterEvaluationResult("Preinitialization is disabled");
+            }
+
+            if (RequiresCompiledCode(flowAnnotations, getter))
+            {
+                return new GetterEvaluationResult("The entry method needs analysis of the compiled code");
+            }
+
+            HashSet<MetadataType> requiredPreinitializedTypes = null;
+            Status status;
+            Value result = null;
+            TypePreinit preinit = null;
+            try
+            {
+                preinit = new TypePreinit(owningType, compilationGroup, ilProvider, policy, readOnlyPolicy, flowAnnotations, isTypeMapValueGetter: true);
+                int instructions = 0;
+
+                if (owningType.HasStaticConstructor && !owningType.IsBeforeFieldInit)
+                {
+                    if (!policy.CanPreinitialize(owningType)
+                        || !preinit.TryGetNestedPreinitResult(getter, owningType, null, ref instructions, out _))
+                    {
+                        return new GetterEvaluationResult("The declaring type has a non-beforefieldinit static constructor that cannot be preinitialized");
+                    }
+
+                    requiredPreinitializedTypes = [owningType];
+                }
+
+                status = preinit.TryScanMethod(getter, Array.Empty<Value>(), null, ref instructions, out result);
+            }
+            catch (TypeSystemException ex)
+            {
+                status = Status.Fail(getter, ex.Message);
+            }
+            catch (UnsupportedLayoutException ex)
+            {
+                status = Status.Fail(getter, ex.Message);
+            }
+
+            if (!status.IsSuccessful)
+            {
+                return new GetterEvaluationResult(status.FailureReason);
+            }
+
+            if (getter.Signature.ReturnType.IsValueType)
+            {
+                if (result is ValueTypeValue or FieldwiseStructValue or VTableLikeStructValue or MethodPointerValue)
+                {
+                    if (result is FieldwiseStructValue fieldwise)
+                    {
+                        fieldwise.Detach(ref requiredPreinitializedTypes);
+                    }
+
+                    return new GetterEvaluationResult(result, requiredPreinitializedTypes);
+                }
+
+                return new GetterEvaluationResult(result is not null ? "The result is not constant data" : "No result");
+            }
+
+            switch (result)
+            {
+                case null:
+                    return new GetterEvaluationResult(new NullReferenceValue(), requiredPreinitializedTypes);
+
+                case StringInstance or RuntimeTypeValue:
+                    return new GetterEvaluationResult(result, requiredPreinitializedTypes);
+
+                case ForeignTypeInstance foreignInstance when preinit._loadedStaticReferences.TryGetValue(foreignInstance, out FieldDesc staticField):
+                    requiredPreinitializedTypes ??= [];
+                    requiredPreinitializedTypes.Add((MetadataType)staticField.OwningType);
+                    return new GetterEvaluationResult(new StaticFieldReferenceValue(staticField), requiredPreinitializedTypes);
+
+                case AllocatedReferenceTypeValue:
+                    return new GetterEvaluationResult("The result is an object allocated by the entry method");
+
+                default:
+                    return new GetterEvaluationResult("The result is not a frozen object");
+            }
+        }
+
+        public sealed class GetterEvaluationResult
+        {
+            internal GetterEvaluationResult(ISerializableValue value, HashSet<MetadataType> requiredPreinitializedTypes)
+            {
+                Value = value;
+                RequiredPreinitializedTypes = requiredPreinitializedTypes;
+            }
+
+            internal GetterEvaluationResult(string failureReason) => FailureReason = failureReason;
+
+            public ISerializableValue Value { get; }
+            public string FailureReason { get; }
+            public IReadOnlyCollection<MetadataType> RequiredPreinitializedTypes { get; }
+
+            public bool IsSuccessful => Value is not null;
+        }
+
+        private sealed class NullReferenceValue : ISerializableValue
+        {
+            public void WriteFieldData(ref ObjectDataBuilder builder, NodeFactory factory) => builder.EmitZeroPointer();
+
+            public bool GetRawData(NodeFactory factory, out object data)
+            {
+                data = null;
+                return false;
+            }
+        }
+
+        private sealed class StaticFieldReferenceValue(FieldDesc field) : Value
+        {
+            public override bool TryCompareEquality(Value value, out bool result)
+            {
+                result = false;
+                return false;
+            }
+
+            public override Value Clone() => this;
+
+            public override void WriteFieldData(ref ObjectDataBuilder builder, NodeFactory factory)
+            {
+                PreinitializationInfo info = factory.PreinitializationManager.GetPreinitializationInfo((MetadataType)field.OwningType);
+                if (!info.IsPreinitialized)
+                {
+                    throw new InvalidOperationException($"The static constructor of '{field.OwningType}' was preinitialized when the type map value was evaluated, but it is not when the value is written: {info.FailureReason}");
+                }
+
+                info.GetFieldValue(field).WriteFieldData(ref builder, factory);
+            }
+
+            public override bool GetRawData(NodeFactory factory, out object data)
+            {
+                data = null;
+                return false;
+            }
+        }
+
         private bool TryGetNestedPreinitResult(MethodDesc callingMethod, MetadataType type, Stack<MethodDesc> recursionProtect, ref int instructionCounter, out NestedPreinitResult result)
         {
             if (!_nestedPreinitResults.TryGetValue(type, out result))
             {
-                TypePreinit nestedPreinit = new TypePreinit(type, _compilationGroup, _ilProvider, _policy, _readOnlyPolicy, _flowAnnotations);
+                TypePreinit nestedPreinit = new TypePreinit(type, _compilationGroup, _ilProvider, _policy, _readOnlyPolicy, _flowAnnotations, _isTypeMapValueGetter, isNestedCctor: _isTypeMapValueGetter);
+                if (_isTypeMapValueGetter && RequiresCompiledCode(_flowAnnotations, type.GetStaticConstructor()))
+                {
+                    result = default;
+                    return false;
+                }
+
                 recursionProtect ??= new Stack<MethodDesc>();
                 recursionProtect.Push(callingMethod);
 
@@ -147,6 +319,12 @@ namespace ILCompiler
             }
 
             return true;
+        }
+
+        private AllocationSite NewAllocationSite(int instructionCounter)
+        {
+            Debug.Assert(_isTypeMapValueGetter || _type.HasStaticConstructor);
+            return new AllocationSite(_type, instructionCounter);
         }
 
         private byte[] GetFieldRvaData(EcmaField field)
@@ -184,6 +362,9 @@ namespace ILCompiler
 
             if (recursionProtect != null && recursionProtect.Contains(methodIL.OwningMethod))
                 return Status.Fail(methodIL.OwningMethod, "Recursion");
+
+            if (_isTypeMapValueGetter && ReferencesMembersThatRequireCompiledCode(methodIL))
+                return Status.Fail(methodIL.OwningMethod, "References a member that needs analysis of the compiled code");
 
             ILExceptionRegion[] ehRegions = methodIL.GetExceptionRegions();
             if (ehRegions != null && ehRegions.Length > 0)
@@ -380,6 +561,11 @@ namespace ILCompiler
                             return Status.Fail(methodIL.OwningMethod, opcode, "Store into other static");
                         }
 
+                        if (_isTypeMapValueGetter && !_isNestedCctor)
+                        {
+                            return Status.Fail(methodIL.OwningMethod, opcode, "Store into static in a getter");
+                        }
+
                         if (field.HasRva || field.StaticBase.IsThreadLocal())
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode, "Unsupported static");
@@ -427,6 +613,15 @@ namespace ILCompiler
                             return Status.Fail(methodIL.OwningMethod, opcode, "Needs dataflow analysis");
                         }
 
+                        if (_isTypeMapValueGetter
+                            && (_flowAnnotations.RequiresDataflowAnalysisDueToSignature(field)
+                                || field.DoesFieldRequire(DiagnosticUtilities.RequiresUnreferencedCodeAttribute, out _)
+                                || field.DoesFieldRequire(DiagnosticUtilities.RequiresDynamicCodeAttribute, out _)
+                                || field.DoesFieldRequire(DiagnosticUtilities.RequiresAssemblyFilesAttribute, out _)))
+                        {
+                            return Status.Fail(methodIL.OwningMethod, opcode, "Static that needs analysis of the compiled code");
+                        }
+
                         Value fieldValue;
                         if (field.HasRva)
                         {
@@ -439,7 +634,7 @@ namespace ILCompiler
 
                             fieldValue = new ValueTypeValue(GetFieldRvaData(ecmaField));
                         }
-                        else if (field.OwningType == _type)
+                        else if (field.OwningType == _type && (!_isTypeMapValueGetter || _isNestedCctor))
                         {
                             fieldValue = _fieldValues[field];
                         }
@@ -454,6 +649,9 @@ namespace ILCompiler
 
                             if (!nestedPreinitResult.TryGetFieldValue(this, field, out fieldValue))
                                 return Status.Fail(methodIL.OwningMethod, opcode);
+
+                            if (_isTypeMapValueGetter && fieldValue is ForeignTypeInstance foreignInstance)
+                                _loadedStaticReferences.TryAdd(foreignInstance, field);
                         }
                         else if (_readOnlyPolicy.IsReadOnly(field)
                             && opcode != ILOpcode.ldsflda // We need to intern these for correctness in ldsfda scenarios
@@ -523,6 +721,11 @@ namespace ILCompiler
                         if (_flowAnnotations.RequiresDataflowAnalysisDueToSignature(method))
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode, "Needs dataflow analysis");
+                        }
+
+                        if (_isTypeMapValueGetter && RequiresCompiledCode(_flowAnnotations, method))
+                        {
+                            return Status.Fail(methodIL.OwningMethod, opcode, "Call to a method that needs analysis of the compiled code");
                         }
 
                         Value[] methodParams = new Value[numParams];
@@ -601,6 +804,11 @@ namespace ILCompiler
                             return Status.Fail(methodIL.OwningMethod, opcode, "Needs dataflow analysis");
                         }
 
+                        if (_isTypeMapValueGetter && RequiresCompiledCode(_flowAnnotations, ctor))
+                        {
+                            return Status.Fail(methodIL.OwningMethod, opcode, "Constructor that needs analysis of the compiled code");
+                        }
+
                         if (owningType.RequiresAlign8())
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode, "Align8");
@@ -612,7 +820,7 @@ namespace ILCompiler
                             ctorParameters[i + 1] = stack.PopIntoLocation(GetArgType(ctor, i + 1));
                         }
 
-                        AllocationSite allocSite = new AllocationSite(_type, instructionCounter);
+                        AllocationSite allocSite = NewAllocationSite(instructionCounter);
 
                         Value instance;
                         if (owningType.IsDelegate)
@@ -661,7 +869,8 @@ namespace ILCompiler
                                 ctorParameters[0] = instance;
                             }
 
-                            if (((DefType)owningType).ContainsGCPointers)
+                            if (((DefType)owningType).ContainsGCPointers
+                                && !(_isTypeMapValueGetter && owningType.IsValueType))
                             {
                                 // We don't want to end up with GC pointers in the frozen region
                                 // because write barriers can't handle that.
@@ -744,7 +953,7 @@ namespace ILCompiler
                         Value value = stack.PopIntoLocation(field.FieldType);
                         StackEntry instance = stack.Pop();
 
-                        if (field.FieldType.IsGCPointer && value != null)
+                        if (field.FieldType.IsGCPointer && value != null && instance.Value is not IAcceptsReferenceFields)
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode, "Reference field");
                         }
@@ -765,14 +974,13 @@ namespace ILCompiler
                     case ILOpcode.ldfld:
                     {
                         FieldDesc field = (FieldDesc)methodIL.GetObject(reader.ReadILToken());
+                        StackEntry instance = stack.Pop();
 
-                        if (field.FieldType.IsGCPointer
-                            || field.IsStatic)
+                        if (field.IsStatic
+                            || (field.FieldType.IsGCPointer && instance.Value is not IAcceptsReferenceFields))
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode);
                         }
-
-                        StackEntry instance = stack.Pop();
 
                         var loadableInstance = instance.Value as IHasInstanceFields;
                         if (loadableInstance == null)
@@ -789,8 +997,10 @@ namespace ILCompiler
                     case ILOpcode.ldflda:
                     {
                         FieldDesc field = (FieldDesc)methodIL.GetObject(reader.ReadILToken());
-                        if (field.FieldType.IsGCPointer
-                            || field.IsStatic)
+                        StackEntry instance = stack.Pop();
+
+                        if (field.IsStatic
+                            || (field.FieldType.IsGCPointer && instance.Value is not IAcceptsReferenceFields))
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode);
                         }
@@ -800,15 +1010,19 @@ namespace ILCompiler
                             return Status.Fail(methodIL.OwningMethod, opcode, "Needs dataflow analysis");
                         }
 
-                        StackEntry instance = stack.Pop();
-
                         var loadableInstance = instance.Value as IHasInstanceFields;
                         if (loadableInstance == null)
                         {
                             return Status.Fail(methodIL.OwningMethod, opcode);
                         }
 
-                        stack.Push(StackValueKind.ByRef, loadableInstance.GetFieldAddress(field));
+                        ByRefValueBase fieldAddress = loadableInstance.GetFieldAddress(field);
+                        if (fieldAddress is null)
+                        {
+                            return Status.Fail(methodIL.OwningMethod, opcode, "Unsupported byref");
+                        }
+
+                        stack.Push(StackValueKind.ByRef, fieldAddress);
                     }
                     break;
 
@@ -831,6 +1045,12 @@ namespace ILCompiler
                             && popped.ValueKind == StackValueKind.ByRef)
                         {
                             Debug.Assert(popped.Value is ByRefValueBase);
+                            stack.Push(StackValueKind.NativeInt, popped.Value);
+                        }
+                        else if (opcode is ILOpcode.conv_i or ILOpcode.conv_u
+                            && _isTypeMapValueGetter
+                            && popped.Value is MethodPointerValue)
+                        {
                             stack.Push(StackValueKind.NativeInt, popped.Value);
                         }
                         else if (popped.ValueKind.WithNormalizedNativeInt(context) == StackValueKind.Int32)
@@ -1037,7 +1257,12 @@ namespace ILCompiler
 
                         var method = methodIL.GetObject(reader.ReadILToken()) as MethodDesc;
                         if (method != null)
+                        {
+                            if (_isTypeMapValueGetter && !CanTakeAddressOfMethodForConstantData(method))
+                                return Status.Fail(methodIL.OwningMethod, opcode, "Method pointer target not supported in constant data");
+
                             stack.Push(StackValueKind.NativeInt, new MethodPointerValue(method));
+                        }
                         else
                             ThrowHelper.ThrowInvalidProgramException();
                     }
@@ -1506,6 +1731,11 @@ namespace ILCompiler
                         }
                         else if (value1.ValueKind == StackValueKind.Float && value2.ValueKind == StackValueKind.Float)
                         {
+                            if (_isTypeMapValueGetter)
+                            {
+                                return Status.Fail(methodIL.OwningMethod, opcode, "Floating point arithmetic");
+                            }
+
                             if (isDivRem && value2.Value.AsDouble() == 0)
                                 return Status.Fail(methodIL.OwningMethod, opcode, "Division by zero");
 
@@ -1706,7 +1936,7 @@ namespace ILCompiler
                                 return Status.Fail(methodIL.OwningMethod, opcode, "Align8");
 
                             Value value = stack.PopIntoLocation(type);
-                            AllocationSite allocSite = new AllocationSite(_type, instructionCounter);
+                            AllocationSite allocSite = NewAllocationSite(instructionCounter);
                             if (!ObjectInstance.TryBox((DefType)type, value, allocSite, out ObjectInstance boxedResult))
                             {
                                 return Status.Fail(methodIL.OwningMethod, opcode);
@@ -1858,7 +2088,7 @@ namespace ILCompiler
             return false;
         }
 
-        private static BaseValueTypeValue NewUninitializedLocationValue(TypeDesc locationType, FieldDesc fieldThatOwnsMemory)
+        private BaseValueTypeValue NewUninitializedLocationValue(TypeDesc locationType, FieldDesc fieldThatOwnsMemory)
         {
             if (locationType.IsGCPointer || locationType.IsByRef)
             {
@@ -1880,11 +2110,108 @@ namespace ILCompiler
             {
                 return new ComInterfaceEntryArrayValue(locationType, comInterfaceEntryType);
             }
+            else if (_isTypeMapValueGetter && FieldwiseStructValue.IsCompatible(locationType))
+            {
+                return new FieldwiseStructValue(this, (MetadataType)locationType);
+            }
             else
             {
+                if (_isTypeMapValueGetter && FieldwiseStructValue.IsStructThatRequiresFieldwiseModel(locationType))
+                {
+                    throw new UnsupportedLayoutException(locationType);
+                }
+
                 Debug.Assert(locationType.IsValueType || locationType.IsPointer || locationType.IsFunctionPointer);
                 return new ValueTypeValue(locationType);
             }
+        }
+
+        private sealed class UnsupportedLayoutException(TypeDesc type) : Exception
+        {
+            public override string Message => $"The layout of '{type}' is not supported for a type with references or function pointers";
+        }
+
+        private static bool RequiresCompiledCode(FlowAnnotations flowAnnotations, MethodDesc method)
+        {
+            return ReflectionMethodBodyScanner.RequiresReflectionMethodBodyScannerForCallSite(flowAnnotations, method)
+                || ReflectionMethodBodyScanner.RequiresReflectionMethodBodyScannerForMethodBody(flowAnnotations, method)
+                || method.GetTypicalMethodDefinition().HasCustomAttribute("System.Diagnostics.CodeAnalysis", "DynamicDependencyAttribute");
+        }
+
+        private static bool RequiresCompiledCode(FlowAnnotations flowAnnotations, FieldDesc field)
+            => ReflectionMethodBodyScanner.RequiresReflectionMethodBodyScannerForAccess(flowAnnotations, field)
+                || field.GetTypicalFieldDefinition().HasCustomAttribute("System.Diagnostics.CodeAnalysis", "DynamicDependencyAttribute");
+
+        private static bool RequiresCompiledCode(FlowAnnotations flowAnnotations, TypeDesc type)
+            => ReflectionMethodBodyScanner.RequiresReflectionMethodBodyScannerForAccess(flowAnnotations, type);
+
+        private bool ReferencesMembersThatRequireCompiledCode(MethodIL methodIL)
+        {
+            ILReader reader = new ILReader(methodIL.GetILBytes());
+            while (reader.HasNext)
+            {
+                ILOpcode opcode = reader.ReadILOpcode();
+                switch (opcode)
+                {
+                    case ILOpcode.call:
+                    case ILOpcode.callvirt:
+                    case ILOpcode.newobj:
+                    case ILOpcode.ldftn:
+                    case ILOpcode.ldvirtftn:
+                    case ILOpcode.jmp:
+                    case ILOpcode.ldfld:
+                    case ILOpcode.ldflda:
+                    case ILOpcode.stfld:
+                    case ILOpcode.ldsfld:
+                    case ILOpcode.ldsflda:
+                    case ILOpcode.stsfld:
+                    case ILOpcode.ldtoken:
+                    case ILOpcode.newarr:
+                    case ILOpcode.box:
+                    case ILOpcode.unbox:
+                    case ILOpcode.unbox_any:
+                    case ILOpcode.initobj:
+                    case ILOpcode.sizeof_:
+                    case ILOpcode.castclass:
+                    case ILOpcode.isinst:
+                    case ILOpcode.ldobj:
+                    case ILOpcode.stobj:
+                    case ILOpcode.cpobj:
+                    case ILOpcode.ldelem:
+                    case ILOpcode.stelem:
+                    case ILOpcode.ldelema:
+                    case ILOpcode.constrained:
+                    case ILOpcode.mkrefany:
+                    case ILOpcode.refanyval:
+                        object token = methodIL.GetObject(reader.ReadILToken());
+                        if (token is MethodDesc method ? RequiresCompiledCode(_flowAnnotations, method)
+                            : token is FieldDesc field ? RequiresCompiledCode(_flowAnnotations, field)
+                            : token is TypeDesc type && RequiresCompiledCode(_flowAnnotations, type))
+                        {
+                            return true;
+                        }
+                        break;
+
+                    default:
+                        reader.Skip(opcode);
+                        break;
+                }
+            }
+
+            return false;
+        }
+
+        private bool CanTakeAddressOfMethodForConstantData(MethodDesc method)
+        {
+            return !(method.IsPInvoke
+                || method.IsAbstract
+                || method.IsIntrinsic
+                || method.IsInternalCall
+                || method.IsRuntimeImplemented
+                || !method.Signature.IsStatic
+                || (method.GetTypicalMethodDefinition() == method && (method.HasInstantiation || method.OwningType.HasInstantiation))
+                || method.IsCanonicalMethod(CanonicalFormKind.Any)
+                || RequiresCompiledCode(_flowAnnotations, method));
         }
 
         private bool TryHandleIntrinsicCall(MethodDesc method, Value[] parameters, out Value retVal)
@@ -2810,6 +3137,330 @@ namespace ILCompiler
             }
         }
 
+        private interface IAcceptsReferenceFields { }
+
+        private sealed class FieldwiseStructValue : BaseValueTypeValue, IAssignableValue, IHasInstanceFields, IAcceptsReferenceFields
+        {
+            private TypePreinit _context;
+            private readonly MetadataType _type;
+            private readonly FieldDesc[] _fields;
+            private readonly Value[] _values;
+            private bool _fieldAddressTaken;
+
+            public void Detach(ref HashSet<MetadataType> requiredPreinitializedTypes)
+            {
+                for (int i = 0; i < _values.Length; i++)
+                {
+                    if (_values[i] is FieldwiseStructValue nested)
+                    {
+                        nested.Detach(ref requiredPreinitializedTypes);
+                    }
+                    else if (_values[i] is ForeignTypeInstance foreign && _context._loadedStaticReferences.TryGetValue(foreign, out FieldDesc staticField))
+                    {
+                        requiredPreinitializedTypes ??= [];
+                        requiredPreinitializedTypes.Add((MetadataType)staticField.OwningType);
+                        _values[i] = new StaticFieldReferenceValue(staticField);
+                    }
+                }
+
+                _context = null;
+            }
+
+            public FieldwiseStructValue(TypePreinit context, MetadataType type)
+            {
+                _context = context;
+                _type = type;
+
+                List<FieldDesc> fields = new List<FieldDesc>();
+                foreach (FieldDesc field in type.GetFields())
+                {
+                    if (!field.IsStatic)
+                        fields.Add(field);
+                }
+
+                _fields = fields.ToArray();
+                _values = new Value[_fields.Length];
+                for (int i = 0; i < _fields.Length; i++)
+                {
+                    _values[i] = context.NewUninitializedLocationValue(_fields[i].FieldType, _fields[i]);
+                }
+            }
+
+            private FieldwiseStructValue(FieldwiseStructValue other)
+            {
+                _context = other._context;
+                _type = other._type;
+                _fields = other._fields;
+                _values = new Value[_fields.Length];
+                for (int i = 0; i < _values.Length; i++)
+                {
+                    _values[i] = CloneValue(other._values[i]);
+                }
+            }
+
+            private static Value CloneValue(Value value) => value is null or ReferenceTypeValue or StaticFieldReferenceValue ? value : value.Clone();
+
+            public override int Size => _type.InstanceFieldSize.AsInt;
+
+            public static bool IsCompatible(TypeDesc type)
+            {
+                return IsStructThatRequiresFieldwiseModel(type)
+                    && HasSupportedLayoutTransitively((MetadataType)type);
+            }
+
+            public static bool IsStructThatRequiresFieldwiseModel(TypeDesc type)
+            {
+                return type.IsValueType
+                    && !type.IsPrimitive
+                    && !type.IsEnum
+                    && !type.IsByRefLike
+                    && type is MetadataType mdType
+                    && RequiresFieldwiseModel(mdType);
+            }
+
+            private static bool HasSupportedLayout(MetadataType type)
+            {
+                ClassLayoutMetadata layout = type.GetClassLayout();
+                return !type.IsExplicitLayout
+                    && !type.IsExtendedLayout
+                    && !type.IsInlineArray
+                    && layout.Size == 0
+                    && (layout.PackingSize == 0 || layout.PackingSize >= type.Context.Target.PointerSize);
+            }
+
+            private static bool HasSupportedLayoutTransitively(MetadataType type)
+            {
+                if (!HasSupportedLayout(type))
+                    return false;
+
+                foreach (FieldDesc field in type.GetFields())
+                {
+                    if (!field.IsStatic
+                        && field.FieldType is MetadataType nested
+                        && IsStructThatRequiresFieldwiseModel(nested)
+                        && !HasSupportedLayoutTransitively(nested))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            private static bool RequiresFieldwiseModel(MetadataType type)
+            {
+                foreach (FieldDesc field in type.GetFields())
+                {
+                    if (field.IsStatic)
+                        continue;
+
+                    TypeDesc fieldType = field.FieldType;
+                    if (fieldType.IsGCPointer || fieldType.IsFunctionPointer || fieldType.IsPointer
+                        || fieldType.IsWellKnownType(WellKnownType.IntPtr) || fieldType.IsWellKnownType(WellKnownType.UIntPtr))
+                    {
+                        return true;
+                    }
+
+                    if (fieldType.IsByRef || fieldType.IsByRefLike)
+                        return false;
+
+                    if (fieldType.IsValueType && !fieldType.IsPrimitive && !fieldType.IsEnum && fieldType is MetadataType nested
+                        && RequiresFieldwiseModel(nested))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            private int IndexOf(FieldDesc field)
+            {
+                for (int i = 0; i < _fields.Length; i++)
+                {
+                    if (_fields[i] == field)
+                        return i;
+                }
+
+                ThrowHelper.ThrowInvalidProgramException();
+                return -1;
+            }
+
+            public override bool TryCompareEquality(Value value, out bool result)
+            {
+                result = false;
+                return false;
+            }
+
+            public override bool GetRawData(NodeFactory factory, out object data)
+            {
+                data = null;
+                return false;
+            }
+
+            public override bool TryCreateByRef(out Value value)
+            {
+                value = new FieldwiseStructReference(this);
+                return true;
+            }
+
+            public override Value Clone() => new FieldwiseStructValue(this);
+
+            bool IAssignableValue.TryAssign(Value value)
+            {
+                if (value is not FieldwiseStructValue other || other._type != _type || _fieldAddressTaken)
+                    return false;
+
+                for (int i = 0; i < _values.Length; i++)
+                {
+                    _values[i] = CloneValue(other._values[i]);
+                }
+
+                return true;
+            }
+
+            private bool TryInitialize()
+            {
+                if (_fieldAddressTaken)
+                    return false;
+
+                for (int i = 0; i < _values.Length; i++)
+                {
+                    _values[i] = _context.NewUninitializedLocationValue(_fields[i].FieldType, _fields[i]);
+                }
+
+                return true;
+            }
+
+            Value IHasInstanceFields.GetField(FieldDesc field) => _values[IndexOf(field)];
+
+            bool IHasInstanceFields.TrySetField(FieldDesc field, Value value)
+            {
+                int index = IndexOf(field);
+                TypeDesc fieldType = field.FieldType;
+
+                if (fieldType.IsGCPointer)
+                {
+                    if (value is null or StringInstance or RuntimeTypeValue
+                        || (value is ForeignTypeInstance foreign && _context._loadedStaticReferences.ContainsKey(foreign)))
+                    {
+                        _values[index] = value;
+                        return true;
+                    }
+
+                    return false;
+                }
+
+                if (value is MethodPointerValue)
+                {
+                    if (!_fieldAddressTaken
+                        && (fieldType.IsFunctionPointer || fieldType.IsPointer || fieldType.IsWellKnownType(WellKnownType.IntPtr) || fieldType.IsWellKnownType(WellKnownType.UIntPtr)))
+                    {
+                        _values[index] = value;
+                        return true;
+                    }
+
+                    return false;
+                }
+
+                if (_values[index] is IAssignableValue assignable)
+                    return assignable.TryAssign(value);
+
+                if (!_fieldAddressTaken && value is ValueTypeValue && _values[index] is MethodPointerValue)
+                {
+                    _values[index] = value;
+                    return true;
+                }
+
+                return false;
+            }
+
+            ByRefValueBase IHasInstanceFields.GetFieldAddress(FieldDesc field)
+            {
+                Value fieldValue = _values[IndexOf(field)];
+                if (fieldValue is not null && fieldValue.TryCreateByRef(out Value byRef) && byRef is ByRefValueBase byRefBase)
+                {
+                    _fieldAddressTaken = true;
+                    return byRefBase;
+                }
+
+                return null;
+            }
+
+            public override void WriteFieldData(ref ObjectDataBuilder builder, NodeFactory factory)
+            {
+                int start = builder.CountBytes;
+
+                int[] order = new int[_fields.Length];
+                for (int i = 0; i < order.Length; i++)
+                    order[i] = i;
+                Array.Sort(order, (a, b) => _fields[a].Offset.AsInt.CompareTo(_fields[b].Offset.AsInt));
+
+                foreach (int index in order)
+                {
+                    FieldDesc field = _fields[index];
+                    int padding = field.Offset.AsInt - (builder.CountBytes - start);
+                    Debug.Assert(padding >= 0);
+                    builder.EmitZeros(padding);
+
+                    int fieldStart = builder.CountBytes;
+                    Value value = _values[index];
+                    if (value is null)
+                        builder.EmitZeroPointer();
+                    else
+                        value.WriteFieldData(ref builder, factory);
+                    Debug.Assert(builder.CountBytes - fieldStart == field.FieldType.GetElementSize().AsInt);
+                }
+
+                int endPadding = Size - (builder.CountBytes - start);
+                Debug.Assert(endPadding >= 0);
+                builder.EmitZeros(endPadding);
+            }
+
+            private sealed class FieldwiseStructReference(FieldwiseStructValue parent) : ByRefValueBase, IHasInstanceFields, IAcceptsReferenceFields
+            {
+                private readonly FieldwiseStructValue _parent = parent;
+
+                public override bool TryCompareEquality(Value value, out bool result)
+                {
+                    result = value is FieldwiseStructReference other && other._parent == _parent;
+                    return true;
+                }
+
+                public override bool GetRawData(NodeFactory factory, out object data)
+                {
+                    data = null;
+                    return false;
+                }
+
+                public override void WriteFieldData(ref ObjectDataBuilder builder, NodeFactory factory)
+                    => throw new NotImplementedException();
+
+                public override Value Clone() => this;
+
+                public override bool TryInitialize(int size)
+                    => size == _parent.Size && _parent.TryInitialize();
+
+                public override bool TryStore(Value value) => ((IAssignableValue)_parent).TryAssign(value);
+
+                public override bool TryLoad(TypeDesc type, out Value value)
+                {
+                    if (type != _parent._type)
+                    {
+                        value = null;
+                        return false;
+                    }
+
+                    value = _parent.Clone();
+                    return true;
+                }
+
+                Value IHasInstanceFields.GetField(FieldDesc field) => ((IHasInstanceFields)_parent).GetField(field);
+                bool IHasInstanceFields.TrySetField(FieldDesc field, Value value) => ((IHasInstanceFields)_parent).TrySetField(field, value);
+                ByRefValueBase IHasInstanceFields.GetFieldAddress(FieldDesc field) => ((IHasInstanceFields)_parent).GetFieldAddress(field);
+            }
+        }
+
         private sealed class RuntimeFieldHandleValue : BaseValueTypeValue, IInternalModelingOnlyValue
         {
             public FieldDesc Field { get; private set; }
@@ -3071,7 +3722,7 @@ namespace ILCompiler
 
             public override void WriteFieldData(ref ObjectDataBuilder builder, NodeFactory factory)
             {
-                throw new NotSupportedException();
+                builder.EmitPointerReloc(factory.ExactCallableAddressTakenAddress(PointedToMethod, isUnboxingStub: false));
             }
 
             public override bool GetRawData(NodeFactory factory, out object data)
@@ -3204,7 +3855,6 @@ namespace ILCompiler
             public int InstructionCounter { get; }
             public AllocationSite(MetadataType type, int instructionCounter)
             {
-                Debug.Assert(type.HasStaticConstructor);
                 OwningType = type;
                 InstructionCounter = instructionCounter;
             }

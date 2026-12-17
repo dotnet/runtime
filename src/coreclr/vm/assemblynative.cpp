@@ -1653,6 +1653,242 @@ namespace
 
     using AssemblyPtrCollection = SHash<AssemblyPtrCollectionTraits>;
 
+    class MethodTablePtrCollectionTraits : public DefaultSHashTraits<MethodTable*>
+    {
+    public:
+        typedef MethodTable* key_t;
+        static const key_t GetKey(MethodTable* e) { LIMITED_METHOD_CONTRACT; return e; }
+        static count_t Hash(key_t key) { LIMITED_METHOD_CONTRACT; return static_cast<count_t>(reinterpret_cast<size_t>(key)); }
+        static BOOL Equals(key_t lhs, key_t rhs) { LIMITED_METHOD_CONTRACT; return lhs == rhs; }
+    };
+
+    using MethodTablePtrCollection = SHash<MethodTablePtrCollectionTraits>;
+
+    LPCSTR ValueTypeMapTypeTargetAttributeName = "System.Runtime.InteropServices.TypeMapTypeTargetAttribute";
+    LPCSTR ValueTypeMapAttributeName = "System.Runtime.InteropServices.TypeMapAttribute";
+    LPCSTR ValueTypeMapAssociationAttributeName = "System.Runtime.InteropServices.TypeMapAssociationAttribute";
+
+    class HolderTypeCollection final
+    {
+        MethodTablePtrCollection _toProcess;
+        MethodTablePtrCollection _processed;
+
+    public:
+        void Add(MethodTable* holder)
+        {
+            if (holder == nullptr || holder->IsArray() || holder->IsInterface() || holder->ContainsGenericVariables())
+            {
+                return;
+            }
+
+            if (_toProcess.Lookup(holder) == nullptr && _processed.Lookup(holder) == nullptr)
+            {
+                _toProcess.Add(holder);
+            }
+        }
+
+        bool IsEmpty() const
+        {
+            return _toProcess.GetCount() == 0;
+        }
+
+        MethodTable* GetNext()
+        {
+            MethodTablePtrCollection::Iterator first = _toProcess.Begin();
+            MethodTable* tmp = *first;
+            _toProcess.Remove(first);
+            _processed.Add(tmp);
+            return tmp;
+        }
+    };
+
+    bool IsCoreLibAttributeToken(Module* pModule, mdCustomAttribute tkAttribute)
+    {
+        STANDARD_VM_CONTRACT;
+        _ASSERTE(pModule != nullptr);
+
+        IMDInternalImport* pImport = pModule->GetMDImport();
+
+        mdToken tkCtor = mdTokenNil;
+        IfFailThrow(pImport->GetCustomAttributeProps(tkAttribute, &tkCtor));
+
+        mdToken tkAttrType = mdTokenNil;
+        IfFailThrow(pImport->GetParentToken(tkCtor, &tkAttrType));
+
+        if (TypeFromToken(tkAttrType) == mdtTypeDef)
+        {
+            return pModule->IsSystem();
+        }
+
+        if (TypeFromToken(tkAttrType) != mdtTypeRef)
+        {
+            return false;
+        }
+
+        TypeHandle attrTH = ClassLoader::LoadTypeDefOrRefThrowing(pModule, tkAttrType, ClassLoader::ReturnNullIfNotFound);
+        return !attrTH.IsNull() && attrTH.GetModule()->IsSystem();
+    }
+
+    void ProcessHolderTypeTargetAttributes(HolderTypeCollection& holders, MethodTable* pHolder)
+    {
+        STANDARD_VM_CONTRACT;
+        _ASSERTE(pHolder != nullptr);
+
+        Module* pModule = pHolder->GetModule();
+        Assembly* pAssembly = pHolder->GetAssembly();
+        IMDInternalImport* pImport = pModule->GetMDImport();
+
+        MDEnumHolder hEnum(pImport);
+        HRESULT hr = pImport->EnumCustomAttributeByNameInit(pHolder->GetCl(), ValueTypeMapTypeTargetAttributeName, &hEnum);
+        IfFailThrow(hr);
+        if (hr == S_FALSE)
+        {
+            return;
+        }
+
+        mdCustomAttribute tkAttribute = mdCustomAttributeNil;
+        while (pImport->EnumNext(&hEnum, &tkAttribute))
+        {
+            if (!IsCoreLibAttributeToken(pModule, tkAttribute))
+            {
+                continue;
+            }
+
+            void const* blob = nullptr;
+            ULONG blobLen = 0;
+            IfFailThrow(pImport->GetCustomAttributeAsBlob(tkAttribute, &blob, &blobLen));
+
+            CustomAttributeParser cap(blob, blobLen);
+            IfFailThrow(cap.ValidateProlog());
+
+            LPCUTF8 typeName = nullptr;
+            ULONG typeNameLen = 0;
+            IfFailThrow(cap.GetNonNullString(&typeName, &typeNameLen));
+
+            StackSString typeNameString{ SString::Utf8, typeName, typeNameLen };
+            TypeHandle nextHolder = TypeName::GetTypeReferencedByCustomAttribute(
+                typeNameString.GetUnicode(),
+                pAssembly,
+                nullptr /* unsafeAccessorMethod */,
+                FALSE /* bThrowIfNotFound */);
+
+            if (!nextHolder.IsNull() && !nextHolder.IsTypeDesc())
+            {
+                holders.Add(nextHolder.AsMethodTable());
+            }
+        }
+    }
+
+    bool ProcessHolderEntryMethods(
+        MethodTable* pHolder,
+        TypeHandle valueTH,
+        LPCSTR attributeName,
+        BOOL (*callback)(ValueCallbackContext* context, ValueProcessAttributesCallbackArg* arg),
+        ValueCallbackContext* context)
+    {
+        STANDARD_VM_CONTRACT;
+        _ASSERTE(pHolder != nullptr);
+        _ASSERTE(attributeName != nullptr);
+        _ASSERTE(callback != nullptr);
+        _ASSERTE(context != nullptr);
+
+        Module* pModule = pHolder->GetModule();
+        IMDInternalImport* pImport = pModule->GetMDImport();
+
+        HENUMInternalHolder hEnumMethods(pImport);
+        hEnumMethods.EnumInit(mdtMethodDef, pHolder->GetCl());
+
+        mdMethodDef tkMethod = mdMethodDefNil;
+        while (hEnumMethods.EnumNext(&tkMethod))
+        {
+            DWORD dwMethodAttrs = 0;
+            IfFailThrow(pImport->GetMethodDefProps(tkMethod, &dwMethodAttrs));
+            if (!IsMdStatic(dwMethodAttrs) || IsMdRTSpecialName(dwMethodAttrs))
+            {
+                continue;
+            }
+
+            MDEnumHolder hAttrEnum(pImport);
+            HRESULT hr = pImport->EnumCustomAttributeByNameInit(tkMethod, attributeName, &hAttrEnum);
+            IfFailThrow(hr);
+            if (hr == S_FALSE)
+            {
+                continue;
+            }
+
+            PCCOR_SIGNATURE pSig = nullptr;
+            ULONG cbSig = 0;
+            LPCSTR methodName = nullptr;
+            IfFailThrow(pImport->GetNameAndSigOfMethodDef(tkMethod, &pSig, &cbSig, &methodName));
+
+            SigPointer sigPtr(pSig, cbSig);
+            uint32_t callConvInfo = 0;
+            IfFailThrow(sigPtr.GetCallingConvInfo(&callConvInfo));
+            if ((callConvInfo & IMAGE_CEE_CS_CALLCONV_HASTHIS) != 0 ||
+                (callConvInfo & IMAGE_CEE_CS_CALLCONV_GENERIC) != 0 ||
+                (callConvInfo & IMAGE_CEE_CS_CALLCONV_MASK) != IMAGE_CEE_CS_CALLCONV_DEFAULT)
+            {
+                continue;
+            }
+
+            uint32_t numArgs = 0;
+            IfFailThrow(sigPtr.GetData(&numArgs));
+            if (numArgs != 0)
+            {
+                continue;
+            }
+
+            SigTypeContext sigContext(pHolder->GetInstantiation(), Instantiation());
+            TypeHandle retTH = sigPtr.GetTypeHandleNT(pModule, &sigContext);
+            if (retTH != valueTH)
+            {
+                continue;
+            }
+
+            MethodDesc* pDefMD = MemberLoader::GetMethodDescFromMethodDef(pModule, tkMethod, FALSE);
+            MethodDesc* pExactMD = pHolder->HasInstantiation()
+                ? MethodDesc::FindOrCreateAssociatedMethodDescForReflection(pDefMD, TypeHandle(pHolder), Instantiation())
+                : pDefMD;
+
+            mdCustomAttribute tkAttribute = mdCustomAttributeNil;
+            while (pImport->EnumNext(&hAttrEnum, &tkAttribute))
+            {
+                if (!IsCoreLibAttributeToken(pModule, tkAttribute))
+                {
+                    continue;
+                }
+
+                void const* blob = nullptr;
+                ULONG blobLen = 0;
+                IfFailThrow(pImport->GetCustomAttributeAsBlob(tkAttribute, &blob, &blobLen));
+
+                CustomAttributeParser cap(blob, blobLen);
+                IfFailThrow(cap.ValidateProlog());
+
+                LPCUTF8 str1 = nullptr;
+                ULONG strLen1 = 0;
+                IfFailThrow(cap.GetNonNullString(&str1, &strLen1));
+                if (strLen1 > INT32_MAX)
+                {
+                    COMPlusThrowHR(COR_E_BADIMAGEFORMAT);
+                }
+
+                ValueProcessAttributesCallbackArg arg{};
+                arg.Utf8String = str1;
+                arg.DeclaringTypeHandle = reinterpret_cast<TADDR>(pHolder);
+                arg.MethodHandle = reinterpret_cast<TADDR>(pExactMD);
+                arg.StringLen = static_cast<int32_t>(strLen1);
+
+                if (!callback(context, &arg))
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
     // Used for TypeMapAssemblyTargetAttribute`1 attribute.
     class AssemblyTargetProcessor final
     {
@@ -1910,6 +2146,63 @@ extern "C" void QCALLTYPE TypeMapLazyDictionary_ProcessAttributes(
                     onProxyType,
                     groupTypeMT,
                     currAssembly);
+            }
+        }
+    }
+
+    END_QCALL;
+}
+
+extern "C" void QCALLTYPE TypeMapLazyDictionary_ProcessTypeTargetAttributes(
+    QCall::TypeHandle pRootType,
+    QCall::TypeHandle pValueType,
+    BOOL (*newExternalTypeEntry)(ValueCallbackContext* context, ValueProcessAttributesCallbackArg* arg),
+    BOOL (*newProxyTypeEntry)(ValueCallbackContext* context, ValueProcessAttributesCallbackArg* arg),
+    ValueCallbackContext* context,
+    QCallExceptionStatus* qcallError)
+{
+    QCALL_CONTRACT;
+    _ASSERTE(!pRootType.AsTypeHandle().IsNull());
+    _ASSERTE(!pValueType.AsTypeHandle().IsNull());
+    _ASSERTE(newExternalTypeEntry != nullptr || newProxyTypeEntry != nullptr);
+    _ASSERTE(context != nullptr);
+
+    BEGIN_QCALL;
+
+    TypeHandle rootTH = pRootType.AsTypeHandle();
+    TypeHandle valueTH = pValueType.AsTypeHandle();
+
+    if (!rootTH.IsTypeDesc())
+    {
+        HolderTypeCollection holders;
+        holders.Add(rootTH.AsMethodTable());
+
+        while (!holders.IsEmpty())
+        {
+            MethodTable* pHolder = holders.GetNext();
+            Assembly* pAssembly = pHolder->GetAssembly();
+
+            {
+                GCX_COOP();
+                context->_currAssembly = pAssembly->GetExposedObject();
+            }
+
+            ProcessHolderTypeTargetAttributes(holders, pHolder);
+
+            if (newExternalTypeEntry != nullptr)
+            {
+                if (!ProcessHolderEntryMethods(pHolder, valueTH, ValueTypeMapAttributeName, newExternalTypeEntry, context))
+                {
+                    break;
+                }
+            }
+
+            if (newProxyTypeEntry != nullptr)
+            {
+                if (!ProcessHolderEntryMethods(pHolder, valueTH, ValueTypeMapAssociationAttributeName, newProxyTypeEntry, context))
+                {
+                    break;
+                }
             }
         }
     }

@@ -11,3 +11,12 @@ using System.Runtime.InteropServices;
 [assembly: TypeMapAssociation<MultipleTypeMapAssemblies>(typeof(S1), typeof(object))]
 
 [assembly: TypeMapAssemblyTarget<MultipleTypeMapAssemblies>("TypeMapLib3")] // Circular check
+
+[TypeMapTypeTarget("Lib3ValueHolder, TypeMapLib3")]
+[TypeMapTypeTarget("ValueRootHolder, TypeMapApp")]
+public class Lib4ValueHolder
+{
+    [TypeMap("lib4-ext")]
+    [TypeMapAssociation(typeof(S1))]
+    public static int GetFromLib4() => 400;
+}

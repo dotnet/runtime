@@ -369,12 +369,20 @@ namespace ILLink.Shared.TrimAnalysis
         /// </summary>
         Delegate_get_Method,
         /// <summary>
-        /// <see cref="System.Runtime.InteropServices.TypeMapping.GetOrCreateExternalTypeMapping"/>.
+        /// <see cref="System.Runtime.InteropServices.TypeMapping.GetOrCreateExternalTypeMapping{TTypeMapGroup}"/>.
         /// </summary>
         TypeMapping_GetOrCreateExternalTypeMapping,
         /// <summary>
-        /// <see cref="System.Runtime.InteropServices.TypeMapping.GetOrCreateProxyTypeMapping"/>.
+        /// <see cref="System.Runtime.InteropServices.TypeMapping.GetOrCreateProxyTypeMapping{TTypeMapGroup}"/>.
         /// </summary>
         TypeMapping_GetOrCreateProxyTypeMapping,
+        /// <summary>
+        /// <see cref="System.Runtime.InteropServices.TypeMapping.GetOrCreateExternalTypeMapping{TTypeMapTypeTarget, TValue}"/>.
+        /// </summary>
+        TypeMapping_GetOrCreateExternalTypeMapping_Value,
+        /// <summary>
+        /// <see cref="System.Runtime.InteropServices.TypeMapping.GetOrCreateProxyTypeMapping{TTypeMapTypeTarget, TValue}"/>.
+        /// </summary>
+        TypeMapping_GetOrCreateProxyTypeMapping_Value,
     }
 }

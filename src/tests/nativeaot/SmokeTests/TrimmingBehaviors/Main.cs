@@ -9,6 +9,7 @@ success &= RunTest(DeadCodeElimination.Run);
 success &= RunTest(FeatureSwitches.Run);
 success &= RunTest(ILLinkDescriptor.Run);
 success &= RunTest(DependencyInjectionPattern.Run);
+success &= RunTest(ValueTypeMapping.Run);
 if (!OperatingSystem.IsWasi() && !OperatingSystem.IsBrowser())
 {
     success &= RunTest(UnmanagedCallersOnlyAssociatedSourceType.Run);

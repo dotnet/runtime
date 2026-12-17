@@ -1894,7 +1894,11 @@ namespace Internal.JitInterface
             switch (method.GetName())
             {
                 case "Of":
-                    ComputeLookup(ref pResolvedToken, method.Instantiation[0], ReadyToRunHelperId.TypeHandle, HandleToObject(callerHandle), ref pResult.lookup);
+                    MethodDesc callerMethod = HandleToObject(callerHandle);
+                    ReadyToRunHelperId helperId = IsValueTypeMapCreateMethod(callerMethod)
+                        ? ReadyToRunHelperId.NecessaryTypeHandle
+                        : ReadyToRunHelperId.TypeHandle;
+                    ComputeLookup(ref pResolvedToken, method.Instantiation[0], helperId, callerMethod, ref pResult.lookup);
                     pResult.handleType = CorInfoGenericHandleType.CORINFO_HANDLETYPE_CLASS;
                     break;
                 case "DefaultConstructorOf":
@@ -1909,6 +1913,15 @@ namespace Internal.JitInterface
                     Debug.Fail("Unexpected raw handle intrinsic");
                     break;
             }
+        }
+
+        private static bool IsValueTypeMapCreateMethod(MethodDesc method)
+        {
+            return method.Instantiation.Length == 2
+                && (method.Name == "CreateExternalTypeMap"u8 || method.Name == "CreateProxyTypeMap"u8)
+                && method.OwningType is MetadataType owningType
+                && owningType.Name == "TypeMapLazyDictionary"u8
+                && owningType.Namespace == "System.Runtime.InteropServices"u8;
         }
 
         private uint getMethodAttribs(CORINFO_METHOD_STRUCT_* ftn)

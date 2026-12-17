@@ -352,4 +352,196 @@ public class TypeMap
 
         ValidateNoTypeMapEntries.VerifyNoTypeMapSections();
     }
+
+    [Fact]
+    public static void Validate_ValueBased_ExternalTypeMapping()
+    {
+        Console.WriteLine(nameof(Validate_ValueBased_ExternalTypeMapping));
+
+        IReadOnlyDictionary<string, int> intMap = TypeMapping.GetOrCreateExternalTypeMapping<ValueRootHolder, int>();
+        Assert.Equal(10, intMap["root-uncond"]);
+        Assert.Equal(20, intMap["multi-1"]);
+        Assert.Equal(20, intMap["multi-2"]);
+        Assert.Equal(30, intMap["or-key"]);
+        Assert.Equal(300, intMap["lib3-ext"]);
+        Assert.Equal(400, intMap["lib4-ext"]);
+        Assert.Equal(777, intMap["blob-ext"]);
+        Assert.False(intMap.TryGetValue("missing", out _));
+        Assert.False(intMap.TryGetValue("ignored-instance", out _));
+        Assert.False(intMap.TryGetValue("ignored-param", out _));
+        Assert.False(intMap.TryGetValue("ignored-generic", out _));
+        Assert.Throws<KeyNotFoundException>(() => _ = intMap["missing"]);
+        Assert.Throws<ArgumentNullException>(() => intMap.TryGetValue(null!, out _));
+
+        IReadOnlyDictionary<string, string?> strMap = TypeMapping.GetOrCreateExternalTypeMapping<ValueRootHolder, string?>();
+        Assert.Equal("hello", strMap["str-val"]);
+        Assert.Null(strMap["null-val"]);
+        Assert.Equal("from-lib3", strMap["lib3-str"]);
+        Assert.False(strMap.TryGetValue("root-uncond", out _));
+
+        IReadOnlyDictionary<string, ValuePayload> structMap = TypeMapping.GetOrCreateExternalTypeMapping<ValueRootHolder, ValuePayload>();
+        ValuePayload payload = structMap["payload"];
+        Assert.Equal(42, payload.Number);
+        Assert.Equal("tag", payload.Tag);
+    }
+
+    [Fact]
+    public static void Validate_ValueBased_ProxyTypeMapping()
+    {
+        Console.WriteLine(nameof(Validate_ValueBased_ProxyTypeMapping));
+
+        IReadOnlyDictionary<Type, int> proxyMap = TypeMapping.GetOrCreateProxyTypeMapping<ValueRootHolder, int>();
+
+        _ = new C1();
+        _ = (object)default(S1);
+        _ = (object)default(Guid);
+        _ = new List<int>();
+        _ = new int[1];
+
+        Assert.Equal(300, proxyMap[typeof(C1)]);
+        Assert.Equal(400, proxyMap[typeof(S1)]);
+        Assert.Equal(50, proxyMap[typeof(Guid)]);
+        Assert.Equal(60, proxyMap[typeof(List<int>)]);
+        Assert.Equal(70, proxyMap[typeof(List<>)]);
+        Assert.Equal(80, proxyMap[typeof(int[])]);
+        Assert.Equal(90, proxyMap[typeof(int*)]);
+        Assert.False(proxyMap.TryGetValue(typeof(double), out _));
+        Assert.Throws<KeyNotFoundException>(() => _ = proxyMap[typeof(double)]);
+        Assert.Throws<ArgumentNullException>(() => proxyMap.TryGetValue(null!, out _));
+    }
+
+    [Fact]
+    public static void Validate_ValueBased_OptionalAssemblyAndHashCollisions()
+    {
+        Console.WriteLine(nameof(Validate_ValueBased_OptionalAssemblyAndHashCollisions));
+
+        _ = new DupType_MapObject();
+        _ = new DupType_MapString();
+
+        // BlobOnlyValueHolder has an entry for 'Lib.AliasedName, NonExistentOptionalAssembly' in the same hash bucket
+        // as DupType_MapObject and DupType_MapString, and ValueRootHolder also has a [TypeMapTypeTarget] to a missing assembly.
+        IReadOnlyDictionary<Type, int> proxyMap = TypeMapping.GetOrCreateProxyTypeMapping<ValueRootHolder, int>();
+        Assert.Equal(222, proxyMap[typeof(DupType_MapObject)]);
+        Assert.Equal(111, proxyMap[typeof(DupType_MapString)]);
+    }
+
+    [Fact]
+    public static void Validate_ValueBased_GenericHoldersAndEmptyHolders()
+    {
+        Console.WriteLine(nameof(Validate_ValueBased_GenericHoldersAndEmptyHolders));
+
+        IReadOnlyDictionary<string, int> genericIntMap = TypeMapping.GetOrCreateExternalTypeMapping<GenericValueHolder<int>, int>();
+        Assert.Equal(0, genericIntMap["default"]);
+
+        IReadOnlyDictionary<string, string?> genericStrMap = TypeMapping.GetOrCreateExternalTypeMapping<GenericValueHolder<string>, string?>();
+        Assert.Null(genericStrMap["default"]);
+
+        IReadOnlyDictionary<string, int> emptyMap = TypeMapping.GetOrCreateExternalTypeMapping<int[], int>();
+        Assert.False(emptyMap.TryGetValue("any", out _));
+    }
+
+    [Fact]
+    public static void Validate_ValueBased_NotSupportedAndErrorCases()
+    {
+        Console.WriteLine(nameof(Validate_ValueBased_NotSupportedAndErrorCases));
+
+        IReadOnlyDictionary<string, int> extMap = TypeMapping.GetOrCreateExternalTypeMapping<ValueRootHolder, int>();
+        Assert.Throws<NotSupportedException>(() => _ = extMap.Keys);
+        Assert.Throws<NotSupportedException>(() => _ = extMap.Values);
+        Assert.Throws<NotSupportedException>(() => _ = extMap.Count);
+        Assert.Throws<NotSupportedException>(() => extMap.ContainsKey("root-uncond"));
+        Assert.Throws<NotSupportedException>(() => extMap.GetEnumerator());
+        Assert.Throws<NotSupportedException>(() => ((System.Collections.IEnumerable)extMap).GetEnumerator());
+
+        IReadOnlyDictionary<Type, int> proxyMap = TypeMapping.GetOrCreateProxyTypeMapping<ValueRootHolder, int>();
+        Assert.Throws<NotSupportedException>(() => _ = proxyMap.Keys);
+        Assert.Throws<NotSupportedException>(() => _ = proxyMap.Values);
+        Assert.Throws<NotSupportedException>(() => _ = proxyMap.Count);
+        Assert.Throws<NotSupportedException>(() => proxyMap.ContainsKey(typeof(C1)));
+        Assert.Throws<NotSupportedException>(() => proxyMap.GetEnumerator());
+        Assert.Throws<NotSupportedException>(() => ((System.Collections.IEnumerable)proxyMap).GetEnumerator());
+
+        AssertExtensions.ThrowsAny<ArgumentException, BadImageFormatException>(() => TypeMapping.GetOrCreateExternalTypeMapping<DuplicateValueExternalHolder, int>());
+        AssertExtensions.ThrowsAny<COMException, BadImageFormatException>(() => TypeMapping.GetOrCreateExternalTypeMapping<InvalidNullValueKeyHolder, int>());
+        AssertExtensions.ThrowsAny<COMException, BadImageFormatException>(() => TypeMapping.GetOrCreateProxyTypeMapping<InvalidNullValueKeyHolder, int>());
+    }
+}
+
+public readonly struct ValuePayload(int number, string tag)
+{
+    public int Number { get; } = number;
+    public string Tag { get; } = tag;
+}
+
+[TypeMapTypeTarget(typeof(Lib3ValueHolder))]
+[TypeMapTypeTarget("BlobOnlyValueHolder, TypeMapBlobOnlyLib")]
+[TypeMapTypeTarget("MissingOptionalHolder, NonExistentOptionalAssembly")]
+public class ValueRootHolder
+{
+    [TypeMap("root-uncond")]
+    public static int GetRootUncond() => 10;
+
+    [TypeMap("multi-1")]
+    [TypeMap("multi-2")]
+    private static int GetMulti() => 20;
+
+    [TypeMap("or-key", typeof(C1), typeof(S1))]
+    [TypeMap("or-key", typeof(Guid))]
+    internal static int GetOrKey() => 30;
+
+    [TypeMap("str-val")]
+    public static string? GetStr() => "hello";
+
+    [TypeMap("null-val")]
+    public static string? GetNullStr() => null;
+
+    [TypeMap("payload")]
+    public static ValuePayload GetPayload() => new ValuePayload(42, "tag");
+
+    [TypeMapAssociation(typeof(Guid), typeof(C1))]
+    [TypeMapAssociation(typeof(Guid), typeof(S1))]
+    public static int GetGuidProxy() => 50;
+
+    [TypeMapAssociation(typeof(List<int>))]
+    public static int GetListIntProxy() => 60;
+
+    [TypeMapAssociation(typeof(List<>))]
+    public static int GetOpenListProxy() => 70;
+
+    [TypeMapAssociation(typeof(int[]))]
+    public static int GetIntArrayProxy() => 80;
+
+    [TypeMapAssociation(typeof(int*))]
+    public static int GetIntPtrProxy() => 90;
+
+    [TypeMap("ignored-instance")]
+    public int IgnoredInstance() => -1;
+
+    [TypeMap("ignored-param")]
+    public static int IgnoredWithParam(int x) => x;
+
+    [TypeMap("ignored-generic")]
+    public static int IgnoredGeneric<T>() => -1;
+}
+
+public class GenericValueHolder<T>
+{
+    [TypeMap("default")]
+    public static T? GetDefault() => default;
+}
+
+public class DuplicateValueExternalHolder
+{
+    [TypeMap("dup")]
+    public static int First() => 1;
+
+    [TypeMap("dup")]
+    public static int Second() => 2;
+}
+
+public class InvalidNullValueKeyHolder
+{
+    [TypeMap(null!)]
+    [TypeMapAssociation(null!)]
+    public static int Broken() => 0;
 }

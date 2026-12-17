@@ -216,6 +216,35 @@ namespace ILLink.Shared.TrimAnalysis
                 }
                 break;
 
+                case IntrinsicId.TypeMapping_GetOrCreateExternalTypeMapping_Value:
+                case IntrinsicId.TypeMapping_GetOrCreateProxyTypeMapping_Value:
+                {
+                    GenericInstanceMethod method = (GenericInstanceMethod)calledMethod.Method;
+                    bool targetHasGenericParam = method.GenericArguments[0].ContainsGenericParameter;
+                    bool valueHasGenericParam = method.GenericArguments[1].ContainsGenericParameter;
+                    if (targetHasGenericParam)
+                    {
+                        _diagnosticContext.AddDiagnostic(DiagnosticId.TypeMapGroupTypeCannotBeStaticallyDetermined, method.GenericArguments[0].FullName);
+                    }
+
+                    if (valueHasGenericParam)
+                    {
+                        _diagnosticContext.AddDiagnostic(DiagnosticId.TypeMapGroupTypeCannotBeStaticallyDetermined, method.GenericArguments[1].FullName);
+                    }
+
+                    if (targetHasGenericParam || valueHasGenericParam)
+                    {
+                        return true;
+                    }
+
+                    _markStep.TypeMapHandler.ProcessValueTypeMapSeen(
+                        _callingMethodDefinition,
+                        method.GenericArguments[0],
+                        method.GenericArguments[1],
+                        isProxy: intrinsicId == IntrinsicId.TypeMapping_GetOrCreateProxyTypeMapping_Value);
+                }
+                break;
+
                 // Note about Activator.CreateInstance<T>
                 // There are 2 interesting cases:
                 //  - The generic argument for T is either specific type or annotated - in that case generic instantiation will handle this

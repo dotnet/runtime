@@ -159,6 +159,23 @@ struct ProcessAttributesCallbackArg final
     int32_t StringLen2;
 };
 
+// See TypeMapLazyDictionary.cs for managed version.
+struct ValueCallbackContext final
+{
+    OBJECTREF _currAssembly;
+    OBJECTREF _dictionary;
+    OBJECTREF _creationException;
+};
+
+// See TypeMapLazyDictionary.cs for managed version.
+struct ValueProcessAttributesCallbackArg final
+{
+    char const* Utf8String;
+    TADDR DeclaringTypeHandle;
+    TADDR MethodHandle;
+    int32_t StringLen;
+};
+
 extern "C" void QCALLTYPE TypeMapLazyDictionary_ProcessAttributes(
     QCall::AssemblyHandle pAssembly,
     QCall::TypeHandle pTypeGroup,
@@ -167,6 +184,14 @@ extern "C" void QCALLTYPE TypeMapLazyDictionary_ProcessAttributes(
     BOOL (*newPrecachedExternalTypeMap)(CallbackContext* context),
     BOOL (*newPrecachedProxyTypeMap)(CallbackContext* context),
     CallbackContext* context, QCallExceptionStatus* qcallError);
+
+extern "C" void QCALLTYPE TypeMapLazyDictionary_ProcessTypeTargetAttributes(
+    QCall::TypeHandle pRootType,
+    QCall::TypeHandle pValueType,
+    BOOL (*newExternalTypeEntry)(ValueCallbackContext* context, ValueProcessAttributesCallbackArg* arg),
+    BOOL (*newProxyTypeEntry)(ValueCallbackContext* context, ValueProcessAttributesCallbackArg* arg),
+    ValueCallbackContext* context,
+    QCallExceptionStatus* qcallError);
 
 extern "C" TADDR QCALLTYPE TypeMapLazyDictionary_FindPrecachedExternalTypeMapEntry(
     QCall::ModuleHandle pModule,

@@ -81,6 +81,11 @@ namespace ILLink.Shared.TrimAnalysis
 
             public override bool VisitNamedType(INamedTypeSymbol symbol)
             {
+                if (symbol.ContainingType is { } containingType && Visit(containingType))
+                {
+                    return true;
+                }
+
                 foreach (var arg in symbol.TypeArguments)
                 {
                     if (Visit(arg))
@@ -197,13 +202,17 @@ namespace ILLink.Shared.TrimAnalysis
 
                 case IntrinsicId.TypeMapping_GetOrCreateProxyTypeMapping:
                 case IntrinsicId.TypeMapping_GetOrCreateExternalTypeMapping:
+                case IntrinsicId.TypeMapping_GetOrCreateProxyTypeMapping_Value:
+                case IntrinsicId.TypeMapping_GetOrCreateExternalTypeMapping_Value:
                 {
-                    ITypeSymbol typeMapGroup = calledMethod.Method.TypeArguments[0];
-                    if (HasGenericTypeSymbolsVisitor.Instance.Visit(typeMapGroup))
+                    foreach (ITypeSymbol typeArg in calledMethod.Method.TypeArguments)
                     {
-                        // We only support GetOrCreateExternalTypeMapping or GetOrCreateProxyTypeMapping for a fully specified type.
-                        _diagnosticContext.AddDiagnostic(DiagnosticId.TypeMapGroupTypeCannotBeStaticallyDetermined,
-                            typeMapGroup.GetDisplayName());
+                        if (HasGenericTypeSymbolsVisitor.Instance.Visit(typeArg))
+                        {
+                            // We only support GetOrCreateExternalTypeMapping or GetOrCreateProxyTypeMapping for fully specified types.
+                            _diagnosticContext.AddDiagnostic(DiagnosticId.TypeMapGroupTypeCannotBeStaticallyDetermined,
+                                typeArg.GetDisplayName());
+                        }
                     }
                     break;
                 }

@@ -651,6 +651,29 @@ namespace ILCompiler.DependencyAnalysis
                 return new ProxyTypeMapRequestNode(type);
             });
 
+            _valueExternalTypeMaps = new NodeCache<(TypeDesc TargetType, TypeDesc ValueType), IValueExternalTypeMapNode>(key =>
+            {
+                return ((UsageBasedTypeMapManager)TypeMapManager).CreateValueExternalTypeMapNode(this, key.TargetType, key.ValueType);
+            });
+
+            _valueProxyTypeMaps = new NodeCache<(TypeDesc TargetType, TypeDesc ValueType), IValueProxyTypeMapNode>(key =>
+            {
+                return ((UsageBasedTypeMapManager)TypeMapManager).CreateValueProxyTypeMapNode(this, key.TargetType, key.ValueType);
+            });
+
+            _typeMapValueArrays = new NodeCache<(TypeDesc TargetType, TypeDesc ValueType, bool IsProxy), TypeMapValueArrayNode>(key =>
+            {
+                string targetName = NameMangler.GetMangledTypeName(key.TargetType).ToString();
+                string valueName = NameMangler.GetMangledTypeName(key.ValueType).ToString();
+                string name = $"__type_map_values_{(key.IsProxy ? "proxy_" : "external_")}{targetName.Length}_{targetName}_{valueName.Length}_{valueName}";
+                return new TypeMapValueArrayNode(name, key.ValueType);
+            });
+
+            _typeMapValueData = new NodeCache<TypeMapValueDataKey, TypeMapValueDataNode>(key =>
+            {
+                return new TypeMapValueDataNode(TypeMapValueArray(key.TargetType, key.ValueType, key.IsProxy), key.Evaluation);
+            });
+
             _typeLoaderArgumentGates = new NodeCache<(TypeDesc, int), TypeLoaderArgumentGateNode>(key =>
             {
                 return new TypeLoaderArgumentGateNode(key.Item1, key.Item2);
@@ -1663,6 +1686,46 @@ namespace ILCompiler.DependencyAnalysis
             return _proxyTypeMapRequests.GetOrAdd(type);
         }
 
+        private NodeCache<(TypeDesc TargetType, TypeDesc ValueType), IValueExternalTypeMapNode> _valueExternalTypeMaps;
+
+        internal IValueExternalTypeMapNode ValueExternalTypeMap(TypeDesc targetType, TypeDesc valueType)
+            => _valueExternalTypeMaps.GetOrAdd((targetType, valueType));
+
+        private NodeCache<(TypeDesc TargetType, TypeDesc ValueType), IValueProxyTypeMapNode> _valueProxyTypeMaps;
+
+        internal IValueProxyTypeMapNode ValueProxyTypeMap(TypeDesc targetType, TypeDesc valueType)
+            => _valueProxyTypeMaps.GetOrAdd((targetType, valueType));
+
+        private NodeCache<(TypeDesc TargetType, TypeDesc ValueType, bool IsProxy), TypeMapValueArrayNode> _typeMapValueArrays;
+
+        internal TypeMapValueArrayNode TypeMapValueArray(TypeDesc targetType, TypeDesc valueType, bool isProxy)
+            => _typeMapValueArrays.GetOrAdd((targetType, valueType, isProxy));
+
+        private readonly struct TypeMapValueDataKey(TypeDesc targetType, TypeDesc valueType, bool isProxy, ValueTypeMapEvaluation evaluation)
+            : IEquatable<TypeMapValueDataKey>
+        {
+            public readonly TypeDesc TargetType = targetType;
+            public readonly TypeDesc ValueType = valueType;
+            public readonly bool IsProxy = isProxy;
+            public readonly ValueTypeMapEvaluation Evaluation = evaluation;
+
+            public bool Equals(TypeMapValueDataKey other)
+                => TargetType == other.TargetType
+                && ValueType == other.ValueType
+                && IsProxy == other.IsProxy
+                && Evaluation.Method == other.Evaluation.Method;
+
+            public override bool Equals(object obj) => obj is TypeMapValueDataKey other && Equals(other);
+
+            public override int GetHashCode()
+                => HashCode.Combine(TargetType.GetHashCode(), ValueType.GetHashCode(), IsProxy, Evaluation.Method.GetHashCode());
+        }
+
+        private NodeCache<TypeMapValueDataKey, TypeMapValueDataNode> _typeMapValueData;
+
+        internal TypeMapValueDataNode TypeMapValueData(TypeDesc targetType, TypeDesc valueType, bool isProxy, ValueTypeMapEvaluation evaluation)
+            => _typeMapValueData.GetOrAdd(new TypeMapValueDataKey(targetType, valueType, isProxy, evaluation));
+
         private NodeCache<string, AnalysisCharacteristicNode> _analysisCharacteristics;
         public AnalysisCharacteristicNode AnalysisCharacteristic(string ch)
         {
@@ -1755,7 +1818,8 @@ namespace ILCompiler.DependencyAnalysis
             ReadyToRunHeader.Add(ReadyToRunSectionType.FrozenObjectRegion, FrozenSegmentRegion);
             ReadyToRunHeader.Add(ReadyToRunSectionType.ModuleInitializerList, ModuleInitializerList);
 
-            var commonFixupsTableNode = new ExternalReferencesTableNode("CommonFixupsTable", this);
+            _commonFixupsTable = new ExternalReferencesTableNode("CommonFixupsTable", this);
+            var commonFixupsTableNode = _commonFixupsTable;
             InteropStubManager.AddToReadyToRunHeader(ReadyToRunHeader, this, commonFixupsTableNode);
             TypeMapManager.AddToReadyToRunHeader(ReadyToRunHeader, this, new ExternalReferencesTableIndex(commonFixupsTableNode, this));
             MetadataManager.AddToReadyToRunHeader(ReadyToRunHeader, this, commonFixupsTableNode);
@@ -1763,6 +1827,10 @@ namespace ILCompiler.DependencyAnalysis
             TypeMapManager.AttachToDependencyGraph(graph);
             ReadyToRunHeader.Add(MetadataManager.BlobIdToReadyToRunSection(ReflectionMapBlob.CommonFixupsTable), commonFixupsTableNode);
         }
+
+        private ExternalReferencesTableNode _commonFixupsTable;
+
+        internal uint GetCommonFixupIndex(ISymbolNode symbol) => _commonFixupsTable.GetIndex(symbol);
 
         private sealed class ExternalReferencesTableIndex(ExternalReferencesTableNode table, NodeFactory factory) : INativeFormatTypeReferenceProvider
         {

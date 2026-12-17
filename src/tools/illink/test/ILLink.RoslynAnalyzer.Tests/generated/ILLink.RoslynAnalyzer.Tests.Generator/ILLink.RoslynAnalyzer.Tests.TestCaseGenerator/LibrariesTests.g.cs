@@ -52,6 +52,12 @@ namespace ILLink.RoslynAnalyzer.Tests
         }
 
         [Fact]
+        public Task LibraryModeValueTypeMap()
+        {
+            return RunTest(allowMissingWarnings: true);
+        }
+
+        [Fact]
         public Task LibraryWithUnresolvedInterfaces()
         {
             return RunTest(allowMissingWarnings: true);

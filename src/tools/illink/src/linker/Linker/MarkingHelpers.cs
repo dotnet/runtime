@@ -45,5 +45,18 @@ namespace Mono.Linker
                     MarkExportedType(exportedType, assembly.MainModule, new DependencyInfo(DependencyKind.ExportedType, typeReference), origin);
             }
         }
+
+        internal bool TryMarkForwardedScope(TypeReference typeReference, AssemblyNameReference scope, in MessageOrigin origin)
+        {
+            if (_context.TryResolve(scope) is AssemblyDefinition assembly
+                && _context.TryResolve(typeReference) is TypeDefinition typeDefinition
+                && assembly.MainModule.GetMatchingExportedType(typeDefinition, _context, out var exportedType))
+            {
+                MarkExportedType(exportedType, assembly.MainModule, new DependencyInfo(DependencyKind.ExportedType, typeReference), origin);
+                return true;
+            }
+
+            return false;
+        }
     }
 }

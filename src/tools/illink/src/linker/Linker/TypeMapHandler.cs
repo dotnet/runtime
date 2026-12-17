@@ -42,6 +42,14 @@ namespace Mono.Linker
         HashSet<TypeReference> _referencedExternalTypeMaps = null!;
         HashSet<TypeReference> _referencedProxyTypeMaps = null!;
 
+        TypeReferenceEqualityComparer _typeReferenceEqualityComparer = null!;
+        bool _isLibraryMode;
+        HashSet<(TypeReference TargetType, TypeReference ValueType, bool IsProxy)> _seenValueTypeMaps = null!;
+        readonly HashSet<TypeDefinition> _seenProcessTypes = [];
+        readonly HashSet<TypeDefinition> _seenInstantiatedTypes = [];
+        readonly Dictionary<TypeDefinition, List<PendingValueEntry>> _pendingValueEntriesByProcessType = [];
+        readonly Dictionary<TypeDefinition, List<PendingValueEntry>> _pendingValueEntriesByInstantiatedType = [];
+
         public TypeMapHandler()
         {
         }
@@ -57,7 +65,10 @@ namespace Mono.Linker
         {
             _context = context;
             _markStep = markStep;
+            _isLibraryMode = entryPointAssembly is null;
             var typeReferenceEqualityComparer = new TypeReferenceEqualityComparer(context);
+            _typeReferenceEqualityComparer = typeReferenceEqualityComparer;
+            _seenValueTypeMaps = new(new ValueTypeMapKeyComparer(typeReferenceEqualityComparer));
             _pendingExternalTypeMapEntries = new(typeReferenceEqualityComparer);
             _pendingProxyTypeMapEntries = new(typeReferenceEqualityComparer);
             _pendingAssemblyTargets = new(typeReferenceEqualityComparer);
@@ -159,6 +170,14 @@ namespace Mono.Linker
         {
             EnsureInitialized();
             RecordTargetTypeSeen(definition, _unmarkedExternalTypeMapEntries, _referencedExternalTypeMaps, _pendingExternalTypeMapEntries);
+
+            if (_seenProcessTypes.Add(definition) && _pendingValueEntriesByProcessType.Remove(definition, out List<PendingValueEntry>? waiting))
+            {
+                foreach (PendingValueEntry entry in waiting)
+                {
+                    entry.OnProcessTypeSeen(definition, this);
+                }
+            }
         }
 
         void RecordTargetTypeSeen(
@@ -194,6 +213,14 @@ namespace Mono.Linker
         {
             EnsureInitialized();
             RecordTargetTypeSeen(definition, _unmarkedProxyTypeMapEntries, _referencedProxyTypeMaps, _pendingProxyTypeMapEntries);
+
+            if (_seenInstantiatedTypes.Add(definition) && _pendingValueEntriesByInstantiatedType.Remove(definition, out List<PendingValueEntry>? waiting))
+            {
+                foreach (PendingValueEntry entry in waiting)
+                {
+                    entry.OnInstantiatedTypeSeen(this);
+                }
+            }
         }
 
         void AddExternalTypeMapEntry(TypeReference group, CustomAttributeWithOrigin attr)
@@ -306,7 +333,486 @@ namespace Mono.Linker
 
         public static bool IsTypeMapAttributeType(TypeDefinition type)
         {
-            return type is { Namespace: "System.Runtime.InteropServices", Name: "TypeMapAttribute`1" or "TypeMapAssociationAttribute`1" or "TypeMapAssemblyTargetAttribute`1" };
+            return type is
+            {
+                Namespace: "System.Runtime.InteropServices",
+                Name: "TypeMapAttribute`1" or "TypeMapAssociationAttribute`1" or "TypeMapAssemblyTargetAttribute`1"
+                    or "TypeMapAttribute" or "TypeMapAssociationAttribute" or "TypeMapTypeTargetAttribute"
+            };
+        }
+
+        public static bool IsValueTypeMapAttributeType(TypeReference type)
+        {
+            return type is
+            {
+                Namespace: "System.Runtime.InteropServices",
+                Name: "TypeMapAttribute" or "TypeMapAssociationAttribute" or "TypeMapTypeTargetAttribute"
+            };
+        }
+
+        public void ProcessValueTypeMapSeen(MethodDefinition callingMethod, TypeReference targetType, TypeReference valueType, bool isProxy)
+        {
+            EnsureInitialized();
+
+            if (!_seenValueTypeMaps.Add((targetType, valueType, isProxy)))
+            {
+                return;
+            }
+
+            // Always mark the root target type and value type from the generic instantiation.
+            var callInfo = new DependencyInfo(DependencyKind.TypeMapEntry, callingMethod);
+            var callOrigin = new MessageOrigin(callingMethod);
+            _markStep.MarkType(targetType, callInfo, callOrigin);
+            _markStep.MarkType(valueType, callInfo, callOrigin);
+
+            bool isLibraryMode = _isLibraryMode || _context.Annotations.IsLibraryRootAssembly(callingMethod.Module.Assembly);
+
+            if (!IsValidHolderTypeReference(targetType, out TypeDefinition? rootHolderDef))
+            {
+                return;
+            }
+
+            HashSet<TypeReference> visitedHolders = new(_typeReferenceEqualityComparer);
+            Queue<ValueHolderNode> holdersQueue = new();
+
+            visitedHolders.Add(targetType);
+            holdersQueue.Enqueue(new ValueHolderNode(targetType, rootHolderDef, parent: null, parentLinkAttribute: null, callingMethod));
+
+            while (holdersQueue.Count > 0)
+            {
+                ValueHolderNode holder = holdersQueue.Dequeue();
+                if (isLibraryMode)
+                {
+                    holder.MarkPath(this);
+                }
+
+                if (holder.HolderTypeDef.HasCustomAttributes)
+                {
+                    foreach (CustomAttribute attr in holder.HolderTypeDef.CustomAttributes)
+                    {
+                        if (attr.AttributeType is not { Namespace: "System.Runtime.InteropServices", Name: "TypeMapTypeTargetAttribute" }
+                            || !attr.HasConstructorArguments
+                            || attr.ConstructorArguments.Count != 1)
+                        {
+                            continue;
+                        }
+
+                        CustomAttributeArgument arg = attr.ConstructorArguments[0];
+                        if (arg.Value is null)
+                        {
+                            // Preserve malformed null-target attribute so runtime validation sees it.
+                            holder.MarkPath(this);
+                            _markStep.MarkCustomAttribute(attr, callInfo, new MessageOrigin(holder.HolderTypeDef));
+                            continue;
+                        }
+
+                        TypeReference? nextHolderRef = null;
+                        if (arg.Type is { Namespace: "System", Name: "Type" } && arg.Value is TypeReference directTypeRef)
+                        {
+                            nextHolderRef = directTypeRef;
+                        }
+                        else if (arg.Type is { Namespace: "System", Name: "String" } && arg.Value is string typeName)
+                        {
+                            _context.TypeNameResolver.TryResolveTypeName(
+                                holder.HolderTypeDef.Module.Assembly,
+                                typeName,
+                                fallbackToCoreLib: true,
+                                out nextHolderRef,
+                                out _);
+                        }
+
+                        if (nextHolderRef is not null
+                            && IsValidHolderTypeReference(nextHolderRef, out TypeDefinition? nextHolderDef))
+                        {
+                            if (visitedHolders.Add(nextHolderRef))
+                            {
+                                holdersQueue.Enqueue(new ValueHolderNode(nextHolderRef, nextHolderDef, holder, attr, callingMethod));
+                            }
+                            else if (isLibraryMode)
+                            {
+                                _markStep.MarkCustomAttribute(attr, callInfo, new MessageOrigin(holder.HolderTypeDef));
+                            }
+                        }
+                        else if (isLibraryMode)
+                        {
+                            // Preserve unresolved optional TypeMapTypeTarget attributes in library mode.
+                            _markStep.MarkCustomAttribute(attr, callInfo, new MessageOrigin(holder.HolderTypeDef));
+                        }
+                    }
+                }
+
+                if (!holder.HolderTypeDef.HasMethods)
+                {
+                    continue;
+                }
+
+                GenericInstanceType? holderGit = holder.HolderTypeRef as GenericInstanceType;
+                foreach (MethodDefinition candidate in holder.HolderTypeDef.Methods)
+                {
+                    if (!candidate.IsStatic
+                        || candidate.IsConstructor
+                        || candidate.HasGenericParameters
+                        || candidate.Parameters.Count != 0
+                        || !candidate.HasCustomAttributes)
+                    {
+                        continue;
+                    }
+
+                    TypeReference effectiveReturnType = SubstituteHolderTypeParameters(candidate.ReturnType, holderGit);
+                    if (!IsFullyResolvable(effectiveReturnType)
+                        || !_typeReferenceEqualityComparer.Equals(effectiveReturnType, valueType))
+                    {
+                        continue;
+                    }
+
+                    MethodReference methodRefOnHolder = holderGit is null
+                        ? candidate
+                        : new MethodReference(candidate.Name, candidate.ReturnType, holderGit)
+                        {
+                            HasThis = false,
+                            ExplicitThis = false,
+                            CallingConvention = candidate.CallingConvention
+                        };
+
+                    foreach (CustomAttribute attr in candidate.CustomAttributes)
+                    {
+                        if (!isProxy && attr.AttributeType is { Namespace: "System.Runtime.InteropServices", Name: "TypeMapAttribute" })
+                        {
+                            ProcessValueExternalAttribute(holder, candidate, methodRefOnHolder, attr, isLibraryMode);
+                        }
+                        else if (isProxy && attr.AttributeType is { Namespace: "System.Runtime.InteropServices", Name: "TypeMapAssociationAttribute" })
+                        {
+                            ProcessValueProxyAttribute(holder, candidate, methodRefOnHolder, attr, isLibraryMode);
+                        }
+                    }
+                }
+            }
+        }
+
+        private void ProcessValueExternalAttribute(ValueHolderNode holder, MethodDefinition method, MethodReference methodRefOnHolder, CustomAttribute attr, bool isLibraryMode)
+        {
+            if (isLibraryMode || attr.ConstructorArguments is [{ Value: null }] or [{ Value: null }, _])
+            {
+                MarkValueEntry(holder, method, methodRefOnHolder, attr);
+                return;
+            }
+
+            if (attr.ConstructorArguments is [{ Value: string }])
+            {
+                MarkValueEntry(holder, method, methodRefOnHolder, attr);
+                return;
+            }
+
+            if (attr.ConstructorArguments is [{ Value: string }, { Value: var trimTargetsValue }])
+            {
+                if (!TryCollectTrimTargets(trimTargetsValue as CustomAttributeArgument[], out HashSet<TypeDefinition>? remainingProcessTypes))
+                {
+                    return;
+                }
+
+                if (remainingProcessTypes is null || remainingProcessTypes.Count == 0)
+                {
+                    MarkValueEntry(holder, method, methodRefOnHolder, attr);
+                    return;
+                }
+
+                var pending = new PendingValueEntry(holder, method, methodRefOnHolder, attr, waitingOnInstantiated: false, remainingProcessTypes);
+                foreach (TypeDefinition td in remainingProcessTypes)
+                {
+                    _pendingValueEntriesByProcessType.AddToList(td, pending);
+                }
+            }
+        }
+
+        private void ProcessValueProxyAttribute(ValueHolderNode holder, MethodDefinition method, MethodReference methodRefOnHolder, CustomAttribute attr, bool isLibraryMode)
+        {
+            if (isLibraryMode || attr.ConstructorArguments is [{ Value: null }] or [{ Value: null }, _])
+            {
+                MarkValueEntry(holder, method, methodRefOnHolder, attr);
+                return;
+            }
+
+            TypeReference? sourceTypeRef;
+            CustomAttributeArgument[]? trimTargetArgs = null;
+            if (attr.ConstructorArguments is [{ Value: TypeReference s1 }])
+            {
+                sourceTypeRef = s1;
+            }
+            else if (attr.ConstructorArguments is [{ Value: TypeReference s2 }, { Value: var trimTargetsValue }])
+            {
+                sourceTypeRef = s2;
+                trimTargetArgs = trimTargetsValue as CustomAttributeArgument[];
+            }
+            else
+            {
+                return;
+            }
+
+            if (!IsFullyResolvable(sourceTypeRef) || _context.TryResolve(sourceTypeRef) is not TypeDefinition sourceDef)
+            {
+                return;
+            }
+
+            if (!TryCollectTrimTargets(trimTargetArgs, out HashSet<TypeDefinition>? remainingProcessTypes))
+            {
+                return;
+            }
+
+            bool waitingOnInstantiated = !_seenInstantiatedTypes.Contains(sourceDef);
+            if (!waitingOnInstantiated && (remainingProcessTypes is null || remainingProcessTypes.Count == 0))
+            {
+                MarkValueEntry(holder, method, methodRefOnHolder, attr);
+                return;
+            }
+
+            var pending = new PendingValueEntry(holder, method, methodRefOnHolder, attr, waitingOnInstantiated, remainingProcessTypes);
+            if (waitingOnInstantiated)
+            {
+                _pendingValueEntriesByInstantiatedType.AddToList(sourceDef, pending);
+            }
+
+            if (remainingProcessTypes is not null)
+            {
+                foreach (TypeDefinition td in remainingProcessTypes)
+                {
+                    _pendingValueEntriesByProcessType.AddToList(td, pending);
+                }
+            }
+        }
+
+        private bool TryCollectTrimTargets(CustomAttributeArgument[]? trimTargetArgs, out HashSet<TypeDefinition>? remainingProcessTypes)
+        {
+            remainingProcessTypes = null;
+            if (trimTargetArgs is null || trimTargetArgs.Length == 0)
+            {
+                return true;
+            }
+
+            foreach (CustomAttributeArgument arg in trimTargetArgs)
+            {
+                if (arg.Value is not TypeReference trimTargetRef
+                    || !IsFullyResolvable(trimTargetRef)
+                    || _context.TryResolve(trimTargetRef) is not TypeDefinition trimTargetDef)
+                {
+                    return false;
+                }
+
+                if (!_seenProcessTypes.Contains(trimTargetDef))
+                {
+                    remainingProcessTypes ??= [];
+                    remainingProcessTypes.Add(trimTargetDef);
+                }
+            }
+
+            return true;
+        }
+
+        private void MarkValueEntry(ValueHolderNode holder, MethodDefinition method, MethodReference methodRefOnHolder, CustomAttribute attr)
+        {
+            holder.MarkPath(this);
+            var info = new DependencyInfo(DependencyKind.TypeMapEntry, holder.CallingMethod);
+            _markStep.MarkTypeMapEntryMethod(methodRefOnHolder, info, new MessageOrigin(holder.HolderTypeDef));
+            _markStep.MarkCustomAttribute(attr, info, new MessageOrigin(method));
+        }
+
+        private bool IsValidHolderTypeReference(TypeReference typeRef, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out TypeDefinition? typeDef)
+        {
+            typeDef = null;
+            if (typeRef is TypeSpecification and not GenericInstanceType)
+            {
+                return false;
+            }
+
+            if (!IsFullyResolvable(typeRef))
+            {
+                return false;
+            }
+
+            typeDef = _context.TryResolve(typeRef);
+            return typeDef is not null && !typeDef.IsInterface && !(typeDef.HasGenericParameters && typeRef is not GenericInstanceType);
+        }
+
+        private bool IsFullyResolvable(TypeReference? typeRef)
+        {
+            if (typeRef is null || typeRef is GenericParameter)
+            {
+                return false;
+            }
+
+            if (typeRef is GenericInstanceType git)
+            {
+                if (!IsFullyResolvable(git.ElementType))
+                {
+                    return false;
+                }
+
+                foreach (TypeReference arg in git.GenericArguments)
+                {
+                    if (!IsFullyResolvable(arg))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            if (typeRef is FunctionPointerType fpt)
+            {
+                if (!IsFullyResolvable(fpt.ReturnType))
+                {
+                    return false;
+                }
+
+                foreach (ParameterDefinition param in fpt.Parameters)
+                {
+                    if (!IsFullyResolvable(param.ParameterType))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            if (typeRef is TypeSpecification ts)
+            {
+                return IsFullyResolvable(ts.ElementType);
+            }
+
+            return _context.TryResolve(typeRef) is not null;
+        }
+
+        private static TypeReference SubstituteHolderTypeParameters(TypeReference type, GenericInstanceType? holderGit)
+        {
+            if (holderGit is null)
+            {
+                return type;
+            }
+
+            if (type is GenericParameter { Type: GenericParameterType.Type } gp && (uint)gp.Position < (uint)holderGit.GenericArguments.Count)
+            {
+                return holderGit.GenericArguments[gp.Position];
+            }
+
+            if (type is GenericInstanceType git)
+            {
+                var substituted = new GenericInstanceType(git.ElementType);
+                foreach (TypeReference arg in git.GenericArguments)
+                {
+                    substituted.GenericArguments.Add(SubstituteHolderTypeParameters(arg, holderGit));
+                }
+
+                return substituted;
+            }
+
+            if (type is ArrayType at)
+            {
+                TypeReference elem = SubstituteHolderTypeParameters(at.ElementType, holderGit);
+                return ReferenceEquals(elem, at.ElementType) ? at : (at.IsVector ? new ArrayType(elem) : new ArrayType(elem, at.Rank));
+            }
+
+            if (type is PointerType pt)
+            {
+                TypeReference elem = SubstituteHolderTypeParameters(pt.ElementType, holderGit);
+                return ReferenceEquals(elem, pt.ElementType) ? pt : new PointerType(elem);
+            }
+
+            if (type is ByReferenceType brt)
+            {
+                TypeReference elem = SubstituteHolderTypeParameters(brt.ElementType, holderGit);
+                return ReferenceEquals(elem, brt.ElementType) ? brt : new ByReferenceType(elem);
+            }
+
+            return type;
+        }
+
+        private sealed class ValueTypeMapKeyComparer(TypeReferenceEqualityComparer typeComparer)
+            : IEqualityComparer<(TypeReference TargetType, TypeReference ValueType, bool IsProxy)>
+        {
+            public bool Equals((TypeReference TargetType, TypeReference ValueType, bool IsProxy) x, (TypeReference TargetType, TypeReference ValueType, bool IsProxy) y)
+                => x.IsProxy == y.IsProxy
+                && typeComparer.Equals(x.TargetType, y.TargetType)
+                && typeComparer.Equals(x.ValueType, y.ValueType);
+
+            public int GetHashCode((TypeReference TargetType, TypeReference ValueType, bool IsProxy) obj)
+                => HashCode.Combine(typeComparer.GetHashCode(obj.TargetType), typeComparer.GetHashCode(obj.ValueType), obj.IsProxy);
+        }
+
+        private sealed class ValueHolderNode(
+            TypeReference holderTypeRef,
+            TypeDefinition holderTypeDef,
+            ValueHolderNode? parent,
+            CustomAttribute? parentLinkAttribute,
+            MethodDefinition callingMethod)
+        {
+            private bool _linkMarked;
+
+            public TypeReference HolderTypeRef => holderTypeRef;
+            public TypeDefinition HolderTypeDef => holderTypeDef;
+            public MethodDefinition CallingMethod => callingMethod;
+
+            public void MarkPath(TypeMapHandler handler)
+            {
+                if (_linkMarked)
+                {
+                    return;
+                }
+
+                _linkMarked = true;
+                var info = new DependencyInfo(DependencyKind.TypeMapEntry, callingMethod);
+                handler._markStep.MarkType(holderTypeRef, info, new MessageOrigin(parent?.HolderTypeDef ?? (ICustomAttributeProvider)callingMethod));
+
+                if (parent is not null && parentLinkAttribute is not null)
+                {
+                    parent.MarkPath(handler);
+                    handler._markStep.MarkCustomAttribute(parentLinkAttribute, info, new MessageOrigin(parent.HolderTypeDef));
+                }
+            }
+        }
+
+        private sealed class PendingValueEntry(
+            ValueHolderNode holder,
+            MethodDefinition method,
+            MethodReference methodRefOnHolder,
+            CustomAttribute attribute,
+            bool waitingOnInstantiated,
+            HashSet<TypeDefinition>? remainingProcessTypes)
+        {
+            private bool _waitingOnInstantiated = waitingOnInstantiated;
+            private readonly HashSet<TypeDefinition>? _remainingProcessTypes = remainingProcessTypes;
+            private bool _marked;
+
+            public void OnProcessTypeSeen(TypeDefinition definition, TypeMapHandler handler)
+            {
+                if (_marked)
+                {
+                    return;
+                }
+
+                _remainingProcessTypes?.Remove(definition);
+                TryComplete(handler);
+            }
+
+            public void OnInstantiatedTypeSeen(TypeMapHandler handler)
+            {
+                if (_marked)
+                {
+                    return;
+                }
+
+                _waitingOnInstantiated = false;
+                TryComplete(handler);
+            }
+
+            private void TryComplete(TypeMapHandler handler)
+            {
+                if (!_waitingOnInstantiated && (_remainingProcessTypes is null || _remainingProcessTypes.Count == 0))
+                {
+                    _marked = true;
+                    handler.MarkValueEntry(holder, method, methodRefOnHolder, attribute);
+                }
+            }
         }
 
         class TypeMapResolver(AssemblyDefinition? _assembly)

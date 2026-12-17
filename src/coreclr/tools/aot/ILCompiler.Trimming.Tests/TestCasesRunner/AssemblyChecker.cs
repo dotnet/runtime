@@ -64,7 +64,9 @@ namespace Mono.Linker.Tests.TestCasesRunner
             "System.Diagnostics.CodeAnalysis.RequiresUnreferencedCodeAttribute.__GetFieldHelper(Int32,MethodTable*&)",
             "System.Runtime.InteropServices.TypeMapping",
             "System.Runtime.InteropServices.TypeMapping.GetOrCreateExternalTypeMapping<TTypeMapGroup>()",
+            "System.Runtime.InteropServices.TypeMapping.GetOrCreateExternalTypeMapping<TTypeMapTypeTarget, TValue>()",
             "System.Runtime.InteropServices.TypeMapping.GetOrCreateProxyTypeMapping<TTypeMapGroup>()",
+            "System.Runtime.InteropServices.TypeMapping.GetOrCreateProxyTypeMapping<TTypeMapTypeTarget, TValue>()",
 
             // Ignore compiler generated code which can't be reasonably matched to the source method
             "<PrivateImplementationDetails>",
@@ -1568,6 +1570,9 @@ namespace Mono.Linker.Tests.TestCasesRunner
                                 continue;
                             case nameof(RemovedAttributeInAssembly):
                                 // errs.AddRange(VerifyRemovedAttributeInAssembly(checkAttrInAssembly, linkedAssembly))
+                                continue;
+                            case nameof(RemovedAssemblyReferenceAttribute):
+                                // NativeAOT output has no assembly references.
                                 continue;
                             default:
                                 break;

@@ -168,6 +168,7 @@ namespace Mono.Linker.Steps
             DependencyKind.DynamicInterfaceCastableImplementation,
             DependencyKind.XmlDescriptor,
             DependencyKind.DisablePrivateReflectionRequirement,
+            DependencyKind.TypeMapEntry,
         };
 
         static readonly DependencyKind[] _methodReasons = new DependencyKind[] {
@@ -218,6 +219,7 @@ namespace Mono.Linker.Steps
             DependencyKind.XmlDescriptor,
             DependencyKind.UnsafeAccessorTarget,
             DependencyKind.DisablePrivateReflectionRequirement,
+            DependencyKind.TypeMapEntry,
         };
 #endif
 
@@ -1469,7 +1471,10 @@ namespace Mono.Linker.Steps
                 {
                     case "Type":
                         MarkType(argument.Type, new DependencyInfo(DependencyKind.CustomAttributeArgumentType, ca), origin);
-                        MarkType((TypeReference)argument.Value, new DependencyInfo(DependencyKind.CustomAttributeArgumentValue, ca), origin);
+                        if (ca is not CustomAttribute customAttr || !TypeMapHandler.IsValueTypeMapAttributeType(customAttr.AttributeType))
+                        {
+                            MarkType((TypeReference)argument.Value, new DependencyInfo(DependencyKind.CustomAttributeArgumentValue, ca), origin);
+                        }
                         return;
 
                     case "Object":
@@ -1577,6 +1582,14 @@ namespace Mono.Linker.Steps
             protected override void ProcessTypeReference(TypeReference type)
             {
                 markingHelpers.MarkForwardedScope(type, new MessageOrigin(assembly));
+            }
+
+            protected override void ProcessTypeMapAttributeTypeArgument(TypeReference type)
+            {
+                if (type.Scope is AssemblyNameReference scope && markingHelpers.TryMarkForwardedScope(type, scope, new MessageOrigin(assembly)))
+                {
+                    return;
+                }
             }
 
             protected override void ProcessExportedType(ExportedType exportedType)
@@ -1708,6 +1721,12 @@ namespace Mono.Linker.Steps
                     continue;
                 }
 
+                if (IsAttributeRemoved(customAttribute, resolved.DeclaringType)
+                    && Annotations.GetAction(CustomAttributeSource.GetAssemblyFromCustomAttributeProvider(provider)) == AssemblyAction.Link)
+                {
+                    continue;
+                }
+
                 if (!ShouldMarkCustomAttribute(customAttribute, provider))
                 {
                     skippedItems.Add((attributeProviderPair, reason, origin));
@@ -1786,7 +1805,7 @@ namespace Mono.Linker.Steps
                     // Additionally, there's no way to suppress the warnings for the linker.
                     // By suppressing them here, they become analyzer-only, which is the expected behavior.
                     isReflectionAccessCoveredByRUC = Annotations.ShouldSuppressAnalysisWarningsForRequiresUnreferencedCode(method, out requiresUnreferencedCode);
-                    if (origin.Provider is AssemblyDefinition && TypeMapHandler.IsTypeMapAttributeType(method.DeclaringType))
+                    if (origin.Provider is AssemblyDefinition or MethodDefinition or TypeDefinition && TypeMapHandler.IsTypeMapAttributeType(method.DeclaringType))
                     {
                         isReflectionAccessCoveredByRUC = false;
                     }
@@ -3217,6 +3236,9 @@ namespace Mono.Linker.Steps
                 MarkMethod(method, reason, origin);
         }
 
+        internal MethodDefinition? MarkTypeMapEntryMethod(MethodReference reference, DependencyInfo reason, in MessageOrigin origin)
+            => MarkMethod(reference, reason, origin);
+
         protected virtual MethodDefinition? MarkMethod(MethodReference reference, DependencyInfo reason, in MessageOrigin origin, bool suppressTrimAnalysisWarnings = false)
         {
             DependencyInfo originalReason = reason;
@@ -3267,7 +3289,8 @@ namespace Mono.Linker.Steps
             bool markedForCall =
                 reason.Kind == DependencyKind.DirectCall ||
                 reason.Kind == DependencyKind.VirtualCall ||
-                reason.Kind == DependencyKind.Newobj;
+                reason.Kind == DependencyKind.Newobj ||
+                reason.Kind == DependencyKind.TypeMapEntry;
             if (markedForCall)
             {
                 // Record declaring type of a called method up-front as a special case so that we may
@@ -3423,7 +3446,8 @@ namespace Mono.Linker.Steps
             bool markedForCall =
                 reason.Kind == DependencyKind.DirectCall ||
                 reason.Kind == DependencyKind.VirtualCall ||
-                reason.Kind == DependencyKind.Newobj;
+                reason.Kind == DependencyKind.Newobj ||
+                reason.Kind == DependencyKind.TypeMapEntry;
 
             foreach (Action<MethodDefinition> handleMarkMethod in MarkContext.MarkMethodActions)
                 handleMarkMethod(method);

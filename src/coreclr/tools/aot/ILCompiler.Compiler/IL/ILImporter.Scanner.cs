@@ -690,13 +690,18 @@ namespace Internal.IL
 
                 if (IsEETypePtrOf(method))
                 {
+                    bool necessaryOnly = IsValueTypeMapCreateMethod(_methodIL.OwningMethod);
                     if (runtimeDeterminedMethod.IsRuntimeDeterminedExactMethod)
                     {
-                        _dependencies.Add(GetGenericLookupHelper(ReadyToRunHelperId.TypeHandle, runtimeDeterminedMethod.Instantiation[0]), reason);
+                        _dependencies.Add(GetGenericLookupHelper(
+                            necessaryOnly ? ReadyToRunHelperId.NecessaryTypeHandle : ReadyToRunHelperId.TypeHandle,
+                            runtimeDeterminedMethod.Instantiation[0]), reason);
                     }
                     else
                     {
-                        _dependencies.Add(_factory.ConstructedTypeSymbol(method.Instantiation[0]), reason);
+                        _dependencies.Add(necessaryOnly
+                            ? _factory.NecessaryTypeSymbol(method.Instantiation[0])
+                            : _factory.MaximallyConstructableType(method.Instantiation[0]), reason);
                     }
                     return;
                 }
@@ -1883,6 +1888,15 @@ namespace Internal.IL
             }
 
             return false;
+        }
+
+        private static bool IsValueTypeMapCreateMethod(MethodDesc method)
+        {
+            return method.Instantiation.Length == 2
+                && (method.Name == "CreateExternalTypeMap"u8 || method.Name == "CreateProxyTypeMap"u8)
+                && method.OwningType is MetadataType owningType
+                && owningType.Name == "TypeMapLazyDictionary"u8
+                && owningType.Namespace == "System.Runtime.InteropServices"u8;
         }
 
         private static bool IsRuntimeHelpersIsReferenceOrContainsReferences(MethodDesc method)

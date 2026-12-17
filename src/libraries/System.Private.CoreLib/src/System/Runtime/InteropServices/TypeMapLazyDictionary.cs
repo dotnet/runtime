@@ -12,6 +12,7 @@ using System.Reflection.Metadata;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Text;
+using System.Threading;
 
 namespace System.Runtime.InteropServices
 {
@@ -79,6 +80,64 @@ namespace System.Runtime.InteropServices
             public int StringLen1;
             public int StringLen2;
         }
+
+#if CORECLR
+        // See assemblynative.hpp for native version.
+        private ref struct ValueCallbackContext
+        {
+            private RuntimeAssembly? _currAssembly;
+            private object? _dictionary;
+            private ExceptionDispatchInfo? _creationException;
+
+            public ValueCallbackContext(object dictionary)
+            {
+                _dictionary = dictionary;
+            }
+
+            public RuntimeAssembly CurrentAssembly
+            {
+                get
+                {
+                    Debug.Assert(_currAssembly != null);
+                    return _currAssembly;
+                }
+            }
+
+            public object Dictionary
+            {
+                get
+                {
+                    Debug.Assert(_dictionary != null);
+                    return _dictionary;
+                }
+            }
+
+            public ExceptionDispatchInfo? CreationException
+            {
+                get => _creationException;
+                set => _creationException = value;
+            }
+        }
+
+        // See assemblynative.hpp for native version.
+        public unsafe struct ValueProcessAttributesCallbackArg
+        {
+            /// <safety>Holds only a pointer value addressing a native UTF-8 string; reading or writing the field never dereferences it, so field access alone cannot read or write that memory (any dereference requires an unsafe context).</safety>
+            public void* Utf8String;
+            public IntPtr DeclaringTypeHandle;
+            public IntPtr MethodHandle;
+            public int StringLen;
+        }
+
+        [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
+        [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "TypeMapLazyDictionary_ProcessTypeTargetAttributes")]
+        private static unsafe partial void ProcessTypeTargetAttributes(
+            QCallTypeHandle rootType,
+            QCallTypeHandle valueType,
+            delegate* unmanaged<ValueCallbackContext*, ValueProcessAttributesCallbackArg*, Interop.BOOL> newExternalTypeEntry,
+            delegate* unmanaged<ValueCallbackContext*, ValueProcessAttributesCallbackArg*, Interop.BOOL> newProxyTypeEntry,
+            ValueCallbackContext* context);
+#endif
 
 #if CORECLR
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
@@ -303,6 +362,127 @@ namespace System.Runtime.InteropServices
                     &NewProxyTypeEntry).ProxyTypeMap;
             }
         }
+
+        public static IReadOnlyDictionary<string, TValue> CreateExternalTypeMap<TTypeMapTypeTarget, TValue>()
+        {
+#if CORECLR
+            unsafe
+            {
+                RuntimeType rootType = (RuntimeType)typeof(TTypeMapTypeTarget);
+                RuntimeType valueType = (RuntimeType)typeof(TValue);
+                LazyExternalValueDictionary<TValue> dictionary = new();
+                ValueCallbackContext context = new(dictionary);
+                ProcessTypeTargetAttributes(
+                    new QCallTypeHandle(ref rootType),
+                    new QCallTypeHandle(ref valueType),
+                    &NewValueExternalEntry,
+                    null,
+                    &context);
+                context.CreationException?.Throw();
+                return dictionary;
+            }
+#else
+            throw new NotSupportedException();
+#endif
+        }
+
+        public static IReadOnlyDictionary<Type, TValue> CreateProxyTypeMap<TTypeMapTypeTarget, TValue>()
+        {
+#if CORECLR
+            unsafe
+            {
+                RuntimeType rootType = (RuntimeType)typeof(TTypeMapTypeTarget);
+                RuntimeType valueType = (RuntimeType)typeof(TValue);
+                LazyProxyValueDictionary<TValue> dictionary = new();
+                ValueCallbackContext context = new(dictionary);
+                ProcessTypeTargetAttributes(
+                    new QCallTypeHandle(ref rootType),
+                    new QCallTypeHandle(ref valueType),
+                    null,
+                    &NewValueProxyEntry,
+                    &context);
+                context.CreationException?.Throw();
+                return dictionary;
+            }
+#else
+            throw new NotSupportedException();
+#endif
+        }
+
+#if CORECLR
+        private interface IValueExternalTypeDictionary
+        {
+            void Add(string key, IntPtr declaringTypeHandle, IntPtr methodHandle);
+        }
+
+        private interface IValueProxyTypeDictionary
+        {
+            void Add(TypeName parsedSourceTypeName, TypeNameUtf8 sourceTypeName, RuntimeAssembly fallbackAssembly, IntPtr declaringTypeHandle, IntPtr methodHandle);
+        }
+
+        [UnmanagedCallersOnly]
+        private static unsafe Interop.BOOL NewValueExternalEntry(ValueCallbackContext* context, ValueProcessAttributesCallbackArg* arg)
+        {
+            Debug.Assert(context != null);
+            Debug.Assert(arg != null);
+            Debug.Assert(arg->Utf8String != null);
+
+            try
+            {
+                string key = new((sbyte*)arg->Utf8String, 0, arg->StringLen, Encoding.UTF8);
+                ((IValueExternalTypeDictionary)context->Dictionary).Add(key, arg->DeclaringTypeHandle, arg->MethodHandle);
+            }
+            catch (Exception ex)
+            {
+                context->CreationException = ExceptionDispatchInfo.Capture(ex);
+                return Interop.BOOL.FALSE;
+            }
+
+            return Interop.BOOL.TRUE;
+        }
+
+        [UnmanagedCallersOnly]
+        private static unsafe Interop.BOOL NewValueProxyEntry(ValueCallbackContext* context, ValueProcessAttributesCallbackArg* arg)
+        {
+            Debug.Assert(context != null);
+            Debug.Assert(arg != null);
+            Debug.Assert(arg->Utf8String != null);
+
+            Utf16SharedBuffer sourceTypeBuffer = new();
+            try
+            {
+                ConvertUtf8ToUtf16(new ReadOnlySpan<byte>(arg->Utf8String, arg->StringLen), out sourceTypeBuffer);
+                if (sourceTypeBuffer.Buffer.IsEmpty)
+                {
+                    throw new TypeLoadException(SR.Arg_TypeLoadNullStr);
+                }
+
+                TypeName parsedSource = TypeNameParser.Parse(sourceTypeBuffer.Buffer, throwOnError: true)!;
+                TypeNameUtf8 sourceTypeName = new()
+                {
+                    Utf8TypeName = arg->Utf8String,
+                    Utf8TypeNameLen = arg->StringLen
+                };
+                ((IValueProxyTypeDictionary)context->Dictionary).Add(
+                    parsedSource,
+                    sourceTypeName,
+                    context->CurrentAssembly,
+                    arg->DeclaringTypeHandle,
+                    arg->MethodHandle);
+            }
+            catch (Exception ex)
+            {
+                context->CreationException = ExceptionDispatchInfo.Capture(ex);
+                return Interop.BOOL.FALSE;
+            }
+            finally
+            {
+                sourceTypeBuffer.Dispose();
+            }
+
+            return Interop.BOOL.TRUE;
+        }
+#endif
 
         private abstract class LazyTypeLoadDictionary<TKey> : IReadOnlyDictionary<TKey, Type> where TKey : notnull
         {
@@ -572,5 +752,226 @@ namespace System.Runtime.InteropServices
                 }
             }
         }
+
+#if CORECLR
+        private abstract class LazyValueDictionaryBase<TKey, TValue> : IReadOnlyDictionary<TKey, TValue> where TKey : notnull
+        {
+            public TValue this[TKey key]
+            {
+                get
+                {
+                    if (!TryGetValue(key, out TValue? value))
+                    {
+                        ThrowHelper.ThrowKeyNotFoundException(key);
+                    }
+
+                    return value;
+                }
+            }
+
+            public abstract bool TryGetValue(TKey key, [MaybeNullWhen(false)] out TValue value);
+
+            public IEnumerable<TKey> Keys => throw new NotSupportedException();
+            public IEnumerable<TValue> Values => throw new NotSupportedException();
+            public int Count => throw new NotSupportedException();
+            public bool ContainsKey(TKey key) => throw new NotSupportedException();
+            public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => throw new NotSupportedException();
+            IEnumerator IEnumerable.GetEnumerator() => throw new NotSupportedException();
+        }
+
+        private sealed class DelayedMethod<TValue>(IntPtr declaringTypeHandle, IntPtr methodHandle)
+        {
+            private Func<TValue>? _invoker;
+
+            public IntPtr DeclaringTypeHandle => declaringTypeHandle;
+            public IntPtr MethodHandle => methodHandle;
+
+            public TValue Invoke()
+            {
+                Func<TValue>? invoker = Volatile.Read(ref _invoker);
+                if (invoker is null)
+                {
+                    RuntimeType declaringType = RuntimeTypeHandle.GetRuntimeTypeFromHandle(declaringTypeHandle);
+                    MethodInfo methodInfo = (MethodInfo)RuntimeType.GetMethodBase(declaringType, new RuntimeMethodHandleInternal(methodHandle))!;
+                    invoker = methodInfo.CreateDelegate<Func<TValue>>();
+                    Volatile.Write(ref _invoker, invoker);
+                }
+
+                return invoker();
+            }
+        }
+
+        [RequiresUnreferencedCode("Lazy TypeMap isn't supported for Trimmer scenarios")]
+        private sealed class DelayedOptionalType(TypeNameUtf8 typeNameUtf8, RuntimeAssembly fallbackAssembly)
+        {
+            private Type? _type;
+            private bool _resolved;
+
+            public unsafe Type? GetOrLoadType()
+            {
+                if (!Volatile.Read(ref _resolved))
+                {
+                    Utf16SharedBuffer typeNameBuffer = new();
+                    Type? loaded;
+                    try
+                    {
+                        ConvertUtf8ToUtf16(new ReadOnlySpan<byte>(typeNameUtf8.Utf8TypeName, typeNameUtf8.Utf8TypeNameLen), out typeNameBuffer);
+                        loaded = TypeNameResolver.GetTypeHelper(
+                            typeNameBuffer.Buffer,
+                            fallbackAssembly,
+                            throwOnError: false,
+                            requireAssemblyQualifiedName: false);
+                    }
+                    finally
+                    {
+                        typeNameBuffer.Dispose();
+                    }
+
+                    Volatile.Write(ref _type, loaded);
+                    Volatile.Write(ref _resolved, true);
+                    return loaded;
+                }
+
+                return Volatile.Read(ref _type);
+            }
+        }
+
+        [RequiresUnreferencedCode("Lazy TypeMap isn't supported for Trimmer scenarios")]
+        private sealed class LazyExternalValueDictionary<TValue> : LazyValueDictionaryBase<string, TValue>, IValueExternalTypeDictionary
+        {
+            private readonly Dictionary<string, DelayedMethod<TValue>> _entries = [];
+
+            public override bool TryGetValue(string key, [MaybeNullWhen(false)] out TValue value)
+            {
+                ArgumentNullException.ThrowIfNull(key);
+
+                if (!_entries.TryGetValue(key, out DelayedMethod<TValue>? method))
+                {
+                    value = default;
+                    return false;
+                }
+
+                value = method.Invoke();
+                return true;
+            }
+
+            public void Add(string key, IntPtr declaringTypeHandle, IntPtr methodHandle)
+            {
+                if (_entries.TryGetValue(key, out DelayedMethod<TValue>? existing))
+                {
+                    // Multiple [TypeMap] attributes with the same key on the same method express OR across trimTargets.
+                    if (existing.MethodHandle == methodHandle && existing.DeclaringTypeHandle == declaringTypeHandle)
+                    {
+                        return;
+                    }
+
+                    ThrowHelper.ThrowAddingDuplicateWithKeyArgumentException(key);
+                }
+
+                _entries.Add(key, new DelayedMethod<TValue>(declaringTypeHandle, methodHandle));
+            }
+        }
+
+        [RequiresUnreferencedCode("Lazy TypeMap isn't supported for Trimmer scenarios")]
+        private sealed class LazyProxyValueDictionary<TValue> : LazyValueDictionaryBase<Type, TValue>, IValueProxyTypeDictionary
+        {
+            private static int ComputeHashCode(RuntimeType key)
+                => Internal.VersionResilientHashCode.TypeHashCode(key);
+
+            private static int ComputeHashCode(TypeName key)
+                => Internal.VersionResilientHashCode.TypeHashCode(key);
+
+            private readonly struct SourceMethodPair
+            {
+                public required DelayedOptionalType Source { get; init; }
+                public required DelayedMethod<TValue> Method { get; init; }
+            }
+
+            private sealed class DelayedEntryCollection
+            {
+                public required SourceMethodPair First { get; init; }
+                public List<SourceMethodPair>? Others { get; private set; }
+
+                public void Add(SourceMethodPair entry)
+                {
+                    Others ??= [];
+                    Others.Add(entry);
+                }
+            }
+
+            private readonly Dictionary<int, DelayedEntryCollection> _entries = [];
+
+            public override bool TryGetValue(Type key, [MaybeNullWhen(false)] out TValue value)
+            {
+                ArgumentNullException.ThrowIfNull(key);
+
+                if (key is not RuntimeType rtType)
+                {
+                    throw new ArgumentException(SR.Argument_MustBeRuntimeType, nameof(key));
+                }
+
+                int hash = ComputeHashCode(rtType);
+                if (_entries.TryGetValue(hash, out DelayedEntryCollection? bucket))
+                {
+                    DelayedMethod<TValue>? matched = null;
+                    if (bucket.First.Source.GetOrLoadType() == key)
+                    {
+                        matched = bucket.First.Method;
+                    }
+
+                    if (bucket.Others is not null)
+                    {
+                        foreach (SourceMethodPair entry in bucket.Others)
+                        {
+                            if (entry.Source.GetOrLoadType() == key)
+                            {
+                                if (matched is null)
+                                {
+                                    matched = entry.Method;
+                                }
+                                else if (matched.MethodHandle != entry.Method.MethodHandle || matched.DeclaringTypeHandle != entry.Method.DeclaringTypeHandle)
+                                {
+                                    ThrowHelper.ThrowAddingDuplicateWithKeyArgumentException(key);
+                                }
+                            }
+                        }
+                    }
+
+                    if (matched is not null)
+                    {
+                        value = matched.Invoke();
+                        return true;
+                    }
+                }
+
+                value = default;
+                return false;
+            }
+
+            public void Add(
+                TypeName parsedSourceTypeName,
+                TypeNameUtf8 sourceTypeName,
+                RuntimeAssembly fallbackAssembly,
+                IntPtr declaringTypeHandle,
+                IntPtr methodHandle)
+            {
+                int hash = ComputeHashCode(parsedSourceTypeName);
+                SourceMethodPair pair = new()
+                {
+                    Source = new DelayedOptionalType(sourceTypeName, fallbackAssembly),
+                    Method = new DelayedMethod<TValue>(declaringTypeHandle, methodHandle)
+                };
+
+                if (!_entries.TryGetValue(hash, out DelayedEntryCollection? bucket))
+                {
+                    _entries.Add(hash, new DelayedEntryCollection { First = pair });
+                }
+                else
+                {
+                    bucket.Add(pair);
+                }
+            }
+        }
+#endif
     }
 }

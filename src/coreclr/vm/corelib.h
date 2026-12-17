@@ -452,6 +452,9 @@ DEFINE_FIELD_U(_memory, ObjcTrackingInformationObject, _memory)
 DEFINE_CLASS_U(Interop, TypeMapLazyDictionary+CallbackContext, CallbackContext)
 DEFINE_FIELD_U(_currAssembly, CallbackContext, _currAssembly)
 
+DEFINE_CLASS_U(Interop, TypeMapLazyDictionary+ValueCallbackContext, ValueCallbackContext)
+DEFINE_FIELD_U(_currAssembly, ValueCallbackContext, _currAssembly)
+
 DEFINE_CLASS(IENUMERATOR,           Collections,            IEnumerator)
 
 DEFINE_CLASS(IENUMERABLE,           Collections,            IEnumerable)

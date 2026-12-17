@@ -26,6 +26,8 @@
     <TestConsoleAppSourceFiles Include="TypeMap.cs" NativeAotOnly="true">
       <EnabledProperties>IlcGenerateMstatFile;IlcGenerateDgmlFile</EnabledProperties>
     </TestConsoleAppSourceFiles>
+
+    <TestConsoleAppSourceFiles Include="ValueTypeMap.cs" />
   </ItemGroup>
 
   <Import Project="$([MSBuild]::GetPathOfFileAbove(Directory.Build.targets))" />

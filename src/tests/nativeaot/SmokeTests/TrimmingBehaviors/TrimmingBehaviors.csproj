@@ -29,6 +29,7 @@
     <Compile Include="ILLinkLinkAttributes.cs" />
     <Compile Include="FeatureSwitches.cs" />
     <Compile Include="UnmanagedCallersOnlyAssociatedSourceType.cs" />
+    <Compile Include="ValueTypeMapping.cs" />
     <Compile Include="Main.cs" />
   </ItemGroup>
 

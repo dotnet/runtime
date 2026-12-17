@@ -79,5 +79,11 @@ namespace ILLink.RoslynAnalyzer.Tests
             return RunTest(allowMissingWarnings: true);
         }
 
+        [Fact]
+        public Task ValueTypeMap()
+        {
+            return RunTest(allowMissingWarnings: true);
+        }
+
     }
 }

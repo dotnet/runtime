@@ -38,7 +38,7 @@ namespace System.Runtime.InteropServices
         [RequiresUnreferencedCode("Interop types may be removed by trimming")]
         public static IReadOnlyDictionary<string, TValue> GetOrCreateExternalTypeMapping<TTypeMapTypeTarget, TValue>()
         {
-            throw new NotSupportedException();
+            return TypeMapLazyDictionary.CreateExternalTypeMap<TTypeMapTypeTarget, TValue>();
         }
 
         /// <summary>
@@ -67,7 +67,7 @@ namespace System.Runtime.InteropServices
         [RequiresUnreferencedCode("Interop types may be removed by trimming")]
         public static IReadOnlyDictionary<Type, TValue> GetOrCreateProxyTypeMapping<TTypeMapTypeTarget, TValue>()
         {
-            throw new NotSupportedException();
+            return TypeMapLazyDictionary.CreateProxyTypeMap<TTypeMapTypeTarget, TValue>();
         }
     }
 }

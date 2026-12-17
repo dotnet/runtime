@@ -15,3 +15,16 @@ using System.Runtime.InteropServices;
 [assembly: TypeMapAssemblyTarget<MultipleTypeMapAssemblies>("TypeMapLib3")] // Recursive check
 [assembly: TypeMapAssemblyTarget<MultipleTypeMapAssemblies>("TypeMapLib4")]
 [assembly: TypeMapAssemblyTarget<MultipleTypeMapAssemblies>("TypeMapApp")] // Circular check
+
+[TypeMapTypeTarget("Lib4ValueHolder, TypeMapLib4")]
+[TypeMapTypeTarget("Lib3ValueHolder")]
+public class Lib3ValueHolder
+{
+    [TypeMap("lib3-ext")]
+    [TypeMapAssociation(typeof(C1))]
+    public static int GetFromLib3() => 300;
+
+    [TypeMap("lib3-str")]
+    [TypeMapAssociation(typeof(C1))]
+    public static string GetStringFromLib3() => "from-lib3";
+}

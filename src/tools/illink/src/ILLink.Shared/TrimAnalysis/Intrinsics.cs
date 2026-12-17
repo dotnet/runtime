@@ -433,13 +433,29 @@ namespace ILLink.Shared.TrimAnalysis
                 "GetOrCreateExternalTypeMapping" when calledMethod.IsDeclaredOnType("System.Runtime.InteropServices.TypeMapping")
                     && calledMethod.IsStatic()
                     && calledMethod.HasGenericArgumentsCount(1)
+                    && calledMethod.HasMetadataParametersCount(0)
                     => IntrinsicId.TypeMapping_GetOrCreateExternalTypeMapping,
+
+                // static System.Runtime.InteropServices.TypeMapping.GetOrCreateExternalTypeMapping<TTypeMapTypeTarget, TValue>()
+                "GetOrCreateExternalTypeMapping" when calledMethod.IsDeclaredOnType("System.Runtime.InteropServices.TypeMapping")
+                    && calledMethod.IsStatic()
+                    && calledMethod.HasGenericArgumentsCount(2)
+                    && calledMethod.HasMetadataParametersCount(0)
+                    => IntrinsicId.TypeMapping_GetOrCreateExternalTypeMapping_Value,
 
                 // static System.Runtime.InteropServices.TypeMapping.GetOrCreateProxyTypeMapping<T>()
                 "GetOrCreateProxyTypeMapping" when calledMethod.IsDeclaredOnType("System.Runtime.InteropServices.TypeMapping")
                     && calledMethod.IsStatic()
                     && calledMethod.HasGenericArgumentsCount(1)
+                    && calledMethod.HasMetadataParametersCount(0)
                     => IntrinsicId.TypeMapping_GetOrCreateProxyTypeMapping,
+
+                // static System.Runtime.InteropServices.TypeMapping.GetOrCreateProxyTypeMapping<TTypeMapTypeTarget, TValue>()
+                "GetOrCreateProxyTypeMapping" when calledMethod.IsDeclaredOnType("System.Runtime.InteropServices.TypeMapping")
+                    && calledMethod.IsStatic()
+                    && calledMethod.HasGenericArgumentsCount(2)
+                    && calledMethod.HasMetadataParametersCount(0)
+                    => IntrinsicId.TypeMapping_GetOrCreateProxyTypeMapping_Value,
 
                 _ => IntrinsicId.None,
             };

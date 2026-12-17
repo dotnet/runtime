@@ -550,6 +550,41 @@ namespace ILLink.Shared.TrimAnalysis
 #endif
                     break;
                 }
+                case IntrinsicId.TypeMapping_GetOrCreateExternalTypeMapping_Value:
+                case IntrinsicId.TypeMapping_GetOrCreateProxyTypeMapping_Value:
+                {
+                    // TODO-ILTRIM: type maps
+#if !ILTRIM
+                    TypeDesc targetType = calledMethod.Method.Instantiation[0];
+                    TypeDesc valueType = calledMethod.Method.Instantiation[1];
+                    bool targetHasSigVar = targetType.ContainsSignatureVariables(treatGenericParameterLikeSignatureVariable: true);
+                    bool valueHasSigVar = valueType.ContainsSignatureVariables(treatGenericParameterLikeSignatureVariable: true);
+                    if (targetHasSigVar)
+                    {
+                        _diagnosticContext.AddDiagnostic(DiagnosticId.TypeMapGroupTypeCannotBeStaticallyDetermined,
+                            targetType.GetDisplayName());
+                    }
+
+                    if (valueHasSigVar)
+                    {
+                        _diagnosticContext.AddDiagnostic(DiagnosticId.TypeMapGroupTypeCannotBeStaticallyDetermined,
+                            valueType.GetDisplayName());
+                    }
+
+                    if (!targetHasSigVar && !valueHasSigVar)
+                    {
+                        if (intrinsicId == IntrinsicId.TypeMapping_GetOrCreateExternalTypeMapping_Value)
+                        {
+                            _reflectionMarker.Dependencies.Add(_reflectionMarker.Factory.ValueExternalTypeMap(targetType, valueType), "TypeMapping.GetOrCreateExternalTypeMapping called on type");
+                        }
+                        else
+                        {
+                            _reflectionMarker.Dependencies.Add(_reflectionMarker.Factory.ValueProxyTypeMap(targetType, valueType), "TypeMapping.GetOrCreateProxyTypeMapping called on type");
+                        }
+                    }
+#endif
+                    break;
+                }
                 default:
                     return false;
             }

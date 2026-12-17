@@ -1018,6 +1018,8 @@ namespace ILCompiler
         {
             private ImmutableArray<IExternalTypeMapNode> _externalTypeMapNodes;
             private ImmutableArray<IProxyTypeMapNode> _proxyTypeMapNodes;
+            private ImmutableArray<IValueExternalTypeMapNode> _valueExternalTypeMapNodes;
+            private ImmutableArray<IValueProxyTypeMapNode> _valueProxyTypeMapNodes;
 
             public ScannedTypeMapManager(NodeFactory factory)
             {
@@ -1035,9 +1037,46 @@ namespace ILCompiler
 
                 _externalTypeMapNodes = externalTypeMapNodes.ToImmutable();
                 _proxyTypeMapNodes = proxyTypeMapNodes.ToImmutable();
+
+                if (factory.TypeMapManager is UsageBasedTypeMapManager usageManager)
+                {
+                    ImmutableArray<IValueExternalTypeMapNode>.Builder valueExternalBuilder = ImmutableArray.CreateBuilder<IValueExternalTypeMapNode>();
+                    foreach (IValueExternalTypeMapNode node in usageManager.GetValueExternalTypeMaps())
+                    {
+                        valueExternalBuilder.Add(node.ToAnalysisBasedNode(factory));
+                    }
+
+                    ImmutableArray<IValueProxyTypeMapNode>.Builder valueProxyBuilder = ImmutableArray.CreateBuilder<IValueProxyTypeMapNode>();
+                    foreach (IValueProxyTypeMapNode node in usageManager.GetValueProxyTypeMaps())
+                    {
+                        valueProxyBuilder.Add(node.ToAnalysisBasedNode(factory));
+                    }
+
+                    _valueExternalTypeMapNodes = valueExternalBuilder.ToImmutable();
+                    _valueProxyTypeMapNodes = valueProxyBuilder.ToImmutable();
+                }
+                else
+                {
+                    _valueExternalTypeMapNodes = ImmutableArray<IValueExternalTypeMapNode>.Empty;
+                    _valueProxyTypeMapNodes = ImmutableArray<IValueProxyTypeMapNode>.Empty;
+                }
             }
 
             protected override bool IsEmpty => _externalTypeMapNodes.Length == 0 && _proxyTypeMapNodes.Length == 0;
+
+            public override void AddToReadyToRunHeader(ReadyToRunHeaderNode header, NodeFactory nodeFactory, INativeFormatTypeReferenceProvider commonFixupsTableNode)
+            {
+                base.AddToReadyToRunHeader(header, nodeFactory, commonFixupsTableNode);
+                if (_valueExternalTypeMapNodes.Length > 0)
+                {
+                    header.Add(Internal.Runtime.ReadyToRunSectionType.ValueExternalTypeMaps, new ValueExternalTypeMapObjectNode(() => _valueExternalTypeMapNodes, static () => true, commonFixupsTableNode));
+                }
+
+                if (_valueProxyTypeMapNodes.Length > 0)
+                {
+                    header.Add(Internal.Runtime.ReadyToRunSectionType.ValueProxyTypeMaps, new ValueProxyTypeMapObjectNode(() => _valueProxyTypeMapNodes, static () => true, commonFixupsTableNode));
+                }
+            }
 
             public override void AddCompilationRoots(IRootingServiceProvider rootProvider)
             {
@@ -1051,6 +1090,16 @@ namespace ILCompiler
                 foreach (IProxyTypeMapNode proxyTypeMap in _proxyTypeMapNodes)
                 {
                     rootProvider.AddCompilationRoot(proxyTypeMap, reason);
+                }
+
+                foreach (IValueExternalTypeMapNode valueExternalTypeMap in _valueExternalTypeMapNodes)
+                {
+                    rootProvider.AddCompilationRoot(valueExternalTypeMap, reason);
+                }
+
+                foreach (IValueProxyTypeMapNode valueProxyTypeMap in _valueProxyTypeMapNodes)
+                {
+                    rootProvider.AddCompilationRoot(valueProxyTypeMap, reason);
                 }
             }
 

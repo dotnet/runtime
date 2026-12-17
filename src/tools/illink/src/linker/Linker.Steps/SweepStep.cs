@@ -698,6 +698,33 @@ namespace Mono.Linker.Steps
                 ChangedAnyScopes = true;
             }
 
+            protected override void ProcessTypeMapAttributeTypeArgument(TypeReference type)
+            {
+                // Custom attribute Type arguments serialize as SerStrings in the attribute blob and do not create TypeRef rows.
+                // In library mode (keepScope != null), keep the original scope string without importing an AssemblyRef.
+                if (keepScope != null)
+                    return;
+
+#pragma warning disable RS0030 // Cecil's Resolve is banned -- it's necessary when the metadata graph isn't stable
+                TypeDefinition? td = type.Resolve();
+#pragma warning restore RS0030
+                if (td == null || td.Module.Assembly == assembly)
+                    return;
+
+                AssemblyNameDefinition targetName = td.Module.Assembly.Name;
+                if (type.Scope is AssemblyNameReference existingScope && existingScope.Name == targetName.Name)
+                    return;
+
+                type.Scope = new AssemblyNameReference(targetName.Name, targetName.Version)
+                {
+                    Culture = targetName.Culture,
+                    PublicKeyToken = targetName.PublicKeyToken,
+                    Attributes = targetName.Attributes,
+                    HashAlgorithm = targetName.HashAlgorithm,
+                };
+                ChangedAnyScopes = true;
+            }
+
             protected override void ProcessExportedType(ExportedType exportedType)
             {
                 if (exportedType.Scope is AssemblyNameReference originalScope && keepScope?.Invoke(originalScope) == true)

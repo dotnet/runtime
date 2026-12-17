@@ -99,6 +99,8 @@ namespace ILCompiler.DependencyAnalysis
             ArrayOfEmbeddedPointersNode,
             ExternalTypeMapObjectNode,
             ProxyTypeMapObjectNode,
+            ValueExternalTypeMapObjectNode,
+            ValueProxyTypeMapObjectNode,
             StackTraceLineNumbersNode,
             StackTraceDocumentsNode,
             StackTraceEmbeddedMetadataNode,

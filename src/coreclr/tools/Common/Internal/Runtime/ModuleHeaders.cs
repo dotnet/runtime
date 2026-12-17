@@ -111,6 +111,8 @@ namespace Internal.Runtime
         ModuleInitializerList = 213,
         GvmDispatchCellInfoRegion = 214,
         GvmDispatchCellRegion = 215,
+        ValueExternalTypeMaps = 216,
+        ValueProxyTypeMaps = 217,
 
         // Sections 300 - 399 are reserved for RhFindBlob backwards compatibility
         ReadonlyBlobRegionStart = 300,

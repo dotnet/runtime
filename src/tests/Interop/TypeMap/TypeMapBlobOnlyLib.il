@@ -46,3 +46,39 @@
 
     .ver 0:0:0:0
 }
+
+.class public auto ansi sealed beforefieldinit BlobOnlyValueHolder
+       extends [System.Runtime]System.Object
+{
+    .method public hidebysig static int32 GetOptionalCollision() cil managed
+    {
+        .custom instance void [System.Runtime.InteropServices]System.Runtime.InteropServices.TypeMapAssociationAttribute::.ctor(class [System.Runtime]System.Type)
+               = {type(class 'Lib.AliasedName, NonExistentOptionalAssembly')}
+        ldc.i4 999
+        ret
+    }
+
+    .method public hidebysig static int32 GetLib2Aliased() cil managed
+    {
+        .custom instance void [System.Runtime.InteropServices]System.Runtime.InteropServices.TypeMapAssociationAttribute::.ctor(class [System.Runtime]System.Type)
+               = {type(class 'Lib.AliasedName, TypeMapLib2')}
+        ldc.i4 222
+        ret
+    }
+
+    .method public hidebysig static int32 GetAppAliased() cil managed
+    {
+        .custom instance void [System.Runtime.InteropServices]System.Runtime.InteropServices.TypeMapAssociationAttribute::.ctor(class [System.Runtime]System.Type)
+               = {type(class 'Lib.AliasedName, TypeMapApp')}
+        ldc.i4 111
+        ret
+    }
+
+    .method public hidebysig static int32 GetBlobExternal() cil managed
+    {
+        .custom instance void [System.Runtime.InteropServices]System.Runtime.InteropServices.TypeMapAttribute::.ctor(string)
+               = {string('blob-ext')}
+        ldc.i4 777
+        ret
+    }
+}

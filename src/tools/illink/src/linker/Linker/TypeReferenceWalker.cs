@@ -306,10 +306,17 @@ namespace Mono.Linker
         {
             WalkMethodReference(attribute.Constructor);
 
+            bool isValueTypeMapAttr = TypeMapHandler.IsValueTypeMapAttributeType(attribute.AttributeType);
+
             if (attribute.HasConstructorArguments)
             {
                 foreach (var ca in attribute.ConstructorArguments)
-                    WalkForwardedTypesScope(ca);
+                {
+                    if (isValueTypeMapAttr)
+                        WalkTypeMapAttributeArgument(ca);
+                    else
+                        WalkForwardedTypesScope(ca);
+                }
             }
 
             if (attribute.HasFields)
@@ -324,6 +331,62 @@ namespace Mono.Linker
                     WalkForwardedTypesScope(property.Argument);
             }
         }
+
+        void WalkTypeMapAttributeArgument(CustomAttributeArgument attributeArgument)
+        {
+            WalkScopeOfTypeReference(attributeArgument.Type);
+
+            switch (attributeArgument.Value)
+            {
+                case TypeReference tr:
+                    WalkTypeMapAttributeTypeReference(tr);
+                    break;
+                case CustomAttributeArgument caa:
+                    WalkTypeMapAttributeArgument(caa);
+                    break;
+                case CustomAttributeArgument[] array:
+                    foreach (var item in array)
+                        WalkTypeMapAttributeArgument(item);
+                    break;
+            }
+        }
+
+        void WalkTypeMapAttributeTypeReference(TypeReference? type)
+        {
+            if (type is null || type.IsWindowsRuntimeProjection)
+                return;
+
+            switch (type)
+            {
+                case GenericInstanceType git:
+                    WalkTypeMapAttributeTypeReference(git.ElementType);
+                    foreach (var ga in git.GenericArguments)
+                        WalkTypeMapAttributeTypeReference(ga);
+                    return;
+                case FunctionPointerType fpt:
+                    WalkTypeMapAttributeTypeReference(fpt.ReturnType);
+                    if (fpt.HasParameters)
+                    {
+                        foreach (var p in fpt.Parameters)
+                            WalkTypeMapAttributeTypeReference(p.ParameterType);
+                    }
+                    return;
+                case IModifierType imt:
+                    WalkTypeMapAttributeTypeReference(imt.ModifierType);
+                    WalkTypeMapAttributeTypeReference(imt.ElementType);
+                    return;
+                case TypeSpecification ts:
+                    WalkTypeMapAttributeTypeReference(ts.ElementType);
+                    return;
+                case TypeDefinition:
+                case GenericParameter:
+                    return;
+            }
+
+            ProcessTypeMapAttributeTypeArgument(type);
+        }
+
+        protected virtual void ProcessTypeMapAttributeTypeArgument(TypeReference type) { }
 
         void WalkForwardedTypesScope(SecurityAttribute attribute)
         {
