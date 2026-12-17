@@ -25,7 +25,6 @@
                       Condition="'$(TargetOS)' == 'browser' and '$(MSBuildRestoreSessionId)' != ''" />
     <ProjectReference Include="$(RepoTasksDir)Microsoft.NET.Sdk.WebAssembly.Pack.Tasks\Microsoft.NET.Sdk.WebAssembly.Pack.Tasks.csproj"
                       ReferenceOutputAssembly="false"
-                      SetConfiguration="Configuration=$(TasksConfiguration)"
                       Condition="'$(TargetOS)' == 'browser'" />
   </ItemGroup>
 
