@@ -100,18 +100,16 @@ namespace System.Net.Http
                         }
                         else
                         {
-                            // Need to use FQDN normalized host so that CNAME's are traversed.
-                            // Use DNS to do the forward lookup to an A (host) record.
-                            // But skip DNS lookup on IP literals. Otherwise, we would end up
-                            // doing an unintended reverse DNS lookup.
-                            UriHostNameType hnt = authUri.HostNameType;
-                            if (hnt == UriHostNameType.IPv6 || hnt == UriHostNameType.IPv4)
+                            // Resolve host names to their canonical DNS name, following CNAMEs.
+                            // Check the normalized host for IP literals to avoid unintended reverse lookups.
+                            string normalizedHost = authUri.IdnHost;
+                            if (IPAddress.TryParse(normalizedHost, out _))
                             {
-                                hostName = authUri.IdnHost;
+                                hostName = normalizedHost;
                             }
                             else
                             {
-                                IPHostEntry result = await Dns.GetHostEntryAsync(authUri.IdnHost, cancellationToken).ConfigureAwait(false);
+                                IPHostEntry result = await Dns.GetHostEntryAsync(normalizedHost, cancellationToken).ConfigureAwait(false);
                                 hostName = result.HostName;
                             }
 
