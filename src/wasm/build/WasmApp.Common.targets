@@ -111,7 +111,6 @@
   -->
 
   <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.WasmLoadAssembliesAndReferences" AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)" TaskFactory="TaskHostFactory" />
-  <UsingTask TaskName="Microsoft.WebAssembly.Build.Tasks.EmccCompile" AssemblyFile="$(WasmAppBuilderTasksAssemblyPath)" TaskFactory="TaskHostFactory" />
 
   <PropertyGroup>
     <PrepareInputsForWasmBuildDependsOn>
@@ -137,8 +136,6 @@
     <WasmLinkDotNetDependsOn>
       $(WasmLinkDotNetDependsOn);
       _CheckToolchainIsExpectedVersion;
-      _WasmWriteRspForCompilingNativeSourceFiles;
-      _WasmCompileNativeSourceFiles;
       _WasmWriteRspForLinking;
     </WasmLinkDotNetDependsOn>
 
@@ -484,52 +481,14 @@
     </ItemGroup>
   </Target>
 
-  <!--
-    Inputs: @(_WasmCFlags), $(_WasmCompileRsp)
-    Outputs: file @(_WasmCompileBitcodeRsp
-  -->
-  <Target Name="_WasmWriteRspForCompilingNativeSourceFiles">
-    <WriteLinesToFile Lines="@(_WasmCFlags)" File="$(_WasmCompileRsp)" Overwrite="true" WriteOnlyWhenDifferent="true" />
-    <ItemGroup>
-      <FileWrites Include="$(_WasmCompileRsp)" />
-    </ItemGroup>
-  </Target>
-
-  <Target Name="_WasmCompileNativeSourceFiles">
-    <Error Condition="'$(_IsToolchainMissing)' == 'true'"
-           Text="$(_ToolchainMissingErrorMessage) SDK is required for building native files." />
-
-    <ItemGroup>
-      <_WasmSourceFileToCompile Remove="@(_WasmSourceFileToCompile)" />
-      <_WasmSourceFileToCompile Include="@(_WasmRuntimePackSrcFile)" Dependencies="%(_WasmRuntimePackSrcFile.Dependencies);$(_WasmDefaultFlagsRsp);$(_WasmCompileRsp)" />
-
-      <_WasmCompileArguments Remove="@(_WasmCompileArguments)" />
-      <_WasmCompileArguments Include="&quot;@$(_WasmDefaultFlagsRsp)&quot;" Condition="'$(_WasmDefaultFlagsRsp)' != ''" />
-      <_WasmCompileArguments Include="$(_EmccDefaultFlags)" Condition="'$(_EmccDefaultFlags)' != ''" />
-      <_WasmCompileArguments Include="&quot;@$(_WasmCompileRsp)&quot;" Condition="'$(_WasmCompileRsp)' != ''" />
-    </ItemGroup>
-
-    <EmccCompile
-          SourceFiles="@(_WasmSourceFileToCompile)"
-          Arguments="@(_WasmCompileArguments, ' ')"
-          CompilerBinaryPath="$(WasmClang)"
-          EnvironmentVariables="@(WasmToolchainEnvVars)"
-          DisableParallelCompile="$(DisableParallelEmccCompile)"
-          MessageToIndicateCompiling="Compiling native assets with $(WasmClang) with $(EmccCompileOptimizationFlag). This may take a while ..."
-          OutputMessageImportance="$(_EmccCompileOutputMessageImportance)">
-      <Output TaskParameter="OutputFiles" ItemName="FileWrites" />
-    </EmccCompile>
-
-    <ItemGroup>
-      <_WasmNativeFileForLinking Include="%(_WasmSourceFileToCompile.ObjectFile)" />
-    </ItemGroup>
-  </Target>
-
   <!-- Expected to be overridden, or hooked by concrete implementations -->
   <Target Name="_SetupToolchain" />
   <Target Name="_CheckToolchainIsExpectedVersion" />
 
   <Target Name="_WasmWriteRspForLinking">
+    <Error Condition="'$(_IsToolchainMissing)' == 'true'"
+           Text="$(_ToolchainMissingErrorMessage) SDK is required for building native files." />
+
     <WriteLinesToFile Lines="@(_WasmLinkStepArgs)" File="$(_WasmLinkRsp)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
       <FileWrites Include="$(_WasmLinkRsp)" />
