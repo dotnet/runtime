@@ -51,10 +51,12 @@ namespace System.Runtime.CompilerServices
             }
             else
             {
-                // Class (debug builds): StateMachine is a reference, dereference to get object data
-                if (stateMachine is not null)
+                // Class (debug builds): StateMachine is a reference, dereference to get object data.
+                // Read the field once, a concurrently completing box can clear it between reads.
+                TStateMachine? stateMachineObject = stateMachine;
+                if (stateMachineObject is not null)
                 {
-                    return Unsafe.As<byte, int>(ref Unsafe.AddByteOffset(ref RuntimeHelpers.GetRawData(stateMachine), (nint)s_resolveStateFieldOffset));
+                    return Unsafe.As<byte, int>(ref Unsafe.AddByteOffset(ref RuntimeHelpers.GetRawData(stateMachineObject), (nint)s_resolveStateFieldOffset));
                 }
             }
 
@@ -67,14 +69,10 @@ namespace System.Runtime.CompilerServices
             MethodInfo? methodInfo = typeof(TStateMachine).GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             if (methodInfo is not null)
             {
-#if MONO
-                return (ulong)(nuint)RuntimeMethodHandle.GetDiagnosticCodeStart(methodInfo.MethodHandle.Value);
-#else
                 if (methodInfo is IRuntimeMethodInfo runtimeMethodInfo)
                 {
                     return (ulong)(nuint)RuntimeMethodHandle.GetDiagnosticCodeStart(runtimeMethodInfo);
                 }
-#endif
             }
 
             return 0;
@@ -86,12 +84,8 @@ namespace System.Runtime.CompilerServices
             FieldInfo? stateField = typeof(TStateMachine).GetField("<>1__state", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             if (stateField is not null)
             {
-#if MONO
-                return stateField.GetFieldOffset();
-#else
                 Debug.Assert(stateField is RtFieldInfo, $"Expected RtFieldInfo but got {stateField.GetType().Name}");
                 return RuntimeFieldHandle.GetInstanceFieldOffset((RtFieldInfo)stateField);
-#endif
             }
 
             return 0;

@@ -191,6 +191,7 @@ set(FEATURE_READYTORUN 1)
 
 if(NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
   add_compile_definitions(FEATURE_COLD_R2R_CODE)
+  add_compile_definitions(FEATURE_JIT_UNWIND_INFO)
 endif()
 
 if(FEATURE_REJIT)
@@ -217,6 +218,10 @@ endif(FEATURE_TIERED_COMPILATION)
 if (FEATURE_PGO)
   add_compile_definitions(FEATURE_PGO)
 endif(FEATURE_PGO)
+
+if (FEATURE_R2R_PGO)
+  add_compile_definitions(FEATURE_R2R_PGO)
+endif()
 
 if (CLR_CMAKE_TARGET_ARCH_AMD64)
   # Enable the AMD64 Unix struct passing JIT-EE interface for all AMD64 platforms, to enable altjit.
@@ -319,5 +324,9 @@ function(set_target_definitions_to_custom_os_and_arch)
   elseif(TARGETDETAILS_ARCH STREQUAL "wasm")
     target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE TARGET_WASMARCH)
     target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE TARGET_WASM)
+  elseif(TARGETDETAILS_ARCH STREQUAL "wasm64")
+    target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE TARGET_64BIT)
+    target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE TARGET_WASMARCH)
+    target_compile_definitions(${TARGETDETAILS_TARGET} PRIVATE TARGET_WASM64)
   endif()
 endfunction()

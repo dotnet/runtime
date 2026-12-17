@@ -104,8 +104,12 @@ void DoRaiseExceptionOnAssert(DWORD chance)
         }
         PAL_ENDTRY_NAKED
 #else // TARGET_UNIX
-        // For PAL always raise the exception.
-        RaiseException(EXCEPTION_INTERNAL_ASSERT, 0, 0, NULL);
+        // There is no first-chance notification to raise on Unix, so only the unhandled
+        // case (chance 2) does anything: fail fast like an unhandled exception would.
+        if (chance == 2)
+        {
+            RaiseFailFastException(NULL, NULL, 0);
+        }
 #endif // TARGET_UNIX
     }
 #endif // !DACCESS_COMPILE

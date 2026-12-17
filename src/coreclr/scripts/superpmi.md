@@ -89,6 +89,83 @@ As for the "replay" case, the set of collections used defaults to the set availa
 in Azure, or can be specified using the `mch_files` argument. In either case, the
 `-filter` argument can restrict the set used.
 
+## Browser ReadyToRun native diffs (experimental)
+
+`wasm-native-diffs` runs a fixed CoreCLR Browser console fixture through BrowserHost
+in the V8 shell. It compares Crossgen2's Wasm and the x64 disassembly that V8 emits
+for the same ReadyToRun method, running Liftoff and TurboFan separately. It does not
+consume `.mch` files, replace `asmdiffs`, or measure Chrome performance.
+
+On Windows x64, supply a compatible .NET 12 SDK, matching Browser runtime/WebAssembly
+SDK/Crossgen2 pack versions, two compatible cross-target JIT paths, a pinned d8
+**executable** with the disassembler enabled (not the jsvu `.cmd` shim), and an
+Emscripten/Binaryen `wasm-dis` executable. Use `NUGET_PACKAGES` if the packs are in
+a non-default NuGet cache. For a known change, use the same JIT on both sides and
+disable inlining on the candidate:
+
+```powershell
+python .\src\coreclr\scripts\superpmi.py wasm-native-diffs `
+  -dotnet_path $dotnet -runtime_pack_version $packVersion `
+  -v8_path $d8 -wasm_dis_path $wasmDis `
+  -base_jit_path $jit -diff_jit_path $jit -diff_jit_option JitNoInline=1
+```
+
+The command prints the output directory under `-spmi_location`,
+`SUPERPMI_CACHE_DIRECTORY`, or `artifacts\spmi`, in that order. It writes a Markdown
+summary, versioned `result.json`, per-stage text diffs, raw and normalized dumps,
+and `commands.json` with the exact subprocess arguments, working directories, and
+overridden environment variables. Differences do not fail the command. A missing
+or ambiguous capture is an error, not an unchanged result.
+
+Rerun the comparison without publishing by passing the previous output's `base`
+and `diff` directories (each containing a `publish.json` snapshot):
+
+```powershell
+python .\src\coreclr\scripts\superpmi.py wasm-native-diffs `
+  -v8_path $d8 -wasm_dis_path $wasmDis `
+  -base_publish $base -diff_publish $diff
+```
+
+For an A/A check, pass the same snapshot to both arguments. The command supports
+only the fixed fixture and explicit JIT paths for now. It does not infer a match
+between a published body and a SuperPMI context.
+
+The native comparison shows recognized external call targets as DLL-relative
+offsets and uses V8's code comments to identify the process-specific Wasm code
+pointer table address. Other immediates are preserved.
+
+### Browser/Wasm V8 corpus comparison
+
+`wasm-native-corpus` takes the **original Crossgen2 inputs**, not `.mch` files.
+Pass the `binaries` directory of each staged Browser collection partition and the
+matching `crossgen2References` directory. Use `--crossgen2_composite` for
+`libraries` partitions; omit it for `coreclr_tests`. Use the same Windows x64
+Crossgen2 build that produced the collection and a compatible checked Wasm JIT pair.
+
+```powershell
+python .\src\coreclr\scripts\superpmi.py wasm-native-corpus `
+  -collection_partition $partitionBinaries -crossgen2_reference_directory $references `
+  -crossgen2_path $crossgen2 -base_jit_path $baseJit -diff_jit_path $diffJit `
+  -v8_path $d8
+```
+
+The command builds both finalized Wasm module sets, then asks the pinned V8
+16.0.141 debug shell to compile each module eagerly, once per tier. It neither
+instantiates the modules nor calls managed methods. It compares all uniquely
+named finalized functions, including generated thunks, not just methods with
+SuperPMI diffs. The report counts functions present on one side, ambiguous
+symbols and missing dumps separately and exits nonzero for incomplete coverage.
+The output includes `result.json` with counts and byte totals, and full patches
+for changed code under `captures\<module id>`. To repeat only the V8 pass, use
+`-modules <output directory>` and `-v8_path`; use `--publish_only` on the first
+run to build the module sets without V8.
+
+This reuses the **inputs and partitioning** of the Wasm SuperPMI corpus. It does
+not infer `.mch` context IDs from function names, and does not retroactively
+recover modules or inputs for old `.mch`-only collections. Counts can differ
+from replay because replay deduplicates contexts and does not count finalized
+thunks as compilations.
+
 ## Collections
 
 SuperPMI requires a collection to enable replay. You can do a collection

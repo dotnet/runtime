@@ -165,15 +165,6 @@ namespace System.Runtime.InteropServices
             [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
             [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ComWrappers_RegisterIsRootedCallback")]
             private static partial void RegisterIsRootedCallback();
-
-            private static IntPtr AllocateRefCountedHandle(ManagedObjectWrapperHolder holder)
-            {
-                return AllocateRefCountedHandle(ObjectHandleOnStack.Create(ref holder));
-            }
-
-            [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
-            [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "ComWrappers_AllocateRefCountedHandle")]
-            private static partial IntPtr AllocateRefCountedHandle(ObjectHandleOnStack obj);
         }
     }
 }

@@ -131,7 +131,6 @@ public class CollectionCountTest
     }
 
 
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     [Fact]
     public static int TestEntryPoint()
     {
