@@ -41,6 +41,8 @@ namespace ILLink.Shared.DataFlow
         // outgoing branch of a basic block which returns a TConditionValue
         // to model the state in the conditional branch where the condition is
         // assumed to be true.
+        // The value may be shared with other branches: replace it or parts of it,
+        // but don't modify any object it references.
         void ApplyCondition(TConditionValue condition, ref TValue value);
     }
 

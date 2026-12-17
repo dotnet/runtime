@@ -195,8 +195,11 @@ namespace ILLink.Shared.DataFlow
             TConditionValue? conditionValue = transfer.Transfer(block, state);
             foreach (var successor in cfg.GetSuccessors(block))
             {
-                // Duplicate the state so that it's not shared between branches.
-                TValue branchState = lattice.Meet(lattice.Top, state.Current);
+                // The output state is shared between branches without being copied: the state of a branch
+                // is never modified in place. It is only read through lattice.Meet when computing the input
+                // of a block, which creates a new value that the transfer functions then modify.
+                // ApplyCondition must not modify the value in place either.
+                TValue branchState = state.Current;
                 if (conditionValue != null)
                 {
                     Debug.Assert(successor.ConditionKind is ConditionKind.WhenTrue or ConditionKind.WhenFalse);
@@ -221,12 +224,63 @@ namespace ILLink.Shared.DataFlow
             // Initialize output of each block to the Top value of the lattice
             var cfgState = new ControlFlowGraphState(cfg, lattice, entryValue);
 
-            // For now, the actual dataflow algorithm is the simplest possible version.
-            // It is written to be obviously correct, but has not been optimized for performance
-            // at all. As written it will almost always perform unnecessary passes over the entire
-            // control flow graph. The core abstractions shouldn't need to change even when we write
-            // an optimized version of this algorithm - ideally any optimizations will be generic,
-            // not specific to a particular analysis.
+            // The algorithm makes passes over all the blocks, in order, until no state changes.
+            // A block is only processed again when one of its inputs changed since the last time it was
+            // processed: the transfer functions are deterministic, so processing a block with the same inputs
+            // can't produce new results. Initially every block is processed once.
+            //
+            // The inputs of a block are:
+            // - the output states of its predecessor branches,
+            // - for a branch that exits finally regions, the output state of the last block of each finally region,
+            // - for the first block of a catch or filter region, the exception state of the corresponding try
+            //   region and of the previous filters,
+            // - for the first block of a finally region, the finally input state (updated when flowing through
+            //   an edge that exits the finally region) and the exception state of the corresponding try region,
+            // - for a block in a finally region, the exceptional finally states of its predecessor branches.
+            //
+            // Transfer functions may also read state that is kept outside of this method's dataflow states, and which
+            // other blocks may update during this call (for example the values of locals captured by lambdas or local
+            // functions, shared by all the methods analyzed together). A block that reads such state isn't processed
+            // again when it changes: the caller must call Fixpoint again until that state stops changing.
+            var dirtyBlocks = new HashSet<TBlock>();
+            // Blocks which read the exception state of a try, catch or filter region.
+            var handlerStartBlocks = new List<TBlock>();
+            // Blocks with a predecessor branch that exits a finally region, and the last blocks of those finally regions.
+            var finallyExitDependentBlocks = new List<TBlock>();
+            var exitedFinallyLastBlocks = new HashSet<TBlock>();
+            foreach (var block in cfg.Blocks)
+            {
+                if (block.Equals(cfg.Entry))
+                    continue;
+
+                dirtyBlocks.Add(block);
+
+                if (cfg.TryGetEnclosingTryOrCatchOrFilter(block, out TRegion? region)
+                    && region.Kind is RegionKind.Catch or RegionKind.Filter
+                    && block.Equals(cfg.FirstBlock(region)))
+                {
+                    handlerStartBlocks.Add(block);
+                }
+
+                if (cfg.TryGetEnclosingFinally(block, out TRegion? finallyRegion) && block.Equals(cfg.FirstBlock(finallyRegion)))
+                {
+                    handlerStartBlocks.Add(block);
+                }
+
+                bool exitsFinally = false;
+                foreach (var predecessor in cfg.GetPredecessors(block))
+                {
+                    if (predecessor.FinallyRegions.IsDefaultOrEmpty)
+                        continue;
+
+                    exitsFinally = true;
+                    foreach (var exitedFinally in predecessor.FinallyRegions)
+                        exitedFinallyLastBlocks.Add(cfg.LastBlock(exitedFinally));
+                }
+
+                if (exitsFinally)
+                    finallyExitDependentBlocks.Add(block);
+            }
 
             // Allocate some objects which will be reused to hold the current dataflow state,
             // to avoid allocatons in the inner loop below.
@@ -248,16 +302,19 @@ namespace ILLink.Shared.DataFlow
             int iterations = 0;
             while (changed && iterations < MaxIterations)
             {
-                changed = false;
                 foreach (var block in cfg.Blocks)
                 {
                     if (++iterations >= MaxIterations)
                         break;
 
-                    TraceVisitBlock(block);
-
                     if (block.Equals(cfg.Entry))
                         continue;
+
+                    // Skip the block if none of its inputs changed since it was last processed.
+                    if (!dirtyBlocks.Remove(block))
+                        continue;
+
+                    TraceVisitBlock(block);
 
                     bool isTryOrCatchOrFilterBlock = cfg.TryGetEnclosingTryOrCatchOrFilter(block, out TRegion? tryOrCatchOrFilterRegion);
 
@@ -374,8 +431,13 @@ namespace ILLink.Shared.DataFlow
                         updateState: (branch, newValue) =>
                         {
                             TState state = cfgState.Get(branch);
-                            if (!changed && !newValue.Equals(state.Current))
-                                changed = true;
+                            if (!newValue.Equals(state.Current))
+                            {
+                                MarkDestinationDirty(branch);
+                                // The output of the last block of a finally region flows to the branches that exit it.
+                                if (exitedFinallyLastBlocks.Contains(block))
+                                    dirtyBlocks.UnionWith(finallyExitDependentBlocks);
+                            }
                             state.Current = newValue;
                         }
                     );
@@ -391,8 +453,8 @@ namespace ILLink.Shared.DataFlow
                             {
                                 bool result = cfgState.TryGetExceptionFinallyState(branch, out TValue value);
                                 Debug.Assert(result);
-                                if (!changed && !newValue.Equals(value))
-                                    changed = true;
+                                if (!newValue.Equals(value))
+                                    MarkDestinationDirty(branch);
                                 cfgState.SetExceptionFinallyState(branch, newValue);
                             }
                         );
@@ -404,7 +466,7 @@ namespace ILLink.Shared.DataFlow
                     {
                         Debug.Assert(exceptionState != null);
                         Debug.Assert(oldExceptionState != null);
-                        changed = true;
+                        dirtyBlocks.UnionWith(handlerStartBlocks);
 
                         // Bubble up the changed exception state to the next enclosing try or catch exception state.
                         while (cfg.TryGetEnclosingTryOrCatchOrFilter(tryOrCatchOrFilterRegion!, out TRegion? enclosingTryOrCatch))
@@ -419,9 +481,17 @@ namespace ILLink.Shared.DataFlow
 
                     TraceBlockOutput(state.Current, exceptionState?.Value, exceptionFinallyState);
                 }
+
+                changed = dirtyBlocks.Count > 0;
             }
 
             return !changed || iterations >= MaxIterations;
+
+            void MarkDestinationDirty(IControlFlowGraph<TBlock, TRegion>.ControlFlowBranch branch)
+            {
+                if (branch.Destination is TBlock destination)
+                    dirtyBlocks.Add(destination);
+            }
 
             void FlowStateThroughExitedFinallys(
                 IControlFlowGraph<TBlock, TRegion>.ControlFlowBranch predecessor,
@@ -437,8 +507,8 @@ namespace ILLink.Shared.DataFlow
                     // Note: the current approach here is inefficient for long chains of finally regions because
                     // the states will not converge until we have visited each block along the chain
                     // and propagated the new states along this path.
-                    if (!changed && !finallyInputState.Equals(oldFinallyInputState))
-                        changed = true;
+                    if (!finallyInputState.Equals(oldFinallyInputState))
+                        dirtyBlocks.Add(cfg.FirstBlock(exitedFinally));
 
                     TBlock lastFinallyBlock = cfg.LastBlock(exitedFinally);
                     IControlFlowGraph<TBlock, TRegion>.ControlFlowBranch? finallyExit = cfg.GetSuccessors(lastFinallyBlock).SingleOrDefault();

@@ -44,6 +44,9 @@ namespace ILLink.Shared.DataFlow
 
             public bool Equals(EnumerableValues other)
             {
+                if (ReferenceEquals(this, other))
+                    return true;
+
                 // Unfortunately if some of the values are ArrayValues then they can mutate
                 // after being added to the set, in which case their "hashing" is broken
                 // The set will self-heal on every Meet since we recreate the HashSet
@@ -259,6 +262,12 @@ namespace ILLink.Shared.DataFlow
             if (right._values is not EnumerableValues && left.Contains((TValue)right._values))
                 return left.DeepCopy();
 
+            // The union of a set with one of its subsets is the set itself, in the same order.
+            // This is the common case when the dataflow analysis meets states which have already converged.
+            if (left._values is EnumerableValues leftValues && right._values is EnumerableValues rightValues
+                && leftValues.Count <= MaxValuesInSet && IsSubsetOf(rightValues, leftValues))
+                return left.DeepCopy();
+
             var values = new EnumerableValues(left.DeepCopy().GetKnownValues());
             values.UnionWith(right.DeepCopy().GetKnownValues());
             // Limit the number of values we track, to prevent hangs in case of patterns that
@@ -266,6 +275,22 @@ namespace ILLink.Shared.DataFlow
             if (values.Count > MaxValuesInSet)
                 return Unknown;
             return new ValueSet<TValue>(values);
+        }
+
+        private static bool IsSubsetOf(EnumerableValues values, EnumerableValues other)
+        {
+            if (ReferenceEquals(values, other))
+                return true;
+
+            // Lookups may miss values whose hash code changed after they were added (see EnumerableValues.Equals).
+            // This only means that the caller doesn't take its shortcut.
+            foreach (TValue value in values)
+            {
+                if (!other.Contains(value))
+                    return false;
+            }
+
+            return true;
         }
 
         internal static ValueSet<TValue> Intersection(ValueSet<TValue> left, ValueSet<TValue> right)
@@ -316,7 +341,7 @@ namespace ILLink.Shared.DataFlow
                 return this;
 
             // Optimize for the most common case with only a single value
-            if (_values is not EnumerableValues)
+            if (_values is not EnumerableValues enumerableValues)
             {
                 if (_values is IDeepCopyValue<TValue> copyValue)
                     return new ValueSet<TValue>(copyValue.DeepCopy());
@@ -324,7 +349,34 @@ namespace ILLink.Shared.DataFlow
                     return this;
             }
 
-            return new ValueSet<TValue>(GetKnownValues().Select(value => value is IDeepCopyValue<TValue> copyValue ? copyValue.DeepCopy() : value));
+            // The set is never modified once it's created, so it can be shared as long as all of its values are immutable
+            // (their DeepCopy returns the value itself). Otherwise, create a new set with the copies, in the same order.
+            List<TValue>? copies = null;
+            int index = 0;
+            foreach (TValue value in enumerableValues)
+            {
+                TValue copy = value;
+                if (value is IDeepCopyValue<TValue> copyValue)
+                {
+                    copy = copyValue.DeepCopy();
+                    if (copies == null && !ReferenceEquals(copy, copyValue))
+                    {
+                        // First mutable value: start the copy with the values before it.
+                        copies = new List<TValue>(enumerableValues.Count);
+                        foreach (TValue previousValue in enumerableValues)
+                        {
+                            if (copies.Count == index)
+                                break;
+                            copies.Add(previousValue);
+                        }
+                    }
+                }
+
+                copies?.Add(copy);
+                index++;
+            }
+
+            return copies == null ? this : new ValueSet<TValue>(copies);
         }
     }
 }

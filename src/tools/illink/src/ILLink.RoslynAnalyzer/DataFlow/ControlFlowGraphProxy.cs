@@ -60,13 +60,19 @@ namespace ILLink.RoslynAnalyzer.DataFlow
 
         public static ControlFlowBranch CreateProxyBranch(Microsoft.CodeAnalysis.FlowAnalysis.ControlFlowBranch branch)
         {
-            var finallyRegions = ImmutableArray.CreateBuilder<RegionProxy>();
-            foreach (var region in branch.FinallyRegions)
+            // Most branches don't exit finally regions: avoid allocating a builder for them.
+            ImmutableArray<RegionProxy> finallyRegions = ImmutableArray<RegionProxy>.Empty;
+            if (!branch.FinallyRegions.IsEmpty)
             {
-                Debug.Assert(region != null);
-                if (region == null)
-                    continue;
-                finallyRegions.Add(new RegionProxy(region));
+                var builder = ImmutableArray.CreateBuilder<RegionProxy>(branch.FinallyRegions.Length);
+                foreach (var region in branch.FinallyRegions)
+                {
+                    Debug.Assert(region != null);
+                    if (region == null)
+                        continue;
+                    builder.Add(new RegionProxy(region));
+                }
+                finallyRegions = builder.ToImmutable();
             }
 
             // Translate from the Roslyn CFG condition kind to our model.
@@ -90,7 +96,7 @@ namespace ILLink.RoslynAnalyzer.DataFlow
             return new ControlFlowBranch(
                 new BlockProxy(branch.Source),
                 branch.Destination == null ? null : new BlockProxy(branch.Destination),
-                finallyRegions.ToImmutable(),
+                finallyRegions,
                 conditionKind);
         }
 

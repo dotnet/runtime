@@ -37,6 +37,10 @@ namespace ILLink.Shared.TrimAnalysis
 
         public void MarkModified() => IsModified = true;
 
+        // Leave out IsModified, which changes while the value is stored in hash sets:
+        // the hash code must stay the same so that the sets can still find the value.
+        public override int GetHashCode() => _initialValue.GetHashCode();
+
         public override string ToString() => this.ValueToString(_initialValue.DynamicallyAccessedMemberTypes);
     }
 }
