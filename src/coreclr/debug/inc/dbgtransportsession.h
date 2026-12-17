@@ -510,7 +510,7 @@ private:
     // adding reasons to keep versioning possible.
     enum RejectReason
     {
-        RR_IncompatibleVersion,     // LS doesn't support the major version asked for in the request.
+        RR_IncompatibleVersion,     // Unsupported major or minor version.
         RR_AlreadyAttached,         // LS already has another session open (LS only supports one session at a time)
     };
 
@@ -868,6 +868,8 @@ private:
 #endif
 
 #ifndef RIGHT_SIDE_COMPILE
+    bool SendSessionReject(RejectReason reason);
+
     // Check read and optionally write memory access to the specified range of bytes. Used to check
     // ReadProcessMemory and WriteProcessMemory requests.
     HRESULT CheckBufferAccess(PBYTE pbBuffer, DWORD cbBuffer, bool fWriteAccess);

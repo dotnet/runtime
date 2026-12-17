@@ -513,19 +513,25 @@ HRESULT DbgTransportSession::ProcessCooperativeMessage(
     if (m_eState == SS_Opening)
     {
         if (header.m_eType != MT_SessionRequest ||
-            header.TypeSpecificData.VersionInfo.m_dwMajorVersion != kCurrentMajorVersion ||
-            header.TypeSpecificData.VersionInfo.m_dwMinorVersion < 1 ||
             static_cast<DWORD>(header.m_cbDataBlock) != sizeof(SessionRequestData))
         {
             return CORDBG_E_INCOMPATIBLE_PROTOCOL;
         }
 
+        DWORD requestedMinorVersion = header.TypeSpecificData.VersionInfo.m_dwMinorVersion;
+        if (header.TypeSpecificData.VersionInfo.m_dwMajorVersion != kCurrentMajorVersion ||
+            requestedMinorVersion < 1)
+        {
+            // Stay in SS_Opening so a compatible peer can retry.
+            return SendSessionReject(RR_IncompatibleVersion) ? S_OK : E_FAIL;
+        }
+
         const SessionRequestData* request = reinterpret_cast<const SessionRequestData*>(data);
         memcpy(&m_sSessionID, &request->m_sSessionID, sizeof(m_sSessionID));
-        DWORD requestedMinorVersion = header.TypeSpecificData.VersionInfo.m_dwMinorVersion;
         m_dwMinorVersion =
             requestedMinorVersion < kCurrentMinorVersion ? requestedMinorVersion : kCurrentMinorVersion;
 
+        TransportLockHolder lock(m_sStateLock);
         MessageHeader accept;
         memset(&accept, 0, sizeof(accept));
         accept.m_eType = MT_SessionAccept;
@@ -536,23 +542,20 @@ HRESULT DbgTransportSession::ProcessCooperativeMessage(
             return E_FAIL;
         }
 
+        Message* message = m_pSendQueueFirst;
+        while (message != nullptr)
         {
-            TransportLockHolder lock(m_sStateLock);
-            Message* message = m_pSendQueueFirst;
-            while (message != nullptr)
+            if (!SendBlock(
+                    reinterpret_cast<PBYTE>(&message->m_sHeader),
+                    sizeof(MessageHeader)) ||
+                (message->m_pbDataBlock != nullptr &&
+                 !SendBlock(message->m_pbDataBlock, message->m_cbDataBlock)))
             {
-                if (!SendBlock(
-                        reinterpret_cast<PBYTE>(&message->m_sHeader),
-                        sizeof(MessageHeader)) ||
-                    (message->m_pbDataBlock != nullptr &&
-                     !SendBlock(message->m_pbDataBlock, message->m_cbDataBlock)))
-                {
-                    return E_FAIL;
-                }
-                message = message->m_pNext;
+                return E_FAIL;
             }
-            SetSessionStateUnderLock(SS_Open);
+            message = message->m_pNext;
         }
+        SetSessionStateUnderLock(SS_Open);
 
         return S_OK;
     }
@@ -1451,6 +1454,24 @@ bool DbgTransportSession::SendBlock(PBYTE pbBuffer, DWORD cbBuffer)
     return true;
 }
 
+#ifndef RIGHT_SIDE_COMPILE
+bool DbgTransportSession::SendSessionReject(RejectReason reason)
+{
+    MessageHeader header;
+    memset(&header, 0, sizeof(header));
+    header.m_eType = MT_SessionReject;
+    header.TypeSpecificData.SessionReject.m_eReason = reason;
+    header.TypeSpecificData.SessionReject.m_dwMajorVersion = kCurrentMajorVersion;
+    header.TypeSpecificData.SessionReject.m_dwMinorVersion = kCurrentMinorVersion;
+
+    TransportLockHolder lock(m_sStateLock);
+    DbgTransportLog(LC_Session, "Sending 'SessionReject(%s)'",
+                    reason == RR_IncompatibleVersion ? "RR_IncompatibleVersion" : "RR_AlreadyAttached");
+    DBG_TRANSPORT_INC_STAT(SentSessionReject);
+    return SendBlock(reinterpret_cast<PBYTE>(&header), sizeof(header));
+}
+#endif // !RIGHT_SIDE_COMPILE
+
 // Receives a single contiguous buffer of host memory over the connection. No state lock needs to be held
 // (receives are serialized by the fact they're only performed on the transport thread). Returns false if a
 // network error is encountered (which will automatically transition the session into the correct retry
@@ -2150,19 +2171,9 @@ void DbgTransportSession::TransportWorker()
             if (sReceiveHeader.TypeSpecificData.VersionInfo.m_dwMajorVersion != kCurrentMajorVersion ||
                 sReceiveHeader.m_cbDataBlock != (DWORD)sizeof(SessionRequestData))
             {
-                // Send a SessionReject message with the reason for rejection.
-                sSendHeader.m_eType = MT_SessionReject;
-                sSendHeader.TypeSpecificData.SessionReject.m_eReason = RR_IncompatibleVersion;
-                sSendHeader.TypeSpecificData.SessionReject.m_dwMajorVersion = kCurrentMajorVersion;
-                sSendHeader.TypeSpecificData.SessionReject.m_dwMinorVersion = kCurrentMinorVersion;
+                SendSessionReject(RR_IncompatibleVersion);
 
-                DbgTransportLog(LC_Session, "Sending 'SessionReject(RR_IncompatibleVersion)'");
-                DBG_TRANSPORT_INC_STAT(SentSessionReject);
-
-                SendBlock((PBYTE)&sSendHeader, sizeof(MessageHeader));
-
-                // Go back into the opening state rather than closed because we want to give the RS a chance
-                // to correct the problem and try again.
+                // Return to opening so the peer can retry.
                 HANDLE_TRANSIENT_ERROR();
             }
 
@@ -2288,17 +2299,7 @@ void DbgTransportSession::TransportWorker()
                 }
                 else
                 {
-                    // This is the case where we must reject the request.
-                    memset(&sSendHeader, 0, sizeof(MessageHeader));
-                    sSendHeader.m_eType = MT_SessionReject;
-                    sSendHeader.TypeSpecificData.SessionReject.m_eReason = RR_AlreadyAttached;
-                    sSendHeader.TypeSpecificData.SessionReject.m_dwMajorVersion = kCurrentMajorVersion;
-                    sSendHeader.TypeSpecificData.SessionReject.m_dwMinorVersion = kCurrentMinorVersion;
-
-                    DbgTransportLog(LC_Session, "Sending 'SessionReject(RR_AlreadyAttached)'");
-                    DBG_TRANSPORT_INC_STAT(SentSessionReject);
-
-                    SendBlock((PBYTE)&sSendHeader, sizeof(MessageHeader));
+                    SendSessionReject(RR_AlreadyAttached);
 
                     HANDLE_TRANSIENT_ERROR();
                 }
