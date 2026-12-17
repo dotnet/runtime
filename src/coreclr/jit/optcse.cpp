@@ -5095,9 +5095,17 @@ static bool CseStoreReachesAllUses(Compiler* comp, CSEdsc* dsc, GenTreeLclVar* s
         {
             for (; tree != nullptr; tree = tree->gtPrev)
             {
-                if (tree->OperIsLocalStore() && (tree->AsLclVarCommon()->GetLclNum() == store->GetLclNum()))
+                if (tree->OperIsLocalStore())
                 {
-                    return tree == store;
+                    bool definesLocal = false;
+                    tree->VisitLogicalLocalDefs(comp, [&](const auto& def) {
+                        definesLocal |= def.GetLclNum() == store->GetLclNum();
+                        return GenTree::VisitResult::Continue;
+                    });
+                    if (definesLocal)
+                    {
+                        return tree == store;
+                    }
                 }
                 if (tree->gtCSEnum == useIndex)
                 {
