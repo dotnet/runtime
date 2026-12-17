@@ -5098,7 +5098,7 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     const bool replacesInput  = canDiscountUse && candidate->IsConservative() && CanReplaceInput(m_compiler, dsc);
     weight_t   useDiscount    = 0;
     weight_t   defDiscount    = 0;
-#ifdef TARGET_ARM64
+#if defined(TARGET_ARM64) || defined(TARGET_RISCV64)
     // A multi-instruction literal already needs a register. A shared base
     // can also represent nearby constants that require offset adjustments.
     GenTree* const expr            = candidate->Expr();
@@ -5113,7 +5113,7 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         {
             continue;
         }
-#ifdef TARGET_ARM64
+#if defined(TARGET_ARM64) || defined(TARGET_RISCV64)
         if (canReuseLiteral)
         {
             // Hoisting introduces a materialization of its own.
@@ -5125,13 +5125,16 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
 #endif
         if (IS_CSE_DEF(tree->gtCSEnum))
         {
-#ifdef TARGET_ARM64
+#if defined(TARGET_ARM64) || defined(TARGET_RISCV64) || defined(TARGET_LOONGARCH64)
             if (canDiscount && candidate->IsAggressive() && (dsc->csdDefCount == 1) && tree->OperIs(GT_IND) &&
                 varTypeIsIntegral(tree))
             {
                 // The load already produces a register value. Credit the capture only as often as it can be reused.
                 defDiscount += min(candidate->DefCount(), candidate->UseCount());
             }
+#endif
+#ifdef TARGET_ARM64
+            // A shared base can require offsets up to 4095. RISC-V ADDI only accepts a signed 12-bit offset.
             if ((CodeOptKind() != Compiler::SMALL_CODE) && candidate->IsSharedConst() && (cse_def_cost > 1) &&
                 tree->IsIntegralConst() && (tree->GetCostEx() > 1) && ((tree->gtFlags & GTF_MAKE_CSE) == 0))
             {
@@ -5175,7 +5178,7 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
     }
     assert(useCount == dsc->csdUseCount);
 
-#ifdef TARGET_ARM64
+#if defined(TARGET_ARM64) || defined(TARGET_RISCV64)
     if (canReuseLiteral)
     {
         // Identical literals reuse the register at both defs and uses. This
@@ -5186,12 +5189,14 @@ bool CSE_Heuristic::PromotionCheck(CSE_Candidate* candidate)
         // Reducing the use cost by one also increases the size savings at each use.
         extra_no_cost += sizeWeight * useCount;
     }
+#ifdef TARGET_ARM64
     else if (candidate->IsSharedConst())
     {
         // Reserve the first weighted use per definition for the cost of keeping the base live.
         weight_t repeatUses = max(0.0, candidate->UseCount() - candidate->DefCount());
         defDiscount         = min(defDiscount, repeatUses);
     }
+#endif
 #endif
 
     yes_cse_cost = (candidate->DefCount() * cse_def_cost) + (candidate->UseCount() * cse_use_cost);
