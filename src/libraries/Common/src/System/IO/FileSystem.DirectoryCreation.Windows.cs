@@ -13,7 +13,7 @@ namespace System.IO
 {
     internal static partial class FileSystem
     {
-        public static unsafe void CreateDirectory(string fullPath, byte[]? securityDescriptor = null)
+        public static void CreateDirectory(string fullPath, byte[]? securityDescriptor = null)
         {
             // We can save a bunch of work if the directory we want to create already exists.  This also
             // saves us in the case where sub paths are inaccessible (due to ERROR_ACCESS_DENIED) but the
@@ -77,14 +77,23 @@ namespace System.IO
 
             fixed (byte* pSecurityDescriptor = securityDescriptor)
             {
-                Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs = Interop.Kernel32.SECURITY_ATTRIBUTES.Create(pSecurityDescriptor);
+                Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs;
+                // SAFETY: To be audited
+                unsafe
+                {
+                    secAttrs = Interop.Kernel32.SECURITY_ATTRIBUTES.Create(pSecurityDescriptor);
+                }
 
                 while (stackDir.Count > 0)
                 {
                     string name = stackDir[^1];
                     stackDir.RemoveAt(stackDir.Count - 1);
 
-                    r = Interop.Kernel32.CreateDirectory(name, &secAttrs);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        r = Interop.Kernel32.CreateDirectory(name, &secAttrs);
+                    }
                     if (!r && (firstError == 0))
                     {
                         int currentError = Marshal.GetLastPInvokeError();

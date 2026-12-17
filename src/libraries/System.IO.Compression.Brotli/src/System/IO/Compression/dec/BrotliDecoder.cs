@@ -35,16 +35,24 @@ namespace System.IO.Compression
 
         internal void InitializeDecoder()
         {
-            _state = Interop.Brotli.BrotliDecoderCreateInstance(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            // SAFETY: To be audited
+            unsafe
+            {
+                _state = Interop.Brotli.BrotliDecoderCreateInstance(IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            }
             if (_state.IsInvalid)
                 throw new IOException(SR.BrotliDecoder_Create);
 
             // The native decoder only distinguishes between the RFC 7932 window range and the "Large Window Brotli" range; any
             // finer limit is enforced against the window declared by the stream header once decompression starts.
-            if (_maxWindowLog2 > BrotliUtils.WindowBits_Max &&
-                Interop.Brotli.BrotliDecoderSetParameter(_state, BrotliDecoderParameter.LargeWindow, 1) == Interop.BOOL.FALSE)
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new IOException(SR.Format(SR.BrotliDecoder_InvalidSetParameter, nameof(BrotliDecoderParameter.LargeWindow)));
+                if (_maxWindowLog2 > BrotliUtils.WindowBits_Max &&
+                    Interop.Brotli.BrotliDecoderSetParameter(_state, BrotliDecoderParameter.LargeWindow, 1) == Interop.BOOL.FALSE)
+                {
+                    throw new IOException(SR.Format(SR.BrotliDecoder_InvalidSetParameter, nameof(BrotliDecoderParameter.LargeWindow)));
+                }
             }
         }
 
@@ -108,10 +116,15 @@ namespace System.IO.Compression
                 }
             }
 
-            if (Interop.Brotli.BrotliDecoderIsFinished(_state) != Interop.BOOL.FALSE)
-                return OperationStatus.Done;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (Interop.Brotli.BrotliDecoderIsFinished(_state) != Interop.BOOL.FALSE)
+                    return OperationStatus.Done;
+            }
             nuint availableOutput = (nuint)destination.Length;
             nuint availableInput = (nuint)source.Length;
+            // SAFETY: To be audited
             unsafe
             {
                 // We can freely cast between int and nuint (.NET size_t equivalent) for two reasons:
@@ -160,18 +173,22 @@ namespace System.IO.Compression
         /// <param name="bytesWritten">The total number of bytes that were written in the <paramref name="destination" />.</param>
         /// <returns><see langword="true" /> on success; <see langword="false" /> otherwise.</returns>
         /// <remarks>If this method returns <see langword="false" />, <paramref name="destination" /> may be empty or contain partially decompressed data, with <paramref name="bytesWritten" /> being zero or greater than zero but less than the expected total.</remarks>
-        public static unsafe bool TryDecompress(ReadOnlySpan<byte> source, Span<byte> destination, out int bytesWritten)
+        public static bool TryDecompress(ReadOnlySpan<byte> source, Span<byte> destination, out int bytesWritten)
         {
-            fixed (byte* inBytes = &MemoryMarshal.GetReference(source))
-            fixed (byte* outBytes = &MemoryMarshal.GetReference(destination))
+            // SAFETY: To be audited
+            unsafe
             {
-                nuint availableOutput = (nuint)destination.Length;
-                bool success = Interop.Brotli.BrotliDecoderDecompress((nuint)source.Length, inBytes, &availableOutput, outBytes) != Interop.BOOL.FALSE;
+                fixed (byte* inBytes = &MemoryMarshal.GetReference(source))
+                fixed (byte* outBytes = &MemoryMarshal.GetReference(destination))
+                {
+                    nuint availableOutput = (nuint)destination.Length;
+                    bool success = Interop.Brotli.BrotliDecoderDecompress((nuint)source.Length, inBytes, &availableOutput, outBytes) != Interop.BOOL.FALSE;
 
-                Debug.Assert(success ? availableOutput <= (nuint)destination.Length : availableOutput == 0);
+                    Debug.Assert(success ? availableOutput <= (nuint)destination.Length : availableOutput == 0);
 
-                bytesWritten = (int)availableOutput;
-                return success;
+                    bytesWritten = (int)availableOutput;
+                    return success;
+                }
             }
         }
     }
