@@ -44,9 +44,7 @@ namespace ILLink.RoslynAnalyzer
         /// </summary>
         /// <remarks>
         /// The element is the audit record for a safety contract: it justifies keeping <c>unsafe</c> on a member
-        /// (<c>IL5005</c>) and states that a pointer signature is deliberately not caller-unsafe (<c>IL5006</c>). It is
-        /// also accepted, besides a <c>// SAFETY:</c> comment, as the justification of an explicit <c>safe</c>
-        /// modifier (<c>IL5010</c>).
+        /// (<c>IL5005</c>) and states that a pointer signature is deliberately not caller-unsafe (<c>IL5006</c>).
         /// </remarks>
         internal static bool HasSafetyDocumentation(SyntaxNode declaration) =>
             declaration.GetLeadingTrivia().Any(static trivia =>

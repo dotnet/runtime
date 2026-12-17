@@ -19,9 +19,9 @@ namespace ILLink.RoslynAnalyzer
     /// contract, and on a field in an explicit or extended layout it claims the overlap cannot be used to
     /// type-pun. Both deserve a recorded audit. Like an <c>unsafe</c> block, <c>safe</c> discharges obligations
     /// internally rather than stating a contract for callers, so the audit is a <c>// SAFETY:</c> comment rather
-    /// than public <c>&lt;safety&gt;</c> documentation, although existing <c>&lt;safety&gt;</c> documentation is
-    /// accepted too. The fixer inserts a <c>// SAFETY: To be audited</c> placeholder for a developer to replace.
-    /// The diagnostic is disabled by default while this migration tooling remains experimental.
+    /// than public <c>&lt;safety&gt;</c> documentation. The fixer inserts a <c>// SAFETY: To be audited</c>
+    /// placeholder for a developer to replace. The diagnostic is disabled by default while this migration tooling
+    /// remains experimental.
     /// </remarks>
     [DiagnosticAnalyzer(LanguageNames.CSharp)]
     public sealed class SafeModifierMissingJustificationAnalyzer : DiagnosticAnalyzer
@@ -70,7 +70,7 @@ namespace ILLink.RoslynAnalyzer
             foreach (SyntaxNode declaration in UnsafeMigrationAnalyzerHelpers.GetDeclarations(symbol, cancellationToken))
             {
                 if (!UnsafeMigrationSyntaxHelpers.HasSafeModifier(declaration)
-                    || UnsafeMigrationAnalyzerHelpers.HasSafeJustification(declaration, symbol, cancellationToken))
+                    || UnsafeMigrationAnalyzerHelpers.HasSafetyComment(declaration, symbol, cancellationToken))
                 {
                     continue;
                 }
