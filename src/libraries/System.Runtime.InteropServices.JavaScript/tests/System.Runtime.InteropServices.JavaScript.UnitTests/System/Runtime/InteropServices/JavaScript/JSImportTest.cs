@@ -17,7 +17,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [Fact]
         public unsafe void StructSize()
         {
-            Assert.Equal(32, sizeof(JSMarshalerArgument));
+            Assert.Equal(IntPtr.Size == 8 ? 56 : 32, sizeof(JSMarshalerArgument));
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBrowserDomSupportedOrNodeJS))] // not V8 shell
@@ -977,6 +977,17 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.Equal("number", actualJsType);
         }
 
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.Is64BitProcess))]
+        [InlineData(long.MaxValue)]
+        [InlineData(long.MinValue)]
+        [InlineData(1L << 53)]
+        [InlineData(-(1L << 53))]
+        public void JsImportIntPtrBeyondNumberPrecision(long value)
+        {
+            JSException ex = Assert.Throws<JSException>(() => JavaScriptTestHelper.store1_IntPtr((IntPtr)value));
+            Assert.Contains("cannot be represented exactly as a JavaScript number", ex.Message);
+        }
+
         #endregion VoidPtr
 
         #region Datetime
@@ -1247,6 +1258,38 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         public async Task JsImportSleep()
         {
             await JavaScriptTestHelper.sleep(100);
+        }
+
+        // C# never reads the result of a Task without a result, so whatever its promise resolves to must not be marshaled.
+        [Theory]
+        [InlineData("null")]
+        [InlineData("string")]
+        [InlineData("object")]
+        [InlineData("bigint")]
+        [InlineData("int16array")]
+        public async Task JsImportTaskWithoutResultIgnoresResolvedValue(string kind)
+        {
+            await JavaScriptTestHelper.ResolveVoidTaskWith(kind);
+        }
+
+        // the manual API can also say that the result of the Task is void
+        [Fact]
+        public async Task JsImportTaskOfVoidResultIgnoresResolvedValue()
+        {
+            await ResolveTaskOfVoidResultWith("bigint");
+        }
+
+        private static Task ResolveTaskOfVoidResultWith(string kind)
+        {
+            JSFunctionBinding binding = JSFunctionBinding.BindJSFunction("resolvePromiseWith", "JavaScriptTestHelper",
+                [JSMarshalerType.Task(JSMarshalerType.Void), JSMarshalerType.String]);
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(kind);
+            JSFunctionBinding.InvokeJS(binding, arguments);
+            arguments[1].ToManaged(out Task? task);
+            return task!;
         }
 
         [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsNotMultithreadingSupported))] // slow

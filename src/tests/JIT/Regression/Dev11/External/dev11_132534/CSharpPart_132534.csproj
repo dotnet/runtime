@@ -10,5 +10,6 @@
     <Compile Include="Core.cs" />
     <Compile Include="StandardSupport.cs" />
     <ProjectReference Include="jmpwrappers.ilproj" />
+    <ProjectReference Include="$(TestLibraryProjectPath)" />
   </ItemGroup>
 </Project>
