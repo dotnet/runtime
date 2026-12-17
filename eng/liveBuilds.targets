@@ -256,6 +256,12 @@
         $(LibrariesNativeArtifactsPath)*.jar;"
         IsNative="true" />
 
+      <!-- NativeAOT gets its EventPipe archives from CoreCLRAotSdkDir. -->
+      <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(BuildNativeAOTRuntimePack)' != 'true'"
+                             Include="$(CoreCLRSharedFrameworkDir)libeventpipe-disabled.a;
+                                      $(CoreCLRSharedFrameworkDir)libeventpipe-enabled.a"
+                             IsNative="true" />
+
       <!-- These Rollup maps are inputs to Emscripten's JS-library handling, not maps for a served module. -->
       <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser'"
                              Include="
@@ -292,7 +298,6 @@
         $(LibrariesSharedFrameworkDir)dotnet.native.js.symbols;
         $(LibrariesSharedFrameworkDir)dotnet.native.wasm;"
         IsNative="true" />
-
       <!-- Headers included by the CoreCLR native relink generated sources (see BrowserWasmApp.CoreCLR.targets).
            The browserhost CMakeLists installs them into the host sharedFramework. -->
       <LibrariesRuntimeFiles Condition="'$(TargetOS)' == 'browser' and '$(IsTestsCommonProject)' != 'true'"

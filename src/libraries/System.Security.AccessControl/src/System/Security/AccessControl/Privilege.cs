@@ -89,28 +89,32 @@ namespace System.Security.AccessControl
                 {
                     s_privilegeLock.ExitReadLock();
 
-                    if (!Interop.Advapi32.LookupPrivilegeValue(null, privilege, out luid))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        int error = Marshal.GetLastPInvokeError();
+                        if (!Interop.Advapi32.LookupPrivilegeValue(null, privilege, out luid))
+                        {
+                            int error = Marshal.GetLastPInvokeError();
 
-                        if (error == Interop.Errors.ERROR_NOT_ENOUGH_MEMORY)
-                        {
-                            throw new OutOfMemoryException();
-                        }
-                        else if (error == Interop.Errors.ERROR_ACCESS_DENIED)
-                        {
-                            throw new UnauthorizedAccessException();
-                        }
-                        else if (error == Interop.Errors.ERROR_NO_SUCH_PRIVILEGE)
-                        {
-                            throw new ArgumentException(
-                                SR.Format(SR.Argument_InvalidPrivilegeName,
-                                privilege));
-                        }
-                        else
-                        {
-                            System.Diagnostics.Debug.Fail($"LookupPrivilegeValue() failed with unrecognized error code {error}");
-                            throw new InvalidOperationException();
+                            if (error == Interop.Errors.ERROR_NOT_ENOUGH_MEMORY)
+                            {
+                                throw new OutOfMemoryException();
+                            }
+                            else if (error == Interop.Errors.ERROR_ACCESS_DENIED)
+                            {
+                                throw new UnauthorizedAccessException();
+                            }
+                            else if (error == Interop.Errors.ERROR_NO_SUCH_PRIVILEGE)
+                            {
+                                throw new ArgumentException(
+                                    SR.Format(SR.Argument_InvalidPrivilegeName,
+                                    privilege));
+                            }
+                            else
+                            {
+                                System.Diagnostics.Debug.Fail($"LookupPrivilegeValue() failed with unrecognized error code {error}");
+                                throw new InvalidOperationException();
+                            }
                         }
                     }
 
@@ -161,13 +165,17 @@ namespace System.Security.AccessControl
                         if (s_processHandle.IsInvalid)
                         {
                             SafeTokenHandle localProcessHandle;
-                            if (!Interop.Advapi32.OpenProcessToken(
-                                            Interop.Kernel32.GetCurrentProcess(),
-                                            TokenAccessLevels.Duplicate,
-                                            out localProcessHandle))
+                            // SAFETY: To be audited
+                            unsafe
                             {
-                                cachingError = Marshal.GetLastPInvokeError();
-                                success = false;
+                                if (!Interop.Advapi32.OpenProcessToken(
+                                                Interop.Kernel32.GetCurrentProcess(),
+                                                TokenAccessLevels.Duplicate,
+                                                out localProcessHandle))
+                                {
+                                    cachingError = Marshal.GetLastPInvokeError();
+                                    success = false;
+                                }
                             }
                             s_processHandle = localProcessHandle;
                         }
@@ -201,16 +209,20 @@ namespace System.Security.AccessControl
                             if (success)
                             {
                                 error = 0;
-                                if (!Interop.Advapi32.DuplicateTokenEx(
-                                                s_processHandle,
-                                                TokenAccessLevels.Impersonate | TokenAccessLevels.Query | TokenAccessLevels.AdjustPrivileges,
-                                                IntPtr.Zero,
-                                                Interop.Advapi32.SECURITY_IMPERSONATION_LEVEL.SecurityImpersonation,
-                                                System.Security.Principal.TokenType.TokenImpersonation,
-                                                ref _threadHandle))
+                                // SAFETY: To be audited
+                                unsafe
                                 {
-                                    error = Marshal.GetLastPInvokeError();
-                                    success = false;
+                                    if (!Interop.Advapi32.DuplicateTokenEx(
+                                                    s_processHandle,
+                                                    TokenAccessLevels.Impersonate | TokenAccessLevels.Query | TokenAccessLevels.AdjustPrivileges,
+                                                    IntPtr.Zero,
+                                                    Interop.Advapi32.SECURITY_IMPERSONATION_LEVEL.SecurityImpersonation,
+                                                    System.Security.Principal.TokenType.TokenImpersonation,
+                                                    ref _threadHandle))
+                                    {
+                                        error = Marshal.GetLastPInvokeError();
+                                        success = false;
+                                    }
                                 }
                             }
 
@@ -293,7 +305,11 @@ namespace System.Security.AccessControl
 
                 if (_isImpersonating)
                 {
-                    Interop.Advapi32.RevertToSelf();
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Interop.Advapi32.RevertToSelf();
+                    }
                 }
 
                 _disposed = true;
@@ -363,7 +379,7 @@ namespace System.Security.AccessControl
             get { return _needToRevert; }
         }
 
-        private unsafe void ToggleState(bool enable)
+        private void ToggleState(bool enable)
         {
             int error = 0;
 
@@ -403,30 +419,34 @@ namespace System.Security.AccessControl
                 uint previousSize = 0;
 
                 // Place the new privilege on the thread token and remember the previous state.
-                if (!Interop.Advapi32.AdjustTokenPrivileges(
-                                  _tlsContents.ThreadHandle,
-                                  false,
-                                  &newState,
-                                  (uint)sizeof(Interop.Advapi32.TOKEN_PRIVILEGE),
-                                  &previousState,
-                                  &previousSize))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    error = Marshal.GetLastPInvokeError();
-                }
-                else if (Interop.Errors.ERROR_NOT_ALL_ASSIGNED == Marshal.GetLastPInvokeError())
-                {
-                    error = Interop.Errors.ERROR_NOT_ALL_ASSIGNED;
-                }
-                else
-                {
-                    // This is the initial state that revert will have to go back to
-                    _initialState = ((previousState.Privileges.Attributes & Interop.Advapi32.SEPrivileges.SE_PRIVILEGE_ENABLED) != 0);
+                    if (!Interop.Advapi32.AdjustTokenPrivileges(
+                                      _tlsContents.ThreadHandle,
+                                      false,
+                                      &newState,
+                                      (uint)sizeof(Interop.Advapi32.TOKEN_PRIVILEGE),
+                                      &previousState,
+                                      &previousSize))
+                    {
+                        error = Marshal.GetLastPInvokeError();
+                    }
+                    else if (Interop.Errors.ERROR_NOT_ALL_ASSIGNED == Marshal.GetLastPInvokeError())
+                    {
+                        error = Interop.Errors.ERROR_NOT_ALL_ASSIGNED;
+                    }
+                    else
+                    {
+                        // This is the initial state that revert will have to go back to
+                        _initialState = ((previousState.Privileges.Attributes & Interop.Advapi32.SEPrivileges.SE_PRIVILEGE_ENABLED) != 0);
 
-                    // Remember whether state has changed at all
-                    _stateWasChanged = (_initialState != enable);
+                        // Remember whether state has changed at all
+                        _stateWasChanged = (_initialState != enable);
 
-                    // If we had to impersonate, or if the privilege state changed we'll need to revert
-                    _needToRevert = _tlsContents.IsImpersonating || _stateWasChanged;
+                        // If we had to impersonate, or if the privilege state changed we'll need to revert
+                        _needToRevert = _tlsContents.IsImpersonating || _stateWasChanged;
+                    }
                 }
             }
             finally
@@ -457,7 +477,7 @@ namespace System.Security.AccessControl
             }
         }
 
-        public unsafe void Revert()
+        public void Revert()
         {
             int error = 0;
 
@@ -486,16 +506,20 @@ namespace System.Security.AccessControl
                     newState.Privileges.Luid = _luid;
                     newState.Privileges.Attributes = (_initialState ? Interop.Advapi32.SEPrivileges.SE_PRIVILEGE_ENABLED : Interop.Advapi32.SEPrivileges.SE_PRIVILEGE_DISABLED);
 
-                    if (!Interop.Advapi32.AdjustTokenPrivileges(
-                                      _tlsContents.ThreadHandle,
-                                      false,
-                                      &newState,
-                                      0,
-                                      null,
-                                      null))
+                    // SAFETY: To be audited
+                    unsafe
                     {
-                        error = Marshal.GetLastPInvokeError();
-                        success = false;
+                        if (!Interop.Advapi32.AdjustTokenPrivileges(
+                                          _tlsContents.ThreadHandle,
+                                          false,
+                                          &newState,
+                                          0,
+                                          null,
+                                          null))
+                        {
+                            error = Marshal.GetLastPInvokeError();
+                            success = false;
+                        }
                     }
                 }
             }

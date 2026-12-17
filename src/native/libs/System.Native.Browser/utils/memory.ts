@@ -285,11 +285,11 @@ export function setU16Local(localView: Uint16Array, offset: MemOffset, value: nu
 // When threading is enabled, TextDecoder does not accept a view of a
 // SharedArrayBuffer or resizable, we must make a copy of the array first.
 // See https://github.com/whatwg/encoding/issues/172
-export function viewOrCopy(view: Uint8Array, start: CharPtr, end: CharPtr): Uint8Array {
+export function viewOrCopy(view: Uint8Array, start: CharPtr, end: CharPtr): Uint8Array<ArrayBuffer> {
     const needsCopy = arrayBufferNeedsCopy(view.buffer);
     return needsCopy
         ? view.slice(unsignedHeapOffset(start), unsignedHeapOffset(end))
-        : view.subarray(unsignedHeapOffset(start), unsignedHeapOffset(end));
+        : view.subarray(unsignedHeapOffset(start), unsignedHeapOffset(end)) as Uint8Array<ArrayBuffer>;
 }
 
 export function zeroRegion(byteOffset: VoidPtr, sizeBytes: number): void {

@@ -180,9 +180,234 @@ namespace System.Formats.Tar.Tests
             }
         }
 
+        // A name with several non-ASCII characters, so the header has bytes >= 0x80 and its signed and unsigned sums differ.
+        private const string NonAsciiEntryName = "dír/ñame-ü.txt";
+        private const string AsciiEntryName = "file.txt";
+
+        // Layout of the 512-byte ustar header.
+        private const int HeaderSize = 512;
+        private const int MTimeOffset = 136, MTimeLength = 12;
+        private const int ChecksumOffset = 148, ChecksumLength = 8;
+        private const int LinkNameOffset = 157, LinkNameLength = 100;
+        private const int UNameOffset = 265, UNameLength = 32;
+        private const int GNameOffset = 297, GNameLength = 32;
+        private const int PrefixOffset = 345, PrefixLength = 155;
+        // The unused bytes after the prefix field, which end the header.
+        private const int UnusedOffset = 500, UnusedLength = 12;
+
+        // Each byte >= 0x80 makes the signed sum this much lower than the unsigned sum.
+        private const int SignedSumDifferencePerHighByte = 256;
+        // A byte >= 0x80, used to fill header fields.
+        private const byte HighByte = 0xFF;
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task TarReader_SignedOrUnsignedChecksum_IsAccepted(bool async, bool signedChecksum)
+        {
+            int expectedChecksum = 0;
+            byte[] tarData = CreateUstarEntryWithChecksum(NonAsciiEntryName, (unsignedSum, signedSum) =>
+            {
+                Assert.NotEqual(unsignedSum, signedSum);
+                return expectedChecksum = signedChecksum ? signedSum : unsignedSum;
+            });
+
+            using MemoryStream ms = new (tarData);
+            await using TarReaderHolder readerHolder = CreateTarReader(ms, async, leaveOpen: false);
+            TarReader reader = readerHolder;
+
+            TarEntry entry = await GetNextEntry(reader, async: async);
+            Assert.NotNull(entry);
+            Assert.Equal(NonAsciiEntryName, entry.Name);
+            Assert.Equal(expectedChecksum, entry.Checksum);
+            Assert.Null(await GetNextEntry(reader, async: async));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task TarReader_SignedChecksum_HighBytesAtEndOfHeader_IsAccepted(bool async)
+        {
+            // The unused bytes after the ustar prefix end the header, so bytes >= 0x80 there are
+            // counted both in full vectors and in the remaining bytes after the last full vector.
+            int expectedChecksum = 0;
+            byte[] tarData = CreateUstarEntryWithChecksum(
+                NonAsciiEntryName,
+                (unsignedSum, signedSum) =>
+                {
+                    // 6 bytes >= 0x80 in the name, plus the unused bytes.
+                    int highByteCount = 6 + UnusedLength;
+                    Assert.Equal(unsignedSum - (highByteCount * SignedSumDifferencePerHighByte), signedSum);
+                    return expectedChecksum = signedSum;
+                },
+                header => header.AsSpan(UnusedOffset, UnusedLength).Fill(HighByte));
+
+            using MemoryStream ms = new MemoryStream(tarData);
+            await using TarReaderHolder readerHolder = CreateTarReader(ms, async, leaveOpen: false);
+            TarReader reader = readerHolder;
+
+            TarEntry entry = await GetNextEntry(reader, async: async);
+            Assert.NotNull(entry);
+            Assert.Equal(NonAsciiEntryName, entry.Name);
+            Assert.Equal(expectedChecksum, entry.Checksum);
+            Assert.Null(await GetNextEntry(reader, async: async));
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task TarReader_HighBytesAtEndOfFieldsBeforeChecksum_IsAccepted(bool async, bool signedChecksum)
+        {
+            // The mtime field ends the bytes before the checksum field, so with 16- or 32-byte vectors its last
+            // bytes are summed and counted in the remaining bytes after the last full vector. Write it in GNU
+            // base-256 form, a leading 0x80 then a big-endian value, with every byte of a trailing uint >= 0x80.
+            const byte base256PositiveMarker = 0x80;
+            const int highByteCount = 1 + sizeof(uint);
+
+            int expectedChecksum = 0;
+            byte[] tarData = CreateUstarEntryWithChecksum(
+                AsciiEntryName,
+                (unsignedSum, signedSum) =>
+                {
+                    Assert.Equal(unsignedSum - (highByteCount * SignedSumDifferencePerHighByte), signedSum);
+                    return expectedChecksum = signedChecksum ? signedSum : unsignedSum;
+                },
+                header =>
+                {
+                    Span<byte> mTime = header.AsSpan(MTimeOffset, MTimeLength);
+                    mTime.Clear();
+                    mTime[0] = base256PositiveMarker;
+                    mTime.Slice(MTimeLength - sizeof(uint)).Fill(HighByte);
+                });
+
+            using MemoryStream ms = new MemoryStream(tarData);
+            await using TarReaderHolder readerHolder = CreateTarReader(ms, async, leaveOpen: false);
+            TarReader reader = readerHolder;
+
+            TarEntry entry = await GetNextEntry(reader, async: async);
+            Assert.NotNull(entry);
+            Assert.Equal(AsciiEntryName, entry.Name);
+            Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(uint.MaxValue), entry.ModificationTime);
+            Assert.Equal(expectedChecksum, entry.Checksum);
+            Assert.Null(await GetNextEntry(reader, async: async));
+        }
+
+        [Theory]
+        // In every case the bytes after the checksum field sum to more than ushort.MaxValue, so the
+        // unsigned checksum must be widened to uint before it is summed. Ordinary headers stay well
+        // below that. byte.MaxValue bytes >= 0x80 after the checksum field: their count still fits in a byte.
+        [InlineData((int)byte.MaxValue, false)]
+        [InlineData((int)byte.MaxValue, true)]
+        // One more: the count no longer fits in a byte, so the per-lane counts must be widened before they are summed.
+        [InlineData(byte.MaxValue + 1, false)]
+        [InlineData(byte.MaxValue + 1, true)]
+        // Every byte of the linkname, uname, gname and prefix fields.
+        [InlineData(LinkNameLength + UNameLength + GNameLength + PrefixLength, false)]
+        [InlineData(LinkNameLength + UNameLength + GNameLength + PrefixLength, true)]
+        public void TarReader_ManyHighBytesAfterChecksumField_ChecksumIsAccepted(int highByteCount, bool signedChecksum)
+        {
+            // Offset and length of the linkname, uname, gname and prefix fields, which can all hold bytes >= 0x80.
+            (int Offset, int Length)[] fields =
+            {
+                (LinkNameOffset, LinkNameLength),
+                (UNameOffset, UNameLength),
+                (GNameOffset, GNameLength),
+                (PrefixOffset, PrefixLength),
+            };
+
+            int expectedChecksum = 0;
+            byte[] tarData = CreateUstarEntryWithChecksum(
+                AsciiEntryName,
+                (unsignedSum, signedSum) =>
+                {
+                    Assert.Equal(unsignedSum - (highByteCount * SignedSumDifferencePerHighByte), signedSum);
+                    return expectedChecksum = signedChecksum ? signedSum : unsignedSum;
+                },
+                header =>
+                {
+                    int remaining = highByteCount;
+                    foreach ((int offset, int length) in fields)
+                    {
+                        int count = Math.Min(remaining, length);
+                        header.AsSpan(offset, count).Fill(HighByte);
+                        remaining -= count;
+                    }
+                    Assert.Equal(0, remaining);
+                });
+
+            int sumAfterChecksumField = 0;
+            foreach (byte b in tarData.AsSpan(ChecksumOffset + ChecksumLength, HeaderSize - (ChecksumOffset + ChecksumLength)))
+            {
+                sumAfterChecksumField += b;
+            }
+            Assert.True(sumAfterChecksumField > ushort.MaxValue);
+
+            using TarReader reader = new (new MemoryStream(tarData));
+            TarEntry entry = reader.GetNextEntry();
+            Assert.NotNull(entry);
+            Assert.Equal(expectedChecksum, entry.Checksum);
+            Assert.Null(reader.GetNextEntry());
+        }
+
+        [Theory]
+        // NonAsciiEntryName has 6 bytes >= 0x80, so its signed sum is the unsigned sum
+        // minus 6 * SignedSumDifferencePerHighByte. Any other multiple of SignedSumDifferencePerHighByte is rejected.
+        [InlineData(NonAsciiEntryName, -1)]
+        [InlineData(NonAsciiEntryName, 1)]
+        [InlineData(NonAsciiEntryName, 5)]
+        [InlineData(NonAsciiEntryName, 7)]
+        // Without bytes >= 0x80 the signed sum equals the unsigned sum, so no other value is accepted.
+        [InlineData(AsciiEntryName, 1)]
+        public void TarReader_ChecksumOtherThanSignedOrUnsignedSum_Throws(string name, int multipleOf256BelowUnsignedSum)
+        {
+            byte[] tarData = CreateUstarEntryWithChecksum(name, (unsignedSum, signedSum) =>
+            {
+                int checksum = unsignedSum - (multipleOf256BelowUnsignedSum * SignedSumDifferencePerHighByte);
+                Assert.NotEqual(unsignedSum, checksum);
+                Assert.NotEqual(signedSum, checksum);
+                return checksum;
+            });
+
+            using TarReader reader = new (new MemoryStream(tarData));
+            InvalidDataException exception = Assert.Throws<InvalidDataException>(() => reader.GetNextEntry());
+            Assert.Contains("Checksum", exception.Message);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void TarReader_SingleByteChangeInHeader_FailsChecksum(bool signedChecksum)
+        {
+            byte[] original = CreateUstarEntryWithChecksum(
+                NonAsciiEntryName, (unsignedSum, signedSum) => signedChecksum ? signedSum : unsignedSum);
+
+            // Accepting either sum must still detect any change to one header byte outside the checksum field.
+            foreach (byte delta in new byte[] { 0x01, 0x7F, 0x80, 0xFF })
+            {
+                for (int i = 0; i < HeaderSize; i++)
+                {
+                    if (i is >= ChecksumOffset and < ChecksumOffset + ChecksumLength)
+                    {
+                        continue;
+                    }
+
+                    byte[] tarData = (byte[])original.Clone();
+                    tarData[i] = (byte)(tarData[i] + delta);
+
+                    using TarReader reader = new (new MemoryStream(tarData));
+                    InvalidDataException exception = Assert.Throws<InvalidDataException>(() => reader.GetNextEntry());
+                    Assert.Contains("Checksum", exception.Message);
+                }
+            }
+        }
+
         public static IEnumerable<object[]> GnuBase256FieldOutOfRangeTestData()
         {
-            const int ModeOffset = 100, MTimeOffset = 136, DevMajorOffset = 329, DevMinorOffset = 337, ATimeOffset = 345, CTimeOffset = 357;
+            const int ModeOffset = 100, DevMajorOffset = 329, DevMinorOffset = 337, ATimeOffset = 345, CTimeOffset = 357;
             const char DirectoryTypeFlag = '5', CharacterDeviceTypeFlag = '3';
 
             // A positive base-256 value that is wider than the type the field is parsed as.
@@ -389,8 +614,6 @@ namespace System.Formats.Tar.Tests
         // Writes a GNU entry, then overwrites the specified header fields with the given raw bytes and fixes up the checksum.
         private static byte[] CreateEntryWithRawFields(params (int Offset, byte[] Value)[] fields)
         {
-            const int ChecksumOffset = 148, ChecksumLength = 8;
-
             MemoryStream ms = new MemoryStream();
             using (TarWriter writer = new TarWriter(ms, TarEntryFormat.Gnu, leaveOpen: true))
             {
@@ -406,7 +629,7 @@ namespace System.Formats.Tar.Tests
             // The checksum is computed with the checksum field itself filled with spaces.
             tarData.AsSpan(ChecksumOffset, ChecksumLength).Fill((byte)' ');
             int checksum = 0;
-            for (int i = 0; i < 512; i++)
+            for (int i = 0; i < HeaderSize; i++)
             {
                 checksum += tarData[i];
             }
@@ -414,5 +637,35 @@ namespace System.Formats.Tar.Tests
 
             return tarData;
         }
+
+        // Writes a ustar entry, then replaces its checksum with the value chosen from the header's unsigned and signed byte sums.
+        private static byte[] CreateUstarEntryWithChecksum(string name, Func<int, int, int> selectChecksum, Action<byte[]> modifyHeader = null)
+        {
+            MemoryStream ms = new ();
+            using (TarWriter writer = new (ms, TarEntryFormat.Ustar, leaveOpen: true))
+            {
+                writer.WriteEntry(new UstarTarEntry(TarEntryType.RegularFile, name));
+            }
+
+            byte[] tarData = ms.ToArray();
+            modifyHeader?.Invoke(tarData);
+
+            // The checksum is computed with the checksum field itself filled with spaces.
+            tarData.AsSpan(ChecksumOffset, ChecksumLength).Fill((byte)' ');
+            int unsignedSum = 0, signedSum = 0;
+            for (int i = 0; i < HeaderSize; i++)
+            {
+                unsignedSum += tarData[i];
+                signedSum += (sbyte)tarData[i];
+            }
+
+            int checksum = selectChecksum(unsignedSum, signedSum);
+            // Octal digits, then a NUL and a space to fill the field.
+            string padded = Convert.ToString(checksum, 8).PadLeft(ChecksumLength - 2, '0');
+            Text.Encoding.ASCII.GetBytes(padded + "\0 ").CopyTo(tarData, ChecksumOffset);
+
+            return tarData;
+        }
+
     }
 }

@@ -3209,14 +3209,6 @@ int LinearScan::BuildMul(GenTree* tree)
     // If the BMI2 instruction set is supported there is an additional unsigned multiply
     // mulx             reg1:reg2 = RDX * reg3/m
 
-    // This special widening 32x32->64 MUL is not used on x64
-#if defined(TARGET_X86)
-    if (!tree->OperIs(GT_MUL_LONG))
-#endif
-    {
-        assert((tree->gtFlags & GTF_MUL_64RSLT) == 0);
-    }
-
     if (useMulx)
     {
         // If one of the operands is contained, specify RDX for the other operand

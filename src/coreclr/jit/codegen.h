@@ -217,7 +217,9 @@ protected:
     ArrayStack<WasmInterval*>* wasmControlFlowStack      = nullptr;
     unsigned                   wasmCursor                = 0;
     unsigned                   wasmExtraControlFlowDepth = 0;
+    WasmInterval*              wasmPendingIf             = nullptr;
     unsigned                   findTargetDepth(BasicBlock* target);
+    bool                       genWasmFallsIntoElse(BasicBlock* block);
     void                       WasmProduceReg(GenTree* node);
     regNumber                  GetMultiUseOperandReg(GenTree* operand);
     void                       genEmitLocalGet(regNumber reg, WasmValueType expectedType);
