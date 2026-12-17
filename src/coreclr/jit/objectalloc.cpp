@@ -3562,8 +3562,9 @@ bool ObjectAllocator::CheckForGuardedUse(BasicBlock* block, GenTree* tree, unsig
 //
 //    Since copies are followed without regard to control flow, an allocation may
 //    also be linked to an enumerator local it can never reach (say through a
-//    folded type test). Such links are harmless: no guard will match the
-//    allocated class, so conditional escape analysis gives up on them.
+//    folded type test). Such links only cost compile time: usually no guard will
+//    match the allocated class, and CheckCanClone rejects a local whose def was
+//    not seen after the allocation.
 //
 unsigned ObjectAllocator::FindEnumeratorAllocations()
 {
@@ -4330,6 +4331,16 @@ bool ObjectAllocator::CheckCanClone(CloneInfo* info)
     if (v->m_hasMultipleDefs)
     {
         JITDUMP("Unexpected: V%02u multiply defined\n", info->m_local);
+        return false;
+    }
+
+    // Allocations are associated with enumerator locals without regard to control
+    // flow (see FindEnumeratorAllocations), so the def of V may not follow the
+    // allocation, and so may not have been recorded.
+    //
+    if (v->m_def == nullptr)
+    {
+        JITDUMP("V%02u has no def reachable from the allocation\n", info->m_local);
         return false;
     }
 
