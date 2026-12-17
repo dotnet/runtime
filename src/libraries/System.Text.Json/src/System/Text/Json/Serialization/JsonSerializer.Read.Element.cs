@@ -27,7 +27,7 @@ namespace System.Text.Json
         [RequiresDynamicCode(SerializationRequiresDynamicCodeMessage)]
         public static TValue? Deserialize<TValue>(this JsonElement element, JsonSerializerOptions? options = null)
         {
-            JsonTypeInfo<TValue> jsonTypeInfo = GetTypeInfo<TValue>(options);
+            JsonTypeInfo<TValue> jsonTypeInfo = GetTypeInfoForDeserialization<TValue>(options);
             ReadOnlySpan<byte> utf8Json = element.GetRawValue().Span;
             return ReadFromSpan(utf8Json, jsonTypeInfo);
         }
@@ -55,7 +55,7 @@ namespace System.Text.Json
         {
             ArgumentNullException.ThrowIfNull(returnType);
 
-            JsonTypeInfo jsonTypeInfo = GetTypeInfo(options, returnType);
+            JsonTypeInfo jsonTypeInfo = GetTypeInfoForDeserialization(options, returnType);
             ReadOnlySpan<byte> utf8Json = element.GetRawValue().Span;
             return ReadFromSpanAsObject(utf8Json, jsonTypeInfo);
         }

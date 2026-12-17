@@ -17,18 +17,34 @@ namespace System.Text.Json.Serialization.Converters
         public override bool HandleNull => true;
 
         private readonly JsonConverter<TElement> _elementConverter;
-        private readonly FSharpCoreReflectionProxy.StructGetter<TValueOption, TElement> _optionValueGetter;
-        private readonly Func<TElement?, TValueOption> _optionConstructor;
+        private FSharpCoreReflectionProxy.StructGetter<TValueOption, TElement>? _optionValueGetter;
+        private Func<TElement?, TValueOption>? _optionConstructor;
 
         [RequiresUnreferencedCode(FSharpCoreReflectionProxy.FSharpCoreUnreferencedCodeMessage)]
         [RequiresDynamicCode(FSharpCoreReflectionProxy.FSharpCoreUnreferencedCodeMessage)]
         public FSharpValueOptionConverter(JsonConverter<TElement> elementConverter)
         {
             _elementConverter = elementConverter;
-            _optionValueGetter = FSharpCoreReflectionProxy.Instance.CreateFSharpValueOptionValueGetter<TValueOption, TElement>();
-            _optionConstructor = FSharpCoreReflectionProxy.Instance.CreateFSharpValueOptionSomeConstructor<TValueOption, TElement>();
             ConverterStrategy = elementConverter.ConverterStrategy;
         }
+
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
+            Justification = "The ctor is marked RequiresUnreferencedCode.")]
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2091:UnrecognizedReflectionPattern",
+            Justification = "The ctor is marked RequiresUnreferencedCode.")]
+        [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
+            Justification = "The ctor is marked RequiresDynamicCode.")]
+        private FSharpCoreReflectionProxy.StructGetter<TValueOption, TElement> GetOptionValueGetter() =>
+            _optionValueGetter ??= FSharpCoreReflectionProxy.Instance.CreateFSharpValueOptionValueGetter<TValueOption, TElement>();
+
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
+            Justification = "The ctor is marked RequiresUnreferencedCode.")]
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2091:UnrecognizedReflectionPattern",
+            Justification = "The ctor is marked RequiresUnreferencedCode.")]
+        [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
+            Justification = "The ctor is marked RequiresDynamicCode.")]
+        private Func<TElement?, TValueOption> GetOptionConstructor() =>
+            _optionConstructor ??= FSharpCoreReflectionProxy.Instance.CreateFSharpValueOptionSomeConstructor<TValueOption, TElement>();
 
         internal override bool OnTryRead(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options, scoped ref ReadStack state, out TValueOption value)
         {
@@ -42,7 +58,7 @@ namespace System.Text.Json.Serialization.Converters
             state.Current.JsonPropertyInfo = state.Current.JsonTypeInfo.ElementTypeInfo!.PropertyInfoForTypeInfo;
             if (_elementConverter.TryRead(ref reader, typeof(TElement), options, ref state, out TElement? element, out _))
             {
-                value = _optionConstructor(element);
+                value = GetOptionConstructor()(element);
                 return true;
             }
 
@@ -59,7 +75,7 @@ namespace System.Text.Json.Serialization.Converters
                 return true;
             }
 
-            TElement element = _optionValueGetter(ref value);
+            TElement element = GetOptionValueGetter()(ref value);
 
             state.Current.JsonPropertyInfo = state.Current.JsonTypeInfo.ElementTypeInfo!.PropertyInfoForTypeInfo;
             return _elementConverter.TryWrite(writer, element, options, ref state);
@@ -77,7 +93,7 @@ namespace System.Text.Json.Serialization.Converters
             }
             else
             {
-                TElement element = _optionValueGetter(ref value);
+                TElement element = GetOptionValueGetter()(ref value);
                 _elementConverter.Write(writer, element, options);
             }
         }
@@ -90,7 +106,7 @@ namespace System.Text.Json.Serialization.Converters
             }
 
             TElement? element = _elementConverter.Read(ref reader, typeToConvert, options);
-            return _optionConstructor(element);
+            return GetOptionConstructor()(element);
         }
     }
 }

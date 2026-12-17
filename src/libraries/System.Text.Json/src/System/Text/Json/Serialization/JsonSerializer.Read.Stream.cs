@@ -47,7 +47,7 @@ namespace System.Text.Json
         {
             ArgumentNullException.ThrowIfNull(utf8Json);
 
-            JsonTypeInfo<TValue> jsonTypeInfo = GetTypeInfo<TValue>(options);
+            JsonTypeInfo<TValue> jsonTypeInfo = GetTypeInfoForDeserialization<TValue>(options);
             return jsonTypeInfo.DeserializeAsync(utf8Json, cancellationToken);
         }
 
@@ -79,7 +79,7 @@ namespace System.Text.Json
         {
             ArgumentNullException.ThrowIfNull(utf8Json);
 
-            JsonTypeInfo<TValue> jsonTypeInfo = GetTypeInfo<TValue>(options);
+            JsonTypeInfo<TValue> jsonTypeInfo = GetTypeInfoForDeserialization<TValue>(options);
             return jsonTypeInfo.Deserialize(utf8Json);
         }
 
@@ -117,7 +117,7 @@ namespace System.Text.Json
             ArgumentNullException.ThrowIfNull(utf8Json);
             ArgumentNullException.ThrowIfNull(returnType);
 
-            JsonTypeInfo jsonTypeInfo = GetTypeInfo(options, returnType);
+            JsonTypeInfo jsonTypeInfo = GetTypeInfoForDeserialization(options, returnType);
             return jsonTypeInfo.DeserializeAsObjectAsync(utf8Json, cancellationToken);
         }
 
@@ -151,7 +151,7 @@ namespace System.Text.Json
             ArgumentNullException.ThrowIfNull(utf8Json);
             ArgumentNullException.ThrowIfNull(returnType);
 
-            JsonTypeInfo jsonTypeInfo = GetTypeInfo(options, returnType);
+            JsonTypeInfo jsonTypeInfo = GetTypeInfoForDeserialization(options, returnType);
             return jsonTypeInfo.DeserializeAsObject(utf8Json);
         }
 
@@ -398,7 +398,7 @@ namespace System.Text.Json
         {
             ArgumentNullException.ThrowIfNull(utf8Json);
 
-            JsonTypeInfo<TValue> jsonTypeInfo = GetTypeInfo<TValue>(options);
+            JsonTypeInfo<TValue> jsonTypeInfo = GetTypeInfoForDeserialization<TValue>(options);
             return DeserializeAsyncEnumerableCore(utf8Json, jsonTypeInfo, topLevelValues, cancellationToken);
         }
 

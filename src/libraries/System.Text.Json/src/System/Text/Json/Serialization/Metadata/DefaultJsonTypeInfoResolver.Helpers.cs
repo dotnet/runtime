@@ -24,7 +24,14 @@ namespace System.Text.Json.Serialization.Metadata
 
         [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
         [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
-        private static JsonTypeInfo CreateTypeInfoCore(Type type, JsonConverter converter, JsonSerializerOptions options)
+        private static JsonTypeInfo CreateTypeInfoCore(
+            Type type,
+            JsonConverter converter,
+            JsonSerializerOptions options
+#if NET12_0_OR_GREATER
+            , delegate*<JsonTypeInfo, JsonSerializerOptions, void> configureDeserialization = null
+#endif
+            )
         {
             JsonTypeInfo typeInfo = JsonTypeInfo.CreateJsonTypeInfo(type, converter, options);
 
@@ -76,6 +83,20 @@ namespace System.Text.Json.Serialization.Metadata
             // Plug in any converter configuration -- should be run last.
             converter.ConfigureJsonTypeInfo(typeInfo, options);
             converter.ConfigureJsonTypeInfoUsingReflection(typeInfo, options);
+#if NET12_0_OR_GREATER
+            if (configureDeserialization != null)
+            {
+                typeInfo._isDeserializationConfigured = true;
+                unsafe
+                {
+                    configureDeserialization(typeInfo, options);
+                }
+            }
+            else if (s_deserializationLookup != null)
+            {
+                typeInfo._isDeserializationConfigured = true;
+            }
+#endif
             return typeInfo;
         }
 

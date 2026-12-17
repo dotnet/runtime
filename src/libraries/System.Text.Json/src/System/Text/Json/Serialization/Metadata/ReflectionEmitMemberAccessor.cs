@@ -332,6 +332,7 @@ namespace System.Text.Json.Serialization.Metadata
             return dynamicMethod;
         }
 
+#if !NET12_0_OR_GREATER
         public override Action<TCollection, object?> CreateAddMethodDelegate<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] TCollection>() =>
             CreateDelegate<Action<TCollection, object?>>(CreateAddMethodDelegate(typeof(TCollection)));
 
@@ -405,6 +406,7 @@ namespace System.Text.Json.Serialization.Metadata
 
             return dynamicMethod;
         }
+#endif
 
         public override Func<object, TProperty> CreatePropertyGetter<TProperty>(PropertyInfo propertyInfo) =>
             CreateDelegate<Func<object, TProperty>>(CreatePropertyGetter(propertyInfo, typeof(TProperty)));

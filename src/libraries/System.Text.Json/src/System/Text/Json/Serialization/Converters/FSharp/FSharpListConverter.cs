@@ -11,13 +11,12 @@ namespace System.Text.Json.Serialization.Converters
     internal sealed class FSharpListConverter<TList, TElement> : IEnumerableDefaultConverter<TList, TElement>
         where TList : IEnumerable<TElement>
     {
-        private readonly Func<IEnumerable<TElement>, TList> _listConstructor;
+        private Func<IEnumerable<TElement>, TList>? _listConstructor;
 
         [RequiresUnreferencedCode(FSharpCoreReflectionProxy.FSharpCoreUnreferencedCodeMessage)]
         [RequiresDynamicCode(FSharpCoreReflectionProxy.FSharpCoreUnreferencedCodeMessage)]
         public FSharpListConverter()
         {
-            _listConstructor = FSharpCoreReflectionProxy.Instance.CreateFSharpListConstructor<TList, TElement>();
         }
 
         protected override void Add(in TElement value, ref ReadStack state)
@@ -32,9 +31,15 @@ namespace System.Text.Json.Serialization.Converters
         }
 
         internal sealed override bool IsConvertibleCollection => true;
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
+            Justification = "The ctor is marked RequiresUnreferencedCode.")]
+        [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
+            Justification = "The ctor is marked RequiresDynamicCode.")]
         protected override void ConvertCollection(ref ReadStack state, JsonSerializerOptions options)
         {
-            state.Current.ReturnValue = _listConstructor((List<TElement>)state.Current.ReturnValue!);
+            Func<IEnumerable<TElement>, TList> listConstructor = _listConstructor ??=
+                FSharpCoreReflectionProxy.Instance.CreateFSharpListConstructor<TList, TElement>();
+            state.Current.ReturnValue = listConstructor((List<TElement>)state.Current.ReturnValue!);
         }
     }
 }

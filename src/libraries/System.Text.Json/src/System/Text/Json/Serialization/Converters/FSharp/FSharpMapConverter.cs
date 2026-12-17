@@ -13,13 +13,12 @@ namespace System.Text.Json.Serialization.Converters
         where TMap : IEnumerable<KeyValuePair<TKey, TValue>>
         where TKey : notnull
     {
-        private readonly Func<IEnumerable<Tuple<TKey, TValue>>, TMap> _mapConstructor;
+        private Func<IEnumerable<Tuple<TKey, TValue>>, TMap>? _mapConstructor;
 
         [RequiresUnreferencedCode(FSharpCoreReflectionProxy.FSharpCoreUnreferencedCodeMessage)]
         [RequiresDynamicCode(FSharpCoreReflectionProxy.FSharpCoreUnreferencedCodeMessage)]
         public FSharpMapConverter()
         {
-            _mapConstructor = FSharpCoreReflectionProxy.Instance.CreateFSharpMapConstructor<TMap, TKey, TValue>();
         }
 
         protected override void Add(TKey key, in TValue value, JsonSerializerOptions options, ref ReadStack state)
@@ -36,10 +35,16 @@ namespace System.Text.Json.Serialization.Converters
         }
 
         internal sealed override bool IsConvertibleCollection => true;
+        [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2026:RequiresUnreferencedCode",
+            Justification = "The ctor is marked RequiresUnreferencedCode.")]
+        [UnconditionalSuppressMessage("AotAnalysis", "IL3050:RequiresDynamicCode",
+            Justification = "The ctor is marked RequiresDynamicCode.")]
         protected override void ConvertCollection(ref ReadStack state, JsonSerializerOptions options)
         {
             List<Tuple<TKey, TValue>> listToConvert = (List<Tuple<TKey, TValue>>)state.Current.ReturnValue!;
-            TMap map = _mapConstructor(listToConvert);
+            Func<IEnumerable<Tuple<TKey, TValue>>, TMap> mapConstructor = _mapConstructor ??=
+                FSharpCoreReflectionProxy.Instance.CreateFSharpMapConstructor<TMap, TKey, TValue>();
+            TMap map = mapConstructor(listToConvert);
             state.Current.ReturnValue = map;
 
             if (!options.AllowDuplicateProperties)

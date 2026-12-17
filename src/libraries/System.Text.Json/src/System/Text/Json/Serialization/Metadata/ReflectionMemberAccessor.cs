@@ -185,6 +185,7 @@ namespace System.Text.Json.Serialization.Metadata
 #endif
         }
 
+#if !NET12_0_OR_GREATER
         public override Action<TCollection, object?> CreateAddMethodDelegate<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] TCollection>()
         {
             Type collectionType = typeof(TCollection);
@@ -213,6 +214,7 @@ namespace System.Text.Json.Serialization.Metadata
             return (Func<IEnumerable<KeyValuePair<TKey, TValue>>, TCollection>)createRange.CreateDelegate(
                 typeof(Func<IEnumerable<KeyValuePair<TKey, TValue>>, TCollection>));
         }
+#endif
 
         public override Func<object, TProperty> CreatePropertyGetter<TProperty>(PropertyInfo propertyInfo)
         {

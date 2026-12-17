@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <StrongNameKeyId>Microsoft</StrongNameKeyId>
+    <AssemblyVersion>4.0.0.0</AssemblyVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ForwardedType Include="Microsoft.FSharp.Collections.FSharpList&lt;T&gt;" />
+    <ForwardedType Include="Microsoft.FSharp.Collections.FSharpMap&lt;TKey, TValue&gt;" />
+    <ForwardedType Include="Microsoft.FSharp.Collections.FSharpSet&lt;T&gt;" />
+    <ForwardedType Include="Microsoft.FSharp.Core.CompilationMappingAttribute" />
+    <ForwardedType Include="Microsoft.FSharp.Core.FSharpOption&lt;T&gt;" />
+    <ForwardedType Include="Microsoft.FSharp.Core.FSharpValueOption&lt;T&gt;" />
+  </ItemGroup>
+
+</Project>

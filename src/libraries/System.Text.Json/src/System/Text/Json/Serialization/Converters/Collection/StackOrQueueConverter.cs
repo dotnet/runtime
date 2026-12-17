@@ -23,6 +23,12 @@ namespace System.Text.Json.Serialization.Converters
 
         protected override void CreateCollection(ref Utf8JsonReader reader, scoped ref ReadStack state, JsonSerializerOptions options)
         {
+#if NET12_0_OR_GREATER
+            if (state.Current.JsonTypeInfo.AddMethodDelegate is null)
+            {
+                state.Current.JsonTypeInfo.EnsureDeserializationConfiguredForRead();
+            }
+#endif
             if (state.ParentProperty?.TryGetPrePopulatedValue(ref state) == true)
             {
                 return;
@@ -78,11 +84,13 @@ namespace System.Text.Json.Serialization.Converters
             return true;
         }
 
+#if !NET12_0_OR_GREATER
         [RequiresUnreferencedCode(JsonSerializer.SerializationUnreferencedCodeMessage)]
         [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
         internal override void ConfigureJsonTypeInfoUsingReflection(JsonTypeInfo jsonTypeInfo, JsonSerializerOptions options)
         {
             jsonTypeInfo.AddMethodDelegate = DefaultJsonTypeInfoResolver.MemberAccessor.CreateAddMethodDelegate<TCollection>();
         }
+#endif
     }
 }

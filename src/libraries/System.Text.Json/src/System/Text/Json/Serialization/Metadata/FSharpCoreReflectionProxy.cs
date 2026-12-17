@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.Json.Serialization;
+using System.Threading;
 
 namespace System.Text.Json.Serialization.Metadata
 {
@@ -67,6 +68,19 @@ namespace System.Text.Json.Serialization.Metadata
         private readonly MethodInfo? _unionCaseInfoGetFields;
         private readonly MethodInfo? _unionCaseInfoGetCustomAttributes;
 
+        [RequiresUnreferencedCode(FSharpCoreUnreferencedCodeMessage)]
+        [RequiresDynamicCode(FSharpCoreUnreferencedCodeMessage)]
+        public static FSharpCoreReflectionProxy EnsureInitialized(Assembly fsharpCoreAssembly)
+        {
+            if (s_singletonInstance is FSharpCoreReflectionProxy existing)
+            {
+                return existing;
+            }
+
+            var created = new FSharpCoreReflectionProxy(fsharpCoreAssembly);
+            return Interlocked.CompareExchange(ref s_singletonInstance, created, null) ?? created;
+        }
+
         /// <summary>
         /// Checks if the provided System.Type instance is emitted by the F# compiler.
         /// If true, also initializes the proxy singleton for future by other F# types.
@@ -80,7 +94,7 @@ namespace System.Text.Json.Serialization.Metadata
                 if (GetFSharpCoreAssembly(type) is Assembly fsharpCoreAssembly)
                 {
                     // Type is F# type, initialize the singleton instance.
-                    s_singletonInstance ??= new FSharpCoreReflectionProxy(fsharpCoreAssembly);
+                    EnsureInitialized(fsharpCoreAssembly);
 
                     return true;
                 }

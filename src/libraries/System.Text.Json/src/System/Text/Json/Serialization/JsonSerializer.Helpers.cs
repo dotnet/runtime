@@ -52,6 +52,21 @@ namespace System.Text.Json
         private static JsonTypeInfo<T> GetTypeInfo<T>(JsonSerializerOptions? options)
             => (JsonTypeInfo<T>)GetTypeInfo(options, typeof(T));
 
+        [RequiresUnreferencedCode(SerializationUnreferencedCodeMessage)]
+        [RequiresDynamicCode(SerializationRequiresDynamicCodeMessage)]
+        private static JsonTypeInfo GetTypeInfoForDeserialization(JsonSerializerOptions? options, Type inputType)
+        {
+#if NET12_0_OR_GREATER
+            DefaultJsonTypeInfoResolver.EnableDeserialization();
+#endif
+            return GetTypeInfo(options, inputType);
+        }
+
+        [RequiresUnreferencedCode(SerializationUnreferencedCodeMessage)]
+        [RequiresDynamicCode(SerializationRequiresDynamicCodeMessage)]
+        private static JsonTypeInfo<T> GetTypeInfoForDeserialization<T>(JsonSerializerOptions? options)
+            => (JsonTypeInfo<T>)GetTypeInfoForDeserialization(options, typeof(T));
+
         private static JsonTypeInfo GetTypeInfo(JsonSerializerContext context, Type inputType)
         {
             Debug.Assert(context is not null);

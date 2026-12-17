@@ -89,6 +89,9 @@ namespace System.Text.Json.Nodes
                 return DetermineValueKindForType(underlyingType);
             }
 
+#if NET12_0_OR_GREATER
+            return JsonValueKindTypeMap.TryGetValueKind(type);
+#else
             if (type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(TimeSpan) ||
 #if NET
                 type == typeof(DateOnly) || type == typeof(TimeOnly) ||
@@ -129,6 +132,7 @@ namespace System.Text.Json.Nodes
                 TypeCode.Char => JsonValueKind.String,
                 _ => null,
             };
+#endif
         }
 
         [ExcludeFromCodeCoverage] // Justification = "Design-time"

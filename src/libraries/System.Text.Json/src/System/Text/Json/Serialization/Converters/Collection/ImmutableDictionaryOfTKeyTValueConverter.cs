@@ -41,17 +41,26 @@ namespace System.Text.Json.Serialization.Converters
         internal override bool IsConvertibleCollection => true;
         protected override void ConvertCollection(ref ReadStack state, JsonSerializerOptions options)
         {
+            JsonTypeInfo typeInfo = state.Current.JsonTypeInfo;
+#if NET12_0_OR_GREATER
+            if (typeInfo.CreateObjectWithArgs is null)
+            {
+                typeInfo.EnsureDeserializationConfiguredForRead();
+            }
+#endif
             Func<IEnumerable<KeyValuePair<TKey, TValue>>, TDictionary>? creator =
-                (Func<IEnumerable<KeyValuePair<TKey, TValue>>, TDictionary>?)state.Current.JsonTypeInfo.CreateObjectWithArgs;
+                (Func<IEnumerable<KeyValuePair<TKey, TValue>>, TDictionary>?)typeInfo.CreateObjectWithArgs;
             Debug.Assert(creator is not null);
             state.Current.ReturnValue = creator((Dictionary<TKey, TValue>)state.Current.ReturnValue!);
         }
 
+#if !NET12_0_OR_GREATER
         [RequiresUnreferencedCode(IEnumerableConverterFactoryHelpers.ImmutableConvertersUnreferencedCodeMessage)]
         [RequiresDynamicCode(IEnumerableConverterFactoryHelpers.ImmutableConvertersUnreferencedCodeMessage)]
         internal override void ConfigureJsonTypeInfoUsingReflection(JsonTypeInfo jsonTypeInfo, JsonSerializerOptions options)
         {
             jsonTypeInfo.CreateObjectWithArgs = DefaultJsonTypeInfoResolver.MemberAccessor.CreateImmutableDictionaryCreateRangeDelegate<TDictionary, TKey, TValue>();
         }
+#endif
     }
 }

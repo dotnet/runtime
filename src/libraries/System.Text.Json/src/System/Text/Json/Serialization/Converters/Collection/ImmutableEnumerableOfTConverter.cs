@@ -29,17 +29,25 @@ namespace System.Text.Json.Serialization.Converters
         protected override void ConvertCollection(ref ReadStack state, JsonSerializerOptions options)
         {
             JsonTypeInfo typeInfo = state.Current.JsonTypeInfo;
+#if NET12_0_OR_GREATER
+            if (typeInfo.CreateObjectWithArgs is null)
+            {
+                typeInfo.EnsureDeserializationConfiguredForRead();
+            }
+#endif
 
             Func<IEnumerable<TElement>, TCollection>? creator = (Func<IEnumerable<TElement>, TCollection>?)typeInfo.CreateObjectWithArgs;
             Debug.Assert(creator is not null);
             state.Current.ReturnValue = creator((List<TElement>)state.Current.ReturnValue!);
         }
 
+#if !NET12_0_OR_GREATER
         [RequiresUnreferencedCode(IEnumerableConverterFactoryHelpers.ImmutableConvertersUnreferencedCodeMessage)]
         [RequiresDynamicCode(IEnumerableConverterFactoryHelpers.ImmutableConvertersUnreferencedCodeMessage)]
         internal override void ConfigureJsonTypeInfoUsingReflection(JsonTypeInfo jsonTypeInfo, JsonSerializerOptions options)
         {
             jsonTypeInfo.CreateObjectWithArgs = DefaultJsonTypeInfoResolver.MemberAccessor.CreateImmutableEnumerableCreateRangeDelegate<TCollection, TElement>();
         }
+#endif
     }
 }

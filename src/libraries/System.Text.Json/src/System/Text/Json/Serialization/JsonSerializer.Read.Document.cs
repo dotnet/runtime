@@ -32,7 +32,7 @@ namespace System.Text.Json
         {
             ArgumentNullException.ThrowIfNull(document);
 
-            JsonTypeInfo<TValue> jsonTypeInfo = GetTypeInfo<TValue>(options);
+            JsonTypeInfo<TValue> jsonTypeInfo = GetTypeInfoForDeserialization<TValue>(options);
             ReadOnlySpan<byte> utf8Json = document.GetRootRawValue().Span;
             return ReadFromSpan(utf8Json, jsonTypeInfo);
         }
@@ -61,7 +61,7 @@ namespace System.Text.Json
             ArgumentNullException.ThrowIfNull(document);
             ArgumentNullException.ThrowIfNull(returnType);
 
-            JsonTypeInfo jsonTypeInfo = GetTypeInfo(options, returnType);
+            JsonTypeInfo jsonTypeInfo = GetTypeInfoForDeserialization(options, returnType);
             ReadOnlySpan<byte> utf8Json = document.GetRootRawValue().Span;
             return ReadFromSpanAsObject(utf8Json, jsonTypeInfo);
         }

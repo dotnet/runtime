@@ -48,7 +48,7 @@ namespace System.Text.Json
         {
             ArgumentNullException.ThrowIfNull(json);
 
-            JsonTypeInfo<TValue> jsonTypeInfo = GetTypeInfo<TValue>(options);
+            JsonTypeInfo<TValue> jsonTypeInfo = GetTypeInfoForDeserialization<TValue>(options);
             return ReadFromSpan(json.AsSpan(), jsonTypeInfo);
         }
 
@@ -80,7 +80,7 @@ namespace System.Text.Json
         [RequiresDynamicCode(SerializationRequiresDynamicCodeMessage)]
         public static TValue? Deserialize<TValue>([StringSyntax(StringSyntaxAttribute.Json)] ReadOnlySpan<char> json, JsonSerializerOptions? options = null)
         {
-            JsonTypeInfo<TValue> jsonTypeInfo = GetTypeInfo<TValue>(options);
+            JsonTypeInfo<TValue> jsonTypeInfo = GetTypeInfoForDeserialization<TValue>(options);
             return ReadFromSpan(json, jsonTypeInfo);
         }
 
@@ -118,7 +118,7 @@ namespace System.Text.Json
             ArgumentNullException.ThrowIfNull(json);
             ArgumentNullException.ThrowIfNull(returnType);
 
-            JsonTypeInfo jsonTypeInfo = GetTypeInfo(options, returnType);
+            JsonTypeInfo jsonTypeInfo = GetTypeInfoForDeserialization(options, returnType);
             return ReadFromSpanAsObject(json.AsSpan(), jsonTypeInfo);
         }
 
@@ -157,7 +157,7 @@ namespace System.Text.Json
 
             // default/null span is treated as empty
 
-            JsonTypeInfo jsonTypeInfo = GetTypeInfo(options, returnType);
+            JsonTypeInfo jsonTypeInfo = GetTypeInfoForDeserialization(options, returnType);
             return ReadFromSpanAsObject(json, jsonTypeInfo);
         }
 
