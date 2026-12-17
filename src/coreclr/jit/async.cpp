@@ -4250,13 +4250,6 @@ void AsyncTransformation::CopyReturnValueOnResumption(GenTreeCall*              
     GenTreeFlags indirFlags =
         GTF_IND_NONFAULTING | (retInfo->HeapAlignment() < retInfo->Alignment ? GTF_IND_UNALIGNED : GTF_EMPTY);
 
-    auto storeField = [&](unsigned lclNum, unsigned offset) {
-        var_types type  = m_compiler->lvaGetDesc(lclNum)->TypeGet();
-        GenTree*  value = LoadFromOffset(m_compiler->gtCloneExpr(resultBase), resultOffset + offset, type, indirFlags);
-        GenTree*  store = m_compiler->gtNewStoreLclVarNode(lclNum, value);
-        LIR::AsRange(storeResultBB).InsertAtEnd(LIR::SeqTree(m_compiler, store));
-    };
-
     if (callDefInfo.DefinitionNode->OperIs(GT_STORE_LCL_VARS))
     {
         assert(call->gtReturnType == TYP_STRUCT);
@@ -4264,7 +4257,11 @@ void AsyncTransformation::CopyReturnValueOnResumption(GenTreeCall*              
         for (unsigned i = 0; i < resultStore->gtCount; i++)
         {
             const GenTreeStoreLclVars::Destination& dest = resultStore->GetDestination(i);
-            storeField(dest.LclNum, dest.Offset);
+            var_types                               type = m_compiler->lvaGetDesc(dest.LclNum)->TypeGet();
+            GenTree*                                value =
+                LoadFromOffset(m_compiler->gtCloneExpr(resultBase), resultOffset + dest.Offset, type, indirFlags);
+            GenTree* store = m_compiler->gtNewStoreLclVarNode(dest.LclNum, value);
+            LIR::AsRange(storeResultBB).InsertAtEnd(LIR::SeqTree(m_compiler, store));
         }
         return;
     }
