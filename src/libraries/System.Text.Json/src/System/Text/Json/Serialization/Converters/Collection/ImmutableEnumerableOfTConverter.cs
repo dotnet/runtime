@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
 using System.Text.Json.Serialization.Metadata;
 
 namespace System.Text.Json.Serialization.Converters
@@ -41,7 +42,15 @@ namespace System.Text.Json.Serialization.Converters
             state.Current.ReturnValue = creator((List<TElement>)state.Current.ReturnValue!);
         }
 
-#if !NET12_0_OR_GREATER
+#if NET12_0_OR_GREATER
+        [RequiresDynamicCode(JsonSerializer.SerializationRequiresDynamicCodeMessage)]
+        internal override void ConfigureCreateRangeDelegate(JsonTypeInfo jsonTypeInfo, MethodInfo openCreateRangeMethod)
+        {
+            jsonTypeInfo.CreateObjectWithArgs = openCreateRangeMethod
+                .MakeGenericMethod(typeof(TElement))
+                .CreateDelegate<Func<IEnumerable<TElement>, TCollection>>();
+        }
+#else
         [RequiresUnreferencedCode(IEnumerableConverterFactoryHelpers.ImmutableConvertersUnreferencedCodeMessage)]
         [RequiresDynamicCode(IEnumerableConverterFactoryHelpers.ImmutableConvertersUnreferencedCodeMessage)]
         internal override void ConfigureJsonTypeInfoUsingReflection(JsonTypeInfo jsonTypeInfo, JsonSerializerOptions options)
