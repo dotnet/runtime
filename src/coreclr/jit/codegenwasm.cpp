@@ -698,30 +698,8 @@ static unsigned getBlockIndex(BasicBlock* block)
 bool CodeGen::genWasmFallsIntoElse(BasicBlock* block)
 {
     assert(block->KindIs(BBJ_ALWAYS));
-    unsigned const nextIndex = getBlockIndex(block) + 1;
-    int const      h         = wasmControlFlowStack->Height();
-
-    // Intervals ending at the next block are closed before the `else`.
-    //
-    for (int i = 0; i < h; i++)
-    {
-        WasmInterval* const ii = wasmControlFlowStack->Top(i);
-
-        if (ii->End() == nextIndex)
-        {
-            // Try and ExnRefWrapper ends inject code that fall-through would hit.
-            //
-            if (ii->IsTry() || ii->IsExnRefWrapper())
-            {
-                return false;
-            }
-            continue;
-        }
-
-        return ii->IsIfElse() && (ii->ElseIndex() == nextIndex) && (getBlockIndex(block->GetTarget()) == ii->End());
-    }
-
-    return false;
+    return WasmInterval::CanFallThroughElse(*wasmControlFlowStack, getBlockIndex(block) + 1,
+                                            getBlockIndex(block->GetTarget()));
 }
 
 //------------------------------------------------------------------------

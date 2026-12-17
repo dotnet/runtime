@@ -2451,8 +2451,7 @@ PhaseStatus Compiler::fgWasmControlFlow()
                     BasicBlock* const join     = initialLayout[outer->End()];
 
                     if (thenLast->KindIs(BBJ_ALWAYS) && thenLast->TargetIs(join) &&
-                        (trueTarget->GetUniquePred(this) == block) && !join->HasFlag(BBF_THROW_HELPER) &&
-                        !bbIsHandlerBeg(trueTarget))
+                        (trueTarget->GetUniquePred(this) == block) && !join->HasFlag(BBF_THROW_HELPER))
                     {
                         JITDUMP("Block intervals [%u,%u] and [%u,%u] become if/else at " FMT_BB "\n", outer->Start(),
                                 outer->End(), inner->Start(), inner->End(), block->bbNum);
@@ -3061,31 +3060,6 @@ void Compiler::fgDumpWasmControlFlow()
             return ~0;
         };
 
-        // Determine if a jump to succNum at the end of an if/else then part can
-        // instead reach the join via `else` (see CodeGen::genWasmFallsIntoElse).
-        //
-        auto fallsIntoElse = [&activeIntervals, cursor](unsigned succNum) {
-            int const h = activeIntervals.Height();
-
-            for (int i = 0; i < h; i++)
-            {
-                WasmInterval* const ii = activeIntervals.Top(i);
-
-                if (ii->End() == (cursor + 1))
-                {
-                    if (ii->IsTry() || ii->IsExnRefWrapper())
-                    {
-                        return false;
-                    }
-                    continue;
-                }
-
-                return ii->IsIfElse() && (ii->ElseIndex() == (cursor + 1)) && (ii->End() == succNum);
-            }
-
-            return false;
-        };
-
         // This somewhat duplicates the logic in WasmSuccessorEnumerator.
         //
         switch (block->GetKind())
@@ -3126,7 +3100,7 @@ void Compiler::fgDumpWasmControlFlow()
                 {
                     JITDUMP("FALLTHROUGH\n");
                 }
-                else if (fallsIntoElse(succNum))
+                else if (WasmInterval::CanFallThroughElse(activeIntervals, cursor + 1, succNum))
                 {
                     JITDUMP("FALLTHROUGH-else\n");
                 }

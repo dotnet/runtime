@@ -262,6 +262,28 @@ public:
         return m_elseIndex;
     }
 
+    static bool CanFallThroughElse(ArrayStack<WasmInterval*>& activeIntervals, unsigned nextIndex, unsigned targetIndex)
+    {
+        int const height = activeIntervals.Height();
+        for (int i = 0; i < height; i++)
+        {
+            const WasmInterval* const interval = activeIntervals.Top(i);
+            if (interval->End() == nextIndex)
+            {
+                // Try and exnref wrapper ends emit code that fall-through would hit before `else`.
+                if (interval->IsTry() || interval->IsExnRefWrapper())
+                {
+                    return false;
+                }
+                continue;
+            }
+
+            return interval->IsIfElse() && (interval->ElseIndex() == nextIndex) && (interval->End() == targetIndex);
+        }
+
+        return false;
+    }
+
     void SetIf()
     {
         assert(IsBlock() && !IsExnRefWrapper() && (m_ifForm == IfForm::None));
