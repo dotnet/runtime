@@ -22,7 +22,7 @@ namespace System.Threading
 
             ThreadPoolBoundHandleOverlapped overlapped = new ThreadPoolBoundHandleOverlapped(callback, state, pinData, preAllocated: null, flowExecutionContext);
             overlapped._boundHandle = this;
-            return overlapped._nativeOverlapped;
+            return overlapped.NativeOverlapped;
         }
 
         private unsafe NativeOverlapped* AllocateNativeOverlappedPortableCore(PreAllocatedOverlapped preAllocated)
@@ -40,7 +40,7 @@ namespace System.Threading
 
                 overlapped._boundHandle = this;
 
-                return overlapped._nativeOverlapped;
+                return overlapped.NativeOverlapped;
             }
             catch
             {
