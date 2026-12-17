@@ -8541,12 +8541,13 @@ public:
     PhaseStatus           optRedundantBranches();
     bool                  optRedundantRelop(BasicBlock* const block);
     bool                  optRedundantDominatingBranch(BasicBlock* const block, int* pReachabilityBudget);
-    bool                  optRedundantBranch(BasicBlock* const block);
+    bool                  optRedundantBranch(BasicBlock* const block, int* pReachabilityBudget);
     bool                  optJumpThreadDom(BasicBlock* const block,
                                            BasicBlock* const domBlock,
                                            bool              domIsSameRelop,
                                            ValueNum          domCmpExcVN,
-                                           ValueNum          treeExcVN);
+                                           ValueNum          treeExcVN,
+                                           int*              pReachabilityBudget);
     bool                  optJumpThreadPhi(BasicBlock* const block, GenTree* tree, ValueNum treeNormVN);
     JumpThreadCheckResult optJumpThreadCheck(BasicBlock* const block, BasicBlock* const domBlock);
     bool optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclVar* phiDef, JumpThreadInfo& jti);
