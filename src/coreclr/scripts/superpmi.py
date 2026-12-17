@@ -42,11 +42,13 @@ import urllib.request
 import zipfile
 
 from coreclr_arguments import *
+import superpmi_wasm_native_diffs
+import superpmi_wasm_native_corpus
 from jitutil import TempDir, ChangeDir, remove_prefix, is_zero_length_file, is_nonzero_length_file, \
     make_safe_filename, find_file, download_one_url, download_files, report_azure_error, \
     require_azure_storage_libraries, authenticate_using_azure, \
     create_unique_directory_name, create_unique_file_name, get_files_from_path, determine_jit_name, \
-    get_deepest_existing_directory, run_command, get_assembly_simple_name, is_managed_assembly
+    get_deepest_existing_directory, run_command, get_assembly_simple_name, is_managed_assembly, crossgen2_collection_args
 
 locale.setlocale(locale.LC_ALL, '')  # Use '' for auto, or force e.g. to 'en_US.UTF-8'
 
@@ -381,6 +383,9 @@ asm_diff_parser.add_argument("-metrics", action="append", help="Metrics option t
 asm_diff_parser.add_argument("--diff_with_release", action="store_true", help="Specify if this is asmdiff using release binaries.")
 asm_diff_parser.add_argument("--git_diff", action="store_true", help="Produce a '.diff' file from 'base' and 'diff' folders if there were any differences.")
 asm_diff_parser.add_argument("-full_ir_checks", action="store_true", help="Run the phase IR checks in the base JIT as well. By default they are only run in the diff JIT, since the base JIT is already validated.")
+
+superpmi_wasm_native_diffs.add_arguments(subparsers.add_parser("wasm-native-diffs", help="Compare Browser ReadyToRun Wasm and V8 native code."))
+superpmi_wasm_native_corpus.add_arguments(subparsers.add_parser("wasm-native-corpus", help="Compare V8 native code for Browser SuperPMI collection inputs."))
 
 # subparser for throughput
 throughput_parser = subparsers.add_parser("tpdiff", description=throughput_description, parents=[target_parser, superpmi_common_parser, replay_common_parser, base_diff_parser])
@@ -1116,42 +1121,14 @@ class SuperPMICollect:
                     # 3. corerun in Core_Root
 
                     reference_directory = self.coreclr_args.crossgen2_reference_directory or self.core_root
-                    reference_assemblies = get_crossgen2_reference_assemblies(reference_directory) if is_composite else []
+                    reference_assemblies = get_crossgen2_reference_assemblies(reference_directory) if is_composite else None
 
                     rsp_file_handle, rsp_filepath = tempfile.mkstemp(suffix=".rsp", prefix=root_output_filename, dir=self.temp_location)
                     with open(rsp_file_handle, "w") as rsp_write_handle:
-                        for input_assembly in input_assemblies:
-                            rsp_write_handle.write(input_assembly + "\n")
+                        for argument in crossgen2_collection_args(input_assemblies, reference_directory,
+                                                                 reference_assemblies, self.coreclr_args.crossgen2_reference_directory):
+                            rsp_write_handle.write(argument + "\n")
                         rsp_write_handle.write("-o:" + crossgen2_output_assembly_filename + "\n")
-                        if is_composite:
-                            # Positional inputs root eligible methods in this partition. The
-                            # rest of the framework joins the same compilation and version
-                            # bubble as -u unrooted composite inputs, contributing methods and
-                            # generic instantiations as dependencies without independent rooting.
-                            rsp_write_handle.write("--composite" + "\n")
-                            # Composite mode does not infer optimization from assembly attributes.
-                            rsp_write_handle.write("-O" + "\n")
-                            # crossgen2 keys modules by assembly simple name, so exclude by
-                            # simple name rather than file name: a rooted `Foo.exe` and a
-                            # reference `Foo.dll` are the same module to it, and loading both
-                            # is a hard failure rather than a skip.
-                            rooted = set(get_assembly_simple_name(a) for a in input_assemblies)
-                            for reference_assembly in reference_assemblies:
-                                if get_assembly_simple_name(reference_assembly) in rooted:
-                                    continue
-                                rsp_write_handle.write('-u:"' + reference_assembly + '"\n')
-                        rsp_write_handle.write("-r:" + os.path.join(reference_directory, "System.*.dll") + "\n")
-                        rsp_write_handle.write("-r:" + os.path.join(reference_directory, "Microsoft.*.dll") + "\n")
-                        rsp_write_handle.write("-r:" + os.path.join(reference_directory, "mscorlib.dll") + "\n")
-                        rsp_write_handle.write("-r:" + os.path.join(reference_directory, "netstandard.dll") + "\n")
-                        if self.coreclr_args.crossgen2_reference_directory and not is_composite:
-                            # A cross-target reference directory is a staged set of target assemblies
-                            # (e.g. xunit and test infrastructure besides the framework), so reference
-                            # all of it. Then let an input such as a test resolve dependencies copied
-                            # next to it. crossgen2 binds a reference simple name to the first match,
-                            # so the staged set wins over stale copies in the input's directory.
-                            rsp_write_handle.write("-r:" + os.path.join(reference_directory, "*.dll") + "\n")
-                            rsp_write_handle.write("-r:" + os.path.join(os.path.dirname(input_assemblies[0]), "*.dll") + "\n")
                         rsp_write_handle.write("--parallelism:1" + "\n")
                         rsp_write_handle.write("--jitpath:" + os.path.join(self.core_root, self.collection_shim_name) + "\n")
                         # If we are cross-compiling (target != host), tell crossgen2 explicitly which
@@ -5992,6 +5969,11 @@ def main(args):
         return 1
 
     # Parse the arguments.
+
+    if args.mode == "wasm-native-diffs":
+        return superpmi_wasm_native_diffs.compare(args)
+    if args.mode == "wasm-native-corpus":
+        return superpmi_wasm_native_corpus.compare(args)
 
     coreclr_args = setup_args(args)
 

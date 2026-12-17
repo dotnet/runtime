@@ -22,8 +22,7 @@
                       SkipGetTargetFrameworkProperties="true"
                       Targets="Build;GetMibcFile" />
     <ProjectReference Include="$([MSBuild]::NormalizePath('$(CoreClrProjectRoot)', 'System.Private.CoreLib', 'System.Private.CoreLib.csproj'))" OutputItemType="CoreLib" />
-    <ProjectReference Include="$([MSBuild]::NormalizePath('$(RepoRoot)', 'src', 'tasks', 'Crossgen2Tasks', 'Crossgen2Tasks.csproj'))"
-                      SetConfiguration="Configuration=$(TasksConfiguration)" />
+    <ProjectReference Include="$([MSBuild]::NormalizePath('$(RepoRoot)', 'src', 'tasks', 'Crossgen2Tasks', 'Crossgen2Tasks.csproj'))" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(IsGraphBuild)' == 'true'">
@@ -48,7 +47,8 @@
     <PublishReadyToRun>true</PublishReadyToRun>
     <!-- Disable crossgen on NetBSD, illumos, Solaris and Haiku for now. This can be revisited when we have full support. -->
     <PublishReadyToRun Condition="'$(TargetOS)' == 'netbsd' or '$(TargetOS)' == 'illumos' or '$(TargetOS)' == 'solaris' or '$(TargetOS)' == 'haiku'">false</PublishReadyToRun>
-    <PublishReadyToRun Condition="'$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' == 'true'">false</PublishReadyToRun>
+    <!-- wasm64 and the threaded Browser prototype only support the interpreter. -->
+    <PublishReadyToRun Condition="'$(TargetsWasm64)' == 'true' or ('$(TargetOS)' == 'browser' and '$(WasmEnableThreads)' == 'true')">false</PublishReadyToRun>
 
     <CrossgenTargetName Condition="!$(PublishReadyToRun)">CopyILCoreLib</CrossgenTargetName>
 

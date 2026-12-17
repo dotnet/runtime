@@ -275,7 +275,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 var holder = targetContext.CreatePromiseHolder();
                 preCreatedHolder = holder;
                 res.slot.Kind = MarshalerKind.TaskPreCreated;
-                res.slot.GCHandle = holder.GCHandle;
+                res.slot.Value.GCHandle.Value = holder.GCHandle;
             }
 
             if (signature.IsDiscardNoWait)

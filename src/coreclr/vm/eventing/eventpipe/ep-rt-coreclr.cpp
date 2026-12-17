@@ -81,6 +81,7 @@ stack_walk_callback (
 	if (ep_stack_contents_is_empty (stack_contents) &&
 		(
 #ifndef TARGET_WASMARCH
+		 // The managed PollGC helper is not bound on Wasm.
 		 method == CoreLibBinder::GetExistingMethod (METHOD__THREAD__POLLGC) ||
 #endif // !TARGET_WASMARCH
 		 method == CoreLibBinder::GetExistingMethod (METHOD__THREAD__POLLGC_WORKER))) {

@@ -27,7 +27,7 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 // when we arrive here, we are on the thread which owns the proxies or on IO thread
                 var ctx = argException.ToManagedContext;
-                ctx.ReleaseJSOwnedObjectByGCHandle(arg1.slot.GCHandle);
+                ctx.ReleaseJSOwnedObjectByGCHandle(arg1.slot.Value.GCHandle.Value);
             }
             catch (Exception ex)
             {
@@ -50,7 +50,7 @@ namespace System.Runtime.InteropServices.JavaScript
 #endif
             try
             {
-                GCHandle callback_gc_handle = (GCHandle)arg1.slot.GCHandle;
+                GCHandle callback_gc_handle = (GCHandle)arg1.slot.Value.GCHandle.Value;
                 if (callback_gc_handle.Target is JSHostImplementation.ToManagedCallback callback)
                 {
                     // arg_2, arg_3, arg_4, argResult are processed by the callback
@@ -87,7 +87,7 @@ namespace System.Runtime.InteropServices.JavaScript
             {
                 // when we arrive here, we are on the thread which owns the proxies or on IO thread
                 var ctx = argException.ToManagedContext;
-                var holder = ctx.GetPromiseHolder(arg1.slot.GCHandle);
+                var holder = ctx.GetPromiseHolder(arg1.slot.Value.GCHandle.Value);
                 JSHostImplementation.ToManagedCallback callback;
 
 #if FEATURE_WASM_JS_INTEROP_LOCKS
@@ -105,11 +105,11 @@ namespace System.Runtime.InteropServices.JavaScript
                 lock (ctx)
                 {
                     callback = holder.Callback!;
-                    ctx.ReleasePromiseHolder(arg1.slot.GCHandle);
+                    ctx.ReleasePromiseHolder(arg1.slot.Value.GCHandle.Value);
                 }
 #else
                 callback = holder.Callback!;
-                ctx.ReleasePromiseHolder(arg1.slot.GCHandle);
+                ctx.ReleasePromiseHolder(arg1.slot.Value.GCHandle.Value);
 #endif
 
                 // arg_2, arg_3 are processed by the callback
@@ -134,7 +134,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 // when we arrive here, we are on the thread which owns the proxies
                 argException.AssertCurrentThreadContext();
 
-                GCHandle exception_gc_handle = (GCHandle)arg1.slot.GCHandle;
+                GCHandle exception_gc_handle = (GCHandle)arg1.slot.Value.GCHandle.Value;
                 if (exception_gc_handle.Target is Exception exception)
                 {
                     argResult.ToJS(exception.StackTrace);
@@ -229,7 +229,7 @@ namespace System.Runtime.InteropServices.JavaScript
                 args[1].Initialize();
                 args[2].Initialize();
                 args[2].slot.Kind = MarshalerKind.TaskRejected;
-                args[2].slot.JSHandle = argResult.slot.JSHandle;
+                args[2].slot.Value.JSHandle.Value = argResult.slot.Value.JSHandle.Value;
                 args[3] = argException;
                 args[3].slot.ReceiverShouldFree = false;
                 JSFunctionBinding.ResolveOrRejectPromise(ctx, args);
@@ -237,10 +237,8 @@ namespace System.Runtime.InteropServices.JavaScript
             else if (argException.slot.Kind == MarshalerKind.Exception)
             {
                 // DiscardNoWait has nobody to report to, like on Mono. Release what ToJS(Exception) allocated for JS.
-                ctx.ReleaseJSOwnedObjectByGCHandle(argException.slot.GCHandle);
-#if ENABLE_JS_INTEROP_BY_VALUE
-                Marshal.FreeHGlobal(argException.slot.IntPtrValue);
-#endif
+                ctx.ReleaseJSOwnedObjectByGCHandle(argException.slot.Value.GCHandle.Value);
+                Marshal.FreeHGlobal(argException.slot.Value.IntPtrValue);
             }
         }
 

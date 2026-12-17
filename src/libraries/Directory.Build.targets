@@ -22,6 +22,14 @@
     <PreferNativeArm64>true</PreferNativeArm64>
   </PropertyGroup>
 
+  <!-- Use the updated memory safety rules (unsafe-v2) by default, but only for net11.0 and later: older reference assemblies
+       (.NET Framework, .NET Standard, net10.0) aren't annotated for them. Set here rather than in Directory.Build.props, where
+       the TargetFramework of single-targeting projects isn't known yet. Projects that aren't migrated yet opt out with
+       MemorySafetyRulesVersion=1. -->
+  <PropertyGroup Condition="'$(MemorySafetyRulesVersion)' == '' and $(MSBuildProjectFullPath.StartsWith('$(MSBuildThisFileDirectory)'))">
+    <MemorySafetyRulesVersion Condition="'$(TargetFramework)' == '' or $([MSBuild]::IsTargetFrameworkCompatible('$(TargetFramework)', 'net11.0'))">2</MemorySafetyRulesVersion>
+  </PropertyGroup>
+
   <!-- resources.targets need to be imported before the Arcade SDK. -->
   <Import Project="$(RepositoryEngineeringDir)resources.targets" />
   <Import Project="..\..\Directory.Build.targets" />

@@ -89,9 +89,9 @@ export function httpAbort(controller: HttpController): void {
             }
         }
         if (!controller.isAborted && !controller.abortController.signal.aborted) {
-            controller.abortController.abort("AbortError");
+            controller.abortController.abort();
         }
-    } catch (err) {
+    } catch {
         // ignore
     }
 }
@@ -116,7 +116,7 @@ export function httpTransformStreamWrite(controller: HttpController, bufferPtr: 
         try {
             await controller.streamWriter.ready;
             await Promise.race([controller.streamWriter.write(copy), rejectWhenFetchFails(controller)]);
-        } catch (ex) {
+        } catch {
             throw new Error("BrowserHttpWriteStream.Rejected");
         }
     });
@@ -130,7 +130,7 @@ export function httpTransformStreamClose(controller: HttpController): Controllab
         try {
             await controller.streamWriter.ready;
             await Promise.race([controller.streamWriter.close(), rejectWhenFetchFails(controller)]);
-        } catch (ex) {
+        } catch {
             throw new Error("BrowserHttpWriteStream.Rejected");
         }
     });

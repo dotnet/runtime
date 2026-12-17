@@ -65,6 +65,7 @@ export interface AssetEntryInternal extends AssetEntry {
     tableSize?: number
     payloadSize?: number
     isCompositeImage?: boolean
+    isBundle?: boolean
 }
 
 export type LoaderConfigInternal = LoaderConfig & {
@@ -76,6 +77,7 @@ export type LoaderConfigInternal = LoaderConfig & {
     forwardConsole?: boolean,
     asyncFlushOnExit?: boolean
     interopCleanupOnExit?: boolean
+    devToolsInstrumentation?: boolean
     // Mono-compatible names of JSHostImplementation.JSThreadBlockingMode, only used with threads.
     jsThreadBlockingMode?: "PreventSynchronousJSExport" | "ThrowWhenBlockingWait" | "WarnWhenBlockingWait" | "DangerousAllowBlockingWait"
 };

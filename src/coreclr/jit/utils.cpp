@@ -26,6 +26,8 @@ XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 #include "minipal/time.h"
 #include "minipal/utf8.h"
 
+#include <time.h> // For CLOCK_THREAD_CPUTIME_ID
+
 /*****************************************************************************/
 
 #define DECLARE_DATA
@@ -1452,7 +1454,6 @@ void HelperCallProperties::init()
         bool mayRunCctor = false; // true if the helper call may cause a static constructor to be run.
         bool isNoEscape  = false; // true if none of the GC ref arguments can escape
         bool isNoGC      = false; // true if the helper cannot trigger GC
-        bool nativeAotMayThrow = false; // true if the helper may throw on NativeAOT even when 'exceptions' is None
 
         switch (helper)
         {
@@ -1551,8 +1552,6 @@ void HelperCallProperties::init()
                 isPure        = true;
                 exceptions    = ExceptionSetFlags::None;
                 nonNullReturn = true;
-                // NativeAOT compiles generic lookups it failed to build into helpers that throw when invoked.
-                nativeAotMayThrow = true;
                 break;
 
             // type casting helpers
@@ -1821,8 +1820,6 @@ void HelperCallProperties::init()
         m_mayRunCctor[helper]   = mayRunCctor;
         m_isNoEscape[helper]    = isNoEscape;
         m_isNoGC[helper]        = isNoGC;
-
-        m_nativeAotExceptions[helper] = nativeAotMayThrow ? ExceptionSetFlags::UnknownException : exceptions;
     }
 }
 
@@ -2098,6 +2095,59 @@ bool MethodSet::IsActiveMethod(const char* methodName, int methodHash)
     }
 
     return false;
+}
+
+bool CycleTimer::GetThreadCyclesS(uint64_t* cycles)
+{
+#ifdef HOST_UNIX
+#ifdef CLOCK_THREAD_CPUTIME_ID
+    struct timespec ts;
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) != 0)
+    {
+        return false;
+    }
+
+    *cycles = (uint64_t)ts.tv_sec * 1000000000 + (uint64_t)ts.tv_nsec;
+    return true;
+#else  // CLOCK_THREAD_CPUTIME_ID
+    return false;
+#endif // CLOCK_THREAD_CPUTIME_ID
+#else  // HOST_UNIX
+    return QueryThreadCycleTime(GetCurrentThread(), cycles) != FALSE;
+#endif // HOST_UNIX
+}
+
+double CycleTimer::CyclesPerSecond()
+{
+    // Windows does not provide a way of converting cycles to time -- reasonably enough,
+    // since the frequency of a machine may vary, due, e.g., to power management.
+    // Windows *does* allow you to translate QueryPerformanceCounter counts into time,
+    // however. So we'll assume that the clock speed stayed constant, and measure both the
+    // QPC counts and cycles of a short loop, to get a conversion factor.
+    const int sampleLoopSize = 1000000;
+    int64_t   lpFrequency    = minipal_hires_tick_frequency();
+    int64_t   qpcStart       = minipal_hires_ticks();
+    uint64_t  cycleStart;
+    if (!GetThreadCyclesS(&cycleStart))
+    {
+        return 0.0;
+    }
+    volatile int sum = 0;
+    for (int k = 0; k < sampleLoopSize; k++)
+    {
+        sum += k;
+    }
+    int64_t  qpcEnd = minipal_hires_ticks();
+    uint64_t cycleEnd;
+    if (!GetThreadCyclesS(&cycleEnd))
+    {
+        return 0.0;
+    }
+
+    double qpcTicks = ((double)qpcEnd) - ((double)qpcStart);
+    double secs     = (qpcTicks / ((double)lpFrequency));
+    double cycles   = ((double)cycleEnd) - ((double)cycleStart);
+    return cycles / secs;
 }
 
 //------------------------------------------------------------------------

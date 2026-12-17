@@ -149,27 +149,37 @@ void emitter::emitIns_I(instruction ins, emitAttr attr, cnsval_ssize_t imm, bool
     assert(!isLastUse || (ins == INS_local_get));
     assert((lclNum == BAD_VAR_NUM) || (ins == INS_local_get) || (ins == INS_local_set) || (ins == INS_local_tee));
 
-    // Keep the local assignment unless this get is known to be its last use.
-    //
-    if ((ins == INS_local_get) && m_compiler->opts.OptimizationEnabled() && emitCanPeepholeLastIns() &&
-        (emitLastIns->idIns() == INS_local_set) && (emitGetInsSC(emitLastIns) == imm))
+    if (((ins == INS_local_get) || (ins == INS_local_set)) && m_compiler->opts.OptimizationEnabled() &&
+        emitCanPeepholeLastIns())
     {
-        if (isLastUse && (emitLastInsIG == emitCurIG))
-        {
-            JITDUMP("\n -- removing 'local.set %d; local.get %d' for a last use.\n", (int)imm, (int)imm);
-            unsigned size = emitLastIns->idCodeSize();
-            // Preserve instruction positions already captured for debug and GC information.
-            emitLastIns->idIns(INS_nop);
-            emitLastIns->idInsFmt(IF_NONE);
-            emitCurIGsize -= size;
-            emitCurIG->igFlags |= IGF_UPD_ISZ;
-            return;
-        }
+        const instruction prevIns  = emitLastIns->idIns();
+        const bool        selfCopy = (prevIns == INS_local_get) && (ins == INS_local_set);
+        const bool        setGet   = (prevIns == INS_local_set) && (ins == INS_local_get);
 
-        JITDUMP("\n -- rewriting 'local.set %d' as 'local.tee %d' since it is followed by a get of the same local.\n",
-                (int)imm, (int)imm);
-        emitLastIns->idIns(INS_local_tee);
-        return;
+        if ((selfCopy || setGet) && (emitGetInsSC(emitLastIns) == imm))
+        {
+            if ((selfCopy || isLastUse) && (emitLastInsIG == emitCurIG))
+            {
+                JITDUMP("\n -- eliding '%s %d; %s %d'.\n", codeGen->genInsName(prevIns), static_cast<int>(imm),
+                        codeGen->genInsName(ins), static_cast<int>(imm));
+                unsigned size = emitLastIns->idCodeSize();
+                // Preserve instruction positions already captured for debug and GC information.
+                emitLastIns->idIns(INS_nop);
+                emitLastIns->idInsFmt(IF_NONE);
+                emitCurIGsize -= size;
+                emitCurIG->igFlags |= IGF_UPD_ISZ;
+                return;
+            }
+
+            if (setGet)
+            {
+                JITDUMP(
+                    "\n -- rewriting 'local.set %d' as 'local.tee %d' since it is followed by a get of the same local.\n",
+                    static_cast<int>(imm), static_cast<int>(imm));
+                emitLastIns->idIns(INS_local_tee);
+                return;
+            }
+        }
     }
 
     instrDesc* id  = emitNewInstrSC(attr, imm);
