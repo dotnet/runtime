@@ -44,11 +44,15 @@ namespace System.Diagnostics.Metrics
             // to the delta with synchronization. Contention could come from other threads
             // assigned to the same slot or from Collect zero'ing out the delta.
             double currentValue;
-            do
+            // SAFETY: To be audited
+            unsafe
             {
-                currentValue = delta.Value;
+                do
+                {
+                    currentValue = delta.Value;
+                }
+                while (Interlocked.CompareExchange(ref delta.Value, currentValue + value, currentValue) != currentValue);
             }
-            while (Interlocked.CompareExchange(ref delta.Value, currentValue + value, currentValue) != currentValue);
         }
 
         public override IAggregationStatistics Collect()
@@ -61,7 +65,11 @@ namespace System.Diagnostics.Metrics
                 delta = 0;
                 foreach (ref PaddedDouble paddedDelta in _deltas.AsSpan())
                 {
-                    delta += Interlocked.Exchange(ref paddedDelta.Value, 0);
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        delta += Interlocked.Exchange(ref paddedDelta.Value, 0);
+                    }
                 }
 
                 // Add the delta to the aggregated value.
@@ -79,7 +87,7 @@ namespace System.Diagnostics.Metrics
         private struct PaddedDouble
         {
             [FieldOffset(0)]
-            public double Value;
+            public unsafe double Value;
         }
     }
 

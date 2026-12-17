@@ -21,7 +21,9 @@
   <!-- ======================== Properties ======================== -->
   <PropertyGroup>
     <!-- Set IsBrowserWasmProject for browser-wasm targets -->
-    <IsBrowserWasmProject Condition="'$(IsBrowserWasmProject)' == '' and ('$(RuntimeIdentifier)' == 'browser-wasm' or '$(RuntimeIdentifiers)' == 'browser-wasm')">true</IsBrowserWasmProject>
+    <IsBrowserWasmProject Condition="'$(IsBrowserWasmProject)' == '' and ('$(RuntimeIdentifier)' == 'browser-wasm' or '$(RuntimeIdentifiers)' == 'browser-wasm' or '$(RuntimeIdentifier)' == 'browser-wasm64' or '$(RuntimeIdentifiers)' == 'browser-wasm64')">true</IsBrowserWasmProject>
+    <_CoreCLRBrowserArchitecture>wasm</_CoreCLRBrowserArchitecture>
+    <_CoreCLRBrowserArchitecture Condition="'$(RuntimeIdentifier)' == 'browser-wasm64' or '$(RuntimeIdentifiers)' == 'browser-wasm64' or '$(TargetArchitecture)' == 'wasm64'">wasm64</_CoreCLRBrowserArchitecture>
 
     <!-- Ensure TargetsBrowser is set so the CoreCLR native targets populate exported functions/methods -->
     <TargetsBrowser Condition="'$(TargetsBrowser)' == '' and '$(IsBrowserWasmProject)' == 'true'">true</TargetsBrowser>
@@ -239,6 +241,9 @@
       <_WasmNestedPublishCompositeR2RImage Remove="@(_WasmNestedPublishCompositeR2RImage)" />
       <_WasmNestedPublishCompositeR2RImage Include="@(_WasmNestedPublishAppResultItems)" Condition="'%(_WasmNestedPublishAppResultItems.OriginalItemName)' == '_WasmNestedPublishCompositeR2RImage'" />
 
+      <_WasmNestedPublishCompositeBundle Remove="@(_WasmNestedPublishCompositeBundle)" />
+      <_WasmNestedPublishCompositeBundle Include="@(_WasmNestedPublishAppResultItems)" Condition="'%(_WasmNestedPublishAppResultItems.OriginalItemName)' == '_WasmNestedPublishCompositeBundle'" />
+
       <FileWrites Include="@(_WasmNestedPublishAppResultItems)" Condition="'%(_WasmNestedPublishAppResultItems.OriginalItemName)' == 'FileWrites'" />
     </ItemGroup>
   </Target>
@@ -248,7 +253,7 @@
   <Target Name="WasmNestedPublishApp"
           Condition="'$(WasmBuildingForNestedPublish)' == 'true'"
           DependsOnTargets="ProcessFrameworkReferences;ResolveRuntimePackAssets;$(_WasmNestedPublishAppPreTarget);$(WasmNestedPublishAppDependsOn);_CoreCLRSetWasmBuildNativeDefaults;_CoreCLRWasmBuildAppCore"
-          Returns="@(WasmNativeAsset);@(WasmAssembliesFinal);@(_WasmNestedPublishCompositeR2RImage);@(FileWrites)">
+          Returns="@(WasmNativeAsset);@(WasmAssembliesFinal);@(_WasmNestedPublishCompositeR2RImage);@(_WasmNestedPublishCompositeBundle);@(FileWrites)">
     <ItemGroup>
       <WasmNativeAsset OriginalItemName="WasmNativeAsset" />
       <WasmAssembliesFinal OriginalItemName="WasmAssembliesFinal" />
@@ -256,6 +261,7 @@
       <_WasmNestedPublishCompositeR2RImage Include="@(_ReadyToRunCompileList->WithMetadataValue('CreateCompositeImage', 'true')->'%(OutputR2RImage)')"
                                            KeepMetadata="OutputR2RImage" />
       <_WasmNestedPublishCompositeR2RImage OriginalItemName="_WasmNestedPublishCompositeR2RImage" />
+      <_WasmNestedPublishCompositeBundle Include="$(_WasmCompositeBundlePath)" Condition="'$(_WasmCompositeBundlePath)' != ''" OriginalItemName="_WasmNestedPublishCompositeBundle" />
       <FileWrites OriginalItemName="FileWrites" />
     </ItemGroup>
   </Target>
@@ -507,6 +513,7 @@
       <EmccMaximumHeapSize Condition="'$(EmccMaximumHeapSize)' == ''">$(BrowserHostMaximumHeapSize)</EmccMaximumHeapSize>
       <EmccStackSize Condition="'$(EmccStackSize)' == ''">$(BrowserHostStackSize)</EmccStackSize>
       <WasmInitialHeapSize Condition="'$(WasmInitialHeapSize)' == ''">33554432</WasmInitialHeapSize>
+      <EmccMaximumHeapSize Condition="'$(EmccMaximumHeapSize)' == '' and '$(_CoreCLRBrowserArchitecture)' == 'wasm64'">17179869184</EmccMaximumHeapSize>
       <EmccMaximumHeapSize Condition="'$(EmccMaximumHeapSize)' == ''">2147483648</EmccMaximumHeapSize>
       <EmccStackSize Condition="'$(EmccStackSize)' == ''">2MB</EmccStackSize>
 
@@ -533,6 +540,7 @@
       <_EmccCommonFlags Include="-fwasm-exceptions" />
       <_EmccCommonFlags Include="-sWASM_LEGACY_EXCEPTIONS=0" />
       <_EmccCommonFlags Include="-msimd128" />
+      <_EmccCommonFlags Condition="'$(_CoreCLRBrowserArchitecture)' == 'wasm64'" Include="-m64" />
     </ItemGroup>
 
     <ItemGroup>
@@ -685,7 +693,7 @@
 
     <ItemGroup>
       <_Crossgen2GeneratorArg Include="--targetos:browser" />
-      <_Crossgen2GeneratorArg Include="--targetarch:wasm" />
+      <_Crossgen2GeneratorArg Include="--targetarch:$(_CoreCLRBrowserArchitecture)" />
       <_Crossgen2GeneratorArg Include="--generate-portable-callhelpers:$(_WasmIntermediateOutputPath)" />
       <_Crossgen2GeneratorArg Include="@(_WasmPInvokeModules->'--directpinvoke:%(Identity)')" />
       <_Crossgen2GeneratorArg Include="@(DirectPInvokeList->'--directpinvokelist:%(FullPath)')" />
@@ -805,6 +813,15 @@
 
   <Target Name="_CoreCLRWriteLinkRsp"
           DependsOnTargets="GenerateEmccExports;_CoreCLRResolveLinkLibraries;_WasmWriteLinkRsp" />
+
+  <!-- memory64: Emscripten needs the pointer arguments of the runtime's JavaScript-called exports to convert them from Number to BigInt. -->
+  <Target Name="_CoreCLRAddWasm64LinkArgs"
+          Condition="'$(_CoreCLRBrowserArchitecture)' == 'wasm64'"
+          BeforeTargets="_WasmWriteLinkRsp">
+    <ItemGroup>
+      <_EmccLinkStepArgs Include="-sSIGNATURE_CONVERSIONS=BrowserHost_CreateHostContract:p,BrowserHost_InitializeDotnet:__pp,BrowserHost_ExecuteAssembly:_p_p,wasm_load_icu_data:_p,SystemInteropJS_GetManagedStackTrace:_p,SystemInteropJS_CallDelegate:_p,SystemInteropJS_CompleteTask:_p,SystemInteropJS_ReleaseJSOwnedObjectByGCHandle:_p,SystemInteropJS_BindAssemblyExports:_p,SystemInteropJS_CallJSExport:__p" />
+    </ItemGroup>
+  </Target>
 
   <!-- ======================== Emit Assemblies Final ======================== -->
 
