@@ -203,8 +203,13 @@ namespace ILCompiler.ObjectWriter
             // We added the compact unwinding section, debug sections, and relocations,
             // so re-run the layout and this time calculate with the correct file offsets.
             // Align the segment so section padding is the same on disk and in memory.
-            uint alignment = _sections.Max(section => section.Alignment);
-            uint fileOffset = (uint)(MachHeader64.HeaderSize + loadCommandsSize).AlignUp(alignment);
+            uint segmentAlignment = 1;
+            foreach (MachSection section in _sections)
+            {
+                segmentAlignment = Math.Max(segmentAlignment, section.Alignment);
+            }
+
+            uint fileOffset = (uint)(MachHeader64.HeaderSize + loadCommandsSize).AlignUp(segmentAlignment);
             LayoutSections(
                 recordFinalLayout: true,
                 ref fileOffset,
