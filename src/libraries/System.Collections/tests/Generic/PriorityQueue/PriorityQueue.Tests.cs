@@ -189,7 +189,7 @@ namespace System.Collections.Tests
                 Assert.Equal(expected, queue.Dequeue());
             }
 
-            Assert.Empty(queue);
+            Assert.Empty(queue.UnorderedItems);
         }
 
         [Fact]
@@ -214,7 +214,7 @@ namespace System.Collections.Tests
                 Assert.Equal(expected, queue.Dequeue());
             }
 
-            Assert.Empty(queue);
+            Assert.Empty(queue.UnorderedItems);
         }
 
         [Fact]
