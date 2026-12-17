@@ -307,6 +307,8 @@ namespace ILCompiler.ObjectWriter
             {
                 if (section.NumberOfRelocationEntries > 0)
                 {
+                    // Trailing empty or zero-fill sections can add padding after the last section written.
+                    outputFileStream.Position = section.RelocationOffset;
                     foreach (MachRelocation relocation in section.Relocations)
                     {
                         relocation.Write(outputFileStream);
