@@ -210,6 +210,8 @@
     <NativeBuildPartitionPropertiesToRemove>ClrFullNativeBuild;ClrRuntimeSubset;ClrJitSubset;ClrPalTestsSubset;ClrAllJitsSubset;ClrAllJitsCommunitySubset;ClrILToolsSubset;ClrNativeAotSubset;ClrSpmiSubset;ClrCdacSubset;ClrHostsSubset;ClrWasmJitSubset;ClrCrossComponentsSubset;ClrDebugSubset;HostArchitecture;PgoInstrument;NativeOptimizationDataSupported;CMakeArgs;ClrCrossComponentsBuild;CxxStandardLibrary;CxxStandardLibraryStatic;CxxAbiLibrary</NativeBuildPartitionPropertiesToRemove>
     <!-- Global properties targeting the product architecture that should not leak into build-machine-targeted (*_inbuild) projects. -->
     <BuildMachineProjectPropertiesToRemove>PublishReadyToRunInstructionSet</BuildMachineProjectPropertiesToRemove>
+    <!-- Cross-subset configuration properties (see eng/Subsets.props) that task projects don't depend on. -->
+    <TaskProjectPropertiesToRemove>RuntimeConfiguration;LibrariesConfiguration;HostConfiguration;TasksConfiguration;ToolsConfiguration</TaskProjectPropertiesToRemove>
     <UseSystemZlib Condition="'$(TargetsAppleMobile)' == 'true' or '$(TargetOS)' == 'android'">true</UseSystemZlib>
   </PropertyGroup>
 
@@ -316,7 +318,6 @@
                                 '$(IsTrimmingTestProject)' != 'true' and
                                 '$(IsTestSupportProject)' != 'true' and
                                 '$(UsingMicrosoftDotNetSharedFrameworkSdk)' != 'true' and
-                                '$(MSBuildProjectExtension)' != '.pkgproj' and
                                 '$(UsingMicrosoftNoTargetsSdk)' != 'true' and
                                 '$(UsingMicrosoftTraversalSdk)' != 'true'">true</IsSourceProject>
     <IsInBuildToolProject Condition="$(MSBuildProjectName.EndsWith('_inbuild'))">true</IsInBuildToolProject>

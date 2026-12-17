@@ -1,32 +1,17 @@
-<Project Sdk="Microsoft.Build.Traversal">
-  <PropertyGroup Condition="'$(BuildIdentityPackage)' == ''">
-    <BuildIdentityPackage>true</BuildIdentityPackage>
+<Project Sdk="Microsoft.Build.NoTargets">
 
-    <!-- During an official build, only build identity packages on windows x64 legs -->
-    <BuildIdentityPackage Condition="'$(BuildingAnOfficialBuildLeg)' == 'true' AND ('$(OS)' != 'Windows_NT' OR '$(TargetArchitecture)' != 'x64')">false</BuildIdentityPackage>
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <!-- This is not a product assembly, nor is it a shipping package. It's only meant for testing consumption in upstack repos. -->
+    <IsShipping>false</IsShipping>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageDescription>CoreCLR application host for test applications.</PackageDescription>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <EnablePackageValidation>false</EnablePackageValidation>
+    <IncludeDesignerMarker>false</IncludeDesignerMarker>
+    <IncludeRuntimeJson>true</IncludeRuntimeJson>
   </PropertyGroup>
 
-  <PropertyGroup Condition="'$(IsGraphBuild)' == 'true'">
-    <AddTransitiveProjectReferencesInStaticGraph>false</AddTransitiveProjectReferencesInStaticGraph>
-  </PropertyGroup>
+  <Import Project="..\package-rids.props" />
 
-  <ItemGroup>
-    <!-- identity project, runtime specific projects are included by Directory.Build.props -->
-    <Project Include="$(MSBuildProjectName).pkgproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <_projectsToBuild Include="@(Project->WithMetadataValue('PackageTargetRuntime', '$(TargetRid)'))" />
-    <_projectsToBuild Include="@(Project->WithMetadataValue('PackageTargetRuntime', ''))"
-                      Condition="'$(BuildIdentityPackage)' == 'true'" />
-    <ProjectReference Include="@(_projectsToBuild)" Targets="Build;Pack" />
-  </ItemGroup>
-
-  <ItemGroup Condition="'$(IsGraphBuild)' == 'true'">
-    <ProjectReferenceTargets Include="Pack" Targets="Build;Pack" />
-  </ItemGroup>
-
-  <Target Name="ValidatePackageTargetRid" BeforeTargets="Build;Pack">
-    <Error Condition="'$(TargetRid)' == ''" Text="'TargetRid' property must be specified."/>
-  </Target>
 </Project>
