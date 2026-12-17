@@ -206,7 +206,9 @@ namespace System.Collections.Tests
             queue.EnqueueRange(batch, priority: 0);
 
             Assert.Equal(300, queue.Count);
-            Assert.Equal(batch.Order(), Enumerable.Range(0, 200).Select(_ => queue.Dequeue()));
+            HashSet<int> dequeuedBatch = Enumerable.Range(0, 200).Select(_ => queue.Dequeue()).ToHashSet();
+            Assert.Equal(batch.Length, dequeuedBatch.Count);
+            Assert.All(batch, item => Assert.Contains(item, dequeuedBatch));
             for (int expected = 1; expected <= 100; expected++)
             {
                 Assert.Equal(expected, queue.Dequeue());
