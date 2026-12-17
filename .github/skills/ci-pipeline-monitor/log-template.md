@@ -22,7 +22,7 @@ Branch:     refs/heads/main
 Prerequisites
 ================================================================================
 
-[HH:mm:ss] pip install requests — OK
+[HH:mm:ss] ../../../dotnet.sh --version — OK
 [HH:mm:ss] ADO_TOKEN — <source: env var | az cli | user-provided>
 
 ================================================================================
@@ -37,7 +37,7 @@ Load Pipeline Definitions
 Fetch Latest Builds
 ================================================================================
 
-[HH:mm:ss] Running: python scripts/setup_and_fetch_builds.py --pipelines pipelines.md --db scripts/monitor.db
+[HH:mm:ss] Running: ../../../dotnet.sh scripts/CiPipelineMonitor.cs setup --pipelines pipelines.md --db scripts/monitor.db
 [HH:mm:ss]   PASS  <pipeline_name> — build <buildId> (succeeded)
 [HH:mm:ss]   FAIL  <pipeline_name> — build <buildId> (failed)
 [HH:mm:ss]   SKIP  <pipeline_name> (private)
@@ -50,7 +50,7 @@ Fetch Latest Builds
 Extract Failed Tests via Test Results API
 ================================================================================
 
-[HH:mm:ss] Running: python scripts/extract_failed_tests.py --db scripts/monitor.db
+[HH:mm:ss] Running: ../../../dotnet.sh scripts/CiPipelineMonitor.cs extract --db scripts/monitor.db
 [HH:mm:ss] Dispatching <N> sub-agents for <F> failing pipelines...
 
 --- Sub-agent 1: <pipeline1>, <pipeline2>, <pipeline3> ---
@@ -90,7 +90,7 @@ Extract Failed Tests via Test Results API
 Fetch Helix Console Logs → helix-logs/
 ================================================================================
 
-[HH:mm:ss] Running: python scripts/fetch_helix_logs.py --db scripts/monitor.db
+[HH:mm:ss] Running: ../../../dotnet.sh scripts/CiPipelineMonitor.cs fetch-logs --db scripts/monitor.db
 [HH:mm:ss] Found <N> test_results rows needing log download
 [HH:mm:ss]   <M> unique console URLs to fetch
 
@@ -151,7 +151,7 @@ Triage — Read Console Logs + Classify + Group + Search GitHub
 Validate DB
 ================================================================================
 
-[HH:mm:ss] Running: python scripts/validate_results.py --db scripts/monitor.db --pipelines pipelines.md --log logs/ci-pipeline-monitor-<timestamp>.log
+[HH:mm:ss] Running: ../../../dotnet.sh scripts/CiPipelineMonitor.cs validate --db scripts/monitor.db --pipelines pipelines.md --log logs/ci-pipeline-monitor-<timestamp>.log
 [HH:mm:ss] <X>/<Y> checks passed
 
 ================================================================================
@@ -175,7 +175,7 @@ Fix Validation Failures (if any — up to 3 retries)
 Generate Report
 ================================================================================
 
-[HH:mm:ss] Running: python scripts/generate_report.py --db scripts/monitor.db
+[HH:mm:ss] Running: ../../../dotnet.sh scripts/CiPipelineMonitor.cs report --db scripts/monitor.db
 [HH:mm:ss] Report generated: logs/test-report-<timestamp>.md
 
 ================================================================================

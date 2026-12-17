@@ -23,10 +23,10 @@ The list of pipelines and their cached definition IDs is maintained in
 
 **Deterministic steps are scripted. Agent does triage.**
 
-- **Python scripts** (`scripts/`) handle all deterministic work: DB setup,
-  build fetching, test failure extraction (including `errorMessage` and
-  `stackTrace` from the ADO API), Helix log downloading, and report
-  generation.
+- **`scripts/CiPipelineMonitor.cs`** (a C# file-based app run with the repo's
+  .NET SDK) handles all deterministic work: DB setup, build fetching, test
+  failure extraction (including `errorMessage` and `stackTrace` from the ADO
+  API), Helix log downloading, and report generation.
 - **Agent** handles all non-deterministic work: reading console log files for
   failures where the API returned no useful error (crashes, timeouts),
   enriching/completing error messages and stack traces, classifying failures,
@@ -35,27 +35,36 @@ The list of pipelines and their cached definition IDs is maintained in
 
 ## Scripts
 
-Use these scripts — do NOT write ad-hoc replacements. Do NOT create new files
-in `scripts/` — only the committed scripts below belong there. For ad-hoc
-queries during triage (e.g., DB lookups, grouping), prefer `python -c '...'`
-inline. If a query is too complex for inline (escaping issues, multi-line),
-write a temp file under `temp/` (e.g., `temp/_query.py`). The `temp/`
+Use these commands — do NOT write ad-hoc replacements. Do NOT create new files
+in `scripts/` — only the committed `CiPipelineMonitor.cs` belongs there. Run it
+from this skill directory with the repo's .NET SDK:
+`../../../dotnet.sh scripts/CiPipelineMonitor.cs <command> ...`
+(`..\..\..\dotnet.cmd scripts\CiPipelineMonitor.cs <command> ...` on Windows).
+The examples below use the `dotnet.sh` form.
+
+For ad-hoc queries during triage (e.g., DB lookups, grouping, INSERTs into the
+triage tables), use the `query` command inline:
+`../../../dotnet.sh scripts/CiPipelineMonitor.cs query --db scripts/monitor.db "SELECT ..."`
+(add `--json` for JSON output). If a query is too complex for inline (escaping
+issues, multi-line), write it to a temp file under `temp/` (e.g.,
+`temp/_query.sql`) and pass `--sql-file temp/_query.sql`. The `temp/`
 directory is gitignored; the user will clean it up when no longer needed.
 
-| Script | Step | What it does |
+| Command | Step | What it does |
 |--------|------|-------------|
-| `setup_and_fetch_builds.py` | 2 | Creates `monitor.db` (including `test_results` table), fetches latest build for every pipeline, populates `pipelines` table. |
-| `extract_failed_tests.py` | 3 | Reads failing pipelines from DB. Calls AzDO Test Results API for each failing build. INSERTs one row per failed test method into `test_results` (test_name, run_name, pipeline_name, Helix info, console URL, **error_message, stack_trace from API**). Strips `.WorkItemExecution` suffix. Skips generic "Helix Work Item failed" messages (stores empty — agent fills from console log). Requires `ADO_TOKEN` env var or `az cli`. |
-| `fetch_helix_logs.py` | 3 | Fetches Helix console logs, saves full log files to `helix-logs/` directory, UPDATEs each `test_results` row with `exit_code` and `console_log_path`. No auth needed. |
-| `validate_results.py` | 5 | Validates `monitor.db` completeness and integrity. 24 checks: data completeness, referential integrity, data quality, content accuracy, debug log completeness. Exits 1 on failure. |
-| `generate_report.py` | 6 | Reads `monitor.db`, generates report to `logs/` directory. Pure formatting — no judgment. Run only after DB validation passes. |
+| `CiPipelineMonitor.cs setup` | 2 | Creates `monitor.db` (including `test_results` table), fetches latest build for every pipeline, populates `pipelines` table. |
+| `CiPipelineMonitor.cs extract` | 3 | Reads failing pipelines from DB. Calls AzDO Test Results API for each failing build. INSERTs one row per failed test method into `test_results` (test_name, run_name, pipeline_name, Helix info, console URL, **error_message, stack_trace from API**). Strips `.WorkItemExecution` suffix. Skips generic "Helix Work Item failed" messages (stores empty — agent fills from console log). Requires `ADO_TOKEN` env var or `az cli`. |
+| `CiPipelineMonitor.cs fetch-logs` | 3 | Fetches Helix console logs, saves full log files to `helix-logs/` directory, UPDATEs each `test_results` row with `exit_code` and `console_log_path`. No auth needed. |
+| `CiPipelineMonitor.cs validate` | 5 | Validates `monitor.db` completeness and integrity. 24 checks: data completeness, referential integrity, data quality, content accuracy, debug log completeness. Exits 1 on failure. |
+| `CiPipelineMonitor.cs report` | 6 | Reads `monitor.db`, generates report to `logs/` directory. Pure formatting — no judgment. Run only after DB validation passes. |
+| `CiPipelineMonitor.cs query` | 4, 5a | Runs ad-hoc SQL against `monitor.db` (lookups, INSERT/UPDATE of triage tables). Prints tab-separated rows, or JSON with `--json`. |
 
 **End-to-end pipeline:**
 ```bash
 cd .github/skills/ci-pipeline-monitor
 
 # Step 0: Prerequisites (agent)
-pip install requests
+../../../dotnet.sh --version   # restores the repo's .NET SDK if needed
 # Obtain ADO_TOKEN — see Step 0 section below for full logic
 
 # Step 1: Resolve pipeline definitions (agent)
@@ -63,11 +72,11 @@ pip install requests
 # resolves missing def IDs via AzDO Definitions API, updates pipelines.md
 
 # Step 2: Fetch latest builds (deterministic)
-python scripts/setup_and_fetch_builds.py --pipelines pipelines.md --db scripts/monitor.db
+../../../dotnet.sh scripts/CiPipelineMonitor.cs setup --pipelines pipelines.md --db scripts/monitor.db
 
 # Step 3: Extract failed tests + fetch logs (deterministic)
-python scripts/extract_failed_tests.py --db scripts/monitor.db
-python scripts/fetch_helix_logs.py --db scripts/monitor.db
+../../../dotnet.sh scripts/CiPipelineMonitor.cs extract --db scripts/monitor.db
+../../../dotnet.sh scripts/CiPipelineMonitor.cs fetch-logs --db scripts/monitor.db
 
 # Step 4: Triage (agent — non-deterministic)
 # Agent reads test_results table, classifies (exit code + error message),
@@ -75,20 +84,20 @@ python scripts/fetch_helix_logs.py --db scripts/monitor.db
 # UPDATEs test_results.failure_id for every row
 
 # Step 5: Validate DB before report (deterministic)
-python scripts/validate_results.py --db scripts/monitor.db --pipelines pipelines.md --log logs/ci-pipeline-monitor-*.log
+../../../dotnet.sh scripts/CiPipelineMonitor.cs validate --db scripts/monitor.db --pipelines pipelines.md --log logs/ci-pipeline-monitor-*.log
 # Step 5a: If validation fails, fix issues in DB, re-validate (up to 3 retries,
 # only while failure count decreases). Log remaining WARNs and proceed.
 
 # Step 6: Generate report (deterministic — only after DB is clean)
 # Pass --validation-warnings if Step 5a had unresolved failures
-python scripts/generate_report.py --db scripts/monitor.db [--validation-warnings]
+../../../dotnet.sh scripts/CiPipelineMonitor.cs report --db scripts/monitor.db [--validation-warnings]
 ```
 
 ## Database Schema
 
-Created by `setup_and_fetch_builds.py`. Populated by scripts (Steps 2-3) and
-agent (Step 4). Validated by `validate_results.py` (Step 5). Read by
-`generate_report.py` (Step 6).
+Created by `CiPipelineMonitor.cs setup`. Populated by scripts (Steps 2-3) and
+agent (Step 4). Validated by `CiPipelineMonitor.cs validate` (Step 5). Read by
+`CiPipelineMonitor.cs report` (Step 6).
 
 ```sql
 CREATE TABLE pipelines (
@@ -169,19 +178,19 @@ All output goes in `logs/` (sibling of `scripts/`).
   Do NOT compose the log from memory at the end of the run — this defeats
   the crash-recovery purpose. If the process crashes mid-run, the log must
   contain everything up to the crash point. Use file append operations
-  (Python `open(..., 'a')` or PowerShell `Add-Content`) to write each log
+  (PowerShell `Add-Content` or shell `>>`) to write each log
   entry immediately after the action it describes. Follow
   [`log-template.md`](log-template.md). Log every API call URL + response
   summary, every decision with reasoning, timestamps, and errors.
 - **Test Report** (`logs/test-report-<timestamp>.md`) — always generated
-  via `generate_report.py`.
+  via `CiPipelineMonitor.cs report`.
 
 ### Step 0: Prerequisites (agent)
 
 Run before anything else. See [`references/prerequisites.md`](references/prerequisites.md)
 for full details.
 
-1. `pip install requests`
+1. Restore the repo's .NET SDK: `../../../dotnet.sh --version`
 2. Ensure `ADO_TOKEN` env var is set (required for Step 3).
 
 **⚠️ Do NOT proceed to Step 3 without a valid `ADO_TOKEN`.** The Test Results
@@ -214,7 +223,7 @@ Do NOT re-resolve IDs that are already populated with a numeric value.
 ### Step 2: Fetch Latest Builds (deterministic — scripted)
 
 ```bash
-python scripts/setup_and_fetch_builds.py --pipelines pipelines.md --db scripts/monitor.db
+../../../dotnet.sh scripts/CiPipelineMonitor.cs setup --pipelines pipelines.md --db scripts/monitor.db
 ```
 
 Creates DB, fetches latest build per pipeline, populates `pipelines` table,
@@ -223,21 +232,21 @@ outputs failing build IDs.
 ### Step 3: Extract Failed Tests and Fetch Logs (deterministic — scripted)
 
 ```bash
-python scripts/extract_failed_tests.py --db scripts/monitor.db
-python scripts/fetch_helix_logs.py --db scripts/monitor.db
+../../../dotnet.sh scripts/CiPipelineMonitor.cs extract --db scripts/monitor.db
+../../../dotnet.sh scripts/CiPipelineMonitor.cs fetch-logs --db scripts/monitor.db
 ```
 
 Extracts individual failed test methods and downloads their full Helix console
 logs to disk.
 
 **⚠️ Every individual failure must be INSERT'd into `test_results` immediately.**
-- `extract_failed_tests.py`: inserts one row per failed test method (test_name,
+- `CiPipelineMonitor.cs extract`: inserts one row per failed test method (test_name,
   run_name, pipeline_name, helix_job_id, helix_work_item, console_log_url,
   **error_message, stack_trace from the ADO API**). The API provides useful
   error/stack for most xUnit assertion failures. For crashes and timeouts,
   the API returns a generic "Helix Work Item failed" message — these are
   stored as empty so the agent can extract the real error from the console log.
-- `fetch_helix_logs.py`: downloads the full console log to `helix-logs/`
+- `CiPipelineMonitor.cs fetch-logs`: downloads the full console log to `helix-logs/`
   (a separate directory — NOT mixed with `logs/`) and UPDATEs the
   corresponding `test_results` row with `exit_code` and `console_log_path`.
   Uses `console_log_path IS NULL` as the sentinel for unprocessed rows.
@@ -255,7 +264,7 @@ See [`references/triage-workflow.md`](references/triage-workflow.md) for full in
 ### Step 5: Validate DB (deterministic — scripted)
 
 ```bash
-python scripts/validate_results.py --db scripts/monitor.db --pipelines pipelines.md --log logs/ci-pipeline-monitor-<timestamp>.log
+../../../dotnet.sh scripts/CiPipelineMonitor.cs validate --db scripts/monitor.db --pipelines pipelines.md --log logs/ci-pipeline-monitor-<timestamp>.log
 ```
 
 Runs 24 checks across data completeness, referential integrity, data quality,
@@ -278,7 +287,7 @@ If any checks fail after Step 5:
 
 3. **Re-run the validator:**
    ```bash
-   python scripts/validate_results.py --db scripts/monitor.db --pipelines pipelines.md --log <log_path>
+   ../../../dotnet.sh scripts/CiPipelineMonitor.cs validate --db scripts/monitor.db --pipelines pipelines.md --log <log_path>
    ```
 
 4. **If failures decreased**, repeat from step 1 (up to 3 total retries).
@@ -301,10 +310,10 @@ Log remaining WARNs and proceed to report generation. Some failures
 
 ```bash
 # If validation passed (Step 5/5a exit code 0):
-python scripts/generate_report.py --db scripts/monitor.db
+../../../dotnet.sh scripts/CiPipelineMonitor.cs report --db scripts/monitor.db
 
 # If validation had unresolved warnings (Step 5/5a exit code 1):
-python scripts/generate_report.py --db scripts/monitor.db --validation-warnings
+../../../dotnet.sh scripts/CiPipelineMonitor.cs report --db scripts/monitor.db --validation-warnings
 ```
 
 Reads DB, outputs report following `report-template.md`. Only run after
@@ -325,20 +334,20 @@ DB validation (Step 5/5a) is complete so the report is generated once.
 - `ado-pipelines_get_builds`, `get_build_log`, `get_build_status`,
   `get_build_changes`, `get_build_log_by_id`
 - **Build Timeline API is banned** (`/_apis/build/builds/{id}/timeline`):
-  - reports at work-item level only, silently misses individual test failures. Always use the AzDO Test Results API via `extract_failed_tests.py`.
-- Use `powershell` with `requests` for any direct API calls.
+  - reports at work-item level only, silently misses individual test failures. Always use the AzDO Test Results API via `CiPipelineMonitor.cs extract`.
+- Use `powershell` (`Invoke-RestMethod`) or `curl` for any direct API calls.
 
 ## Allowed Tools
 
 | Step | Tools | Purpose |
 |------|-------|---------|
-| 0 | `powershell` | Install dependencies, obtain `ADO_TOKEN` |
+| 0 | `powershell` | Restore the repo's .NET SDK, obtain `ADO_TOKEN` |
 | 1 | `powershell`, `edit` | Resolve def IDs via AzDO API, update `pipelines.md` |
-| 2-3 | `powershell` | Run scripts |
+| 2-3 | `powershell` | Run `CiPipelineMonitor.cs` commands |
 | 4 | `powershell`, `github-mcp-server-search_issues`, `github-mcp-server-issue_read` | Read logs, search GitHub, INSERT failures |
-| 5 | `powershell` | Run `validate_results.py` |
+| 5 | `powershell` | Run `CiPipelineMonitor.cs validate` |
 | 5a | `powershell`, `view` | Fix validation failures, re-validate (up to 3 retries) |
-| 6 | `powershell` | Run `generate_report.py` |
+| 6 | `powershell` | Run `CiPipelineMonitor.cs report` |
 | 7 | `github-mcp-server-list_commits`, `get_commit`, `search_pull_requests`, `get_file_contents` | Trace regressions |
 
 File I/O tools (`view`, `edit`, `create`, `grep`, `glob`) always allowed.

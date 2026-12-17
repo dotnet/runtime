@@ -16,9 +16,10 @@ Azure DevOps, triaging failures, and coordinating with GitHub issue tracking.
 
 1. **GitHub Copilot CLI** — `winget install GitHub.Copilot` (Windows) or
    `brew install copilot-cli` (macOS/Linux)
-2. **Python 3.8+** with `requests`:
+2. **The repo's .NET SDK** — the scripts are a C# file-based app; restore the
+   SDK from the repo root with:
    ```bash
-   pip install requests
+   ./dotnet.sh --version
    ```
 3. **Azure CLI** — for AzDO Test Results API authentication:
    ```bash
@@ -75,23 +76,23 @@ automatically:
   `az login` from prerequisites)
 - **GitHub API (triage)** — the agent uses GitHub MCP tools built into Copilot
   CLI, authenticated via your Copilot CLI login. No separate configuration needed.
-- **GitHub API (validation)** — `validate_results.py` spot-checks NEW failures
+- **GitHub API (validation)** — `CiPipelineMonitor.cs validate` spot-checks NEW failures
   against the unauthenticated GitHub Search API (`api.github.com`). Rate-limited
   to 10 searches/minute, with automatic pauses between requests. No auth needed.
 
 ## How It Works
 
-The skill combines **Python scripts** (deterministic data collection) with
+The skill combines **scripts** (`scripts/CiPipelineMonitor.cs`, deterministic data collection) with
 **agent triage** (non-deterministic analysis):
 
 | Step | What | Run By | APIs / Tools |
 |------|------|--------|-------------|
 | 1. Resolve Pipeline Definitions | Resolve missing def IDs, update `pipelines.md` | Agent | AzDO Definitions API (no auth) |
-| 2. Fetch Latest Builds | Create DB, fetch latest build per pipeline | Script (`setup_and_fetch_builds.py`) | AzDO Builds API (no auth) |
-| 3. Extract Failed Tests and Fetch Logs | Extract failed test methods, download Helix console logs | Script (`extract_failed_tests.py`, `fetch_helix_logs.py`) | AzDO Test Results API (Bearer token), Helix API (no auth) |
+| 2. Fetch Latest Builds | Create DB, fetch latest build per pipeline | Script (`CiPipelineMonitor.cs setup`) | AzDO Builds API (no auth) |
+| 3. Extract Failed Tests and Fetch Logs | Extract failed test methods, download Helix console logs | Script (`CiPipelineMonitor.cs extract`, `CiPipelineMonitor.cs fetch-logs`) | AzDO Test Results API (Bearer token), Helix API (no auth) |
 | 4. Triage Failures | Read logs, extract errors verbatim, classify, group, search GitHub | Agent | GitHub MCP (`search_issues`, `issue_read`) |
-| 5. Validate DB | Validate DB completeness and accuracy | Script (`validate_results.py`) | GitHub Search API (unauthenticated spot-checks) |
-| 6. Generate Report | Generate markdown report from DB | Script (`generate_report.py`) | None (reads DB only) |
+| 5. Validate DB | Validate DB completeness and accuracy | Script (`CiPipelineMonitor.cs validate`) | GitHub Search API (unauthenticated spot-checks) |
+| 6. Generate Report | Generate markdown report from DB | Script (`CiPipelineMonitor.cs report`) | None (reads DB only) |
 | 7. Bisect Regressions | Identify regressing commit/PR (on request) | Agent | GitHub MCP (`list_commits`, `search_pull_requests`) |
 
 Generated output (logs, reports, DB) stays local — nothing is committed to the repo.

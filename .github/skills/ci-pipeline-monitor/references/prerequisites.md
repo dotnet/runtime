@@ -2,16 +2,14 @@
 
 Run before anything else — ensures tools and auth are available.
 
-## 1. Python 3.8+ and dependencies
+## 1. The repo's .NET SDK
 
-Python must be available on the system. Install the required package:
+`scripts/CiPipelineMonitor.cs` is a C# file-based app run with the repo's .NET
+SDK. Restore it (a no-op if it's already restored) from this skill directory:
 
 ```bash
-pip install requests
+../../../dotnet.sh --version    # ..\..\..\dotnet.cmd --version on Windows
 ```
-
-If `python` is not found, install it via `winget install -e --id Python.Python.3.12`
-(Windows) or your system package manager (`apt install python3` on Linux).
 
 ## 2. Obtain `ADO_TOKEN`
 
@@ -32,7 +30,7 @@ else:
 ```
 
 Set `ADO_TOKEN` as an environment variable for the session. All subsequent
-steps (especially `extract_failed_tests.py`) read it automatically.
+steps (especially `CiPipelineMonitor.cs extract`) read it automatically.
 The token is valid ~60 minutes.
 
 ### CI environments

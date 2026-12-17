@@ -81,9 +81,26 @@ oldXmlPath=`mktemp`
 ci=true # Needed in order to use pipeline-logging-functions.sh
 . "$eng_root/common/pipeline-logging-functions.sh"
 
+# Prints "<name> <version> <sha>" for each dependency in a Version.Details.xml, sorted.
+list_dependencies()
+{
+  local name="" version="" sha="" line
+  while IFS= read -r line; do
+    if [[ $line =~ \<Dependency[[:space:]] ]]; then
+      name="" version="" sha=""
+      [[ $line =~ Name=\"([^\"]*)\" ]] && name="${BASH_REMATCH[1]}"
+      [[ $line =~ Version=\"([^\"]*)\" ]] && version="${BASH_REMATCH[1]}"
+    elif [[ $line =~ \<Sha\>([^<]*)\</Sha\> ]]; then
+      sha="${BASH_REMATCH[1]}"
+    elif [[ $line =~ \</Dependency\> ]]; then
+      printf '%s %s %s\n' "$name" "$version" "$sha"
+    fi
+  done < "$1" | sort
+}
+
 git show $diff_target:eng/Version.Details.xml > $oldXmlPath
-# FIXME: errors?
-changed_deps=$(python3 "$eng_root/pipelines/get-changed-darc-deps.py" $oldXmlPath eng/Version.Details.xml)
+# A dependency changed if its version or sha differs, or it is missing from one of the files.
+changed_deps=$(comm -3 <(list_dependencies $oldXmlPath) <(list_dependencies eng/Version.Details.xml) | while read -r dep _; do echo "$dep"; done | sort -u)
 rm -f $oldXmlPath
 
 if [[ -n "$azure_variable_prefix" ]]; then

@@ -719,7 +719,8 @@
                       BuildInParallel="$(Samples_BuildInParallel)" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(ArchiveTests)' == 'true' and '$(TargetFrameworkIdentifier)' == '.NETCoreApp' and '$(IsXUnitLogCheckerSupported)' == 'true'">
+  <!-- Also published where log checking isn't supported (e.g. NativeAOT), for the dump docs Helix post-command in sendtohelixhelp.proj. -->
+  <ItemGroup Condition="'$(ArchiveTests)' == 'true' and '$(TargetFrameworkIdentifier)' == '.NETCoreApp' and ('$(IsXUnitLogCheckerSupported)' == 'true' or '$(TargetsMobile)' != 'true')">
     <ProjectReference
       Include="$(RepoRoot)src\tests\Common\XUnitLogChecker\XUnitLogChecker.csproj"
       Targets="Publish"

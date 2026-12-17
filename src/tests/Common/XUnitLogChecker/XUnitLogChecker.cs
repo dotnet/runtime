@@ -58,6 +58,11 @@ public class XUnitLogChecker
 
     public static int Main(string[] args)
     {
+        if (args.Length > 0 && args[0] == "--generate-dump-docs")
+        {
+            return GenerateDumpDocs(args[1..]);
+        }
+
         s_configuration = new LogCheckerConfigParameters();
 
         // We start with a 'FAILURE' exit code because if something goes wrong
@@ -91,6 +96,115 @@ public class XUnitLogChecker
 
         return exitCode;
     }
+
+    // Helix post-command for library test work items: if the work item produced dumps, writes
+    // how-to-debug-dump.md, filled in from debug-dump-template.md, to the upload directory.
+    private static int GenerateDumpDocs(string[] args)
+    {
+        string buildId = string.Empty, jobId = string.Empty, workItem = string.Empty;
+        string dumpDir = string.Empty, productVersion = string.Empty;
+        string templateDir = Directory.GetCurrentDirectory();
+        string outDir = templateDir;
+
+        for (int i = 0; i < args.Length; i++)
+        {
+            string option = args[i];
+            if (option is not ("-buildid" or "-jobid" or "-workitem" or "-templatedir" or "-outdir" or "-dumpdir" or "-productver"))
+            {
+                continue;
+            }
+
+            if (i + 1 >= args.Length || args[i + 1].StartsWith('-'))
+            {
+                WriteLineDumpDocs($"Must specify a value for {option}");
+                return 1;
+            }
+
+            string value = args[++i];
+            switch (option)
+            {
+                case "-buildid": buildId = value; break;
+                case "-jobid": jobId = value; break;
+                case "-workitem": workItem = value; break;
+                case "-templatedir": templateDir = value; break;
+                case "-outdir": outDir = value; break;
+                case "-dumpdir": dumpDir = value; break;
+                case "-productver": productVersion = value; break;
+            }
+        }
+
+        List<string> dumpNames = dumpDir.Length == 0
+            ? []
+            : Directory.GetFileSystemEntries(dumpDir)
+                .Select(path => Path.GetFileName(path))
+                .Where(name => name.EndsWith(".dmp", StringComparison.Ordinal) || name.Contains("core.", StringComparison.Ordinal))
+                .ToList();
+
+        if (dumpNames.Count == 0)
+        {
+            WriteLineDumpDocs("Did not find dumps, skipping dump docs generation.");
+            return SUCCESS;
+        }
+
+        foreach ((string option, string value) in new[] { ("-buildid", buildId), ("-workitem", workItem), ("-jobid", jobId), ("-productver", productVersion) })
+        {
+            if (value.Length == 0)
+            {
+                WriteLineDumpDocs($"ERROR: unspecified required argument {option}");
+                return 1;
+            }
+        }
+
+        const string UnixUserFolder = "$HOME/helix_payload/";
+        const string WindowsUserFolder = @"c:\helix_payload\";
+
+        string sourceFile = Path.Combine(templateDir, "debug-dump-template.md");
+        string text = File.ReadAllText(sourceFile).Replace("\r\n", "\n");
+        WriteLineDumpDocs($"read file: {sourceFile}");
+
+        text = text.Replace("%JOBID%", jobId)
+            .Replace("%WORKITEM%", workItem)
+            .Replace("%BUILDID%", buildId)
+            .Replace("%PRODUCTVERSION%", productVersion)
+            .Replace("%LOUTDIR%", UnixUserFolder + workItem)
+            .Replace("%WOUTDIR%", WindowsUserFolder + workItem);
+
+        string outputFile = Path.Combine(outDir, "how-to-debug-dump.md");
+        WriteLineDumpDocs($"writing output file: {outputFile}");
+
+        string unixDumpDir = $"{workItem}/workitems/{workItem}/";
+        string windowsDumpDir = $@"{workItem}\workitems\{workItem}\";
+        using (var output = new StreamWriter(outputFile) { NewLine = Environment.NewLine })
+        {
+            foreach (string line in text.Split('\n'))
+            {
+                // Write the dump debugging commands once for each dump found.
+                if (line.Contains("<lin-path-to-dump>", StringComparison.Ordinal))
+                {
+                    foreach (string dumpName in dumpNames)
+                    {
+                        output.WriteLine(line.Replace("<lin-path-to-dump>", UnixUserFolder + unixDumpDir + dumpName));
+                    }
+                }
+                else if (line.Contains("<win-path-to-dump>", StringComparison.Ordinal))
+                {
+                    foreach (string dumpName in dumpNames)
+                    {
+                        output.WriteLine(line.Replace("<win-path-to-dump>", WindowsUserFolder + windowsDumpDir + dumpName));
+                    }
+                }
+                else
+                {
+                    output.WriteLine(line);
+                }
+            }
+        }
+
+        WriteLineDumpDocs("done writing debug dump information");
+        return SUCCESS;
+    }
+
+    private static void WriteLineDumpDocs(string message) => Console.WriteLine($"XUnitLogChecker: {message}");
 
     private static void ParseCommandLineArgs(string[] args)
     {
