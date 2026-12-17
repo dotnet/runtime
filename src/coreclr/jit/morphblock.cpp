@@ -669,9 +669,8 @@ void MorphCopyBlockHelper::TrySpecialCases()
     assert(!isMultiReg || m_store->OperIs(GT_STORE_LCL_VAR));
 
     if (m_store->OperIs(GT_STORE_LCL_VAR) && m_dstVarDsc->lvPromoted && !m_dstVarDsc->lvDoNotEnregister &&
-        (isMultiReg ? HAS_FIXED_REGISTER_SET : m_src->IsCall()))
+        (isMultiReg || m_src->IsCall()))
     {
-        assert(!m_dstLclNode->HasSsaIdentity());
         GenTreeStoreLclVars* store = m_compiler->gtNewStoreLclVarsNode(m_src, m_dstVarDsc->lvFieldCnt);
         for (unsigned i = 0; i < store->gtCount; i++)
         {
