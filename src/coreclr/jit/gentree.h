@@ -10890,7 +10890,13 @@ inline GenTree* GenTree::GetIndirOrArrMetaDataAddr()
 
 /*****************************************************************************/
 
+#ifdef DEBUG
+// The debug-only IL offset can make GenTreeLclVar larger than GenTreeLclFld on some 32-bit targets.
+const size_t TREE_NODE_SZ_SMALL = (sizeof(GenTreeLclVar) > sizeof(GenTreeLclFld)) ? sizeof(GenTreeLclVar)
+                                                                                    : sizeof(GenTreeLclFld);
+#else
 const size_t TREE_NODE_SZ_SMALL = sizeof(GenTreeLclFld);
+#endif
 
 // For some configurations, such as x86 release, GenTreeVecCon is
 // the largest by a small margin due to needing to carry a simd64_t
