@@ -1569,8 +1569,9 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
             WasmValueType neighborType = colorState.m_typeAssignments[neighbor];
             if (color != Color::Invalid && neighborType == type)
             {
-                JITDUMP("Forbidding color %u:%s for candidate V%02u due to neighbor V%02u\n", color,
-                        WasmValueTypeName(neighborType), m_compiler->lvaTrackedIndexToLclNum(candidateIndex),
+                JITDUMP("Forbidding color %u:%s for candidate V%02u due to neighbor V%02u\n",
+                        static_cast<unsigned>(color), WasmValueTypeName(neighborType),
+                        m_compiler->lvaTrackedIndexToLclNum(candidateIndex),
                         m_compiler->lvaTrackedIndexToLclNum(neighbor));
                 forbidden[static_cast<unsigned>(color)] = currentStamp;
             }
@@ -1596,7 +1597,7 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
             chosenColor = colorBank.NextColor();
         }
 
-        JITDUMP("Assigning color %u:%s -> V%02u\n", chosenColor, WasmValueTypeName(type),
+        JITDUMP("Assigning color %u:%s -> V%02u\n", static_cast<unsigned>(chosenColor), WasmValueTypeName(type),
                 m_compiler->lvaTrackedIndexToLclNum(candidateIndex));
         colorState.m_colorAssignments[candidateIndex] = chosenColor;
         colorState.m_typeAssignments[candidateIndex]  = type;
