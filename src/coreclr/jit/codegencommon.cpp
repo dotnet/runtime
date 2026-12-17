@@ -7843,9 +7843,9 @@ void CodeGen::genStoreLclVars(GenTreeStoreLclVars* store)
         bool       writeThrough = dsc->lvTracked && dsc->IsAlwaysAliveInMemory();
         bool       spill        = (dest->Flags & GTF_SPILL) != 0;
         // A last-use definition may still require a write-through spill for EH.
-        bool      storeToStack = spill || writeThrough || ((targetReg == REG_NA) && ((dest->Flags & GTF_VAR_DEATH) == 0));
-        var_types type         = dsc->TypeGet();
-        regNumber storeReg     = sourceReg;
+        bool storeToStack  = spill || writeThrough || ((targetReg == REG_NA) && ((dest->Flags & GTF_VAR_DEATH) == 0));
+        var_types type     = dsc->TypeGet();
+        regNumber storeReg = sourceReg;
         if (varTypeIsSmall(type) && ((targetReg != REG_NA) || (storeToStack && dsc->lvNormalizeOnStore())))
         {
             // A consumed call-result register can be normalized in place when

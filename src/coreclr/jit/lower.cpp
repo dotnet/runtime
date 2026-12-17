@@ -6469,7 +6469,7 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
 
     GenTreeStoreLclVars* capture = m_compiler->gtNewStoreLclVarsNode(source, capturedCount);
     unsigned             regLcls[MAX_MULTIREG_COUNT];
-    unsigned             capIdx  = 0;
+    unsigned             capIdx = 0;
     for (unsigned r = 0; r < regCount; r++)
     {
         if ((usedRegs & (1u << r)) == 0)
