@@ -4858,9 +4858,13 @@ GenTree* Lowering::LowerSelect(GenTreeConditional* select)
     {
         TryLowerCselToCSOp(select, cond);
     }
-    else if (trueVal->IsCnsIntOrI() || falseVal->IsCnsIntOrI())
+    if (select->OperIs(GT_SELECT, GT_SELECTCC) && (trueVal->IsCnsIntOrI() || falseVal->IsCnsIntOrI()))
     {
         TryLowerCnsIntCselToCinc(select, cond);
+        if (select->OperIs(GT_SELECT, GT_SELECTCC))
+        {
+            TryLowerSelectToZeroRegCSOp(select, cond);
+        }
     }
 #endif
 

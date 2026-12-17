@@ -3720,7 +3720,8 @@ void Lowering::TryLowerCnsIntCselToCinc(GenTreeOp* select, GenTree* cond)
         size_t op1Val = (size_t)trueVal->AsIntCon()->IconValue();
         size_t op2Val = (size_t)falseVal->AsIntCon()->IconValue();
 
-        if ((op1Val + 1 == op2Val) || (op2Val + 1 == op1Val))
+        // Exclude {0, -1} so TryLowerSelectToZeroRegCSOp emits csetm (csinv wzr, wzr) instead of materializing #-1.
+        if (((op1Val + 1 == op2Val) && (op2Val != 0)) || ((op2Val + 1 == op1Val) && (op1Val != 0)))
         {
             const bool shouldReverseCondition = (op1Val + 1 == op2Val);
 
@@ -3853,6 +3854,78 @@ void Lowering::TryLowerCnsIntCselToCinc(GenTreeOp* select, GenTree* cond)
         DISPTREERANGE(BlockRange(), select);
         JITDUMP("\n");
     }
+}
+
+//----------------------------------------------------------------------------------------------
+// TryLowerSelectToZeroRegCSOp: Lower integral selects with 1 or -1 on either arm to
+// csinc/csinv using wzr/xzr (0 + 1 == 1, ~0 == -1), including csetm for 0/-1 selects.
+//
+// Arguments:
+//     select - The select node (GT_SELECT or GT_SELECTCC)
+//     cond   - The condition node that select uses
+//
+void Lowering::TryLowerSelectToZeroRegCSOp(GenTreeOp* select, GenTree* cond)
+{
+    assert(select->OperIs(GT_SELECT, GT_SELECTCC));
+
+    const bool is64Bit        = genTypeSize(select) == 8;
+    auto       isZeroRegConst = [is64Bit](GenTree* op) {
+        if (!op->IsIntegralConst() || op->IsIconHandle())
+        {
+            return false;
+        }
+        int64_t val = op->AsIntCon()->IntegralValue();
+        return (val == 1) || (is64Bit ? (val == -1) : (static_cast<int32_t>(val) == -1));
+    };
+
+    // csinc/csinv only transforms gtOp2 (the false arm).
+    GenTree* constOp = nullptr;
+    if (isZeroRegConst(select->gtOp2))
+    {
+        constOp = select->gtOp2;
+    }
+    else if (isZeroRegConst(select->gtOp1))
+    {
+        constOp = select->gtOp1;
+    }
+    else
+    {
+        return;
+    }
+
+    if (constOp == select->gtOp1)
+    {
+        if (select->OperIs(GT_SELECT))
+        {
+            if (!m_compiler->gtTryReverseCond(cond))
+            {
+                return;
+            }
+        }
+        else
+        {
+            select->AsOpCC()->gtCondition = GenCondition::Reverse(select->AsOpCC()->gtCondition);
+        }
+        std::swap(select->gtOp1, select->gtOp2);
+    }
+
+    const bool isCC = select->OperIs(GT_SELECTCC);
+    genTreeOps newOper;
+    if (constOp->IsIntegralConst(1))
+    {
+        newOper = isCC ? GT_SELECT_INCCC : GT_SELECT_INC;
+    }
+    else
+    {
+        newOper = isCC ? GT_SELECT_INVCC : GT_SELECT_INV;
+    }
+
+    constOp->AsIntCon()->SetIconValue(0);
+    MakeSrcContained(select, constOp);
+    select->SetOper(newOper);
+    JITDUMP("Converted to csinc/csinv with zero register:\n");
+    DISPTREERANGE(BlockRange(), select);
+    JITDUMP("\n");
 }
 
 //----------------------------------------------------------------------------------------------
