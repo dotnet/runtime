@@ -2004,7 +2004,7 @@ inline void GenTree::SetOper(genTreeOps oper, ValueNumberUpdate vnUpdate)
         case GT_MUL_LONG:
             // We sometimes bash GT_MUL to GT_MUL_LONG, which converts it from GenTreeOp to GenTreeMultiRegOp.
             AsMultiRegOp()->gtOtherReg = REG_NA;
-            AsMultiRegOp()->ClearOtherRegFlags();
+            AsMultiRegOp()->ClearMultiRegFlags();
             break;
 #endif
         case GT_LCL_FLD:

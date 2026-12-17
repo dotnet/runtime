@@ -55,6 +55,7 @@ protected:
         ComputeMemoryLiveness     = false,
         IsLIR                     = false,
         IsEarly                   = false,
+        IsPostLower               = false,
         EliminateDeadCode         = false,
         TrackAddressExposedLocals = false,
     };
@@ -108,6 +109,7 @@ private:
                                                    VARSET_VALARG_TP     keepAliveVars,
                                                    LclVarDsc&           varDsc,
                                                    GenTreeLclVarCommon* lclVarNode);
+    bool                 IsDeadStoreByRefCount(LclVarDsc& varDsc);
     bool                 RemoveDeadStore(GenTree**           pTree,
                                          LclVarDsc*          varDsc,
                                          VARSET_VALARG_TP    life,
@@ -121,7 +123,7 @@ private:
     bool TryRemoveNonLocalLIR(GenTree* node, LIR::Range* blockRange);
     bool CanUncontainOrRemoveOperands(GenTree* node);
 
-    GenTree* TryRemoveDeadStoreEarly(Statement* stmt, GenTreeLclVarCommon* cur);
+    GenTree* TryRemoveDeadStoreEarly(Statement* stmt, GenTree* cur);
 
 public:
     void Run();
@@ -1226,14 +1228,14 @@ void Liveness<TLiveness>::InterBlockLocalVarLiveness()
                             continue;
                         }
 
-                        if (!ComputeLifeLocal(life, keepAliveVars, cur) || cur->OperIs(GT_STORE_LCL_VARS))
+                        if (!ComputeLifeLocal(life, keepAliveVars, cur))
                         {
                             cur = cur->gtPrev;
                             continue;
                         }
 
                         assert(cur == dst);
-                        cur = TryRemoveDeadStoreEarly(stmt, cur->AsLclVarCommon());
+                        cur = TryRemoveDeadStoreEarly(stmt, cur);
                     }
                 }
                 else
@@ -1241,13 +1243,13 @@ void Liveness<TLiveness>::InterBlockLocalVarLiveness()
                     for (GenTree* cur = stmt->GetTreeListEnd(); cur != nullptr;)
                     {
                         assert(cur->OperIsAnyLocal() || cur->OperIs(GT_STORE_LCL_VARS));
-                        if (!ComputeLifeLocal(life, keepAliveVars, cur) || cur->OperIs(GT_STORE_LCL_VARS))
+                        if (!ComputeLifeLocal(life, keepAliveVars, cur))
                         {
                             cur = cur->gtPrev;
                             continue;
                         }
 
-                        cur = TryRemoveDeadStoreEarly(stmt, cur->AsLclVarCommon());
+                        cur = TryRemoveDeadStoreEarly(stmt, cur);
                     }
                 }
 
@@ -1658,7 +1660,20 @@ void Liveness<TLiveness>::ComputeLife(VARSET_TP&           life,
 
         if (tree->OperIs(GT_STORE_LCL_VARS))
         {
-            ComputeLifeLocal(life, keepAliveVars, tree);
+            unsigned oldCount = tree->AsStoreLclVars()->gtCount;
+            if (ComputeLifeLocal(life, keepAliveVars, tree))
+            {
+                if (RemoveDeadStore(&tree, nullptr, life, &doAgain, pStmtInfoDirty, &storeRemoved DEBUGARG(treeModf)))
+                {
+                    assert(!doAgain);
+                    break;
+                }
+            }
+            else if (tree->AsStoreLclVars()->gtCount != oldCount)
+            {
+                *pStmtInfoDirty = true;
+                INDEBUG(*treeModf = true);
+            }
         }
         else if (tree->IsCall())
         {
@@ -1828,25 +1843,45 @@ bool Liveness<TLiveness>::ComputeLifeLocal(VARSET_TP& life, VARSET_VALARG_TP kee
 {
     if (lclVarNode->OperIs(GT_STORE_LCL_VARS))
     {
-        // Process destinations in reverse definition order so the last definition of a repeated local
-        // sees its live-out state, and earlier overwritten definitions are marked GTF_VAR_DEATH.
-        GenTreeStoreLclVars* store   = lclVarNode->AsStoreLclVars();
-        bool                 allDead = true;
+        // Process destinations backward so the last definition of a repeated local sees its live-out state.
+        // Earlier overwritten definitions can then be identified as dead and removed.
+        GenTreeStoreLclVars* store        = lclVarNode->AsStoreLclVars();
+        unsigned             removedCount = 0;
         for (unsigned i = store->gtCount; i != 0; i--)
         {
             GenTreeStoreLclVars::Destination& dest = store->GetDestination(i - 1);
             LclVarDsc*                        dsc  = m_compiler->lvaGetDesc(dest.LclNum);
-            bool                              dead =
-                dsc->lvTracked
-                                                 ? ComputeLifeTrackedLocalDef(life, keepAliveVars, *dsc, lclVarNode, dest.Flags, dest.LclNum)
-                                                 : TLiveness::EliminateDeadCode && TLiveness::IsLIR && dsc->lvRefCnt() == 1 && !dsc->lvPinned;
+            bool                              dead = dsc->lvTracked
+                                                         ? ComputeLifeTrackedLocalDef(life, keepAliveVars, *dsc, lclVarNode, dest.Flags, dest.LclNum)
+                                                         : IsDeadStoreByRefCount(*dsc);
             if (dead)
             {
-                dest.Flags |= GTF_VAR_DEATH;
+                JITDUMP("Removing dead destination V%02u from [%06u]\n", dest.LclNum, Compiler::dspTreeID(store));
+                removedCount++;
             }
-            allDead &= dead;
+            else if (removedCount != 0)
+            {
+                store->GetDestination(i - 1 + removedCount) = dest;
+            }
         }
-        return allDead;
+
+        if (removedCount != 0)
+        {
+            m_compiler->fgStmtRemoved = true;
+            if (removedCount == store->gtCount)
+            {
+                return true;
+            }
+
+            store->gtDestinations += removedCount;
+            store->gtCount -= removedCount;
+
+            if (TLiveness::IsPostLower)
+            {
+                store->UpdateUnusedSourceRegisters(m_compiler);
+            }
+        }
+        return false;
     }
     unsigned lclNum = lclVarNode->AsLclVarCommon()->GetLclNum();
 
@@ -1999,6 +2034,28 @@ bool Liveness<TLiveness>::ComputeLifeTrackedLocalDef(VARSET_TP&       life,
     return false;
 }
 
+template <typename TLiveness>
+bool Liveness<TLiveness>::IsDeadStoreByRefCount(LclVarDsc& varDsc)
+{
+    assert(!varDsc.lvTracked);
+
+    // We have accurate ref counts when running late liveness so we can eliminate
+    // some stores if the lhs local has a ref count of 1.
+    if (!TLiveness::IsPostLower || (varDsc.lvRefCnt() != 1) || varDsc.lvPinned)
+    {
+        return false;
+    }
+
+    if (varDsc.lvIsStructField)
+    {
+        return (m_compiler->lvaGetDesc(varDsc.lvParentLcl)->lvRefCnt() == 1) &&
+               (m_compiler->lvaGetParentPromotionType(&varDsc) == Compiler::PROMOTION_TYPE_DEPENDENT);
+    }
+
+    return !varTypeIsPromotable(varDsc.lvType) ||
+           (m_compiler->lvaGetPromotionType(&varDsc) != Compiler::PROMOTION_TYPE_INDEPENDENT);
+}
+
 //------------------------------------------------------------------------
 // Compiler::fgComputeLifeUntrackedLocal:
 //    Compute the changes to local var liveness due to a use or a def of an untracked local var.
@@ -2028,29 +2085,9 @@ bool Liveness<TLiveness>::ComputeLifeUntrackedLocal(VARSET_TP&           life,
 
     bool isDef = ((lclVarNode->gtFlags & GTF_VAR_DEF) != 0);
 
-    // We have accurate ref counts when running late liveness so we can eliminate
-    // some stores if the lhs local has a ref count of 1.
-    if (TLiveness::EliminateDeadCode && TLiveness::IsLIR && isDef && (varDsc.lvRefCnt() == 1) && !varDsc.lvPinned)
+    if (isDef && IsDeadStoreByRefCount(varDsc))
     {
-        if (varDsc.lvIsStructField)
-        {
-            if ((m_compiler->lvaGetDesc(varDsc.lvParentLcl)->lvRefCnt() == 1) &&
-                (m_compiler->lvaGetParentPromotionType(&varDsc) == Compiler::PROMOTION_TYPE_DEPENDENT))
-            {
-                return true;
-            }
-        }
-        else if (varTypeIsPromotable(varDsc.lvType))
-        {
-            if (m_compiler->lvaGetPromotionType(&varDsc) != Compiler::PROMOTION_TYPE_INDEPENDENT)
-            {
-                return true;
-            }
-        }
-        else
-        {
-            return true;
-        }
+        return true;
     }
 
     if (!varTypeIsPromotable(varDsc.TypeGet()) ||
@@ -2116,7 +2153,7 @@ bool Liveness<TLiveness>::ComputeLifeUntrackedLocal(VARSET_TP&           life,
 // RemoveDeadStore - remove a store to a local which has no exposed uses.
 //
 //   pTree          - GenTree** to local, including store-form local or local addr (post-rationalize)
-//   varDsc         - var that is being stored to
+//   varDsc         - var that is being stored to, or nullptr for GT_STORE_LCL_VARS
 //   life           - current live tracked vars (maintained as we walk backwards)
 //   doAgain        - out parameter, true if we should restart the statement
 //   pStmtInfoDirty - should defer the cost computation to the point after the reverse walk is completed?
@@ -2135,14 +2172,13 @@ bool Liveness<TLiveness>::RemoveDeadStore(GenTree**           pTree,
 {
     assert(!TLiveness::IsLIR);
 
+    GenTree* const store = *pTree;
+    assert((varDsc == nullptr) == store->OperIs(GT_STORE_LCL_VARS));
+
     // Vars should have already been checked for address exposure by this point.
-    assert(!varDsc->IsAddressExposed());
+    assert((varDsc == nullptr) || !varDsc->IsAddressExposed());
 
-    GenTree* const tree = *pTree;
-
-    // We can have two types of stores: STORE_LCL_VAR/STORE_LCL_FLD, ...) or a call,
-    // in which case we bail (we most likely cannot remove the call anyway).
-    if (!tree->OperIsLocalStore())
+    if (!store->OperIsLocalStore() && !store->OperIs(GT_STORE_LCL_VARS))
     {
         *pStoreRemoved = false;
         return false;
@@ -2151,8 +2187,7 @@ bool Liveness<TLiveness>::RemoveDeadStore(GenTree**           pTree,
     // We are now committed to removing the store.
     *pStoreRemoved = true;
 
-    GenTreeLclVarCommon* store = tree->AsLclVarCommon();
-    GenTree*             value = store->Data();
+    GenTree* value = store->Data();
 
     // Check for side effects.
     GenTree* sideEffList = nullptr;
@@ -2228,11 +2263,11 @@ bool Liveness<TLiveness>::RemoveDeadStore(GenTree**           pTree,
         // This is an INTERIOR STATEMENT with a dead store - remove it.
         // TODO-Cleanup: I'm not sure this assert is valuable; we've already determined this when
         // we computed that it was dead.
-        if (varDsc->lvTracked)
+        if ((varDsc != nullptr) && varDsc->lvTracked)
         {
             noway_assert(!VarSetOps::IsMember(m_compiler, life, varDsc->lvVarIndex));
         }
-        else
+        else if (varDsc != nullptr)
         {
             for (unsigned i = 0; i < varDsc->lvFieldCnt; ++i)
             {
@@ -2508,12 +2543,10 @@ void Liveness<TLiveness>::ComputeLifeLIR(VARSET_TP& life, BasicBlock* block, VAR
 
             case GT_STORE_LCL_VARS:
             {
-                bool allDead = ComputeLifeLocal(life, keepAliveVars, node);
-                if (TLiveness::EliminateDeadCode && allDead)
+                if (ComputeLifeLocal(life, keepAliveVars, node))
                 {
                     node->Data()->SetUnusedValue();
                     blockRange.Remove(node);
-                    m_compiler->fgStmtRemoved = true;
                 }
                 break;
             }
@@ -2852,9 +2885,9 @@ bool Liveness<TLiveness>::CanUncontainOrRemoveOperands(GenTree* node)
 //    The next node to compute liveness for (in a backwards traversal).
 //
 template <typename TLiveness>
-GenTree* Liveness<TLiveness>::TryRemoveDeadStoreEarly(Statement* stmt, GenTreeLclVarCommon* cur)
+GenTree* Liveness<TLiveness>::TryRemoveDeadStoreEarly(Statement* stmt, GenTree* cur)
 {
-    if (!stmt->GetRootNode()->OperIsLocalStore() || (stmt->GetRootNode() != cur))
+    if ((stmt->GetRootNode() != cur) || (!cur->OperIsLocalStore() && !cur->OperIs(GT_STORE_LCL_VARS)))
     {
         return cur->gtPrev;
     }
@@ -2864,7 +2897,7 @@ GenTree* Liveness<TLiveness>::TryRemoveDeadStoreEarly(Statement* stmt, GenTreeLc
     assert(stmt->GetTreeListEnd() == cur);
 
     GenTree* sideEffects = nullptr;
-    m_compiler->gtExtractSideEffList(stmt->GetRootNode()->AsLclVarCommon()->Data(), &sideEffects);
+    m_compiler->gtExtractSideEffList(cur->Data(), &sideEffects);
 
     if (sideEffects == nullptr)
     {
@@ -2897,6 +2930,7 @@ void Compiler::fgSsaLiveness()
             ComputeMemoryLiveness     = true,
             IsLIR                     = false,
             IsEarly                   = false,
+            IsPostLower               = false,
             EliminateDeadCode         = true,
             TrackAddressExposedLocals = false,
         };
@@ -2924,6 +2958,7 @@ void Compiler::fgAsyncLiveness()
             ComputeMemoryLiveness     = false,
             IsLIR                     = true,
             IsEarly                   = false,
+            IsPostLower               = false,
             EliminateDeadCode         = false,
             TrackAddressExposedLocals = true,
         };
@@ -2951,6 +2986,7 @@ void Compiler::fgPostLowerLiveness()
             ComputeMemoryLiveness     = false,
             IsLIR                     = true,
             IsEarly                   = false,
+            IsPostLower               = true,
             EliminateDeadCode         = true,
             TrackAddressExposedLocals = false,
         };
@@ -2996,6 +3032,7 @@ PhaseStatus Compiler::fgEarlyLiveness()
             ComputeMemoryLiveness     = false,
             IsLIR                     = false,
             IsEarly                   = true,
+            IsPostLower               = false,
             EliminateDeadCode         = true,
             TrackAddressExposedLocals = false,
         };

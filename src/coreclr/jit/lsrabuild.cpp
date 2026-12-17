@@ -2973,8 +2973,10 @@ RefPosition* LinearScan::BuildDef(GenTree* tree, SingleTypeRegSet dstCandidates,
                (dstCandidates == genSingleTypeRegMask(tree->GetRegByIndex(multiRegIdx))));
     }
 
+    const bool isMultiReg = tree->IsMultiRegNode();
+
     RegisterType type;
-    if (!tree->IsMultiRegNode())
+    if (!isMultiReg)
     {
         type = getDefType(tree);
     }
@@ -2992,7 +2994,7 @@ RefPosition* LinearScan::BuildDef(GenTree* tree, SingleTypeRegSet dstCandidates,
     Interval* interval = newInterval(type);
     if (tree->GetRegNum() != REG_NA)
     {
-        if (!tree->IsMultiRegNode() || (multiRegIdx == 0))
+        if (!isMultiReg || (multiRegIdx == 0))
         {
             assert((dstCandidates == RBM_NONE) || (dstCandidates == genSingleTypeRegMask(tree->GetRegNum())));
             dstCandidates = genSingleTypeRegMask(tree->GetRegNum());
@@ -3020,7 +3022,7 @@ RefPosition* LinearScan::BuildDef(GenTree* tree, SingleTypeRegSet dstCandidates,
     }
     RefPosition* defRefPosition =
         newRefPosition(interval, currentLoc + 1, RefTypeDef, tree, dstCandidates, multiRegIdx);
-    if (tree->IsUnusedValue())
+    if (tree->IsUnusedValue() || (isMultiReg && tree->IsRegUnusedByIdx(multiRegIdx)))
     {
         defRefPosition->isLocalDefUse = true;
         defRefPosition->lastUse       = true;
@@ -4014,34 +4016,45 @@ void LinearScan::BuildStoreLocDef(GenTree* storeLoc, LclVarDsc* varDsc, RefPosit
 //
 int LinearScan::BuildStoreLclVars(GenTreeStoreLclVars* store)
 {
-    GenTree* source = store->Data();
-    assert(store->gtCount == (source->IsMultiRegNode() ? source->GetMultiRegCount(m_compiler) : 1));
-    for (unsigned i = 0; i < store->gtCount; i++)
+    GenTree* source    = store->Data();
+    unsigned regCount  = source->IsMultiRegNode() ? source->GetMultiRegCount(m_compiler) : 1;
+    unsigned destIndex = 0;
+    for (unsigned regIndex = 0; regIndex < regCount; regIndex++)
     {
-        GenTreeStoreLclVars::Destination& def        = store->GetDestination(i);
-        LclVarDsc*                        dsc        = m_compiler->lvaGetDesc(def.LclNum);
-        SingleTypeRegSet                  candidates = RBM_NONE;
+        GenTreeStoreLclVars::Destination* def = store->TryMatchDestinationToRegister(m_compiler, destIndex, regIndex);
+        if (def == nullptr)
+        {
+            // A source register without a destination is unused and has no use.
+            assert(source->IsMultiRegNode() && source->IsRegUnusedByIdx(regIndex));
+            continue;
+        }
+
+        LclVarDsc*       dsc        = m_compiler->lvaGetDesc(def->LclNum);
+        SingleTypeRegSet candidates = RBM_NONE;
 #ifdef TARGET_X86
         if (varTypeIsByte(dsc))
         {
             candidates = allByteRegs();
         }
 #endif
-        RefPosition* use = BuildUse(source, candidates, i);
+        RefPosition* use = BuildUse(source, candidates, regIndex);
+
         if (isCandidateVar(dsc))
         {
-            BuildStoreLocDef(store, dsc, use, i);
+            BuildStoreLocDef(store, dsc, use, destIndex);
         }
         else
         {
-            def.RegNum = REG_NA;
+            def->RegNum = REG_NA;
         }
-        if (i + 1 < store->gtCount)
+        destIndex++;
+        if (destIndex < store->gtCount)
         {
             currentLoc += 2;
         }
     }
-    return store->gtCount;
+    assert(destIndex == store->gtCount);
+    return regCount;
 }
 
 //------------------------------------------------------------------------

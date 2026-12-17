@@ -7821,17 +7821,29 @@ void CodeGen::genJmpPlaceArgs(GenTree* jmp)
 //
 void CodeGen::genStoreLclVars(GenTreeStoreLclVars* store)
 {
-    GenTree* source = store->Data();
-    for (unsigned i = 0; i < store->gtCount; i++)
+    GenTree* source       = store->Data();
+    GenTree* actualSource = source->gtSkipReloadOrCopy();
+    bool     isMultiReg   = actualSource->IsMultiRegNode();
+    unsigned regCount     = isMultiReg ? actualSource->GetMultiRegCount(m_compiler) : 1;
+    unsigned destIndex    = 0;
+    for (unsigned regIndex = 0; regIndex < regCount; regIndex++)
     {
-        regNumber sourceReg = source->IsMultiRegNode() ? genConsumeReg(source, i) : genConsumeReg(source);
-        GenTreeStoreLclVars::Destination& def          = store->GetDestination(i);
-        LclVarDsc*                        dsc          = m_compiler->lvaGetDesc(def.LclNum);
-        regNumber                         targetReg    = static_cast<regNumber>(def.RegNum);
-        bool                              writeThrough = dsc->lvTracked && dsc->IsAlwaysAliveInMemory();
-        bool                              spill        = (def.Flags & GTF_SPILL) != 0;
+        GenTreeStoreLclVars::Destination* dest = store->TryMatchDestinationToRegister(m_compiler, destIndex, regIndex);
+        if (dest == nullptr)
+        {
+            assert(actualSource->IsMultiRegNode() && actualSource->IsRegUnusedByIdx(regIndex));
+            continue;
+        }
+
+        regNumber sourceReg = isMultiReg ? genConsumeReg(source, regIndex) : genConsumeReg(source);
+
+        destIndex++;
+        LclVarDsc* dsc          = m_compiler->lvaGetDesc(dest->LclNum);
+        regNumber  targetReg    = static_cast<regNumber>(dest->RegNum);
+        bool       writeThrough = dsc->lvTracked && dsc->IsAlwaysAliveInMemory();
+        bool       spill        = (dest->Flags & GTF_SPILL) != 0;
         // A last-use definition may still require a write-through spill for EH.
-        bool      storeToStack = spill || writeThrough || ((targetReg == REG_NA) && ((def.Flags & GTF_VAR_DEATH) == 0));
+        bool      storeToStack = spill || writeThrough || ((targetReg == REG_NA) && ((dest->Flags & GTF_VAR_DEATH) == 0));
         var_types type         = dsc->TypeGet();
         regNumber storeReg     = sourceReg;
         if (varTypeIsSmall(type) && ((targetReg != REG_NA) || (storeToStack && dsc->lvNormalizeOnStore())))
@@ -7873,12 +7885,12 @@ void CodeGen::genStoreLclVars(GenTreeStoreLclVars* store)
         {
             var_types storeType = dsc->lvNormalizeOnStore() ? genActualType(type) : type;
             GetEmitter()->emitIns_S_R(ins_StoreFromSrc(storeReg, storeType), emitTypeSize(storeType), storeReg,
-                                      def.LclNum, 0);
+                                      dest->LclNum, 0);
         }
-        treeLifeUpdater->UpdateLifeScalar(store, def.LclNum, def.Flags, targetReg);
+        treeLifeUpdater->UpdateLifeScalar(store, dest->LclNum, dest->Flags, targetReg);
         if (targetReg != REG_NA)
         {
-            if ((def.Flags & GTF_VAR_DEATH) == 0)
+            if ((dest->Flags & GTF_VAR_DEATH) == 0)
             {
                 gcInfo.gcMarkRegPtrVal(targetReg, type);
             }
@@ -7888,6 +7900,7 @@ void CodeGen::genStoreLclVars(GenTreeStoreLclVars* store)
             dsc->SetRegNum(REG_STK);
         }
     }
+    assert(destIndex == store->gtCount);
 }
 
 //------------------------------------------------------------------------
