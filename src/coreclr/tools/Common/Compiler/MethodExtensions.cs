@@ -203,8 +203,7 @@ namespace ILCompiler
         /// </summary>
         public static bool IsAsyncCall(this MethodDesc method)
         {
-            if (method.IsAsyncVariant() || method.IsReturnDroppingAsyncThunk() ||
-                (method.IsAsync && !method.GetTypicalMethodDefinition().Signature.ReturnsTaskOrValueTask()))
+            if (method.CanHaveAsyncSuspensionPoints())
             {
                 return true;
             }
@@ -226,6 +225,12 @@ namespace ILCompiler
 
             return false;
         }
+
+        // Instantiating thunks use the async ABI but forward with a tail await,
+        // so they cannot have suspension points of their own.
+        public static bool CanHaveAsyncSuspensionPoints(this MethodDesc method)
+            => method.IsAsyncVariant() || method.IsReturnDroppingAsyncThunk() ||
+                (method.IsAsync && !method.GetTypicalMethodDefinition().Signature.ReturnsTaskOrValueTask());
 
         /// <summary>
         /// Check if this is an async method whose codegen supports passing it the IL of the original non-async method.

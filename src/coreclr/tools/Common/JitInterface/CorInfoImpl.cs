@@ -1445,8 +1445,8 @@ namespace Internal.JitInterface
             MethodDesc calleeMethod = HandleToObject(calleeHnd);
 
 #if !READYTORUN
-            // A non-async root method cannot host the suspension points introduced by inlining an async callee.
-            if (calleeMethod.IsAsyncCall() && !MethodBeingCompiled.IsAsyncCall())
+            // Inlining an async callee can introduce suspension points in the root method.
+            if (calleeMethod.IsAsyncCall() && !MethodBeingCompiled.CanHaveAsyncSuspensionPoints())
             {
                 return CorInfoInline.INLINE_FAIL;
             }
