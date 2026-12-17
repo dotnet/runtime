@@ -679,22 +679,15 @@ void Compiler::unwindSaveRegWindows(regNumber reg, unsigned offset)
 // unwindV3Enabled: Whether to record Unwind Information V3 alongside V1.
 //
 // Return Value:
-//    True if JitUnwindV3 is set, in a DEBUG (Checked) JIT targeting Windows. Always false in a
-//    release JIT, where the knob does not exist.
+//    True if JitUnwindV3 is set. Always false in a release JIT.
 //
 // Notes:
-//    The V3 information is recorded but not yet reserved or emitted, so this changes neither the
-//    generated code nor its V1 unwind information.
-//
-//    TODO-Unwind-V3: Linux. Except for NativeAOT, which uses CFI, the JIT emits the same
-//    Windows-format unwind information on Linux, where the runtime's own unwinder reads it rather
-//    than the OS. The Linux JIT will eventually need to emit Unwind V3 too, for the same reason as
-//    on Windows (PUSH2/POP2 and R16-R31), once that unwinder understands it.
+//    TODO-Unwind-V3: Not yet supported with CFI (NativeAOT on Unix).
 //
 bool Compiler::unwindV3Enabled()
 {
 #ifdef DEBUG
-    return TargetOS::IsWindows && (JitConfig.JitUnwindV3() != 0);
+    return JitConfig.JitUnwindV3() != 0;
 #else
     return false;
 #endif

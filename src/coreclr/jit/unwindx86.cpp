@@ -70,10 +70,6 @@ void Compiler::unwindDeallocStack(unsigned size)
 {
 }
 
-void Compiler::unwindSetSPFromFrameReg(regNumber reg, unsigned offset, unsigned frameSize)
-{
-}
-
 void Compiler::unwindRestoreReg(regNumber reg, unsigned offset)
 {
 }

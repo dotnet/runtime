@@ -10631,13 +10631,11 @@ void CodeGen::genFnEpilog(BasicBlock* block)
 
                 GetEmitter()->emitIns_R_AR(INS_lea, EA_PTRSIZE, REG_SPBASE, REG_FPBASE, -offset);
 
+#ifdef TARGET_AMD64
                 // This undoes both the frame pointer establishment, reported with the same delta in
                 // genFnProlog, and the local frame allocation.
-                //
-                // TODO-Cleanup: This path is shared with x86, where unwindSetSPFromFrameReg is a no-op
-                // but genSPtoFPdelta() is still evaluated, with its asserts, for the argument. Only
-                // AMD64 needs the call; it could be made AMD64-only, as unwindPop2 is.
                 m_compiler->unwindSetSPFromFrameReg(REG_FPBASE, genSPtoFPdelta(), m_compiler->compLclFrameSize);
+#endif // TARGET_AMD64
             }
         }
 

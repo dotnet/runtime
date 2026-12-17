@@ -10255,9 +10255,9 @@ public:
     void unwindPop(regNumber reg);
 #if defined(TARGET_AMD64)
     void unwindPop2(regNumber reg1, regNumber reg2);
+    void unwindSetSPFromFrameReg(regNumber reg, unsigned offset, unsigned frameSize);
 #endif // TARGET_AMD64
     void unwindDeallocStack(unsigned size);
-    void unwindSetSPFromFrameReg(regNumber reg, unsigned offset, unsigned frameSize);
     void unwindRestoreReg(regNumber reg, unsigned offset);
 #endif // TARGET_XARCH
 
