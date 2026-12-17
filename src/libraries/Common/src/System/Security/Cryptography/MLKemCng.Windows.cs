@@ -195,28 +195,16 @@ namespace System.Security.Cryptography
                 ExportKeyWithEncryptedOnlyExport(
                     static (ref readonly mlKemPrivateKeyAsn, algorithm, destination) =>
                     {
-                        ReadOnlySpan<byte> seedValue = default;
-                        bool hasSeed = false;
+                        ReadOnlyMemory<byte>? seedValue = mlKemPrivateKeyAsn.Seed ?? mlKemPrivateKeyAsn.Both?.Seed;
 
-                        if (mlKemPrivateKeyAsn.HasSeed)
+                        if (seedValue is ReadOnlyMemory<byte> seed)
                         {
-                            hasSeed = true;
-                            seedValue = mlKemPrivateKeyAsn.Seed;
-                        }
-                        else if (mlKemPrivateKeyAsn.HasBoth)
-                        {
-                            hasSeed = true;
-                            seedValue = mlKemPrivateKeyAsn.Both.Seed;
-                        }
-
-                        if (hasSeed)
-                        {
-                            if (seedValue.Length != algorithm.PrivateSeedSizeInBytes)
+                            if (seed.Length != algorithm.PrivateSeedSizeInBytes)
                             {
                                 throw new CryptographicException(SR.Argument_PrivateSeedWrongSizeForAlgorithm);
                             }
 
-                            seedValue.CopyTo(destination);
+                            seed.Span.CopyTo(destination);
                             return;
                         }
 
@@ -241,41 +229,27 @@ namespace System.Security.Cryptography
             {
                 ExportKeyWithEncryptedOnlyExport(static (ref readonly mlKemPrivateKeyAsn, algorithm, destination) =>
                 {
-                    ReadOnlySpan<byte> decapsulationKeyValue = default;
-                    bool hasDecapsulationKey = false;
+                    ReadOnlyMemory<byte>? decapsulationKeyValue = mlKemPrivateKeyAsn.ExpandedKey ?? mlKemPrivateKeyAsn.Both?.ExpandedKey;
 
-                    if (mlKemPrivateKeyAsn.HasExpandedKey)
+                    if (decapsulationKeyValue is ReadOnlyMemory<byte> decapsulationKey)
                     {
-                        hasDecapsulationKey = true;
-                        decapsulationKeyValue = mlKemPrivateKeyAsn.ExpandedKey;
-                    }
-                    else if (mlKemPrivateKeyAsn.HasBoth)
-                    {
-                        hasDecapsulationKey = true;
-                        decapsulationKeyValue = mlKemPrivateKeyAsn.Both.ExpandedKey;
-                    }
-
-                    if (hasDecapsulationKey)
-                    {
-                        if (decapsulationKeyValue.Length != algorithm.DecapsulationKeySizeInBytes)
+                        if (decapsulationKey.Length != algorithm.DecapsulationKeySizeInBytes)
                         {
                             throw new CryptographicException(SR.Argument_PrivateKeyWrongSizeForAlgorithm);
                         }
 
-                        decapsulationKeyValue.CopyTo(destination);
+                        decapsulationKey.Span.CopyTo(destination);
                         return;
                     }
 
-                    if (mlKemPrivateKeyAsn.HasSeed)
+                    if (mlKemPrivateKeyAsn.Seed is ReadOnlyMemory<byte> seedValue)
                     {
-                        ReadOnlySpan<byte> seedValue = mlKemPrivateKeyAsn.Seed;
-
                         if (seedValue.Length != algorithm.PrivateSeedSizeInBytes)
                         {
                             throw new CryptographicException(SR.Argument_PrivateSeedWrongSizeForAlgorithm);
                         }
 
-                        using (MLKem cloned = MLKemImplementation.ImportPrivateSeedImpl(algorithm, seedValue))
+                        using (MLKem cloned = MLKemImplementation.ImportPrivateSeedImpl(algorithm, seedValue.Span))
                         {
                             cloned.ExportDecapsulationKey(destination);
                             return;
@@ -410,7 +384,7 @@ namespace System.Security.Cryptography
         }
 
         private delegate void KeySelectorFunc(
-            ref readonly ValueMLKemPrivateKeyAsn mlKemPrivateKeyAsn,
+            ref readonly MLKemPrivateKeyAsn mlKemPrivateKeyAsn,
             MLKemAlgorithm algorithm,
             Span<byte> destination);
 
@@ -420,12 +394,12 @@ namespace System.Security.Cryptography
 
             try
             {
-                ReadOnlySpan<byte> privateKey = KeyFormatHelper.ReadPkcs8([Algorithm.Oid], pkcs8.AsSpan(), out _);
-                scoped ValueMLKemPrivateKeyAsn mlKemPrivateKeyAsn;
+                ReadOnlyMemory<byte> privateKey = KeyFormatHelper.ReadPkcs8([Algorithm.Oid], pkcs8.AsMemory(), out _);
+                MLKemPrivateKeyAsn mlKemPrivateKeyAsn;
 
                 try
                 {
-                    ValueMLKemPrivateKeyAsn.Decode(privateKey, AsnEncodingRules.BER, out mlKemPrivateKeyAsn);
+                    mlKemPrivateKeyAsn = MLKemPrivateKeyAsn.Decode(privateKey, AsnEncodingRules.BER);
                 }
                 catch (AsnContentException e)
                 {
