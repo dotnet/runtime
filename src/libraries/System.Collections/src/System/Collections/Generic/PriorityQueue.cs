@@ -487,9 +487,9 @@ namespace System.Collections.Generic
         {
             ArgumentNullException.ThrowIfNull(elements);
 
-            int count;
-            if (elements is ICollection<TElement> collection &&
-                (count = collection.Count) > _nodes.Length - _size)
+            int count = 0;
+            ICollection<TElement>? collection = elements as ICollection<TElement>;
+            if (collection is not null && (count = collection.Count) > _nodes.Length - _size)
             {
                 Grow(checked(_size + count));
             }
@@ -514,7 +514,7 @@ namespace System.Collections.Generic
                 _size = i;
                 _version++;
             }
-            else if (elements is ICollection<TElement> collection && count > 0 && count >= _size)
+            else if (collection is not null && count > 0 && count >= _size)
             {
                 // For a sufficiently large batch, appending and heapifying is O(n + m),
                 // whereas enqueuing each item individually is O(m log(n + m)).
