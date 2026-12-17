@@ -342,6 +342,7 @@ set(VM_SOURCES_WKS
     eecontract.cpp
     eepolicy.cpp
     eetoprofinterfaceimpl.cpp
+    eventpipeactivityid.cpp
     eventpipeinternal.cpp
     fcall.cpp
     fieldmarshaler.cpp
@@ -400,6 +401,10 @@ set(VM_SOURCES_WKS
     ${VM_SOURCES_GDBJIT}
 )
 
+if (CLR_CMAKE_TARGET_BROWSER)
+    list(REMOVE_ITEM VM_SOURCES_WKS eventpipeinternal.cpp)
+endif()
+
 if (FEATURE_MULTICOREJIT)
     list(APPEND VM_SOURCES_WKS
         multicorejit.cpp
@@ -449,7 +454,6 @@ set(VM_HEADERS_WKS
     comutilnative.h
     customattribute.h
     custommarshalerinfo.h
-    diagnosticserveradapter.h
     dllimport.h
     dllimportcallback.h
     eeconfig.h
@@ -459,6 +463,7 @@ set(VM_HEADERS_WKS
     eetoprofinterfaceimpl.h
     eetoprofinterfaceimpl.inl
     eventpipeadapter.h
+    eventpipeadapter.inc
     eventpipeadaptertypes.h
     eventpipeinternal.h
     fcall.h

@@ -3,7 +3,7 @@
 
 /* eslint-disable no-console */
 
-import gitCommitInfo from "git-commit-info";
+import { execFileSync } from "node:child_process";
 
 if (process.env.ContinuousIntegrationBuild === undefined) {
     throw new Error("ContinuousIntegrationBuild environment variable is not defined");
@@ -41,10 +41,12 @@ export const artifactsObjDir = "../../artifacts/obj";
 
 export let gitHash;
 try {
-    const gitInfo = gitCommitInfo();
-    gitHash = gitInfo.hash;
-} catch (e) {
-    gitHash = "unknown";
+    gitHash = execFileSync("git", ["rev-parse", "HEAD"], {
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+} catch {
+    // Builds outside a Git checkout leave the hash undefined, matching git-commit-info.
 }
 
 export const envConstants = {
