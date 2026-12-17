@@ -781,7 +781,8 @@ namespace ILCompiler.ObjectWriter
         /// </summary>
         /// <param name="CodeStart">The starting offset of the code within section stream.</param>
         /// <param name="Size">The size of the code blob.</param>
-        private readonly record struct CodeBlob(uint CodeStart, uint Size)
+        /// <param name="Size">The length of the ULEB that encoded the size of the blob.</param>
+        private readonly record struct CodeBlob(uint CodeStart, uint Size, uint EncodedSizeLength)
         {
             /// <summary>
             /// The ending offset of the code blob within the section stream.
@@ -790,7 +791,7 @@ namespace ILCompiler.ObjectWriter
             /// <summary>
             /// The offset of the size prefix within the section stream.
             /// </summary>
-            public uint EntryStart => CodeStart - DwarfHelper.SizeOfULEB128((ulong)Size);
+            public uint EntryStart => CodeStart - EncodedSizeLength;
         }
 
         private static List<CodeBlob> ParseCodeBlobs(Stream sectionStream)
@@ -798,11 +799,11 @@ namespace ILCompiler.ObjectWriter
             List<CodeBlob> blobs = new();
             while (true)
             {
-                ulong? decoded = DwarfHelper.ReadULEB128(sectionStream, out _);
+                ulong? decoded = DwarfHelper.ReadULEB128(sectionStream, out int bytesRead);
                 if (decoded is null) break; // end of stream
 
                 Debug.Assert(sectionStream.Position + (long)decoded <= sectionStream.Length);
-                blobs.Add(new CodeBlob((uint)sectionStream.Position, (uint)decoded));
+                blobs.Add(new CodeBlob((uint)sectionStream.Position, (uint)decoded, (uint)bytesRead));
                 sectionStream.Position += (long)decoded;
             }
 
