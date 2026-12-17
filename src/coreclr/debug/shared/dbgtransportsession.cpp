@@ -2312,7 +2312,7 @@ void DbgTransportSession::TransportWorker()
 
 #if defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)
     if (WaitHandle::Wait(*m_hProcessExited, 0) == 0)
-        CleanupTargetProcess(true, 10);
+        CleanupTargetProcess(false, 10);
 #endif // RIGHT_SIDE_COMPILE && HOST_UNIX
 
 #if !defined(RIGHT_SIDE_COMPILE) && defined(HOST_UNIX)

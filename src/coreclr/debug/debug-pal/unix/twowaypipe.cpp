@@ -134,17 +134,24 @@ static bool IsSameNamedLockFile(int fd, const char *name)
         fdStat.st_dev == nameStat.st_dev && fdStat.st_ino == nameStat.st_ino;
 }
 
-static bool WaitForPipeWriter(int fd, bool (*shouldAbort)(void*), void* abortContext)
+// A legacy server in resync sends its first message as soon as it connects, so the probe can read real
+// data. That also proves a writer exists; the byte is returned in pendingByte for TwoWayPipe::Read().
+static bool WaitForPipeWriter(int fd, bool (*shouldAbort)(void*), void* abortContext, int *pendingByte)
 {
     for (uint32_t waitedMilliseconds = 0; waitedMilliseconds < 5000; waitedMilliseconds += 10)
     {
         if (shouldAbort != nullptr && shouldAbort(abortContext))
             return false;
 
-        char byte;
+        unsigned char byte;
         ssize_t result = read(fd, &byte, 1);
         if (result == -1 && (errno == EAGAIN || errno == EWOULDBLOCK))
             return true;
+        if (result == 1)
+        {
+            *pendingByte = byte;
+            return true;
+        }
         if (result != 0 && !(result == -1 && errno == EINTR))
             return false;
 
@@ -527,7 +534,7 @@ bool TwoWayPipe::Connect(const ProcessDescriptor& pd, bool (*shouldAbort)(void*)
 
     // A nonblocking read returns EOF until the server opens its writer. Unlike poll(), an EAGAIN
     // result proves that a writer exists even on platforms which don't report an initial POLLHUP.
-    if (legacyServer && !WaitForPipeWriter(m_inboundPipe, shouldAbort, abortContext))
+    if (legacyServer && !WaitForPipeWriter(m_inboundPipe, shouldAbort, abortContext, &m_pendingInboundByte))
     {
         CloseHandles();
         return false;
@@ -732,8 +739,19 @@ int TwoWayPipe::Read(void *buffer, DWORD bufferSize)
     _ASSERTE(m_state == ServerConnected || m_state == ClientConnected);
 
     int totalBytesRead = 0;
-    int bytesRead;
+    int bytesRead = 0;
     int cb = bufferSize;
+
+    if (m_pendingInboundByte != -1 && cb > 0)
+    {
+        *(unsigned char*)buffer = (unsigned char)m_pendingInboundByte;
+        m_pendingInboundByte = -1;
+        totalBytesRead = 1;
+        buffer = (char*)buffer + 1;
+        cb--;
+        if (cb == 0)
+            return totalBytesRead;
+    }
 
     while ((bytesRead = (int)read(m_inboundPipe, buffer, cb)) > 0)
     {
@@ -789,6 +807,8 @@ bool TwoWayPipe::Disconnect()
 
 void TwoWayPipe::CloseHandles()
 {
+    m_pendingInboundByte = -1;
+
     if (m_inboundPipe != INVALID_PIPE)
     {
         close(m_inboundPipe);

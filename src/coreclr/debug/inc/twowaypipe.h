@@ -39,6 +39,7 @@ public:
         , m_clientLock(INVALID_PIPE)
         , m_publishLock(INVALID_PIPE)
         , m_targetPid(ProcessDescriptor::UNINITIALIZED_PID)
+        , m_pendingInboundByte(-1)
 #endif // HOST_UNIX
     {}
 
@@ -123,6 +124,7 @@ private:
 
     int m_inboundPipe, m_outboundPipe, m_clientLock, m_publishLock; // FIFO descriptors and per-target locks
     DWORD m_targetPid;
+    int m_pendingInboundByte; // byte read while probing a legacy server for a writer, or -1
     char m_inPipeName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];   // filename of the inbound pipe
     char m_outPipeName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];  // filename of the outbound pipe
     char m_clientLockName[MAX_DEBUGGER_TRANSPORT_PIPE_NAME_LENGTH];

@@ -248,7 +248,7 @@ void DbgTransportTarget::ReleaseTransport(DbgTransportSession *pTransport)
                 delete entry;
 #ifdef HOST_UNIX
                 lock.Release();
-                cleanupTransport->CleanupTargetProcess(true, 10);
+                cleanupTransport->CleanupTargetProcess(false, 10);
                 cleanupTransport->Release();
 #endif // HOST_UNIX
             }
