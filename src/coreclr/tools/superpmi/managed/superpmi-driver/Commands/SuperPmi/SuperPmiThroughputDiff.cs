@@ -52,7 +52,7 @@ internal sealed class SuperPmiThroughputDiff(SuperPmiSettings s, List<string> mc
 
         List<TpDiffCollection> tpDiffs = [];
 
-        using (TempDir temp = new(null, s.SkipCleanup))
+        using (TempDirectory temp = new(null, s.SkipCleanup))
         {
             string tempLocation = temp.Path;
             Log.Debug("");
@@ -71,11 +71,7 @@ internal sealed class SuperPmiThroughputDiff(SuperPmiSettings s, List<string> mc
                 ReplayUtil.AddRunFlags(flags, s);
 
                 // superpmi runs from Core_Root so that coredistools can be loaded (relative to the current directory on Unix).
-                int returnCode;
-                using (new ChangeDir(s.CoreRoot!))
-                {
-                    returnCode = ProcessRunner.RunAndLog([_pinPath, .. pinOptions, "--", _superpmiPath, .. flags, baseJitPath, diffJitPath, mchFile]);
-                }
+                int returnCode = ProcessRunner.RunAndLog([_pinPath, .. pinOptions, "--", _superpmiPath, .. flags, baseJitPath, diffJitPath, mchFile], workingDirectory: s.CoreRoot);
 
                 ReplayUtil.PrintSuperPmiErrorResult(returnCode, s);
 
@@ -89,7 +85,7 @@ internal sealed class SuperPmiThroughputDiff(SuperPmiSettings s, List<string> mc
                 if (baseInstructions != 0 && diffInstructions != 0)
                 {
                     long deltaInstructions = diffInstructions - baseInstructions;
-                    Log.Info($"Total instructions executed delta: {deltaInstructions} ({PyFormat.Percent((double)deltaInstructions / baseInstructions, 2)} of base)");
+                    Log.Info($"Total instructions executed delta: {deltaInstructions} ({NumberFormat.Percent((double)deltaInstructions / baseInstructions, 2)} of base)");
                     tpDiffs.Add(new TpDiffCollection(Path.GetFileName(mchFile), baseMetrics, diffMetrics, tpPerContext));
                 }
                 else

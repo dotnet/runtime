@@ -70,7 +70,7 @@ internal static class SuperPmiSummaries
 
     public static string FormatDelta(long baseValue, long diffValue)
     {
-        string text = (diffValue >= baseValue ? "+" : "") + PyFormat.Int(diffValue - baseValue);
+        string text = (diffValue >= baseValue ? "+" : "") + NumberFormat.Int(diffValue - baseValue);
         return diffValue != baseValue ? HtmlColor(diffValue > baseValue ? "red" : "green", text) : text;
     }
 
@@ -78,7 +78,7 @@ internal static class SuperPmiSummaries
 
     public static string FormatPct(double pct, int decimals = 2)
     {
-        string text = (pct > 0 ? "+" : "") + PyFormat.Fixed(pct, decimals) + "%";
+        string text = (pct > 0 ? "+" : "") + NumberFormat.Fixed(pct, decimals) + "%";
         return pct != 0 ? HtmlColor(pct > 0 ? "red" : "green", text) : text;
     }
 
@@ -119,12 +119,12 @@ internal static class SuperPmiSummaries
         long missingDiffContexts = SumDiff("Overall", "Missing compiles");
         long totalContexts = missingBaseContexts + SumBase("Overall", "Successful compiles") + SumBase("Overall", "Failing compiles");
 
-        string Missed(long missing) => $"{PyFormat.Int(missing)} ({PyFormat.Fixed((double)missing / totalContexts * 100, 2)}%)";
+        string Missed(long missing) => $"{NumberFormat.Int(missing)} ({NumberFormat.Fixed((double)missing / totalContexts * 100, 2)}%)";
 
         void WriteTopContextSection()
         {
             const string NumContextsColor = "#1460aa";
-            w.Write($"Diffs are based on {HtmlColor(NumContextsColor, PyFormat.Int(diffedContexts))} contexts ({HtmlColor(NumContextsColor, PyFormat.Int(diffedMinOptsContexts))} MinOpts, {HtmlColor(NumContextsColor, PyFormat.Int(diffedOptsContexts))} FullOpts).\n\n");
+            w.Write($"Diffs are based on {HtmlColor(NumContextsColor, NumberFormat.Int(diffedContexts))} contexts ({HtmlColor(NumContextsColor, NumberFormat.Int(diffedMinOptsContexts))} MinOpts, {HtmlColor(NumContextsColor, NumberFormat.Int(diffedOptsContexts))} FullOpts).\n\n");
 
             if (missingBaseContexts > 0 || missingDiffContexts > 0)
             {
@@ -171,7 +171,7 @@ internal static class SuperPmiSummaries
 
                         long baseBytes = c.Base[row]["Diffed code bytes"].AsLong;
                         long diffBytes = c.Diff[row]["Diffed code bytes"].AsLong;
-                        w.Write($"|{c.MchFile}|{PyFormat.Int(baseBytes)}|{FormatDelta(baseBytes, diffBytes)}|{FormatPct(c.Diff[row]["Relative PerfScore Geomean (Diffs)"].Value * 100 - 100)}|\n");
+                        w.Write($"|{c.MchFile}|{NumberFormat.Int(baseBytes)}|{FormatDelta(baseBytes, diffBytes)}|{FormatPct(c.Diff[row]["Relative PerfScore Geomean (Diffs)"].Value * 100 - 100)}|\n");
                     }
                 });
             }
@@ -200,7 +200,7 @@ internal static class SuperPmiSummaries
                 void WriteSizeRow(string name, List<DetailsRow> diffs)
                 {
                     (int improvements, int regressions, int same, long byteImprovements, long byteRegressions) = CalculateSizeImprovementsRegressions(Sizes(diffs));
-                    w.Write($"|{name}|{PyFormat.Int(diffs.Count)}|{HtmlColor("green", PyFormat.Int(improvements))}|{HtmlColor("red", PyFormat.Int(regressions))}|{HtmlColor("blue", PyFormat.Int(same))}|{HtmlColor("green", "-" + PyFormat.Int(byteImprovements))}|{HtmlColor("red", "+" + PyFormat.Int(byteRegressions))}|\n");
+                    w.Write($"|{name}|{NumberFormat.Int(diffs.Count)}|{HtmlColor("green", NumberFormat.Int(improvements))}|{HtmlColor("red", NumberFormat.Int(regressions))}|{HtmlColor("blue", NumberFormat.Int(same))}|{HtmlColor("green", "-" + NumberFormat.Int(byteImprovements))}|{HtmlColor("red", "+" + NumberFormat.Int(byteRegressions))}|\n");
                 }
 
                 foreach (AsmDiffsCollection c in asmDiffs)
@@ -222,7 +222,7 @@ internal static class SuperPmiSummaries
                 {
                     (int improvements, int regressions, int same, double psImprovements, double psRegressions) = CalculatePerfScoreImprovementsRegressions(PerfScores(c.Diffs));
                     double perfScoreGeomean = c.Diff["FullOpts"]["Relative PerfScore Geomean"].Value - 1;
-                    w.Write($"|{c.MchFile}|{PyFormat.Int(c.Diffs.Count)}|{HtmlColor("green", PyFormat.Int(improvements))}|{HtmlColor("red", PyFormat.Int(regressions))}|{HtmlColor("blue", PyFormat.Int(same))}|{FormatPct(psImprovements * 100)}|{FormatPct(psRegressions * 100)}|{FormatPct(perfScoreGeomean * 100, 4)}|\n");
+                    w.Write($"|{c.MchFile}|{NumberFormat.Int(c.Diffs.Count)}|{HtmlColor("green", NumberFormat.Int(improvements))}|{HtmlColor("red", NumberFormat.Int(regressions))}|{HtmlColor("blue", NumberFormat.Int(same))}|{FormatPct(psImprovements * 100)}|{FormatPct(psRegressions * 100)}|{FormatPct(perfScoreGeomean * 100, 4)}|\n");
                 }
 
                 w.Write("\n---\n\n");
@@ -244,8 +244,8 @@ internal static class SuperPmiSummaries
 
             void WriteContextRow(string name, long[] v)
             {
-                string Pct(long missed) => v[5] != 0 ? PyFormat.Fixed((double)missed / v[5] * 100, 2) : "N/A";
-                w.Write($"|{name}|{PyFormat.Int(v[0])}|{PyFormat.Int(v[1])}|{PyFormat.Int(v[2])}|{PyFormat.Int(v[3])} ({Pct(v[3])}%)|{PyFormat.Int(v[4])} ({Pct(v[4])}%)|\n");
+                string Pct(long missed) => v[5] != 0 ? NumberFormat.Fixed((double)missed / v[5] * 100, 2) : "N/A";
+                w.Write($"|{name}|{NumberFormat.Int(v[0])}|{NumberFormat.Int(v[1])}|{NumberFormat.Int(v[2])}|{NumberFormat.Int(v[3])} ({Pct(v[3])}%)|{NumberFormat.Int(v[4])} ({Pct(v[4])}%)|\n");
             }
 
             foreach ((string name, long[] values) in rows)
@@ -402,7 +402,7 @@ internal static class SuperPmiSummaries
                 {
                     long baseInstructions = Instructions(c.Base, row);
                     long diffInstructions = Instructions(c.Diff, row);
-                    w.Write($"|{c.MchFile}|{PyFormat.Int(baseInstructions)}|{PyFormat.Int(diffInstructions)}|{ComputeAndFormatPct(baseInstructions, diffInstructions)}|\n");
+                    w.Write($"|{c.MchFile}|{NumberFormat.Int(baseInstructions)}|{NumberFormat.Int(diffInstructions)}|{ComputeAndFormatPct(baseInstructions, diffInstructions)}|\n");
                 }
 
                 w.Write("\n");
@@ -443,7 +443,7 @@ internal static class SuperPmiSummaries
                 w.Write("|---|--:|--:|--:|--:|\n");
                 foreach (TpContext r in rows)
                 {
-                    w.Write($"|{r.Collection}|{r.Context}|{PyFormat.Int(r.BaseInstructions)}|{PyFormat.Int(r.DiffInstructions)}|{ComputeAndFormatPct(r.BaseInstructions, r.DiffInstructions)}|\n");
+                    w.Write($"|{r.Collection}|{r.Context}|{NumberFormat.Int(r.BaseInstructions)}|{NumberFormat.Int(r.DiffInstructions)}|{ComputeAndFormatPct(r.BaseInstructions, r.DiffInstructions)}|\n");
                 }
             });
         }
@@ -470,8 +470,6 @@ internal static class SuperPmiSummaries
 
     public static void WriteMetricDiffMarkdownSummary(TextWriter w, List<string> baseJitOptions, List<string> diffJitOptions, List<MetricDiffCollection> metricDiffs)
     {
-        static string FormatValue(Num value) => value.IsFloat ? PyFormat.Fixed(value.Value, 2, thousands: true) : PyFormat.Int(value);
-
         WriteJitOptions(w, baseJitOptions, diffJitOptions);
 
         List<string> allMetrics = [.. metricDiffs.SelectMany(c => c.Metrics).Distinct()];
@@ -515,7 +513,7 @@ internal static class SuperPmiSummaries
                 w.Write("|---|--:|--:|--:|\n");
                 foreach ((string mchFile, Num baseValue, Num diffValue) in significantDiffs)
                 {
-                    w.Write($"|{mchFile}|{FormatValue(baseValue)}|{FormatValue(diffValue)}|{ComputeAndFormatPct(baseValue.Value, diffValue.Value)}|\n");
+                    w.Write($"|{mchFile}|{NumberFormat.Metric(baseValue)}|{NumberFormat.Metric(diffValue)}|{ComputeAndFormatPct(baseValue.Value, diffValue.Value)}|\n");
                 }
             });
         }
@@ -550,7 +548,7 @@ internal static class SuperPmiSummaries
                         w.Write("|---|--:|--:|--:|\n");
                         foreach ((string mchFile, Num baseValue, Num diffValue) in rows)
                         {
-                            w.Write($"|{mchFile}|{FormatValue(baseValue)}|{FormatValue(diffValue)}|{ComputeAndFormatPct(baseValue.Value, diffValue.Value)}|\n");
+                            w.Write($"|{mchFile}|{NumberFormat.Metric(baseValue)}|{NumberFormat.Metric(diffValue)}|{ComputeAndFormatPct(baseValue.Value, diffValue.Value)}|\n");
                         }
                     });
                 }

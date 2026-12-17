@@ -182,10 +182,10 @@ internal static class DiffsSetup
     /// <summary>Clones dotnet/jitutils and publishes a self-contained jit-analyze for the host into <paramref name="jitAnalyzeBuildDirectory"/>.</summary>
     private static void BuildJitAnalyze(Settings settings, string jitAnalyzeBuildDirectory)
     {
-        using (TempDir jitutils = new())
+        using (TempDirectory jitutils = new())
         {
             string jitutilsDirectory = jitutils.Path;
-            ProcessRunner.RunCommand(["git", "clone", "--quiet", "--depth", "1", "https://github.com/dotnet/jitutils", jitutilsDirectory]);
+            ProcessRunner.RunCommand(["git", "clone", "--quiet", "--depth", "1", "https://github.com/dotnet/jitutils", jitutilsDirectory], jitutilsDirectory);
 
             // Running the script once makes sure the repo's ".dotnet" directory exists.
             ProcessRunner.RunCommand([DotnetScriptPath(settings.SourceDirectory), "--info"], jitutilsDirectory);

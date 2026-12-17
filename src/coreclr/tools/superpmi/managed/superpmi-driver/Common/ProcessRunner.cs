@@ -98,8 +98,8 @@ internal static class ProcessRunner
     }
 
     /// <summary>Runs a command with stderr merged into stdout, logging "Invoking: ..." and each output line at <paramref name="level"/>.</summary>
-    public static int RunAndLog(IReadOnlyList<string> command, LogLevel level = LogLevel.Debug) =>
-        RunAndLogReturnOutput(command, level).ExitCode;
+    public static int RunAndLog(IReadOnlyList<string> command, LogLevel level = LogLevel.Debug, string? workingDirectory = null) =>
+        RunAndLogReturnOutput(command, level, workingDirectory).ExitCode;
 
     /// <summary>Like <see cref="RunAndLog"/>, also returning the output lines.</summary>
     public static (int ExitCode, List<string> Output) RunAndLogReturnOutput(
@@ -110,7 +110,7 @@ internal static class ProcessRunner
     {
         Log.Write(level, "Invoking: " + string.Join(" ", command));
         (int exitCode, string output) = RunMerged(command, workingDirectory, environment);
-        List<string> lines = Py.SplitLines(output);
+        List<string> lines = TextLines.Split(output);
         foreach (string line in lines)
         {
             Log.Write(level, line);
@@ -172,9 +172,9 @@ internal static class ProcessRunner
     }
 
     /// <summary>Runs a command capturing stdout; stderr goes to the console's stderr.</summary>
-    public static (int ExitCode, string Stdout) RunForStdout(IReadOnlyList<string> command)
+    public static (int ExitCode, string Stdout) RunForStdout(IReadOnlyList<string> command, string? workingDirectory = null)
     {
-        CommandResult result = RunCapturedAsync(command).GetAwaiter().GetResult();
+        CommandResult result = RunCapturedAsync(command, workingDirectory).GetAwaiter().GetResult();
         if (result.Stderr.Length != 0)
         {
             Console.Error.Write(result.Stderr);

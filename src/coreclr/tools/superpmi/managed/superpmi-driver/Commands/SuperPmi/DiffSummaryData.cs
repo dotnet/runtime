@@ -349,15 +349,15 @@ internal static class SummaryJson
         foreach ((string name, Num value) in set)
         {
             writer.WritePropertyName(name);
-
-            // Floats keep a decimal point (5.0) so that they read back as floats.
-            writer.WriteRawValue(value.ToString() switch
+            if (!value.IsFloat)
             {
-                "nan" => "NaN",
-                "inf" => "Infinity",
-                "-inf" => "-Infinity",
-                var text => text,
-            }, skipInputValidation: true);
+                writer.WriteNumberValue(value.AsLong);
+                continue;
+            }
+
+            // ReadMetricSet reads numbers with a '.' or exponent as floats, so 5.0 must not be written as 5.
+            string text = value.Value.ToString("R", CultureInfo.InvariantCulture);
+            writer.WriteRawValue(text.AsSpan().IndexOfAny('.', 'E') < 0 ? text + ".0" : text);
         }
 
         writer.WriteEndObject();

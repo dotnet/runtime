@@ -8,7 +8,7 @@ namespace SuperPmi.Driver;
 
 /// <summary>
 /// A metric value that remembers whether it is an integer or a floating point number, so that summaries format
-/// it ("{:,d}" vs "{:,.2f}") and serialize it to JSON (5 vs 5.0) the same way regardless of where it came from.
+/// it as "1,234" or "1,234.56" and the summary JSON reads it back as the same kind of number.
 /// </summary>
 internal readonly record struct Num(double Value, bool IsFloat)
 {
@@ -28,8 +28,7 @@ internal readonly record struct Num(double Value, bool IsFloat)
 
     public static Num operator -(Num a, Num b) => new(a.Value - b.Value, a.IsFloat || b.IsFloat);
 
-    /// <summary>Python's str() of the value.</summary>
-    public override string ToString() => IsFloat ? Py.FloatRepr(Value) : AsLong.ToString(CultureInfo.InvariantCulture);
+    public override string ToString() => IsFloat ? Value.ToString(CultureInfo.InvariantCulture) : AsLong.ToString(CultureInfo.InvariantCulture);
 }
 
 /// <summary>A set of named metrics, e.g. the "Overall" metrics of a collection.</summary>
@@ -49,21 +48,23 @@ internal sealed class DiffMetrics : Dictionary<string, MetricSet>
 {
 }
 
-/// <summary>Formatting that matches Python's format specifications used by the summaries and log messages.</summary>
-internal static class PyFormat
+/// <summary>Invariant number formatting for the summaries and log messages.</summary>
+internal static class NumberFormat
 {
     private static readonly CultureInfo s_invariant = CultureInfo.InvariantCulture;
 
-    /// <summary>"{:,d}"</summary>
+    /// <summary>An integer with thousands separators.</summary>
     public static string Int(long value) => value.ToString("N0", s_invariant);
 
-    /// <summary>"{:,d}" of an integral metric.</summary>
     public static string Int(Num value) => Int(value.AsLong);
 
-    /// <summary>"{:.Nf}", or "{:,.Nf}" with <paramref name="thousands"/>.</summary>
+    /// <summary>A number with <paramref name="decimals"/> decimals, optionally with thousands separators.</summary>
     public static string Fixed(double value, int decimals, bool thousands = false) =>
         value.ToString((thousands ? "N" : "F") + decimals.ToString(s_invariant), s_invariant);
 
-    /// <summary>"{:.N%}"</summary>
+    /// <summary>A ratio as a percentage with <paramref name="decimals"/> decimals.</summary>
     public static string Percent(double value, int decimals) => Fixed(value * 100, decimals) + "%";
+
+    /// <summary>A metric value: an integer, or a float with 2 decimals, both with thousands separators.</summary>
+    public static string Metric(Num value) => value.IsFloat ? Fixed(value.Value, 2, thousands: true) : Int(value);
 }

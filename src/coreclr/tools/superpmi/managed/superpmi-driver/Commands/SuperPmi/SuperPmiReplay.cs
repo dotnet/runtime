@@ -20,7 +20,7 @@ internal sealed class SuperPmiReplay(SuperPmiSettings s, List<string> mchFiles, 
         List<string> filesWithReplayFailures = [];
         ReplayAsserts allAsserts = new();
 
-        using (TempDir temp = new())
+        using (TempDirectory temp = new())
         {
             string tempLocation = temp.Path;
             Log.Debug("");
@@ -68,7 +68,7 @@ internal sealed class SuperPmiReplay(SuperPmiSettings s, List<string> mchFiles, 
                 string detailsInfoFile = ReplayUtil.GetDetailsFilePath(s, mchFile, tempLocation);
 
                 List<string> command = [_superpmiPath, .. commonFlags, "-f", failMclFile, "-details", detailsInfoFile, jitPath, mchFile];
-                (int returnCode, List<string> replayOutput) = ProcessRunner.RunAndLogReturnOutput(command);
+                (int returnCode, List<string> replayOutput) = ProcessRunner.RunAndLogReturnOutput(command, workingDirectory: tempLocation);
                 ReplayUtil.PrintSuperPmiErrorResult(returnCode, s);
 
                 DiffMetrics replayMetrics = AggregateReplayMetrics(detailsInfoFile);

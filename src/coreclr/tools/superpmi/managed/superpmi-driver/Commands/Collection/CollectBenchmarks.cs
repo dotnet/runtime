@@ -198,7 +198,7 @@ internal static partial class CollectBenchmarks
             collectionCommand.Append(" DOTNET_JitOptRepeat:\"*\"");
         }
 
-        using TempDir tempLocation = new();
+        using TempDirectory tempLocation = new();
         string scriptPath = Path.Combine(tempLocation.Path, scriptName);
 
         // JitName is unset so that the dotnet process doesn't fail, and the tiering settings so that the parent
@@ -223,6 +223,7 @@ internal static partial class CollectBenchmarks
         ProcessRunner.RunCommand(
             Driver.Command("collect", "--clean", "-core_root", coreRoot, "-log_file", settings.LogFile,
                 "-output_mch_path", outputMchName, "-log_level", "debug", scriptPath),
+            tempLocation.Path,
             exitOnFail: true);
     }
 
@@ -305,7 +306,7 @@ internal static partial class CollectBenchmarks
 
         Console.WriteLine("Method indices to strip:");
         List<string> filteredContextList = [];
-        foreach (string entry in Py.SplitLines(dumpMap.Stdout))
+        foreach (string entry in TextLines.Split(dumpMap.Stdout))
         {
             Match match = BoilerplateMethodRegex().Match(entry);
             if (match.Success)

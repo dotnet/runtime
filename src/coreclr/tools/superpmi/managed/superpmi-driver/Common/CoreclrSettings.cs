@@ -137,7 +137,7 @@ internal sealed class CoreclrSettings
         var other => throw new SpmiException($"Unknown architecture: {other}"),
     };
 
-    /// <summary>Python's <c>str.capitalize()</c>: first character upper-cased, the rest lower-cased.</summary>
+    /// <summary>First character upper-cased, the rest lower-cased (e.g. "checked" becomes "Checked").</summary>
     public static string Capitalize(string value) =>
         value.Length == 0 ? value : char.ToUpperInvariant(value[0]) + value[1..].ToLowerInvariant();
 

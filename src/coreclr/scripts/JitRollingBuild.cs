@@ -296,7 +296,7 @@ static class RollingBuild
             return 0;
         }
 
-        // Use the same default download location for the JIT as superpmi.py uses for downloading a baseline JIT.
+        // Use the same default download location for the JIT as superpmi-driver uses for downloading a baseline JIT.
         targetDir = Path.GetFullPath(targetDir ?? Path.Combine(settings.SpmiLocation, "basejit", $"{gitHash}.{settings.HostOs}.{settings.Arch}.{settings.BuildType}"));
         Directory.CreateDirectory(targetDir);
 

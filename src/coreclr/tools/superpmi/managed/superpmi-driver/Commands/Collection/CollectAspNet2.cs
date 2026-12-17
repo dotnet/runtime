@@ -19,6 +19,9 @@ namespace SuperPmi.Driver;
 /// <example>superpmi-driver collect-aspnet2 --core_root C:\runtime\artifacts\bin\coreclr\windows.x64.Checked --output_mch aspnet2.mch</example>
 internal static class CollectAspNet2
 {
+    // The crank_data directory that the tools run in (and write temp.mch, fail.mcl and the .mc files to).
+    private static string s_workDirectory = "";
+
     private const int CrankPort = 5010;
 
     private static readonly (string Name, string[] ExtraArgs)[] s_scenarios =
@@ -156,7 +159,7 @@ internal static class CollectAspNet2
         }
 
         Directory.CreateDirectory(workDirBase);
-        Environment.CurrentDirectory = workDirBase;
+        s_workDirectory = workDirBase;
 
         int exitCode = 0;
         Process? agentProcess = null;
@@ -232,7 +235,7 @@ internal static class CollectAspNet2
         RunCommand([Path.Combine(coreRootPath, CollectionUtil.NativeExe("superpmi")), "-v", "ewmi", "-f", "fail.mcl", jitLib, "temp.mch"]);
 
         // Strip.
-        if (FileUtil.IsNonzeroLengthFile("fail.mcl"))
+        if (FileUtil.IsNonzeroLengthFile(Path.Combine(workDirBase, "fail.mcl")))
         {
             Console.WriteLine("Replay had failures, cleaning...");
             RunCommand([mcsCmd, "-strip", "fail.mcl", "temp.mch", outputMchPath]);
@@ -240,7 +243,7 @@ internal static class CollectAspNet2
         else
         {
             Console.WriteLine("Replay was clean...");
-            File.Copy("temp.mch", outputMchPath, overwrite: true);
+            File.Copy(Path.Combine(workDirBase, "temp.mch"), outputMchPath, overwrite: true);
         }
 
         // Index.
@@ -257,8 +260,8 @@ internal static class CollectAspNet2
             File.Delete(mcFile);
         }
 
-        File.Delete("temp.mch");
-        File.Delete("fail.mcl");
+        File.Delete(Path.Combine(workDirBase, "temp.mch"));
+        File.Delete(Path.Combine(workDirBase, "fail.mcl"));
     }
 
     /// <summary>Runs a command with the console inherited, retrying it on failure. Returns whether it succeeded.</summary>
@@ -269,7 +272,7 @@ internal static class CollectAspNet2
         {
             try
             {
-                int exitCode = CollectionUtil.RunInherited(command);
+                int exitCode = CollectionUtil.RunInherited(command, s_workDirectory);
                 if (exitCode == 0)
                 {
                     return true;
@@ -347,7 +350,7 @@ internal static class CollectAspNet2
         }
         else
         {
-            using TempDir temp = new(changeDirectory: false);
+            using TempDirectory temp = new();
             string scriptPath = Path.Combine(temp.Path, "dotnet-install.sh");
             CollectionUtil.DownloadFile("https://dot.net/v1/dotnet-install.sh", scriptPath);
             File.SetUnixFileMode(scriptPath,
@@ -401,6 +404,7 @@ internal static class CollectAspNet2
         {
             UseShellExecute = false,
             CreateNoWindow = true,
+            WorkingDirectory = s_workDirectory,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,

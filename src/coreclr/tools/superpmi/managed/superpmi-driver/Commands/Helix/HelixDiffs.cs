@@ -290,7 +290,7 @@ internal sealed class HelixDiffs
         Directory.CreateDirectory(uploadDirectory);
 
         bool dasmFilePresent = false;
-        using TempDir prepDirectory = new();
+        using TempDirectory prepDirectory = new();
         IEnumerable<string> spmiFiles = Directory.Exists(_spmiLocation) ? Directory.EnumerateFiles(_spmiLocation, "*", SearchOption.AllDirectories) : [];
         foreach (string dasmSrcFile in spmiFiles)
         {
@@ -320,7 +320,7 @@ internal sealed class HelixDiffs
         }
 
         // The archive is built outside the directory being archived.
-        using TempDir archiveDirectory = new(changeDirectory: false);
+        using TempDirectory archiveDirectory = new();
         string zipPath = Path.Combine(archiveDirectory.Path, "Asmdiffs_" + tagName);
         Console.WriteLine("Creating archive: " + zipPath);
         zipPath += ".zip";

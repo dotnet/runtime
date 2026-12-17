@@ -158,7 +158,7 @@ internal sealed class SuperPmiSettings
         }
 
         string? spmiLocation = Str("spmi_location");
-        s.SpmiLocation = spmiLocation is not null ? spmiLocation
+        s.SpmiLocation = spmiLocation is not null ? Path.GetFullPath(spmiLocation)
             : Environment.GetEnvironmentVariable("SUPERPMI_CACHE_DIRECTORY") is string cacheDirectory ? Path.GetFullPath(cacheDirectory)
             : Path.GetFullPath(Path.Combine(s.ArtifactsLocation, "spmi"));
         s.NoProgress = Flag("no_progress");
@@ -433,7 +433,7 @@ internal sealed class SuperPmiSettings
         Parallelism = options.GetString(result, "parallelism");
         string? errorLimit = options.GetString(result, "error_limit");
         ErrorLimit = errorLimit is not null && errorLimit.Length != 0 && errorLimit.All(char.IsDigit) ? errorLimit : null;
-        SpmiLogFile = options.GetString(result, "spmi_log_file");
+        SpmiLogFile = FullPathOrSame(options.GetString(result, "spmi_log_file"));
         JitName = options.GetString(result, "jit_name");
         Altjit = options.GetFlag(result, "altjit") || ForceAltjit;
 
@@ -442,6 +442,9 @@ internal sealed class SuperPmiSettings
             throw new SpmiException("-spmi_log_file requires --sequential");
         }
     }
+
+    /// <summary>The full path (from the current directory), or null or empty as is.</summary>
+    private static string? FullPathOrSame(string? path) => string.IsNullOrEmpty(path) ? path : Path.GetFullPath(path);
 
     private void SetReplayCommonArgs(SuperPmiOptions options, ParseResult result)
     {
@@ -453,7 +456,7 @@ internal sealed class SuperPmiSettings
         Compile = options.GetString(result, "compile");
         ProduceRepro = options.GetFlag(result, "produce_repro");
         PrivateStore = DefaultPrivateStore(options.GetList(result, "private_store"));
-        Details = options.GetString(result, "details");
+        Details = FullPathOrSame(options.GetString(result, "details"));
     }
 
     private void SetBaseDiffArgs(SuperPmiOptions options, ParseResult result)
@@ -537,7 +540,7 @@ internal sealed class SuperPmiSettings
         JitOption = List("jitoption");
         Compile = Str("compile");
         ProduceRepro = Flag("produce_repro");
-        Details = Str("details");
+        Details = FullPathOrSame(Str("details"));
         NoIrChecks = Flag("no_ir_checks");
 
         CollectionCommand = options.CollectionCommand is null ? null : result.GetValue(options.CollectionCommand);

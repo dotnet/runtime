@@ -232,122 +232,119 @@ internal static partial class SuperPmiTools
 
         string defaultBasejitRootDir = Path.Combine(s.SpmiLocation, "basejit");
 
-        using (new ChangeDir(s.RuntimeRepoLocation))
+        string currentHash;
+        if (s.GitHash is null)
         {
-            string currentHash;
-            if (s.GitHash is null)
+            (int exitCode, string stdout) = RunGit(s.RuntimeRepoLocation, ["git", "rev-parse", "HEAD"]);
+            if (exitCode != 0)
             {
-                (int exitCode, string stdout) = RunGit(["git", "rev-parse", "HEAD"]);
-                if (exitCode != 0)
-                {
-                    throw new SpmiException("Couldn't determine current git hash");
-                }
-
-                currentHash = stdout.Trim();
-                Log.Debug($"Current hash: {currentHash}");
-            }
-            else
-            {
-                currentHash = s.GitHash;
+                throw new SpmiException("Couldn't determine current git hash");
             }
 
-            string baselineHash;
-            if (s.BaseGitHash is null)
-            {
-                (int exitCode, string stdout) = RunGit(["git", "branch", "-r", "--sort=-committerdate", "-v", "--list", "*/main"]);
-                if (exitCode != 0)
-                {
-                    throw new SpmiException("Couldn't determine newest 'main' git hash");
-                }
-
-                string[] fields = stdout.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-                if (fields.Length < 2)
-                {
-                    throw new SpmiException("Couldn't determine newest 'main' git hash");
-                }
-
-                (exitCode, stdout) = RunGit(["git", "merge-base", currentHash, fields[1]]);
-                if (exitCode != 0)
-                {
-                    throw new SpmiException("Couldn't determine baseline git hash");
-                }
-
-                baselineHash = stdout.Trim();
-                Log.Info($"Baseline hash: {baselineHash}");
-            }
-            else
-            {
-                baselineHash = s.BaseGitHash;
-            }
-
-            List<string> changeListHashes;
-            if (s.BaseGitHash is null)
-            {
-                (int exitCode, string stdout) = RunGit(["git", "log", "--pretty=format:%H", baselineHash, "-20", "--", "src/coreclr/jit/*", "src/coreclr/inc/jiteeversionguid.h"]);
-                if (exitCode != 0)
-                {
-                    throw new SpmiException("Couldn't determine list of JIT changes starting with baseline hash");
-                }
-
-                changeListHashes = Py.SplitLines(stdout.Trim());
-                if (changeListHashes.Count == 0)
-                {
-                    throw new SpmiException("No JIT changes found starting with baseline hash");
-                }
-            }
-            else
-            {
-                changeListHashes = [s.BaseGitHash];
-            }
-
-            int hashNumber = 1;
-            foreach (string gitHash in changeListHashes)
-            {
-                Log.Debug($"{hashNumber}: {gitHash}");
-
-                string jitName = GetJitName(s);
-                string basejitDir = Path.Combine(defaultBasejitRootDir, $"{gitHash}.{s.HostOs}.{s.Arch}.{s.BuildType}");
-                string basejitPath = Path.Combine(basejitDir, jitName);
-                if (File.Exists(basejitPath))
-                {
-                    s.BaseJitPath = basejitPath;
-                    Log.Info($"Using baseline {s.BaseJitPath}");
-                    return;
-                }
-
-                string blobUri = $"{AzBlobStorageJitRollingBuildContainerUri}/{AzBuildsRootFolder}/{gitHash}/{s.HostOs}/{s.Arch}/{s.BuildType}/{jitName}";
-                List<string> localFiles = Download.DownloadFiles([blobUri], basejitDir, verbose: false, failIfNotFound: false, isAzureStorage: true) ?? [];
-                if (localFiles.Count > 0)
-                {
-                    if (hashNumber > 1)
-                    {
-                        Log.Warning("Warning: the baseline found is not built with the first git hash with JIT code changes; there may be extraneous diffs");
-                    }
-
-                    if (localFiles.Count > 1)
-                    {
-                        Log.Error("Error: downloaded more than one file?");
-                    }
-
-                    s.BaseJitPath = localFiles[0];
-                    Log.Info($"Downloaded {blobUri}");
-                    Log.Info($"Using baseline {s.BaseJitPath}");
-                    return;
-                }
-
-                hashNumber++;
-            }
-
-            Log.Error("Error: no baseline JIT found");
+            currentHash = stdout.Trim();
+            Log.Debug($"Current hash: {currentHash}");
         }
+        else
+        {
+            currentHash = s.GitHash;
+        }
+
+        string baselineHash;
+        if (s.BaseGitHash is null)
+        {
+            (int exitCode, string stdout) = RunGit(s.RuntimeRepoLocation, ["git", "branch", "-r", "--sort=-committerdate", "-v", "--list", "*/main"]);
+            if (exitCode != 0)
+            {
+                throw new SpmiException("Couldn't determine newest 'main' git hash");
+            }
+
+            string[] fields = stdout.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length < 2)
+            {
+                throw new SpmiException("Couldn't determine newest 'main' git hash");
+            }
+
+            (exitCode, stdout) = RunGit(s.RuntimeRepoLocation, ["git", "merge-base", currentHash, fields[1]]);
+            if (exitCode != 0)
+            {
+                throw new SpmiException("Couldn't determine baseline git hash");
+            }
+
+            baselineHash = stdout.Trim();
+            Log.Info($"Baseline hash: {baselineHash}");
+        }
+        else
+        {
+            baselineHash = s.BaseGitHash;
+        }
+
+        List<string> changeListHashes;
+        if (s.BaseGitHash is null)
+        {
+            (int exitCode, string stdout) = RunGit(s.RuntimeRepoLocation, ["git", "log", "--pretty=format:%H", baselineHash, "-20", "--", "src/coreclr/jit/*", "src/coreclr/inc/jiteeversionguid.h"]);
+            if (exitCode != 0)
+            {
+                throw new SpmiException("Couldn't determine list of JIT changes starting with baseline hash");
+            }
+
+            changeListHashes = TextLines.Split(stdout.Trim());
+            if (changeListHashes.Count == 0)
+            {
+                throw new SpmiException("No JIT changes found starting with baseline hash");
+            }
+        }
+        else
+        {
+            changeListHashes = [s.BaseGitHash];
+        }
+
+        int hashNumber = 1;
+        foreach (string gitHash in changeListHashes)
+        {
+            Log.Debug($"{hashNumber}: {gitHash}");
+
+            string jitName = GetJitName(s);
+            string basejitDir = Path.Combine(defaultBasejitRootDir, $"{gitHash}.{s.HostOs}.{s.Arch}.{s.BuildType}");
+            string basejitPath = Path.Combine(basejitDir, jitName);
+            if (File.Exists(basejitPath))
+            {
+                s.BaseJitPath = basejitPath;
+                Log.Info($"Using baseline {s.BaseJitPath}");
+                return;
+            }
+
+            string blobUri = $"{AzBlobStorageJitRollingBuildContainerUri}/{AzBuildsRootFolder}/{gitHash}/{s.HostOs}/{s.Arch}/{s.BuildType}/{jitName}";
+            List<string> localFiles = Download.DownloadFiles([blobUri], basejitDir, verbose: false, failIfNotFound: false, isAzureStorage: true) ?? [];
+            if (localFiles.Count > 0)
+            {
+                if (hashNumber > 1)
+                {
+                    Log.Warning("Warning: the baseline found is not built with the first git hash with JIT code changes; there may be extraneous diffs");
+                }
+
+                if (localFiles.Count > 1)
+                {
+                    Log.Error("Error: downloaded more than one file?");
+                }
+
+                s.BaseJitPath = localFiles[0];
+                Log.Info($"Downloaded {blobUri}");
+                Log.Info($"Using baseline {s.BaseJitPath}");
+                return;
+            }
+
+            hashNumber++;
+        }
+
+        Log.Error("Error: no baseline JIT found");
 
         throw new SpmiException("No baseline JIT found");
     }
 
-    private static (int ExitCode, string Stdout) RunGit(IReadOnlyList<string> command)
+    private static (int ExitCode, string Stdout) RunGit(string repoDirectory, IReadOnlyList<string> command)
     {
         Log.Debug("Invoking: " + string.Join(" ", command));
-        return ProcessRunner.RunForStdout(command);
+        return ProcessRunner.RunForStdout(command, repoDirectory);
     }
 
     public static string GetPintoolsPath(SuperPmiSettings s) =>

@@ -5,7 +5,6 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
-using System.Numerics;
 using Xunit;
 
 using static SuperPmi.Driver.WasmNative;
@@ -84,7 +83,7 @@ public sealed class NativeDumpTests : IDisposable
         Assert.Equal(targets(0x101008), targets(0x201008));
         Assert.Equal(targets(0x101050), targets(0x201050));
         Assert.NotEqual(targets(0x201050), targets(0x201060));
-        foreach (long address in new long[] { 0x201040 + 155 * 16, 0x301408 })
+        foreach (ulong address in new ulong[] { 0x201040 + 155 * 16, 0x301408 })
         {
             Assert.Throws<ComparisonError>(() => targets(address));
         }
@@ -126,7 +125,7 @@ public sealed class NativeDumpTests : IDisposable
 
             string log = $"{Begin}\nname: {Symbol}\nindex: 2\ncompiler: Liftoff\nInstructions (size = 12)\n"
                 + $"0x1000 0 48b8{encoded} REX.W movq rax,{address:x16}\n{suffix}--- End code ---\n{Result}";
-            return Parse(log, libraries: [new LibraryRange(baseAddress, baseAddress + 0x1000, "v8.dll")]);
+            return Parse(log, libraries: [new LibraryRange((ulong)baseAddress, (ulong)baseAddress + 0x1000, "v8.dll")]);
         }
 
         foreach ((bool reloc, bool call) in new[] { (true, false), (false, true) })

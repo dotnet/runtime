@@ -326,7 +326,7 @@ internal static class CollectNativeAotApp
             return dotnet;
         }
 
-        using (TempDir temp = new(changeDirectory: false))
+        using (TempDirectory temp = new())
         {
             if (OperatingSystem.IsWindows())
             {
@@ -490,7 +490,7 @@ internal static class CollectNativeAotApp
     /// </summary>
     private static string RewriteIlcRsp(string originalRsp, string destination, string coreRoot, int? parallelism)
     {
-        List<string> lines = [.. Py.SplitLines(File.ReadAllText(originalRsp, Encoding.UTF8))
+        List<string> lines = [.. File.ReadAllLines(originalRsp, Encoding.UTF8)
             .Where(line => line.Trim().Length != 0)
             .Select(line => s_ilcRspFixups.TryGetValue(line, out string? value) ? $"{line}:{value}" : line)];
         if (parallelism is not null)

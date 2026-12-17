@@ -165,14 +165,14 @@ internal static class SuperPmiCollections
         (long Total, long Free)? before = rootSpaceDirectory is null ? null : GetDiskUsageGb(rootSpaceDirectory);
         if (before is { } b)
         {
-            Log.Debug($"Disk usage ({rootSpaceDirectory}): total {PyFormat.Int(b.Total)} GB; free {PyFormat.Int(b.Free)} GB");
+            Log.Debug($"Disk usage ({rootSpaceDirectory}): total {NumberFormat.Int(b.Total)} GB; free {NumberFormat.Int(b.Free)} GB");
         }
 
         List<string> localMchPaths = DownloadMchFromAzure(s, mchCacheDir);
 
         if (before is { } b2 && GetDiskUsageGb(rootSpaceDirectory!) is { } after)
         {
-            Log.Debug($"Disk usage ({rootSpaceDirectory}): total {PyFormat.Int(after.Total)} GB; free {PyFormat.Int(after.Free)} GB; consumed by download {PyFormat.Int(b2.Free - after.Free)} GB");
+            Log.Debug($"Disk usage ({rootSpaceDirectory}): total {NumberFormat.Int(after.Total)} GB; free {NumberFormat.Int(after.Free)} GB; consumed by download {NumberFormat.Int(b2.Free - after.Free)} GB");
         }
 
         if (s.PrivateStore is not null)
@@ -224,7 +224,7 @@ internal static class SuperPmiCollections
 
         Log.Info("azcopy was found in PATH; will use azcopy for download");
         List<string> localPaths = [];
-        using TempDir temp = new();
+        using TempDirectory temp = new();
         List<string> command = [azcopyPath, "cp", $"{CollectionsUriPrefix}{blobFilterString}*", temp.Path];
         if (s.Filter is not null)
         {
@@ -234,7 +234,7 @@ internal static class SuperPmiCollections
 
         // Logging to a file streams the output to the console.
         string azcopyLogPath = Path.Combine(temp.Path, "azcopy.log");
-        ProcessRunner.RunCommand(command, outputFile: azcopyLogPath);
+        ProcessRunner.RunCommand(command, temp.Path, outputFile: azcopyLogPath);
         File.Delete(azcopyLogPath);
 
         Directory.CreateDirectory(targetDir);
@@ -289,7 +289,7 @@ internal static class SuperPmiCollections
     private static void ZipAndUpload(List<string> filesToUpload, Action<string, string, string> upload)
     {
         long totalBytesUploaded = 0;
-        using (TempDir temp = new())
+        using (TempDirectory temp = new())
         {
             foreach (string file in filesToUpload)
             {

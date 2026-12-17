@@ -425,12 +425,12 @@ sealed class CollectSetup(Settings settings)
         Func<string, bool> acceptableCopy;
         if (platformName == "windows")
         {
-            string[] acceptableExtensions = [".py", ".dll", ".exe", ".json", ".txt", ".xml", ".exports"];
+            string[] acceptableExtensions = [".dll", ".exe", ".json", ".txt", ".xml", ".exports"];
             acceptableCopy = path => acceptableExtensions.Any(path.EndsWith);
         }
         else
         {
-            List<string> acceptableExtensions = [".py", ".dll", ".json", ".txt", ".xml", ".exports", platformName == "linux" ? ".so" : ".dylib"];
+            List<string> acceptableExtensions = [".dll", ".json", ".txt", ".xml", ".exports", platformName == "linux" ? ".so" : ".dylib"];
             if (platformName == "linux")
             {
                 acceptableExtensions.Add(".so.1");
@@ -605,11 +605,14 @@ sealed class CollectSetup(Settings settings)
         SetPipelineVariable("CorrelationPayloadDirectory", correlationPayloadDirectory);
         SetPipelineVariable("WorkItemDirectory", workitemPayloadDirectory);
         SetPipelineVariable("InputArtifacts", inputArtifacts);
-        SetPipelineVariable("Python", s_isWindows ? "py -3" : "python3");
         SetPipelineVariable("Architecture", arch);
         SetPipelineVariable("Queue", helixQueue);
         SetPipelineVariable("HelixSourcePrefix", HelixSourcePrefix);
-        SetPipelineVariable("MchFileTag", settings.MchFileTag ?? "None");
+        if (settings.MchFileTag is not null)
+        {
+            SetPipelineVariable("MchFileTag", settings.MchFileTag);
+        }
+
         SetPipelineVariable("TargetOS", settings.TargetOs);
         SetPipelineVariable("TargetArchitecture", settings.TargetArch);
         SetPipelineVariable("Crossgen2ReferenceDirName", crossgen2ReferenceDirName);

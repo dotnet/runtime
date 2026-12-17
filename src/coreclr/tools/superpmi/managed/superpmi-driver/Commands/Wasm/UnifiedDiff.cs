@@ -3,260 +3,147 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace SuperPmi.Driver;
 
-/// <summary>
-/// <c>difflib.unified_diff</c>, including <c>SequenceMatcher</c>'s matching (with its "autojunk" heuristic), so that
-/// patches have the same hunks as Python's.
-/// </summary>
+/// <summary>Unified diffs of line sequences, using Myers' shortest edit script.</summary>
 internal static class UnifiedDiff
 {
-    private readonly record struct Opcode(char Tag, int I1, int I2, int J1, int J2);
+    /// <summary>One line of the edit script: ' ' (in both), '-' (only in a) or '+' (only in b), with the line positions before it.</summary>
+    private readonly record struct Edit(char Op, int I, int J);
 
-    /// <summary>The diff lines; each line (and the headers) ends with <paramref name="lineTerm"/> where difflib adds it.</summary>
-    public static IEnumerable<string> Generate(IReadOnlyList<string> a, IReadOnlyList<string> b, string fromFile, string toFile, int n = 3, string lineTerm = "\n")
+    /// <summary>The lines of a unified diff (without line terminators), or none if the sequences are equal.</summary>
+    public static List<string> Generate(IReadOnlyList<string> a, IReadOnlyList<string> b, string fromFile, string toFile, int context = 3)
     {
-        bool started = false;
-        foreach (List<Opcode> group in GroupedOpcodes(a, b, n))
+        List<Edit> edits = Edits(a, b);
+        List<string> lines = [];
+        int change = edits.FindIndex(edit => edit.Op != ' ');
+        while (change >= 0)
         {
-            if (!started)
+            // Changes separated by at most 2 * context unchanged lines share a hunk.
+            int changeEnd = change;
+            while (true)
             {
-                started = true;
-                yield return $"--- {fromFile}{lineTerm}";
-                yield return $"+++ {toFile}{lineTerm}";
+                while (changeEnd < edits.Count && edits[changeEnd].Op != ' ')
+                {
+                    changeEnd++;
+                }
+
+                int next = edits.FindIndex(changeEnd, edit => edit.Op != ' ');
+                if (next < 0 || next - changeEnd > 2 * context)
+                {
+                    break;
+                }
+
+                changeEnd = next;
             }
 
-            yield return $"@@ -{FormatRange(group[0].I1, group[^1].I2)} +{FormatRange(group[0].J1, group[^1].J2)} @@{lineTerm}";
-            foreach (Opcode code in group)
+            int start = Math.Max(0, change - context), end = Math.Min(edits.Count, changeEnd + context);
+            int aCount = 0, bCount = 0;
+            for (int k = start; k < end; k++)
             {
-                if (code.Tag == 'e')
-                {
-                    for (int i = code.I1; i < code.I2; i++)
-                    {
-                        yield return " " + a[i];
-                    }
+                aCount += edits[k].Op != '+' ? 1 : 0;
+                bCount += edits[k].Op != '-' ? 1 : 0;
+            }
 
+            if (lines.Count == 0)
+            {
+                lines.Add($"--- {fromFile}");
+                lines.Add($"+++ {toFile}");
+            }
+
+            lines.Add($"@@ -{FormatRange(edits[start].I, aCount)} +{FormatRange(edits[start].J, bCount)} @@");
+
+            // Within a run of changes, the removed lines come before the added ones.
+            List<string> added = [];
+            for (int k = start; k < end; k++)
+            {
+                Edit edit = edits[k];
+                if (edit.Op == '+')
+                {
+                    added.Add("+" + b[edit.J]);
                     continue;
                 }
 
-                if (code.Tag is 'r' or 'd')
+                if (edit.Op == ' ')
                 {
-                    for (int i = code.I1; i < code.I2; i++)
-                    {
-                        yield return "-" + a[i];
-                    }
+                    lines.AddRange(added);
+                    added.Clear();
                 }
 
-                if (code.Tag is 'r' or 'i')
-                {
-                    for (int j = code.J1; j < code.J2; j++)
-                    {
-                        yield return "+" + b[j];
-                    }
-                }
+                lines.Add(edit.Op + a[edit.I]);
             }
+
+            lines.AddRange(added);
+            change = end < edits.Count ? edits.FindIndex(end, edit => edit.Op != ' ') : -1;
         }
+
+        return lines;
     }
 
-    private static string FormatRange(int start, int stop)
+    private static string FormatRange(int start, int count) => count switch
     {
-        int beginning = start + 1;
-        int length = stop - start;
-        if (length == 1)
-        {
-            return beginning.ToString();
-        }
+        0 => $"{start},0",
+        1 => $"{start + 1}",
+        _ => $"{start + 1},{count}",
+    };
 
-        if (length == 0)
-        {
-            beginning--;
-        }
-
-        return $"{beginning},{length}";
-    }
-
-    private static IEnumerable<List<Opcode>> GroupedOpcodes(IReadOnlyList<string> a, IReadOnlyList<string> b, int n)
+    private static List<Edit> Edits(IReadOnlyList<string> a, IReadOnlyList<string> b)
     {
-        List<Opcode> codes = Opcodes(a, b);
-        if (codes.Count == 0)
-        {
-            codes.Add(new Opcode('e', 0, 1, 0, 1));
-        }
+        int n = a.Count, m = b.Count, max = n + m;
 
-        if (codes[0].Tag == 'e')
+        // v[offset + k] is the furthest x reached on diagonal k (x - y); trace[d] keeps diagonals -d-1..d+1 before step d.
+        int offset = max + 1;
+        int[] v = new int[2 * max + 3];
+        List<int[]> trace = [];
+        int steps = -1;
+        for (int d = 0; d <= max && steps < 0; d++)
         {
-            Opcode c = codes[0];
-            codes[0] = c with { I1 = Math.Max(c.I1, c.I2 - n), J1 = Math.Max(c.J1, c.J2 - n) };
-        }
-
-        if (codes[^1].Tag == 'e')
-        {
-            Opcode c = codes[^1];
-            codes[^1] = c with { I2 = Math.Min(c.I2, c.I1 + n), J2 = Math.Min(c.J2, c.J1 + n) };
-        }
-
-        List<Opcode> group = [];
-        foreach (Opcode code in codes)
-        {
-            (int i1, int j1) = (code.I1, code.J1);
-            if (code.Tag == 'e' && code.I2 - i1 > 2 * n)
+            trace.Add(v.AsSpan(offset - d - 1, 2 * d + 3).ToArray());
+            for (int k = -d; k <= d; k += 2)
             {
-                group.Add(code with { I2 = Math.Min(code.I2, i1 + n), J2 = Math.Min(code.J2, j1 + n) });
-                yield return group;
-                group = [];
-                (i1, j1) = (Math.Max(i1, code.I2 - n), Math.Max(j1, code.J2 - n));
-            }
-
-            group.Add(code with { I1 = i1, J1 = j1 });
-        }
-
-        if (group.Count != 0 && !(group.Count == 1 && group[0].Tag == 'e'))
-        {
-            yield return group;
-        }
-    }
-
-    private static List<Opcode> Opcodes(IReadOnlyList<string> a, IReadOnlyList<string> b)
-    {
-        List<Opcode> answer = [];
-        int i = 0, j = 0;
-        foreach ((int ai, int bj, int size) in MatchingBlocks(a, b))
-        {
-            char tag = i < ai && j < bj ? 'r' : i < ai ? 'd' : j < bj ? 'i' : '\0';
-            if (tag != '\0')
-            {
-                answer.Add(new Opcode(tag, i, ai, j, bj));
-            }
-
-            (i, j) = (ai + size, bj + size);
-            if (size != 0)
-            {
-                answer.Add(new Opcode('e', ai, i, bj, j));
-            }
-        }
-
-        return answer;
-    }
-
-    private static List<(int I, int J, int Size)> MatchingBlocks(IReadOnlyList<string> a, IReadOnlyList<string> b)
-    {
-        // b2j without the "popular" elements: with 200+ lines, those occurring more than 1% + 1 times.
-        Dictionary<string, List<int>> b2j = new(StringComparer.Ordinal);
-        for (int j = 0; j < b.Count; j++)
-        {
-            if (!b2j.TryGetValue(b[j], out List<int>? indices))
-            {
-                b2j[b[j]] = indices = [];
-            }
-
-            indices.Add(j);
-        }
-
-        if (b.Count >= 200)
-        {
-            int ntest = b.Count / 100 + 1;
-            foreach (string popular in b2j.Where(pair => pair.Value.Count > ntest).Select(pair => pair.Key).ToList())
-            {
-                b2j.Remove(popular);
-            }
-        }
-
-        List<(int I, int J, int Size)> blocks = [];
-        Stack<(int ALo, int AHi, int BLo, int BHi)> queue = new([(0, a.Count, 0, b.Count)]);
-        while (queue.Count != 0)
-        {
-            (int alo, int ahi, int blo, int bhi) = queue.Pop();
-            (int i, int j, int k) = LongestMatch(a, b, b2j, alo, ahi, blo, bhi);
-            if (k != 0)
-            {
-                blocks.Add((i, j, k));
-                if (alo < i && blo < j)
+                int x = k == -d || (k != d && v[offset + k - 1] < v[offset + k + 1]) ? v[offset + k + 1] : v[offset + k - 1] + 1;
+                int y = x - k;
+                while (x < n && y < m && a[x] == b[y])
                 {
-                    queue.Push((alo, i, blo, j));
+                    x++;
+                    y++;
                 }
 
-                if (i + k < ahi && j + k < bhi)
+                v[offset + k] = x;
+                if (x >= n && y >= m)
                 {
-                    queue.Push((i + k, ahi, j + k, bhi));
+                    steps = d;
+                    break;
                 }
             }
         }
 
-        blocks.Sort();
-
-        List<(int I, int J, int Size)> nonAdjacent = [];
-        (int i1, int j1, int k1) = (0, 0, 0);
-        foreach ((int i2, int j2, int k2) in blocks)
+        List<Edit> edits = [];
+        int i = n, j = m;
+        for (int d = steps; d >= 0; d--)
         {
-            if (i1 + k1 == i2 && j1 + k1 == j2)
+            int[] previous = trace[d];
+            int k = i - j;
+            int previousK = k == -d || (k != d && previous[k - 1 + d + 1] < previous[k + 1 + d + 1]) ? k + 1 : k - 1;
+            int previousI = d == 0 ? 0 : previous[previousK + d + 1];
+            int previousJ = d == 0 ? 0 : previousI - previousK;
+            while (i > previousI && j > previousJ)
             {
-                k1 += k2;
-            }
-            else
-            {
-                if (k1 != 0)
-                {
-                    nonAdjacent.Add((i1, j1, k1));
-                }
-
-                (i1, j1, k1) = (i2, j2, k2);
-            }
-        }
-
-        if (k1 != 0)
-        {
-            nonAdjacent.Add((i1, j1, k1));
-        }
-
-        nonAdjacent.Add((a.Count, b.Count, 0));
-        return nonAdjacent;
-    }
-
-    private static (int I, int J, int Size) LongestMatch(IReadOnlyList<string> a, IReadOnlyList<string> b, Dictionary<string, List<int>> b2j, int alo, int ahi, int blo, int bhi)
-    {
-        (int besti, int bestj, int bestsize) = (alo, blo, 0);
-        Dictionary<int, int> j2len = [];
-        for (int i = alo; i < ahi; i++)
-        {
-            Dictionary<int, int> newj2len = [];
-            if (b2j.TryGetValue(a[i], out List<int>? indices))
-            {
-                foreach (int j in indices)
-                {
-                    if (j < blo)
-                    {
-                        continue;
-                    }
-
-                    if (j >= bhi)
-                    {
-                        break;
-                    }
-
-                    int k = newj2len[j] = j2len.GetValueOrDefault(j - 1) + 1;
-                    if (k > bestsize)
-                    {
-                        (besti, bestj, bestsize) = (i - k + 1, j - k + 1, k);
-                    }
-                }
+                i--;
+                j--;
+                edits.Add(new Edit(' ', i, j));
             }
 
-            j2len = newj2len;
+            if (d > 0)
+            {
+                edits.Add(i == previousI ? new Edit('+', i, previousJ) : new Edit('-', previousI, j));
+            }
+
+            (i, j) = (previousI, previousJ);
         }
 
-        // No element is junk, so the match extends over equal (including popular) elements on both sides.
-        while (besti > alo && bestj > blo && a[besti - 1] == b[bestj - 1])
-        {
-            (besti, bestj, bestsize) = (besti - 1, bestj - 1, bestsize + 1);
-        }
-
-        while (besti + bestsize < ahi && bestj + bestsize < bhi && a[besti + bestsize] == b[bestj + bestsize])
-        {
-            bestsize++;
-        }
-
-        return (besti, bestj, bestsize);
+        edits.Reverse();
+        return edits;
     }
 }

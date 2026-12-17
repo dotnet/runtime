@@ -18,7 +18,7 @@ internal sealed class SuperPmiMetricDiff(SuperPmiSettings s, List<string> mchFil
         (List<string> baseOptionFlags, List<string> diffOptionFlags, List<string> targetFlags) = DiffFlags.Create(s);
         List<MetricDiffCollection> metricDiffs = [];
 
-        using (TempDir temp = new(null, s.SkipCleanup))
+        using (TempDirectory temp = new(null, s.SkipCleanup))
         {
             string tempLocation = temp.Path;
             Log.Debug("");
@@ -33,11 +33,8 @@ internal sealed class SuperPmiMetricDiff(SuperPmiSettings s, List<string> mchFil
                 List<string> flags = ["-applyDiff", "-v", "ewi", "-details", detailsInfoFile, .. targetFlags, .. baseOptionFlags, .. diffOptionFlags];
                 ReplayUtil.AddRunFlags(flags, s);
 
-                int returnCode;
-                using (new ChangeDir(s.CoreRoot!))
-                {
-                    returnCode = ProcessRunner.RunAndLog([_superpmiPath, .. flags, baseJitPath, diffJitPath, mchFile]);
-                }
+                // superpmi runs from Core_Root so that coredistools can be loaded (relative to the current directory on Unix).
+                int returnCode = ProcessRunner.RunAndLog([_superpmiPath, .. flags, baseJitPath, diffJitPath, mchFile], workingDirectory: s.CoreRoot);
 
                 ReplayUtil.PrintSuperPmiErrorResult(returnCode, s);
 
@@ -91,9 +88,9 @@ internal sealed class SuperPmiMetricDiff(SuperPmiSettings s, List<string> mchFil
                     }
 
                     Num delta = diffValue - baseValue;
-                    string Format(Num value) => baseValue.IsFloat ? PyFormat.Fixed(value.Value, 2, thousands: true) : PyFormat.Int(value);
+                    string Format(Num value) => baseValue.IsFloat ? NumberFormat.Fixed(value.Value, 2, thousands: true) : NumberFormat.Int(value);
                     Log.Info(baseValue.Value != 0
-                        ? $"  {metric}: base={Format(baseValue)}, diff={Format(diffValue)}, delta={Format(delta)} ({PyFormat.Percent(delta.Value / baseValue.Value, 2)})"
+                        ? $"  {metric}: base={Format(baseValue)}, diff={Format(diffValue)}, delta={Format(delta)} ({NumberFormat.Percent(delta.Value / baseValue.Value, 2)})"
                         : $"  {metric}: base={Format(baseValue)}, diff={Format(diffValue)}, delta={Format(delta)}");
                 }
 

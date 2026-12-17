@@ -50,7 +50,7 @@ internal static class Download
         targetDirectory = Path.GetFullPath(targetDirectory);
         Directory.CreateDirectory(targetDirectory);
         List<string> localPaths = [];
-        using TempDir temp = new(changeDirectory: false);
+        using TempDirectory temp = new();
         foreach (string itemPath in paths)
         {
             bool isItemUrl = IsUrl(itemPath);

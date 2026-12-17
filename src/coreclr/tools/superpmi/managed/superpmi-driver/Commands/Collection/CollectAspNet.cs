@@ -152,7 +152,7 @@ internal static class CollectAspNet
         // The repo's script installs dotnet.
         string dotnetInstallScriptPath = Path.Combine(sourceDirectory, "eng", "common", OperatingSystem.IsWindows() ? "dotnet-install.cmd" : "dotnet-install.sh");
 
-        using (TempDir temp = new())
+        using (TempDirectory temp = new())
         {
             string tempLocation = temp.Path;
             Console.WriteLine("Executing in " + tempLocation);
@@ -165,7 +165,7 @@ internal static class CollectAspNet
             Environment.SetEnvironmentVariable("DOTNET_ROOT", dotnetPath);
 
             // Install crank as a local tool.
-            ProcessRunner.RunCommand([dotnetExe, "tool", "install", "Microsoft.Crank.Controller", "--version", "0.2.0-*", "--tool-path", tempLocation], exitOnFail: true);
+            ProcessRunner.RunCommand([dotnetExe, "tool", "install", "Microsoft.Crank.Controller", "--version", "0.2.0-*", "--tool-path", tempLocation], tempLocation, exitOnFail: true);
 
             // Ideally this would be a sparse clone of just the scenarios, but that doesn't work locally.
             ProcessRunner.RunCommand(["git", "clone", "--quiet", "--depth", "1", "https://github.com/aspnet/benchmarks"], tempLocation, exitOnFail: true);
@@ -174,7 +174,7 @@ internal static class CollectAspNet
             string mcsPath = FindTool(coreclr, "mcs" + toolSuffix);
             string superPmiPath = FindTool(coreclr, "superpmi" + toolSuffix);
 
-            string mchFile = Path.Combine(settings.OutputMchPath, $"aspnet.run.{targetOs}.{targetArch}.checked.mch");
+            string mchFile = Path.GetFullPath(Path.Combine(settings.OutputMchPath, $"aspnet.run.{targetOs}.{targetArch}.checked.mch"));
             string benchmarkMachine = DetermineBenchmarkMachine(coreclr);
 
             string jitName = DetermineNativeName("clrjit", targetOs);
@@ -233,7 +233,7 @@ internal static class CollectAspNet
             ProcessRunner.RunCommand([superPmiPath, "-v", "ewmi", "-f", "fail.mcl", jitLib, "temp.mch"], tempLocation);
 
             // Strip.
-            if (FileUtil.IsNonzeroLengthFile("fail.mcl"))
+            if (FileUtil.IsNonzeroLengthFile(Path.Combine(tempLocation, "fail.mcl")))
             {
                 Console.WriteLine("Replay had failures, cleaning...");
                 ProcessRunner.RunCommand([mcsPath, "-strip", "fail.mcl", "temp.mch", mchFile], tempLocation);
@@ -241,7 +241,7 @@ internal static class CollectAspNet
             else
             {
                 Console.WriteLine("Replay was clean...");
-                File.Copy("temp.mch", mchFile, overwrite: true);
+                File.Copy(Path.Combine(tempLocation, "temp.mch"), mchFile, overwrite: true);
             }
 
             // Index.
@@ -251,7 +251,5 @@ internal static class CollectAspNet
             Console.WriteLine("Merged summary for " + mchFile);
             ProcessRunner.RunCommand([mcsPath, "-jitflags", mchFile], tempLocation);
         }
-
-        Environment.CurrentDirectory = sourceDirectory;
     }
 }

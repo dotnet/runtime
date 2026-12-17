@@ -3,10 +3,9 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text;
+using System.Text.Json;
 using System.Xml.Linq;
 
 namespace SuperPmi.Driver;
@@ -102,7 +101,7 @@ internal static class DiffsPartitions
                 string partitionName = $"{target.TargetOs}-{target.TargetArch}-{partitionIndex}";
                 Console.WriteLine($"Partition {partitionName}: {collection.Name}");
                 partitionIndex++;
-                File.WriteAllText(Path.Combine(partitionsDirectory, partitionName + ".json"), ToJson(collection));
+                WritePartition(Path.Combine(partitionsDirectory, partitionName + ".json"), collection);
             }
         }
     }
@@ -118,35 +117,20 @@ internal static class DiffsPartitions
         return stdout.Trim().ToLowerInvariant();
     }
 
-    /// <summary>The partition file read by the helix-diffs work item, formatted like Python's json.dumps.</summary>
-    private static string ToJson(Collection collection) =>
-        $"{{\"target_os\": {JsonString(collection.TargetOs)}, \"target_arch\": {JsonString(collection.TargetArch)}, " +
-        $"\"col_name\": {JsonString(collection.Name)}, \"col_url\": {JsonString(collection.Url)}}}";
-
-    private static string JsonString(string value)
+    /// <summary>Writes the partition file read by the helix-diffs work item.</summary>
+    private static void WritePartition(string path, Collection collection)
     {
-        StringBuilder builder = new(value.Length + 2);
-        builder.Append('"');
-        foreach (char c in value)
-        {
-            switch (c)
-            {
-                case '"': builder.Append("\\\""); break;
-                case '\\': builder.Append("\\\\"); break;
-                case '\n': builder.Append("\\n"); break;
-                case '\r': builder.Append("\\r"); break;
-                case '\t': builder.Append("\\t"); break;
-                case '\b': builder.Append("\\b"); break;
-                case '\f': builder.Append("\\f"); break;
-                case < ' ' or > '~': builder.Append("\\u").Append(((int)c).ToString("x4", CultureInfo.InvariantCulture)); break;
-                default: builder.Append(c); break;
-            }
-        }
-
-        return builder.Append('"').ToString();
+        using FileStream stream = File.Create(path);
+        using Utf8JsonWriter writer = new(stream);
+        writer.WriteStartObject();
+        writer.WriteString("target_os", collection.TargetOs);
+        writer.WriteString("target_arch", collection.TargetArch);
+        writer.WriteString("col_name", collection.Name);
+        writer.WriteString("col_url", collection.Url);
+        writer.WriteEndObject();
     }
 
-    /// <summary>Percent-encodes a URL path, keeping the '/' separators (urllib.parse.quote).</summary>
+    /// <summary>Percent-encodes a URL path, keeping the '/' separators.</summary>
     private static string UrlQuote(string path) => string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
 
     private static string RemoveSuffix(string value, string suffix) =>

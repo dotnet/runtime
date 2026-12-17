@@ -96,7 +96,7 @@ internal sealed class SuperPmiCollect
         bool passed = false;
         try
         {
-            using TempDir temp = new(_s.TempDir, _s.SkipCleanup, changeDirectory: false);
+            using TempDirectory temp = new(_s.TempDir, _s.SkipCleanup);
             _tempLocation = temp.Path;
             _baseFailMclFile = Path.Combine(_tempLocation, "basefail.mcl");
             _baseMchFile = Path.Combine(_tempLocation, "base.mch");
@@ -294,12 +294,12 @@ internal sealed class SuperPmiCollect
                 Log.Info($"  {_s.CollectionCommand} {string.Join(" ", _s.CollectionArgs)}");
 
                 (_, string output) = ProcessRunner.RunMerged([_s.CollectionCommand, .. _s.CollectionArgs], null, env);
-                foreach (string line in Py.SplitLines(output))
+                foreach (string line in TextLines.Split(output))
                 {
                     Log.Debug(line);
                 }
 
-                Log.Debug($"Done. Elapsed time: {SuperPmiMain.FormatElapsed(DateTime.Now - beginTime)}");
+                Log.Debug($"Done. Elapsed time: {DateTime.Now - beginTime:c}");
             }
 
             if (_s.Pmi)
@@ -431,10 +431,10 @@ internal sealed class SuperPmiCollect
         }
 
         Log.WriteFile(stderrPath);
-        Log.Debug($"{printPrefix}Done. Elapsed time: {SuperPmiMain.FormatElapsed(DateTime.Now - beginTime)}");
+        Log.Debug($"{printPrefix}Done. Elapsed time: {DateTime.Now - beginTime:c}");
     }
 
-    /// <summary>Writes non-empty output to a new uniquely named file (like tempfile.mkstemp) and returns its path.</summary>
+    /// <summary>Writes non-empty output to a new uniquely named file and returns its path.</summary>
     private string WriteOutputFile(string prefix, string suffix, string contents)
     {
         string path = CreateUniqueTempFile(prefix, suffix);

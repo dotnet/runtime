@@ -7,7 +7,7 @@ using System.Text;
 
 namespace SuperPmi.Driver;
 
-/// <summary>CSV reading with Python's <c>csv</c> module semantics (excel dialect).</summary>
+/// <summary>Reads the CSV that superpmi (details files) and V8 (<c>--prof-cpp</c> logs) write.</summary>
 internal static class Csv
 {
     public static List<string> ReadHeader(string path)
@@ -16,7 +16,7 @@ internal static class Csv
         return ReadRecord(reader) ?? [];
     }
 
-    /// <summary><c>csv.DictReader</c>: the rows as dictionaries keyed by the header; empty rows are skipped.</summary>
+    /// <summary>The rows as dictionaries keyed by the header; empty rows are skipped.</summary>
     public static IEnumerable<Dictionary<string, string>> ReadRows(string path)
     {
         using StreamReader reader = new(path, Encoding.UTF8);
@@ -43,7 +43,7 @@ internal static class Csv
         }
     }
 
-    /// <summary>One row of <c>csv.reader</c> from a single line.</summary>
+    /// <summary>The fields of a single line.</summary>
     public static List<string> ParseLine(string line) => ReadRecord(new StringReader(line)) ?? [];
 
     /// <summary>

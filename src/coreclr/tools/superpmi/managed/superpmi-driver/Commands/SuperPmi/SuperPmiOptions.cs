@@ -65,7 +65,7 @@ internal sealed class SuperPmiOptions(Command command)
     public bool GetFlag(ParseResult result, string name) =>
         _options.TryGetValue(name, out Option? option) && option is Option<bool> boolOption && result.GetValue(boolOption);
 
-    /// <summary>The values of a list option, or null if it wasn't given (argparse's None).</summary>
+    /// <summary>The values of a list option, or null if it wasn't given.</summary>
     public List<string>? GetList(ParseResult result, string name) =>
         _options.TryGetValue(name, out Option? option) && option is Option<string[]> listOption && result.GetResult(listOption) is not null
             ? [.. result.GetValue(listOption) ?? []]

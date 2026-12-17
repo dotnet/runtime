@@ -87,7 +87,7 @@ internal static partial class CollectionUtil
         return Path.GetFullPath(path);
     }
 
-    /// <summary>The absolute path with all symbolic links resolved (os.path.realpath).</summary>
+    /// <summary>The absolute path with all symbolic links resolved.</summary>
     public static string RealPath(string path)
     {
         string fullPath = Path.GetFullPath(path);
@@ -106,7 +106,7 @@ internal static partial class CollectionUtil
         return current;
     }
 
-    /// <summary>The executable on the PATH (shutil.which), or null.</summary>
+    /// <summary>The executable on the PATH, or null.</summary>
     public static string? Which(string name)
     {
         string[] extensions = OperatingSystem.IsWindows() && !Path.HasExtension(name)
@@ -145,7 +145,7 @@ internal static partial class CollectionUtil
     [GeneratedRegex(@"^MinGit-.*-(32-bit|64-bit|arm64)\.zip$", RegexOptions.IgnoreCase)]
     public static partial Regex MinGitAssetRegex();
 
-    /// <summary>Deletes a directory tree, ignoring errors (shutil.rmtree(ignore_errors=True)); read-only files are deleted too.</summary>
+    /// <summary>Deletes a directory tree, ignoring errors; read-only files are deleted too.</summary>
     public static void DeleteDirectoryIgnoringErrors(string path)
     {
         if (!Directory.Exists(path))
@@ -173,7 +173,7 @@ internal static partial class CollectionUtil
         }
     }
 
-    /// <summary>The files matching the pattern directly in (or anywhere under) the directory, with Python glob matching semantics.</summary>
+    /// <summary>The files matching the pattern directly in (or anywhere under) the directory.</summary>
     public static IEnumerable<string> Glob(string directory, string pattern, bool recursive = false) =>
         Directory.Exists(directory)
             ? Directory.EnumerateFiles(directory, pattern, new EnumerationOptions

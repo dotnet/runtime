@@ -4,10 +4,12 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
-using PyDict = System.Collections.Generic.OrderedDictionary<string, object?>;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Counts = System.Collections.Generic.OrderedDictionary<string, long>;
 
 namespace SuperPmi.Driver;
@@ -57,10 +59,16 @@ internal static class WasmNativeCorpus
         }
     }
 
+    private static JsonObject ToJson(Counts counts) => new(counts.Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)pair.Value)));
+
+    /// <summary>The "base" or "diff" entry of a module in modules.json.</summary>
+    private static JsonObject Side(JsonNode? entry, string side) =>
+        WasmNative.Property(entry, side) as JsonObject ?? throw new InvalidDataException($"Expected a JSON object for \"{side}\"");
+
     public static int Compare(WasmNativeCorpusSettings args, string repo)
     {
         string? output = null;
-        List<object?> commands = [];
+        JsonArray commands = [];
         try
         {
             WasmNative.RequireWindowsX64("wasm-native-corpus");
@@ -97,16 +105,15 @@ internal static class WasmNativeCorpus
             }
 
             string snapshot = args.Modules is not null ? Path.GetFullPath(args.Modules) : output;
-            object? manifest = Py.JsonLoads(Py.ReadText(Path.Combine(snapshot, "modules.json")));
-            if (!Py.JsonEquals(Py.Get(manifest, "schema_version"), 1) || !Py.Truthy(Py.Get(manifest, "modules")))
+            JsonObject manifest = WasmNative.ReadJsonObject(Path.Combine(snapshot, "modules.json"));
+            if (!WasmNative.IsSchemaVersion1(manifest) || WasmNative.Property(manifest, "modules") is not JsonArray { Count: > 0 } entries)
             {
                 throw new ComparisonError($"Unsupported or empty corpus snapshot: {snapshot}");
             }
 
-            List<object?> entries = Py.Get(manifest, "modules") as List<object?> ?? throw new InvalidDataException($"Expected a list of modules in {snapshot}");
             if (args.PublishOnly)
             {
-                return entries.Any(entry => s_sides.Any(side => Py.Contains(Py.Get(entry, side), "error"))) ? 1 : 0;
+                return entries.Any(entry => s_sides.Any(side => Side(entry, side).ContainsKey("error"))) ? 1 : 0;
             }
 
             string version = WasmNative.Invoke([v8Path!, "--version"], output, Path.Combine(output, "v8-version.log"), commands)!.Trim();
@@ -116,30 +123,30 @@ internal static class WasmNativeCorpus
             }
 
             OrderedDictionary<string, Counts> totals = new(WasmNative.TierNames.Select(tier => KeyValuePair.Create(tier, NewCounts())));
-            List<object?> results = [];
+            JsonArray results = [];
             int failedModules = 0;
             for (int ordinal = 0; ordinal < entries.Count; ordinal++)
             {
-                object? entry = entries[ordinal];
-                object? moduleId = Py.Get(entry, "id"), nameValue = Py.Get(entry, "name");
-                if (moduleId as string != ordinal.ToString() || nameValue is not string name || !Py.IsPlainName(name) || name.Contains(':'))
+                JsonNode? entry = entries[ordinal];
+                string? id = WasmNative.String(entry, "id"), name = WasmNative.String(entry, "name");
+                if (id != ordinal.ToString(CultureInfo.InvariantCulture) || string.IsNullOrEmpty(name) || Path.GetFileName(name) != name || name.Contains(':'))
                 {
-                    throw new ComparisonError($"Invalid module selector in {snapshot}: {moduleId}/{nameValue}");
+                    throw new ComparisonError($"Invalid module selector in {snapshot}: {id}/{name}");
                 }
 
-                string id = (string)moduleId;
-                PyDict stagesResult = [];
-                PyDict result = new()
+                JsonObject stagesResult = [];
+                JsonObject result = new()
                 {
-                    ["id"] = id, ["name"] = name, ["partition"] = Py.Get(entry, "partition"), ["assemblies"] = Py.Get(entry, "assemblies"), ["stages"] = stagesResult,
+                    ["id"] = id, ["name"] = name, ["partition"] = WasmNative.Property(entry, "partition")?.DeepClone(),
+                    ["assemblies"] = WasmNative.Property(entry, "assemblies")?.DeepClone(), ["stages"] = stagesResult,
                 };
-                results.Add(result);
-                PyDict errors = [];
+                results.Add((JsonNode)result);
+                JsonObject errors = [];
                 foreach (string label in s_sides)
                 {
-                    if (Py.Contains(Py.Get(entry, label), "error"))
+                    if (Side(entry, label).TryGetPropertyValue("error", out JsonNode? error))
                     {
-                        errors[label] = Py.Get(Py.Get(entry, label), "error");
+                        errors[label] = error?.DeepClone();
                     }
                 }
 
@@ -154,11 +161,11 @@ internal static class WasmNativeCorpus
                 Dictionary<long, string>[] symbols;
                 try
                 {
-                    symbols = [LoadSymbols(modules[0], Py.Get(entry, "base")), LoadSymbols(modules[1], Py.Get(entry, "diff"))];
+                    symbols = [LoadSymbols(modules[0], Side(entry, "base")), LoadSymbols(modules[1], Side(entry, "diff"))];
                 }
                 catch (Exception e) when (WasmNativeDiffs.IsExpected(e))
                 {
-                    result["errors"] = new PyDict { ["symbols"] = e.Message };
+                    result["errors"] = new JsonObject { ["symbols"] = e.Message };
                     failedModules++;
                     Console.Error.WriteLine($"{name}: {e.Message}");
                     continue;
@@ -184,7 +191,7 @@ internal static class WasmNativeCorpus
                     }
 
                     Add(totals[tier], summary);
-                    stagesResult[tier] = summary;
+                    stagesResult[tier] = ToJson(summary);
                     if (summary["changed"] == 0)
                     {
                         File.Delete(modulePatch);
@@ -204,19 +211,19 @@ internal static class WasmNativeCorpus
             {
                 data["delta_bytes"] = data["diff_bytes"] - data["base_bytes"];
                 Console.WriteLine($"{tier}: {data["matched"]}/{data["selected"]} matched, {data["changed"]} changed, "
-                    + $"{Py.FormatSigned(data["delta_bytes"])} bytes across matched bodies");
+                    + $"{WasmNative.FormatDelta(data["delta_bytes"])} bytes across matched bodies");
             }
 
-            Py.WriteJson(Path.Combine(output, "result.json"), new PyDict
+            WasmNative.WriteJson(Path.Combine(output, "result.json"), new JsonObject
             {
                 ["schema_version"] = 1,
                 ["status"] = partial ? "partial" : changed ? "changed" : "unchanged",
                 ["method"] = $"Compile-only corpus ({results.Count} module pairs)",
                 ["v8"] = version,
-                ["stages"] = totals,
+                ["stages"] = new JsonObject(totals.Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)ToJson(pair.Value)))),
                 ["modules"] = results,
                 ["failed_modules"] = failedModules,
-                ["eager_v8_flags"] = EagerFlags,
+                ["eager_v8_flags"] = WasmNative.StringArray(EagerFlags),
             });
             if (partial)
             {
@@ -230,7 +237,7 @@ internal static class WasmNativeCorpus
         {
             if (output is not null)
             {
-                Py.WriteJson(Path.Combine(output, "result.json"), new PyDict { ["schema_version"] = 1, ["status"] = "incomplete", ["error"] = e.Message });
+                WasmNative.WriteJson(Path.Combine(output, "result.json"), new JsonObject { ["schema_version"] = 1, ["status"] = "incomplete", ["error"] = e.Message });
             }
 
             Console.Error.WriteLine($"Error: {e.Message}");
@@ -240,22 +247,22 @@ internal static class WasmNativeCorpus
         {
             if (output is not null)
             {
-                Py.WriteJson(Path.Combine(output, "commands.json"), commands);
+                WasmNative.WriteJson(Path.Combine(output, "commands.json"), commands);
             }
         }
     }
 
-    /// <summary>The managed .dll/.exe files in a directory (not under an "aotsdk" directory), in Python's path order.</summary>
+    /// <summary>The managed .dll/.exe files in a directory (not under an "aotsdk" directory), sorted by path.</summary>
     private static List<string> ManagedInputs(string directory, bool recursive)
     {
         IEnumerable<string> candidates = Directory.EnumerateFileSystemEntries(directory, "*", recursive ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly);
-        return [.. candidates.Order(Comparer<string>.Create(Py.ComparePaths))
-                             .Where(path => Py.Suffix(Path.GetFileName(path)) is ".dll" or ".exe"
+        return [.. candidates.Order(StringComparer.Ordinal)
+                             .Where(path => Path.GetExtension(path) is ".dll" or ".exe"
                                  && !Path.GetFileName(Path.GetDirectoryName(path)!).Equals("aotsdk", StringComparison.OrdinalIgnoreCase)
                                  && Assemblies.IsManagedAssembly(path))];
     }
 
-    private static void Prepare(WasmNativeCorpusSettings args, string output, List<object?> commands)
+    private static void Prepare(WasmNativeCorpusSettings args, string output, JsonArray commands)
     {
         string compiler = Path.GetFullPath(args.Crossgen2Path!), baseJit = Path.GetFullPath(args.BaseJitPath!), diffJit = Path.GetFullPath(args.DiffJitPath!);
         string references = Path.GetFullPath(args.Crossgen2ReferenceDirectory!);
@@ -270,13 +277,13 @@ internal static class WasmNativeCorpus
             throw new ComparisonError($"No managed references in {references}");
         }
 
-        List<object?> modules = [];
-        PyDict manifest = new()
+        JsonArray modules = [];
+        JsonObject manifest = new()
         {
             ["schema_version"] = 1,
             ["compiler_sha256"] = WasmNative.Sha256(compiler),
             ["modules"] = modules,
-            ["jit_sha256"] = new PyDict { ["base"] = WasmNative.Sha256(baseJit), ["diff"] = WasmNative.Sha256(diffJit) },
+            ["jit_sha256"] = new JsonObject { ["base"] = WasmNative.Sha256(baseJit), ["diff"] = WasmNative.Sha256(diffJit) },
         };
         for (int partitionNumber = 0; partitionNumber < args.CollectionPartition.Count; partitionNumber++)
         {
@@ -295,12 +302,12 @@ internal static class WasmNativeCorpus
             List<List<string>> groups = args.Crossgen2Composite ? [inputs] : [.. inputs.Select(path => new List<string> { path })];
             foreach (List<string> group in groups)
             {
-                string moduleId = modules.Count.ToString();
-                string name = args.Crossgen2Composite ? "composite" : Py.Stem(Path.GetFileName(group[0]));
-                PyDict entry = new()
+                string moduleId = modules.Count.ToString(CultureInfo.InvariantCulture);
+                string name = args.Crossgen2Composite ? "composite" : Path.GetFileNameWithoutExtension(group[0]);
+                JsonObject entry = new()
                 {
                     ["id"] = moduleId, ["name"] = name, ["partition"] = partitionNumber,
-                    ["assemblies"] = group.Select(path => (object?)Path.GetRelativePath(partition, path)).ToList(),
+                    ["assemblies"] = WasmNative.StringArray(group.Select(path => Path.GetRelativePath(partition, path))),
                 };
                 foreach ((string side, string jit) in new[] { ("base", baseJit), ("diff", diffJit) })
                 {
@@ -319,47 +326,46 @@ internal static class WasmNativeCorpus
                                         "--obj-format:wasm", "--parallelism:1", "--wasm-debug-info=all",
                                         "--codegenopt:EnableExtraSuperPmiQueries=1", "--codegenopt:TieredCompilation=0"]);
                     arguments.AddRange(options.Select(option => $"--codegenopt:{option}"));
-                    Py.WriteText(rsp, string.Join("\n", arguments) + "\n");
+                    File.WriteAllText(rsp, string.Join("\n", arguments) + "\n");
                     try
                     {
                         WasmNative.Invoke([compiler, "@" + rsp], directory, Path.Combine(directory, "crossgen2.log"), commands,
                                           readOutput: false, timeout: CorpusProcessTimeout);
                         // The other composite outputs are WebCIL forwarding stubs, not compiled assemblies.
-                        entry[side] = new PyDict { ["module_sha256"] = WasmNative.Sha256(module), ["symbols_sha256"] = WasmNative.Sha256(Py.WithSuffix(module, ".symbols")) };
+                        entry[side] = new JsonObject { ["module_sha256"] = WasmNative.Sha256(module), ["symbols_sha256"] = WasmNative.Sha256(Path.ChangeExtension(module, ".symbols")) };
                     }
                     catch (Exception e) when (e is ComparisonError or IOException or UnauthorizedAccessException or Win32Exception)
                     {
-                        entry[side] = new PyDict { ["error"] = e.Message };
+                        entry[side] = new JsonObject { ["error"] = e.Message };
                         Console.Error.WriteLine($"{side}: {name}: {e.Message}");
                     }
                 }
 
-                modules.Add(entry);
+                modules.Add((JsonNode)entry);
             }
         }
 
-        Py.WriteJson(Path.Combine(output, "modules.json"), manifest);
+        WasmNative.WriteJson(Path.Combine(output, "modules.json"), manifest);
     }
 
-    private static Dictionary<long, string> LoadSymbols(string module, object? hashes)
+    private static Dictionary<long, string> LoadSymbols(string module, JsonObject hashes)
     {
-        string symbols = Py.WithSuffix(module, ".symbols");
-        if (!Py.JsonEquals(WasmNative.Sha256(module), Py.Get(hashes, "module_sha256")) || !Py.JsonEquals(WasmNative.Sha256(symbols), Py.Get(hashes, "symbols_sha256")))
+        string symbols = Path.ChangeExtension(module, ".symbols");
+        if (WasmNative.Sha256(module) != WasmNative.String(hashes, "module_sha256") || WasmNative.Sha256(symbols) != WasmNative.String(hashes, "symbols_sha256"))
         {
             throw new ComparisonError($"Module or symbol map hash mismatch: {module}");
         }
 
         Dictionary<long, string> result = [];
-        foreach (string line in Py.SplitLines(Py.ReadText(symbols)))
+        foreach (string line in File.ReadLines(symbols))
         {
             int separator = line.IndexOf(':');
-            string index = separator < 0 ? line : line[..separator], name = separator < 0 ? "" : line[(separator + 1)..];
-            if (separator < 0 || !Py.IsDecimal(index) || name.Length == 0 || result.ContainsKey(Py.ParseDecimal(index)))
+            if (separator < 0 || separator == line.Length - 1
+                || !long.TryParse(line.AsSpan(0, separator), NumberStyles.None, CultureInfo.InvariantCulture, out long index)
+                || !result.TryAdd(index, line[(separator + 1)..]))
             {
                 throw new ComparisonError($"Invalid or duplicate function index in {symbols}: {line}");
             }
-
-            result[Py.ParseDecimal(index)] = name;
         }
 
         if (result.Count == 0)
@@ -370,7 +376,7 @@ internal static class WasmNativeCorpus
         return result;
     }
 
-    private static Counts CompareTier(string v8Path, string directory, string[] modules, Dictionary<long, string>[] symbols, string tier, TextWriter patch, List<object?> commands)
+    private static Counts CompareTier(string v8Path, string directory, string[] modules, Dictionary<long, string>[] symbols, string tier, TextWriter patch, JsonArray commands)
     {
         Counts totals = NewCounts();
         Dictionary<string, int>[] names = [.. symbols.Select(side => side.Values.GroupBy(name => name).ToDictionary(group => group.Key, group => group.Count()))];
@@ -378,17 +384,17 @@ internal static class WasmNativeCorpus
         List<string> logs = [];
         List<List<LibraryRange>> ranges = [];
         List<Dictionary<long, (long Start, long Length)>> offsets = [];
-        List<Func<System.Numerics.BigInteger, string>> jumpTargets = [];
+        List<Func<ulong, string>> jumpTargets = [];
         for (int i = 0; i < s_sides.Length; i++)
         {
             string log = Path.Combine(directory, $"{s_sides[i]}-{tier}.log");
             string codeLog = Path.Combine(directory, $"{s_sides[i]}-{tier}.v8.log");
-            string script = $"new WebAssembly.Module(readbuffer({Py.JsonDumps(modules[i])}));";
+            string script = $"new WebAssembly.Module(readbuffer(\"{JsonEncodedText.Encode(modules[i])}\"));";
             WasmNative.Invoke([v8Path, .. EagerFlags, .. WasmNative.TierFlags(tier), $"--logfile={codeLog}", "-e", script],
                               directory, log, commands, readOutput: false, timeout: CorpusProcessTimeout);
             logs.Add(log);
             ranges.Add(WasmNative.ReadLibraryRanges(codeLog));
-            (Dictionary<long, (long Start, long Length)> index, Func<System.Numerics.BigInteger, string> jumpTarget) = V8DumpIndex.IndexDumps(log, symbols[i], tier);
+            (Dictionary<long, (long Start, long Length)> index, Func<ulong, string> jumpTarget) = V8DumpIndex.IndexDumps(log, symbols[i], tier);
             offsets.Add(index);
             jumpTargets.Add(jumpTarget);
         }
@@ -396,7 +402,7 @@ internal static class WasmNativeCorpus
         string capturesName = Path.GetFileName(directory);
         using (FileStream baseLog = File.OpenRead(logs[0]), diffLog = File.OpenRead(logs[1]))
         {
-            foreach (string name in names[0].Keys.Union(names[1].Keys).Order(Py.StringOrder))
+            foreach (string name in names[0].Keys.Union(names[1].Keys).Order(StringComparer.Ordinal))
             {
                 int baseCount = names[0].GetValueOrDefault(name), diffCount = names[1].GetValueOrDefault(name);
                 totals["selected"] += Math.Max(baseCount, diffCount);
@@ -432,12 +438,12 @@ internal static class WasmNativeCorpus
                 if (aSize != bSize || aCode != bCode)
                 {
                     totals["changed"]++;
-                    List<string> before = [$"Instruction bytes: {aSize}", .. Py.SplitLines(aCode)];
-                    List<string> after = [$"Instruction bytes: {bSize}", .. Py.SplitLines(bCode)];
-                    foreach (string line in UnifiedDiff.Generate([.. before.Select(line => line + "\n")], [.. after.Select(line => line + "\n")],
-                                                                 $"base/{capturesName}/{name}", $"diff/{capturesName}/{name}"))
+                    List<string> before = [$"Instruction bytes: {aSize}", .. TextLines.Split(aCode)];
+                    List<string> after = [$"Instruction bytes: {bSize}", .. TextLines.Split(bCode)];
+                    foreach (string line in UnifiedDiff.Generate(before, after, $"base/{capturesName}/{name}", $"diff/{capturesName}/{name}"))
                     {
-                        patch.Write(Py.TextModeNewlines(line));
+                        patch.Write(line);
+                        patch.Write('\n');
                     }
                 }
             }
@@ -448,7 +454,7 @@ internal static class WasmNativeCorpus
             foreach (string log in logs)
             {
                 File.Delete(log);
-                File.Delete(Py.WithSuffix(log, ".v8.log"));
+                File.Delete(Path.ChangeExtension(log, ".v8.log"));
             }
         }
 

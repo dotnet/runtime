@@ -9,35 +9,21 @@ using System.Text;
 
 namespace SuperPmi.Driver;
 
-/// <summary>
-/// A temporary directory (or the given one), removed on dispose unless <c>skipCleanup</c>. It makes
-/// itself the current directory while it's alive unless <c>changeDirectory</c> is false.
-/// </summary>
-internal sealed class TempDir : IDisposable
+/// <summary>A new temporary directory (or the given one), deleted on dispose unless <c>skipCleanup</c>.</summary>
+internal sealed class TempDirectory : IDisposable
 {
-    private readonly string? _previousDirectory;
     private readonly bool _skipCleanup;
 
-    public TempDir(string? path = null, bool skipCleanup = false, bool changeDirectory = true)
+    public TempDirectory(string? path = null, bool skipCleanup = false)
     {
         Path = path ?? Directory.CreateTempSubdirectory().FullName;
         _skipCleanup = skipCleanup;
-        if (changeDirectory)
-        {
-            _previousDirectory = Environment.CurrentDirectory;
-            Environment.CurrentDirectory = Path;
-        }
     }
 
     public string Path { get; }
 
     public void Dispose()
     {
-        if (_previousDirectory is not null)
-        {
-            Environment.CurrentDirectory = _previousDirectory;
-        }
-
         if (_skipCleanup)
         {
             return;
@@ -50,33 +36,8 @@ internal sealed class TempDir : IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Log.Warning($"Warning: failed to remove directory \"{Path}\": {e.Message}");
-            try
-            {
-                foreach (string directory in Directory.EnumerateDirectories(Path, "*", SearchOption.AllDirectories))
-                {
-                    Log.Warning($"  Remaining directory: \"{directory}\"");
-                }
-
-                foreach (string file in Directory.EnumerateFiles(Path, "*", SearchOption.AllDirectories))
-                {
-                    Log.Warning($"  Remaining file: \"{file}\"");
-                }
-            }
-            catch (Exception)
-            {
-            }
         }
     }
-}
-
-/// <summary>Changes the current directory for its lifetime.</summary>
-internal sealed class ChangeDir : IDisposable
-{
-    private readonly string _previousDirectory = Environment.CurrentDirectory;
-
-    public ChangeDir(string directory) => Environment.CurrentDirectory = directory;
-
-    public void Dispose() => Environment.CurrentDirectory = _previousDirectory;
 }
 
 /// <summary>File system helpers.</summary>

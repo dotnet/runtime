@@ -142,9 +142,8 @@ internal static partial class DiffsSummarize
         Console.WriteLine(consolidated);
 
         Console.WriteLine("Coloring for AzDO...");
-        List<string> newLines = ColorDiffBlocks(Py.SplitLines(consolidated));
-        string text = string.Concat(newLines.Select(line => line + "\n"));
-        File.WriteAllText(finalMdPath, text.Replace("\n", Environment.NewLine));
+        List<string> newLines = ColorDiffBlocks(TextLines.Split(consolidated));
+        File.WriteAllText(finalMdPath, string.Concat(newLines.Select(line => line + "\n")));
 
         Console.WriteLine($"##vso[task.uploadsummary]{finalMdPath}");
         return 0;
@@ -273,7 +272,7 @@ internal static partial class DiffsSummarize
         return text.Append("</code></pre>").ToString();
     }
 
-    /// <summary>Escapes &amp;, &lt; and &gt; (html.escape with quote=False).</summary>
+    /// <summary>Escapes &amp;, &lt; and &gt;.</summary>
     private static string HtmlEscape(string line) =>
         line.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal);
 

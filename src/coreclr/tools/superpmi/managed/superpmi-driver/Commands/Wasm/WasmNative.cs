@@ -2,17 +2,19 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using PyDict = System.Collections.Generic.OrderedDictionary<string, object?>;
 
 namespace SuperPmi.Driver;
 
@@ -20,7 +22,7 @@ namespace SuperPmi.Driver;
 internal sealed class ComparisonError(string message) : Exception(message);
 
 /// <summary>A loaded image's address range in the d8 process (from V8's <c>shared-library</c> log events).</summary>
-internal readonly record struct LibraryRange(BigInteger Start, BigInteger End, string Name);
+internal readonly record struct LibraryRange(ulong Start, ulong End, string Name);
 
 /// <summary>Running V8 and capturing and normalizing its Wasm disassembly, shared by wasm-native-diffs and wasm-native-corpus.</summary>
 internal static partial class WasmNative
@@ -33,15 +35,47 @@ internal static partial class WasmNative
 
     public static readonly string[] TierNames = ["Liftoff", "TurboFan"];
 
-    public static readonly PyDict Tiers = new()
-    {
-        ["Liftoff"] = new List<string> { "--liftoff-only" },
-        ["TurboFan"] = new List<string> { "--no-liftoff", "--no-wasm-tier-up" },
-    };
-
     public static readonly List<string> CommonV8Flags = ["--wasm-lazy-compilation", "--code-comments", "--log-code", "--prof-cpp", "--no-logfile-per-isolate"];
 
-    public static IEnumerable<string> TierFlags(string tier) => (List<string>)Tiers[tier]!;
+    public static string[] TierFlags(string tier) => tier switch
+    {
+        "Liftoff" => ["--liftoff-only"],
+        "TurboFan" => ["--no-liftoff", "--no-wasm-tier-up"],
+        _ => throw new ArgumentException($"Unknown tier {tier}", nameof(tier)),
+    };
+
+    /// <summary>The flags of each tier, as recorded in result.json.</summary>
+    public static JsonObject TierFlagsJson() => new(TierNames.Select(tier => KeyValuePair.Create(tier, (JsonNode?)StringArray(TierFlags(tier)))));
+
+    private static readonly JsonWriterOptions s_jsonOptions = new() { Indented = true, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>Writes an indented JSON file such as result.json, commands.json, publish.json or modules.json.</summary>
+    public static void WriteJson(string path, JsonNode node)
+    {
+        using FileStream stream = File.Create(path);
+        using (Utf8JsonWriter writer = new(stream, s_jsonOptions))
+        {
+            node.WriteTo(writer);
+        }
+
+        stream.Write("\n"u8);
+    }
+
+    public static JsonObject ReadJsonObject(string path) =>
+        JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? throw new InvalidDataException($"Expected a JSON object in {path}");
+
+    /// <summary>The value of a property that must exist (but may be null).</summary>
+    public static JsonNode? Property(JsonNode? node, string key) =>
+        node is JsonObject obj && obj.TryGetPropertyValue(key, out JsonNode? value) ? value : throw new InvalidDataException($"Expected a JSON object with \"{key}\"");
+
+    /// <summary>The string value of a property that must exist, or null if it isn't a string.</summary>
+    public static string? String(JsonNode? node, string key) =>
+        Property(node, key) is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+
+    public static bool IsSchemaVersion1(JsonNode? node) =>
+        node is JsonObject obj && obj.TryGetPropertyValue("schema_version", out JsonNode? value) && value is JsonValue version && version.TryGetValue(out int number) && number == 1;
+
+    public static JsonArray StringArray(IEnumerable<string> values) => new([.. values.Select(value => (JsonNode?)value)]);
 
     [GeneratedRegex(@"\A(?:0x([0-9a-f]+)\s+([0-9a-f]+)\s+([0-9a-f]+)\s+(.+))\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NativeRow();
@@ -109,7 +143,7 @@ internal static partial class WasmNative
         return root;
     }
 
-    /// <summary><c>tempfile.mkdtemp(prefix=prefix, dir=root)</c>.</summary>
+    /// <summary>Creates a new directory in <paramref name="root"/> named <paramref name="prefix"/> plus a random suffix.</summary>
     public static string MakeOutputDirectory(string root, string prefix)
     {
         const string Characters = "abcdefghijklmnopqrstuvwxyz0123456789_";
@@ -132,22 +166,18 @@ internal static partial class WasmNative
         IReadOnlyList<string> command,
         string cwd,
         string log,
-        List<object?> commands,
+        JsonArray commands,
         IReadOnlyDictionary<string, string>? environment = null,
         bool readOutput = true,
         int timeout = 300)
     {
-        PyDict record = new() { ["argv"] = command.ToList<object?>(), ["cwd"] = cwd, ["log"] = log };
+        JsonObject record = new() { ["argv"] = StringArray(command), ["cwd"] = cwd, ["log"] = log };
         if (environment is { Count: > 0 })
         {
-            record["environment"] = environment.Aggregate(new PyDict(), (dict, pair) =>
-            {
-                dict[pair.Key] = pair.Value;
-                return dict;
-            });
+            record["environment"] = new JsonObject(environment.Select(pair => KeyValuePair.Create(pair.Key, (JsonNode?)pair.Value)));
         }
 
-        commands.Add(record);
+        commands.Add((JsonNode)record);
 
         int exitCode;
         using (FileStream stream = new(log, FileMode.Create, FileAccess.Write))
@@ -209,7 +239,7 @@ internal static partial class WasmNative
             throw new ComparisonError($"{command[0]} exited with {reported}; see {log}");
         }
 
-        return readOutput ? Py.ReadText(log) : null;
+        return readOutput ? File.ReadAllText(log).Replace("\r\n", "\n", StringComparison.Ordinal) : null;
     }
 
     /// <summary>The address ranges of the images loaded into d8, from its <c>--prof-cpp</c> log.</summary>
@@ -224,7 +254,9 @@ internal static partial class WasmNative
                 throw new ComparisonError($"Expected 5 fields in a shared-library event in {path}, found {fields.Count}");
             }
 
-            ranges.Add(new LibraryRange(ParseIntBase16(fields[2]), ParseIntBase16(fields[3]), Py.NtBasename(fields[1]).ToLowerInvariant()));
+            // d8 runs on Windows, so the image is a Windows path.
+            string name = fields[1][(fields[1].LastIndexOfAny(['\\', '/']) + 1)..];
+            ranges.Add(new LibraryRange(ParseHex(fields[2]), ParseHex(fields[3]), name.ToLowerInvariant()));
         }
 
         if (ranges.Count == 0)
@@ -233,31 +265,20 @@ internal static partial class WasmNative
         }
 
         return ranges;
-
-        static BigInteger ParseIntBase16(string text)
-        {
-            string digits = text.Trim().Replace("_", "");
-            bool negative = digits.StartsWith('-');
-            digits = digits.TrimStart('+', '-');
-            if (digits.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-            {
-                digits = digits[2..];
-            }
-
-            if (digits.Length == 0 || !digits.All(char.IsAsciiHexDigit))
-            {
-                throw new FormatException($"invalid literal for int() with base 16: {Py.StrRepr(text)}");
-            }
-
-            BigInteger value = Py.ParseHex(digits);
-            return negative ? -value : value;
-        }
     }
+
+    /// <summary>Parses a hexadecimal number, with or without a "0x" prefix.</summary>
+    public static ulong ParseHex(string text) => Convert.ToUInt64(text.Trim(), 16);
+
+    /// <summary>A byte count delta with its sign, e.g. "+4", "-2" or "+0".</summary>
+    public static string FormatDelta(long delta) => delta.ToString("+0;-0;+0", CultureInfo.InvariantCulture);
+
+    private static string FormatOffset(long offset) => offset < 0 ? $"-0x{-offset:x}" : $"+0x{offset:x}";
 
     /// <summary>Finds and normalizes the fixture method's dump in a d8 run's output (between the managed markers).</summary>
     public static (long Size, string Code) ParseNative(string log, long index, string tier, IReadOnlyList<LibraryRange>? libraries = null)
     {
-        List<string> lines = Py.SplitLines(log);
+        List<string> lines = TextLines.Split(log);
         int begin = lines.IndexOf(Begin), result = lines.IndexOf(Result);
         if (lines.Count(line => line == Begin) != 1 || lines.Count(line => line == Result) != 1 || begin >= result)
         {
@@ -290,7 +311,7 @@ internal static partial class WasmNative
     /// process-specific addresses: branches become body-relative, jump table calls and recognized helper and table
     /// addresses become symbolic. Returns V8's instruction size and the text.
     /// </summary>
-    public static (long Size, string Code) NormalizeNativeBlock(IReadOnlyList<string> block, long index, string tier, IReadOnlyList<LibraryRange> libraries, Func<BigInteger, string>? jumpTarget = null)
+    public static (long Size, string Code) NormalizeNativeBlock(IReadOnlyList<string> block, long index, string tier, IReadOnlyList<LibraryRange> libraries, Func<ulong, string>? jumpTarget = null)
     {
         if (block.Count < 2 || block[1] != $"index: {index}" || !block.Contains($"compiler: {tier}"))
         {
@@ -299,7 +320,7 @@ internal static partial class WasmNative
 
         string joined = string.Join("\n", block);
         List<string> sizes = [.. InstructionSize().Matches(joined).Select(match => match.Groups[1].Value)];
-        HashSet<BigInteger> externalRefs = [.. ExternalReference().Matches(joined).Select(match => Py.ParseHex(match.Groups[1].Value))];
+        HashSet<ulong> externalRefs = [.. ExternalReference().Matches(joined).Select(match => ParseHex(match.Groups[1].Value))];
 
         List<(string Address, string Offset, string Encoded, string Instruction, bool WasmTable)> rows = [];
         for (int i = 0; i < block.Count; i++)
@@ -317,11 +338,11 @@ internal static partial class WasmNative
         for (int i = 0; i < rows.Count; i++)
         {
             (string address, string offset, string encoded, string instruction, bool wasmTable) = rows[i];
-            BigInteger bodyStart = Py.ParseHex(address) - Py.ParseHex(offset);
+            ulong bodyStart = ParseHex(address) - ParseHex(offset);
             Match branch = AbsoluteBranch().Match(instruction);
             if (branch.Success)
             {
-                BigInteger target = Py.ParseHex(branch.Groups[2].Value);
+                ulong target = ParseHex(branch.Groups[2].Value);
                 if (jumpTarget is not null && instruction.EndsWith(" (jump table)", StringComparison.Ordinal) && encoded.Length == 10 && encoded[..2] is "e8" or "e9")
                 {
                     instruction = $"{branch.Groups[1].Value}<{jumpTarget(target)}>";
@@ -329,14 +350,14 @@ internal static partial class WasmNative
                 }
                 else
                 {
-                    instruction = $"{branch.Groups[1].Value}<body{Py.FormatHex(target - bodyStart, sign: true)}>{branch.Groups[3].Value}{instruction[(branch.Index + branch.Length)..]}";
+                    instruction = $"{branch.Groups[1].Value}<body{FormatOffset(unchecked((long)(target - bodyStart)))}>{branch.Groups[3].Value}{instruction[(branch.Index + branch.Length)..]}";
                 }
             }
 
             Match mov = Movabs().Match(instruction);
-            if (mov.Success && encoded.Length == 20 && LittleEndian(encoded[^16..]) == Py.ParseHex(mov.Groups[3].Value))
+            if (mov.Success && encoded.Length == 20 && BinaryPrimitives.ReadUInt64LittleEndian(Convert.FromHexString(encoded[^16..])) == ParseHex(mov.Groups[3].Value))
             {
-                BigInteger target = Py.ParseHex(mov.Groups[3].Value);
+                ulong target = ParseHex(mov.Groups[3].Value);
                 string? symbolicTarget = null;
                 // The first instruction in V8's annotated x64 helper loads the process-wide table base.
                 if (wasmTable && mov.Groups[2].Value == "r10")
@@ -344,13 +365,13 @@ internal static partial class WasmNative
                     symbolicTarget = "wasm_code_pointer_table";
                 }
                 // Liftoff doesn't always record a relocation for loads immediately used by a register call.
-                else if (externalRefs.Contains(Py.ParseHex(address) + 2) || (i + 1 < rows.Count && rows[i + 1].Instruction == $"call {mov.Groups[2].Value}"))
+                else if (externalRefs.Contains(ParseHex(address) + 2) || (i + 1 < rows.Count && rows[i + 1].Instruction == $"call {mov.Groups[2].Value}"))
                 {
-                    List<(string Name, BigInteger Rva)> imageTargets = [.. libraries.Where(range => range.Start <= target && target < range.End)
-                                                                                    .Select(range => (range.Name, target - range.Start)).Distinct()];
+                    List<(string Name, ulong Rva)> imageTargets = [.. libraries.Where(range => range.Start <= target && target < range.End)
+                                                                               .Select(range => (range.Name, target - range.Start)).Distinct()];
                     if (imageTargets.Count == 1)
                     {
-                        symbolicTarget = $"{imageTargets[0].Name}+{Py.FormatHex(imageTargets[0].Rva)}";
+                        symbolicTarget = $"{imageTargets[0].Name}+0x{imageTargets[0].Rva:x}";
                     }
                 }
 
@@ -369,13 +390,7 @@ internal static partial class WasmNative
             throw new ComparisonError("Missing native disassembly or instruction size");
         }
 
-        return (Py.ParseDecimal(sizes[0]), string.Join("\n", instructions) + "\n");
-
-        static BigInteger LittleEndian(string hex)
-        {
-            byte[] bytes = Convert.FromHexString(hex);
-            return new BigInteger(bytes, isUnsigned: true, isBigEndian: false);
-        }
+        return (long.Parse(sizes[0], CultureInfo.InvariantCulture), string.Join("\n", instructions) + "\n");
     }
 
     private static (long Value, int Offset) ReadU32(ReadOnlySpan<byte> data, int offset)

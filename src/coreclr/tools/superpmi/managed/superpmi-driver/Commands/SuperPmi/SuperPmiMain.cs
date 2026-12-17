@@ -137,17 +137,8 @@ internal static class SuperPmiMain
 
         DateTime endTime = DateTime.Now;
         Log.Debug($"Finish time: {endTime:HH:mm:ss}");
-        Log.Debug($"Elapsed time: {FormatElapsed(endTime - beginTime)}");
+        Log.Debug($"Elapsed time: {endTime - beginTime:c}");
         return success;
-    }
-
-    /// <summary>A time span as Python prints a timedelta, e.g. "0:01:02.345678".</summary>
-    public static string FormatElapsed(TimeSpan elapsed)
-    {
-        string days = elapsed.Days switch { 0 => "", 1 => "1 day, ", var d => $"{d} days, " };
-        string text = $"{days}{elapsed.Hours}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
-        long microseconds = elapsed.Ticks % TimeSpan.TicksPerSecond / 10;
-        return microseconds == 0 ? text : $"{text}.{microseconds:000000}";
     }
 
     private static void LogBaseDiffJits(SuperPmiSettings s, List<string> mchFiles)

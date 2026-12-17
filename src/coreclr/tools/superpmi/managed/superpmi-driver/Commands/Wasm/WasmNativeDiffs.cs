@@ -5,9 +5,10 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Globalization;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using PyDict = System.Collections.Generic.OrderedDictionary<string, object?>;
 
 namespace SuperPmi.Driver;
 
@@ -51,7 +52,7 @@ internal static partial class WasmNativeDiffs
     public static int Compare(WasmNativeDiffsSettings args, string repo)
     {
         string? output = null;
-        List<object?> commands = [];
+        JsonArray commands = [];
         try
         {
             WasmNative.RequireWindowsX64("wasm-native-diffs");
@@ -121,10 +122,10 @@ internal static partial class WasmNativeDiffs
                 Publish(args, dotnetPath, fixture, snapshots[1], sdkVersion, Path.GetFullPath(args.DiffJitPath!), [.. args.JitOption, .. args.DiffJitOption], commands);
             }
 
-            (string Module, long Index, PyDict Manifest)[] sidesInputs = [.. snapshots.Select(LoadSnapshot)];
+            (string Module, long Index, JsonObject Manifest)[] sidesInputs = [.. snapshots.Select(LoadSnapshot)];
             foreach (string key in new[] { "app_il_sha256", "crossgen2_sha256", "browser_host_sha256", "browser_pack_version", "sdk_version" })
             {
-                if (!Py.JsonEquals(Py.Get(sidesInputs[0].Manifest, key), Py.Get(sidesInputs[1].Manifest, key)))
+                if (!JsonNode.DeepEquals(WasmNative.Property(sidesInputs[0].Manifest, key), WasmNative.Property(sidesInputs[1].Manifest, key)))
                 {
                     throw new ComparisonError($"Publish snapshots disagree on {key}");
                 }
@@ -144,7 +145,8 @@ internal static partial class WasmNativeDiffs
                 sides.Add(results);
             }
 
-            PyDict stages = [];
+            JsonObject stages = [];
+            bool anyChanged = false;
             List<string> markdown =
             [
                 "# Browser/Wasm -> V8 x64", "", $"`{WasmNative.Method}` ({version}); **1/1 matched per stage**.", "",
@@ -156,7 +158,8 @@ internal static partial class WasmNativeDiffs
                 string stage = sides[0][s].Stage;
                 StageCapture a = sides[0][s].Capture, b = sides[1][s].Capture;
                 bool changed = !a.SameAs(b);
-                stages[stage] = new PyDict
+                anyChanged |= changed;
+                stages[stage] = new JsonObject
                 {
                     ["selected"] = 1, ["matched"] = 1, ["changed"] = changed ? 1 : 0,
                     ["base_bytes"] = a.Size, ["diff_bytes"] = b.Size, ["delta_bytes"] = b.Size - a.Size,
@@ -165,17 +168,17 @@ internal static partial class WasmNativeDiffs
                 string links = $"[base](base/{stage}.{suffix}), [diff](diff/{stage}.{suffix})";
                 if (changed)
                 {
-                    List<string> delta = [.. UnifiedDiff.Generate(Py.SplitLines(a.Code), Py.SplitLines(b.Code), $"base/{stage}", $"diff/{stage}", lineTerm: "")];
+                    List<string> delta = UnifiedDiff.Generate(TextLines.Split(a.Code), TextLines.Split(b.Code), $"base/{stage}", $"diff/{stage}");
                     if (delta.Count == 0 && stage == "Wasm")
                     {
-                        delta = [.. UnifiedDiff.Generate([Convert.ToHexStringLower(a.Body!)], [Convert.ToHexStringLower(b.Body!)], "base/Wasm bytes", "diff/Wasm bytes", lineTerm: "")];
+                        delta = UnifiedDiff.Generate([Convert.ToHexStringLower(a.Body!)], [Convert.ToHexStringLower(b.Body!)], "base/Wasm bytes", "diff/Wasm bytes");
                     }
 
-                    Py.WriteText(Path.Combine(output, $"{stage}.diff"), string.Join("\n", delta) + "\n");
+                    File.WriteAllText(Path.Combine(output, $"{stage}.diff"), string.Join("\n", delta) + "\n");
                     links += $", [patch]({stage}.diff)";
                 }
 
-                markdown.Add($"| {stage} | {(changed ? 1 : 0)} | {a.Size} | {b.Size} | {Py.FormatSigned(b.Size - a.Size)} | {links} |");
+                markdown.Add($"| {stage} | {(changed ? 1 : 0)} | {a.Size} | {b.Size} | {WasmNative.FormatDelta(b.Size - a.Size)} | {links} |");
             }
 
             markdown.AddRange(
@@ -183,18 +186,18 @@ internal static partial class WasmNativeDiffs
                 "", "Wasm bytes include locals. Native byte counts are V8's reported instruction sizes, not performance measurements.",
                 "", "See [commands.json](commands.json) for exact arguments and working directories.",
             ]);
-            Py.WriteText(Path.Combine(output, "summary.md"), string.Join("\n", markdown) + "\n");
-            Py.WriteJson(Path.Combine(output, "result.json"), new PyDict
+            File.WriteAllText(Path.Combine(output, "summary.md"), string.Join("\n", markdown) + "\n");
+            WasmNative.WriteJson(Path.Combine(output, "result.json"), new JsonObject
             {
                 ["schema_version"] = 1,
-                ["status"] = stages.Values.Any(stage => (int)((PyDict)stage!)["changed"]! != 0) ? "changed" : "unchanged",
+                ["status"] = anyChanged ? "changed" : "unchanged",
                 ["method"] = WasmNative.Method,
                 ["module"] = WasmNative.Module,
                 ["v8"] = version,
                 ["host"] = "windows-x64",
                 ["target"] = "browser-wasm",
-                ["common_v8_flags"] = WasmNative.CommonV8Flags,
-                ["tier_flags"] = WasmNative.Tiers,
+                ["common_v8_flags"] = WasmNative.StringArray(WasmNative.CommonV8Flags),
+                ["tier_flags"] = WasmNative.TierFlagsJson(),
                 ["stages"] = stages,
                 ["base"] = SnapshotResult(sidesInputs[0], snapshots[0]),
                 ["diff"] = SnapshotResult(sidesInputs[1], snapshots[1]),
@@ -206,7 +209,7 @@ internal static partial class WasmNativeDiffs
         {
             if (output is not null)
             {
-                Py.WriteJson(Path.Combine(output, "result.json"), new PyDict { ["schema_version"] = 1, ["status"] = "incomplete", ["error"] = e.Message });
+                WasmNative.WriteJson(Path.Combine(output, "result.json"), new JsonObject { ["schema_version"] = 1, ["status"] = "incomplete", ["error"] = e.Message });
             }
 
             Console.Error.WriteLine($"Error: {e.Message}");
@@ -216,7 +219,7 @@ internal static partial class WasmNativeDiffs
         {
             if (output is not null)
             {
-                Py.WriteJson(Path.Combine(output, "commands.json"), commands);
+                WasmNative.WriteJson(Path.Combine(output, "commands.json"), commands);
             }
         }
     }
@@ -226,9 +229,9 @@ internal static partial class WasmNativeDiffs
         e is ComparisonError or IOException or UnauthorizedAccessException or Win32Exception or FormatException or InvalidDataException
             or KeyNotFoundException or System.Text.Json.JsonException or OverflowException or ArgumentException or InvalidCastException;
 
-    private static PyDict SnapshotResult((string Module, long Index, PyDict Manifest) side, string snapshot)
+    private static JsonObject SnapshotResult((string Module, long Index, JsonObject Manifest) side, string snapshot)
     {
-        PyDict result = new(side.Manifest);
+        JsonObject result = (JsonObject)side.Manifest.DeepClone();
         result["function_index"] = side.Index;
         result["snapshot"] = snapshot;
         return result;
@@ -248,7 +251,7 @@ internal static partial class WasmNativeDiffs
         }
     }
 
-    private static void Publish(WasmNativeDiffsSettings args, string dotnetPath, string fixture, string snapshot, string sdkVersion, string jit, List<string> options, List<object?> commands)
+    private static void Publish(WasmNativeDiffsSettings args, string dotnetPath, string fixture, string snapshot, string sdkVersion, string jit, List<string> options, JsonArray commands)
     {
         string packages = Path.GetFullPath(Environment.GetEnvironmentVariable("NUGET_PACKAGES")
             ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages"));
@@ -285,7 +288,7 @@ internal static partial class WasmNativeDiffs
             throw new ComparisonError($"Expected {expectedCrossgen2}, but the SDK resolved {crossgen2}");
         }
 
-        Py.WriteJson(Path.Combine(snapshot, "publish.json"), new PyDict
+        WasmNative.WriteJson(Path.Combine(snapshot, "publish.json"), new JsonObject
         {
             ["schema_version"] = 1,
             ["module_sha256"] = moduleHash,
@@ -297,15 +300,16 @@ internal static partial class WasmNativeDiffs
             ["sdk_version"] = sdkVersion,
             ["jit"] = jit,
             ["jit_sha256"] = WasmNative.Sha256(jit),
-            ["jit_options"] = options,
+            ["jit_options"] = WasmNative.StringArray(options),
         });
         // Keep the same IL and compilation paths but force Crossgen2 to run again for the other JIT.
         Directory.Move(r2r, Path.Combine(snapshot, "crossgen2"));
     }
 
-    private static (string Module, long Index, PyDict Manifest) LoadSnapshot(string snapshot)
+    private static (string Module, long Index, JsonObject Manifest) LoadSnapshot(string snapshot)
     {
-        if (Py.JsonLoads(Py.ReadText(Path.Combine(snapshot, "publish.json"))) is not PyDict manifest || !Py.JsonEquals(manifest.GetValueOrDefault("schema_version"), 1))
+        JsonObject manifest = WasmNative.ReadJsonObject(Path.Combine(snapshot, "publish.json"));
+        if (!WasmNative.IsSchemaVersion1(manifest))
         {
             throw new ComparisonError($"Unsupported publish snapshot: {snapshot}");
         }
@@ -314,14 +318,14 @@ internal static partial class WasmNativeDiffs
         string symbols = Path.Combine(snapshot, WasmNative.Module + ".symbols");
         foreach ((string path, string key) in new[] { (module, "module_sha256"), (symbols, "symbols_sha256"), (Path.Combine(Path.GetDirectoryName(module)!, "dotnet.native.wasm"), "browser_host_sha256") })
         {
-            if (!Py.JsonEquals(WasmNative.Sha256(path), Py.Get(manifest, key)))
+            if (WasmNative.Sha256(path) != WasmNative.String(manifest, key))
             {
                 throw new ComparisonError($"Snapshot hash mismatch: {path}");
             }
         }
 
         List<string> indices = [];
-        foreach (string line in Py.SplitLines(Py.ReadText(symbols)))
+        foreach (string line in File.ReadLines(symbols))
         {
             int separator = line.IndexOf(':');
             if (separator >= 0 && line[(separator + 1)..] == WasmNative.Symbol)
@@ -330,15 +334,15 @@ internal static partial class WasmNativeDiffs
             }
         }
 
-        if (indices.Count != 1 || !Py.IsDecimal(indices[0]))
+        if (indices.Count != 1 || !long.TryParse(indices[0], NumberStyles.None, CultureInfo.InvariantCulture, out long index))
         {
-            throw new ComparisonError($"Expected one function index for {WasmNative.Symbol} in {symbols}, found [{string.Join(", ", indices.Select(Py.StrRepr))}]");
+            throw new ComparisonError($"Expected one function index for {WasmNative.Symbol} in {symbols}, found [{string.Join(", ", indices.Select(text => $"'{text}'"))}]");
         }
 
-        return (module, Py.ParseDecimal(indices[0]), manifest);
+        return (module, index, manifest);
     }
 
-    private static StageCapture CaptureWasm(string wasmDisPath, string module, long index, string output, List<object?> commands)
+    private static StageCapture CaptureWasm(string wasmDisPath, string module, long index, string output, JsonArray commands)
     {
         string wat = WasmNative.Invoke([wasmDisPath, module], output, Path.Combine(output, "module.wat"), commands)!;
         // In this fixture function indices are code-section ordinals: it has no function imports.
@@ -355,11 +359,11 @@ internal static partial class WasmNativeDiffs
 
         string text = functions[0].Value + "\n";
         byte[] body = WasmNative.WasmBody(File.ReadAllBytes(module), index);
-        Py.WriteText(Path.Combine(output, "Wasm.wat"), text);
+        File.WriteAllText(Path.Combine(output, "Wasm.wat"), text);
         return new StageCapture(body.Length, text, body);
     }
 
-    private static StageCapture CaptureNative(string v8Path, string module, long index, string tier, string output, List<object?> commands)
+    private static StageCapture CaptureNative(string v8Path, string module, long index, string tier, string output, JsonArray commands)
     {
         string logPath = Path.Combine(output, $"{tier}.log");
         string codeLog = Path.Combine(output, $"{tier}.v8.log");
@@ -377,7 +381,7 @@ internal static partial class WasmNativeDiffs
             throw new ComparisonError($"{e.Message}; see {logPath}");
         }
 
-        Py.WriteText(Path.Combine(output, $"{tier}.dasm"), result.text);
+        File.WriteAllText(Path.Combine(output, $"{tier}.dasm"), result.text);
         return new StageCapture(result.size, result.text, null);
     }
 }

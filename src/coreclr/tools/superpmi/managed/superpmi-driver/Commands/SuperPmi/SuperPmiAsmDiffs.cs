@@ -108,7 +108,7 @@ internal sealed class SuperPmiAsmDiffs(SuperPmiSettings s, List<string> mchFiles
         List<string> filesWithReplayFailures = [];
         List<CollectionResult> asmDiffs = [];
 
-        using (TempDir temp = new(null, s.SkipCleanup))
+        using (TempDirectory temp = new(null, s.SkipCleanup))
         {
             string tempLocation = temp.Path;
             Log.Debug("");
@@ -140,11 +140,7 @@ internal sealed class SuperPmiAsmDiffs(SuperPmiSettings s, List<string> mchFiles
                 }
 
                 // superpmi runs from Core_Root so that coredistools can be loaded (relative to the current directory on Unix).
-                int returnCode;
-                using (new ChangeDir(s.CoreRoot!))
-                {
-                    returnCode = ProcessRunner.RunAndLog([_superpmiPath, .. flags, baseJitPath, diffJitPath, mchFile]);
-                }
+                int returnCode = ProcessRunner.RunAndLog([_superpmiPath, .. flags, baseJitPath, diffJitPath, mchFile], workingDirectory: s.CoreRoot);
 
                 ReplayUtil.PrintSuperPmiErrorResult(returnCode, s);
 
@@ -243,7 +239,7 @@ internal sealed class SuperPmiAsmDiffs(SuperPmiSettings s, List<string> mchFiles
                     Log.Info($"Total bytes of base: {baseBytes}");
                     Log.Info($"Total bytes of diff: {diffBytes}");
                     long deltaBytes = diffBytes - baseBytes;
-                    Log.Info($"Total bytes of delta: {deltaBytes} ({PyFormat.Percent((double)deltaBytes / baseBytes, 2)} of base)");
+                    Log.Info($"Total bytes of delta: {deltaBytes} ({NumberFormat.Percent((double)deltaBytes / baseBytes, 2)} of base)");
                     Log.Info("");
 
                     Num basePerfScore = baseMetrics["Overall"]["Diffed PerfScore"];
@@ -253,12 +249,12 @@ internal sealed class SuperPmiAsmDiffs(SuperPmiSettings s, List<string> mchFiles
                     if (basePerfScore.Value != 0)
                     {
                         Num deltaPerfScore = diffPerfScore - basePerfScore;
-                        Log.Info($"Total PerfScore of delta: {deltaPerfScore} ({PyFormat.Percent(deltaPerfScore.Value / basePerfScore.Value, 2)} of base)");
+                        Log.Info($"Total PerfScore of delta: {deltaPerfScore} ({NumberFormat.Percent(deltaPerfScore.Value / basePerfScore.Value, 2)} of base)");
                     }
 
                     Log.Info("");
-                    Log.Info($"Relative PerfScore Geomean: {PyFormat.Percent(diffMetrics["Overall"]["Relative PerfScore Geomean"].Value - 1, 4)}");
-                    Log.Info($"Relative PerfScore Geomean (Diffs): {PyFormat.Percent(diffMetrics["Overall"]["Relative PerfScore Geomean (Diffs)"].Value - 1, 4)}");
+                    Log.Info($"Relative PerfScore Geomean: {NumberFormat.Percent(diffMetrics["Overall"]["Relative PerfScore Geomean"].Value - 1, 4)}");
+                    Log.Info($"Relative PerfScore Geomean (Diffs): {NumberFormat.Percent(diffMetrics["Overall"]["Relative PerfScore Geomean (Diffs)"].Value - 1, 4)}");
                     Log.Info("");
 
                     Log.Info($"Generated asm is located under {baseAsmLocation} {diffAsmLocation}");
@@ -293,7 +289,7 @@ internal sealed class SuperPmiAsmDiffs(SuperPmiSettings s, List<string> mchFiles
                             // and there are never .dasm files for contexts without diffs.
                             command.Add(dasmContexts.Count < diffs.Count ? "--is-subset-of-diffs" : "--is-diffs-only");
 
-                            ProcessRunner.RunAndLog(command, LogLevel.Info);
+                            ProcessRunner.RunAndLog(command, LogLevel.Info, tempLocation);
                             ranJitAnalyze = true;
                         }
 
@@ -307,8 +303,7 @@ internal sealed class SuperPmiAsmDiffs(SuperPmiSettings s, List<string> mchFiles
                         {
                             string asmDiffsLocation = Path.Combine(asmRootDir, "asm_diffs.diff");
                             Stopwatch stopwatch = Stopwatch.StartNew();
-                            int gitDiffReturnCode = ProcessRunner.RunForStdout(["git", "diff", "--output=" + asmDiffsLocation, "--no-index", "--", baseAsmLocation, diffAsmLocation]).ExitCode;
-                            double elapsedMs = Math.Round(stopwatch.Elapsed.TotalMilliseconds, 1);
+                            int gitDiffReturnCode = ProcessRunner.RunForStdout(["git", "diff", "--output=" + asmDiffsLocation, "--no-index", "--", baseAsmLocation, diffAsmLocation], tempLocation).ExitCode;
 
                             // 0 means no differences and 1 means differences.
                             if (gitDiffReturnCode is not (0 or 1))
@@ -316,7 +311,7 @@ internal sealed class SuperPmiAsmDiffs(SuperPmiSettings s, List<string> mchFiles
                                 throw new SpmiException("Couldn't create git diff");
                             }
 
-                            Log.Info($"Created git diff file at {asmDiffsLocation} in {Py.FloatRepr(elapsedMs)} ms");
+                            Log.Info($"Created git diff file at {asmDiffsLocation} in {NumberFormat.Fixed(stopwatch.Elapsed.TotalMilliseconds, 1)} ms");
                             Log.Info("-------");
                         }
                     }
@@ -419,37 +414,37 @@ internal sealed class SuperPmiAsmDiffs(SuperPmiSettings s, List<string> mchFiles
         (int sizeImprovements, int sizeRegressions, int sizeSame, long byteImprovements, long byteRegressions) =
             SuperPmiSummaries.CalculateSizeImprovementsRegressions(SuperPmiSummaries.Sizes(diffs));
 
-        string numDiffsText = $"{PyFormat.Int(diffs.Count)} contexts with diffs";
-        Log.Info($"{numDiffsText} ({PyFormat.Int(sizeImprovements)} size improvements, {PyFormat.Int(sizeRegressions)} size regressions, {PyFormat.Int(sizeSame)} same size)");
+        string numDiffsText = $"{NumberFormat.Int(diffs.Count)} contexts with diffs";
+        Log.Info($"{numDiffsText} ({NumberFormat.Int(sizeImprovements)} size improvements, {NumberFormat.Int(sizeRegressions)} size regressions, {NumberFormat.Int(sizeSame)} same size)");
 
         (int psImprovementCount, int psRegressionCount, int psSame, double psImprovements, double psRegressions) =
             SuperPmiSummaries.CalculatePerfScoreImprovementsRegressions(SuperPmiSummaries.PerfScores(diffs));
-        Log.Info($"{new string(' ', numDiffsText.Length)} ({PyFormat.Int(psImprovementCount)} PerfScore improvements, {PyFormat.Int(psRegressionCount)} PerfScore regressions, {PyFormat.Int(psSame)} same PerfScore)");
+        Log.Info($"{new string(' ', numDiffsText.Length)} ({NumberFormat.Int(psImprovementCount)} PerfScore improvements, {NumberFormat.Int(psRegressionCount)} PerfScore regressions, {NumberFormat.Int(psSame)} same PerfScore)");
 
         if (byteImprovements > 0 && byteRegressions > 0)
         {
-            Log.Info($"  -{PyFormat.Int(byteImprovements)}/+{PyFormat.Int(byteRegressions)} bytes");
+            Log.Info($"  -{NumberFormat.Int(byteImprovements)}/+{NumberFormat.Int(byteRegressions)} bytes");
         }
         else if (byteImprovements > 0)
         {
-            Log.Info($"  -{PyFormat.Int(byteImprovements)} bytes");
+            Log.Info($"  -{NumberFormat.Int(byteImprovements)} bytes");
         }
         else if (byteRegressions > 0)
         {
-            Log.Info($"  +{PyFormat.Int(byteRegressions)} bytes");
+            Log.Info($"  +{NumberFormat.Int(byteRegressions)} bytes");
         }
 
         if (psImprovementCount > 0 && psRegressionCount > 0)
         {
-            Log.Info($"  {PyFormat.Fixed(psImprovements * 100, 2)}%/+{PyFormat.Fixed(psRegressions * 100, 2)}% PerfScore");
+            Log.Info($"  {NumberFormat.Fixed(psImprovements * 100, 2)}%/+{NumberFormat.Fixed(psRegressions * 100, 2)}% PerfScore");
         }
         else if (psImprovementCount > 0)
         {
-            Log.Info($"  {PyFormat.Fixed(psImprovements * 100, 2)}% PerfScore");
+            Log.Info($"  {NumberFormat.Fixed(psImprovements * 100, 2)}% PerfScore");
         }
         else if (psRegressionCount > 0)
         {
-            Log.Info($"  +{PyFormat.Fixed(psRegressions * 100, 2)}% PerfScore");
+            Log.Info($"  +{NumberFormat.Fixed(psRegressions * 100, 2)}% PerfScore");
         }
 
         Log.Info("");
@@ -653,7 +648,7 @@ internal sealed class SuperPmiAsmDiffs(SuperPmiSettings s, List<string> mchFiles
                     CommandResult result = ProcessRunner.RunCapturedAsync(gitDiffCommand).GetAwaiter().GetResult();
 
                     // Without the patch header.
-                    List<string> diffLines = [.. Py.SplitLines(result.Stdout).Skip(4)];
+                    List<string> diffLines = [.. TextLines.Split(result.Stdout).Skip(4)];
 
                     // git diff --no-index exits with 0 for no differences, 1 for differences, and anything else on failure.
                     if (result.ExitCode is not (0 or 1))
