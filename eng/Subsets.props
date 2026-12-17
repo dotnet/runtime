@@ -437,10 +437,6 @@
                     Category="clr"
                     GlobalPropertiesToRemove="$(BuildMachineProjectPropertiesToRemove)" />
 
-    <!-- We may use these targets with the in-build ILCompiler or with the shipping ILCompiler. Produce them whenever we may use them. -->
-    <ProjectToBuild Include="$(CoreClrProjectRoot)nativeaot\BuildIntegration\BuildIntegration.proj" Category="clr" Condition="'$(SdkToolsSupported)' == 'true' or '$(NativeAotSupported)' == 'true'" />
-    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\ILCompiler.Build.Tasks\ILCompiler.Build.Tasks.csproj" Category="clr" Condition="'$(SdkToolsSupported)' == 'true' or '$(NativeAotSupported)' == 'true'" />
-
     <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\ILCompiler\ILCompiler_publish.csproj" Condition="'$(SdkToolsSupported)' == 'true'" Category="clr" />
     <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\crossgen2\crossgen2_publish.csproj" Condition="'$(SdkToolsSupported)' == 'true'" Category="clr" />
 
@@ -452,8 +448,9 @@
     <ProjectToBuild Include="$(CoreClrProjectRoot)tools\cdac-build-tool\cdac-build-tool.csproj" Category="clr" />
   </ItemGroup>
 
-  <!-- The RID-less ILCompiler package also needs these assets on NativeAOT-only legs (e.g. Linux Bionic) that don't build clr.tools. -->
-  <ItemGroup Condition="!$(_subset.Contains('+clr.tools+')) and $(_subset.Contains('+clr.packages+')) and '$(NativeAotSupported)' == 'true'">
+  <!-- The in-build compiler and the RID-less ILCompiler package share these assets, even on legs that don't build clr.tools. -->
+  <ItemGroup Condition="($(_subset.Contains('+clr.tools+')) and ('$(SdkToolsSupported)' == 'true' or '$(NativeAotSupported)' == 'true')) or
+                        ($(_subset.Contains('+clr.packages+')) and '$(NativeAotSupported)' == 'true')">
     <ProjectToBuild Include="$(CoreClrProjectRoot)nativeaot\BuildIntegration\BuildIntegration.proj" Category="clr" />
     <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\ILCompiler.Build.Tasks\ILCompiler.Build.Tasks.csproj" Category="clr" />
   </ItemGroup>
