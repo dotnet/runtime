@@ -1475,24 +1475,19 @@ namespace Internal.JitInterface
                 }
             }
 
-            bool canInlineCallee = _compilation.CanInline(callerMethod, calleeMethod);
-#if READYTORUN
-            canInlineCallee = canInlineCallee && _compilation.CanInlineForEagerActivation(_methodCodeNode, calleeMethod);
-#endif
-            if (canInlineCallee)
+            if (!_compilation.CanInline(callerMethod, calleeMethod))
             {
-                // No restrictions on inlining
-                return CorInfoInline.INLINE_PASS;
-            }
-            else
-            {
-                // Call may not be inlined
-                //
-                // Note despite returning INLINE_NEVER here, in compilations where jitting is possible
-                // the jit may still be able to inline this method. So we rely on reportInliningDecision
-                // to not propagate this into metadata to short-circuit future inlining attempts.
                 return CorInfoInline.INLINE_NEVER;
             }
+
+#if READYTORUN
+            if (!_compilation.CanInlineForEagerActivation(_methodCodeNode, calleeMethod))
+            {
+                return CorInfoInline.INLINE_NEVER;
+            }
+#endif
+
+            return CorInfoInline.INLINE_PASS;
         }
 
 #pragma warning disable CA1822 // Mark members as static
