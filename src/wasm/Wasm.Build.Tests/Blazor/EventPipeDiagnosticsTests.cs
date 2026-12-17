@@ -5,6 +5,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -33,6 +35,42 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
         : base(output, buildContext)
     {
         _enablePerTestCleanup = true;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    [TestCategory("no-workload")]
+    public void TrimmingDiagnosticSourceEventSourceBridges(bool eventSourceSupport)
+    {
+        const Configuration Config = Configuration.Release;
+        string extraProperties = $"""
+            <EnableDiagnostics>false</EnableDiagnostics>
+            <EventSourceSupport>{(eventSourceSupport ? "true" : "false")}</EventSourceSupport>
+            <MetricsSupport>true</MetricsSupport>
+            <PublishTrimmed>true</PublishTrimmed>
+            <PublishReadyToRun>false</PublishReadyToRun>
+            <WasmBuildNative>false</WasmBuildNative>
+            """;
+        ProjectInfo info = CopyTestAsset(Config, aot: false, TestAsset.BlazorBasicTestApp,
+            $"blazor_trim_eventsource_{eventSourceSupport}", extraProperties: extraProperties);
+        BlazorPublish(info, Config, new PublishOptions(UseCache: false, AssertAppBundle: false));
+
+        string assemblyPath = Path.Combine(_projectDir, "obj", Config.ToString(),
+            DefaultTargetFrameworkForBlazor, "linked", "System.Diagnostics.DiagnosticSource.dll");
+        using var reader = new PEReader(File.OpenRead(assemblyPath));
+        MetadataReader metadata = reader.GetMetadataReader();
+
+        Assert.True(ContainsType("System.Diagnostics", "ActivitySource"));
+        Assert.True(ContainsType("System.Diagnostics.Metrics", "Meter"));
+        Assert.Equal(eventSourceSupport, ContainsType("System.Diagnostics", "DiagnosticSourceEventSource"));
+        Assert.Equal(eventSourceSupport, ContainsType("System.Diagnostics.Metrics", "MetricsEventSource"));
+
+        bool ContainsType(string ns, string name) => metadata.TypeDefinitions.Any(handle =>
+        {
+            TypeDefinition type = metadata.GetTypeDefinition(handle);
+            return metadata.StringComparer.Equals(type.Namespace, ns) && metadata.StringComparer.Equals(type.Name, name);
+        });
     }
 
     [Theory]
