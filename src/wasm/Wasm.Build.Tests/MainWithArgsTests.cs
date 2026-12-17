@@ -46,6 +46,7 @@ namespace Wasm.Build.Tests
 
         [Theory, TestCategory("no-workload")]
         [InlineData("javascript", true)]
+        [InlineData("websocket", true)]
         [InlineData("managed", true)]
         [InlineData("error", false)]
         public async Task NonzeroExitCode(string mode, bool notify)

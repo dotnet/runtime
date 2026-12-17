@@ -55,7 +55,7 @@ function onEmAbort(reason: any) {
     if (runtimeState.originalOnAbort) {
         runtimeState.originalOnAbort(reason || runtimeState.exitReason);
     }
-    exitCore(1, reason || runtimeState.exitReason, false);
+    abort(1, reason || runtimeState.exitReason);
 }
 
 function createExitStatus(exitCode: number, message: string): any {
@@ -71,6 +71,10 @@ function createExitStatus(exitCode: number, message: string): any {
 export function exit(exitCode: number, reason: any): void {
     const orderly = ENVIRONMENT_IS_WEB && typeof exitCode === "number" && (reason === undefined || reason === null);
     exitCore(exitCode, reason, orderly);
+}
+
+export function abort(exitCode: number, reason: unknown): void {
+    exitCore(exitCode, reason, false);
 }
 
 // WASM-TODO: raise ExceptionHandling.RaiseAppDomainUnhandledExceptionEvent() - also for JS unhandled exceptions ?

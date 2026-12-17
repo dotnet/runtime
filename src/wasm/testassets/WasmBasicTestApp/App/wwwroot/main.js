@@ -530,6 +530,20 @@ try {
         case "NonzeroExitCode": {
             const mode = params.get("mode");
             const code = Number(params.get("code"));
+            if (mode === "websocket") {
+                // Trigger the real interop open handler without a server so its timers are pending at exit.
+                const socket = new EventTarget();
+                const WebSocket = globalThis.WebSocket;
+                let opened;
+                try {
+                    globalThis.WebSocket = function () { return socket; };
+                    opened = INTERNAL.wsOpen(INTERNAL.wsCreate("ws://localhost", null, 0));
+                } finally {
+                    globalThis.WebSocket = WebSocket;
+                }
+                socket.dispatchEvent(new Event("open"));
+                await opened;
+            }
             const failure = mode === "error" ? new Error("Intentional test failure") : undefined;
             try {
                 if (mode === "managed") {
