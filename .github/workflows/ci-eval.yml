@@ -343,7 +343,7 @@ jobs:
           scan_spec=.github/workflows/evals/ci-failure-scan.eval.yaml
           if [[ " $SPECS " == *" $scan_spec "* ]] &&
              test -f .github/workflows/evals/kbe-search.test.mjs; then
-            node --test .github/workflows/evals/kbe-search.test.mjs
+            node --test --test-reporter=tap .github/workflows/evals/kbe-search.test.mjs
           fi
 
       - name: Lint the selected spec(s)

@@ -247,6 +247,8 @@ process.stdout.write(JSON.stringify(Object.fromEntries(
             preserved = run("Preserve the trusted eval inputs")
             self.assertEqual(preserved.returncode, 0, preserved.stderr)
 
+            for path in trusted:
+                (repo / path).write_text(f"PR version of {path}\n")
             # A config that cannot be parsed must never be discovered from the checkout.
             invalid_config = "not valid YAML: [\n"
             for parent in (Path("."), Path(".github"), workflows, evals):
@@ -286,7 +288,9 @@ for (const path of process.argv.slice(1)) {
             self.assertEqual(config_roots, [str(tree), str(tree / evals)])
 
             env["PATH"] = f"{EVAL.parent / 'node_modules/.bin'}{os.pathsep}{os.environ['PATH']}"
-            env["KBE_SEARCH_TEST_SKIP_PRODUCTION_SCRIPT"] = "1"
+            skip_script = steps["Test the KBE search support"]["env"].get("KBE_SEARCH_TEST_SKIP_PRODUCTION_SCRIPT")
+            self.assertEqual(skip_script, "1")
+            env["KBE_SEARCH_TEST_SKIP_PRODUCTION_SCRIPT"] = skip_script
             for step in ("Test the KBE search support", "Lint the selected spec(s)", "Run the eval(s)"):
                 self.assertEqual(steps[step]["working-directory"], "${{ runner.temp }}/eval-tree")
             for step in ("Test the KBE search support", "Lint the selected spec(s)"):
