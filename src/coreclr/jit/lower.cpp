@@ -8934,7 +8934,7 @@ void Lowering::LowerShift(GenTreeOp* shift)
         GenTreeIntCon* cns  = shift->gtGetOp2()->AsIntCon();
         GenTreeCast*   cast = shift->gtGetOp1()->AsCast();
 
-        if (!cast->isContained() && !cast->IsRegOptional() && !cast->gtOverflow() &&
+        if (!cast->isContained() && !cast->IsRegOptional() && !cast->gtOverflow() && !cast->CastOp()->isContained() &&
             // Smaller CastOp is most likely an IND(X) node which is lowered to a zero-extend load
             cast->CastOp()->TypeIs(TYP_LONG, TYP_INT))
         {
@@ -8943,14 +8943,31 @@ void Lowering::LowerShift(GenTreeOp* shift)
             unsigned srcBits = varTypeIsSmall(cast->CastToType()) ? genTypeSize(cast->CastToType()) * BITS_PER_BYTE
                                                                   : genTypeSize(cast->CastOp()) * BITS_PER_BYTE;
 
-            // It has to be an upcast and CNS must be in [1..srcBits) range
-            if ((srcBits < dstBits) && (cns->IconValue() > 0) && (cns->IconValue() < srcBits))
+            // It has to be an upcast and CNS must be in [1..dstBits) range
+            if ((srcBits < dstBits) && (cns->IconValue() > 0) && (cns->IconValue() < (ssize_t)dstBits))
             {
                 JITDUMP("Recognized ubfix/sbfix pattern in LSH(CAST, CNS). Changing op to GT_BFIZ");
                 shift->ChangeOper(GT_BFIZ);
-                cast->CastOp()->ClearContained(); // Uncontain any memory operands.
+                cast->CastOp()->ClearRegOptional();
                 MakeSrcContained(shift, cast);
             }
+        }
+    }
+    // Try to recognize ubfiz idiom in LSH(AND(X, lowMask), CNS) tree
+    else if (m_compiler->opts.OptimizationEnabled() && shift->OperIs(GT_LSH) && shift->gtGetOp1()->OperIs(GT_AND) &&
+             shift->gtGetOp2()->IsCnsIntOrI() && !shift->isContained())
+    {
+        GenTreeIntCon* cns     = shift->gtGetOp2()->AsIntCon();
+        unsigned       dstBits = genTypeSize(shift) * BITS_PER_BYTE;
+        GenTreeOp*     andNode = shift->gtGetOp1()->AsOp();
+        GenTree*       andCns  = andNode->gtGetOp2();
+
+        if ((cns->IconValue() > 0) && (cns->IconValue() < (ssize_t)dstBits) && andCns->IsIntegralConst() &&
+            andCns->isContained() && isPow2(andCns->AsIntConCommon()->UnsignedIntegralValue() + 1))
+        {
+            JITDUMP("Recognized ubfiz pattern in LSH(AND, CNS). Changing op to GT_BFIZ");
+            shift->ChangeOper(GT_BFIZ);
+            MakeSrcContained(shift, andNode);
         }
     }
 #endif

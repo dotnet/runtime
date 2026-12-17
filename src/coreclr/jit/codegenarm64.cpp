@@ -5390,18 +5390,34 @@ void CodeGen::genCodeForBfiz(GenTreeOp* tree)
 {
     assert(tree->OperIs(GT_BFIZ));
 
-    emitAttr     size       = emitActualTypeSize(tree);
-    unsigned     shiftBy    = (unsigned)tree->gtGetOp2()->AsIntCon()->IconValue();
-    unsigned     shiftByImm = shiftBy & (emitter::getBitWidth(size) - 1);
-    GenTreeCast* cast       = tree->gtGetOp1()->AsCast();
-    GenTree*     castOp     = cast->CastOp();
+    emitAttr size       = emitActualTypeSize(tree);
+    unsigned shiftBy    = (unsigned)tree->gtGetOp2()->AsIntCon()->IconValue();
+    unsigned shiftByImm = shiftBy & (emitter::getBitWidth(size) - 1);
+    GenTree* op1        = tree->gtGetOp1();
+    GenTree* src        = op1->gtGetOp1();
 
-    genConsumeRegs(castOp);
-    unsigned   srcBits    = varTypeIsSmall(cast->CastToType()) ? genTypeSize(cast->CastToType()) * BITS_PER_BYTE
-                                                               : genTypeSize(castOp) * BITS_PER_BYTE;
-    const bool isUnsigned = cast->IsUnsigned() || varTypeIsUnsigned(cast->CastToType());
-    GetEmitter()->emitIns_R_R_I_I(isUnsigned ? INS_ubfiz : INS_sbfiz, size, tree->GetRegNum(), castOp->GetRegNum(),
-                                  (int)shiftByImm, (int)srcBits);
+    genConsumeRegs(src);
+
+    unsigned bitWidth = emitter::getBitWidth(size);
+    unsigned srcBits;
+    bool     isUnsigned;
+    if (op1->OperIs(GT_CAST))
+    {
+        GenTreeCast* cast = op1->AsCast();
+        srcBits           = varTypeIsSmall(cast->CastToType()) ? genTypeSize(cast->CastToType()) * BITS_PER_BYTE
+                                                               : genTypeSize(src) * BITS_PER_BYTE;
+        isUnsigned        = cast->IsUnsigned() || varTypeIsUnsigned(cast->CastToType());
+    }
+    else
+    {
+        assert(op1->OperIs(GT_AND));
+        srcBits    = BitOperations::PopCount(op1->gtGetOp2()->AsIntConCommon()->UnsignedIntegralValue());
+        isUnsigned = true;
+    }
+
+    unsigned width = min(srcBits, bitWidth - shiftByImm);
+    GetEmitter()->emitIns_R_R_I_I(isUnsigned ? INS_ubfiz : INS_sbfiz, size, tree->GetRegNum(), src->GetRegNum(),
+                                  (int)shiftByImm, (int)width);
 
     genProduceReg(tree);
 }
@@ -5417,7 +5433,7 @@ void CodeGen::genCodeForBfx(GenTreeBfm* tree)
 {
     assert(tree->OperIs(GT_BFX));
 
-    emitAttr size = emitActualTypeSize(tree);
+    emitAttr size = emitActualTypeSize(tree->gtGetOp1());
 
     GenTree* src = tree->gtGetOp1();
 
