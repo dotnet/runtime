@@ -76,7 +76,11 @@ namespace System.Reflection.Emit.Tests
                     Assert.Equal(expected[i], RuntimeHelpers.CreateSpan<byte>(field.FieldHandle).ToArray());
                     if (sizes[i] % 8 == 0)
                     {
-                        Assert.Equal(expected[i], MemoryMarshal.AsBytes(RuntimeHelpers.CreateSpan<long>(field.FieldHandle)).ToArray());
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            Assert.Equal(expected[i], MemoryMarshal.AsBytes(RuntimeHelpers.CreateSpan<long>(field.FieldHandle)).ToArray());
+                        }
                     }
                 }
                 else
@@ -181,7 +185,7 @@ namespace System.Reflection.Emit.Tests
 
             var checkType = checkTypeBuilder.CreateType();
 
-            CheckFieldAlignment(field1Byte.Name, PlatformDetection.IsMonoRuntime ? 1 : 4);
+            CheckFieldAlignment(field1Byte.Name, 4);
             CheckFieldAlignment(field4Byte_1.Name, 4);
             CheckFieldAlignment(field8Byte_1.Name, 8);
             CheckFieldAlignment(field4Byte_2.Name, 4);
@@ -215,7 +219,11 @@ namespace System.Reflection.Emit.Tests
 
                 for (int i = 0; i < dataToVerify.Length; i++)
                 {
-                    Assert.Equal(dataToVerify[i], Marshal.ReadByte(address + (nint)i));
+                    // SAFETY: To be audited
+                    unsafe
+                    {
+                        Assert.Equal(dataToVerify[i], Marshal.ReadByte(address + (nint)i));
+                    }
                 }
                 Assert.Equal(name + "_0" + "_" + address.ToString(), name + "_" + (address % minAlignmentRequired).ToString() + "_" + address.ToString());
             }

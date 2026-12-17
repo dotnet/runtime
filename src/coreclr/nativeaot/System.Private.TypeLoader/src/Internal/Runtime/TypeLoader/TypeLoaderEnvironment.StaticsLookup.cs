@@ -14,12 +14,14 @@ namespace Internal.Runtime.TypeLoader
 {
     public sealed partial class TypeLoaderEnvironment
     {
+#if FEATURE_MULTITHREADING
         // To keep the synchronization simple, we execute all TLS registration/lookups under a global lock
         private Lock _threadStaticsLock = new Lock(useTrivialWaits: true);
 
         // Counter to keep track of generated offsets for TLS cells of dynamic types;
         private LowLevelDictionary<IntPtr, uint> _maxThreadLocalIndex = new LowLevelDictionary<IntPtr, uint>();
         private LowLevelDictionary<IntPtr, LowLevelDictionary<uint, IntPtr>> _dynamicGenericsThreadStaticDescs = new LowLevelDictionary<IntPtr, LowLevelDictionary<uint, IntPtr>>();
+#endif
 
         // Various functions in static access need to create permanent pointers for use by thread static lookup.
         #region GC/Non-GC Statics
@@ -103,6 +105,7 @@ namespace Internal.Runtime.TypeLoader
         #endregion
 
 
+#if FEATURE_MULTITHREADING
         #region Thread Statics
         /// <summary>
         /// Get a pointer to a pointer to the thread static field data of a type. This function works for all generic types
@@ -191,6 +194,7 @@ namespace Internal.Runtime.TypeLoader
             }
         }
         #endregion
+#endif
 
 
         #region Privates

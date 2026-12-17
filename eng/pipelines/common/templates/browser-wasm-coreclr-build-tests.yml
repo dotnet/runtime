@@ -17,7 +17,6 @@ jobs:
       jobTemplate: /eng/pipelines/common/global-build-job.yml
       helixQueuesTemplate: /eng/pipelines/libraries/helix-queues-setup.yml
       buildConfig: Release
-      runtimeFlavor: CoreCLR
       platforms:
         - ${{ platform }}
       shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
@@ -82,14 +81,13 @@ jobs:
 
         # build WBT
         buildArgs: >-
-          $(wbtProjectArg) $(Build.SourcesDirectory)/src/mono/wasm/Wasm.Build.Tests/Wasm.Build.Tests.csproj
+          $(wbtProjectArg) $(Build.SourcesDirectory)/src/wasm/Wasm.Build.Tests/Wasm.Build.Tests.csproj
           /bl:$(Build.SourcesDirectory)/artifacts/log/$(_BuildConfig)/Build.binlog
           /p:Configuration=$(_BuildConfig)
           /p:TestUsingWorkloads=true
           /p:InstallWorkloadForTesting=true
           /p:PreparePackagesForWorkloadInstall=false
           /p:WorkloadsTestPreviousVersions=$(workloadsTestPreviousVersionsVar)
-          /p:RuntimeFlavor=CoreCLR
         timeoutInMinutes: 180
         condition: >-
           or(

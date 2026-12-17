@@ -162,6 +162,18 @@
   <data name="CompositeBuildMode" xml:space="preserve">
     <value>Emit a composite R2R image comprising a number of input assemblies</value>
   </data>
+  <data name="WebcilComponentBundle" xml:space="preserve">
+    <value>Emit composite Webcil component payloads in one self-installing Wasm bundle at the specified path.</value>
+  </data>
+  <data name="ErrorWebcilComponentBundleRequiresWasmComposite" xml:space="preserve">
+    <value>Error: --webcil-component-bundle requires a Wasm composite compilation.</value>
+  </data>
+  <data name="ErrorWebcilComponentBundlePathEmpty" xml:space="preserve">
+    <value>Error: --webcil-component-bundle requires a non-empty output path.</value>
+  </data>
+  <data name="ErrorWebcilComponentBundlePathCollision" xml:space="preserve">
+    <value>Error: the Webcil component bundle path must differ from every input and component or composite output path.</value>
+  </data>
   <data name="CompositeKeyFile" xml:space="preserve">
     <value>KeyFile(.snk) for specifying a Public Key for the composite image created</value>
   </data>
@@ -292,7 +304,7 @@
     <value>Target OS for cross compilation</value>
   </data>
   <data name="GeneratePortableCallHelpersOption" xml:space="preserve">
-    <value>Generate the portable entry point call helper sources into the given directory instead of compiling</value>
+    <value>Generate the portable entry point call helpers as a WASM object into the given directory instead of compiling</value>
   </data>
   <data name="DirectPInvokeOption" xml:space="preserve">
     <value>PInvoke to call directly</value>
@@ -301,7 +313,10 @@
     <value>File with list of PInvokes to call directly</value>
   </data>
   <data name="GeneratePortableCallHelpersRequiresWasmTarget" xml:space="preserve">
-    <value>--generate-portable-callhelpers requires --targetarch wasm together with --targetos browser or --targetos wasi</value>
+    <value>--generate-portable-callhelpers requires --targetarch wasm with --targetos browser or wasi, or --targetarch wasm64 with --targetos browser</value>
+  </data>
+  <data name="Wasm64ReadyToRunUnsupported" xml:space="preserve">
+    <value>ReadyToRun compilation is not supported for wasm64. Use --generate-portable-callhelpers to generate interpreter call helpers.</value>
   </data>
   <data name="TargetOSUnsupported" xml:space="preserve">
     <value>Target OS is not supported</value>
@@ -480,10 +495,19 @@
   <data name="DisableDeferredWasmCallsOption" xml:space="preserve">
     <value>Disable deferred WebAssembly calls while retaining the selected optimization mode.</value>
   </data>
+  <data name="AuxiliaryModulesOption" xml:space="preserve">
+    <value>Partition composite-mode WebAssembly output into primary and auxiliary modules.</value>
+  </data>
   <data name="StripDebugInfoOption" xml:space="preserve">
     <value>Strip debug info from the R2R image.</value>
   </data>
   <data name="StripILBodiesOption" xml:space="preserve">
     <value>Replace IL method bodies of compiled methods with a throwing stub in composite R2R output assemblies.</value>
+  </data>
+  <data name="PgoInstrumentationOption" xml:space="preserve">
+    <value>Instrument compiled methods for profile-guided optimization.</value>
+  </data>
+  <data name="ErrorPgoInstrumentationRequiresBrowserWasm" xml:space="preserve">
+    <value>--pgo-instrumentation requires a single-threaded browser-wasm target.</value>
   </data>
 </root>

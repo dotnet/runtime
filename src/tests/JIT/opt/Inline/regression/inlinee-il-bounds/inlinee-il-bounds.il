@@ -1,7 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-.assembly extern System.Runtime {}
+.assembly extern System.Runtime { .publickeytoken = (B0 3F 5F 7F 11 D5 0A 3A ) }
 .assembly extern xunit.core {}
 
 .assembly inlinee_il_bounds {}
@@ -42,6 +42,10 @@
     bne.un.s Failure
 
     call int32 InlineeILBounds::RunBadGenericLdarg()
+    ldc.i4.s 100
+    bne.un.s Failure
+
+    call int32 InlineeILBounds::RunBadStlocLdloc()
     ldc.i4.s 100
     bne.un.s Failure
 
@@ -276,6 +280,40 @@
     .locals init (int32 V_0)
     ldc.i4.0
     stloc 65535
+    ret
+  }
+
+  .method private hidebysig static int32 RunBadStlocLdloc() cil managed noinlining
+  {
+    .maxstack 1
+    .try
+    {
+      call void InlineeILBounds::BadStlocLdloc()
+      leave.s Failed
+    }
+    catch [System.Runtime]System.InvalidProgramException
+    {
+      pop
+      leave.s Passed
+    }
+
+  Passed:
+    ldc.i4.s 100
+    ret
+
+  Failed:
+    ldc.i4.0
+    ret
+  }
+
+  .method private hidebysig static void BadStlocLdloc() cil managed aggressiveinlining
+  {
+    .maxstack 1
+    .locals init (int32 V_0)
+    ldc.i4.0
+    stloc 65535
+    ldloc 65535
+    pop
     ret
   }
 }

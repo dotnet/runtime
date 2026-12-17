@@ -107,8 +107,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             // The target PEP is stored immediately before this stub's PEP.
             expressions.Add(Local.Get(portableEntryPointIndex));
-            expressions.Add(I32.Const(factory.Target.PointerSize));
-            expressions.Add(I32.Sub);
+            I32.SubConst(expressions, factory.Target.PointerSize);
             expressions.Add(I32.Load(0));
             expressions.Add(Local.Set(targetEntryPointLocalIndex));
 
@@ -138,8 +137,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
             // Skip the MethodTable pointer at the start of the boxed object.
             expressions.Add(Local.Get(1));
-            expressions.Add(I32.Const(pointerSize));
-            expressions.Add(I32.Add);
+            I32.AddConst(expressions, pointerSize);
 
             int firstExplicitArgumentIndex = 2;
             if (hasReturnBuffer)
@@ -157,8 +155,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             {
                 // The target MethodDesc is stored two pointer-sized fields before this stub's PEP.
                 expressions.Add(Local.Get(portableEntryPointIndex));
-                expressions.Add(I32.Const(2 * pointerSize));
-                expressions.Add(I32.Sub);
+                I32.SubConst(expressions, 2 * pointerSize);
                 expressions.Add(I32.Load(0));
             }
 
@@ -209,7 +206,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             sink.Add(_stub, "Wasm unboxing stub for target method");
             sink.Add(context.CompiledMethodNode(_targetMethod), "Target method for Wasm unboxing stub");
             sink.Add(context.WasmR2RToInterpreterThunk(WasmLowering.GetSignature(_targetMethod)), "Interpreter fallback for Wasm unboxing target");
-            sink.Add(context.WasmInterpreterToR2RThunk(_signature), "Interpreter-to-R2R thunk for Wasm unboxing stub target");
+            sink.Add(context.WasmInterpreterToCompiledCodeThunk(_signature), "Interpreter-to-R2R thunk for Wasm unboxing stub target");
         }
 
         public override void SearchDynamicDependencies(

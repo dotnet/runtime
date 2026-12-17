@@ -284,6 +284,10 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
             genCodeForStoreLclVar(treeNode->AsLclVar());
             break;
 
+        case GT_STORE_LCL_VARS:
+            genStoreLclVars(treeNode->AsStoreLclVars());
+            break;
+
         case GT_RETFILT:
         case GT_RETURN:
             genReturn(treeNode);
@@ -1584,8 +1588,8 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
         //
         if (isPow2(node->GetElemSize()) && (node->GetElemSize() <= 32768))
         {
-            DWORD scale;
-            BitScanForward(&scale, node->GetElemSize());
+            uint32_t scale;
+            minipal_bit_scan_forward(&scale, node->GetElemSize());
 
 #ifdef TARGET_ARM64
             if (!index->TypeIs(TYP_I_IMPL))
@@ -3925,7 +3929,7 @@ void CodeGen::genCreateAndStoreGCInfo(unsigned            codeSize,
 
         if (m_compiler->info.compIsVarArgs)
         {
-            // Varargs save all int registers between saved registers and PSP.
+            // Varargs save all integer argument registers.
             preservedAreaSize += MAX_REG_ARG * REGSIZE_BYTES;
         }
 
@@ -4270,10 +4274,10 @@ void CodeGen::genLeaInstruction(GenTreeAddrMode* lea)
         GenTree* memBase = lea->Base();
         GenTree* index   = lea->Index();
 
-        DWORD scale;
+        uint32_t scale;
 
         assert(isPow2(lea->gtScale));
-        BitScanForward(&scale, lea->gtScale);
+        minipal_bit_scan_forward(&scale, lea->gtScale);
 
         assert(scale <= 4);
 

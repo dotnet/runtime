@@ -1007,7 +1007,6 @@ namespace System.Reflection.Emit.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/2383", TestRuntimes.Mono)]
         public void ConsumeFunctionPointerMembers()
         {
             // public unsafe class Container
@@ -1157,24 +1156,24 @@ namespace System.Reflection.Emit.Tests
         public static volatile int Value;
     }
 
-    public unsafe class ClassWithFunctionPointerMembers
+    public class ClassWithFunctionPointerMembers
     {
-        public static delegate*<ClassWithFunctionPointerMembers> field1;
-        public static delegate* unmanaged<int> field2;
-        public static delegate* unmanaged[Cdecl]<Guid> field3;
-        public static delegate* unmanaged[Cdecl, SuppressGCTransition]<Vector<int>, Vector<int>> field4;
-        public static List<delegate* unmanaged[Stdcall, MemberFunction, SuppressGCTransition]<long>*[]> field5;
+        public static unsafe delegate*<ClassWithFunctionPointerMembers> field1;
+        public static unsafe delegate* unmanaged<int> field2;
+        public static unsafe delegate* unmanaged[Cdecl]<Guid> field3;
+        public static unsafe delegate* unmanaged[Cdecl, SuppressGCTransition]<Vector<int>, Vector<int>> field4;
+        public static unsafe List<delegate* unmanaged[Stdcall, MemberFunction, SuppressGCTransition]<long>*[]> field5;
 
-        public static delegate*<int> Method1() => null;
-        public static delegate* unmanaged<string> Method2() => null;
-        public static delegate* unmanaged[Fastcall]<double> Method3() => null;
-        public static delegate* unmanaged[Cdecl]<delegate* unmanaged<int>, Guid> Method4() => null;
-        public static delegate* unmanaged[Cdecl]<int> Method5(delegate* unmanaged[Cdecl]<delegate* unmanaged<int>, Guid> funcPtr) => null;
+        public static unsafe delegate*<int> Method1() => null;
+        public static unsafe delegate* unmanaged<string> Method2() => null;
+        public static unsafe delegate* unmanaged[Fastcall]<double> Method3() => null;
+        public static unsafe delegate* unmanaged[Cdecl]<delegate* unmanaged<int>, Guid> Method4() => null;
+        public static unsafe delegate* unmanaged[Cdecl]<int> Method5(delegate* unmanaged[Cdecl]<delegate* unmanaged<int>, Guid> funcPtr) => null;
     }
 
-    public unsafe class GenericClassWithFunctionPointerMembers<T>
+    public class GenericClassWithFunctionPointerMembers<T>
     {
-        public static delegate* unmanaged[Cdecl]<T> Field;
-        public static delegate* unmanaged[Fastcall, MemberFunction]<T, U> Method<U>() => null;
+        public static unsafe delegate* unmanaged[Cdecl]<T> Field;
+        public static unsafe delegate* unmanaged[Fastcall, MemberFunction]<T, U> Method<U>() => null;
     }
 }

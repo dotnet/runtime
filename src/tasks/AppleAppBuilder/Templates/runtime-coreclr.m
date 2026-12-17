@@ -150,7 +150,7 @@ bool get_native_code_data(const struct host_runtime_contract_native_code_context
 }
 
 void
-mono_ios_runtime_init (void)
+runtime_init (void)
 {
 #if INVARIANT_GLOBALIZATION
     setenv ("DOTNET_SYSTEM_GLOBALIZATION_INVARIANT", "1", TRUE);

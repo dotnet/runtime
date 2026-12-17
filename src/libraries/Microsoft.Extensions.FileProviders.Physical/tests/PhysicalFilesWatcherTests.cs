@@ -313,6 +313,114 @@ namespace Microsoft.Extensions.FileProviders.Physical.Tests
         }
 
         [Fact]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
+        public async Task OnRenamed_DirectoryContainsLinkIntoCycle_FinishesAndFiresTokens()
+        {
+            using var root = new TempDirectory(GetTestFilePath());
+            string cycle = CreateLinkCycle(root.Path);
+
+            string newDir = Path.Combine(root.Path, "new");
+            Directory.CreateDirectory(Path.Combine(newDir, "sub"));
+            File.WriteAllText(Path.Combine(newDir, "sub", "file.txt"), string.Empty);
+            CreateDirectoryLink(Path.Combine(newDir, "link"), cycle);
+
+            using var fileSystemWatcher = new MockFileSystemWatcher(root.Path);
+            using var physicalFilesWatcher = new PhysicalFilesWatcher(root.Path, fileSystemWatcher, pollForChanges: false);
+
+            Task oldFileChanged = WhenChanged(physicalFilesWatcher.CreateFileChangeToken("old/sub/file.txt"));
+            Task newFileChanged = WhenChanged(physicalFilesWatcher.CreateFileChangeToken("new/sub/file.txt"));
+            Task linkChanged = WhenChanged(physicalFilesWatcher.CreateFileChangeToken("new/link"));
+
+            Task renamed = Task.Run(() => fileSystemWatcher.CallOnRenamed(new RenamedEventArgs(WatcherChangeTypes.Renamed, root.Path, "new", "old")));
+
+            await renamed.WaitAsync(TimeSpan.FromSeconds(30));
+            await Task.WhenAll(oldFileChanged, newFileChanged, linkChanged);
+        }
+
+        [Fact]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
+        public async Task OnRenamed_LinkToDirectory_FiresTokensForDirectoryContents()
+        {
+            // Kubernetes updates mounted configuration by renaming a link to a directory.
+            using var root = new TempDirectory(GetTestFilePath());
+
+            string target = Path.Combine(root.Path, "target");
+            Directory.CreateDirectory(Path.Combine(target, "sub"));
+            File.WriteAllText(Path.Combine(target, "sub", "file.txt"), string.Empty);
+            CreateDirectoryLink(Path.Combine(root.Path, "new"), target);
+
+            using var fileSystemWatcher = new MockFileSystemWatcher(root.Path);
+            using var physicalFilesWatcher = new PhysicalFilesWatcher(root.Path, fileSystemWatcher, pollForChanges: false);
+
+            Task oldFileChanged = WhenChanged(physicalFilesWatcher.CreateFileChangeToken("old/sub/file.txt"));
+            Task newFileChanged = WhenChanged(physicalFilesWatcher.CreateFileChangeToken("new/sub/file.txt"));
+
+            fileSystemWatcher.CallOnRenamed(new RenamedEventArgs(WatcherChangeTypes.Renamed, root.Path, "new", "old"));
+
+            await Task.WhenAll(oldFileChanged, newFileChanged);
+        }
+
+        [Fact]
+        [SkipOnPlatform(TestPlatforms.Browser | TestPlatforms.Wasi | TestPlatforms.iOS | TestPlatforms.tvOS, "System.IO.FileSystem.Watcher is not supported on Browser/WASI/iOS/tvOS")]
+        public async Task CreateFileChangeToken_MissingRootAppearsWithLinkIntoCycle_DoesNotFollowLink()
+        {
+            using var tempDir = new TempDirectory(GetTestFilePath());
+            string cycle = CreateLinkCycle(tempDir.Path);
+
+            string staging = Path.Combine(tempDir.Path, "staging");
+            Directory.CreateDirectory(Path.Combine(staging, "sub", "deeper"));
+            File.WriteAllText(Path.Combine(staging, "sub", "deeper", "file.txt"), string.Empty);
+            CreateDirectoryLink(Path.Combine(staging, "link"), cycle);
+
+            string rootDir = Path.Combine(tempDir.Path, "rootDir");
+            using PhysicalFilesWatcher physicalFilesWatcher = CreateWatcher(rootDir, useActivePolling: false);
+
+            Task deeperFileChanged = WhenChanged(physicalFilesWatcher.CreateFileChangeToken("sub/deeper/file.txt"));
+            IChangeToken linkedFileToken = physicalFilesWatcher.CreateFileChangeToken("link/file.txt");
+
+            Directory.Move(staging, rootDir);
+
+            // The linked file is at a higher level, so it would have been found first.
+            await deeperFileChanged;
+            await Task.Delay(WaitTimeForTokenToFire);
+            Assert.False(linkedFileToken.HasChanged, "Token must not fire for a file behind a link.");
+        }
+
+        // Creates two directories that link to each other and returns the path of one of them.
+        private static string CreateLinkCycle(string parent)
+        {
+            string a = Path.Combine(parent, "a");
+            string b = Path.Combine(parent, "b");
+            Directory.CreateDirectory(a);
+            Directory.CreateDirectory(b);
+            File.WriteAllText(Path.Combine(a, "file.txt"), string.Empty);
+
+            // Unix limits the number of links in a path, which would end a walk through a single chain of them.
+            // With two links in each directory, the number of paths is too large for that to help.
+            for (int i = 0; i < 2; i++)
+            {
+                CreateDirectoryLink(Path.Combine(a, $"b{i}"), b);
+                CreateDirectoryLink(Path.Combine(b, $"a{i}"), a);
+            }
+
+            return a;
+        }
+
+        private static void CreateDirectoryLink(string linkPath, string targetPath)
+        {
+#if NET
+            if (!PlatformDetection.IsWindows)
+            {
+                Directory.CreateSymbolicLink(linkPath, targetPath);
+                return;
+            }
+#endif
+
+            // Unlike symbolic links, junctions can be created without extra privileges.
+            Assert.True(MountHelper.CreateJunction(linkPath, targetPath));
+        }
+
+        [Fact]
         public void RaiseChangeEvents_CancelsCancellationTokenSourceForExpiredTokens()
         {
             // Arrange
