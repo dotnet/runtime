@@ -7,5 +7,8 @@
       <!-- With subscriptions disabled, recording cannot notify any listeners. -->
       <method signature="System.Void RecordMeasurement(T,System.ReadOnlySpan`1&lt;System.Collections.Generic.KeyValuePair`2&lt;System.String,System.Object&gt;&gt;)" body="stub" />
     </type>
+    <type fullname="System.Diagnostics.Metrics.ObservableInstrument`1">
+      <method signature="System.Void Observe(System.Diagnostics.Metrics.MeterListener)" body="stub" />
+    </type>
   </assembly>
 </linker>

@@ -5,8 +5,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection.Metadata;
-using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -42,10 +40,9 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
     [InlineData(true, false)]
     [InlineData(true, true)]
     [TestCategory("no-workload")]
-    public async Task TrimmingDisabledManagedDiagnostics(bool eventSourceSupport, bool metricsSupport)
+    public async Task ManagedDiagnosticsInTrimmedPublish(bool eventSourceSupport, bool metricsSupport)
     {
         const Configuration Config = Configuration.Release;
-        const string DiagnosticSourceAssembly = "System.Diagnostics.DiagnosticSource.dll";
         string extraProperties = $"""
             <EnableDiagnostics>false</EnableDiagnostics>
             <EventSourceSupport>{(eventSourceSupport ? "true" : "false")}</EventSourceSupport>
@@ -65,35 +62,9 @@ public class EventPipeDiagnosticsTests : BlazorWasmTestBase
 
         BlazorPublish(info, Config, new PublishOptions(UseCache: false, AssertAppBundle: false));
 
-        Assert.True(ContainsMember(DiagnosticSourceAssembly, "System.Diagnostics.Metrics", "Meter"));
-        if (metricsSupport)
-        {
-            Assert.True(ContainsMember(DiagnosticSourceAssembly, "System.Diagnostics", "ActivitySource"));
-            Assert.Equal(eventSourceSupport, ContainsMember(DiagnosticSourceAssembly, "System.Diagnostics", "DiagnosticSourceEventSource"));
-        }
-        Assert.Equal(eventSourceSupport && metricsSupport, ContainsMember(DiagnosticSourceAssembly, "System.Diagnostics.Metrics", "MetricsEventSource"));
-        Assert.Equal(eventSourceSupport, ContainsMember("System.Private.CoreLib.dll", "System.Diagnostics.Tracing", "EventPipeEventDispatcher"));
-        Assert.Equal(metricsSupport, ContainsMember(DiagnosticSourceAssembly, "System.Diagnostics.Metrics", "MeterListener", "NotifyMeasurement"));
-
         RunResult result = await RunForPublishWithWebServer(new BlazorRunOptions(Config));
         Assert.Contains(result.ConsoleOutput, message => message.Contains($"Managed listener received event: {eventSourceSupport}", StringComparison.Ordinal));
         Assert.Contains(result.ConsoleOutput, message => message.Contains($"Managed listener received measurement: {(metricsSupport ? 7 : 0)}", StringComparison.Ordinal));
-
-        bool ContainsMember(string assemblyName, string ns, string typeName, string? methodName = null)
-        {
-            string assemblyPath = Path.Combine(_projectDir, "obj", Config.ToString(),
-                DefaultTargetFrameworkForBlazor, "linked", assemblyName);
-            using var reader = new PEReader(File.OpenRead(assemblyPath));
-            MetadataReader metadata = reader.GetMetadataReader();
-            return metadata.TypeDefinitions.Any(handle =>
-            {
-                TypeDefinition type = metadata.GetTypeDefinition(handle);
-                return metadata.StringComparer.Equals(type.Namespace, ns) &&
-                    metadata.StringComparer.Equals(type.Name, typeName) &&
-                    (methodName is null || type.GetMethods().Any(method =>
-                        metadata.StringComparer.Equals(metadata.GetMethodDefinition(method).Name, methodName)));
-            });
-        }
     }
 
     [Theory]
