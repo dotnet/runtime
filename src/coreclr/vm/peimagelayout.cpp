@@ -762,7 +762,7 @@ FlatImageLayout::FlatImageLayout(PEImage* pOwner)
         BOOL isCompressed = pOwner->IsCompressed(&uncompressedSize);
 
 #ifdef TARGET_WASMARCH
-        m_wasmData = std::make_unique<BYTE[]>(static_cast<COUNT_T>(size));
+        m_wasmData.reset(new BYTE[static_cast<COUNT_T>(size)]);
         if (!VMToOSInterface::ReadFile(hFile, static_cast<uint64_t>(offset), m_wasmData.get(),
                 static_cast<size_t>(size)))
             ThrowHR(VMToOSInterface::GetLastMemoryMappingError());
@@ -803,7 +803,7 @@ FlatImageLayout::FlatImageLayout(PEImage* pOwner)
             if (uncompressedSize <= 0 || static_cast<UINT64>(uncompressedSize) > COUNT_T_MAX)
                 EEFileLoadException::Throw(pOwner->GetPathForErrorMessages(), COR_E_BADIMAGEFORMAT);
 #ifdef TARGET_WASMARCH
-            std::unique_ptr<BYTE[]> anonView = std::make_unique<BYTE[]>(static_cast<COUNT_T>(uncompressedSize));
+            std::unique_ptr<BYTE[]> anonView(new BYTE[static_cast<COUNT_T>(uncompressedSize)]);
             void* uncompressed = anonView.get();
 #else
             void* uncompressed = VMToOSInterface::MapAnonymousMemory(static_cast<SIZE_T>(uncompressedSize),
@@ -884,7 +884,7 @@ FlatImageLayout::FlatImageLayout(PEImage* pOwner, const BYTE* array, COUNT_T siz
         }
 #endif // TARGET_WINDOWS
 #ifdef TARGET_WASMARCH
-        m_wasmData = std::make_unique<BYTE[]>(size);
+        m_wasmData.reset(new BYTE[size]);
         memcpy(m_wasmData.get(), array, size);
         InitDecoders(m_wasmData.get(), size);
 #else

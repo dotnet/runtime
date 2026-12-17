@@ -1790,7 +1790,7 @@ void VarDebugInfo::DumpDebugInfo(char* ptr, int& offset)
 }
 
 template <class T>
-static int countFuncs(T &arr, int n)
+static int countFuncs(const T *arr, int n)
 {
     int count = 0;
     for (int i = 0; i < n; i++) {
@@ -1803,7 +1803,7 @@ static int countFuncs(T &arr, int n)
 }
 
 template <class T>
-static int getNextPrologueIndex(int from, T &arr, int n)
+static int getNextPrologueIndex(int from, const T *arr, int n)
 {
     for (int i = from; i < n; ++i) {
         if (arr[i].ilOffset == ICorDebugInfo::PROLOG)

@@ -124,11 +124,6 @@ enum class SHashEntryCleanupMode
     OnRemoveAndDestruct,
 };
 
-template <typename TRAITS>
-inline constexpr bool SHashAlwaysCleansUpOwnedEntries =
-    TRAITS::s_EntryCleanupMode == SHashEntryCleanupMode::OnRemoveAndDestruct ||
-    (TRAITS::s_EntryCleanupMode == SHashEntryCleanupMode::OnDestruct && !TRAITS::s_supports_remove);
-
 template <typename PARENT_TRAITS, SHashEntryCleanupMode CleanupMode = SHashEntryCleanupMode::OnDestruct>
 class DeleteElementsSHashTraits : public PARENT_TRAITS
 {
@@ -244,11 +239,11 @@ class EMPTY_BASES SHash : public TRAITS
     void Add(const element_t &element);
 
     // Ownership-transferring overload of Add for tables whose traits define unique_ptr_t
-    // (e.g. DeleteElementsSHashTraits) and always clean up owned entries.
+    // (e.g. DeleteElementsSHashTraits) and clean up entries on remove and destruct.
     // Returns the non-owning raw pointer to the added element.
     template <typename U, typename T = TRAITS,
               std::enable_if_t<
-                  SHashAlwaysCleansUpOwnedEntries<T> &&
+                  T::s_EntryCleanupMode == SHashEntryCleanupMode::OnRemoveAndDestruct &&
                   std::is_convertible_v<std::unique_ptr<U>, typename T::unique_ptr_t>, int> = 0>
     U* Add(std::unique_ptr<U> element)
     {
@@ -1030,11 +1025,11 @@ public:
     }
 
     // Ownership-transferring overload of Add for MapSHash tables whose traits define
-    // unique_ptr_t and always clean up owned entries. Returns the non-owning raw pointer
-    // to the added value.
+    // unique_ptr_t and clean up entries on remove and destruct. Returns the non-owning
+    // raw pointer to the added value.
     template <typename U, typename T = TRAITS,
               std::enable_if_t<
-                  SHashAlwaysCleansUpOwnedEntries<T> &&
+                  T::s_EntryCleanupMode == SHashEntryCleanupMode::OnRemoveAndDestruct &&
                   std::is_convertible_v<std::unique_ptr<U>, typename T::unique_ptr_t>, int> = 0>
     U* Add(KEY key, std::unique_ptr<U> value)
     {
