@@ -514,6 +514,36 @@ namespace System.Collections.Generic
                 _size = i;
                 _version++;
             }
+            else if (elements is ICollection<TElement> collection && count > 0 && count >= _size)
+            {
+                // For a sufficiently large batch, appending and heapifying is O(n + m),
+                // whereas enqueuing each item individually is O(m log(n + m)).
+                int oldSize = _size;
+                (TElement Element, TPriority Priority)[] nodes = _nodes;
+                int i = oldSize;
+
+                try
+                {
+                    foreach (TElement element in collection)
+                    {
+                        nodes[i++] = (element, priority);
+                    }
+                }
+                catch
+                {
+                    // Clear any partially copied references because the queue size is unchanged.
+                    if (RuntimeHelpers.IsReferenceOrContainsReferences<(TElement, TPriority)>())
+                    {
+                        Array.Clear(nodes, oldSize, i - oldSize);
+                    }
+
+                    throw;
+                }
+
+                _size = i;
+                _version++;
+                Heapify();
+            }
             else
             {
                 foreach (TElement element in elements)
