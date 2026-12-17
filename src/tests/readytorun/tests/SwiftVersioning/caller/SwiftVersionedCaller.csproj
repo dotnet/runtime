@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Library</OutputType>
-    <CLRTestKind>SharedLibrary</CLRTestKind>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="SwiftVersionBubbleTypes.cs" />
+    <ProjectReference Include="../v1/SwiftVersionedTypes.csproj" />
+    <Compile Include="VersionedCaller.cs" />
   </ItemGroup>
 </Project>

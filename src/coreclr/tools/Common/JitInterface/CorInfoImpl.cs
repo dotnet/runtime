@@ -4129,8 +4129,8 @@ namespace Internal.JitInterface
         {
             TypeDesc type = HandleToObject(structHnd);
 #if READYTORUN
-            // The lowering (register elements and Swift size) is baked into the
-            // generated code, but the runtime type layout check doesn't cover it.
+            // Generated code depends on which registers carry which bytes, but
+            // the runtime type layout check doesn't verify the Swift lowering.
             if (!IsSwiftLoweringFixedInCurrentVersionBubble(type))
             {
                 throw new RequiresRuntimeJitException(type);

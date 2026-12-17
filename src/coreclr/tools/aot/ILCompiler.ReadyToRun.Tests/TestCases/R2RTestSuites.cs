@@ -1197,6 +1197,53 @@ public class R2RTestSuites
         }
     }
 
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsAppleArm64Target))]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SwiftLoweringRespectsVersionBubble(bool composite)
+    {
+        var dependency = new CompiledAssembly
+        {
+            AssemblyName = "SwiftExternalTypes",
+            SourceResourceNames = ["Swift/ExternalTypes.cs"],
+        };
+        var input = new CompiledAssembly
+        {
+            AssemblyName = nameof(SwiftLoweringRespectsVersionBubble),
+            SourceResourceNames = ["Swift/VersionBubble.cs"],
+            References = [dependency],
+        };
+
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(SwiftLoweringRespectsVersionBubble),
+            [
+                new(nameof(SwiftLoweringRespectsVersionBubble),
+                    [
+                        new CrossgenAssembly(dependency)
+                        {
+                            Kind = composite ? Crossgen2InputKind.InputAssembly : Crossgen2InputKind.Reference,
+                        },
+                        new CrossgenAssembly(input),
+                    ])
+                {
+                    Options = composite ? [Crossgen2Option.Composite, Crossgen2Option.Optimize] : [Crossgen2Option.Optimize],
+                    Validate = reader =>
+                    {
+                        var methods = R2RAssert.GetAllMethods(reader);
+                        Assert.Contains(methods, method => method.Name == "CallLocal");
+                        Assert.Contains(methods, method => method.Name == "CallbackLocal");
+                        foreach (string name in new[] { "CallExternal", "CallbackExternal", "CallWrapper", "CallbackWrapper" })
+                        {
+                            if (composite)
+                                Assert.Contains(methods, method => method.Name == name);
+                            else
+                                Assert.DoesNotContain(methods, method => method.Name == name);
+                        }
+                    },
+                },
+            ]));
+    }
+
     [Fact]
     public void EmbedClassHandleAndInterfaceDevirtRespectVersionBubble()
     {
