@@ -2000,7 +2000,7 @@ inline void GenTree::SetOper(genTreeOps oper, ValueNumberUpdate vnUpdate)
             AsIntCon()->SetFieldSeq(nullptr);
             INDEBUG(AsIntCon()->SetTargetHandle(0));
             break;
-#if defined(TARGET_ARM)
+#if !defined(TARGET_64BIT)
         case GT_MUL_LONG:
             // We sometimes bash GT_MUL to GT_MUL_LONG, which converts it from GenTreeOp to GenTreeMultiRegOp.
             AsMultiRegOp()->gtOtherReg = REG_NA;
