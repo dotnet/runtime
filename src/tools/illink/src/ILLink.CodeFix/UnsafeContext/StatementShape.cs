@@ -81,6 +81,13 @@ namespace ILLink.CodeFix.UnsafeContext
             if (statement is LocalFunctionStatementSyntax)
                 return default;
 
+            // A placeholder block from an earlier pass already needs its context; a covering block merges it.
+            if (statement is UnsafeStatementSyntax placeholder && PlaceholderContexts.IsExtendableBlock(placeholder))
+            {
+                Coverage leaves = CountBody(placeholder.Block, targets);
+                return new Coverage(leaves.Related + leaves.Unrelated, 0);
+            }
+
             StatementShape shape = Of(statement);
             if (!shape.IsCompound)
                 return Coverage.Leaf(targets.AnyWithin(statement.Span));
