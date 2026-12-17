@@ -51,6 +51,10 @@ static const instruction INS_I_gt_u  = INS_i32_gt_u;
 void CodeGen::ensureCurrentFuncIsUnwindable()
 {
     FuncInfoDsc* const func = m_compiler->funCurrentFunc();
+
+    // The main method's frame header must have been allocated by fgWasmVirtualIP.
+    // If this fires, fgWasmMayEmitCall is missing a case.
+    assert(func->IsFunclet() || (m_compiler->lvaWasmVirtualIP != BAD_VAR_NUM));
     func->ensureUnwindableFrame(m_compiler);
 }
 
@@ -120,6 +124,7 @@ void CodeGen::genBeginFnProlog()
         GetEmitter()->emitIns_I_Ty(INS_local_decl, decl.Count, decl.Type, localsCount);
         localsCount += decl.Count;
     }
+    m_compiler->Metrics.WasmLocals += static_cast<int>(localsCount);
 }
 
 //------------------------------------------------------------------------
@@ -192,7 +197,8 @@ void CodeGen::genAllocLclFrame(unsigned frameSize, regNumber initReg, bool* pIni
         GetEmitter()->emitIns_I(INS_local_get, EA_PTRSIZE, GetFramePointerRegIndex());
         if (m_compiler->IsNativeAot() || m_compiler->opts.jitFlags->IsSet(JitFlags::JIT_FLAG_WASM_MANAGED_HELPER))
         {
-            GetEmitter()->emitIns_I(INS_i32_const_frameidentity, EA_PTRSIZE, 0);
+            GetEmitter()->emitIns_I(INS_i32_const_frameidentity, EA_HANDLE_CNS_RELOC,
+                                    reinterpret_cast<cnsval_ssize_t>(m_compiler->info.compMethodHnd));
         }
         else if (m_compiler->lvaWasmPortableEntryPointArg != BAD_VAR_NUM)
         {
@@ -250,28 +256,21 @@ void CodeGen::genZeroInitFrame(int untrLclHi, int untrLclLo, regNumber initReg, 
     assert(untrLclHi > untrLclLo);
     assert(untrLclLo >= 0); // Wasm locals are at non-negative offsets from FP.
 
-    emitter* emit = GetEmitter();
-
-    // Push destination address: FP (+ untrLclLo if non-zero).
-    emit->emitIns_I(INS_local_get, EA_PTRSIZE, GetFramePointerRegIndex());
-    if (untrLclLo != 0)
-    {
-        emit->emitIns_I(INS_I_const, EA_PTRSIZE, untrLclLo);
-        emit->emitIns(INS_I_add);
-    }
-    genWasmZeroInit(untrLclHi - untrLclLo);
+    GetEmitter()->emitIns_I(INS_local_get, EA_PTRSIZE, GetFramePointerRegIndex());
+    genWasmZeroInit(untrLclHi - untrLclLo, static_cast<unsigned>(untrLclLo));
 }
 
 //------------------------------------------------------------------------
-// genWasmZeroInit: zero memory using a scalar store or memory.fill.
+// genWasmZeroInit: zero memory using a scalar or v128 store, or memory.fill.
 //
 // Arguments:
-//    size - Number of bytes to zero.
+//    size   - Number of bytes to zero.
+//    offset - Offset from the base address to the start of the range.
 //
 // Notes:
-//    The destination address must already be on the operand stack.
+//    The base address must already be on the operand stack.
 //
-void CodeGen::genWasmZeroInit(size_t size)
+void CodeGen::genWasmZeroInit(size_t size, unsigned offset)
 {
     instruction store = INS_invalid;
     switch (size)
@@ -288,17 +287,38 @@ void CodeGen::genWasmZeroInit(size_t size)
         case 8:
             store = INS_i64_store;
             break;
+#ifdef FEATURE_SIMD
+        case 16:
+            store = INS_v128_store;
+            break;
+#endif // FEATURE_SIMD
         default:
             break;
     }
 
     emitter* emit = GetEmitter();
+    if ((store == INS_invalid) && (offset != 0))
+    {
+        // Unlike a store, memory.fill has no immediate offset.
+        emit->emitIns_I(INS_I_const, EA_PTRSIZE, offset);
+        emit->emitIns(INS_I_add);
+    }
+
     emitAttr attr = (size == 8) ? EA_8BYTE : EA_4BYTE;
     emit->emitIns_I((size == 8) ? INS_i64_const : INS_i32_const, attr, 0);
 
+#ifdef FEATURE_SIMD
+    if (size == 16)
+    {
+        // i8x16.splat is 14 bytes smaller than a zero v128.const.
+        emit->emitIns(INS_i8x16_splat);
+        attr = EA_16BYTE;
+    }
+#endif // FEATURE_SIMD
+
     if (store != INS_invalid)
     {
-        emit->emitIns_I(store, attr, 0);
+        emit->emitIns_I(store, attr, offset);
     }
     else
     {
@@ -407,7 +427,7 @@ void CodeGen::genHomeRegisterParams(regNumber initReg, bool* initRegStillZeroed)
             return;
         }
 
-        if (varDsc->lvOnFrame && (!varDsc->lvIsInReg() || varDsc->IsLiveInOutOfHandler()))
+        if (varDsc->lvOnFrame && (!varDsc->lvIsInReg() || varDsc->IsAlwaysAliveInMemory()))
         {
             var_types storeType = sourceType;
             if (!varDsc->TypeIs(TYP_STRUCT) && (genTypeSize(genActualType(varDsc)) < genTypeSize(storeType)))
@@ -599,6 +619,7 @@ void CodeGen::genFuncletProlog(BasicBlock* block)
         GetEmitter()->emitIns_I_Ty(INS_local_decl, decl.Count, decl.Type, localsCount);
         localsCount += decl.Count;
     }
+    m_compiler->Metrics.WasmLocals += static_cast<int>(localsCount);
 
     // All the funclet params are used from their home registers, so nothing
     // needs homing here.
@@ -1141,6 +1162,17 @@ void CodeGen::genCodeForTreeNode(GenTree* treeNode)
             genCodeForJTrue(treeNode->AsOp());
             break;
 
+        case GT_WASM_SELECT:
+        {
+            GenTreeConditional* select = treeNode->AsConditional();
+            genConsumeRegs(select->gtOp1);
+            genConsumeRegs(select->gtOp2);
+            genConsumeRegs(select->gtCond);
+            GetEmitter()->emitIns(INS_select);
+            WasmProduceReg(treeNode);
+            break;
+        }
+
         case GT_SWITCH:
             genTableBasedSwitch(treeNode);
             break;
@@ -1602,12 +1634,12 @@ void CodeGen::genIntToIntCast(GenTreeCast* cast)
         }
         case GenIntCastDesc::ZERO_EXTEND_INT:
         {
-            ins = INS_i64_extend_u_i32;
+            ins = INS_i64_extend_i32_u;
             break;
         }
         case GenIntCastDesc::SIGN_EXTEND_INT:
         {
-            ins = INS_i64_extend_s_i32;
+            ins = INS_i64_extend_i32_s;
             break;
         }
         default:
@@ -1784,16 +1816,16 @@ void CodeGen::genIntToFloatCast(GenTree* tree)
     switch (PackTypes(toType, fromType))
     {
         case PackTypes(TYP_FLOAT, TYP_INT):
-            ins = cast->IsUnsigned() ? INS_f32_convert_u_i32 : INS_f32_convert_s_i32;
+            ins = cast->IsUnsigned() ? INS_f32_convert_i32_u : INS_f32_convert_i32_s;
             break;
         case PackTypes(TYP_DOUBLE, TYP_INT):
-            ins = cast->IsUnsigned() ? INS_f64_convert_u_i32 : INS_f64_convert_s_i32;
+            ins = cast->IsUnsigned() ? INS_f64_convert_i32_u : INS_f64_convert_i32_s;
             break;
         case PackTypes(TYP_FLOAT, TYP_LONG):
-            ins = cast->IsUnsigned() ? INS_f32_convert_u_i64 : INS_f32_convert_s_i64;
+            ins = cast->IsUnsigned() ? INS_f32_convert_i64_u : INS_f32_convert_i64_s;
             break;
         case PackTypes(TYP_DOUBLE, TYP_LONG):
-            ins = cast->IsUnsigned() ? INS_f64_convert_u_i64 : INS_f64_convert_s_i64;
+            ins = cast->IsUnsigned() ? INS_f64_convert_i64_u : INS_f64_convert_i64_s;
             break;
         default:
             unreached();
@@ -2057,9 +2089,9 @@ void CodeGen::genCodeForBinaryOverflow(GenTreeOp* treeNode)
             // TODO-WASM-CQ: consider transforming this to a (u)long multiply plus a checked cast, either in morph or
             // lower.
             GetEmitter()->emitIns(INS_drop);
-            GetEmitter()->emitIns(isUnsigned ? INS_i64_extend_u_i32 : INS_i64_extend_s_i32);
+            GetEmitter()->emitIns(isUnsigned ? INS_i64_extend_i32_u : INS_i64_extend_i32_s);
             genEmitLocalGet(op2Reg, treeNode->TypeGet());
-            GetEmitter()->emitIns(isUnsigned ? INS_i64_extend_u_i32 : INS_i64_extend_s_i32);
+            GetEmitter()->emitIns(isUnsigned ? INS_i64_extend_i32_u : INS_i64_extend_i32_s);
             GetEmitter()->emitIns(INS_i64_mul);
 
             // Save the wide result, and then overflow check it.
@@ -2210,6 +2242,13 @@ void CodeGen::genCodeForConstant(GenTree* treeNode)
         icon = treeNode->AsIntConCommon();
         if (icon->IsIconHandle())
         {
+            if (icon->IsIconHandle(GTF_ICON_WASM_FRAME_IDENTITY))
+            {
+                GetEmitter()->emitIns_I(INS_i32_const_frameidentity, EA_HANDLE_CNS_RELOC, icon->IntegralValue());
+                WasmProduceReg(treeNode);
+                return;
+            }
+
             // Handles need linker relocations for NativeAOT or image-relative relocations for R2R.
             // A handle only reaches here without needing a reloc under a cross-VM SuperPMI replay.
             assert(icon->ImmedValNeedsReloc(m_compiler) || m_compiler->RunningSuperPmiReplay());
@@ -2305,7 +2344,7 @@ void CodeGen::genCodeForShift(GenTree* tree)
         assert(genActualType(treeNode->gtGetOp2()->TypeGet()) == TYP_INT);
         // Zero-extend the shift amount to 64 bits for long shifts/rotates.
         // Wasteful if the amount was a constant, perhaps we should contain it if so.
-        GetEmitter()->emitIns(INS_i64_extend_u_i32);
+        GetEmitter()->emitIns(INS_i64_extend_i32_u);
     }
 
     instruction ins;
@@ -2506,11 +2545,14 @@ void CodeGen::genCodeForNegNot(GenTreeOp* tree)
 // genJumpToThrowHlpBlk - generate code to invoke a throw helper call
 //
 // Arguments:
-//    codeKind -- kind of throw helper call needed
+//    codeKind      -- kind of throw helper call needed
+//    unconditional -- if true, the exception is always thrown and there is no
+//                     predicate on the stack
 //
 // Notes:
 //    On entry the predicate (an i32) for the throw helper must be on top of the
-//    Wasm stack. An exception is thrown if the predicate is non-zero.
+//    Wasm stack, unless "unconditional" is true. An exception is thrown if the
+//    predicate is non-zero.
 //
 //    Additional values may be present on the stack underneath the predicate; only
 //    the predicate is consumed on the fall-through path, so those values remain
@@ -2518,22 +2560,28 @@ void CodeGen::genCodeForNegNot(GenTreeOp* tree)
 //    target helper block (or discarded by 'unreachable' inside the inline 'if'),
 //    so anything underneath is irrelevant in that case.
 //
-void CodeGen::genJumpToThrowHlpBlk(SpecialCodeKind codeKind)
+void CodeGen::genJumpToThrowHlpBlk(SpecialCodeKind codeKind, bool unconditional)
 {
     if (m_compiler->fgUseThrowHelperBlocks())
     {
         Compiler::AddCodeDsc* const add = m_compiler->fgGetExcptnTarget(codeKind, m_compiler->compCurBB);
         assert(add != nullptr);
         assert(add->acdUsed);
-        inst_JMP(EJ_jmpif, add->acdDstBlk);
+        inst_JMP(unconditional ? EJ_jmp : EJ_jmpif, add->acdDstBlk);
     }
     else
     {
-        genEmitIf();
+        if (!unconditional)
+        {
+            genEmitIf();
+        }
         // Throw helpers are managed so we need to push the stack pointer before genEmitHelperCall.
         GetEmitter()->emitIns_I(INS_local_get, EA_PTRSIZE, GetStackPointerRegIndex());
         genEmitHelperCall(m_compiler->acdHelper(codeKind), 0, EA_UNKNOWN);
-        genEmitEndIf();
+        if (!unconditional)
+        {
+            genEmitEndIf();
+        }
     }
 }
 
@@ -2545,7 +2593,18 @@ void CodeGen::genJumpToThrowHlpBlk(SpecialCodeKind codeKind)
 //
 void CodeGen::genCodeForNullCheck(GenTreeIndir* tree)
 {
-    genConsumeAddress(tree->Addr());
+    GenTree* const addr = tree->Addr();
+
+    if (addr->isContained() && addr->IsIntegralConst(0))
+    {
+        // Lowering contains a constant null address, so the null check always throws.
+        //
+        assert((tree->gtFlags & GTF_IND_NONFAULTING) == 0);
+        genJumpToThrowHlpBlk(SCK_NULL_CHECK, /* unconditional */ true);
+        return;
+    }
+
+    genConsumeAddress(addr);
 
     // In some cases the indir may not fault.
     // Tolerate these.
@@ -2653,7 +2712,7 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
         // If index type is long, extend array length
         if (indexType == TYP_LONG)
         {
-            GetEmitter()->emitIns(INS_i64_extend_u_i32);
+            GetEmitter()->emitIns(INS_i64_extend_i32_u);
         }
 
         // compare
@@ -2665,7 +2724,7 @@ void CodeGen::genCodeForIndexAddr(GenTreeIndexAddr* node)
     // Zero extend index if necessary.
     if (indexType != TYP_I_IMPL)
     {
-        GetEmitter()->emitIns(INS_i64_extend_u_i32);
+        GetEmitter()->emitIns(INS_i64_extend_i32_u);
     }
 
     // Result is the address of the array element.
@@ -2884,7 +2943,7 @@ void CodeGen::genIntrinsic(GenTreeIntrinsic* treeNode)
     }
     else if (needsExtension)
     {
-        GetEmitter()->emitIns(INS_i64_extend_u_i32);
+        GetEmitter()->emitIns(INS_i64_extend_i32_u);
     }
 
     WasmProduceReg(treeNode);
@@ -2948,7 +3007,7 @@ void CodeGen::genCodeForLclFld(GenTreeLclFld* tree)
 //
 void CodeGen::genCodeForLclVar(GenTreeLclVar* tree)
 {
-    assert(tree->OperIs(GT_LCL_VAR) && !tree->IsMultiReg());
+    assert(tree->OperIs(GT_LCL_VAR));
     LclVarDsc* varDsc = m_compiler->lvaGetDesc(tree);
 
     // Unlike other targets, we can't "reload at the point of use", since that would require inserting instructions
@@ -2977,7 +3036,7 @@ void CodeGen::genCodeForLclVar(GenTreeLclVar* tree)
         unsigned  wasmLclIndex = WasmRegToIndex(varDsc->GetRegNum());
         bool      isLastUse    = varDsc->lvTracked && ((tree->gtFlags & GTF_VAR_DEATH) != 0) &&
                          ((tree->gtLIRFlags & LIR::Flags::MultiplyUsed) == LIR::Flags::None);
-        GetEmitter()->emitIns_I(INS_local_get, emitTypeSize(type), wasmLclIndex, isLastUse);
+        GetEmitter()->emitIns_I(INS_local_get, emitTypeSize(type), wasmLclIndex, isLastUse, tree->GetLclNum());
         // In this case, the resulting tree type may be different from the local var type where the value originates,
         // and so we need an explicit conversion since we can't "load"
         // the value with a different type like we can if the value is on the shadow stack.
@@ -3009,7 +3068,7 @@ void CodeGen::genCodeForStoreLclVar(GenTreeLclVar* tree)
     var_types  type      = varDsc->GetRegisterType(tree);
     assert(genIsValidReg(targetReg) && varDsc->lvIsRegCandidate());
 
-    GetEmitter()->emitIns_I(INS_local_set, emitTypeSize(type), WasmRegToIndex(targetReg));
+    GetEmitter()->emitIns_I(INS_local_set, emitTypeSize(type), WasmRegToIndex(targetReg), false, tree->GetLclNum());
     genUpdateLifeStore(tree, targetReg, varDsc);
 }
 
@@ -3371,6 +3430,16 @@ void CodeGen::genCallInstruction(GenTreeCall* call)
         }
     }
 
+    if ((call->gtDirectCallAddress != nullptr) &&
+        (m_compiler->eeGetRelocTypeHint(call->gtDirectCallAddress) == CorInfoReloc::WASM_DEFERRED_CALL))
+    {
+        // The emitter supplies this operand outside the argument IR; its exact call signature
+        // must still include it. See #DeferredWasmCallRelocationProtocol.
+        assert(!call->IsHelperCall() && !call->IsUnmanaged());
+        assert(call->gtArgs.FindWellKnownArg(WellKnownArg::WasmPortableEntryPoint) == nullptr);
+        typeStack.Push(CORINFO_WASM_TYPE_I32);
+    }
+
     // Report managed call signatures to the R2R compiler for thunk generation.
     if (!call->IsHelperCall() && !call->IsUnmanaged())
     {
@@ -3578,6 +3647,19 @@ void CodeGen::genEmitHelperCall(unsigned helper, int argSize, emitAttr retSize, 
 
     params.wasmSignature = m_compiler->info.compCompHnd->getWasmTypeSymbol(types, typeCount);
 
+    auto emitHelperCellLoad = [this, &helperFunction]() {
+        if (m_compiler->opts.compReloc && !m_compiler->IsNativeAot())
+        {
+            GetEmitter()->emitImageBase();
+            GetEmitter()->emitIns_MemargAddress(INS_I_load, EA_PTRSIZE, helperFunction.addr);
+        }
+        else
+        {
+            GetEmitter()->emitAddressConstant(helperFunction.addr);
+            GetEmitter()->emitIns_I(INS_I_load, EA_PTRSIZE, 0);
+        }
+    };
+
     if (helperUsesPep)
     {
         if (helperFunction.accessType == IAT_VALUE)
@@ -3590,8 +3672,7 @@ void CodeGen::genEmitHelperCall(unsigned helper, int argSize, emitAttr retSize, 
             // Push PEP onto the stack because we are calling a managed helper that expects it as the last parameter.
             // The helper function address is the address of an indirection cell, so load the PEP address from the cell.
             assert(helperFunction.accessType == IAT_PVALUE);
-            GetEmitter()->emitAddressConstant(helperFunction.addr);
-            GetEmitter()->emitIns_I(INS_I_load, EA_PTRSIZE, 0);
+            emitHelperCellLoad();
         }
     }
 
@@ -3600,8 +3681,7 @@ void CodeGen::genEmitHelperCall(unsigned helper, int argSize, emitAttr retSize, 
         // Push the call target onto the wasm evaluation stack by dereferencing the indirection cell
         // and then the PEP pointed to by the indirection cell.
         assert(helperFunction.accessType == IAT_PVALUE);
-        GetEmitter()->emitAddressConstant(helperFunction.addr);
-        GetEmitter()->emitIns_I(INS_I_load, EA_PTRSIZE, 0);
+        emitHelperCellLoad();
         GetEmitter()->emitIns_I(INS_I_load, EA_PTRSIZE, 0);
     }
 
@@ -3661,8 +3741,11 @@ void CodeGen::genCompareInt(GenTreeOp* treeNode)
 
     if (value != nullptr)
     {
+        // A conditional branch tests an i32 for nonzero, so "x != 0" needs no
+        // compare when x is an i32 (including 32-bit object refs and byrefs).
+        //
         const bool canUseValueDirectly = treeNode->OperIs(GT_NE) && ((treeNode->gtFlags & GTF_RELOP_JMP_USED) != 0) &&
-                                         (genActualType(value->TypeGet()) == TYP_INT);
+                                         (ActualTypeToWasmValueType(value->TypeGet()) == WasmValueType::I32);
 
         if (!canUseValueDirectly)
         {
@@ -3908,7 +3991,7 @@ void CodeGen::genLclHeap(GenTree* tree)
         if (genTypeSize(genActualType(size->TypeGet())) < TARGET_POINTER_SIZE)
         {
             assert(TARGET_POINTER_SIZE == 8);
-            GetEmitter()->emitIns(INS_i64_extend_u_i32);
+            GetEmitter()->emitIns(INS_i64_extend_i32_u);
         }
 
         // Fetch the internal register we reserved during RA
@@ -4340,7 +4423,7 @@ void CodeGen::genEmitGSCookieCheck(bool tailCall)
 void CodeGen::genProfilingLeaveCallback(unsigned helper)
 {
     // Profiler ELT hooks are not yet implemented on WASM. The matching enter callback in
-    // genFnProlog is already skipped (#if !TARGET_WASM), so emit nothing here rather than
+    // genFnProlog is already skipped (#if !TARGET_WASMARCH), so emit nothing here rather than
     // asserting; this keeps WASM consistently free of ELT hooks. See #130953.
 }
 #endif
@@ -4654,9 +4737,9 @@ void CodeGen::genWasmEmitterUnitTestsSimd()
     TEST_UNARY_V128(v128Ones, INS_i32x4_bitmask);
 
     // Conversion operations: v128 -> v128
-    TEST_UNARY_V128(v128Ones, INS_f32x4_convert_s_i32x4);
-    TEST_UNARY_V128(v128Ones, INS_f64x2_convert_low_u_i32x4);
-    TEST_UNARY_V128(v128Ones, INS_i32x4_trunc_sat_s_f32x4);
+    TEST_UNARY_V128(v128Ones, INS_f32x4_convert_i32x4_s);
+    TEST_UNARY_V128(v128Ones, INS_f64x2_convert_low_i32x4_u);
+    TEST_UNARY_V128(v128Ones, INS_i32x4_trunc_sat_f32x4_s);
 
 #undef PUSH_V128
 #undef PUSH_I32

@@ -10,6 +10,8 @@
 
 #ifdef FEATURE_PERFTRACING
 
+void EventPipe_ThreadShutdown() {}
+
 struct EventPipeEventInstanceData;
 
 struct EventPipeSessionInfo;
@@ -33,7 +35,8 @@ EXTERN_C intptr_t QCALLTYPE EventPipeInternal_CreateProvider(
     EventPipeCallback pCallbackFunc,
     void* pCallbackContext)
 {
-    return 0;
+    // EventPipeEventProvider treats -1 as disabled and 0 as allocation failure.
+    return -1;
 }
 
 EXTERN_C intptr_t QCALLTYPE EventPipeInternal_DefineEvent(

@@ -44,8 +44,7 @@ namespace ILCompiler.DependencyAnalysis
             List<WasmExpr> expressions = new List<WasmExpr>(parameterCount + 5);
             expressions.Add(Local.Get(0));
             expressions.Add(Local.Get(1));
-            expressions.Add(I32.Const(factory.Target.PointerSize));
-            expressions.Add(I32.Add);
+            I32.AddConst(expressions, factory.Target.PointerSize);
 
             int firstArgument = 2;
             if (IsInstantiating)

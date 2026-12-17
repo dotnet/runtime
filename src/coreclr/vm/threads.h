@@ -103,6 +103,9 @@
 #ifndef __threads_h__
 #define __threads_h__
 
+#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
+#include <pthread.h>
+#endif // TARGET_UNIX && !DACCESS_COMPILE
 #include <exception>
 #include "vars.hpp"
 #include "util.hpp"
@@ -453,7 +456,7 @@ extern thread_local bool t_gcModeSwitchPermitted;
 #define ASSERT_GC_MODE_SWITCH_PERMITTED()
 #endif // !DACCESS_COMPILE && _DEBUG
 
-#if defined(TARGET_WASM) && !defined(DACCESS_COMPILE) && defined(_DEBUG)
+#if defined(TARGET_WASMARCH) && !defined(DACCESS_COMPILE) && defined(_DEBUG)
 // True when a catch resuming into the frame at handlerFrameControlPC will call
 // CORINFO_HELP_JIT_RESUME_AFTER_CATCH, and so is able to lift a GC mode switch restriction
 // imposed for the duration of the restore-context unwind. See vm/wasm/helpers.cpp.
@@ -464,7 +467,7 @@ inline bool ResumeTargetVerifiesGCModeTransitions(PCODE handlerFrameControlPC)
     UNREFERENCED_PARAMETER(handlerFrameControlPC);
     return false;
 }
-#endif // TARGET_WASM && !DACCESS_COMPILE && _DEBUG
+#endif // TARGET_WASMARCH && !DACCESS_COMPILE && _DEBUG
 
 // #ThreadClass
 //
@@ -1805,7 +1808,26 @@ private:
     static void  LockAbortRequest(Thread *pThread);
     static void  UnlockAbortRequest(Thread *pThread);
 
-    typedef Holder<Thread*, Thread::LockAbortRequest, Thread::UnlockAbortRequest> AbortRequestLockHolder;
+    struct AbortRequestLockHolderTraits final
+    {
+        using Type = Thread*;
+        static constexpr Type Default() { return NULL; }
+        static void Free(Type value) noexcept
+        {
+            LIMITED_METHOD_CONTRACT;
+            if (value != NULL)
+                Thread::UnlockAbortRequest(value);
+        }
+    };
+
+    using AbortRequestLockHolder = LifetimeHolder<AbortRequestLockHolderTraits>;
+
+    AbortRequestLockHolder TakeAbortRequestLock()
+    {
+        WRAPPER_NO_CONTRACT;
+        LockAbortRequest(this);
+        return AbortRequestLockHolder(this);
+    }
 
     static void AcquireAbortControl(Thread *pThread)
     {
@@ -1820,7 +1842,26 @@ private:
         InterlockedDecrement (&pThread->m_AbortController);
     }
 
-    typedef Holder<Thread*, Thread::AcquireAbortControl, Thread::ReleaseAbortControl> AbortControlHolder;
+    struct AbortControlHolderTraits final
+    {
+        using Type = Thread*;
+        static constexpr Type Default() { return NULL; }
+        static void Free(Type value) noexcept
+        {
+            LIMITED_METHOD_CONTRACT;
+            if (value != NULL)
+                Thread::ReleaseAbortControl(value);
+        }
+    };
+
+    using AbortControlHolder = LifetimeHolder<AbortControlHolderTraits>;
+
+    AbortControlHolder TakeAbortControl()
+    {
+        LIMITED_METHOD_CONTRACT;
+        AcquireAbortControl(this);
+        return AbortControlHolder(this);
+    }
 
 public:
 #ifdef _DEBUG
@@ -2971,6 +3012,7 @@ public:
 #endif // PROFILING_SUPPORTED || PROFILING_SUPPORTED_DATA
     }
 
+private:
     //-------------------------------------------------------------------------
     // The hijack lock enforces that a thread on which a profiler is currently
     // performing a stack walk cannot be hijacked.
@@ -2995,7 +3037,32 @@ public:
         pThread->m_hijackLock = FALSE;
     }
 
-    typedef ConditionalStateHolder<Thread *, Thread::EnterHijackLock, Thread::LeaveHijackLock> HijackLockHolder;
+    struct HijackLockHolderTraits final
+    {
+        using Type = Thread*;
+        static constexpr Type Default() { return NULL; }
+        static void Free(Type value) noexcept
+        {
+            LIMITED_METHOD_CONTRACT;
+            if (value != NULL)
+                Thread::LeaveHijackLock(value);
+        }
+    };
+
+public:
+    using HijackLockHolder = LifetimeHolder<HijackLockHolderTraits>;
+
+    bool TryAcquireHijackLock(HijackLockHolder& holder)
+    {
+        LIMITED_METHOD_CONTRACT;
+
+        _ASSERTE(!holder);
+        if (!EnterHijackLock(this))
+            return false;
+
+        holder = this;
+        return true;
+    }
     //-------------------------------------------------------------------------
 
     void PrepareForEERestart(BOOL SuspendSucceeded)
@@ -3482,26 +3549,6 @@ public:
     }
 
 private:
-
-    static BOOL EnterWorkingOnThreadContext(Thread *pThread)
-    {
-        LIMITED_METHOD_CONTRACT;
-
-        if(pThread->m_debuggerActivePatchSkipper.Load() != NULL)
-        {
-            return FALSE;
-        }
-        return TRUE;
-    }
-
-    static void LeaveWorkingOnThreadContext(Thread *pThread)
-    {
-        LIMITED_METHOD_CONTRACT;
-    }
-
-    typedef ConditionalStateHolder<Thread *, Thread::EnterWorkingOnThreadContext, Thread::LeaveWorkingOnThreadContext> WorkingOnThreadContextHolder;
-
-private:
     BOOL m_fAllowProfilerCallbacks;
 
 public:
@@ -3790,6 +3837,11 @@ private:
 
 private:
     bool m_hasPendingActivation;
+
+#if defined(TARGET_UNIX) && !defined(DACCESS_COMPILE)
+    // The pthread of the OS thread, or null before it starts and after it detaches.
+    Volatile<pthread_t> m_pthread;
+#endif // TARGET_UNIX && !DACCESS_COMPILE
 
     friend struct ::cdac_data<Thread>;
 };

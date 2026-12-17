@@ -68,10 +68,12 @@ namespace ILCompiler.DependencyAnalysis
         public bool PrintReproArgs;
         public bool EnableCachedInterfaceDispatchSupport;
         public bool GenerateUnboxingStubs;
+        public bool AuxiliaryModules;
         public bool IsComponentModule;
         public bool StripInliningInfo;
         public bool StripDebugInfo;
         public bool StripILBodies;
+        public bool PgoInstrumentation;
         public HashSet<MethodDesc> CompiledMethodDefs;
     }
 
@@ -80,6 +82,18 @@ namespace ILCompiler.DependencyAnalysis
     public sealed partial class NodeFactory
     {
         private bool _markingComplete;
+
+        internal List<Import> DeferredImportPlacement { get; set; }
+
+        internal void CompleteDeferredImportPlacement()
+        {
+            List<Import> imports = DeferredImportPlacement;
+            DeferredImportPlacement = null;
+            foreach (Import import in imports)
+            {
+                import.CompleteDeferredPlacement(this);
+            }
+        }
 
         public CompilerTypeSystemContext TypeSystemContext { get; }
 
@@ -103,7 +117,7 @@ namespace ILCompiler.DependencyAnalysis
 
         public ulong ImageBase;
 
-        List<ILBodyFixupSignature> _markedILBodyFixupSignatures = new List<ILBodyFixupSignature>();
+        private List<ILBodyFixupSignature> _markedILBodyFixupSignatures = new List<ILBodyFixupSignature>();
 
         public bool MarkingComplete => _markingComplete;
 
@@ -273,14 +287,14 @@ namespace ILCompiler.DependencyAnalysis
 
         private NodeCache<ReadyToRunGenericHelperKey, ISymbolNode> _genericReadyToRunHelpersFromDict;
 
-        public ISymbolNode ReadyToRunHelperFromDictionaryLookup(ReadyToRunHelperId id, Object target, TypeSystemEntity dictionaryOwner)
+        public ISymbolNode ReadyToRunHelperFromDictionaryLookup(ReadyToRunHelperId id, object target, TypeSystemEntity dictionaryOwner)
         {
             return _genericReadyToRunHelpersFromDict.GetOrAdd(new ReadyToRunGenericHelperKey(id, target, dictionaryOwner));
         }
 
         private NodeCache<ReadyToRunGenericHelperKey, ISymbolNode> _genericReadyToRunHelpersFromType;
 
-        public ISymbolNode ReadyToRunHelperFromTypeLookup(ReadyToRunHelperId id, Object target, TypeSystemEntity dictionaryOwner)
+        public ISymbolNode ReadyToRunHelperFromTypeLookup(ReadyToRunHelperId id, object target, TypeSystemEntity dictionaryOwner)
         {
             return _genericReadyToRunHelpersFromType.GetOrAdd(new ReadyToRunGenericHelperKey(id, target, dictionaryOwner));
         }
@@ -604,6 +618,7 @@ namespace ILCompiler.DependencyAnalysis
         public ImportSectionsTableNode ImportSectionsTable;
 
         public InstrumentationDataTableNode InstrumentationDataTable;
+        public PgoInstrumentationSchemaTableNode PgoInstrumentationSchemas { get; private set; }
         public InliningInfoNode CrossModuleInlningInfo;
         public ImportReferenceProvider ImportReferenceProvider;
 
@@ -617,6 +632,10 @@ namespace ILCompiler.DependencyAnalysis
 
         public ImportSectionNode EagerImports;
 
+        public ImportSectionNode EagerMethodImports;
+
+        public ImportSectionNode EagerStringImports;
+
         public ImportSectionNode MethodImports;
 
         public ImportSectionNode DispatchImports;
@@ -624,6 +643,7 @@ namespace ILCompiler.DependencyAnalysis
         public ImportSectionNode StringImports;
 
         public ImportSectionNode HelperImports;
+        public ImportSectionNode DelegateCtorImports;
 
         public ImportSectionNode PrecodeImports;
 
@@ -1086,11 +1106,19 @@ namespace ILCompiler.DependencyAnalysis
         {
             graph.ComputingDependencyPhaseChange += Graph_ComputingDependencyPhaseChange;
 
-            var compilerIdentifierNode = new CompilerIdentifierNode(Target);
+            var compilerIdentifierNode = new CompilerIdentifierNode();
             Header.Add(Internal.Runtime.ReadyToRunSectionType.CompilerIdentifier, compilerIdentifierNode);
 
             RuntimeFunctionsTable = new RuntimeFunctionsTableNode(this);
             Header.Add(Internal.Runtime.ReadyToRunSectionType.RuntimeFunctions, RuntimeFunctionsTable);
+
+            if (OptimizationFlags.AuxiliaryModules &&
+                Target.Architecture == TargetArchitecture.Wasm32 &&
+                Target.OperatingSystem == TargetOS.Browser)
+            {
+                AuxiliaryModuleMetadataNode auxiliaryModuleMetadata = new AuxiliaryModuleMetadataNode();
+                Header.Add(Internal.Runtime.ReadyToRunSectionType.AuxiliaryModuleMetadata, auxiliaryModuleMetadata);
+            }
 
             if (Target.IsWasm)
             {
@@ -1100,6 +1128,11 @@ namespace ILCompiler.DependencyAnalysis
 
             RuntimeFunctionsGCInfo = new RuntimeFunctionsGCInfoNode();
             graph.AddRoot(RuntimeFunctionsGCInfo, "GC info is always generated");
+
+            if (Target.IsWasm)
+            {
+                Header.Add(Internal.Runtime.ReadyToRunSectionType.WasmGCInfo, RuntimeFunctionsGCInfo);
+            }
 
             if (!Target.IsWasm)
             {
@@ -1203,6 +1236,11 @@ namespace ILCompiler.DependencyAnalysis
 
             ImportSectionsTable = new ImportSectionsTableNode(this);
             Header.Add(Internal.Runtime.ReadyToRunSectionType.ImportSections, ImportSectionsTable);
+            if (OptimizationFlags.PgoInstrumentation)
+            {
+                PgoInstrumentationSchemas = new PgoInstrumentationSchemaTableNode();
+                Header.Add(Internal.Runtime.ReadyToRunSectionType.PgoInstrumentationSchemas, PgoInstrumentationSchemas);
+            }
 
             if (!OptimizationFlags.StripDebugInfo)
             {
@@ -1218,6 +1256,26 @@ namespace ILCompiler.DependencyAnalysis
                 emitPrecode: false,
                 emitGCRefMap: false);
             ImportSectionsTable.AddEmbeddedObject(EagerImports);
+
+            EagerStringImports = new ImportSectionNode(
+                "EagerStringImports",
+                ReadyToRunImportSectionType.StringHandle,
+                ReadyToRunImportSectionFlags.Eager,
+                (byte)Target.PointerSize,
+                emitPrecode: false,
+                emitGCRefMap: false);
+            ImportSectionsTable.AddEmbeddedObject(EagerStringImports);
+
+            // All eager validation and data-cell fixups must precede method activation,
+            // which can permanently publish R2R code and consume those cells.
+            EagerMethodImports = new ImportSectionNode(
+                "Z_EagerMethodImports",
+                ReadyToRunImportSectionType.Unknown,
+                ReadyToRunImportSectionFlags.Eager,
+                (byte)Target.PointerSize,
+                emitPrecode: false,
+                emitGCRefMap: false);
+            ImportSectionsTable.AddEmbeddedObject(EagerMethodImports);
 
             // All ready-to-run images have a module import helper which gets patched by the runtime on image load
             ModuleImport = new Import(EagerImports, new ReadyToRunHelperSignature(
@@ -1306,6 +1364,15 @@ namespace ILCompiler.DependencyAnalysis
                 emitGCRefMap: false);
             ImportSectionsTable.AddEmbeddedObject(HelperImports);
 
+            DelegateCtorImports = new ImportSectionNode(
+                "DelegateCtorImports",
+                ReadyToRunImportSectionType.Unknown,
+                ReadyToRunImportSectionFlags.PCode,
+                (byte)Target.PointerSize,
+                emitPrecode: false,
+                emitGCRefMap: true);
+            ImportSectionsTable.AddEmbeddedObject(DelegateCtorImports);
+
             PrecodeImports = new ImportSectionNode(
                 "PrecodeImports",
                 ReadyToRunImportSectionType.Unknown,
@@ -1327,9 +1394,12 @@ namespace ILCompiler.DependencyAnalysis
             graph.AddRoot(ImportSectionsTable, "Import sections table is always generated");
             graph.AddRoot(ModuleImport, "Module import is always generated");
             graph.AddRoot(EagerImports, "Eager imports are always generated");
+            graph.AddRoot(EagerStringImports, "Eager string imports are always generated");
+            graph.AddRoot(EagerMethodImports, "Eager method imports are always generated");
             graph.AddRoot(MethodImports, "Method imports are always generated");
             graph.AddRoot(DispatchImports, "Dispatch imports are always generated");
             graph.AddRoot(HelperImports, "Helper imports are always generated");
+            graph.AddRoot(DelegateCtorImports, "Delegate constructor imports are always generated");
             graph.AddRoot(PrecodeImports, "Precode helper imports are always generated");
             graph.AddRoot(ILBodyPrecodeImports, "IL body precode imports are always generated");
             graph.AddRoot(StringImports, "String imports are always generated");
@@ -1348,7 +1418,7 @@ namespace ILCompiler.DependencyAnalysis
             CompilationCurrentPhase = newPhase;
         }
 
-        private ReadyToRunHelper GetGenericStaticHelper(ReadyToRunHelperId helperId)
+        private static ReadyToRunHelper GetGenericStaticHelper(ReadyToRunHelperId helperId)
         {
             ReadyToRunHelper r2rHelper;
 
@@ -1377,7 +1447,7 @@ namespace ILCompiler.DependencyAnalysis
             return r2rHelper;
         }
 
-        struct DynamicHelperCellKey : IEquatable<DynamicHelperCellKey>
+        private struct DynamicHelperCellKey : IEquatable<DynamicHelperCellKey>
         {
             public readonly MethodWithToken Method;
             public readonly bool IsUnboxingStub;

@@ -466,12 +466,19 @@ namespace Internal.JitInterface
             PublishRWData();
             PublishWasmMethodVirtualIPFixups();
 
+#if READYTORUN
+            if (_compilation.DeferredWasmCalls is null)
+            {
+                _methodCodeNode.FinalizePrecodeFixups(scratch: _precodeFixupScratch);
+            }
+#endif
             return CompilationResult.CompilationComplete;
         }
 
         partial void DetermineIfCompilationShouldBeRetried(ref CompilationResult result);
         partial void PublishWasmMethodVirtualIPFixups();
         partial void ClearWasmMethodVirtualIPFixups();
+        partial void RecordRelocationDependencies(ISymbolNode relocTarget);
 
         private static FuncletKind[] GetWasmFuncletKinds(CORINFO_EH_CLAUSE[] clauses)
         {
@@ -561,8 +568,18 @@ namespace Internal.JitInterface
                 _methodCodeNode.InitializeFuncletKinds(GetWasmFuncletKinds(_ehClauses));
             }
 
-            _methodCodeNode.InitializeDebugLocInfos(_debugLocInfos);
-            _methodCodeNode.InitializeDebugVarInfos(_debugVarInfos);
+#if READYTORUN
+            if (_compilation.DeferredWasmCalls is not null)
+            {
+                _compilation.DeferredWasmCalls.InitializeMethodData(
+                    _methodCodeNode, _debugLocInfos, _debugVarInfos, _deferredWasmActivationImports);
+            }
+            else
+#endif
+            {
+                _methodCodeNode.InitializeDebugLocInfos(_debugLocInfos);
+                _methodCodeNode.InitializeDebugVarInfos(_debugVarInfos);
+            }
 #if READYTORUN
             if (!_compilation.NodeFactory.OptimizationFlags.StripInliningInfo)
             {
@@ -605,7 +622,6 @@ namespace Internal.JitInterface
                     }
                 }
             }
-
             if (_synthesizedPgoDependencies != null)
             {
                 Debug.Assert(_compilation.NodeFactory.InstrumentationDataTable != null, "Expected InstrumentationDataTable to be non-null with synthesized PGO data to embed");
@@ -779,6 +795,8 @@ namespace Internal.JitInterface
             _stashedPrecodeFixups.Clear();
             _stashedInlinedMethods.Clear();
             _ilBodiesNeeded = null;
+            _pgoCells.Clear();
+            _pgoTokenMissing = false;
             _synthesizedPgoDependencies = null;
 #endif
 
@@ -798,7 +816,7 @@ namespace Internal.JitInterface
 
         private const int handleMultiplier = 8;
         private const int handleBase = 0x420000;
-        private void* InvalidHandle => (void*)(handleBase - handleMultiplier);
+        private static void* InvalidHandle => (void*)(handleBase - handleMultiplier);
 
         private IntPtr ObjectToHandle(object obj)
         {
@@ -1162,7 +1180,18 @@ namespace Internal.JitInterface
             if (!ModuleOptsIntoRefSafetyRules(ecmaMethod.Module, 11))
                 return true;
 
-            return ecmaMethod.HasCustomAttribute("System.Diagnostics.CodeAnalysis", "UnscopedRefAttribute");
+            if (ecmaMethod.HasCustomAttribute("System.Diagnostics.CodeAnalysis", "UnscopedRefAttribute"))
+                return true;
+
+            // C# emits [UnscopedRef] for properties on the property rather than on its accessors.
+            if (ecmaMethod.GetPropertyForAccessor() is PropertyPseudoDesc property)
+            {
+                MetadataReader reader = ecmaMethod.MetadataReader;
+                return !reader.GetCustomAttributeHandle(property.GetCustomAttributes,
+                    "System.Diagnostics.CodeAnalysis", "UnscopedRefAttribute").IsNil;
+            }
+
+            return false;
         }
 
         private static bool ModuleOptsIntoRefSafetyRules(EcmaModule module, int minVersion)
@@ -1598,11 +1627,11 @@ namespace Internal.JitInterface
                 }
                 else
                 {
-                    info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, decl
 #if READYTORUN
-                        , methodWithTokenDecl
+                    info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, decl, methodWithTokenDecl);
+#else
+                    info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, decl);
 #endif
-                        );
                 }
             }
             else
@@ -1611,11 +1640,11 @@ namespace Internal.JitInterface
                 methodWithTokenImpl = new MethodWithToken(nonUnboxingImpl, resolver.GetModuleTokenForMethod(nonUnboxingImpl.GetTypicalMethodDefinition(), allowDynamicallyCreatedReference: false, throwIfNotFound: true), null, unboxingStub, null, devirtualizedMethodOwner: impl.OwningType);
 #endif
 
-                info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, impl
 #if READYTORUN
-                    , methodWithTokenImpl
+                info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, impl, methodWithTokenImpl);
+#else
+                info->resolvedTokenDevirtualizedMethod = CreateResolvedTokenFromMethod(this, impl);
 #endif
-                    );
             }
 
             if (unboxingStub)
@@ -1717,11 +1746,11 @@ namespace Internal.JitInterface
 
             return true;
 
-            static CORINFO_RESOLVED_TOKEN CreateResolvedTokenFromMethod(CorInfoImpl jitInterface, MethodDesc method
 #if READYTORUN
-                , MethodWithToken methodWithToken
+            static CORINFO_RESOLVED_TOKEN CreateResolvedTokenFromMethod(CorInfoImpl jitInterface, MethodDesc method, MethodWithToken methodWithToken)
+#else
+            static CORINFO_RESOLVED_TOKEN CreateResolvedTokenFromMethod(CorInfoImpl jitInterface, MethodDesc method)
 #endif
-                )
             {
 #if !READYTORUN
                 MethodDesc unboxedMethodDesc = method.IsUnboxingThunk() ? method.GetUnboxedMethod() : method;
@@ -1776,7 +1805,9 @@ namespace Internal.JitInterface
             return ObjectToHandle(method);
         }
 
+#pragma warning disable CA1822 // The ReadyToRun implementation uses the compilation.
         private bool IsTypeVersionResilientForComparer(TypeDesc type)
+#pragma warning restore CA1822
         {
 #if READYTORUN
             // A type (or one of its base types) can gain IEquatable<T> or IComparable<T> across version bubbles
@@ -2647,7 +2678,7 @@ namespace Internal.JitInterface
                 if (fieldType.IsValueType)
                 {
                     var fieldDefType = (DefType)fieldType;
-                    if (!fieldDefType.ContainsGCPointers && !fieldDefType.IsByRefLike)
+                    if (!fieldDefType.ContainsGCPointers && !fieldDefType.ContainsByRefs)
                         continue;
 
                     gcType = CorInfoGCType.TYPE_GC_OTHER;
@@ -2679,16 +2710,19 @@ namespace Internal.JitInterface
 
                 if (isInlineArray)
                 {
-                    if (result > 0)
+                    Debug.Assert(field.Offset.AsInt == 0);
+                    int totalLayoutSize = type.GetElementSize().AsInt / PointerSize;
+                    int elementLayoutSize = fieldType.GetElementSize().AsInt / PointerSize;
+                    for (int offset = elementLayoutSize; offset < totalLayoutSize; offset += elementLayoutSize)
                     {
-                        Debug.Assert(field.Offset.AsInt == 0);
-                        int totalLayoutSize = type.GetElementSize().AsInt / PointerSize;
-                        int elementLayoutSize = fieldType.GetElementSize().AsInt / PointerSize;
-                        int gcPointersInElement = result;
-                        for (int offset = elementLayoutSize; offset < totalLayoutSize; offset += elementLayoutSize)
+                        // Other fields may already have marked GC slots in any of the elements.
+                        if (gcType == CorInfoGCType.TYPE_GC_OTHER)
                         {
-                            Buffer.MemoryCopy(gcPtrs, gcPtrs + offset, elementLayoutSize, elementLayoutSize);
-                            result += gcPointersInElement;
+                            result += GatherClassGCLayout((MetadataType)fieldType, gcPtrs + offset);
+                        }
+                        else
+                        {
+                            result += MarkGcField(gcPtrs + offset, gcType);
                         }
                     }
 
@@ -3015,6 +3049,12 @@ namespace Internal.JitInterface
 #endif
 
             MetadataType typeToInit = (MetadataType)type;
+
+            if (typeToInit.IsModuleType)
+            {
+                // Like the runtime, consider the global class always initialized
+                return CorInfoInitClassResult.CORINFO_INITCLASS_NOT_REQUIRED;
+            }
 
             if (fd == null)
             {
@@ -3886,7 +3926,7 @@ namespace Internal.JitInterface
                 isUnsafe ? "UnsafeAwaitAwaiterInContinuation"u8 : "AwaitAwaiterInContinuation"u8,
                 signature);
             MethodDesc result = typicalMethod.MakeInstantiatedMethod(awaiterType);
-            MethodDesc runtimeDeterminedResult = typicalMethod.MakeInstantiatedMethod(runtimeDeterminedAwaiterType);
+            InstantiatedMethod runtimeDeterminedResult = typicalMethod.MakeInstantiatedMethod(runtimeDeterminedAwaiterType);
 
             MethodDesc targetMethod = runtimeDeterminedResult.GetCanonMethodTarget(CanonicalFormKind.Specific);
             *contextHandle = contextFromMethod(result);
@@ -4251,8 +4291,10 @@ namespace Internal.JitInterface
             return res;
         }
 
+#if !READYTORUN
         private void getFunctionFixedEntryPoint(CORINFO_METHOD_STRUCT_* ftn, bool isUnsafeFunctionPointer, ref CORINFO_CONST_LOOKUP pResult)
         { throw new NotImplementedException("getFunctionFixedEntryPoint"); }
+#endif
 
         private CORINFO_MODULE_STRUCT_* embedModuleHandle(CORINFO_MODULE_STRUCT_* handle, ref void* ppIndirection)
         { throw new NotImplementedException("embedModuleHandle"); }
@@ -4790,6 +4832,17 @@ namespace Internal.JitInterface
             // the relocation with a method-load-time fixup that stores the target's runtime
             // MultiCallableAddrOfCode into the location.
             bool handledByCodeStoreFixup = false;
+#if READYTORUN
+            // Capture metadata for the immediately following function-index relocation.
+            // See #DeferredWasmCallRelocationProtocol for the emitter/consumer ordering contract.
+            if (fRelocType == CorInfoReloc.WASM_DEFERRED_CALL)
+            {
+                Debug.Assert(locationBlock == BlockType.Code && addlDelta == 0);
+                Debug.Assert(_deferredWasmCallSignature is null);
+                _deferredWasmCallSignature = (WasmTypeNode)HandleToObject(target);
+                return;
+            }
+#endif
             TryUseWasmMethodCodeStoreFixup(target, fRelocType, locationBlock, relocOffset, addlDelta, ref handledByCodeStoreFixup);
             if (handledByCodeStoreFixup)
             {
@@ -4841,7 +4894,7 @@ namespace Internal.JitInterface
 
 #if READYTORUN
                     case BlockType.BBCounts:
-                        relocTarget = null;
+                        relocTarget = FindPgoCell(target);
                         break;
 #endif
 
@@ -4865,8 +4918,18 @@ namespace Internal.JitInterface
 
             relocDelta += addlDelta;
 
+#if READYTORUN
+            if (relocTarget is DeferredWasmCallNode call)
+            {
+                Debug.Assert(fRelocType == CorInfoReloc.WASM_FUNCTION_INDEX_LEB && _deferredWasmCallSignature is not null);
+                relocTarget = _compilation.DeferredWasmCalls.GetCall(call.Fallback.MethodWithToken, call.Fallback, _deferredWasmCallSignature);
+                _deferredWasmCallSignature = null;
+            }
+#endif
             // relocDelta is stored as the value
             Relocation.WriteValue(relocType, location, relocDelta);
+
+            RecordRelocationDependencies(relocTarget);
 
             if (sourceBlock.Count == 0)
                 sourceBlock.EnsureCapacity(length / 32 + 1);
@@ -4875,6 +4938,12 @@ namespace Internal.JitInterface
 
         private CorInfoReloc getRelocTypeHint(void* target)
         {
+#if READYTORUN
+            if (_compilation.DeferredWasmCalls is not null && target != null && HandleToObject(target) is DeferredWasmCallNode)
+            {
+                return CorInfoReloc.WASM_DEFERRED_CALL;
+            }
+#endif
             switch (_compilation.TypeSystemContext.Target.Architecture)
             {
                 case TargetArchitecture.X64:
@@ -4978,6 +5047,11 @@ namespace Internal.JitInterface
             // Read the user-defined configuration options.
             foreach (var flag in JitConfigProvider.Instance.Flags)
                 flags.Set(flag);
+
+#if READYTORUN
+            if (_compilation.NodeFactory.PgoInstrumentationSchemas is not null)
+                flags.Set(CorJitFlag.CORJIT_FLAG_PGO_INSTR);
+#endif
 
             flags.InstructionSetFlags.Add(_compilation.InstructionSetSupport.OptimisticFlags);
 
@@ -5086,7 +5160,7 @@ namespace Internal.JitInterface
 
         private MemoryStream _cachedMemoryStream = new MemoryStream();
 
-        public static void ComputeJitPgoInstrumentationSchema(Func<object, IntPtr> objectToHandle, PgoSchemaElem[] pgoResultsSchemas, out PgoInstrumentationSchema[] nativeSchemas, MemoryStream instrumentationData, Func<TypeDesc, bool> typeFilter = null)
+        public static void ComputeJitPgoInstrumentationSchema(Func<object, IntPtr> objectToHandle, PgoSchemaElem[] pgoResultsSchemas, out PgoInstrumentationSchema[] nativeSchemas, MemoryStream instrumentationData, Func<TypeDesc, bool> typeFilter = null, Func<MethodDesc, bool> methodFilter = null)
         {
             nativeSchemas = new PgoInstrumentationSchema[pgoResultsSchemas.Length];
             instrumentationData.SetLength(0);
@@ -5132,7 +5206,7 @@ namespace Internal.JitInterface
                             {
                                 ptrVal = (IntPtr)objectToHandle(typeVal.AsType);
                             }
-                            else if (typeVal.AsMethod != null)
+                            else if (typeVal.AsMethod != null && (methodFilter == null || methodFilter(typeVal.AsMethod)))
                             {
                                 ptrVal = (IntPtr)objectToHandle(typeVal.AsMethod);
                             }
@@ -5166,8 +5240,7 @@ namespace Internal.JitInterface
 
                 if (pgoResultsSchemas != null && isSynthesized && _compilation.ProfileData.EmbedPgoDataInR2RImage)
                 {
-                    if (_synthesizedPgoDependencies == null)
-                        _synthesizedPgoDependencies = new HashSet<MethodDesc>();
+                    _synthesizedPgoDependencies ??= new HashSet<MethodDesc>();
 
                     _synthesizedPgoDependencies.Add(methodDesc);
                 }
@@ -5182,7 +5255,11 @@ namespace Internal.JitInterface
                 {
 #pragma warning disable SA1001, SA1113, SA1115 // Commas should be spaced correctly
                     ComputeJitPgoInstrumentationSchema(ObjectToHandle, pgoResultsSchemas, out var nativeSchemas, _cachedMemoryStream
-#if !READYTORUN
+#if READYTORUN
+                        // A speculative guard must not cause an otherwise compilable method to fall back.
+                        , _compilation.CompilationModuleGroup.VersionsWithTypeReference
+                        , _compilation.NodeFactory.Target.IsWasm ? CanReferenceDelegateProfileTarget : null
+#else
                         , _compilation.CanReferenceConstructedMethodTable
 #endif
                         );
@@ -5207,8 +5284,8 @@ namespace Internal.JitInterface
         }
 
 #if READYTORUN
-        InstructionSetFlags _actualInstructionSetSupported;
-        InstructionSetFlags _actualInstructionSetUnsupported;
+        private InstructionSetFlags _actualInstructionSetSupported;
+        private InstructionSetFlags _actualInstructionSetUnsupported;
 
         private bool notifyInstructionSetUsage(InstructionSet instructionSet, bool supportEnabled, bool preserveNegativeDependency)
         {
@@ -5294,7 +5371,7 @@ namespace Internal.JitInterface
             Debug.Assert(field.IsStatic);
             Debug.Assert(field.HasRva);
 
-            if (!field.IsThreadStatic && field.IsInitOnly && field is EcmaField ecmaField)
+            if (field.IsInitOnly && field is EcmaField ecmaField)
             {
                 ReadOnlySpan<byte> rvaData = ecmaField.GetFieldRvaData();
                 if (rvaData.Length >= bufferSize && valueOffset <= rvaData.Length - bufferSize)

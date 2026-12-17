@@ -170,8 +170,6 @@ public class TestClass
 			return true;
 		}	
 	}
-	
- [ActiveIssue("Doesn't compile with LLVM AOT.", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoMiniJIT), nameof(PlatformDetection.IsArm64Process), nameof(PlatformDetection.IsNotWindows))]
 	[Fact]
 	public static int TestEntryPoint()
 	{			

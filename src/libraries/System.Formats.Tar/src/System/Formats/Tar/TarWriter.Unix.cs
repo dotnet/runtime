@@ -22,7 +22,11 @@ namespace System.Formats.Tar
             Interop.Sys.FileStatus status = default;
             status.Mode = default;
             status.Dev = default;
-            Interop.CheckIo(Interop.Sys.LStat(fullPath, out status));
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CheckIo(Interop.Sys.LStat(fullPath, out status));
+            }
 
             int fileType = status.Mode & Interop.Sys.FileTypes.S_IFMT;
 
@@ -68,6 +72,7 @@ namespace System.Formats.Tar
             {
                 uint major;
                 uint minor;
+                // SAFETY: To be audited
                 unsafe
                 {
                     Interop.Sys.GetDeviceIdentifiers((ulong)status.RDev, &major, &minor);
@@ -121,7 +126,7 @@ namespace System.Formats.Tar
             if (entry.EntryType is TarEntryType.RegularFile or TarEntryType.V7RegularFile)
             {
                 Debug.Assert(entry._header._dataStream == null);
-                entry._header._dataStream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, fileOptions);
+                entry._header._dataStream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 0, fileOptions);
             }
 
             return entry;

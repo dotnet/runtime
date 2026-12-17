@@ -1,6 +1,6 @@
 parameters:
   displayName: ''
-  condition: true
+  condition: succeeded()
   archType: ''
   osGroup: ''
   osSubgroup: ''
@@ -28,7 +28,6 @@ parameters:
   nativeAotTest: ''
   longRunningGcTests: ''
   gcSimulatorTests: ''
-  runtimeFlavor: 'CoreCLR'
   runtimeVariant: ''
   shouldContinueOnError: false
   SuperPmiCollect: ''
@@ -36,6 +35,7 @@ parameters:
   SuperPmiDiffType: ''
   SuperPmiBaseJitOptions: ''
   SuperPmiDiffJitOptions: ''
+  logRootName: SendToHelix
 
 
 steps:
@@ -45,7 +45,7 @@ steps:
     sendParams: >
       ${{ parameters.helixProjectArguments }}
       /m
-      /bl:$(Build.SourcesDirectory)/artifacts/log/SendToHelix.binlog
+      /bl:$(Build.SourcesDirectory)/artifacts/log/${{ parameters.logRootName }}.binlog
       /p:TargetArchitecture=${{ parameters.archType }}
       /p:TargetOS=${{ parameters.osGroup }}
       /p:TargetOSSubgroup=${{ parameters.osSubgroup }}
@@ -76,14 +76,13 @@ steps:
       _Scenarios: ${{ join(',', parameters.scenarios) }}
       _TimeoutPerTestCollectionInMinutes: ${{ parameters.timeoutPerTestCollectionInMinutes }}
       _TimeoutPerTestInMinutes: ${{ parameters.timeoutPerTestInMinutes }}
-      RuntimeFlavor: ${{ parameters.runtimeFlavor }}
       _RuntimeVariant: ${{ parameters.runtimeVariant }}
       _SuperPmiCollect: ${{ parameters.SuperPmiCollect }}
       _SuperPmiReplayType: ${{ parameters.SuperPmiReplayType }}
       _SuperPmiDiffType: ${{ parameters.SuperPmiDiffType }}
       _SuperPmiBaseJitOptions: ${{ parameters.SuperPmiBaseJitOptions }}
       _SuperPmiDiffJitOptions: ${{ parameters.SuperPmiDiffJitOptions }}
-      ${{ if eq(parameters.publishTestResults, 'true') }}:
+      ${{ if and(eq(parameters.publishTestResults, 'true'), ne(parameters.useHelixMonitor, true)) }}:
         SYSTEM_ACCESSTOKEN: $(System.AccessToken)
       # TODO: remove NUGET_PACKAGES once https://github.com/dotnet/arcade/issues/1578 is fixed
       NUGET_PACKAGES: $(Build.SourcesDirectory)$(dir).packages

@@ -1465,7 +1465,7 @@ MethodTableBuilder::BuildMethodTableThrowing(
         }
     }
 
-#if defined(TARGET_X86) || defined(TARGET_AMD64) || defined(TARGET_ARM64) || defined(TARGET_WASM)
+#if defined(TARGET_X86) || defined(TARGET_AMD64) || defined(TARGET_ARM64) || defined(TARGET_WASMARCH)
     if (bmtProp.fIsIntrinsicType && !bmtGenerics->HasInstantiation())
     {
         LPCUTF8 nameSpace;
@@ -1493,7 +1493,7 @@ MethodTableBuilder::BuildMethodTableThrowing(
         // All the functions in System.Runtime.Intrinsics.<arch> are hardware intrinsics.
 #if defined(TARGET_ARM64)
         if (hr == S_OK && strcmp(nameSpace, "System.Runtime.Intrinsics.Arm") == 0)
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
         if (hr == S_OK && strcmp(nameSpace, "System.Runtime.Intrinsics.Wasm") == 0)
 #else
         if (hr == S_OK && (strcmp(nameSpace, "System.Runtime.Intrinsics.X86") == 0))
@@ -7973,7 +7973,7 @@ MethodTableBuilder::PlaceMethodFromParentEquivalentInterfaceIntoInterfaceSlot(
             _ASSERTE(cInterfaceDuplicates > 0);
 
             // NOTE: This override does not cache the resulting MethodData object
-            MethodTable::MethodDataWrapper hParentData;
+            MethodTable::MethodDataHolder hParentData;
             hParentData = MethodTable::GetMethodData(
                     *prgInterfaceDispatchMapTypeIDs,
                     cInterfaceDuplicates,
@@ -8180,7 +8180,7 @@ MethodTableBuilder::PlaceInterfaceMethods()
                 // find implementations for all of the methods on the interface on the parent type.
                 // The parent type may or may not be abstract.
 
-                MethodTable::MethodDataWrapper hParentData;
+                MethodTable::MethodDataHolder hParentData;
                 CONSISTENCY_CHECK(CheckPointer(GetParentMethodTable()));
 
                 if (rgInterfaceDispatchMapTypeIDs == NULL)
@@ -8993,8 +8993,9 @@ VOID MethodTableBuilder::HandleAutoLayout(MethodTable ** pByValueClassCache)
                 // Update FirstInstanceFieldOfSize[i] to point to the next such field
                 for (j = j+1; j < bmtEnumFields.dwNumInstanceFields; j++)
                 {
-                    // The log of the field size is stored in the method table
-                    if ((DWORD_PTR&)pFieldDescList[j].m_pMTOfEnclosingClass == (size_t)i)
+                    // Only non-by-value fields store the log of the field size in the method table.
+                    if (!pFieldDescList[j].IsByValue() &&
+                        ((DWORD_PTR&)pFieldDescList[j].m_pMTOfEnclosingClass == (size_t)i))
                     {
                         bmtFP.FirstInstanceFieldOfSize[i] = j;
                         break;
@@ -10124,7 +10125,7 @@ void MethodTableBuilder::CopyExactParentSlots(MethodTable *pMT)
         // just the first indirection to detect sharing.
         if (pMT->GetVtableIndirections()[0] != pCanonMT->GetVtableIndirections()[0])
         {
-            MethodTable::MethodDataWrapper hCanonMTData(MethodTable::GetMethodData(pCanonMT, MethodDataComputeOptions::NoCacheVirtualsOnly));
+            MethodTable::MethodDataHolder hCanonMTData(MethodTable::GetMethodData(pCanonMT, MethodDataComputeOptions::NoCacheVirtualsOnly));
             for (DWORD i = 0; i < nParentVirtuals; i++)
             {
                 pMT->CopySlotFrom(i, hCanonMTData, pCanonMT);
@@ -10133,10 +10134,10 @@ void MethodTableBuilder::CopyExactParentSlots(MethodTable *pMT)
     }
     else
     {
-        MethodTable::MethodDataWrapper hMTData(MethodTable::GetMethodData(pMT, MethodDataComputeOptions::NoCacheVirtualsOnly));
+        MethodTable::MethodDataHolder hMTData(MethodTable::GetMethodData(pMT, MethodDataComputeOptions::NoCacheVirtualsOnly));
 
         MethodTable * pParentMT = pMT->GetParentMethodTable();
-        MethodTable::MethodDataWrapper hParentMTData(MethodTable::GetMethodData(pParentMT, MethodDataComputeOptions::NoCacheVirtualsOnly));
+        MethodTable::MethodDataHolder hParentMTData(MethodTable::GetMethodData(pParentMT, MethodDataComputeOptions::NoCacheVirtualsOnly));
 
         for (DWORD i = 0; i < nParentVirtuals; i++)
         {
@@ -11101,7 +11102,7 @@ void MethodTableBuilder::CheckForSystemTypes()
                 return;
             }
 
-#ifdef TARGET_WASM
+#ifdef TARGET_WASMARCH
             // System.Numerics.Vector<T> is a v128 value on wasm, so it needs the same 16-byte
             // alignment as System.Runtime.Intrinsics.Vector128<T> above. Its metadata layout is
             // already 16 bytes (two UInt64 fields), but those only give it 8-byte alignment,
@@ -11111,7 +11112,7 @@ void MethodTableBuilder::CheckForSystemTypes()
                 pClass->GetLayoutInfo()->SetAlignmentRequirement(16); // sizeof(v128)
                 return;
             }
-#endif // TARGET_WASM
+#endif // TARGET_WASMARCH
         }
 
         if (g_pNullableClass != NULL)
@@ -11181,7 +11182,7 @@ void MethodTableBuilder::CheckForSystemTypes()
                     pLayout->SetAlignmentRequirement(8);
 #elif defined(TARGET_64BIT) || defined(TARGET_X86)
                     pLayout->SetAlignmentRequirement(16); // sizeof(_Decimal128)
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
                     // The Wasm Basic C ABI does not define a decimal type; it tracks what the
                     // clang/LLVM Wasm backend implements, and clang has no _Decimal128. Match
                     // __int128_t, the only other 16 byte scalar it does define, which is 16 byte
@@ -11237,7 +11238,7 @@ void MethodTableBuilder::CheckForSystemTypes()
             // although applying 16 byte alignment is consistent with treatment of 128 bit SSE types
             // even on X86
             pLayout->SetAlignmentRequirement(16); // sizeof(__int128)
-#elif defined(TARGET_WASM)
+#elif defined(TARGET_WASMARCH)
             pLayout->SetAlignmentRequirement(16); // sizeof(v128)
 #else
 #error Unknown architecture
@@ -11995,7 +11996,7 @@ MethodTableBuilder::SetupMethodTable2(
     // load and so caching it would result in errors down the road since the memory and
     // type occupying the same memory location would very likely be incorrect. The second
     // argument specifies that GetMethodData should not cache the returned object.
-    MethodTable::MethodDataWrapper hMTData(MethodTable::GetMethodData(pMT, MethodDataComputeOptions::NoCacheVirtualsOnly));
+    MethodTable::MethodDataHolder hMTData(MethodTable::GetMethodData(pMT, MethodDataComputeOptions::NoCacheVirtualsOnly));
 
     if (!IsInterface())
     {
@@ -12096,7 +12097,7 @@ MethodTableBuilder::SetupMethodTable2(
                 BOOL hasManagedMethod = FALSE;
 
                 // NOTE: Avoid caching the MethodData object for the type being built.
-                MethodTable::MethodDataWrapper hItfImplData(MethodTable::GetMethodData(pIntfMT, pMT, MethodDataComputeOptions::NoCache));
+                MethodTable::MethodDataHolder hItfImplData(MethodTable::GetMethodData(pIntfMT, pMT, MethodDataComputeOptions::NoCache));
                 MethodTable::MethodIterator it(hItfImplData);
                 for (;it.IsValid(); it.Next())
                 {
@@ -12333,7 +12334,7 @@ void MethodTableBuilder::VerifyVirtualMethodsImplemented(MethodTable::MethodData
             _ASSERTE(cInterfaceDuplicates > 0);
 
             // NOTE: This override does not cache the resulting MethodData object.
-            MethodTable::MethodDataWrapper hData(MethodTable::GetMethodData(
+            MethodTable::MethodDataHolder hData(MethodTable::GetMethodData(
                 rgInterfaceDispatchMapTypeIDs,
                 cInterfaceDuplicates,
                 intIt->GetInterfaceType()->GetMethodTable(),

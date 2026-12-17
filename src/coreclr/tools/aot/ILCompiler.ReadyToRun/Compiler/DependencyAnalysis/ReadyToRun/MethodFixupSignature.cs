@@ -17,17 +17,11 @@ using ILCompiler.DependencyAnalysisFramework;
 
 namespace ILCompiler.DependencyAnalysis.ReadyToRun
 {
-    public class MethodFixupSignature : Signature
+    public class MethodFixupSignature : GCRefMapSignature
     {
         private readonly ReadyToRunFixupKind _fixupKind;
 
         private readonly MethodWithToken _method;
-
-        private byte[] _gcRefMap;
-
-        internal bool EmitGCRefMap { get; set; }
-
-        public override int Offset => _gcRefMap?.Length ?? 0;
 
         public MethodFixupSignature(
             ReadyToRunFixupKind fixupKind,
@@ -48,6 +42,11 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
         }
 
         public MethodDesc Method => _method.Method;
+        internal bool IsReadyToRunEntry => _fixupKind == ReadyToRunFixupKind.MethodEntry_ReadyToRun;
+
+        internal bool RequiresEagerActivation =>
+            _fixupKind is ReadyToRunFixupKind.MethodEntry or ReadyToRunFixupKind.MethodEntry_ReadyToRun;
+
         public bool IsInstantiatingStub { get; }
 
         public override int ClassCode => 150063499;
@@ -58,15 +57,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
 
         public bool NeedsInstantiationArg => _method.ConstrainedType?.IsCanonicalSubtype(CanonicalFormKind.Any) ?? false;
 
-        internal byte[] GetGCRefMap(NodeFactory factory)
+        protected override void BuildGCRefMap(GCRefMapBuilder builder)
         {
-            if (_gcRefMap is null)
-            {
-                GCRefMapBuilder builder = new GCRefMapBuilder(factory.Target, relocsOnly: false);
-                builder.GetCallRefMap(Method, IsUnboxingStub || IsInstantiatingStub);
-                _gcRefMap = builder.Builder.ToObjectData().Data;
-            }
-            return _gcRefMap;
+            builder.GetCallRefMap(Method, IsUnboxingStub || IsInstantiatingStub);
         }
 
         protected override void ComputeNonRelocationBasedDependencies(DependencySink sink, NodeFactory factory)
@@ -187,24 +180,9 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 }
             }
 
-            MethodWithToken method = _method;
+            MethodWithToken method = GetEncodedMethod(factory, _method, optimized);
 
-            // If the method can be uniquely identified by a single token in the version bubble, use that instead of the full MethodSpec.
-            if (factory.CompilationModuleGroup.VersionsWithMethodBody(method.Method) && method.Method.IsPrimaryMethodDesc())
-            {
-                if (method.Token.TokenType == CorTokenType.mdtMethodSpec)
-                {
-                    method = new MethodWithToken(method.Method, factory.SignatureContext.GetModuleTokenForMethod(method.Method), method.ConstrainedType, unboxing: _method.Unboxing, null);
-                }
-                else if (!optimized && (method.Token.TokenType == CorTokenType.mdtMemberRef))
-                {
-                    if (method.Method.OwningType.GetTypeDefinition() is EcmaType)
-                    {
-                        method = new MethodWithToken(method.Method, factory.SignatureContext.GetModuleTokenForMethod(method.Method), method.ConstrainedType, unboxing: _method.Unboxing, null);
-                    }
-                }
-            }
-
+            dataBuilder.ValidateMethod(method);
             SignatureContext innerContext = dataBuilder.EmitFixup(factory, fixupKind, method.Token.Module, factory.SignatureContext);
 
             if (optimized && method.Token.TokenType == CorTokenType.mdtMethodDef)
@@ -221,6 +199,23 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             }
 
             return dataBuilder.ToObjectData();
+        }
+
+        internal static MethodWithToken GetEncodedMethod(NodeFactory factory, MethodWithToken method, bool optimized = false)
+        {
+            // Use the definition token when the signature emitter can identify the
+            // method uniquely within the version bubble.
+            if ((method.Token.TokenType == CorTokenType.mdtMethodSpec ||
+                (!optimized && method.Token.TokenType == CorTokenType.mdtMemberRef &&
+                 method.Method.OwningType.GetTypeDefinition() is EcmaType)) &&
+                factory.CompilationModuleGroup.VersionsWithMethodBody(method.Method) &&
+                method.Method.IsPrimaryMethodDesc())
+            {
+                return new MethodWithToken(method.Method, factory.SignatureContext.GetModuleTokenForMethod(method.Method),
+                    method.ConstrainedType, unboxing: method.Unboxing, genericContextObject: null);
+            }
+
+            return method;
         }
 
         public override void AppendMangledName(NameMangler nameMangler, Utf8StringBuilder sb)
