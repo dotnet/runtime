@@ -10946,7 +10946,10 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
 
         MarkDebuggerUnattachedInternal();
 
+#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
+        // The helper loop consumes the detach notification.
         m_pRCThread->RightSideDetach();
+#endif
 
 
         // Clear debugger-session state before another debugger can attach.
@@ -10987,11 +10990,13 @@ bool Debugger::HandleIPCEvent(DebuggerIPCEvent * pEvent)
             // Let the process run free now... there is no debugger to bother it anymore.
             fContinue = ResumeThreads(pEvent->vmAppDomain.GetRawPtr());
 
+#ifndef FEATURE_COOPERATIVE_BROWSER_DEBUGGER
             //
             // Go ahead and release the TSL now that we're continuing. This ensures that we've held
             // the thread store lock the entire time the Runtime was just stopped.
             //
             ThreadSuspend::UnlockThreadStore(FALSE, ThreadSuspend::SUSPEND_FOR_DEBUGGER);
+#endif
         }
 
         break;
