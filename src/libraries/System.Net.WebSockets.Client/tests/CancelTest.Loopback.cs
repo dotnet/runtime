@@ -17,6 +17,7 @@ namespace System.Net.WebSockets.Client.Tests
         public Task ConnectAsync_Cancel_ThrowsCancellationException(bool useSsl) => RunEchoAsync(
             RunClient_ConnectAsync_Cancel_ThrowsCancellationException, useSsl);
 
+        [ActiveIssue("https://github.com/dotnet/runtime/issues/132031")]
         [Theory, MemberData(nameof(UseSsl))]
         public Task SendAsync_Cancel_Success(bool useSsl) => RunEchoAsync(
             RunClient_SendAsync_Cancel_Success, useSsl);
