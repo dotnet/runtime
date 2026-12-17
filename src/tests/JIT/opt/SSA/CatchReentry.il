@@ -57,18 +57,143 @@
         ret
     }
 
+    // Memory-SSA coverage for the same re-entry edge. Unlike the scalar case,
+    // these loads remain conservative on the old JIT, so they also pass without
+    // the fix. Both paths check that propagating the incoming memory state
+    // preserves the value stored by the first catch or the subsequent reset.
+    // Exercise an array element first, then an arbitrary byref.
+    .method private static int32 ResumeHeap(int32[] buffer, bool throwAgain) cil managed noinlining aggressiveoptimization
+    {
+        .maxstack 3
+
+        ldarg.0
+        ldc.i4.0
+        ldc.i4.0
+        stelem.i4
+        .try
+        {
+            newobj instance void [System.Runtime]System.InvalidOperationException::.ctor()
+            throw
+
+        Resume:
+            // Throw before resetting memory, without a call that would kill its value number.
+            ldc.i4.1
+            ldc.i4.1
+            ldarg.1
+            sub
+            div
+            pop
+            ldarg.0
+            ldc.i4.0
+            ldc.i4.0
+            stelem.i4
+            leave.s Done
+        }
+        catch [System.Runtime]System.InvalidOperationException
+        {
+            pop
+            ldarg.0
+            ldc.i4.0
+            ldc.i4.1
+            stelem.i4
+            leave.s Resume
+        }
+        catch [System.Runtime]System.Exception
+        {
+            pop
+            leave.s Done
+        }
+    Done:
+        ldarg.0
+        ldc.i4.0
+        ldelem.i4
+        ret
+    }
+
+    // Exercise byref-exposed memory SSA on the re-entry edge.
+    .method private static int32 ResumeByref(int32& location, bool throwAgain) cil managed noinlining aggressiveoptimization
+    {
+        .maxstack 3
+
+        ldarg.0
+        ldc.i4.0
+        stind.i4
+        .try
+        {
+            newobj instance void [System.Runtime]System.InvalidOperationException::.ctor()
+            throw
+
+        Resume:
+            // Throw before resetting memory, without a call that would kill its value number.
+            ldc.i4.1
+            ldc.i4.1
+            ldarg.1
+            sub
+            div
+            pop
+            ldarg.0
+            ldc.i4.0
+            stind.i4
+            leave.s Done
+        }
+        catch [System.Runtime]System.InvalidOperationException
+        {
+            pop
+            ldarg.0
+            ldc.i4.1
+            stind.i4
+            leave.s Resume
+        }
+        catch [System.Runtime]System.Exception
+        {
+            pop
+            leave.s Done
+        }
+    Done:
+        ldarg.0
+        ldind.i4
+        ret
+    }
+
     .method public static int32 TestEntryPoint() cil managed
     {
         .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = (01 00 00 00)
         .entrypoint
-        .maxstack 2
+        .maxstack 3
+        .locals init (int32[] buffer)
         ldc.i4.0
         call int32 CatchReentry::ResumeInTry(bool)
-        brtrue.s Fail
+        brtrue Fail
         ldc.i4.1
         call int32 CatchReentry::ResumeInTry(bool)
         ldc.i4.1
-        bne.un.s Fail
+        bne.un Fail
+
+        ldc.i4.1
+        newarr [System.Runtime]System.Int32
+        stloc.0
+        ldloc.0
+        ldc.i4.0
+        call int32 CatchReentry::ResumeHeap(int32[], bool)
+        brtrue Fail
+        ldloc.0
+        ldc.i4.1
+        call int32 CatchReentry::ResumeHeap(int32[], bool)
+        ldc.i4.1
+        bne.un Fail
+        ldloc.0
+        ldc.i4.0
+        ldelema [System.Runtime]System.Int32
+        ldc.i4.0
+        call int32 CatchReentry::ResumeByref(int32&, bool)
+        brtrue Fail
+        ldloc.0
+        ldc.i4.0
+        ldelema [System.Runtime]System.Int32
+        ldc.i4.1
+        call int32 CatchReentry::ResumeByref(int32&, bool)
+        ldc.i4.1
+        bne.un Fail
         ldc.i4.s 100
         ret
     Fail:
