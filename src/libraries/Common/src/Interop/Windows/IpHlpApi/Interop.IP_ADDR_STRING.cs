@@ -10,9 +10,9 @@ internal static partial class Interop
     internal static partial class IpHlpApi
     {
         [StructLayout(LayoutKind.Sequential)]
-        public unsafe struct IP_ADDR_STRING
+        public struct IP_ADDR_STRING
         {
-            public IP_ADDR_STRING* Next;
+            public unsafe IP_ADDR_STRING* Next;
             public InlineArray16<byte> IpAddress;
             public InlineArray16<byte> IpMask;
             public uint Context;

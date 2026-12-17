@@ -28,9 +28,14 @@ namespace System.Formats.Tar.Tests
                 FileMode.Open,
                 Interop.Kernel32.FileOperations.FILE_FLAG_BACKUP_SEMANTICS | Interop.Kernel32.FileOperations.FILE_FLAG_OPEN_REPARSE_POINT);
 
-            if (!Interop.Kernel32.GetFileInformationByHandle(handle, out Interop.Kernel32.BY_HANDLE_FILE_INFORMATION fileInfo))
+            Interop.Kernel32.BY_HANDLE_FILE_INFORMATION fileInfo;
+            // SAFETY: To be audited
+            unsafe
             {
-                throw new IOException($"Failed to get file information for {path}");
+                if (!Interop.Kernel32.GetFileInformationByHandle(handle, out fileInfo))
+                {
+                    throw new IOException($"Failed to get file information for {path}");
+                }
             }
 
             return (fileInfo.dwVolumeSerialNumber, fileInfo.nFileIndexHigh, fileInfo.nFileIndexLow);

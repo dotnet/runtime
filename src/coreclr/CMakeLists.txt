@@ -33,6 +33,8 @@ set(GENERATED_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/inc)
 set(GENERATED_EVENTING_DIR ${CMAKE_CURRENT_BINARY_DIR}/Eventing)
 set(PAL_REDEFINES_FILE ${CMAKE_CURRENT_SOURCE_DIR}/dlls/mscordac/palredefines.S)
 
+include(clreventdata.cmake)
+
 # Avoid logging when skipping up-to-date copies
 set(CMAKE_INSTALL_MESSAGE LAZY)
 
@@ -103,18 +105,8 @@ endif()
 #-------------------------------
 # Include libraries native shims
 #-------------------------------
-if(NOT CLR_CROSS_COMPONENTS_BUILD)
+if(NOT CLR_CROSS_COMPONENTS_BUILD AND NOT CLR_CMAKE_TARGET_ARCH_WASMARCH)
   set(STATIC_LIBS_ONLY 1)
-  if(CLR_CMAKE_TARGET_BROWSER)
-    set(GEN_PINVOKE 1)
-    set(STATIC_LIB_DESTINATION ${CMAKE_BINARY_DIR}/libs-native)
-    set(CORERUN_LIBS_ONLY 1)
-  endif()
-  if(CLR_CMAKE_TARGET_WASI)
-    # Side-build libs to avoid collision with the published libs.native artifact.
-    set(STATIC_LIB_DESTINATION ${CMAKE_BINARY_DIR}/libs-native)
-    set(CORERUN_LIBS_ONLY 1)
-  endif()
   add_subdirectory(${CLR_SRC_NATIVE_DIR}/libs libs-native)
 endif()
 
@@ -180,9 +172,10 @@ if ((NOT CLR_CMAKE_TARGET_BROWSER AND NOT CLR_CMAKE_TARGET_WASI) OR CLR_CROSS_CO
   add_subdirectory(tools/aot/jitinterface)
 endif ()
 
-if(NOT CLR_CROSS_COMPONENTS_BUILD)
+# NativeAOT does not support wasm64.
+if(NOT CLR_CROSS_COMPONENTS_BUILD AND NOT CLR_CMAKE_TARGET_ARCH_WASM64)
   add_subdirectory(nativeaot)
-endif(NOT CLR_CROSS_COMPONENTS_BUILD)
+endif()
 
 # Above projects do not build with these compile options
 # All of the compiler options are specified in file compileoptions.cmake
@@ -255,9 +248,12 @@ if(CLR_CROSS_COMPONENTS_BUILD AND CLR_CMAKE_TARGET_ARCH_WASMARCH)
     add_subdirectory(nativeresources)
     add_subdirectory(dlls/mscorrc)
   endif (CLR_CMAKE_HOST_UNIX)
-  add_subdirectory(utilcode)
-  add_subdirectory(gcinfo)
-  add_subdirectory(jit)
+  # There is no wasm64 JIT yet, so wasm64 cross-component builds produce only the jitinterface.
+  if(NOT CLR_CMAKE_TARGET_ARCH_WASM64)
+    add_subdirectory(utilcode)
+    add_subdirectory(gcinfo)
+    add_subdirectory(jit)
+  endif()
   return()
 endif()
 

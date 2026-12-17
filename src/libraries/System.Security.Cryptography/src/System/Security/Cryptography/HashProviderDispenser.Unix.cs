@@ -14,11 +14,13 @@ namespace System.Security.Cryptography
     {
         internal static HashProvider CreateHashProvider(string hashAlgorithmId)
         {
+            ThrowIfXof(hashAlgorithmId);
             return new EvpHashProvider(hashAlgorithmId);
         }
 
         internal static HashProvider CreateMacProvider(string hashAlgorithmId, ReadOnlySpan<byte> key)
         {
+            ThrowIfXof(hashAlgorithmId);
             return new HmacHashProvider(hashAlgorithmId, key);
         }
 
@@ -29,6 +31,14 @@ namespace System.Security.Cryptography
 
         internal static bool MacSupported(string hashAlgorithmId) => HashSupported(hashAlgorithmId);
 
+        private static void ThrowIfXof(string hashAlgorithmId)
+        {
+            if (hashAlgorithmId is HashAlgorithmNames.SHAKE128 or HashAlgorithmNames.SHAKE256)
+            {
+                throw new CryptographicException(SR.Format(SR.Cryptography_UnknownHashAlgorithm, hashAlgorithmId));
+            }
+        }
+
         internal static partial class OneShotHashProvider
         {
             public static int MacData(
@@ -37,10 +47,8 @@ namespace System.Security.Cryptography
                 ReadOnlySpan<byte> source,
                 Span<byte> destination)
             {
-                IntPtr evpType = Interop.Crypto.HashAlgorithmToEvp(hashAlgorithmId);
+                (IntPtr evpType, int hashSize) = Interop.Crypto.HashAlgorithmToEvp(hashAlgorithmId);
                 Debug.Assert(evpType != IntPtr.Zero);
-
-                int hashSize = Interop.Crypto.EvpMdSize(evpType);
 
                 if (hashSize <= 0 || destination.Length < hashSize)
                 {
@@ -55,10 +63,8 @@ namespace System.Security.Cryptography
 
             public static unsafe int HashData(string hashAlgorithmId, ReadOnlySpan<byte> source, Span<byte> destination)
             {
-                IntPtr evpType = Interop.Crypto.HashAlgorithmToEvp(hashAlgorithmId);
+                (IntPtr evpType, int hashSize) = Interop.Crypto.HashAlgorithmToEvp(hashAlgorithmId);
                 Debug.Assert(evpType != IntPtr.Zero);
-
-                int hashSize = Interop.Crypto.EvpMdSize(evpType);
 
                 if (hashSize <= 0 || destination.Length < hashSize)
                     throw new CryptographicException();

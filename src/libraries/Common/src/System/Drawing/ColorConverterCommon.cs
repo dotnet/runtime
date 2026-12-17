@@ -9,7 +9,7 @@ namespace System.Drawing
     // Minimal color conversion functionality, without a dependency on TypeConverter itself.
     internal static class ColorConverterCommon
     {
-        public static unsafe Color ConvertFromString(string strValue, CultureInfo culture)
+        public static Color ConvertFromString(string strValue, CultureInfo culture)
         {
             Debug.Assert(culture != null);
 

@@ -98,9 +98,19 @@ namespace AppHost.Bundle.Tests
             const string IjwLibraryName = "ijw";
             using SingleFileTestApp app = SingleFileTestApp.CreateSelfContained("HelloWorld");
 
-            // Add the C++/CLI test library as an app dependency, along with ijwhost that it imports
+            // Stage the C++/CLI test library and its native dependencies together so the
+            // bundler keeps them together, whether beside the app or in the extraction directory.
             File.Copy(Path.Combine(RepoDirectoriesProvider.Default.HostTestArtifacts, $"{IjwLibraryName}.dll"), Path.Combine(app.NonBundledLocation, $"{IjwLibraryName}.dll"));
             File.Copy(Path.Combine(RepoDirectoriesProvider.Default.HostArtifacts, "ijwhost.dll"), Path.Combine(app.NonBundledLocation, "ijwhost.dll"));
+            string ijwDependencies = Path.Combine(RepoDirectoriesProvider.Default.HostTestArtifacts, "ijw-deps");
+            if (Directory.Exists(ijwDependencies))
+            {
+                foreach (string file in Directory.EnumerateFiles(ijwDependencies))
+                {
+                    File.Copy(file, Path.Combine(app.NonBundledLocation, Path.GetFileName(file)));
+                }
+            }
+
             AddRuntimeAssemblyToDepsJson(Path.Combine(app.NonBundledLocation, $"{app.AppName}.deps.json"), IjwLibraryName);
 
             string singleFile = app.Bundle(bundleNative ? BundleOptions.BundleNativeBinaries : BundleOptions.None, out Manifest manifest);

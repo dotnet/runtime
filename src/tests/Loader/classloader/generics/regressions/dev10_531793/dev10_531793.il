@@ -53,10 +53,6 @@
     .custom instance void [xunit.core]Xunit.FactAttribute::.ctor() = (
         01 00 00 00
     )
-    .custom instance void [Microsoft.DotNet.XUnitExtensions]Xunit.ActiveIssueAttribute::.ctor(string, valuetype [Microsoft.DotNet.XUnitExtensions]Xunit.TestRuntimes) = {
-        string('needs triage')
-        int32(0x2) // Mono
-    }
     .entrypoint
     .maxstack  1
     .locals init ([0] class T1 t, [1] class N`1<class T1> v, int32)
