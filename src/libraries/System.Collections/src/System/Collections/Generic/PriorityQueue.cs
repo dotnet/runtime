@@ -500,15 +500,27 @@ namespace System.Collections.Generic
 
                 int i = 0;
                 (TElement, TPriority)[] nodes = _nodes;
-                foreach (TElement element in elements)
-                {
-                    if (nodes.Length == i)
-                    {
-                        Grow(i + 1);
-                        nodes = _nodes;
-                    }
 
-                    nodes[i++] = (element, priority);
+                if (elements is TElement[] array)
+                {
+                    // Avoid the interface enumerator for array inputs.
+                    for (; i < array.Length; i++)
+                    {
+                        nodes[i] = (array[i], priority);
+                    }
+                }
+                else
+                {
+                    foreach (TElement element in elements)
+                    {
+                        if (nodes.Length == i)
+                        {
+                            Grow(i + 1);
+                            nodes = _nodes;
+                        }
+
+                        nodes[i++] = (element, priority);
+                    }
                 }
 
                 _size = i;
