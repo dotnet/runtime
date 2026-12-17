@@ -3,5 +3,9 @@
     <type fullname="System.Diagnostics.Metrics.Instrument">
       <method signature="System.Boolean get_Enabled()" body="stub" value="false" />
     </type>
+    <type fullname="System.Diagnostics.Metrics.Instrument`1">
+      <!-- With subscriptions disabled, recording cannot notify any listeners. -->
+      <method signature="System.Void RecordMeasurement(T,System.ReadOnlySpan`1&lt;System.Collections.Generic.KeyValuePair`2&lt;System.String,System.Object&gt;&gt;)" body="stub" />
+    </type>
   </assembly>
 </linker>
