@@ -29,24 +29,24 @@ public sealed unsafe partial class MethodContext
         tempAllocations = null;
     }
 
-    // 'keyFormat' describes the key for the failure message, as a composite format string of a, b, c and d. It is only
+    // 'keyFormat' describes the key for the failure message, as a composite format string of a, b, c, d and e. It is only
     // formatted on failure, so that the lookups that succeed don't format anything.
     private static TItem LookupByKeyOrMiss<TKey, TItem>(LightWeightMap<TKey, TItem> map, TKey key, string keyFormat = "",
-        ulong a = 0, ulong b = 0, ulong c = 0, ulong d = 0,
+        ulong a = 0, ulong b = 0, ulong c = 0, ulong d = 0, ulong e = 0,
         [CallerArgumentExpression(nameof(map))] string mapName = "", [CallerArgumentExpression(nameof(key))] string keyName = "")
         where TKey : unmanaged
         where TItem : unmanaged
     {
         if (map == null)
             ErrorHandling.LogException(ExceptionCodes.MC, "SuperPMI assertion failed (missing map " +
-                $"{mapName}){string.Format(CultureInfo.InvariantCulture, keyFormat, a, b, c, d)}");
+                $"{mapName}){string.Format(CultureInfo.InvariantCulture, keyFormat, a, b, c, d, e)}");
 
         int index = map.GetIndex(key);
         if (index == -1)
         {
             ErrorHandling.LogException(ExceptionCodes.MC,
                 $"SuperPMI assertion failed (missing key \"{(keyName == "0u" ? "0" : keyName)}\" in map " +
-                    $"{mapName}){string.Format(CultureInfo.InvariantCulture, keyFormat, a, b, c, d)}");
+                    $"{mapName}){string.Format(CultureInfo.InvariantCulture, keyFormat, a, b, c, d, e)}");
         }
 
         return map.GetItem(index);
