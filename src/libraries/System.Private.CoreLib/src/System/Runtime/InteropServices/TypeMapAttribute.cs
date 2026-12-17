@@ -7,6 +7,34 @@ using System.Diagnostics.CodeAnalysis;
 namespace System.Runtime.InteropServices
 {
     /// <summary>
+    /// Specifies a mapping between a string key and the value returned by the attributed method.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
+    public sealed class TypeMapAttribute : Attribute
+    {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="TypeMapAttribute"/> class.
+        /// </summary>
+        /// <param name="value">The string representation of the key.</param>
+        /// <remarks>
+        /// This mapping is unconditionally inserted into the type map.
+        /// </remarks>
+        public TypeMapAttribute(string value) { }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="TypeMapAttribute"/> class.
+        /// </summary>
+        /// <param name="value">The string representation of the key.</param>
+        /// <param name="trimTargets">The types used by the trimmer to determine type map inclusion.</param>
+        /// <remarks>
+        /// This mapping is only included in the type map if trimming observes type checks
+        /// for all of the types in <paramref name="trimTargets"/>.
+        /// </remarks>
+        [RequiresUnreferencedCode("Interop types may be removed by trimming")]
+        public TypeMapAttribute(string value, params Type[] trimTargets) { }
+    }
+
+    /// <summary>
     /// Type mapping between a string and a type.
     /// </summary>
     /// <typeparam name="TTypeMapGroup">Type map group</typeparam>
