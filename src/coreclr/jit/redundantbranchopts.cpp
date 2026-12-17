@@ -233,15 +233,15 @@ RelopResult IsCmp2ImpliedByCmp1(genTreeOps oper1, target_ssize_t bound1, genTree
         }
     };
 
-    constexpr target_ssize_t minValue = TARGET_POINTER_SIZE == 4 ? INT32_MIN : INT64_MIN;
-    constexpr target_ssize_t maxValue = TARGET_POINTER_SIZE == 4 ? INT32_MAX : INT64_MAX;
+    const target_ssize_t minValue = Int64BitsToTargetSSizeT(static_cast<uint64_t>(TARGET_SSIZE_T_MIN));
+    const target_ssize_t maxValue = Int64BitsToTargetSSizeT(static_cast<uint64_t>(TARGET_SSIZE_T_MAX));
 
     // Start with the widest possible ranges
     IntegralRange range1 = {minValue, maxValue};
     IntegralRange range2 = {minValue, maxValue};
 
     // Update ranges based on inputs
-    auto setRange = [](genTreeOps oper, target_ssize_t bound, IntegralRange* range) -> bool {
+    auto setRange = [minValue, maxValue](genTreeOps oper, target_ssize_t bound, IntegralRange* range) -> bool {
         switch (oper)
         {
             case GT_LT:
@@ -325,8 +325,8 @@ RelopResult IsCmp2ImpliedByCmp1(genTreeOps oper1, target_ssize_t bound1, genTree
         {
             // E.g.:
             //
-            // range1: [100 .. SSIZE_T_MAX]
-            // range2: [SSIZE_T_MIN ..  10]
+            // range1: [100 .. TARGET_SSIZE_T_MAX]
+            // range2: [TARGET_SSIZE_T_MIN ..  10]
             //
             // or in other words:
             //
@@ -341,8 +341,8 @@ RelopResult IsCmp2ImpliedByCmp1(genTreeOps oper1, target_ssize_t bound1, genTree
         {
             // E.g.:
             //
-            // range1: [100 .. SSIZE_T_MAX]
-            // range2: [10  .. SSIZE_T_MAX]
+            // range1: [100 .. TARGET_SSIZE_T_MAX]
+            // range2: [10  .. TARGET_SSIZE_T_MAX]
             //
             // or in other words:
             //
@@ -695,11 +695,11 @@ bool Compiler::optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
 
     // Dominating "X relop CNS"
     const genTreeOps     domOper = static_cast<genTreeOps>(domFunc);
-    const target_ssize_t domCns  = vnStore->CoercedConstantValue<target_ssize_t>(domOp2);
+    const target_ssize_t domCns  = HostToTargetSSizeT(vnStore->CoercedConstantValue<ssize_t>(domOp2));
 
     // Dominated "X relop CNS"
     const genTreeOps     treeOper = static_cast<genTreeOps>(treeFunc);
-    const target_ssize_t treeCns  = vnStore->CoercedConstantValue<target_ssize_t>(treeOp2);
+    const target_ssize_t treeCns  = HostToTargetSSizeT(vnStore->CoercedConstantValue<ssize_t>(treeOp2));
 
     // Example:
     //

@@ -1958,14 +1958,12 @@ inline void GenTree::SetOper(genTreeOps oper, ValueNumberUpdate vnUpdate)
     assert(GenTree::s_gtNodeSizes[oper] == TREE_NODE_SZ_SMALL || GenTree::s_gtNodeSizes[oper] == TREE_NODE_SZ_LARGE);
     assert(GenTree::s_gtNodeSizes[oper] == TREE_NODE_SZ_SMALL || (gtDebugFlags & GTF_DEBUG_NODE_LARGE));
 
-#if defined(HOST_64BIT) && !defined(TARGET_64BIT)
-    if (OperIs(GT_CNS_LNG) && oper == GT_CNS_INT)
+    if (sizeof(void*) == 8 && !TargetArchitecture::Is64Bit && OperIs(GT_CNS_LNG) && oper == GT_CNS_INT)
     {
         // When casting from LONG to INT, we need to force cast of the value,
         // if the host architecture represents INT and LONG with the same data size.
         AsLngCon()->gtLconVal = (INT64)(INT32)AsLngCon()->gtLconVal;
     }
-#endif // defined(HOST_64BIT) && !defined(TARGET_64BIT)
 
     SetOperRaw(oper);
 
@@ -2115,9 +2113,7 @@ void GenTree::BashToConst(T value, var_types type /* = TYP_UNDEF */)
     switch (oper)
     {
         case GT_CNS_INT:
-#if !defined(TARGET_64BIT)
-            assert(type != TYP_LONG);
-#endif
+            assert(TargetArchitecture::Is64Bit || type != TYP_LONG);
             assert(varTypeIsIntegral(type) || varTypeIsGC(type));
             if (genTypeSize(type) <= genTypeSize(TYP_INT))
             {

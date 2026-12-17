@@ -2361,7 +2361,7 @@ protected:
     {
         instrDescCnsDsp() = delete;
 
-        target_ssize_t iddcCnsVal;
+        cnsval_ssize_t iddcCnsVal;
         int            iddcDspVal;
     };
 
@@ -3402,7 +3402,7 @@ private:
     instrDesc* emitNewInstrSC(emitAttr attr, cnsval_ssize_t cns);
     instrDesc* emitNewInstrCns(emitAttr attr, cnsval_ssize_t cns);
     instrDesc* emitNewInstrDsp(emitAttr attr, target_ssize_t dsp);
-    instrDesc* emitNewInstrCnsDsp(emitAttr attr, target_ssize_t cns, int dsp);
+    instrDesc* emitNewInstrCnsDsp(emitAttr attr, cnsval_ssize_t cns, int dsp);
 
 #ifdef TARGET_ARM
     instrDesc* emitNewInstrReloc(emitAttr attr, BYTE* addr);
@@ -4116,7 +4116,7 @@ inline emitter::instrDesc* emitter::emitNewInstrLclVarPair(emitAttr attr, cnsval
 
 inline emitter::instrDesc* emitter::emitNewInstrDsp(emitAttr attr, target_ssize_t dsp)
 {
-    if (dsp == 0)
+    if (dsp == target_ssize_t{0})
     {
         instrDesc* id = emitAllocInstr(attr);
 
@@ -4295,7 +4295,7 @@ inline ssize_t emitter::emitGetInsDsp(instrDesc* id) const
         {
             return ((instrDescCnsDsp*)id)->iddcDspVal;
         }
-        return ((instrDescDsp*)id)->iddDspVal;
+        return TargetToSSizeT(((instrDescDsp*)id)->iddDspVal);
     }
     return 0;
 }

@@ -3196,14 +3196,20 @@ bool Compiler::optNarrowTree(GenTree* tree, var_types srct, var_types dstt, Valu
                     case TYP_USHORT:
                         imask = 0x0000FFFF;
                         break;
-#ifdef TARGET_64BIT
                     case TYP_INT:
+                        if (!TargetArchitecture::Is64Bit)
+                        {
+                            return false;
+                        }
                         imask = 0x7FFFFFFF;
                         break;
                     case TYP_UINT:
-                        imask = 0xFFFFFFFF;
+                        if (!TargetArchitecture::Is64Bit)
+                        {
+                            return false;
+                        }
+                        imask = static_cast<ssize_t>(UINT32_MAX);
                         break;
-#endif // TARGET_64BIT
                     default:
                         return false;
                 }
@@ -3213,16 +3219,13 @@ bool Compiler::optNarrowTree(GenTree* tree, var_types srct, var_types dstt, Valu
                     return false;
                 }
 
-#ifdef TARGET_64BIT
-                if (doit)
+                if (TargetArchitecture::Is64Bit && doit)
                 {
                     tree->gtType = TYP_INT;
                     tree->AsIntCon()->SetIconValue((int)ival);
 
                     fgUpdateConstTreeValueNumber(tree);
                 }
-#endif // TARGET_64BIT
-
                 return true;
 
                 /* Operands that are in memory can usually be narrowed
@@ -4003,13 +4006,11 @@ bool Compiler::optIsProfitableToHoistTree(GenTree*              tree,
         {
             availRegCount += CNT_CALLEE_TRASH - 1;
         }
-#ifndef TARGET_64BIT
         // For our 32-bit targets Long types take two registers.
-        if (varTypeIsLong(tree->TypeGet()))
+        if (!TargetArchitecture::Is64Bit && varTypeIsLong(tree->TypeGet()))
         {
             availRegCount = (availRegCount + 1) / 2;
         }
-#endif
     }
 #ifdef FEATURE_MASKED_HW_INTRINSICS
     else if (varTypeUsesMaskReg(tree))
@@ -4928,13 +4929,11 @@ bool Compiler::optHoistCandidate(
     if (varTypeUsesIntReg(tree))
     {
         hoistCtxt->m_hoistedExprCount++;
-#ifndef TARGET_64BIT
         // For our 32-bit targets Long types take two registers.
-        if (varTypeIsLong(tree->TypeGet()))
+        if (!TargetArchitecture::Is64Bit && varTypeIsLong(tree->TypeGet()))
         {
             hoistCtxt->m_hoistedExprCount++;
         }
-#endif
     }
 #ifdef FEATURE_MASKED_HW_INTRINSICS
     else if (varTypeUsesMaskReg(tree))

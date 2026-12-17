@@ -216,11 +216,7 @@ inline bool varTypeIsSmall(T vt)
 template <class T>
 inline bool varTypeIsIntOrI(T vt)
 {
-    return ((TypeGet(vt) == TYP_INT)
-#ifdef TARGET_64BIT
-            || (TypeGet(vt) == TYP_I_IMPL)
-#endif // TARGET_64BIT
-    );
+    return (TypeGet(vt) == TYP_INT) || (TypeGet(vt) == TYP_I_IMPL);
 }
 
 template <class T>
@@ -250,11 +246,7 @@ inline bool varTypeIsInt(T vt)
 template <class T>
 inline bool varTypeIsMultiReg(T vt)
 {
-#ifdef TARGET_64BIT
-    return false;
-#else
-    return (TypeGet(vt) == TYP_LONG);
-#endif
+    return !TargetArchitecture::Is64Bit && (TypeGet(vt) == TYP_LONG);
 }
 
 template <class T>
@@ -279,13 +271,10 @@ inline bool varTypeIsComposite(T vt)
 template <class T>
 inline bool varTypeIsPromotable(T vt)
 {
-#ifndef TARGET_64BIT
-    if (varTypeIsLong(vt))
+    if (!TargetArchitecture::Is64Bit && varTypeIsLong(vt))
     {
         return true;
     }
-#endif
-
     return varTypeIsStruct(vt);
 }
 
