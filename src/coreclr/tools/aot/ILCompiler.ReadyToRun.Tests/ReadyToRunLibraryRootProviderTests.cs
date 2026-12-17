@@ -319,11 +319,13 @@ public class ReadyToRunLibraryRootProviderTests
     }
 
     [Theory]
-    [InlineData(false, false, true)]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
+    [InlineData(false, false, true, true)]
+    [InlineData(true, false, true, false)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, false, false, true)]
     public void MandatoryEagerCoreLibMethodsRejectExternalInlineAndProfileTargets(
-        bool isJitHelper, bool isStartupEager, bool allowExternal)
+        bool isJitHelper, bool isStartupEager, bool deferredCalls, bool allowExternal)
     {
         string workingDirectory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         Directory.CreateDirectory(workingDirectory);
@@ -374,11 +376,13 @@ public class ReadyToRunLibraryRootProviderTests
             SetField(compilation, "_nodeFactory", factory);
             SetField(compilation, "<CompilationModuleGroup>k__BackingField", group);
 
-            DeferredWasmCallProcessor processor = (DeferredWasmCallProcessor)RuntimeHelpers.GetUninitializedObject(
-                typeof(DeferredWasmCallProcessor));
-            SetField(processor, "_compilation", compilation);
-            SetField(processor, "_startupEagerMethods", isStartupEager ? new HashSet<MethodDesc> { coreLibCaller } : new HashSet<MethodDesc>());
-            SetField(compilation, "<DeferredWasmCalls>k__BackingField", processor);
+            if (deferredCalls)
+            {
+                DeferredWasmCallProcessor processor = (DeferredWasmCallProcessor)RuntimeHelpers.GetUninitializedObject(
+                    typeof(DeferredWasmCallProcessor));
+                SetField(processor, "_startupEagerMethods", isStartupEager ? new HashSet<MethodDesc> { coreLibCaller } : new HashSet<MethodDesc>());
+                SetField(compilation, "<DeferredWasmCalls>k__BackingField", processor);
+            }
 
             FieldInfo jitConfigField = typeof(JitConfigProvider).GetField("s_instance", BindingFlags.Static | BindingFlags.NonPublic)!;
             if (jitConfigField.GetValue(null) is null)
@@ -391,12 +395,12 @@ public class ReadyToRunLibraryRootProviderTests
             SetField(corInfo, "_compilation", compilation);
             SetField(corInfo, "_methodCodeNode", callerNode);
 
-            MethodInfo canInline = typeof(CorInfoImpl).GetMethod("CanInlineInCurrentMethod", BindingFlags.Instance | BindingFlags.NonPublic)!;
             MethodInfo canRefType = typeof(CorInfoImpl).GetMethod("CanReferenceTypeProfileTarget", BindingFlags.Instance | BindingFlags.NonPublic)!;
             MethodInfo canRefDelegate = typeof(CorInfoImpl).GetMethod("CanReferenceDelegateProfileTarget", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-            Assert.True((bool)canInline.Invoke(corInfo, [coreLibCaller, coreLibCallee])!);
-            Assert.Equal(allowExternal, (bool)canInline.Invoke(corInfo, [coreLibCaller, externalMethod])!);
+            Assert.True(compilation.CanInline(coreLibCaller, coreLibCallee, callerNode));
+            Assert.Equal(allowExternal, compilation.CanInline(coreLibCaller, externalMethod, callerNode));
+            Assert.Equal(allowExternal, compilation.CanInline(coreLibCallee, externalMethod, callerNode));
 
             Assert.True((bool)canRefType.Invoke(corInfo, [context.GetWellKnownType(WellKnownType.String)])!);
             Assert.Equal(allowExternal, (bool)canRefType.Invoke(corInfo, [externalType])!);
@@ -410,16 +414,30 @@ public class ReadyToRunLibraryRootProviderTests
         }
     }
 
+    public enum CalleeFixups
+    {
+        None,
+        LocalExternal,
+        ReadinessExternal,
+        DirectExternal,
+        CachedReadinessCycle,
+        CachedReadinessCycleExternal,
+    }
+
     [Theory]
-    [InlineData(true, false, false, true, true)]
-    [InlineData(true, true, false, true, true)]
-    [InlineData(false, true, false, true, true)]
-    [InlineData(false, false, false, true, false)]
-    [InlineData(true, true, true, true, false)]
-    [InlineData(false, true, true, false, true)]
-    [InlineData(false, false, true, false, false)]
+    [InlineData(true, false, false, CalleeFixups.None, true)]
+    [InlineData(true, true, false, CalleeFixups.None, true)]
+    [InlineData(false, true, false, CalleeFixups.None, true)]
+    [InlineData(false, false, false, CalleeFixups.None, false)]
+    [InlineData(true, true, true, CalleeFixups.None, false)]
+    [InlineData(false, true, true, CalleeFixups.LocalExternal, true)]
+    [InlineData(false, false, true, CalleeFixups.LocalExternal, false)]
+    [InlineData(false, true, true, CalleeFixups.ReadinessExternal, true)]
+    [InlineData(false, true, true, CalleeFixups.DirectExternal, true)]
+    [InlineData(true, true, true, CalleeFixups.CachedReadinessCycle, false)]
+    [InlineData(false, true, true, CalleeFixups.CachedReadinessCycleExternal, true)]
     public void DeferredCallWithUnsafeActivationUsesIndirectCallWhenEager(
-        bool targetEager, bool finalizingEager, bool safeActivation, bool safeTargetFixup, bool expectIndirect)
+        bool targetEager, bool finalizingEager, bool safeActivation, CalleeFixups calleeFixups, bool expectIndirect)
     {
         string workingDirectory = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         Directory.CreateDirectory(workingDirectory);
@@ -449,12 +467,24 @@ public class ReadyToRunLibraryRootProviderTests
             MethodWithGCInfo target = new(method);
             MethodDesc callerMethod = context.GetWellKnownType(WellKnownType.Boolean).GetMethod("GetHashCode"u8, null);
             MethodWithGCInfo caller = new(callerMethod);
+            MethodWithGCInfo leaf = calleeFixups is CalleeFixups.None or CalleeFixups.LocalExternal
+                ? target
+                : new(context.GetWellKnownType(WellKnownType.Int64).GetMethod("GetHashCode"u8, null));
+            List<MethodWithGCInfo> methods = leaf == target ? [caller, target] : [caller, target, leaf];
+            Dictionary<MethodDesc, MethodWithGCInfo> methodNodes = new(methods.Count);
+            foreach (MethodWithGCInfo node in methods)
+            {
+                methodNodes.Add(node.Method, node);
+            }
+            bool hasReadinessCycle = calleeFixups is CalleeFixups.CachedReadinessCycle or CalleeFixups.CachedReadinessCycleExternal;
+            bool hasExternalFixup = calleeFixups is not (CalleeFixups.None or CalleeFixups.CachedReadinessCycle);
+
             NodeFactory factory = (NodeFactory)RuntimeHelpers.GetUninitializedObject(typeof(NodeFactory));
             SetField(factory, "<Target>k__BackingField", context.Target);
             SetField(factory, "<TypeSystemContext>k__BackingField", context);
             SetField(factory, "<CompilationModuleGroup>k__BackingField", group);
             SetField(factory, "_localMethodCache", new NodeCache<MethodDesc, MethodWithGCInfo>(
-                methodDesc => methodDesc == callerMethod ? caller : target));
+                methodDesc => methodNodes[methodDesc]));
             factory.SignatureContext = new SignatureContext(coreLib, group.Resolver);
             factory.Resolver = group.Resolver;
             ReadyToRunCodegenCompilation compilation = (ReadyToRunCodegenCompilation)RuntimeHelpers.GetUninitializedObject(
@@ -513,17 +543,47 @@ public class ReadyToRunLibraryRootProviderTests
             Import unsafeTargetFixup = new(lazyTable,
                 new TypeFixupSignature(ReadyToRunFixupKind.TypeHandle, externalType));
             factory.EagerImports = eagerTable;
-            if (!safeTargetFixup)
+            if (hasExternalFixup)
             {
-                target.Fixups.Add(unsafeTargetFixup);
+                leaf.Fixups.Add(unsafeTargetFixup);
             }
 
-            target.SetCode(new ObjectNode.ObjectData(new byte[1], [], 1, [target]));
+            if (calleeFixups == CalleeFixups.DirectExternal)
+            {
+                WasmMethodFrameIdentityNode leafIdentity = new(factory, leaf);
+                target.SetCode(new ObjectNode.ObjectData(new byte[32],
+                    [new(RelocType.WASM_METHOD_FRAME_IDENTITY_SLEB, 7, leafIdentity),
+                     new(RelocType.WASM_FUNCTION_INDEX_LEB, 13, leaf)], 1, [target]));
+            }
+            else
+            {
+                target.SetCode(new ObjectNode.ObjectData(new byte[1], [], 1, [target]));
+            }
+            if (leaf != target)
+            {
+                leaf.SetCode(new ObjectNode.ObjectData(new byte[1], [], 1, [leaf]));
+            }
+
+            if (calleeFixups == CalleeFixups.ReadinessExternal)
+            {
+                target.Fixups.Add(CreateReadinessImport(leaf, lazyTable));
+            }
+            else if (hasReadinessCycle)
+            {
+                // These eager dependencies are in the cached guarantees, not in Fixups or the code relocations.
+                target.AddDeferredWasmDependency(CreateReadinessImport(leaf, eagerTable));
+                leaf.AddDeferredWasmDependency(CreateReadinessImport(target, eagerTable));
+                target.FinalizePrecodeFixups();
+                leaf.FinalizePrecodeFixups();
+                Assert.Single(target.GetGuaranteedPrecodeFixups(new HashSet<Import>()));
+                Assert.Equal(hasExternalFixup ? 2 : 1, leaf.GetGuaranteedPrecodeFixups(new HashSet<Import>()).Length);
+            }
+
             DeferredWasmCallFinalizationPlan plan = DeferredWasmCallFinalizationPlan.Create(
-                [caller, target], factory, (_, deferredCall) =>
+                methods, factory, (_, deferredCall) =>
                     DeferredWasmCallRewriter.IsEagerCallSafe(factory, deferredCall, activationImports));
             DeferredWasmCallFinalizationPlan eagerPlan = plan.CreateEagerPlan([callerMethod]);
-            if (safeActivation && safeTargetFixup)
+            if (safeActivation && !hasExternalFixup)
             {
                 Assert.Same(method, Assert.Single(eagerPlan.GetMethodsAtLevel(0)));
                 Assert.Same(callerMethod, Assert.Single(eagerPlan.GetMethodsAtLevel(1)));
@@ -533,11 +593,23 @@ public class ReadyToRunLibraryRootProviderTests
                 Assert.Same(callerMethod, Assert.Single(eagerPlan.GetMethodsAtLevel(0)));
                 Assert.Equal(1, eagerPlan.LevelCount);
                 DeferredWasmCallFinalizationPlan nonEagerPlan = plan.CreateNonEagerPlan([callerMethod]);
-                Assert.Same(method, Assert.Single(nonEagerPlan.GetMethodsAtLevel(0)));
+                HashSet<MethodDesc> nonEagerMethods = new();
+                for (int level = 0; level < nonEagerPlan.LevelCount; level++)
+                {
+                    nonEagerMethods.UnionWith(nonEagerPlan.GetMethodsAtLevel(level));
+                }
+                Assert.True(nonEagerMethods.SetEquals(leaf == target ? [method] : [method, leaf.Method]));
             }
 
             new DeferredWasmCallRewriter(compilation).Rewrite(caller, activationImports: activationImports);
-            target.FinalizePrecodeFixups();
+            if (!hasReadinessCycle)
+            {
+                if (leaf != target)
+                {
+                    leaf.FinalizePrecodeFixups();
+                }
+                target.FinalizePrecodeFixups();
+            }
             caller.FinalizePrecodeFixups();
 
             if (expectIndirect)
@@ -550,12 +622,15 @@ public class ReadyToRunLibraryRootProviderTests
                 factory.DeferredImportPlacement = new List<Import>();
                 typeof(DeferredWasmCallProcessor).GetMethod("PromoteModuleEagerFixups",
                     BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(processor,
-                    [new List<MethodWithGCInfo> { caller, target },
-                     new HashSet<MethodDesc> { callerMethod, method }, new HashSet<MethodDesc> { callerMethod }]);
+                    [methods, new HashSet<MethodDesc>(methodNodes.Keys), new HashSet<MethodDesc> { callerMethod }]);
                 factory.CompleteDeferredImportPlacement();
                 eagerTable.MaterializeSignature(factory);
                 Assert.False(fallback.Table.IsEager);
-                Assert.Same(lazyTable, unsafeTargetFixup.Table);
+                if (hasExternalFixup)
+                {
+                    Assert.Contains(unsafeTargetFixup, leaf.Fixups);
+                    Assert.Same(lazyTable, unsafeTargetFixup.Table);
+                }
             }
             else
             {
@@ -563,11 +638,11 @@ public class ReadyToRunLibraryRootProviderTests
                 Import[] guaranteed = caller.GetGuaranteedPrecodeFixups(new HashSet<Import>());
                 if (targetEager)
                 {
-                    Import single = Assert.Single(guaranteed);
-                    Assert.True(single.Table.IsEager);
+                    Assert.Equal(hasReadinessCycle ? 2 : 1, guaranteed.Length);
+                    Assert.All(guaranteed, import => Assert.True(import.Table.IsEager));
                     Assert.Empty(caller.Fixups);
                 }
-                else if (safeTargetFixup)
+                else if (!hasExternalFixup)
                 {
                     Assert.Same(lazyImport, Assert.Single(caller.Fixups));
                     Assert.Same(lazyImport, Assert.Single(guaranteed));
@@ -579,6 +654,15 @@ public class ReadyToRunLibraryRootProviderTests
                     Assert.Contains(unsafeTargetFixup, guaranteed);
                     Assert.Same(lazyTable, unsafeTargetFixup.Table);
                 }
+            }
+
+            static Import CreateReadinessImport(MethodWithGCInfo callee, ImportSectionNode table)
+            {
+                EcmaMethod ecmaMethod = (EcmaMethod)callee.Method;
+                MethodWithToken token = new(ecmaMethod, new ModuleToken(ecmaMethod.Module, ecmaMethod.Handle),
+                    constrainedType: null, unboxing: false, genericContextObject: null);
+                return new Import(table, new MethodFixupSignature(
+                    ReadyToRunFixupKind.MethodEntry_ReadyToRun, token, isInstantiatingStub: false));
             }
         }
         finally

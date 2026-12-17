@@ -1528,27 +1528,6 @@ namespace Internal.JitInterface
             pResult = CreateConstLookupToSymbol(entrypoint);
         }
 
-        private bool RequiresCoreLibOnlyFixupsForCurrentMethod =>
-            _compilation.DeferredWasmCalls is { } deferredWasmCalls &&
-            (_methodCodeNode.IsJitHelper || deferredWasmCalls.IsStartupEagerMethod(MethodBeingCompiled)) &&
-            CoreLibFixupValidator.RequiresCoreLibOnlyEagerFixups(_compilation.NodeFactory);
-
-        private bool CanInlineInCurrentMethod(MethodDesc callerMethod, MethodDesc calleeMethod)
-        {
-            if (!_compilation.CanInline(callerMethod, calleeMethod))
-            {
-                return false;
-            }
-
-            if (RequiresCoreLibOnlyFixupsForCurrentMethod)
-            {
-                var validator = new CoreLibFixupValidator((IEcmaModule)_compilation.TypeSystemContext.SystemModule);
-                return validator.CheckMethodDesc(calleeMethod);
-            }
-
-            return true;
-        }
-
         private bool CanReferenceTypeProfileTarget(TypeDesc type)
         {
             if (!_compilation.CompilationModuleGroup.VersionsWithTypeReference(type))
@@ -1556,7 +1535,7 @@ namespace Internal.JitInterface
                 return false;
             }
 
-            if (RequiresCoreLibOnlyFixupsForCurrentMethod)
+            if (_compilation.RequiresCoreLibOnlyFixups(_methodCodeNode))
             {
                 var validator = new CoreLibFixupValidator((IEcmaModule)_compilation.TypeSystemContext.SystemModule);
                 return validator.CheckType(type);
@@ -1582,7 +1561,7 @@ namespace Internal.JitInterface
                 return false;
             }
 
-            if (RequiresCoreLibOnlyFixupsForCurrentMethod)
+            if (_compilation.RequiresCoreLibOnlyFixups(_methodCodeNode))
             {
                 var validator = new CoreLibFixupValidator((IEcmaModule)_compilation.TypeSystemContext.SystemModule);
                 return validator.CheckMethod(new MethodWithToken(
