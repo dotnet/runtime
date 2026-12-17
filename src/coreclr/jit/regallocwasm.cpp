@@ -1064,22 +1064,20 @@ void WasmRegAlloc::DumpInterferenceGraph()
         for (unsigned i = 0; i < m_compiler->lvaTrackedCount; i++)
         {
             VARSET_TP& row = graph->Row(i);
-            if (VarSetOps::IsEmpty(m_compiler, row))
+            if (row != nullptr)
             {
-                continue;
-            }
+                unsigned const degree = VarSetOps::Count(m_compiler, row);
+                degreeSum += degree;
+                printf("  V%02u (deg %u):", m_compiler->lvaTrackedIndexToLclNum(i), degree);
 
-            unsigned const degree = VarSetOps::Count(m_compiler, row);
-            degreeSum += degree;
-            printf("  V%02u (deg %u):", m_compiler->lvaTrackedIndexToLclNum(i), degree);
-
-            VarSetOps::Iter iter(m_compiler, row);
-            unsigned        j;
-            while (iter.NextElem(&j))
-            {
-                printf(" V%02u", m_compiler->lvaTrackedIndexToLclNum(j));
+                VarSetOps::Iter iter(m_compiler, row);
+                unsigned        j;
+                while (iter.NextElem(&j))
+                {
+                    printf(" V%02u", m_compiler->lvaTrackedIndexToLclNum(j));
+                }
+                printf("\n");
             }
-            printf("\n");
         }
 
         printf("  %u edges\n", degreeSum / 2);
@@ -1164,16 +1162,12 @@ void WasmRegAlloc::BuildParamInterference(FuncInfoDsc* funcInfo, PerFuncletData*
     // Non param locals live on entry need to interfere with all param locals, and vice versa.
     VarSetOps::VisitBits(m_compiler, nonParamliveOnEntry, [&](unsigned lclNum) {
         JITDUMP("Non-param live on entry V%04u and interferes with params\n", lclNum);
-        VARSET_TP& row = interferenceGraph->Row(lclNum);
-        VarSetOps::UnionD(m_compiler, row, paramLocals);
-
+        interferenceGraph->UnionRow(lclNum, paramLocals);
         return true;
     });
 
     VarSetOps::VisitBits(m_compiler, paramLocals, [&](unsigned lclNum) {
-        VARSET_TP& row = interferenceGraph->Row(lclNum);
-        VarSetOps::UnionD(m_compiler, row, nonParamliveOnEntry);
-
+        interferenceGraph->UnionRow(lclNum, nonParamliveOnEntry);
         return true;
     });
 }
@@ -1255,8 +1249,7 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
                         VarSetOps::RemoveElemD(m_compiler, curLive, dsc->lvVarIndex);
 
                         // Do a fast bit-level update of the interference graph for this local;
-                        BitVec& row = funcletData->m_interferenceGraph->Row(dsc->lvVarIndex);
-                        VarSetOps::UnionD(m_compiler, row, curLive);
+                        funcletData->m_interferenceGraph->UnionRow(dsc->lvVarIndex, curLive);
 
                         JITDUMPEXEC(dumpEdges(m_compiler, dsc, curLive))
                         JITDUMP("\n");
@@ -1302,16 +1295,21 @@ void WasmRegAlloc::BuildFuncInterference(FuncInfoDsc* funcInfo, PerFuncletData* 
         JITDUMP("\n");
     }
 
-    // Mirror for symmetry; if the (i, j) row is set, ensure the (j, i) row is also set.
-    for (unsigned i = 0; i < m_compiler->lvaTrackedCount; i++)
-    {
-        VarSetOps::Iter iter(m_compiler, funcletData->m_interferenceGraph->Row(i));
-        unsigned        j;
-        while (iter.NextElem(&j))
+    // Mirror for symmetry; if the (i, j) entry is set, ensure the (j, i) row is also set.
+    VarSetOps::VisitBits(m_compiler, funcletData->m_needingReg, [&](unsigned i) {
+        VARSET_TP& row = funcletData->m_interferenceGraph->Row(i);
+        if (row != nullptr)
         {
-            VarSetOps::AddElemD(m_compiler, funcletData->m_interferenceGraph->Row(j), i);
+            VarSetOps::Iter iter(m_compiler, row);
+            unsigned        j;
+            while (iter.NextElem(&j))
+            {
+                funcletData->m_interferenceGraph->SetInterferes(j, i);
+            }
         }
-    }
+
+        return true;
+    });
 }
 
 unsigned int WasmRegAlloc::ComputeIndexBase(FuncInfoDsc* funcInfo, regNumber spVirtReg, regNumber fpVirtReg)
@@ -1559,25 +1557,29 @@ void WasmRegAlloc::AssignRegisters(PhysicalRegBank* regBankMap, PerFuncletData* 
         LclVarDsc*    varDsc         = m_compiler->lvaGetDescByTrackedIndex(candidateIndex);
         WasmValueType type           = WasmRegToType(varDsc->GetRegNum());
 
-        VarSetOps::Assign(m_compiler, neighbors, assignedColorMap[static_cast<size_t>(type)]);
-        VarSetOps::IntersectionD(m_compiler, neighbors, perFuncletData->m_interferenceGraph->Row(candidateIndex));
+        VARSET_TP& interferingRow = perFuncletData->m_interferenceGraph->Row(candidateIndex);
+        if (interferingRow != nullptr)
+        {
+            VarSetOps::Assign(m_compiler, neighbors, assignedColorMap[static_cast<size_t>(type)]);
+            VarSetOps::IntersectionD(m_compiler, neighbors, interferingRow);
 
-        // Forbid registers that are already assigned to interfering neighbors of the same value type
-        VarSetOps::VisitBits(m_compiler, neighbors, [&](unsigned neighbor) {
-            JITDUMP("VISITING: V%02u\n", m_compiler->lvaTrackedIndexToLclNum(neighbor));
-            Color         color        = colorState.m_colorAssignments[neighbor];
-            WasmValueType neighborType = colorState.m_typeAssignments[neighbor];
-            if (color != Color::Invalid && neighborType == type)
-            {
-                JITDUMP("Forbidding color %u:%s for candidate V%02u due to neighbor V%02u\n",
-                        static_cast<unsigned>(color), WasmValueTypeName(neighborType),
-                        m_compiler->lvaTrackedIndexToLclNum(candidateIndex),
-                        m_compiler->lvaTrackedIndexToLclNum(neighbor));
-                forbidden[static_cast<unsigned>(color)] = currentStamp;
-            }
+            // Forbid registers that are already assigned to interfering neighbors of the same value type
+            VarSetOps::VisitBits(m_compiler, neighbors, [&](unsigned neighbor) {
+                JITDUMP("VISITING: V%02u\n", m_compiler->lvaTrackedIndexToLclNum(neighbor));
+                Color         color        = colorState.m_colorAssignments[neighbor];
+                WasmValueType neighborType = colorState.m_typeAssignments[neighbor];
+                if (color != Color::Invalid && neighborType == type)
+                {
+                    JITDUMP("Forbidding color %u:%s for candidate V%02u due to neighbor V%02u\n",
+                            static_cast<unsigned>(color), WasmValueTypeName(neighborType),
+                            m_compiler->lvaTrackedIndexToLclNum(candidateIndex),
+                            m_compiler->lvaTrackedIndexToLclNum(neighbor));
+                    forbidden[static_cast<unsigned>(color)] = currentStamp;
+                }
 
-            return true;
-        });
+                return true;
+            });
+        }
 
         Color      chosenColor = Color::Invalid;
         ColorBank& colorBank   = colorState.Bank(type);
