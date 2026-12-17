@@ -381,6 +381,9 @@
   <data name="UseShellExecuteNotSupportedForScenario" xml:space="preserve">
     <value>UseShellExecute is not supported by Process.{0}. On Windows, shell execution may not create a new process, which would make it impossible to return a valid process ID.</value>
   </data>
+  <data name="StartSuspendedNotSupportedForScenario" xml:space="preserve">
+    <value>StartSuspended is not supported by Process.{0}, as the started process could never be resumed.</value>
+  </data>
   <data name="RedirectStandardOutputAndErrorRequired" xml:space="preserve">
     <value>RedirectStandardOutput and RedirectStandardError must both be set to true when calling Process.{0} with a ProcessStartInfo.</value>
   </data>

@@ -36,18 +36,21 @@ namespace ILCompiler.ObjectWriter
 
         // We use 2 Wasm data segments for webcil,
         // 1 for the payload size, and the second for the payload itself.
-        const int NumDataSegments = 2;
+        private const int NumDataSegments = 2;
 
         private readonly bool _emitNameSection;
+        private readonly bool _emitPayloadOnly;
 
         public WebCilObjectWriter(
             NodeFactory factory,
             ObjectWritingOptions options,
             OutputInfoBuilder outputInfoBuilder,
-            bool emitNameSection)
+            bool emitNameSection,
+            bool emitPayloadOnly = false)
             : base(factory, options, outputInfoBuilder)
         {
             _emitNameSection = emitNameSection;
+            _emitPayloadOnly = emitPayloadOnly;
         }
 
         private Dictionary<SortableDependencyNode.ObjectNodeOrder, Utf8String> _wellKnownSymbols = new();
@@ -90,16 +93,7 @@ namespace ILCompiler.ObjectWriter
         }
 
 #if READYTORUN
-        WasmInstructionGroup GetImageFunctionPointerBaseOffset(int offset)
-        {
-            return new WasmInstructionGroup([
-                Global.Get(TableBaseGlobalIndex),
-                I32.Const(offset),
-                I32.Add,
-            ]);
-        }
-
-        static WasmFunctionBody GetWebcilSize = new WasmFunctionBody(
+        private static WasmFunctionBody GetWebcilSize = new WasmFunctionBody(
             new WasmFuncType(new([WasmValueType.I32]), new([])), // (func (destPtr i32) (result))
                 [
                     Local.Get(0), // (local.get $destPtr)
@@ -118,7 +112,7 @@ namespace ILCompiler.ObjectWriter
         /// silently shifting every R2R function index by <c>tableBase</c>. Hosts must call this after
         /// instantiation.
         /// </summary>
-        static WasmFunctionBody PatchWebcilHeader = new WasmFunctionBody(
+        private static WasmFunctionBody PatchWebcilHeader = new WasmFunctionBody(
             new WasmFuncType(new([WasmValueType.I32, WasmValueType.I32]), new([])), // (func ($d i32) ($n i32))
                 [
                     Local.Get(1),
@@ -132,7 +126,7 @@ namespace ILCompiler.ObjectWriter
                 ]
         );
 
-        private long ResolveSymbolRVA(WebcilSection[] sections, SymbolDefinition definition)
+        private static long ResolveSymbolRVA(WebcilSection[] sections, SymbolDefinition definition)
         {
             for (int i = 0; i < sections.Length; i++)
             {
@@ -245,7 +239,7 @@ namespace ILCompiler.ObjectWriter
 
         private void WriteDataCountSection()
         {
-            SectionDataEmitter section = GetOrCreateSection(WasmObjectNodeSection.DataCountSection, out SectionWriter writer);
+            _ = GetOrCreateSection(WasmObjectNodeSection.DataCountSection, out SectionWriter writer);
             writer.WriteULEB128(NumDataSegments); // number of data segments
         }
 
@@ -260,20 +254,20 @@ namespace ILCompiler.ObjectWriter
         private protected override void EmitSectionsAndLayout()
         {
 #if READYTORUN
-            int expectedTableSlot = -1;
+            int firstTableSlot = -1;
             foreach (ILCompiler.DependencyAnalysis.ReadyToRun.MethodWithGCInfo method in _nodeFactory.EnumerateCompiledMethods())
             {
                 Utf8String methodName = new(method.GetMangledName(_nodeFactory.NameMangler));
                 int tableSlot = GetTableSlot(methodName);
 
-                if (expectedTableSlot == -1)
+                if (firstTableSlot == -1)
                 {
-                    expectedTableSlot = tableSlot;
+                    firstTableSlot = tableSlot;
                 }
 
+                int expectedTableSlot = firstTableSlot + _nodeFactory.RuntimeFunctionsTable.GetIndex(method);
                 Debug.Assert(tableSlot == expectedTableSlot,
                     $"R2R method {method.Method} has wasm table slot {tableSlot}, expected {expectedTableSlot}");
-                expectedTableSlot += method.FrameInfos.Length;
             }
 #endif
 
@@ -486,6 +480,41 @@ namespace ILCompiler.ObjectWriter
                 webcilSections,
                 ImageBaseOffsetExpr);
 
+            if (_emitPayloadOnly)
+            {
+                if (MethodCount != 2 || webcilPayloadSegment.MemoryAlignment > WebcilSectionAlignment)
+                {
+                    throw new InvalidOperationException("A bundled Webcil component must not contain native code or require alignment greater than 16 bytes.");
+                }
+
+                foreach ((int sectionIndex, List<SymbolicRelocation> relocations) in _resolvableRelocations)
+                {
+                    if (_sections[sectionIndex] is not WebcilSection)
+                    {
+                        continue;
+                    }
+
+                    foreach (SymbolicRelocation relocation in relocations)
+                    {
+                        if (relocation.Type is RelocType.WASM_TABLE_INDEX_I32 or RelocType.WASM_TABLE_INDEX_I64
+                            or RelocType.WASM_TABLE_INDEX_SLEB or RelocType.WASM_TABLE_INDEX_REL_I32)
+                        {
+                            throw new InvalidOperationException("A bundled Webcil component must not reference the Wasm function table.");
+                        }
+                    }
+                }
+
+                webcilPayloadSegment.EmitPayloadToStream(outputFileStream);
+                for (int i = 0; i < _sections.Count; i++)
+                {
+                    SectionDataEmitter section = _sections[i];
+                    ulong fileOffset = section is WebcilSection webcilSection ? webcilSection.Header.PointerToRawData : 0;
+                    _outputSectionLayout.Add(new OutputSection(
+                        section.SectionName.ToString(), fileOffset, fileOffset, (ulong)section.ContentReadStream.Length));
+                }
+                return;
+            }
+
             // Writing our memory import <- size of the webcil segment (for an accurate minimum size)
             WriteMemoryImport((ulong)webcilPayloadSegment.ContentSize);
             FinalizeSectionEntryCounts();
@@ -613,10 +642,10 @@ namespace ILCompiler.ObjectWriter
         // corrected for the R2R perfmap.
         private readonly Dictionary<ulong, ulong> _codeOffsetMap = new();
 
-        Dictionary<int, List<SymbolicRelocation>> _resolvableRelocations = new();
-        SortedDictionary<uint, List<ushort>> _baseRelocMap = new();
+        private Dictionary<int, List<SymbolicRelocation>> _resolvableRelocations = new();
+        private SortedDictionary<uint, List<ushort>> _baseRelocMap = new();
         // We group webcil relocs into 4kb blocks, similar to PE
-        const uint WebcilRelocPageSize = 0x1000;
+        private const uint WebcilRelocPageSize = 0x1000;
 
         // File-level relocations whose RVA computation is deferred until webcil section
         // VirtualAddresses have been assigned.
@@ -679,13 +708,13 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
-        private bool IsWithinSection(long rva, WebcilSection section)
+        private static bool IsWithinSection(long rva, WebcilSection section)
         {
             return rva >= section.Header.VirtualAddress && rva < section.Header.VirtualAddress + section.Header.VirtualSize;
         }
 
 #nullable enable
-        static void CopyOnly(MemoryStream src, long srcPos, MemoryStream dest, long destPos, long count)
+        private static void CopyOnly(MemoryStream src, long srcPos, MemoryStream dest, long destPos, long count)
         {
             ArgumentOutOfRangeException.ThrowIfNegative(count);
             src.GetBuffer().AsSpan((int)srcPos, (int)count).CopyTo(dest.GetBuffer().AsSpan((int)destPos, (int)count));
@@ -693,7 +722,7 @@ namespace ILCompiler.ObjectWriter
 
         private readonly record struct CodeBlob(long Size, long Start, long End);
 
-        private List<CodeBlob> ParseCodeBlobs(Stream sectionStream)
+        private static List<CodeBlob> ParseCodeBlobs(Stream sectionStream)
         {
             List<CodeBlob> blobs = new();
             while (true)

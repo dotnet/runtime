@@ -16,7 +16,6 @@ using Xunit;
 public class Runtime_34587
 {
     [Fact]
-    [ActiveIssue("needs triage", TestRuntimes.Mono)]
     public static int TestEntryPoint()
     {
         TestLibrary.TestFramework.LogInformation("Supported x86 ISAs:");

@@ -14,8 +14,10 @@ using Internal.TypeSystem;
 
 namespace ILCompiler
 {
-    internal class Crossgen2RootCommand : RootCommand
+    internal sealed class Crossgen2RootCommand : RootCommand
     {
+        private static readonly string[] s_reproInputOptions = ["-r", "--reference", "-u", "--unrooted-input-file-paths", "-m", "--mibc", "--inputbubbleref", "--directpinvokelist"];
+
         public Argument<Dictionary<string, string>> InputFilePaths { get; } =
             new("input-file-path") { CustomParser = result => Helpers.BuildPathDictionary(result.Tokens, true), Description = "Input file(s)", Arity = ArgumentArity.OneOrMore };
         public Option<Dictionary<string, string>> UnrootedInputFilePaths { get; } =
@@ -34,6 +36,8 @@ namespace ILCompiler
             new("--obj-format", "-f") { CustomParser = MakeOutputFormat, DefaultValueFactory = MakeOutputFormat, Description = SR.OutputFormat, HelpName = "arg" };
         public Option<string> CompositeRootPath { get; } =
             new("--compositerootpath", "--crp") { Description = SR.CompositeRootPath };
+        public Option<string> WebcilComponentBundle { get; } =
+            new("--webcil-component-bundle") { Description = SR.WebcilComponentBundle };
         public Option<bool> Optimize { get; } =
             new("--optimize", "-O") { Description = SR.EnableOptimizationsOption };
         public Option<bool> OptimizeDisabled { get; } =
@@ -138,6 +142,8 @@ namespace ILCompiler
             new("--wasm-debug-info") { CustomParser = MakeWasmDebugInfo, DefaultValueFactory = MakeWasmDebugInfo, Description = SR.WasmDebugInfoOption, HelpName = "formats" };
         public Option<bool> DisableDeferredWasmCalls { get; } =
             new("--disable-deferred-wasm-calls") { Description = SR.DisableDeferredWasmCallsOption };
+        public Option<bool> AuxiliaryModules { get; } =
+            new("--auxiliary-modules") { Description = SR.AuxiliaryModulesOption };
         public Option<string[]> CrossModuleInlining { get; } =
             new("--opt-cross-module") { Description = SR.CrossModuleInlining };
         public Option<bool> AsyncMethodOptimization { get; } =
@@ -166,6 +172,8 @@ namespace ILCompiler
             new("--strip-debug-info") { Description = SR.StripDebugInfoOption };
         public Option<bool> StripILBodies { get; } =
             new("--strip-il-bodies") { Description = SR.StripILBodiesOption };
+        public Option<bool> PgoInstrumentation { get; } =
+            new("--pgo-instrumentation") { Description = SR.PgoInstrumentationOption };
         public Option<bool> SynthesizeRandomMibc { get; } =
             new("--synthesize-random-mibc");
 
@@ -187,11 +195,13 @@ namespace ILCompiler
             Options.Add(OutputFilePath);
             Options.Add(OutputFormat);
             Options.Add(CompositeRootPath);
+            Options.Add(WebcilComponentBundle);
             Options.Add(Optimize);
             Options.Add(OptimizeDisabled);
             Options.Add(OptimizeSpace);
             Options.Add(OptimizeTime);
             Options.Add(DisableDeferredWasmCalls);
+            Options.Add(AuxiliaryModules);
             Options.Add(EnableCachedInterfaceDispatchSupport);
             Options.Add(GenerateUnboxingStubs);
             Options.Add(TypeValidation);
@@ -253,6 +263,7 @@ namespace ILCompiler
             Options.Add(StripInliningInfo);
             Options.Add(StripDebugInfo);
             Options.Add(StripILBodies);
+            Options.Add(PgoInstrumentation);
             Options.Add(SynthesizeRandomMibc);
             Options.Add(DeterminismStress);
 
@@ -296,7 +307,7 @@ namespace ILCompiler
                         // + a rsp file that should work to directly run out of the zip file
 
                         Helpers.MakeReproPackage(makeReproPath, result.GetValue(OutputFilePath), args,
-                            result, new[] { "-r", "--reference", "-u", "--unrooted-input-file-paths", "-m", "--mibc", "--inputbubbleref", "--directpinvokelist" });
+                            result, s_reproInputOptions);
                     }
 
                     return new Program(this).Run();
@@ -330,23 +341,23 @@ namespace ILCompiler
             Console.WriteLine(SR.DashDashHelp);
             Console.WriteLine();
 
-            Console.WriteLine(String.Format(SR.SwitchWithDefaultHelp, "--targetos", String.Join("', '", Helpers.ValidOS), Helpers.GetTargetOS(null).ToString().ToLowerInvariant()));
+            Console.WriteLine(string.Format(SR.SwitchWithDefaultHelp, "--targetos", string.Join("', '", Helpers.ValidOS), Helpers.GetTargetOS(null).ToString().ToLowerInvariant()));
             Console.WriteLine();
-            Console.WriteLine(String.Format(SR.SwitchWithDefaultHelp, "--targetarch", String.Join("', '", Helpers.ValidArchitectures), Helpers.GetTargetArchitecture(null).ToString().ToLowerInvariant()));
+            Console.WriteLine(string.Format(SR.SwitchWithDefaultHelp, "--targetarch", string.Join("', '", Helpers.ValidArchitectures), Helpers.GetTargetArchitecture(null).ToString().ToLowerInvariant()));
             Console.WriteLine();
 
             string[] ValidObjFormats = ["pe", "macho", "wasm"];
-            Console.WriteLine(String.Format(SR.SwitchWithDefaultHelp, "--obj-format", String.Join("', '", ValidObjFormats), "pe"));
+            Console.WriteLine(string.Format(SR.SwitchWithDefaultHelp, "--obj-format", string.Join("', '", ValidObjFormats), "pe"));
             Console.WriteLine();
 
-            Console.WriteLine(String.Format(SR.SwitchWithDefaultHelp, "--type-validation", String.Join("', '", Enum.GetNames<TypeValidationRule>()), nameof(TypeValidationRule.Automatic)));
+            Console.WriteLine(string.Format(SR.SwitchWithDefaultHelp, "--type-validation", string.Join("', '", Enum.GetNames<TypeValidationRule>()), nameof(TypeValidationRule.Automatic)));
             Console.WriteLine();
 
             Console.WriteLine(SR.CrossModuleInliningExtraHelp);
             Console.WriteLine();
-            Console.WriteLine(String.Format(SR.LayoutOptionExtraHelp, "--method-layout", String.Join("', '", Enum.GetNames<MethodLayoutAlgorithm>())));
+            Console.WriteLine(string.Format(SR.LayoutOptionExtraHelp, "--method-layout", string.Join("', '", Enum.GetNames<MethodLayoutAlgorithm>())));
             Console.WriteLine();
-            Console.WriteLine(String.Format(SR.LayoutOptionExtraHelp, "--file-layout", String.Join("', '", Enum.GetNames<FileLayoutAlgorithm>())));
+            Console.WriteLine(string.Format(SR.LayoutOptionExtraHelp, "--file-layout", string.Join("', '", Enum.GetNames<FileLayoutAlgorithm>())));
             Console.WriteLine();
 
             Console.WriteLine(SR.InstructionSetHelp);

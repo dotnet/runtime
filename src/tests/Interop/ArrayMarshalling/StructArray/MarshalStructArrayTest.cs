@@ -10,7 +10,6 @@ using Xunit;
 public static unsafe class MarshalStructArrayTest
 {
 
-    [SkipOnMono("Mono doesn't support built-in COM interop, which this test requires")]
     [ConditionalFact(typeof(PlatformDetection), nameof(PlatformDetection.IsBuiltInComEnabled))]
     public static void ArrayElementsInStructFreed()
     {

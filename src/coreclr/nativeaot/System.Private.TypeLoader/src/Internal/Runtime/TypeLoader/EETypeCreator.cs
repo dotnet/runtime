@@ -189,8 +189,13 @@ namespace Internal.Runtime.TypeLoader
                 if (state.GcStaticDesc != IntPtr.Zero)
                     dynamicTypeFlags |= DynamicTypeFlags.HasGCStatics;
 
-                if (state.ThreadStaticDesc != IntPtr.Zero)
+#if FEATURE_MULTITHREADING
+                bool hasThreadStatics = state.ThreadStaticDesc != IntPtr.Zero;
+                if (hasThreadStatics)
                     dynamicTypeFlags |= DynamicTypeFlags.HasThreadStatics;
+#else
+                const bool hasThreadStatics = false;
+#endif
 
                 ushort numVtableSlots = pTemplateEEType->NumVtableSlots;
 
@@ -207,7 +212,7 @@ namespace Internal.Runtime.TypeLoader
                         numFunctionPointerTypeParameters,
                         allocatedNonGCDataSize != 0,
                         state.GcStaticDesc != IntPtr.Zero,
-                        state.ThreadStaticDesc != IntPtr.Zero);
+                        hasThreadStatics);
 
                     // Dynamic types have an extra pointer-sized field that contains a pointer to their template type
                     cbEEType += IntPtr.Size;
@@ -296,7 +301,8 @@ namespace Internal.Runtime.TypeLoader
                     }
                 }
 
-                if (state.ThreadStaticDesc != IntPtr.Zero)
+#if FEATURE_MULTITHREADING
+                if (hasThreadStatics)
                 {
                     state.ThreadStaticOffset = TypeLoaderEnvironment.Instance.GetNextThreadStaticsOffsetValue(pEEType->TypeManager);
 
@@ -305,6 +311,7 @@ namespace Internal.Runtime.TypeLoader
                     *(((IntPtr*)threadStaticIndex) + 1) = (IntPtr)state.ThreadStaticOffset;
                     pEEType->DynamicThreadStaticsIndex = (IntPtr)threadStaticIndex;
                 }
+#endif
 
                 if (state.GcStaticDesc != IntPtr.Zero)
                 {
@@ -475,9 +482,11 @@ namespace Internal.Runtime.TypeLoader
             {
                 Debug.Assert(0 == state.NonGcDataSize);
                 Debug.Assert(!state.HasStaticConstructor);
-                Debug.Assert(0 == state.ThreadStaticOffset);
                 Debug.Assert(IntPtr.Zero == state.GcStaticDesc);
+#if FEATURE_MULTITHREADING
+                Debug.Assert(0 == state.ThreadStaticOffset);
                 Debug.Assert(IntPtr.Zero == state.ThreadStaticDesc);
+#endif
 
                 RuntimeTypeHandle templateTypeHandle;
                 if (type is FunctionPointerType)

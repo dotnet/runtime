@@ -28,54 +28,55 @@ namespace System.Threading
             CheckForPendingInterrupt();
 
             Thread currentThread = CurrentThread;
-            if (millisecondsTimeout == Timeout.Infinite)
+            currentThread.SetWaitSleepJoinState();
+            try
             {
-                // Infinite wait - use alertable wait
-                currentThread.SetWaitSleepJoinState();
-                uint result;
-                while (true)
+                if (millisecondsTimeout == Timeout.Infinite)
                 {
-                    result = Interop.Kernel32.SleepEx(Timeout.UnsignedInfinite, true);
-                    if (result != Interop.Kernel32.WAIT_IO_COMPLETION)
+                    // Infinite wait - use alertable wait
+                    uint result;
+                    while (true)
                     {
-                        break;
+                        result = Interop.Kernel32.SleepEx(Timeout.UnsignedInfinite, true);
+                        if (result != Interop.Kernel32.WAIT_IO_COMPLETION)
+                        {
+                            break;
+                        }
+                        CheckForPendingInterrupt();
                     }
-                    CheckForPendingInterrupt();
                 }
-
-                currentThread.ClearWaitSleepJoinState();
+                else
+                {
+                    // Timed wait - use alertable wait
+                    long startTime = Environment.TickCount64;
+                    while (true)
+                    {
+                        uint result = Interop.Kernel32.SleepEx((uint)millisecondsTimeout, true);
+                        if (result != Interop.Kernel32.WAIT_IO_COMPLETION)
+                        {
+                            break;
+                        }
+                        // Check if this was our interrupt APC
+                        CheckForPendingInterrupt();
+                        // Handle APC completion by adjusting timeout and retrying
+                        long currentTime = Environment.TickCount64;
+                        long elapsed = currentTime - startTime;
+                        if (elapsed >= millisecondsTimeout)
+                        {
+                            break;
+                        }
+                        millisecondsTimeout -= (int)elapsed;
+                        startTime = currentTime;
+                    }
+                }
             }
-            else
+            finally
             {
-                // Timed wait - use alertable wait
-                currentThread.SetWaitSleepJoinState();
-                long startTime = Environment.TickCount64;
-                while (true)
-                {
-                    uint result = Interop.Kernel32.SleepEx((uint)millisecondsTimeout, true);
-                    if (result != Interop.Kernel32.WAIT_IO_COMPLETION)
-                    {
-                        break;
-                    }
-                    // Check if this was our interrupt APC
-                    CheckForPendingInterrupt();
-                    // Handle APC completion by adjusting timeout and retrying
-                    long currentTime = Environment.TickCount64;
-                    long elapsed = currentTime - startTime;
-                    if (elapsed >= millisecondsTimeout)
-                    {
-                        break;
-                    }
-                    millisecondsTimeout -= (int)elapsed;
-                    startTime = currentTime;
-                }
-
                 currentThread.ClearWaitSleepJoinState();
             }
         }
 
-#if !MONO
-        private bool JoinInternal(int millisecondsTimeout)
+        private unsafe bool JoinInternal(int millisecondsTimeout)
         {
             // This method assumes the thread has been started
             Debug.Assert((ThreadState & ThreadState.Unstarted) == 0 || (millisecondsTimeout == 0));
@@ -106,56 +107,61 @@ namespace System.Threading
                     return true;
                 }
 
+                IntPtr handle = waitHandle.DangerousGetHandle();
+
                 if (millisecondsTimeout == 0)
                 {
-                    int result = (int)Interop.Kernel32.WaitForSingleObject(waitHandle.DangerousGetHandle(), 0);
-                    return result == (int)Interop.Kernel32.WAIT_OBJECT_0;
+                    int result = (int)Interop.Kernel32.WaitForSingleObject(handle, 0);
+                    return result == Interop.Kernel32.WAIT_OBJECT_0;
                 }
                 else
                 {
+                    bool reentrantWait = ReentrantWaitsEnabled;
                     Thread currentThread = CurrentThread;
                     currentThread.SetWaitSleepJoinState();
-                    uint result;
-                    if (millisecondsTimeout == Timeout.Infinite)
+
+                    try
                     {
-                        // Infinite wait
+                        CheckForPendingInterrupt();
+
+                        long startTime = millisecondsTimeout != Timeout.Infinite ? Environment.TickCount64 : 0;
+                        int result;
+
                         while (true)
                         {
-                            result = Interop.Kernel32.WaitForSingleObjectEx(waitHandle.DangerousGetHandle(), Timeout.UnsignedInfinite, Interop.BOOL.TRUE);
+                            result = reentrantWait
+                                ? ReentrantWaitAny(alertable: true, millisecondsTimeout, 1, &handle)
+                                : (int)Interop.Kernel32.WaitForSingleObjectEx(handle, (uint)millisecondsTimeout, Interop.BOOL.TRUE);
+
                             if (result != Interop.Kernel32.WAIT_IO_COMPLETION)
                             {
                                 break;
                             }
+
                             // Check if this was our interrupt APC
                             CheckForPendingInterrupt();
-                        }
-                    }
-                    else
-                    {
-                        long startTime = Environment.TickCount64;
-                        while (true)
-                        {
-                            result = Interop.Kernel32.WaitForSingleObjectEx(waitHandle.DangerousGetHandle(), (uint)millisecondsTimeout, Interop.BOOL.TRUE);
-                            if (result != Interop.Kernel32.WAIT_IO_COMPLETION)
-                            {
-                                break;
-                            }
-                            // Check if this was our interrupt APC
-                            CheckForPendingInterrupt();
+
                             // Handle APC completion by adjusting timeout and retrying
-                            long currentTime = Environment.TickCount64;
-                            long elapsed = currentTime - startTime;
-                            if (elapsed >= millisecondsTimeout)
+                            if (millisecondsTimeout != Timeout.Infinite)
                             {
-                                result = Interop.Kernel32.WAIT_TIMEOUT;
-                                break;
+                                long currentTime = Environment.TickCount64;
+                                long elapsed = currentTime - startTime;
+                                if (elapsed >= millisecondsTimeout)
+                                {
+                                    result = Interop.Kernel32.WAIT_TIMEOUT;
+                                    break;
+                                }
+                                millisecondsTimeout -= (int)elapsed;
+                                startTime = currentTime;
                             }
-                            millisecondsTimeout -= (int)elapsed;
-                            startTime = currentTime;
                         }
+
+                        return result == Interop.Kernel32.WAIT_OBJECT_0;
                     }
-                    currentThread.ClearWaitSleepJoinState();
-                    return result == (int)Interop.Kernel32.WAIT_OBJECT_0;
+                    finally
+                    {
+                        currentThread.ClearWaitSleepJoinState();
+                    }
                 }
             }
             finally
@@ -163,7 +169,6 @@ namespace System.Threading
                 waitHandle.DangerousRelease();
             }
         }
-#endif
         internal static int GetCurrentProcessorNumber()
         {
             Interop.Kernel32.PROCESSOR_NUMBER procNumber;
