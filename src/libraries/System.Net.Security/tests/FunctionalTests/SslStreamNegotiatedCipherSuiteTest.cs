@@ -132,28 +132,12 @@ namespace System.Net.Security.Tests
             }
         }
 
-        private static bool NegotiatedGroupSupported => PlatformDetection.IsOpenSslSupported && Tls13Supported;
-        private static bool SchannelNegotiatedGroupSupported => PlatformDetection.IsWindows10Version26100OrGreater && Tls13Supported;
+        private static bool NegotiatedGroupSupported => Tls13Supported &&
+            (PlatformDetection.IsWindows10Version26100OrGreater || (PlatformDetection.IsOpenSslSupported && PlatformDetection.IsOpenSsl3));
+        private static bool LegacyOpenSslTls13Supported => Tls13Supported && PlatformDetection.IsOpenSslSupported && !PlatformDetection.IsOpenSsl3;
 
-        private static readonly HashSet<TlsSupportedGroup> s_knownTls13Groups = new HashSet<TlsSupportedGroup>()
-        {
-            TlsSupportedGroup.secp256r1,
-            TlsSupportedGroup.secp384r1,
-            TlsSupportedGroup.secp521r1,
-            TlsSupportedGroup.x25519,
-            TlsSupportedGroup.x448,
-            TlsSupportedGroup.ffdhe2048,
-            TlsSupportedGroup.ffdhe3072,
-            TlsSupportedGroup.ffdhe4096,
-            TlsSupportedGroup.ffdhe6144,
-            TlsSupportedGroup.ffdhe8192,
-            TlsSupportedGroup.SecP256r1MLKEM768,
-            TlsSupportedGroup.X25519MLKEM768,
-            TlsSupportedGroup.SecP384r1MLKEM1024,
-        };
-
-        [ConditionalFact(typeof(NegotiatedCipherSuiteTest), nameof(NegotiatedGroupSupported))]
-        public void NegotiatedGroup_Tls13Handshake_ReportsKeyExchangeGroup()
+        [ConditionalFact(typeof(NegotiatedCipherSuiteTest), nameof(LegacyOpenSslTls13Supported))]
+        public void NegotiatedGroup_LegacyOpenSslTls13Handshake_ReturnsDefault()
         {
             var p = new ConnectionParams()
             {
@@ -162,19 +146,11 @@ namespace System.Net.Security.Tests
 
             NegotiatedParams ret = ConnectAndGetNegotiatedParams(p, p);
             ret.Succeeded();
-
-            // OpenSSL 3.0+ reports the negotiated named group. Older OpenSSL (1.1.1) cannot and
-            // reports the default (0); tolerate that so the test doesn't flake on legacy libssl.
-            if (ret.Group != default)
-            {
-                Assert.True(
-                    s_knownTls13Groups.Contains(ret.Group),
-                    $"`{ret.Group}` (0x{(ushort)ret.Group:X4}) is not a recognized TLS 1.3 key exchange group");
-            }
+            Assert.Equal(default, ret.Group);
         }
 
-        [ConditionalFact(typeof(NegotiatedCipherSuiteTest), nameof(SchannelNegotiatedGroupSupported))]
-        public async Task NegotiatedGroup_SchannelTls13Handshake_MatchesServerHello()
+        [ConditionalFact(typeof(NegotiatedCipherSuiteTest), nameof(NegotiatedGroupSupported))]
+        public async Task NegotiatedGroup_Tls13Handshake_MatchesServerHello()
         {
             (Stream clientTransport, Stream serverTransport) = TestHelper.GetConnectedStreams();
             using X509Certificate2 certificate = Configuration.Certificates.GetSelfSignedServerCertificate();

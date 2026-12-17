@@ -1310,14 +1310,12 @@ int32_t CryptoNative_SslGetNegotiatedGroup(SSL* ssl)
 {
     // No error queue impact.
 
-    // SSL_get_negotiated_group was added in OpenSSL 3.0; on older versions the
-    // group is not retrievable and we report "unassigned" (0).
-    if (!API_EXISTS(SSL_get_negotiated_group))
-    {
-        return 0;
-    }
-
-    int nid = SSL_get_negotiated_group(ssl);
+    // SSL_get_negotiated_group is a macro over SSL_ctrl. Before OpenSSL 3.0,
+    // SSL_ctrl returns NID_undef (0) for this control code.
+#ifndef SSL_CTRL_GET_NEGOTIATED_GROUP
+#define SSL_CTRL_GET_NEGOTIATED_GROUP 134
+#endif
+    int nid = (int)SSL_ctrl(ssl, SSL_CTRL_GET_NEGOTIATED_GROUP, 0, NULL);
     if (nid == NID_undef)
     {
         return 0;
