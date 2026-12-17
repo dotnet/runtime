@@ -9565,8 +9565,9 @@ bool Lowering::CheckMultiRegStoreLclVar(GenTreeLclVar* lclNode, int registerCoun
     if ((m_compiler->lvaEnregMultiRegVars) && varDsc->lvPromoted)
     {
         // We can enregister if we have a promoted struct and all the fields' types match the ABI requirements.
-        // For most ABIs, matching register and field counts imply that each register
-        // contains one field. Swift lowering can split and combine fields independently.
+        // Note that we don't promote structs with explicit layout, so we don't need to check field offsets, and
+        // if we have multiple types packed into a single register, we won't have matching reg and field counts,
+        // so we can tolerate mismatches of integer size.
         if (m_compiler->lvaGetPromotionType(varDsc) == Compiler::PROMOTION_TYPE_INDEPENDENT)
         {
             if (registerCount == varDsc->lvFieldCnt)
@@ -9594,35 +9595,6 @@ bool Lowering::CheckMultiRegStoreLclVar(GenTreeLclVar* lclNode, int registerCoun
                     }
                 }
 #endif
-
-#ifdef SWIFT_SUPPORT
-                if (canEnregisterAsMultiReg)
-                {
-                    GenTree* src = lclNode->Data()->gtSkipReloadOrCopy();
-                    if (src->IsCall() && (src->AsCall()->GetUnmanagedCallConv() == CorInfoCallConvExtension::Swift))
-                    {
-                        const CORINFO_SWIFT_LOWERING* lowering =
-                            m_compiler->GetSwiftLowering(src->AsCall()->gtRetClsHnd);
-                        assert(!lowering->byReference && (lowering->numLoweredElements == (size_t)registerCount));
-
-                        for (int i = 0; i < varDsc->lvFieldCnt; i++)
-                        {
-                            const LclVarDsc* fieldVarDsc = m_compiler->lvaGetDesc(varDsc->lvFieldLclStart + i);
-                            var_types        fieldType   = fieldVarDsc->TypeGet();
-                            var_types        elemType    = JITtype2varType(lowering->loweredElements[i]);
-
-                            if ((fieldVarDsc->lvFldOffset != lowering->offsets[i]) ||
-                                (genTypeSize(fieldType) != genTypeSize(elemType)) ||
-                                (varTypeUsesFloatReg(fieldType) != varTypeUsesFloatReg(elemType)) ||
-                                (varTypeIsSIMD(fieldType) != varTypeIsSIMD(elemType)))
-                            {
-                                canEnregisterAsMultiReg = false;
-                                break;
-                            }
-                        }
-                    }
-                }
-#endif // SWIFT_SUPPORT
             }
         }
     }
