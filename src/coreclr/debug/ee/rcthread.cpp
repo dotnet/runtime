@@ -1423,10 +1423,11 @@ HRESULT DebuggerRCThread::AsyncStop(void)
 
     m_run = FALSE;
 
-    // We need to get the helper thread out of its wait loop. So ping the thread-control event.
-    // (Don't ping RSEA since that event should be used only for IPC communication).
-    // Don't bother waiting for it to exit.
-    this->m_threadControlEvent->Set();
+    // The cooperative debugger has no helper to wake. RSEA is for IPC only.
+    if (m_threadControlEvent != nullptr)
+    {
+        m_threadControlEvent->Set();
+    }
 
     return hr;
 }
