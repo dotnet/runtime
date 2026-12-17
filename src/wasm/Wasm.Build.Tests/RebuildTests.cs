@@ -60,10 +60,19 @@ namespace Wasm.Build.Tests
 
             (_, string firstBinlog) = BuildProjectWithoutAssert(config, info.ProjectName, new PublishOptions(Label: "first"));
             _testOutput.WriteLine($"First publish binlog: {firstBinlog}");
+            string frameworkDir = GetBinFrameworkDir(config, forPublish: true);
+            Assert.Empty(Directory.EnumerateFiles(frameworkDir, "Microsoft.DotNet.HotReload.WebAssembly.Browser.*"));
 
             // no-op publish
             (_, string secondBinlog) = BuildProjectWithoutAssert(config, info.ProjectName, new PublishOptions(UseCache: false, Label: "second"));
             _testOutput.WriteLine($"Second publish binlog: {secondBinlog}");
+
+            foreach (string culture in new[] { "es-ES", "fr-FR" })
+            {
+                string cultureDir = Path.Combine(frameworkDir, culture);
+                Assert.True(Directory.Exists(cultureDir), $"Missing published satellite directory '{cultureDir}'.");
+                Assert.Single(Directory.EnumerateFiles(cultureDir, $"ResourceLibrary.resources*{ProjectProviderBase.WasmAssemblyExtension}"));
+            }
 
             AssertTargetSkipped(secondBinlog, "GeneratePublishWasmBootJson");
         }
@@ -220,23 +229,36 @@ namespace Wasm.Build.Tests
             string bootPath = Path.Combine(GetObjDir(config), publish ? "publish.dotnet.js" : "dotnet.js");
 
             AssertTargetRan(Build("first"), targetName);
-            Assert.True(HasJapaneseSatelliteAssembly(), "Expected the Japanese satellite assembly in the boot config.");
+            string? firstSatellite = GetJapaneseSatelliteResource();
+            Assert.NotNull(firstSatellite);
             AssertTargetSkipped(Build("unchanged"), targetName);
+
+            if (publish)
+            {
+                string text = File.ReadAllText(resourcePath);
+                File.WriteAllText(resourcePath, text.Replace("name=\"hello\"", "name=\"greeting\"", StringComparison.Ordinal));
+                AssertTargetRan(Build("updated"), targetName);
+                string? updatedSatellite = GetJapaneseSatelliteResource();
+                Assert.NotNull(updatedSatellite);
+                Assert.NotEqual(firstSatellite, updatedSatellite);
+            }
 
             File.Delete(resourcePath);
             AssertTargetRan(Build("removed"), targetName);
-            Assert.False(HasJapaneseSatelliteAssembly(), "The boot config still lists the removed Japanese satellite assembly.");
+            Assert.Null(GetJapaneseSatelliteResource());
             AssertTargetSkipped(Build("unchanged_after_removal"), targetName);
 
             string Build(string label) => publish
                 ? BuildProjectWithoutAssert(config, info.ProjectName, new PublishOptions(UseCache: false, Label: label)).logPath
                 : BuildProjectWithoutAssert(config, info.ProjectName, new BuildOptions(UseCache: false, Label: label)).logPath;
 
-            bool HasJapaneseSatelliteAssembly()
+            string? GetJapaneseSatelliteResource()
             {
                 using JsonDocument document = JsonDocument.Parse(ProjectProviderBase.GetBootJsonContent(bootPath));
                 return document.RootElement.GetProperty("resources").TryGetProperty("satelliteResources", out JsonElement satellites)
-                    && satellites.TryGetProperty("ja-JP", out _);
+                    && satellites.TryGetProperty("ja-JP", out JsonElement satellite)
+                    ? satellite.GetRawText()
+                    : null;
             }
         }
 

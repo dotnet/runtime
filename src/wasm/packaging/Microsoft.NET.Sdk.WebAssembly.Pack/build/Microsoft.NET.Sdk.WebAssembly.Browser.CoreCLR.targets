@@ -166,24 +166,18 @@ Copyright (c) .NET Foundation. All rights reserved.
       <!-- Limit trimmed references to build asset selection; publishing must process the original assemblies. -->
       <_WasmCoreClrOriginalBuildReferences Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll'" />
       <_WasmCoreClrOriginalFinalAssemblies Include="@(WasmAssembliesFinal)" />
-      <!-- Tag every copy-local item with trimmed-closure membership (default false so the metadata is always
-           defined), then set true for managed assemblies and symbols the linker kept. -->
-      <ReferenceCopyLocalPaths Update="@(ReferenceCopyLocalPaths)">
-        <_WasmInTrimmedClosure>false</_WasmInTrimmedClosure>
-      </ReferenceCopyLocalPaths>
-      <ReferenceCopyLocalPaths Update="@(ReferenceCopyLocalPaths)"
-                               Condition="('%(Extension)' == '.dll' or '%(Extension)' == '.pdb') and
-                                          Exists('$(_WasmTrimmedClosureDir)%(FileName).dll') and
-                                          ('%(Extension)' == '.dll' or Exists('$(_WasmTrimmedClosureDir)%(FileName).pdb'))">
-        <_WasmInTrimmedClosure>true</_WasmInTrimmedClosure>
-      </ReferenceCopyLocalPaths>
-      <!-- Do not retain untrimmed symbols when an assembly or its PDB was removed by the linker. -->
-      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)"
-        Condition="('%(Extension)' == '.dll' or '%(Extension)' == '.pdb') and '%(_WasmInTrimmedClosure)' != 'true'" />
+      <!-- Satellite assemblies are culture-scoped assets, not members of the root linked closure.
+           Keep their original identities so build asset selection can match them to their parent. -->
+      <_WasmUntrimmedBuildReference Include="@(ReferenceCopyLocalPaths)"
+                                   Exclude="@(ReferenceSatellitePaths)"
+                                   Condition="('%(ReferenceCopyLocalPaths.Extension)' == '.dll' or '%(ReferenceCopyLocalPaths.Extension)' == '.pdb') and
+                                              '%(ReferenceCopyLocalPaths.Culture)' == ''" />
       <!-- Repoint assemblies and their matching symbols together. IL-only members must share the trimmed
            MVIDs the per-app R2R members were compiled against (R2R members are still staged from obj/R2R). -->
-      <_WasmTrimmedClosureRedirect Include="@(ReferenceCopyLocalPaths)" Condition="'%(_WasmInTrimmedClosure)' == 'true'" />
-      <ReferenceCopyLocalPaths Remove="@(_WasmTrimmedClosureRedirect)" />
+      <_WasmTrimmedClosureRedirect Include="@(_WasmUntrimmedBuildReference)"
+                                   Condition="Exists('$(_WasmTrimmedClosureDir)%(_WasmUntrimmedBuildReference.FileName).dll') and
+                                              ('%(_WasmUntrimmedBuildReference.Extension)' == '.dll' or Exists('$(_WasmTrimmedClosureDir)%(_WasmUntrimmedBuildReference.FileName).pdb'))" />
+      <ReferenceCopyLocalPaths Remove="@(_WasmUntrimmedBuildReference)" />
       <ReferenceCopyLocalPaths Include="@(_WasmTrimmedClosureRedirect->'$(_WasmTrimmedClosureDir)%(FileName)%(Extension)')"
                                RelativePath="%(FileName)%(Extension)" />
       <!-- The project's own assembly does not travel through ReferenceCopyLocalPaths: _ComputeWasmBuildCandidates

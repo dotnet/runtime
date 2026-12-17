@@ -1111,6 +1111,9 @@ Copyright (c) .NET Foundation. All rights reserved.
     -->
 
     <ItemGroup>
+      <!-- Publish resolution can reset CopyToPublishDirectory on build-only references. -->
+      <_WasmBuildOnlyReferences Include="@(ReferenceCopyLocalPaths->WithMetadataValue('CopyToPublishDirectory', 'Never'))" />
+      <ResolvedFileToPublish Remove="@(_WasmBuildOnlyReferences)" MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike" />
       <_WasmPublishPrefilteredAssets
         Include="@(StaticWebAsset)"
         Condition="'%(StaticWebAsset.AssetTraitName)' == 'WasmResource' or '%(StaticWebAsset.AssetTraitName)' == 'Culture' or '%(AssetRole)' == 'Alternative'" />
@@ -1152,6 +1155,9 @@ Copyright (c) .NET Foundation. All rights reserved.
                                    Condition="'$(PublishReadyToRunComposite)' != 'true' and '$(PublishTrimmed)' == 'true'" />
       <_WasmResolvedFilesToPublish Include="@(_ReadyToRunCompileList)"
                                    Condition="'$(PublishReadyToRunComposite)' != 'true' and '$(PublishTrimmed)' != 'true'" />
+    </ItemGroup>
+    <ItemGroup>
+      <_WasmResolvedFilesToPublish Remove="@(_WasmBuildOnlyReferences)" MatchOnMetadata="FullPath" MatchOnMetadataOptions="PathLike" />
     </ItemGroup>
 
     <ComputeWasmPublishAssets
@@ -1468,11 +1474,15 @@ Copyright (c) .NET Foundation. All rights reserved.
       <_WasmBootJsonPublishStampContent>$(WasmDebugLevel)|$(_WasmPublishApplicationEnvironmentName)|$(_BlazorCacheBootResources)|$(InvariantGlobalization)|$(_LoadCustomIcuData)|$(_BlazorWebAssemblyLoadAllGlobalizationData)|$(_BlazorWebAssemblyJiterpreter)|$(_BlazorWebAssemblyRuntimeOptions)|$(RunAOTCompilation)|$(WasmEnableThreads)|$(UseMonoRuntime)|$(PublishReadyToRunComposite)|$(_WasmFingerprintAssets)|$(_WasmBundlerFriendlyBootConfig)|$(WasmProfilers)|$(TargetFrameworkVersion)|$(DiagnosticPorts)|$(StaticWebAssetStandaloneHosting)|@(WasmEnvironmentVariable->'%(Identity)=%(Value)')|@(BlazorWebAssemblyLazyLoad)|@(WasmModuleAfterConfigLoaded)|@(WasmModuleAfterRuntimeReady)|$(WasmTestExitOnUnhandledError)|$(WasmTestAppendElementOnExit)|$(WasmTestLogExitCode)|$(WasmTestAsyncFlushOnExit)|$(WasmDevToolsInstrumentation)</_WasmBootJsonPublishStampContent>
     </PropertyGroup>
     <ItemGroup>
+      <!-- Build WebCIL staging can touch promoted satellites without changing their contents. -->
+      <_WasmBootJsonPublishSatellite Include="@(_WasmPublishAsset)"
+                                    Condition="'%(_WasmPublishAsset.AssetTraitName)' == 'Culture' and '%(_WasmPublishAsset.Integrity)' != ''" />
       <_WasmBootJsonPublishFiles Include="@(IntermediateAssembly);@(_WasmPublishAsset);@(_WasmJsModuleCandidatesForPublish);@(_WasmPublishConfigFile);@(_WasmDotnetJsForPublish);@(WasmBootConfigExtension);$(ProjectRuntimeConfigFilePath)" />
+      <_WasmBootJsonPublishFiles Remove="@(_WasmBootJsonPublishSatellite)" />
     </ItemGroup>
     <WriteLinesToFile
       File="$(IntermediateOutputPath)wasm-bootjson-publish.stamp"
-      Lines="$(_WasmBootJsonPublishStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck);@(RuntimeHostConfigurationOption->'%(Identity)=%(Value)');@(_WasmBootJsonPublishFiles)"
+      Lines="$(_WasmBootJsonPublishStampContent)|$(_WasmFilesystemUsageDetected)|$(WasmEnableIntegrityCheck);@(RuntimeHostConfigurationOption->'%(Identity)=%(Value)');@(_WasmBootJsonPublishFiles);@(_WasmBootJsonPublishSatellite->'%(Identity)|%(RelativePath)|%(AssetTraitValue)|%(Integrity)')"
       Overwrite="true"
       WriteOnlyWhenDifferent="true" />
     <ItemGroup>

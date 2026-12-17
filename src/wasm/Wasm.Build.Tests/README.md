@@ -171,9 +171,12 @@ Apply the [Wasm build review guidance](../../../docs/workflow/wasm-review.md) as
 category conventions above.
 
 `RebuildTests.IncrementalBootJson_RemovedSatelliteAssembly` verifies that removing a
-satellite resource invalidates the build and publish boot configuration. The boot
-stamp tracks the file list as well as properties so that removal triggers regeneration
+satellite resource invalidates the build and publish boot configuration, and that
+changing its contents invalidates the publish boot configuration. The boot stamp
+tracks the file list as well as properties so that removal triggers regeneration
 without making unchanged builds or publishes regenerate the boot configuration.
+`RebuildTests.IncrementalPublish_NoChanges_SkipsBootJson` also checks that an unchanged
+publish retains the deployed satellite assemblies when it reuses the trimmed outputs.
 
 - Prefer a standard [WasmBasicTestApp scenario](../testassets/WasmBasicTestApp/README.md)
   and its `TestOutput`/JavaScript `testOutput` helpers over embedding app source
