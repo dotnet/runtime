@@ -101,7 +101,21 @@ namespace System.Threading.Tests
                 finally
                 {
                     mres.Set();
-                    Assert.True(Task.WaitAll(live, TimeSpan.FromSeconds(10)), "A live waiter stayed blocked after the event was set.");
+                // Join the cancelled waiters too, before disposing their sources
+                // below. If the try block failed while a cancelled waiter was still
+                // blocked, setting the event lets it finish instead of leaking a
+                // blocked task. WaitAll then faults with an AggregateException from
+                // the cancelled tasks; that is expected here, so swallow it rather
+                // than let cleanup mask the original failure. Filter out nulls in
+                // case the try block failed before every task was created.
+                try
+                {
+                    Task.WaitAll(Array.FindAll(cancelled, task => task != null), TimeSpan.FromSeconds(10));
+                }
+                catch (AggregateException)
+                {
+                }
+                    Assert.True(Task.WaitAll(Array.FindAll(live, task => task != null), TimeSpan.FromSeconds(10)), "A live waiter stayed blocked after the event was set.");
                     foreach (CancellationTokenSource source in sources)
                     {
                         source?.Dispose();
