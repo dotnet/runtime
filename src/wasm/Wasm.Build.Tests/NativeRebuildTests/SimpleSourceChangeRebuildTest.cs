@@ -4,6 +4,7 @@
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.NET.Sdk.WebAssembly;
 using Wasm.Build.Tests;
 using Xunit;
 using Xunit.Abstractions;
@@ -29,7 +30,17 @@ namespace Wasm.Build.NativeRebuild.Tests
 
             string mainAssembly = $"{info.ProjectName}{ProjectProviderBase.WasmAssemblyExtension}";
             var pathsDict = GetFilesTable(info.ProjectName, aot, paths, unchanged: true);
-            pathsDict.UpdateTo(unchanged: false, mainAssembly);
+            WasmSdkBasedProjectProvider provider = GetProvider<WasmSdkBasedProjectProvider>();
+            AssetsData assets = (AssetsData)provider.GetBootJson(provider.GetBootConfigPath(paths.BinFrameworkDir)).resources;
+            WebcilAsset? bundle = assets.coreAssembly.SingleOrDefault(asset => asset.isBundle == true);
+            string managedAsset = mainAssembly;
+            if (bundle is not null)
+            {
+                pathsDict.Remove(mainAssembly);
+                managedAsset = bundle.virtualPath;
+                pathsDict.Add(managedAsset, (Path.Combine(paths.BinFrameworkDir, bundle.name), true));
+            }
+            pathsDict.UpdateTo(unchanged: false, managedAsset);
             bool dotnetNativeFilesUnchanged = !aot;
             pathsDict.UpdateTo(unchanged: dotnetNativeFilesUnchanged, "dotnet.native.wasm", "dotnet.native.js");
 
@@ -37,12 +48,14 @@ namespace Wasm.Build.NativeRebuild.Tests
                 pathsDict.UpdateTo(unchanged: false, $"{info.ProjectName}.dll.bc", $"{info.ProjectName}.dll.o");
 
             var originalStat = StatFiles(pathsDict);
+            Assert.True(originalStat[managedAsset].Exists, $"Expected published managed asset '{originalStat[managedAsset].FullPath}' to exist.");
 
             ReplaceFile(Path.Combine("Common", "Program.cs"), Path.Combine(BuildEnvironment.TestAssetsPath, "EntryPoints", "SimpleSourceChange.cs"));
 
             // Rebuild
             Rebuild(info, config, aot, nativeRelink, invariant, assertAppBundle: !aot);
             var newStat = StatFilesAfterRebuild(pathsDict);
+            Assert.True(newStat[managedAsset].Exists, $"Expected rebuilt managed asset '{newStat[managedAsset].FullPath}' to exist.");
 
             CompareStat(originalStat, newStat, pathsDict);
             await RunForPublishWithWebServer(new BrowserRunOptions(config, TestScenario: "DotnetRun", ExpectedExitCode: 55));

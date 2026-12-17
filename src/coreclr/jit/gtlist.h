@@ -26,6 +26,23 @@ GTNODE(LCL_FLD          , GenTreeLclFld      ,0,0,GTK_LEAF)             // field
 GTNODE(STORE_LCL_VAR    , GenTreeLclVar      ,0,1,GTK_UNOP|GTK_EXOP|GTK_NOVALUE|GTK_STORE) // store to local variable
 GTNODE(STORE_LCL_FLD    , GenTreeLclFld      ,0,1,GTK_UNOP|GTK_EXOP|GTK_NOVALUE|GTK_STORE) // store to a part of the variable
 GTNODE(LCL_ADDR         , GenTreeLclFld      ,0,0,GTK_LEAF)             // local address
+// GT_STORE_LCL_VARS is a unary store of type TYP_VOID that produces no value.
+// In all phases:
+//   - The operand is the source value.
+//   - Each of the gtCount > 0 entries in gtDestinations defines a scalar local.
+//   - Each destination receives bytes starting at its Offset within the source value, using the size of
+//     the destination local's type.
+//   - Destination source ranges must be disjoint.
+//   - Source bytes not covered by any destination are ignored.
+//   - Destinations are defined in gtDestinations order.
+//   - A later definition of the same local overwrites an earlier one.
+// After lowering:
+//   - The source is a register-producing call or multi-register node.
+//   - gtCount is the source's register count.
+//   - Destination i is defined from source register i.
+//   - Each destination's Offset equals its source register's offset within the source.
+//   - Each destination has a type that can be captured from its source register.
+GTNODE(STORE_LCL_VARS   , GenTreeStoreLclVars,0,1,GTK_UNOP|GTK_EXOP|GTK_NOVALUE|GTK_STORE)
 
 //-----------------------------------------------------------------------------
 //  Leaf nodes (i.e. these nodes have no sub-operands):

@@ -12,9 +12,13 @@ namespace System.Formats.Tar
     {
         private static bool IsExistingNonLink(string path)
         {
-            if (Interop.Sys.LStat(path, out Interop.Sys.FileStatus status) == 0)
+            // SAFETY: To be audited
+            unsafe
             {
-                return (status.Mode & Interop.Sys.FileTypes.S_IFMT) != Interop.Sys.FileTypes.S_IFLNK;
+                if (Interop.Sys.LStat(path, out Interop.Sys.FileStatus status) == 0)
+                {
+                    return (status.Mode & Interop.Sys.FileTypes.S_IFMT) != Interop.Sys.FileTypes.S_IFLNK;
+                }
             }
 
             return false;
@@ -38,7 +42,11 @@ namespace System.Formats.Tar
         private void ExtractAsFifo(string destinationFileName)
         {
             Debug.Assert(EntryType is TarEntryType.Fifo);
-            Interop.CheckIo(Interop.Sys.MkFifo(destinationFileName, (uint)Mode), destinationFileName);
+            // SAFETY: To be audited
+            unsafe
+            {
+                Interop.CheckIo(Interop.Sys.MkFifo(destinationFileName, (uint)Mode), destinationFileName);
+            }
         }
 
         // On Unix-like systems no explicit step is needed to make a file sparse: the kernel
