@@ -1445,9 +1445,7 @@ namespace Internal.JitInterface
             MethodDesc calleeMethod = HandleToObject(calleeHnd);
 
 #if !READYTORUN
-            // Some thunks, like DIM instantiation thunks, are compiled as async but are not
-            // async in the type system. They do not support the suspension points that
-            // inlining an async callee would introduce.
+            // A non-async root method cannot host the suspension points introduced by inlining an async callee.
             if (calleeMethod.IsAsyncCall() && !MethodBeingCompiled.IsAsyncCall())
             {
                 return CorInfoInline.INLINE_FAIL;
@@ -5131,12 +5129,7 @@ namespace Internal.JitInterface
                 flags.Set(CorJitFlag.CORJIT_FLAG_SOFTFP_ABI);
             }
 
-            if (this.MethodBeingCompiled.IsAsyncCall()
-#if !READYTORUN
-                || (_compilation.TypeSystemContext.IsSpecialUnboxingThunk(this.MethodBeingCompiled) && _compilation.TypeSystemContext.GetTargetOfSpecialUnboxingThunk(this.MethodBeingCompiled).IsAsyncCall())
-                || (_compilation.TypeSystemContext.IsDefaultInterfaceMethodImplementationInstantiationThunk(this.MethodBeingCompiled) && _compilation.TypeSystemContext.GetTargetOfDefaultInterfaceMethodImplementationInstantiationThunk(this.MethodBeingCompiled).IsAsyncCall())
-#endif
-                )
+            if (this.MethodBeingCompiled.IsAsyncCall())
             {
                 flags.Set(CorJitFlag.CORJIT_FLAG_ASYNC);
 
