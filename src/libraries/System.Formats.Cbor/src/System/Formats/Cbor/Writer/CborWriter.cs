@@ -211,33 +211,37 @@ namespace System.Formats.Cbor
 
             AdvanceDataItemCounters();
 
-            static unsafe void ValidateEncoding(ReadOnlySpan<byte> encodedValue, CborConformanceMode conformanceMode, int allowedDepth)
+            static void ValidateEncoding(ReadOnlySpan<byte> encodedValue, CborConformanceMode conformanceMode, int allowedDepth)
             {
-                fixed (byte* ptr = &MemoryMarshal.GetReference(encodedValue))
+                // SAFETY: To be audited
+                unsafe
                 {
-                    using var manager = new PointerMemoryManager<byte>(ptr, encodedValue.Length);
-
-                    var options = new CborReaderOptions
+                    fixed (byte* ptr = &MemoryMarshal.GetReference(encodedValue))
                     {
-                        AllowMultipleRootLevelValues = false,
-                        ConformanceMode = conformanceMode,
-                        MaxDepth = allowedDepth,
-                    };
+                        using var manager = new PointerMemoryManager<byte>(ptr, encodedValue.Length);
 
-                    var reader = new CborReader(manager.Memory, options);
+                        var options = new CborReaderOptions
+                        {
+                            AllowMultipleRootLevelValues = false,
+                            ConformanceMode = conformanceMode,
+                            MaxDepth = allowedDepth,
+                        };
 
-                    try
-                    {
-                        reader.SkipValue(disableConformanceModeChecks: false);
-                    }
-                    catch (CborContentException e)
-                    {
-                        throw new ArgumentException(SR.Cbor_Writer_PayloadIsNotValidCbor, e);
-                    }
+                        var reader = new CborReader(manager.Memory, options);
 
-                    if (reader.BytesRemaining > 0)
-                    {
-                        throw new ArgumentException(SR.Cbor_Writer_PayloadIsNotValidCbor);
+                        try
+                        {
+                            reader.SkipValue(disableConformanceModeChecks: false);
+                        }
+                        catch (CborContentException e)
+                        {
+                            throw new ArgumentException(SR.Cbor_Writer_PayloadIsNotValidCbor, e);
+                        }
+
+                        if (reader.BytesRemaining > 0)
+                        {
+                            throw new ArgumentException(SR.Cbor_Writer_PayloadIsNotValidCbor);
+                        }
                     }
                 }
 
