@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -132,8 +133,8 @@ namespace System.Net.Security.Tests
         }
 
         private static bool NegotiatedGroupSupported => PlatformDetection.IsOpenSslSupported && Tls13Supported;
+        private static bool SchannelNegotiatedGroupSupported => PlatformDetection.IsWindows10Version26100OrGreater && Tls13Supported;
 
-        // The named group (key exchange group) is only surfaced on platforms backed by OpenSSL 3.0+.
         private static readonly HashSet<TlsSupportedGroup> s_knownTls13Groups = new HashSet<TlsSupportedGroup>()
         {
             TlsSupportedGroup.secp256r1,
@@ -169,6 +170,56 @@ namespace System.Net.Security.Tests
                 Assert.True(
                     s_knownTls13Groups.Contains(ret.Group),
                     $"`{ret.Group}` (0x{(ushort)ret.Group:X4}) is not a recognized TLS 1.3 key exchange group");
+            }
+        }
+
+        [ConditionalFact(typeof(NegotiatedCipherSuiteTest), nameof(SchannelNegotiatedGroupSupported))]
+        public async Task NegotiatedGroup_SchannelTls13Handshake_MatchesServerHello()
+        {
+            (Stream clientTransport, Stream serverTransport) = TestHelper.GetConnectedStreams();
+            using X509Certificate2 certificate = Configuration.Certificates.GetSelfSignedServerCertificate();
+            using SslStream client = new(clientTransport);
+            TlsSupportedGroup expectedGroup = default;
+            using DelegateDelegatingStream recordingTransport = new(serverTransport)
+            {
+                WriteAsyncMemoryFunc = (buffer, cancellationToken) =>
+                {
+                    TlsFrameHelper.TlsFrameInfo info = default;
+                    TlsFrameHelper.TryGetFrameInfo(buffer.Span, ref info, callback: CaptureKeyShare);
+                    return serverTransport.WriteAsync(buffer, cancellationToken);
+                }
+            };
+            using SslStream server = new(recordingTransport);
+
+            SslClientAuthenticationOptions clientOptions = new()
+            {
+                TargetHost = "test",
+                EnabledSslProtocols = SslProtocols.Tls13,
+                AllowTlsResume = false,
+                RemoteCertificateValidationCallback = delegate { return true; }
+            };
+            SslServerAuthenticationOptions serverOptions = new()
+            {
+                ServerCertificate = certificate,
+                EnabledSslProtocols = SslProtocols.Tls13,
+                AllowTlsResume = false
+            };
+
+            Assert.Null(await TestHelper.WaitForSecureConnection(client, clientOptions, server, serverOptions)
+                .WaitAsync(TestConfiguration.PassingTestTimeoutMilliseconds));
+            Assert.NotEqual(default, expectedGroup);
+            Assert.Equal(expectedGroup, client.NegotiatedGroup);
+            Assert.Equal(expectedGroup, server.NegotiatedGroup);
+
+            bool CaptureKeyShare(ref TlsFrameHelper.TlsFrameInfo info, ExtensionType type, ReadOnlySpan<byte> data)
+            {
+                const ExtensionType KeyShare = (ExtensionType)51; // RFC 8446, section 4.2.8
+                if (info.HandshakeType == TlsHandshakeType.ServerHello && type == KeyShare && data.Length > sizeof(ushort))
+                {
+                    expectedGroup = (TlsSupportedGroup)BinaryPrimitives.ReadUInt16BigEndian(data);
+                }
+
+                return true;
             }
         }
 
