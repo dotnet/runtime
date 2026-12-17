@@ -15,6 +15,7 @@ public unsafe class SwiftStructAbiEdgeCasesTests
 {
     private struct Vector2AndTwoInts
     {
+        // Swift lowering sees two scalar floats; JIT promotion sees one SIMD field.
         public Vector2 Vector;
         public int A;
         public int B;

@@ -4498,20 +4498,15 @@ void CodeGen::genHomeSwiftStructStackParameters()
 {
     for (unsigned lclNum = 0; lclNum < m_compiler->info.compArgsCount; lclNum++)
     {
-        if ((lclNum == m_compiler->lvaSwiftSelfArg) || (lclNum == m_compiler->lvaSwiftIndirectResultArg))
-        {
-            continue;
-        }
-
-        LclVarDsc* dsc = m_compiler->lvaGetDesc(lclNum);
-        if (!dsc->TypeIs(TYP_STRUCT) || m_compiler->lvaIsImplicitByRefLocal(lclNum) || !dsc->lvOnFrame ||
-            !m_compiler->lvaParamHasLocalStackSpace(lclNum))
+        const LclVarDsc*             dsc     = m_compiler->lvaGetDesc(lclNum);
+        const ABIPassingInformation& abiInfo = m_compiler->lvaGetParameterABIInfo(lclNum);
+        if (!dsc->TypeIs(TYP_STRUCT) || !dsc->lvOnFrame || !abiInfo.HasAnyStackSegment() ||
+            !m_compiler->lvaSwiftParamNeedsLocalHome(lclNum))
         {
             continue;
         }
 
         JITDUMP("Homing Swift parameter stack segments for V%02u: ", lclNum);
-        const ABIPassingInformation& abiInfo = m_compiler->lvaGetParameterABIInfo(lclNum);
         DBEXEC(VERBOSE, abiInfo.Dump());
 
         for (const ABIPassingSegment& seg : abiInfo.Segments())
