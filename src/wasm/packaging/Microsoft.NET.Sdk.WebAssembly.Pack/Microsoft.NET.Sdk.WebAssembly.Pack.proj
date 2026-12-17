@@ -10,7 +10,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="build\*.props;build\*.targets;build\*.web.config;build\*.json"
+    <None Include="build\*.props;build\*.targets;build\*.web.config;build\*.json;build\DotNet_Havit_Bootstrap.mibc"
           Pack="true"
           PackagePath="build/" />
   </ItemGroup>
