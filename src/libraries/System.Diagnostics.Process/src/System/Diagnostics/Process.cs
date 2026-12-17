@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
@@ -52,7 +51,6 @@ namespace System.Diagnostics
 
         private bool _watchForExit;
         private bool _watchingForExit;
-        private EventHandler? _onExited;
         private bool _exited;
         private int _exitCode;
 
@@ -72,6 +70,8 @@ namespace System.Diagnostics
         private bool _disposed;
 
         private bool _standardInputAccessed;
+        private bool _standardOutputAccessed;
+        private bool _standardErrorAccessed;
 
         private StreamReadMode _outputStreamReadMode;
         private StreamReadMode _errorStreamReadMode;
@@ -486,9 +486,33 @@ namespace System.Diagnostics
             }
         }
 
+        /// <summary>Gets the amount of private memory, in bytes, allocated for the associated process.</summary>
+        /// <remarks>
+        /// The value returned reflects the most recently refreshed memory usage for the process. Call
+        /// <see cref="Refresh"/> first to get an up-to-date value.
+        /// <para>
+        /// On Windows, this corresponds to the Private Bytes performance counter for the process.
+        /// </para>
+        /// <para>
+        /// On Linux, this value is the size of the process's data segment, as reported by the VmData field
+        /// of /proc/[pid]/status - an approximation (roughly heap plus global/static data) rather than a
+        /// precise measurement of memory unshared with other processes.
+        /// </para>
+        /// <para>
+        /// On macOS, this value is the process's physical memory footprint - an accounting-based measurement,
+        /// the same value shown in Activity Monitor's Memory column - rather than a strict count of unshared
+        /// pages. If the footprint can't be retrieved for the specified process - for example, if the caller
+        /// lacks permission to query a process owned by another user, or the process has since exited - this
+        /// property returns 0.
+        /// </para>
+        /// </remarks>
         public long PrivateMemorySize64
             => GetProcessInfo().PrivateBytes;
 
+        /// <summary>Gets the amount of private memory, in bytes, allocated for the associated process.</summary>
+        /// <remarks>See <see cref="PrivateMemorySize64"/> for platform-specific remarks. This property is a lossy,
+        /// unchecked cast of that value to <see cref="int"/> and can be negative when the 64-bit value exceeds
+        /// <see cref="int.MaxValue"/>.</remarks>
         [Obsolete("Process.PrivateMemorySize has been deprecated because the type of the property can't represent all valid results. Use System.Diagnostics.Process.PrivateMemorySize64 instead.")]
         public int PrivateMemorySize
             => unchecked((int)GetProcessInfo().PrivateBytes);
@@ -569,6 +593,7 @@ namespace System.Diagnostics
                 if (_threads == null)
                 {
                     ProcessInfo processInfo = GetProcessInfo();
+                    EnsureThreadsPopulated(processInfo);
                     int count = processInfo._threadInfoList.Count;
                     ProcessThread[] newThreadsArray = new ProcessThread[count];
                     for (int i = 0; i < count; i++)
@@ -594,6 +619,8 @@ namespace System.Diagnostics
         }
 
         partial void EnsureHandleCountPopulated();
+
+        partial void EnsureThreadsPopulated(ProcessInfo processInfo);
 
         public long VirtualMemorySize64
             => GetProcessInfo().VirtualBytes;
@@ -675,6 +702,7 @@ namespace System.Diagnostics
                     throw new InvalidOperationException(SR.CantMixSyncAsyncOperation);
                 }
 
+                _standardOutputAccessed = true;
                 return _standardOutput;
             }
         }
@@ -701,6 +729,7 @@ namespace System.Diagnostics
                     throw new InvalidOperationException(SR.CantMixSyncAsyncOperation);
                 }
 
+                _standardErrorAccessed = true;
                 return _standardError;
             }
         }
@@ -712,17 +741,8 @@ namespace System.Diagnostics
         public int WorkingSet
             => unchecked((int)GetProcessInfo().WorkingSet);
 
-        public event EventHandler Exited
-        {
-            add
-            {
-                _onExited += value;
-            }
-            remove
-            {
-                _onExited -= value;
-            }
-        }
+        // Independent exit waits can subscribe and unsubscribe concurrently.
+        public event EventHandler Exited = null!;
 
         /// <devdoc>
         ///     This is called from the threadpool when a process exits.
@@ -844,9 +864,10 @@ namespace System.Diagnostics
 
                 // Only call close on the streams if the user cannot have a reference on them.
                 // If they are referenced it is the user's responsibility to dispose of them.
+                // The streams used only by the ReadAll* methods are never exposed to the user.
                 try
                 {
-                    if (_standardOutput != null && (_outputStreamReadMode == StreamReadMode.AsyncMode || _outputStreamReadMode == StreamReadMode.Undefined))
+                    if (_standardOutput != null && !_standardOutputAccessed)
                     {
                         if (_outputStreamReadMode == StreamReadMode.AsyncMode)
                         {
@@ -856,7 +877,7 @@ namespace System.Diagnostics
                         _standardOutput.Close();
                     }
 
-                    if (_standardError != null && (_errorStreamReadMode == StreamReadMode.AsyncMode || _errorStreamReadMode == StreamReadMode.Undefined))
+                    if (_standardError != null && !_standardErrorAccessed)
                     {
                         if (_errorStreamReadMode == StreamReadMode.AsyncMode)
                         {
@@ -879,6 +900,13 @@ namespace System.Diagnostics
 
                     _output = null;
                     _error = null;
+                    _pendingOutputRead = false;
+                    _pendingErrorRead = false;
+                    _outputStreamReadMode = StreamReadMode.Undefined;
+                    _errorStreamReadMode = StreamReadMode.Undefined;
+                    _standardOutputAccessed = false;
+                    _standardErrorAccessed = false;
+                    _standardInputAccessed = false;
 
                     CloseCore();
                     Refresh();
@@ -1125,7 +1153,7 @@ namespace System.Diagnostics
         /// </devdoc>
         protected void OnExited()
         {
-            EventHandler? exited = _onExited;
+            EventHandler? exited = Exited;
             if (exited != null)
             {
                 if (SynchronizingObject is ISynchronizeInvoke syncObj && syncObj.InvokeRequired)
@@ -1341,7 +1369,7 @@ namespace System.Diagnostics
                 }
                 else if (startInfo.RedirectStandardOutput)
                 {
-                    SafeFileHandle.CreateAnonymousPipe(out parentOutputPipeHandle, out childOutputHandle, asyncRead: OperatingSystem.IsWindows());
+                    SafeFileHandle.CreateAnonymousPipe(out parentOutputPipeHandle, out childOutputHandle, asyncRead: true);
                 }
 
                 if (startInfo.StandardErrorHandle is not null)
@@ -1350,7 +1378,7 @@ namespace System.Diagnostics
                 }
                 else if (startInfo.RedirectStandardError)
                 {
-                    SafeFileHandle.CreateAnonymousPipe(out parentErrorPipeHandle, out childErrorHandle, asyncRead: OperatingSystem.IsWindows());
+                    SafeFileHandle.CreateAnonymousPipe(out parentErrorPipeHandle, out childErrorHandle, asyncRead: true);
                 }
             }
             finally
@@ -1407,7 +1435,8 @@ namespace System.Diagnostics
         {
             if (startInfo.RedirectStandardInput)
             {
-                _standardInput = new StreamWriter(OpenStream(parentInputPipeHandle!, FileAccess.Write),
+                _standardInput = new StreamWriter(
+                    new FileStream(parentInputPipeHandle!, FileAccess.Write, StreamBufferSize, parentInputPipeHandle!.IsAsync),
                     startInfo.StandardInputEncoding ?? GetStandardInputEncoding(), StreamBufferSize)
                 {
                     AutoFlush = true
@@ -1415,12 +1444,14 @@ namespace System.Diagnostics
             }
             if (startInfo.RedirectStandardOutput)
             {
-                _standardOutput = new StreamReader(OpenStream(parentOutputPipeHandle!, FileAccess.Read),
+                _standardOutput = new StreamReader(
+                    new FileStream(parentOutputPipeHandle!, FileAccess.Read, StreamBufferSize, parentOutputPipeHandle!.IsAsync),
                     startInfo.StandardOutputEncoding ?? GetStandardOutputEncoding(), true, StreamBufferSize);
             }
             if (startInfo.RedirectStandardError)
             {
-                _standardError = new StreamReader(OpenStream(parentErrorPipeHandle!, FileAccess.Read),
+                _standardError = new StreamReader(
+                    new FileStream(parentErrorPipeHandle!, FileAccess.Read, StreamBufferSize, parentErrorPipeHandle!.IsAsync),
                     startInfo.StandardErrorEncoding ?? GetStandardOutputEncoding(), true, StreamBufferSize);
             }
         }
@@ -1756,6 +1787,128 @@ namespace System.Diagnostics
                     await _error.EOF.WaitAsync(cancellationToken).ConfigureAwait(false);
                 }
             }
+        }
+
+        /// <inheritdoc cref="SafeProcessHandle.Signal(PosixSignal)"/>
+        [UnsupportedOSPlatform("ios")]
+        [UnsupportedOSPlatform("tvos")]
+        [SupportedOSPlatform("maccatalyst")]
+        public bool Signal(PosixSignal signal)
+        {
+            if (!ProcessUtils.PlatformSupportsProcessStartAndKill)
+            {
+                throw new PlatformNotSupportedException();
+            }
+
+            CheckDisposed();
+            EnsureState(State.HaveId);
+
+            return _processHandle?.Signal(signal) ?? SignalCore(signal);
+        }
+
+        /// <inheritdoc cref="SafeProcessHandle.WaitForExit()"/>
+        [UnsupportedOSPlatform("ios")]
+        [UnsupportedOSPlatform("tvos")]
+        [SupportedOSPlatform("maccatalyst")]
+        public ProcessExitStatus WaitForExitStatus()
+        {
+            if (!ProcessUtils.PlatformSupportsProcessStartAndKill)
+            {
+                throw new PlatformNotSupportedException();
+            }
+
+            CheckDisposed();
+            EnsureState(State.HaveId | State.IsLocal);
+
+            if (TryGetExitStatus(out ProcessExitStatus? exitStatus))
+            {
+                return exitStatus;
+            }
+            else if (_processHandle is not null)
+            {
+                return _processHandle.WaitForExit();
+            }
+
+            if (SafeProcessHandle.TryOpen(_processId, out SafeProcessHandle? processHandle))
+            {
+                using (processHandle)
+                {
+                    return processHandle.WaitForExit();
+                }
+            }
+
+            // Check the cached exit status one last time, in case the process exited between the previous check and the handle open attempt.
+            return TryGetExitStatus(out exitStatus) ? exitStatus : throw new InvalidOperationException(SR.Format(SR.ProcessHasExited, _processId.ToString()));
+        }
+
+        /// <inheritdoc cref="SafeProcessHandle.TryWaitForExit(TimeSpan, out ProcessExitStatus?)"/>
+        [UnsupportedOSPlatform("ios")]
+        [UnsupportedOSPlatform("tvos")]
+        [SupportedOSPlatform("maccatalyst")]
+        public bool TryWaitForExitStatus(TimeSpan timeout, [NotNullWhen(true)] out ProcessExitStatus? exitStatus)
+        {
+            if (!ProcessUtils.PlatformSupportsProcessStartAndKill)
+            {
+                throw new PlatformNotSupportedException();
+            }
+
+            CheckDisposed();
+            EnsureState(State.HaveId | State.IsLocal);
+            _ = ProcessUtils.ToTimeoutMilliseconds(timeout);
+
+            if (TryGetExitStatus(out exitStatus))
+            {
+                return true;
+            }
+            else if (_processHandle is not null)
+            {
+                return _processHandle.TryWaitForExit(timeout, out exitStatus);
+            }
+
+            if (SafeProcessHandle.TryOpen(_processId, out SafeProcessHandle? processHandle))
+            {
+                using (processHandle)
+                {
+                    return processHandle.TryWaitForExit(timeout, out exitStatus);
+                }
+            }
+
+            return TryGetExitStatus(out exitStatus) ? true : throw new InvalidOperationException(SR.Format(SR.ProcessHasExited, _processId.ToString()));
+        }
+
+        /// <inheritdoc cref="SafeProcessHandle.WaitForExitAsync(CancellationToken)"/>
+        [UnsupportedOSPlatform("ios")]
+        [UnsupportedOSPlatform("tvos")]
+        [SupportedOSPlatform("maccatalyst")]
+        public async Task<ProcessExitStatus> WaitForExitStatusAsync(CancellationToken cancellationToken = default)
+        {
+            if (!ProcessUtils.PlatformSupportsProcessStartAndKill)
+            {
+                throw new PlatformNotSupportedException();
+            }
+
+            CheckDisposed();
+            EnsureState(State.HaveId | State.IsLocal);
+
+            if (TryGetExitStatus(out ProcessExitStatus? exitStatus))
+            {
+                return exitStatus;
+            }
+            else if (_processHandle is not null)
+            {
+                return await _processHandle.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (SafeProcessHandle.TryOpen(_processId, out SafeProcessHandle? processHandle))
+            {
+                using (processHandle)
+                {
+                    return await processHandle.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+
+            // Check the cached exit status one last time, in case the process exited between the previous check and the handle open attempt.
+            return TryGetExitStatus(out exitStatus) ? exitStatus : throw new InvalidOperationException(SR.Format(SR.ProcessHasExited, _processId.ToString()));
         }
 
         /// <devdoc>

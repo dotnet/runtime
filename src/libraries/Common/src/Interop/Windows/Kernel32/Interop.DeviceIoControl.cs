@@ -15,8 +15,8 @@ internal static partial class Interop
         // https://learn.microsoft.com/windows/win32/api/winioctl/ni-winioctl-fsctl_set_sparse
         internal const int FSCTL_SET_SPARSE = 0x000900C4;
 
-        // https://learn.microsoft.com/windows-hardware/drivers/ddi/ntddstor/ni-ntddstor-ioctl_storage_read_capacity
-        internal const int IOCTL_STORAGE_READ_CAPACITY = 0x002D5140;
+        // https://learn.microsoft.com/windows/win32/api/winioctl/ni-winioctl-ioctl_disk_get_length_info
+        internal const int IOCTL_DISK_GET_LENGTH_INFO = 0x0007405C;
 
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Kernel32, EntryPoint = "DeviceIoControl", SetLastError = true)]

@@ -6,7 +6,6 @@ parameters:
   targetRid: ''
   isOfficialBuild: false
   liveRuntimeBuildConfig: ''
-  runtimeFlavor: 'coreclr'
   runtimeDisplayName: 'coreclr'
   interpreter: ''
   timeoutInMinutes: 150
@@ -27,6 +26,7 @@ parameters:
   unifiedBuildNameSuffix: ''
   unifiedBuildConfigOverride: ''
   templatePath: 'templates'
+  useHelixMonitor: false
 
 jobs:
   - template: /eng/common/${{ parameters.templatePath }}/job/job.yml
@@ -79,7 +79,6 @@ jobs:
               buildConfig: ${{ parameters.buildConfig }}
               osGroup: ${{ parameters.osGroup }}
               archType: ${{ parameters.archType }}
-              runtimeFlavor: ${{ parameters.runtimeFlavor }}
 
         - ${{ parameters.variables }}
 
@@ -92,6 +91,8 @@ jobs:
       - template: /eng/common/${{ parameters.templatePath }}/steps/enable-internal-sources.yml
 
       - ${{ if in(parameters.osGroup, 'osx', 'maccatalyst', 'ios', 'iossimulator', 'tvos', 'tvossimulator') }}:
+        - template: /eng/pipelines/common/select-xcode.yml
+
         - script: $(Build.SourcesDirectory)/eng/common/native/install-dependencies.sh ${{ parameters.osGroup }}
           displayName: Install Build Dependencies
 
@@ -111,7 +112,6 @@ jobs:
 
       - template: /eng/pipelines/libraries/helix.yml
         parameters:
-          runtimeFlavor: ${{ parameters.runtimeFlavor }}
           osGroup: ${{ parameters.osGroup }}
           targetRid: ${{ parameters.targetRid }}
           archType: ${{ parameters.archType }}
@@ -122,7 +122,7 @@ jobs:
           shouldContinueOnError: ${{ parameters.shouldContinueOnError }}
           creator: dotnet-bot
           ${{ if eq(parameters.interpreter, 'true') }}:
-            testRunNamePrefixSuffix: ${{ parameters.runtimeFlavor }}_interpreter_${{ parameters.liveRuntimeBuildConfig }}
+            testRunNamePrefixSuffix: coreclr_interpreter_${{ parameters.liveRuntimeBuildConfig }}
           ${{ else }}:
             testRunNamePrefixSuffix: ${{ parameters.runtimeDisplayName }}_${{ parameters.liveRuntimeBuildConfig }}
           SuperPmiCollect: ${{ parameters.SuperPmiCollect }}
@@ -133,6 +133,8 @@ jobs:
 
           ${{ if ne(parameters.scenarios[0], '') }}:
             scenarios: ${{ parameters.scenarios }}
+
+          useHelixMonitor: ${{ parameters.useHelixMonitor }}
 
       - ${{ if eq(parameters.SuperPmiCollect, true) }}:
         - template: /eng/pipelines/libraries/superpmi-postprocess-step.yml

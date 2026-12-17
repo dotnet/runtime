@@ -1,4 +1,4 @@
-﻿// Licensed to the .NET Foundation under one or more agreements.
+// Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System;
@@ -186,7 +186,8 @@ namespace System.Runtime.InteropServices
                 ReferenceTrackerNativeObjectWrapper? nativeObjectWrapper = Unsafe.As<ReferenceTrackerNativeObjectWrapper>(weakNativeObjectWrapperHandle.Target);
                 if (nativeObjectWrapper != null &&
                     nativeObjectWrapper.TrackerObject != IntPtr.Zero &&
-                    !RuntimeImports.RhIsPromoted(nativeObjectWrapper.ProxyHandle.Target))
+                    nativeObjectWrapper.ProxyHandle.TryGetTarget(out object? proxyTarget) &&
+                    !RuntimeImports.RhIsPromoted(proxyTarget))
                 {
                     // Notify the wrapper it was not promoted and is being collected.
                     BeforeWrapperFinalized(nativeObjectWrapper.TrackerObject);
@@ -205,9 +206,9 @@ namespace System.Runtime.InteropServices
         internal ref struct Instance
         {
             private readonly IntPtr _vtable; // First field is IUnknown based vtable.
-            public GCHandle RootObject;
+            public WeakGCHandle<object> RootObject;
 
-            public Instance(GCHandle handle)
+            public Instance(WeakGCHandle<object> handle)
             {
                 _vtable = (IntPtr)Unsafe.AsPointer(in FindReferenceTargetsCallback.Vftbl);
                 RootObject = handle;
@@ -240,7 +241,11 @@ namespace System.Runtime.InteropServices
                 return HResults.E_POINTER;
             }
 
-            object sourceObject = ((FindReferenceTargetsCallback.Instance*)pThis)->RootObject.Target!;
+            _ = ((FindReferenceTargetsCallback.Instance*)pThis)->RootObject.TryGetTarget(out object? sourceObject);
+
+            // The callback is only ever set up with the handle of an RCW that was alive at the time, and
+            // that RCW keeps its wrapper alive, so the handle is expected to still have its target here
+            Debug.Assert(sourceObject is not null);
 
             if (!TryGetObject(referenceTrackerTarget, out object? targetObject))
             {
@@ -253,7 +258,7 @@ namespace System.Runtime.InteropServices
             }
 
             // Notify the runtime a reference path was found.
-            return TrackerObjectManager.AddReferencePath(sourceObject, targetObject) ? HResults.S_OK : HResults.S_FALSE;
+            return TrackerObjectManager.AddReferencePath(sourceObject!, targetObject) ? HResults.S_OK : HResults.S_FALSE;
         }
 
         internal struct ReferenceTargetsVftbl
@@ -303,12 +308,12 @@ namespace System.Runtime.InteropServices
             IntPtr handle = _pHandles[_freeIndex];
             if (handle != default)
             {
-                RuntimeImports.RhHandleSet(handle, target);
-                RuntimeImports.RhHandleSetDependentSecondary(handle, dependent);
+                GCHandle.SetTarget(handle, target);
+                DependentHandle.SetDependent(handle, dependent);
             }
             else
             {
-                _pHandles[_freeIndex] = RuntimeImports.RhpHandleAllocDependent(target, dependent);
+                _pHandles[_freeIndex] = DependentHandle.AllocNoThrow(target, dependent);
                 if (_pHandles[_freeIndex] == default)
                 {
                     return false;
@@ -358,8 +363,8 @@ namespace System.Runtime.InteropServices
                 IntPtr handle = _pHandles[index];
                 if (handle != default)
                 {
-                    RuntimeImports.RhHandleSet(handle, null);
-                    RuntimeImports.RhHandleSetDependentSecondary(handle, null);
+                    GCHandle.SetTarget(handle, null);
+                    DependentHandle.SetDependent(handle, null);
                 }
             }
 
@@ -376,7 +381,7 @@ namespace System.Runtime.InteropServices
             {
                 if (_pHandles[index] != default)
                 {
-                    RuntimeImports.RhHandleFree(_pHandles[index]);
+                    GCHandle.FreeHandle(_pHandles[index]);
                     // Assign them back to null in case the reallocation fails
                     _pHandles[index] = default;
                 }

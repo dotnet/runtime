@@ -27,6 +27,11 @@ public abstract class Target
     /// </summary>
     public abstract bool IsLittleEndian { get; }
 
+    /// <summary>Attempts to locate the runtime image in the target.</summary>
+    /// <param name="imageBase">When this method returns, contains the image base, or a null target pointer if unavailable.</param>
+    /// <returns><see langword="true"/> if the image base is available; otherwise, <see langword="false"/>.</returns>
+    public abstract bool TryGetRuntimeImageBase(out TargetPointer imageBase);
+
     /// <summary>
     /// Fills a buffer with the context of the given thread
     /// </summary>
@@ -338,6 +343,16 @@ public abstract class Target
     /// A cache of the contracts for the target process
     /// </summary>
     public abstract ContractRegistry Contracts { get; }
+
+    /// <summary>
+    /// <see langword="true"/> when the named sub-descriptor has been published by the target and
+    /// parsed into the registry (or was never advertised). A sub-descriptor is written lazily by a
+    /// subordinate module (for example the GC), so a target attached very early - before that module
+    /// publishes its sub-descriptor address (see dotnet/runtime#128215) - reports <see langword="false"/>
+    /// for that name until a later <see cref="Flush"/> picks it up.
+    /// </summary>
+    /// <param name="name">The sub-descriptor name (for example <c>"GC"</c>).</param>
+    public virtual bool IsSubDescriptorResolved(string name) => true;
 
     /// <summary>
     /// Clear cached data held by this target for the given <paramref name="scope"/>.

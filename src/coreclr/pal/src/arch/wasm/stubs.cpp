@@ -8,6 +8,7 @@
 
 #if defined(TARGET_BROWSER)
 #include <emscripten/emscripten.h>
+#include <libunwind.h>
 #elif defined(TARGET_WASI)
 #include <stdlib.h>
 #include <stdint.h>
@@ -88,25 +89,25 @@ void ExecuteHandlerOnCustomStack(int code, siginfo_t *siginfo, void *context, si
 // seh-unwind.cpp is excluded from the browser-wasm build, but emscripten's
 // libunwind shim still exposes the unw_* symbols at link time. Trap stubs
 // satisfy any residual references.
-extern "C" int unw_getcontext(int)
+extern "C" int unw_getcontext(unw_context_t*)
 {
     _ASSERT(!"unw_getcontext not implemented on wasm");
     return 0;
 }
 
-extern "C" int unw_init_local(int, int)
+extern "C" int unw_init_local(unw_cursor_t*, unw_context_t*)
 {
     _ASSERT(!"unw_init_local not implemented on wasm");
     return 0;
 }
 
-extern "C" int unw_step(int)
+extern "C" int unw_step(unw_cursor_t*)
 {
     _ASSERT(!"unw_step not implemented on wasm");
     return 0;
 }
 
-extern "C" int unw_is_signal_frame(int)
+extern "C" int unw_is_signal_frame(unw_cursor_t*)
 {
     _ASSERT(!"unw_is_signal_frame not implemented on wasm");
     return 0;
@@ -166,7 +167,7 @@ DWORD CONTEXTGetExceptionCodeForSignal(const siginfo_t *siginfo,
 // Mirrors that file's RaiseException: allocate EXCEPTION_RECORD + CONTEXT,
 // fill the record, throw PAL_SEHException (what RtlpRaiseException does on
 // Unix). The CONTEXT capture / PAL_VirtualUnwind step is skipped — already
-// guarded by #ifndef TARGET_WASM in seh-unwind.cpp.
+// guarded by #ifndef TARGET_WASMARCH in seh-unwind.cpp.
 extern "C" VOID PALAPI
 RaiseException(
     IN DWORD dwExceptionCode,
@@ -202,26 +203,15 @@ RaiseException(
     throw PAL_SEHException(exceptionRecord, contextRecord);
 }
 
-// WIN32 debug-output APIs. WASI build excludes pal/src/debug/debug.cpp; route
-// to the same internal channels stderr would on a real platform.
+// DebugBreak: the WASI build excludes pal/src/debug/debug.cpp.
 extern "C" VOID PALAPI
 DebugBreak()
 {
-    _ASSERT(!"DebugBreak not implemented on wasi");
+    // No host debugger on WASI. Must NOT call _ASSERT here: AssertBreak calls
+    // DebugBreak, so asserting would recurse until the stack is exhausted and
+    // hide the original assert. Trap directly instead.
     __builtin_debugtrap();
     abort();
-}
-
-extern "C" VOID PALAPI
-OutputDebugStringA(IN LPCSTR lpOutputString)
-{
-    if (lpOutputString) fputs(lpOutputString, stderr);
-}
-
-extern "C" VOID PALAPI
-OutputDebugStringW(IN LPCWSTR lpOutputString)
-{
-    (void)lpOutputString;  // wchar_t* — not converted here; stub only
 }
 
 // PAL exception-record allocation — normally in seh-unwind.cpp which we
@@ -235,7 +225,7 @@ struct WasiExceptionRecords
 };
 
 extern "C" PALIMPORT VOID PALAPI
-PAL_FreeExceptionRecords(IN EXCEPTION_RECORD *exceptionRecord, IN CONTEXT *contextRecord)
+PAL_FreeExceptionRecords(IN EXCEPTION_RECORD *exceptionRecord, IN CONTEXT *contextRecord) noexcept
 {
     (void)exceptionRecord;
     // contextRecord is the start of the combined WasiExceptionRecords allocation.
@@ -277,7 +267,8 @@ void SEHCleanupSignals(bool isChildProcess)
     (void)isChildProcess;
 }
 
-void UnmaskActivationSignal()
+extern "C" VOID PALAPI
+PAL_UnmaskActivationSignal(VOID)
 {
 }
 
@@ -295,14 +286,6 @@ GetThreadContext(IN HANDLE hThread, IN OUT LPCONTEXT lpContext)
     (void)hThread; (void)lpContext;
     _ASSERT(!"GetThreadContext not implemented on wasi");
     return FALSE;
-}
-
-// FlushInstructionCache: no-op on WASI. wasm has no separate I-cache to flush.
-extern "C" PALIMPORT BOOL PALAPI
-FlushInstructionCache(IN HANDLE hProcess, IN LPCVOID lpBaseAddress, IN SIZE_T dwSize)
-{
-    (void)hProcess; (void)lpBaseAddress; (void)dwSize;
-    return TRUE;
 }
 
 // SystemJS_GetLocaleInfo is the browser ICU shim entrypoint

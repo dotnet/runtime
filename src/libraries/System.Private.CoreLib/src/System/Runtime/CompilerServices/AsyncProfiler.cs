@@ -11,7 +11,6 @@ using System.Diagnostics;
 using System.Diagnostics.Tracing;
 using System.Runtime.InteropServices;
 using System.Threading;
-using System.Threading.Tasks;
 using Serializer = System.Runtime.CompilerServices.AsyncProfiler.EventBuffer.Serializer;
 
 namespace System.Runtime.CompilerServices
@@ -153,18 +152,26 @@ namespace System.Runtime.CompilerServices
 
         internal ref struct Info
         {
+            public ulong DispatcherId;
             public object? Context;
             public object? CurrentContinuation;
-            public bool CurrentContinuationCompleted;
+            public IAsyncStateMachineBox? LastContinuation;
             public ref nint ContinuationTable;
             public uint ContinuationIndex;
+            public bool CurrentContinuationCompleted;
+            public bool CurrentContinuationResumes;
+            public bool ReachedLastContinuation;
         }
 
         internal static void InitInfo(ref Info info)
         {
+            info.DispatcherId = 0;
             info.Context = null;
             info.CurrentContinuation = null;
+            info.LastContinuation = null;
             info.CurrentContinuationCompleted = false;
+            info.CurrentContinuationResumes = false;
+            info.ReachedLastContinuation = false;
             ContinuationWrapper.InitInfo(ref info);
         }
 
@@ -186,7 +193,7 @@ namespace System.Runtime.CompilerServices
                         ActiveEventKeywords = eventKeywords;
                     }
 
-                    string? eventBufferSizeEnv = System.Environment.GetEnvironmentVariable("DOTNET_AsyncProfilerEventSource_EventBufferSize");
+                    string? eventBufferSizeEnv = System.Environment.GetEnvironmentVariable("DOTNET_AsyncProfiler_EventBufferSize");
                     if (eventBufferSizeEnv != null && uint.TryParse(eventBufferSizeEnv, out uint eventBufferSize))
                     {
                         eventBufferSize = Math.Max(eventBufferSize, 1024);
@@ -684,6 +691,13 @@ namespace System.Runtime.CompilerServices
                 OsThreadId = Thread.CurrentOSThreadId;
             }
 
+            private AsyncThreadContext(bool isNullContext) : this()
+            {
+                _isNullContext = isNullContext;
+            }
+
+            private readonly bool _isNullContext;
+
             private EventBuffer _eventBuffer;
 
             public long LastEventTimestamp;
@@ -696,6 +710,11 @@ namespace System.Runtime.CompilerServices
 
             public uint ConfigRevision;
 
+            // InUse and BlockContext implement a Dekker-style handshake between the owning thread and the flush thread.
+            // The owning thread writes InUse and then reads BlockContext, while the flush thread writes BlockContext and
+            // then reads InUse. Volatile accesses do not order a write before a later read, so the flush thread issues a
+            // process-wide memory barrier between its write and read. This keeps the frequently acquired owning thread
+            // fence free, but it relies on the owning thread's volatile write staying ahead of its volatile read.
             public volatile bool InUse;
 
             public volatile bool BlockContext;
@@ -715,11 +734,25 @@ namespace System.Runtime.CompilerServices
                 }
             }
 
+            public static AsyncThreadContext? Current => t_asyncThreadContext;
+
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static AsyncThreadContext Acquire(ref Info info)
             {
-                AsyncThreadContext context = Get(ref info);
-                Debug.Assert(!context.InUse);
+                return Acquire(Get(ref info));
+            }
+
+            // Only the owning thread acquires its context, the flush thread only marks InUse on its own or dead threads'
+            // contexts. InUse being set therefore means this thread re-entered, e.g. through a synchronous EventListener
+            // callback running async code during Flush. Nested events go to a null context to avoid corrupting the
+            // partially written or currently published buffer.
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            public static AsyncThreadContext Acquire(AsyncThreadContext context)
+            {
+                if (context.InUse)
+                {
+                    return AcquireNullContext();
+                }
 
                 context.InUse = true;
                 if (context.BlockContext)
@@ -730,16 +763,15 @@ namespace System.Runtime.CompilerServices
                 return context;
             }
 
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static void Acquire(AsyncThreadContext context)
+            // Short-lived context that drops its events, re-entry is rare.
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            private static AsyncThreadContext AcquireNullContext()
             {
-                Debug.Assert(!context.InUse);
-
+                AsyncThreadContext context = new AsyncThreadContext(isNullContext: true);
+                context.ConfigRevision = Config.Revision;
+                context.ActiveEventKeywords = Config.ActiveEventKeywords;
                 context.InUse = true;
-                if (context.BlockContext)
-                {
-                    WaitOnBlockedAsyncThreadContext(context);
-                }
+                return context;
             }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -781,7 +813,6 @@ namespace System.Runtime.CompilerServices
                 if (t_asyncThreadContext != null)
                 {
                     context = Get();
-                    Debug.Assert(!context.InUse);
                 }
                 else
                 {
@@ -790,8 +821,7 @@ namespace System.Runtime.CompilerServices
                     context.ActiveEventKeywords = Config.ActiveEventKeywords;
                 }
 
-                Acquire(context);
-                return context;
+                return Acquire(context);
             }
 
             public void Reclaim()
@@ -802,6 +832,10 @@ namespace System.Runtime.CompilerServices
                 _eventBuffer.Index = 0;
                 _eventBuffer.EventCount = 0;
             }
+
+            public bool HasBufferedEvents => _eventBuffer.EventCount != 0;
+
+            public bool HasBuffer => _eventBuffer.Data.Length != 0;
 
             public void Flush()
             {
@@ -848,6 +882,12 @@ namespace System.Runtime.CompilerServices
             [MethodImpl(MethodImplOptions.NoInlining)]
             private void InitializeBuffer()
             {
+                // Null contexts never get a buffer, so every write fails like an allocation failure.
+                if (_isNullContext)
+                {
+                    return;
+                }
+
                 try
                 {
                     _eventBuffer.Data = new byte[Config.EventBufferSize];
@@ -864,11 +904,16 @@ namespace System.Runtime.CompilerServices
             [MethodImpl(MethodImplOptions.NoInlining)]
             private static void WaitOnBlockedAsyncThreadContext(AsyncThreadContext context)
             {
-                context.InUse = false;
-                // Intentionally acquire and release CacheLock to wait for the flush thread
-                // to finish any work that is currently synchronized on this lock.
-                lock (AsyncThreadContextCache.CacheLock) { }
-                context.InUse = true;
+                // Re-check after waiting, another flush could have re-blocked this context.
+                do
+                {
+                    context.InUse = false;
+                    // Intentionally acquire and release CacheLock to wait for the flush thread
+                    // to finish any work that is currently synchronized on this lock.
+                    lock (AsyncThreadContextCache.CacheLock) { }
+                    context.InUse = true;
+                }
+                while (context.BlockContext);
             }
 
             [MethodImpl(MethodImplOptions.NoInlining)]
@@ -894,37 +939,26 @@ namespace System.Runtime.CompilerServices
 
         internal static partial class DispatcherIds
         {
-            public static ulong GetDispatcherId(Task dispatcher) => (ulong)dispatcher.Id;
+            public static ulong GetDispatcherId(IAsyncStateMachineDispatcher dispatcher) =>
+                dispatcher.DispatcherId;
 
-            public static ulong GetDispatcherId(ref AsyncStateMachineDispatcherInfo info)
-            {
-                if (info.Dispatcher != null)
-                {
-                    return GetDispatcherId(info.Dispatcher);
-                }
-                return 0;
-            }
+            public static ulong GetDispatcherId(ref AsyncStateMachineDispatcherInfo info) =>
+                info.AsyncProfilerInfo.DispatcherId;
 
 #if !RUNTIME_ASYNC_SUPPORTED
             public static unsafe ulong CaptureParentDispatcherId()
             {
                 AsyncStateMachineDispatcherInfo* info = AsyncStateMachineDispatcherInfo.t_current;
-                if (info == null)
-                {
-                    return 0;
-                }
-
-                AsyncStateMachineDispatcher? parent = info->Dispatcher;
-                return parent is not null ? (ulong)parent.Id : 0;
+                return info != null ? info->AsyncProfilerInfo.DispatcherId : 0;
             }
 #endif
         }
 
         internal static partial class CreateAsyncContext
         {
-            public static void Create(AsyncStateMachineDispatcher dispatcher, ref Info info, ulong parentDispatcherId, ulong dispatcherId)
+            public static void Create(ref AsyncStateMachineDispatcherInfo info, IAsyncStateMachineDispatcher dispatcher)
             {
-                AsyncThreadContext context = AsyncThreadContext.Acquire(ref info);
+                AsyncThreadContext context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
 
                 SyncPoint.Check(context);
 
@@ -934,11 +968,14 @@ namespace System.Runtime.CompilerServices
                     long currentTimestamp = Stopwatch.GetTimestamp();
                     if (IsEnabled.ResumeStateMachineAsyncCallstackEvent(activeEventKeywords))
                     {
-                        ResumeAsyncContext.Append(dispatcher, context, currentTimestamp);
+                        ResumeAsyncContext.Append(ref info, context, currentTimestamp);
                     }
 
                     if (IsEnabled.CreateStateMachineAsyncContextEvent(activeEventKeywords))
                     {
+                        ulong parentDispatcherId = AsyncProfiler.DispatcherIds.CaptureParentDispatcherId();
+                        ulong dispatcherId = AsyncProfiler.DispatcherIds.GetDispatcherId(dispatcher);
+
                         EmitEvent(context, currentTimestamp, parentDispatcherId, dispatcherId, AsyncEventID.CreateStateMachineAsyncContext);
                     }
                 }
@@ -946,7 +983,7 @@ namespace System.Runtime.CompilerServices
                 AsyncThreadContext.Release(context);
             }
 
-            public static void Create(ulong parentDispatcherId, ulong dispatcherId)
+            public static void Create(IAsyncStateMachineDispatcher dispatcher)
             {
                 Info info = default;
                 AsyncThreadContext context = AsyncThreadContext.Acquire(ref info);
@@ -955,22 +992,25 @@ namespace System.Runtime.CompilerServices
 
                 if (IsEnabled.CreateStateMachineAsyncContextEvent(context.ActiveEventKeywords))
                 {
+                    ulong parentDispatcherId = AsyncProfiler.DispatcherIds.CaptureParentDispatcherId();
+                    ulong dispatcherId = AsyncProfiler.DispatcherIds.GetDispatcherId(dispatcher);
+
                     EmitEvent(context, Stopwatch.GetTimestamp(), parentDispatcherId, dispatcherId, AsyncEventID.CreateStateMachineAsyncContext);
                 }
 
                 AsyncThreadContext.Release(context);
             }
 
-            public static void Append(AsyncStateMachineDispatcher dispatcher, ref Info info)
+            public static void Append(ref AsyncStateMachineDispatcherInfo info)
             {
-                AsyncThreadContext context = AsyncThreadContext.Acquire(ref info);
+                AsyncThreadContext context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
 
                 SyncPoint.Check(context);
 
                 EventKeywords activeEventKeywords = context.ActiveEventKeywords;
                 if (IsEnabled.AnyAsyncEvents(activeEventKeywords) && IsEnabled.ResumeStateMachineAsyncCallstackEvent(activeEventKeywords))
                 {
-                    ResumeAsyncContext.Append(dispatcher, context, Stopwatch.GetTimestamp());
+                    ResumeAsyncContext.Append(ref info, context, Stopwatch.GetTimestamp());
                 }
 
                 AsyncThreadContext.Release(context);
@@ -1028,21 +1068,21 @@ namespace System.Runtime.CompilerServices
                 }
             }
 
-            public static void Append(AsyncStateMachineDispatcher dispatcher, AsyncThreadContext context, long currentTimestamp)
+            public static void Append(ref AsyncStateMachineDispatcherInfo info, AsyncThreadContext context, long currentTimestamp)
             {
-                if (IsEnabled.ResumeStateMachineAsyncCallstackEvent(context.ActiveEventKeywords) && dispatcher.ContinuationChainChanged)
+                if (IsEnabled.ResumeStateMachineAsyncCallstackEvent(context.ActiveEventKeywords) && info.ContinuationChainChanged)
                 {
-                    AsyncCallstack.EmitEvent(dispatcher, context, dispatcher.NextContinuationForDiagnostics, currentTimestamp, AsyncEventID.AppendStateMachineAsyncCallstack, DispatcherIds.GetDispatcherId(dispatcher));
+                    AsyncCallstack.EmitEvent(ref info, context, info.NextContinuationForDiagnostics, currentTimestamp, AsyncEventID.AppendStateMachineAsyncCallstack, DispatcherIds.GetDispatcherId(ref info));
                 }
             }
 
-            public static void Append(AsyncStateMachineDispatcher dispatcher, IAsyncStateMachineBox enteringBox, AsyncThreadContext context, long currentTimestamp)
+            public static void Append(ref AsyncStateMachineDispatcherInfo info, IAsyncStateMachineBox enteringBox, AsyncThreadContext context, long currentTimestamp)
             {
-                if (IsEnabled.ResumeStateMachineAsyncCallstackEvent(context.ActiveEventKeywords) && dispatcher.ReachedLastContinuation)
+                if (IsEnabled.ResumeStateMachineAsyncCallstackEvent(context.ActiveEventKeywords) && info.AsyncProfilerInfo.ReachedLastContinuation)
                 {
-                    if (!ReferenceEquals(enteringBox, dispatcher.LastContinuation))
+                    if (!ReferenceEquals(enteringBox, info.AsyncProfilerInfo.LastContinuation))
                     {
-                        AsyncCallstack.EmitEvent(dispatcher, context, enteringBox, currentTimestamp, AsyncEventID.AppendStateMachineAsyncCallstack, DispatcherIds.GetDispatcherId(dispatcher));
+                        AsyncCallstack.EmitEvent(ref info, context, enteringBox, currentTimestamp, AsyncEventID.AppendStateMachineAsyncCallstack, DispatcherIds.GetDispatcherId(ref info));
                     }
                 }
             }
@@ -1067,25 +1107,15 @@ namespace System.Runtime.CompilerServices
 
         internal static partial class SuspendAsyncContext
         {
-            public static void Suspend(AsyncStateMachineDispatcher dispatcher, ref Info info)
+            public static void Suspend(ref Info info)
             {
                 AsyncThreadContext context = AsyncThreadContext.Acquire(ref info);
 
                 SyncPoint.Check(context);
 
-                EventKeywords activeEventKeywords = context.ActiveEventKeywords;
-                if (IsEnabled.AnyAsyncEvents(activeEventKeywords))
+                if (IsEnabled.SuspendStateMachineAsyncContextEvent(context.ActiveEventKeywords))
                 {
-                    long currentTimestamp = Stopwatch.GetTimestamp();
-                    if (IsEnabled.ResumeStateMachineAsyncCallstackEvent(activeEventKeywords))
-                    {
-                        ResumeAsyncContext.Append(dispatcher, context, currentTimestamp);
-                    }
-
-                    if (IsEnabled.SuspendStateMachineAsyncContextEvent(activeEventKeywords))
-                    {
-                        EmitEvent(context, currentTimestamp, AsyncEventID.SuspendStateMachineAsyncContext);
-                    }
+                    EmitEvent(context, Stopwatch.GetTimestamp(), AsyncEventID.SuspendStateMachineAsyncContext);
                 }
 
                 AsyncThreadContext.Release(context);
@@ -1100,9 +1130,9 @@ namespace System.Runtime.CompilerServices
 
         internal static partial class CompleteAsyncContext
         {
-            public static void Complete(AsyncStateMachineDispatcher dispatcher, ref Info info)
+            public static void Complete(ref AsyncStateMachineDispatcherInfo info)
             {
-                AsyncThreadContext context = AsyncThreadContext.Acquire(ref info);
+                AsyncThreadContext context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
 
                 SyncPoint.Check(context);
 
@@ -1112,7 +1142,7 @@ namespace System.Runtime.CompilerServices
                     long currentTimestamp = Stopwatch.GetTimestamp();
                     if (IsEnabled.ResumeStateMachineAsyncCallstackEvent(activeEventKeywords))
                     {
-                        ResumeAsyncContext.Append(dispatcher, context, currentTimestamp);
+                        ResumeAsyncContext.Append(ref info, context, currentTimestamp);
                     }
 
                     if (IsEnabled.CompleteStateMachineAsyncContextEvent(activeEventKeywords))
@@ -1163,9 +1193,9 @@ namespace System.Runtime.CompilerServices
 
         internal static partial class ResumeAsyncMethod
         {
-            public static void Resume(AsyncStateMachineDispatcher dispatcher, IAsyncStateMachineBox box, ref Info info)
+            public static void Resume(ref AsyncStateMachineDispatcherInfo info, IAsyncStateMachineBox box)
             {
-                AsyncThreadContext context = AsyncThreadContext.Acquire(ref info);
+                AsyncThreadContext context = AsyncThreadContext.Acquire(ref info.AsyncProfilerInfo);
 
                 EventKeywords activeEventKeywords = context.ActiveEventKeywords;
                 if (IsEnabled.AnyAsyncEvents(activeEventKeywords))
@@ -1173,7 +1203,7 @@ namespace System.Runtime.CompilerServices
                     long currentTimestamp = Stopwatch.GetTimestamp();
                     if (IsEnabled.ResumeStateMachineAsyncCallstackEvent(activeEventKeywords))
                     {
-                        ResumeAsyncContext.Append(dispatcher, box, context, currentTimestamp);
+                        ResumeAsyncContext.Append(ref info, box, context, currentTimestamp);
                     }
 
                     if (IsEnabled.ResumeStateMachineAsyncMethodEvent(activeEventKeywords))
@@ -1310,7 +1340,7 @@ namespace System.Runtime.CompilerServices
             [MethodImpl(MethodImplOptions.NoInlining)]
             private static void CheckSlow(AsyncThreadContext context)
             {
-                AsyncThreadContext.Acquire(context);
+                context = AsyncThreadContext.Acquire(context);
                 ResetContext(context);
                 AsyncThreadContext.Release(context);
             }
@@ -1478,9 +1508,36 @@ namespace System.Runtime.CompilerServices
                 }
             }
 
+            // Guarded by CacheLock. Flush invokes EventListener callbacks synchronously while CacheLock is held, a callback
+            // can trigger a nested flush (e.g. through an EventSource Flush command) on the same thread, skip it.
+            private static bool s_flushing;
+
             private static void FlushCore(bool force)
             {
-                // Make sure all dead threads are flushed and removed from the cache.
+                Debug.Assert(CacheLock.IsHeldByCurrentThread);
+
+                if (s_flushing)
+                {
+                    return;
+                }
+
+                s_flushing = true;
+                try
+                {
+                    FlushDeadContexts();
+                    FlushLiveContexts(force);
+                }
+                finally
+                {
+                    s_flushing = false;
+                }
+
+                Config.EmitSyncClockEventIfNeeded();
+            }
+
+            private static void FlushDeadContexts()
+            {
+                // Iterate backwards, listener callbacks running on this thread can only append to the cache.
                 for (int i = s_cache.Count - 1; i >= 0; i--)
                 {
                     AsyncThreadContextHolder contextHolder = s_cache[i];
@@ -1500,7 +1557,10 @@ namespace System.Runtime.CompilerServices
                         context.InUse = false;
                     }
                 }
+            }
 
+            private static void FlushLiveContexts(bool force)
+            {
                 long frequency = Stopwatch.Frequency;
 
                 // Look at live threads, only flush if forced or contexts that have been idle for 250 milliseconds.
@@ -1513,15 +1573,50 @@ namespace System.Runtime.CompilerServices
                 // Spin wait timeout, 100 milliseconds.
                 long spinWaitTimeout = frequency / 10;
 
-                foreach (AsyncThreadContextHolder contextHolder in s_cache)
+                // The flushing thread's own context is never blocked, a listener callback running async code on this
+                // thread would wait on itself. Instead it's flushed while marked InUse, so re-entrant events on this
+                // thread go to a null context. If it's already InUse, it's held further up the stack, skip it.
+                AsyncThreadContext? currentContext = AsyncThreadContext.Current;
+                if (currentContext is not null && !currentContext.InUse && ShouldProcess(currentContext, force, idleWriteTimestamp, idleReclaimBufferTimestamp))
                 {
-                    AsyncThreadContext context = contextHolder.Context;
+                    currentContext.InUse = true;
+                    FlushLiveContext(currentContext, force, idleReclaimBufferTimestamp);
+                    currentContext.InUse = false;
+                }
 
-                    // Read LastEventTimestamp without atomics, could cause teared reads but not critical.
-                    long lastEventWriteTimestamp = context.LastEventTimestamp;
-                    if (force || lastEventWriteTimestamp < idleWriteTimestamp)
+                // Listener callbacks running on this thread can append to the cache, only visit contexts present now.
+                int count = s_cache.Count;
+                bool anyBlockedContexts = false;
+                try
+                {
+                    for (int i = 0; i < count; i++)
                     {
-                        context.BlockContext = true;
+                        AsyncThreadContext context = s_cache[i].Context;
+                        if (context != currentContext && ShouldProcess(context, force, idleWriteTimestamp, idleReclaimBufferTimestamp))
+                        {
+                            context.BlockContext = true;
+                            anyBlockedContexts = true;
+                        }
+                    }
+
+                    if (!anyBlockedContexts)
+                    {
+                        return;
+                    }
+
+                    // Pairs with the owning thread's InUse write followed by its BlockContext read, see AsyncThreadContext.InUse.
+                    // After the barrier, either the owning thread's InUse write is visible below, or its BlockContext read
+                    // observes the write above. Issue one barrier for all blocked contexts since it interrupts every processor.
+                    Interlocked.MemoryBarrierProcessWide();
+
+                    for (int i = 0; i < count; i++)
+                    {
+                        AsyncThreadContext context = s_cache[i].Context;
+                        if (!context.BlockContext)
+                        {
+                            continue;
+                        }
+
                         SpinWait sw = default;
                         long timeout = Stopwatch.GetTimestamp() + spinWaitTimeout;
                         while (context.InUse)
@@ -1541,19 +1636,53 @@ namespace System.Runtime.CompilerServices
 
                         if (!context.InUse)
                         {
-                            context.Flush();
-
-                            if (force || lastEventWriteTimestamp < idleReclaimBufferTimestamp)
-                            {
-                                context.Reclaim();
-                            }
+                            FlushLiveContext(context, force, idleReclaimBufferTimestamp);
                         }
 
                         context.BlockContext = false;
                     }
                 }
+                finally
+                {
+                    // Blocked writers retry until BlockContext is cleared, make sure an exception (e.g. thread interrupt
+                    // while spinning) can't leave any context in the batch blocked.
+                    if (anyBlockedContexts)
+                    {
+                        for (int i = 0; i < count; i++)
+                        {
+                            s_cache[i].Context.BlockContext = false;
+                        }
+                    }
+                }
+            }
 
-                Config.EmitSyncClockEventIfNeeded();
+            // Decides if a context needs exclusive access during this flush, either to publish events or release its buffer.
+            // Skipping contexts without pending work avoids a process wide barrier on every periodic flush when threads are idle.
+            // Reads context state without synchronization, a stale value only defers the work to the next flush.
+            private static bool ShouldProcess(AsyncThreadContext context, bool force, long idleWriteTimestamp, long idleReclaimBufferTimestamp) =>
+                ShouldFlush(context, force, idleWriteTimestamp) || ShouldReclaim(context, force, idleReclaimBufferTimestamp);
+
+            // Publish pending events once the owning thread stopped writing, avoids blocking an active writer.
+            // Forced flushes include all contexts, pending work written before the flush request
+            // is only guaranteed to be visible to this thread after the process wide barrier.
+            private static bool ShouldFlush(AsyncThreadContext context, bool force, long idleWriteTimestamp) =>
+                force || (context.HasBufferedEvents && context.LastEventTimestamp < idleWriteTimestamp);
+
+            // Release buffers idle long enough, avoids keeping large buffers around for threads no longer running async code.
+            private static bool ShouldReclaim(AsyncThreadContext context, bool force, long idleReclaimBufferTimestamp) =>
+                force || (context.HasBuffer && context.LastEventTimestamp < idleReclaimBufferTimestamp);
+
+            private static void FlushLiveContext(AsyncThreadContext context, bool force, long idleReclaimBufferTimestamp)
+            {
+                // Evaluate before Flush, it resets LastEventTimestamp. The owning thread can't write events while blocked.
+                bool reclaim = ShouldReclaim(context, force, idleReclaimBufferTimestamp);
+
+                context.Flush();
+
+                if (reclaim)
+                {
+                    context.Reclaim();
+                }
             }
 
             private sealed class AsyncThreadContextHolder
@@ -1624,11 +1753,11 @@ namespace System.Runtime.CompilerServices
 
                 EmitAsyncCallstack(context, currentTimestamp, currentTimestamp - context.LastEventTimestamp, AsyncEventID.ResumeStateMachineAsyncCallstack, 0, dispatcherId, ref state);
 
-                info.Dispatcher.LastContinuation = IsTruncated(in state) ? null : ResolveAsyncStateMachineBox(state.LastContinuation);
-                info.Dispatcher.ReachedLastContinuation = false;
+                info.AsyncProfilerInfo.LastContinuation = IsTruncated(in state) ? null : ResolveAsyncStateMachineBox(state.LastContinuation);
+                info.AsyncProfilerInfo.ReachedLastContinuation = false;
             }
 
-            public static void EmitEvent(AsyncStateMachineDispatcher dispatcher, AsyncThreadContext context, object? continuation, long currentTimestamp, AsyncEventID eventID, ulong dispatcherId)
+            public static void EmitEvent(ref AsyncStateMachineDispatcherInfo info, AsyncThreadContext context, object? continuation, long currentTimestamp, AsyncEventID eventID, ulong dispatcherId)
             {
                 Debug.Assert(eventID == AsyncEventID.ResumeStateMachineAsyncCallstack || eventID == AsyncEventID.AppendStateMachineAsyncCallstack);
 
@@ -1642,14 +1771,14 @@ namespace System.Runtime.CompilerServices
 
                         EmitAsyncCallstack(context, currentTimestamp, currentTimestamp - context.LastEventTimestamp, eventID, 0, dispatcherId, ref state);
 
-                        dispatcher.LastContinuation = IsTruncated(in state) ? null : ResolveAsyncStateMachineBox(state.LastContinuation);
+                        info.AsyncProfilerInfo.LastContinuation = IsTruncated(in state) ? null : ResolveAsyncStateMachineBox(state.LastContinuation);
                     }
                     else
                     {
-                        dispatcher.LastContinuation = null;
+                        info.AsyncProfilerInfo.LastContinuation = null;
                     }
 
-                    dispatcher.ReachedLastContinuation = false;
+                    info.AsyncProfilerInfo.ReachedLastContinuation = false;
                 }
             }
 
@@ -1680,7 +1809,7 @@ namespace System.Runtime.CompilerServices
 
                 while (state.Count < maxAsyncCallstackFrames && state.Continuation != null)
                 {
-                    if (state.Continuation is AsyncStateMachineDispatcher)
+                    if (state.Continuation is IAsyncStateMachineDispatcher { IsLeaf: true })
                     {
                         state.Continuation = null;
                         break;
@@ -1758,12 +1887,24 @@ namespace System.Runtime.CompilerServices
 
                 if (continuationObject is List<object?> list)
                 {
-                    for (int i = 0; i < list.Count; i++)
+                    // Task mutates its continuation list under lock(list) when adding or removing continuations. Use TryEnter so
+                    // a contended list never waits (can't be interrupted while holding the AsyncThreadContext), skip it instead.
+                    if (Monitor.TryEnter(list))
                     {
-                        IAsyncStateMachineBox? resolved = ResolveAsyncStateMachineBox(list[i]);
-                        if (resolved is not null)
+                        try
                         {
-                            return resolved;
+                            for (int i = 0; i < list.Count; i++)
+                            {
+                                IAsyncStateMachineBox? resolved = ResolveAsyncStateMachineBox(list[i]);
+                                if (resolved is not null)
+                                {
+                                    return resolved;
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            Monitor.Exit(list);
                         }
                     }
                 }

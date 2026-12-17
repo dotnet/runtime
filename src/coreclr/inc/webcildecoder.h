@@ -6,7 +6,7 @@
 // Utility class for reading and verifying Webcil files.
 // Webcil is an alternative container format for ECMA-335 assemblies
 // that replaces PE headers with a minimal Webcil header and section table.
-// See docs/design/mono/webcil.md for the format specification.
+// See docs/design/features/webcil.md for the format specification.
 // --------------------------------------------------------------------------------
 
 #ifndef WEBCILDECODER_H_
@@ -28,7 +28,7 @@
 #include "readytorun.h"
 
 // --------------------------------------------------------------------------------
-// Webcil format structures (from docs/design/mono/webcil.md)
+// Webcil format structures (from docs/design/features/webcil.md)
 // --------------------------------------------------------------------------------
 
 #define WEBCIL_MAGIC_W 'W'
@@ -200,7 +200,13 @@ private:
     // ------------------------------------------------------------
 
     BOOL HasReadyToRunHeader() const;
-    BOOL IsComponentAssembly() const { return FALSE; }
+    BOOL IsComponentAssembly() const
+    {
+        // A webcil composite's component assemblies carry the R2R COMPONENT flag; the flat FALSE
+        // default would make PEImageLayout::IsComponentAssembly() (routed here via DECODER_DISPATCH)
+        // report every webcil image as non-component, disabling composite R2R load.
+        return HasReadyToRunHeader() && (GetReadyToRunHeader()->CoreHeader.Flags & READYTORUN_FLAG_COMPONENT) != 0;
+    }
     READYTORUN_HEADER *GetReadyToRunHeader() const;
     BOOL IsNativeMachineFormat() const { return true; } // This can only be loaded on a Wasm runtime which matches the necessary load environment, which means these are always in the native machine format.
     PTR_CVOID GetNativeManifestMetadata(COUNT_T *pSize) const;

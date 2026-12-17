@@ -44,9 +44,9 @@ endif()
 # work in combination with other languages within the same library.
 if (NOT SWIFT_COMPILER_TARGET)
 
-    if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+    if (UPPERCASE_CMAKE_BUILD_TYPE STREQUAL "DEBUG")
         set(SWIFT_OPTIMIZATION_FLAG "-Onone")
-    elseif (CMAKE_BUILD_TYPE STREQUAL "Release")
+    elseif (UPPERCASE_CMAKE_BUILD_TYPE STREQUAL "RELEASE")
         set(SWIFT_OPTIMIZATION_FLAG "-O")
     endif()
 
@@ -87,9 +87,11 @@ if (PRERELEASE)
     set(SWIFT_COMPILER_ERRORS_FLAG "-warnings-as-errors")
 endif()
 
+# Disable swiftXPC autolinking: the shim does not use XPC, and the dependency
+# can break linking with older Xcode SDKs.
 add_custom_command(
     OUTPUT pal_swiftbindings.o
-    COMMAND xcrun swiftc -emit-object -static -parse-as-library -enable-library-evolution ${SWIFT_COMPILER_ERRORS_FLAG} -gline-tables-only ${SWIFT_OPTIMIZATION_FLAG} -runtime-compatibility-version none ${SWIFT_SDK_FLAG} -target ${SWIFT_COMPILER_TARGET} ${CMAKE_CURRENT_SOURCE_DIR}/pal_swiftbindings.swift -o pal_swiftbindings.o
+    COMMAND xcrun swiftc -emit-object -static -parse-as-library -enable-library-evolution ${SWIFT_COMPILER_ERRORS_FLAG} -gline-tables-only ${SWIFT_OPTIMIZATION_FLAG} -runtime-compatibility-version none -Xfrontend -disable-autolink-library -Xfrontend swiftXPC ${SWIFT_SDK_FLAG} -target ${SWIFT_COMPILER_TARGET} ${CMAKE_CURRENT_SOURCE_DIR}/pal_swiftbindings.swift -o pal_swiftbindings.o
     MAIN_DEPENDENCY ${CMAKE_CURRENT_SOURCE_DIR}/pal_swiftbindings.swift
     COMMENT "Compiling Swift file pal_swiftbindings.swift"
 )

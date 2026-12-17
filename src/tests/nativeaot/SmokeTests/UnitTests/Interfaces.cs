@@ -19,6 +19,9 @@ public class Interfaces
         if (TestInterfaceCache() == Fail)
             return Fail;
 
+        if (TestSharedDescriptorCells() == Fail)
+            return Fail;
+
         if (TestAVInInterfaceCache() == Fail)
             return Fail;
 
@@ -61,6 +64,7 @@ public class Interfaces
         TestSimpleGeneric.Run();
         TestDefaultDynamicStaticNonGeneric.Run();
         TestDefaultDynamicStaticGeneric.Run();
+        TestStaticDefaultInterfaceContext.Run();
         TestDynamicStaticGenericVirtualMethods.Run();
         TestRuntime109496Regression.Run();
         TestRuntime113664Regression.Run();
@@ -162,6 +166,27 @@ public class Interfaces
 
         return 100;
     }
+
+    private static int TestSharedDescriptorCells()
+    {
+        MyInterface instance = new Foo7();
+        return CallSharedDescriptor0(instance) +
+            CallSharedDescriptor1(instance) +
+            CallSharedDescriptor2(instance) +
+            CallSharedDescriptor3(instance) == 28 ? Pass : Fail;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int CallSharedDescriptor0(MyInterface instance) => instance.GetAnInt();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int CallSharedDescriptor1(MyInterface instance) => instance.GetAnInt();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int CallSharedDescriptor2(MyInterface instance) => instance.GetAnInt();
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int CallSharedDescriptor3(MyInterface instance) => instance.GetAnInt();
 
     private static int TestAVInInterfaceCache()
     {
@@ -1134,12 +1159,15 @@ public class Interfaces
                     throw new Exception();
             }
 
+            // Shared generic default interface methods require dynamic entrypoint allocation.
+            if (RuntimeInformation.ProcessArchitecture != Architecture.Wasm)
             {
                 IInterface o = (IInterface)new CastableClass<IInterface, IInterfaceCastableImpl<Atom>>();
                 if (o.GetCookie() != "Atom")
                     throw new Exception();
             }
 
+            if (RuntimeInformation.ProcessArchitecture != Architecture.Wasm)
             {
                 IInterface o = (IInterface)new CastableClass<IInterface, IInterfaceIndirectCastableImpl<Atom>>();
                 if (o.GetCookie() != "Atom")
@@ -1860,6 +1888,57 @@ public class Interfaces
         }
     }
 
+    class TestStaticDefaultInterfaceContext
+    {
+        public interface IOperation
+        {
+            static abstract Type Owner();
+        }
+
+        interface IUnused { }
+
+        interface IDefault<T> : IOperation
+        {
+            static Type IOperation.Owner() => typeof(T);
+        }
+
+        interface ITarget<A, B> : IUnused, IDefault<B> { }
+
+        class Seed : IOperation
+        {
+            public static Type Owner() => typeof(object);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static Type Call<T>() where T : class, IOperation => T.Owner();
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static Type Callback<T>() where T : class, IOperation => ((Func<Type>)T.Owner)();
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static Type Hide(Type type) => type;
+
+        static void Check(Type target, Type expected)
+        {
+            var call = typeof(TestStaticDefaultInterfaceContext).GetMethod(nameof(Call)).MakeGenericMethod(target);
+            var callback = typeof(TestStaticDefaultInterfaceContext).GetMethod(nameof(Callback)).MakeGenericMethod(target);
+            if ((Type)call.Invoke(null, null) != expected)
+                throw new Exception($"Wrong interface context for call on {target}");
+            if ((Type)callback.Invoke(null, null) != expected)
+                throw new Exception($"Wrong interface context for delegate on {target}");
+        }
+
+        public static void Run()
+        {
+            // Root the shared callers without directly referencing the default implementation.
+            if (Call<Seed>() != typeof(object) || Callback<Seed>() != typeof(object))
+                throw new Exception();
+
+            Check(Hide(typeof(ITarget<object, string>)), typeof(string));
+            Check(Hide(typeof(ITarget<string, object>)), typeof(object));
+        }
+    }
+
     class TestDynamicStaticGenericVirtualMethods
     {
         interface IEntry
@@ -1918,11 +1997,11 @@ public class Interfaces
             // Just to make sure this cannot be devirtualized.
             s_ensure.Enter1<ISimpleCall>("One");
 
-            //Console.WriteLine(s_entry.Enter1<ISimpleCall>("One"));
-            //Console.WriteLine(s_entry.Enter1<ISimpleCallOverride>("One"));
-            //Console.WriteLine(s_entry.Enter1<ISimpleCallGenericOverride<object>>("One"));
+            Console.WriteLine(s_entry.Enter1<ISimpleCall>("One"));
+            Console.WriteLine(s_entry.Enter1<ISimpleCallOverride>("One"));
+            Console.WriteLine(s_entry.Enter1<ISimpleCallGenericOverride<object>>("One"));
             Console.WriteLine(s_entry.Enter1<SimpleCallClass>("One"));
-            //Console.WriteLine(s_entry.Enter1<SimpleCallGenericClass<object>>("One"));
+            Console.WriteLine(s_entry.Enter1<SimpleCallGenericClass<object>>("One"));
             Console.WriteLine(s_entry.Enter1<SimpleCallStruct<object>>("One"));
         }
     }

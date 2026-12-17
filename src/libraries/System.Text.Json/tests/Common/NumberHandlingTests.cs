@@ -411,13 +411,9 @@ namespace System.Text.Json.Serialization.Tests
                 await RunAsCollectionElementTest(JsonNumberTestData.NullableDoubles);
                 await RunAsCollectionElementTest(JsonNumberTestData.NullableDecimals);
 #if NET
-                // https://github.com/dotnet/runtime/issues/119143
-                if (!PlatformDetection.IsBrowser)
-                {
-                    await RunAsCollectionElementTest(JsonNumberTestData.NullableInt128s);
-                    await RunAsCollectionElementTest(JsonNumberTestData.NullableUInt128s);
-                    await RunAsCollectionElementTest(JsonNumberTestData.NullableHalfs);
-                }
+                await RunAsCollectionElementTest(JsonNumberTestData.NullableInt128s);
+                await RunAsCollectionElementTest(JsonNumberTestData.NullableUInt128s);
+                await RunAsCollectionElementTest(JsonNumberTestData.NullableHalfs);
 #endif
             }
         }
@@ -644,7 +640,6 @@ namespace System.Text.Json.Serialization.Tests
         }
 
         [Fact]
-        [ActiveIssue("https://github.com/dotnet/runtime/issues/39674", typeof(PlatformDetection), nameof(PlatformDetection.IsMonoInterpreter))]
         [SkipOnCoreClr("https://github.com/dotnet/runtime/issues/45464", ~RuntimeConfiguration.Release)]
         [RequiresUnreferencedCode("Uses Activator.CreateInstance to construct non-generic dictionary types.")]
         [RequiresDynamicCode("Uses Activator.CreateInstance to construct non-generic dictionary types.")]

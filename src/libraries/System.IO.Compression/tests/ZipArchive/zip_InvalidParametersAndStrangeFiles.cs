@@ -182,6 +182,55 @@ namespace System.IO.Compression.Tests
         }
 
         [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public static async Task ReadCentralDirectory_AesEntryLocalHeaderOffsetPastEndOfStream_DoesNotThrowUnexpectedly(bool async)
+        {
+            // Take a valid AES-encrypted archive and corrupt the first central directory record so its
+            // local header offset points past the end of the stream. Eagerly reading the AES salt while
+            // parsing the central directory must not leak an ArgumentOutOfRangeException from seeking
+            // there; the error is deferred until the entry is actually opened, matching the behavior of
+            // non-encrypted entries.
+            byte[] bytes;
+            using (LocalMemoryStream original = await LocalMemoryStream.ReadAppFileAsync(passwordProtected("PasswordProtected_DifferentPasswords.zip")))
+            {
+                bytes = original.ToArray();
+            }
+
+            // Locate the central directory via the end-of-central-directory record (rather than
+            // searching for a signature, which could match coincidental bytes inside encrypted data),
+            // then overwrite the first record's 4-byte relative-offset-of-local-header field (at offset 42
+            // of the 46-byte header) with a value larger than int.MaxValue. MemoryStream.Seek throws
+            // ArgumentOutOfRangeException for offsets above int.MaxValue, which is the crash being guarded.
+            ReadOnlySpan<byte> endOfCentralDirectorySignature = [0x50, 0x4B, 0x05, 0x06];
+            ReadOnlySpan<byte> centralDirectorySignature = [0x50, 0x4B, 0x01, 0x02];
+            const int OffsetOfStartOfCentralDirectoryPosition = 16;
+            const int RelativeOffsetOfLocalHeaderPosition = 42;
+
+            int endOfCentralDirectory = bytes.AsSpan().LastIndexOf(endOfCentralDirectorySignature);
+            Assert.True(endOfCentralDirectory >= 0);
+            int centralDirectoryStart = (int)BinaryPrimitives.ReadUInt32LittleEndian(
+                bytes.AsSpan(endOfCentralDirectory + OffsetOfStartOfCentralDirectoryPosition));
+            Assert.True(bytes.AsSpan(centralDirectoryStart).StartsWith(centralDirectorySignature));
+            BinaryPrimitives.WriteUInt32LittleEndian(
+                bytes.AsSpan(centralDirectoryStart + RelativeOffsetOfLocalHeaderPosition), 0xF0000000);
+
+            using MemoryStream stream = new MemoryStream(bytes);
+            ZipArchive archive = await CreateZipArchive(async, stream, ZipArchiveMode.Read);
+
+            // Enumerating the entries parses the central directory and eagerly reads AES salts. For the
+            // corrupted offset this must not throw ArgumentOutOfRangeException from seeking past the end.
+            ZipArchiveEntry corruptedEntry = archive.Entries[0];
+            Assert.True(corruptedEntry.IsEncrypted);
+
+            // The error is deferred: opening the corrupted entry throws InvalidDataException, just like a
+            // non-encrypted entry whose local header offset points past the end of the stream.
+            await Assert.ThrowsAsync<InvalidDataException>(() => OpenEntryStream(async, corruptedEntry));
+
+            await DisposeZipArchive(async, archive);
+        }
+
+        [Theory]
         [MemberData(nameof(Get_Booleans_Data))]
         public static async Task LargeArchive_DataDescriptor_Read_NonZip64_FileLengthGreaterThanIntMax(bool async)
         {
@@ -278,9 +327,8 @@ namespace System.IO.Compression.Tests
             // the window portion [0, s_bufferSize), so the tail [s_bufferSize, end) must
             // never be touched regardless of how many iterations the loop takes.
             const int sentinelSize = 64;
-            byte[] buffer = new byte[s_bufferSize + sentinelSize];
-            Array.Fill<byte>(buffer, 0xDE);
-
+            byte[] buffer = Array.CreateFilled<byte>(s_bufferSize + sentinelSize, 0xDE);
+            
             await Assert.ThrowsAsync<InvalidDataException>(async () =>
             {
                 int read;
@@ -357,7 +405,7 @@ namespace System.IO.Compression.Tests
 
         [Theory]
         [MemberData(nameof(Get_Booleans_Data))]
-        public static async Task ZipArchiveEntry_CorruptedStream_UnCompressedSizeBiggerThanExpected_NothingShouldBreak(bool async)
+        public static async Task ZipArchiveEntry_CorruptedStream_UncompressedSizeBiggerThanActualData_ThrowsInvalidDataException(bool async)
         {
             MemoryStream stream = await LocalMemoryStream.ReadAppFileAsync(zfile("normal.zip"));
 
@@ -371,9 +419,7 @@ namespace System.IO.Compression.Tests
             {
                 Stream source = await OpenEntryStream(async, e);
 
-                await source.CopyToAsync(ms);
-                Assert.True(e.Length > ms.Length);           // Even uncompressed size is bigger than decompressed size there should be no error
-                Assert.True(e.CompressedLength < ms.Length);
+                await Assert.ThrowsAsync<InvalidDataException>(() => source.CopyToAsync(ms));
 
                 await DisposeStream(async, source);
             }
@@ -607,6 +653,87 @@ namespace System.IO.Compression.Tests
                 }
             }
             return -1;
+        }
+
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public static async Task ZipArchive_EmptyStream_ReportsEmptyStream(bool async, bool canSeek)
+        {
+            using var memoryStream = new MemoryStream();
+            using var stream = new WrappedStream(memoryStream, canRead: true, canWrite: false, canSeek);
+
+            InvalidDataException exception = await Assert.ThrowsAsync<InvalidDataException>(
+                () => CreateZipArchive(async, stream, ZipArchiveMode.Read));
+
+            Assert.Equal(SR.EmptyArchiveStream, exception.Message);
+        }
+
+        public static IEnumerable<object[]> InvalidStreamDiagnostics_Data()
+        {
+            foreach (bool async in _bools)
+            foreach (ZipArchiveMode mode in new[] { ZipArchiveMode.Read, ZipArchiveMode.Update })
+            foreach (bool canSeek in _bools)
+            foreach (int length in new[] { 1, 17, 18, 21, 22, 64 })
+            {
+                if (mode == ZipArchiveMode.Update && !canSeek)
+                {
+                    continue;
+                }
+
+                yield return new object[] { async, mode, canSeek, length };
+            }
+        }
+
+        [Theory]
+        [MemberData(nameof(InvalidStreamDiagnostics_Data))]
+        public static async Task ZipArchive_InvalidStream_ReportsMissingEOCD(bool async, ZipArchiveMode mode, bool canSeek, int length)
+        {
+            using var memoryStream = new MemoryStream(new byte[length]);
+            using var stream = new WrappedStream(memoryStream, canRead: true, canWrite: true, canSeek);
+
+            InvalidDataException exception = await Assert.ThrowsAsync<InvalidDataException>(
+                () => CreateZipArchive(async, stream, mode));
+
+            Assert.Equal(SR.EOCDNotFound, exception.Message);
+        }
+
+        [Theory]
+        [InlineData(false, ZipArchiveMode.Create)]
+        [InlineData(true, ZipArchiveMode.Create)]
+        [InlineData(false, ZipArchiveMode.Update)]
+        [InlineData(true, ZipArchiveMode.Update)]
+        public static async Task ZipArchive_EmptyStream_CanCreateArchive(bool async, ZipArchiveMode mode)
+        {
+            using var stream = new MemoryStream();
+            ZipArchive archive = await CreateZipArchive(async, stream, mode, leaveOpen: true);
+            await DisposeZipArchive(async, archive);
+
+            stream.Position = 0;
+            archive = await CreateZipArchive(async, stream, ZipArchiveMode.Read);
+            Assert.Empty(archive.Entries);
+            await DisposeZipArchive(async, archive);
+        }
+
+        [Theory]
+        [InlineData(false, ZipArchiveMode.Read)]
+        [InlineData(true, ZipArchiveMode.Read)]
+        [InlineData(false, ZipArchiveMode.Update)]
+        [InlineData(true, ZipArchiveMode.Update)]
+        public static async Task ZipArchive_PrefixedArchive_CanRead(bool async, ZipArchiveMode mode)
+        {
+            using var stream = new MemoryStream();
+            stream.Write("This is a prefix."u8);
+            ZipArchive archive = await CreateZipArchive(async, stream, ZipArchiveMode.Create, leaveOpen: true);
+            archive.CreateEntry("test.txt");
+            await DisposeZipArchive(async, archive);
+
+            stream.Position = 0;
+            archive = await CreateZipArchive(async, stream, mode);
+            Assert.Equal("test.txt", Assert.Single(archive.Entries).FullName);
+            await DisposeZipArchive(async, archive);
         }
 
         [Theory]

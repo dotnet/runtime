@@ -52,6 +52,7 @@ namespace System.Text.Json.Serialization.Converters
         // This is used to prevent flooding the cache due to exponential bitwise combinations of flags.
         // Since multiple threads can add to the cache, a few more values might be added.
         private const int NameCacheSizeSoftLimit = 64;
+        private const int NameCacheMaxStringLength = 1024;
 
         public EnumConverter(EnumConverterOptions converterOptions, JsonNamingPolicy? namingPolicy, JsonSerializerOptions options)
         {
@@ -75,7 +76,7 @@ namespace System.Text.Json.Serialization.Converters
                 _nameCacheForReading.TryAdd(fieldInfo.JsonName, fieldInfo.Key);
             }
 
-            if (namingPolicy != null)
+            if (namingPolicy is not null)
             {
                 // Additionally populate the field index with the default names of fields that used a naming policy.
                 // This is done to preserve backward compat: default names should still be recognized by the parser.
@@ -204,7 +205,7 @@ namespace System.Text.Json.Serialization.Converters
 
             if (IsDefinedValueOrCombinationOfValues(key))
             {
-                Debug.Assert(s_isFlagsEnum || dictionaryKeyPolicy != null, "Should only be entered by flags enums or dictionary key policy.");
+                Debug.Assert(s_isFlagsEnum || dictionaryKeyPolicy is not null, "Should only be entered by flags enums or dictionary key policy.");
                 string stringValue = FormatEnumAsString(key, value, dictionaryKeyPolicy);
                 if (dictionaryKeyPolicy is null && _nameCacheForWriting.Count < NameCacheSizeSoftLimit)
                 {
@@ -233,7 +234,7 @@ namespace System.Text.Json.Serialization.Converters
             }
         }
 
-        private unsafe bool TryParseEnumFromString(ref Utf8JsonReader reader, out T result)
+        private bool TryParseEnumFromString(ref Utf8JsonReader reader, out T result)
         {
             Debug.Assert(reader.TokenType is JsonTokenType.String or JsonTokenType.PropertyName);
 
@@ -261,7 +262,7 @@ namespace System.Text.Json.Serialization.Converters
                 goto End;
             }
 
-            if (JsonHelpers.IntegerRegex.IsMatch(source))
+            if (JsonHelpers.IsInteger(source))
             {
                 // We found an integer that is not an enum field name.
                 if ((_converterOptions & EnumConverterOptions.AllowNumbers) != 0)
@@ -279,13 +280,13 @@ namespace System.Text.Json.Serialization.Converters
                 success = TryParseNamedEnum(source, out result);
             }
 
-            if (success && _nameCacheForReading.Count < NameCacheSizeSoftLimit)
+            if (success && source.Length <= NameCacheMaxStringLength && _nameCacheForReading.Count < NameCacheSizeSoftLimit)
             {
                 lookup.TryAdd(source, ConvertToUInt64(result));
             }
 
         End:
-            if (rentedBuffer != null)
+            if (rentedBuffer is not null)
             {
                 charBuffer.Clear();
                 ArrayPool<char>.Shared.Return(rentedBuffer);
@@ -393,7 +394,7 @@ namespace System.Text.Json.Serialization.Converters
         /// <summary>
         /// Attempt to format the enum value as a comma-separated string of flag values, or returns false if not a valid flag combination.
         /// </summary>
-        private unsafe string FormatEnumAsString(ulong key, T value, JsonNamingPolicy? dictionaryKeyPolicy)
+        private string FormatEnumAsString(ulong key, T value, JsonNamingPolicy? dictionaryKeyPolicy)
         {
             Debug.Assert(IsDefinedValueOrCombinationOfValues(key), "must only be invoked against valid enum values.");
             Debug.Assert(
@@ -434,7 +435,7 @@ namespace System.Text.Json.Serialization.Converters
             }
             else
             {
-                Debug.Assert(dictionaryKeyPolicy != null);
+                Debug.Assert(dictionaryKeyPolicy is not null);
 
                 foreach (EnumFieldInfo enumField in _enumFieldInfo)
                 {
@@ -530,13 +531,8 @@ namespace System.Text.Json.Serialization.Converters
 
         private static EnumFieldInfo[] ResolveEnumFields(JsonNamingPolicy? namingPolicy)
         {
-#if NET
             string[] names = Enum.GetNames<T>();
             T[] values = Enum.GetValues<T>();
-#else
-            string[] names = Enum.GetNames(typeof(T));
-            T[] values = (T[])Enum.GetValues(typeof(T));
-#endif
             Debug.Assert(names.Length == values.Length);
 
             Dictionary<string, string>? enumMemberAttributes = null;
@@ -556,14 +552,14 @@ namespace System.Text.Json.Serialization.Converters
                 ulong key = ConvertToUInt64(value);
                 EnumFieldNameKind kind;
 
-                if (enumMemberAttributes != null && enumMemberAttributes.TryGetValue(originalName, out string? attributeName))
+                if (enumMemberAttributes is not null && enumMemberAttributes.TryGetValue(originalName, out string? attributeName))
                 {
                     originalName = attributeName;
                     kind = EnumFieldNameKind.Attribute;
                 }
                 else
                 {
-                    kind = namingPolicy != null ? EnumFieldNameKind.NamingPolicy : EnumFieldNameKind.Default;
+                    kind = namingPolicy is not null ? EnumFieldNameKind.NamingPolicy : EnumFieldNameKind.Default;
                 }
 
                 string jsonName = ResolveAndValidateJsonName(originalName, namingPolicy, kind);
@@ -700,7 +696,7 @@ namespace System.Text.Json.Serialization.Converters
             {
                 // We want values with more bits set to come first so negate the pop count.
                 // Keep the index as a second comparand so that sorting stability is preserved.
-                indices[i] = (-PopCount(enumFields[i].Key), i);
+                indices[i] = (-(int)ulong.PopCount(enumFields[i].Key), i);
             }
 
             Array.Sort(indices);
@@ -714,21 +710,6 @@ namespace System.Text.Json.Serialization.Converters
             }
 
             return sortedFields;
-        }
-
-        private static int PopCount(ulong value)
-        {
-#if NET
-            return (int)ulong.PopCount(value);
-#else
-            int count = 0;
-            while (value != 0)
-            {
-                value &= value - 1;
-                count++;
-            }
-            return count;
-#endif
         }
 
         private enum EnumFieldNameKind

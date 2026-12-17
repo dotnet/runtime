@@ -5,7 +5,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Extensions.Options;
 
@@ -73,22 +72,26 @@ namespace Microsoft.Extensions.Logging.Console
                 return colorOverride;
             }
 
-            if (
-#if NETFRAMEWORK
-                Environment.OSVersion.Platform != PlatformID.Win32NT
-#else
-                !RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
-#endif
-                )
+            if (!OperatingSystem.IsWindows())
             {
                 return true;
             }
 
             // for Windows, check the console mode
-            var stdOutHandle = Interop.Kernel32.GetStdHandle(Interop.Kernel32.STD_OUTPUT_HANDLE);
-            if (!Interop.Kernel32.GetConsoleMode(stdOutHandle, out int consoleMode))
+            nint stdOutHandle;
+            // SAFETY: To be audited
+            unsafe
             {
-                return false;
+                stdOutHandle = Interop.Kernel32.GetStdHandle(Interop.Kernel32.STD_OUTPUT_HANDLE);
+            }
+            int consoleMode;
+            // SAFETY: To be audited
+            unsafe
+            {
+                if (!Interop.Kernel32.GetConsoleMode(stdOutHandle, out consoleMode))
+                {
+                    return false;
+                }
             }
 
             return (consoleMode & Interop.Kernel32.ENABLE_VIRTUAL_TERMINAL_PROCESSING) == Interop.Kernel32.ENABLE_VIRTUAL_TERMINAL_PROCESSING;

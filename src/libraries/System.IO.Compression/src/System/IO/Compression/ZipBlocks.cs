@@ -27,7 +27,7 @@ namespace System.IO.Compression
         public ushort Size => _size;
         public byte[] Data => _data ??= [];
 
-        public unsafe void WriteBlock(Stream stream)
+        public void WriteBlock(Stream stream)
         {
             Span<byte> extraFieldHeader = stackalloc byte[SizeOfHeader];
             WriteBlockCore(extraFieldHeader);
@@ -404,9 +404,9 @@ namespace System.IO.Compression
             return zip64Field;
         }
 
-        public static void RemoveZip64Blocks(List<ZipGenericExtraField> extraFields)
+        public static bool RemoveZip64Blocks(List<ZipGenericExtraField> extraFields)
         {
-            extraFields.RemoveAll(field => field.Tag == TagConstant);
+            return extraFields.RemoveAll(field => field.Tag == TagConstant) != 0;
         }
 
         public void WriteBlockCore(Span<byte> extraFieldData)
@@ -440,7 +440,7 @@ namespace System.IO.Compression
             }
         }
 
-        public unsafe void WriteBlock(Stream stream)
+        public void WriteBlock(Stream stream)
         {
             Span<byte> extraFieldData = stackalloc byte[TotalSize];
             WriteBlockCore(extraFieldData);
@@ -479,7 +479,7 @@ namespace System.IO.Compression
             return true;
         }
 
-        public static unsafe Zip64EndOfCentralDirectoryLocator TryReadBlock(Stream stream)
+        public static Zip64EndOfCentralDirectoryLocator TryReadBlock(Stream stream)
         {
             Span<byte> blockContents = stackalloc byte[TotalSize];
             int bytesRead = stream.ReadAtLeast(blockContents, blockContents.Length, throwOnEndOfStream: false);
@@ -501,7 +501,7 @@ namespace System.IO.Compression
 
         }
 
-        public static unsafe void WriteBlock(Stream stream, long zip64EOCDRecordStart)
+        public static void WriteBlock(Stream stream, long zip64EOCDRecordStart)
         {
             Span<byte> blockContents = stackalloc byte[TotalSize];
             WriteBlockCore(blockContents, zip64EOCDRecordStart);
@@ -558,7 +558,7 @@ namespace System.IO.Compression
             return true;
         }
 
-        public static unsafe Zip64EndOfCentralDirectoryRecord TryReadBlock(Stream stream)
+        public static Zip64EndOfCentralDirectoryRecord TryReadBlock(Stream stream)
         {
             Span<byte> blockContents = stackalloc byte[BlockConstantSectionSize];
             int bytesRead = stream.ReadAtLeast(blockContents, blockContents.Length, throwOnEndOfStream: false);
@@ -590,7 +590,7 @@ namespace System.IO.Compression
             BinaryPrimitives.WriteInt64LittleEndian(blockContents[FieldLocations.OffsetOfCentralDirectory..], startOfCentralDirectory);
         }
 
-        public static unsafe void WriteBlock(Stream stream, long numberOfEntries, long startOfCentralDirectory, long sizeOfCentralDirectory)
+        public static void WriteBlock(Stream stream, long numberOfEntries, long startOfCentralDirectory, long sizeOfCentralDirectory)
         {
             Span<byte> blockContents = stackalloc byte[BlockConstantSectionSize];
             WriteBlockCore(blockContents, numberOfEntries, startOfCentralDirectory, sizeOfCentralDirectory);
@@ -620,15 +620,15 @@ namespace System.IO.Compression
             extraFieldLength = BinaryPrimitives.ReadUInt16LittleEndian(fixedHeaderBuffer[relativeExtraFieldLengthLocation..]);
         }
 
-        private static List<ZipGenericExtraField> GetExtraFieldPostReadWork(Span<byte> extraFieldBuffer, out byte[] trailingData)
+        private static List<ZipGenericExtraField> GetExtraFieldPostReadWork(Span<byte> extraFieldBuffer, out byte[] trailingData, out bool usesZip64)
         {
             List<ZipGenericExtraField> list = ZipGenericExtraField.ParseExtraField(extraFieldBuffer, out ReadOnlySpan<byte> trailingDataSpan);
-            Zip64ExtraField.RemoveZip64Blocks(list);
+            usesZip64 = Zip64ExtraField.RemoveZip64Blocks(list);
             trailingData = trailingDataSpan.ToArray();
             return list;
         }
 
-        public static unsafe List<ZipGenericExtraField> GetExtraFields(Stream stream, out byte[] trailingData)
+        public static List<ZipGenericExtraField> GetExtraFields(Stream stream, out byte[] trailingData, out bool usesZip64)
         {
             // assumes that TrySkipBlock has already been called, so we don't have to validate twice
 
@@ -647,7 +647,7 @@ namespace System.IO.Compression
                 stream.Seek(filenameLength, SeekOrigin.Current);
                 stream.ReadExactly(extraFieldBuffer);
 
-                return GetExtraFieldPostReadWork(extraFieldBuffer, out trailingData);
+                return GetExtraFieldPostReadWork(extraFieldBuffer, out trailingData, out usesZip64);
             }
             finally
             {
@@ -702,7 +702,7 @@ namespace System.IO.Compression
         }
 
         // will not throw end of stream exception
-        public static unsafe bool TrySkipBlock(Stream stream)
+        public static bool TrySkipBlock(Stream stream)
         {
             Span<byte> blockBytes = stackalloc byte[FieldLengths.Signature];
             int bytesRead = stream.ReadAtLeast(blockBytes, blockBytes.Length, throwOnEndOfStream: false);
@@ -827,7 +827,7 @@ namespace System.IO.Compression
             return true;
         }
 
-        public unsafe void WriteBlock(Stream stream)
+        public void WriteBlock(Stream stream)
         {
             Span<byte> buffer = stackalloc byte[TotalSize];
             WriteBlockCore(buffer);
@@ -1009,6 +1009,15 @@ namespace System.IO.Compression
                 // Data needs to come from two sources, and we must thus copy data into a single address space.
                 else
                 {
+                    // FilenameLength, ExtraFieldLength, and FileCommentLength are read directly from the header and
+                    // can be up to ushort.MaxValue each, so the buffer we're about to rent could be up to ~192KB.
+                    // If the stream is seekable, fail fast when the header claims more trailing data than actually
+                    // remains in the stream, avoiding a wasted large allocation for every malformed entry.
+                    if (furtherReads.CanSeek && bytesToRead > furtherReads.Length - furtherReads.Position)
+                    {
+                        return false;
+                    }
+
                     if (dynamicHeaderSize > StackAllocationThreshold)
                     {
                         arrayPoolBuffer = ArrayPool<byte>.Shared.Rent(dynamicHeaderSize);
@@ -1096,7 +1105,7 @@ namespace System.IO.Compression
             BinaryPrimitives.WriteUInt16LittleEndian(blockContents[FieldLocations.ArchiveCommentLength..], (ushort)archiveComment.Length);
         }
 
-        public static unsafe void WriteBlock(Stream stream, long numberOfEntries, long startOfCentralDirectory, long sizeOfCentralDirectory, byte[] archiveComment)
+        public static void WriteBlock(Stream stream, long numberOfEntries, long startOfCentralDirectory, long sizeOfCentralDirectory, byte[] archiveComment)
         {
             Span<byte> blockContents = stackalloc byte[TotalSize];
 
@@ -1155,14 +1164,14 @@ namespace System.IO.Compression
             return true;
         }
 
-        public static unsafe ZipEndOfCentralDirectoryBlock ReadBlock(Stream stream)
+        public static ZipEndOfCentralDirectoryBlock ReadBlock(Stream stream)
         {
             Span<byte> blockContents = stackalloc byte[TotalSize];
             int bytesRead = stream.ReadAtLeast(blockContents, blockContents.Length, throwOnEndOfStream: false);
 
             if (!TryReadBlockInitialize(stream, blockContents, bytesRead, out ZipEndOfCentralDirectoryBlock? eocdBlock, out bool readComment))
             {
-                // // We shouldn't get here becasue we found the eocd block using the signature finder
+                // We shouldn't get here because we found the EOCD block using the signature finder
                 throw new InvalidDataException(SR.EOCDNotFound);
             }
             else if (readComment)

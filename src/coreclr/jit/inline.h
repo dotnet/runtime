@@ -344,8 +344,12 @@ class InlineResult
 public:
     // Construct a new InlineResult to help evaluate a
     // particular call for inlining.
-    InlineResult(
-        Compiler* compiler, GenTreeCall* call, Statement* stmt, const char* description, bool doNotReport = false);
+    InlineResult(Compiler*             compiler,
+                 GenTreeCall*          call,
+                 Statement*            stmt,
+                 const char*           description,
+                 bool                  doNotReport = false,
+                 CORINFO_METHOD_HANDLE callee      = nullptr);
 
     // Construct a new InlineResult to evaluate a particular
     // method to see if it is inlineable.
@@ -595,6 +599,7 @@ struct InlineCandidateInfo : public HandleHistogramProfileCandidateInfo
 {
     CORINFO_CLASS_HANDLE   guardedClassHandle;
     CORINFO_METHOD_HANDLE  guardedMethodHandle;
+    CORINFO_METHOD_HANDLE  guardedBaseMethodHandle;
     CORINFO_LOOKUP         guardedMethodInstParamLookup;
     CORINFO_RESOLVED_TOKEN guardedMethodResolvedToken;        // Only used by R2R
     CORINFO_RESOLVED_TOKEN guardedMethodUnboxedResolvedToken; // hMethod is the unboxed entry; token data is used by R2R
@@ -621,8 +626,20 @@ struct InlineCandidateInfo : public HandleHistogramProfileCandidateInfo
     unsigned clsAttr;
     unsigned methAttr;
 
+    // True if the target of this candidate can be inlined. GDV candidates are kept
+    // around even when it can't be, so this is what tells the two apart.
+    //
+    bool isInlineable;
+
     CorInfoInitClassResult initClassResult;
     InlineContext*         inlinersContext;
+
+#ifdef DEBUG
+    // Position of this candidate in its enclosing body's shuffled group of async inline
+    // candidates, under async inlining stress. -1 means the candidate is not part of any
+    // group and so is left to the normal policy; see Compiler::fgAsyncStressPrepare.
+    int asyncStressIndex = -1;
+#endif // DEBUG
 };
 
 // LateDevirtualizationInfo
@@ -862,6 +879,11 @@ public:
     {
         return m_Unboxed;
     }
+
+    bool IsAsyncCall() const
+    {
+        return m_IsAsyncCall;
+    }
 #endif
 
     unsigned GetImportedILSize() const
@@ -926,6 +948,7 @@ private:
     bool          m_Devirtualized : 1; // true if this was a devirtualized call
     bool          m_Guarded       : 1; // true if this was a guarded call
     bool          m_Unboxed       : 1; // true if this call now invokes the unboxed entry
+    bool          m_IsAsyncCall   : 1; // true if the call being inlined was an async call
 
 #endif // defined(DEBUG)
 

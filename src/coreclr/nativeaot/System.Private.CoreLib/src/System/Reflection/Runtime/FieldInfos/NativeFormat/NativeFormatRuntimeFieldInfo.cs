@@ -7,7 +7,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
 using System.Reflection.Runtime.BindingFlagSupport;
-using System.Reflection.Runtime.CustomAttributes;
 using System.Reflection.Runtime.FieldInfos;
 using System.Reflection.Runtime.General;
 using System.Reflection.Runtime.General.NativeFormat;
@@ -64,9 +63,9 @@ namespace System.Reflection.Runtime.FieldInfos.NativeFormat
             }
         }
 
-        public sealed override Type[] GetOptionalCustomModifiers() => FieldTypeHandle.GetCustomModifiers(_reader, _contextTypeInfo.TypeContext, optional: true);
+        public sealed override Type[] GetOptionalCustomModifiers() => GetSignature().GetCustomModifiers(0, isOptional: true);
 
-        public sealed override Type[] GetRequiredCustomModifiers() => FieldTypeHandle.GetCustomModifiers(_reader, _contextTypeInfo.TypeContext, optional: false);
+        public sealed override Type[] GetRequiredCustomModifiers() => GetSignature().GetCustomModifiers(0, isOptional: false);
 
         public sealed override int MetadataToken
         {
@@ -144,29 +143,26 @@ namespace System.Reflection.Runtime.FieldInfos.NativeFormat
             return ReflectionCoreExecution.ExecutionEnvironment.TryGetFieldAccessor(this._reader, this.DeclaringType.TypeHandle, this.FieldType.TypeHandle, _fieldHandle);
         }
 
-        protected sealed override RuntimeTypeInfo FieldRuntimeType
-        {
-            get
-            {
-                TypeContext typeContext = _contextTypeInfo.TypeContext;
-                return FieldTypeHandle.Resolve(_reader, typeContext);
-            }
-        }
+        protected sealed override RuntimeTypeInfo FieldRuntimeType => GetSignature().FieldType.GetRuntimeTypeInfo();
 
         protected sealed override RuntimeTypeInfo DefiningType { get { return _definingTypeInfo; } }
 
-        protected sealed override IEnumerable<CustomAttributeData> TrueCustomAttributes => RuntimeCustomAttributeData.GetCustomAttributes(_reader, _field.CustomAttributes);
+        internal sealed override MetadataReader GetMetadataReader() => _reader;
 
-        protected sealed override int ExplicitLayoutFieldOffsetData => (int)(_field.Offset);
+        internal sealed override CustomAttributeHandleCollection GetCustomAttributeHandles() => _field.CustomAttributes;
 
-        public sealed override Type GetModifiedFieldType() => ModifiedType.Create(FieldRuntimeType.ToType(), _reader, FieldTypeHandle);
+        internal sealed override int ExplicitLayoutFieldOffsetData => (int)(_field.Offset);
 
-        private Handle FieldTypeHandle => _field.Signature.GetFieldSignature(_reader).Type;
+        public sealed override Type GetModifiedFieldType() => ModifiedType.Create(FieldType, GetSignature());
+
+        private Signature GetSignature() =>
+            _lazySignature ??= new Signature(_reader, _field.Signature.GetFieldSignature(_reader).Blob, _contextTypeInfo.TypeContext);
 
         private readonly NativeFormatRuntimeNamedTypeInfo _definingTypeInfo;
         private readonly FieldHandle _fieldHandle;
 
         private readonly MetadataReader _reader;
         private readonly Field _field;
+        private volatile Signature? _lazySignature;
     }
 }

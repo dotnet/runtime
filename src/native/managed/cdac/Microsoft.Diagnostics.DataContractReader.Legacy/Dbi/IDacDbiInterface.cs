@@ -22,11 +22,32 @@ public unsafe partial interface ICorDebugDataTarget
     int GetThreadContext(uint threadId, uint contextFlags, uint contextSize, byte* pContext);
 }
 
+[GeneratedComInterface]
+[Guid("A1B8A756-3CB6-4CCB-979F-3DF999673A59")]
+public unsafe partial interface ICorDebugMutableDataTarget : ICorDebugDataTarget
+{
+    [PreserveSig]
+    int WriteVirtual(ulong address, byte* pBuffer, uint bytesRequested);
+
+    [PreserveSig]
+    int SetThreadContext(uint threadId, uint contextSize, byte* pContext);
+
+    [PreserveSig]
+    int ContinueStatusChanged(uint threadId, uint continueStatus);
+}
+
 [StructLayout(LayoutKind.Sequential)]
 public struct COR_TYPEID
 {
     public ulong token1;
     public ulong token2;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public unsafe struct ContextBuffer
+{
+    public byte* pContextBytes;
+    public uint contextSize;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -142,6 +163,16 @@ public struct DacDbiTargetBuffer
 {
     public ulong pAddress;
     public uint cbSize;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct NativeCodeFunctionData
+{
+    public DacDbiTargetBuffer hotRegion;
+    public DacDbiTargetBuffer coldRegion;
+    public Interop.BOOL isInstantiatedGeneric;
+    public ulong vmNativeCodeMethodDescToken;
+    public ulong encVersion;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -326,8 +357,8 @@ public struct DebuggerIPCE_STRData_StubFrame
 
 // Holds data for each stack frame or chain, passed from the RC to the DI during a
 // stack walk. Mirrors the native Debugger_STRData in src/coreclr/debug/inc/dacdbistructures.h.
-// ctx is a host-sized pointer to a dbi-allocated DT_CONTEXT buffer the DAC writes through;
-// paths that produce no context (e.g. EnumerateInternalFrames cStubFrame entries) leave it 0.
+// ctx wraps a host-sized pointer to a DBI-owned buffer (plus its size) holding the
+// target's opaque CONTEXT byte image; paths that produce no context leave it zeroed.
 [StructLayout(LayoutKind.Explicit)]
 public struct Debugger_STRData
 {
@@ -338,13 +369,23 @@ public struct Debugger_STRData
         cRuntimeNativeFrame = 2,
     }
 
-    [FieldOffset(0)] public ulong fp;                           // FramePointer (CORDB_ADDRESS)
-    [FieldOffset(8)] public nuint ctx;                          // DT_CONTEXT* (host-sized)
-    [FieldOffset(16)] public ulong vmCurrentAppDomainToken;     // VMPTR_AppDomain
-    [FieldOffset(24)] public EType eType;
+    [FieldOffset(0)] public ulong fp;                           // CORDB_ADDRESS
+    [FieldOffset(8)] public ContextBuffer ctx;                  // ContextBuffer (host-sized pointer + size)
+    [FieldOffset(24)] public ulong vmCurrentAppDomainToken;     // VMPTR_AppDomain
+    [FieldOffset(32)] public EType eType;
     // v (method frame) and stubFrame overlap, mirroring the native anonymous union.
-    [FieldOffset(32)] public DebuggerIPCE_STRData_MethodFrame v;
-    [FieldOffset(32)] public DebuggerIPCE_STRData_StubFrame stubFrame;
+    [FieldOffset(40)] public DebuggerIPCE_STRData_MethodFrame v;
+    [FieldOffset(40)] public DebuggerIPCE_STRData_StubFrame stubFrame;
+}
+
+public enum FrameType
+{
+    Invalid = 0,
+    ManagedStackFrame = 1,
+    ExplicitFrame = 2,
+    NativeStackFrame = 3,
+    NativeRuntimeUnwindableStackFrame = 4,
+    AtEndOfStack = 5,
 }
 
 #pragma warning restore CS0649
@@ -448,6 +489,7 @@ public enum DynamicMethodType
     kNone = 0,
     kDiagnosticHidden = 1,
     kLCGMethod = 2,
+    kDiagnosticHiddenLCGMethod = 3,
 }
 
 public enum CorDebugThreadState
@@ -486,6 +528,12 @@ public enum CorDebugGenerationTypes
 public enum IlNum : int
 {
     TYPECTXT_ILNUM = -3,
+    MAX_ILNUM = -6,
+}
+
+public enum CorDebugMappingResult : int
+{
+    MAPPING_NO_INFO = 0x4,
 }
 
 [Flags]
@@ -507,6 +555,161 @@ public enum CorDebugSetContextFlags
     SET_CONTEXT_FLAG_UNWIND_FRAME = 0x2,
 }
 
+public enum CorDebugRegister : int
+{
+    REGISTER_INSTRUCTION_POINTER = 0,
+    REGISTER_STACK_POINTER = 1,
+    REGISTER_FRAME_POINTER = 2,
+
+    REGISTER_X86_EIP = 0,
+    REGISTER_X86_ESP = 1,
+    REGISTER_X86_EBP = 2,
+    REGISTER_X86_EAX = 3,
+    REGISTER_X86_ECX = 4,
+    REGISTER_X86_EDX = 5,
+    REGISTER_X86_EBX = 6,
+    REGISTER_X86_ESI = 7,
+    REGISTER_X86_EDI = 8,
+    REGISTER_X86_FPSTACK_0 = 9,
+    REGISTER_X86_FPSTACK_1 = 10,
+    REGISTER_X86_FPSTACK_2 = 11,
+    REGISTER_X86_FPSTACK_3 = 12,
+    REGISTER_X86_FPSTACK_4 = 13,
+    REGISTER_X86_FPSTACK_5 = 14,
+    REGISTER_X86_FPSTACK_6 = 15,
+    REGISTER_X86_FPSTACK_7 = 16,
+
+    REGISTER_AMD64_RIP = 0,
+    REGISTER_AMD64_RSP = 1,
+    REGISTER_AMD64_RBP = 2,
+    REGISTER_AMD64_RAX = 3,
+    REGISTER_AMD64_RCX = 4,
+    REGISTER_AMD64_RDX = 5,
+    REGISTER_AMD64_RBX = 6,
+    REGISTER_AMD64_RSI = 7,
+    REGISTER_AMD64_RDI = 8,
+    REGISTER_AMD64_R8 = 9,
+    REGISTER_AMD64_R9 = 10,
+    REGISTER_AMD64_R10 = 11,
+    REGISTER_AMD64_R11 = 12,
+    REGISTER_AMD64_R12 = 13,
+    REGISTER_AMD64_R13 = 14,
+    REGISTER_AMD64_R14 = 15,
+    REGISTER_AMD64_R15 = 16,
+    REGISTER_AMD64_XMM0 = 17,
+    REGISTER_AMD64_XMM1 = 18,
+    REGISTER_AMD64_XMM2 = 19,
+    REGISTER_AMD64_XMM3 = 20,
+    REGISTER_AMD64_XMM4 = 21,
+    REGISTER_AMD64_XMM5 = 22,
+    REGISTER_AMD64_XMM6 = 23,
+    REGISTER_AMD64_XMM7 = 24,
+    REGISTER_AMD64_XMM8 = 25,
+    REGISTER_AMD64_XMM9 = 26,
+    REGISTER_AMD64_XMM10 = 27,
+    REGISTER_AMD64_XMM11 = 28,
+    REGISTER_AMD64_XMM12 = 29,
+    REGISTER_AMD64_XMM13 = 30,
+    REGISTER_AMD64_XMM14 = 31,
+    REGISTER_AMD64_XMM15 = 32,
+
+    REGISTER_ARM_PC = 0,
+    REGISTER_ARM_SP = 1,
+    REGISTER_ARM_R0 = 2,
+    REGISTER_ARM_R1 = 3,
+    REGISTER_ARM_R2 = 4,
+    REGISTER_ARM_R3 = 5,
+    REGISTER_ARM_R4 = 6,
+    REGISTER_ARM_R5 = 7,
+    REGISTER_ARM_R6 = 8,
+    REGISTER_ARM_R7 = 9,
+    REGISTER_ARM_R8 = 10,
+    REGISTER_ARM_R9 = 11,
+    REGISTER_ARM_R10 = 12,
+    REGISTER_ARM_R11 = 13,
+    REGISTER_ARM_R12 = 14,
+    REGISTER_ARM_LR = 15,
+    REGISTER_ARM_D0 = 16,
+    REGISTER_ARM_D31 = 47,
+
+    REGISTER_ARM64_PC = 0,
+    REGISTER_ARM64_SP = 1,
+    REGISTER_ARM64_FP = 2,
+    REGISTER_ARM64_X0 = 3,
+    REGISTER_ARM64_X1 = 4,
+    REGISTER_ARM64_X2 = 5,
+    REGISTER_ARM64_X3 = 6,
+    REGISTER_ARM64_X4 = 7,
+    REGISTER_ARM64_X5 = 8,
+    REGISTER_ARM64_X6 = 9,
+    REGISTER_ARM64_X7 = 10,
+    REGISTER_ARM64_X8 = 11,
+    REGISTER_ARM64_X9 = 12,
+    REGISTER_ARM64_X10 = 13,
+    REGISTER_ARM64_X11 = 14,
+    REGISTER_ARM64_X12 = 15,
+    REGISTER_ARM64_X13 = 16,
+    REGISTER_ARM64_X14 = 17,
+    REGISTER_ARM64_X15 = 18,
+    REGISTER_ARM64_X16 = 19,
+    REGISTER_ARM64_X17 = 20,
+    REGISTER_ARM64_X18 = 21,
+    REGISTER_ARM64_X19 = 22,
+    REGISTER_ARM64_X20 = 23,
+    REGISTER_ARM64_X21 = 24,
+    REGISTER_ARM64_X22 = 25,
+    REGISTER_ARM64_X23 = 26,
+    REGISTER_ARM64_X24 = 27,
+    REGISTER_ARM64_X25 = 28,
+    REGISTER_ARM64_X26 = 29,
+    REGISTER_ARM64_X27 = 30,
+    REGISTER_ARM64_X28 = 31,
+    REGISTER_ARM64_LR = 32,
+    REGISTER_ARM64_V0 = 33,
+    REGISTER_ARM64_V31 = 64,
+
+    REGISTER_LOONGARCH64_PC = 0,
+    REGISTER_LOONGARCH64_SP = 1,
+    REGISTER_LOONGARCH64_FP = 2,
+    REGISTER_LOONGARCH64_RA = 3,
+    REGISTER_LOONGARCH64_TP = 4,
+    REGISTER_LOONGARCH64_A0 = 5,
+    REGISTER_LOONGARCH64_A7 = 12,
+    REGISTER_LOONGARCH64_T0 = 13,
+    REGISTER_LOONGARCH64_T8 = 21,
+    REGISTER_LOONGARCH64_X0 = 22,
+    REGISTER_LOONGARCH64_S0 = 23,
+    REGISTER_LOONGARCH64_S8 = 31,
+    REGISTER_LOONGARCH64_F0 = 32,
+    REGISTER_LOONGARCH64_F31 = 63,
+
+    REGISTER_RISCV64_PC = 0,
+    REGISTER_RISCV64_SP = 1,
+    REGISTER_RISCV64_FP = 2,
+    REGISTER_RISCV64_RA = 3,
+    REGISTER_RISCV64_GP = 4,
+    REGISTER_RISCV64_TP = 5,
+    REGISTER_RISCV64_T0 = 6,
+    REGISTER_RISCV64_T1 = 7,
+    REGISTER_RISCV64_T2 = 8,
+    REGISTER_RISCV64_S1 = 9,
+    REGISTER_RISCV64_A0 = 10,
+    REGISTER_RISCV64_A7 = 17,
+    REGISTER_RISCV64_S2 = 18,
+    REGISTER_RISCV64_S11 = 27,
+    REGISTER_RISCV64_T3 = 28,
+    REGISTER_RISCV64_T6 = 31,
+    REGISTER_RISCV64_F0 = 32,
+    REGISTER_RISCV64_F31 = 63,
+}
+
+public enum ContextCopyMode
+{
+    PreserveDestinationFlags = 0,
+    MergeSourceFlags,
+    UseExplicitFlags,
+}
+
 // Name-surface projection of IDacDbiInterface in native method order for COM binding validation.
 // Parameter shapes are intentionally coarse placeholders and will be refined with method implementation work.
 [GeneratedComInterface]
@@ -515,6 +718,9 @@ public unsafe partial interface IDacDbiInterface
 {
     [PreserveSig]
     int FlushCache();
+
+    [PreserveSig]
+    int Destroy();
 
     [PreserveSig]
     int DacSetTargetConsistencyChecks(Interop.BOOL fEnableAsserts);
@@ -640,25 +846,25 @@ public unsafe partial interface IDacDbiInterface
     int GetManagedStoppedContext(ulong vmThread, ulong* pRetVal);
 
     [PreserveSig]
-    int CreateStackWalk(ulong vmThread, byte* pInternalContextBuffer, nuint* ppSFIHandle);
+    int CreateStackWalk(ulong vmThread, ContextBuffer contextBuffer, nuint* ppSFIHandle);
 
     [PreserveSig]
     int DeleteStackWalk(nuint ppSFIHandle);
 
     [PreserveSig]
-    int GetStackWalkCurrentContext(nuint pSFIHandle, byte* pContext);
+    int GetStackWalkCurrentContext(nuint pSFIHandle, ContextBuffer contextBuffer);
 
     [PreserveSig]
-    int SetStackWalkCurrentContext(ulong vmThread, nuint pSFIHandle, int flag, byte* pContext);
+    int SetStackWalkCurrentContext(ulong vmThread, nuint pSFIHandle, int flag, ContextBuffer contextBuffer);
 
     [PreserveSig]
     int UnwindStackWalkFrame(nuint pSFIHandle, Interop.BOOL* pResult);
 
     [PreserveSig]
-    int CheckContext(ulong vmThread, byte* pContext);
+    int CheckContext(ulong vmThread, ContextBuffer contextBuffer);
 
     [PreserveSig]
-    int GetStackWalkCurrentFrameInfo(nuint pSFIHandle, nint pFrameData, int* pRetVal);
+    int GetStackWalkCurrentFrameInfo(nuint pSFIHandle, nint pFrameData, FrameType* pRetVal);
 
     [PreserveSig]
     int GetCountOfInternalFrames(ulong vmThread, uint* pRetVal);
@@ -670,10 +876,10 @@ public unsafe partial interface IDacDbiInterface
     int GetStackParameterSize(ulong controlPC, uint* pRetVal);
 
     [PreserveSig]
-    int IsLeafFrame(ulong vmThread, byte* pContext, Interop.BOOL* pResult);
+    int IsLeafFrame(ulong vmThread, ContextBuffer contextBuffer, Interop.BOOL* pResult);
 
     [PreserveSig]
-    int GetContext(ulong vmThread, byte* pContextBuffer);
+    int GetContext(ulong vmThread, ContextBuffer contextBuffer);
 
     [PreserveSig]
     int IsDiagnosticsHiddenOrLCGMethod(ulong vmMethodDesc, int* pRetVal);
@@ -691,10 +897,10 @@ public unsafe partial interface IDacDbiInterface
     int GetILCodeAndSig(ulong vmAssembly, uint functionToken, DacDbiTargetBuffer* pTargetBuffer, uint* pLocalSigToken);
 
     [PreserveSig]
-    int GetNativeCodeInfo(ulong vmAssembly, uint functionToken, nint pJitManagerList);
+    int GetNativeCodeInfo(ulong vmAssembly, uint functionToken, NativeCodeFunctionData* pCodeInfo);
 
     [PreserveSig]
-    int GetNativeCodeInfoForAddr(ulong codeAddress, nint pCodeInfo, ulong* pVmModule, uint* pFunctionToken);
+    int GetNativeCodeInfoForAddr(ulong codeAddress, NativeCodeFunctionData* pCodeInfo, ulong* pVmModule, uint* pFunctionToken);
 
     [PreserveSig]
     int IsValueType(ulong vmTypeHandle, Interop.BOOL* pResult);
@@ -843,19 +1049,16 @@ public unsafe partial interface IDacDbiInterface
     int GetGCHeapInformation(COR_HEAPINFO* pHeapInfo);
 
     [PreserveSig]
-    int GetPEFileMDInternalRW(ulong vmPEAssembly, ulong* pAddrMDInternalRW);
+    int HasReadWriteMetadata(ulong vmPEAssembly, Interop.BOOL* pHasReadWriteMetadata);
 
     [PreserveSig]
     int AreOptimizationsDisabled(ulong vmModule, uint methodTk, Interop.BOOL* pOptimizationsDisabled);
 
     [PreserveSig]
-    int GetDefinesBitField(uint* pDefines);
-
-    [PreserveSig]
-    int GetMDStructuresVersion(uint* pMDStructuresVersion);
-
-    [PreserveSig]
     int GetActiveRejitILCodeVersionNode(ulong vmModule, uint methodTk, ulong* pVmILCodeVersionNode);
+
+    [PreserveSig]
+    int GetEnCILCodeAndSig(ulong vmModule, uint methodTk, nuint enCVersion, DacDbiTargetBuffer* pCodeInfo, uint* pLocalSigToken);
 
     [PreserveSig]
     int GetNativeCodeVersionNode(ulong vmMethod, ulong codeStartAddress, ulong* pVmNativeCodeVersionNode);
@@ -896,4 +1099,83 @@ public unsafe partial interface IDacDbiInterface
 
     [PreserveSig]
     int GetGenericArgTokenIndex(ulong vmMethod, uint* pIndex);
+
+    [PreserveSig]
+    int GetReadWriteMetadataSize(ulong vmModule, uint* pSize);
+
+    [PreserveSig]
+    int FillReadWriteMetadata(ulong vmModule, byte* pBuffer, uint cbBuffer);
+
+    [PreserveSig]
+    int GetTargetContextSize(uint contextFlags, uint* pSize);
+
+    [PreserveSig]
+    int WriteRegistersToContext(ContextBuffer contextBuffer, CorDebugRegister* regs, uint nRegs, nuint* values);
+
+    [PreserveSig]
+    int ReadRegistersFromContext(ContextBuffer contextBuffer, CorDebugRegister* regs, uint nRegs, ulong* pValues);
+
+    [PreserveSig]
+    int GetAvailableRegistersMask(Interop.BOOL fActive, Interop.BOOL fQuickUnwind, uint regCount, byte* pAvailable);
+
+    [PreserveSig]
+    int ConvertJitRegNumToCorDebugRegister(uint jitRegNum, CorDebugRegister* pReg, Interop.BOOL* pIsAmbientSP);
+
+    [PreserveSig]
+    int WriteFloatRegisterToContext(ContextBuffer contextBuffer, CorDebugRegister reg, byte* pValue, uint valueSize);
+
+    [PreserveSig]
+    int ContextHasExtendedRegisters(ContextBuffer contextBuffer, Interop.BOOL* pResult);
+
+    [PreserveSig]
+    int CompareControlRegisters(ContextBuffer contextBuffer1, ContextBuffer contextBuffer2, Interop.BOOL* pResult);
+
+    [PreserveSig]
+    int CopyContext(ContextBuffer destinationContext, ContextBuffer sourceContext, ContextCopyMode copyMode, uint flags);
+    [PreserveSig]
+    int GetTargetInfo(TargetInfo* pTargetInfo);
+
+    [PreserveSig]
+    int GetRuntimeVersion(COR_VERSION* pVersion);
+
+    [PreserveSig]
+    int GetFullContextFlags(uint* pFlags);
+}
+
+public enum TargetArchitecture
+{
+    Unknown = 0,
+    X86,
+    AMD64,
+    Arm,
+    Arm64,
+    LoongArch64,
+    RiscV64,
+    Wasm,
+}
+
+public enum TargetOperatingSystem
+{
+    Unknown = 0,
+    Windows,
+    Unix,
+    Browser,
+    Apple,
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct TargetInfo
+{
+    public TargetArchitecture Arch;
+    public TargetOperatingSystem OS;
+    public uint PointerSize;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct COR_VERSION
+{
+    public uint dwMajor;
+    public uint dwMinor;
+    public uint dwBuild;
+    public uint dwSubBuild;
 }
