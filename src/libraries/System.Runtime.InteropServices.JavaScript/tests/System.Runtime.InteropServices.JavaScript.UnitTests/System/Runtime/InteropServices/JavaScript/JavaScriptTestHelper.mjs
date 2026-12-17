@@ -691,6 +691,22 @@ export function isThrownValue(kind, value) {
         : value instanceof Error && Object.is(value.cause, thrown);
 }
 
+export function createErrorFrame() {
+    const frame = document.createElement("iframe");
+    frame.hidden = true;
+    document.body.appendChild(frame);
+    frame.testError = new frame.contentWindow.TypeError("cross-realm error");
+    return frame;
+}
+
+export function removeErrorFrame(frame) {
+    frame.remove();
+}
+
+export function throwError(error) {
+    throw error;
+}
+
 // throws instead of returning a Promise, so the pre-created Task is never adopted
 export function throwBeforePromise() {
     throw new Error("intentionally thrown before returning a promise");

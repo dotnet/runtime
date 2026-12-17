@@ -71,6 +71,18 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [return: JSMarshalAs<JSType.Boolean>]
         internal static partial bool IsThrownValue(string kind, [JSMarshalAs<JSType.Error>] Exception thrown);
 
+        [JSImport("createErrorFrame", "JavaScriptTestHelper")]
+        internal static partial JSObject CreateErrorFrame();
+
+        [JSImport("removeErrorFrame", "JavaScriptTestHelper")]
+        internal static partial void RemoveErrorFrame(JSObject frame);
+
+        [JSImport("throwError", "JavaScriptTestHelper")]
+        internal static partial void ThrowJSObject(JSObject error);
+
+        [JSImport("globalThis.Object.is")]
+        internal static partial bool IsSameError(JSObject original, [JSMarshalAs<JSType.Error>] Exception actual);
+
         [JSImport("intentionallyMissingImport", "JavaScriptTestHelper")]
         public static partial void IntentionallyMissingImport();
 

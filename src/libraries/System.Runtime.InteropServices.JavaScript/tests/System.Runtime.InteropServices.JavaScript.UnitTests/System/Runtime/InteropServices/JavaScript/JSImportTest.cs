@@ -271,6 +271,28 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             Assert.True(JavaScriptTestHelper.IsThrownValue(kind, ex));
         }
 
+        [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.IsBrowserDomSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task CrossRealmErrorRoundTrip(bool reject)
+        {
+            using JSObject frame = JavaScriptTestHelper.CreateErrorFrame();
+            try
+            {
+                using JSObject error = frame.GetPropertyAsJSObject("testError")!;
+                JSException ex = reject
+                    ? await Assert.ThrowsAsync<JSException>(() => JavaScriptTestHelper.Reject(error))
+                    : Assert.Throws<JSException>(() => JavaScriptTestHelper.ThrowJSObject(error));
+
+                Assert.Equal("TypeError: cross-realm error", ex.Message);
+                Assert.True(JavaScriptTestHelper.IsSameError(error, ex));
+            }
+            finally
+            {
+                JavaScriptTestHelper.RemoveErrorFrame(frame);
+            }
+        }
+
         // a falsy result is a result, not a rejection
         [Theory]
         [InlineData("zero", 0.0)]

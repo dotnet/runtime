@@ -338,9 +338,17 @@ function safeToString(value: any): string {
     }
 }
 
-function isError(value: any): boolean {
+function isError(value: unknown): boolean {
     try {
-        return value instanceof Error;
+        if (typeof Error.isError === "function") {
+            return Error.isError(value);
+        }
+
+        // Older engines expose the Error brand through Object.prototype.toString, unless a tag overrides it.
+        return value instanceof Error
+            || (typeof DOMException === "function" && value instanceof DOMException)
+            || (typeof value === "object" && value !== null && !(Symbol.toStringTag in value)
+                && Object.prototype.toString.call(value) === "[object Error]");
     } catch {
         return false;
     }
