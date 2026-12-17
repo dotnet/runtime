@@ -218,6 +218,7 @@ namespace System.Buffers.Text.Tests
                 allocatedSecond = AllocationHelper.TryAllocNative((IntPtr)encodedCount, out memBlockSecond);
                 if (allocatedFirst && allocatedSecond)
                 {
+                    // SAFETY: To be audited
                     unsafe
                     {
                         var source = new Span<byte>(memBlockFirst.ToPointer(), sourceCount);

@@ -29,7 +29,7 @@ export function SystemJS_RandomBytes(bufferPtr: number, bufferLength: number): n
     const needsCopy = _ems_.dotnetBrowserUtilsExports.arrayBufferNeedsCopy(memoryView.buffer);
     const targetBuffer = needsCopy
         ? new Uint8Array(bufferLength)
-        : targetView;
+        : targetView as Uint8Array<ArrayBuffer>;
 
     // fill the targetBuffer in batches of batchedQuotaMax
     for (let i = 0; i < bufferLength; i += batchedQuotaMax) {
