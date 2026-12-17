@@ -38,6 +38,9 @@
 
 #include "threadsuspend.h"
 
+#ifdef TARGET_UNIX
+#include <dlfcn.h>
+#endif
 
 #ifdef DEBUGGING_SUPPORTED
 
@@ -13898,31 +13901,27 @@ namespace
             AppendHex(str, address - reinterpret_cast<PCODE>(hModule));
             return;
         }
-#else // TARGET_WINDOWS
-        LPCSTR moduleName = NULL;
-        LPCVOID moduleBase = NULL;
-        LPCSTR symbolName = NULL;
-        LPCVOID symbolAddress = NULL;
-        if (PAL_GetAddressModuleAndSymbol(reinterpret_cast<PVOID>(address), &moduleName, &moduleBase, &symbolName, &symbolAddress) &&
-            (moduleName != NULL))
+#elif defined(TARGET_UNIX)
+        Dl_info info;
+        if ((address != 0) && (dladdr(reinterpret_cast<const void*>(address), &info) != 0) && (info.dli_fname != nullptr))
         {
-            LPCSTR fileName = strrchr(moduleName, '/');
-            str.AppendUTF8((fileName != NULL) ? fileName + 1 : moduleName);
-            if ((symbolName != NULL) && (symbolAddress != NULL))
+            const char* fileName = strrchr(info.dli_fname, '/');
+            str.AppendUTF8((fileName != nullptr) ? fileName + 1 : info.dli_fname);
+            if ((info.dli_sname != nullptr) && (info.dli_saddr != nullptr))
             {
                 str.AppendUTF8("!");
-                str.AppendUTF8(symbolName);
+                str.AppendUTF8(info.dli_sname);
                 str.AppendUTF8("+");
-                AppendHex(str, address - reinterpret_cast<PCODE>(symbolAddress));
+                AppendHex(str, address - reinterpret_cast<PCODE>(info.dli_saddr));
             }
             else
             {
                 str.AppendUTF8("+");
-                AppendHex(str, address - reinterpret_cast<PCODE>(moduleBase));
+                AppendHex(str, address - reinterpret_cast<PCODE>(info.dli_fbase));
             }
             return;
         }
-#endif // TARGET_WINDOWS
+#endif // TARGET_UNIX
 
         AppendHex(str, address);
     }

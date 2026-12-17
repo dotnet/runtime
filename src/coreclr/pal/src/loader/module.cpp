@@ -752,34 +752,6 @@ PAL_GetSymbolModuleBase(PVOID symbol)
     return retval;
 }
 
-/*++
-    PAL_GetAddressModuleAndSymbol
-
-    Get the path and base address of the module containing an address, plus the
-    dynamic symbol containing the address if there is one.
---*/
-BOOL
-PALAPI
-PAL_GetAddressModuleAndSymbol(
-    PVOID address,
-    LPCSTR *moduleName,
-    LPCVOID *moduleBase,
-    LPCSTR *symbolName,
-    LPCVOID *symbolAddress)
-{
-    Dl_info info;
-    if ((address == nullptr) || (dladdr(address, &info) == 0))
-    {
-        return FALSE;
-    }
-
-    *moduleName = info.dli_fname;
-    *moduleBase = info.dli_fbase;
-    *symbolName = info.dli_sname;
-    *symbolAddress = info.dli_saddr;
-    return TRUE;
-}
-
 struct CopyModuleDataParam
 {
     uint8_t* destination_buffer_start;

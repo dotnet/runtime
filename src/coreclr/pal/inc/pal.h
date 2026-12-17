@@ -1921,18 +1921,6 @@ LPCVOID
 PALAPI
 PAL_GetSymbolModuleBase(PVOID symbol);
 
-// Get the path and base address of the module containing an address and, when the address is
-// inside a dynamic symbol, the symbol's name and start address. Returned strings are owned by the loader.
-PALIMPORT
-BOOL
-PALAPI
-PAL_GetAddressModuleAndSymbol(
-    PVOID address,
-    LPCSTR *moduleName,
-    LPCVOID *moduleBase,
-    LPCSTR *symbolName,
-    LPCVOID *symbolAddress);
-
 PALIMPORT
 int
 PALAPI
