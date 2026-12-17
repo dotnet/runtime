@@ -616,18 +616,13 @@ namespace System.Net.Security
                     SerializeAlpnProtocolList(options.ApplicationProtocols!, alpn.Slice(0, alpnLength));
                 }
 
-                Span<uint> ciphers = options.CipherSuitesPolicy is null
-                   ? Span<uint>.Empty
-                   : options.CipherSuitesPolicy.Pal.TlsCipherSuites;
-
                 string idnHost = TargetHostNameHelper.NormalizeHostName(options.TargetHost);
 
                 unsafe
                 {
                     fixed (byte* alpnPtr = alpn)
-                    fixed (uint* ciphersPtr = ciphers)
                     {
-                        return Interop.NetworkFramework.Tls.NwConnectionCreate(options.IsServer, GCHandle.ToIntPtr(thisHandle), idnHost, alpnPtr, alpnLength, minProtocol, maxProtocol, ciphersPtr, ciphers.Length, serverIdentity?.DangerousGetHandle() ?? IntPtr.Zero, options.IsServer && options.RemoteCertRequired);
+                        return Interop.NetworkFramework.Tls.NwConnectionCreate(options.IsServer, GCHandle.ToIntPtr(thisHandle), idnHost, alpnPtr, alpnLength, minProtocol, maxProtocol, serverIdentity?.DangerousGetHandle() ?? IntPtr.Zero, options.IsServer && options.RemoteCertRequired);
                     }
                 }
             }
