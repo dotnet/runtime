@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.Build.NoTargets" TreatAsLocalProperty="BrowserHostNativeFlavor">
+<Project Sdk="Microsoft.Build.NoTargets">
   <PropertyGroup>
     <BrowserHostNativeFlavor>diagnostics</BrowserHostNativeFlavor>
   </PropertyGroup>

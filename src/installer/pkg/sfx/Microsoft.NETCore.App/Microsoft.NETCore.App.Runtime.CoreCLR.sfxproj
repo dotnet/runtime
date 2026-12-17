@@ -32,7 +32,6 @@
                       SkipGetTargetFrameworkProperties="true" />
     <ProjectReference Include="$(RepoTasksDir)Microsoft.NET.Sdk.WebAssembly.Pack.Tasks\Microsoft.NET.Sdk.WebAssembly.Pack.Tasks.csproj"
                       ReferenceOutputAssembly="false"
-                      SetConfiguration="Configuration=$(TasksConfiguration)"
                       Condition="'$(TargetOS)' == 'browser'" />
   </ItemGroup>
 
@@ -40,7 +39,7 @@
     <PublishReadyToRun>true</PublishReadyToRun>
     <!-- Disable crossgen on NetBSD, illumos, Solaris and Haiku for now. This can be revisited when we have full support. -->
     <PublishReadyToRun Condition="'$(TargetOS)' == 'netbsd' or '$(TargetOS)' == 'illumos' or '$(TargetOS)' == 'solaris' or '$(TargetOS)' == 'haiku'">false</PublishReadyToRun>
-    <PublishReadyToRun Condition="'$(TargetOS)' == 'wasi'">false</PublishReadyToRun>
+    <PublishReadyToRun Condition="'$(TargetOS)' == 'wasi' or '$(TargetsWasm64)' == 'true'">false</PublishReadyToRun>
     <PublishReadyToRun Condition="'$(StageTwoBuild)'=='true'">false</PublishReadyToRun>
     <UsesMuxerHostModel Condition="'$(TargetsMobile)' != 'true'">true</UsesMuxerHostModel>
     <IncludeDiaSymReaderNative Condition="'$(TargetOS)' == 'windows'">true</IncludeDiaSymReaderNative>
@@ -121,6 +120,7 @@
           Condition="'$(TargetOS)' == 'browser'">
     <ItemGroup>
       <FilesToPackage Include="$(BrowserHostProductionManagedDir)*.dll"
+                      Condition="'$(BrowserHostProductionManagedDir)' != ''"
                       TargetPath="data/native-flavors/production/managed"
                       ExcludeFromDataFiles="true"
                       ExcludeFromValidation="true"

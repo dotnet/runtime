@@ -8,7 +8,7 @@
     <EmccLinkOptimizationFlag Condition="'$(EmccLinkOptimizationFlag)' == '' and '$(Configuration)' == 'Checked'">-O2</EmccLinkOptimizationFlag>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(BrowserHostNativeFlavor)' == 'production' and '$(MSBuildRestoreSessionId)' != ''">
+  <ItemGroup Condition="'$(BrowserHostNativeFlavor)' == 'production' and '$(TargetOS)' == 'browser' and '$(TargetArchitecture)' == 'wasm' and '$(MSBuildRestoreSessionId)' != ''">
     <ProjectReference Include="$(LibrariesProjectRoot)sfx-finish.proj"
                       BuildReference="false"
                       ReferenceOutputAssembly="false" />
@@ -26,7 +26,8 @@
     <EmccStackSize>$(BrowserHostStackSize)</EmccStackSize>
   </PropertyGroup>
 
-  <Target Name="BuildBrowserHostManagedFlavor" Condition="'$(BrowserHostNativeFlavor)' == 'production'">
+  <Target Name="BuildBrowserHostManagedFlavor"
+          Condition="'$(BrowserHostNativeFlavor)' == 'production' and '$(BrowserHostProductionManagedDir)' != ''">
     <MSBuild Projects="$(LibrariesProjectRoot)sfx-finish.proj"
              Targets="TrimSharedFrameworkAssemblies"
              Properties="Configuration=$(LibrariesConfiguration);BuildProjectReferences=false;RunILLinkInBuild=true;SharedFrameworkTrimFlavor=production;SharedFrameworkTrimInputDir=$(LibrariesSharedFrameworkBinArtifactsPath);SharedFrameworkTrimCoreLibPath=$(CoreCLRArtifactsPath)System.Private.CoreLib.dll;SharedFrameworkTrimRootMode=all;EventSourceSupport=false"
@@ -37,8 +38,8 @@
 
   <Target Name="PrepareBrowserHost"
           DependsOnTargets="ResolveRuntimeFilesFromLocalBuild;ResolveLibrariesRuntimeFilesFromLocalBuild;BuildBrowserHostManagedFlavor">
-    <Error Condition="'$(TargetOS)' != 'browser' or '$(TargetArchitecture)' != 'wasm'"
-           Text="The prebuilt browserhost requires browser-wasm." />
+    <Error Condition="'$(TargetOS)' != 'browser' or '$(TargetsWasmArch)' != 'true'"
+           Text="The prebuilt browserhost requires browser-wasm or browser-wasm64." />
     <ItemGroup>
       <WasmAssembliesToBundle Include="@(RuntimeFiles->WithMetadataValue('IsNative', ''));@(LibrariesRuntimeFiles->WithMetadataValue('IsNative', ''))"
                               Condition="'%(Extension)' == '.dll'" />

@@ -59,7 +59,7 @@ An explicit `EnableDiagnostics` takes precedence. With neither property set, bui
 `Development` and publishes select `Production`, even in the same MSBuild invocation. When publishing a prelink,
 the SDK stages it per project so multiple Blazor clients can share a runtime pack without
 sharing static web asset identities.
-Prelinked Production builds with managed events disabled use trimmed framework IL from
+Prelinked `browser-wasm` Production builds with managed events disabled use trimmed framework IL from
 `data/native-flavors/production/managed` instead of the pack's prebuilt ReadyToRun images.
 Development and apps with `EventSourceSupport=true` retain the regular framework. Publish
 continues to use the app's managed publish pipeline.

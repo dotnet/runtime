@@ -77,7 +77,8 @@
       <_BrowserHostNativeFlavorAsset Include="$(LibrariesSharedFrameworkDir)native-flavors\diagnostics\dotnet.native.js;
                                                $(LibrariesSharedFrameworkDir)native-flavors\diagnostics\dotnet.native.js.symbols;
                                                $(LibrariesSharedFrameworkDir)native-flavors\diagnostics\dotnet.native.wasm" />
-      <_BrowserHostProductionManagedAssembly Include="$(BrowserHostProductionManagedDir)*.dll" />
+      <_BrowserHostProductionManagedAssembly Include="$(BrowserHostProductionManagedDir)*.dll"
+                                             Condition="'$(BrowserHostProductionManagedDir)' != ''" />
     </ItemGroup>
     <MakeDir Directories="$(_BrowserHostNativeFlavorDir)" />
     <Copy SourceFiles="@(_BrowserHostNativeFlavorAsset)"
