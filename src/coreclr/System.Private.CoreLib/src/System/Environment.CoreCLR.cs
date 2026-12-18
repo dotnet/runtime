@@ -28,7 +28,7 @@ namespace System
         [DoesNotReturn]
         public static void Exit(int exitCode) => ExitInternal(exitCode);
 
-        // SAFETY: Runtime FCall get/set of the process-wide exit code (an int); it accesses no caller-supplied memory.
+        // SAFETY: Reads/writes global variable; any value is valid.
         public static extern safe int ExitCode
         {
             [MethodImpl(MethodImplOptions.InternalCall)]

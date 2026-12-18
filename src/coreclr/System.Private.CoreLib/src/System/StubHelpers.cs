@@ -2245,11 +2245,11 @@ namespace System.StubHelpers
 
     internal static partial class StubHelpers
     {
-        // SAFETY: Clears the thread's last-error value.
+        // SAFETY: Writes thread local variable.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern safe void ClearLastError();
 
-        // SAFETY: Stores the OS last-error value in the thread.
+        // SAFETY: Writes thread local variable.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern safe void SetLastError();
 

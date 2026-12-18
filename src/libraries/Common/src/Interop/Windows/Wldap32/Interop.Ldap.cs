@@ -80,7 +80,7 @@ internal static partial class Interop
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
         public static partial int ldap_set_option_servercert(ConnectionHandle ldapHandle, LdapOption option, VERIFYSERVERCERT outValue);
 
-        // SAFETY: Reads the thread's last LDAP error.
+        // SAFETY: Reads thread local variable.
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         [LibraryImport(Libraries.Wldap32, EntryPoint = "LdapGetLastError")]
         [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]

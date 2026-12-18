@@ -32,9 +32,9 @@ namespace System.Runtime.Intrinsics
     [StructLayout(LayoutKind.Sequential, Size = Vector128.Size)]
     public readonly unsafe struct Vector128<T> : ISimdVector<Vector128<T>, T>
     {
-        // SAFETY: Size only pads the end of this sequential layout, so the field overlaps no other field.
+        // SAFETY: Overlaps no other field.
         internal readonly safe Vector64<T> _lower;
-        // SAFETY: Size only pads the end of this sequential layout, so the field overlaps no other field.
+        // SAFETY: Overlaps no other field.
         internal readonly safe Vector64<T> _upper;
 
         /// <summary>Gets a new <see cref="Vector128{T}" /> with all bits set to 1.</summary>

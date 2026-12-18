@@ -9,7 +9,7 @@ internal static partial class Interop
 {
     internal static partial class Globalization
     {
-        // SAFETY: P/Invoke that takes and returns only primitive values; it reads or writes no caller-supplied memory.
+        // SAFETY: Loads ICU and initializes global function pointers.
         [LibraryImport(Libraries.GlobalizationNative, EntryPoint = "GlobalizationNative_LoadICU")]
         internal static safe partial int LoadICU();
 

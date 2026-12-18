@@ -241,7 +241,7 @@ namespace System.Runtime.CompilerServices
         /// If a hash code has been assigned to the object, it is returned. Otherwise zero is
         /// returned.
         /// </summary>
-        // SAFETY: Runtime FCall that reads the object's existing hash from its header and returns it as an int; it dereferences no raw pointer and touches no caller-chosen memory.
+        // SAFETY: Reads the object header.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern safe int TryGetHashCode(object? o);
 
@@ -293,7 +293,7 @@ namespace System.Runtime.CompilerServices
             return ContentEquals(o1, o2);
         }
 
-        // SAFETY: Runtime FCall that compares the field contents of two same-typed managed value objects and returns a bool; it works through type-checked object references and dereferences no raw pointer.
+        // SAFETY: Reads the instance fields of both objects; the only caller ensures both have the same type.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe bool ContentEquals(object o1, object o2);
 

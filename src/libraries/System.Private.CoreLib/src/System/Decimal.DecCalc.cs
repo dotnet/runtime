@@ -40,24 +40,24 @@ namespace System
         private struct DecCalc
         {
             // NOTE: Do not change the offsets of these fields. This structure must have the same layout as Decimal.
-            // SAFETY: Non-reference uint that overlaps no other field; the explicit layout only mirrors Decimal's flags word.
+            // SAFETY: Overlaps no other field.
             [FieldOffset(0)]
             private safe uint uflags;
-            // SAFETY: Non-reference uint holding the high 32 bits of the coefficient; it overlaps no other field.
+            // SAFETY: Overlaps no other field.
             [FieldOffset(4)]
             private safe uint uhi;
 #if BIGENDIAN
-            // SAFETY: Non-reference uint overlapping only the low half of the ulomid integer view, so the union cannot forge a managed reference.
+            // SAFETY: Overlaps only integer fields.
             [FieldOffset(8)]
             private safe uint umid;
-            // SAFETY: Non-reference uint overlapping only the high half of the ulomid integer view, so the union cannot forge a managed reference.
+            // SAFETY: Overlaps only integer fields.
             [FieldOffset(12)]
             private safe uint ulo;
 #else
-            // SAFETY: Non-reference uint overlapping only the low half of the ulomid integer view, so the union cannot forge a managed reference.
+            // SAFETY: Overlaps only integer fields.
             [FieldOffset(8)]
             private safe uint ulo;
-            // SAFETY: Non-reference uint overlapping only the high half of the ulomid integer view, so the union cannot forge a managed reference.
+            // SAFETY: Overlaps only integer fields.
             [FieldOffset(12)]
             private safe uint umid;
 #endif
@@ -65,7 +65,7 @@ namespace System
             /// <summary>
             /// The low and mid fields combined
             /// </summary>
-            // SAFETY: 64-bit integer view over the ulo and umid uints; every overlapping field is a non-reference integer, so the union cannot forge a managed reference.
+            // SAFETY: Overlaps only integer fields.
             [FieldOffset(8)]
             private safe ulong ulomid;
 
@@ -2616,20 +2616,20 @@ done:
             [StructLayout(LayoutKind.Explicit, Pack = sizeof(uint))]
             private struct Buf12
             {
-                // SAFETY: Non-reference uint overlapping the low half of the ulo64LE integer view; every field of this buffer is a non-reference integer, so the union cannot forge a managed reference.
+                // SAFETY: Overlaps only integer fields.
                 [FieldOffset(0 * 4)]
                 public safe uint U0;
-                // SAFETY: Non-reference uint overlapping the ulo64LE and uhigh64LE integer views; every field of this buffer is a non-reference integer, so the union cannot forge a managed reference.
+                // SAFETY: Overlaps only integer fields.
                 [FieldOffset(1 * 4)]
                 public safe uint U1;
-                // SAFETY: Non-reference uint overlapping the high half of the uhigh64LE integer view; every field of this buffer is a non-reference integer, so the union cannot forge a managed reference.
+                // SAFETY: Overlaps only integer fields.
                 [FieldOffset(2 * 4)]
                 public safe uint U2;
 
-                // SAFETY: 64-bit integer view over the U0/U1 uints; every overlapping field is a non-reference integer, so the union cannot forge a managed reference.
+                // SAFETY: Overlaps only integer fields.
                 [FieldOffset(0)]
                 private safe ulong ulo64LE;
-                // SAFETY: 64-bit integer view over the U1/U2 uints; every overlapping field is a non-reference integer, so the union cannot forge a managed reference.
+                // SAFETY: Overlaps only integer fields.
                 [FieldOffset(4)]
                 private safe ulong uhigh64LE;
 
@@ -2662,23 +2662,23 @@ done:
             [StructLayout(LayoutKind.Explicit)]
             private struct Buf16
             {
-                // SAFETY: Non-reference uint overlapping the all-integer Low96 buffer; every field of this buffer is a non-reference integer, so the union cannot forge a managed reference.
+                // SAFETY: Overlaps only integer fields.
                 [FieldOffset(0 * 4)]
                 public safe uint U0;
-                // SAFETY: Non-reference uint overlapping the all-integer Low96 and High96 buffers; every field of this buffer is a non-reference integer, so the union cannot forge a managed reference.
+                // SAFETY: Overlaps only integer fields.
                 [FieldOffset(1 * 4)]
                 public safe uint U1;
-                // SAFETY: Non-reference uint overlapping the all-integer Low96 and High96 buffers; every field of this buffer is a non-reference integer, so the union cannot forge a managed reference.
+                // SAFETY: Overlaps only integer fields.
                 [FieldOffset(2 * 4)]
                 public safe uint U2;
-                // SAFETY: Non-reference uint overlapping the all-integer High96 buffer; every field of this buffer is a non-reference integer, so the union cannot forge a managed reference.
+                // SAFETY: Overlaps only integer fields.
                 [FieldOffset(3 * 4)]
                 public safe uint U3;
 
-                // SAFETY: Overlaps the U0-U2 uints; Buf12 is itself an all-integer buffer, so the union cannot forge a managed reference.
+                // SAFETY: Overlaps only integer fields.
                 [FieldOffset(0)]
                 public safe Buf12 Low96;
-                // SAFETY: Overlaps the U1-U3 uints; Buf12 is itself an all-integer buffer, so the union cannot forge a managed reference.
+                // SAFETY: Overlaps only integer fields.
                 [FieldOffset(4)]
                 public safe Buf12 High96;
 

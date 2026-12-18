@@ -7,7 +7,7 @@ namespace System.Runtime
 {
     public static partial class GCSettings
     {
-        // SAFETY: Runtime-implemented FCall getter returning whether server GC is enabled; it reads only runtime configuration and accesses no caller-supplied memory.
+        // SAFETY: Reads configuration set during runtime initialization.
         public static extern safe bool IsServerGC
         {
             [MethodImpl(MethodImplOptions.InternalCall)]

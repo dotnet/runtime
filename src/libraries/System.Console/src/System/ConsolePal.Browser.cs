@@ -72,7 +72,7 @@ namespace System
 
     internal static partial class ConsolePal
     {
-        // SAFETY: Runtime FCall that takes and returns only primitive values; it reads or writes no caller-supplied memory.
+        // SAFETY: Calls JS console.clear().
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
         public static extern safe void Clear();
 
