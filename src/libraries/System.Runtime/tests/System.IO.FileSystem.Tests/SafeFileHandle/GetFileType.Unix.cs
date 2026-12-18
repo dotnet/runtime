@@ -144,5 +144,22 @@ namespace System.IO.Tests
 
         [LibraryImport("libc", SetLastError = true)]
         private static partial int dup2(int oldFileDescriptor, int newFileDescriptor);
+
+        [Fact]
+        public void RawUnixAppendDescriptor_DetectedByFileStreamAndRandomAccess()
+        {
+            string path = GetTestFilePath();
+            File.WriteAllText(path, "head");
+
+            using SafeFileHandle handle = Interop.Sys.Open(path, Interop.Sys.OpenFlags.O_RDWR | Interop.Sys.OpenFlags.O_APPEND, 0);
+            Assert.False(handle.IsInvalid);
+            using FileStream stream = new FileStream(handle, FileAccess.Write);
+            Assert.False(stream.CanSeek);
+
+            RandomAccess.Write(handle, "tail"u8, fileOffset: 0);
+            byte[] buffer = new byte[9];
+            int bytesRead = RandomAccess.Read(handle, buffer, fileOffset: 0);
+            Assert.Equal("headtail", Text.Encoding.ASCII.GetString(buffer, 0, bytesRead));
+        }
     }
 }

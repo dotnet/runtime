@@ -48,6 +48,12 @@ namespace System.IO.Tests
             }
         }
 
+        protected static string ReadAllTextWithWriteSharing(string path)
+        {
+            using StreamReader reader = new StreamReader(File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+            return reader.ReadToEnd();
+        }
+
         /// <summary>
         /// Do a test action against read only file system (for Unix).
         /// </summary>

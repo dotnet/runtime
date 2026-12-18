@@ -12,7 +12,7 @@ namespace System.IO.Tests
         protected override string GetExpectedParamName(string paramName) => paramName;
 
         protected override FileStream CreateFileStream(string path, FileMode mode) =>
-            CreateFileStream(path, mode, mode == FileMode.Append ? FileAccess.Write : FileAccess.ReadWrite);
+            CreateFileStream(path, mode, mode is FileMode.Append or FileMode.AppendOnly ? FileAccess.Write : FileAccess.ReadWrite);
 
         protected override FileStream CreateFileStream(string path, FileMode mode, FileAccess access)
         {
@@ -158,6 +158,25 @@ namespace System.IO.Tests
             {
                 // Accept both results since we cannot assume the cluster size of testing volume
                 Assert.True(ex.HResult is ERROR_INVALID_PARAMETER or ERROR_DISK_FULL);
+            }
+        }
+
+        [Fact]
+        public void AppendOnly_RawHandleRejectsReadAccessAndWritesWithoutBuffering()
+        {
+            string filePath = GetTestFilePath();
+            File.WriteAllText(filePath, "prefix_");
+
+            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite))
+            using (SafeFileHandle rawHandle = new SafeFileHandle(handle.DangerousGetHandle(), ownsHandle: false))
+            {
+                Assert.Throws<ArgumentException>(() => new FileStream(rawHandle, FileAccess.Read));
+                Assert.Throws<ArgumentException>(() => new FileStream(rawHandle, FileAccess.ReadWrite));
+                Assert.False(rawHandle.IsClosed);
+
+                using FileStream stream = new FileStream(rawHandle, FileAccess.Write);
+                stream.Write("suffix"u8);
+                Assert.Equal("prefix_suffix", ReadAllTextWithWriteSharing(filePath));
             }
         }
     }

@@ -614,5 +614,45 @@ namespace System.Diagnostics.Tests
                 File.Delete(path);
             }
         }
+
+        [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void StandardOutputHandle_AppendOnly_ChildAndGrandchildInheritAndAppend(bool prepopulateFile)
+        {
+            string testPath = GetTestFilePath();
+            if (prepopulateFile)
+            {
+                File.WriteAllText(testPath, "prefix ");
+            }
+
+            using (SafeFileHandle outputHandle = File.OpenHandle(testPath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite))
+            {
+                RemoteInvokeOptions options = new();
+                options.StartInfo.StandardOutputHandle = outputHandle;
+
+                using RemoteInvokeHandle childA = RemoteExecutor.Invoke(
+                    static () =>
+                    {
+                        Console.Write("hello ");
+
+                        using (RemoteInvokeHandle childB = RemoteExecutor.Invoke(
+                            static () =>
+                            {
+                                Console.Write("world");
+
+                                return RemoteExecutor.SuccessExitCode;
+                            }))
+                        {
+                        }
+
+                        return RemoteExecutor.SuccessExitCode;
+                    },
+                    options);
+            }
+
+            string expected = prepopulateFile ? "prefix hello world" : "hello world";
+            Assert.Equal(expected, File.ReadAllText(testPath));
+        }
     }
 }

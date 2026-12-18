@@ -73,6 +73,21 @@ namespace System.IO.Tests
             }
         }
 
+        public static TheoryData<string, bool> AppendOnlyData
+        {
+            get
+            {
+                TheoryData<string, bool> data = new TheoryData<string, bool>();
+                foreach (string streamSpecifier in StreamSpecifiers)
+                {
+                    data.Add(streamSpecifier, false);
+                    data.Add(streamSpecifier, true);
+                }
+
+                return data;
+            }
+        }
+
         [Theory, MemberData(nameof(StreamSpecifiers))]
         public void FileModeCreate(string streamSpecifier)
         {
@@ -266,6 +281,24 @@ namespace System.IO.Tests
             }
 
             Assert.Equal(initialContents + "axyze", File.ReadAllText(fileName));
+        }
+
+        [Theory, MemberData(nameof(AppendOnlyData))]
+        public virtual void FileModeAppendOnly(string streamSpecifier, bool fileExists)
+        {
+            string fileName = GetTestFilePath() + streamSpecifier;
+            string initialContents = fileExists ? "initial" : string.Empty;
+            if (fileExists)
+            {
+                File.WriteAllText(fileName, initialContents);
+            }
+
+            using (FileStream fs = CreateFileStream(fileName, FileMode.AppendOnly))
+            {
+                fs.Write("suffix"u8);
+            }
+
+            Assert.Equal(initialContents + "suffix", File.ReadAllText(fileName));
         }
     }
 }

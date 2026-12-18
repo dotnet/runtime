@@ -35,7 +35,7 @@ namespace System.IO
         /// <exception cref="T:System.ArgumentNullException"><paramref name="handle" /> is <see langword="null" />.</exception>
         /// <exception cref="T:System.ArgumentException"><paramref name="handle" /> is invalid.</exception>
         /// <exception cref="T:System.ObjectDisposedException">The file is closed.</exception>
-        /// <exception cref="T:System.NotSupportedException">The file does not support seeking (pipe or socket).</exception>
+        /// <exception cref="T:System.NotSupportedException">The file does not support seeking (pipe, socket, or append-only handle).</exception>
         /// <exception cref="T:System.ArgumentOutOfRangeException"><paramref name="length" /> is negative.</exception>
         public static void SetLength(SafeFileHandle handle, long length)
         {
@@ -44,6 +44,10 @@ namespace System.IO
             if (length < 0)
             {
                 ThrowHelper.ThrowArgumentOutOfRangeException_NeedNonNegNum(nameof(length));
+            }
+            else if (handle.IsAppend)
+            {
+                ThrowHelper.ThrowNotSupportedException_UnseekableStream();
             }
 
             SetFileLength(handle, length);
@@ -156,7 +160,7 @@ namespace System.IO
         /// </summary>
         /// <param name="handle">The file handle.</param>
         /// <param name="buffer">A region of memory. This method copies the contents of this region to the file.</param>
-        /// <param name="fileOffset">The file position to write to. In .NET 11 and later versions, for a file that does not support seeking (pipe or socket), it's ignored.</param>
+        /// <param name="fileOffset">The file position to write to. For a handle opened for append-only writes, or a file that does not support seeking (pipe or socket), it's ignored.</param>
         /// <exception cref="T:System.ArgumentNullException"><paramref name="handle" /> is <see langword="null" />.</exception>
         /// <exception cref="T:System.ArgumentException"><paramref name="handle" /> is invalid.</exception>
         /// <exception cref="T:System.ObjectDisposedException">The file is closed.</exception>
@@ -164,7 +168,7 @@ namespace System.IO
         /// <exception cref="T:System.ArgumentOutOfRangeException"><paramref name="fileOffset" /> is negative.</exception>
         /// <exception cref="T:System.UnauthorizedAccessException"><paramref name="handle" /> was not opened for writing.</exception>
         /// <exception cref="T:System.IO.IOException">An I/O error occurred.</exception>
-        /// <remarks>Position of the file is not advanced.</remarks>
+        /// <remarks>Position of the file is not advanced unless the handle was opened for append-only writes.</remarks>
         public static void Write(SafeFileHandle handle, ReadOnlySpan<byte> buffer, long fileOffset)
         {
             ValidateInput(handle, fileOffset);
@@ -177,7 +181,7 @@ namespace System.IO
         /// </summary>
         /// <param name="handle">The file handle.</param>
         /// <param name="buffers">A list of memory buffers. This method copies the contents of these buffers to the file.</param>
-        /// <param name="fileOffset">The file position to write to. In .NET 11 and later versions, for a file that does not support seeking (pipe or socket), it's ignored.</param>
+        /// <param name="fileOffset">The file position to write to. For a handle opened for append-only writes, or a file that does not support seeking (pipe or socket), it's ignored.</param>
         /// <exception cref="T:System.ArgumentNullException"><paramref name="handle" /> or <paramref name="buffers" /> is <see langword="null" />.</exception>
         /// <exception cref="T:System.ArgumentException"><paramref name="handle" /> is invalid.</exception>
         /// <exception cref="T:System.ObjectDisposedException">The file is closed.</exception>
@@ -185,7 +189,11 @@ namespace System.IO
         /// <exception cref="T:System.ArgumentOutOfRangeException"><paramref name="fileOffset" /> is negative.</exception>
         /// <exception cref="T:System.UnauthorizedAccessException"><paramref name="handle" /> was not opened for writing.</exception>
         /// <exception cref="T:System.IO.IOException">An I/O error occurred.</exception>
-        /// <remarks>Position of the file is not advanced.</remarks>
+        /// <remarks>
+        /// Position of the file is not advanced unless the handle was opened for append-only writes.
+        /// When appending, other writers may interleave data if multiple operating system writes are required.
+        /// On Windows, each non-empty buffer is written separately.
+        /// </remarks>
         public static void Write(SafeFileHandle handle, IReadOnlyList<ReadOnlyMemory<byte>> buffers, long fileOffset)
         {
             ValidateInput(handle, fileOffset);
@@ -199,7 +207,7 @@ namespace System.IO
         /// </summary>
         /// <param name="handle">The file handle.</param>
         /// <param name="buffer">A region of memory. This method copies the contents of this region to the file.</param>
-        /// <param name="fileOffset">The file position to write to. In .NET 11 and later versions, for a file that does not support seeking (pipe or socket), it's ignored.</param>
+        /// <param name="fileOffset">The file position to write to. For a handle opened for append-only writes, or a file that does not support seeking (pipe or socket), it's ignored.</param>
         /// <param name="cancellationToken">The token to monitor for cancellation requests. The default value is <see cref="P:System.Threading.CancellationToken.None" />.</param>
         /// <returns>A task representing the asynchronous completion of the write operation.</returns>
         /// <exception cref="T:System.ArgumentNullException"><paramref name="handle" /> is <see langword="null" />.</exception>
@@ -209,7 +217,7 @@ namespace System.IO
         /// <exception cref="T:System.ArgumentOutOfRangeException"><paramref name="fileOffset" /> is negative.</exception>
         /// <exception cref="T:System.UnauthorizedAccessException"><paramref name="handle" /> was not opened for writing.</exception>
         /// <exception cref="T:System.IO.IOException">An I/O error occurred.</exception>
-        /// <remarks>Position of the file is not advanced.</remarks>
+        /// <remarks>Position of the file is not advanced unless the handle was opened for append-only writes.</remarks>
         public static ValueTask WriteAsync(SafeFileHandle handle, ReadOnlyMemory<byte> buffer, long fileOffset, CancellationToken cancellationToken = default)
         {
             ValidateInput(handle, fileOffset);
@@ -227,7 +235,7 @@ namespace System.IO
         /// </summary>
         /// <param name="handle">The file handle.</param>
         /// <param name="buffers">A list of memory buffers. This method copies the contents of these buffers to the file.</param>
-        /// <param name="fileOffset">The file position to write to. In .NET 11 and later versions, for a file that does not support seeking (pipe or socket), it's ignored.</param>
+        /// <param name="fileOffset">The file position to write to. For a handle opened for append-only writes, or a file that does not support seeking (pipe or socket), it's ignored.</param>
         /// <param name="cancellationToken">The token to monitor for cancellation requests. The default value is <see cref="P:System.Threading.CancellationToken.None" />.</param>
         /// <returns>A task representing the asynchronous completion of the write operation.</returns>
         /// <exception cref="T:System.ArgumentNullException"><paramref name="handle" /> or <paramref name="buffers"/> is <see langword="null" />.</exception>
@@ -237,7 +245,11 @@ namespace System.IO
         /// <exception cref="T:System.ArgumentOutOfRangeException"><paramref name="fileOffset" /> is negative.</exception>
         /// <exception cref="T:System.UnauthorizedAccessException"><paramref name="handle" /> was not opened for writing.</exception>
         /// <exception cref="T:System.IO.IOException">An I/O error occurred.</exception>
-        /// <remarks>Position of the file is not advanced.</remarks>
+        /// <remarks>
+        /// Position of the file is not advanced unless the handle was opened for append-only writes.
+        /// When appending, other writers may interleave data if multiple operating system writes are required.
+        /// On Windows, each non-empty buffer is written separately.
+        /// </remarks>
         public static ValueTask WriteAsync(SafeFileHandle handle, IReadOnlyList<ReadOnlyMemory<byte>> buffers, long fileOffset, CancellationToken cancellationToken = default)
         {
             ValidateInput(handle, fileOffset);

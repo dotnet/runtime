@@ -137,6 +137,22 @@ namespace System.IO.Tests
             Assert.All(actualContent, actual => Assert.Equal(value, actual));
         }
 
+        [Theory]
+        [MemberData(nameof(GetSyncAsyncOptions))]
+        public async Task AppendOnly_IgnoresFileOffsetAsync(FileOptions options)
+        {
+            string filePath = GetTestFilePath();
+            await File.WriteAllTextAsync(filePath, "prefix");
+
+            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendOnly, FileAccess.Write, options: options))
+            {
+                ReadOnlyMemory<byte>[] buffers = ["A"u8.ToArray(), ReadOnlyMemory<byte>.Empty, "B"u8.ToArray()];
+                await RandomAccess.WriteAsync(handle, buffers, fileOffset: 0);
+            }
+
+            Assert.Equal("prefixAB", await File.ReadAllTextAsync(filePath));
+        }
+
         [OuterLoop("It consumes a lot of resources (disk space and memory).")]
         [ConditionalTheory(typeof(PlatformDetection), nameof(PlatformDetection.Is64BitProcess), nameof(PlatformDetection.IsReleaseRuntime))]
         [InlineData(false, false)]

@@ -158,9 +158,36 @@ namespace System.IO.Tests
                 FileMode.Open,
                 Interop.Kernel32.FileOperations.FILE_FLAG_OPEN_REPARSE_POINT | Interop.Kernel32.FileOperations.FILE_FLAG_BACKUP_SEMANTICS,
                 IntPtr.Zero);
-
             Assert.False(handle.IsInvalid);
             return handle;
+        }
+
+        [Theory]
+        [InlineData(false, "headtail")]
+        [InlineData(true, "tail")]
+        public unsafe void RawWindowsAppendHandle_DetectedByFileStreamAndRandomAccess(bool allowPositionalWrites, string expected)
+        {
+            const int FILE_WRITE_DATA = 0x0002;
+            const int FILE_APPEND_DATA = 0x0004;
+
+            string path = GetTestFilePath();
+            File.WriteAllText(path, "head");
+
+            int access = Interop.Kernel32.GenericOperations.GENERIC_READ | FILE_APPEND_DATA;
+            if (allowPositionalWrites)
+            {
+                access |= FILE_WRITE_DATA;
+            }
+
+            using SafeFileHandle handle = Interop.Kernel32.CreateFile(path, access, FileShare.ReadWrite, null, FileMode.Open, 0, IntPtr.Zero);
+            Assert.False(handle.IsInvalid);
+            using FileStream stream = new FileStream(handle, FileAccess.Write);
+            Assert.Equal(allowPositionalWrites, stream.CanSeek);
+
+            RandomAccess.Write(handle, "tail"u8, fileOffset: 0);
+            byte[] buffer = new byte[9];
+            int bytesRead = RandomAccess.Read(handle, buffer, fileOffset: 0);
+            Assert.Equal(expected, Text.Encoding.ASCII.GetString(buffer, 0, bytesRead));
         }
     }
 }

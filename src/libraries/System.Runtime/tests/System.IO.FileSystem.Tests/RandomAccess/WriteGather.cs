@@ -4,6 +4,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
+using Microsoft.DotNet.XUnitExtensions;
 using Microsoft.Win32.SafeHandles;
 using Xunit;
 
@@ -117,5 +118,22 @@ namespace System.IO.Tests
             Assert.Equal(repeatCount, actualContent.Length);
             Assert.All(actualContent, actual => Assert.Equal(value, actual));
         }
+
+        [Theory]
+        [MemberData(nameof(GetSyncAsyncOptions))]
+        public void AppendOnly_IgnoresFileOffset(FileOptions options)
+        {
+            string filePath = GetTestFilePath();
+            File.WriteAllText(filePath, "prefix");
+
+            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendOnly, FileAccess.Write, options: options))
+            {
+                ReadOnlyMemory<byte>[] buffers = ["A"u8.ToArray(), ReadOnlyMemory<byte>.Empty, "B"u8.ToArray()];
+                RandomAccess.Write(handle, buffers, fileOffset: 0);
+            }
+
+            Assert.Equal("prefixAB", File.ReadAllText(filePath));
+        }
+
     }
 }

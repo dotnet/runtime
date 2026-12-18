@@ -109,7 +109,7 @@ namespace System.IO.MemoryMappedFiles
             ArgumentNullException.ThrowIfNull(path);
             ValidateCreateFile(mapName, capacity, access);
 
-            if (mode == FileMode.Append)
+            if (mode is FileMode.Append or FileMode.AppendOnly)
             {
                 throw new ArgumentException(SR.Argument_NewMMFAppendModeNotAllowed, nameof(mode));
             }

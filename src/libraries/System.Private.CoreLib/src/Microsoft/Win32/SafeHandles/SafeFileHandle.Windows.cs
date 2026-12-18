@@ -102,6 +102,8 @@ namespace Microsoft.Win32.SafeHandles
 
             readHandle = tempReadHandle;
             writeHandle = tempWriteHandle;
+            readHandle._isAppend = NullableBool.False;
+            writeHandle._isAppend = NullableBool.False;
         }
 
         public bool IsAsync => (GetFileOptions() & FileOptions.Asynchronous) != 0;
@@ -145,16 +147,20 @@ namespace Microsoft.Win32.SafeHandles
         {
             Interop.Kernel32.SECURITY_ATTRIBUTES secAttrs = Interop.Kernel32.SECURITY_ATTRIBUTES.Create((share & FileShare.Inheritable) != 0);
 
+            // GENERIC_WRITE includes FILE_WRITE_DATA, which would allow writes at arbitrary offsets.
+            bool isAppendOnly = mode == FileMode.AppendOnly;
             int fAccess =
                 ((access & FileAccess.Read) == FileAccess.Read ? Interop.Kernel32.GenericOperations.GENERIC_READ : 0) |
-                ((access & FileAccess.Write) == FileAccess.Write ? Interop.Kernel32.GenericOperations.GENERIC_WRITE : 0);
+                ((access & FileAccess.Write) == FileAccess.Write
+                    ? (isAppendOnly ? (int)Interop.NtDll.DesiredAccess.FILE_APPEND_DATA : Interop.Kernel32.GenericOperations.GENERIC_WRITE)
+                    : 0);
 
             // Our Inheritable bit was stolen from Windows, but should be set in
             // the security attributes class.  Don't leave this bit set.
             share &= ~FileShare.Inheritable;
 
             // Must use a valid Win32 constant here...
-            if (mode == FileMode.Append)
+            if (mode is FileMode.Append or FileMode.AppendOnly)
             {
                 mode = FileMode.OpenOrCreate;
             }
@@ -188,6 +194,7 @@ namespace Microsoft.Win32.SafeHandles
 
             fileHandle._path = fullPath;
             fileHandle._fileOptions = options;
+            fileHandle._isAppend = isAppendOnly ? NullableBool.True : NullableBool.False;
             fileHandle._lengthCanBeCached = (share & FileShare.Write) == 0 && (access & FileAccess.Write) == 0;
             return fileHandle;
         }
@@ -339,6 +346,31 @@ namespace Microsoft.Win32.SafeHandles
         // That is why we use GetFileType directly. Using the cached Type value would make the result depend on whether Type was queried first:
         // handles such as symbolic links are FILE_TYPE_DISK, but their refined type is not RegularFile.
         private bool GetCanSeekCore() => Interop.Kernel32.GetFileType(this) == Interop.Kernel32.FileTypes.FILE_TYPE_DISK;
+
+        private unsafe bool GetIsAppendCore()
+        {
+            if (!CanSeek)
+            {
+                return false;
+            }
+
+            Interop.NtDll.DesiredAccess access;
+            int ntStatus = Interop.NtDll.NtQueryInformationFile(
+                FileHandle: this,
+                IoStatusBlock: out _,
+                FileInformation: &access,
+                Length: (uint)sizeof(Interop.NtDll.DesiredAccess),
+                FileInformationClass: Interop.NtDll.FileAccessInformation);
+
+            if (ntStatus != Interop.StatusOptions.STATUS_SUCCESS)
+            {
+                int error = (int)Interop.NtDll.RtlNtStatusToDosError(ntStatus);
+                throw Win32Marshal.GetExceptionForWin32Error(error, Path);
+            }
+
+            return (access & Interop.NtDll.DesiredAccess.FILE_APPEND_DATA) != 0 &&
+                   (access & Interop.NtDll.DesiredAccess.FILE_WRITE_DATA) == 0;
+        }
 
         internal FileHandleType GetFileTypeCore()
         {

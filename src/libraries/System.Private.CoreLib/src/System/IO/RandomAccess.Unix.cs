@@ -331,7 +331,7 @@ namespace System.IO
 
         internal static bool TryCompleteWriteAt(SafeFileHandle handle, long offset, ReadOnlySpan<byte> buffer, out int bytesWritten, out Interop.ErrorInfo errorInfo, OSFileStreamStrategy? strategy = null)
         {
-            if (handle.SupportsRandomAccess)
+            if (!handle.IsAppend && handle.SupportsRandomAccess)
             {
                 if (TryCompleteWriteAt(handle, useOffset: true, offset, buffer, out bytesWritten, out errorInfo, strategy))
                 {
@@ -362,7 +362,13 @@ namespace System.IO
             int totalBytesWritten = 0;
             while (true)
             {
-                int toWrite = GetNumberOfBytesToWrite(buffer.Length);
+                int toWrite = buffer.Length;
+#if DEBUG
+                if (!handle.IsAppend)
+                {
+                    toWrite = GetNumberOfBytesToWrite(toWrite);
+                }
+#endif
                 int written;
                 try
                 {
@@ -437,7 +443,7 @@ namespace System.IO
 
         internal static bool TryCompleteWriteAt(SafeFileHandle handle, ref long offset, IReadOnlyList<ReadOnlyMemory<byte>> buffers, ref int bufferIndex, ref int bufferOffset, out Interop.ErrorInfo errorInfo)
         {
-            if (handle.SupportsRandomAccess)
+            if (handle.SupportsRandomAccess && !handle.IsAppend)
             {
                 if (TryCompleteWriteAt(handle, useOffset: true, ref offset, buffers, ref bufferIndex, ref bufferOffset, out errorInfo))
                 {

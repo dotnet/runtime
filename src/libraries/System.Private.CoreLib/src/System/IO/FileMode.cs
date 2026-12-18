@@ -7,9 +7,9 @@ namespace System.IO
     // These will control whether you overwrite a file, open an existing
     // file, or some combination thereof.
     //
-    // To append to a file, use Append (which maps to OpenOrCreate then we seek
-    // to the end of the file).  To truncate a file or create it if it doesn't
-    // exist, use Create.
+    // Append opens or creates a file and initially seeks to its end. AppendOnly
+    // directs each operating system write to the current end of the file.
+    // To truncate a file or create it if it doesn't exist, use Create.
     //
     public enum FileMode
     {
@@ -33,5 +33,17 @@ namespace System.IO
         // Opens the file if it exists and seeks to the end.  Otherwise,
         // creates a new file.
         Append = 6,
+
+        /// <summary>
+        /// Opens the file for append-only writes, or creates it if it doesn't exist.
+        /// </summary>
+        /// <remarks>
+        /// This mode can be used only with <see cref="FileAccess.Write" />. The operating system directs each write to the
+        /// current end of the file. A managed write can be split into multiple operating system writes.
+        /// <see cref="FileStream" /> disables user-space buffering by default, but buffering can be enabled explicitly.
+        /// <see cref="Stream.CanSeek" /> is <see langword="false" />, while <see cref="Stream.Length" /> and the getter of
+        /// <see cref="Stream.Position" /> return the current length, including any bytes buffered by the stream.
+        /// </remarks>
+        AppendOnly = 7,
     }
 }

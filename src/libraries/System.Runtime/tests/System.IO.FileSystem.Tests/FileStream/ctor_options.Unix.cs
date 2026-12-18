@@ -28,6 +28,7 @@ namespace System.IO.Tests
         [Theory]
         [SkipOnPlatform(TestPlatforms.Wasi, "WASI does not support Unix file permissions.")]
         [InlineData(FileMode.Append)]
+        [InlineData(FileMode.AppendOnly)]
         [InlineData(FileMode.Create)]
         [InlineData(FileMode.OpenOrCreate)]
         public void CreateDoesntChangeExistingUnixFileMode(FileMode fileMode)
@@ -46,6 +47,7 @@ namespace System.IO.Tests
         [Theory]
         [SkipOnPlatform(TestPlatforms.Wasi, "WASI does not support Unix file permissions.")]
         [InlineData(FileMode.Append, true)]
+        [InlineData(FileMode.AppendOnly, true)]
         [InlineData(FileMode.Create, true)]
         [InlineData(FileMode.CreateNew, true)]
         [InlineData(FileMode.OpenOrCreate, true)]

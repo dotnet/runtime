@@ -30,6 +30,8 @@ namespace System.IO.Strategies
 
         public override bool CanSeek => _strategy.CanSeek;
 
+        internal override bool IsAppend => _strategy.IsAppend;
+
         public override long Length => _strategy.Length;
 
         public override long Position

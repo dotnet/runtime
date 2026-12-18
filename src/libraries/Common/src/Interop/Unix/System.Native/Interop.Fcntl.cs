@@ -19,6 +19,9 @@ internal static partial class Interop
             [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_FcntlGetIsNonBlocking", SetLastError = true)]
             internal static unsafe partial int GetIsNonBlocking(SafeHandle fd, [MarshalAs(UnmanagedType.Bool)] out bool isNonBlocking);
 
+            [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_FcntlGetIsAppend", SetLastError = true)]
+            internal static partial int GetIsAppend(SafeHandle fd, [MarshalAs(UnmanagedType.Bool)] out bool isAppend);
+
             [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_FcntlSetFD", SetLastError = true)]
             internal static unsafe partial int SetFD(SafeHandle fd, int flags);
 

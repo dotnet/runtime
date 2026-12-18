@@ -20,7 +20,7 @@ namespace System.IO.Tests
                     new FileStreamOptions
                     {
                         Mode = mode,
-                        Access = mode == FileMode.Append ? FileAccess.Write : FileAccess.ReadWrite
+                        Access = mode is FileMode.Append or FileMode.AppendOnly ? FileAccess.Write : FileAccess.ReadWrite
                     });
 
         protected override FileStream CreateFileStream(string path, FileMode mode, FileAccess access)
@@ -77,6 +77,7 @@ namespace System.IO.Tests
 
         [Theory]
         [InlineData(FileMode.Append)]
+        [InlineData(FileMode.AppendOnly)]
         [InlineData(FileMode.Open)]
         [InlineData(FileMode.OpenOrCreate)]
         [InlineData(FileMode.Truncate)]
@@ -101,6 +102,8 @@ namespace System.IO.Tests
         [InlineData(FileMode.CreateNew, false)]
         [InlineData(FileMode.Append, false)]
         [InlineData(FileMode.Append, true)]
+        [InlineData(FileMode.AppendOnly, false)]
+        [InlineData(FileMode.AppendOnly, true)]
         [InlineData(FileMode.Open, true)]
         [InlineData(FileMode.OpenOrCreate, true)]
         [InlineData(FileMode.OpenOrCreate, false)]

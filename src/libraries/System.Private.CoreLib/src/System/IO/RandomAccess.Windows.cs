@@ -143,6 +143,11 @@ namespace System.IO
                 return;
             }
 
+            if (handle.IsAppend)
+            {
+                fileOffset = -1;
+            }
+
             if (handle.IsAsync)
             {
                 WriteSyncUsingAsyncHandle(handle, buffer, fileOffset);
@@ -352,6 +357,11 @@ namespace System.IO
         internal static ValueTask WriteAtOffsetAsync(SafeFileHandle handle, ReadOnlyMemory<byte> buffer, long fileOffset,
             CancellationToken cancellationToken, OSFileStreamStrategy? strategy = null)
         {
+            if (handle.IsAppend)
+            {
+                fileOffset = -1;
+            }
+
             if (handle.IsAsync)
             {
                 (SafeFileHandle.OverlappedValueTaskSource? vts, int errorCode) = QueueAsyncWriteFile(handle, buffer, fileOffset, cancellationToken, strategy);
@@ -457,9 +467,22 @@ namespace System.IO
 
         internal static void WriteGatherAtOffset(SafeFileHandle handle, IReadOnlyList<ReadOnlyMemory<byte>> buffers, long fileOffset)
         {
+            int buffersCount = buffers.Count;
+            if (handle.IsAppend)
+            {
+                for (int i = 0; i < buffersCount; i++)
+                {
+                    ReadOnlySpan<byte> span = buffers[i].Span;
+                    if (!span.IsEmpty)
+                    {
+                        WriteAtOffset(handle, span, fileOffset: -1);
+                    }
+                }
+                return;
+            }
+
             // WriteFileGather does not support sync handles, so we just call WriteFile in a loop
             long bytesWritten = 0;
-            int buffersCount = buffers.Count;
             for (int i = 0; i < buffersCount; i++)
             {
                 ReadOnlySpan<byte> span = buffers[i].Span;
@@ -675,7 +698,7 @@ namespace System.IO
                 return AsyncOverSyncWithIoCancellation.InvokeAsync(static state => WriteGatherAtOffset(state.handle, state.buffers, state.fileOffset), (handle, buffers, fileOffset), cancellationToken);
             }
 
-            if (CanUseScatterGatherWindowsAPIs(handle)
+            if (!handle.IsAppend && CanUseScatterGatherWindowsAPIs(handle)
                 && TryPrepareScatterGatherBuffers<ReadOnlyMemory<byte>, ReadOnlyMemoryHandler>(buffers, out MemoryHandle[]? handlesToDispose, out IntPtr segmentsPtr, out int totalBytes))
             {
                 return WriteGatherAtOffsetSingleSyscallAsync(handle, handlesToDispose, segmentsPtr, fileOffset, totalBytes, cancellationToken);
@@ -739,6 +762,19 @@ namespace System.IO
         private static async ValueTask WriteGatherAtOffsetMultipleSyscallsAsync(SafeFileHandle handle, IReadOnlyList<ReadOnlyMemory<byte>> buffers, long fileOffset, CancellationToken cancellationToken)
         {
             int buffersCount = buffers.Count;
+            if (handle.IsAppend)
+            {
+                for (int i = 0; i < buffersCount; i++)
+                {
+                    ReadOnlyMemory<byte> buffer = buffers[i];
+                    if (!buffer.IsEmpty)
+                    {
+                        await WriteAtOffsetAsync(handle, buffer, fileOffset: -1, cancellationToken).ConfigureAwait(false);
+                    }
+                }
+                return;
+            }
+
             for (int i = 0; i < buffersCount; i++)
             {
                 ReadOnlyMemory<byte> rom = buffers[i];

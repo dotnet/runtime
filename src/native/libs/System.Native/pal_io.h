@@ -184,6 +184,7 @@ enum
     PAL_O_NONBLOCK_READ = 0x0400,  // Set O_NONBLOCK on the read end of a pipe
     PAL_O_NONBLOCK_WRITE = 0x0800, // Set O_NONBLOCK on the write end of a pipe
     PAL_O_DIRECTORY = 0x1000, // Fails to open the target if it's not a directory
+    PAL_O_APPEND = 0x2000, // Set append mode so each write occurs at the end of the file
 };
 
 enum
@@ -532,6 +533,13 @@ PALEXPORT int32_t SystemNative_FcntlSetIsNonBlocking(intptr_t fd, int32_t isNonB
  * Returns 0 for success, -1 for failure. Sets errno for failure.
  */
 PALEXPORT int32_t SystemNative_FcntlGetIsNonBlocking(intptr_t fd, int32_t* isNonBlocking);
+
+/**
+ * Gets whether or not a file descriptor is in append mode (O_APPEND).
+ *
+ * Returns 0 for success, -1 for failure. Sets errno for failure.
+ */
+PALEXPORT int32_t SystemNative_FcntlGetIsAppend(intptr_t fd, int32_t* isAppend);
 
 /**
  * Create a directory. Implemented as a shim to mkdir(2).

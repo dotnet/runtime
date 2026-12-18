@@ -20,6 +20,7 @@ namespace System.IO.Tests
         [InlineData(FileMode.Create)]
         [InlineData(FileMode.CreateNew)]
         [InlineData(FileMode.Append)]
+        [InlineData(FileMode.AppendOnly)]
         [InlineData(FileMode.Truncate)]
         public void ModesThatRequireWriteAccessThrowWhenReadAccessIsProvided(FileMode fileMode)
         {
@@ -31,15 +32,51 @@ namespace System.IO.Tests
         }
 
         [Theory]
-        [InlineData(FileAccess.Read)]
-        [InlineData(FileAccess.ReadWrite)]
-        public void AppendWorksOnlyForWriteAccess(FileAccess fileAccess)
+        [InlineData(FileMode.Append)]
+        [InlineData(FileMode.AppendOnly)]
+        public void AppendRejectsReadWriteAccess(FileMode mode)
         {
             Assert.Throws<ArgumentException>(() => new FileStream(GetTestFilePath(), new FileStreamOptions
             {
-                Mode = FileMode.Append,
-                Access = fileAccess
+                Mode = mode,
+                Access = FileAccess.ReadWrite
             }));
+        }
+
+        [Fact]
+        public void AppendOnlyBufferSizeDisabledByDefaultAndEnabledWhenSpecified()
+        {
+            FileStreamOptions defaultOptions = new FileStreamOptions
+            {
+                Mode = FileMode.AppendOnly,
+                Access = FileAccess.Write,
+                Share = FileShare.ReadWrite
+            };
+            Assert.Equal(0, defaultOptions.BufferSize);
+
+            string filePath = GetTestFilePath();
+            using (FileStream fs = new FileStream(filePath, defaultOptions))
+            {
+                fs.Write("append"u8);
+                Assert.Equal("append", ReadAllTextWithWriteSharing(filePath));
+            }
+
+            FileStreamOptions bufferedOptions = new FileStreamOptions
+            {
+                Mode = FileMode.AppendOnly,
+                Access = FileAccess.Write,
+                Share = FileShare.ReadWrite,
+                BufferSize = 4096
+            };
+            Assert.Equal(4096, bufferedOptions.BufferSize);
+
+            using (FileStream fs = new FileStream(filePath, bufferedOptions))
+            {
+                fs.Write("_buffered"u8);
+                Assert.Equal("append", ReadAllTextWithWriteSharing(filePath));
+            }
+
+            Assert.Equal("append_buffered", File.ReadAllText(filePath));
         }
 
         [Fact]

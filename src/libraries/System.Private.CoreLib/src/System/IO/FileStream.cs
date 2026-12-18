@@ -21,34 +21,45 @@ namespace System.IO
         [EditorBrowsable(EditorBrowsableState.Never)]
         [Obsolete("This constructor has been deprecated. Use FileStream(SafeFileHandle handle, FileAccess access) instead.")]
         public FileStream(IntPtr handle, FileAccess access)
-            : this(handle, access, true, DefaultBufferSize, DefaultIsAsync)
+            : this(handle, access, ownsHandle: true, bufferSize: null)
         {
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
         [Obsolete("This constructor has been deprecated. Use FileStream(SafeFileHandle handle, FileAccess access) and optionally make a new SafeFileHandle with ownsHandle=false if needed instead.")]
         public FileStream(IntPtr handle, FileAccess access, bool ownsHandle)
-            : this(handle, access, ownsHandle, DefaultBufferSize, DefaultIsAsync)
+            : this(handle, access, ownsHandle, bufferSize: null)
         {
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
         [Obsolete("This constructor has been deprecated. Use FileStream(SafeFileHandle handle, FileAccess access, int bufferSize) and optionally make a new SafeFileHandle with ownsHandle=false if needed instead.")]
         public FileStream(IntPtr handle, FileAccess access, bool ownsHandle, int bufferSize)
-            : this(handle, access, ownsHandle, bufferSize, DefaultIsAsync)
+            : this(handle, access, ownsHandle, (int?)bufferSize)
         {
         }
 
         [EditorBrowsable(EditorBrowsableState.Never)]
         [Obsolete("This constructor has been deprecated. Use FileStream(SafeFileHandle handle, FileAccess access, int bufferSize, bool isAsync) and optionally make a new SafeFileHandle with ownsHandle=false if needed instead.")]
         public FileStream(IntPtr handle, FileAccess access, bool ownsHandle, int bufferSize, bool isAsync)
+            : this(handle, access, ownsHandle, (int?)bufferSize)
+        {
+        }
+
+        private FileStream(IntPtr handle, FileAccess access, bool ownsHandle, int? bufferSize)
         {
             SafeFileHandle safeHandle = new SafeFileHandle(handle, ownsHandle: ownsHandle);
             try
             {
-                ValidateHandle(safeHandle, access, bufferSize);
+                int actualBufferSize = bufferSize ?? GetDefaultBufferSize(safeHandle, access);
+                ValidateHandle(safeHandle, access, actualBufferSize);
 
-                _strategy = FileStreamHelpers.ChooseStrategy(this, safeHandle, access, bufferSize, safeHandle.IsAsync);
+                _strategy = FileStreamHelpers.ChooseStrategy(
+                    this,
+                    safeHandle,
+                    access,
+                    actualBufferSize,
+                    safeHandle.IsAsync);
             }
             catch
             {
@@ -82,12 +93,24 @@ namespace System.IO
             {
                 ThrowHelper.ThrowObjectDisposedException_FileClosed();
             }
+            else if ((access & FileAccess.Read) != 0 && handle.IsAppend)
+            {
+                throw new ArgumentException(SR.Argument_InvalidAppendMode, nameof(access));
+            }
         }
 
         public FileStream(SafeFileHandle handle, FileAccess access)
-            : this(handle, access, DefaultBufferSize)
         {
+            int bufferSize = GetDefaultBufferSize(handle, access);
+            ValidateHandle(handle, access, bufferSize);
+
+            _strategy = FileStreamHelpers.ChooseStrategy(this, handle, access, bufferSize, handle.IsAsync);
         }
+
+        private static int GetDefaultBufferSize(SafeFileHandle handle, FileAccess access) =>
+            !handle.IsInvalid && !handle.IsClosed && access >= FileAccess.Read && access <= FileAccess.ReadWrite && handle.IsAppend
+                ? 0
+                : DefaultBufferSize;
 
         public FileStream(SafeFileHandle handle, FileAccess access, int bufferSize)
         {
@@ -104,19 +127,23 @@ namespace System.IO
         }
 
         public FileStream(string path, FileMode mode)
-            : this(path, mode, mode == FileMode.Append ? FileAccess.Write : FileAccess.ReadWrite, DefaultShare, DefaultBufferSize, DefaultIsAsync)
+            : this(path, mode, mode is FileMode.Append or FileMode.AppendOnly ? FileAccess.Write : FileAccess.ReadWrite, DefaultShare, GetDefaultBufferSize(mode), DefaultIsAsync)
         {
         }
 
         public FileStream(string path, FileMode mode, FileAccess access)
-            : this(path, mode, access, DefaultShare, DefaultBufferSize, DefaultIsAsync)
+            : this(path, mode, access, DefaultShare, GetDefaultBufferSize(mode), DefaultIsAsync)
         {
         }
 
         public FileStream(string path, FileMode mode, FileAccess access, FileShare share)
-            : this(path, mode, access, share, DefaultBufferSize, DefaultIsAsync)
+            : this(path, mode, access, share, GetDefaultBufferSize(mode), DefaultIsAsync)
         {
         }
+
+        // Send append writes to the OS immediately so another writer can't overtake data waiting in our buffer.
+        private static int GetDefaultBufferSize(FileMode mode) =>
+            mode == FileMode.AppendOnly ? 0 : DefaultBufferSize;
 
         public FileStream(string path, FileMode mode, FileAccess access, FileShare share, int bufferSize)
             : this(path, mode, access, share, bufferSize, DefaultIsAsync)
@@ -169,13 +196,13 @@ namespace System.IO
         {
             ArgumentException.ThrowIfNullOrEmpty(path);
             ArgumentNullException.ThrowIfNull(options);
-            if ((options.Access & FileAccess.Read) != 0 && options.Mode == FileMode.Append)
+            if ((options.Access & FileAccess.Read) != 0 && options.Mode is FileMode.Append or FileMode.AppendOnly)
             {
                 throw new ArgumentException(SR.Argument_InvalidAppendMode, nameof(options));
             }
             else if ((options.Access & FileAccess.Write) == 0)
             {
-                if (options.Mode == FileMode.Truncate || options.Mode == FileMode.CreateNew || options.Mode == FileMode.Create || options.Mode == FileMode.Append)
+                if (options.Mode is FileMode.Truncate or FileMode.CreateNew or FileMode.Create or FileMode.Append or FileMode.AppendOnly)
                 {
                     throw new ArgumentException(SR.Format(SR.Argument_InvalidFileModeAndAccessCombo, options.Mode, options.Access), nameof(options));
                 }
@@ -413,7 +440,7 @@ namespace System.IO
             {
                 ThrowHelper.ThrowObjectDisposedException_FileClosed();
             }
-            else if (!CanSeek)
+            else if (!CanSeek || _strategy.IsAppend)
             {
                 ThrowHelper.ThrowNotSupportedException_UnseekableStream();
             }
@@ -442,7 +469,7 @@ namespace System.IO
                 {
                     ThrowHelper.ThrowObjectDisposedException_FileClosed();
                 }
-                else if (!CanSeek)
+                else if (!CanSeek && !_strategy.IsAppend)
                 {
                     ThrowHelper.ThrowNotSupportedException_UnseekableStream();
                 }
@@ -460,7 +487,7 @@ namespace System.IO
                 {
                     ThrowHelper.ThrowObjectDisposedException_FileClosed();
                 }
-                else if (!CanSeek)
+                else if (!CanSeek && !_strategy.IsAppend)
                 {
                     ThrowHelper.ThrowNotSupportedException_UnseekableStream();
                 }
@@ -473,7 +500,7 @@ namespace System.IO
                 {
                     ThrowHelper.ThrowArgumentOutOfRangeException(ExceptionArgument.value, ExceptionResource.ArgumentOutOfRange_NeedNonNegNum);
                 }
-                else if (!CanSeek)
+                else if (!CanSeek || _strategy.IsAppend)
                 {
                     if (_strategy.IsClosed)
                     {
@@ -583,7 +610,7 @@ namespace System.IO
             {
                 throw new ArgumentException(SR.Argument_InvalidSeekOrigin, nameof(origin));
             }
-            else if (!CanSeek)
+            else if (!CanSeek || _strategy.IsAppend)
             {
                 if (_strategy.IsClosed)
                 {

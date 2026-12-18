@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Threading.Tasks;
 using Xunit;
 
 namespace System.IO.Tests
@@ -11,7 +12,7 @@ namespace System.IO.Tests
 
         protected sealed override FileStream CreateFileStream(string path, FileMode mode, FileAccess access, FileShare share)
         {
-            return CreateFileStream(path, mode, access, share, c_DefaultBufferSize);
+            return CreateFileStream(path, mode, access, share, mode == FileMode.AppendOnly ? 0 : c_DefaultBufferSize);
         }
 
         protected virtual FileStream CreateFileStream(string path, FileMode mode, FileAccess access, FileShare share, int bufferSize)
@@ -40,6 +41,57 @@ namespace System.IO.Tests
         {
             using (FileStream fs = CreateFileStream(GetTestFilePath(), FileMode.Create, FileAccess.ReadWrite, FileShare.ReadWrite, 64 * 1024))
             { }
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        public void AppendOnlyUnbufferedBufferSizeWritesImmediately(int bufferSize)
+        {
+            string filePath = GetTestFilePath();
+            using (FileStream fs = CreateFileStream(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, bufferSize))
+            {
+                fs.Write("unbuffered"u8);
+                Assert.Equal("unbuffered", ReadAllTextWithWriteSharing(filePath));
+            }
+        }
+
+        [Fact]
+        public void AppendOnlyFlushAppendsAfterAnotherWriter()
+        {
+            string filePath = GetTestFilePath();
+            using (FileStream fs = CreateFileStream(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, bufferSize: 16))
+            {
+                fs.Write("A"u8);
+                using (FileStream other = File.Open(filePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                {
+                    other.Write("0"u8);
+                }
+                Assert.Equal("0", ReadAllTextWithWriteSharing(filePath));
+
+                fs.Flush();
+                Assert.Equal("0A", ReadAllTextWithWriteSharing(filePath));
+            }
+        }
+
+        [Fact]
+        public async Task AppendOnlyFlushAsyncAppendsAfterAnotherWriter()
+        {
+            string filePath = GetTestFilePath();
+            await using (FileStream fs = CreateFileStream(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, bufferSize: 16))
+            {
+                await fs.WriteAsync("A"u8.ToArray());
+                await using (FileStream other = File.Open(filePath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                {
+                    await other.WriteAsync("0"u8.ToArray());
+                }
+                Assert.Equal(1, new FileInfo(filePath).Length);
+
+                await fs.FlushAsync();
+                Assert.Equal(2, new FileInfo(filePath).Length);
+            }
+
+            Assert.Equal("0A", await File.ReadAllTextAsync(filePath));
         }
     }
 }

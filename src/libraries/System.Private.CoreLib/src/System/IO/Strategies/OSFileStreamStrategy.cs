@@ -23,7 +23,7 @@ namespace System.IO.Strategies
 
             handle.EnsureThreadPoolBindingInitialized();
 
-            if (handle.CanSeek)
+            if (handle.CanSeek && !handle.IsAppend)
             {
                 // given strategy was created out of existing handle, so we have to perform
                 // a syscall to get the current handle offset
@@ -68,7 +68,9 @@ namespace System.IO.Strategies
 
         internal override bool IsAsync => _fileHandle.IsAsync;
 
-        public sealed override bool CanSeek => _fileHandle.CanSeek;
+        public sealed override bool CanSeek => _fileHandle.CanSeek && !_fileHandle.IsAppend;
+
+        internal sealed override bool IsAppend => _fileHandle.CanSeek && _fileHandle.IsAppend;
 
         public sealed override bool CanRead => !_fileHandle.IsClosed && (_access & FileAccess.Read) != 0;
 
@@ -89,7 +91,7 @@ namespace System.IO.Strategies
         /// <summary>Gets or sets the position within the current stream</summary>
         public sealed override long Position
         {
-            get => _filePosition;
+            get => _fileHandle.IsAppend ? Length : _filePosition;
             set => Seek(value, SeekOrigin.Begin);
         }
 
@@ -260,8 +262,13 @@ namespace System.IO.Strategies
 
         public sealed override ValueTask WriteAsync(ReadOnlyMemory<byte> source, CancellationToken cancellationToken)
         {
-            long writeOffset = CanSeek ? Interlocked.Add(ref _filePosition, source.Length) - source.Length : -1;
-            return RandomAccess.WriteAtOffsetAsync(_fileHandle, source, writeOffset, cancellationToken, this);
+            if (CanSeek)
+            {
+                long writeOffset = Interlocked.Add(ref _filePosition, source.Length) - source.Length;
+                return RandomAccess.WriteAtOffsetAsync(_fileHandle, source, writeOffset, cancellationToken, this);
+            }
+
+            return RandomAccess.WriteAtOffsetAsync(_fileHandle, source, fileOffset: -1, cancellationToken);
         }
 
         public sealed override IAsyncResult BeginRead(byte[] buffer, int offset, int count, AsyncCallback? callback, object? state) =>

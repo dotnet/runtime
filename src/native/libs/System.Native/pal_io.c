@@ -315,7 +315,7 @@ static int32_t ConvertOpenFlags(int32_t flags)
             return -1;
     }
 
-    if (flags & ~(PAL_O_ACCESS_MODE_MASK | PAL_O_CLOEXEC | PAL_O_CREAT | PAL_O_EXCL | PAL_O_TRUNC | PAL_O_SYNC | PAL_O_NOFOLLOW | PAL_O_DIRECTORY))
+    if (flags & ~(PAL_O_ACCESS_MODE_MASK | PAL_O_CLOEXEC | PAL_O_CREAT | PAL_O_EXCL | PAL_O_TRUNC | PAL_O_SYNC | PAL_O_NOFOLLOW | PAL_O_DIRECTORY | PAL_O_APPEND))
     {
         assert_msg(false, "Unknown Open flag", (int)flags);
         return -1;
@@ -337,6 +337,8 @@ static int32_t ConvertOpenFlags(int32_t flags)
         ret |= O_NOFOLLOW;
     if (flags & PAL_O_DIRECTORY)
         ret |= O_DIRECTORY;
+    if (flags & PAL_O_APPEND)
+        ret |= O_APPEND;
 
     assert(ret != -1);
     return ret;
@@ -810,6 +812,21 @@ int32_t SystemNative_FcntlGetIsNonBlocking(intptr_t fd, int32_t* isNonBlocking)
     }
 
     *isNonBlocking = ((flags & O_NONBLOCK) == O_NONBLOCK) ? 1 : 0;
+    return 0;
+}
+
+int32_t SystemNative_FcntlGetIsAppend(intptr_t fd, int32_t* isAppend)
+{
+    assert(isAppend != NULL);
+
+    int flags = fcntl(ToFileDescriptor(fd), F_GETFL);
+    if (flags == -1)
+    {
+        *isAppend = 0;
+        return -1;
+    }
+
+    *isAppend = ((flags & O_APPEND) == O_APPEND) ? 1 : 0;
     return 0;
 }
 

@@ -67,7 +67,7 @@ namespace System.IO.Strategies
             FileShare tempshare = share & ~FileShare.Inheritable;
             string? badArg = null;
 
-            if (mode < FileMode.CreateNew || mode > FileMode.Append)
+            if (mode < FileMode.CreateNew || mode > FileMode.AppendOnly)
             {
                 badArg = nameof(mode);
             }
@@ -102,14 +102,14 @@ namespace System.IO.Strategies
             // Write access validation
             if ((access & FileAccess.Write) == 0)
             {
-                if (mode == FileMode.Truncate || mode == FileMode.CreateNew || mode == FileMode.Create || mode == FileMode.Append)
+                if (mode is FileMode.Truncate or FileMode.CreateNew or FileMode.Create or FileMode.Append or FileMode.AppendOnly)
                 {
                     // No write access, mode and access disagree but flag access since mode comes first
                     throw new ArgumentException(SR.Format(SR.Argument_InvalidFileModeAndAccessCombo, mode, access), nameof(access));
                 }
             }
 
-            if ((access & FileAccess.Read) != 0 && mode == FileMode.Append)
+            if ((access & FileAccess.Read) != 0 && mode is FileMode.Append or FileMode.AppendOnly)
             {
                 throw new ArgumentException(SR.Argument_InvalidAppendMode, nameof(access));
             }

@@ -90,5 +90,22 @@ namespace System.IO.Tests
 
             Assert.Equal(content, File.ReadAllBytes(filePath));
         }
+
+        [Theory]
+        [MemberData(nameof(GetSyncAsyncOptions))]
+        public void AppendOnly_IgnoresFileOffset(FileOptions options)
+        {
+            string filePath = GetTestFilePath();
+            File.WriteAllBytes(filePath, "init:"u8);
+
+            using (SafeFileHandle handle1 = File.OpenHandle(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, options))
+            using (SafeFileHandle handle2 = File.OpenHandle(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite, options))
+            {
+                RandomAccess.Write(handle1, "first,"u8, fileOffset: 0);
+                RandomAccess.Write(handle2, "second"u8, fileOffset: 1000);
+            }
+
+            Assert.Equal("init:first,second", File.ReadAllText(filePath));
+        }
     }
 }

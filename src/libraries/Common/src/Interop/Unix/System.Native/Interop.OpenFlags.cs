@@ -23,6 +23,7 @@ internal static partial class Interop
             O_SYNC     = 0x0100,
             O_NOFOLLOW = 0x0200,
             O_DIRECTORY = 0x1000,
+            O_APPEND   = 0x2000,
         }
     }
 }

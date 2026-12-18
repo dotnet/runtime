@@ -66,10 +66,13 @@ namespace System.IO.Tests
             }
         }
 
-        [Fact]
-        public void FileAccessWrite()
+        [Theory]
+        [InlineData(FileMode.Create, true)]
+        [InlineData(FileMode.Append, true)]
+        [InlineData(FileMode.AppendOnly, false)]
+        public void FileAccessWrite(FileMode mode, bool canSeek)
         {
-            using (FileStream fs = new FileStream(GetTestFilePath(), FileMode.Create, FileAccess.Write))
+            using (FileStream fs = new FileStream(GetTestFilePath(), mode, FileAccess.Write))
             {
                 using (FileStream fsw = CreateFileStream(fs.SafeFileHandle, FileAccess.Write))
                 {
@@ -77,7 +80,7 @@ namespace System.IO.Tests
                     Assert.Throws<NotSupportedException>(() => fsw.ReadByte());
                     Assert.True(fsw.CanWrite);
                     fsw.WriteByte(0); // should not throw
-                    Assert.True(fsw.CanSeek);
+                    Assert.Equal(canSeek, fsw.CanSeek);
                 }
             }
         }
@@ -140,6 +143,7 @@ namespace System.IO.Tests
                 }
             }
         }
+
     }
 
     public class DerivedFileStream_ctor_sfh_fa : FileSystemTest
@@ -154,6 +158,49 @@ namespace System.IO.Tests
                 Assert.False(dfs.CanWriteCalled);
                 Assert.False(dfs.CanSeekCalled);
             }
+        }
+
+        [Fact]
+        public void DerivedFileStream_AppendOnly_SupportsLengthAndPositionGetter()
+        {
+            string filePath = GetTestFilePath();
+            File.WriteAllText(filePath, "hello");
+
+            using (SafeFileHandle handle = File.OpenHandle(filePath, FileMode.AppendOnly, FileAccess.Write, FileShare.ReadWrite))
+            using (DerivedFileStream dfs = new DerivedFileStream(handle, FileAccess.Write))
+            {
+                Assert.False(dfs.CanSeek);
+                Assert.Equal(5, dfs.Length);
+                Assert.Equal(5, dfs.Position);
+                dfs.Write("_world"u8);
+                Assert.Equal(11, dfs.Length);
+                Assert.Equal(11, dfs.Position);
+            }
+
+            Assert.Equal("hello_world", File.ReadAllText(filePath));
+        }
+
+        [Fact]
+        public void DerivedFileStream_AppendOnly_CannotSeekOrTruncateEvenWithCanSeekOverride()
+        {
+            string path = GetTestFilePath();
+            using (FileStream stream = new SeekableFileStream(path))
+            {
+                stream.WriteByte(42);
+
+                Assert.Throws<NotSupportedException>(() => stream.Seek(0, SeekOrigin.Begin));
+                Assert.Throws<NotSupportedException>(() => stream.Position = 0);
+                Assert.Throws<NotSupportedException>(() => stream.SetLength(0));
+                Assert.Equal(1, stream.Length);
+            }
+
+            Assert.Equal(new byte[] { 42 }, File.ReadAllBytes(path));
+        }
+
+        private sealed class SeekableFileStream(string path)
+            : FileStream(path, FileMode.AppendOnly, FileAccess.Write, FileShare.None, bufferSize: 16)
+        {
+            public override bool CanSeek => true;
         }
 
         private sealed class DerivedFileStream : FileStream
