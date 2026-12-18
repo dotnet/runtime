@@ -60,6 +60,9 @@ internal sealed class Program
 
         var options = new Options
         {
+            ShowHeaders = Get(_command.Headers) || all,
+            ShowStatistics = Get(_command.Stats) || all,
+            ShowClassList = Get(_command.ClassList) || all,
             ShowBytes = Get(_command.ShowBytes) || all,
             RawExceptionHandling = Get(_command.RawExceptionHandling),
             ShowTokens = Get(_command.ShowTokens) || all,
@@ -82,21 +85,6 @@ internal sealed class Program
 
         // The output order within a phase is the order of the list.
         List<IMetadataDisassembler> metadataDisassemblers = new();
-        if (Get(_command.Headers) || all)
-        {
-            metadataDisassemblers.Add(new HeadersDisassembler());
-        }
-
-        if (Get(_command.Stats) || all)
-        {
-            metadataDisassemblers.Add(new StatisticsDisassembler());
-        }
-
-        if (Get(_command.ClassList) || all)
-        {
-            metadataDisassemblers.Add(new ClassListDisassembler());
-        }
-
         if (Get(_command.Metadata) || metadataFilters.Length > 0 || options.R2RNativeMetadata)
         {
             metadataDisassemblers.Add(new MetaInfoDisassembler(metadataFilters));
@@ -117,7 +105,7 @@ internal sealed class Program
                 options.NewLine = "\r\n";
             }
 
-            metadataDisassemblers.Add(new ResourceExtractor(outputFile, path => new FileStream(path, FileMode.Create, FileAccess.Write)));
+            options.OutputFilePath = outputFile;
         }
 
         options.MetadataDisassemblers = metadataDisassemblers;

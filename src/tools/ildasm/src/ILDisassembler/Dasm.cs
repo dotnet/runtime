@@ -112,7 +112,7 @@ internal sealed partial class Dasm
         _lineTerminator = _formatter.LineTerminator(_newLine);
         _customAttributeDisassembler = options.CustomAttributeDisassembler;
         _permissionSetDisassembler = options.PermissionSetDisassembler;
-        _metadataDisassemblers = options.MetadataDisassemblers;
+        _metadataDisassemblers = GetMetadataDisassemblers(options);
         // Resource files are saved by the extractor as the manifest lists them.
         foreach (IMetadataDisassembler d in _metadataDisassemblers)
         {
@@ -157,6 +157,42 @@ internal sealed partial class Dasm
     internal IReadOnlyList<TypeDefinitionHandle> Classes => _classList;
 
     /// <summary>Runs the metadata disassemblers of a phase; false if there are none.</summary>
+    /// <summary>
+    /// The disassemblers that the public options select: those of the command line's /ALL in its order ahead of the
+    /// others, and the resource extractor of /OUT after them.
+    /// </summary>
+    private static IReadOnlyList<IMetadataDisassembler> GetMetadataDisassemblers(Options options)
+    {
+        if (!options.ShowHeaders && !options.ShowStatistics && !options.ShowClassList && options.OutputFilePath is null)
+        {
+            return options.MetadataDisassemblers;
+        }
+
+        List<IMetadataDisassembler> disassemblers = new();
+        if (options.ShowHeaders)
+        {
+            disassemblers.Add(new HeadersDisassembler());
+        }
+
+        if (options.ShowStatistics)
+        {
+            disassemblers.Add(new StatisticsDisassembler());
+        }
+
+        if (options.ShowClassList)
+        {
+            disassemblers.Add(new ClassListDisassembler());
+        }
+
+        disassemblers.AddRange(options.MetadataDisassemblers);
+        if (options.OutputFilePath is string outputFilePath)
+        {
+            disassemblers.Add(new ResourceExtractor(outputFilePath, path => new FileStream(path, FileMode.Create, FileAccess.Write)));
+        }
+
+        return disassemblers;
+    }
+
     private bool RunMetadataDisassemblers(DisassemblyPhase phase)
     {
         bool any = false;

@@ -27,6 +27,28 @@ public class ResourceExtractorTests
 
     private static Options Extract(Files files) => new() { MetadataDisassemblers = [new ResourceExtractor("test.il", files.Create)] };
 
+    // OutputFilePath saves the resources next to the output, as /OUT does.
+    [Fact]
+    public void OutputFilePathSavesResources()
+    {
+        var image = new TestImage();
+        image.Metadata.AddManifestResource(ManifestResourceAttributes.Public, image.String("a.bin"), default, 0);
+        image.ManagedResources.WriteInt32(2);
+        image.ManagedResources.WriteBytes(new byte[] { 0xAB, 0xCD });
+
+        DirectoryInfo directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            string il = RoundTripTests.Disassemble(image.Build(), new Options { OutputFilePath = Path.Combine(directory.FullName, "test.il") });
+            Assert.Contains("// WARNING: managed resource file a.bin created", il);
+            Assert.Equal(new byte[] { 0xAB, 0xCD }, File.ReadAllBytes(Path.Combine(directory.FullName, "a.bin")));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void NoResources()
     {

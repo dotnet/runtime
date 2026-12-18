@@ -18,6 +18,21 @@ public sealed class Options
     public bool ShowBytes { get; set; }
 
     /// <summary>
+    /// Show the PE and CLR headers in a comment block at the start (/HEADERS).
+    /// </summary>
+    public bool ShowHeaders { get; set; }
+
+    /// <summary>
+    /// Show the image statistics in a comment block at the start (/STATS).
+    /// </summary>
+    public bool ShowStatistics { get; set; }
+
+    /// <summary>
+    /// Show the list of classes defined in the module in a comment block at the start (/CLASSLIST).
+    /// </summary>
+    public bool ShowClassList { get; set; }
+
+    /// <summary>
     /// Show exception handling clauses in raw form.
     /// </summary>
     public bool RawExceptionHandling { get; set; }
@@ -84,6 +99,13 @@ public sealed class Options
     /// Opens a portable PDB file by path, or returns null if there is none. Without it, only an embedded PDB is used.
     /// </summary>
     public Func<string, Stream?>? PdbFileStreamProvider { get; set; }
+
+    /// <summary>
+    /// The path of the file the caller writes the disassembly to (/OUT). When set, the resources embedded in the image
+    /// are saved as files next to it: the managed resources as the manifest names them, and the Win32 resources as a
+    /// .res file named after it.
+    /// </summary>
+    public string? OutputFilePath { get; set; }
 
     /// <summary>
     /// Also write the error messages into the output (in addition to the error writer).

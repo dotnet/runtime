@@ -653,7 +653,8 @@ internal sealed partial class Dasm
 
         PrintLine($"{Indent}{KEYWORD(".module")} {ProperName(name)}");
         Guid mvid = _md.GetGuid(mod.Mvid);
-        PrintLine(COMMENT($"{Indent}// MVID: {{{mvid:D}}}"));
+        // "B" rather than "{{{mvid:D}}}", which .NET Framework's string.Format parses as the invalid format "D}".
+        PrintLine(COMMENT($"{Indent}// MVID: {mvid:B}"));
         DumpCustomAttributes(_signatureWriter, EntityHandle.ModuleDefinition);
         DumpPermissions(_signatureWriter, EntityHandle.ModuleDefinition);
     }
