@@ -54,9 +54,7 @@ ISOSDacInterface* / IXCLRDataProcess (COM-style API surface)
 
 ## Cross-bitness
 
-The dump enumerator trims non-host target context implementations by default.
-Cross-hosted validation builds can set `TargetHostPlatformOnly=false` to retain
-all target context implementations.
+The dump enumerator retains only context implementations for its host architecture.
 
 The Windows `OutOfProcessFunctionTableCallback` exports support only
 same-architecture x64 or Arm64 targets. For other targets, use
