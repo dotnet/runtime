@@ -43,6 +43,46 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         [JSImport("throwBeforePromise", "JavaScriptTestHelper")]
         internal static partial Task ThrowBeforePromise();
 
+        [JSImport("throwValue", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Number>]
+        internal static partial int ThrowValue(string kind);
+
+        [JSImport("throwValue", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> ThrowValueBeforePromise(string kind);
+
+        [JSImport("rejectValue", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Number>>]
+        internal static partial Task<int> RejectValue(string kind);
+
+        [JSImport("resolveValue", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Any>>]
+        internal static partial Task<object> ResolveValue(string kind);
+
+        [JSImport("resolveValue", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Promise<JSType.Error>>]
+        internal static partial Task<Exception> ResolveValueAsException(string kind);
+
+        [JSImport("throwingFunction", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Function<JSType.Number>>]
+        internal static partial Func<int> ThrowingFunction(string kind);
+
+        [JSImport("isThrownValue", "JavaScriptTestHelper")]
+        [return: JSMarshalAs<JSType.Boolean>]
+        internal static partial bool IsThrownValue(string kind, [JSMarshalAs<JSType.Error>] Exception thrown);
+
+        [JSImport("createErrorFrame", "JavaScriptTestHelper")]
+        internal static partial JSObject CreateErrorFrame();
+
+        [JSImport("removeErrorFrame", "JavaScriptTestHelper")]
+        internal static partial void RemoveErrorFrame(JSObject frame);
+
+        [JSImport("throwError", "JavaScriptTestHelper")]
+        internal static partial void ThrowJSObject(JSObject error);
+
+        [JSImport("globalThis.Object.is")]
+        internal static partial bool IsSameError(JSObject original, [JSMarshalAs<JSType.Error>] Exception actual);
+
         [JSImport("intentionallyMissingImport", "JavaScriptTestHelper")]
         public static partial void IntentionallyMissingImport();
 

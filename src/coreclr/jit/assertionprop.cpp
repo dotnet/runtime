@@ -6872,11 +6872,9 @@ Compiler::fgWalkResult Compiler::optVNBasedFoldCurStmt(BasicBlock* block,
             break;
 
         case GT_MUL:
-            // Don't transform long multiplies.
-            if (tree->gtFlags & GTF_MUL_64RSLT)
-            {
-                return WALK_CONTINUE;
-            }
+#ifndef TARGET_64BIT
+        case GT_MUL_LONG:
+#endif
             break;
 
         case GT_LCL_VAR:

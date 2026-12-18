@@ -414,6 +414,13 @@
     <ProjectToBuild Include="$(CoreClrProjectRoot).nuget\Microsoft.CrossOsDiag.Private.CoreCLR\Microsoft.CrossOsDiag.Private.CoreCLR.proj" Category="clr" />
   </ItemGroup>
 
+  <!-- Stage the shared ILCompiler assets before publishing tools or packing the RID-less ILCompiler. -->
+  <ItemGroup Condition="($(_subset.Contains('+clr.tools+')) and ('$(SdkToolsSupported)' == 'true' or '$(NativeAotSupported)' == 'true')) or
+                        ($(_subset.Contains('+clr.packages+')) and '$(NativeAotSupported)' == 'true')">
+    <ProjectToBuild Include="$(CoreClrProjectRoot)nativeaot\BuildIntegration\BuildIntegration.proj" Category="clr" />
+    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\ILCompiler.Build.Tasks\ILCompiler.Build.Tasks.csproj" Category="clr" />
+  </ItemGroup>
+
   <ItemGroup Condition="$(_subset.Contains('+clr.tools+'))">
     <ProjectToBuild Include="$(CoreClrProjectRoot)tools\runincontext\runincontext.csproj;
                              $(CoreClrProjectRoot)tools\tieringtest\tieringtest.csproj;
@@ -436,10 +443,6 @@
     <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\crossgen2\crossgen2_inbuild.csproj"
                     Category="clr"
                     GlobalPropertiesToRemove="$(BuildMachineProjectPropertiesToRemove)" />
-
-    <!-- We may use these targets with the in-build ILCompiler or with the shipping ILCompiler. Produce them whenever we may use them. -->
-    <ProjectToBuild Include="$(CoreClrProjectRoot)nativeaot\BuildIntegration\BuildIntegration.proj" Category="clr" Condition="'$(SdkToolsSupported)' == 'true' or '$(NativeAotSupported)' == 'true'" />
-    <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\ILCompiler.Build.Tasks\ILCompiler.Build.Tasks.csproj" Category="clr" Condition="'$(SdkToolsSupported)' == 'true' or '$(NativeAotSupported)' == 'true'" />
 
     <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\ILCompiler\ILCompiler_publish.csproj" Condition="'$(SdkToolsSupported)' == 'true'" Category="clr" />
     <ProjectToBuild Include="$(CoreClrProjectRoot)tools\aot\crossgen2\crossgen2_publish.csproj" Condition="'$(SdkToolsSupported)' == 'true'" Category="clr" />
@@ -669,22 +672,23 @@
         <_BuildHostPack Condition="'$(TargetsMobile)' != 'true' and '$(CoreCLRSupported)' == 'true'">true</_BuildHostPack>
         <_BuildCdacPack Condition="'$(_CDacToolsBuilt)' == 'true' and '$(TargetsMobile)' != 'true' and '$(TargetsLinuxBionic)' != 'true' and ('$(TargetOS)' == 'windows' or '$(TargetOS)' == 'osx' or '$(TargetOS)' == 'linux')">true</_BuildCdacPack>
         <_BuildBundle Condition="'$(TargetsMobile)' != 'true' and '$(CoreCLRSupported)' == 'true'">true</_BuildBundle>
+        <!--
+          When BuildHostTools is enabled, provide crossgen2 and ILCompiler packages that run on the host machine for downstream repos.
+          Mobile and Linux Bionic legs don't need them. Browser workload tests do.
+        -->
+        <_BuildHostCompilerPacks Condition="'$(BuildHostTools)' == 'true' and '$(TargetsLinuxBionic)' != 'true' and ('$(TargetsMobile)' != 'true' or '$(TargetsBrowser)' == 'true')">true</_BuildHostCompilerPacks>
       </PropertyGroup>
 
-      <ItemGroup Condition="'$(NativeAotSupported)' == 'true' and '$(TargetsMobile)' != 'true' and '$(TargetsLinuxBionic)' != 'true'">
-        <ProjectToBuild Include="$(InstallerProjectRoot)pkg\projects\Microsoft.DotNet.ILCompiler\Microsoft.DotNet.ILCompiler.proj;
-                                 $(InstallerProjectRoot)pkg\projects\Microsoft.DotNet.ILCompiler\runtime.Microsoft.DotNet.ILCompiler.proj" Category="packs" />
-        <ProjectToBuild Condition="'$(BuildHostTools)' == 'true'" Include="$(InstallerProjectRoot)pkg\projects\Microsoft.DotNet.ILCompiler\runtime.Microsoft.DotNet.ILCompiler.proj" AdditionalProperties="PackageTargetRuntime=$(NETCoreSdkRuntimeIdentifier);PackHostILCompiler=true" Category="packs" />
+      <ItemGroup Condition="'$(NativeAotSupported)' == 'true'">
+        <ProjectToBuild Include="$(InstallerProjectRoot)pkg\projects\Microsoft.DotNet.ILCompiler\Microsoft.DotNet.ILCompiler.proj" Category="packs" />
+        <ProjectToBuild Condition="'$(SdkToolsSupported)' == 'true'" Include="$(InstallerProjectRoot)pkg\projects\Microsoft.DotNet.ILCompiler\runtime.Microsoft.DotNet.ILCompiler.proj" Category="packs" />
+        <ProjectToBuild Condition="'$(_BuildHostCompilerPacks)' == 'true'" Include="$(InstallerProjectRoot)pkg\projects\Microsoft.DotNet.ILCompiler\runtime.Microsoft.DotNet.ILCompiler.proj" AdditionalProperties="PackageTargetRuntime=$(NETCoreSdkRuntimeIdentifier);PackHostILCompiler=true" Category="packs" />
       </ItemGroup>
       <ItemGroup>
         <ProjectToBuild Condition="'$(_BuildCdacPack)' == 'true'" Include="$(InstallerProjectRoot)pkg\cdac\Microsoft.DotNet.Cdac.Transport.proj" Category="packs" />
       </ItemGroup>
       <ItemGroup>
-        <!--
-          When BuildHostTools is enabled, we need to provide a crossgen2 that runs on the host machine for downstream repos to use to R2R their code.
-          Browser builds also need the host crossgen2 package in their local feed for CoreCLR wasm workload tests.
-        -->
-        <ProjectToBuild Condition="'$(TargetsLinuxBionic)' != 'true' and ('$(TargetOS)' == 'browser' or ('$(TargetsMobile)' != 'true' and '$(BuildHostTools)' == 'true'))" Include="$(InstallerProjectRoot)pkg\sfx\Microsoft.NETCore.App\Microsoft.NETCore.App.Crossgen2.Host.sfxproj" Category="packs" />
+        <ProjectToBuild Condition="'$(_BuildHostCompilerPacks)' == 'true'" Include="$(InstallerProjectRoot)pkg\sfx\Microsoft.NETCore.App\Microsoft.NETCore.App.Crossgen2.Host.sfxproj" Category="packs" />
       </ItemGroup>
       <ItemGroup>
         <!-- Builds the shared framework packs, archives and installers in parallel. -->

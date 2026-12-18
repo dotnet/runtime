@@ -3323,6 +3323,25 @@ bool Compiler::optNarrowTree(GenTree* tree, var_types srct, var_types dstt, Valu
 
                 goto COMMON_BINOP;
 
+#ifndef TARGET_64BIT
+            case GT_MUL_LONG:
+                if (varTypeIsSmall(dstt))
+                {
+                    noway_assert(doit == false);
+                    return false;
+                }
+
+                if (doit)
+                {
+                    tree->ChangeOper(GT_MUL);
+                    tree->ClearUnsigned();
+                    tree->gtType = genActualType(dstt);
+                    tree->SetVNs(vnpNarrow);
+                }
+
+                return true;
+#endif
+
             case GT_ADD:
             case GT_MUL:
 
@@ -3348,11 +3367,6 @@ bool Compiler::optNarrowTree(GenTree* tree, var_types srct, var_types dstt, Valu
 
                 if (doit)
                 {
-                    if (tree->OperIs(GT_MUL) && (tree->gtFlags & GTF_MUL_64RSLT))
-                    {
-                        tree->gtFlags &= ~GTF_MUL_64RSLT;
-                    }
-
                     tree->gtType = genActualType(dstt);
                     tree->SetVNs(vnpNarrow);
                 }
