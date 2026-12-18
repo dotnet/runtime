@@ -12283,6 +12283,27 @@ void Compiler::fgValueNumberBlock(BasicBlock* blk)
 {
     compCurBB = blk;
 
+    // Handler entry by-fiat defs merge states from throw points we do not track, so like
+    // handler entry memory they get opaque value numbers.
+    if (m_handlerEntryDefs != nullptr)
+    {
+        ArrayStack<HandlerEntryDef>* defs;
+        if (m_handlerEntryDefs->Lookup(blk, &defs))
+        {
+            for (int i = 0; i < defs->Height(); i++)
+            {
+                const HandlerEntryDef& def     = defs->BottomRef(i);
+                LclVarDsc* const       varDsc  = lvaGetDesc(def.lclNum);
+                LclSsaVarDsc* const    ssaDesc = varDsc->GetPerSsaData(def.ssaNum);
+                ssaDesc->m_vnPair.SetBoth(vnStore->VNForExpr(blk, varDsc->TypeGet()));
+
+                JITDUMP("Handler entry def V%02u/%d at " FMT_BB " gets opaque ", def.lclNum, def.ssaNum, blk->bbNum);
+                JITDUMPEXEC(vnpPrint(ssaDesc->m_vnPair, 1));
+                JITDUMP("\n");
+            }
+        }
+    }
+
     Statement* stmt = blk->firstStmt();
 
     // First: visit phis and check to see if all phi args have the same value.

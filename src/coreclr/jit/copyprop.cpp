@@ -118,6 +118,20 @@ void Compiler::optBlockCopyPropPopStacks(BasicBlock*          block,
             tree->VisitLogicalLocalDefs(this, visitDef);
         }
     }
+
+    // Pop the handler entry by-fiat defs pushed for this block.
+    if (m_handlerEntryDefs != nullptr)
+    {
+        ArrayStack<HandlerEntryDef>* defs;
+        if (m_handlerEntryDefs->Lookup(block, &defs))
+        {
+            for (int i = 0; i < defs->Height(); i++)
+            {
+                const HandlerEntryDef& def = defs->BottomRef(i);
+                popDef(def.lclNum, def.ssaNum);
+            }
+        }
+    }
 }
 
 #ifdef DEBUG
@@ -139,7 +153,14 @@ void Compiler::optDumpCopyPropStack(LclNumToLiveDefsMap* curSsaName)
         if (ssaDef != nullptr)
         {
             unsigned defSsaNum = lvaGetDesc(defLclNum)->GetSsaNumForSsaDef(ssaDef);
-            JITDUMP("[%06d]:V%02u/%u ", dspTreeID(lclDefNode), defLclNum, defSsaNum);
+            if (lclDefNode == nullptr)
+            {
+                JITDUMP("[hndent]:V%02u/%u ", defLclNum, defSsaNum);
+            }
+            else
+            {
+                JITDUMP("[%06d]:V%02u/%u ", dspTreeID(lclDefNode), defLclNum, defSsaNum);
+            }
         }
         else
         {
@@ -477,6 +498,21 @@ bool Compiler::optBlockCopyProp(BasicBlock*          block,
     // We are not generating code so we don't need to deal with liveness change
     TreeLifeUpdater<false> treeLifeUpdater(this);
     bool                   madeChanges = false;
+
+    // Handler entry by-fiat defs must shadow outer definitions here just as the handler
+    // phi defs they replace did, in sync with the SSA renaming process.
+    if (m_handlerEntryDefs != nullptr)
+    {
+        ArrayStack<HandlerEntryDef>* defs;
+        if (m_handlerEntryDefs->Lookup(block, &defs))
+        {
+            for (int i = 0; i < defs->Height(); i++)
+            {
+                const HandlerEntryDef& def = defs->BottomRef(i);
+                optCopyPropPushDef(nullptr, def.lclNum, def.ssaNum, curSsaName, liveDefVNCounts);
+            }
+        }
+    }
 
     // There are no definitions at the start of the block. So clear it.
     compCurLifeTree = nullptr;

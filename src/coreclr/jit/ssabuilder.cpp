@@ -376,6 +376,38 @@ void SsaBuilder::InsertPhiFunctions()
                     continue;
                 }
 
+                if ((JitConfig.JitHandlerEntryDefs() != 0) && m_compiler->bbIsHandlerBeg(bbInDomFront))
+                {
+                    // The values observable here come from throw points, not edges. Record a
+                    // by-fiat definition to materialize at rename time instead of a phi.
+                    if (m_compiler->m_handlerEntryDefs == nullptr)
+                    {
+                        m_compiler->m_handlerEntryDefs = new (m_compiler->getAllocator(CMK_SSA))
+                            Compiler::HandlerEntryDefsMap(m_compiler->getAllocator(CMK_SSA));
+                    }
+
+                    ArrayStack<Compiler::HandlerEntryDef>* defs;
+                    if (!m_compiler->m_handlerEntryDefs->Lookup(bbInDomFront, &defs))
+                    {
+                        defs = new (m_compiler->getAllocator(CMK_SSA))
+                            ArrayStack<Compiler::HandlerEntryDef>(m_compiler->getAllocator(CMK_SSA));
+                        m_compiler->m_handlerEntryDefs->Set(bbInDomFront, defs);
+                    }
+
+                    bool found = false;
+                    for (int i = 0; i < defs->Height(); i++)
+                    {
+                        found |= (defs->Bottom(i).lclNum == lclNum);
+                    }
+                    if (!found)
+                    {
+                        defs->Push({lclNum, SsaConfig::RESERVED_SSA_NUM});
+                        DBG_SSA_JITDUMP("     Added handler entry def for V%02u at " FMT_BB "\n", lclNum,
+                                        bbInDomFront->bbNum);
+                    }
+                    continue;
+                }
+
                 // Check if we've already inserted a phi node.
                 if (GetPhiNode(bbInDomFront, lclNum) == nullptr)
                 {
@@ -654,6 +686,12 @@ void SsaBuilder::RenameLclUse(GenTreeLclVarCommon* lclNode, BasicBlock* block)
 
 void SsaBuilder::AddDefToEHSuccessorPhis(BasicBlock* block, unsigned lclNum, unsigned ssaNum)
 {
+    // Handler entry by-fiat defs subsume the handler phis this would populate
+    if (JitConfig.JitHandlerEntryDefs() != 0)
+    {
+        return;
+    }
+
     assert(block->HasPotentialEHSuccs(m_compiler));
     assert(m_compiler->lvaTable[lclNum].lvTracked);
 
@@ -813,6 +851,26 @@ void SsaBuilder::BlockRenameVariables(BasicBlock* block)
             else
             {
                 block->bbMemorySsaNumIn[memoryKind] = m_renameStack.TopMemory(memoryKind);
+            }
+        }
+    }
+
+    // Materialize by-fiat definitions recorded for this handler entry. These stand in for
+    // handler phis, so like phi defs they do not push into enclosing handler phis themselves.
+    if (m_compiler->m_handlerEntryDefs != nullptr)
+    {
+        ArrayStack<Compiler::HandlerEntryDef>* defs;
+        if (m_compiler->m_handlerEntryDefs->Lookup(block, &defs))
+        {
+            assert(m_compiler->bbIsHandlerBeg(block));
+            for (int i = 0; i < defs->Height(); i++)
+            {
+                Compiler::HandlerEntryDef& def = defs->BottomRef(i);
+                assert(def.ssaNum == SsaConfig::RESERVED_SSA_NUM);
+                def.ssaNum = m_compiler->lvaGetDesc(def.lclNum)->lvPerSsaData.AllocSsaNum(m_allocator, block);
+                m_renameStack.Push(block, def.lclNum, def.ssaNum);
+                DBG_SSA_JITDUMP("Handler entry def for V%02u at " FMT_BB " is %d.\n", def.lclNum, block->bbNum,
+                                def.ssaNum);
             }
         }
     }
@@ -1184,6 +1242,9 @@ void SsaBuilder::RenameVariables()
 void SsaBuilder::Build()
 {
     JITDUMP("*************** In SsaBuilder::Build()\n");
+
+    // Any handler entry defs from a previous SSA build are stale.
+    m_compiler->m_handlerEntryDefs = nullptr;
 
     // Compute liveness on the graph.
     m_compiler->fgSsaLiveness();
