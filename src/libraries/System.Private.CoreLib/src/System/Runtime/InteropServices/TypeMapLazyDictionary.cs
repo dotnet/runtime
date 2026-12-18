@@ -82,7 +82,6 @@ namespace System.Runtime.InteropServices
         }
 
 #if CORECLR
-        // See assemblynative.hpp for native version.
         private ref struct ValueCallbackContext
         {
             private RuntimeAssembly? _currAssembly;
@@ -119,7 +118,6 @@ namespace System.Runtime.InteropServices
             }
         }
 
-        // See assemblynative.hpp for native version.
         public unsafe struct ValueProcessAttributesCallbackArg
         {
             /// <safety>Holds only a pointer value addressing a native UTF-8 string; reading or writing the field never dereferences it, so field access alone cannot read or write that memory (any dereference requires an unsafe context).</safety>

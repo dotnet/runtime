@@ -454,6 +454,14 @@ DEFINE_FIELD_U(_currAssembly, CallbackContext, _currAssembly)
 
 DEFINE_CLASS_U(Interop, TypeMapLazyDictionary+ValueCallbackContext, ValueCallbackContext)
 DEFINE_FIELD_U(_currAssembly, ValueCallbackContext, _currAssembly)
+DEFINE_FIELD_U(_dictionary, ValueCallbackContext, _dictionary)
+DEFINE_FIELD_U(_creationException, ValueCallbackContext, _creationException)
+
+DEFINE_CLASS_U(Interop, TypeMapLazyDictionary+ValueProcessAttributesCallbackArg, ValueProcessAttributesCallbackArg)
+DEFINE_FIELD_U(Utf8String, ValueProcessAttributesCallbackArg, Utf8String)
+DEFINE_FIELD_U(DeclaringTypeHandle, ValueProcessAttributesCallbackArg, DeclaringTypeHandle)
+DEFINE_FIELD_U(MethodHandle, ValueProcessAttributesCallbackArg, MethodHandle)
+DEFINE_FIELD_U(StringLen, ValueProcessAttributesCallbackArg, StringLen)
 
 DEFINE_CLASS(IENUMERATOR,           Collections,            IEnumerator)
 

@@ -159,7 +159,6 @@ struct ProcessAttributesCallbackArg final
     int32_t StringLen2;
 };
 
-// See TypeMapLazyDictionary.cs for managed version.
 struct ValueCallbackContext final
 {
     OBJECTREF _currAssembly;
@@ -167,7 +166,6 @@ struct ValueCallbackContext final
     OBJECTREF _creationException;
 };
 
-// See TypeMapLazyDictionary.cs for managed version.
 struct ValueProcessAttributesCallbackArg final
 {
     char const* Utf8String;
