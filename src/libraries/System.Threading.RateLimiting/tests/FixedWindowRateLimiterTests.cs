@@ -1016,25 +1016,25 @@ namespace System.Threading.RateLimiting.Test
         }
 
         [Fact]
-        public void SubMillisecondWindowWithAutoReplenishmentDoesNotDisableTimer()
+        public async Task SubMillisecondWindowWithAutoReplenishmentDoesNotDisableTimer()
         {
-            // Regression test for https://github.com/dotnet/runtime/issues/109027
-            // System.Threading.Timer truncates its period to whole milliseconds, so a sub-millisecond
-            // Window previously produced a timer period of 0, which fires once and never again,
-            // silently stopping auto-replenishment. The timer period is now clamped to a 1ms floor.
+            // Timer truncates its period to whole milliseconds, so a sub-millisecond Window used to
+            // give a 0 period: one tick, then nothing. The timer is clamped to 1ms now.
             var subMillisecond = TimeSpan.FromTicks(TimeSpan.TicksPerMillisecond / 2); // 500 microseconds
             using ReplenishingRateLimiter limiter = new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 10,
+                PermitLimit = 1,
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                QueueLimit = 0,
+                QueueLimit = 1,
                 Window = subMillisecond,
                 AutoReplenishment = true
             });
 
-            // The clamp affects only the internal timer; the observable ReplenishmentPeriod still reflects the configured Window.
+            // Only the timer is clamped, ReplenishmentPeriod still reports the configured Window.
             Assert.True(limiter.IsAutoReplenishing);
             Assert.Equal(subMillisecond, limiter.ReplenishmentPeriod);
+
+            await AssertKeepsReplenishingAsync(limiter);
         }
 
         [Fact]

@@ -38,8 +38,7 @@ namespace System.Threading.RateLimiting
         private static readonly RateLimitLease SuccessfulLease = new FixedWindowLease(true, null);
         private static readonly RateLimitLease FailedLease = new FixedWindowLease(false, null);
 
-        // System.Threading.Timer truncates its period to whole milliseconds; a sub-millisecond period
-        // becomes 0 and disables periodic firing. This is the minimum period used for the replenishment timer.
+        // Timer truncates its period to whole milliseconds, so anything shorter would become 0.
         private static readonly TimeSpan s_minTimerPeriod = TimeSpan.FromMilliseconds(1);
 
         /// <inheritdoc />
@@ -86,10 +85,7 @@ namespace System.Threading.RateLimiting
 
             if (_options.AutoReplenishment)
             {
-                // System.Threading.Timer truncates the period to whole milliseconds, so a sub-millisecond
-                // window becomes 0 and the timer never fires periodically, silently stopping replenishment.
-                // Clamp the timer period to a 1ms floor so auto-replenishment keeps running. Each tick still
-                // refreshes the full window, so the limiter is at worst slightly more restrictive.
+                // Each tick still refreshes the whole window, so the clamp only makes the limiter a bit stricter.
                 TimeSpan timerPeriod = _options.Window < s_minTimerPeriod ? s_minTimerPeriod : _options.Window;
                 _renewTimer = new Timer(Replenish, this, timerPeriod, timerPeriod);
             }

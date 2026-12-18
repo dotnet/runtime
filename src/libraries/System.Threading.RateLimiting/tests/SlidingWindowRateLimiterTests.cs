@@ -1078,42 +1078,42 @@ namespace System.Threading.RateLimiting.Test
         }
 
         [Fact]
-        public void SubMillisecondReplenishmentPeriodWithAutoReplenishmentDoesNotDisableTimer()
+        public async Task SubMillisecondReplenishmentPeriodWithAutoReplenishmentDoesNotDisableTimer()
         {
-            // Regression test for https://github.com/dotnet/runtime/issues/109027
-            // The effective replenishment period is Window / SegmentsPerWindow, so it can be sub-millisecond
-            // even when Window is not. System.Threading.Timer truncates its period to whole milliseconds, so a
-            // sub-millisecond period previously produced a timer period of 0, which fires once and never again,
-            // silently stopping auto-replenishment. The timer period is now clamped to a 1ms floor.
+            // The timer period is Window / SegmentsPerWindow, so it can be sub-millisecond even when
+            // Window isn't. Timer truncates its period to whole milliseconds, so that used to give a 0
+            // period: one tick, then nothing. The timer is clamped to 1ms now.
 
-            // Case 1: Window itself is sub-millisecond.
+            // Window itself is sub-millisecond.
             var subMillisecondWindow = TimeSpan.FromTicks(TimeSpan.TicksPerMillisecond / 2); // 500 microseconds
             using ReplenishingRateLimiter limiter = new SlidingWindowRateLimiter(new SlidingWindowRateLimiterOptions
             {
-                PermitLimit = 10,
+                PermitLimit = 1,
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                QueueLimit = 0,
+                QueueLimit = 1,
                 Window = subMillisecondWindow,
                 SegmentsPerWindow = 1,
                 AutoReplenishment = true
             });
             Assert.True(limiter.IsAutoReplenishing);
             Assert.Equal(subMillisecondWindow, limiter.ReplenishmentPeriod);
+            await AssertKeepsReplenishingAsync(limiter);
 
-            // Case 2: Window is >= 1ms, but Window / SegmentsPerWindow is sub-millisecond (5ms / 10 = 500us).
+            // Window is 5ms, but 5ms / 10 segments is 500us.
             var window = TimeSpan.FromMilliseconds(5);
             using ReplenishingRateLimiter limiter2 = new SlidingWindowRateLimiter(new SlidingWindowRateLimiterOptions
             {
-                PermitLimit = 10,
+                PermitLimit = 1,
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                QueueLimit = 0,
+                QueueLimit = 1,
                 Window = window,
                 SegmentsPerWindow = 10,
                 AutoReplenishment = true
             });
             Assert.True(limiter2.IsAutoReplenishing);
-            // The clamp affects only the internal timer; the observable derived ReplenishmentPeriod is unchanged.
+            // Only the timer is clamped, the derived ReplenishmentPeriod is unchanged.
             Assert.Equal(new TimeSpan(window.Ticks / 10), limiter2.ReplenishmentPeriod);
+            await AssertKeepsReplenishingAsync(limiter2);
         }
 
         [Fact]
