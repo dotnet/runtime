@@ -2245,15 +2245,15 @@ namespace System.StubHelpers
 
     internal static partial class StubHelpers
     {
-        /// <safety>Runtime FCall that clears the thread's stored last-error slot; it takes no arguments and accesses no caller-supplied memory.</safety>
+        // SAFETY: Writes thread local variable.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern safe void ClearLastError();
 
-        /// <safety>Runtime FCall that captures the OS last-error into the thread's stored slot; it takes no arguments and accesses no caller-supplied memory.</safety>
+        // SAFETY: Writes thread local variable.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern safe void SetLastError();
 
-        /// <safety>QCall that throws an interop parameter exception selected by integer resource and parameter indices; it accesses no caller-supplied memory.</safety>
+        // SAFETY: Throws an exception built from scalar arguments.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "StubHelpers_ThrowInteropParamException")]
         internal static safe partial void ThrowInteropParamException(int resID, int paramIdx);

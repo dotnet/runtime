@@ -43,9 +43,9 @@
     Performs a per-app native link of the shipping wasihost corehost (libWasiHost.a, from
     src/native/corehost/wasihost) so reverse P/Invoke thunks for the app/test
     [UnmanagedCallersOnly] methods are covered. Runs crossgen2's portable call-helpers
-    generator (TargetOS=wasi) over the bundle, compiles the generated callhelpers and runtime
-    configuration properties with the wasi-sdk clang, and links libWasiHost.a from the runtime-pack
-    static archives + the per-app objects via wasm-component-ld.
+    generator (TargetOS=wasi) over the bundle to produce a relocatable object, compiles the
+    generated runtime configuration properties and optional ReadyToRun image buffer with the
+    wasi-sdk clang, and links the runtime-pack static archives and per-app objects via wasm-component-ld.
     The WIT worlds of framework
     libraries that import WASI interfaces directly (@(NetCoreAppComponentType), e.g. the
     wasi:http world System.Net.Http uses) are passed as component-type link flags; wasmtime
@@ -209,9 +209,8 @@
     src/coreclr/hosts/corerun/wasm/corerun.proj) can link with the same toolchain settings:
       _WasiCoreCLRInitializeRelink           - toolchain, paths and compile flags.
       _WasiCoreCLRGenerateRelinkCallHelpers  - per-app callhelpers.o wasm object (adds @(_WasiRelinkObject)).
-      _WasiCoreCLRCompileRelinkSources       - compiles @(_WasiCallHelperSource) with the runtime ABI flags
-                                               and @(_WasiRelinkNativeSource) with the user flags; the objects
-                                               are added to @(_WasiRelinkObject).
+      _WasiCoreCLRCompileRelinkSources       - compiles @(_WasiGeneratedRelinkSource) and @(_WasiRelinkNativeSource);
+                                               adds their objects to @(_WasiRelinkObject).
       _WasiCoreCLRLinkHost                   - links $(_WasiRelinkHostArchive) with @(_WasiRelinkObject)
                                                into $(_WasiRelinkOutput).
   -->
@@ -315,15 +314,15 @@
     <Error Condition="!Exists('$(_WasiRuntimeConfigPropertiesSourcePath)')"
            Text="Generated runtime configuration properties source not found at '$(_WasiRuntimeConfigPropertiesSourcePath)'." />
     <ItemGroup>
-      <_WasiCallHelperSource Include="$(_WasiRuntimeConfigPropertiesSourcePath)" ObjectFile="$(_WasiRelinkObjDir)runtimeconfig.o" />
-      <_WasiCallHelperSource Include="$(_WasiR2RImageBufferSource)"
-                             ObjectFile="$(_WasiRelinkObjDir)r2r-image-buffer.o"
-                             Condition="'$(PublishReadyToRun)' == 'true'" />
+      <_WasiGeneratedRelinkSource Include="$(_WasiRuntimeConfigPropertiesSourcePath)" ObjectFile="$(_WasiRelinkObjDir)runtimeconfig.o" />
+      <_WasiGeneratedRelinkSource Include="$(_WasiR2RImageBufferSource)"
+                                 ObjectFile="$(_WasiRelinkObjDir)r2r-image-buffer.o"
+                                 Condition="'$(PublishReadyToRun)' == 'true'" />
     </ItemGroup>
   </Target>
 
-  <Target Name="_WasiCoreCLRWriteCallHelpersCompileRsp"
-          Condition="'@(_WasiCallHelperSource)' != ''">
+  <Target Name="_WasiCoreCLRWriteGeneratedRelinkCompileRsp"
+          Condition="'@(_WasiGeneratedRelinkSource)' != ''">
     <!-- 2. Compile the per-app sources with the wasi-sdk clang. -->
     <ItemGroup>
       <_WasiRelinkCompileFlags Include="--target=wasm32-unknown-wasip2" />
@@ -335,49 +334,6 @@
       <_WasiRelinkCompileFlags Include="-mllvm" />
       <_WasiRelinkCompileFlags Include="-wasm-use-legacy-eh=false" />
       <_WasiRelinkCompileFlags Include="-fno-rtti" />
-      <!-- Full CoreCLR-WASI VM define set, so the per-app sources compile against the same
-           ABI as libcoreclr_static.a. -->
-      <_WasiRelinkCompileFlags Include="-DGEN_PINVOKE=1" />
-      <_WasiRelinkCompileFlags Include="-DCOMPILER_SUPPORTS_W_RESERVED_IDENTIFIER" />
-      <_WasiRelinkCompileFlags Include="-DDEBUGGING_SUPPORTED" />
-      <_WasiRelinkCompileFlags Include="-DDISABLE_CONTRACTS" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_CACHED_INTERFACE_DISPATCH" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_COLLECTIBLE_TYPES" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_CORECLR" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_CORECLR_FLUSH_INSTRUCTION_CACHE_TO_PROTECT_STUB_READS" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_DBGIPC_TRANSPORT_DI" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_DBGIPC_TRANSPORT_VM" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_DEFAULT_INTERFACES" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_INTERPRETER" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_MULTICOREJIT" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_PAL_ANSI" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_PORTABLE_ENTRYPOINTS" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_PORTABLE_HELPERS" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_READYTORUN" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_REMOTE_PROC_MEM" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_STATICALLY_LINKED" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_SYMDIFF" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_USE_ASM_GC_WRITE_BARRIERS" />
-      <_WasiRelinkCompileFlags Include="-DFEATURE_WEBCIL" />
-      <_WasiRelinkCompileFlags Include="-DHOST_32BIT=1" />
-      <_WasiRelinkCompileFlags Include="-DHOST_UNIX" />
-      <_WasiRelinkCompileFlags Include="-DHOST_WASM" />
-      <_WasiRelinkCompileFlags Include="-DHOST_WASMARCH" />
-      <_WasiRelinkCompileFlags Include="-DTARGET_32BIT" />
-      <_WasiRelinkCompileFlags Include="-DTARGET_UNIX" />
-      <_WasiRelinkCompileFlags Include="-DTARGET_WASI" />
-      <_WasiRelinkCompileFlags Include="-DTARGET_WASM" />
-      <_WasiRelinkCompileFlags Include="-DTARGET_WASMARCH" />
-      <_WasiRelinkCompileFlags Include="-DUNICODE" />
-      <_WasiRelinkCompileFlags Include="-D_UNICODE" />
-      <_WasiRelinkCompileFlags Include="-DURTBLDENV_FRIENDLY=Retail" />
-      <_WasiRelinkCompileFlags Include="-D_FILE_OFFSET_BITS=64" />
-      <_WasiRelinkCompileFlags Include="-D_TIME_BITS=64" />
-      <_WasiRelinkCompileFlags Include="-D_SECURE_SCL=0" />
-      <_WasiRelinkCompileFlags Include="-D_WASI_EMULATED_GETPID" />
-      <_WasiRelinkCompileFlags Include="-D_WASI_EMULATED_MMAN" />
-      <_WasiRelinkCompileFlags Include="-D_WASI_EMULATED_PROCESS_CLOCKS" />
-      <_WasiRelinkCompileFlags Include="-D_WASI_EMULATED_SIGNAL" />
     </ItemGroup>
     <WriteLinesToFile Lines="@(_WasiRelinkCompileFlags)" File="$(_WasiRelinkCompileRsp)" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <ItemGroup>
@@ -385,19 +341,18 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="_WasiCoreCLRCompileCallHelpers"
-          DependsOnTargets="_WasiCoreCLRWriteCallHelpersCompileRsp"
-          Condition="'@(_WasiCallHelperSource)' != ''"
-          Inputs="@(_WasiCallHelperSource);$(_WasiRelinkCompileRsp);$(_WasiClangxx)"
-          Outputs="@(_WasiCallHelperSource->'%(ObjectFile)')">
-    <Exec Command="&quot;$(_WasiClangxx)&quot; &quot;@$(_WasiRelinkCompileRsp)&quot; -c &quot;%(_WasiCallHelperSource.Identity)&quot; -o &quot;%(_WasiCallHelperSource.ObjectFile)&quot;"
+  <Target Name="_WasiCoreCLRCompileGeneratedRelinkSources"
+          DependsOnTargets="_WasiCoreCLRWriteGeneratedRelinkCompileRsp"
+          Condition="'@(_WasiGeneratedRelinkSource)' != ''"
+          Inputs="@(_WasiGeneratedRelinkSource);$(_WasiRelinkCompileRsp);$(_WasiClangxx)"
+          Outputs="@(_WasiGeneratedRelinkSource->'%(ObjectFile)')">
+    <Exec Command="&quot;$(_WasiClangxx)&quot; &quot;@$(_WasiRelinkCompileRsp)&quot; -c &quot;%(_WasiGeneratedRelinkSource.Identity)&quot; -o &quot;%(_WasiGeneratedRelinkSource.ObjectFile)&quot;"
           WorkingDirectory="$(_WasiRelinkObjDir)" />
   </Target>
 
   <Target Name="_WasiCoreCLRCompileRelinkSources"
-          DependsOnTargets="_WasiCoreCLRInitializeRelink;_WasiCoreCLRCompileCallHelpers">
-    <!-- Additional native sources (for example a test's native library) are compiled with the
-         plain wasi-sdk flags rather than the runtime ABI flags above. -->
+          DependsOnTargets="_WasiCoreCLRInitializeRelink;_WasiCoreCLRCompileGeneratedRelinkSources">
+    <!-- User native sources can be C or C++ and can supply per-file flags. -->
     <PropertyGroup>
       <_WasiRelinkUserCompileRsp>$(_WasiRelinkObjDir)compile-user.rsp</_WasiRelinkUserCompileRsp>
     </PropertyGroup>
@@ -420,10 +375,10 @@
           WorkingDirectory="$(_WasiRelinkObjDir)" />
 
     <ItemGroup>
-      <_WasiRelinkObject Include="@(_WasiCallHelperSource->'%(ObjectFile)')" />
+      <_WasiRelinkObject Include="@(_WasiGeneratedRelinkSource->'%(ObjectFile)')" />
       <_WasiRelinkObject Include="@(_WasiRelinkNativeSource->'%(ObjectFile)')" />
       <FileWrites Include="$(_WasiRelinkUserCompileRsp)" Condition="'@(_WasiRelinkNativeSource)' != ''" />
-      <FileWrites Include="@(_WasiCallHelperSource->'%(ObjectFile)');@(_WasiRelinkNativeSource->'%(ObjectFile)')" />
+      <FileWrites Include="@(_WasiGeneratedRelinkSource->'%(ObjectFile)');@(_WasiRelinkNativeSource->'%(ObjectFile)')" />
     </ItemGroup>
   </Target>
 
