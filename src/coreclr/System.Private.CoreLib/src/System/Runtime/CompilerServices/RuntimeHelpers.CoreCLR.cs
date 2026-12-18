@@ -293,9 +293,8 @@ namespace System.Runtime.CompilerServices
             return ContentEquals(o1, o2);
         }
 
-        // SAFETY: Reads the instance fields of both objects; the only caller ensures both have the same type.
         [MethodImpl(MethodImplOptions.InternalCall)]
-        private static extern safe bool ContentEquals(object o1, object o2);
+        private static extern bool ContentEquals(object o1, object o2);
 
         [Obsolete("OffsetToStringData has been deprecated. Use string.GetPinnableReference() instead.")]
         public static int OffsetToStringData
