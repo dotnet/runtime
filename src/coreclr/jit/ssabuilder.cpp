@@ -165,6 +165,37 @@ static Statement* GetPhiNode(BasicBlock* block, unsigned lclNum)
 // Returns:
 //   Inserted phi definition.
 //
+//------------------------------------------------------------------------
+// IsFiatHandlerEntry: Does this handler entry get by-fiat defs in place of phis?
+//
+// Arguments:
+//    comp  - The compiler instance
+//    block - The block to check
+//
+// Returns:
+//   True when JitHandlerEntryDefs applies to this block. Mode 2 keeps phis at
+//   finally entries, whose bodies run on the normal path and stay optimizable.
+//
+static bool IsFiatHandlerEntry(Compiler* comp, BasicBlock* block)
+{
+    const int mode = JitConfig.JitHandlerEntryDefs();
+    if ((mode == 0) || !comp->bbIsHandlerBeg(block))
+    {
+        return false;
+    }
+
+    if (mode >= 2)
+    {
+        EHblkDsc* const dsc = comp->ehGetBlockHndDsc(block);
+        if ((dsc != nullptr) && dsc->HasFinallyHandler() && (block == dsc->ebdHndBeg))
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
 Statement* SsaBuilder::InsertPhi(Compiler* comp, BasicBlock* block, unsigned lclNum)
 {
     var_types type = comp->lvaGetDesc(lclNum)->TypeGet();
@@ -376,7 +407,7 @@ void SsaBuilder::InsertPhiFunctions()
                     continue;
                 }
 
-                if ((JitConfig.JitHandlerEntryDefs() != 0) && m_compiler->bbIsHandlerBeg(bbInDomFront))
+                if (IsFiatHandlerEntry(m_compiler, bbInDomFront))
                 {
                     // The values observable here come from throw points, not edges. Record a
                     // by-fiat definition to materialize at rename time instead of a phi.
@@ -686,12 +717,6 @@ void SsaBuilder::RenameLclUse(GenTreeLclVarCommon* lclNode, BasicBlock* block)
 
 void SsaBuilder::AddDefToEHSuccessorPhis(BasicBlock* block, unsigned lclNum, unsigned ssaNum)
 {
-    // Handler entry by-fiat defs subsume the handler phis this would populate
-    if (JitConfig.JitHandlerEntryDefs() != 0)
-    {
-        return;
-    }
-
     assert(block->HasPotentialEHSuccs(m_compiler));
     assert(m_compiler->lvaTable[lclNum].lvTracked);
 
@@ -702,6 +727,12 @@ void SsaBuilder::AddDefToEHSuccessorPhis(BasicBlock* block, unsigned lclNum, uns
     unsigned lclIndex = m_compiler->lvaTable[lclNum].lvVarIndex;
 
     block->VisitEHSuccs(m_compiler, [=](BasicBlock* succ) {
+        // Handler entry by-fiat defs subsume the handler phis this would populate
+        if (IsFiatHandlerEntry(m_compiler, succ))
+        {
+            return BasicBlockVisit::Continue;
+        }
+
         // Is "lclNum" live on entry to the handler?
         if (!VarSetOps::IsMember(m_compiler, succ->bbLiveIn, lclIndex))
         {
@@ -762,6 +793,13 @@ void SsaBuilder::AddMemoryDefToEHSuccessorPhis(MemoryKind memoryKind, BasicBlock
                     memoryKindNames[memoryKind], ssaNum, block->bbNum);
 
     block->VisitEHSuccs(m_compiler, [=](BasicBlock* succ) {
+        // By-fiat handler entries leave their memory phi arg lists unpopulated,
+        // the handler entry memory state is already opaque to VN
+        if (IsFiatHandlerEntry(m_compiler, succ))
+        {
+            return BasicBlockVisit::Continue;
+        }
+
         // Is memoryKind live on entry to the handler?
         if ((succ->bbMemoryLiveIn & memoryKindSet(memoryKind)) == 0)
         {
@@ -960,7 +998,12 @@ void SsaBuilder::AddPhiArgsToSuccessors(BasicBlock* block)
             AddPhiArg(succ, stmt, phi, lclNum, ssaNum, block);
         }
 
-        // Now handle memory.
+        // Now handle memory. By-fiat handler entries leave their arg lists unpopulated.
+        if (IsFiatHandlerEntry(m_compiler, succ))
+        {
+            return BasicBlockVisit::Continue;
+        }
+
         for (MemoryKind memoryKind : allMemoryKinds())
         {
             BasicBlock::MemoryPhiArg*& succMemoryPhi = succ->bbMemorySsaPhiFunc[memoryKind];
@@ -1075,7 +1118,12 @@ void SsaBuilder::AddPhiArgsToNewlyEnteredHandler(BasicBlock* predEnterBlock,
         AddPhiArg(handlerStart, stmt, phi, lclNum, ssaNum, enterBlock);
     }
 
-    // Now handle memory.
+    // Now handle memory. By-fiat handler entries leave their arg lists unpopulated.
+    if (IsFiatHandlerEntry(m_compiler, handlerStart))
+    {
+        return;
+    }
+
     for (MemoryKind memoryKind : allMemoryKinds())
     {
         BasicBlock::MemoryPhiArg*& handlerMemoryPhi = handlerStart->bbMemorySsaPhiFunc[memoryKind];
