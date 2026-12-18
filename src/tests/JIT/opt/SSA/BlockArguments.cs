@@ -12,6 +12,12 @@ public class BlockArguments
         if (CompareInputs(0) != 101 || CompareInputs(1) != 203 || CompareInputs(2) != 101)
             return 1;
 
+        if (ForwardArguments(true, true, 4, 7) != 23 ||
+            ForwardArguments(false, true, 4, 7) != 47 ||
+            ForwardArguments(false, false, 4, 7) != -1 ||
+            ForwardArguments(false, false, 0, 7) != 7)
+            return 3;
+
         int[] offsets = { 1, 5, 6, 1, 11, 5, 1, 6 };
         for (int i = 0; i < offsets.Length; i++)
         {
@@ -45,6 +51,29 @@ public class BlockArguments
         }
 
         return x < y ? 101 : 203;
+    }
+
+    // The branch on value has both a known and an ambiguous incoming
+    // value. Bypassing it must pass x and y to the join on the new edge.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int ForwardArguments(bool direct, bool known, int x, int y)
+    {
+        if (direct)
+        {
+            x = 2;
+            y = 3;
+            goto Target;
+        }
+
+        int value = 0;
+        if (!known)
+            value = x;
+
+        if (value != 0)
+            return -1;
+
+    Target:
+        return 10 * x + y;
     }
 
     // Duplicate switch targets share one argument vector. The loop header

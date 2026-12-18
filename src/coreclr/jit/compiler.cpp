@@ -4778,7 +4778,7 @@ void Compiler::compCompile(void** methodCodePtr, uint32_t* methodCodeSize, JitFl
                 //
                 DoPhase(this, PHASE_OPTIMIZE_BRANCHES, &Compiler::optRedundantBranches);
 
-                // Jump threading invalidates SSA and value numbers, so rebuild them.
+                // Rebuild if any redirect could not preserve SSA and value numbers.
                 //
                 if (optRboNeedsSsaRebuild)
                 {

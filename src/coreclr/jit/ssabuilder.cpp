@@ -917,6 +917,107 @@ void SsaBuilder::AddPhiArgsToSuccessors(BasicBlock* block)
     }
 }
 
+//------------------------------------------------------------------------
+// fgReconcileBlockArguments: Project the surviving regular edges back into
+// phi trees after jump threading. No surviving use changes its SSA name.
+// Outgoing arguments are duplicated only when a shortcut edge survived.
+//
+// Returns false if any edge cannot be accounted for. The caller must then
+// rebuild SSA before making further use of these trees.
+//
+bool Compiler::fgReconcileBlockArguments(BlockArgumentMap* arguments)
+{
+    if (arguments == nullptr)
+    {
+        return true;
+    }
+
+    for (BasicBlock* const block : Blocks())
+    {
+        Statement* const first = block->firstStmt();
+        if ((first == nullptr) || !first->IsPhiDefnStmt() || !m_dfsTree->Contains(block))
+        {
+            continue;
+        }
+
+        unsigned const count = first->GetRootNode()->AsLclVar()->Data()->AsPhi()->gtSlot + 1;
+        for (FlowEdge* const edge : block->PredEdges())
+        {
+            BasicBlock* const pred = edge->getSourceBlock();
+            if (!m_dfsTree->Contains(pred))
+            {
+                continue;
+            }
+
+            BlockArguments* const args = arguments->LookupPointer(edge);
+            if ((args == nullptr) || (args->destination != block) || (args->count != count))
+            {
+                return false;
+            }
+
+            GenTreePhi::Use* const source = args->uses;
+            if (source[0].GetNode()->AsPhiArg()->gtPredBB != pred)
+            {
+                JITDUMP("RBO forwarded %u arguments from " FMT_BB " to " FMT_BB "\n", count, pred->bbNum, block->bbNum);
+                args->uses = getAllocator(CMK_SSA).allocate<GenTreePhi::Use>(count);
+            }
+
+            for (unsigned i = 0; i < count; i++)
+            {
+                GenTreePhiArg* const arg = source[i].GetNode()->AsPhiArg();
+                LclSsaVarDsc* const  def = lvaGetDesc(arg)->GetPerSsaData(arg->GetSsaNum());
+                if ((def->GetBlock() != nullptr) &&
+                    (!m_dfsTree->Contains(def->GetBlock()) || !m_domTree->Dominates(def->GetBlock(), pred)))
+                {
+                    return false;
+                }
+
+                if (args->uses != source)
+                {
+                    GenTreePhiArg* const copy =
+                        new (this, GT_PHI_ARG) GenTreePhiArg(arg->TypeGet(), arg->GetLclNum(), arg->GetSsaNum(), pred);
+                    copy->SetCosts(0, 0);
+                    copy->gtVNPair = arg->gtVNPair;
+                    def->AddPhiUse(block);
+                    new (&args->uses[i], jitstd::placement_t()) GenTreePhi::Use(copy);
+                }
+            }
+        }
+
+        // Rebuild both use chains from the same rows. This also drops inputs
+        // from blocks removed during the reachability walk. Use counts may
+        // conservatively overestimate the number of remaining uses.
+        for (Statement* const stmt : block->Statements())
+        {
+            if (!stmt->IsPhiDefnStmt())
+            {
+                break;
+            }
+
+            GenTreeLclVar* const store = stmt->GetRootNode()->AsLclVar();
+            GenTreePhi* const    phi   = store->Data()->AsPhi();
+            phi->gtUses                = nullptr;
+            for (FlowEdge* const edge : block->PredEdges())
+            {
+                if (!m_dfsTree->Contains(edge->getSourceBlock()))
+                {
+                    continue;
+                }
+
+                GenTreePhi::Use* const use = &arguments->LookupPointer(edge)->uses[phi->gtSlot];
+                assert(use->GetNode()->AsPhiArg()->gtPredBB == edge->getSourceBlock());
+                assert(use->GetNode()->AsPhiArg()->GetLclNum() == store->GetLclNum());
+                use->NextRef() = phi->gtUses;
+                phi->gtUses    = use;
+            }
+            assert(phi->gtUses != nullptr);
+            fgSetStmtSeq(stmt);
+        }
+    }
+
+    return true;
+}
+
 #ifdef DEBUG
 //------------------------------------------------------------------------
 // CheckBlockArguments: Check the complete edge/parameter correspondence while

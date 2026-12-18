@@ -8588,6 +8588,8 @@ public:
     bool optFindPhiUsesInBlockAndSuccessors(BasicBlock* block, GenTreeLclVar* phiDef, JumpThreadInfo& jti);
     bool optPhiUsesAllowThreading(JumpThreadInfo& jti);
     bool optJumpThreadCore(JumpThreadInfo& jti);
+    bool                  optCanForwardBlockArguments(BasicBlock* block);
+    bool                  fgReconcileBlockArguments(BlockArgumentMap* arguments);
 
     enum class ReachabilityResult
     {
@@ -8603,7 +8605,8 @@ public:
 
     BitVecTraits* optReachableBitVecTraits;
     BitVec        optReachableBitVec;
-    bool          optRboNeedsSsaRebuild = false; // RBO must rebuild SSA and VNs (set by jump threading)
+    bool          optRboJumpThreaded    = false;
+    bool          optRboNeedsSsaRebuild = false;
     void          optRelopImpliesRelop(RelopImplicationInfo* rii);
     bool          optRelopTryInferWithOneEqualOperand(const VNFuncApp&      domApp,
                                                       const VNFuncApp&      treeApp,
