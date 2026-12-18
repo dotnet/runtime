@@ -95,8 +95,6 @@ namespace ILCompiler.ObjectWriter
 #endif
 
         private readonly InstructionSetSupport _instructionSetSupport;
-        private readonly bool _is64Bit;
-        private readonly bool _dataOnly;
         private WasmDataSection _dataSection;
 #if !READYTORUN
         private DwarfBuilder _dwarfBuilder;
@@ -117,25 +115,6 @@ namespace ILCompiler.ObjectWriter
         public WasmRelocatableObjectWriter(NodeFactory factory, ObjectWritingOptions options, InstructionSetSupport instructionSetSupport, OutputInfoBuilder outputInfoBuilder = null) : base(factory, options, outputInfoBuilder)
         {
             _instructionSetSupport = instructionSetSupport;
-            _is64Bit = factory.Target.PointerSize == 8;
-        }
-
-        private WasmRelocatableObjectWriter(bool is64Bit)
-        {
-            _is64Bit = is64Bit;
-            _dataOnly = true;
-        }
-
-        public static void EmitDataObject(Stream output, string symbol, byte[] contents, bool is64Bit)
-        {
-            var writer = new WasmRelocatableObjectWriter(is64Bit);
-            SectionWriter section = writer.GetOrCreateSection(ObjectNodeSection.ReadOnlyDataSection);
-            section.EmitAlignment(sizeof(int));
-            section.EmitSymbolDefinition(new Utf8String(symbol), size: contents.Length, global: true);
-            section.EmitData(contents);
-            writer.EmitSectionsAndLayout();
-            writer.EmitSymbolTable();
-            writer.EmitObjectFile(output);
         }
 
         private protected override ObjectNodeSection GetEmitSection(ObjectNodeSection section)
@@ -296,14 +275,14 @@ namespace ILCompiler.ObjectWriter
             }
         }
 
-        private bool Is64Bit => _is64Bit;
+        private bool Is64Bit => _nodeFactory.Target.PointerSize == 8;
 
         private MemoryStream CreateTargetFeaturesSectionPayload()
         {
             // https://github.com/WebAssembly/tool-conventions/blob/main/Linking.md#target-features-section
             // These features are used by the JIT, stubs, and object format. SIMD128 is also used by
             // the v128 ABI even when SIMD instruction selection is disabled.
-            List<string> features = _dataOnly ? [] :
+            List<string> features =
             [
                 "bulk-memory",
                 "exception-handling",
@@ -314,8 +293,8 @@ namespace ILCompiler.ObjectWriter
                 "simd128",
                 "tail-call",
             ];
-            if (!_dataOnly && (_instructionSetSupport.IsInstructionSetOptimisticallySupported(InstructionSet.Wasm32_RelaxedSimd)
-                || _instructionSetSupport.IsInstructionSetOptimisticallySupported(InstructionSet.Wasm64_RelaxedSimd)))
+            if (_instructionSetSupport.IsInstructionSetOptimisticallySupported(InstructionSet.Wasm32_RelaxedSimd)
+                || _instructionSetSupport.IsInstructionSetOptimisticallySupported(InstructionSet.Wasm64_RelaxedSimd))
             {
                 features.Add("relaxed-simd");
             }
@@ -634,32 +613,20 @@ namespace ILCompiler.ObjectWriter
 
         private protected override void WriteImports()
         {
-            if (_dataOnly)
-            {
-                WriteMemoryImport();
-                return;
-            }
-
             WasmValueType pointerType = Is64Bit ? WasmValueType.I64 : WasmValueType.I32;
             WasmLimitType limitType = Is64Bit ? WasmLimitType.HasMin64 : WasmLimitType.HasMin;
             WriteImport(new WasmImport("env", WasmWellKnownGlobalSymbolNode.StackPointerName, import: new WasmGlobalImportType(pointerType, WasmMutabilityType.Mut)));
             WriteImport(new WasmImport("env", WasmWellKnownGlobalSymbolNode.AsyncContinuationName, import: new WasmGlobalImportType(pointerType, WasmMutabilityType.Mut)));
             WriteImport(new WasmImport("env", "__indirect_function_table", new WasmTableImportType(limitType)));
-            WriteMemoryImport();
+            WriteImport(new WasmImport("env", "memory", new WasmMemoryImportType(limitType, 0)));
 #if !READYTORUN
             int tagType = RegisterSignature(new WasmFuncType(new([]), new([])));
             WriteImport(new WasmImport("env", RestoreContextTagName.ToString(), new WasmTagImportType(tagType)));
 #endif
         }
 
-        private void WriteMemoryImport()
-            => WriteImport(new WasmImport("env", "memory", new WasmMemoryImportType(Is64Bit ? WasmLimitType.HasMin64 : WasmLimitType.HasMin, 0)));
-
         private protected override void WriteExports()
         {
-            if (_dataOnly)
-                return;
-
             WasmSection codeSection = GetOrCreateSection<WasmSection>(ObjectNodeSection.WasmCodeSection, out _);
             int codeSectionIndex = codeSection.SectionIndex;
             foreach (var symbol in _definedSymbols)

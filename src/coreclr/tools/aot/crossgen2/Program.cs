@@ -93,7 +93,7 @@ namespace ILCompiler
                 }
 
                 foreach (string input in inputFiles.Values)
-                    WasmDataObject.Write(_outputFilePath, symbol, File.ReadAllBytes(input), targetArchitecture == TargetArchitecture.Wasm64);
+                    WasmDataObject.Write(_outputFilePath, symbol, File.ReadAllBytes(input), new TargetDetails(targetArchitecture, targetOS, targetAbi), logger);
 
                 return 0;
             }

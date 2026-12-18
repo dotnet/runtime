@@ -376,7 +376,7 @@ namespace ILCompiler.DependencyAnalysis
 
             Header = new GlobalHeaderNode(flags, associatedModule);
             ImageBase = imageBase;
-            if (!win32Resources.IsEmpty)
+            if (win32Resources is { IsEmpty: false })
                 Win32ResourcesNode = new Win32ResourcesNode(win32Resources);
 
             if (CompilationModuleGroup.IsCompositeBuildMode)

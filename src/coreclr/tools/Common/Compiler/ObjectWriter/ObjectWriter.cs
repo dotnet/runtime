@@ -63,11 +63,6 @@ namespace ILCompiler.ObjectWriter
                 _ => 0
             };
         }
-
-        // Data-only writers do not consume compiler nodes or emit instructions.
-        private protected ObjectWriter()
-        {
-        }
         private protected virtual bool UsesSubsectionsViaSymbols => false;
 
         /// <summary>
@@ -323,8 +318,6 @@ namespace ILCompiler.ObjectWriter
         private protected abstract void EmitSymbolTable(
             IDictionary<Utf8String, SymbolDefinition> definedSymbols,
             SortedSet<Utf8String> undefinedSymbols);
-
-        private protected void EmitSymbolTable() => EmitSymbolTable(_definedSymbols, GetUndefinedSymbols());
 
         private protected virtual Utf8String ExternCName(Utf8String name) => name;
 
@@ -662,7 +655,7 @@ namespace ILCompiler.ObjectWriter
                 EmitDebugInfo(nodes, logger);
             }
 
-            EmitSymbolTable();
+            EmitSymbolTable(_definedSymbols, GetUndefinedSymbols());
 
             int relocSectionIndex = 0;
             foreach (List<SymbolicRelocation> relocationList in _sectionIndexToRelocations)
