@@ -9,9 +9,8 @@ internal static partial class Interop
 {
     internal static partial class Globalization
     {
-        // SAFETY: Loads ICU and initializes global function pointers.
         [LibraryImport(Libraries.GlobalizationNative, EntryPoint = "GlobalizationNative_LoadICU")]
-        internal static safe partial int LoadICU();
+        internal static partial int LoadICU();
 
         internal static void InitICUFunctions(IntPtr icuuc, IntPtr icuin, ReadOnlySpan<char> version, ReadOnlySpan<char> suffix)
         {

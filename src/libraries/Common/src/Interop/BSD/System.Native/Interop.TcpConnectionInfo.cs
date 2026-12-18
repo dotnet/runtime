@@ -26,16 +26,14 @@ internal static partial class Interop
             public TcpState State;
         }
 
-        // SAFETY: Reads a sysctl value.
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetEstimatedTcpConnectionCount")]
-        public static safe partial int GetEstimatedTcpConnectionCount();
+        public static partial int GetEstimatedTcpConnectionCount();
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetActiveTcpConnectionInfos")]
         public static unsafe partial int GetActiveTcpConnectionInfos(NativeTcpConnectionInformation* infos, int* infoCount);
 
-        // SAFETY: Reads a sysctl value.
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetEstimatedUdpListenerCount")]
-        public static safe partial int GetEstimatedUdpListenerCount();
+        public static partial int GetEstimatedUdpListenerCount();
 
         [LibraryImport(Libraries.SystemNative, EntryPoint = "SystemNative_GetActiveUdpListeners")]
         public static unsafe partial int GetActiveUdpListeners(IPEndPointInfo* infos, int* infoCount);

@@ -151,7 +151,7 @@ namespace System
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe long GetCurrentObjSize();
 
-        // SAFETY: Reads GC statistics.
+        // SAFETY: Reads a clock.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe long GetGCNow();
 

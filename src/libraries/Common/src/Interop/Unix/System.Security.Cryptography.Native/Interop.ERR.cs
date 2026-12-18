@@ -14,7 +14,7 @@ internal static partial class Interop
     {
         // SAFETY: Clears the thread's OpenSSL error queue.
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_ErrClearError")]
-        internal static safe partial ulong ErrClearError();
+        internal static safe partial void ErrClearError();
 
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_ErrGetExceptionError")]
         private static partial ulong ErrGetExceptionError([MarshalAs(UnmanagedType.Bool)] out bool isAllocFailure);

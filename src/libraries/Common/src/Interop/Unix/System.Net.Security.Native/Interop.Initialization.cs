@@ -11,9 +11,8 @@ internal static partial class Interop
 
     internal static partial class Ssl
     {
-        // SAFETY: Runs one-time OpenSSL initialization.
         [LibraryImport(Libraries.CryptoNative, EntryPoint = "CryptoNative_EnsureLibSslInitialized")]
-        internal static safe partial void EnsureLibSslInitialized();
+        internal static partial void EnsureLibSslInitialized();
 
         static Ssl()
         {

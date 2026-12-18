@@ -13,7 +13,7 @@ internal static partial class Interop
     {
         // SAFETY: No-op.
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_ErrClearError")]
-        internal static safe partial ulong ErrClearError();
+        internal static safe partial void ErrClearError();
 
         [LibraryImport(Libraries.AndroidCryptoNative, EntryPoint = "CryptoNative_ErrGetErrorAlloc")]
         private static partial ulong ErrGetErrorAlloc([MarshalAs(UnmanagedType.Bool)] out bool isAllocFailure);

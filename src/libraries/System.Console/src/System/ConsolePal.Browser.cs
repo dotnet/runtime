@@ -72,9 +72,8 @@ namespace System
 
     internal static partial class ConsolePal
     {
-        // SAFETY: Calls JS console.clear().
         [MethodImplAttribute(MethodImplOptions.InternalCall)]
-        public static extern safe void Clear();
+        public static extern void Clear();
 
         private static Encoding? s_outputEncoding;
 
