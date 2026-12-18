@@ -328,6 +328,8 @@ VMPTR_TypeHandle WrapTypeHandle(TypeHandle th)
 
 extern void WaitForEndOfShutdown();
 
+// Skip breakpoint notifications while this thread is acquiring or holding the debugger lock.
+static PLATFORM_THREAD_LOCAL volatile unsigned int t_debuggerLockDepth;
 
 // Get the Canary structure which can sniff if the helper thread is safe to run.
 HelperCanary * Debugger::GetCanary()
@@ -349,6 +351,7 @@ void Debugger::ReleaseDebuggerLockAndBlockForShutdownIfNotSpecialThread(Thread *
     if ((t_ThreadType & (ThreadType_Finalizer|ThreadType_DbgHelper|ThreadType_Shutdown|ThreadType_GC)) == 0)
     {
         m_mutex.Leave();
+        --t_debuggerLockDepth;
 
         // Debugger event sending acquires the ThreadStore lock before the debugger lock.
         // Since this thread is about to block forever, release the ThreadStore lock explicitly.
@@ -400,6 +403,7 @@ void Debugger::DoNotCallDirectlyPrivateLock(void)
         _ASSERTE (!"Can not reach here");
     }
 
+    ++t_debuggerLockDepth;
     m_mutex.Enter();
 
     //
@@ -409,6 +413,7 @@ void Debugger::DoNotCallDirectlyPrivateLock(void)
     if (m_fDisabled)
     {
         m_mutex.Leave();
+        --t_debuggerLockDepth;
         GCX_ASSERT_PREEMP();
         minipal_sleep(INFINITE);
         _ASSERTE (!"Can not reach here");
@@ -499,6 +504,7 @@ void Debugger::DoNotCallDirectlyPrivateUnlock(void)
         _ASSERTE( m_mutexCount >= 0);
 #endif
         m_mutex.Leave();
+        --t_debuggerLockDepth;
 
         //
         // If the debugger has been disabled by the runtime, this means that it should block
@@ -14001,7 +14007,8 @@ void Debugger::NotifyUnclaimedNativeBreakpoint(EXCEPTION_RECORD *pExceptionRecor
     }
     CONTRACTL_END;
 
-    if (!CORDebuggerAttached() || (m_pRCThread == NULL) || ThisIsHelperThreadWorker() || ThreadHoldsLock())
+    if (!CORDebuggerAttached() || (m_pRCThread == NULL) || ThisIsHelperThreadWorker() ||
+        IsAtProcessExit() || (t_debuggerLockDepth != 0))
     {
         return;
     }
@@ -14037,7 +14044,7 @@ void Debugger::NotifyUnclaimedNativeBreakpoint(EXCEPTION_RECORD *pExceptionRecor
         // debugger has resumed the runtime.
         while (CORDebuggerAttached() && IsSynchronizing())
         {
-            SleepEx(10, FALSE);
+            minipal_sleep(10);
         }
     }
     EX_CATCH
