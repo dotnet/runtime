@@ -176,52 +176,30 @@ To build and run the test on Android with CoreCLR, run the following command fro
 > [!NOTE]
 > Similarly to the `HelloAndroid` sample, the emulator needs to be up and running.
 
-### Testing in a container
+### Testing in CI
 
-The `runtime-androidemulator` pipeline has an opt-in `runAndroidContainerTests`
-parameter for API 29 parity validation. API-specific pipeline definitions use
-the same lane for APIs 24, 29, 31 and 35. The lane builds CoreCLR, the full
-CoreCLR inner-loop runtime test suite and the library test archives once, and
-separately builds the NativeAOT runtime tests and NativeAOT library tests. Each
-payload is submitted through its normal Helix path to both the matching legacy
-queue and the KVM-enabled container queue. Library submission uses the normal
-inner-loop test scope, including networking, IO and globalization rather than
-only Numerics. On the container queue each work item starts its own container
-and emulator; the legacy queue retains its host-managed emulator. The default
-emulator and device jobs are unchanged.
+Android x64 tests run on a shared KVM-enabled Helix queue
+(`Ubuntu.2204.Amd64.Android.Multi`) inside an Ubuntu 26.04 container image from
+[dotnet-buildtools-prereqs-docker](https://github.com/dotnet/dotnet-buildtools-prereqs-docker).
+The image supplies the Android SDK, system image and AVD for a single API level.
+Images are referenced by an immutable digest in the CoreCLR and libraries
+`helix-queues-setup.yml` templates.
 
-Helix job names identify the destination queue; library runs also use the
-`CoreCLR_Release_API<level>_Parity_Libraries` and
-`NativeAOT_Release_API<level>_Parity_Libraries` prefixes/suffixes. Compare individual
-test identities and outcomes, skipped tests, work-item failures and durations
-across the two queues. A green run alone does not establish parity, and
-test-result comparison is not automated by this pipeline.
+Each work item boots its own emulator and shuts it down afterwards, so no state
+carries over between work items. `eng/testing/Android/start-emulator.sh` and
+`stop-emulator.sh` own that lifecycle. Both libraries and CoreCLR Helix
+submissions import `eng/testing/Android/helix.targets`, which adds these scripts
+for Android queues that specify a container image (`queue@image`). Windows
+device queues do not receive the hooks.
 
-On a pull request, an authorized collaborator can request API 29 using the
-default container definition or request a specific API level:
+The container host must provide `/dev/kvm` and read/write access for the
+container user. The scripts verify access without changing the host or device
+permissions. They do not enable root access or core-dump collection inside
+Android.
 
-```
-/azp run runtime-androidemulator-container
-/azp run runtime-androidemulator-container-24
-/azp run runtime-androidemulator-container-29
-/azp run runtime-androidemulator-container-31
-/azp run runtime-androidemulator-container-35
-```
-
-Azure Pipelines comment triggers select a pipeline by name but do not accept
-YAML parameters, so the API level is part of the transition pipeline name.
-The default container definition selects API 29. Each API level uses its
-published Ubuntu 26.04 image pinned to an immutable digest.
-
-The container image supplies the Android SDK, system image and AVD.
-`eng/testing/Android/start-emulator.sh` and `stop-emulator.sh` own the work-item
-emulator lifecycle. Both libraries and CoreCLR Helix submissions import
-`eng/testing/Android/helix.targets` to include these scripts for Android container
-queues; legacy queues and Windows device queues do not receive the hooks.
-
-The container host must provide `/dev/kvm` and read/write access for the container
-user. The scripts verify access without changing the host or device permissions.
-They do not enable root access or core-dump collection inside Android.
+CI uses API 29 by default. To test another API level, queue the
+`runtime-androidemulator` pipeline manually in Azure DevOps and select API 24,
+29, 31 or 35 in the `Android emulator API level` parameter.
 
 ## Debugging the runtime and the sample app
 
