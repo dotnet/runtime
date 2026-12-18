@@ -202,7 +202,7 @@ namespace System.Runtime.InteropServices
         /// The last platform invoke error corresponds to the error set by either the most recent platform
         /// invoke that was configured to set the last error or a call to <see cref="SetLastPInvokeError(int)" />.
         /// </remarks>
-        // SAFETY: Reads the thread's last P/Invoke error.
+        // SAFETY: Reads thread local variable.
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe int GetLastPInvokeError();
 
