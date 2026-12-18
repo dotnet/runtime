@@ -13,6 +13,8 @@ import { initPolyfillsLoader } from "./polyfills";
 import { validateEngineFeatures } from "./bootstrap";
 import { loaderCallbacks } from "./callbacks";
 import { getAppSettingsAssets } from "../appsettings";
+import { beforeInitializeCoreCLR, markEagerAssetsReady, queueAuxiliaryR2R } from "./auxiliary-r2r";
+import * as deferredR2R from "./deferred-r2r";
 
 const runMainPromiseController = createPromiseCompletionSource<number>();
 
@@ -44,7 +46,12 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         // Fast path: download() already loaded everything into memory, create() just needs to init
         if (downloadedIntoMemory && !downloadOnly) {
             Module.runtimeKeepalivePush();
+            queueAuxiliaryR2R();
+            deferredR2R.queueDeferredR2R();
+            markEagerAssetsReady();
+            deferredR2R.markDeferredR2REagerAssetsReady();
             await initializeCoreCLR();
+            deferredR2R.resolveDeferredR2RActivationGate();
 
             await loaderCallbacks.dotnetReady?.();
 
@@ -136,6 +143,11 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
         const corePDBsPromise = forEachResource(resources.corePdb, fetchPdb, () => isDebuggingSupported);
         const pdbsPromise = forEachResource(resources.pdb, fetchPdb, () => isDebuggingSupported);
 
+        if (!downloadOnly) {
+            queueAuxiliaryR2R(startupDownloadsReceived);
+            deferredR2R.queueDeferredR2R(startupDownloadsReceived);
+        }
+
         // Signal that all first-attempt asset fetches queued above via forEachResource/fetch* have been queued.
         // Retry logic waits on this before attempting second downloads for those asset fetches.
         resolveAllDownloadsQueued();
@@ -154,7 +166,8 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
             modulesAfterRuntimeReadyPromises = normalizeCollection(resources.modulesAfterRuntimeReady).map((a) => [a, observeRejection(loadJSModule(a))]);
         }
 
-        const coreAssetsReady = Promise.all([coreAssembliesPromise, vfsPromise, appsettingsPromise, icuDataPromise]);
+        const coreAssetsReady = Promise.all([coreAssembliesPromise, vfsPromise, appsettingsPromise, icuDataPromise,
+            deferredR2R.hasDeferredR2R() ? assembliesPromise : undefined]);
         const nativeAndCoreReady = prepareNativeAndCore(nativeModulePromise, runtimeModulePromise, coreAssetsReady, downloadOnly);
 
         // Await every startup promise together so a failure in one doesn't leave the others unobserved.
@@ -170,11 +183,13 @@ export async function createRuntime(downloadOnly: boolean, httpCacheOnly: boolea
             return;
         }
 
+        deferredR2R.resolveDeferredR2RActivationGate();
         await loaderCallbacks.dotnetReady?.();
 
         await Promise.all([...modulesAfterConfigLoadedPromises, ...modulesAfterRuntimeReadyPromises].map(callLibraryInitializerOnRuntimeReady));
 
     } catch (err) {
+        deferredR2R.rejectDeferredR2RActivationGate(err);
         downloadDeferred?.reject(err);
         exit(1, err);
     } finally {
@@ -209,6 +224,8 @@ async function prepareNativeAndCore(
     throwIfExited();
 
     if (!downloadOnly) {
+        markEagerAssetsReady();
+        deferredR2R.markDeferredR2REagerAssetsReady();
         Module.runtimeKeepalivePush();
         await initializeCoreCLR();
     }
@@ -223,7 +240,9 @@ function throwIfExited(): void {
 
 async function initializeCoreCLR(): Promise<void> {
     dotnetAssert.check(!runtimeState.dotnetReady, "CoreCLR should be initialized just once");
-    const res = dotnetBrowserHostExports.initializeCoreCLR();
+    await beforeInitializeCoreCLR();
+    const deferR2R = await deferredR2R.beforeInitializeCoreCLR();
+    const res = dotnetBrowserHostExports.initializeCoreCLR(deferR2R);
     if (res != 0) {
         const reason = new Error("Failed to initialize CoreCLR");
         runMainPromiseController.reject(reason);

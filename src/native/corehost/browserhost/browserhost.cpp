@@ -44,6 +44,10 @@ extern "C"
     pal::hresult_t coreclr_set_error_writer(
         coreclr_error_writer_callback_fn error_writer);
 
+    int coreclr_wasm_defer_r2r();
+    int coreclr_wasm_activate_deferred_r2r();
+    void coreclr_wasm_get_deferred_r2r_stats(uint32_t* result);
+
 #if !GEN_PINVOKE
     const void* SystemResolveDllImport(const char* name);
     const void* SystemJSResolveDllImport(const char* name);
@@ -108,8 +112,14 @@ extern "C" void* BrowserHost_CreateHostContract(void)
     return &host_contract;
 }
 
-extern "C" int BrowserHost_InitializeDotnet(int propertiesCount, const char** propertyKeys, const char** propertyValues)
+extern "C" int BrowserHost_InitializeDotnet(int propertiesCount, const char** propertyKeys, const char** propertyValues, int deferR2R)
 {
+    if (deferR2R)
+    {
+        int result = coreclr_wasm_defer_r2r();
+        if (result < 0)
+            return result;
+    }
     coreclr_set_error_writer(log_error_info);
 
     int retval = coreclr_initialize("/managed", "corehost", propertiesCount, propertyKeys, propertyValues, &CurrentClrInstance, &CurrentAppDomainId);
@@ -120,6 +130,19 @@ extern "C" int BrowserHost_InitializeDotnet(int propertiesCount, const char** pr
         return -1;
     }
     return 0;
+}
+
+extern "C" int BrowserHost_ActivateDeferredR2R()
+{
+    int status = coreclr_wasm_activate_deferred_r2r();
+    if (status < 0)
+        std::fprintf(stderr, "Deferred ReadyToRun activation failed - Error: 0x%08x\n", status);
+    return status;
+}
+
+extern "C" void BrowserHost_GetDeferredR2RStats(uint32_t* result)
+{
+    coreclr_wasm_get_deferred_r2r_stats(result);
 }
 
 static bool executeAssemblyFailed = false;

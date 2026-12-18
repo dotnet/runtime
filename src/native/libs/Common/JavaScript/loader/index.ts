@@ -23,6 +23,8 @@ import { rejectRunMainPromise, resolveRunMainPromise, getRunMainPromise, abortSt
 import { createPromiseCompletionSource, getPromiseCompletionSource, isControllablePromise } from "./promise-completion-source";
 import { fetchLazyAssembly, fetchSatelliteAssemblies, instantiateMainWasm } from "./assets";
 import { getAppSettingsFiles, getAppSettingsBytes } from "../appsettings";
+import { getAuxiliaryR2RState, waitForAuxiliaryR2R } from "./auxiliary-r2r";
+import { getDeferredR2RState, waitForDeferredR2R } from "./deferred-r2r";
 
 export function dotnetInitializeModule(): RuntimeAPI {
 
@@ -30,6 +32,10 @@ export function dotnetInitializeModule(): RuntimeAPI {
         INTERNAL: {
             getAppSettingsFiles,
             getAppSettingsBytes,
+            getAuxiliaryR2RState,
+            waitForAuxiliaryR2R,
+            getDeferredR2RState,
+            waitForDeferredR2R,
             getLoadedAssemblyBytes: (path: string) => dotnetBrowserHostExports.getLoadedAssemblyBytes?.(path),
         },
         Module: {} as any,
