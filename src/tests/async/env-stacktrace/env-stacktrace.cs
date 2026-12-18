@@ -78,4 +78,53 @@ public class Async2EnvStackTrace
     {
         await Task.Delay(1);
     }
+
+    // Mirrors a server pipeline where a synchronous Task-returning method and a delegate sit
+    // between async methods, so each layer awaits a separate task rather than calling directly.
+    [Fact]
+    public static void TestAwaiterChainAcrossTaskBoundaries()
+    {
+        string trace = ServerLoopAsync().GetAwaiter().GetResult();
+
+        int handlerIndex = trace.IndexOf(nameof(HandlerAsync), StringComparison.Ordinal);
+        int middlewareIndex = trace.IndexOf(nameof(MiddlewareAsync), StringComparison.Ordinal);
+        int pipelineIndex = trace.IndexOf(nameof(Pipeline), StringComparison.Ordinal);
+        int serverLoopIndex = trace.IndexOf(nameof(ServerLoopAsync), StringComparison.Ordinal);
+
+        Assert.True(handlerIndex >= 0, "Expected trace to contain " + nameof(HandlerAsync) + "." + Environment.NewLine + trace);
+        Assert.True(middlewareIndex > handlerIndex, "Expected " + nameof(MiddlewareAsync) + " after " + nameof(HandlerAsync) + "." + Environment.NewLine + trace);
+
+        // ServerLoopAsync awaits Pipeline through its async variant, which is part of the async stack.
+        Assert.True(pipelineIndex > middlewareIndex, "Expected " + nameof(Pipeline) + " after " + nameof(MiddlewareAsync) + "." + Environment.NewLine + trace);
+        Assert.True(serverLoopIndex > pipelineIndex, "Expected " + nameof(ServerLoopAsync) + " after " + nameof(Pipeline) + "." + Environment.NewLine + trace);
+
+        Assert.False(
+            trace.Contains("DispatchContinuations", StringComparison.Ordinal),
+            "Expected trace not to contain DispatchContinuations." + Environment.NewLine + trace);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<string> ServerLoopAsync()
+    {
+        return await Pipeline();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Task<string> Pipeline()
+    {
+        return MiddlewareAsync(HandlerAsync);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<string> MiddlewareAsync(Func<Task<string>> next)
+    {
+        return await next();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task<string> HandlerAsync()
+    {
+        await Task.Delay(1);
+        return Environment.StackTrace;
+    }
 }

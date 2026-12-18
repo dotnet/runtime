@@ -294,54 +294,135 @@ bool DebugStackTrace::ExtractContinuationData(SArray<ResumeData>* pContinuationR
     if (ppDispatcherInfo == NULL || *ppDispatcherInfo == NULL)
         return false;
 
+    // Bounds the walk over awaiting tasks in case of an unexpected cycle.
+    const int MaxAwaiterDepth = 64;
+
+    FieldDesc* pTaskContinuationObjectField = CoreLibBinder::GetField(FIELD__TASK__CONTINUATION_OBJECT);
+    FieldDesc* pAwaitingTaskField = CoreLibBinder::GetField(FIELD__RUNTIME_ASYNC_TASK_CONTINUATION__RUNTIME_ASYNC_TASK);
+    FieldDesc* pListItemsField = CoreLibBinder::GetField(FIELD__LISTGENERIC__ITEMS);
+    FieldDesc* pListSizeField = CoreLibBinder::GetField(FIELD__LISTGENERIC__SIZE);
+    MethodTable* pTaskContinuationMT = CoreLibBinder::GetClass(CLASS__RUNTIME_ASYNC_TASK_CONTINUATION);
+    MethodTable* pListMT = CoreLibBinder::GetClass(CLASS__LISTGENERIC);
+
     struct
     {
         CONTINUATIONREF continuation;
         CONTINUATIONREF pNext;
+        OBJECTREF task;
+        OBJECTREF continuationObject;
+        PTRARRAYREF listItems;
+        OBJECTREF awaiter;
     } gc{};
     gc.continuation = NULL;
     gc.pNext = NULL;
+    gc.task = NULL;
+    gc.continuationObject = NULL;
+    gc.listItems = NULL;
+    gc.awaiter = NULL;
     GCPROTECT_BEGIN(gc)
     {
-        AsyncDispatcherInfoLayout* pDispatcherInfo = *ppDispatcherInfo;
-        while (pDispatcherInfo != NULL)
+        auto appendResumeData = [&](CONTINUATIONREF head)
         {
-            if (pDispatcherInfo->NextContinuation == NULL)
-            {
-                pDispatcherInfo = (AsyncDispatcherInfoLayout*)pDispatcherInfo->Next;
-                continue;
-            }
-
-            gc.continuation = (CONTINUATIONREF)pDispatcherInfo->NextContinuation;
+            gc.continuation = head;
             while (gc.continuation != NULL)
             {
                 // Use ContinuationObject accessors — these match the binder-verified layout.
                 gc.pNext = gc.continuation->GetNext();
                 ResumeInfoLayout* pResumeInfo = (ResumeInfoLayout*)gc.continuation->GetResumeInfo();
 
-                if (pResumeInfo != NULL && pResumeInfo->Resume != NULL)
+                if (pResumeInfo != NULL && pResumeInfo->Resume != NULL && pResumeInfo->DiagnosticIP != NULL)
                 {
                     MethodDesc* pMD = NonVirtualEntry2MethodDesc((PCODE)pResumeInfo->Resume);
 
                     if (pMD != NULL && pMD->IsDynamicMethod())
                     {
+                        MethodDesc* pTargetMD = nullptr;
                         PTR_ILStubResolver pILResolver = pMD->AsDynamicMethodDesc()->GetILStubResolver();
                         if (pILResolver != nullptr)
                         {
-                            MethodDesc* pTargetMD = pILResolver->GetStubTargetMethodDesc();
-                            if (pTargetMD != nullptr && pResumeInfo->DiagnosticIP != NULL)
+                            pTargetMD = pILResolver->GetStubTargetMethodDesc();
+                        }
+
+                        // Precompiled resume stubs may not have a resolver; fall back to the
+                        // method containing the diagnostic IP.
+                        if (pTargetMD == nullptr)
+                        {
+                            EECodeInfo diagnosticCodeInfo(pResumeInfo->DiagnosticIP);
+                            if (diagnosticCodeInfo.IsValid())
                             {
-                                pContinuationResumeList->Append({ pTargetMD, pResumeInfo->DiagnosticIP });
+                                pTargetMD = diagnosticCodeInfo.GetMethodDesc();
                             }
+                        }
+
+                        if (pTargetMD != nullptr)
+                        {
+                            pContinuationResumeList->Append({ pTargetMD, pResumeInfo->DiagnosticIP });
                         }
                     }
                 }
 
                 gc.continuation = gc.pNext;
             }
+        };
 
-            // Only display continuations from the innermost (first) dispatcher in the chain.
-            break;
+        // Only display continuations from the innermost (first) dispatcher in the chain.
+        // Outer dispatchers represent logically distinct async stacks.
+        AsyncDispatcherInfoLayout* pDispatcherInfo = *ppDispatcherInfo;
+        gc.task = pDispatcherInfo->CurrentTask;
+        appendResumeData((CONTINUATIONREF)pDispatcherInfo->NextContinuation);
+
+        // The dispatched task may be awaited by another runtime async task, for example when
+        // a synchronous Task-returning method or delegate sits between two async methods.
+        // Each such awaiter registered a RuntimeAsyncTaskContinuation on the awaited task whose
+        // Next chain holds the awaiting frames. Keep in sync with AsyncHelpers.GetRuntimeAsyncAwaiter.
+        for (int depth = 0; gc.task != NULL && depth < MaxAwaiterDepth; depth++)
+        {
+            gc.awaiter = NULL;
+            gc.continuationObject = pTaskContinuationObjectField->GetRefValue(gc.task);
+            if (gc.continuationObject == NULL)
+                break;
+
+            MethodTable* pContinuationObjectMT = gc.continuationObject->GetMethodTable();
+            if (pContinuationObjectMT == pTaskContinuationMT)
+            {
+                gc.awaiter = gc.continuationObject;
+            }
+            else if (pContinuationObjectMT->HasSameTypeDefAs(pListMT))
+            {
+                // Multiple continuations; use the awaiter only if it is unambiguous. The list may be
+                // mutated concurrently, so read a snapshot bounded by the backing array length.
+                gc.listItems = (PTRARRAYREF)pListItemsField->GetRefValue(gc.continuationObject);
+                DWORD size = pListSizeField->GetValue32(gc.continuationObject);
+                if (gc.listItems != NULL)
+                {
+                    DWORD count = gc.listItems->GetNumComponents();
+                    if (size < count)
+                        count = size;
+                    for (DWORD i = 0; i < count; i++)
+                    {
+                        OBJECTREF item = gc.listItems->GetAt(i);
+                        if (item != NULL && item->GetMethodTable() == pTaskContinuationMT)
+                        {
+                            if (gc.awaiter != NULL)
+                            {
+                                gc.awaiter = NULL;
+                                break;
+                            }
+                            gc.awaiter = item;
+                        }
+                    }
+                }
+                gc.listItems = NULL;
+            }
+
+            if (gc.awaiter == NULL)
+                break;
+
+            gc.task = pAwaitingTaskField->GetRefValue(gc.awaiter);
+            if (gc.task == NULL)
+                break;
+
+            appendResumeData(((CONTINUATIONREF)gc.awaiter)->GetNext());
         }
     }
     GCPROTECT_END();

@@ -340,6 +340,7 @@ DEFINE_CLASS(TASK_1, Tasks, Task`1)
 DEFINE_CLASS(TASK, Tasks, Task)
 DEFINE_METHOD(TASK, FROM_RESULT_T, FromResult, GM_T_RetTaskOfT)
 DEFINE_METHOD(TASK, GET_COMPLETED_TASK, get_CompletedTask, SM_RetTask)
+DEFINE_FIELD(TASK, CONTINUATION_OBJECT, m_continuationObject)
 
 DEFINE_CLASS(TYPE_HANDLE,           System,                 RuntimeTypeHandle)
 DEFINE_CLASS(RT_TYPE_HANDLE,        System,                 RuntimeTypeHandle)
@@ -681,6 +682,9 @@ DEFINE_METHOD(ASYNC_HELPERS,      RESUME_INTERPRETER_CONTINUATION, ResumeInterpr
 
 DEFINE_CLASS(RUNTIME_ASYNC_TASK,  CompilerServices,      AsyncHelpers+RuntimeAsyncTask`1)
 DEFINE_METHOD(RUNTIME_ASYNC_TASK, DISPATCH_CONTINUATIONS, DispatchContinuations, NoSig)
+
+DEFINE_CLASS(RUNTIME_ASYNC_TASK_CONTINUATION, CompilerServices, RuntimeAsyncTaskContinuation)
+DEFINE_FIELD(RUNTIME_ASYNC_TASK_CONTINUATION, RUNTIME_ASYNC_TASK, RuntimeAsyncTask)
 
 DEFINE_CLASS(RUNTIME_ASYNC_AWAIT_STATE,  CompilerServices,    AsyncHelpers+RuntimeAsyncAwaitState)
 DEFINE_METHOD(RUNTIME_ASYNC_AWAIT_STATE, PUSH,                Push, NoSig)

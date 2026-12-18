@@ -4,6 +4,7 @@
 using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Threading.Tasks;
 
 namespace System.Diagnostics
 {
@@ -55,23 +56,55 @@ namespace System.Diagnostics
 
         /// <summary>
         /// When executing inside a runtime async (v2) continuation dispatch, collect
-        /// the DiagnosticIP values from the async continuation chain.
+        /// the DiagnosticIP values from the async continuation chain, followed by the
+        /// chains of runtime async tasks that are awaiting the current one.
         /// Returns null if not inside a dispatch or no valid continuation IPs exist.
         /// </summary>
         private static unsafe IntPtr[]? CollectAsyncContinuationIPs()
         {
+            // Bounds the walk over awaiting tasks in case of an unexpected cycle.
+            const int MaxAwaiterDepth = 64;
+
             AsyncDispatcherInfo* pInfo = AsyncDispatcherInfo.t_current;
             if (pInfo is null)
                 return null;
 
-            // Only collect continuations from the innermost (first) dispatcher in the chain.
-            // Outer dispatchers represent already-completed async scopes and are not displayed.
-            Continuation? cont = pInfo->NextContinuation;
-            if (cont is null)
-                return null;
-
             IntPtr[] buffer = new IntPtr[16];
             int count = 0;
+
+            // Only collect continuations from the innermost (first) dispatcher in the chain.
+            // Outer dispatchers represent logically distinct async stacks and are not displayed.
+            AppendContinuationIPs(pInfo->NextContinuation, ref buffer, ref count);
+
+            // The dispatched task may be awaited by another runtime async task, for example when
+            // a synchronous Task-returning method or delegate sits between two async methods.
+            // Each such awaiter registered a continuation on the awaited task whose chain holds
+            // the awaiting frames.
+            Task? task = pInfo->CurrentTask;
+            for (int depth = 0; task is not null && depth < MaxAwaiterDepth; depth++)
+            {
+                RuntimeAsyncTaskContinuation? awaiter = AsyncHelpers.GetRuntimeAsyncAwaiter(task);
+                if (awaiter is null)
+                    break;
+
+                task = awaiter.RuntimeAsyncTask;
+                if (task is null)
+                    break;
+
+                AppendContinuationIPs(awaiter.Next, ref buffer, ref count);
+            }
+
+            if (count == 0)
+                return null;
+
+            if (count < buffer.Length)
+                Array.Resize(ref buffer, count);
+
+            return buffer;
+        }
+
+        private static unsafe void AppendContinuationIPs(Continuation? cont, ref IntPtr[] buffer, ref int count)
+        {
             while (cont is not null)
             {
                 if (cont.ResumeInfo is not null && cont.ResumeInfo->DiagnosticIP is not null)
@@ -83,14 +116,6 @@ namespace System.Diagnostics
                 }
                 cont = cont.Next;
             }
-
-            if (count == 0)
-                return null;
-
-            if (count < buffer.Length)
-                Array.Resize(ref buffer, count);
-
-            return buffer;
         }
 
         /// <summary>

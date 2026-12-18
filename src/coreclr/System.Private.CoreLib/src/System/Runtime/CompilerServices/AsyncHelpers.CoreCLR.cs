@@ -191,6 +191,46 @@ namespace System.Runtime.CompilerServices
         internal static extern Continuation? ResumeInterpreterContinuation(Continuation cont, ref byte resultStorage);
 #endif
 
+        /// <summary>
+        /// Gets the continuation that a suspended runtime async task registered on <paramref name="task"/>
+        /// while awaiting it, or null if there is no such awaiter or there is more than one.
+        /// The continuation's <see cref="Continuation.Next"/> chain holds the awaiting frames and its
+        /// <see cref="RuntimeAsyncTaskContinuation.RuntimeAsyncTask"/> is the awaiting task.
+        /// </summary>
+        /// <remarks>Keep in sync with DebugStackTrace::ExtractContinuationData in debugdebugger.cpp.</remarks>
+        internal static RuntimeAsyncTaskContinuation? GetRuntimeAsyncAwaiter(Task task)
+        {
+            object? continuationObject = task.ContinuationForDiagnostics;
+            if (continuationObject is RuntimeAsyncTaskContinuation taskContinuation)
+            {
+                return taskContinuation;
+            }
+
+            if (continuationObject is System.Collections.Generic.List<object?> list)
+            {
+                RuntimeAsyncTaskContinuation? found = null;
+                lock (list)
+                {
+                    foreach (object? item in list)
+                    {
+                        if (item is RuntimeAsyncTaskContinuation candidate)
+                        {
+                            if (found is not null)
+                            {
+                                return null;
+                            }
+
+                            found = candidate;
+                        }
+                    }
+                }
+
+                return found;
+            }
+
+            return null;
+        }
+
         // This is the "magic" method on which other "Await" methods are built.
         // Calling this from an Async method returns the continuation to the caller thus
         // explicitly initiates suspension.
