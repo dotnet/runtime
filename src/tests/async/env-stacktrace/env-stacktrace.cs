@@ -93,10 +93,13 @@ public class Async2EnvStackTrace
 
         Assert.True(handlerIndex >= 0, "Expected trace to contain " + nameof(HandlerAsync) + "." + Environment.NewLine + trace);
         Assert.True(middlewareIndex > handlerIndex, "Expected " + nameof(MiddlewareAsync) + " after " + nameof(HandlerAsync) + "." + Environment.NewLine + trace);
+        Assert.True(serverLoopIndex > middlewareIndex, "Expected " + nameof(ServerLoopAsync) + " after " + nameof(MiddlewareAsync) + "." + Environment.NewLine + trace);
 
-        // ServerLoopAsync awaits Pipeline through its async variant, which is part of the async stack.
-        Assert.True(pipelineIndex > middlewareIndex, "Expected " + nameof(Pipeline) + " after " + nameof(MiddlewareAsync) + "." + Environment.NewLine + trace);
-        Assert.True(serverLoopIndex > pipelineIndex, "Expected " + nameof(ServerLoopAsync) + " after " + nameof(Pipeline) + "." + Environment.NewLine + trace);
+        // ServerLoopAsync awaits Pipeline through its async thunk. CoreCLR shows the thunk as Pipeline,
+        // NativeAOT hides it; when shown it must be in its logical position.
+        Assert.True(
+            pipelineIndex < 0 || (pipelineIndex > middlewareIndex && pipelineIndex < serverLoopIndex),
+            "Expected " + nameof(Pipeline) + " between " + nameof(MiddlewareAsync) + " and " + nameof(ServerLoopAsync) + "." + Environment.NewLine + trace);
 
         Assert.False(
             trace.Contains("DispatchContinuations", StringComparison.Ordinal),
