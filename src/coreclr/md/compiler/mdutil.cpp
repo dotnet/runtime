@@ -53,7 +53,7 @@ LOADEDMODULES::InitializeStatics()
             std::unique_ptr<LOADEDMODULES> pLoadedModules(new (nothrow) LOADEDMODULES());
             IfNullGo(pLoadedModules);
 
-            InterlockedCompareExchangeIfNull(&s_pLoadedModules, pLoadedModules);
+            LockFreeMoveToCache(&s_pLoadedModules, pLoadedModules);
         }
     }
 

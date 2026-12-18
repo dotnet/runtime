@@ -1891,7 +1891,7 @@ HRESULT MDInternalRO::GetPropertyInfoForMethodDef(  // Result.
                     return first.m_mdMethod < second.m_mdMethod;
                 });
 
-            InterlockedCompareExchangeIfNull(&m_pMethodSemanticsMap, pMethodSemanticsMap);
+            LockFreeMoveToCache(&m_pMethodSemanticsMap, pMethodSemanticsMap);
         }
     }
 

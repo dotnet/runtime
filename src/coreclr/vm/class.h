@@ -1541,7 +1541,7 @@ public:
     {
         WRAPPER_NO_CONTRACT;
         _ASSERTE(HasOptionalFields());
-        return InterlockedCompareExchangeIfNull(&GetOptionalFields()->m_pClassFactory, pFactory);
+        return LockFreeMoveToCache(&GetOptionalFields()->m_pClassFactory, pFactory);
     }
 #endif // FEATURE_COMINTEROP_UNMANAGED_ACTIVATION
 #endif // FEATURE_COMINTEROP

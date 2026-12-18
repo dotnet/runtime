@@ -563,9 +563,7 @@ void UnwindInfoTable::FlushPendingEntries(LONG waitForSeq)
     {
         // Create the table and try to atomically install it.
         // OS registration is deferred to the first flush in FlushPendingEntriesUnderGate.
-        std::unique_ptr<UnwindInfoTable> newTable(new UnwindInfoTable(pRS->_range.RangeStart(), pRS->_range.RangeEndOpen()));
-
-        unwindInfo = InterlockedCompareExchangeIfNull(&pRS->_pUnwindInfoTable, newTable);
+        unwindInfo = LockFreeInitializePointerCache(&pRS->_pUnwindInfoTable, std::make_unique<UnwindInfoTable>(pRS->_range.RangeStart(), pRS->_range.RangeEndOpen()));
     }
 
     unwindInfo->AddToUnwindInfoTable(methodUnwindData, methodUnwindDataCount);

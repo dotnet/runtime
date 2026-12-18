@@ -880,7 +880,7 @@ void SystemDomain::LazyInitGlobalStringLiteralMap()
     // Initialize the global string literal map.
     pGlobalStringLiteralMap->Init();
 
-    InterlockedCompareExchangeIfNull(&m_pGlobalStringLiteralMap, pGlobalStringLiteralMap);
+    LockFreeMoveToCache(&m_pGlobalStringLiteralMap, pGlobalStringLiteralMap);
 }
 
 void SystemDomain::LazyInitFrozenObjectsHeap()
@@ -893,8 +893,7 @@ void SystemDomain::LazyInitFrozenObjectsHeap()
     }
     CONTRACTL_END;
 
-    std::unique_ptr<FrozenObjectHeapManager> pFoh = std::make_unique<FrozenObjectHeapManager>();
-    InterlockedCompareExchangeIfNull(&m_FrozenObjectHeapManager, pFoh);
+    LockFreeInitializePointerCache(&m_FrozenObjectHeapManager);
 }
 
 /*static*/ void SystemDomain::EnumAllStaticGCRefs(promote_func* fn, ScanContext* sc)
@@ -3400,8 +3399,7 @@ RCWRefCache *AppDomain::GetRCWRefCache()
     CONTRACTL_END;
 
     if (!m_pRCWRefCache) {
-        std::unique_ptr<RCWRefCache> pRCWRefCache = std::make_unique<RCWRefCache>(this);
-        InterlockedCompareExchangeIfNull(&m_pRCWRefCache, pRCWRefCache);
+        LockFreeInitializePointerCache(&m_pRCWRefCache, this);
     }
     return m_pRCWRefCache;
 }
@@ -3433,8 +3431,7 @@ RCWCache *AppDomain::CreateRCWCache()
 
     if (!m_pRCWCache)
     {
-        std::unique_ptr<RCWCache> pRCWCache = std::make_unique<RCWCache>(this);
-        InterlockedCompareExchangeIfNull(&m_pRCWCache, pRCWCache);
+        return LockFreeInitializePointerCache(&m_pRCWCache, this);
     }
 
     return m_pRCWCache;

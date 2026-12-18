@@ -1512,8 +1512,7 @@ public:
         if (m_pAuxData.Load())
             return m_pAuxData;
 
-        std::unique_ptr<SimpleCCWAuxData> pAuxData = std::make_unique<SimpleCCWAuxData>();
-        return InterlockedCompareExchangeIfNull(&m_pAuxData, pAuxData);
+        return LockFreeInitializePointerCache(&m_pAuxData, std::make_unique<SimpleCCWAuxData>());
     }
 
 private:

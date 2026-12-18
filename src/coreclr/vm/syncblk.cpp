@@ -1574,7 +1574,7 @@ InteropSyncBlockInfo* SyncBlock::SetInteropInfo(std::unique_ptr<InteropSyncBlock
               m_dwAppDomainIndex == GetAppDomain()->GetIndex());
     m_dwAppDomainIndex = GetAppDomain()->GetIndex();
 */
-    return InterlockedCompareExchangeIfNull(&m_pInteropInfo, pInteropInfo);
+    return LockFreeMoveToCache(&m_pInteropInfo, pInteropInfo);
 }
 
 #ifdef FEATURE_METADATA_UPDATER

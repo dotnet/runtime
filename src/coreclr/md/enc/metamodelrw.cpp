@@ -5226,7 +5226,7 @@ CMiniMdRW::GenericBuildHashTable(
 
             }
 
-            InterlockedCompareExchangeIfNull(&m_pLookUpHashes[ixTbl], pHashTable);
+            LockFreeMoveToCache(&m_pLookUpHashes[ixTbl], pHashTable);
         }
     }
 ErrExit:
@@ -5652,7 +5652,7 @@ CMiniMdRW::CreateMemberRefHash()
                 pEntry->tok = TokenFromRid(index, mdtMemberRef);
             }
 
-            InterlockedCompareExchangeIfNull(&m_pMemberRefHash, pMemberRefHash);
+            LockFreeMoveToCache(&m_pMemberRefHash, pMemberRefHash);
         }
     }
 
@@ -5920,7 +5920,7 @@ CMiniMdRW::CreateMemberDefHash()
                 }
             }
 
-            InterlockedCompareExchangeIfNull(&m_pMemberDefHash, pMemberDefHash);
+            LockFreeMoveToCache(&m_pMemberDefHash, pMemberDefHash);
         }
     }
 ErrExit:
@@ -6302,7 +6302,7 @@ CMiniMdRW::FindParentOfMethodHelper(
                     *(pMethodMap->Get(getMethodOfMethodPtr(pMethodPtrRec))) = indexTd;
                 }
             }
-            InterlockedCompareExchangeIfNull(&m_pMethodMap, pMethodMap);
+            LockFreeMoveToCache(&m_pMethodMap, pMethodMap);
         }
         *ptd = *(m_pMethodMap->Get(RidFromToken(md)));
     }
@@ -6359,7 +6359,7 @@ CMiniMdRW::FindParentOfFieldHelper(
                     *(pFieldMap->Get(getFieldOfFieldPtr(pFieldPtrRec))) = indexTd;
                 }
             }
-            InterlockedCompareExchangeIfNull(&m_pFieldMap, pFieldMap);
+            LockFreeMoveToCache(&m_pFieldMap, pFieldMap);
         }
         *ptd = *(m_pFieldMap->Get(RidFromToken(fd)));
     }
@@ -6417,7 +6417,7 @@ CMiniMdRW::FindParentOfPropertyHelper(
                     *tok = getParentOfPropertyMap(pPropertyMapRec);
                 }
             }
-            InterlockedCompareExchangeIfNull(&m_pPropertyMap, pPropertyMap);
+            LockFreeMoveToCache(&m_pPropertyMap, pPropertyMap);
         }
         *ptd = *(m_pPropertyMap->Get(RidFromToken(pr)));
     }
@@ -6480,7 +6480,7 @@ CMiniMdRW::FindParentOfEventHelper(
                     *tok = getParentOfEventMap(pEventMapRec);
                 }
             }
-            InterlockedCompareExchangeIfNull(&m_pEventMap, pEventMap);
+            LockFreeMoveToCache(&m_pEventMap, pEventMap);
         }
         *ptd = *(m_pEventMap->Get(RidFromToken(ev)));
     }
@@ -6542,7 +6542,7 @@ CMiniMdRW::FindParentOfParamHelper(
                     *(pParamMap->Get(getParamOfParamPtr(pParamPtrRec))) = indexMd;
                 }
             }
-            InterlockedCompareExchangeIfNull(&m_pParamMap, pParamMap);
+            LockFreeMoveToCache(&m_pParamMap, pParamMap);
         }
         *pmd = *(m_pParamMap->Get(RidFromToken(pd)));
     }

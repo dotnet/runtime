@@ -88,7 +88,7 @@ VOID InstallEEFunctionTable (
         std::unique_ptr<WCHAR[]> wzTempName(ssTempName.GetCopyOfUnicodeString());
 
         // publish result
-        InterlockedCompareExchangeIfNull(&wszModuleName, wzTempName);
+        LockFreeMoveToCache(&wszModuleName, wzTempName);
     }
 
     if (!RtlInstallFunctionTableCallback(

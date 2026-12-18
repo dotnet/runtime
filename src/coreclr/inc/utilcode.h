@@ -2818,7 +2818,7 @@ inline T* InterlockedCompareExchangeT(
 // Otherwise, leaves exchange owning its pointer and returns the existing non-null pointer.
 template <typename T, typename U, typename D,
           std::enable_if_t<std::is_convertible_v<typename std::unique_ptr<U, D>::pointer, T*>, int> = 0>
-inline T* InterlockedCompareExchangeIfNull(
+inline T* LockFreeMoveToCache(
     T* volatile *          destination,
     std::unique_ptr<U, D>& exchange)
 {
@@ -2830,6 +2830,15 @@ inline T* InterlockedCompareExchangeIfNull(
         return pNew;
     }
     return pExisting;
+}
+
+template <typename T, typename... TArgs>
+inline T* LockFreeInitializePointerCache(
+    T* volatile * destination,
+    TArgs&&... args)
+{
+    std::unique_ptr<T> pNew{std::make_unique<T>(std::forward<TArgs>(args...))};
+    return LockFreeMoveToCache(destination, pNew);
 }
 
 #undef InterlockedExchangePointer
