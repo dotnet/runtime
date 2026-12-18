@@ -395,6 +395,7 @@ Substitutions.RemoveBody
 Substitutions.ResourceSubstitutions
 Substitutions.StubBody
 Substitutions.StubBodyUnsafe
+Substitutions.StubBodyUnsupported
 Substitutions.StubBodyWithStaticCtor
 Substitutions.StubBodyWithValue
 Substitutions.SubstitutionsErrorCases
