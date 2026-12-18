@@ -300,7 +300,8 @@ public class ModuleConfigTests : WasmTemplateTestsBase
             entry => entry.Value.StartsWith("ExecuteInterpretedMethodWithArgs_PortableEntryPoint(", StringComparison.Ordinal));
         Assert.Contains(info.Symbols, entry => Regex.IsMatch(entry.Value, @"^non-virtual thunk to .+_\d+$"));
         Assert.DoesNotContain(info.Symbols, entry => entry.Value.Contains("WasmR2RToInterpreterThunk", StringComparison.Ordinal));
-        Assert.DoesNotContain(info.Symbols, entry => entry.Value.Contains("WasmInterpreterToR2RThunk", StringComparison.Ordinal));
+        // callhelpers.o links the runtime's portable entry point thunks from the same node as the R2R images.
+        Assert.Contains(info.Symbols, entry => entry.Value.StartsWith("WasmInterpreterToCompiledCodeThunk(", StringComparison.Ordinal));
 
         int browserHostIndex = info.FunctionExports["BrowserHost_InitializeDotnet"];
         Assert.Equal("BrowserHost_InitializeDotnet", info.Symbols[browserHostIndex]);

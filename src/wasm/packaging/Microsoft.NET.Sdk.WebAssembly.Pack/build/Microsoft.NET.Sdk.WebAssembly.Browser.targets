@@ -1667,7 +1667,8 @@ Copyright (c) .NET Foundation. All rights reserved.
     </ItemGroup>
   </Target>
 
-  <!-- CoreCLR browser-wasm R2R, isolated from older SDKs that still target Mono. -->
+  <!-- CoreCLR browser-wasm R2R, isolated from older SDKs that still target Mono.
+       NativeAOT publish doesn't use ReadyToRun. -->
   <Import Project="$(MSBuildThisFileDirectory)Microsoft.NET.Sdk.WebAssembly.Browser.CoreCLR.targets"
-          Condition="'$(UseMonoRuntime)' == 'false'" />
+          Condition="'$(UseMonoRuntime)' == 'false' and ('$(PublishAot)' != 'true' or '$(_IsPublishing)' != 'true')" />
 </Project>

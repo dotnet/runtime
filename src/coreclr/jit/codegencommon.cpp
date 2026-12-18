@@ -7822,9 +7822,10 @@ void CodeGen::genJmpPlaceArgs(GenTree* jmp)
 void CodeGen::genStoreLclVars(GenTreeStoreLclVars* store)
 {
     GenTree* source = store->Data();
+    assert(source->IsMultiRegNode());
     for (unsigned i = 0; i < store->gtCount; i++)
     {
-        regNumber sourceReg = source->IsMultiRegNode() ? genConsumeReg(source, i) : genConsumeReg(source);
+        regNumber                         sourceReg    = genConsumeReg(source, i);
         GenTreeStoreLclVars::Destination& def          = store->GetDestination(i);
         LclVarDsc*                        dsc          = m_compiler->lvaGetDesc(def.LclNum);
         regNumber                         targetReg    = static_cast<regNumber>(def.RegNum);

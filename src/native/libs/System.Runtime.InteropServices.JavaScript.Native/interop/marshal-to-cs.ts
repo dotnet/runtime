@@ -255,7 +255,7 @@ function _marshalFunctionToCs(arg: JSMarshalerArgument, value: Function, _?: Mar
             }
 
         } catch (ex) {
-            marshalExceptionToCs(exc, ex);
+            marshalThrownToCs(exc, ex);
         } finally {
             jsInteropState.isPendingSynchronousCall = previousPendingSynchronousCall;
         }
@@ -327,6 +327,40 @@ export function marshalExceptionToCs(arg: JSMarshalerArgument, value: any): void
             setJsHandle(arg, jsHandle);
         }
     }
+}
+
+function safeToString(value: any): string {
+    try {
+        return String(value);
+    } catch {
+        try {
+            return Object.prototype.toString.call(value);
+        } catch {
+            return `${typeof value} failed to convert to string`;
+        }
+    }
+}
+
+function isError(value: unknown): boolean {
+    try {
+        if (typeof Error.isError === "function") {
+            return Error.isError(value);
+        }
+
+        // Older engines expose the Error brand through Object.prototype.toString, unless a tag overrides it.
+        return value instanceof Error
+            || (typeof DOMException === "function" && value instanceof DOMException)
+            || (typeof value === "object" && value !== null && !(Symbol.toStringTag in value)
+                && Object.prototype.toString.call(value) === "[object Error]");
+    } catch {
+        return false;
+    }
+}
+
+// Marshals any value thrown (or rejected) by JS to the exception slot, wrapping a value that is not an Error in one.
+export function marshalThrownToCs(arg: JSMarshalerArgument, thrown: any): void {
+    // the JSException keeps a proxy of the value: an Error works as one (it has a stack and comes back to JS as an Error), null, undefined, 0, false and "" do not
+    marshalExceptionToCs(arg, isError(thrown) ? thrown : new Error(safeToString(thrown), { cause: thrown }));
 }
 
 export function marshalJsObjectToCs(arg: JSMarshalerArgument, value: any): void {

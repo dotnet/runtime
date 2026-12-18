@@ -4201,53 +4201,6 @@ bool GenTreeOp::IsValidLongMul()
 
     return true;
 }
-
-#if !defined(TARGET_64BIT) && defined(DEBUG)
-//------------------------------------------------------------------------------
-// DebugCheckLongMul : Checks that a GTF_MUL_64RSLT tree is a valid MUL_LONG.
-//
-// Notes:
-//    This function is defined for 32 bit targets only because we *must* maintain
-//    the MUL_LONG-compatible tree shape throughout the compilation from morph to
-//    decomposition, since we do not have (great) ability to create new calls in LIR.
-//
-//    It is for this reason that we recognize MUL_LONGs early in morph, mark them with
-//    a flag and then pessimize various places (e. g. assertion propagation) to not look
-//    at them. In contrast, on ARM64 we recognize MUL_LONGs late, in lowering, and thus
-//    do not need this function.
-//
-void GenTreeOp::DebugCheckLongMul()
-{
-    assert(OperIs(GT_MUL));
-    assert(Is64RsltMul());
-    assert(TypeIs(TYP_LONG));
-    assert(!gtOverflow());
-
-    GenTree* op1 = gtGetOp1();
-    GenTree* op2 = gtGetOp2();
-
-    assert(op1->TypeIs(TYP_LONG));
-    assert(op2->TypeIs(TYP_LONG));
-
-    // op1 has to be CAST(long <- int)
-    assert(op1->OperIs(GT_CAST) && genActualTypeIsInt(op1->AsCast()->CastOp()));
-    assert(!op1->gtOverflow());
-
-    // op2 has to be CAST(long <- int) or a suitably small constant.
-    assert((op2->OperIs(GT_CAST) && genActualTypeIsInt(op2->AsCast()->CastOp())) ||
-           (op2->IsIntegralConst() && FitsIn<int32_t>(op2->AsIntConCommon()->IntegralValue())));
-    assert(!op2->gtOverflowEx());
-
-    // Both operands must extend the same way.
-    bool op1ZeroExtends = op1->IsUnsigned();
-    bool op2ZeroExtends = op2->OperIs(GT_CAST) ? op2->IsUnsigned() : op2->AsIntConCommon()->IntegralValue() >= 0;
-    bool op2AnyExtensionIsSuitable = op2->IsIntegralConst() && op2ZeroExtends;
-    assert((op1ZeroExtends == op2ZeroExtends) || op2AnyExtensionIsSuitable);
-
-    // Do unsigned mul iff both operands are zero-extending.
-    assert(op1->IsUnsigned() == IsUnsigned());
-}
-#endif // !defined(TARGET_64BIT) && defined(DEBUG)
 #endif // !defined(TARGET_64BIT) || defined(TARGET_ARM64)
 
 unsigned Compiler::gtSetCallArgsOrder(CallArgs* args, bool lateArgs, int* callCostEx, int* callCostSz)
@@ -6089,6 +6042,21 @@ bool Compiler::gtMarkAddrMode(GenTree* addr, int* pCostEx, int* pCostSz, var_typ
 #endif // defined(TARGET_RISCV64)
         }
 
+#if defined(TARGET_ARM64)
+        // Keep the index cast available for lowering to fold into the address as
+        // a UXTW/SXTW extended-register form, instead of materializing a CSE temp.
+        // For a scaled address mode the cast sits under the scale node that was
+        // just marked, while an unscaled one has the cast as the index itself.
+        // xarch has no extending address mode: the extension is an instruction
+        // per use there, so it stays priced by CSE.
+        GenTree* index = noCSE ? op2->gtGetOp1() : op2;
+        if ((index != nullptr) && index->OperIs(GT_CAST) && index->TypeIs(TYP_I_IMPL) && !index->gtOverflow() &&
+            genActualTypeIsInt(index->AsCast()->CastOp()))
+        {
+            index->gtFlags |= GTF_ADDRMODE_NO_CSE;
+        }
+#endif // defined(TARGET_ARM64)
+
         // Finally, adjust the costs on the parenting COMMAs.
         while (addrComma != addr)
         {
@@ -7511,6 +7479,18 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
                 }
                 break;
 
+#ifndef TARGET_64BIT
+            case GT_MUL_LONG:
+                costEx += 3;
+                costSz += 2;
+#ifdef TARGET_X86
+                // We use imulEAX for widening multiplications; encourage op1 to be evaluated into EAX/EDX first.
+                level += 4;
+                costEx += 4;
+#endif // TARGET_X86
+                break;
+#endif // !TARGET_64BIT
+
             case GT_MUL:
 
                 if (isflt)
@@ -7801,6 +7781,9 @@ unsigned Compiler::gtSetEvalOrder(GenTree* tree)
 
                     case GT_ADD:
                     case GT_MUL:
+#ifndef TARGET_64BIT
+                    case GT_MUL_LONG:
+#endif
 
                     case GT_OR:
                     case GT_XOR:
@@ -11854,6 +11837,13 @@ GenTree* Compiler::gtCloneExpr(GenTree* tree)
                                   tree->AsLclFld()->Data(), tree->AsLclFld()->GetLayout());
                 break;
 
+#ifndef TARGET_64BIT
+            case GT_MUL_LONG:
+                copy = new (this, GT_MUL_LONG)
+                    GenTreeMultiRegOp(GT_MUL_LONG, tree->TypeGet(), tree->AsOp()->gtOp1, tree->AsOp()->gtOp2);
+                break;
+#endif
+
                 /* These nodes sometimes get bashed to "fat" ones */
 
             case GT_MUL:
@@ -13657,18 +13647,6 @@ void Compiler::gtDispNode(GenTree* tree, IndentStack* indentStack, _In_ _In_opt_
                     break;
                 }
 
-                goto DASH;
-
-            case GT_MUL:
-#if !defined(TARGET_64BIT)
-            case GT_MUL_LONG:
-#endif
-                if (tree->gtFlags & GTF_MUL_64RSLT)
-                {
-                    printf("L");
-                    --msgLength;
-                    break;
-                }
                 goto DASH;
 
             case GT_LCL_FLD:
@@ -18773,7 +18751,11 @@ GenTree* Compiler::gtFoldExprBinaryConstInt(GenTreeOp* tree, GenTreeIntCon* intC
     assert(intCon1 == tree->gtGetOp1());
     assert(intCon2 == tree->gtGetOp2());
 
+#ifndef TARGET_64BIT
+    assert(tree->TypeIs(TYP_INT) || varTypeIsGC(tree) || tree->OperIs(GT_MUL_LONG));
+#else
     assert(tree->TypeIs(TYP_INT) || varTypeIsGC(tree));
+#endif
     // No GC pointer types should be folded here...
     assert(!varTypeIsGC(intCon1->TypeGet()) && !varTypeIsGC(intCon2->TypeGet()));
 
@@ -18892,6 +18874,17 @@ GenTree* Compiler::gtFoldExprBinaryConstInt(GenTreeOp* tree, GenTreeIntCon* intC
             iconVal1 = static_cast<int32_t>(static_cast<uint32_t>(iconVal1) * static_cast<uint32_t>(iconVal2));
             break;
         }
+
+#ifndef TARGET_64BIT
+        case GT_MUL_LONG:
+        {
+            int64_t lconVal = tree->IsUnsigned()
+                                  ? static_cast<int64_t>(static_cast<uint64_t>(static_cast<uint32_t>(iconVal1)) *
+                                                         static_cast<uint64_t>(static_cast<uint32_t>(iconVal2)))
+                                  : static_cast<int64_t>(iconVal1) * static_cast<int64_t>(iconVal2);
+            return gtBashTreeToConstLng(tree, lconVal);
+        }
+#endif
 
         case GT_OR:
         {
@@ -20159,18 +20152,6 @@ bool Compiler::gtSplitTree(BasicBlock* block,
                 //
                 return;
             }
-
-#ifndef TARGET_64BIT
-            // GT_MUL with GTF_MUL_64RSLT is required to stay with casts on the
-            // operands. Note that one operand may also be a constant, but we
-            // would have exited early above for that case.
-            if ((user != nullptr) && user->OperIs(GT_MUL) && user->Is64RsltMul())
-            {
-                assert((*use)->OperIs(GT_CAST));
-                SplitOutUse(UseInfo{&(*use)->AsCast()->gtOp1, *use}, false);
-                return;
-            }
-#endif
 
             if ((*use)->OperIs(GT_COMMA))
             {
