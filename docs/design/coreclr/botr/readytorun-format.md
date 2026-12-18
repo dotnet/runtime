@@ -199,6 +199,10 @@ The following section types are defined and described later in this document:
 | ProxyTypeMaps             |   125 | Assembly (added in V18.3, extended in V28)
 | TypeMapAssemblyTargets    |   126 | Assembly (added in V18.3)
 | AuxiliaryModuleMetadata   |   128 | Image (added in V34.1, browser-wasm only)
+| WasmGCInfo                |   129 | Image (browser-wasm only)
+| PgoInstrumentationSchemas | 130 | Image (added in V34.2)
+| AuxiliaryInstanceMethodEntryPoints | 131 | Image (added in V35, browser-wasm only)
+| AuxiliaryMethodDefEntryPoints | 132 | Assembly (added in V35, browser-wasm only)
 
 ## ReadyToRunSectionType.CompilerIdentifier
 
@@ -381,7 +385,7 @@ The signature following the fixup kind byte is:
 
 | Field | Size | Description
 |:------|-----:|:-----------
-| TargetCodeRVA | 4 bytes | An RVA identifying the target method's code. On WebAssembly platforms, this is an I32 function table index instead. This is encoded identically to the target of a `READYTORUN_FIXUP_ResumptionStubEntryPoint` fixup so the resulting entry point value matches the one that fixup registers.
+| TargetCodeRVA | 4 bytes | An RVA identifying the target method's code. On WebAssembly platforms, this is an I32 function table index relative to the image's table base instead; because thunks may occupy table slots ahead of the first compiled method, it is not a `RuntimeFunctions` index. This is encoded identically to the target of a `READYTORUN_FIXUP_ResumptionStubEntryPoint` fixup so the resulting entry point value matches the one that fixup registers.
 | LocationRVA | 4 bytes | An `IMAGE_REL_BASED_ADDR32NB` RVA identifying the location within the R2R image where the resolved code address is to be stored.
 
 At runtime, the fixup resolves the target entry point to its `MethodDesc` (using the entry-point-to-`MethodDesc` mapping populated by the `READYTORUN_FIXUP_ResumptionStubEntryPoint` fixup), computes `GetMultiCallableAddrOfCode`, and stores the resulting pointer at the location identified by `LocationRVA`.
@@ -520,6 +524,16 @@ The virtual IP count (after multiplying by 2) gives the span of virtual IPs cove
 function or funclet. All virtual IPs are forced to even numbers so that the runtime can force all virtual
 ips to have odd numbers and fit into the address space in a manner which cannot conflict with either interpreter
 IPs or PortableEntryPoint structures.
+
+## ReadyToRunSectionType.WasmGCInfo
+
+This browser-wasm-only section contains the unwind and GC-info blobs referenced by the Wasm `RuntimeFunctions` table. It
+has no section-level header or per-blob index; each Wasm `RUNTIME_FUNCTION` entry's `UnwindData RVA` points to the
+unwind blob for that frame. For a method body, its GC-info blob, when present, immediately follows its unwind blob.
+Funclet entries have unwind data but do not carry a separate GC-info blob.
+
+WasmGCInfo is paritioned across the primary and auxiliary modules when compiled with `--auxiliary-modules`. See
+[partitioned Wasm R2R modules](../../features/partitioned-wasm-r2r-modules.md) for the full partitioning design.
 
 ## ReadyToRunSectionType.MethodDefEntryPoints
 
@@ -927,7 +941,9 @@ Each type or module fixup is encoded as an import section index followed by a fi
 
 ## ReadyToRunSectionType.AuxiliaryModuleMetadata (v34.1+)
 
-This optional browser-wasm section describes the auxiliary modules that hold part of the image's compiled code. Crossgen2 emits it only when `--auxiliary-modules` is passed. The section starts with a header of four 32-bit fields:
+This optional browser-wasm section describes the auxiliary modules that hold part of the image's compiled code.
+Crossgen2 emits it only when `--auxiliary-modules <filename>` is passed. The section starts with a header of four 32-bit
+fields:
 
 | Field | Meaning |
 |---|---|
@@ -941,11 +957,28 @@ Each of the `AuxiliaryModuleCount` entries that follow has four 32-bit fields:
 | Field | Meaning |
 |---|---|
 | `FilenameRVA` | RVA of the auxiliary module's name. |
-| `RelativeTableBase` | Index of the auxiliary module's first function-table slot, relative to the primary module. |
-| `MethodCount` | Number of function-table slots (including funclets) assigned to the auxiliary module. |
+| `RelativeTableBase` | Index of the auxiliary module's first function-table slot, relative to the primary module's WebCIL table base. This includes any primary thunk slots before the compiled method range. |
+| `MethodCount` | Number of function-table slots (including funclets and group padding) assigned to the auxiliary module. |
 | `ActivationStatus` | Nonzero once the auxiliary module has been activated and its code can execute. |
 
-The primary module's methods come first in `RuntimeFunctions`, and each auxiliary module occupies a contiguous range after them. Crossgen2 currently places every method in the primary module, so it emits only the header, with `AuxiliaryModuleCount` set to zero, zero RVAs, and `EntryPointsModuleActivationStatus` set to zero.
+The primary module's methods come first in `RuntimeFunctions`, and each auxiliary module occupies a
+contiguous range after them. If Crossgen2 places every method in the primary module, it emits only
+the header, with `AuxiliaryModuleCount` set to zero. The `MethodDefEntryPoints` and
+`InstanceMethodEntryPoints` tables map MethodDef row or method signature to RuntimeFunctions indices
+only for primary methods.
+
+When one or more methods are placed into an auxiliary module, the mappings from MethodDef row or
+signature to RuntimeFunctions index are in the `AuxiliaryMethodDefEntryPoints` and
+`AuxiliaryInstanceMethodEntryPoints` sections, which have the same formats as the primary tables.
+The RuntimeFunctions indices point to the same single table. The RuntimeFunctions and other sections
+may be partitioned across the primary and auxiliary modules, as described in
+[partitioned-wasm-r2r-modules.md](../../features/partitioned-wasm-r2r-modules.md).
+
+The host-facing exports `getWebcilSize` and `patchWebcilHeader` do not occupy shared function-table slots. When auxiliary module metadata is enabled, they are the first defined WebAssembly functions. In a split image, primary thunks precede compiled methods; auxiliary functions form a contiguous suffix of the function definitions and of the shared table slots. The `RuntimeFunctions` sentinel separately identifies the first compiled method's slot. A ReadyToRun image with no table entries, such as a composite forwarding image, advertises one reserved but uninitialized slot so the browser loader can distinguish it from an IL-only image.
+
+When `--wasm-debug-info` includes `symbol-map`, each emitted module has its own `.symbols` file with module-local WebAssembly function indices. For example, `app.wasm` and `app.1.wasm` use `app.symbols` and `app.1.symbols`, respectively.
+
+When `--perfmap` is enabled, each emitted module has its own ReadyToRun perf map with byte ranges relative to that Wasm file. For example, with `--perfmap-format-version 1`, `app.wasm` and `app.1.wasm` use `app.ni.r2rmap` and `app.1.ni.r2rmap`, respectively.
 
 # Native Format
 

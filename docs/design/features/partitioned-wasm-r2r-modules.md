@@ -36,6 +36,9 @@ activated, the runtime can run fixups and enable executing R2R code for individu
 
 Metadata and activation status of auxiliary modules are stored in the AuxiliaryModuleMetadata section in the primary module.
 
+The primary and auxiliary Wasm modules each end with `producers` and `build_id` custom sections.
+Each build ID is the SHA-256 hash of that module before these two sections are appended.
+
 ## Method Activation Flow
 
 > [!NOTE]
@@ -103,7 +106,7 @@ module doesn't have an entry for the method.
 
 ## Partitioned Data
 
-### RuntimeFunctions
+### RuntimeFunctions and WasmGCInfo
 
 A single logical `RuntimeFunctions` section exists, spread across the primary module and auxiliary modules. The entire table is allocated space in the primary module. When a module is activated, it fills in its allotted part of the table for activation of its methods.
 
@@ -111,6 +114,8 @@ The browser-wasm table is stored in groups of 32 entries, so data is deferred in
 
 - The group containing the first auxiliary entry. VirtualIP lookup reads the begin address of the first entry of each range to choose the range to search.
 - The last group. Its last entry, and the unwind data that entry points to, lets the runtime determine the total VirtualIP allocation required for the logical module.
+
+In addition, the Sentinel 0xFFFFFFFF and the MinFunctionTableIndex exist in the primary module.
 
 The groups between them are zeroed in the primary module and copied in by the auxiliary module on activation. Unwind and GC info blobs used only by auxiliary methods are placed at the end of the `WasmGCInfo` data, and are deferred the same way. Blobs shared with primary methods, and the blob for the last entry, stay in the primary module.
 
@@ -137,9 +142,12 @@ Entries:                                     ┌─┤  3        │ Aux A      
 
 The diagram shows ownership; group boundaries are omitted. The method in slot 9 is still "owned" by Auxiliary module B, and is included in its MethodCount, even though its group stays populated in the primary module for VirtualIP sizing. MethodCount counts table slots, including the skip entries that pad the last group, so the last auxiliary module's range always extends to the end of the table.
 
+To enable crossgen2 to enforce the method sorting that produces this layout, auxiliary modules are only compatible with
+`DefaultSort`.
+
 ### MethodDefEntryPoints and InstanceMethodEntryPoints
 
-Each `MethodDefEntryPoints` section (one for each assembly in the R2R image), as well as the image-wide `InstanceMethodEntryPoints` section (shared by all assemblies in the R2R image), will have a partial copy in each of the primary module and the Auxiliary EntryPoints Module. Fixup lists for the entries in the Auxiliary EntryPoints Module exist in the auxiliary modules. The runtime must check both sections when the Auxiliary EntryPoints Module is downloaded. The primary module will allocate space in empty `AuxiliaryMethodDefEntryPoints` and `AuxiliaryInstanceMethodEntryPoints` sections (section IDs 131 and 130, respectively). The entries for each method and their RuntimeFunctions index are present in the Auxiliary EntryPoints Module, but the fixup lists are placed in the auxiliary modules and copied during activation.
+Each `MethodDefEntryPoints` section (one for each assembly in the R2R image), as well as the image-wide `InstanceMethodEntryPoints` section (shared by all assemblies in the R2R image), will have a partial copy in each of the primary module and the Auxiliary EntryPoints Module. Fixup lists for the entries in the Auxiliary EntryPoints Module exist in the auxiliary modules. The runtime must check both sections when the Auxiliary EntryPoints Module is downloaded. The primary module will allocate space in empty `AuxiliaryMethodDefEntryPoints` and `AuxiliaryInstanceMethodEntryPoints` sections (section IDs 132 and 131, respectively). The entries for each method and their RuntimeFunctions index are present in the Auxiliary EntryPoints Module, but the fixup lists are placed in the auxiliary modules and copied during activation.
 
 ### ImportSection
 
@@ -188,6 +196,14 @@ It imports:
 It exports:
 
 - `ActivateModule()`, a method which copies the module's data into its allotted range in the primary module's memory, installs funcrefs to all of the module's compiled methods and funclets into its allotted range of table 0, and marks itself as activated via a well-known flag in the primary module's memory. Note that installing a funcref does not mean the method is activated and ready to be executed.
+
+When `--wasm-debug-info` includes `symbol-map`, each emitted module has its own `.symbols` file with module-local
+WebAssembly function indices. For example, `app.wasm` and `app.cold.wasm` use `app.symbols` and `app.cold.symbols`,
+respectively.
+
+When `--perfmap` is enabled, each emitted module has its own ReadyToRun perf map with byte ranges relative to that Wasm
+file. For example, with `--perfmap-format-version 1`, `app.wasm` and `app.cold.wasm` use `app.ni.r2rmap` and
+`app.cold.ni.r2rmap`, respectively.
 
 ## Auxiliary EntryPoints Module
 
@@ -286,15 +302,30 @@ Instead of putting bookkeeping for the Auxiliary EntryPoints Module inside the A
 
 ### Index relationships
 
-Each auxiliary module's allotted range in the function table is contiguous and has a one-to-one correspondence with its local `RuntimeFunctions` entries, including funclets.
+Each auxiliary module's allotted range in the function table is contiguous and has a one-to-one correspondence with its
+local `RuntimeFunctions` entries, including funclets.
 
-A method's logical `RuntimeFunctions` index is equal to the sum of `PrimaryModuleMethodCount` and preceding auxiliary modules' `MethodCount`, plus its local index within that range.
+A method's logical `RuntimeFunctions` index is equal to the sum of `PrimaryModuleMethodCount` and preceding auxiliary
+modules' `MethodCount`, plus its local index within that range.
 
-A method's index in the global function table (table 0) is the `__table_base` of the primary module plus the method's logical-module-relative `RuntimeFunctions` index. That is, `<index in table 0> = __table_base + <resolved RuntimeFunctions index>` where the resolved RuntimeFunctions index is the index resolved in the MethodDefEntryPoints or InstanceMethodEntryPoints table.
+A method's index in the global function table (table 0) is the `__table_base` of the primary module plus the method's
+logical-module-relative `RuntimeFunctions` index plus the "minimum function table index" stored after the
+RuntimeFunction table (see [readytorun-format.md](../coreclr/botr/readytorun-format.md#runtime_function-wasm-size--8-bytes).
+That is, `<index in table 0> = __table_base + <resolved RuntimeFunctions index> + <minFunctionTableIndex>` where the
+resolved RuntimeFunctions index is the index resolved in the MethodDefEntryPoints or InstanceMethodEntryPoints table.
 
-The count of entries in the auxiliary module's `RuntimeFunctions` table must be equal to the `AuxiliaryModuleMetadata`'s `MethodCount` field for that module.
+The count of entries in the auxiliary module's `RuntimeFunctions` table must be equal to the `AuxiliaryModuleMetadata`'s
+`MethodCount` field for that module.
 
-This relationship between `RuntimeFunctions` index and function table index (relative to __table_base) must also hold for the primary module.
+This relationship between `RuntimeFunctions` index and function table index (relative to __table_base) must also hold
+for the primary module.
+
+The host-facing exports `getWebcilSize` and `patchWebcilHeader` do not occupy shared function-table slots. When
+auxiliary module metadata is enabled, they are the first defined WebAssembly functions. In a split image, primary thunks
+precede compiled methods; auxiliary functions form a contiguous suffix of the function definitions and of the shared
+table slots. The `RuntimeFunctions` sentinel separately identifies the first compiled method's slot. A ReadyToRun image
+with no table entries, such as a composite forwarding image, advertises one reserved but uninitialized slot so the
+browser loader can distinguish it from an IL-only image.
 
 ## Compiler Changes
 
@@ -314,12 +345,9 @@ The design also permits future arrangements such as:
 - Hot/warm/cold modules.
 - A hot primary module plus per-assembly auxiliary modules.
 
-Auxiliary modules use indexed filenames, for example:
-
-```text
-app.r2r.1.wasm
-app.r2r.2.wasm
-```
+The auxiliary module file name is passed to crossgen2 via the `--auxiliary-modules` argument. If extended to support
+multiple auxiliary modules, the argument can be repeated to shard the auxiliary data. In this scenario, the EntryPoints
+module also must be provided.
 
 ### Partition tables and generate fallback thunks
 

@@ -241,6 +241,15 @@ public static class WasmWebcilModule
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static Type ReadGenericTypeToken<T>() => typeof(T);
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static Type ReadColdGenericTypeToken<T>() => typeof(T);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static object AuxiliaryEntryPointInstances(bool generic)
+    {
+        return generic ? ReadColdGenericTypeToken<object>() : ReadGenericTypeToken<int>();
+    }
+
     public struct GenericTokenValue
     {
         public int Value;

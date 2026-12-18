@@ -130,19 +130,16 @@ public class R2RTestSuites
     }
 
     [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
-    [InlineData(null)]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions(bool? auxiliaryModules)
+    [InlineData(null, false)]
+    [InlineData("cold-methods.wasm", false)]
+    [InlineData(null, true)]
+    public void AuxiliaryModuleMetadataDescribesPrimaryRuntimeFunctions(string? auxiliaryModuleFileName, bool withProfile)
     {
         List<string> additionalArgs = ["--unrooted-input-file-paths", TestPaths.SystemPrivateCoreLibPath];
-        if (auxiliaryModules.HasValue)
+        if (auxiliaryModuleFileName is not null)
         {
             additionalArgs.Add("--auxiliary-modules");
-            if (auxiliaryModules is false)
-            {
-                additionalArgs.Add("false");
-            }
+            additionalArgs.Add(auxiliaryModuleFileName);
         }
 
         CompiledAssembly input = new()
@@ -157,6 +154,7 @@ public class R2RTestSuites
                 {
                     Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
                     AdditionalArgs = additionalArgs,
+                    MibcMethods = withProfile ? [new(input.AssemblyName, "Webcil.WasmWebcilModule", "FixupLeaf")] : [],
                     OutputFileExtension = ".wasm",
                     Validate = Validate,
                 },
@@ -164,14 +162,320 @@ public class R2RTestSuites
 
         void Validate(ReadyToRunReader reader)
         {
-            if (auxiliaryModules is true)
+            if (auxiliaryModuleFileName is not null)
             {
                 WasmR2RAssert.AssertPrimaryOnlyAuxiliaryMetadata(reader);
+                Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(reader.Filename)!, auxiliaryModuleFileName)));
             }
             else
             {
                 Assert.False(reader.ReadyToRunHeader.Sections.ContainsKey(ReadyToRunSectionType.AuxiliaryModuleMetadata));
+                Assert.False(File.Exists(Path.ChangeExtension(reader.Filename, ".entrypoints.wasm")));
             }
+        }
+    }
+
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    public void AuxiliaryEntryPointsAreDisjointAndActivatedWithBodies()
+    {
+        const string AuxiliaryFileName = "cold-methods.wasm";
+        ReadyToRunReader? unsplit = null;
+        string? nodePath = null;
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(AuxiliaryEntryPointsAreDisjointAndActivatedWithBodies),
+            SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
+        };
+        List<MibcMethod> profile =
+        [
+            new(input.AssemblyName, "Webcil.WasmWebcilModule", "FixupLeaf"),
+            new(input.AssemblyName, "Webcil.WasmWebcilModule+ReceiverMapValue", "RoundTrip"),
+            new(input.AssemblyName, "Webcil.WasmWebcilModule", "ReadGenericTypeToken")
+            {
+                GenericArguments = ["System.Int32, System.Private.CoreLib"],
+            },
+        ];
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(AuxiliaryEntryPointsAreDisjointAndActivatedWithBodies),
+            [
+                new("UnsplitEntryPoints", [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    MibcMethods = profile,
+                    OutputFileExtension = ".wasm",
+                    Validate = reader => unsplit = reader,
+                },
+                new(nameof(AuxiliaryEntryPointsAreDisjointAndActivatedWithBodies), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--auxiliary-modules", AuxiliaryFileName],
+                    MibcMethods = profile,
+                    OutputFileExtension = ".wasm",
+                    Validate = reader =>
+                    {
+                        WasmR2RAssert.AssertAuxiliaryModule(reader, AuxiliaryFileName);
+                        nodePath = FindNodePath();
+                        _output.WriteLine(nodePath is null
+                            ? "Node not found; emitted-module execution was not run."
+                            : $"Validating emitted modules and EntryPoints activation with {nodePath}.");
+                        Assert.NotNull(unsplit);
+                        WasmR2RAssert.AssertAuxiliaryEntryPoints(reader, unsplit, input.FilePath, nodePath);
+                    },
+                },
+            ]));
+    }
+
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    [InlineData(0, 3)]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    public void AuxiliaryRuntimeFunctionsHandleSmallRanges(int primaryCount, int auxiliaryCount)
+    {
+        const string AuxiliaryFileName = "cold-methods.wasm";
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(AuxiliaryRuntimeFunctionsHandleSmallRanges),
+            SourceResourceNames = ["Webcil/AuxiliaryRuntimeFunctionsSmallRanges.cs"],
+        };
+        // An abstract profiled method keeps the profile nonempty without adding a primary body.
+        List<MibcMethod> profile = [new(input.AssemblyName, "IAuxiliaryRuntimeFunctionsProfile", "ProfileOnly")];
+        string[] names = ["First", "Second", "Third"];
+        for (int i = 0; i < primaryCount; i++)
+            profile.Add(new(input.AssemblyName, "AuxiliaryRuntimeFunctionsSmallRanges", names[i]));
+
+        string? nodePath = FindNodePath();
+        _output.WriteLine(nodePath is null
+            ? "Node not found; emitted-module execution was not run."
+            : $"Validating small auxiliary ranges with {nodePath}.");
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(AuxiliaryRuntimeFunctionsHandleSmallRanges),
+            [
+                new("Split", [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--auxiliary-modules", AuxiliaryFileName],
+                    MibcMethods = profile,
+                    OutputFileExtension = ".wasm",
+                    Validate = reader =>
+                    {
+                        WasmR2RAssert.AssertAuxiliaryRuntimeFunctionRange(reader, input.FilePath, primaryCount, auxiliaryCount, nodePath);
+                    },
+                },
+            ]));
+    }
+
+    private static string? FindNodePath()
+    {
+        foreach (string directory in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
+        {
+            string candidate = Path.Combine(directory, System.OperatingSystem.IsWindows() ? "node.exe" : "node");
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        return null;
+    }
+
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    public void AuxiliaryModuleContainsProfileColdMethodBodies()
+    {
+        const string AuxiliaryFileName = "profile cold methods.wasm";
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(AuxiliaryModuleContainsProfileColdMethodBodies),
+            SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
+        };
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(AuxiliaryModuleContainsProfileColdMethodBodies),
+            [
+                new(nameof(AuxiliaryModuleContainsProfileColdMethodBodies), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--auxiliary-modules", AuxiliaryFileName, "--wasm-debug-info=name,symbol-map", "--perfmap", "--perfmap-format-version", "1"],
+                    MibcMethods = [new(input.AssemblyName, "Webcil.WasmWebcilModule", "FixupLeaf")],
+                    OutputFileExtension = ".wasm",
+                    Validate = reader =>
+                    {
+                        WasmR2RAssert.AssertAuxiliaryModule(reader, AuxiliaryFileName, checkSymbolMaps: true);
+                        WasmR2RAssert.AssertAuxiliaryPerfMaps(reader, AuxiliaryFileName, "FixupLeaf", "AddIntegers");
+                    },
+                },
+            ]));
+    }
+
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    public void AuxiliaryModuleCanBeEmittedWithComponentBundle()
+    {
+        const string AuxiliaryFileName = "cold methods.wasm";
+        DirectoryInfo directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            string bundlePath = Path.Combine(directory.FullName, "App.components.wasm");
+            CompiledAssembly input = new()
+            {
+                AssemblyName = nameof(AuxiliaryModuleCanBeEmittedWithComponentBundle),
+                SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
+            };
+            new R2RTestRunner(_output).Run(new R2RTestCase(
+                nameof(AuxiliaryModuleCanBeEmittedWithComponentBundle),
+                [
+                    new(nameof(AuxiliaryModuleCanBeEmittedWithComponentBundle), [new CrossgenAssembly(input)])
+                    {
+                        Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                        AdditionalArgs = ["--auxiliary-modules", AuxiliaryFileName, "--webcil-component-bundle", bundlePath],
+                        MibcMethods = [new(input.AssemblyName, "Webcil.WasmWebcilModule", "FixupLeaf")],
+                        OutputFileExtension = ".wasm",
+                        Validate = reader => WasmR2RAssert.AssertAuxiliaryModule(reader, AuxiliaryFileName),
+                    },
+                ]));
+
+            Assert.True(File.Exists(bundlePath), $"Component bundle not found: {bundlePath}");
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    public void AuxiliaryModuleOverwritesExplicitOutputOnlyWhenEmitted()
+    {
+        const string PrimaryName = "primary image";
+        const string AuxiliaryFileName = "cold methods.wasm";
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(AuxiliaryModuleOverwritesExplicitOutputOnlyWhenEmitted),
+            SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
+        };
+        List<string> auxiliaryArgs = [$"--auxiliary-modules:{AuxiliaryFileName}", "--wasm-debug-info=name,symbol-map", "--perfmap", "--perfmap-format-version", "1"];
+        string? auxiliaryPath = null;
+        byte[]? originalImage = null;
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(AuxiliaryModuleOverwritesExplicitOutputOnlyWhenEmitted),
+            [
+                new(PrimaryName, [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    OutputFileExtension = ".wasm",
+                    Validate = reader =>
+                    {
+                        auxiliaryPath = Path.Combine(Path.GetDirectoryName(reader.Filename)!, AuxiliaryFileName);
+                        File.Copy(reader.Filename, auxiliaryPath);
+                        originalImage = File.ReadAllBytes(auxiliaryPath);
+                    },
+                },
+                new(PrimaryName, [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    AdditionalArgs = auxiliaryArgs,
+                    OutputFileExtension = ".wasm",
+                    Validate = reader =>
+                    {
+                        WasmR2RAssert.AssertPrimaryOnlyAuxiliaryMetadata(reader);
+                        Assert.Equal(originalImage, File.ReadAllBytes(auxiliaryPath!));
+                    },
+                },
+                new(PrimaryName, [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    AdditionalArgs = auxiliaryArgs,
+                    MibcMethods = [new(input.AssemblyName, "Webcil.WasmWebcilModule", "FixupLeaf")],
+                    OutputFileExtension = ".wasm",
+                    Validate = reader =>
+                    {
+                        WasmR2RAssert.AssertAuxiliaryModule(reader, AuxiliaryFileName, checkSymbolMaps: true);
+                        WasmR2RAssert.AssertAuxiliaryPerfMaps(reader, AuxiliaryFileName, "FixupLeaf", "AddIntegers");
+                    },
+                },
+            ]));
+    }
+
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    public void AuxiliaryModulesRequiresFileName()
+    {
+        R2RCompilationResult result = new R2RDriver(_output).Compile(
+            [TestPaths.SystemPrivateCoreLibPath, "--targetos", "browser", "--targetarch", "wasm", "--out", "primary.wasm", "--auxiliary-modules"]);
+        Assert.False(result.Success);
+        Assert.Contains("Required argument missing", result.StandardError);
+    }
+
+    [ConditionalTheory(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    [InlineData("", "without a directory path", "--composite")]
+    [InlineData("cold/methods.wasm", "without a directory path", "--composite")]
+    [InlineData(@"cold\methods.wasm", "without a directory path", "--composite")]
+    [InlineData("/cold.wasm", "without a directory path", "--composite")]
+    [InlineData("primary.wasm", "differs from the primary output name", "--composite")]
+    [InlineData("PRIMARY.aux", "differs from the primary output name", "--composite")]
+    [InlineData("cold.wasm", "requires --composite")]
+    [InlineData("cold.wasm", "cannot be used with --single-file-compilation", "--composite", "--single-file-compilation", "--out-near-input")]
+    public void AuxiliaryModulesRejectsIncompatibleArguments(string fileName, string expectedError, params string[] options)
+    {
+        R2RCompilationResult result = new R2RDriver(_output).Compile(
+            [TestPaths.SystemPrivateCoreLibPath, "--targetos", "browser", "--targetarch", "wasm",
+                "--out", Path.Combine("bin", "primary.wasm"), "--auxiliary-modules", fileName, .. options]);
+        Assert.False(result.Success);
+        Assert.Contains(expectedError, result.StandardError);
+    }
+
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    public void AuxiliaryPerfMapsCoverLeafOnlyCode()
+    {
+        const string AuxiliaryFileName = "leaf-methods.wasm";
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(AuxiliaryPerfMapsCoverLeafOnlyCode),
+            SourceResourceNames = ["Webcil/PerfMapLeafMethods.cs"],
+        };
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(AuxiliaryPerfMapsCoverLeafOnlyCode),
+            [
+                new(nameof(AuxiliaryPerfMapsCoverLeafOnlyCode), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize],
+                    AdditionalArgs = ["--auxiliary-modules", AuxiliaryFileName, "--wasm-debug-info=name", "--perfmap", "--perfmap-format-version", "1"],
+                    MibcMethods = [new(input.AssemblyName, "PerfMapLeafMethods", "AddOne")],
+                    OutputFileExtension = ".wasm",
+                    Validate = reader => WasmR2RAssert.AssertAuxiliaryPerfMaps(reader, AuxiliaryFileName, "AddOne", "AddTwo"),
+                },
+            ]));
+    }
+
+    /// <summary>
+    /// The interpreter runs auxiliary methods until their module is activated, so
+    /// --strip-il-bodies must keep their IL while still stripping primary-module methods.
+    /// </summary>
+    [ConditionalFact(typeof(TestPaths), nameof(TestPaths.IsBrowserWasmTarget))]
+    public void AuxiliaryModuleStripILBodiesPreservesAuxiliaryIL()
+    {
+        const string AuxiliaryFileName = "unstripped-methods.wasm";
+        CompiledAssembly input = new()
+        {
+            AssemblyName = nameof(AuxiliaryModuleStripILBodiesPreservesAuxiliaryIL),
+            SourceResourceNames = ["Webcil/WasmWebcilModule.cs"],
+        };
+        new R2RTestRunner(_output).Run(new R2RTestCase(
+            nameof(AuxiliaryModuleStripILBodiesPreservesAuxiliaryIL),
+            [
+                new(nameof(AuxiliaryModuleStripILBodiesPreservesAuxiliaryIL), [new CrossgenAssembly(input)])
+                {
+                    Options = [Crossgen2Option.Composite, Crossgen2Option.Optimize, Crossgen2Option.StripILBodies],
+                    AdditionalArgs = ["--auxiliary-modules", AuxiliaryFileName],
+                    MibcMethods = [new(input.AssemblyName, "Webcil.WasmWebcilModule", "FixupLeaf")],
+                    OutputFileExtension = ".wasm",
+                    Validate = Validate,
+                },
+            ]));
+
+        static void Validate(ReadyToRunReader reader)
+        {
+            WasmR2RAssert.AssertAuxiliaryModule(reader, AuxiliaryFileName);
+
+            string componentFile = Path.Combine(
+                Path.GetDirectoryName(reader.Filename)!,
+                nameof(AuxiliaryModuleStripILBodiesPreservesAuxiliaryIL) + ".wasm");
+
+            Assert.True(R2RAssert.MethodILIsStripped(componentFile, "WasmWebcilModule", "FixupLeaf", out string diag), diag);
+            Assert.True(R2RAssert.MethodILIsPresent(componentFile, "WasmWebcilModule", "AddIntegers", out diag), diag);
         }
     }
 

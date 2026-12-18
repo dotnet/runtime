@@ -68,7 +68,7 @@ namespace ILCompiler.DependencyAnalysis
         public bool PrintReproArgs;
         public bool EnableCachedInterfaceDispatchSupport;
         public bool GenerateUnboxingStubs;
-        public bool AuxiliaryModules;
+        public string AuxiliaryModuleFileName;
         public bool IsComponentModule;
         public bool StripInliningInfo;
         public bool StripDebugInfo;
@@ -120,6 +120,32 @@ namespace ILCompiler.DependencyAnalysis
         private List<ILBodyFixupSignature> _markedILBodyFixupSignatures = new List<ILBodyFixupSignature>();
 
         public bool MarkingComplete => _markingComplete;
+
+        private readonly HashSet<MethodDesc> _profileHotMethods;
+
+        public bool UsesAuxiliaryModules => OptimizationFlags.AuxiliaryModuleFileName is not null;
+
+        /// <summary>
+        /// Returns whether <paramref name="method"/> is placed in an auxiliary module. Methods that are cold according to
+        /// the input profile are candidates; without profile data every method stays in the primary module.
+        /// </summary>
+        public bool IsAuxiliaryCandidate(MethodDesc method, bool isJitHelper)
+        {
+            if (_profileHotMethods is null || isJitHelper || OptimizationFlags.IsComponentModule)
+                return false;
+
+            if (method.GetTypicalMethodDefinition() is not EcmaMethod ecmaMethod ||
+                method.IsAsyncVariant() ||
+                method.IsAsyncCall() ||
+                method.IsUnmanagedCallersOnly ||
+                method.IsPInvoke ||
+                ecmaMethod.MetadataReader.GetMethodDefinition(ecmaMethod.Handle).RelativeVirtualAddress == 0)
+            {
+                return false;
+            }
+
+            return !_profileHotMethods.Contains(method.GetCanonMethodTarget(CanonicalFormKind.Specific));
+        }
 
         public void GenerateHotColdMap(DependencyAnalyzerBase<NodeFactory> dependencyGraph)
         {
@@ -366,6 +392,17 @@ namespace ILCompiler.DependencyAnalysis
             CompilationModuleGroup = compilationModuleGroup;
             ProfileDataManager = profileDataManager;
             Target = context.Target;
+            Debug.Assert(!UsesAuxiliaryModules ||
+                (Target.Architecture == TargetArchitecture.Wasm32 && Target.OperatingSystem == TargetOS.Browser));
+            if (UsesAuxiliaryModules && profileDataManager is { HasInputProfileData: true })
+            {
+                _profileHotMethods = new HashSet<MethodDesc>();
+                foreach (MethodDesc method in profileDataManager.GetInputProfileMethods())
+                {
+                    // Reference-type instantiations share one canonical body.
+                    _profileHotMethods.Add(method.GetCanonMethodTarget(CanonicalFormKind.Specific));
+                }
+            }
             NameMangler = nameMangler;
             MetadataManager = new ReadyToRunTableManager(context);
             CopiedCorHeaderNode = corHeaderNode;
@@ -603,6 +640,8 @@ namespace ILCompiler.DependencyAnalysis
 
         public RuntimeFunctionsTableNode RuntimeFunctionsTable;
 
+        internal AuxiliaryModuleMetadataNode AuxiliaryModuleMetadata;
+
         internal WasmAsyncResumeInfoFixupsNode WasmAsyncResumeInfoFixups;
 
         public HotColdMapNode HotColdMap;
@@ -770,10 +809,20 @@ namespace ILCompiler.DependencyAnalysis
             Debug.Assert(MarkingComplete);
 
             var set = new HashSet<MethodDesc>();
+            var auxiliaryDefs = new HashSet<MethodDesc>();
             foreach (MethodWithGCInfo compiled in EnumerateCompiledMethods())
             {
-                set.Add(compiled.Method.GetTypicalMethodDefinition());
+                MethodDesc typicalDef = compiled.Method.GetTypicalMethodDefinition();
+                set.Add(typicalDef);
+                if (compiled.IsAuxiliary)
+                {
+                    auxiliaryDefs.Add(typicalDef);
+                }
             }
+
+            // Auxiliary bodies are unavailable until their module is activated; the
+            // interpreter runs these methods until then, so their IL must be kept.
+            set.ExceptWith(auxiliaryDefs);
 
             return set;
         }
@@ -1112,12 +1161,10 @@ namespace ILCompiler.DependencyAnalysis
             RuntimeFunctionsTable = new RuntimeFunctionsTableNode(this);
             Header.Add(Internal.Runtime.ReadyToRunSectionType.RuntimeFunctions, RuntimeFunctionsTable);
 
-            if (OptimizationFlags.AuxiliaryModules &&
-                Target.Architecture == TargetArchitecture.Wasm32 &&
-                Target.OperatingSystem == TargetOS.Browser)
+            if (UsesAuxiliaryModules)
             {
-                AuxiliaryModuleMetadataNode auxiliaryModuleMetadata = new AuxiliaryModuleMetadataNode();
-                Header.Add(Internal.Runtime.ReadyToRunSectionType.AuxiliaryModuleMetadata, auxiliaryModuleMetadata);
+                AuxiliaryModuleMetadata = new AuxiliaryModuleMetadataNode(OptimizationFlags.AuxiliaryModuleFileName);
+                Header.Add(Internal.Runtime.ReadyToRunSectionType.AuxiliaryModuleMetadata, AuxiliaryModuleMetadata);
             }
 
             if (Target.IsWasm)
@@ -1177,6 +1224,11 @@ namespace ILCompiler.DependencyAnalysis
 
                 MethodEntryPointTableNode methodEntryPointTable = new MethodEntryPointTableNode(inputModule);
                 tableHeader.Add(Internal.Runtime.ReadyToRunSectionType.MethodDefEntryPoints, methodEntryPointTable);
+                if (UsesAuxiliaryModules)
+                {
+                    tableHeader.Add(Internal.Runtime.ReadyToRunSectionType.AuxiliaryMethodDefEntryPoints,
+                                    new AuxiliaryMethodEntryPointTableNode(inputModule));
+                }
 
                 TypesTableNode typesTable = new TypesTableNode(inputModule);
                 tableHeader.Add(Internal.Runtime.ReadyToRunSectionType.AvailableTypes, typesTable);
@@ -1233,6 +1285,11 @@ namespace ILCompiler.DependencyAnalysis
 
             InstanceEntryPointTable = new InstanceEntryPointTableNode(this);
             Header.Add(Internal.Runtime.ReadyToRunSectionType.InstanceMethodEntryPoints, InstanceEntryPointTable);
+            if (UsesAuxiliaryModules)
+            {
+                Header.Add(Internal.Runtime.ReadyToRunSectionType.AuxiliaryInstanceMethodEntryPoints,
+                           new AuxiliaryInstanceEntryPointTableNode(this));
+            }
 
             ImportSectionsTable = new ImportSectionsTableNode(this);
             Header.Add(Internal.Runtime.ReadyToRunSectionType.ImportSections, ImportSectionsTable);

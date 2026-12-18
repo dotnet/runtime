@@ -194,6 +194,40 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
             return count;
         }
 
+        /// <summary>
+        /// Returns the byte range of this node's data that an auxiliary module may supply on activation
+        /// instead of the primary module.
+        /// </summary>
+        /// <remarks>
+        /// Only whole groups are deferred. The runtime reads two groups before the auxiliary module is
+        /// activated, so both stay in the primary module:
+        /// <list type="bullet">
+        /// <item>the group containing the first auxiliary entry, whose begin address bounds each
+        /// runtime-function range (ReadyToRunInfo::FindRuntimeFunctionRange), and</item>
+        /// <item>the last group, whose last entry sizes the module's virtual-IP range
+        /// (ReadyToRunInfo::RegisterVirtualIPRange).</item>
+        /// </list>
+        /// Every reader of an individual entry checks ReadyToRunInfo::IsRuntimeFunctionIndexActive first,
+        /// so the zeroed groups in between are never decoded before activation.
+        /// </remarks>
+        public (int Offset, int Length) GetWasmAuxiliaryDeferredRange()
+        {
+            Debug.Assert(_nodeFactory.Target.IsWasm);
+            if (_methodNodes == null)
+                LayoutRuntimeFunctions();
+
+            MethodWithGCInfo firstAuxiliaryMethod = _methodNodes.Find(method => method.IsAuxiliary);
+            if (firstAuxiliaryMethod is null)
+                return (0, 0);
+
+            int firstDeferredGroup = _insertedMethodNodes[firstAuxiliaryMethod] / WasmGroupEntryCount + 1;
+            int lastGroup = _wasmRuntimeFunctions.Count / WasmGroupEntryCount - 1;
+            if (firstDeferredGroup >= lastGroup)
+                return (0, 0);
+
+            return (firstDeferredGroup * WasmGroupSize, (lastGroup - firstDeferredGroup) * WasmGroupSize);
+        }
+
         public uint GetWasmVirtualIP(MethodWithGCInfo lookupMethod, int lookupFrameIndex)
         {
             bool isWasm = _nodeFactory.Target.Architecture == TargetArchitecture.Wasm32;
