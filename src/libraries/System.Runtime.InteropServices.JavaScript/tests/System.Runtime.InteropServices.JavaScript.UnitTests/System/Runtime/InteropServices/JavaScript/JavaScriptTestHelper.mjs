@@ -964,6 +964,29 @@ export async function sumSegmentFromAsyncCallback(callback) {
     return segment.slice().reduce((sum, b) => sum + b, 0);
 }
 
+// what JS sees of a segment in nested positions, described by describeSegment
+export async function describeSegmentOfTask(promise) {
+    return describeSegment(await promise);
+}
+
+let lastSegmentDescription;
+
+export function getSegmentRecorder() {
+    return segment => { lastSegmentDescription = describeSegment(segment); };
+}
+
+export function describeLastSegment() {
+    return lastSegmentDescription;
+}
+
+export function describeSegmentFromCallback(callback) {
+    return describeSegment(callback());
+}
+
+export async function describeSegmentFromAsyncCallback(callback) {
+    return describeSegment(await callback());
+}
+
 // delegates with a Nullable argument or result
 
 // maps null to 0 and 0 to null, like MapNullable in C#

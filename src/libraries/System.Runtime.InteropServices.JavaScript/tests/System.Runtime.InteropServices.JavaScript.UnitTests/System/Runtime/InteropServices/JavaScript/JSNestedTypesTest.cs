@@ -453,6 +453,11 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
         private static JSFunctionBinding? s_getSegmentDoubler;
         private static JSFunctionBinding? s_sumSegmentFromCallback;
         private static JSFunctionBinding? s_sumSegmentFromAsyncCallback;
+        private static JSFunctionBinding? s_describeSegmentOfTask;
+        private static JSFunctionBinding? s_getSegmentRecorder;
+        private static JSFunctionBinding? s_describeLastSegment;
+        private static JSFunctionBinding? s_describeSegmentFromCallback;
+        private static JSFunctionBinding? s_describeSegmentFromAsyncCallback;
 
         // JS awaits the segment, runs a compacting GC in C#, doubles the bytes in place and returns the same segment.
         // C# sees the edit in its own array, so JS worked on the pinned memory, not a copy.
@@ -559,6 +564,113 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
             await Task.Yield();
             tcs.SetResult(new ArraySegment<byte>(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }, 2, 4));
             Assert.Equal(3 + 4 + 5 + 6, await sum);
+        }
+
+        // A default segment, one without an array, reaches JS as a live empty view (#138804), and the same holds in
+        // nested positions. JS describes the view it got: not disposed, no bytes, and disposed after its own dispose.
+        private const string LiveEmptyViewDescription = "false:0:0:true:true";
+        private const string TwoByteViewDescription = "false:2:2:true:true";
+
+        private static ArraySegment<byte> TwoBytes() => new ArraySegment<byte>(new byte[] { 1, 2, 3, 4 }, 2, 2);
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task HandBoundTaskOfDefaultArraySegment(bool pending)
+        {
+            Task<ArraySegment<byte>> Complete(ArraySegment<byte> segment) => pending ? JavaScriptTestHelper.Delayed(segment) : Task.FromResult(segment);
+
+            Assert.Equal(LiveEmptyViewDescription, await InvokeDescribeSegmentOfTask(Complete(default)));
+            // the same call with a segment over an array, as the control
+            Assert.Equal(TwoByteViewDescription, await InvokeDescribeSegmentOfTask(Complete(TwoBytes())));
+        }
+
+        private static Task<string?> InvokeDescribeSegmentOfTask(Task<ArraySegment<byte>> value)
+        {
+            s_describeSegmentOfTask ??= JSFunctionBinding.BindJSFunction("describeSegmentOfTask", "JavaScriptTestHelper",
+                [JSMarshalerType.Task(JSMarshalerType.String), JSMarshalerType.Task(JSMarshalerType.ArraySegment(JSMarshalerType.Byte))]);
+
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(value, static (ref JSMarshalerArgument argument, ArraySegment<byte> item) => argument.ToJS(item));
+            JSFunctionBinding.InvokeJS(s_describeSegmentOfTask, arguments);
+            arguments[1].ToManaged(out Task<string?>? result, static (ref JSMarshalerArgument argument, out string? item) => argument.ToManaged(out item));
+            return result!;
+        }
+
+        // C# calls a JS function with a default segment
+        [Fact]
+        public void HandBoundActionOfDefaultArraySegmentFromJS()
+        {
+            s_getSegmentRecorder ??= JSFunctionBinding.BindJSFunction("getSegmentRecorder", "JavaScriptTestHelper",
+                [JSMarshalerType.Action(JSMarshalerType.ArraySegment(JSMarshalerType.Byte))]);
+
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            JSFunctionBinding.InvokeJS(s_getSegmentRecorder, arguments);
+            arguments[1].ToManaged(out Action<ArraySegment<byte>>? recorder, static (ref JSMarshalerArgument argument, ArraySegment<byte> item) => argument.ToJS(item));
+
+            recorder!(default);
+            Assert.Equal(LiveEmptyViewDescription, DescribeLastSegment());
+            recorder(TwoBytes());
+            Assert.Equal(TwoByteViewDescription, DescribeLastSegment());
+        }
+
+        private static string? DescribeLastSegment()
+        {
+            s_describeLastSegment ??= JSFunctionBinding.BindJSFunction("describeLastSegment", "JavaScriptTestHelper", [JSMarshalerType.String]);
+
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[2];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            JSFunctionBinding.InvokeJS(s_describeLastSegment, arguments);
+            arguments[1].ToManaged(out string? description);
+            return description;
+        }
+
+        // JS calls a C# Func that returns a default segment
+        [Fact]
+        public void HandBoundFuncOfDefaultArraySegmentToJS()
+        {
+            s_describeSegmentFromCallback ??= JSFunctionBinding.BindJSFunction("describeSegmentFromCallback", "JavaScriptTestHelper",
+                [JSMarshalerType.String, JSMarshalerType.Function(JSMarshalerType.ArraySegment(JSMarshalerType.Byte))]);
+
+            Func<ArraySegment<byte>> producer = static () => default;
+            Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+            arguments[0].Initialize();
+            arguments[1].Initialize();
+            arguments[2].ToJS(producer, static (ref JSMarshalerArgument argument, ArraySegment<byte> item) => argument.ToJS(item));
+            JSFunctionBinding.InvokeJS(s_describeSegmentFromCallback, arguments);
+            arguments[1].ToManaged(out string? description);
+            Assert.Equal(LiveEmptyViewDescription, description);
+        }
+
+        // Depth 3: JS calls a C# async callback whose Task completes, now or later, with a default segment
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task HandBoundFuncOfTaskOfDefaultArraySegmentToJS(bool pending)
+        {
+            s_describeSegmentFromAsyncCallback ??= JSFunctionBinding.BindJSFunction("describeSegmentFromAsyncCallback", "JavaScriptTestHelper",
+                [JSMarshalerType.Task(JSMarshalerType.String), JSMarshalerType.Function(JSMarshalerType.Task(JSMarshalerType.ArraySegment(JSMarshalerType.Byte)))]);
+
+            Func<Task<ArraySegment<byte>>> producer = pending ? static () => JavaScriptTestHelper.Delayed(default(ArraySegment<byte>)) : static () => Task.FromResult(default(ArraySegment<byte>));
+
+            Task<string?> InvokeDescribe()
+            {
+                Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
+                arguments[0].Initialize();
+                arguments[1].Initialize();
+                arguments[2].ToJS(producer, static (ref JSMarshalerArgument argument, Task<ArraySegment<byte>> task) =>
+                    argument.ToJS(task, static (ref JSMarshalerArgument taskArgument, ArraySegment<byte> item) => taskArgument.ToJS(item)));
+                JSFunctionBinding.InvokeJS(s_describeSegmentFromAsyncCallback, arguments);
+                arguments[1].ToManaged(out Task<string?>? result, static (ref JSMarshalerArgument argument, out string? item) => argument.ToManaged(out item));
+                return result!;
+            }
+
+            Assert.Equal(LiveEmptyViewDescription, await InvokeDescribe());
         }
 
         #endregion
