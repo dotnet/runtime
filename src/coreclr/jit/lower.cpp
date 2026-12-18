@@ -6203,13 +6203,11 @@ void Lowering::LowerCallStruct(GenTreeCall* call)
         switch (user->OperGet())
         {
             case GT_STORE_LCL_VARS:
-                break;
-
-            case GT_RETURN:
             case GT_STORE_LCL_VAR:
+            case GT_RETURN:
             case GT_STORE_BLK:
                 // Leave as is, the user will handle it.
-                assert(user->TypeIs(origType) || varTypeIsSIMD(user->TypeGet()));
+                assert(user->OperIs(GT_STORE_LCL_VARS) || user->TypeIs(origType) || varTypeIsSIMD(user->TypeGet()));
                 break;
 
             case GT_STORE_LCL_FLD:
@@ -6502,11 +6500,9 @@ GenTreeStoreLclVars* Lowering::TryLowerStoreLclVarsByExtraction(GenTreeStoreLclV
 //
 GenTree* Lowering::LowerStoreLclVars(GenTreeStoreLclVars* store)
 {
-    GenTree*     source   = store->Data();
-    GenTree*     next     = store->gtNext;
-    GenTreeCall* call     = source->IsCall() ? source->AsCall() : nullptr;
-    unsigned     regCount = 0;
-    bool direct = TryGetStoreLclVarsRegisterCount(m_compiler, source, &regCount) && (regCount == store->gtCount);
+    GenTree* source   = store->Data();
+    unsigned regCount = 0;
+    bool     direct   = TryGetStoreLclVarsRegisterCount(m_compiler, source, &regCount) && (regCount == store->gtCount);
     for (unsigned i = 0; direct && i < regCount; i++)
     {
         GenTreeStoreLclVars::Destination& dest = store->GetDestination(i);
@@ -6514,15 +6510,30 @@ GenTree* Lowering::LowerStoreLclVars(GenTreeStoreLclVars* store)
                  IsDirectReturnRegisterDestination(m_compiler->lvaGetDesc(dest.LclNum)->TypeGet(),
                                                    GetStoreLclVarsRegisterType(source, i));
     }
-    if (direct)
+    GenTreeStoreLclVars* registerStore = direct ? store : TryLowerStoreLclVarsByExtraction(store);
+    if (registerStore != nullptr)
     {
-        return next;
-    }
+        if ((registerStore->gtCount == 1) && !source->IsMultiRegNode())
+        {
+            unsigned   lclNum           = registerStore->GetDestination(0).LclNum;
+            LclVarDsc* dsc              = m_compiler->lvaGetDesc(lclNum);
+            var_types  type             = dsc->TypeGet();
+            bool       normalizeOnStore = dsc->lvNormalizeOnStore();
+            GenTree*   value            = source;
+            if (normalizeOnStore || (dsc->lvNormalizeOnLoad() && source->TypeIs(TYP_LONG)))
+            {
+                assert(varTypeIsIntegral(source));
+                value = m_compiler->gtNewCastNode(TYP_INT, source, false, normalizeOnStore ? type : TYP_INT);
+                BlockRange().InsertBefore(registerStore, value);
+            }
+            assert(value->TypeIs(genActualType(type)));
+            GenTree* def = m_compiler->gtNewStoreLclVarNode(lclNum, value);
+            BlockRange().InsertBefore(registerStore, def);
+            BlockRange().Remove(registerStore);
+            return (value == source) ? def : value;
+        }
 
-    GenTreeStoreLclVars* capture = TryLowerStoreLclVarsByExtraction(store);
-    if (capture != nullptr)
-    {
-        return capture->gtNext;
+        return registerStore->gtNext;
     }
 
     // Preserve the source's layout, including GC slots, when fields cannot be
@@ -6530,6 +6541,7 @@ GenTree* Lowering::LowerStoreLclVars(GenTreeStoreLclVars* store)
     unsigned temp = m_compiler->lvaGrabTemp(true DEBUGARG("Spilled local for multi-local store"));
     // LowerCallStruct may have bashed a struct-returning call to its register type.
     // Such calls cannot use GetLayout; obtain their struct layout from gtRetClsHnd instead.
+    GenTreeCall* call = source->IsCall() ? source->AsCall() : nullptr;
     ClassLayout* layout =
         call != nullptr ? m_compiler->typGetObjLayout(call->gtRetClsHnd) : source->GetLayout(m_compiler);
     m_compiler->lvaSetStruct(temp, layout, false);
@@ -9568,16 +9580,15 @@ void Lowering::CheckNode(Compiler* compiler, GenTree* node)
         {
             GenTreeStoreLclVars* store  = node->AsStoreLclVars();
             GenTree*             source = store->Data()->gtSkipReloadOrCopy();
+            assert(source->IsMultiRegNode());
             assert(!source->IsCall() || !source->AsCall()->ShouldHaveRetBufArg());
-            unsigned regCount      = 0;
-            bool     isRegisterSrc = TryGetStoreLclVarsRegisterCount(compiler, source, &regCount);
-            assert(isRegisterSrc && (store->gtCount == regCount));
+            assert(store->gtCount == source->GetMultiRegCount(compiler));
             for (unsigned i = 0; i < store->gtCount; i++)
             {
                 GenTreeStoreLclVars::Destination& dest = store->GetDestination(i);
                 assert(dest.Offset == source->GetSourceRegisterOffset(compiler, i));
                 var_types type = compiler->lvaGetDesc(dest.LclNum)->TypeGet();
-                assert(IsReturnRegisterCaptureType(type, GetStoreLclVarsRegisterType(source, i)));
+                assert(IsReturnRegisterCaptureType(type, source->GetRegTypeByIndex(i)));
             }
             break;
         }
