@@ -350,7 +350,7 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         #region Hand-bound: shapes the generator doesn't accept yet
 
-        private static JSFunctionBinding? s_resolveValue;
+        private static JSFunctionBinding? s_promiseOfValue;
         private static JSFunctionBinding? s_callWithNumbers;
         private static JSFunctionBinding? s_mapNumbers;
         private static JSFunctionBinding? s_callWithCallback;
@@ -365,14 +365,14 @@ namespace System.Runtime.InteropServices.JavaScript.Tests
 
         private static Task<int?> InvokeTaskOfNullable(int? value)
         {
-            s_resolveValue ??= JSFunctionBinding.BindJSFunction("resolveValue", "JavaScriptTestHelper",
+            s_promiseOfValue ??= JSFunctionBinding.BindJSFunction("promiseOfValue", "JavaScriptTestHelper",
                 [JSMarshalerType.Task(JSMarshalerType.Nullable(JSMarshalerType.Int32)), JSMarshalerType.Nullable(JSMarshalerType.Int32)]);
 
             Span<JSMarshalerArgument> arguments = stackalloc JSMarshalerArgument[3];
             arguments[0].Initialize();
             arguments[1].Initialize();
             arguments[2].ToJS(value);
-            JSFunctionBinding.InvokeJS(s_resolveValue, arguments);
+            JSFunctionBinding.InvokeJS(s_promiseOfValue, arguments);
             arguments[1].ToManaged(out Task<int?>? result, static (ref JSMarshalerArgument argument, out int? item) => argument.ToManaged(out item));
             return result!;
         }

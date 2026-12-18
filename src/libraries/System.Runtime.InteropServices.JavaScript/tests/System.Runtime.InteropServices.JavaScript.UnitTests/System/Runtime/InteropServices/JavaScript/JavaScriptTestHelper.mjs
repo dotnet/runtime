@@ -914,7 +914,7 @@ export async function callActionFromAsyncCallback(callback, value) {
 
 // for the hand-bound JSImports
 
-export function resolveValue(value) {
+export function promiseOfValue(value) {
     return Promise.resolve(value);
 }
 
