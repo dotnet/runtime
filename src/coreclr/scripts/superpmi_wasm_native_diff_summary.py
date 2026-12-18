@@ -94,6 +94,8 @@ def append_wasm_corpus_diffs(output, directory):
             if data["changed"]:
                 examples.setdefault(tier, reports[0].with_suffix(".zip"))
 
+    if len(shards) == 1:
+        output.write(f"Corpus scope: `{shards[0]}` only.\n\n")
     output.write(f"**{completed}/{len(shards)} complete shards.** Counts are finalized function bodies, not `.mch` contexts.\n\n")
     output.write("| Tier | Matched bodies | Changed | Baseline bytes | Candidate bytes | Delta | Base only | Diff only | Ambiguous | Missing dumps |\n"
                  "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n")

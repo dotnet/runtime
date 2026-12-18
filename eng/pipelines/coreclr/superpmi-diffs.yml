@@ -8,11 +8,15 @@ parameters:
   type: string
   default: ' '
 - name: spmi_wasm_native_diff_pack_version
-  displayName: 'Experimental Browser/Wasm native diffs: compatible .NET 12 Browser/Crossgen2 pack version (blank disables)'
+  displayName: 'Experimental Browser/Wasm native diffs: compatible .NET 12 Browser/Crossgen2 pack version (blank disables the default V8 work items)'
   type: string
-  default: ' '
+  default: '12.0.0-alpha.1.26616.122'
 - name: spmi_wasm_native_diff_corpus_run
   displayName: 'Experimental Browser/Wasm native corpus: collection pipeline run ID (overrides the fixture pack)'
+  type: string
+  default: ' '
+- name: spmi_wasm_native_diff_sample_version
+  displayName: 'Experimental Browser/Wasm native corpus: published shard 11 bundle version'
   type: string
   default: ' '
 
@@ -119,6 +123,7 @@ extends:
             diffJitOptions: ${{ parameters.spmi_jitoptions_diff }}
             wasmNativeDiffPackVersion: ${{ parameters.spmi_wasm_native_diff_pack_version }}
             wasmNativeDiffCorpusRun: ${{ parameters.spmi_wasm_native_diff_corpus_run }}
+            wasmNativeDiffSampleVersion: ${{ parameters.spmi_wasm_native_diff_sample_version }}
 
       - template: /eng/pipelines/common/platform-matrix.yml
         parameters:

@@ -19,6 +19,7 @@ parameters:
   diffJitOptions: ''
   wasmNativeDiffPackVersion: ' '
   wasmNativeDiffCorpusRun: ' '
+  wasmNativeDiffSampleVersion: ' '
 
 jobs:
 - template: /eng/common/templates/job/job.yml
@@ -54,12 +55,16 @@ jobs:
     - name: WasmNativeDiffSummaryArg
       ${{ if and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), ne(trim(parameters.wasmNativeDiffCorpusRun), '')) }}:
         value: --wasm-native-corpus
+      ${{ elseif and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), eq(variables['System.TeamProject'], 'public'), ne(trim(parameters.wasmNativeDiffPackVersion), '')) }}:
+        value: --wasm-native-diffs --wasm-native-corpus
       ${{ elseif and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), ne(trim(parameters.wasmNativeDiffPackVersion), '')) }}:
         value: --wasm-native-diffs
       ${{ else }}:
         value: ''
     - name: WasmNativeDiffInputs
       value: '$(Build.SourcesDirectory)\artifacts\wasm-native-diffs-inputs'
+    - name: WasmNativeCorpusInputs
+      value: '$(Build.SourcesDirectory)\artifacts\wasm-native-corpus-inputs'
     - name: WasmNativeDiffToolSet
       ${{ if ne(trim(parameters.wasmNativeDiffCorpusRun), '') }}:
         value: v8
@@ -148,6 +153,15 @@ jobs:
           corpusRun: ${{ parameters.wasmNativeDiffCorpusRun }}
           baseJitOptions: ${{ parameters.baseJitOptions }}
           diffJitOptions: ${{ parameters.diffJitOptions }}
+      - ${{ if and(eq(variables['System.TeamProject'], 'public'), eq(trim(parameters.wasmNativeDiffCorpusRun), '')) }}:
+        - template: /eng/pipelines/coreclr/templates/prepare-superpmi-wasm-native-diffs.yml
+          parameters:
+            corpusRun: '1735708'
+            coreclrPartition: '11'
+            bundleVersion: ${{ parameters.wasmNativeDiffSampleVersion }}
+            cacheTools: false
+            baseJitOptions: ${{ parameters.baseJitOptions }}
+            diffJitOptions: ${{ parameters.diffJitOptions }}
 
       # Run superpmi-diffs.py script in helix
     - template: /eng/pipelines/common/templates/runtimes/send-to-helix-step.yml
@@ -167,7 +181,9 @@ jobs:
         SuperPmiBaseJitOptions: ${{ parameters.baseJitOptions }}
         SuperPmiDiffJitOptions: ${{ parameters.diffJitOptions }}
         ${{ if and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), ne(trim(parameters.wasmNativeDiffCorpusRun), '')) }}:
-          extraHelixArguments: /p:CorrelationPayloadDirectory="$(CorrelationPayloadDirectory)" /p:SuperPmiWasmNativeCorpus=true /p:WasmNativeDiffInputs="$(WasmNativeDiffInputs)"
+          extraHelixArguments: /p:CorrelationPayloadDirectory="$(CorrelationPayloadDirectory)" /p:SuperPmiWasmNativeCorpus=true /p:WasmNativeCorpusInputs="$(WasmNativeCorpusInputs)"
+        ${{ elseif and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), eq(variables['System.TeamProject'], 'public'), ne(trim(parameters.wasmNativeDiffPackVersion), '')) }}:
+          extraHelixArguments: /p:CorrelationPayloadDirectory="$(CorrelationPayloadDirectory)" /p:SuperPmiWasmNativeDiffs=true /p:WasmNativeDiffInputs="$(WasmNativeDiffInputs)" /p:SuperPmiWasmNativeCorpus=true /p:WasmNativeCorpusInputs="$(WasmNativeCorpusInputs)" /p:WasmNativeCorpusTimeout=00:30:00
         ${{ elseif and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), ne(trim(parameters.wasmNativeDiffPackVersion), '')) }}:
           extraHelixArguments: /p:CorrelationPayloadDirectory="$(CorrelationPayloadDirectory)" /p:SuperPmiWasmNativeDiffs=true /p:WasmNativeDiffInputs="$(WasmNativeDiffInputs)"
         ${{ else }}:

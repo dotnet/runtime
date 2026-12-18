@@ -23,6 +23,7 @@ parameters:
   diffJitOptions: ''
   wasmNativeDiffPackVersion: ' '
   wasmNativeDiffCorpusRun: ' '
+  wasmNativeDiffSampleVersion: ' '
 
 jobs:
 - template: ${{ parameters.runJobTemplate }}
@@ -44,6 +45,7 @@ jobs:
     diffJitOptions: ${{ parameters.diffJitOptions }}
     wasmNativeDiffPackVersion: ${{ parameters.wasmNativeDiffPackVersion }}
     wasmNativeDiffCorpusRun: ${{ parameters.wasmNativeDiffCorpusRun }}
+    wasmNativeDiffSampleVersion: ${{ parameters.wasmNativeDiffSampleVersion }}
     dependsOn:
       - ${{ if in(parameters.diffType, 'asmdiffs', 'all') }}:
         - 'build_${{ parameters.osGroup }}${{ parameters.osSubgroup }}_${{ parameters.archType }}_checked_'

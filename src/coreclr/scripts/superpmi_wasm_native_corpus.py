@@ -39,7 +39,9 @@ def add_arguments(parser):
         parser.add_argument(f"-{side}_jit_option", action="append", default=[])
     parser.add_argument("--publish_only", action="store_true", help="Prepare the pair of module sets without running V8")
     parser.add_argument("-modules", type=Path, help="Reuse a previously prepared corpus output directory")
+    parser.add_argument("-collected_modules", type=Path, help="Compare V8 builds using the same extracted collection modules")
     parser.add_argument("-v8_path", type=Path)
+    parser.add_argument("-diff_v8_path", type=Path, help="Second Windows x64 debug d8 build for -collected_modules")
     parser.add_argument("-spmi_location", type=Path)
 
 
@@ -199,17 +201,17 @@ def read_dump(stream, offsets, index, tier, ranges, jump_target):
     return normalize_native_block(stream.read(length).decode("utf-8").splitlines(), index, tier, ranges, jump_target)
 
 
-def compare_tier(args, directory, modules, symbols, tier, patch, commands):
+def compare_tier(engines, directory, modules, symbols, tier, patch, commands):
     totals = Counter(dict.fromkeys(COUNT_FIELDS, 0))
     names = [Counter(side.values()) for side in symbols]
     functions = [{name: index for index, name in side.items() if count[name] == 1}
                  for side, count in zip(symbols, names)]
     logs, ranges, offsets, jump_targets = [], [], [], []
-    for label, module, expected in zip(("base", "diff"), modules, symbols):
+    for label, engine, module, expected in zip(("base", "diff"), engines, modules, symbols):
         log = directory / f"{label}-{tier}.log"
         code_log = directory / f"{label}-{tier}.v8.log"
         script = f"new WebAssembly.Module(readbuffer({json.dumps(str(module))}));"
-        invoke([args.v8_path, *EAGER_FLAGS, *TIERS[tier], f"--logfile={code_log}", "-e", script],
+        invoke([engine, *EAGER_FLAGS, *TIERS[tier], f"--logfile={code_log}", "-e", script],
                directory, log, commands, read_output=False, timeout=CORPUS_PROCESS_TIMEOUT)
         logs.append(log)
         ranges.append(read_library_ranges(code_log))
@@ -257,32 +259,37 @@ def compare(args):
         if sys.platform != "win32" or platform.machine().lower() not in ("amd64", "x86_64"):
             raise ComparisonError("wasm-native-corpus currently requires a Windows x64 host")
         build_inputs = (args.crossgen2_path, args.crossgen2_reference_directory, args.base_jit_path, args.diff_jit_path)
-        if args.modules:
+        collected = args.collected_modules
+        if (args.modules and collected) or bool(args.diff_v8_path) != bool(collected):
+            raise ComparisonError("-collected_modules requires -diff_v8_path and cannot be combined with -modules")
+        if args.modules or collected:
             if any(build_inputs) or args.collection_partition or args.crossgen2_composite or args.publish_only or args.base_jit_option or args.diff_jit_option:
-                raise ComparisonError("-modules cannot be combined with Crossgen2 inputs or options")
+                raise ComparisonError("Existing modules cannot be combined with Crossgen2 inputs or options")
         elif not all(build_inputs) or not args.collection_partition:
             raise ComparisonError("Preparing modules requires Crossgen2, both JITs, references and at least one collection partition")
-        if not args.publish_only:
-            if not args.v8_path or args.v8_path.suffix.lower() != ".exe" or not args.v8_path.is_file():
-                raise ComparisonError("-v8_path must point to a native d8 executable")
-            args.v8_path = args.v8_path.resolve()
+        engines = (args.v8_path, args.diff_v8_path or args.v8_path)
+        if not args.publish_only and not all(path and path.suffix.lower() == ".exe" and path.is_file() for path in engines):
+            raise ComparisonError("V8 paths must point to native d8 executables")
 
         root = (args.spmi_location or Path(os.environ.get("SUPERPMI_CACHE_DIRECTORY", REPO / "artifacts" / "spmi"))).resolve()
         root.mkdir(parents=True, exist_ok=True)
         output = Path(tempfile.mkdtemp(prefix="wasm-native-corpus.", dir=root))
         print(f"Browser Wasm native corpus output: {output}", flush=True)
-        if not args.modules:
+        if not (args.modules or collected):
             prepare(args, output, commands)
 
-        snapshot = args.modules.resolve() if args.modules else output
+        snapshot = (args.modules or collected or output).resolve()
         manifest = json.loads((snapshot / "modules.json").read_text(encoding="utf-8"))
         if manifest["schema_version"] != 1 or not manifest["modules"]:
             raise ComparisonError(f"Unsupported or empty corpus snapshot: {snapshot}")
         if args.publish_only:
             return int(any("error" in entry[side] for entry in manifest["modules"] for side in ("base", "diff")))
-        version = invoke([args.v8_path, "--version"], output, output / "v8-version.log", commands).strip()
-        if version != "V8 version 16.0.141":
-            raise ComparisonError(f"The corpus comparison requires pinned V8 16.0.141, found {version}")
+        engines = tuple(path.resolve() for path in engines)
+        version = invoke([engines[0], "--version"], output, output / "v8-version.log", commands).strip()
+        diff_version = (invoke([engines[1], "--version"], output, output / "v8-diff-version.log", commands).strip()
+                        if collected else version)
+        if version != "V8 version 16.0.141" or diff_version != version:
+            raise ComparisonError(f"The corpus comparison requires the V8 16.0.141 dump layout, found {version} and {diff_version}")
         totals = {tier: Counter(dict.fromkeys(COUNT_FIELDS, 0)) for tier in TIERS}
         results = []
         failed_modules = 0
@@ -290,16 +297,23 @@ def compare(args):
             module_id, name = entry["id"], entry["name"]
             if module_id != str(ordinal) or Path(name).name != name or ":" in name:
                 raise ComparisonError(f"Invalid module selector in {snapshot}: {module_id}/{name}")
-            result = {"id": module_id, "name": name, "partition": entry["partition"], "assemblies": entry["assemblies"], "stages": {}}
+            result = {"id": module_id, "name": name, "stages": {}}
+            if collected:
+                result.update(assemblies=[entry["assembly"]])
+                sides = (entry, entry)
+                modules = [snapshot / module_id / (name + ".wasm")] * 2
+            else:
+                result.update(partition=entry["partition"], assemblies=entry["assemblies"])
+                sides = (entry["base"], entry["diff"])
+                modules = [snapshot / label / module_id / (name + ".wasm") for label in ("base", "diff")]
             results.append(result)
-            errors = {label: entry[label]["error"] for label in ("base", "diff") if "error" in entry[label]}
+            errors = {label: side["error"] for label, side in zip(("base", "diff"), sides) if "error" in side}
             if errors:
                 result["errors"] = errors
                 failed_modules += 1
                 continue
-            modules = [snapshot / label / module_id / (name + ".wasm") for label in ("base", "diff")]
             try:
-                symbols = [load_symbols(module, entry[label]) for module, label in zip(modules, ("base", "diff"))]
+                symbols = [load_symbols(module, side) for module, side in zip(modules, sides)]
             except (ComparisonError, OSError, ValueError, KeyError) as error:
                 result["errors"] = {"symbols": str(error)}
                 failed_modules += 1
@@ -312,7 +326,7 @@ def compare(args):
                 module_patch = directory / f"{tier}.diff"
                 try:
                     with module_patch.open("w", encoding="utf-8") as patch:
-                        summary = compare_tier(args, directory, modules, symbols, tier, patch, commands)
+                        summary = compare_tier(engines, directory, modules, symbols, tier, patch, commands)
                 except (ComparisonError, OSError, ValueError) as error:
                     errors[tier] = str(error)
                     print(f"{name}, {tier}: {error}", file=sys.stderr)
@@ -334,11 +348,15 @@ def compare(args):
             data["delta_bytes"] = data["diff_bytes"] - data["base_bytes"]
             print(f"{tier}: {data['matched']}/{data['selected']} matched, {data['changed']} changed, "
                   f"{data['delta_bytes']:+} bytes across matched bodies")
-        write_json(output / "result.json", {
+        report = {
             "schema_version": 1, "status": "partial" if partial else ("changed" if changed else "unchanged"),
             "method": f"Compile-only corpus ({len(results)} module pairs)", "v8": version,
             "stages": totals, "modules": results, "failed_modules": failed_modules, "eager_v8_flags": EAGER_FLAGS,
-        })
+        }
+        if collected:
+            report["method"] = f"V8 build comparison ({len(results)} identical input modules)"
+            report["v8_sha256"] = {side: sha256(engine) for side, engine in zip(("base", "diff"), engines)}
+        write_json(output / "result.json", report)
         if partial:
             print("Incomplete coverage; see result.json for unmatched or missing functions.", file=sys.stderr)
             return 1

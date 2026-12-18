@@ -256,6 +256,45 @@ jobs:
         artifactName: 'SuperPMI_Collection_$(CollectionName)_$(CollectionType)$(CollectionTargetSuffix)_$(osGroup)$(osSubgroup)_$(archType)_$(buildConfig)_Attempt$(System.JobAttempt)'
         displayName: ${{ format('Upload artifacts SuperPMI {0}-{1} collection', parameters.collectionName, parameters.collectionType) }}
 
+    - ${{ if and(eq(parameters.targetOS, 'browser'), eq(parameters.targetArch, 'wasm'), eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.collectionType, 'crossgen2'), eq(parameters.collectionName, 'coreclr_tests')) }}:
+      - script: >-
+          $(PythonScript) $(Build.SourcesDirectory)/src/coreclr/scripts/superpmi_wasm_native_diffs_ci.py
+          pack-pilot --corpus "$(Build.ArtifactStagingDirectory)\wasm-corpus"
+          --results "$(MchFilesLocation)."
+          --output "$(Build.ArtifactStagingDirectory)\wasm-corpus-pilot"
+          --version "$(Build.SourceVersion)-$(Build.BuildId)-$(System.JobAttempt)"
+        displayName: Package Browser/Wasm corpus shard 11
+        continueOnError: true
+      - task: PublishPipelineArtifact@1
+        displayName: Publish Browser/Wasm corpus shard 11
+        continueOnError: true
+        inputs:
+          targetPath: '$(Build.ArtifactStagingDirectory)\wasm-corpus-pilot'
+          artifactName: 'SuperPMI_WasmCorpusPilot_Attempt$(System.JobAttempt)'
+      - ${{ if and(eq(variables['System.TeamProject'], 'internal'), eq(variables['PublishSuperPmiWasmBundle'], 'true')) }}:
+        - task: AzureCLI@2
+          displayName: Publish versioned Browser/Wasm corpus shard to Azure Storage
+          condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+          continueOnError: true
+          inputs:
+            azureSubscription: 'superpmi-collect-rw'
+            scriptType: pscore
+            scriptLocation: inlineScript
+            inlineScript: |
+              $ErrorActionPreference = 'Stop'
+              $root = '$(Build.ArtifactStagingDirectory)\wasm-corpus-pilot'
+              $bundle = Get-Content -Raw -LiteralPath (Join-Path $root 'bundle.json') | ConvertFrom-Json
+              if ($bundle.failed_modules -ne 0) {
+                throw "Not publishing $($bundle.shard): $($bundle.failed_modules) modules failed."
+              }
+              $prefix = "wasm-corpus/v1/$($bundle.version)/$($bundle.shard)"
+              # Publish the manifest last so readers cannot select an unfinished upload.
+              foreach ($file in 'inputs.zip', 'modules.zip', 'replay.zip', 'bundle.json') {
+                az storage blob upload --account-name clrjit2 --container-name superpmi --auth-mode login `
+                  --overwrite false --name "$prefix/$file" --file (Join-Path $root $file)
+                if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+              }
+
     - ${{ if eq(variables['System.TeamProject'], 'internal') }}:
       # Add authenticated pip feed
       - task: PipAuthenticate@1

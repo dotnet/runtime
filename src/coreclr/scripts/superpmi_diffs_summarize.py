@@ -214,10 +214,10 @@ def main(main_args):
 
             if not any_asmdiffs_found:
                 f.write("No asmdiffs found\n")
+            if main_args.wasm_native_diffs:
+                append_wasm_native_diffs(f, diff_summary_dir)
             if main_args.wasm_native_corpus:
                 append_wasm_corpus_diffs(f, diff_summary_dir)
-            elif main_args.wasm_native_diffs:
-                append_wasm_native_diffs(f, diff_summary_dir)
 
         if do_tpdiff:
             f.write("# Throughput impact on {} {}\n\n".format(platform_name, arch))
