@@ -304,9 +304,9 @@ namespace System.Security.Cryptography.X509Certificates.Tests.Common
         {
             // Starting in Apple OS 26.7, trustd enforces SSRF port filtering (only ports 80 and 8080
             // are allowed) and literal IP blocking; it also keys failed OCSP fetch backoff by host,
-            // not port. Apply this uniformly on Apple platforms in case enforcement is backported to
-            // earlier OS versions.
-            if (PlatformDetection.IsApplePlatform)
+            // not port. Unique .localhost hostnames require the native resolver support in Apple OS 26+.
+            // Older Apple OS versions retain IP-based listeners on random ports.
+            if (PlatformDetection.IsApplePlatform26OrLater)
             {
                 const int AllowedApplePort = 8080;
                 const int FallbackAllowedApplePort = 80;
