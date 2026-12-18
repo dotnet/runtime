@@ -129,6 +129,10 @@ namespace ILCompiler.ObjectWriter
         {
         }
 
+        private protected WasmObjectWriter()
+        {
+        }
+
         private protected void EmitProducersSection(Stream outputFileStream)
         {
             using MemoryStream payload = CreateProducersSectionPayload();

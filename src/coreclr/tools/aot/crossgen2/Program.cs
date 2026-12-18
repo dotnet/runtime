@@ -83,6 +83,21 @@ namespace ILCompiler
             (TargetArchitecture targetArchitecture, TargetOS targetOS, TargetAbi targetAbi) =
                 Helpers.GetTargetSpec(Get(_command.TargetArchitecture), Get(_command.TargetOS));
 
+            if (Get(_command.GenerateWasmDataObject) is string symbol)
+            {
+                if (targetArchitecture is not (TargetArchitecture.Wasm32 or TargetArchitecture.Wasm64) ||
+                    string.IsNullOrEmpty(symbol) || _outputFilePath is null || _generatePortableCallHelpers is not null ||
+                    _command.Result.GetValue(_command.InputFilePaths) is not { Count: 1 } inputFiles)
+                {
+                    throw new CommandLineException(SR.GenerateWasmDataObjectInvalidArguments);
+                }
+
+                foreach (string input in inputFiles.Values)
+                    WasmDataObject.Write(_outputFilePath, symbol, File.ReadAllBytes(input), targetArchitecture == TargetArchitecture.Wasm64);
+
+                return 0;
+            }
+
             bool supportsPortableCallHelpers = (targetArchitecture, targetOS) is
                 (TargetArchitecture.Wasm32, TargetOS.Browser or TargetOS.Wasi) or
                 (TargetArchitecture.Wasm64, TargetOS.Browser);
