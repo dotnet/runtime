@@ -671,7 +671,7 @@ namespace JSImportGenerator.Unit.Tests
                                     [global::System.Diagnostics.CodeAnalysis.DynamicDependencyAttribute("__Wrapper_Export1_1529018147", "Basic", "TestProject")]
                                     static void __Register_()
                                     {
-                                        if (initialized || global::System.Runtime.InteropServices.RuntimeInformation.OSArchitecture != global::System.Runtime.InteropServices.Architecture.Wasm)
+                                        if (initialized || global::System.Runtime.InteropServices.RuntimeInformation.OSArchitecture is not (global::System.Runtime.InteropServices.Architecture.Wasm or global::System.Runtime.InteropServices.Architecture.Wasm64))
                                             return;
                                         initialized = true;
                                         global::System.Runtime.InteropServices.JavaScript.JSFunctionBinding.BindManagedFunction("[TestProject]Basic:Export1", 1529018147, [global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Array(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Int32)), global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Action(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.String))]);
@@ -827,7 +827,7 @@ namespace JSImportGenerator.Unit.Tests
                                     [global::System.Diagnostics.CodeAnalysis.DynamicDependencyAttribute("__Wrapper_Export1_1420680187", "Basic", "TestProject")]
                                     static void __Register_()
                                     {
-                                        if (initialized || global::System.Runtime.InteropServices.RuntimeInformation.OSArchitecture != global::System.Runtime.InteropServices.Architecture.Wasm)
+                                        if (initialized || global::System.Runtime.InteropServices.RuntimeInformation.OSArchitecture is not (global::System.Runtime.InteropServices.Architecture.Wasm or global::System.Runtime.InteropServices.Architecture.Wasm64))
                                             return;
                                         initialized = true;
                                         global::System.Runtime.InteropServices.JavaScript.JSFunctionBinding.BindManagedFunction("[TestProject]Basic:Export1", 1420680187, [global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Function(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Int32))), global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Function(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Task(global::System.Runtime.InteropServices.JavaScript.JSMarshalerType.Int32)))]);
