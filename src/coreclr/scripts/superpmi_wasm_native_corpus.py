@@ -13,7 +13,8 @@ import sys
 import tempfile
 
 from jitutil import crossgen2_collection_args, get_assembly_simple_name, is_managed_assembly
-from superpmi_wasm_native_diffs import (COMMON_V8_FLAGS, NATIVE_EXAMPLE_LINES, REPO, TIERS, ComparisonError, invoke,
+from superpmi_wasm_native_diff_summary import NATIVE_EXAMPLE_LINES
+from superpmi_wasm_native_diffs import (COMMON_V8_FLAGS, REPO, TIERS, ComparisonError, invoke,
                                       normalize_native_block, read_library_ranges, sha256, write_json)
 
 

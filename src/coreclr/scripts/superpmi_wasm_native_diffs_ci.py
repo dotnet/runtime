@@ -16,6 +16,7 @@ from superpmi_wasm_native_diffs import REPO, SCRIPTS, write_json
 
 JIT = "clrjit_universal_wasm_x64.dll"
 CORPUS_COLLECTIONS = ("libraries", "coreclr_tests")
+SUPERPMI_COMMAND = (sys.executable, SCRIPTS / "superpmi.py")
 
 
 def stage_corpus(args):
@@ -90,7 +91,7 @@ def prepare(args):
                        cwd=REPO, env=env, check=True)
         publish_root = scratch / "publish"
         command = [
-            sys.executable, SCRIPTS / "superpmi.py", "wasm-native-diffs", "--publish_only",
+            *SUPERPMI_COMMAND, "wasm-native-diffs", "--publish_only",
             "-spmi_location", publish_root, "-dotnet_path", args.dotnet, "-runtime_pack_version", version,
             "-base_jit_path", args.payload / "base" / "checked" / JIT,
             "-diff_jit_path", args.payload / "diff" / "checked" / JIT,
@@ -129,7 +130,7 @@ def run_corpus(args):
     shared = args.payload / "wasm-corpus"
     with tempfile.TemporaryDirectory(prefix="v8-corpus-", dir=args.work) as temp:
         command = [
-            sys.executable, SCRIPTS / "superpmi.py", "wasm-native-corpus",
+            *SUPERPMI_COMMAND, "wasm-native-corpus",
             "-spmi_location", temp, "-v8_path", shared / "v8" / "d8.exe",
             "-collection_partition", args.inputs, "-crossgen2_path", shared / collection / "crossgen2" / "crossgen2.exe",
             "-crossgen2_reference_directory", shared / collection / "references",
@@ -168,7 +169,7 @@ def run(args):
 
     with tempfile.TemporaryDirectory(prefix="wasm-native-diffs-", dir=args.work) as temp:
         code = subprocess.run([
-            sys.executable, SCRIPTS / "superpmi.py", "wasm-native-diffs",
+            *SUPERPMI_COMMAND, "wasm-native-diffs",
             "-spmi_location", temp, "-v8_path", inputs / "v8" / "d8.exe", "-wasm_dis_path", inputs / "wasm-dis.exe",
             "-base_publish", inputs / "base", "-diff_publish", inputs / "diff",
         ]).returncode

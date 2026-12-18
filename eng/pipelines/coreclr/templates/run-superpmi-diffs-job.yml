@@ -142,45 +142,12 @@ jobs:
       displayName: ${{ format('SuperPMI diffs setup ({0} {1}{2} {3})', parameters.diffType, parameters.osGroup, parameters.osSubgroup, parameters.archType) }}
 
     - ${{ if and(eq(parameters.osGroup, 'windows'), eq(parameters.archType, 'x64'), eq(parameters.diffType, 'asmdiffs'), or(ne(trim(parameters.wasmNativeDiffPackVersion), ''), ne(trim(parameters.wasmNativeDiffCorpusRun), ''))) }}:
-      - ${{ if ne(trim(parameters.wasmNativeDiffCorpusRun), '') }}:
-        - task: DownloadPipelineArtifact@2
-          displayName: Download Browser/Wasm collection inputs
-          continueOnError: true
-          inputs:
-            source: specific
-            project: $(System.TeamProjectId)
-            runVersion: specific
-            runId: '${{ parameters.wasmNativeDiffCorpusRun }}'
-            patterns: 'SuperPMI_WasmCorpus_*/**'
-            path: '$(Build.SourcesDirectory)\artifacts\wasm-native-corpus'
-      - task: Cache@2
-        displayName: Cache Browser/Wasm native diff tools
-        continueOnError: true
-        inputs:
-          key: 'superpmi-wasm-tools-v1 | windows-x64 | $(WasmNativeDiffToolSet) | eng/wasm/SuperPmiWasmNativeDiffTools.proj | eng/wasm/WasmToolCache.props | eng/AcquireWasiR2RTools.targets | eng/wasm/AcquireWasmTool.proj'
-          path: '$(Build.SourcesDirectory)\.dotnet\wasm-tools'
-
-      - powershell: |
-          . "$(Build.SourcesDirectory)\eng\common\tools.ps1"
-          $dotnetRoot = InitializeDotNetCli $true $false
-          if (([string]$env:WASM_NATIVE_CORPUS_RUN).Trim()) {
-            $modeArgs = @('--corpus', '$(Build.SourcesDirectory)\artifacts\wasm-native-corpus',
-                          '--shard-manifest', '$(SpmiDiffsLocation)\WasmNativeDiffShards.json')
-          } else {
-            $modeArgs = @('--pack-version', $env:WASM_NATIVE_PACK_VERSION.Trim())
-          }
-          & "$(PythonScript)" "$(Build.SourcesDirectory)\src\coreclr\scripts\superpmi_wasm_native_diffs_ci.py" `
-            prepare --payload "$(CorrelationPayloadDirectory)" --inputs "$(WasmNativeDiffInputs)" `
-            --dotnet (Join-Path $dotnetRoot 'dotnet.exe') @modeArgs
-          exit $LASTEXITCODE
-        displayName: Prepare Browser/Wasm native diff inputs
-        continueOnError: true
-        env:
-          DOTNET_WASM_TOOL_CACHE_DIR: '$(Build.SourcesDirectory)\.dotnet\wasm-tools'
-          WASM_NATIVE_PACK_VERSION: ${{ parameters.wasmNativeDiffPackVersion }}
-          WASM_NATIVE_CORPUS_RUN: ${{ parameters.wasmNativeDiffCorpusRun }}
-          WASM_NATIVE_BASE_JIT_OPTIONS: ${{ parameters.baseJitOptions }}
-          WASM_NATIVE_DIFF_JIT_OPTIONS: ${{ parameters.diffJitOptions }}
+      - template: /eng/pipelines/coreclr/templates/prepare-superpmi-wasm-native-diffs.yml
+        parameters:
+          packVersion: ${{ parameters.wasmNativeDiffPackVersion }}
+          corpusRun: ${{ parameters.wasmNativeDiffCorpusRun }}
+          baseJitOptions: ${{ parameters.baseJitOptions }}
+          diffJitOptions: ${{ parameters.diffJitOptions }}
 
       # Run superpmi-diffs.py script in helix
     - template: /eng/pipelines/common/templates/runtimes/send-to-helix-step.yml

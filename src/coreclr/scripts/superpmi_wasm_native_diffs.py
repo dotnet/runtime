@@ -29,7 +29,6 @@ NATIVE_ROW = re.compile(r"^0x([0-9a-f]+)\s+([0-9a-f]+)\s+([0-9a-f]+)\s+(.+)$", r
 ABSOLUTE_BRANCH = re.compile(r"^((?:j[a-z]+|call)\s+)([0-9a-f]{12,16})(\s|$)", re.I)
 MOVABS = re.compile(r"^(REX\.W movq (r\w+),)([0-9a-f]{16})$", re.I)
 DISASSEMBLER_OFFSET = re.compile(r"\s+<[+-]0x[0-9a-f]+>$", re.I)
-NATIVE_EXAMPLE_LINES = 40
 WASM_TABLE_COMMENT = re.compile(r"^\s*\[\s+- .*\bMacroAssembler::CallWasmCodePointer\(")
 
 

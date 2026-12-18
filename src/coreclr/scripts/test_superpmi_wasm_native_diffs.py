@@ -8,8 +8,8 @@ import tempfile
 import unittest
 import zipfile
 
-from superpmi_diffs_summarize import append_wasm_corpus_diffs, append_wasm_native_diffs
 from superpmi_wasm_native_corpus import COUNT_FIELDS, index_dumps, read_dump
+from superpmi_wasm_native_diff_summary import append_wasm_corpus_diffs, append_wasm_native_diffs
 from superpmi_wasm_native_diffs import BEGIN, RESULT, SYMBOL, ComparisonError, parse_native, wasm_body
 
 

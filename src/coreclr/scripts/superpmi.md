@@ -188,6 +188,11 @@ errors separately from the function match counts. It includes byte totals for
 matched functions and examples. `WasmNativeDiffs-*.zip` contains the complete
 per-module patches.
 
+The CI worker writes schema-versioned `WasmNativeDiffs*.json` results and
+matching ZIP archives. The summary reads those artifacts and, for corpus
+runs, `WasmNativeDiffShards.json` to identify missing work-item results. It
+does not need the compiler, the V8 executable, or the original input payload.
+
 This reuses the **inputs and partitioning** of the Wasm SuperPMI corpus. It does
 not infer `.mch` context IDs from function names, and does not retroactively
 recover modules or inputs for old `.mch`-only collections. Counts can differ
