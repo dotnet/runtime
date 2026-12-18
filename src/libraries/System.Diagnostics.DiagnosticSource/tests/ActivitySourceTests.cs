@@ -16,6 +16,7 @@ namespace System.Diagnostics.Tests
     public class ActivitySourceTests : IDisposable
     {
         [ConditionalTheory(typeof(RemoteExecutor), nameof(RemoteExecutor.IsSupported))]
+        [SkipOnTargetFramework(TargetFrameworkMonikers.NetFramework, "RemoteExecutor runtime configuration options require .NET Core")]
         [InlineData(false)]
         [InlineData(true)]
         public void IsSupportedSwitch(bool enabled)
