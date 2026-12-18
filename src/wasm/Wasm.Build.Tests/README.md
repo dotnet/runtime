@@ -247,6 +247,8 @@ category conventions above.
 producer/consumer publish pair per composite mode across sparse-edge counts,
 integer value histograms, type and delegate profiles, and profile-guided
 optimizations. Both rows use Release IL for the backedge and inline assertions.
+The default Windows no-workload lane runs both rows in a separate Helix work
+item to keep the main work item within its 90-minute budget.
 The roundtrip matches profiling references by MVID from boot-listed assemblies,
 including the component bundle in the composite row.
 The non-composite row also collects CPU samples in the existing producer and
