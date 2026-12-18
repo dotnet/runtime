@@ -164,9 +164,10 @@ namespace ILLink.CodeFix.UnsafeContext
             return coverage.IsBalanced;
         }
 
+        // A compound statement whose operations are only in its header (e.g. `if (p->IsValueType) return;`) is mergeable
+        // too: on its own it gets a block covering its body anyway, as a wrapper is only the fallback.
         private static bool IsMergeable(StatementSyntax statement, TargetSet set) =>
             BlockEditFactory.CanEnclose(statement)
-            && !StatementShape.CoversBodyOnlyForHeader(statement, set)
             && StatementShape.CountLeaves(statement, set).IsBalanced;
 
         /// <summary>Plans a merged range: one block, refining to one region per statement.</summary>

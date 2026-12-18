@@ -329,6 +329,55 @@ namespace ILLink.RoslynAnalyzer.Tests
                 }
                 """);
         }
+
+        [Fact]
+        public Task HeaderOnlyIf_MergesWithAdjacentStatement()
+        {
+            // RuntimeHelpers.GetObjectValue: the `if` alone would get a block covering its body anyway.
+            return VerifyAsync("""
+                class C
+                {
+                    static unsafe nint Get(object o) => 0;
+
+                    static unsafe bool IsValueType(nint mt) => false;
+
+                    object M(object obj)
+                    {
+                        if (obj == null)
+                            return null;
+
+                        nint mt = {|CS9362:Get(obj)|};
+                        if ({|CS9362:IsValueType(mt)|})
+                            return obj;
+
+                        return obj.ToString();
+                    }
+                }
+                """, """
+                class C
+                {
+                    static unsafe nint Get(object o) => 0;
+
+                    static unsafe bool IsValueType(nint mt) => false;
+
+                    object M(object obj)
+                    {
+                        if (obj == null)
+                            return null;
+
+                        // SAFETY: To be audited
+                        unsafe
+                        {
+                            nint mt = Get(obj);
+                            if (IsValueType(mt))
+                                return obj;
+                        }
+
+                        return obj.ToString();
+                    }
+                }
+                """);
+        }
     }
 }
 #endif
