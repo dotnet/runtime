@@ -260,6 +260,35 @@ bool Compiler::ehNestHasDef(BasicBlock* handlerBeg, unsigned varIndex)
     return VarSetOps::IsMember(this, m_ehNestDefVars[root], varIndex);
 }
 
+//------------------------------------------------------------------------
+// ehBlockInNest: Does this block belong to the EH nest with the given root?
+//
+// Arguments:
+//    block     - The block to check
+//    rootIndex - The nest's outermost clause index
+//
+// Returns:
+//   True when the block's EH regions reach the root.
+//
+bool Compiler::ehBlockInNest(BasicBlock* block, unsigned rootIndex)
+{
+    unsigned clause;
+    if (block->hasHndIndex())
+    {
+        clause = block->getHndIndex();
+    }
+    else if (block->hasTryIndex())
+    {
+        clause = block->getTryIndex();
+    }
+    else
+    {
+        return false;
+    }
+
+    return ehOutermostRegionIndex(clause) == rootIndex;
+}
+
 Statement* SsaBuilder::InsertPhi(Compiler* comp, BasicBlock* block, unsigned lclNum)
 {
     var_types type = comp->lvaGetDesc(lclNum)->TypeGet();
