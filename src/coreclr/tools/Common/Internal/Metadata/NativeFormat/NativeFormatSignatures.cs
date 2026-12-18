@@ -4,10 +4,9 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using Internal.NativeFormat;
 
-using CorElementType = System.Reflection.CorElementType;
 using MdSigCallingConvention = System.Reflection.MdSigCallingConvention;
+using SigParser = System.Reflection.SigParser;
 
 namespace Internal.Metadata.NativeFormat;
 
@@ -21,7 +20,7 @@ internal enum TypeDefOrRefOrSpecTag : byte
 // Signature blobs follow ECMA-335 II.23.2, except that TypeDefOrRefOrSpecEncoded tokens contain
 // NativeFormat offsets and use NativeFormat integer encoding. ECMA-335 compressed integers would be
 // more consistent with the rest of the signature, but they take up more space for these tokens.
-// The SigParser partial supplies token decoding to the shared ECMA-335 signature cursor.
+// SigParser.NativeFormat.cs supplies token decoding to the shared ECMA-335 signature cursor.
 
 // A position within a signature blob. Unlike CoreCLR's SigPointer, which is a SigParser with type loading helpers,
 // this only records the position; use SigParser to read from it.
@@ -37,49 +36,6 @@ public readonly unsafe struct SigPointer
     {
         _ptr = ptr;
         _len = len;
-    }
-}
-
-public unsafe partial struct SigParser
-{
-    public SigParser(SigPointer sig)
-        : this(sig._ptr, sig._len)
-    {
-    }
-
-    public readonly SigPointer GetSigPointer() => new SigPointer(_ptr, _len);
-
-    // ECMA-335 II.23.2.7.
-    public bool TryGetCustomModifier(out bool isOptional, out Handle modifierType)
-    {
-        CorElementType elementType = (CorElementType)PeekByte();
-        if (elementType is CorElementType.ELEMENT_TYPE_CMOD_REQD or CorElementType.ELEMENT_TYPE_CMOD_OPT)
-        {
-            SkipBytes(1);
-            isOptional = elementType == CorElementType.ELEMENT_TYPE_CMOD_OPT;
-            modifierType = GetToken();
-            return true;
-        }
-
-        isOptional = false;
-        modifierType = default;
-        return false;
-    }
-
-    // ECMA-335 II.23.2.8, with NativeFormat offsets and integer encoding.
-    public Handle GetToken()
-    {
-        byte* ptr = _ptr;
-        uint rawValue = NativePrimitiveDecoder.DecodeUnsigned(ref ptr, _ptr + _len);
-        SkipBytes((uint)(ptr - _ptr));
-        HandleType type = (TypeDefOrRefOrSpecTag)(rawValue & 3) switch
-        {
-            TypeDefOrRefOrSpecTag.TypeDefinition => HandleType.TypeDefinition,
-            TypeDefOrRefOrSpecTag.TypeReference => HandleType.TypeReference,
-            TypeDefOrRefOrSpecTag.TypeSpecification => HandleType.TypeSpecification,
-            _ => ThrowBadImageFormatException<HandleType>(),
-        };
-        return new Handle(type, (int)(rawValue >> 2));
     }
 }
 

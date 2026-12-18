@@ -377,6 +377,7 @@
     <Compile Include="$(MetadataCommonPath)\NativeMetadataReader.cs" />
     <Compile Include="$(MetadataCommonPath)\NativeFormatReaderGen.cs" />
     <Compile Include="$(MetadataCommonPath)\NativeFormatSignatures.cs" />
+    <Compile Include="$(MetadataCommonPath)\SigParser.NativeFormat.cs" />
   </ItemGroup>
   <!-- Reflection.Core -->
   <ItemGroup>

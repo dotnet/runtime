@@ -1,23 +1,14 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
-using System;
 using System.Diagnostics.CodeAnalysis;
-using System.Reflection;
 
-#if SYSTEM_PRIVATE_CORELIB && !NATIVEAOT
 namespace System.Reflection
-#else
-namespace Internal.Metadata.NativeFormat
-#endif
 {
-#if SYSTEM_PRIVATE_CORELIB && !NATIVEAOT
-    internal
-#else
-#if SYSTEM_PRIVATE_CORELIB
-    [CLSCompliant(false)]
-#endif
+#if NATIVEAOT || !SYSTEM_PRIVATE_CORELIB
     public
+#else
+    internal
 #endif
     unsafe partial struct SigParser
     {
