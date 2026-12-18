@@ -67,6 +67,7 @@
   <!-- All tests declared above rely on JsonSerializerIsReflectionEnabledByDefault behavior.-->
   <ItemGroup>
     <TestConsoleAppSourceFiles Include="StackAndQueueDeserializationTest.cs" />
+    <TestConsoleAppSourceFiles Include="UnboxedValueTypeDeserializationTest.cs" />
     <TestConsoleAppSourceFiles Include="UnusedConvertersTrimmedTest.cs" />
     <TestConsoleAppSourceFiles Update="@(TestConsoleAppSourceFiles)" EnabledProperties="JsonSerializerIsReflectionEnabledByDefault" />
   </ItemGroup>
