@@ -471,11 +471,14 @@ if(NATIVEAOT_PARTIAL_LINK_RUNTIME)
       endif()
 
       if(NOT CLR_CMAKE_TARGET_BROWSER)
-        # Select the linker the same way as the rest of the native build (e.g. -fuse-ld=lld from
-        # init-compiler.sh or a toolchain file). eng/native/configuretools.cmake detects LD_LLVM
-        # from the cached value, before configurecompiler.cmake appends final-link-only options.
-        separate_arguments(NATIVEAOT_CONFIGURED_LINKER_FLAGS UNIX_COMMAND "$CACHE{CMAKE_SHARED_LINKER_FLAGS}")
-        list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS ${NATIVEAOT_CONFIGURED_LINKER_FLAGS})
+        # Select the same linker as the rest of the native build without passing final-link options
+        # (e.g. sanitizer runtimes or --gc-sections) to the partial link.
+        separate_arguments(NATIVEAOT_CONFIGURED_LINKER_FLAGS UNIX_COMMAND "${CMAKE_SHARED_LINKER_FLAGS}")
+        foreach(flag IN LISTS NATIVEAOT_CONFIGURED_LINKER_FLAGS)
+          if(flag MATCHES "^(-fuse-ld=|--ld-path=)")
+            list(APPEND NATIVEAOT_PARTIAL_LINK_DRIVER_OPTIONS "${flag}")
+          endif()
+        endforeach()
       endif()
 
       if(CLR_CMAKE_TARGET_BROWSER)
