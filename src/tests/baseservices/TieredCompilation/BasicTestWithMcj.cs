@@ -18,7 +18,7 @@ public static class BasicTest
     {
     }
 
-    public static int Main()
+    public static async Task<int> Main()
     {
         const int Pass = 100;
 
@@ -34,10 +34,12 @@ public static class BasicTest
                        () => FooWithGeneric<MCJTestClass>(null),
                        () => FooWithGeneric<MCJTestStruct>(s),
                        () => FooWithGeneric<Regex>(null),
-                       () => FooWithGeneric(RegexOptions.IgnoreCase),
-                       () => FooAsync(2).GetAwaiter().GetResult(),
-                       () => FooAsyncWithGeneric(3).GetAwaiter().GetResult(),
-                       () => FooAsyncWithGeneric("MCJ").GetAwaiter().GetResult());
+                       () => FooWithGeneric(RegexOptions.IgnoreCase));
+
+        await PromoteToTier1Async(
+            () => FooAsync(2),
+            () => FooAsyncWithGeneric(3),
+            () => FooAsyncWithGeneric("MCJ"));
 
         Foo();
         FooWithLoop(2);
@@ -48,9 +50,9 @@ public static class BasicTest
         FooWithGeneric<Regex>(null);
         FooWithGeneric(RegexOptions.IgnoreCase);
 
-        if (FooAsync(2).GetAwaiter().GetResult() != 2 ||
-            FooAsyncWithGeneric(3).GetAwaiter().GetResult() != 3 ||
-            FooAsyncWithGeneric("MCJ").GetAwaiter().GetResult() != "MCJ")
+        if (await FooAsync(2) != 2 ||
+            await FooAsyncWithGeneric(3) != 3 ||
+            await FooAsyncWithGeneric("MCJ") != "MCJ")
         {
             return 1;
         }
@@ -123,6 +125,31 @@ public static class BasicTest
             foreach (Action action in actions)
             {
                 action();
+            }
+        }
+
+        // Allow time for the methods to be jitted at tier 1
+        Thread.Sleep(500);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async Task PromoteToTier1Async(params Func<Task>[] actions)
+    {
+        // Call the methods once to register a call each for call counting
+        foreach (Func<Task> action in actions)
+        {
+            await action();
+        }
+
+        // Allow time for call counting to begin
+        Thread.Sleep(500);
+
+        // Call the methods enough times to trigger tier 1 promotion
+        for (int i = 0; i < 100; ++i)
+        {
+            foreach (Func<Task> action in actions)
+            {
+                await action();
             }
         }
 

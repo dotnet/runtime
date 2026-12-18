@@ -190,6 +190,30 @@ namespace System.Globalization.Tests
             }
         }
 
+        public virtual IEnumerable<(int year, int era, int expectedDays)> DaysInYear_MatchesDaysBetweenYearStarts_TestData(Calendar calendar)
+        {
+            int minYear = calendar.GetDayOfYear(Calendar.MinSupportedDateTime) == 1
+                ? calendar.GetYear(calendar.MinSupportedDateTime)
+                : calendar.GetYear(calendar.MinSupportedDateTime) + 1;
+            int maxYear = calendar.GetYear(calendar.MaxSupportedDateTime);
+            for (int year = minYear; year < maxYear; year++)
+            {
+                DateTime start = calendar.ToDateTime(year, 1, 1, 0, 0, 0, 0);
+                DateTime nextStart = calendar.ToDateTime(year + 1, 1, 1, 0, 0, 0, 0);
+                yield return (year, Calendar.CurrentEra, (nextStart - start).Days);
+            }
+        }
+
+        [Fact]
+        public void DaysInYear_MatchesDaysBetweenYearStarts()
+        {
+            Calendar calendar = Calendar;
+            Assert.All(DaysInYear_MatchesDaysBetweenYearStarts_TestData(calendar), test =>
+            {
+                Assert.Equal(test.expectedDays, calendar.GetDaysInYear(test.year, test.era));
+            });
+        }
+
         [Fact]
         public void GetDaysInYear_Invalid_ThrowsArgumentOutOfRangeException()
         {

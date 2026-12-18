@@ -144,7 +144,7 @@ namespace ILCompiler.DependencyAnalysis.ReadyToRun
                 // COM on other architectures.
                 if (!implType.IsObject)
                 {
-                    TypeDesc typeThatDerivesFromObject = implType;
+                    DefType typeThatDerivesFromObject = implType;
                     while (!typeThatDerivesFromObject.BaseType.IsObject)
                     {
                         typeThatDerivesFromObject = typeThatDerivesFromObject.BaseType;

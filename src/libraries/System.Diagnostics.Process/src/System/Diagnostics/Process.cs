@@ -593,6 +593,7 @@ namespace System.Diagnostics
                 if (_threads == null)
                 {
                     ProcessInfo processInfo = GetProcessInfo();
+                    EnsureThreadsPopulated(processInfo);
                     int count = processInfo._threadInfoList.Count;
                     ProcessThread[] newThreadsArray = new ProcessThread[count];
                     for (int i = 0; i < count; i++)
@@ -618,6 +619,8 @@ namespace System.Diagnostics
         }
 
         partial void EnsureHandleCountPopulated();
+
+        partial void EnsureThreadsPopulated(ProcessInfo processInfo);
 
         public long VirtualMemorySize64
             => GetProcessInfo().VirtualBytes;
@@ -1366,7 +1369,7 @@ namespace System.Diagnostics
                 }
                 else if (startInfo.RedirectStandardOutput)
                 {
-                    SafeFileHandle.CreateAnonymousPipe(out parentOutputPipeHandle, out childOutputHandle, asyncRead: OperatingSystem.IsWindows());
+                    SafeFileHandle.CreateAnonymousPipe(out parentOutputPipeHandle, out childOutputHandle, asyncRead: true);
                 }
 
                 if (startInfo.StandardErrorHandle is not null)
@@ -1375,7 +1378,7 @@ namespace System.Diagnostics
                 }
                 else if (startInfo.RedirectStandardError)
                 {
-                    SafeFileHandle.CreateAnonymousPipe(out parentErrorPipeHandle, out childErrorHandle, asyncRead: OperatingSystem.IsWindows());
+                    SafeFileHandle.CreateAnonymousPipe(out parentErrorPipeHandle, out childErrorHandle, asyncRead: true);
                 }
             }
             finally
@@ -1432,7 +1435,8 @@ namespace System.Diagnostics
         {
             if (startInfo.RedirectStandardInput)
             {
-                _standardInput = new StreamWriter(OpenStream(parentInputPipeHandle!, FileAccess.Write),
+                _standardInput = new StreamWriter(
+                    new FileStream(parentInputPipeHandle!, FileAccess.Write, StreamBufferSize, parentInputPipeHandle!.IsAsync),
                     startInfo.StandardInputEncoding ?? GetStandardInputEncoding(), StreamBufferSize)
                 {
                     AutoFlush = true
@@ -1440,12 +1444,14 @@ namespace System.Diagnostics
             }
             if (startInfo.RedirectStandardOutput)
             {
-                _standardOutput = new StreamReader(OpenStream(parentOutputPipeHandle!, FileAccess.Read),
+                _standardOutput = new StreamReader(
+                    new FileStream(parentOutputPipeHandle!, FileAccess.Read, StreamBufferSize, parentOutputPipeHandle!.IsAsync),
                     startInfo.StandardOutputEncoding ?? GetStandardOutputEncoding(), true, StreamBufferSize);
             }
             if (startInfo.RedirectStandardError)
             {
-                _standardError = new StreamReader(OpenStream(parentErrorPipeHandle!, FileAccess.Read),
+                _standardError = new StreamReader(
+                    new FileStream(parentErrorPipeHandle!, FileAccess.Read, StreamBufferSize, parentErrorPipeHandle!.IsAsync),
                     startInfo.StandardErrorEncoding ?? GetStandardOutputEncoding(), true, StreamBufferSize);
             }
         }

@@ -61,7 +61,10 @@ export function bindArgMarshalToCs(signature: JSFunctionSignature, type: JSMarsh
     }
     // the children are bound recursively
     const isDelegate = marshalerKind === MarshalerKind.Action || marshalerKind === MarshalerKind.Function;
-    const resMarshaler = bindTypeToCs(signature, getSignatureResType(signature, type));
+    let resMarshaler = bindTypeToCs(signature, getSignatureResType(signature, type));
+    if (marshalerKind === MarshalerKind.Task && !resMarshaler) {
+        resMarshaler = _marshalNullToCs;
+    }
     const arg1Marshaler = isDelegate ? bindTypeToJs(signature, getSignatureArg1Type(signature, type)) : undefined;
     const arg2Marshaler = isDelegate ? bindTypeToJs(signature, getSignatureArg2Type(signature, type)) : undefined;
     const arg3Marshaler = isDelegate ? bindTypeToJs(signature, getSignatureArg3Type(signature, type)) : undefined;
@@ -245,7 +248,7 @@ function _marshalFunctionToCs(arg: JSMarshalerArgument, value: Function, _?: Mar
             }
 
         } catch (ex) {
-            marshalExceptionToCs(exc, ex);
+            marshalThrownToCs(exc, ex);
         } finally {
             jsInteropState.isPendingSynchronousCall = previousPendingSynchronousCall;
         }
@@ -317,6 +320,40 @@ export function marshalExceptionToCs(arg: JSMarshalerArgument, value: any): void
             setJsHandle(arg, jsHandle);
         }
     }
+}
+
+function safeToString(value: any): string {
+    try {
+        return String(value);
+    } catch {
+        try {
+            return Object.prototype.toString.call(value);
+        } catch {
+            return `${typeof value} failed to convert to string`;
+        }
+    }
+}
+
+function isError(value: unknown): boolean {
+    try {
+        if (typeof Error.isError === "function") {
+            return Error.isError(value);
+        }
+
+        // Older engines expose the Error brand through Object.prototype.toString, unless a tag overrides it.
+        return value instanceof Error
+            || (typeof DOMException === "function" && value instanceof DOMException)
+            || (typeof value === "object" && value !== null && !(Symbol.toStringTag in value)
+                && Object.prototype.toString.call(value) === "[object Error]");
+    } catch {
+        return false;
+    }
+}
+
+// Marshals any value thrown (or rejected) by JS to the exception slot, wrapping a value that is not an Error in one.
+export function marshalThrownToCs(arg: JSMarshalerArgument, thrown: any): void {
+    // the JSException keeps a proxy of the value: an Error works as one (it has a stack and comes back to JS as an Error), null, undefined, 0, false and "" do not
+    marshalExceptionToCs(arg, isError(thrown) ? thrown : new Error(safeToString(thrown), { cause: thrown }));
 }
 
 export function marshalJsObjectToCs(arg: JSMarshalerArgument, value: any): void {
@@ -421,47 +458,52 @@ export function marshalArrayToCsImpl(arg: JSMarshalerArgument, value: Array<any>
     } else {
         const elementSize = arrayElementSize(elementKind);
         dotnetAssert.fastCheck(elementSize != -1, () => `Element type ${elementKind} not supported`);
+        // Check the value before allocating, so a wrong type neither leaks the buffer nor reaches malloc with a NaN size.
+        if (elementKind == MarshalerKind.String || elementKind == MarshalerKind.Object || elementKind == MarshalerKind.JSObject) {
+            dotnetAssert.check(Array.isArray(value), "Value is not an Array");
+        } else if (elementKind == MarshalerKind.Byte) {
+            dotnetAssert.check(Array.isArray(value) || value instanceof Uint8Array, "Value is not an Array or Uint8Array");
+        } else if (elementKind == MarshalerKind.Int32) {
+            dotnetAssert.check(Array.isArray(value) || value instanceof Int32Array, "Value is not an Array or Int32Array");
+        } else if (elementKind == MarshalerKind.Double) {
+            dotnetAssert.check(Array.isArray(value) || value instanceof Float64Array, "Value is not an Array or Float64Array");
+        } else if (elementKind == MarshalerKind.Single) {
+            dotnetAssert.check(Array.isArray(value) || value instanceof Float32Array, "Value is not an Array or Float32Array");
+        }
         const length = value.length;
         const bufferLength = elementSize * length;
         const bufferPtr = Module._malloc(bufferLength) as any;
         if (elementKind == MarshalerKind.String) {
-            dotnetAssert.check(Array.isArray(value), "Value is not an Array");
             dotnetBrowserUtilsExports.zeroRegion(bufferPtr, bufferLength);
             for (let index = 0; index < length; index++) {
                 const elementArg = getArg(<any>bufferPtr, index);
                 marshalStringToCs(elementArg, value[index]);
             }
         } else if (elementKind == MarshalerKind.Object) {
-            dotnetAssert.check(Array.isArray(value), "Value is not an Array");
             dotnetBrowserUtilsExports.zeroRegion(bufferPtr, bufferLength);
             for (let index = 0; index < length; index++) {
                 const elementArg = getArg(<any>bufferPtr, index);
                 marshalCsObjectToCs(elementArg, value[index]);
             }
         } else if (elementKind == MarshalerKind.JSObject) {
-            dotnetAssert.check(Array.isArray(value), "Value is not an Array");
             dotnetBrowserUtilsExports.zeroRegion(bufferPtr, bufferLength);
             for (let index = 0; index < length; index++) {
                 const elementArg = getArg(bufferPtr, index);
                 marshalJsObjectToCs(elementArg, value[index]);
             }
         } else if (elementKind == MarshalerKind.Byte) {
-            dotnetAssert.check(Array.isArray(value) || value instanceof Uint8Array, "Value is not an Array or Uint8Array");
             const bufferOffset = fixupPointer(bufferPtr, 0);
             const targetView = dotnetApi.localHeapViewU8().subarray(bufferOffset, bufferOffset + length);
             targetView.set(value);
         } else if (elementKind == MarshalerKind.Int32) {
-            dotnetAssert.check(Array.isArray(value) || value instanceof Int32Array, "Value is not an Array or Int32Array");
             const bufferOffset = fixupPointer(bufferPtr, 2);
             const targetView = dotnetApi.localHeapViewI32().subarray(bufferOffset, bufferOffset + length);
             targetView.set(value);
         } else if (elementKind == MarshalerKind.Double) {
-            dotnetAssert.check(Array.isArray(value) || value instanceof Float64Array, "Value is not an Array or Float64Array");
             const bufferOffset = fixupPointer(bufferPtr, 3);
             const targetView = dotnetApi.localHeapViewF64().subarray(bufferOffset, bufferOffset + length);
             targetView.set(value);
         } else if (elementKind == MarshalerKind.Single) {
-            dotnetAssert.check(Array.isArray(value) || value instanceof Float32Array, "Value is not an Array or Float32Array");
             const bufferOffset = fixupPointer(bufferPtr, 2);
             const targetView = dotnetApi.localHeapViewF32().subarray(bufferOffset, bufferOffset + length);
             targetView.set(value);
