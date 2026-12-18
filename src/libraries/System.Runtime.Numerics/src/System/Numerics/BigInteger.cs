@@ -1203,8 +1203,8 @@ namespace System.Numerics
                 return CreatePowerOfTwo(Math.Max(leftExponent, rightExponent), negative: false);
             }
 
-            // Divide before multiplying so the intermediate never exceeds the result.
-            // The greatest common divisor always divides left exactly, so the quotient is exact.
+            // Divide first so the intermediate never exceeds the result. The gcd divides
+            // left, so the division is exact.
             BigInteger greatestCommonDivisor = GreatestCommonDivisor(left, right);
             return Abs(left / greatestCommonDivisor) * Abs(right);
         }
@@ -1367,8 +1367,8 @@ namespace System.Numerics
                 return s_zero;
             }
 
-            // Reduce to the canonical representative in [0, modulus) so that a negative
-            // value is inverted as though a multiple of the modulus had been added to it.
+            // Reduce into [0, modulus) first, so a negative value gets the inverse of its
+            // non-negative representative.
             BigInteger reduced = value % modulus;
             if (reduced.Sign < 0)
             {
@@ -1377,7 +1377,7 @@ namespace System.Numerics
 
             if (reduced.IsZero)
             {
-                // The greatest common divisor is the modulus, which is greater than one.
+                // The gcd is the modulus here, and the modulus is > 1.
                 throw new ArithmeticException(SR.Arithmetic_ModInverseDoesNotExist);
             }
 
@@ -1402,8 +1402,8 @@ namespace System.Numerics
                 ? CreateSingleLimb(ref valueLimb, NumericsHelpers.Abs(value._sign))
                 : value._bits;
 
-            // The inverse is reduced modulo 2^exponent, which needs one fewer limb than the
-            // modulus itself whenever the modulus is an exact multiple of the limb width.
+            // The inverse fits in exponent bits, which is one limb less than the modulus
+            // when exponent is a multiple of the limb width.
             int size = (exponent + BigIntegerCalculator.BitsPerLimb - 1) / BigIntegerCalculator.BitsPerLimb;
             Span<nuint> bits = RentedBuffer.Create(size, out RentedBuffer bitsBuffer);
 

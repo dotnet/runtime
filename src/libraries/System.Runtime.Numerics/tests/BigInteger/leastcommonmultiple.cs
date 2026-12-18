@@ -115,8 +115,8 @@ namespace System.Numerics.Tests
         [Fact]
         public static void IsTheLeastCommonMultiple()
         {
-            // No proper divisor of the result that is still a common multiple should exist;
-            // equivalently, result / |left| and result / |right| must be coprime cofactors.
+            // The result is the least common multiple iff result / |left| and
+            // result / |right| are coprime.
             foreach ((BigInteger left, BigInteger right) in Pairs())
             {
                 if (left.IsZero || right.IsZero)
@@ -198,8 +198,8 @@ namespace System.Numerics.Tests
         [Fact]
         public static void SharedTrailingZeroLimbs()
         {
-            // Both operands are shifted by whole limb counts, which exercises the common
-            // limb offset handling shared with GreatestCommonDivisor.
+            // Shift both operands by whole limbs to hit the limb offset handling shared
+            // with GreatestCommonDivisor.
             foreach (int shift in new int[] { 32, 64, 96, 128, 256 })
             {
                 BigInteger left = RandomPositive(16) << shift;

@@ -180,7 +180,7 @@ namespace System.Numerics.Tests
         [Fact]
         public static void PowerOfTwoModulus()
         {
-            // Exercises the power-of-two fast path. Only odd values are invertible mod 2^k.
+            // Power-of-two fast path. Only odd values are invertible mod 2^k.
             foreach (int bitLength in new int[] { 1, 2, 8, 31, 32, 33, 63, 64, 65, 127, 128, 255, 1024, 2048 })
             {
                 BigInteger modulus = BigInteger.One << bitLength;
@@ -207,9 +207,9 @@ namespace System.Numerics.Tests
         [Fact]
         public static void PowerOfTwoModulusExhaustiveBitLengths()
         {
-            // Every bit length through 300, plus the neighbourhoods of the larger whole-limb
-            // multiples, so the power-of-two fast path is covered at, just below and just
-            // above each limb boundary on both 32-bit and 64-bit limb layouts.
+            // Every bit length through 300, plus the lengths around the larger limb
+            // multiples, so each limb boundary is hit at, just below and just above, for
+            // both 32-bit and 64-bit limbs.
             List<int> bitLengths = new List<int>();
 
             for (int bitLength = 1; bitLength <= 300; bitLength++)
@@ -301,7 +301,7 @@ namespace System.Numerics.Tests
                     Assert.True(inverse.Sign >= 0 && inverse < modulus);
                     Assert.Equal(BigInteger.One, Mod(value * inverse, modulus));
 
-                    // The same must hold when the value is presented in negative form.
+                    // Same for the negated value.
                     BigInteger negativeInverse = BigInteger.ModInverse(-value, modulus);
                     Assert.Equal(BigInteger.One, Mod(-value * negativeInverse, modulus));
                 }
@@ -311,7 +311,7 @@ namespace System.Numerics.Tests
         [Fact]
         public static void AsymmetricOperandSizes()
         {
-            // A small value against a large modulus and the reverse exercise different
+            // A small value with a large modulus, and the reverse, take different
             // short-circuit paths in the calculator.
             BigInteger largeModulus = BigInteger.Pow(2, 1279) - 1;
 
@@ -336,6 +336,29 @@ namespace System.Numerics.Tests
 
                 AssertIsInverse(value, modulus);
                 AssertIsInverse(-value, modulus);
+            }
+        }
+
+        [Fact]
+        public static void ConsecutiveFibonacciNumbers()
+        {
+            // Every Euclid quotient of consecutive Fibonacci numbers is 1, so Lehmer's guess
+            // runs as long as it can and the remainders pass through every limb length,
+            // including the shortest ones Lehmer takes (3 limbs on 32-bit, 2 on 64-bit).
+            // By Cassini, F(n-1) * F(n+1) - F(n)^2 == (-1)^n, so the inverse of F(n) mod
+            // F(n+1) is F(n) for odd n and F(n-1) for even n.
+            BigInteger previous = 1; // F(n-1)
+            BigInteger current = 1;  // F(n)
+            BigInteger next = 2;     // F(n+1)
+
+            for (int n = 2; n <= 400; n++)
+            {
+                BigInteger expected = (n & 1) != 0 ? current : previous;
+
+                Assert.Equal(expected, BigInteger.ModInverse(current, next));
+                Assert.Equal(next - expected, BigInteger.ModInverse(-current, next));
+
+                (previous, current, next) = (current, next, current + next);
             }
         }
 

@@ -270,27 +270,24 @@ namespace System.Numerics
             Debug.Assert(CompareActual(value, modulus) < 0);
             Debug.Assert(result.Length == modulus.Length);
 
-            // Executes the extended Euclidean algorithm, reusing the Lehmer guessing step
-            // and Jebelean termination condition from Gcd to advance several Euclid steps
-            // at a time.
+            // Extended Euclid, with the same Lehmer guess and Jebelean termination as Gcd
+            // so most iterations advance several steps at once.
             //
-            // Alongside the remainder sequence r[0] = modulus, r[1] = value this carries a
-            // sequence of cofactor magnitudes
+            // Next to the remainders r[0] = modulus, r[1] = value it keeps cofactor magnitudes
             //
             //     t[0] = 0, t[1] = 1, t[i+1] = t[i-1] + q[i] * t[i]
             //
-            // which satisfies the invariant
+            // with the invariant
             //
             //     r[i] == (-1)^(i+1) * t[i] * value   (mod modulus)
             //
-            // Every t[i] is non-negative and the recurrence only ever adds, so cofactors
-            // stay unsigned like the rest of the calculator and the alternating sign is
-            // carried as the parity of i alone. The companion identity
+            // The recurrence only adds, so cofactors stay unsigned like the rest of the
+            // calculator and the sign is just the parity of i. From
             //
             //     t[i] * r[i-1] + t[i-1] * r[i] == modulus
             //
-            // bounds every cofactor by the modulus, so one limb beyond the modulus is
-            // always enough to hold one, including while it is being accumulated.
+            // every cofactor is at most the modulus, so one spare limb is enough, also
+            // while one is being accumulated.
 
             int limbCount = modulus.Length;
             int cofactorLength = limbCount + 1;
@@ -396,10 +393,9 @@ namespace System.Numerics
 
                     if (b != 0)
                     {
-                        // Lehmer's step. The remainders take the signed matrix, so the
-                        // cofactor magnitudes take the same matrix with the signs dropped:
-                        // the alternating signs of the two cofactors cancel the two
-                        // subtractions exactly.
+                        // Lehmer's step. Cofactors get the remainders' matrix without the
+                        // signs, since the cofactors' alternating signs cancel both
+                        // subtractions.
                         int count = LehmerCore(x.Slice(0, xLength), y.Slice(0, yLength), a, b, c, d);
                         xLength = Refresh(x.Slice(0, xLength), count);
                         yLength = Refresh(y.Slice(0, yLength), count);
@@ -411,9 +407,8 @@ namespace System.Numerics
 
                         if ((iteration & 1) != 0)
                         {
-                            // The transformation advanced the index by an odd number of
-                            // steps, so x now holds the later remainder. Swapping restores
-                            // the ordering and flips the parity in lockstep.
+                            // An odd number of steps leaves the later remainder in x. Swap
+                            // back and flip the parity with it.
                             Span<nuint> swapRemainder = x;
                             x = y;
                             y = swapRemainder;
@@ -430,8 +425,8 @@ namespace System.Numerics
                     }
                 }
 
-                // Euclid's step, also used whenever the operands are too short for
-                // Lehmer's guess to read the leading limbs it needs.
+                // Euclid's step. Also the fallback when the operands are too short
+                // for Lehmer's guess.
                 Span<nuint> stepQuotient = quotient.Slice(0, xLength - yLength + 1);
                 Span<nuint> stepRemainder = remainder.Slice(0, xLength);
 
@@ -519,24 +514,22 @@ namespace System.Numerics
             Debug.Assert(result.Length == (exponent + BitsPerLimb - 1) / BitsPerLimb);
             Debug.Assert(ActualLength(value) <= result.Length);
 
-            // Executes Hensel lifting, in the Newton iteration form, on the 2-adic inverse.
+            // Hensel lifting (Newton iteration) on the 2-adic inverse.
             //
             // If value * x == 1 (mod 2^m), then x' = x * (2 - value * x) satisfies
             // value * x' == 1 (mod 2^2m): writing value * x = 1 + e * 2^m gives
             //
             //     value * x' = (1 + e * 2^m) * (1 - e * 2^m) = 1 - e^2 * 2^2m
             //
-            // so each step doubles the number of correct bits. Only odd values are
-            // invertible modulo a power of two, which the caller has already established.
+            // so each step doubles the correct bits. The caller already checked that value
+            // is odd.
 
             int limbCount = result.Length;
 
             result.Clear();
 
-            // Seed with the inverse modulo a single limb. ComputeMontgomeryInverse runs the
-            // same iteration to full limb width, but returns the negated inverse because
-            // that is what Montgomery reduction consumes; negating it back recovers the
-            // plain 2-adic inverse of the low limb.
+            // Seed with the inverse mod one limb. ComputeMontgomeryInverse returns it
+            // negated, since that's what Montgomery reduction wants, so negate it back.
             result[0] = (nuint)0 - ComputeMontgomeryInverse(value[0]);
 
             if (limbCount > 1)
@@ -546,9 +539,8 @@ namespace System.Numerics
 
                 int valueLength = ActualLength(value);
 
-                // The seed is correct to one whole limb, and the iteration doubles that
-                // until it covers the modulus, so this terminates after exactly
-                // ceil(log2(limbCount)) steps with correctLimbs == limbCount.
+                // Starts correct to one limb and doubles each step, so this runs
+                // ceil(log2(limbCount)) times and ends with correctLimbs == limbCount.
                 int correctLimbs = 1;
 
                 while (correctLimbs < limbCount)
@@ -559,12 +551,10 @@ namespace System.Numerics
                     // Truncating can leave zero top limbs, and Multiply wants trimmed operands.
                     int valueFactorLength = ActualLength(value.Slice(0, Math.Min(valueLength, nextLimbs)));
 
-                    // factor = 2 - value * result, modulo the limb radix to nextLimbs.
-                    // Dropping limbs above nextLimbs from either operand is exactly the
-                    // truncation the modular reduction asks for. Multiply wants a
-                    // destination of exactly the product width, so each call gets its own
-                    // slice; a product narrower than nextLimbs simply leaves the cleared
-                    // high limbs of the destination alone.
+                    // factor = 2 - value * result mod B^nextLimbs. Dropping limbs above
+                    // nextLimbs from either operand is the mod reduction. Multiply wants an
+                    // exact-width destination, so each call gets its own slice, and a
+                    // narrower product leaves the cleared high limbs alone.
                     int lowWidth = valueFactorLength + resultLength;
                     Span<nuint> lowProduct = product.Slice(0, lowWidth);
                     lowProduct.Clear();
@@ -575,7 +565,7 @@ namespace System.Numerics
                     lowProduct.Slice(0, Math.Min(lowWidth, nextLimbs)).CopyTo(factor);
                     SubtractFromTwo(factor.Slice(0, nextLimbs));
 
-                    // result = result * factor, again modulo the limb radix to nextLimbs.
+                    // result = result * factor mod B^nextLimbs.
                     // factor is often 1 + k * B^correctLimbs, so its top limbs can be zero.
                     int factorLength = ActualLength(factor.Slice(0, nextLimbs));
                     int highWidth = factorLength + resultLength;
@@ -597,9 +587,8 @@ namespace System.Numerics
                 factorBuffer.Dispose();
             }
 
-            // The lift works to whole limbs, so trim the top limb back to the bits the
-            // modulus actually spans. Reducing the inverse modulo 2^exponent leaves the
-            // congruence intact because 2^exponent divides the limb radix to limbCount.
+            // The lift works in whole limbs, so mask the top limb down to exponent bits.
+            // That's safe because 2^exponent divides B^limbCount.
             int topBits = exponent - ((limbCount - 1) * BitsPerLimb);
             Debug.Assert(topBits >= 1 && topBits <= BitsPerLimb);
 
@@ -614,9 +603,8 @@ namespace System.Numerics
 
         private static void SubtractFromTwo(Span<nuint> bits)
         {
-            // Computes 2 - bits modulo the limb radix to bits.Length. The two's complement
-            // of t is ~t + 1, so 2 - t is ~t + 3, with the carry out of the top limb
-            // dropped because that is the modular reduction.
+            // 2 - bits mod B^bits.Length. -t is ~t + 1, so 2 - t is ~t + 3. Dropping the
+            // carry out of the top limb is the mod reduction.
 
             nuint carry = 3;
 
@@ -625,7 +613,7 @@ namespace System.Numerics
                 nuint complement = ~bits[i];
                 nuint digit = complement + carry;
 
-                // Unsigned addition wrapped exactly when the sum fell below an addend.
+                // The add wrapped iff the sum is below an addend.
                 carry = digit < complement ? 1U : 0U;
                 bits[i] = digit;
             }
@@ -640,11 +628,9 @@ namespace System.Numerics
             Debug.Assert(leftMultiplier <= 0x7FFFFFFF);
             Debug.Assert(rightMultiplier <= 0x7FFFFFFF);
 
-            // Computes leftMultiplier * left + rightMultiplier * right. Both multipliers
-            // are at most 31 bits, but a limb is 32 bits wide on a 32-bit process, so the
-            // accumulator has to be wider than a limb on either architecture. With both
-            // multipliers below 2^31 the running carry stays below 2^32, so no term ever
-            // approaches the top of the accumulator.
+            // leftMultiplier * left + rightMultiplier * right. UInt128 is wider than a
+            // limb on both 32-bit and 64-bit, and with both multipliers below 2^31 the
+            // carry stays below 2^32.
 
             UInt128 carry = 0;
 
@@ -655,8 +641,8 @@ namespace System.Numerics
                 carry = digit >> BitsPerLimb;
             }
 
-            // The result is another cofactor, so it is bounded by the modulus and cannot
-            // overflow the spare limb the destination carries.
+            // The result is another cofactor, so it's bounded by the modulus and fits in
+            // the spare limb.
             Debug.Assert(carry == 0);
         }
 
@@ -666,12 +652,11 @@ namespace System.Numerics
             Debug.Assert(addend.Length == left.Length);
             Debug.Assert(destination.Length == left.Length);
 
-            // Computes addend + multiplier * left for a full-width multiplier. Writing L
-            // for the limb radix, every accumulator term is bounded by
-            // (L-1) + (L-1)^2 + (L-1) == L^2 - 1, so a carry stays below L and the
-            // accumulator stays within twice the width of a limb. A second full-width
-            // multiplier would not fit, which is why the two-multiplier form above is
-            // restricted to the 31-bit entries Lehmer's guess produces.
+            // addend + multiplier * left for a full-width multiplier. With L the limb
+            // radix each term is at most (L-1) + (L-1)^2 + (L-1) == L^2 - 1, so the carry
+            // stays below L and the accumulator within two limbs. A second full-width
+            // multiplier wouldn't fit, which is why CombineCofactors only takes Lehmer's
+            // 31-bit entries.
 
             UInt128 carry = 0;
 
