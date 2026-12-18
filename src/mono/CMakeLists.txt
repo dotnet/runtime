@@ -263,7 +263,9 @@ elseif(CLR_CMAKE_HOST_OS STREQUAL "windows")
   set(MONO_ZERO_LEN_ARRAY 1)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>") # statically link VC runtime library
   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/W4>)      # set warning level 4
-  add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/WX>)      # treat warnings as errors
+  if(PRERELEASE)
+    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/WX>)    # treat warnings as errors
+  endif()
   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/wd4324>)  # 'struct_name' : structure was padded due to __declspec(align())
   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/EHsc>)    # set exception handling behavior
   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/FC>)      # use full pathnames in diagnostics
@@ -606,7 +608,7 @@ if(GCC)
 
   set(MONO_ZERO_LEN_ARRAY 0)
 
-  if(ENABLE_WERROR)
+  if(ENABLE_WERROR AND PRERELEASE)
     append("-Werror" CMAKE_C_FLAGS CMAKE_CXX_FLAGS)
   endif()
 endif()
