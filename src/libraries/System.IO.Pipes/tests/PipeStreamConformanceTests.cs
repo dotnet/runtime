@@ -16,8 +16,9 @@ namespace System.IO.Pipes.Tests
     {
         /// <summary>Get a unique pipe name very unlikely to be in use elsewhere.</summary>
         public static string GetUniquePipeName() =>
-            PlatformDetection.IsInAppContainer ? @"LOCAL\" + Path.GetRandomFileName() :
-            Path.GetRandomFileName();
+            OperatingSystem.IsWindows() ?
+                (PlatformDetection.IsInAppContainer ? @"LOCAL\" + Path.GetRandomFileName() : Path.GetRandomFileName()) :
+                Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
 
         protected override Type UnsupportedConcurrentExceptionType => null;
         protected override bool UsableAfterCanceledReads => false;
