@@ -15,7 +15,7 @@ import {
     setArgKind, setJsHandle,
     isReceiverShouldFree,
 } from "./marshal";
-import { marshalExceptionToCs } from "./marshal-to-cs";
+import { marshalThrownToCs } from "./marshal-to-cs";
 import { lookupJsOwnedObject, getJsHandleFromJSObject, getJSObjectFromJSHandle, registerWithJsvHandle, releaseCSOwnedObject, setupManagedProxy, teardownManagedProxy, proxyDebugSymbol, eagerTaskHandleSymbol } from "./gc-handles";
 import { assertRuntimeRunning, fixupPointer, isRuntimeRunning } from "./utils";
 import { ArraySegment, ManagedError, ManagedObject, MemoryViewType, Span } from "./marshaled-types";
@@ -444,7 +444,7 @@ function _marshalArrayToJs_impl(arg: JSMarshalerArgument, elementKind: Marshaler
     dotnetAssert.fastCheck(elementSize != -1, () => `Element type ${elementKind} not supported`);
     const bufferPtr = getArgIntptr(arg);
     const length = getArgLength(arg);
-    let result: Array<any> | TypedArray | null = null;
+    let result: Array<any> | TypedArray | null;
     if (elementKind == MarshalerKind.String) {
         result = new Array(length);
         for (let index = 0; index < length; index++) {
@@ -491,7 +491,7 @@ function _marshalSpanToJs(arg: JSMarshalerArgument, elementKind?: MarshalerKind)
 
     const bufferPtr = getArgIntptr(arg);
     const length = getArgLength(arg);
-    let result: Span | null = null;
+    let result: Span | null;
     if (elementKind == MarshalerKind.Byte) {
         result = new Span(<any>bufferPtr, length, MemoryViewType.Byte);
     } else if (elementKind == MarshalerKind.Int32) {
@@ -512,7 +512,7 @@ function _marshalArraySegmentToJs(arg: JSMarshalerArgument, elementKind?: Marsha
     const isDefault = getArgKind(arg) == MarshalerKind.None;
     const bufferPtr = isDefault ? 0 : getArgIntptr(arg);
     const length = isDefault ? 0 : getArgLength(arg);
-    let result: ArraySegment | null = null;
+    let result: ArraySegment | null;
     if (elementKind == MarshalerKind.Byte) {
         result = new ArraySegment(<any>bufferPtr, length, MemoryViewType.Byte);
     } else if (elementKind == MarshalerKind.Int32) {
@@ -572,6 +572,6 @@ export function resolveOrRejectPromise(args: JSMarshalerArguments): void {
             Module._free(args as any);
             dotnetAssert.fastCheck(false, () => `Failed to resolve or reject promise. ${ex}`);
         }
-        marshalExceptionToCs(exc, ex);
+        marshalThrownToCs(exc, ex);
     }
 }

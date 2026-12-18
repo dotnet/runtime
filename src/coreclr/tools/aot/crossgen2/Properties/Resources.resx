@@ -304,7 +304,7 @@
     <value>Target OS for cross compilation</value>
   </data>
   <data name="GeneratePortableCallHelpersOption" xml:space="preserve">
-    <value>Generate the portable entry point call helper sources into the given directory instead of compiling</value>
+    <value>Generate the portable entry point call helpers as a WASM object into the given directory instead of compiling</value>
   </data>
   <data name="DirectPInvokeOption" xml:space="preserve">
     <value>PInvoke to call directly</value>
@@ -313,7 +313,10 @@
     <value>File with list of PInvokes to call directly</value>
   </data>
   <data name="GeneratePortableCallHelpersRequiresWasmTarget" xml:space="preserve">
-    <value>--generate-portable-callhelpers requires --targetarch wasm together with --targetos browser or --targetos wasi</value>
+    <value>--generate-portable-callhelpers requires --targetarch wasm with --targetos browser or wasi, or --targetarch wasm64 with --targetos browser</value>
+  </data>
+  <data name="Wasm64ReadyToRunUnsupported" xml:space="preserve">
+    <value>ReadyToRun compilation is not supported for wasm64. Use --generate-portable-callhelpers to generate interpreter call helpers.</value>
   </data>
   <data name="AuxiliaryModulesRequiresBrowserWasmTarget" xml:space="preserve">
     <value>--auxiliary-modules requires --targetarch wasm together with --targetos browser</value>

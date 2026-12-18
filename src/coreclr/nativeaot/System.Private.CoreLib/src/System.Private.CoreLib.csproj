@@ -83,8 +83,6 @@
     <Compile Include="$(CoreClrProjectRoot)System.Private.CoreLib\src\System\Runtime\CompilerServices\AsyncHelpers.RuntimeAsyncYielder.cs" />
     <Compile Include="$(CoreClrProjectRoot)System.Private.CoreLib\src\System\Runtime\CompilerServices\AsyncProfiler.CoreCLR.cs" />
     <Compile Include="$(CoreClrProjectRoot)System.Private.CoreLib\src\System\Runtime\CompilerServices\RuntimeAsyncTaskContinuation.cs" />
-    <!-- TODO: shared with CoreCLR; move to the libraries partition -->
-    <Compile Include="$(CoreClrProjectRoot)System.Private.CoreLib\src\System\Reflection\ModifiedType.CoreCLR.cs" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Internal\Runtime\CompilerHelpers\LibraryInitializer.cs" />
@@ -379,6 +377,7 @@
     <Compile Include="$(MetadataCommonPath)\NativeMetadataReader.cs" />
     <Compile Include="$(MetadataCommonPath)\NativeFormatReaderGen.cs" />
     <Compile Include="$(MetadataCommonPath)\NativeFormatSignatures.cs" />
+    <Compile Include="$(MetadataCommonPath)\SigParser.NativeFormat.cs" />
   </ItemGroup>
   <!-- Reflection.Core -->
   <ItemGroup>

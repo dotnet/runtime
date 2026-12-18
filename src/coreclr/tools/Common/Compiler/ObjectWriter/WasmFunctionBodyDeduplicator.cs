@@ -90,6 +90,7 @@ namespace ILCompiler.ObjectWriter
                     RelocType.IMAGE_REL_BASED_WASM32_TABLE or
                     RelocType.IMAGE_REL_BASED_WASM64_TABLE or
                     RelocType.WASM_TABLE_INDEX_SLEB or
+                    RelocType.WASM_TABLE_INDEX_SLEB64 or
                     RelocType.WASM_TABLE_INDEX_I32 or
                     RelocType.WASM_TABLE_INDEX_I64 or
                     RelocType.WASM_TABLE_INDEX_REL_I32 or
@@ -120,6 +121,7 @@ namespace ILCompiler.ObjectWriter
                     RelocType.WASM_FUNCTION_INDEX_LEB or
                     RelocType.WASM_MEMORY_ADDR_LEB or
                     RelocType.WASM_MEMORY_ADDR_SLEB or
+                    RelocType.WASM_MEMORY_ADDR_SLEB64 or
                     RelocType.WASM_TYPE_INDEX_LEB or
                     RelocType.WASM_GLOBAL_INDEX_LEB or
                     RelocType.WASM_CLR_RESTORE_CONTEXT_EXCEPTION_TAG_LEB or

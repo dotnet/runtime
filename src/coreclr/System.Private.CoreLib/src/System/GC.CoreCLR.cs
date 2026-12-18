@@ -95,7 +95,7 @@ namespace System
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GC_StartNoGCRegion")]
         internal static unsafe partial int StartNoGCRegion(long totalSize, [MarshalAs(UnmanagedType.Bool)] bool lohSizeKnown, long lohSize, [MarshalAs(UnmanagedType.Bool)] bool disallowFullBlockingGC);
 
-        /// <safety>QCall that ends the no-GC region and returns a status code; it takes no arguments and accesses no caller-supplied memory.</safety>
+        // SAFETY: Ends the no-GC region only if one is in progress.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GC_EndNoGCRegion")]
         internal static safe partial int EndNoGCRegionInternal();
@@ -112,7 +112,7 @@ namespace System
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GC_AllocateNewArray")]
         private static partial void AllocateNewArray(IntPtr typeHandlePtr, int length, GC_ALLOC_FLAGS flags, ObjectHandleOnStack ret);
 
-        /// <safety>QCall that returns the total managed heap byte count as a scalar; it takes no arguments and accesses no caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GC_GetTotalMemory")]
         private static safe partial long GetTotalMemory();
@@ -124,7 +124,7 @@ namespace System
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GC_Collect")]
         private static unsafe partial void CollectCore(int generation, int mode, [MarshalAs(UnmanagedType.U1)] bool lowMemoryPressure);
 
-        /// <safety>FCall that returns the maximum supported generation number as a scalar; it takes no arguments and accesses no caller-supplied memory.</safety>
+        // SAFETY: Reads configuration set during runtime initialization.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe int GetMaxGeneration();
 
@@ -134,11 +134,11 @@ namespace System
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern unsafe int _CollectionCount(int generation, int getSpecialGCCount);
 
-        /// <safety>FCall that returns the GC segment size as a scalar; it takes no arguments and accesses no caller-supplied memory.</safety>
+        // SAFETY: Reads configuration set during runtime initialization.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern safe ulong GetSegmentSize();
 
-        /// <safety>FCall that returns a percentage as a scalar; it takes no arguments and accesses no caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern safe int GetLastGCPercentTimeInGC();
 
@@ -147,19 +147,19 @@ namespace System
         [MethodImpl(MethodImplOptions.InternalCall)]
         internal static extern unsafe ulong GetGenerationSize(int gen);
 
-        /// <safety>Returns a scalar heap-size estimate without accessing caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe long GetCurrentObjSize();
 
-        /// <safety>Returns a scalar GC clock value without accessing caller-supplied memory.</safety>
+        // SAFETY: Reads a clock.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe long GetGCNow();
 
-        /// <safety>Returns the gen2 GC start time without accessing caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe long GetLastGCStartTime();
 
-        /// <safety>Returns the gen2 GC duration without accessing caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe long GetLastGCDuration();
 
@@ -351,7 +351,7 @@ namespace System
             return count;
         }
 
-        /// <safety>QCall that blocks until pending finalizers drain; it takes no arguments and accesses no caller-supplied memory.</safety>
+        // SAFETY: Blocks until pending finalizers have run.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GC_WaitForPendingFinalizers")]
         private static safe partial void WaitForPendingFinalizersInternal();
@@ -435,7 +435,7 @@ namespace System
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GC_UnregisterFrozenSegment")]
         private static partial void _UnregisterFrozenSegment(IntPtr segmentHandle);
 
-        /// <safety>FCall that returns the current thread's allocated byte count as a scalar; it takes no arguments and accesses no caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern safe long GetAllocatedBytesForCurrentThread();
 
@@ -446,29 +446,29 @@ namespace System
         /// <param name="precise">If true, gather a precise number, otherwise gather a fairly count. Gathering a precise value triggers at a significant performance penalty.</param>
         public static long GetTotalAllocatedBytes(bool precise = false) => precise ? GetTotalAllocatedBytesPrecise() : GetTotalAllocatedBytesApproximate();
 
-        /// <safety>FCall that returns an approximate process-wide allocated byte count as a scalar; it takes no arguments and accesses no caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe long GetTotalAllocatedBytesApproximate();
 
-        /// <safety>QCall that returns a precise process-wide allocated byte count as a scalar; it takes no arguments and accesses no caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GC_GetTotalAllocatedBytesPrecise")]
         private static safe partial long GetTotalAllocatedBytesPrecise();
 
-        /// <safety>FCall that enables full-GC notifications from scalar percentage arguments and returns a status flag; it accesses no caller-supplied memory.</safety>
+        // SAFETY: Only updates GC notification state.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe bool TryRegisterForFullGCNotification(int maxGenerationPercentage, int largeObjectHeapPercentage);
 
-        /// <safety>FCall that cancels full-GC notifications and returns a status flag; it takes no arguments and accesses no caller-supplied memory.</safety>
+        // SAFETY: Only updates GC notification state.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe bool TryCancelFullGCNotification();
 
-        /// <safety>QCall that waits for an approaching full GC using a scalar timeout and returns a status code; it accesses no caller-supplied memory.</safety>
+        // SAFETY: Blocks on a GC event.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GC_WaitForFullGCApproach")]
         private static safe partial int WaitForFullGCApproachInternal(int millisecondsTimeout);
 
-        /// <safety>QCall that waits for full-GC completion using a scalar timeout and returns a status code; it accesses no caller-supplied memory.</safety>
+        // SAFETY: Blocks on a GC event.
         [ErrorHandler(typeof(QCallExceptionStatusMarshaller), ErrorLocation.HiddenLastParameter)]
         [LibraryImport(RuntimeHelpers.QCall, EntryPoint = "GC_WaitForFullGCComplete")]
         private static safe partial int WaitForFullGCCompleteInternal(int millisecondsTimeout);
@@ -763,7 +763,7 @@ namespace System
             return result!;
         }
 
-        /// <safety>FCall that returns the cumulative GC pause duration as a scalar; it takes no arguments and accesses no caller-supplied memory.</safety>
+        // SAFETY: Reads GC statistics.
         [MethodImpl(MethodImplOptions.InternalCall)]
         private static extern safe long GetTotalPauseDurationTicks();
 

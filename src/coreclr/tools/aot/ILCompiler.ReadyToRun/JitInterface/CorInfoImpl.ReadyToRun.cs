@@ -917,7 +917,7 @@ namespace Internal.JitInterface
                 {
                     WasmSignature wasmSig = WasmLowering.GetSignature(MethodBeingCompiled);
                     AddAdditionalDependency(
-                        _compilation.NodeFactory.WasmInterpreterToR2RThunk(wasmSig),
+                        _compilation.NodeFactory.WasmInterpreterToCompiledCodeThunk(wasmSig),
                         "Interpreter-to-R2R thunk for compiled method");
                 }
 
