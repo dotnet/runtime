@@ -66,8 +66,10 @@ public partial class EventPipeDiagnosticsTests
         SaveCompilerLog(info, "pgo-instrumented.jit.txt");
         string frameworkDir = GetBlazorBinFrameworkDir(config, forPublish: true);
         AssetsData producerAssets = (AssetsData)_provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir)).resources;
+        WebcilAsset? producerAssembly = GetPublishedModuleAssets(producerAssets).FirstOrDefault();
+        Assert.True(producerAssembly is not null, $"No boot-listed managed modules in {frameworkDir}.");
         string unlistedArtifact = Path.Combine(frameworkDir, "unlisted-compiler-artifact.wasm");
-        File.Copy(Path.Combine(frameworkDir, producerAssets.assembly[0].name), unlistedArtifact);
+        File.Copy(Path.Combine(frameworkDir, producerAssembly.name), unlistedArtifact);
         Dictionary<string, Guid> producerMvids;
         try
         {
@@ -273,8 +275,7 @@ public partial class EventPipeDiagnosticsTests
         var modules = new Dictionary<string, Guid>(StringComparer.Ordinal);
         string frameworkDir = GetBlazorBinFrameworkDir(config, forPublish: true);
         AssetsData assets = (AssetsData)_provider.GetBootJson(_provider.GetBootConfigPath(frameworkDir)).resources;
-        // Composite owners and unlisted compiler artifacts are not original IL assemblies.
-        foreach (WebcilAsset asset in assets.coreAssembly.Concat(assets.assembly).Where(asset => asset.isCompositeImage != true))
+        foreach (WebcilAsset asset in GetPublishedModuleAssets(assets))
         {
             using var stream = File.OpenRead(Path.Combine(frameworkDir, asset.name));
             using var reader = new WebcilReader(stream);
@@ -285,6 +286,10 @@ public partial class EventPipeDiagnosticsTests
 
         return modules;
     }
+
+    private static IEnumerable<WebcilAsset> GetPublishedModuleAssets(AssetsData assets)
+        // Composite owners and unlisted compiler artifacts are not original IL assemblies.
+        => assets.coreAssembly.Concat(assets.assembly).Where(asset => asset.isCompositeImage != true);
 
     private string CopyPgoReferences(ProjectInfo info, Configuration config, string buildOutput,
         IReadOnlyDictionary<string, Guid> publishedMvids, string directoryName)
